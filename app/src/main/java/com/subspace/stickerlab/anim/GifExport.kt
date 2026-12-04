@@ -1,0 +1,85 @@
+package com.subspace.stickerlab.anim
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.core.content.FileProvider
+import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.gif.GifEncoder
+import com.subspace.stickerlab.gif.Quantizer
+import kotlinx.coroutines.ensureActive
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.coroutines.coroutineContext
+import kotlin.math.ceil
+import kotlin.math.max
+
+object GifExport {
+    /**
+     * Renders every frame of [doc] at the output size and writes the GIF to [file].
+     * [progress] gets 0..1. Cancellable between frames.
+     */
+    suspend fun write(src: Bitmap, doc: AnimDoc, file: File, progress: (Float) -> Unit) {
+        val o = doc.output
+        // a little more than the sticker's size in the frame (it is scaled up by pulse / bounce)
+        val edge = ceil(o.size * o.stickerScale * 1.3f).toInt().coerceAtMost(max(src.width, src.height))
+        val prepared = StickerPrep.prepare(src, edge, doc.key)
+        val renderer = FrameRenderer(o.size)
+        val frame = Bitmap.createBitmap(o.size, o.size, Bitmap.Config.ARGB_8888)
+        val px = IntArray(o.size * o.size)
+        file.parentFile?.mkdirs()
+        file.outputStream().buffered(1 shl 16).use { os ->
+            val gif = GifEncoder(os, o.size, o.size)
+            for (i in 0 until o.frames) {
+                coroutineContext.ensureActive()
+                renderer.render(prepared, doc, i / o.frames.toFloat(), frame)
+                frame.getPixels(px, 0, o.size, 0, 0, o.size, o.size)
+                val indexed = Quantizer.quantize(px, o.size, o.colors, o.transparent, o.matteArgb, o.dither)
+                gif.addFrame(indexed, o.delayCs)
+                progress((i + 1f) / o.frames)
+            }
+            gif.finish()
+        }
+    }
+
+    fun fileName(title: String): String {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val clean = title.replace(Regex("[^A-Za-z0-9_\\- ]"), "").trim().replace(' ', '_').take(40)
+        return (if (clean.isEmpty()) "sticker" else clean) + "_" + stamp + ".gif"
+    }
+
+    /** Copies [gif] to Pictures/StickerLab (shows up in the gallery) and returns its Uri. */
+    fun saveToGallery(ctx: Context, gif: File, name: String): Uri {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/gif")
+            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/StickerLab")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val r = ctx.contentResolver
+        val uri = requireNotNull(r.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)) { "Could not create the file" }
+        try {
+            r.openOutputStream(uri).use { os -> requireNotNull(os); gif.inputStream().use { it.copyTo(os) } }
+            r.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+        } catch (e: Exception) {
+            r.delete(uri, null, null)
+            throw e
+        }
+        return uri
+    }
+
+    /** A file in the share cache (served by the FileProvider). */
+    fun shareFile(ctx: Context, name: String): File {
+        val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
+        // keep the cache small: only the latest few
+        dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(4)?.forEach { it.delete() }
+        return File(dir, name)
+    }
+
+    fun shareUri(ctx: Context, f: File): Uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+}

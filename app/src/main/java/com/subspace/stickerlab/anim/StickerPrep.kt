@@ -1,0 +1,128 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.Bitmap
+import com.subspace.stickerlab.data.KeySettings
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * The sticker ready for drawing: [sticker] with the color key applied, and [keyMask] (alpha =
+ * what the key removed) for patterns shown in the keyed-out area. Both have the same size.
+ */
+class PreparedSticker(val sticker: Bitmap, val keyMask: Bitmap?)
+
+object StickerPrep {
+    /**
+     * Scales [src] so its long edge is at most [edge] (in halving steps: no aliasing on large
+     * downscales) and applies the color [key].
+     */
+    fun prepare(src: Bitmap, edge: Int, key: KeySettings): PreparedSticker {
+        val scaled = scaleTo(src, edge)
+        if (!key.on) return PreparedSticker(scaled, null)
+        return applyKey(scaled, key)
+    }
+
+    fun scaleTo(src: Bitmap, edge: Int): Bitmap {
+        var b = src
+        val long = max(src.width, src.height)
+        if (long <= edge) return src
+        while (max(b.width, b.height) > edge * 2) {
+            b = Bitmap.createScaledBitmap(b, (b.width / 2).coerceAtLeast(1), (b.height / 2).coerceAtLeast(1), true)
+        }
+        val s = edge.toFloat() / max(b.width, b.height)
+        return Bitmap.createScaledBitmap(b, (b.width * s).roundToInt().coerceAtLeast(1), (b.height * s).roundToInt().coerceAtLeast(1), true)
+    }
+
+    /** How much of the key a pixel is (0 = keep, 1 = remove), from its color distance. */
+    private fun removal(d: Float, tol: Float, soft: Float): Float = when {
+        d <= tol -> 1f
+        d >= tol + soft -> 0f
+        else -> {
+            val x = 1f - (d - tol) / soft
+            x * x * (3f - 2f * x)
+        }
+    }
+
+    private fun applyKey(src: Bitmap, key: KeySettings): PreparedSticker {
+        val w = src.width; val h = src.height; val n = w * h
+        val px = IntArray(n)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        val kr = (key.colorArgb shr 16) and 0xFF
+        val kg = (key.colorArgb shr 8) and 0xFF
+        val kb = key.colorArgb and 0xFF
+        val tol = key.tolerance * 0.55f
+        val soft = 0.01f + key.softness * 0.3f
+        val rem = FloatArray(n)
+        val inv = 1f / (255f * sqrt(3f))
+        for (i in 0 until n) {
+            val c = px[i]
+            if ((c ushr 24) == 0) continue
+            val dr = ((c shr 16) and 0xFF) - kr
+            val dg = ((c shr 8) and 0xFF) - kg
+            val db = (c and 0xFF) - kb
+            val d = sqrt((dr * dr + dg * dg + db * db).toFloat()) * inv
+            val r = removal(d, tol, soft)
+            rem[i] = if (key.invert) 1f - r else r
+        }
+        if (key.contiguous && !key.invert) {
+            // keep only the key color that is connected to the outside (transparency or the image edge)
+            val reach = BooleanArray(n)
+            val queue = IntArray(n)
+            var head = 0; var tail = 0
+            fun seed(i: Int) {
+                if (!reach[i] && rem[i] > 0f) { reach[i] = true; queue[tail++] = i }
+            }
+            for (i in 0 until n) {
+                val x = i % w; val y = i / w
+                if ((px[i] ushr 24) < 16) {
+                    reach[i] = true; queue[tail++] = i // transparency: the outside
+                } else if (x == 0 || y == 0 || x == w - 1 || y == h - 1) {
+                    seed(i)
+                }
+            }
+            while (head < tail) {
+                val i = queue[head++]
+                val x = i % w; val y = i / w
+                if (x > 0) seed(i - 1)
+                if (x < w - 1) seed(i + 1)
+                if (y > 0) seed(i - w)
+                if (y < h - 1) seed(i + w)
+            }
+            for (i in 0 until n) if (!reach[i]) rem[i] = 0f
+        }
+        val out = IntArray(n)
+        val mask = IntArray(n)
+        for (i in 0 until n) {
+            val c = px[i]
+            val a = c ushr 24
+            val r = rem[i]
+            if (r <= 0f) { out[i] = c; continue }
+            val na = (a * (1f - r)).roundToInt()
+            mask[i] = (a * r).roundToInt().coerceIn(0, 255) shl 24
+            if (na <= 0) continue
+            var cr = (c shr 16) and 0xFF; var cg = (c shr 8) and 0xFF; var cb = c and 0xFF
+            if (!key.invert && r < 1f) {
+                // soft edge = mix of sticker and key color: take the key color back out (no halo)
+                val f = 1f / (1f - r)
+                cr = ((cr - r * kr) * f).roundToInt().coerceIn(0, 255)
+                cg = ((cg - r * kg) * f).roundToInt().coerceIn(0, 255)
+                cb = ((cb - r * kb) * f).roundToInt().coerceIn(0, 255)
+            }
+            out[i] = (na shl 24) or (cr shl 16) or (cg shl 8) or cb
+        }
+        val sticker = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        sticker.setPixels(out, 0, w, 0, 0, w, h)
+        val keyMask = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        keyMask.setPixels(mask, 0, w, 0, 0, w, h)
+        return PreparedSticker(sticker, keyMask)
+    }
+
+    /** Color of [src] at normalized ([nx], [ny]), or null outside / fully transparent. */
+    fun sample(src: Bitmap, nx: Float, ny: Float): Int? {
+        val x = (nx * src.width).toInt(); val y = (ny * src.height).toInt()
+        if (x !in 0 until src.width || y !in 0 until src.height) return null
+        val c = src.getPixel(x, y)
+        return if ((c ushr 24) < 16) null else c or (0xFF shl 24)
+    }
+}

@@ -1,0 +1,140 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Shader
+import android.graphics.SweepGradient
+import com.subspace.stickerlab.data.BackdropSettings
+import com.subspace.stickerlab.data.Pattern
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/** Rainbow colors around the hue circle (closed: first = last), for repeating gradients. */
+val RAINBOW = IntArray(13) { i -> Color.HSVToColor(floatArrayOf((i * 30f) % 360f, 0.9f, 1f)) }
+
+/**
+ * Animated backdrop patterns. Every pattern moves by whole periods per loop, so the animation
+ * loops seamlessly. [t] = 0..1 position in the loop.
+ */
+object Patterns {
+    /** A paint whose shader draws pattern [b] at loop time [t] over a [size]² frame. */
+    fun paint(b: BackdropSettings, size: Int, t: Float, paint: Paint = Paint(Paint.ANTI_ALIAS_FLAG)): Paint {
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.isFilterBitmap = true
+        val s = size.toFloat()
+        val alpha = (b.opacity * 255).roundToInt().coerceIn(0, 255)
+        when (b.pattern) {
+            Pattern.SOLID -> paint.color = b.colorA
+            Pattern.FLASH -> {
+                // eased swap between the two colors, [speed] times per loop
+                val v = 0.5f - 0.5f * cos(2 * PI * b.speed * t).toFloat()
+                val e = v * v * (3 - 2 * v)
+                paint.color = lerpColor(b.colorA, b.colorB, e)
+            }
+            Pattern.RAINBOW -> {
+                val period = s * (0.2f + b.scale * 1.3f)
+                paint.shader = stripes(RAINBOW, null, period, b.angle, b.speed * t * period, s)
+            }
+            Pattern.STRIPES -> {
+                val period = s * (0.05f + b.scale * 0.35f)
+                paint.shader = stripes(
+                    intArrayOf(b.colorA, b.colorA, b.colorB, b.colorB), floatArrayOf(0f, 0.5f, 0.5f, 1f),
+                    period, b.angle, b.speed * t * period, s,
+                )
+            }
+            Pattern.RAYS -> {
+                val pairs = (3 + (1f - b.scale) * 13).roundToInt().coerceAtLeast(2)
+                val colors = IntArray(pairs * 4)
+                val pos = FloatArray(pairs * 4)
+                for (k in 0 until pairs) {
+                    val a = k / pairs.toFloat(); val m = (k + 0.5f) / pairs; val e = (k + 1f) / pairs
+                    colors[k * 4] = b.colorA; pos[k * 4] = a
+                    colors[k * 4 + 1] = b.colorA; pos[k * 4 + 1] = m
+                    colors[k * 4 + 2] = b.colorB; pos[k * 4 + 2] = m
+                    colors[k * 4 + 3] = b.colorB; pos[k * 4 + 3] = e
+                }
+                val sweep = SweepGradient(s / 2, s / 2, colors, pos)
+                // rotate by whole ray pairs: ~ a quarter turn per speed step
+                val period = 360f / pairs
+                val steps = max(1, (90f / period).roundToInt())
+                val rot = b.angle + b.speed * steps * period * t
+                sweep.setLocalMatrix(Matrix().apply { setRotate(rot, s / 2, s / 2) })
+                paint.shader = sweep
+            }
+            Pattern.CHECKER -> paint.shader = tile(cached("c", b) { checkerTile(b.colorA, b.colorB) }, s * (0.04f + b.scale * 0.2f) * 2, b, t)
+            Pattern.DOTS -> paint.shader = tile(cached("d", b) { dotsTile(b.colorA, b.colorB) }, s * (0.06f + b.scale * 0.3f), b, t)
+        }
+        paint.alpha = (paint.alpha * alpha / 255f).roundToInt()
+        return paint
+    }
+
+    fun draw(canvas: Canvas, b: BackdropSettings, size: Int, t: Float, paint: Paint) {
+        canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), paint(b, size, t, paint))
+    }
+
+    /** Repeating linear bands [colors] of width [period], at [angle]°, shifted by [shift] px. */
+    fun stripes(colors: IntArray, pos: FloatArray?, period: Float, angle: Float, shift: Float, size: Float): Shader {
+        val g = LinearGradient(0f, 0f, period, 0f, colors, pos, Shader.TileMode.REPEAT)
+        g.setLocalMatrix(Matrix().apply {
+            setTranslate(shift, 0f)
+            postRotate(angle, size / 2, size / 2)
+        })
+        return g
+    }
+
+    private fun tile(tile: Bitmap, cell: Float, b: BackdropSettings, t: Float): Shader {
+        val sh = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        val sc = cell / tile.width
+        // one whole tile per speed step, along the angle
+        val d = b.speed * t * cell
+        val rad = Math.toRadians(b.angle.toDouble())
+        sh.setLocalMatrix(Matrix().apply {
+            setScale(sc, sc)
+            postTranslate((d * cos(rad)).toFloat(), (d * kotlin.math.sin(rad)).toFloat())
+        })
+        return sh
+    }
+
+    private val tiles = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+
+    /** Tile bitmaps are kept per pattern and colors (built once, not per frame). */
+    private fun cached(kind: String, b: BackdropSettings, make: () -> Bitmap): Bitmap {
+        if (tiles.size > 16) tiles.clear()
+        return tiles.getOrPut("$kind${b.colorA}/${b.colorB}", make)
+    }
+
+    private fun checkerTile(a: Int, b: Int): Bitmap {
+        val n = 32
+        val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(a)
+        val p = Paint().apply { color = b }
+        c.drawRect(n / 2f, 0f, n.toFloat(), n / 2f, p)
+        c.drawRect(0f, n / 2f, n / 2f, n.toFloat(), p)
+        return bmp
+    }
+
+    private fun dotsTile(a: Int, b: Int): Bitmap {
+        val n = 64
+        val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(a)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = b }
+        c.drawCircle(n / 4f, n / 4f, n * 0.16f, p)
+        c.drawCircle(n * 3 / 4f, n * 3 / 4f, n * 0.16f, p)
+        return bmp
+    }
+
+    fun lerpColor(a: Int, b: Int, f: Float): Int {
+        fun ch(sh: Int) = (((a shr sh) and 0xFF) + (((b shr sh) and 0xFF) - ((a shr sh) and 0xFF)) * f).roundToInt().coerceIn(0, 255)
+        return (ch(24) shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+}

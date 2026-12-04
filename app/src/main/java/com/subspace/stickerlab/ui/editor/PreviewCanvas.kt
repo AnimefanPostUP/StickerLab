@@ -1,0 +1,197 @@
+package com.subspace.stickerlab.ui.editor
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.data.PreviewBackground
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** The square GIF frame inside a [w] × [h] area (with a margin). */
+private fun frameRect(w: Float, h: Float, margin: Float): Rect {
+    val side = min(w, h) - 2 * margin
+    return Rect(Offset((w - side) / 2, (h - side) / 2), Size(side, side))
+}
+
+/**
+ * The animation preview: the current [frame] on the preview background, inside a dashed
+ * outline of the GIF's bounds. While picking a color ([eyedrop]) the imported sticker is shown
+ * instead and a tap reports the normalized position on it ([onPick]); otherwise a tap toggles play.
+ */
+@Composable
+fun PreviewCanvas(
+    frame: ImageBitmap?,
+    source: ImageBitmap?,
+    eyedrop: Boolean,
+    background: PreviewBackground,
+    custom: Color,
+    matte: Color,
+    onTap: () -> Unit,
+    onPick: (Float, Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tap by rememberUpdatedState(onTap)
+    val pick by rememberUpdatedState(onPick)
+    val eye by rememberUpdatedState(eyedrop)
+    val src by rememberUpdatedState(source)
+    val outline = MaterialTheme.colorScheme.outline
+    Canvas(
+        modifier.fillMaxSize().pointerInput(Unit) {
+            detectTapGestures { p ->
+                val s = src
+                if (eye && s != null) {
+                    val r = fitRect(frameRect(size.width.toFloat(), size.height.toFloat(), 12.dp.toPx()), s.width, s.height)
+                    pick((p.x - r.left) / r.width, (p.y - r.top) / r.height)
+                } else tap()
+            }
+        },
+    ) {
+        val r = frameRect(size.width, size.height, 12.dp.toPx())
+        drawPreviewBackground(r, background, custom, matte)
+        val img = if (eyedrop) source else frame
+        if (img != null) {
+            val d = if (eyedrop) fitRect(r, img.width, img.height) else r
+            drawImage(
+                img, IntOffset.Zero, IntSize(img.width, img.height),
+                IntOffset(d.left.roundToInt(), d.top.roundToInt()), IntSize(d.width.roundToInt(), d.height.roundToInt()),
+                filterQuality = FilterQuality.Medium,
+            )
+        }
+        drawRect(
+            outline.copy(alpha = 0.7f), r.topLeft, r.size,
+            style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
+        )
+    }
+}
+
+private fun fitRect(r: Rect, w: Int, h: Int): Rect {
+    val s = min(r.width / w, r.height / h)
+    val dw = w * s; val dh = h * s
+    return Rect(Offset(r.left + (r.width - dw) / 2, r.top + (r.height - dh) / 2), Size(dw, dh))
+}
+
+fun DrawScope.drawPreviewBackground(r: Rect, bg: PreviewBackground, custom: Color, matte: Color) {
+    clipRect(r.left, r.top, r.right, r.bottom) {
+        when (bg) {
+            PreviewBackground.WHITE -> drawRect(Color.White, r.topLeft, r.size)
+            PreviewBackground.BLACK -> drawRect(Color.Black, r.topLeft, r.size)
+            PreviewBackground.GREEN -> drawRect(Color(0xFF00C853), r.topLeft, r.size)
+            PreviewBackground.CUSTOM -> drawRect(custom, r.topLeft, r.size)
+            PreviewBackground.MATTE -> drawRect(matte, r.topLeft, r.size)
+            // typical messenger chat wallpapers
+            PreviewBackground.CHAT_LIGHT -> drawRect(Color(0xFFE6DDD4), r.topLeft, r.size)
+            PreviewBackground.CHAT_DARK -> drawRect(Color(0xFF0B141A), r.topLeft, r.size)
+            PreviewBackground.CHECKER_LIGHT -> checker(r, Color(0xFFF2F2F2), Color(0xFFD4D4D4))
+            PreviewBackground.CHECKER_DARK -> checker(r, Color(0xFF2E2E2E), Color(0xFF3F3F3F))
+        }
+    }
+}
+
+private fun DrawScope.checker(r: Rect, a: Color, b: Color) {
+    val cell = 12f * density
+    drawRect(a, r.topLeft, r.size)
+    var y = r.top
+    var row = 0
+    while (y < r.bottom) {
+        var x = r.left + if (row % 2 == 0) 0f else cell
+        while (x < r.right) {
+            drawRect(b, Offset(x, y), Size(cell, cell))
+            x += cell * 2
+        }
+        y += cell
+        row++
+    }
+}
+
+/** Round tonal icon button with a tap and a long-press action (as in StickerCreator). */
+@Composable
+fun HoldIconButton(icon: ImageVector, label: String, checked: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val bg = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
+    val fg = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+    Box(
+        Modifier.size(36.dp).clip(CircleShape).background(bg)
+            .combinedClickable(
+                onClickLabel = label,
+                onClick = onClick,
+                onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() },
+            ),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, Modifier.size(20.dp), tint = fg) }
+}
+
+/** 3 × 3 grid of preview backgrounds, and the custom color below it. */
+@Composable
+fun BackgroundGrid(
+    selected: PreviewBackground,
+    custom: Color,
+    matte: Color,
+    onSelect: (PreviewBackground) -> Unit,
+    onEditCustom: () -> Unit,
+) {
+    Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        PreviewBackground.entries.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { b ->
+                    val sel = b == selected
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(92.dp)) {
+                        Canvas(
+                            Modifier.size(width = 92.dp, height = 40.dp).clip(RoundedCornerShape(8.dp))
+                                .border(if (sel) 3.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else Color.Gray, RoundedCornerShape(8.dp))
+                                .clickable { onSelect(b) },
+                        ) { drawPreviewBackground(Rect(Offset.Zero, size), b, custom, matte) }
+                        Text(b.label, fontSize = 10.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+        TextButton(onClick = onEditCustom) {
+            Box(Modifier.size(18.dp).background(custom, RoundedCornerShape(4.dp)).border(1.dp, Color.Gray, RoundedCornerShape(4.dp)))
+            Icon(Icons.Filled.Edit, null, Modifier.padding(start = 6.dp).size(16.dp))
+            Text(" Custom color", fontSize = 12.sp)
+        }
+    }
+}
