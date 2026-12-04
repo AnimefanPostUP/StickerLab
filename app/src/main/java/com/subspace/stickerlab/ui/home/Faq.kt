@@ -103,9 +103,10 @@ private val FAQ = listOf(
             "it, and the unused ones marked in red; import pictures, add one as a sticker, or remove unused ones. " +
             "Anchors: named points to place effects and motions on.",
     "What is the Camera?" to
-        "The fixed first row in Layers. Give it motions (Motion tab) and they move the whole scene: every element " +
-            "except backgrounds, children with their parents. Its effects and color (FX tab) work on the finished " +
-            "picture, background included. The eye on its row switches the camera off.",
+        "The fixed first row in Layers: the view the GIF / video is filmed through. Its motions (Motion tab) move " +
+            "the camera, not the elements, so the scene moves the other way in the picture (backgrounds stay, they fill " +
+            "the frame). Its effects and color (FX tab) work on the finished picture. Tap \"View\" on its row to preview " +
+            "through the camera (edit marks are hidden then); exports always use it. The eye switches the camera off.",
     "Can I zoom into the preview?" to
         "Tap the lock button at the top right of the preview: pinch to zoom, drag to pan (with two fingers while " +
             "placing or editing bones). The target button fits the frame again; locking resets the view. The eye button " +

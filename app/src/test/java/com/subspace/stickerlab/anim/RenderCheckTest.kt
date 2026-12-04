@@ -989,6 +989,20 @@ class RenderCheckTest {
         val off = frame(moving.copy(camera = moving.camera.copy(visible = false, mods = listOf(hue))))
         assertEquals(orange(a), orange(off))
         assertEquals(a.getPixel(2, 2), off.getPixel(2, 2))
+        // the camera is a view: the elements themselves do not move with it
+        val t = 0.25f
+        assertEquals(
+            FrameRenderer.eval(plain, t, 100, { prep }).state("a")!!.world,
+            FrameRenderer.eval(moving, t, 100, { prep }).state("a")!!.world,
+        )
+        // the scene moves the other way than the camera: hover lifts the camera, the picture goes down
+        val up = plain.copy(camera = plain.camera.copy(motion = MotionSettings(hover = Fx(true, 1f, 1, 0f))))
+        assertTrue("camera up, scene ${orange(frame(up))} vs ${orange(a)}", orange(frame(up)).second > orange(a).second + 3f)
+        // the preview without camera view: as without a camera (no motion, no effects)
+        val noView = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+            .also { r.render({ prep }, moving.copy(camera = moving.camera.copy(mods = listOf(hue))), 0.25f, it, cameraView = false) }
+        assertEquals(orange(a), orange(noView))
+        assertEquals(a.getPixel(2, 2), noView.getPixel(2, 2))
         // the camera is fixed: found by id, edited in place, never in the element list
         val ed = plain.updateElement(AnimDoc.CAMERA_ID) { it.copy(name = "x", parentId = "a") }
         assertEquals(ElementKind.CAMERA, ed.element(AnimDoc.CAMERA_ID)?.kind)

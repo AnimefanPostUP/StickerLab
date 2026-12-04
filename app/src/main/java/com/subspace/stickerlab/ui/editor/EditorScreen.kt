@@ -462,8 +462,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             )
                             EditorTab.ELEMENT -> if (ui.selected?.kind == ElementKind.CAMERA) {
                                 Hint(
-                                    "The Camera is fixed: it is not placed or drawn. Its motion (Motion tab) moves the whole scene, " +
-                                        "its effects and color (FX tab) work on the finished picture. The eye in Layers switches it off.",
+                                    "The Camera is the view of the export: it is not placed or drawn. Its motion (Motion tab) moves the " +
+                                        "camera, so the scene moves the other way in the picture; its effects and color (FX tab) work on the " +
+                                        "finished picture. \"View\" on its row in Layers previews through it; the eye switches it off.",
                                 )
                             } else TransformPanel(ui, vm, onPlace = vm::startPlacing) {
                                 ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia)

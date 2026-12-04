@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -403,15 +405,22 @@ private fun CameraRow(ui: EditorUi, vm: EditorViewModel) {
             Text("Camera", fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Text(
                 when {
-                    motions == 0 && fx == 0 -> "Fixed · motion and FX here apply to everything"
+                    motions == 0 && fx == 0 -> "The view of the export: its motion and FX"
                     else -> listOfNotNull(
                         if (motions > 0) "$motions motion" + (if (motions > 1) "s" else "") else null,
                         if (fx > 0) "$fx effect" + (if (fx > 1) "s" else "") else null,
-                    ).joinToString(" · ") + " on the whole scene"
+                    ).joinToString(" · ") + if (ui.cameraView) " · previewing" else " · tap View to preview"
                 },
                 fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, color = c.onSurfaceVariant,
             )
         }
+        // preview through the camera (as exported) / the scene itself
+        FilterChip(
+            ui.cameraView, { vm.setCameraView(!ui.cameraView) },
+            label = { Text(if (ui.cameraView) "Camera view" else "View", fontSize = 11.sp) },
+            leadingIcon = { Icon(if (ui.cameraView) Icons.Filled.Videocam else Icons.Filled.VideocamOff, null, Modifier.size(14.dp)) },
+            modifier = Modifier.height(28.dp),
+        )
         IconButton(onClick = { vm.edit { it.updateElement(cam.id) { e -> e.copy(visible = !e.visible) } } }) {
             Icon(if (cam.visible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (cam.visible) "Camera on" else "Camera off", Modifier.size(20.dp))
         }

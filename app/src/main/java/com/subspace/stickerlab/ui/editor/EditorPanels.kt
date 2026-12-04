@@ -234,7 +234,10 @@ fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, o
             if (el.motionSpace == ModSpace.PER_PARTICLE) 1 else 0,
         ) { i -> vm.editSel { it.copy(motionSpace = if (i == 1) ModSpace.PER_PARTICLE else ModSpace.SYSTEM) } }
     }
-    if (el.kind == ElementKind.CAMERA) Hint("Camera motion moves the whole scene (every element except backgrounds).")
+    if (el.kind == ElementKind.CAMERA) Hint(
+        "Camera motion moves the camera, not the elements: the export (and the preview in Camera view, Layers) " +
+            "looks through it, so the scene moves the other way. Backgrounds stay, they fill the frame.",
+    )
     if (el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) MotionTargetSection(el, doc, vm)
     MotionFamily(el, doc, vm)
     val comps = m.components()

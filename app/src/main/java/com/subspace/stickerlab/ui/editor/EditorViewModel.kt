@@ -165,6 +165,8 @@ data class EditorUi(
     val progress: Float = 0f,
     /** Last saved GIF (gallery), for the share button. */
     val exportedUri: Uri? = null,
+    /** Preview through the camera (its motion and effects, as exported); off = the scene itself. */
+    val cameraView: Boolean = false,
     /** A finished save to the gallery: shown in the "saved" popup until closed. */
     val exportDone: ExportDone? = null,
     /** A finished GIF waiting to be handed to the share sheet. */
@@ -243,6 +245,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val renderer = FrameRenderer(PREVIEW)
     private val previewCache = StickerCache({ previews }) { el -> previewEdge(el) }
     private var cacheDoc: AnimDoc? = null
+    private var cacheCam = false
     private var cacheVersion = -1
     private var cache: Array<ImageBitmap?> = emptyArray()
     private var loop: Job? = null
@@ -1414,6 +1417,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             var shownAnchors = false
             var shownAnchor: String? = null
             var shownRig: Any? = null
+            var shownCam = false
             while (isActive) {
                 val start = System.nanoTime()
                 val u = _ui.value
@@ -1426,10 +1430,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val i = _index.value
                 val showAnchors = u.showAnchors || u.placing != null
                 val rigKey = u.rigTool to rigFinger
-                if (doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || rigKey != shownRig) {
-                    val (img, ov) = withContext(renderThread) { frameAt(doc, i) to overlayAt(doc, i, u, showAnchors) }
+                if (doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || rigKey != shownRig || u.cameraView != shownCam) {
+                    // through the camera: the edit marks would sit in the wrong place, none are shown
+                    val (img, ov) = withContext(renderThread) { frameAt(doc, i, u.cameraView) to (if (u.cameraView) Overlay() else overlayAt(doc, i, u, showAnchors)) }
                     if (img != null) _frame.value = img
                     _overlay.value = ov
+                    shownCam = u.cameraView
                     shownDoc = doc; shownIndex = i; shownSel = u.selectedId; shownAnchors = showAnchors; shownAnchor = u.selectedAnchorId; shownRig = rigKey
                 }
                 val frameMs = if (_playing.value) doc.output.delayCs * 10L else 30L
@@ -1439,16 +1445,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun frameAt(doc: AnimDoc, i: Int): ImageBitmap? {
+    private fun frameAt(doc: AnimDoc, i: Int, cameraView: Boolean): ImageBitmap? {
         if (previews.isEmpty() && doc.elements.any { it.isSticker }) return null
-        if (doc != cacheDoc || cacheVersion != imagesVersion) {
-            cacheDoc = doc; cacheVersion = imagesVersion
+        if (doc != cacheDoc || cacheVersion != imagesVersion || cameraView != cacheCam) {
+            cacheDoc = doc; cacheVersion = imagesVersion; cacheCam = cameraView
             // cache only what fits comfortably (~64 MB); long animations render live
             val bytes = doc.output.frames.toLong() * PREVIEW * PREVIEW * 4
             cache = if (bytes <= 64L shl 20) arrayOfNulls(doc.output.frames) else emptyArray()
         }
         cache.getOrNull(i)?.let { return it }
-        val img = renderer.render(previewCache, doc, i, doc.output.frames).asImageBitmap()
+        val img = renderer.render(previewCache, doc, i, doc.output.frames, cameraView).asImageBitmap()
         if (i < cache.size) cache[i] = img
         return img
     }
@@ -1763,6 +1769,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearShare() = _ui.update { it.copy(shareUri = null) }
     fun clearExportDone() = _ui.update { it.copy(exportDone = null) }
+
+    /** Preview through the camera on / off (exports always look through it). */
+    fun setCameraView(on: Boolean) = _ui.update { it.copy(cameraView = on, placing = if (on) null else it.placing) }
     fun clearMessage() = _ui.update { it.copy(message = null) }
     fun showMessage(m: String) = _ui.update { it.copy(message = m) }
 

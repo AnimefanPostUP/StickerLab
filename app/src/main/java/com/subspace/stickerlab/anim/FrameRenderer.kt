@@ -110,8 +110,6 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
             content?.postConcat(world)
             // a parent's roll across the frame (drawn as a wrap offset) carries its children along
             doc.spaceParent(el)?.takeIf { it.passesMotion && el.transform.followMove && passed(it, el).move }?.let { p -> wrap += state(p.id)?.wrapX ?: 0f }
-            // the camera's roll moves the whole scene
-            if (followsCamera(el)) wrap += camera?.second ?: 0f
             return ElementState(el, rest, mo, world, wrap, hw, hh, content, sticker).also { states[id] = it }
         } finally {
             busy.remove(id)
@@ -144,29 +142,26 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
             m.postConcat(childSpace(parent.id, tr.followMove, tr.followScale, tr.followRotate, el))
         } else {
             m.postTranslate(tr.x * s, tr.y * s)
-            // top-level elements move with the camera (children follow through their parents)
-            if (followsCamera(el)) camera?.let { m.postConcat(it.first) }
         }
         restCache[el.id] = m
         return m
     }
 
     /**
-     * The camera's motion in the frame (about the frame center) and its roll offset; null = the
-     * camera does not move.
+     * The camera's view: frame → picture. The camera moves by its own motion (about the frame
+     * center); what it films moves the other way (the inverse). Null = the camera does not move.
+     * The elements themselves never move with the camera: the view is applied when the picture is
+     * put together ([FrameRenderer.render] with cameraView).
      */
-    val camera: Pair<Matrix, Float>? by lazy {
+    val cameraView: Matrix? by lazy {
         val cam = doc.camera
         if (!cam.visible || !cam.motion.on || !cam.motion.anyOn) return@lazy null
-        val half = s / 2
-        val mo = Matrix()
-        val wrap = Motion.compute(cam.motion, t, s, half, half, resolver(cam, Matrix().apply { setTranslate(-half, -half) }), mo, cam.transform)
-        Matrix(mo).apply { preTranslate(-half, -half); postTranslate(half, half) } to wrap
+        val world = state(cam.id)?.world ?: return@lazy null
+        // the camera's place now vs. at rest (the frame center)
+        val rest = Matrix().apply { setTranslate(s / 2, s / 2) }
+        val moved = Matrix(MatrixMath.inverse(rest)).apply { postConcat(world) }
+        MatrixMath.inverse(moved).takeUnless { it.isIdentity }
     }
-
-    /** Top-level elements move with the camera; backgrounds fill the frame and stay. */
-    private fun followsCamera(el: Element) =
-        el.kind != ElementKind.BACKGROUND && el.kind != ElementKind.CAMERA && el.kind != ElementKind.FOLDER && doc.spaceParent(el) == null
 
     private fun resolver(el: Element, restInv: Matrix) = PivotResolver { ref, def0, cur ->
         // the element's own anchor replaces the effects' default points
@@ -288,13 +283,21 @@ class FrameRenderer(
     private var pad = -1
     private var padLayer: Bitmap? = null
     private var padMods: ModRenderer? = null
+    /** The most room an element asked for in the frame being rendered (see [shrinkRoom]). */
+    private var frameRoom = 0
+    /** Frames in a row that needed less room than there is. */
+    private var smallFrames = 0
+
+    /** [need] pixels rounded up to eighth frames (fewer reallocations while values change). */
+    private fun roomFor(need: Int): Int {
+        val q = max(1, size / 8)
+        return (((need + q - 1) / q) * q).coerceIn(q, size)
+    }
 
     /** The padded layer and its effects, with at least [need] pixels of room on each side. */
     private fun padded(need: Int): Triple<Bitmap, ModRenderer, Int> {
-        val want = fixedPad ?: run {
-            val q = max(1, size / 4)
-            (((need + q - 1) / q) * q).coerceIn(q, size)
-        }
+        val want = fixedPad ?: roomFor(need)
+        frameRoom = max(frameRoom, want)
         if (padLayer == null || (if (fixedPad != null) want != pad else want > pad)) {
             pad = want
             padLayer = Bitmap.createBitmap(size + 2 * pad, size + 2 * pad, Bitmap.Config.ARGB_8888)
@@ -304,13 +307,27 @@ class FrameRenderer(
     }
 
     /**
+     * Gives back room nobody needs any more: every effect of an element with copies runs on the
+     * padded layer, so a layer once grown for a far afterimage (e.g. while dragging a slider)
+     * would slow every later frame. After a dozen frames that needed less, it is dropped (and
+     * made again at the size then needed).
+     */
+    private fun shrinkRoom() {
+        if (fixedPad != null || padLayer == null) return
+        if (frameRoom < pad) {
+            if (++smallFrames >= 12) { padLayer = null; padMods = null; pad = -1; smallFrames = 0 }
+        } else smallFrames = 0
+        frameRoom = 0
+    }
+
+    /**
      * How far outside the frame an element with copies can have content the copies bring into
      * the frame: what sticks out of the frame now, the spread of effects (glow, outline…), how far
      * afterimage copies are offset / grown, and copies of copies (trail after afterimage…).
      */
     private fun reach(active: List<com.subspace.stickerlab.data.VisualMod>, b: RectF): Int {
         val s = size.toFloat()
-        var r = maxOf(0f, -b.left, -b.top, b.right - s, b.bottom - s) + 0.15f * s
+        var r = maxOf(0f, -b.left, -b.top, b.right - s, b.bottom - s) + 0.12f * s
         val half = max(b.width(), b.height()) / 2
         active.filter { it.type == com.subspace.stickerlab.data.ModType.AFTERIMAGE }.forEach { m ->
             val n = m.i("count")
@@ -324,9 +341,9 @@ class FrameRenderer(
     private var drawnPad = 0f
 
     /** Renders frame [index] into a new bitmap. */
-    fun render(src: StickerSource, doc: AnimDoc, index: Int, frames: Int = doc.output.frames): Bitmap {
+    fun render(src: StickerSource, doc: AnimDoc, index: Int, frames: Int = doc.output.frames, cameraView: Boolean = true): Bitmap {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        render(src, doc, index / frames.coerceAtLeast(1).toFloat(), out)
+        render(src, doc, index / frames.coerceAtLeast(1).toFloat(), out, cameraFx = cameraView, cameraView = cameraView)
         return out
     }
 
@@ -337,15 +354,22 @@ class FrameRenderer(
     fun render(p: PreparedSticker, doc: AnimDoc, t: Float, out: Bitmap) = render({ p }, Migration.upgrade(doc), t, out)
 
     /** Renders loop time [t] (0..1) into [out] ([size]²). */
-    fun render(src: StickerSource, doc0: AnimDoc, t: Float, out: Bitmap) = render(src, doc0, t, out, cameraFx = true)
+    fun render(src: StickerSource, doc0: AnimDoc, t: Float, out: Bitmap) = render(src, doc0, t, out, cameraFx = true, cameraView = true)
+
+    /** [cameraView] = through the camera (its motion and effects, as exported); false = the scene as it is. */
+    fun render(src: StickerSource, doc0: AnimDoc, t: Float, out: Bitmap, cameraView: Boolean) =
+        render(src, doc0, t, out, cameraFx = cameraView, cameraView = cameraView)
 
     /** The scene for the camera's effects: everything drawn, before the camera's effects. */
     private val scene by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
     /** Renders other loop times of the scene for the camera's copies (trail, motion blur…). */
     private val ghost by lazy { FrameRenderer(size, fixedPad) }
 
-    /** [cameraFx] = apply the camera's effects (off for the camera's own ghosts). */
-    private fun render(src: StickerSource, doc0: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean) {
+    /**
+     * [cameraFx] = apply the camera's effects (off for the camera's own ghosts); [cameraView] =
+     * look through the moving camera (backgrounds stay: they fill the frame).
+     */
+    private fun render(src: StickerSource, doc0: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean, cameraView: Boolean) {
         val doc = Migration.upgrade(doc0)
         val s = size.toFloat()
         val cam = doc.camera
@@ -356,15 +380,20 @@ class FrameRenderer(
         val bd = doc.backdrop
         if (bd.on && bd.place == PatternPlace.BEHIND) Patterns.draw(oc, bd, size, t, patternPaint)
         val ev = SceneEval(doc, t, size, src)
+        val view = if (cameraView) ev.cameraView else null
         for (el in doc.drawOrder()) {
             if (!el.kind.draws || !doc.shown(el)) continue
             val st = ev.state(el.id) ?: continue
             if (!drawElement(ev, st, t)) continue
             layerPaint.alpha = (doc.opacityOf(el) * 255).toInt()
             layerPaint.blendMode = blendOf(el.blend)
+            val through = view != null && el.kind != ElementKind.BACKGROUND
+            if (through) { oc.save(); oc.concat(view) }
             oc.drawBitmap(drawn, st.wrapX - drawnPad, -drawnPad, layerPaint)
             if (st.wrapX != 0f) oc.drawBitmap(drawn, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, layerPaint)
+            if (through) oc.restore()
         }
+        shrinkRoom()
         if (into === scene) {
             // the camera's effects on the finished picture
             val ctx = ModContext(
@@ -372,7 +401,7 @@ class FrameRenderer(
                 anchor = { ref -> ev.refWorld(cam, ref) },
                 drawBase = { tt, c, paint ->
                     val tmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-                    ghost.render(src, doc, tt, tmp, cameraFx = false)
+                    ghost.render(src, doc, tt, tmp, cameraFx = false, cameraView = true)
                     c.drawBitmap(tmp, 0f, 0f, paint)
                     tmp.recycle()
                 },
