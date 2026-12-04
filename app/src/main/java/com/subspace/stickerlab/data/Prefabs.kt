@@ -250,7 +250,7 @@ object Prefabs {
                 ),
                 Prefab(
                     name = "Sticker with hearts", kind = PrefabKind.GROUP,
-                    elements = listOf(heart, particles("Hearts", heart.id, Transform(x = 0.5f, y = 0.6f)).copy(behindParent = false), heartSticker),
+                    elements = listOf(heart, particles("Hearts", heart.id, Transform(x = 0.5f, y = 0.6f)), heartSticker),
                 ),
                 Prefab(
                     name = "FX container", kind = PrefabKind.GROUP,

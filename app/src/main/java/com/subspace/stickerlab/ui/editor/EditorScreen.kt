@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Bookmarks
@@ -104,7 +105,8 @@ private enum class EditorTab(
     val toggle: ((AnimDoc, String?, Boolean) -> AnimDoc)? = null,
 ) {
     LAYERS("Layers", Icons.Filled.AccountTree),
-    ELEMENT("Element", Icons.Filled.Tune),
+    TRANSFORM("Transform", Icons.Filled.OpenWith),
+    ELEMENT("Sticker", Icons.Filled.Tune),
     MOTION(
         "Motion", Icons.Filled.Animation, { it.selected?.motion?.on ?: true },
         { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(motion = e.motion.copy(on = v)) } },
@@ -277,9 +279,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.align(Alignment.BottomCenter).padding(10.dp),
                         ) {
-                            Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (pl.kind.isElement) {
+                                Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    TransformModes(pl.kind) { k -> vm.startPlacing(pl.copy(kind = k)) }
+                                    TextButton(onClick = { vm.startPlacing(null) }) { Text("Done") }
+                                }
+                            } else Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Filled.MyLocation, null, Modifier.size(18.dp))
-                                Text("  Tap / drag: ${pl.label}", fontSize = 13.sp, maxLines = 1)
+                                Text(if (pl.kind == Placing.Kind.RECORD) "  ${pl.label}" else "  Tap / drag: ${pl.label}", fontSize = 13.sp, maxLines = 1)
                                 TextButton(onClick = { vm.startPlacing(null) }) { Text("Done") }
                             }
                         }
@@ -339,7 +346,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 ) {
                     CompositionLocalProvider(LocalPropHost provides propHost) {
                         // which element the tabs edit
-                        if (tab in listOf(EditorTab.ELEMENT, EditorTab.MOTION, EditorTab.EFFECTS, EditorTab.KEY)) {
+                        if (tab in listOf(EditorTab.TRANSFORM, EditorTab.ELEMENT, EditorTab.MOTION, EditorTab.EFFECTS, EditorTab.KEY)) {
                             ui.selected?.let { sel ->
                                 Text(
                                     "Editing: ${sel.name.ifBlank { sel.kind.label }} (${sel.kind.label})",
@@ -353,6 +360,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 onAddFromGallery = { addGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 onAddFromFiles = { addFiles.launch(arrayOf("image/*")) },
                             )
+                            EditorTab.TRANSFORM -> TransformPanel(ui, vm, onPlace = vm::startPlacing)
                             EditorTab.ELEMENT -> ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing)
                             EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing)
                             EditorTab.EFFECTS -> EffectsPanel(

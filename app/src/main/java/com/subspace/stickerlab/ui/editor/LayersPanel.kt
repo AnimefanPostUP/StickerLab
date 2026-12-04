@@ -4,11 +4,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,50 +17,65 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.SubdirectoryArrowRight
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.ClipEntry
 import com.subspace.stickerlab.data.ClipKind
@@ -74,12 +87,12 @@ import com.subspace.stickerlab.data.Props
 /** One row of the hierarchy: an element at its depth. */
 private data class TreeRow(val el: Element, val depth: Int, val hasChildren: Boolean)
 
-/** The hierarchy: siblings front first (as drawn, see [AnimDoc.drawOrder]); children under their parent. */
+/** The hierarchy front first (as drawn, see [AnimDoc.drawOrder]); children under their parent. */
 private fun tree(doc: AnimDoc): List<TreeRow> {
     val out = ArrayList<TreeRow>()
     val seen = HashSet<String>()
     fun add(parent: String?, depth: Int) {
-        for (k in doc.siblings(parent).reversed()) {
+        for (k in doc.layerOrder(parent).reversed()) {
             if (!seen.add(k.id)) continue
             val kids = doc.siblings(k.id)
             out += TreeRow(k, depth, kids.isNotEmpty())
@@ -98,12 +111,18 @@ private fun kindIcon(k: ElementKind, open: Boolean = true) = when (k) {
     ElementKind.STICKER -> Icons.Filled.Image
 }
 
+/** A row being dragged: the finger in root coordinates where it started and where it is now. */
+private data class RowDrag(val id: String, val startY: Float, val y: Float)
+
+/** Where a drag would land: the row under the finger and the part of it. */
+private data class DropTarget(val id: String, val zone: DropZone)
+
 /**
  * Layers: every sticker, particle system and group of the scene as a tree (stickers stand
- * out with their picture). Tap = select (the other tabs edit it); eye = show / hide; arrows =
- * drawing order; ⋮ = duplicate, delete, attach to another element, copy / paste effects & motion.
+ * out with their picture). Tap = select (the other tabs edit it); long-press and drag = move
+ * (onto the upper / lower edge of a row = next to it, onto its middle = into it); eye = show /
+ * hide; arrows = one step in the drawing order; ⋮ = rename, duplicate, delete, copy / paste.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LayersPanel(
     ui: EditorUi,
@@ -114,60 +133,88 @@ fun LayersPanel(
     onAddFromFiles: () -> Unit,
 ) {
     val doc = ui.doc
-    var addSticker by remember { mutableStateOf(false) }
+    var addMenu by remember { mutableStateOf(false) }
     var addParticles by remember { mutableStateOf(false) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box {
-            FilledTonalButton(onClick = { addSticker = true }, modifier = Modifier.height(34.dp), enabled = !ui.importing) {
-                Icon(Icons.Filled.AddPhotoAlternate, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Sticker", fontSize = 12.sp)
-            }
-            DropdownMenu(addSticker, { addSticker = false }) {
-                DropdownMenuItem(text = { Text("Gallery") }, leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null) }, onClick = { addSticker = false; onAddFromGallery() })
-                DropdownMenuItem(text = { Text("Files (PNG / WebP)") }, leadingIcon = { Icon(Icons.Filled.FileOpen, null) }, onClick = { addSticker = false; onAddFromFiles() })
-            }
+    Box {
+        FilledTonalButton(onClick = { addMenu = true }, modifier = Modifier.height(34.dp), enabled = !ui.importing) {
+            Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("New", fontSize = 12.sp)
         }
-        Box {
-            FilledTonalButton(onClick = { addParticles = true }, modifier = Modifier.height(34.dp)) {
-                Icon(Icons.Filled.Grain, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Particles", fontSize = 12.sp)
+        DropdownMenu(addMenu, { addMenu = false }) {
+            DropdownMenuItem(text = { Text("Sticker from Gallery") }, leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null) }, onClick = { addMenu = false; onAddFromGallery() })
+            DropdownMenuItem(text = { Text("Sticker from Files (PNG / WebP)") }, leadingIcon = { Icon(Icons.Filled.FileOpen, null) }, onClick = { addMenu = false; onAddFromFiles() })
+            DropdownMenuItem(text = { Text("Particles…") }, leadingIcon = { Icon(Icons.Filled.Grain, null) }, onClick = { addMenu = false; addParticles = true })
+            HorizontalDivider()
+            DropdownMenuItem(text = { Text("Folder") }, leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) }, onClick = { addMenu = false; vm.addFolder() })
+            DropdownMenuItem(text = { Text("Empty") }, leadingIcon = { Icon(Icons.Filled.CenterFocusStrong, null) }, onClick = { addMenu = false; vm.addGroup() })
+            DropdownMenuItem(text = { Text("FX Bundle") }, leadingIcon = { Icon(Icons.Filled.AutoAwesome, null) }, onClick = { addMenu = false; vm.addBundle() })
+        }
+        DropdownMenu(addParticles, { addParticles = false }) {
+            DropdownMenuItem(text = { Text("Empty system") }, onClick = { addParticles = false; vm.addParticles(null) })
+            ParticleSpecs.PRESETS.forEach { (name, _) ->
+                DropdownMenuItem(text = { Text(name) }, onClick = { addParticles = false; vm.addParticles(name) })
             }
-            DropdownMenu(addParticles, { addParticles = false }) {
-                DropdownMenuItem(text = { Text("Empty system") }, onClick = { addParticles = false; vm.addParticles(null) })
-                ParticleSpecs.PRESETS.forEach { (name, _) ->
-                    DropdownMenuItem(text = { Text(name) }, onClick = { addParticles = false; vm.addParticles(name) })
-                }
-            }
-        }
-        FilledTonalButton(onClick = vm::addFolder, modifier = Modifier.height(34.dp)) {
-            Icon(Icons.Filled.CreateNewFolder, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Folder", fontSize = 12.sp)
-        }
-        FilledTonalButton(onClick = vm::addGroup, modifier = Modifier.height(34.dp)) {
-            Icon(Icons.Filled.CenterFocusStrong, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Empty", fontSize = 12.sp)
-        }
-        FilledTonalButton(onClick = vm::addBundle, modifier = Modifier.height(34.dp)) {
-            Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("FX Bundle", fontSize = 12.sp)
         }
     }
     Spacer(Modifier.height(4.dp))
     val rows = tree(doc)
-    rows.forEach { r -> LayerRow(r, ui, vm, imageThumbs, slots) }
-    Hint(
-        "Top = in front. Elements inside another one live in its coordinate system: they move, turn, " +
-            "scale and fade with it (and are drawn in front of it, or behind). Folders only organize; " +
-            "Empties are invisible placeholders that carry position and motion. FX Bundles carry effects " +
-            "and motion for their parent, their content or the siblings below them. New elements go into the " +
-            "selected folder / empty. ⋮ = attach, put into a new folder / empty, duplicate with content.",
-    )
+    // row bounds (top, bottom) in root coordinates, to find the row under the finger
+    val bounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
+    var drag by remember { mutableStateOf<RowDrag?>(null) }
+    fun targetOf(d: RowDrag): DropTarget? {
+        val cand = rows.filter { !doc.isInside(it.el.id, d.id) }.mapNotNull { r -> bounds[r.el.id]?.let { r to it } }
+        if (cand.isEmpty()) return null
+        val hit = cand.firstOrNull { (_, b) -> d.y >= b.first && d.y < b.second }
+        val (r, b) = hit ?: if (d.y < cand.first().second.first) cand.first() else cand.last()
+        val f = (d.y - b.first) / (b.second - b.first)
+        val zone = when {
+            f < 0.3f -> DropZone.ABOVE
+            f > 0.7f -> DropZone.BELOW
+            else -> DropZone.INTO
+        }
+        return DropTarget(r.el.id, zone)
+    }
+    val target = drag?.let { targetOf(it) }
+    rows.forEach { r ->
+        val d = drag?.takeIf { it.id == r.el.id }
+        LayerRow(
+            r, ui, vm, imageThumbs, slots,
+            dragging = d != null,
+            dragOffset = d?.let { it.y - it.startY } ?: 0f,
+            drop = target?.takeIf { it.id == r.el.id }?.zone,
+            onBounds = { top, bottom -> bounds[r.el.id] = top to bottom },
+            onDragStart = { y -> drag = RowDrag(r.el.id, y, y) },
+            onDrag = { dy -> drag = drag?.let { it.copy(y = it.y + dy) } },
+            onDragEnd = { cancel ->
+                val cur = drag
+                drag = null
+                if (!cancel && cur != null) targetOf(cur)?.let { t -> vm.dropOn(cur.id, t.id, t.zone) }
+            },
+        )
+    }
 }
 
 @Composable
-private fun LayerRow(r: TreeRow, ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, ImageBitmap>, slots: Map<ClipKind, List<ClipEntry>>) {
+private fun LayerRow(
+    r: TreeRow,
+    ui: EditorUi,
+    vm: EditorViewModel,
+    imageThumbs: Map<String, ImageBitmap>,
+    slots: Map<ClipKind, List<ClipEntry>>,
+    dragging: Boolean,
+    dragOffset: Float,
+    drop: DropZone?,
+    onBounds: (Float, Float) -> Unit,
+    onDragStart: (Float) -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragEnd: (cancel: Boolean) -> Unit,
+) {
     val el = r.el
     val doc = ui.doc
     val selected = ui.selected?.id == el.id
     val sticker = el.kind == ElementKind.STICKER
     val container = !el.kind.draws
     var menu by remember { mutableStateOf(false) }
-    var attach by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
     val bg = when {
         sticker -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (selected) 0.95f else 0.55f)
@@ -175,9 +222,49 @@ private fun LayerRow(r: TreeRow, ui: EditorUi, vm: EditorViewModel, imageThumbs:
         container -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f)
         else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
     }
+    val accent = MaterialTheme.colorScheme.tertiary
+    val start by rememberUpdatedState(onDragStart)
+    val move by rememberUpdatedState(onDrag)
+    val end by rememberUpdatedState(onDragEnd)
+    var top by remember { mutableFloatStateOf(0f) }
+    val indent = (r.depth * 16).dp
     Row(
-        Modifier.fillMaxWidth().padding(start = (r.depth * 16).dp, top = 2.dp, bottom = 2.dp).height(46.dp).clip(shape).background(bg)
-            .border(if (selected) 2.dp else 0.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0f), shape)
+        Modifier.fillMaxWidth()
+            // measured before the drag offset, so the bounds stay where the row belongs
+            .onGloballyPositioned { c -> top = c.positionInRoot().y; onBounds(top, top + c.size.height) }
+            .zIndex(if (dragging) 1f else 0f)
+            .graphicsLayer {
+                translationY = dragOffset
+                if (dragging) { shadowElevation = 12f; alpha = 0.92f; scaleX = 1.02f; scaleY = 1.02f }
+            }
+            .pointerInput(el.id) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { o -> start(top + o.y) },
+                    onDrag = { ch, a -> ch.consume(); move(a.y) },
+                    onDragEnd = { end(false) },
+                    onDragCancel = { end(true) },
+                )
+            }
+            .drawWithContent {
+                drawContent()
+                val w = 3.dp.toPx()
+                val x = indent.toPx()
+                when (drop) {
+                    DropZone.ABOVE -> drawRect(accent, Offset(x, 0f), Size(size.width - x, w))
+                    DropZone.BELOW -> drawRect(accent, Offset(x, size.height - w), Size(size.width - x, w))
+                    else -> {}
+                }
+            }
+            .padding(start = indent, top = 2.dp, bottom = 2.dp).height(46.dp).clip(shape).background(bg)
+            .border(
+                if (selected || drop == DropZone.INTO) 2.dp else 0.dp,
+                when {
+                    drop == DropZone.INTO -> accent
+                    selected -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.surface.copy(alpha = 0f)
+                },
+                shape,
+            )
             .clickable { vm.select(el.id) }
             .padding(horizontal = 4.dp)
             .alpha(if (el.visible) 1f else 0.5f),
@@ -186,7 +273,7 @@ private fun LayerRow(r: TreeRow, ui: EditorUi, vm: EditorViewModel, imageThumbs:
         if (r.depth > 0) Icon(Icons.Filled.SubdirectoryArrowRight, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         if (r.hasChildren) {
             Icon(
-                if (el.collapsed) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown, "Fold",
+                if (el.collapsed) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown, "Fold",
                 Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { vm.edit { it.updateElement(el.id) { e -> e.copy(collapsed = !e.collapsed) } } },
             )
         }
@@ -211,7 +298,7 @@ private fun LayerRow(r: TreeRow, ui: EditorUi, vm: EditorViewModel, imageThumbs:
                 if (container) add("${doc.siblings(el.id).size} inside")
                 if (el.kind == ElementKind.FX_BUNDLE) add("→ " + el.bundle.target.label.lowercase())
                 if (el.placeholder) add("placeholder")
-                if (el.behindParent) add("behind parent")
+                if (doc.element(el.parentId) != null) add("z " + if (el.z > 0) "+${el.z}" else "${el.z}")
                 if (el.mods.isNotEmpty()) add("${el.mods.count { it.on }} fx")
                 if (el.motion.anyOn) add("moves")
                 if (doc.anchors.any { it.elementId == el.id }) add("${doc.anchors.count { it.elementId == el.id }} ⚓")
@@ -226,18 +313,11 @@ private fun LayerRow(r: TreeRow, ui: EditorUi, vm: EditorViewModel, imageThumbs:
         Box {
             MiniButton(Icons.Filled.MoreVert, "More") { menu = true }
             DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menu = false; renaming = true })
                 DropdownMenuItem(text = { Text(if (r.hasChildren) "Duplicate with content" else "Duplicate") }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null) }, onClick = { menu = false; vm.duplicateElement(el.id) })
-                DropdownMenuItem(text = { Text("Attach to / move into…") }, leadingIcon = { Icon(Icons.Filled.SubdirectoryArrowRight, null) }, onClick = { menu = false; attach = true })
                 if (el.parentId != null) {
                     DropdownMenuItem(text = { Text("Detach (top level)") }, leadingIcon = { Icon(Icons.Filled.LinkOff, null) }, onClick = { menu = false; vm.setParent(el.id, null) })
-                    DropdownMenuItem(
-                        text = { Text(if (el.behindParent) "Draw in front of parent" else "Draw behind parent") },
-                        onClick = { menu = false; vm.edit { it.updateElement(el.id) { e -> e.copy(behindParent = !e.behindParent) } } },
-                    )
                 }
-                DropdownMenuItem(text = { Text("Put into new Folder") }, leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) }, onClick = { menu = false; vm.wrapInto(el.id, ElementKind.FOLDER) })
-                DropdownMenuItem(text = { Text("Put into new Empty") }, leadingIcon = { Icon(Icons.Filled.CenterFocusStrong, null) }, onClick = { menu = false; vm.wrapInto(el.id, ElementKind.GROUP) })
-                DropdownMenuItem(text = { Text("Put into new FX Bundle") }, leadingIcon = { Icon(Icons.Filled.AutoAwesome, null) }, onClick = { menu = false; vm.wrapInto(el.id, ElementKind.FX_BUNDLE) })
                 HorizontalDivider()
                 DropdownMenuItem(text = { Text("Copy all effects") }, enabled = el.mods.isNotEmpty(), onClick = { menu = false; vm.copyAllEffects(el.id) })
                 slots[ClipKind.EFFECT]?.firstOrNull()?.let { e ->
@@ -256,17 +336,16 @@ private fun LayerRow(r: TreeRow, ui: EditorUi, vm: EditorViewModel, imageThumbs:
                     DropdownMenuItem(text = { Text("Delete with content") }, leadingIcon = { Icon(Icons.Filled.Delete, null) }, onClick = { menu = false; vm.deleteElement(el.id, withContent = true) })
                 }
             }
-            DropdownMenu(attach, { attach = false }) {
-                Text("Attach \"${el.name}\" to", fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                doc.elements.filter { it.id != el.id && it.id != el.parentId && !doc.isInside(it.id, el.id) }
-                    .sortedBy { if (it.kind.draws) 1 else 0 }.forEach { p ->
-                    DropdownMenuItem(
-                        text = { Text(p.name.ifBlank { p.kind.label } + "  (${p.kind.label})") },
-                        leadingIcon = { Icon(kindIcon(p.kind), null) },
-                        onClick = { attach = false; vm.setParent(el.id, p.id) },
-                    )
-                }
-            }
         }
+    }
+    if (renaming) {
+        var name by remember { mutableStateOf(el.name) }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("Name") },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text(el.kind.label) }) },
+            confirmButton = { TextButton(onClick = { renaming = false; vm.rename(el.id, name) }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
+        )
     }
 }

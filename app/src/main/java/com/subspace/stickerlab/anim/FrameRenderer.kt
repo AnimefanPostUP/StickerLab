@@ -15,6 +15,7 @@ import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Migration
 import com.subspace.stickerlab.data.ModSpace
+import com.subspace.stickerlab.data.MotionTarget
 import com.subspace.stickerlab.data.PatternPlace
 import kotlin.math.max
 import kotlin.math.sign
@@ -54,6 +55,10 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
     private val busy = HashSet<String>()
     /** Which FX Bundles reach which elements. */
     val bundles = Bundles(doc)
+    /** Element id → elements whose motion targets it ([MotionTarget.OTHER]). */
+    private val motionFrom: Map<String, List<Element>> = doc.elements
+        .filter { it.motionTarget == MotionTarget.OTHER && it.motion.anyOn && it.motion.targetId != it.id && doc.element(it.motion.targetId) != null && doc.shown(it) }
+        .groupBy { it.motion.targetId }
 
     fun state(id: String): ElementState? {
         states[id]?.let { return it }
@@ -82,16 +87,28 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
             val restInv = MatrixMath.inverse(rest)
             val mo = Matrix()
             val pivots = resolver(el, restInv)
-            var wrap = if ((el.kind == ElementKind.PARTICLES && el.motionSpace == ModSpace.PER_PARTICLE) || el.kind == ElementKind.FOLDER || !bundles.movesItself(el)) 0f
-            else Motion.compute(el.motion, t, s, hw, hh, pivots, mo)
+            val ownMotion = !((el.kind == ElementKind.PARTICLES && el.motionSpace == ModSpace.PER_PARTICLE) || el.kind == ElementKind.FOLDER ||
+                !bundles.movesItself(el) || el.motionTarget == MotionTarget.OTHER)
+            var wrap = if (!ownMotion) 0f else Motion.compute(el.motion, t, s, hw, hh, pivots, mo)
+            if (ownMotion) SpecialMotion.matrix(el.motion, el.transform, t, s)?.let { mo.postConcat(it) }
+            // motion of other elements that target this one
+            motionFrom[id]?.forEach { o ->
+                val om = Matrix()
+                wrap += Motion.compute(o.motion, t, s, hw, hh, pivots, om)
+                SpecialMotion.matrix(o.motion, el.transform, t, s)?.let { om.postConcat(it) }
+                mo.postConcat(om)
+            }
             // motion of FX Bundles on top of its own
             bundles.motion[id]?.forEach { b ->
                 val bm = Matrix()
                 wrap += Motion.compute(b.motion, t, s, hw, hh, pivots, bm)
+                SpecialMotion.matrix(b.motion, el.transform, t, s)?.let { bm.postConcat(it) }
                 mo.postConcat(bm)
             }
             val world = Matrix(mo).apply { postConcat(rest) }
             content?.postConcat(world)
+            // a parent's roll across the frame (drawn as a wrap offset) carries its children along
+            doc.spaceParent(el)?.takeIf { it.passesMotion && el.transform.followMove }?.let { p -> wrap += state(p.id)?.wrapX ?: 0f }
             return ElementState(el, rest, mo, world, wrap, hw, hh, content, sticker).also { states[id] = it }
         } finally {
             busy.remove(id)
@@ -106,21 +123,22 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
     fun rest(el: Element): Matrix {
         restCache[el.id]?.let { return it }
         if (el.kind == ElementKind.FOLDER) {
-            val m = doc.spaceParent(el)?.let { p -> state(p.id)?.world ?: rest(p) }?.let { Matrix(it) } ?: Matrix()
+            val m = doc.spaceParent(el)?.let { p -> (if (p.passesMotion) state(p.id)?.world else null) ?: rest(p) }?.let { Matrix(it) } ?: Matrix()
             restCache[el.id] = m
             return m
         }
         val tr = el.transform
         val m = Matrix()
-        m.setScale(tr.scale, tr.scale)
+        // rotation and scale turn about the element's own anchor
+        val pv = el.pivot.takeIf { it.on }
+        if (pv != null) m.setTranslate(-pv.x * s, -pv.y * s)
+        m.postScale(tr.scale, tr.scale)
         m.postRotate(tr.rotation)
+        if (pv != null) m.postTranslate(pv.x * s, pv.y * s)
         val parent = doc.spaceParent(el)
         if (parent != null) {
             m.postTranslate((tr.x - 0.5f) * s, (tr.y - 0.5f) * s)
-            val ps = state(parent.id)
-            val pr = ps?.rest ?: rest(parent)
-            ps?.let { m.postConcat(MatrixMath.filter(it.motion, tr.followMove, tr.followScale, tr.followRotate)) }
-            m.postConcat(pr)
+            m.postConcat(childSpace(parent.id, tr.followMove, tr.followScale, tr.followRotate))
         } else {
             m.postTranslate(tr.x * s, tr.y * s)
         }
@@ -128,7 +146,9 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
         return m
     }
 
-    private fun resolver(el: Element, restInv: Matrix) = PivotResolver { ref, def, cur ->
+    private fun resolver(el: Element, restInv: Matrix) = PivotResolver { ref, def0, cur ->
+        // the element's own anchor replaces the effects' default points
+        val def = if (el.pivot.on) PointF(el.pivot.x * s, el.pivot.y * s) else def0
         when (ref.mode) {
             AnchorMode.DEFAULT -> MatrixMath.map(MatrixMath.filter(cur, ref.followMove, ref.followScale, ref.followRotate), def.x, def.y)
             AnchorMode.CUSTOM -> MatrixMath.map(MatrixMath.filter(cur, ref.followMove, ref.followScale, ref.followRotate), ref.x * s, ref.y * s)
@@ -153,6 +173,34 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
         val f = st?.let { MatrixMath.filter(it.motion, move, scale, rotate) } ?: Matrix()
         f.postConcat(st?.rest ?: rest(el))
         return f
+    }
+
+    /**
+     * The coordinate system children of [parentId] live in: its placement (and its motion when it
+     * passes it on, see [Element.passesMotion]), reduced to the parts the child follows ([move],
+     * [scale], [rotate], as in [Transform]). Not following the position = around the frame center.
+     */
+    fun childSpace(parentId: String, move: Boolean, scale: Boolean, rotate: Boolean): Matrix {
+        val p = doc.element(parentId) ?: return Matrix()
+        val st = state(p.id)
+        val full = (if (p.passesMotion) st?.world else null) ?: st?.rest ?: rest(p)
+        if (move && scale && rotate) return Matrix(full)
+        return MatrixMath.filter(full, move, scale, rotate).also { if (!move) it.postTranslate(s / 2, s / 2) }
+    }
+
+    /** Frame pixels of a point in [el]'s parent space (units of [Transform.x] / [Transform.y]). */
+    fun parentToFrame(el: Element, nx: Float, ny: Float): PointF {
+        val sp = doc.spaceParent(el) ?: return PointF(nx * s, ny * s)
+        val tr = el.transform
+        return MatrixMath.map(childSpace(sp.id, tr.followMove, tr.followScale, tr.followRotate), (nx - 0.5f) * s, (ny - 0.5f) * s)
+    }
+
+    /** Inverse of [parentToFrame]. */
+    fun frameToParent(el: Element, fx: Float, fy: Float): PointF {
+        val sp = doc.spaceParent(el) ?: return PointF(fx / s, fy / s)
+        val tr = el.transform
+        val l = MatrixMath.map(MatrixMath.inverse(childSpace(sp.id, tr.followMove, tr.followScale, tr.followRotate)), fx, fy)
+        return PointF(l.x / s + 0.5f, l.y / s + 0.5f)
     }
 
     /** Frame position (pixels) of a named anchor. */
@@ -255,6 +303,7 @@ class FrameRenderer(val size: Int) {
             anchor = { ref -> ev.refWorld(el, ref) },
             drawBase = { tt, c, paint -> drawBase(ev.doc, el.id, tt, c, paint, ev) },
             seed = el.id.hashCode(),
+            pivot = if (el.pivot.on) MatrixMath.map(st.world, el.pivot.x * s, el.pivot.y * s) else null,
         )
         mods.apply(active, ctx)
         return true
@@ -271,9 +320,14 @@ class FrameRenderer(val size: Int) {
     private fun drawBase(doc: AnimDoc, id: String, tt: Float, c: Canvas, paint: Paint, ev: SceneEval) {
         val e2 = SceneEval(doc, tt, size, { el -> ev.state(el.id)?.sticker })
         val st = e2.state(id) ?: return
+        // the layer is drawn shifted by the current roll (wrap) offset, so a ghost only moves by the
+        // difference, the short way round the seam (else it lands outside the layer and is cut off)
+        val s = size.toFloat()
+        var dx = st.wrapX - (ev.state(id)?.wrapX ?: 0f)
+        dx -= s * kotlin.math.round(dx / s)
         when (st.el.kind) {
             ElementKind.STICKER -> st.sticker?.let { p ->
-                c.save(); c.translate(st.wrapX, 0f)
+                c.save(); c.translate(dx, 0f)
                 c.drawBitmap(p.sticker, st.content!!, paint)
                 c.restore()
             }
@@ -281,7 +335,7 @@ class FrameRenderer(val size: Int) {
                 // ghosts of a particle system: draw into a scratch layer, then with the paint
                 val tmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
                 drawParticles(e2, st, tt, Canvas(tmp))
-                c.drawBitmap(tmp, 0f, 0f, paint)
+                c.drawBitmap(tmp, dx, 0f, paint)
             }
             ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE -> {}
         }

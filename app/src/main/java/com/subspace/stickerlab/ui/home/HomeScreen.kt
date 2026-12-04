@@ -46,6 +46,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -129,7 +130,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri) -> Unit, importing: Boo
     var renaming by remember { mutableStateOf<LabItem?>(null) }
     var deleting by remember { mutableStateOf<LabItem?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
-    BackHandler(enabled = settingsOpen) { settingsOpen = false }
+    var faqOpen by remember { mutableStateOf(false) }
+    BackHandler(enabled = settingsOpen || faqOpen) { settingsOpen = false; faqOpen = false }
 
     LifecycleResumeEffect(Unit) { reload++; onPauseOrDispose { } }
     LaunchedEffect(reload) {
@@ -167,7 +169,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri) -> Unit, importing: Boo
                         val next = COLUMN_MODES[(COLUMN_MODES.indexOf(prefs.columns).coerceAtLeast(0) + 1) % COLUMN_MODES.size]
                         appPrefs.update { it.copy(columns = next) }
                     }) { Icon(Icons.Filled.GridView, "${prefs.columns} columns – tap for more") }
-                    IconButton(onClick = { settingsOpen = !settingsOpen }) { Icon(Icons.Filled.Settings, "Settings") }
+                    IconButton(onClick = { settingsOpen = !settingsOpen; faqOpen = false }) { Icon(Icons.Filled.Settings, "Settings") }
+                    IconButton(onClick = { faqOpen = !faqOpen; settingsOpen = false }) { Icon(Icons.AutoMirrored.Filled.HelpOutline, "Help / FAQ") }
                 },
             )
         },
@@ -245,6 +248,15 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri) -> Unit, importing: Boo
                     fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(4.dp),
                 )
+            }
+            HoverPanel(
+                visible = faqOpen,
+                onClose = { faqOpen = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                maxContentHeight = 420.dp,
+                header = { Text("Help", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
+            ) {
+                FaqList()
             }
             if (importing) {
                 Surface(

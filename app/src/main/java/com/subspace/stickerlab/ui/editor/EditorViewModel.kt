@@ -1,6 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
 import android.graphics.Matrix
+import android.graphics.PointF
 
 import android.app.Application
 import android.graphics.Bitmap
@@ -24,6 +25,7 @@ import com.subspace.stickerlab.data.ClipEntry
 import com.subspace.stickerlab.data.ClipKind
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
+import com.subspace.stickerlab.data.ElementPivot
 import com.subspace.stickerlab.data.Ids
 import com.subspace.stickerlab.data.LabClipboard
 import com.subspace.stickerlab.data.LabStore
@@ -32,6 +34,7 @@ import com.subspace.stickerlab.data.Links
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.ParticleSpecs
+import com.subspace.stickerlab.data.PathPoint
 import com.subspace.stickerlab.data.Prefab
 import com.subspace.stickerlab.data.PrefabKind
 import com.subspace.stickerlab.data.PrefabRepository
@@ -56,7 +59,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.atan2
 import kotlin.math.ceil
+import kotlin.math.hypot
 import kotlin.math.max
 
 /** What a tap on the preview places while the anchor mode is on. */
@@ -66,7 +71,11 @@ data class Placing(
     val id: String,
     val label: String,
 ) {
-    enum class Kind { ANCHOR, EFFECT_ANCHOR, ELEMENT }
+    /** ELEMENT = move, ELEMENT_ROTATE / ELEMENT_SCALE = turn / size the element by dragging around its center. */
+    /** PATH_POINT: id = "elementId#index"; RECORD: drag to record the element's movement. */
+    enum class Kind { ANCHOR, EFFECT_ANCHOR, ELEMENT, ELEMENT_ROTATE, ELEMENT_SCALE, PATH_POINT, RECORD, PIVOT;
+        val isElement get() = this == ELEMENT || this == ELEMENT_ROTATE || this == ELEMENT_SCALE
+    }
 }
 
 /** Marks drawn over the preview (frame coordinates 0..1). */
@@ -87,6 +96,12 @@ data class Overlay(
 data class EmptyMark(val x: Float, val y: Float, val ax: Float, val ay: Float, val bx: Float, val by: Float, val selected: Boolean)
 
 data class AnchorMark(val id: String, val name: String, val x: Float, val y: Float, val color: Int, val selected: Boolean)
+
+/** Samples of a recorded movement (evenly over its time). */
+const val RECORD_SAMPLES = 64
+
+/** Where a dragged hierarchy row lands relative to the row under the finger. */
+enum class DropZone { ABOVE, INTO, BELOW }
 
 data class EditorUi(
     val loaded: Boolean = false,
@@ -395,26 +410,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Folder: only organizes (hide / fade / fold together), no coordinate system of its own. */
     fun addFolder() = insertElement(Element(id = Ids.new("fo"), name = "Folder", kind = ElementKind.FOLDER))
 
-    /** Puts the selected element into a new folder or empty at its place. */
-    fun wrapInto(id: String, kind: ElementKind) {
-        val d = _ui.value.doc
-        val el = d.element(id) ?: return
-        val box = Element(
-            id = Ids.new(when (kind) { ElementKind.FOLDER -> "fo"; ElementKind.FX_BUNDLE -> "fb"; else -> "gr" }), name = kind.label, kind = kind, parentId = el.parentId,
-            bundle = BundleSettings(target = BundleTarget.CHILDREN),
-            // an empty takes the element's place, so the element sits on its origin
-            transform = if (kind == ElementKind.FOLDER) Transform() else Transform(x = el.transform.x, y = el.transform.y, followMove = el.transform.followMove, followScale = el.transform.followScale, followRotate = el.transform.followRotate),
-        )
-        edit { doc ->
-            val list = doc.elements.toMutableList()
-            list.add(list.indexOfFirst { it.id == id }, box)
-            val withBox = doc.copy(elements = list)
-            val tr = keepPlace(withBox, withBox.element(id)!!, box.id, currentEval(withBox))
-            withBox.updateElement(id) { it.copy(parentId = box.id, transform = tr) }
-        }
-        select(box.id)
-    }
-
     /** Duplicates [id] together with everything inside it. */
     fun duplicateElement(id: String) {
         val d = _ui.value.doc
@@ -465,19 +460,48 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Moves an element one step in the drawing order among its siblings (same parent; up = toward
-     * the front). Its children go with it.
+     * Moves an element one step in the drawing order among its siblings (up = toward the front).
+     * Next to a sibling with another z it takes over that z. Its children go with it.
      */
-    fun moveElement(id: String, up: Boolean) = edit { d ->
-        val el = d.element(id) ?: return@edit d
-        val sib = d.siblings(d.element(el.parentId)?.takeIf { !d.isInside(it.id, id) }?.id)
+    fun moveElement(id: String, up: Boolean) {
+        val d = _ui.value.doc
+        val el = d.element(id) ?: return
+        val sib = d.layerOrder(d.element(el.parentId)?.takeIf { !d.isInside(it.id, id) }?.id)
         val k = sib.indexOfFirst { it.id == id }
-        val other = sib.getOrNull(if (up) k + 1 else k - 1) ?: return@edit d
-        val list = d.elements.toMutableList()
-        val i = list.indexOfFirst { it.id == id }; val j = list.indexOfFirst { it.id == other.id }
-        list[i] = other; list[j] = el
-        d.copy(elements = list)
+        val other = sib.getOrNull(if (up) k + 1 else k - 1) ?: return
+        dropOn(id, other.id, if (up) DropZone.ABOVE else DropZone.BELOW)
     }
+
+    /**
+     * Drag and drop in the hierarchy: [id] goes into [targetId] (in front of its content), or next
+     * to it as a sibling (ABOVE = in front of it, BELOW = behind it, taking over its z). Keeps
+     * where it is on screen when it changes its parent.
+     */
+    fun dropOn(id: String, targetId: String, zone: DropZone) {
+        val d = _ui.value.doc
+        val el = d.element(id) ?: return
+        val target = d.element(targetId) ?: return
+        if (d.isInside(targetId, id)) {
+            if (targetId != id) showMessage("Can't move an element into itself or its children"); return
+        }
+        if (zone == DropZone.INTO) { setParent(id, targetId); return }
+        val parentId = d.element(target.parentId)?.takeIf { !d.isInside(it.id, target.id) }?.id
+        val oldParent = d.element(el.parentId)?.takeIf { !d.isInside(it.id, id) }?.id
+        edit { doc ->
+            var e = doc.element(id)!!
+            if (parentId != oldParent) e = e.copy(parentId = parentId, transform = keepPlace(doc, e, parentId))
+            if (parentId != null) e = e.withZ(target.z)
+            val list = doc.elements.filter { it.id != id }.toMutableList()
+            val i = list.indexOfFirst { it.id == targetId }
+            list.add(if (zone == DropZone.ABOVE) i + 1 else i, e)
+            doc.copy(elements = list)
+        }
+    }
+
+    fun rename(id: String, name: String) = edit { it.updateElement(id) { e -> e.copy(name = name.trim()) } }
+
+    /** Z offset from the parent; 0 is skipped (the step jumps over it). */
+    fun setZ(id: String, z: Int) = edit { it.updateElement(id) { e -> e.withZ(z) } }
 
     /**
      * Transform of [el] that keeps it where it is on screen (position, rotation and scale) once it
@@ -492,9 +516,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val space = target?.let { if (it.kind.hasSpace) it else doc.spaceParent(it) }
         val local = Matrix(rest)
         if (space != null) {
-            local.postConcat(MatrixMath.inverse(ev.anchorMatrix(space.id, tr.followMove, tr.followScale, tr.followRotate)))
+            local.postConcat(MatrixMath.inverse(ev.childSpace(space.id, tr.followMove, tr.followScale, tr.followRotate)))
         }
-        val c = MatrixMath.map(local, 0f, 0f)
+        // the position is where the anchor would be without rotation / scale (see [SceneEval.rest])
+        val px = if (el.pivot.on) el.pivot.x * PREVIEW else 0f
+        val py = if (el.pivot.on) el.pivot.y * PREVIEW else 0f
+        val c = MatrixMath.map(local, px, py).let { PointF(it.x - px, it.y - py) }
         val off = if (space != null) 0.5f else 0f
         return tr.copy(
             x = c.x / PREVIEW + off, y = c.y / PREVIEW + off,
@@ -606,7 +633,107 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- the element's own anchor (pivot) ----------------------------------------------------
+
+    /**
+     * Sets [id]'s own anchor (local frame units, 0 / 0 = center) without moving the element: its
+     * position is shifted by the change of the anchor's offset under rotation and scale.
+     */
+    fun setPivot(id: String, on: Boolean, x: Float, y: Float, live: Boolean = false) {
+        val f: (AnimDoc) -> AnimDoc = { doc ->
+            doc.updateElement(id) { e -> e.withPivot(ElementPivot(on, x, y)) }
+        }
+        if (live) update(f) else edit(f)
+    }
+
+    /** The anchor at a point of the selected element's box: [fx] / [fy] = -1..1 (0 / 0 = center, 0 / 1 = bottom). */
+    fun setPivotAt(id: String, fx: Float, fy: Float) {
+        val d = _ui.value.doc
+        val st = currentEval(d).state(id) ?: return
+        val hw = if (st.hw > 0f) st.hw else PREVIEW * 0.1f
+        val hh = if (st.hh > 0f) st.hh else PREVIEW * 0.1f
+        setPivot(id, true, fx * hw / PREVIEW, fy * hh / PREVIEW)
+    }
+
+    // ---- special motion: linear path and recording ----------------------------------------
+
+    /** Adds a point to the selected element's path (next to the last one) and starts placing it. */
+    fun addPathPoint() {
+        val el = _ui.value.selected ?: return
+        val pts = el.motion.path.points
+        val last = pts.lastOrNull()
+        val pt = last?.copy(x = last.x + 0.12f) ?: PathPoint()
+        editSel { it.copy(motion = it.motion.copy(on = true, path = it.motion.path.copy(on = true, points = pts + pt))) }
+        startPlacing(Placing(Placing.Kind.PATH_POINT, "${el.id}#${pts.size}", "Point ${pts.size + 1}"))
+    }
+
+    private fun placePathPoint(p: Placing, fx: Float, fy: Float, final: Boolean) {
+        val id = p.id.substringBefore('#'); val i = p.id.substringAfter('#').toIntOrNull() ?: return
+        val d = _ui.value.doc
+        val el = d.element(id) ?: return
+        val l = currentEval(d).frameToParent(el, fx, fy)
+        update { doc ->
+            doc.updateElement(id) { e ->
+                val pts = e.motion.path.points
+                if (i !in pts.indices) e else e.copy(motion = e.motion.copy(path = e.motion.path.copy(
+                    points = pts.toMutableList().also { it[i] = it[i].copy(x = l.x - e.transform.x, y = l.y - e.transform.y) },
+                )))
+            }
+        }
+        if (final) commit()
+    }
+
+    /** Recording: finger positions (time, parent space) of the running gesture, and the element's place before it. */
+    private var recording: MutableList<Triple<Long, Float, Float>>? = null
+    private var recordFrom: Transform? = null
+
+    private fun record(p: Placing, fx: Float, fy: Float, final: Boolean) {
+        val d = _ui.value.doc
+        val el = d.element(p.id) ?: return
+        val l = currentEval(d).frameToParent(el, fx, fy)
+        val rec = recording ?: ArrayList<Triple<Long, Float, Float>>().also {
+            recording = it; recordFrom = el.transform
+            // the old recording would play on top while recording
+            update { doc -> doc.updateElement(el.id) { e -> e.copy(motion = e.motion.copy(recorded = e.motion.recorded.copy(on = false))) } }
+        }
+        rec += Triple(System.nanoTime(), l.x, l.y)
+        val from = recordFrom ?: el.transform
+        val (_, x0, y0) = rec.first()
+        if (!final) {
+            // the element follows the finger while recording
+            update { doc -> doc.updateElement(el.id) { e -> e.copy(transform = e.transform.copy(x = from.x + l.x - x0, y = from.y + l.y - y0)) } }
+            return
+        }
+        recording = null; recordFrom = null
+        if (rec.size < 3) {
+            update { doc -> doc.updateElement(el.id) { e -> e.copy(transform = from, motion = e.motion.copy(recorded = el.motion.recorded)) } }
+            return
+        }
+        // evenly in time
+        val n = RECORD_SAMPLES
+        val t0 = rec.first().first; val t1 = rec.last().first.coerceAtLeast(t0 + 1)
+        val xy = ArrayList<Float>(2 * n)
+        var j = 0
+        for (k in 0 until n) {
+            val tt = t0 + (t1 - t0) * k / (n - 1)
+            while (j < rec.size - 2 && rec[j + 1].first < tt) j++
+            val a = rec[j]; val b = rec[j + 1]
+            val f = if (b.first > a.first) ((tt - a.first).toFloat() / (b.first - a.first)).coerceIn(0f, 1f) else 0f
+            xy += a.second + (b.second - a.second) * f - x0
+            xy += a.third + (b.third - a.third) * f - y0
+        }
+        update { doc ->
+            doc.updateElement(el.id) { e ->
+                e.copy(transform = from, motion = e.motion.copy(on = true, recorded = e.motion.recorded.copy(on = true, xy = xy)))
+            }
+        }
+        commit()
+        showMessage("Recorded ${"%.1f".format((t1 - t0) / 1e9)} s of movement")
+    }
+
     fun startPlacing(p: Placing?) {
+        turnStart = null
+        recording = null; recordFrom = null
         _ui.update { it.copy(placing = p, showAnchors = it.showAnchors || p != null) }
         if (p != null) _playing.value = false
     }
@@ -614,9 +741,53 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun currentEval(d: AnimDoc): SceneEval =
         FrameRenderer.eval(d, _index.value / d.output.frames.coerceAtLeast(1).toFloat(), PREVIEW, previewCache)
 
+    /** Rotate / scale gesture: the element's center (frame pixels), the finger and the transform where it started. */
+    private var turnStart: Triple<PointF, PointF, Transform>? = null
+
+    /** Rotate / scale by dragging: angle and distance of the finger around the element's center, relative to the start. */
+    private fun turnAt(p: Placing, fx: Float, fy: Float, final: Boolean) {
+        val d = _ui.value.doc
+        val el = d.element(p.id) ?: return
+        val st = turnStart ?: run {
+            val rest = currentEval(d).state(el.id)?.rest ?: return
+            val pv = el.pivot.takeIf { it.on }
+            Triple(MatrixMath.map(rest, (pv?.x ?: 0f) * PREVIEW, (pv?.y ?: 0f) * PREVIEW), PointF(fx, fy), el.transform).also { turnStart = it }
+        }
+        val (c, s0, tr) = st
+        val tr2 = if (p.kind == Placing.Kind.ELEMENT_ROTATE) {
+            val a0 = Math.toDegrees(atan2((s0.y - c.y).toDouble(), (s0.x - c.x).toDouble()))
+            val a1 = Math.toDegrees(atan2((fy - c.y).toDouble(), (fx - c.x).toDouble()))
+            var r = (tr.rotation + (a1 - a0)).toFloat()
+            while (r > 180f) r -= 360f
+            while (r < -180f) r += 360f
+            tr.copy(rotation = r)
+        } else {
+            val d0 = hypot(s0.x - c.x, s0.y - c.y).coerceAtLeast(PREVIEW * 0.03f)
+            val d1 = hypot(fx - c.x, fy - c.y)
+            val spec = Props.transformSpec("scale")
+            tr.copy(scale = (tr.scale * d1 / d0).coerceIn(spec.min, spec.max))
+        }
+        update { it.updateElement(el.id) { e -> e.copy(transform = tr2) } }
+        if (final) { turnStart = null; commit() }
+    }
+
     /** Anchor mode: puts the current target at normalized frame position ([nx], [ny]). [final] = end of the gesture. */
     fun placeAt(nx: Float, ny: Float, final: Boolean) {
         val p = _ui.value.placing ?: return
+        when (p.kind) {
+            Placing.Kind.ELEMENT_ROTATE, Placing.Kind.ELEMENT_SCALE -> { turnAt(p, nx * PREVIEW, ny * PREVIEW, final); return }
+            Placing.Kind.PATH_POINT -> { placePathPoint(p, nx * PREVIEW, ny * PREVIEW, final); return }
+            Placing.Kind.RECORD -> { record(p, nx * PREVIEW, ny * PREVIEW, final); return }
+            Placing.Kind.PIVOT -> {
+                val d = _ui.value.doc
+                val el = d.element(p.id) ?: return
+                val rest = currentEval(d).state(el.id)?.rest ?: return
+                val l = MatrixMath.map(MatrixMath.inverse(rest), nx * PREVIEW, ny * PREVIEW)
+                setPivot(el.id, true, l.x / PREVIEW, l.y / PREVIEW, live = !final)
+                return
+            }
+            else -> {}
+        }
         val d = _ui.value.doc
         val ev = currentEval(d)
         val fx = nx * PREVIEW; val fy = ny * PREVIEW
@@ -642,12 +813,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val el = doc.element(p.id) ?: return@update doc
                     val tr = el.transform
                     val space = doc.spaceParent(el)
-                    val (x, y) = if (el.kind == ElementKind.FOLDER) return@update doc else if (space == null) nx to ny else {
-                        val (lx, ly) = local(space.id, tr.followMove, tr.followScale, tr.followRotate)
-                        lx + 0.5f to ly + 0.5f
-                    }
+                    if (el.kind == ElementKind.FOLDER) return@update doc
+                    val (x, y) = ev.frameToParent(el, fx, fy).let { it.x to it.y }
                     doc.updateElement(el.id) { it.copy(transform = tr.copy(x = x, y = y)) }
                 }
+                else -> doc
             }
         }
         if (final) commit()
@@ -888,7 +1058,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val b = ev.center(el.id) ?: return@let null
             listOf(a.x / s to a.y / s, b.x / s to b.y / s)
         }.orEmpty()
-        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, empties = empties, parentLine = parentLine)
+        // the selected element's path points
+        val pathMarks = sel?.takeIf { it.motion.path.on }?.let { el ->
+            el.motion.path.points.mapIndexed { i, pt ->
+                val w = ev.parentToFrame(el, el.transform.x + pt.x, el.transform.y + pt.y)
+                val id = "${el.id}#$i"
+                AnchorMark(id, "P${i + 1}", w.x / s, w.y / s, 0xFFFFB300.toInt(), u.placing?.id == id)
+            }
+        }.orEmpty()
+        val pivotMark = sel?.takeIf { it.pivot.on }?.let { el ->
+            val w = ev.state(el.id)?.world ?: return@let null
+            val p = MatrixMath.map(w, el.pivot.x * s, el.pivot.y * s)
+            AnchorMark("pivot:${el.id}", "Anchor", p.x / s, p.y / s, 0xFF00E676.toInt(), u.placing?.kind == Placing.Kind.PIVOT)
+        }
+        val ownMarks = pathMarks + listOfNotNull(pivotMark)
+        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, pivots = ownMarks, empties = empties, parentLine = parentLine)
         val marks = doc.anchors.mapNotNull { a ->
             ev.anchorWorld(a.id)?.let { AnchorMark(a.id, a.name, it.x / s, it.y / s, a.colorArgb, a.id == u.selectedAnchorId) }
         }
@@ -900,7 +1084,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ev.refWorld(el, ref)?.let { AnchorMark(path, Props.label(doc, path).substringAfter("› ").substringBeforeLast(" › Anchor"), it.x / s, it.y / s, 0xFF00B0FF.toInt(), u.placing?.id == path) }
             }
         }.orEmpty()
-        return Overlay(marks, corners, center, pivots, empties, parentLine)
+        return Overlay(marks, corners, center, pivots + ownMarks, empties, parentLine)
     }
 
     // ---- preset thumbnails ----------------------------------------------------------------

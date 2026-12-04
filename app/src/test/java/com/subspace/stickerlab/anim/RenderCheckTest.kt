@@ -20,6 +20,7 @@ import com.subspace.stickerlab.data.Prefabs
 import com.subspace.stickerlab.data.ColorSettings
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
+import com.subspace.stickerlab.data.ElementPivot
 import com.subspace.stickerlab.data.Fx
 import com.subspace.stickerlab.data.KeySettings
 import com.subspace.stickerlab.data.LinkCurve
@@ -28,6 +29,11 @@ import com.subspace.stickerlab.data.Migration
 import com.subspace.stickerlab.data.ModSpace
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.MotionSettings
+import com.subspace.stickerlab.data.MotionTarget
+import com.subspace.stickerlab.data.PathMotion
+import com.subspace.stickerlab.data.PathPoint
+import com.subspace.stickerlab.data.Playback
+import com.subspace.stickerlab.data.RecordedMotion
 import com.subspace.stickerlab.data.OutputSettings
 import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.data.PatternPlace
@@ -277,6 +283,146 @@ class RenderCheckTest {
     }
 
     @Test
+    fun childrenMoveWithTheirParentUnlessOnlyItself() {
+        val hop = MotionSettings(hover = Fx(true, 1f, 1))
+        val st = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", motion = hop, transform = Transform(x = 0.3f, y = 0.4f))
+        val onSticker = Element(id = "c", kind = ElementKind.STICKER, image = "sticker.png", parentId = "s", transform = Transform(x = 0.6f, y = 0.5f))
+        val alone = st.copy(id = "a", motion = hop.copy(target = MotionTarget.SELF))
+        val onAlone = onSticker.copy(id = "d", parentId = "a")
+        val roller = st.copy(id = "r", motion = MotionSettings(roll = Fx(true, 0f, 1)))
+        val onRoller = onSticker.copy(id = "q", parentId = "r")
+        val doc = AnimDoc(version = 2, elements = listOf(st, onSticker, alone, onAlone, roller, onRoller))
+        val a = SceneEval(doc, 0.25f, 100, { null })
+        val b = SceneEval(doc, 0.75f, 100, { null })
+        fun dy(id: String) = kotlin.math.abs(a.center(id)!!.y - b.center(id)!!.y)
+        // by default the child moves with its parent (like Unity)
+        assertTrue(dy("s") > 1f); assertEquals(dy("s"), dy("c"), 1e-3f)
+        // "Only itself": the child stays hooked onto the parent's placement
+        assertTrue(dy("a") > 1f)
+        assertEquals(40f, a.center("d")!!.x, 1e-3f); assertEquals(40f, a.center("d")!!.y, 1e-3f); assertEquals(0f, dy("d"), 1e-3f)
+        // a roll across the frame carries the child along
+        assertTrue(a.state("r")!!.wrapX != 0f)
+        assertEquals(a.state("r")!!.wrapX, a.state("q")!!.wrapX, 1e-3f)
+    }
+
+    @Test
+    fun childrenFollowTheParentsTransformLikeUnity() {
+        val st = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", transform = Transform(rotation = 90f))
+        val c = Element(id = "c", kind = ElementKind.PARTICLES, parentId = "s", transform = Transform(x = 0.6f, y = 0.5f))
+        val noRot = c.copy(id = "n", transform = c.transform.copy(followRotate = false))
+        val ev = SceneEval(AnimDoc(version = 2, elements = listOf(st, c, noRot)), 0f, 100, { null })
+        // 0.1 to the right, turned by the parent's 90° → below it
+        assertEquals(50f, ev.center("c")!!.x, 1e-3f); assertEquals(60f, ev.center("c")!!.y, 1e-3f)
+        // not following the rotation: just to the right
+        assertEquals(60f, ev.center("n")!!.x, 1e-3f); assertEquals(50f, ev.center("n")!!.y, 1e-3f)
+    }
+
+    @Test
+    fun motionTargetPicksWhoMoves() {
+        val hop = MotionSettings(hover = Fx(true, 1f, 1))
+        val withKids = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", motion = hop.copy(target = MotionTarget.WITH_CHILDREN))
+        val kid = Element(id = "k", kind = ElementKind.PARTICLES, parentId = "s")
+        val driver = Element(id = "d", kind = ElementKind.STICKER, image = "sticker.png", motion = hop.copy(target = MotionTarget.OTHER, targetId = "o"))
+        val other = Element(id = "o", kind = ElementKind.PARTICLES, transform = Transform(x = 0.2f))
+        val doc = AnimDoc(version = 2, elements = listOf(withKids, kid, driver, other))
+        val a = SceneEval(doc, 0.25f, 100, { null }); val b = SceneEval(doc, 0.75f, 100, { null })
+        fun moved(id: String) = kotlin.math.abs(a.center(id)!!.y - b.center(id)!!.y) > 1f
+        assertTrue(moved("s")); assertTrue(moved("k"))
+        assertTrue(!moved("d")); assertTrue(moved("o"))
+    }
+
+    @Test
+    fun linearPathEasesThroughItsPoints() {
+        val p0 = PathPoint(easeIn = 0f, easeOut = 0f)
+        val p1 = PathPoint(x = 0.2f, rotation = 90f, easeIn = 0f, easeOut = 0f)
+        val loop = PathMotion(on = true, points = listOf(p0, p1))
+        assertEquals(0f, SpecialMotion.path(loop, 0f)!!.x, 1e-5f)
+        assertEquals(0.1f, SpecialMotion.path(loop, 0.25f)!!.x, 1e-5f)
+        assertEquals(0.2f, SpecialMotion.path(loop, 0.5f)!!.x, 1e-5f)
+        assertEquals(45f, SpecialMotion.path(loop, 0.75f)!!.rotation, 1e-3f)
+        val repeat = loop.copy(playback = Playback.REPEAT)
+        assertEquals(0.1f, SpecialMotion.path(repeat, 0.5f)!!.x, 1e-5f)
+        // falloffs: 1 / 1 = smoothstep, slow at both points
+        assertEquals(0.15625f, SpecialMotion.ease(0.25f, 1f, 1f), 1e-5f)
+        assertEquals(0.25f, SpecialMotion.ease(0.25f, 0f, 0f), 1e-5f)
+        // longer time on the first point: halfway through the cycle is not yet at P1
+        val slow = loop.copy(points = listOf(p0.copy(time = 3f), p1))
+        assertTrue(SpecialMotion.path(slow, 0.5f)!!.x < 0.2f)
+        // offsets are in the parent's space, whatever the element's own rotation and scale
+        val el = Element(id = "e", kind = ElementKind.PARTICLES, transform = Transform(rotation = 90f, scale = 2f), motion = MotionSettings(path = loop))
+        val ev = SceneEval(AnimDoc(version = 2, elements = listOf(el)), 0.5f, 100, { null })
+        assertEquals(70f, ev.center("e")!!.x, 1e-3f); assertEquals(50f, ev.center("e")!!.y, 1e-3f)
+    }
+
+    @Test
+    fun recordingLoopsBackToTheStart() {
+        val xy = listOf(0.1f, 0.1f, 0.2f, 0.1f, 0.3f, 0.2f)
+        val loop = RecordedMotion(on = true, xy = xy)
+        assertEquals(0f, SpecialMotion.recorded(loop, 0f)!!.x, 1e-5f)
+        assertEquals(0f, SpecialMotion.recorded(loop, 0.9999f)!!.x, 1e-3f)
+        val pp = loop.copy(playback = Playback.PING_PONG)
+        assertEquals(0.2f, SpecialMotion.recorded(pp, 0.5f)!!.x, 1e-5f)
+        assertEquals(0.1f, SpecialMotion.recorded(pp, 0.5f)!!.y, 1e-5f)
+        val rep = loop.copy(playback = Playback.REPEAT)
+        assertEquals(0.1f, SpecialMotion.recorded(rep, 0.5f)!!.x, 1e-5f)
+    }
+
+    @Test
+    fun elementsTurnAboutTheirOwnAnchor() {
+        val pv = ElementPivot(on = true, x = 0.1f, y = 0f)
+        // rotation 90° about the anchor 10 px right of the center: the center goes up
+        val turned = Element(id = "t", kind = ElementKind.PARTICLES, transform = Transform(rotation = 90f), pivot = pv)
+        // a spin with its point on "Default" turns about the anchor too (quarter turn at t = 0.25)
+        val spun = Element(id = "s", kind = ElementKind.PARTICLES, pivot = pv, motion = MotionSettings(spin = Fx(true, 0f, 1)))
+        val plain = spun.copy(id = "p", pivot = ElementPivot())
+        val ev = SceneEval(AnimDoc(version = 2, elements = listOf(turned, spun, plain)), 0.25f, 100, { null })
+        assertEquals(60f, ev.center("t")!!.x, 1e-3f); assertEquals(40f, ev.center("t")!!.y, 1e-3f)
+        assertEquals(60f, ev.center("s")!!.x, 1e-3f); assertEquals(40f, ev.center("s")!!.y, 1e-3f)
+        assertEquals(50f, ev.center("p")!!.x, 1e-3f); assertEquals(50f, ev.center("p")!!.y, 1e-3f)
+    }
+
+    @Test
+    fun movingTheAnchorKeepsTheElementInPlace() {
+        val el = Element(id = "e", kind = ElementKind.PARTICLES, transform = Transform(x = 0.4f, y = 0.6f, rotation = 37f, scale = 1.7f))
+        fun world(e: Element): FloatArray {
+            val ev = SceneEval(AnimDoc(version = 2, elements = listOf(e)), 0f, 100, { null })
+            return floatArrayOf(0f, 0f, 20f, 10f).also { ev.state("e")!!.world.mapPoints(it) }
+        }
+        val before = world(el)
+        val moved = el.withPivot(ElementPivot(on = true, x = 0.2f, y = -0.15f))
+        val again = moved.withPivot(ElementPivot(on = true, x = -0.3f, y = 0.05f))
+        val off = again.withPivot(ElementPivot())
+        for (e in listOf(moved, again, off)) world(e).forEachIndexed { i, v -> assertEquals(before[i], v, 1e-2f) }
+        assertEquals(0.4f, off.transform.x, 1e-4f); assertEquals(0.6f, off.transform.y, 1e-4f)
+    }
+
+    @Test
+    fun effectsDefaultToTheElementAnchor() {
+        val mod = VisualMod.create(ModType.GLOW)
+        val ctx = ModContext(10, 10, 0f, 10f, Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888), android.graphics.PointF(5f, 5f), 3f,
+            android.graphics.RectF(0f, 0f, 10f, 10f), pivot = android.graphics.PointF(2f, 8f))
+        val p = ModRenderer(10, 10).anchorOr(ctx, mod, android.graphics.PointF(5f, 5f))
+        assertEquals(2f, p.x, 1e-6f); assertEquals(8f, p.y, 1e-6f)
+    }
+
+    @Test
+    fun zOffsetOrdersChildrenAroundTheirParent() {
+        val p = Element(id = "p", kind = ElementKind.GROUP)
+        val a = Element(id = "a", kind = ElementKind.PARTICLES, parentId = "p", zOffset = 2)
+        val b = Element(id = "b", kind = ElementKind.PARTICLES, parentId = "p", zOffset = -1)
+        val c = Element(id = "c", kind = ElementKind.PARTICLES, parentId = "p", zOffset = -2)
+        val d = Element(id = "d", kind = ElementKind.PARTICLES, parentId = "p", zOffset = 1)
+        val old = Element(id = "o", kind = ElementKind.PARTICLES, parentId = "p", behindParent = true)
+        val doc = AnimDoc(version = 2, elements = listOf(p, a, b, c, d, old))
+        // -2, then -1 in list order (b, then the old "behind parent"), the parent, +1, +2
+        assertEquals(listOf("c", "b", "o", "p", "d", "a"), doc.drawOrder().map { it.id })
+        assertEquals(listOf("c", "b", "o", "d", "a"), doc.layerOrder("p").map { it.id })
+        // 0 is no z level
+        assertEquals(1, a.withZ(0).z)
+        assertEquals(-3, old.withZ(-3).z)
+    }
+
+    @Test
     fun bundlesReachTheirTargets() {
         val st = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png")
         val other = Element(id = "o", kind = ElementKind.STICKER, image = "sticker.png")
@@ -285,12 +431,30 @@ class RenderCheckTest {
         val below = Element(id = "c", kind = ElementKind.FX_BUNDLE, mods = listOf(VisualMod.create(ModType.GLOW)), bundle = BundleSettings(target = BundleTarget.BELOW))
         val doc = AnimDoc(version = 2, elements = listOf(st, onParent, other, below))
         val b = Bundles(doc)
-        assertEquals(listOf("b"), b.effects["s"]?.map { it.id })
+        assertEquals(listOf("b", "c"), b.effects["s"]?.map { it.id })
         assertEquals(listOf("b"), b.motion["s"]?.map { it.id })
         assertEquals(setOf("s", "o"), b.effectTargets(below).map { it.id }.toSet())
         assertTrue(b.modsOf(st).any { it.id == hue.id })
         // a hidden bundle does nothing
         assertTrue(Bundles(doc.updateElement("b") { it.copy(visible = false) }).effects["s"]?.none { it.id == "b" } ?: true)
+    }
+
+    @Test
+    fun trailStaysBehindARollingSticker() {
+        val prep = StickerPrep.prepare(sticker(), 40, KeySettings())
+        val trail = VisualMod.create(ModType.TRAIL).let { it.copy(params = it.params + ("spacing" to 1f)) }
+        val el = Element(
+            id = "s", kind = ElementKind.STICKER, image = "sticker.png", transform = Transform(size = 0.2f),
+            motion = MotionSettings(roll = Fx(true, 0f, 1)), mods = listOf(trail),
+        )
+        val doc = AnimDoc(version = 2, elements = listOf(el))
+        val out = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+        // halfway: the sticker sits on the right edge (wrapping to the left), its ghosts just left of it
+        FrameRenderer(100).render({ prep }, doc, 0.5f, out)
+        save(out, "trail_roll.png")
+        fun alphaIn(x0: Int, x1: Int) = (x0 until x1).sumOf { x -> (0 until 100).count { y -> Color.alpha(out.getPixel(x, y)) > 20 } }
+        assertEquals("ghosts far away from the sticker", 0, alphaIn(15, 55))
+        assertTrue("no ghosts behind the sticker", alphaIn(60, 88) > 50)
     }
 
     @Test

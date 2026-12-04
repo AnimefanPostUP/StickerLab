@@ -196,7 +196,7 @@ private fun ModCard(
         if (spec.anchorLabel != null) {
             val path = Props.modAnchor(elId, m.id)
             AnchorRow(
-                spec.anchorLabel.take(8), m.anchor, "element center", ui.doc.anchors, path,
+                spec.anchorLabel.take(8), m.anchor, if (ui.doc.element(elId)?.pivot?.on == true) "element anchor" else "element center", ui.doc.anchors, path,
                 onChange = { r -> set(m.copy(anchor = r), false) },
                 onPlace = { onPlace(Placing(Placing.Kind.EFFECT_ANCHOR, path, "${m.title}: ${spec.anchorLabel}")) },
                 onNewAnchor = {

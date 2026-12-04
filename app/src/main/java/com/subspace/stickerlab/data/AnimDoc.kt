@@ -17,6 +17,67 @@ data class Fx(
     val anchor: AnchorRef = AnchorRef(),
 )
 
+/** Who a motion moves. */
+@Serializable
+enum class MotionTarget(val label: String) {
+    /** Only this element; its children stay hooked onto its placement. */
+    SELF("Only itself"),
+    /** This element and everything inside it (like animating a parent's transform in Unity). The default. */
+    WITH_CHILDREN("Itself and its children"),
+    /** Another element ([MotionSettings.targetId]) instead of this one. */
+    OTHER("Another element"),
+}
+
+/** How a path or a recording plays within one cycle. */
+@Serializable
+enum class Playback(val label: String) {
+    /** Back to the start at the end (a path closes to its first point, a recording blends back). */
+    LOOP("Loop"),
+    /** Forward, then backward. */
+    PING_PONG("Ping-pong"),
+    /** Forward, then jumps back to the start. */
+    REPEAT("Repeat"),
+}
+
+/**
+ * A point of a linear path: offset from the element's place in its parent's space (units of
+ * [Transform.x] / [Transform.y]), with its rotation (degrees) and scale. [easeIn] / [easeOut] =
+ * falloff of the movement into / out of the point (0 = linear, 1 = slow); [time] = weight of the
+ * way from this point to the next one.
+ */
+@Serializable
+data class PathPoint(
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val rotation: Float = 0f,
+    val scale: Float = 1f,
+    val easeIn: Float = 0.5f,
+    val easeOut: Float = 0.5f,
+    val time: Float = 1f,
+)
+
+/** Linear Path: moves through [points], [repeats] cycles per loop. */
+@Serializable
+data class PathMotion(
+    val on: Boolean = false,
+    val points: List<PathPoint> = emptyList(),
+    val playback: Playback = Playback.LOOP,
+    val repeats: Int = 1,
+) {
+    val active get() = on && points.size >= 2
+}
+
+/** Recorded movement: offsets from the start (x, y pairs, parent units) evenly spread over one cycle. */
+@Serializable
+data class RecordedMotion(
+    val on: Boolean = false,
+    val xy: List<Float> = emptyList(),
+    val playback: Playback = Playback.LOOP,
+    val repeats: Int = 1,
+) {
+    val active get() = on && xy.size >= 4
+}
+
 /** Movement of the sticker. [on] switches the whole group (tap the open Motion tab). */
 @Serializable
 data class MotionSettings(
@@ -45,6 +106,14 @@ data class MotionSettings(
     val dash: Fx = Fx(amount = 0.5f, speed = 1, extra = 0.5f),
     /** Orbit: circles around its anchor (or the rest position), amount = radius, speed = turns (±), extra = keep upright. */
     val orbit: Fx = Fx(amount = 0.4f, speed = 1, extra = 1f),
+    /** Who this motion moves; null = [MotionTarget.WITH_CHILDREN]. */
+    val target: MotionTarget? = null,
+    /** [MotionTarget.OTHER]: the element moved instead. */
+    val targetId: String = "",
+    /** Special motion: a path through points. */
+    val path: PathMotion = PathMotion(),
+    /** Special motion: a recorded movement. */
+    val recorded: RecordedMotion = RecordedMotion(),
 ) {
     /** Every effect with its name (stable keys used by links, clipboard and the editor). */
     fun all(): List<Pair<String, Fx>> = FX_NAMES.map { it to fx(it) }
@@ -64,7 +133,7 @@ data class MotionSettings(
     }
 
     /** True when any effect moves the sticker. */
-    val anyOn: Boolean get() = on && FX_NAMES.any { fx(it).on }
+    val anyOn: Boolean get() = on && (FX_NAMES.any { fx(it).on } || path.active || recorded.active)
 
     companion object {
         val FX_NAMES = listOf("bounce", "squeeze", "wobble", "spin", "roll", "pulse", "shake", "hover", "flip", "punch", "dash", "orbit")
@@ -256,23 +325,27 @@ data class AnimDoc(
         return true
     }
 
-    /** Direct children of [parentId] (null = top level) in list order (= back to front). */
+    /** Direct children of [parentId] (null = top level) in list order. */
     fun siblings(parentId: String?): List<Element> =
         elements.filter { e -> (validParent(e)?.id) == parentId }
 
+    /** Direct children of [parentId] back to front as drawn (by z, then list order; the top level has no z). */
+    fun layerOrder(parentId: String?): List<Element> = siblings(parentId).let { s -> if (parentId == null) s else s.sortedBy { it.z } }
+
     /**
      * Drawing order, back to front, following the hierarchy: siblings in list order, every
-     * element together with its children (children in front of it, or behind with [Element.behindParent]).
+     * element together with its children, ordered by their [Element.z] (negative = behind it,
+     * positive = in front; the same z keeps list order).
      */
     fun drawOrder(): List<Element> {
         val out = ArrayList<Element>(elements.size)
         val seen = HashSet<String>()
         fun add(e: Element, depth: Int) {
             if (!seen.add(e.id)) return
-            val kids = if (depth < 32) siblings(e.id) else emptyList()
-            kids.filter { it.behindParent }.forEach { add(it, depth + 1) }
+            val kids = if (depth < 32) siblings(e.id).sortedBy { it.z } else emptyList()
+            kids.filter { it.z < 0 }.forEach { add(it, depth + 1) }
             out += e
-            kids.filterNot { it.behindParent }.forEach { add(it, depth + 1) }
+            kids.filter { it.z > 0 }.forEach { add(it, depth + 1) }
         }
         siblings(null).forEach { add(it, 0) }
         elements.forEach { add(it, 0) }

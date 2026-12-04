@@ -61,6 +61,8 @@ class ModContext(
     val drawBase: ((tt: Float, c: Canvas, p: Paint) -> Unit)? = null,
     /** Varies random effects per element / particle. */
     val seed: Int = 0,
+    /** The element's own anchor in layer pixels: the default point of effects (null = each effect's own). */
+    val pivot: PointF? = null,
 )
 
 /** Color matrices shared by the effects. */
@@ -206,8 +208,8 @@ class ModRenderer(val w: Int, val h: Int) {
 
     private fun pulse(speed: Int, t: Float): Float = if (speed == 0) 1f else 0.5f - 0.5f * cos(TAU * speed * t)
 
-    private fun anchorOr(ctx: ModContext, m: VisualMod, def: PointF): PointF =
-        if (m.anchor.mode == AnchorMode.DEFAULT) def else ctx.anchor(m.anchor) ?: def
+    internal fun anchorOr(ctx: ModContext, m: VisualMod, def: PointF): PointF =
+        if (m.anchor.mode == AnchorMode.DEFAULT) ctx.pivot ?: def else ctx.anchor(m.anchor) ?: def
 
     private fun shiftShader(p: Paint, dx: Float, dy: Float) {
         val sh = p.shader ?: return

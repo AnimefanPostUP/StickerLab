@@ -1,0 +1,218 @@
+package com.subspace.stickerlab.ui.editor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.Element
+import com.subspace.stickerlab.data.ElementKind
+import com.subspace.stickerlab.data.MotionSettings
+import com.subspace.stickerlab.data.MotionTarget
+import com.subspace.stickerlab.data.PathMotion
+import com.subspace.stickerlab.data.PathPoint
+import com.subspace.stickerlab.data.Playback
+import com.subspace.stickerlab.data.RecordedMotion
+import com.subspace.stickerlab.ui.common.CompactSlider
+import com.subspace.stickerlab.ui.common.CompactToggle
+
+/** The kinds of motion in the Motion tab. */
+enum class MotionCategory(val label: String) { STANDARD("Standard"), PATH("Linear Path"), RECORDED("Recorded") }
+
+/** Open category of the Motion tab (kept while switching tabs). */
+private var motionCategory by mutableStateOf(MotionCategory.STANDARD)
+/** Open point of the Linear Path list (-1 = none). */
+private var openPoint by mutableStateOf(0)
+
+private fun EditorViewModel.editMotion(live: Boolean = false, f: (MotionSettings) -> MotionSettings) = editSel(live) { it.copy(motion = f(it.motion)) }
+
+/** Target: who the motion moves. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MotionTargetSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
+    val cur = el.motionTarget
+    Text("Target", fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp)) {
+        MotionTarget.entries.forEach { t ->
+            FilterChip(cur == t, { vm.editMotion { it.copy(target = t) } }, label = { Text(t.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        }
+    }
+    if (cur == MotionTarget.OTHER) {
+        val options = doc.elements.filter { it.id != el.id && it.kind.hasSpace && it.kind != ElementKind.FX_BUNDLE }
+        if (options.isEmpty()) Hint("There is no other element to move.")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp)) {
+            options.forEach { o ->
+                FilterChip(
+                    el.motion.targetId == o.id, { vm.editMotion { it.copy(targetId = o.id) } },
+                    label = { Text(o.name.ifBlank { o.kind.label }, fontSize = 11.sp) }, modifier = Modifier.height(28.dp),
+                )
+            }
+        }
+    }
+    Hint(
+        when (cur) {
+            MotionTarget.SELF -> "Moves only this element; its children stay hooked onto its placement."
+            MotionTarget.WITH_CHILDREN -> "Moves this element and everything inside it (like a parent in Unity)."
+            MotionTarget.OTHER -> "This element stays; its motion moves the element picked here (and that one's children as its own Target says)."
+        },
+    )
+}
+
+/** Standard / Linear Path / Recorded switch; a dot marks the kinds that are on. */
+@Composable
+fun MotionCategories(m: MotionSettings): MotionCategory {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp, top = 6.dp)) {
+        MotionCategory.entries.forEach { c ->
+            val on = when (c) {
+                MotionCategory.STANDARD -> MotionSettings.FX_NAMES.any { m.fx(it).on }
+                MotionCategory.PATH -> m.path.active
+                MotionCategory.RECORDED -> m.recorded.active
+            }
+            FilterChip(
+                motionCategory == c, { motionCategory = c },
+                label = { Text(c.label + if (on) " ●" else "", fontSize = 12.sp) }, modifier = Modifier.height(30.dp),
+            )
+        }
+    }
+    return motionCategory
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlaybackRow(playback: Playback, repeats: Int, onChange: (Playback, Int) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp)) {
+        Playback.entries.forEach { p ->
+            FilterChip(playback == p, { onChange(p, repeats) }, label = { Text(p.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Cycles per loop", fontSize = 12.sp, modifier = Modifier.weight(1f))
+        MiniButton(Icons.Filled.Remove, "Fewer", enabled = repeats > 1) { onChange(playback, repeats - 1) }
+        Text("$repeats", fontSize = 13.sp, modifier = Modifier.width(28.dp), textAlign = TextAlign.Center)
+        MiniButton(Icons.Filled.Add, "More", enabled = repeats < 16) { onChange(playback, repeats + 1) }
+    }
+}
+
+/** Linear Path: a list of points, each with position, rotation, scale, falloffs in / out and time. */
+@Composable
+fun LinearPathSection(el: Element, vm: EditorViewModel, placing: Placing?) {
+    val path = el.motion.path
+    fun set(live: Boolean = false, f: (PathMotion) -> PathMotion) = vm.editMotion(live) { it.copy(path = f(it.path)) }
+    CompactToggle("Linear Path on", path.on) { v -> set { it.copy(on = v) } }
+    PlaybackRow(path.playback, path.repeats) { p, r -> set { it.copy(playback = p, repeats = r) } }
+    Hint(
+        "The element moves through the points (offsets from its place, in its parent's space). Ease out / in = " +
+            "falloff of the movement leaving / reaching a point; Time = how long the way to the next point takes. " +
+            when (path.playback) {
+                Playback.LOOP -> "Loop: the last point leads back to the first."
+                Playback.PING_PONG -> "Ping-pong: through the points and back."
+                Playback.REPEAT -> "Repeat: jumps back to the first point at the end."
+            },
+    )
+    path.points.forEachIndexed { i, pt ->
+        val id = "${el.id}#$i"
+        val open = openPoint == i
+        fun setPt(live: Boolean = false, f: (PathPoint) -> PathPoint) =
+            set(live) { p -> p.copy(points = p.points.toMutableList().also { if (i in it.indices) it[i] = f(it[i]) }) }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 2.dp).height(34.dp).clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (open) 0.8f else 0.4f))
+                .clickable { openPoint = if (open) -1 else i }.padding(start = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("P${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color(0xFFFFB300))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "%+.2f / %+.2f · %.0f° · %.2f×".format(pt.x, pt.y, pt.rotation, pt.scale),
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
+            )
+            MiniButton(Icons.Filled.MyLocation, "Place on the preview", tint = if (placing?.id == id) MaterialTheme.colorScheme.primary else Color.Unspecified) {
+                vm.startPlacing(if (placing?.id == id) null else Placing(Placing.Kind.PATH_POINT, id, "Point ${i + 1}"))
+            }
+            MiniButton(Icons.Filled.Delete, "Delete point") {
+                set { p -> p.copy(points = p.points.filterIndexed { k, _ -> k != i }) }
+                if (placing?.kind == Placing.Kind.PATH_POINT) vm.startPlacing(null)
+            }
+            Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, Modifier.size(20.dp).padding(end = 2.dp))
+        }
+        if (open) Column(Modifier.padding(start = 10.dp)) {
+            CompactSlider("X", pt.x, -1f..1f, 0f, { v -> setPt(true) { it.copy(x = v) } }, vm::commit, "%+.2f")
+            CompactSlider("Y", pt.y, -1f..1f, 0f, { v -> setPt(true) { it.copy(y = v) } }, vm::commit, "%+.2f")
+            CompactSlider("Rotation", pt.rotation, -360f..360f, 0f, { v -> setPt(true) { it.copy(rotation = v) } }, vm::commit, "%.0f°")
+            CompactSlider("Scale", pt.scale, 0.1f..4f, 1f, { v -> setPt(true) { it.copy(scale = v) } }, vm::commit, "%.2f×")
+            CompactSlider("Ease in", pt.easeIn, 0f..1f, 0.5f, { v -> setPt(true) { it.copy(easeIn = v) } }, vm::commit)
+            CompactSlider("Ease out", pt.easeOut, 0f..1f, 0.5f, { v -> setPt(true) { it.copy(easeOut = v) } }, vm::commit)
+            CompactSlider("Time", pt.time, 0.1f..4f, 1f, { v -> setPt(true) { it.copy(time = v) } }, vm::commit, "%.2f")
+        }
+    }
+    FilledTonalButton(onClick = { openPoint = path.points.size; vm.addPathPoint() }, modifier = Modifier.padding(top = 4.dp).height(34.dp)) {
+        Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Add point (tap it on the preview)", fontSize = 12.sp)
+    }
+    if (path.on && path.points.size < 2) Hint("Add at least two points.")
+}
+
+/** Recorded: drag on the preview to record a movement; it plays as loop, ping-pong or repeat. */
+@Composable
+fun RecordedSection(el: Element, vm: EditorViewModel, placing: Placing?) {
+    val rec = el.motion.recorded
+    fun set(f: (RecordedMotion) -> RecordedMotion) = vm.editMotion { it.copy(recorded = f(it.recorded)) }
+    val armed = placing?.kind == Placing.Kind.RECORD && placing.id == el.id
+    CompactToggle("Recorded movement on", rec.on) { v -> set { it.copy(on = v) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        FilledTonalButton(
+            onClick = { vm.startPlacing(if (armed) null else Placing(Placing.Kind.RECORD, el.id, "Drag to record ${el.name.ifBlank { el.kind.label }}")) },
+            modifier = Modifier.height(34.dp),
+        ) {
+            Icon(Icons.Filled.FiberManualRecord, null, Modifier.size(16.dp), tint = Color(0xFFE53935)); Spacer(Modifier.width(4.dp))
+            Text(if (armed) "Stop recording" else if (rec.xy.isEmpty()) "Record" else "Record again", fontSize = 12.sp)
+        }
+        if (rec.xy.isNotEmpty()) FilledTonalButton(onClick = { set { it.copy(on = false, xy = emptyList()) } }, modifier = Modifier.height(34.dp)) {
+            Icon(Icons.Filled.Delete, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Clear", fontSize = 12.sp)
+        }
+    }
+    PlaybackRow(rec.playback, rec.repeats) { p, r -> set { it.copy(playback = p, repeats = r) } }
+    Hint(
+        (if (armed) "Recording: drag on the preview; the movement is saved when you lift the finger. "
+        else "Tap Record, then drag on the preview: the element follows your finger and the movement is recorded. ") +
+            "It plays over one cycle. " + when (rec.playback) {
+                Playback.LOOP -> "Loop: the end is blended back to the start."
+                Playback.PING_PONG -> "Ping-pong: forward, then backward."
+                Playback.REPEAT -> "Repeat: jumps back to the start at the end."
+            },
+    )
+}

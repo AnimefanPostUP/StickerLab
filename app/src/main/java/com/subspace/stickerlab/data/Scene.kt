@@ -32,7 +32,7 @@ enum class ElementKind(val label: String) {
 
     /** Has a picture of its own. */
     val draws get() = this == STICKER || this == PARTICLES
-    /** Has a coordinate system for its children (position, rotation, scale, motion). */
+    /** Has a coordinate system for its children (position, rotation, scale). */
     val hasSpace get() = this != FOLDER
     /** Holds other elements without a picture of its own. */
     val isContainer get() = !draws
@@ -89,6 +89,14 @@ data class Transform(
     val followRotate: Boolean = true,
 )
 
+/**
+ * The element's own anchor (pivot), in its local space like [Anchor] (frame units, 0 / 0 = its
+ * center). When [on], its rotation and scale turn about it and every effect whose point is
+ * "Default" uses it instead of the effect's own point.
+ */
+@Serializable
+data class ElementPivot(val on: Boolean = false, val x: Float = 0f, val y: Float = 0f)
+
 /** One thing in the scene: a sticker, a particle system or a group. */
 @Serializable
 data class Element(
@@ -114,14 +122,49 @@ data class Element(
     val particleSprite: String = "",
     /** Hierarchy list: children folded. */
     val collapsed: Boolean = false,
-    /** Drawn behind its parent instead of in front of it. */
+    /**
+     * Z level relative to the parent: children with a negative offset are drawn behind their
+     * parent, positive in front; larger = further out. Never 0 (see [z]).
+     */
+    val zOffset: Int = 1,
+    /** Legacy (before [zOffset]): drawn behind the parent. Read through [z] only. */
     val behindParent: Boolean = false,
+    /** Its own anchor (pivot), the default point of its effects. */
+    val pivot: ElementPivot = ElementPivot(),
     /** FX_BUNDLE: what it applies to. */
     val bundle: BundleSettings = BundleSettings(),
     /** STICKER in a prefab: filled with your sticker when the prefab is used. */
     val placeholder: Boolean = false,
 ) {
     val isSticker get() = kind == ElementKind.STICKER
+    /** Who this element's motion moves (see [MotionSettings.target]). */
+    val motionTarget: MotionTarget
+        get() = motion.target ?: MotionTarget.WITH_CHILDREN
+    /**
+     * Its motion moves its children too, like in Unity: [MotionTarget.WITH_CHILDREN] (the default),
+     * and FX Bundles. With [MotionTarget.SELF] children are hooked onto its placement only.
+     */
+    val passesMotion: Boolean get() = kind == ElementKind.FX_BUNDLE || motionTarget == MotionTarget.WITH_CHILDREN
+    /** Z offset from the parent, never 0 (old "behind parent" = -1). */
+    val z: Int get() = (if (behindParent) -kotlin.math.abs(zOffset) else zOffset).let { if (it == 0) 1 else it }
+    fun withZ(v: Int) = copy(zOffset = if (v == 0) 1 else v, behindParent = false)
+
+    /**
+     * This element with the anchor [p] and its position shifted so it stays where it is on screen:
+     * the anchor's offset under rotation and scale ([p] - R·S·[p]) moves into the position.
+     */
+    fun withPivot(p: ElementPivot): Element {
+        val tr = transform
+        fun shift(pv: ElementPivot): Pair<Float, Float> {
+            if (!pv.on) return 0f to 0f
+            val r = Math.toRadians(tr.rotation.toDouble())
+            val rx = tr.scale * (pv.x * kotlin.math.cos(r) - pv.y * kotlin.math.sin(r)).toFloat()
+            val ry = tr.scale * (pv.x * kotlin.math.sin(r) + pv.y * kotlin.math.cos(r)).toFloat()
+            return pv.x - rx to pv.y - ry
+        }
+        val (ox, oy) = shift(pivot); val (nx, ny) = shift(p)
+        return copy(pivot = p, transform = tr.copy(x = tr.x + ox - nx, y = tr.y + oy - ny))
+    }
     fun mod(id: String): VisualMod? = mods.firstOrNull { it.id == id }
     fun updateMod(id: String, f: (VisualMod) -> VisualMod) = copy(mods = mods.map { if (it.id == id) f(it) else it })
     fun particle(key: String): Float = particles[key] ?: ParticleSpecs.param(key)?.default ?: 0f
