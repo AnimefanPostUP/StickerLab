@@ -1,5 +1,17 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.Transform
+import com.subspace.stickerlab.ui.common.SegmentedToggles
+import com.subspace.stickerlab.ui.common.SegmentedBar
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -168,7 +180,9 @@ fun PanelTitle(text: String, icon: ImageVector, menuPath: String? = null) {
     }
 }
 
-private fun motionIcon(name: String): ImageVector = when (name) {
+fun motionIcon(name: String): ImageVector = when (name) {
+    "path" -> Icons.Filled.Timeline
+    "recorded" -> Icons.Filled.FiberManualRecord
     "bounce" -> Icons.Filled.SportsBasketball
     "squeeze" -> Icons.Filled.Compress
     "wobble", "shake" -> Icons.Filled.Vibration
@@ -191,12 +205,14 @@ private fun fxSet(fx: Fx, which: String, v: Float) = when (which) {
 // ---- Motion ---------------------------------------------------------------------------------
 
 /**
- * Motion of the selected element. Every effect: the main slider (tap its name: on / off), and
- * while on its other sliders, its anchor (pivot) and a popup to copy / paste / link it.
+ * Motion of the selected element: who it moves (Target), what children get of it and what it
+ * takes from its parent, and its motions as components (like effects): added from a preview
+ * menu, applied top to bottom, each Additive (on top of the ones above) or Overwrite (replaces
+ * them), each with its settings, speed curve and pivot.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit = {}) {
+fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit = {}, onAdd: () -> Unit = {}) {
     val el = ui.selected ?: return NoElement()
     if (el.kind == ElementKind.FOLDER) { Hint("Folders don't move. Drag the elements into an Empty (Layers) to animate them together."); return }
     if (el.kind == ElementKind.FX_BUNDLE) Hint("This motion is added to what the bundle reaches (see Sticker tab).")
@@ -205,76 +221,198 @@ fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, o
     CategoryHeader("Motion", Icons.Filled.Animation, m.on) { on -> vm.editSel { it.copy(motion = it.motion.copy(on = on)) } }
     PanelTitle("${el.name.ifBlank { el.kind.label }}: all motion", motionIcon(""), Props.motionAll(el.id))
     if (el.kind == ElementKind.PARTICLES) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp)) {
-            listOf(ModSpace.SYSTEM to "Moves the whole system", ModSpace.PER_PARTICLE to "Every particle (own coordinates)").forEach { (sp, label) ->
-                FilterChip(
-                    selected = (el.motionSpace == ModSpace.PER_PARTICLE) == (sp == ModSpace.PER_PARTICLE),
-                    onClick = { vm.editSel { it.copy(motionSpace = sp) } },
-                    label = { Text(label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp),
-                )
-            }
+        SegmentedBar(
+            listOf("Moves the whole system", "Every particle"),
+            if (el.motionSpace == ModSpace.PER_PARTICLE) 1 else 0,
+        ) { i -> vm.editSel { it.copy(motionSpace = if (i == 1) ModSpace.PER_PARTICLE else ModSpace.SYSTEM) } }
+    }
+    if (el.kind == ElementKind.CAMERA) Hint("Camera motion moves the whole scene (every element except backgrounds).")
+    if (el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) MotionTargetSection(el, doc, vm)
+    MotionFamily(el, doc, vm)
+    val comps = m.components()
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Motions" + if (comps.isEmpty()) "" else " (${comps.size})", fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        FilledTonalButton(onClick = onAdd, modifier = Modifier.height(32.dp)) {
+            Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Add motion", fontSize = 12.sp)
         }
     }
-    if (el.kind != ElementKind.FX_BUNDLE) MotionTargetSection(el, doc, vm)
-    when (MotionCategories(m)) {
-        MotionCategory.PATH -> { LinearPathSection(el, vm, ui.placing, onTiming); return }
-        MotionCategory.RECORDED -> { RecordedSection(el, vm, ui.placing, onTiming); return }
-        MotionCategory.STANDARD -> {}
-    }
-    MotionSpecs.all.forEach { spec -> FxBlock(spec, el, doc, vm, onPlace, onTiming) }
-    Hint(
-        "Tap a name to switch that motion on / off; effects combine. Every motion repeats a whole number " +
-            "of times per loop, so the GIF loops seamlessly. Negative = other direction. Each motion turns about " +
-            "its anchor: the default point, a named anchor (Anchors tab) or an own point tapped on the preview.",
+    if (comps.isEmpty()) Hint("No motion yet: tap Add motion and pick one from the previews. Motions combine, from the top down.")
+    comps.forEachIndexed { i, name -> MotionCard(name, i, comps.size, el, doc, vm, ui.placing, onPlace, onTiming) }
+    if (comps.isNotEmpty()) Hint(
+        "Applied from the top down. Additive = on top of the motions above; Overwrite = replaces them. Every motion " +
+            "repeats a whole number of times per loop, so the GIF loops seamlessly.",
     )
 }
 
+/** What children get of this element's motion, and what it takes from its parent's. */
 @Composable
-private fun FxBlock(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit) {
-    val fx = el.motion.fx(spec.name)
-    val set: (Fx, Boolean) -> Unit = { f, live -> vm.editSel(live) { it.copy(motion = it.motion.withFx(spec.name, f)) } }
-    val main = spec.main
-    CompactSlider(
-        spec.label, fxGet(fx, main.key), main.min..main.max, main.default,
-        { v -> set(fxSet(fx.copy(on = true), main.key, v), true) }, vm::commit, main.format ?: "%.2f",
-        icon = motionIcon(spec.name), track = trackOf(main.track), enabled = fx.on,
-        onToggle = { on -> set(fx.copy(on = on), false) },
-        propPath = Props.motion(el.id, spec.name, main.key),
-    )
-    if (fx.on) {
-        Column(Modifier.padding(start = 14.dp)) {
-            spec.subs.forEach { p ->
-                CompactSlider(
-                    p.label, fxGet(fx, p.key), p.min..p.max, p.default,
-                    { v -> set(fxSet(fx, p.key, v), true) }, vm::commit, p.format ?: "%.2f",
-                    icon = if (p.key == "speed") Icons.Filled.Speed else null, track = trackOf(p.track),
-                    propPath = Props.motion(el.id, spec.name, p.key),
-                )
-            }
-            TimingRow(fx.timing) { onTiming(spec.name) }
-            val anchorPath = Props.motionAnchor(el.id, spec.name)
-            val host = LocalPropHost.current
-            AnchorRow(
-                "Pivot", fx.anchor, if (el.pivot.on) "element anchor" else spec.pivot, doc.anchors, anchorPath,
-                onChange = { r -> set(fx.copy(anchor = r), false) },
-                onPlace = { onPlace(Placing(Placing.Kind.EFFECT_ANCHOR, anchorPath, "${spec.label} pivot")) },
-                onNewAnchor = {
-                    val id = vm.addAnchor("${spec.label} pivot", scene = false)
-                    vm.edit { d -> Props.setAnchorRef(d, anchorPath, fx.anchor.copy(mode = com.subspace.stickerlab.data.AnchorMode.NAMED, anchorId = id)) }
-                },
-                onEffectMenu = host?.let { h -> { h.open(Props.motionFx(el.id, spec.name)) } },
-            )
+private fun MotionFamily(el: Element, doc: AnimDoc, vm: EditorViewModel) {
+    val m = el.motion
+    val hasChildren = doc.elements.any { doc.spaceParent(it)?.id == el.id }
+    if (hasChildren && el.motionTarget == com.subspace.stickerlab.data.MotionTarget.WITH_CHILDREN) {
+        PartsRow("Children get its", m.passToChildren) { p -> vm.editSel { it.copy(motion = it.motion.copy(passToChildren = p)) } }
+    }
+    val parent = doc.spaceParent(el)
+    if (parent != null && parent.passesMotion) {
+        PartsRow("Takes from \"${parent.name.ifBlank { parent.kind.label }}\"", m.fromParent) { p -> vm.editSel { it.copy(motion = it.motion.copy(fromParent = p)) } }
+    }
+}
+
+/** Move / Rotate / Scale switches of a motion that is passed on or taken over. */
+@Composable
+private fun PartsRow(label: String, parts: com.subspace.stickerlab.data.MotionParts, onChange: (com.subspace.stickerlab.data.MotionParts) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(start = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        SegmentedToggles(
+            listOf("Move", "Rotate", "Scale"), listOf(parts.move, parts.rotate, parts.scale),
+        ) { i, v ->
+            onChange(when (i) { 0 -> parts.copy(move = v); 1 -> parts.copy(rotate = v); else -> parts.copy(scale = v) })
         }
     }
+}
+
+private fun motionLabel(name: String) = when (name) {
+    "path" -> "Linear Path"
+    "recorded" -> "Recorded"
+    else -> MotionSpecs.spec(name)?.label ?: name
+}
+
+/** One motion component: title, order, blend, on / off, remove; its settings when open. */
+@Composable
+private fun MotionCard(
+    name: String, index: Int, count: Int, el: Element, doc: AnimDoc, vm: EditorViewModel,
+    placing: Placing?, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit,
+) {
+    val m = el.motion
+    val on = when (name) { "path" -> m.path.on; "recorded" -> m.recorded.on; else -> m.fx(name).on }
+    val blend = m.blendOf(name)
+    com.subspace.stickerlab.ui.common.Folds.Init()
+    val foldKey = "mo/${el.id}/$name"
+    val open = com.subspace.stickerlab.ui.common.Folds.isOpen(foldKey, default = false)
+    val toggle = { com.subspace.stickerlab.ui.common.Folds.set(foldKey, !open) }
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (on) 0.55f else 0.25f))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+                Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { toggle() },
+            )
+            Icon(motionIcon(name), null, Modifier.size(16.dp), tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "${index + 1}. ${motionLabel(name)}", Modifier.weight(1f).clickable { toggle() },
+                fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            // Additive / Overwrite: tap to switch
+            val over = blend == com.subspace.stickerlab.data.MotionBlend.OVERWRITE
+            Box(
+                Modifier.height(24.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (over) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer)
+                    .clickable { vm.setMotionBlend(name, if (over) com.subspace.stickerlab.data.MotionBlend.ADD else com.subspace.stickerlab.data.MotionBlend.OVERWRITE) }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(if (over) "= Overwrite" else "+ Additive", fontSize = 10.sp, fontWeight = FontWeight.Medium)
+            }
+            MiniButton(Icons.Filled.ArrowUpward, "Earlier", enabled = index > 0) { vm.moveMotion(name, up = true) }
+            MiniButton(Icons.Filled.ArrowDownward, "Later", enabled = index < count - 1) { vm.moveMotion(name, up = false) }
+            MiniButton(if (on) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (on) "Switch off" else "Switch on") { vm.switchMotion(name, !on) }
+            MiniButton(Icons.Filled.Delete, "Remove") { vm.removeMotion(name) }
+            LocalPropHost.current?.let { h -> MiniButton(Icons.Filled.MoreVert, "Copy / paste this motion") { h.open(Props.motionFx(el.id, name)) } }
+        }
+        if (open) Column(Modifier.padding(start = 4.dp, bottom = 4.dp)) {
+            when (name) {
+                "path" -> LinearPathSection(el, vm, placing, onTiming, showToggle = false)
+                "recorded" -> RecordedSection(el, vm, placing, onTiming, showToggle = false)
+                else -> MotionSpecs.spec(name)?.let { spec -> FxSettings(spec, el, doc, vm, onPlace, onTiming) }
+            }
+        }
+    }
+}
+
+/** Settings of a standard motion: its sliders, speed curve and pivot. */
+@Composable
+private fun FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit) {
+    val fx = el.motion.fx(spec.name)
+    val set: (Fx, Boolean) -> Unit = { f, live -> vm.editSel(live) { it.copy(motion = it.motion.withFx(spec.name, f)) } }
+    (listOf(spec.main) + spec.subs).forEach { p ->
+        CompactSlider(
+            p.label, fxGet(fx, p.key), p.min..p.max, p.default,
+            { v -> set(fxSet(fx, p.key, v), true) }, vm::commit, p.format ?: "%.2f",
+            icon = if (p.key == "speed") Icons.Filled.Speed else null, track = trackOf(p.track),
+            propPath = Props.motion(el.id, spec.name, p.key),
+        )
+    }
+    TimingRow(fx.timing) { onTiming(spec.name) }
+    val anchorPath = Props.motionAnchor(el.id, spec.name)
+    val host = LocalPropHost.current
+    val custom = fx.anchor.mode != com.subspace.stickerlab.data.AnchorMode.DEFAULT
+    Foldout("mpivot/${el.id}/${spec.name}", "Pivot" + if (custom) " (set)" else ": " + if (el.pivot.on) "element anchor" else spec.pivot, Icons.Filled.MyLocation, defaultOpen = false) {
+        AnchorRow(
+            "Pivot", fx.anchor, if (el.pivot.on) "element anchor" else spec.pivot, doc.anchors, anchorPath,
+            onChange = { r -> set(fx.copy(anchor = r), false) },
+            onPlace = { onPlace(Placing(Placing.Kind.EFFECT_ANCHOR, anchorPath, "${spec.label} pivot")) },
+            onNewAnchor = {
+                val id = vm.addAnchor("${spec.label} pivot", scene = false)
+                vm.edit { d -> Props.setAnchorRef(d, anchorPath, fx.anchor.copy(mode = com.subspace.stickerlab.data.AnchorMode.NAMED, anchorId = id)) }
+            },
+            onEffectMenu = host?.let { h -> { h.open(Props.motionFx(el.id, spec.name)) } },
+        )
+    }
+}
+
+/** The motions to add, each with a live preview on the selected sticker (one of each kind). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AddMotionGrid(previews: Map<String, List<ImageBitmap>>, added: Set<String>, onPick: (String) -> Unit) {
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(90); tick++ } }
+    listOf(
+        "Standard" to MotionSpecs.all.map { it.name },
+        "Special" to listOf("path", "recorded"),
+    ).forEach { (group, names) ->
+        Text(group, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            names.forEach { n ->
+                val have = n in added
+                Column(
+                    Modifier.width(76.dp).clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (have) 0.4f else 1f))
+                        .clickable(enabled = !have) { onPick(n) }.padding(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.size(68.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF2E2E38)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val frames = previews[n]
+                        if (frames.isNullOrEmpty()) Icon(motionIcon(n), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
+                        else androidx.compose.foundation.Image(frames[tick % frames.size], motionLabel(n), Modifier.fillMaxSize().alpha(if (have) 0.4f else 1f))
+                    }
+                    Text(
+                        motionLabel(n) + if (have) " ✓" else "", fontSize = 11.sp, lineHeight = 12.sp, maxLines = 2,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+            }
+        }
+    }
+    Hint("Each kind can be added once; ✓ = already added (switch it on / off on its card).")
 }
 
 // ---- Transform and Sticker tabs -------------------------------------------------------------
 
 /** A titled section that opens and closes by tapping its title. */
 @Composable
-fun Foldout(key: String, title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
+fun Foldout(key: String, title: String, icon: ImageVector, defaultOpen: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     com.subspace.stickerlab.ui.common.Folds.Init()
-    val open = com.subspace.stickerlab.ui.common.Folds.isOpen(key)
+    val open = com.subspace.stickerlab.ui.common.Folds.isOpen(key, defaultOpen)
     Row(
         Modifier.fillMaxWidth().padding(top = 4.dp).height(36.dp).clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
@@ -290,24 +428,22 @@ fun Foldout(key: String, title: String, icon: ImageVector, content: @Composable 
     if (open) Column(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
 }
 
-/** The three ways to edit an element on the preview (drag on it). */
-@Composable
-fun TransformModes(current: Placing.Kind?, onPick: (Placing.Kind) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        listOf(
-            Triple(Placing.Kind.ELEMENT, "Move", Icons.Filled.OpenWith),
-            Triple(Placing.Kind.ELEMENT_ROTATE, "Rotate", Icons.Filled.Rotate90DegreesCw),
-            Triple(Placing.Kind.ELEMENT_SCALE, "Scale", Icons.Filled.PhotoSizeSelectLarge),
-        ).forEach { (k, label, icon) ->
-            FilterChip(
-                current == k, { onPick(k) },
-                label = { Text(label, fontSize = 12.sp) },
-                leadingIcon = { Icon(icon, null, Modifier.size(16.dp)) },
-                modifier = Modifier.height(32.dp),
-            )
-        }
-    }
+/** What a transform tool does on the preview. */
+fun transformHint(k: Placing.Kind): String = when (k) {
+    Placing.Kind.ELEMENT_FREE -> "Free: drag to move, pinch with two fingers to scale and turn."
+    Placing.Kind.ELEMENT_ROTATE -> "Rotate: drag around the element's center to turn it."
+    Placing.Kind.ELEMENT_SCALE -> "Scale: drag away from the center = bigger, toward it = smaller."
+    else -> "Move: the element goes where your finger is."
 }
+
+/** The transform tools: name and icon. */
+val TRANSFORM_TOOLS = listOf(
+    Triple(Placing.Kind.ELEMENT_FREE, "Free", Icons.Filled.Transform),
+    Triple(Placing.Kind.ELEMENT, "Move", Icons.Filled.OpenWith),
+    Triple(Placing.Kind.ELEMENT_ROTATE, "Rotate", Icons.Filled.Rotate90DegreesCw),
+    Triple(Placing.Kind.ELEMENT_SCALE, "Scale", Icons.Filled.PhotoSizeSelectLarge),
+)
+
 
 /** Transform tab: where the element sits (X / Y, scale, rotation), edited by sliders or on the preview. */
 @Composable
@@ -326,14 +462,7 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
     } else {
         Foldout("transform", "Transform", Icons.Filled.OpenWith) {
             val active = ui.placing?.takeIf { it.id == el.id && it.kind.isElement }?.kind
-            TransformModes(active) { k ->
-                if (k == active) onPlace(null) else { vm.commit(); onPlace(Placing(k, el.id, el.name.ifBlank { el.kind.label })) }
-            }
-            Hint(if (active == null) "Pick a mode, then drag on the preview." else "Drag on the preview: " + when (active) {
-                Placing.Kind.ELEMENT_ROTATE -> "turn around the element's center."
-                Placing.Kind.ELEMENT_SCALE -> "away from the center = bigger, toward it = smaller."
-                else -> "the element goes where your finger is."
-            })
+            Hint(if (active == null) "Transform on the preview: the tool button on the top bar (tap = on / off, hold = pick Free, Move, Rotate or Scale)." else transformHint(active))
             Props.transformSpecs.filter { it.key in TRANSFORM_KEYS }.forEach { spec ->
                 val path = Props.transform(el.id, spec.key)
                 ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
@@ -414,11 +543,8 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
             ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
         }
         if (el.kind.draws) {
-            Text("Blend mode", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                com.subspace.stickerlab.data.ElementBlend.entries.forEach { b ->
-                    FilterChip(el.blend == b, { vm.editSel { it.copy(blend = b) } }, label = { Text(b.label, fontSize = 10.sp) }, modifier = Modifier.height(26.dp))
-                }
+            Foldout("blend", "Blend mode: ${el.blend.label}", Icons.Filled.Layers, defaultOpen = false) {
+                BlendTiles(el.blend) { b -> vm.editSel { it.copy(blend = b) } }
             }
         }
         if (el.placeholder) Hint("Placeholder from a prefab: pick a picture below (or add a sticker in Layers).")
@@ -501,7 +627,7 @@ private fun BundleSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
 }
 
 private val EMISSION = listOf("count", "cycles", "life", "seed", "emitter", "emitW", "emitH")
-private val MOVEMENT = listOf("direction", "spread", "speed", "speedVar", "gravity", "drag", "noise", "noiseFreq", "alignToMotion", "stretch")
+private val MOVEMENT = listOf("direction", "spread", "speed", "speedVar", "gravity", "gravityDir", "drag", "noise", "noiseFreq", "alignToMotion", "leaveBehind", "stretch")
 private val LOOK = listOf("size", "sizeVar", "sizeStart", "sizeEnd", "fadeIn", "fadeOut", "falloff", "opacity", "spin", "spinVar", "softness", "additive", "clipToFrame")
 private val COLOR = listOf("colorMode", "hueVar")
 

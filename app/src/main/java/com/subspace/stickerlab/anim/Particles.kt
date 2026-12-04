@@ -46,6 +46,8 @@ class ParticleSystem(private val frame: Float) {
         val age: Float,
         val phase: Float,
         val seed: Int,
+        /** Loop time (0..1) the particle was born at. */
+        val born: Float = 0f,
     )
 
     private fun v(el: Element, k: String) = el.particle(k)
@@ -61,6 +63,9 @@ class ParticleSystem(private val frame: Float) {
         val dirDeg = v(el, "direction"); val spread = v(el, "spread")
         val dist = v(el, "speed") * s; val distVar = v(el, "speedVar")
         val gravity = v(el, "gravity") * s * 0.8f
+        // where gravity pulls (0° = right, 90° = down, clockwise)
+        val gDir = Math.toRadians(v(el, "gravityDir").toDouble())
+        val gx = gravity * cos(gDir).toFloat(); val gy = gravity * sin(gDir).toFloat()
         val drag = v(el, "drag")
         val noise = v(el, "noise") * s * 0.12f
         val noiseF = 1f + v(el, "noiseFreq") * 6f
@@ -106,8 +111,8 @@ class ParticleSystem(private val frame: Float) {
             val d = dist * (1f - distVar * r(5))
             fun pos(aa: Float): PointF {
                 val tr = travel(aa)
-                var x = ex + cos(dir) * d * tr
-                var y = ey + sin(dir) * d * tr + gravity * aa * aa
+                var x = ex + cos(dir) * d * tr + gx * aa * aa
+                var y = ey + sin(dir) * d * tr + gy * aa * aa
                 if (noise > 0f) {
                     x += noise * sin(TAU * (noiseF * aa + r(6))) * aa.coerceAtMost(0.3f) / 0.3f
                     y += noise * cos(TAU * (noiseF * 0.8f * aa + r(7))) * aa.coerceAtMost(0.3f) / 0.3f
@@ -138,7 +143,7 @@ class ParticleSystem(private val frame: Float) {
             }
             val st = if (stretchK > 0f) 1f + stretchK * 3f * speedNow.coerceAtMost(3f) else 1f
             if (sz <= 0.05f || al <= 0.003f) continue
-            out += P(i, p.x, p.y, sz, rot, al, col, st, a, phase, i * 7 + seed * 131 + k)
+            out += P(i, p.x, p.y, sz, rot, al, col, st, a, phase, i * 7 + seed * 131 + k, born = frac(t - age / cycles))
         }
         return out
     }
@@ -157,6 +162,11 @@ class ParticleDrawer(private val frame: Float) {
         system: Matrix,
         t: Float,
         sprite: Bitmap?,
+        /**
+         * Where the system was at another loop time ("Leave behind": a particle stays where it was
+         * born instead of moving with the system); null = always [system].
+         */
+        systemAt: ((Float) -> Matrix)? = null,
     ) {
         val ps = sim.simulate(el, t)
         if (ps.isEmpty()) return
@@ -166,14 +176,18 @@ class ParticleDrawer(private val frame: Float) {
         val wrap = el.particle("clipToFrame") > 0.5f
         val perMotion = el.motionSpace == ModSpace.PER_PARTICLE && el.motion.anyOn
         val perMods = el.mods.filter { it.on && it.space == ModSpace.PER_PARTICLE }
-        val sysScale = MatrixMath.scale(system)
-        val sysRot = MatrixMath.rotation(system)
+        val behind = systemAt != null && el.particle("leaveBehind") > 0.5f
+        val sysScale0 = MatrixMath.scale(system)
+        val sysRot0 = MatrixMath.rotation(system)
         val pivots = LocalPivots(frame)
         val mm = Matrix()
         val pt = FloatArray(2)
         for (p in ps) {
             pt[0] = p.x; pt[1] = p.y
-            system.mapPoints(pt)
+            val sys = if (behind) systemAt!!(p.born) else system
+            val sysScale = if (behind) MatrixMath.scale(sys) else sysScale0
+            val sysRot = if (behind) MatrixMath.rotation(sys) else sysRot0
+            sys.mapPoints(pt)
             var x = pt[0]; var y = pt[1]
             if (wrap) { x = ((x % frame) + frame) % frame; y = ((y % frame) + frame) % frame }
             val r = p.size * sysScale

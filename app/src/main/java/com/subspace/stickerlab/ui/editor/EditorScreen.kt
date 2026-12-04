@@ -1,5 +1,10 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import com.subspace.stickerlab.data.ElementKind
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -132,8 +137,8 @@ private enum class EditorTab(
         "FX", Icons.Filled.AutoAwesome, { u -> u.selected?.mods?.let { m -> m.isEmpty() || m.any { it.on } } ?: true },
         { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(mods = e.mods.map { it.copy(on = v) }) } },
     ),
-    MEDIA("Media", Icons.Filled.PhotoLibrary),
-    ANCHORS("Anchors", Icons.Filled.PushPin),
+    /** Media and Anchors, as sub tabs. */
+    RESOURCES("Resources", Icons.Filled.PhotoLibrary),
     OUTPUT("Output", Icons.Filled.Gif),
     INPUTS("Inputs", Icons.Filled.Input),
     PRESETS("Prefabs", Icons.Filled.Bookmarks),
@@ -157,8 +162,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val slots by vm.clipboard.slots.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var tab by remember { mutableStateOf(EditorTab.PRESETS) }
+    /** Resources tab: 0 = Media, 1 = Anchors. */
+    var resourceTab by rememberSaveable { mutableStateOf(0) }
     var propPath by remember { mutableStateOf<String?>(null) }
     var addEffectOpen by remember { mutableStateOf(false) }
+    var addMotionOpen by remember { mutableStateOf(false) }
     /** The motion whose speed curve is being built (null = closed). */
     var curveFor by remember { mutableStateOf<String?>(null) }
     /** The angle the rotation panel edits (null = closed). */
@@ -180,6 +188,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
     var saveDialog by remember { mutableStateOf(false) }
+    /** Save dialog: MP4 instead of GIF, and how many loops the video plays. */
+    var exportVideo by rememberSaveable { mutableStateOf(false) }
+    var videoLoops by remember(ui.doc.output.frames, ui.doc.output.delayCs) { mutableStateOf(com.subspace.stickerlab.anim.VideoExport.autoLoops(ui.doc)) }
     var savePresetDialog by remember { mutableStateOf(false) }
     var deletePreset by remember { mutableStateOf<Prefab?>(null) }
     var backgroundOpen by remember { mutableStateOf(false) }
@@ -216,7 +227,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     LaunchedEffect(ui.shareUri) {
         ui.shareUri?.let { uri ->
             val send = Intent(Intent.ACTION_SEND).apply {
-                type = "image/gif"
+                type = ctx.contentResolver.getType(uri) ?: "image/gif"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
@@ -233,12 +244,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     BackHandler(enabled = ui.rigTool != null) { vm.stopRig() }
     BackHandler(enabled = curveFor != null) { curveFor = null }
     BackHandler(enabled = rotatePath != null) { vm.commit(); rotatePath = null }
-    BackHandler(enabled = eyedrop != null || colorReq != null || backgroundOpen || propPath != null || addEffectOpen || ui.placing != null) {
+    BackHandler(enabled = eyedrop != null || colorReq != null || backgroundOpen || propPath != null || addEffectOpen || addMotionOpen || ui.placing != null) {
         when {
             eyedrop != null && colorReq == null -> eyedrop = null
             colorReq != null -> cancelColor()
             propPath != null -> propPath = null
             addEffectOpen -> addEffectOpen = false
+            addMotionOpen -> addMotionOpen = false
             ui.placing != null -> vm.startPlacing(null)
             else -> backgroundOpen = false
         }
@@ -264,20 +276,21 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
+                    TransformToolButton(ui, vm)
                     ui.exportedUri?.let { uri ->
                         IconButton(onClick = {
                             val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "image/gif"
+                                type = ctx.contentResolver.getType(uri) ?: "image/gif"
                                 putExtra(Intent.EXTRA_STREAM, uri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            ctx.startActivity(Intent.createChooser(send, "Share GIF"))
-                        }) { Icon(Icons.Filled.Share, "Share last saved GIF") }
+                            ctx.startActivity(Intent.createChooser(send, "Share"))
+                        }) { Icon(Icons.Filled.Share, "Share the last saved file") }
                     }
                     if (ui.exporting) {
                         CircularProgressIndicator(Modifier.size(24.dp).padding(end = 4.dp))
                     } else {
-                        IconButton(onClick = { saveDialog = true }, enabled = ui.loaded) { Icon(Icons.Filled.Save, "Save GIF") }
+                        IconButton(onClick = { saveDialog = true }, enabled = ui.loaded) { Icon(Icons.Filled.Save, "Save GIF / video") }
                     }
                 },
             )
@@ -290,7 +303,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     PreviewCanvas(
                         frame = frame, source = source, eyedrop = eyedrop != null,
                         background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
-                        overlay = overlay, placing = ui.placing != null && ui.rigTool == null,
+                        overlay = overlay, placing = ui.placing != null && ui.rigTool == null && ui.placing?.kind != Placing.Kind.ELEMENT_FREE,
+                        freeTransform = ui.rigTool == null && ui.placing?.kind == Placing.Kind.ELEMENT_FREE,
+                        onFree = { dx, dy, z, r, final -> vm.freeTransform(dx, dy, z, r, final) },
                         rigActive = ui.rigTool != null,
                         onRig = { ev, nx, ny ->
                             val root = androidx.compose.ui.geometry.Offset(frameRoot.left + nx * frameRoot.width, frameRoot.top + ny * frameRoot.height)
@@ -364,8 +379,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             modifier = Modifier.align(Alignment.BottomCenter).padding(10.dp),
                         ) {
                             if (pl.kind.isElement) {
-                                Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    TransformModes(pl.kind) { k -> vm.startPlacing(pl.copy(kind = k)) }
+                                Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(transformHint(pl.kind), fontSize = 12.sp, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
                                     TextButton(onClick = { vm.startPlacing(null) }) { Text("Done") }
                                 }
                             } else Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -444,10 +459,15 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 onAddFromGallery = { addGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 onAddFromFiles = { addFiles.launch(arrayOf("image/*")) },
                             )
-                            EditorTab.ELEMENT -> TransformPanel(ui, vm, onPlace = vm::startPlacing) {
+                            EditorTab.ELEMENT -> if (ui.selected?.kind == ElementKind.CAMERA) {
+                                Hint(
+                                    "The Camera is fixed: it is not placed or drawn. Its motion (Motion tab) moves the whole scene, " +
+                                        "its effects and color (FX tab) work on the finished picture. The eye in Layers switches it off.",
+                                )
+                            } else TransformPanel(ui, vm, onPlace = vm::startPlacing) {
                                 ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia)
                             }
-                            EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it })
+                            EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true })
                             EditorTab.EFFECTS -> {
                                 ColorAdjustSection(ui, vm)
                                 EffectsPanel(
@@ -457,8 +477,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 )
                             }
                             EditorTab.INPUTS -> InputsPanel(ui, vm, imageThumbs, openPathColor, importMedia)
-                            EditorTab.MEDIA -> MediaPanel(ui, vm, imageThumbs, importMedia)
-                            EditorTab.ANCHORS -> AnchorsPanel(ui, vm, slots[ClipKind.ANCHOR].orEmpty(), onPlace = vm::startPlacing)
+                            EditorTab.RESOURCES -> {
+                                com.subspace.stickerlab.ui.common.SegmentedBar(
+                                    listOf("Media", "Anchors"), resourceTab, Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                                ) { resourceTab = it }
+                                if (resourceTab == 0) MediaPanel(ui, vm, imageThumbs, importMedia)
+                                else AnchorsPanel(ui, vm, slots[ClipKind.ANCHOR].orEmpty(), onPlace = vm::startPlacing)
+                            }
                             EditorTab.OUTPUT -> OutputPanel(
                                 doc, vm, onMatte = { openColor(matteRequest()) },
                                 onMakeDefault = {
@@ -524,6 +549,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             else vm.curveForAll(curveEl.id, vm.curveOf(curveEl, which))
                         },
                         applyAllLabel = if (which.startsWith("fx:")) "Use for all effects" else "Use for all motions",
+                        onCopy = { vm.copyCurve(curveEl, which) },
+                        onPaste = if (slots[com.subspace.stickerlab.data.ClipKind.CURVE].isNullOrEmpty()) null else ({ vm.pasteCurve(curveEl.id, which) }),
                     )
                 }
             }
@@ -536,6 +563,17 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 val fxPreviews by vm.effectThumbs.collectAsStateWithLifecycle()
                 LaunchedEffect(addEffectOpen, ui.selected?.id) { if (addEffectOpen) vm.requestEffectThumbs() }
                 AddEffectGrid(fxPreviews) { type -> vm.addMod(type); addEffectOpen = false }
+            }
+            HoverPanel(
+                visible = addMotionOpen,
+                onClose = { addMotionOpen = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                header = { Text("Add motion to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
+            ) {
+                val moPreviews by vm.motionThumbs.collectAsStateWithLifecycle()
+                LaunchedEffect(addMotionOpen, ui.selected?.id) { if (addMotionOpen) vm.requestMotionThumbs() }
+                val added = ui.selected?.motion?.components()?.toSet() ?: emptySet()
+                AddMotionGrid(moPreviews, added) { n -> vm.addMotion(n); addMotionOpen = false }
             }
             HoverPanel(
                 visible = propPath != null,
@@ -569,9 +607,24 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         val stickers = doc.elements.count { it.isSticker }; val systems = doc.elements.count { it.kind == com.subspace.stickerlab.data.ElementKind.PARTICLES }
         AlertDialog(
             onDismissRequest = { saveDialog = false },
-            title = { Text("Save GIF") },
+            title = { Text(if (exportVideo) "Save video (MP4)" else "Save GIF") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    com.subspace.stickerlab.ui.common.SegmentedBar(listOf("GIF", "Video (MP4)"), if (exportVideo) 1 else 0) { exportVideo = it == 1 }
+                    if (exportVideo) {
+                        val edge = com.subspace.stickerlab.anim.VideoExport.edge(o.size)
+                        Text("$edge × $edge px · %.0f fps · %d × the loop = %.1f s".format(o.fps, videoLoops, o.seconds * videoLoops))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Loops", modifier = Modifier.weight(1f))
+                            IconButton(onClick = { videoLoops = (videoLoops - 1).coerceAtLeast(1) }, enabled = videoLoops > 1) { Icon(Icons.Filled.Remove, "Fewer") }
+                            Text("$videoLoops")
+                            IconButton(onClick = { videoLoops = (videoLoops + 1).coerceAtMost(30) }, enabled = videoLoops < 30) { Icon(Icons.Filled.Add, "More") }
+                        }
+                        Text(
+                            "Video has no transparency: the background is the edge color (Output tab) where the scene has none.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else
                     Text("${o.size} × ${o.size} px · ${o.frames} frames · %.2f s · %.1f fps".format(o.seconds, o.fps))
                     Text(
                         "$stickers sticker(s)" + (if (systems > 0) " · $systems particle system(s)" else ""),
@@ -588,12 +641,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 }
             },
             confirmButton = {
-                FilledTonalButton(onClick = { saveDialog = false; vm.export(share = false) }) {
+                FilledTonalButton(onClick = { saveDialog = false; vm.export(share = false, video = exportVideo, loops = videoLoops) }) {
                     Icon(Icons.Filled.Save, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Save")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { saveDialog = false; vm.export(share = true) }) {
+                TextButton(onClick = { saveDialog = false; vm.export(share = true, video = exportVideo, loops = videoLoops) }) {
                     Icon(Icons.Filled.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Share")
                 }
             },
@@ -602,11 +655,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     if (ui.exporting) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("Making GIF…") },
+            title = { Text(if (exportVideo) "Making video…" else "Making GIF…") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     LinearProgressIndicator(progress = { ui.progress }, modifier = Modifier.fillMaxWidth())
-                    Text("Frame ${(ui.progress * doc.output.frames).toInt()} of ${doc.output.frames}", style = MaterialTheme.typography.bodySmall)
+                    val total = doc.output.frames * (if (exportVideo) videoLoops else 1)
+                    Text("Frame ${(ui.progress * total).toInt()} of $total", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = { TextButton(onClick = vm::cancelExport) { Text("Cancel") } },
@@ -681,5 +735,42 @@ private fun Timeline(
             "${index + 1}/$frames", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.width(48.dp),
         )
+    }
+}
+
+/**
+ * The transform tool on the top bar: tap = the chosen tool on / off for the selected element,
+ * hold = pick the tool (Free, Move, Rotate, Scale). The last pick is remembered.
+ */
+@Composable
+private fun TransformToolButton(ui: EditorUi, vm: EditorViewModel) {
+    var tool by rememberSaveable { mutableStateOf(Placing.Kind.ELEMENT_FREE) }
+    var menu by remember { mutableStateOf(false) }
+    val el = ui.selected?.takeIf { it.kind != ElementKind.FOLDER && it.kind != ElementKind.BACKGROUND && it.kind != ElementKind.CAMERA }
+    val active = ui.placing?.takeIf { it.kind.isElement && it.id == el?.id }?.kind
+    val shown = active ?: tool
+    val icon = TRANSFORM_TOOLS.firstOrNull { it.first == shown }?.third ?: Icons.Filled.OpenWith
+    fun start(k: Placing.Kind) {
+        val e = el ?: return
+        vm.commit()
+        vm.startPlacing(Placing(k, e.id, e.name.ifBlank { e.kind.label }))
+    }
+    Box {
+        Box(Modifier.padding(horizontal = 2.dp).alpha(if (el == null) 0.4f else 1f)) {
+            HoldIconButton(
+                icon, (TRANSFORM_TOOLS.firstOrNull { it.first == shown }?.second ?: "Move") + " tool (tap = on / off, hold = pick)", active != null,
+                onClick = { if (active != null) vm.startPlacing(null) else start(tool) },
+                onLongClick = { menu = true },
+            )
+        }
+        DropdownMenu(menu, { menu = false }) {
+            TRANSFORM_TOOLS.forEach { (k, label, ic) ->
+                DropdownMenuItem(
+                    text = { Text(label + if (k == tool) " ✓" else "") },
+                    leadingIcon = { Icon(ic, null) },
+                    onClick = { menu = false; tool = k; start(k) },
+                )
+            }
+        }
     }
 }

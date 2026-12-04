@@ -74,12 +74,12 @@ object SpecialMotion {
     }
 
     /**
-     * Path and recording of [mo] as one matrix in the local space of an element placed by [tr]
-     * ([s] = frame size in pixels), or null when neither is on.
+     * The path or the recording ([which] = "path" / "recorded") of [mo] as a matrix in the local
+     * space of an element placed by [tr] ([s] = frame size in pixels), or null when it is off.
      */
-    fun matrix(mo: MotionSettings, tr: Transform, t: Float, s: Float): Matrix? {
+    fun matrix(mo: MotionSettings, which: String, tr: Transform, t: Float, s: Float): Matrix? {
         if (!mo.on) return null
-        val poses = listOfNotNull(path(mo.path, t), recorded(mo.recorded, t))
+        val poses = listOfNotNull(if (which == "path") path(mo.path, t) else recorded(mo.recorded, t))
         if (poses.isEmpty()) return null
         val ox = poses.sumOf { it.x.toDouble() }.toFloat() * s
         val oy = poses.sumOf { it.y.toDouble() }.toFloat() * s

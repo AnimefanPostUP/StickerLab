@@ -1,5 +1,9 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -111,6 +115,7 @@ private fun kindIcon(k: ElementKind, open: Boolean = true) = when (k) {
     ElementKind.FX_BUNDLE -> Icons.Filled.AutoAwesome
     ElementKind.BACKGROUND -> Icons.Filled.Wallpaper
     ElementKind.STICKER -> Icons.Filled.Image
+    ElementKind.CAMERA -> Icons.Filled.Videocam
 }
 
 /** A row being dragged: the finger in root coordinates where it started and where it is now. */
@@ -121,7 +126,8 @@ private data class DropTarget(val id: String, val zone: DropZone)
 
 /**
  * Layers: every sticker, particle system and group of the scene as a tree (stickers stand
- * out with their picture). Tap = select (the other tabs edit it); long-press and drag = move
+ * out with their picture). Tap = select (the other tabs edit it); drag the handle (or long-press
+ * the row and drag) = move
  * (onto the upper / lower edge of a row = next to it, onto its middle = into it); eye = show /
  * hide; arrows = one step in the drawing order; ⋮ = rename, duplicate, delete, copy / paste.
  */
@@ -159,6 +165,7 @@ fun LayersPanel(
         }
     }
     Spacer(Modifier.height(4.dp))
+    CameraRow(ui, vm)
     val rows = tree(doc)
     // row bounds (top, bottom) in root coordinates, to find the row under the finger
     val bounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
@@ -273,6 +280,22 @@ private fun LayerRow(
             .alpha(if (el.visible) 1f else 0.5f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // drag handle: drags right away (the whole row also drags after a long-press)
+        var handleTop by remember { mutableFloatStateOf(0f) }
+        Icon(
+            Icons.Filled.DragIndicator, "Drag to move",
+            Modifier.size(width = 22.dp, height = 36.dp)
+                .onGloballyPositioned { handleTop = it.positionInRoot().y }
+                .pointerInput(el.id) {
+                    detectDragGestures(
+                        onDragStart = { o -> start(handleTop + o.y) },
+                        onDrag = { ch, a -> ch.consume(); move(a.y) },
+                        onDragEnd = { end(false) },
+                        onDragCancel = { end(true) },
+                    )
+                },
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+        )
         if (r.depth > 0) Icon(Icons.Filled.SubdirectoryArrowRight, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         if (r.hasChildren) {
             Icon(
@@ -350,5 +373,47 @@ private fun LayerRow(
             confirmButton = { TextButton(onClick = { renaming = false; vm.rename(el.id, name) }) { Text("OK") } },
             dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
         )
+    }
+}
+
+/**
+ * The fixed Camera on top of the list: not moved, deleted or nested. Its motion moves the whole
+ * scene, its effects (FX tab) work on the finished picture; the eye switches both off.
+ */
+@Composable
+private fun CameraRow(ui: EditorUi, vm: EditorViewModel) {
+    val cam = ui.doc.camera
+    val selected = ui.selected?.id == cam.id
+    val shape = RoundedCornerShape(10.dp)
+    val c = MaterialTheme.colorScheme
+    val motions = if (cam.motion.on) cam.motion.components().count { cam.motion.isOn(it) } else 0
+    val fx = cam.mods.count { it.on } + if (cam.adjust.isDefault) 0 else 1
+    Row(
+        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp).height(46.dp).clip(shape)
+            .background(if (selected) c.secondaryContainer else c.surfaceVariant.copy(alpha = 0.3f))
+            .border(if (selected) 2.dp else 1.dp, if (selected) c.primary else c.outlineVariant, shape)
+            .clickable { vm.select(cam.id) }
+            .padding(horizontal = 8.dp)
+            .alpha(if (cam.visible) 1f else 0.5f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Videocam, null, Modifier.size(22.dp), tint = c.primary)
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Camera", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(
+                when {
+                    motions == 0 && fx == 0 -> "Fixed · motion and FX here apply to everything"
+                    else -> listOfNotNull(
+                        if (motions > 0) "$motions motion" + (if (motions > 1) "s" else "") else null,
+                        if (fx > 0) "$fx effect" + (if (fx > 1) "s" else "") else null,
+                    ).joinToString(" · ") + " on the whole scene"
+                },
+                fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, color = c.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = { vm.edit { it.updateElement(cam.id) { e -> e.copy(visible = !e.visible) } } }) {
+            Icon(if (cam.visible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (cam.visible) "Camera on" else "Camera off", Modifier.size(20.dp))
+        }
     }
 }

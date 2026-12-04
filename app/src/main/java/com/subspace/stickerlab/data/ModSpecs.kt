@@ -467,10 +467,12 @@ object ParticleSpecs {
         f("speed", "Distance", 0f, 1.5f, 0.45f, TrackHint.SPEED),
         f("speedVar", "Distance random", 0f, 1f, 0.3f, TrackHint.NOISE),
         f("gravity", "Gravity", -1f, 1f, 0f, TrackHint.HEIGHT),
+        f("gravityDir", "Gravity direction", -180f, 180f, 90f, TrackHint.ANGLE, "%.0f°"),
         f("drag", "Slow down", 0f, 1f, 0f),
         f("noise", "Noise", 0f, 1f, 0.1f, TrackHint.NOISE),
         f("noiseFreq", "Noise detail", 0f, 1f, 0.3f, TrackHint.NOISE),
         b("alignToMotion", "Point along the motion", false),
+        b("leaveBehind", "Leave behind (trail when the system moves)", false),
         f("stretch", "Stretch by speed", 0f, 1f, 0f, TrackHint.WIDTH),
         // look
         f("size", "Size", 0f, 0.4f, 0.05f, TrackHint.WIDTH),

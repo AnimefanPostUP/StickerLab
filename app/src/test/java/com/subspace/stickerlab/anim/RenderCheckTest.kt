@@ -854,4 +854,155 @@ class RenderCheckTest {
             assertTrue("${mod.type} without room: $cutWithout", cutWithout > 0.3)
         }
     }
+
+    @Test
+    fun motionsAreOrderedComponentsWithBlending() {
+        val pv = LocalPivots(100f)
+        fun mat(mo: MotionSettings, t: Float) = android.graphics.Matrix().also { Motion.compute(mo, t, 100f, 20f, 20f, pv, it, Transform()) }
+        fun same(a: android.graphics.Matrix, b: android.graphics.Matrix): Boolean {
+            val x = FloatArray(9); val y = FloatArray(9); a.getValues(x); b.getValues(y)
+            return x.indices.all { kotlin.math.abs(x[it] - y[it]) < 1e-3f }
+        }
+        // older files (no order): the motions that are on, in the old order
+        val legacy = MotionSettings(hover = Fx(true, 0.5f, 1), wobble = Fx(true, 0.4f, 2))
+        assertEquals(listOf("wobble", "hover"), legacy.components())
+        // added components keep the order they were added in; moving swaps
+        val mo = MotionSettings().added("hover").added("wobble")
+        assertEquals(listOf("hover", "wobble"), mo.components())
+        assertEquals(listOf("wobble", "hover"), mo.moved("wobble", up = true).components())
+        // switched off: still a component (keeps its place), but does nothing
+        val off = mo.copy(hover = mo.hover.copy(on = false))
+        assertEquals(listOf("hover", "wobble"), off.components())
+        assertTrue(same(mat(off, 0.3f), mat(MotionSettings().added("wobble"), 0.3f)))
+        // removed: gone
+        assertEquals(listOf("wobble"), mo.removed("hover").components())
+        // Overwrite: the motions above are ignored
+        val over = mo.copy(blends = mapOf("wobble" to com.subspace.stickerlab.data.MotionBlend.OVERWRITE))
+        assertTrue(same(mat(over, 0.3f), mat(MotionSettings().added("wobble"), 0.3f)))
+        assertTrue(!same(mat(mo, 0.3f), mat(MotionSettings().added("wobble"), 0.3f)))
+        // standard, Linear Path and Recorded work together
+        val path = com.subspace.stickerlab.data.PathMotion(true, listOf(PathPoint(-0.2f, 0f), PathPoint(0.2f, 0f)))
+        val rec = RecordedMotion(true, listOf(0.5f, 0.5f, 0.5f, 0.3f, 0.5f, 0.5f))
+        val all = MotionSettings(path = path, recorded = rec).added("hover")
+        assertEquals(listOf("path", "recorded", "hover"), all.components())
+        val t = 0.3f
+        val each = listOf(MotionSettings(path = path), MotionSettings(recorded = rec), MotionSettings().added("hover")).map { mat(it, t) }
+        val sum = each.fold(android.graphics.Matrix()) { acc, m -> acc.apply { postConcat(m) } }
+        assertTrue(same(mat(all, t), sum))
+        assertEquals("Self + Children", com.subspace.stickerlab.data.MotionTarget.WITH_CHILDREN.label)
+    }
+
+    @Test
+    fun childrenTakeOnlyTheChosenPartsOfTheParentsMotion() {
+        val prep = StickerPrep.prepare(sticker(), 100, KeySettings())
+        val spinMove = MotionSettings(spin = Fx(true, 0f, 1), hover = Fx(true, 1f, 1))
+        val parent = Element(id = "p", kind = ElementKind.STICKER, image = "x", motion = spinMove)
+        val kid = Element(id = "k", kind = ElementKind.STICKER, image = "x", parentId = "p", transform = Transform(x = 0.5f, y = 0.5f))
+        fun kidAt(p: Element, k: Element, t: Float): android.graphics.Matrix {
+            val doc = Migration.upgrade(AnimDoc(version = 2, elements = listOf(p, k)))
+            return SceneEval(doc, t, 100, { prep }).state("k")!!.world
+        }
+        val t = 0.25f
+        val pw = SceneEval(Migration.upgrade(AnimDoc(version = 2, elements = listOf(parent, kid))), t, 100, { prep }).state("p")!!.world
+        // everything (default): moves and turns with the parent
+        val full = kidAt(parent, kid, t)
+        assertEquals(MatrixMath.rotation(pw), MatrixMath.rotation(full), 0.5f)
+        // the parent passes only its move: the child follows the hover but does not turn
+        val onlyMove = kidAt(parent.copy(motion = spinMove.copy(passToChildren = com.subspace.stickerlab.data.MotionParts(rotate = false, scale = false))), kid, t)
+        assertEquals(0f, MatrixMath.rotation(onlyMove), 0.5f)
+        assertEquals(MatrixMath.map(pw, 0f, 0f).y, MatrixMath.map(onlyMove, 0f, 0f).y, 0.5f)
+        // the child takes nothing: it stays where it is placed
+        val none = kidAt(parent, kid.copy(motion = MotionSettings(fromParent = com.subspace.stickerlab.data.MotionParts(false, false, false))), t)
+        assertEquals(0f, MatrixMath.rotation(none), 0.5f)
+        assertEquals(50f, MatrixMath.map(none, 0f, 0f).y, 0.5f)
+    }
+
+    @Test
+    fun particlesCanBeLeftBehindByAMovingSystem() {
+        val prep = StickerPrep.prepare(sticker(), 100, KeySettings())
+        val dash = MotionSettings(hover = Fx(true, 1f, 1, 1f))
+        val values = mapOf("count" to 40f, "life" to 1f, "speed" to 0f, "noise" to 0f, "emitter" to 0f, "size" to 0.04f, "fadeIn" to 0f, "fadeOut" to 0f)
+        val sys = Element(id = "s", kind = ElementKind.PARTICLES, motion = dash, particles = values)
+        val r = FrameRenderer(100)
+        fun frame(e: Element) = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888).also { r.render({ prep }, AnimDoc(version = 2, elements = listOf(e)), 0.3f, it) }
+        fun spread(b: Bitmap): Int { var minX = 100; var maxX = 0; var minY = 100; var maxY = 0
+            for (y in 0 until 100) for (x in 0 until 100) if (Color.alpha(b.getPixel(x, y)) > 40) { minX = minOf(minX, x); maxX = maxOf(maxX, x); minY = minOf(minY, y); maxY = maxOf(maxY, y) }
+            return (maxX - minX) + (maxY - minY) }
+        // moving with the system: every particle sits on the (point) emitter; left behind: a trail along the hover path
+        val with = spread(frame(sys))
+        val behind = spread(frame(sys.copy(particles = values + ("leaveBehind" to 1f))))
+        assertTrue("with $with, behind $behind", behind > with + 10)
+    }
+
+    @Test
+    fun gravityPullsInItsDirection() {
+        val prep = StickerPrep.prepare(sticker(), 100, KeySettings())
+        val values = mapOf("count" to 40f, "life" to 1f, "speed" to 0f, "noise" to 0f, "emitter" to 0f, "size" to 0.04f,
+            "fadeIn" to 0f, "fadeOut" to 0f, "gravity" to 0.5f)
+        val r = FrameRenderer(100)
+        // the center of mass of what is drawn
+        fun center(extra: Map<String, Float>): Pair<Float, Float> {
+            val b = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+            r.render({ prep }, AnimDoc(version = 2, elements = listOf(Element(id = "s", kind = ElementKind.PARTICLES, particles = values + extra))), 0.3f, b)
+            var sx = 0f; var sy = 0f; var n = 0
+            for (y in 0 until 100) for (x in 0 until 100) if (Color.alpha(b.getPixel(x, y)) > 40) { sx += x; sy += y; n++ }
+            return sx / n to sy / n
+        }
+        val down = center(emptyMap())          // the default: 90° = down, as before
+        val right = center(mapOf("gravityDir" to 0f))
+        val left = center(mapOf("gravityDir" to 180f))
+        assertTrue("down $down", down.second > 55f && kotlin.math.abs(down.first - 50f) < 5f)
+        assertTrue("right $right", right.first > 55f && kotlin.math.abs(right.second - 50f) < 5f)
+        assertTrue("left $left", left.first < 45f)
+    }
+
+    @Test
+    fun cameraMovesTheSceneAndItsEffectsColorEverything() {
+        val prep = StickerPrep.prepare(sticker(), 100, KeySettings())
+        val bg = Element(id = "bg", kind = ElementKind.BACKGROUND,
+            pattern = BackdropSettings(on = true, pattern = com.subspace.stickerlab.data.Pattern.SOLID, colorA = 0xFF3366CC.toInt()))
+        val st = Element(id = "a", transform = com.subspace.stickerlab.data.Transform(size = 0.3f))
+        val plain = AnimDoc(version = 2, elements = listOf(bg, st))
+        val r = FrameRenderer(100)
+        fun frame(d: AnimDoc) = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888).also { r.render({ prep }, d, 0.25f, it) }
+        // where the orange sticker is (center of its orange pixels)
+        fun orange(b: Bitmap): Pair<Float, Float> {
+            var sx = 0f; var sy = 0f; var n = 0
+            for (y in 0 until 100) for (x in 0 until 100) {
+                val c = b.getPixel(x, y)
+                if (Color.red(c) > 200 && Color.green(c) in 90..190 && Color.blue(c) < 90) { sx += x; sy += y; n++ }
+            }
+            return sx / n.coerceAtLeast(1) to sy / n.coerceAtLeast(1)
+        }
+        val a = frame(plain)
+        // camera motion: the sticker moves, the background stays
+        val moving = plain.copy(camera = plain.camera.copy(motion = MotionSettings(hover = Fx(true, 1f, 1))))
+        val b = frame(moving)
+        val pa = orange(a); val pb = orange(b)
+        assertTrue("plain $pa, camera $pb", kotlin.math.abs(pa.second - pb.second) + kotlin.math.abs(pa.first - pb.first) > 3f)
+        assertEquals(a.getPixel(2, 2), b.getPixel(2, 2))
+        // camera effects: the whole picture, the background too
+        val hue = VisualMod.create(ModType.HUE_CYCLE)
+        val c = frame(plain.copy(camera = plain.camera.copy(mods = listOf(hue))))
+        assertTrue("corner ${Integer.toHexString(a.getPixel(2, 2))} → ${Integer.toHexString(c.getPixel(2, 2))}", a.getPixel(2, 2) != c.getPixel(2, 2))
+        // switched off: as without a camera
+        val off = frame(moving.copy(camera = moving.camera.copy(visible = false, mods = listOf(hue))))
+        assertEquals(orange(a), orange(off))
+        assertEquals(a.getPixel(2, 2), off.getPixel(2, 2))
+        // the camera is fixed: found by id, edited in place, never in the element list
+        val ed = plain.updateElement(AnimDoc.CAMERA_ID) { it.copy(name = "x", parentId = "a") }
+        assertEquals(ElementKind.CAMERA, ed.element(AnimDoc.CAMERA_ID)?.kind)
+        assertEquals(null, ed.camera.parentId)
+        assertEquals(2, ed.elements.size)
+    }
+
+    @Test
+    fun videoColorsAreLimitedRangeYuv() {
+        assertEquals(16, VideoExport.luma(Color.BLACK))
+        assertEquals(235, VideoExport.luma(Color.WHITE))
+        assertEquals(128, VideoExport.cb(255, 255, 255)); assertEquals(128, VideoExport.cr(255, 255, 255))
+        assertTrue(VideoExport.cr(255, 0, 0) > 200 && VideoExport.cb(0, 0, 255) > 200)
+        assertEquals(512, VideoExport.edge(512)); assertEquals(496, VideoExport.edge(500))
+        assertEquals(4, VideoExport.autoLoops(AnimDoc(version = 2, output = OutputSettings(frames = 20, delayCs = 4))))
+    }
 }

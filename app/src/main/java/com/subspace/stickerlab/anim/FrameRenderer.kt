@@ -18,6 +18,7 @@ import com.subspace.stickerlab.data.ModSpace
 import com.subspace.stickerlab.data.MotionTarget
 import com.subspace.stickerlab.data.PatternPlace
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /** The pictures of a scene, ready for drawing (color key applied per element). */
@@ -83,7 +84,7 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
                     }
                 }
                 ElementKind.PARTICLES -> { hw = el.particle("emitW") * s / 2; hh = el.particle("emitH") * s / 2 }
-                ElementKind.BACKGROUND -> { hw = s / 2; hh = s / 2 }
+                ElementKind.BACKGROUND, ElementKind.CAMERA -> { hw = s / 2; hh = s / 2 }
                 ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE -> {}
             }
             val rest = rest(el)
@@ -92,26 +93,25 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
             val pivots = resolver(el, restInv)
             val ownMotion = !((el.kind == ElementKind.PARTICLES && el.motionSpace == ModSpace.PER_PARTICLE) || el.kind == ElementKind.FOLDER ||
                 !bundles.movesItself(el) || el.motionTarget == MotionTarget.OTHER)
-            var wrap = if (!ownMotion) 0f else Motion.compute(el.motion, t, s, hw, hh, pivots, mo)
-            if (ownMotion) SpecialMotion.matrix(el.motion, el.transform, t, s)?.let { mo.postConcat(it) }
+            var wrap = if (!ownMotion) 0f else Motion.compute(el.motion, t, s, hw, hh, pivots, mo, el.transform)
             // motion of other elements that target this one
             motionFrom[id]?.forEach { o ->
                 val om = Matrix()
-                wrap += Motion.compute(o.motion, t, s, hw, hh, pivots, om)
-                SpecialMotion.matrix(o.motion, el.transform, t, s)?.let { om.postConcat(it) }
+                wrap += Motion.compute(o.motion, t, s, hw, hh, pivots, om, el.transform)
                 mo.postConcat(om)
             }
             // motion of FX Bundles on top of its own
             bundles.motion[id]?.forEach { b ->
                 val bm = Matrix()
-                wrap += Motion.compute(b.motion, t, s, hw, hh, pivots, bm)
-                SpecialMotion.matrix(b.motion, el.transform, t, s)?.let { bm.postConcat(it) }
+                wrap += Motion.compute(b.motion, t, s, hw, hh, pivots, bm, el.transform)
                 mo.postConcat(bm)
             }
             val world = Matrix(mo).apply { postConcat(rest) }
             content?.postConcat(world)
             // a parent's roll across the frame (drawn as a wrap offset) carries its children along
-            doc.spaceParent(el)?.takeIf { it.passesMotion && el.transform.followMove }?.let { p -> wrap += state(p.id)?.wrapX ?: 0f }
+            doc.spaceParent(el)?.takeIf { it.passesMotion && el.transform.followMove && passed(it, el).move }?.let { p -> wrap += state(p.id)?.wrapX ?: 0f }
+            // the camera's roll moves the whole scene
+            if (followsCamera(el)) wrap += camera?.second ?: 0f
             return ElementState(el, rest, mo, world, wrap, hw, hh, content, sticker).also { states[id] = it }
         } finally {
             busy.remove(id)
@@ -141,13 +141,32 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
         val parent = doc.spaceParent(el)
         if (parent != null) {
             m.postTranslate((tr.x - 0.5f) * s, (tr.y - 0.5f) * s)
-            m.postConcat(childSpace(parent.id, tr.followMove, tr.followScale, tr.followRotate))
+            m.postConcat(childSpace(parent.id, tr.followMove, tr.followScale, tr.followRotate, el))
         } else {
             m.postTranslate(tr.x * s, tr.y * s)
+            // top-level elements move with the camera (children follow through their parents)
+            if (followsCamera(el)) camera?.let { m.postConcat(it.first) }
         }
         restCache[el.id] = m
         return m
     }
+
+    /**
+     * The camera's motion in the frame (about the frame center) and its roll offset; null = the
+     * camera does not move.
+     */
+    val camera: Pair<Matrix, Float>? by lazy {
+        val cam = doc.camera
+        if (!cam.visible || !cam.motion.on || !cam.motion.anyOn) return@lazy null
+        val half = s / 2
+        val mo = Matrix()
+        val wrap = Motion.compute(cam.motion, t, s, half, half, resolver(cam, Matrix().apply { setTranslate(-half, -half) }), mo, cam.transform)
+        Matrix(mo).apply { preTranslate(-half, -half); postTranslate(half, half) } to wrap
+    }
+
+    /** Top-level elements move with the camera; backgrounds fill the frame and stay. */
+    private fun followsCamera(el: Element) =
+        el.kind != ElementKind.BACKGROUND && el.kind != ElementKind.CAMERA && el.kind != ElementKind.FOLDER && doc.spaceParent(el) == null
 
     private fun resolver(el: Element, restInv: Matrix) = PivotResolver { ref, def0, cur ->
         // the element's own anchor replaces the effects' default points
@@ -183,26 +202,37 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
      * passes it on, see [Element.passesMotion]), reduced to the parts the child follows ([move],
      * [scale], [rotate], as in [Transform]). Not following the position = around the frame center.
      */
-    fun childSpace(parentId: String, move: Boolean, scale: Boolean, rotate: Boolean): Matrix {
+    fun childSpace(parentId: String, move: Boolean, scale: Boolean, rotate: Boolean, child: Element? = null): Matrix {
         val p = doc.element(parentId) ?: return Matrix()
         val st = state(p.id)
-        val full = (if (p.passesMotion) st?.world else null) ?: st?.rest ?: rest(p)
+        val full = (if (p.passesMotion) st?.let { motionFor(it, child?.let { c -> passed(p, c) } ?: p.motion.passToChildren) } else null) ?: st?.rest ?: rest(p)
         if (move && scale && rotate) return Matrix(full)
         return MatrixMath.filter(full, move, scale, rotate).also { if (!move) it.postTranslate(s / 2, s / 2) }
+    }
+
+    /** The parts of [parent]'s motion [child] gets: what the parent passes on and the child takes. */
+    fun passed(parent: Element, child: Element): com.subspace.stickerlab.data.MotionParts =
+        parent.motion.passToChildren and child.motion.fromParent
+
+    /** [st]'s placement with only the [parts] of its motion (all = its world matrix). */
+    private fun motionFor(st: ElementState, parts: com.subspace.stickerlab.data.MotionParts): Matrix {
+        if (parts.all) return st.world
+        val m = if (parts.none) Matrix() else MatrixMath.filter(st.motion, parts.move, parts.scale, parts.rotate)
+        return m.apply { postConcat(st.rest) }
     }
 
     /** Frame pixels of a point in [el]'s parent space (units of [Transform.x] / [Transform.y]). */
     fun parentToFrame(el: Element, nx: Float, ny: Float): PointF {
         val sp = doc.spaceParent(el) ?: return PointF(nx * s, ny * s)
         val tr = el.transform
-        return MatrixMath.map(childSpace(sp.id, tr.followMove, tr.followScale, tr.followRotate), (nx - 0.5f) * s, (ny - 0.5f) * s)
+        return MatrixMath.map(childSpace(sp.id, tr.followMove, tr.followScale, tr.followRotate, el), (nx - 0.5f) * s, (ny - 0.5f) * s)
     }
 
     /** Inverse of [parentToFrame]. */
     fun frameToParent(el: Element, fx: Float, fy: Float): PointF {
         val sp = doc.spaceParent(el) ?: return PointF(fx / s, fy / s)
         val tr = el.transform
-        val l = MatrixMath.map(MatrixMath.inverse(childSpace(sp.id, tr.followMove, tr.followScale, tr.followRotate)), fx, fy)
+        val l = MatrixMath.map(MatrixMath.inverse(childSpace(sp.id, tr.followMove, tr.followScale, tr.followRotate, el)), fx, fy)
         return PointF(l.x / s + 0.5f, l.y / s + 0.5f)
     }
 
@@ -307,10 +337,21 @@ class FrameRenderer(
     fun render(p: PreparedSticker, doc: AnimDoc, t: Float, out: Bitmap) = render({ p }, Migration.upgrade(doc), t, out)
 
     /** Renders loop time [t] (0..1) into [out] ([size]²). */
-    fun render(src: StickerSource, doc0: AnimDoc, t: Float, out: Bitmap) {
+    fun render(src: StickerSource, doc0: AnimDoc, t: Float, out: Bitmap) = render(src, doc0, t, out, cameraFx = true)
+
+    /** The scene for the camera's effects: everything drawn, before the camera's effects. */
+    private val scene by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
+    /** Renders other loop times of the scene for the camera's copies (trail, motion blur…). */
+    private val ghost by lazy { FrameRenderer(size, fixedPad) }
+
+    /** [cameraFx] = apply the camera's effects (off for the camera's own ghosts). */
+    private fun render(src: StickerSource, doc0: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean) {
         val doc = Migration.upgrade(doc0)
         val s = size.toFloat()
-        val oc = Canvas(out)
+        val cam = doc.camera
+        val camFx = if (!cameraFx || !cam.visible) emptyList() else listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on }
+        val into = if (camFx.isEmpty() || out.width != size || out.height != size) out else scene
+        val oc = Canvas(into)
         oc.drawColor(0, PorterDuff.Mode.CLEAR)
         val bd = doc.backdrop
         if (bd.on && bd.place == PatternPlace.BEHIND) Patterns.draw(oc, bd, size, t, patternPaint)
@@ -323,6 +364,25 @@ class FrameRenderer(
             layerPaint.blendMode = blendOf(el.blend)
             oc.drawBitmap(drawn, st.wrapX - drawnPad, -drawnPad, layerPaint)
             if (st.wrapX != 0f) oc.drawBitmap(drawn, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, layerPaint)
+        }
+        if (into === scene) {
+            // the camera's effects on the finished picture
+            val ctx = ModContext(
+                size, size, t, s, scene, PointF(s / 2, s / 2), s / 2, RectF(0f, 0f, s, s),
+                anchor = { ref -> ev.refWorld(cam, ref) },
+                drawBase = { tt, c, paint ->
+                    val tmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                    ghost.render(src, doc, tt, tmp, cameraFx = false)
+                    c.drawBitmap(tmp, 0f, 0f, paint)
+                    tmp.recycle()
+                },
+                seed = cam.id.hashCode(),
+                pivot = if (cam.pivot.on) PointF(cam.pivot.x * s, cam.pivot.y * s) else null,
+            )
+            mods.apply(camFx, ctx)
+            val fc = Canvas(out)
+            fc.drawColor(0, PorterDuff.Mode.CLEAR)
+            fc.drawBitmap(scene, 0f, 0f, null)
         }
     }
 
@@ -362,7 +422,7 @@ class FrameRenderer(
             }
             ElementKind.PARTICLES -> drawParticles(ev, st, t, lc)
             ElementKind.BACKGROUND -> Patterns.draw(lc, el.pattern.copy(on = true), size, t, patternPaint)
-            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE -> return false
+            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.CAMERA -> return false
         }
         if (active.isEmpty()) return true
         val global = el.kind == ElementKind.PARTICLES
@@ -397,7 +457,12 @@ class FrameRenderer(
         val el = st.el
         val spriteEl = ev.doc.element(el.particleSprite)?.takeIf { it.kind == ElementKind.STICKER }
         val sprite = spriteEl?.let { ev.state(it.id)?.sticker?.sticker }
-        particles.draw(c, el, st.world, t, sprite)
+        // "Leave behind": where the system was when a particle was born (sampled, cached per frame)
+        val at = HashMap<Int, Matrix>()
+        particles.draw(c, el, st.world, t, sprite) { tb ->
+            val k = (tb * BIRTH_STEPS).roundToInt().mod(BIRTH_STEPS)
+            at.getOrPut(k) { SceneEval(ev.doc, k / BIRTH_STEPS.toFloat(), size, ev.source).state(el.id)?.world ?: st.world }
+        }
     }
 
     /** Bend / Jiggle solutions of the current document: (element, settings) → bend angles over the loop. */
@@ -454,11 +519,14 @@ class FrameRenderer(
                 c.drawBitmap(tmp, dx, 0f, paint)
             }
             // ghosts of a background: it is the same everywhere, nothing to trail
-            ElementKind.BACKGROUND, ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE -> {}
+            ElementKind.BACKGROUND, ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.CAMERA -> {}
         }
     }
 
     companion object {
+        /** Birth times of particles left behind are rounded to this many steps per loop. */
+        private const val BIRTH_STEPS = 120
+
         /** Effects that copy the element's layer to where it was (need room around the frame). */
         private val COPIES = setOf(com.subspace.stickerlab.data.ModType.AFTERIMAGE, com.subspace.stickerlab.data.ModType.TRAIL, com.subspace.stickerlab.data.ModType.MOTION_BLUR)
 

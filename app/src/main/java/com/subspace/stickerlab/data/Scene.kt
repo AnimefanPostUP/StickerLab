@@ -33,6 +33,12 @@ enum class ElementKind(val label: String) {
      * sits in the drawing order (usually at the bottom). Takes effects like any element.
      */
     BACKGROUND("Background"),
+    /**
+     * The Camera: one per project, fixed ([AnimDoc.camera], not in the element list). Its motion
+     * moves the whole scene (every top-level element except backgrounds), its effects work on the
+     * finished picture.
+     */
+    CAMERA("Camera"),
     ;
 
     /** Has a picture of its own. */
@@ -40,7 +46,7 @@ enum class ElementKind(val label: String) {
     /** Has a coordinate system for its children (position, rotation, scale). */
     val hasSpace get() = this != FOLDER
     /** Holds other elements without a picture of its own. */
-    val isContainer get() = !draws
+    val isContainer get() = !draws && this != CAMERA
 }
 
 /** What an FX Bundle applies its effects / motion to. */

@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -128,7 +129,11 @@ fun PreviewCanvas(
     unlocked: Boolean = false,
     view: PreviewView = PreviewView(),
     onView: (PreviewView) -> Unit = {},
+    /** Free transform: drags and pinches go to [onFree] (move in frame 0..1, zoom factor, degrees, final). */
+    freeTransform: Boolean = false,
+    onFree: (Float, Float, Float, Float, Boolean) -> Unit = { _, _, _, _, _ -> },
 ) {
+    val free by rememberUpdatedState(onFree)
     val viewNow by rememberUpdatedState(view)
     val viewOut by rememberUpdatedState(onView)
     /** The GIF frame on screen: fitted, then zoomed and panned. */
@@ -145,11 +150,30 @@ fun PreviewCanvas(
     val accent = MaterialTheme.colorScheme.primary
     val measurer = rememberTextMeasurer()
     // one finger pans only when nothing else listens to it
-    val singlePan = unlocked && !placing && !rigActive && !eyedrop
+    val singlePan = unlocked && !placing && !rigActive && !eyedrop && !freeTransform
     Canvas(
         modifier.fillMaxSize().clipToBounds()
-            .pointerInput(unlocked, singlePan) {
-                if (!unlocked) return@pointerInput
+            .pointerInput(freeTransform) {
+                if (!freeTransform) return@pointerInput
+                // one finger moves; two fingers move, turn and scale (about the element)
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val e = awaitPointerEvent()
+                        val fr = frameRect(size.width.toFloat(), size.height.toFloat(), 12.dp.toPx())
+                        val pan = e.calculatePan()
+                        val zoom = e.calculateZoom()
+                        val rot = e.calculateRotation()
+                        if (pan != Offset.Zero || zoom != 1f || rot != 0f) {
+                            free(pan.x / fr.width, pan.y / fr.height, zoom, rot, false)
+                            e.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (e.changes.any { it.pressed })
+                    free(0f, 0f, 1f, 0f, true)
+                }
+            }
+            .pointerInput(unlocked, singlePan, freeTransform) {
+                if (!unlocked || freeTransform) return@pointerInput
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     var moved = 0f

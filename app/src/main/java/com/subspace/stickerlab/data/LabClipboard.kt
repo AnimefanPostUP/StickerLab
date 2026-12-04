@@ -19,6 +19,7 @@ enum class ClipKind(val label: String) {
     MOTION("Motion"),
     PARTICLES("Particles"),
     LINK("Links"),
+    CURVE("Speed curves"),
 }
 
 /**
@@ -43,7 +44,12 @@ data class ClipEntry(
     val motion: MotionSettings? = null,
     val fxName: String = "",
     val fx: Fx? = null,
+    /** MOTION: one Linear Path or Recorded component (with its points and speed curve). */
+    val path: PathMotion? = null,
+    val recorded: RecordedMotion? = null,
     val motionSpace: ModSpace? = null,
+    /** CURVE: a speed curve (of a motion or an effect). */
+    val curve: TimeCurve? = null,
     /** PARTICLES */
     val particles: Map<String, Float> = emptyMap(),
     val particleColors: Map<String, Int> = emptyMap(),

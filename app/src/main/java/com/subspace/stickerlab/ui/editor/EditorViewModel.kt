@@ -76,8 +76,9 @@ data class Placing(
 ) {
     /** ELEMENT = move, ELEMENT_ROTATE / ELEMENT_SCALE = turn / size the element by dragging around its center. */
     /** PATH_POINT: id = "elementId#index"; RECORD: drag to record the element's movement. */
-    enum class Kind { ANCHOR, EFFECT_ANCHOR, ELEMENT, ELEMENT_ROTATE, ELEMENT_SCALE, PATH_POINT, RECORD, PIVOT;
-        val isElement get() = this == ELEMENT || this == ELEMENT_ROTATE || this == ELEMENT_SCALE
+    /** ELEMENT_FREE = free transform: one finger moves, two fingers move, turn and scale. */
+    enum class Kind { ANCHOR, EFFECT_ANCHOR, ELEMENT, ELEMENT_ROTATE, ELEMENT_SCALE, ELEMENT_FREE, PATH_POINT, RECORD, PIVOT;
+        val isElement get() = this == ELEMENT || this == ELEMENT_ROTATE || this == ELEMENT_SCALE || this == ELEMENT_FREE
     }
 }
 
@@ -212,6 +213,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Live previews of every effect type on the selected sticker (the add-effect menu). */
     private val _effectThumbs = MutableStateFlow<Map<ModType, List<ImageBitmap>>>(emptyMap())
     val effectThumbs: StateFlow<Map<ModType, List<ImageBitmap>>> = _effectThumbs.asStateFlow()
+    /** Live previews of the motions to add (Add motion menu), by motion name. */
+    private val _motionThumbs = MutableStateFlow<Map<String, List<ImageBitmap>>>(emptyMap())
+    val motionThumbs: StateFlow<Map<String, List<ImageBitmap>>> = _motionThumbs.asStateFlow()
+    private var motionThumbKey: String? = null
+    private var motionThumbJob: kotlinx.coroutines.Job? = null
     private var effectThumbKey: String? = null
     private var effectThumbJob: Job? = null
     private val _imageThumbs = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
@@ -350,6 +356,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Saves the selected element with its content ([wholeScene] = the whole scene) as prefab [name]. */
     fun savePrefab(name: String, wholeScene: Boolean, backdrop: Boolean = false) {
         val d = _ui.value.doc
+        if (!wholeScene && !backdrop && _ui.value.selected?.kind == ElementKind.CAMERA) { showMessage("The Camera can't be saved on its own"); return }
         val p = when {
             backdrop -> Prefabs.captureBackdrop(d, name, _ui.value.selectedId)
             wholeScene -> Prefabs.captureScene(d, name)
@@ -369,7 +376,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun addBundle() {
         val sel = _ui.value.selected
         val b = Element(
-            id = Ids.new("fb"), name = "FX Bundle", kind = ElementKind.FX_BUNDLE, parentId = sel?.id,
+            id = Ids.new("fb"), name = "FX Bundle", kind = ElementKind.FX_BUNDLE, parentId = sel?.id?.takeIf { it != AnimDoc.CAMERA_ID },
             bundle = BundleSettings(target = BundleTarget.PARENT),
         )
         edit { d -> d.copy(elements = d.elements + b) }
@@ -427,7 +434,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** Imports a picture into the project's media only (Media tab); [then] = e.g. use it for an input field. */
+    /** Imports a picture into the project's media only (Resources › Media); [then] = e.g. use it for an input field. */
     fun importMedia(uri: Uri, then: ((String) -> Unit)? = null) = importImage(uri) { name, _ ->
         if (then != null) then(name) else showMessage("Picture added to Media")
     }
@@ -456,7 +463,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun imageSize(name: String): Pair<Int, Int>? = images[name]?.let { it.width to it.height }
 
     /**
-     * Deletes pictures from the project. Pictures a sticker still shows are kept (the Media tab
+     * Deletes pictures from the project. Pictures a sticker still shows are kept (Resources › Media
      * only offers unused ones).
      */
     fun removeMedia(names: Collection<String>) {
@@ -505,7 +512,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun insertElement(el: Element) {
         val sel = _ui.value.selected
         edit { d ->
-            val container = sel?.takeIf { !it.kind.draws }
+            val container = sel?.takeIf { it.kind.isContainer }
             val parent = container?.id ?: sel?.parentId
             var e = if (el.parentId == null && parent != null) el.copy(parentId = parent) else el
             if (e.parentId != null && d.copy(elements = d.elements + e).spaceParent(e) != null) {
@@ -576,6 +583,25 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (live) update(f) else edit(f)
     }
 
+    /** Copies the speed curve of [which] (a motion, or "fx:<id>" for an effect) of [el] into the clipboard. */
+    fun copyCurve(el: Element, which: String) {
+        val c = curveOf(el, which)
+        val what = if (which.startsWith("fx:")) el.mod(which.removePrefix("fx:"))?.title ?: "Effect"
+        else when (which) { "path" -> "Linear Path"; "recorded" -> "Recorded"; else -> com.subspace.stickerlab.data.MotionSpecs.spec(which)?.label ?: which }
+        clipboard.put(ClipEntry(ClipKind.CURVE, "${el.name.ifBlank { el.kind.label }} › $what speed curve", "", projectId, curve = c))
+        showMessage("Speed curve copied")
+    }
+
+    /** The last copied speed curve, if any. */
+    fun copiedCurve(): com.subspace.stickerlab.data.TimeCurve? = clipboard.latest(ClipKind.CURVE)?.curve
+
+    /** Pastes the last copied speed curve onto [which] of [elId]. */
+    fun pasteCurve(elId: String, which: String) {
+        val c = copiedCurve() ?: return
+        setCurve(elId, which, c, live = false)
+        showMessage("Speed curve pasted")
+    }
+
     /** The same speed curve for every timed effect of [elId]. */
     fun curveForAllEffects(elId: String, c: com.subspace.stickerlab.data.TimeCurve) {
         edit { d -> d.updateElement(elId) { e -> e.copy(mods = e.mods.map { if (it.spec.timed) it.copy(timing = c) else it }) } }
@@ -611,6 +637,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Duplicates [id] together with everything inside it. */
     fun duplicateElement(id: String) {
+        if (id == AnimDoc.CAMERA_ID) return
         val d = _ui.value.doc
         val src = d.element(id) ?: return
         val subtree = d.elements.filter { d.isInside(it.id, id) }
@@ -637,6 +664,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      * deleted too with [withContent]. Anchors on deleted elements stay where they are (in the frame).
      */
     fun deleteElement(id: String, withContent: Boolean = false) {
+        if (id == AnimDoc.CAMERA_ID) return
         val d = _ui.value.doc
         val el = d.element(id) ?: return
         val gone = if (withContent) d.elements.filter { d.isInside(it.id, id) }.map { it.id }.toSet() else setOf(id)
@@ -677,6 +705,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      * where it is on screen when it changes its parent.
      */
     fun dropOn(id: String, targetId: String, zone: DropZone) {
+        if (id == AnimDoc.CAMERA_ID || targetId == AnimDoc.CAMERA_ID) return
         val d = _ui.value.doc
         val el = d.element(id) ?: return
         val target = d.element(targetId) ?: return
@@ -715,7 +744,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val space = target?.let { if (it.kind.hasSpace) it else doc.spaceParent(it) }
         val local = Matrix(rest)
         if (space != null) {
-            local.postConcat(MatrixMath.inverse(ev.childSpace(space.id, tr.followMove, tr.followScale, tr.followRotate)))
+            local.postConcat(MatrixMath.inverse(ev.childSpace(space.id, tr.followMove, tr.followScale, tr.followRotate, el)))
         }
         // the position is where the anchor would be without rotation / scale (see [SceneEval.rest])
         val px = if (el.pivot.on) el.pivot.x * PREVIEW else 0f
@@ -730,6 +759,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Attaches [id] to [parentId] (null = top level), keeping where it is on screen. */
     fun setParent(id: String, parentId: String?) {
+        if (id == AnimDoc.CAMERA_ID || parentId == AnimDoc.CAMERA_ID) return
         val d = _ui.value.doc
         if (parentId != null && (parentId == id || d.isInside(parentId, id))) {
             showMessage("Can't attach an element to itself or its children"); return
@@ -1123,6 +1153,30 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (final) { turnStart = null; commit() }
     }
 
+    /**
+     * Free transform: moves the element by ([dx], [dy]) (frame 0..1), scales it by [zoom] and turns
+     * it by [degrees]. [final] = end of the gesture (one undo step per gesture).
+     */
+    fun freeTransform(dx: Float, dy: Float, zoom: Float, degrees: Float, final: Boolean) {
+        val p = _ui.value.placing?.takeIf { it.kind == Placing.Kind.ELEMENT_FREE }
+        if (p != null && (dx != 0f || dy != 0f || zoom != 1f || degrees != 0f)) {
+            val d = _ui.value.doc
+            val el = d.element(p.id) ?: return
+            if (el.kind == ElementKind.FOLDER || el.kind == ElementKind.BACKGROUND || el.kind == ElementKind.CAMERA) return
+            val ev = currentEval(d)
+            val tr = el.transform
+            val at = ev.parentToFrame(el, tr.x, tr.y)
+            val to = ev.frameToParent(el, at.x + dx * PREVIEW, at.y + dy * PREVIEW)
+            val spec = Props.transformSpec("scale")
+            var r = tr.rotation + degrees
+            while (r > 180f) r -= 360f
+            while (r < -180f) r += 360f
+            val tr2 = tr.copy(x = to.x, y = to.y, scale = (tr.scale * zoom).coerceIn(spec.min, spec.max), rotation = r)
+            update { it.updateElement(el.id) { e -> e.copy(transform = tr2) } }
+        }
+        if (final) commit()
+    }
+
     /** Anchor mode: puts the current target at normalized frame position ([nx], [ny]). [final] = end of the gesture. */
     fun placeAt(nx: Float, ny: Float, final: Boolean) {
         val p = _ui.value.placing ?: return
@@ -1197,7 +1251,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             Props.Type.MOTION -> {
                 val el = d.element(Props.elementOf(path)) ?: return
                 val parts = path.split('/')
-                if (parts.size >= 4) ClipEntry(ClipKind.MOTION, label(path), path, projectId, fxName = parts[3], fx = el.motion.fx(parts[3]))
+                if (parts.size >= 4) when (parts[3]) {
+                    // the special motions: the whole component (points, playback, speed curve)
+                    "path" -> ClipEntry(ClipKind.MOTION, label(path), path, projectId, fxName = "path", path = el.motion.path)
+                    "recorded" -> ClipEntry(ClipKind.MOTION, label(path), path, projectId, fxName = "recorded", recorded = el.motion.recorded)
+                    // a standard motion: its values, pivot and speed curve
+                    else -> ClipEntry(ClipKind.MOTION, label(path), path, projectId, fxName = parts[3], fx = el.motion.fx(parts[3]))
+                }
                 else ClipEntry(ClipKind.MOTION, label(path), path, projectId, motion = el.motion, motionSpace = el.motionSpace)
             }
             Props.Type.PARTICLES -> d.element(Props.elementOf(path))?.let {
@@ -1252,7 +1312,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     it.updateElement(elId) { el ->
                         when {
                             e.motion != null -> el.copy(motion = e.motion, motionSpace = e.motionSpace ?: el.motionSpace)
-                            e.fx != null && parts.size >= 4 -> el.copy(motion = el.motion.withFx(parts[3], e.fx))
+                            e.path != null -> el.copy(motion = el.motion.copy(path = e.path))
+                            e.recorded != null -> el.copy(motion = el.motion.copy(recorded = e.recorded))
+                            // a standard motion only onto a standard motion
+                            e.fx != null && parts.size >= 4 && parts[3] in com.subspace.stickerlab.data.MotionSettings.FX_NAMES ->
+                                el.copy(motion = el.motion.withFx(parts[3], e.fx))
+                            e.fx != null && parts.size >= 4 -> el
                             e.fx != null -> el.copy(motion = el.motion.withFx(e.fxName, e.fx))
                             else -> el
                         }
@@ -1264,6 +1329,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 edit { it.updateElement(elId) { el -> el.copy(particles = e.particles, particleColors = e.particleColors) } }
             }
             ClipKind.LINK -> pasteLink(e, path)
+            ClipKind.CURVE -> {}
         }
         if (d != _ui.value.doc) showMessage("Pasted ${e.label}")
     }
@@ -1572,29 +1638,111 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Renders a short loop of every motion on the selected sticker (or the first one) for the Add motion menu. */
+    fun requestMotionThumbs() {
+        val u = _ui.value
+        val sel = u.selected?.takeIf { it.isSticker && !it.placeholder } ?: u.doc.elements.firstOrNull { it.isSticker && !it.placeholder }
+        val key = "${sel?.image}/${sel?.id}"
+        val names = com.subspace.stickerlab.data.MotionSettings.DEFAULT_ORDER
+        if (key == motionThumbKey && _motionThumbs.value.size == names.size) return
+        if (key != motionThumbKey) _motionThumbs.value = emptyMap()
+        motionThumbKey = key
+        motionThumbJob?.cancel()
+        motionThumbJob = viewModelScope.launch(Dispatchers.Default) {
+            val r = FrameRenderer(THUMB)
+            val have = _motionThumbs.value.toMutableMap()
+            // smaller than for effects: room to move
+            val base = sel?.copy(
+                parentId = null, mods = emptyList(), motion = com.subspace.stickerlab.data.MotionSettings(),
+                transform = sel.transform.copy(x = 0.5f, y = 0.5f, size = 0.42f, scale = 1f, rotation = 0f, opacity = 1f),
+            )
+            val src = StickerCache({ previews }) { el -> ceil(THUMB * el.transform.size * 1.3f).toInt() }
+            val samplePath = com.subspace.stickerlab.data.PathMotion(
+                on = true,
+                points = listOf(
+                    com.subspace.stickerlab.data.PathPoint(-0.22f, 0.12f), com.subspace.stickerlab.data.PathPoint(0f, -0.18f, rotation = 20f),
+                    com.subspace.stickerlab.data.PathPoint(0.22f, 0.12f),
+                ),
+            )
+            val sampleRec = com.subspace.stickerlab.data.RecordedMotion(
+                on = true,
+                xy = (0..24).flatMap { k -> val a = k / 24.0 * 2 * Math.PI; listOf(0.5f + 0.2f * kotlin.math.cos(a).toFloat(), 0.5f + 0.12f * kotlin.math.sin(2 * a).toFloat()) },
+            )
+            for (n in names) {
+                if (n in have) continue
+                kotlinx.coroutines.yield()
+                val mo = when (n) {
+                    "path" -> com.subspace.stickerlab.data.MotionSettings(path = samplePath)
+                    "recorded" -> com.subspace.stickerlab.data.MotionSettings(recorded = sampleRec)
+                    else -> com.subspace.stickerlab.data.MotionSettings().added(n)
+                }
+                val el = base?.copy(motion = mo)
+                val doc = AnimDoc(version = 2, output = u.doc.output, elements = listOfNotNull(el))
+                val frames = runCatching { List(THUMB_FRAMES) { i -> r.render(src, doc, i, THUMB_FRAMES).asImageBitmap() } }.getOrNull() ?: continue
+                have[n] = frames
+                _motionThumbs.value = have.toMap()
+            }
+        }
+    }
+
+    // ---- motion components ------------------------------------------------------------------
+
+    /** Adds motion [name] to the selected element as its last component (card open). */
+    fun addMotion(name: String) {
+        val el = _ui.value.selected ?: return
+        editSel { it.copy(motion = it.motion.added(name)) }
+        com.subspace.stickerlab.ui.common.Folds.set("mo/${el.id}/$name", true)
+    }
+
+    fun removeMotion(name: String) = editSel { it.copy(motion = it.motion.removed(name)) }
+
+    fun moveMotion(name: String, up: Boolean) = editSel { it.copy(motion = it.motion.moved(name, up)) }
+
+    /** Switches a component on / off without removing it (keeps its place in the order). */
+    fun switchMotion(name: String, on: Boolean) = editSel { e ->
+        val mo = e.motion
+        e.copy(motion = mo.switched(name, on).copy(order = mo.components().let { c -> if (name in c) c else c + name }))
+    }
+
+    fun setMotionBlend(name: String, b: com.subspace.stickerlab.data.MotionBlend) = editSel { e ->
+        e.copy(motion = e.motion.copy(blends = if (b == com.subspace.stickerlab.data.MotionBlend.ADD) e.motion.blends - name else e.motion.blends + (name to b)))
+    }
+
     // ---- export ---------------------------------------------------------------------------
 
     /** Renders the GIF; [share] = hand it to the share sheet, else save it to the gallery. */
-    fun export(share: Boolean) {
+    /**
+     * Renders the GIF (or, with [video], an MP4 of [loops] loops); [share] = hand it to the share
+     * sheet, else save it to the gallery.
+     */
+    fun export(share: Boolean, video: Boolean = false, loops: Int = 1) {
         if (images.isEmpty() && _ui.value.doc.elements.any { it.isSticker }) return
         if (_ui.value.exporting) return
         val doc = _ui.value.doc
         val imgs = images
-        val name = GifExport.fileName(_ui.value.title)
+        val name = if (video) com.subspace.stickerlab.anim.VideoExport.fileName(_ui.value.title) else GifExport.fileName(_ui.value.title)
         _ui.update { it.copy(exporting = true, progress = 0f) }
         exportJob = viewModelScope.launch {
             val r = withContext(Dispatchers.Default) {
                 runCatching {
                     val f = GifExport.shareFile(ctx, name)
-                    GifExport.write(imgs, doc, f) { p -> _ui.update { it.copy(progress = p) } }
-                    if (share) GifExport.shareUri(ctx, f) to f else GifExport.saveToGallery(ctx, f, name) to f
+                    val prog: (Float) -> Unit = { p -> _ui.update { it.copy(progress = p) } }
+                    if (video) com.subspace.stickerlab.anim.VideoExport.write(imgs, doc, f, loops, prog) else GifExport.write(imgs, doc, f, prog)
+                    when {
+                        share -> GifExport.shareUri(ctx, f) to f
+                        video -> com.subspace.stickerlab.anim.VideoExport.saveToGallery(ctx, f, name) to f
+                        else -> GifExport.saveToGallery(ctx, f, name) to f
+                    }
                 }
             }
             r.onSuccess { (uri, f) ->
                 val kb = f.length() / 1024
                 _ui.update {
                     if (share) it.copy(exporting = false, shareUri = uri)
-                    else it.copy(exporting = false, exportedUri = uri, message = "GIF saved to Pictures/StickerLab ($kb KB)")
+                    else it.copy(
+                        exporting = false, exportedUri = uri,
+                        message = if (video) "Video saved to Movies/StickerLab ($kb KB)" else "GIF saved to Pictures/StickerLab ($kb KB)",
+                    )
                 }
             }.onFailure { e ->
                 val msg = if (e is CancellationException) "Cancelled" else "Saving failed: ${e.message}"

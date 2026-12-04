@@ -23,11 +23,28 @@ data class Fx(
 @Serializable
 enum class MotionTarget(val label: String) {
     /** Only this element; its children stay hooked onto its placement. */
-    SELF("Only itself"),
+    SELF("Self"),
     /** This element and everything inside it (like animating a parent's transform in Unity). The default. */
-    WITH_CHILDREN("Itself and its children"),
+    WITH_CHILDREN("Self + Children"),
     /** Another element ([MotionSettings.targetId]) instead of this one. */
-    OTHER("Another element"),
+    OTHER("Target"),
+}
+
+/** How a motion combines with the motions above it (see [MotionSettings.components]). */
+@Serializable
+enum class MotionBlend(val label: String) {
+    /** On top of the motions above it. */
+    ADD("Additive"),
+    /** Replaces the motions above it (they are ignored). */
+    OVERWRITE("Overwrite"),
+}
+
+/** Which parts of a motion (move / rotate / scale) are passed on or taken over. */
+@Serializable
+data class MotionParts(val move: Boolean = true, val rotate: Boolean = true, val scale: Boolean = true) {
+    val all get() = move && rotate && scale
+    val none get() = !move && !rotate && !scale
+    infix fun and(o: MotionParts) = MotionParts(move && o.move, rotate && o.rotate, scale && o.scale)
 }
 
 /** How a path or a recording plays within one cycle. */
@@ -120,7 +137,59 @@ data class MotionSettings(
     val path: PathMotion = PathMotion(),
     /** Special motion: a recorded movement. */
     val recorded: RecordedMotion = RecordedMotion(),
+    /**
+     * The motions added as components, in the order they are applied ("bounce", …, "path",
+     * "recorded"). Motions that are on but missing here follow in [DEFAULT_ORDER] (older files).
+     */
+    val order: List<String> = emptyList(),
+    /** How each motion combines with the ones above it (missing = [MotionBlend.ADD]). */
+    val blends: Map<String, MotionBlend> = emptyMap(),
+    /** What children get of this element's motion (with Target "Self + Children"). */
+    val passToChildren: MotionParts = MotionParts(),
+    /** What this element takes over of its parent's motion. */
+    val fromParent: MotionParts = MotionParts(),
 ) {
+    /** True when motion [name] (a standard motion, "path" or "recorded") is switched on. */
+    fun isOn(name: String): Boolean = when (name) {
+        "path" -> path.active
+        "recorded" -> recorded.active
+        else -> fx(name).on
+    }
+
+    /** True when [name] is a component: added (listed in [order]) or switched on. */
+    fun has(name: String): Boolean = name in order || when (name) {
+        "path" -> path.on
+        "recorded" -> recorded.on
+        else -> fx(name).on
+    }
+
+    /** The components in the order they are applied. */
+    fun components(): List<String> = order.filter { it in ALL_NAMES }.distinct() + DEFAULT_ORDER.filter { it !in order && has(it) }
+
+    fun blendOf(name: String): MotionBlend = blends[name] ?: MotionBlend.ADD
+
+    /** Adds [name] as the last component (switched on). */
+    fun added(name: String): MotionSettings = switched(name, true).copy(order = components().filter { it != name } + name)
+
+    /** Removes the component [name] (switched off). */
+    fun removed(name: String): MotionSettings = switched(name, false).copy(order = components().filter { it != name }, blends = blends - name)
+
+    /** Moves component [name] one step ([up] = earlier). */
+    fun moved(name: String, up: Boolean): MotionSettings {
+        val list = components().toMutableList()
+        val i = list.indexOf(name)
+        val j = if (up) i - 1 else i + 1
+        if (i < 0 || j !in list.indices) return this
+        list[i] = list[j]; list[j] = name
+        return copy(order = list)
+    }
+
+    fun switched(name: String, on: Boolean): MotionSettings = when (name) {
+        "path" -> copy(path = path.copy(on = on))
+        "recorded" -> copy(recorded = recorded.copy(on = on))
+        else -> withFx(name, fx(name).copy(on = on))
+    }
+
     /** Every effect with its name (stable keys used by links, clipboard and the editor). */
     fun all(): List<Pair<String, Fx>> = FX_NAMES.map { it to fx(it) }
 
@@ -143,6 +212,9 @@ data class MotionSettings(
 
     companion object {
         val FX_NAMES = listOf("bounce", "squeeze", "wobble", "spin", "roll", "pulse", "shake", "hover", "flip", "punch", "dash", "orbit")
+        /** The order motions were applied in before they became components (scale, then turns, then moves). */
+        val DEFAULT_ORDER = listOf("bounce", "squeeze", "pulse", "flip", "wobble", "spin", "shake", "roll", "hover", "punch", "dash", "orbit", "path", "recorded")
+        val ALL_NAMES = DEFAULT_ORDER.toSet()
     }
 }
 
@@ -270,12 +342,19 @@ data class AnimDoc(
     val links: List<PropLink> = emptyList(),
     /** Values marked as input fields (the Inputs tab), in their order. */
     val inputs: List<InputField> = emptyList(),
+    /** The fixed Camera: its motion moves the whole scene, its effects work on the finished picture. */
+    val camera: Element = Element(id = CAMERA_ID, name = "Camera", kind = ElementKind.CAMERA),
 ) {
-    fun element(id: String?): Element? = if (id == null) null else elements.firstOrNull { it.id == id }
+    fun element(id: String?): Element? = when (id) {
+        null -> null
+        CAMERA_ID -> camera
+        else -> elements.firstOrNull { it.id == id }
+    }
     fun anchor(id: String?): Anchor? = if (id == null) null else anchors.firstOrNull { it.id == id }
 
     fun updateElement(id: String, f: (Element) -> Element): AnimDoc =
-        copy(elements = elements.map { if (it.id == id) f(it) else it })
+        if (id == CAMERA_ID) copy(camera = f(camera).copy(id = CAMERA_ID, kind = ElementKind.CAMERA, parentId = null))
+        else copy(elements = elements.map { if (it.id == id) f(it) else it })
 
     fun updateAnchor(id: String, f: (Anchor) -> Anchor): AnimDoc =
         copy(anchors = anchors.map { if (it.id == id) f(it) else it })
@@ -397,6 +476,9 @@ data class AnimDoc(
         elements.firstOrNull { it.kind == ElementKind.BACKGROUND }?.pattern?.copy(on = true) ?: backdrop
 
     companion object {
+        /** Id of the fixed [camera]. */
+        const val CAMERA_ID = "camera"
+
         /** A new project: a gentle bounce, so the first preview moves. */
         val NEW = AnimDoc(motion = MotionSettings(bounce = MotionSettings().bounce.copy(on = true)))
     }

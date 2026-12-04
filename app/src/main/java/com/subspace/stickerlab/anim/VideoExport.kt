@@ -1,0 +1,169 @@
+package com.subspace.stickerlab.anim
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.media.Image
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.Migration
+import kotlinx.coroutines.ensureActive
+import java.io.File
+import kotlin.coroutines.coroutineContext
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * MP4 (H.264) export: the loop rendered [loops] times in a row at the output size (rounded to a
+ * multiple of 16, which every encoder takes) and frame rate. Video has no transparency: frames
+ * are put on the output's edge color (or the scene's own background, if it fills the frame).
+ */
+object VideoExport {
+    /** Loops so the video lasts at least [minSeconds] (short clips are easy to miss in a feed). */
+    fun autoLoops(doc: AnimDoc, minSeconds: Float = 3f): Int =
+        max(1, ceil(minSeconds / doc.output.seconds.coerceAtLeast(0.05f)).toInt()).coerceAtMost(30)
+
+    /** The video edge: the output size rounded down to a multiple of 16 (at least 64). */
+    fun edge(size: Int): Int = max(64, size / 16 * 16)
+
+    suspend fun write(images: Map<String, Bitmap>, doc0: AnimDoc, file: File, loops: Int, progress: (Float) -> Unit) {
+        val doc = Migration.upgrade(doc0)
+        val o = doc.output
+        val size = edge(o.size)
+        val fps = o.fps.roundToInt().coerceIn(1, 60)
+        val frameUs = 1_000_000L * o.delayCs / 100
+        val prepared = StickerCache({ images }) { el -> ceil(size * el.transform.size * el.transform.scale * 1.3f).toInt() }
+        val renderer = FrameRenderer(size)
+        val frame = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val flat = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val fc = Canvas(flat)
+        val px = IntArray(size * size)
+
+        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size, size).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+            setInteger(MediaFormat.KEY_BIT_RATE, max(1_500_000, (size.toLong() * size * fps * 0.35).toInt()))
+            setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+        }
+        file.parentFile?.mkdirs()
+        file.delete()
+        val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        val muxer = MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        var track = -1
+        var muxing = false
+        val info = MediaCodec.BufferInfo()
+        try {
+            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start()
+            fun drain(end: Boolean) {
+                var waits = 0
+                while (true) {
+                    val i = codec.dequeueOutputBuffer(info, if (end) 10_000 else 0)
+                    when {
+                        // at the end: wait for the last frames (not forever)
+                        i == MediaCodec.INFO_TRY_AGAIN_LATER -> if (!end || ++waits > 500) return
+                        i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                            track = muxer.addTrack(codec.outputFormat)
+                            muxer.start(); muxing = true
+                        }
+                        i >= 0 -> {
+                            val buf = codec.getOutputBuffer(i)
+                            if (buf != null && info.size > 0 && muxing && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                                buf.position(info.offset); buf.limit(info.offset + info.size)
+                                muxer.writeSampleData(track, buf, info)
+                            }
+                            codec.releaseOutputBuffer(i, false)
+                            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
+                        }
+                    }
+                }
+            }
+            val total = o.frames * loops
+            var n = 0
+            for (loop in 0 until loops) {
+                for (f in 0 until o.frames) {
+                    coroutineContext.ensureActive()
+                    renderer.render(prepared, doc, f / o.frames.toFloat(), frame)
+                    // no alpha in video: on the edge color
+                    fc.drawColor(o.matteArgb or (0xFF shl 24))
+                    fc.drawBitmap(frame, 0f, 0f, null)
+                    flat.getPixels(px, 0, size, 0, 0, size, size)
+                    var idx: Int
+                    do { idx = codec.dequeueInputBuffer(10_000); if (idx < 0) drain(false) } while (idx < 0)
+                    val img = requireNotNull(codec.getInputImage(idx)) { "The encoder gave no input image" }
+                    writeYuv(px, size, size, img)
+                    codec.queueInputBuffer(idx, 0, size * size * 3 / 2, n * frameUs, 0)
+                    drain(false)
+                    n++
+                    progress(n / total.toFloat())
+                }
+            }
+            var idx: Int
+            do { idx = codec.dequeueInputBuffer(10_000); if (idx < 0) drain(false) } while (idx < 0)
+            codec.queueInputBuffer(idx, 0, 0, n * frameUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            drain(true)
+        } finally {
+            runCatching { codec.stop() }
+            codec.release()
+            if (muxing) runCatching { muxer.stop() }
+            muxer.release()
+        }
+    }
+
+    /** ARGB → the encoder's YUV 4:2:0 image (BT.601, limited range), whatever its plane layout. */
+    private fun writeYuv(px: IntArray, w: Int, h: Int, img: Image) {
+        val (yP, uP, vP) = img.planes
+        val y = yP.buffer; val u = uP.buffer; val v = vP.buffer
+        for (j in 0 until h) {
+            val row = j * yP.rowStride
+            for (i in 0 until w) y.put(row + i * yP.pixelStride, luma(px[j * w + i]).toByte())
+        }
+        for (j in 0 until h / 2) for (i in 0 until w / 2) {
+            // average of the 2 × 2 block
+            val a = px[2 * j * w + 2 * i]; val b = px[2 * j * w + 2 * i + 1]
+            val c = px[(2 * j + 1) * w + 2 * i]; val d = px[(2 * j + 1) * w + 2 * i + 1]
+            val r = (ch(a, 16) + ch(b, 16) + ch(c, 16) + ch(d, 16)) / 4
+            val g = (ch(a, 8) + ch(b, 8) + ch(c, 8) + ch(d, 8)) / 4
+            val bl = (ch(a, 0) + ch(b, 0) + ch(c, 0) + ch(d, 0)) / 4
+            u.put(j * uP.rowStride + i * uP.pixelStride, cb(r, g, bl).toByte())
+            v.put(j * vP.rowStride + i * vP.pixelStride, cr(r, g, bl).toByte())
+        }
+    }
+
+    private fun ch(p: Int, sh: Int) = (p shr sh) and 0xFF
+
+    /** BT.601 limited range: Y 16..235, Cb / Cr 16..240. */
+    fun luma(p: Int): Int = ((66 * ch(p, 16) + 129 * ch(p, 8) + 25 * ch(p, 0) + 128) shr 8) + 16
+    fun cb(r: Int, g: Int, b: Int): Int = ((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128
+    fun cr(r: Int, g: Int, b: Int): Int = ((112 * r - 94 * g - 18 * b + 128) shr 8) + 128
+
+    fun fileName(title: String): String = GifExport.fileName(title).removeSuffix(".gif") + ".mp4"
+
+    /** Copies [mp4] to Movies/StickerLab (shows up in the gallery) and returns its Uri. */
+    fun saveToGallery(ctx: Context, mp4: File, name: String): Uri {
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, name)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/StickerLab")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val r = ctx.contentResolver
+        val uri = requireNotNull(r.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)) { "Could not create the file" }
+        try {
+            r.openOutputStream(uri).use { os -> requireNotNull(os); mp4.inputStream().use { it.copyTo(os) } }
+            r.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+        } catch (e: Exception) {
+            r.delete(uri, null, null)
+            throw e
+        }
+        return uri
+    }
+}

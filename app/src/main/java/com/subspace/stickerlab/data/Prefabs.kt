@@ -166,7 +166,7 @@ object Prefabs {
             }
             PrefabKind.FX_BUNDLE -> {
                 // the bundle goes into the selected element (and applies to it)
-                val els = p.elements.map { e -> if (e in roots) e.copy(parentId = sel?.id) else e }
+                val els = p.elements.map { e -> if (e in roots) e.copy(parentId = sel?.id?.takeIf { it != AnimDoc.CAMERA_ID }) else e }
                     .map { fill(it, image) }
                 doc.copy(elements = doc.elements + els, anchors = doc.anchors + p.anchors, links = doc.links + p.links) to roots.firstOrNull()?.id
             }

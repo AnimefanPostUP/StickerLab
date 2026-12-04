@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -79,6 +81,9 @@ fun CurveEditor(
     onChange: (TimeCurve, live: Boolean) -> Unit,
     onApplyAll: () -> Unit,
     applyAllLabel: String = "Use for all motions",
+    /** Copy this curve / paste the last copied one (null = no button). */
+    onCopy: (() -> Unit)? = null,
+    onPaste: (() -> Unit)? = null,
 ) {
     val cur by rememberUpdatedState(curve)
     val change by rememberUpdatedState(onChange)
@@ -216,6 +221,8 @@ fun CurveEditor(
                 FilterChip(curve.perCycle, { change(curve.copy(perCycle = true), false) }, label = { Text("Each cycle", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
                 FilterChip(!curve.perCycle, { change(curve.copy(perCycle = false), false) }, label = { Text("Whole loop", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
                 Spacer(Modifier.weight(1f))
+                onCopy?.let { MiniButton(androidx.compose.material.icons.Icons.Filled.ContentCopy, "Copy this curve") { it() } }
+                onPaste?.let { MiniButton(androidx.compose.material.icons.Icons.Filled.ContentPaste, "Paste the copied curve") { it() } }
                 TextButton(onClick = onApplyAll) { Text(applyAllLabel, fontSize = 11.sp) }
             }
         }

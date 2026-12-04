@@ -52,10 +52,7 @@ import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.CompactToggle
 
 /** The kinds of motion in the Motion tab. */
-enum class MotionCategory(val label: String) { STANDARD("Standard"), PATH("Linear Path"), RECORDED("Recorded") }
 
-/** Open category of the Motion tab (kept while switching tabs). */
-private var motionCategory by mutableStateOf(MotionCategory.STANDARD)
 
 private fun EditorViewModel.editMotion(live: Boolean = false, f: (MotionSettings) -> MotionSettings) = editSel(live) { it.copy(motion = f(it.motion)) }
 
@@ -65,10 +62,8 @@ private fun EditorViewModel.editMotion(live: Boolean = false, f: (MotionSettings
 fun MotionTargetSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
     val cur = el.motionTarget
     Text("Target", fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp)) {
-        MotionTarget.entries.forEach { t ->
-            FilterChip(cur == t, { vm.editMotion { it.copy(target = t) } }, label = { Text(t.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-        }
+    com.subspace.stickerlab.ui.common.SegmentedBar(MotionTarget.entries.map { it.label }, MotionTarget.entries.indexOf(cur)) { i ->
+        vm.editMotion { it.copy(target = MotionTarget.entries[i]) }
     }
     if (cur == MotionTarget.OTHER) {
         val options = doc.elements.filter { it.id != el.id && it.kind.hasSpace && it.kind != ElementKind.FX_BUNDLE }
@@ -91,25 +86,6 @@ fun MotionTargetSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
     )
 }
 
-/** Standard / Linear Path / Recorded switch; a dot marks the kinds that are on. */
-@Composable
-fun MotionCategories(m: MotionSettings): MotionCategory {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp, top = 6.dp)) {
-        MotionCategory.entries.forEach { c ->
-            val on = when (c) {
-                MotionCategory.STANDARD -> MotionSettings.FX_NAMES.any { m.fx(it).on }
-                MotionCategory.PATH -> m.path.active
-                MotionCategory.RECORDED -> m.recorded.active
-            }
-            FilterChip(
-                motionCategory == c, { motionCategory = c },
-                label = { Text(c.label + if (on) " ●" else "", fontSize = 12.sp) }, modifier = Modifier.height(30.dp),
-            )
-        }
-    }
-    return motionCategory
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlaybackRow(playback: Playback, repeats: Int, onChange: (Playback, Int) -> Unit) {
@@ -128,7 +104,7 @@ private fun PlaybackRow(playback: Playback, repeats: Int, onChange: (Playback, I
 
 /** Linear Path: a list of points, each with position, rotation, scale, falloffs in / out and time. */
 @Composable
-fun LinearPathSection(el: Element, vm: EditorViewModel, placing: Placing?, onTiming: (String) -> Unit = {}) {
+fun LinearPathSection(el: Element, vm: EditorViewModel, placing: Placing?, onTiming: (String) -> Unit = {}, showToggle: Boolean = true) {
     val path = el.motion.path
     fun set(live: Boolean = false, f: (PathMotion) -> PathMotion) = vm.editMotion(live) { it.copy(path = f(it.path)) }
     // open point of the Linear Path list per element (-1 = none)
@@ -136,7 +112,7 @@ fun LinearPathSection(el: Element, vm: EditorViewModel, placing: Placing?, onTim
     val pointKey = "pt/${el.id}"
     val openPoint = com.subspace.stickerlab.ui.common.Folds.openIndex(pointKey)
     fun openPt(i: Int) = com.subspace.stickerlab.ui.common.Folds.setIndex(pointKey, i)
-    CompactToggle("Linear Path on", path.on) { v -> set { it.copy(on = v) } }
+    if (showToggle) CompactToggle("Linear Path on", path.on) { v -> set { it.copy(on = v) } }
     PlaybackRow(path.playback, path.repeats) { p, r -> set { it.copy(playback = p, repeats = r) } }
     TimingRow(path.timing) { onTiming("path") }
     Hint(
@@ -192,11 +168,11 @@ fun LinearPathSection(el: Element, vm: EditorViewModel, placing: Placing?, onTim
 
 /** Recorded: drag on the preview to record a movement; it plays as loop, ping-pong or repeat. */
 @Composable
-fun RecordedSection(el: Element, vm: EditorViewModel, placing: Placing?, onTiming: (String) -> Unit = {}) {
+fun RecordedSection(el: Element, vm: EditorViewModel, placing: Placing?, onTiming: (String) -> Unit = {}, showToggle: Boolean = true) {
     val rec = el.motion.recorded
     fun set(f: (RecordedMotion) -> RecordedMotion) = vm.editMotion { it.copy(recorded = f(it.recorded)) }
     val armed = placing?.kind == Placing.Kind.RECORD && placing.id == el.id
-    CompactToggle("Recorded movement on", rec.on) { v -> set { it.copy(on = v) } }
+    if (showToggle) CompactToggle("Recorded movement on", rec.on) { v -> set { it.copy(on = v) } }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         FilledTonalButton(
             onClick = { vm.startPlacing(if (armed) null else Placing(Placing.Kind.RECORD, el.id, "Drag to record ${el.name.ifBlank { el.kind.label }}")) },

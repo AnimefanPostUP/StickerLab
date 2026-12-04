@@ -31,25 +31,30 @@ private val FAQ = listOf(
         "the arrows move it one step in the drawing order. \"New\" adds a sticker, particles, a folder, " +
         "an empty or an FX Bundle; new elements go into the selected folder / empty.",
     "How do I move elements in the hierarchy?" to
-        "Long-press a row and drag it. Drop it on the upper or lower edge of another row to put it " +
+        "Drag a row by its ⠿ handle (or long-press the row and drag). Drop it on the upper or lower edge of another row to put it " +
         "in front of / behind that row (same parent), or on the middle of a row to put it inside. " +
         "Elements keep their place on screen when they change their parent. ⋮ › Detach puts one back on the top level.",
     "What happens to elements inside another one?" to
         "Like children in Unity: they live in its coordinate system and follow its position, rotation and scale " +
         "(Element tab › Parent › \"Follows its\" switches each off), and fade with it. Whether the parent's " +
-        "motion moves them too is set in the parent's Motion tab › Target: \"Itself and its children\" (the default), " +
-        "\"Only itself\" or \"Another element\".",
+        "motion moves them too is set in the parent's Motion tab › Target: \"Self + Children\" (the default), " +
+        "\"Self\" or \"Target\" (another element). With Self + Children, \"Children get its\" Move / Rotate / Scale picks " +
+        "which parts of the motion are passed on; a child's own Motion tab › \"Takes from\" picks which parts it accepts.",
     "Which kinds of motion are there?" to
-        "Standard: bounce, wobble, spin and the other ready-made motions; they combine. Linear Path: a list of " +
-        "points (position, rotation, scale) with a falloff into and out of each point and a time per way. " +
-        "Recorded: tap Record and drag on the preview, the element follows your finger. Paths and recordings " +
-        "play as Loop, Ping-pong or Repeat, any number of cycles per GIF loop.",
+        "Motions are components, like effects: Motion tab › Add motion shows a live preview of each. Standard: bounce, " +
+        "wobble, spin and the other ready-made motions. Linear Path: a list of points (position, rotation, scale) with a " +
+        "falloff into and out of each point and a time per way. Recorded: tap Record and drag on the preview, the element " +
+        "follows your finger. All of them work together, applied from the top of the list down (arrows change the order). " +
+        "Each is Additive (on top of the motions above it) or Overwrite (replaces them): tap the label on its card. " +
+        "Paths and recordings play as Loop, Ping-pong or Repeat, any number of cycles per GIF loop.",
     "How do I change a motion's timing?" to
         "Every motion has a Speed curve row (Motion tab). Tap it: drag joints from the Joint box onto the graph " +
             "(time → right, progress ↑); they connect in order of time. Steeper = faster, flat = pause; the duration stays " +
             "the same, so the loop stays seamless. Drop a joint on the trash to delete it, or pick a preset like " +
             "\"Fast start, slow end\". \"Each cycle\" shapes every bounce / turn, \"Whole loop\" the loop once. " +
-            "Animated effects (strobe, hue cycle, glitch, rain, blur pulses…) have a Speed curve row on their card too.",
+            "Animated effects (strobe, hue cycle, glitch, rain, blur pulses…) have a Speed curve row on their card too. " +
+            "In the curve editor, Copy and Paste carry a curve over to any other motion or effect; copying a whole " +
+            "effect or motion (⋮ on its card) takes its speed curve along.",
     "Can effects go diagonal?" to
         "Blur, Wave, Scanlines and Speed lines have a \"Free\" direction with a Rotation value. The button next to " +
             "any angle opens the Rotation panel: drag around the dial (0° = right, clockwise), snap in 1° / 5° / 15° / " +
@@ -63,8 +68,9 @@ private val FAQ = listOf(
         "Empties are invisible placeholders that carry position, rotation, scale and motion for their content. " +
         "FX Bundles carry effects and motion for their parent, their content or the siblings below them.",
     "How do I place, turn or size an element?" to
-        "Element tab › Transform: Move, Rotate or Scale, then drag on the preview. X, Y, Scale and Rotation are " +
-        "sliders there too. Size, opacity, blend mode and the picture are in the Sticker foldout below it.",
+        "The transform tool on the top bar: tap it to switch it on / off for the selected element, hold it to pick " +
+        "Free (drag to move, pinch with two fingers to scale and turn), Move, Rotate or Scale. X, Y, Scale and Rotation " +
+        "are sliders in Element tab › Transform too. Size, opacity, blend mode and the picture are in the foldout below it.",
     "What is the element's own anchor?" to
         "Its pivot (Element tab › Anchor): the element turns and scales about it, and every motion or effect " +
         "whose point is \"Default\" uses it instead of its own point (e.g. wobble turns about it, not the bottom). " +
@@ -92,13 +98,27 @@ private val FAQ = listOf(
         "Tap the value of any slider, color or text and switch on \"Input field\" (marked ✎); a sticker's picture in " +
             "Element › Sticker › Picture. The Inputs tab lists them all, so reusing a scene means changing only those. " +
             "\"Same picture as\" links a sticker's picture to another sticker's.",
-    "What is the Media tab?" to
-        "Every picture imported into the project, which stickers use it, and the unused ones marked in red. " +
-            "Import pictures, add one as a sticker, or remove unused ones.",
+    "Where are Media and Anchors?" to
+        "In the Resources tab, as two sub tabs. Media: every picture imported into the project, which stickers use " +
+            "it, and the unused ones marked in red; import pictures, add one as a sticker, or remove unused ones. " +
+            "Anchors: named points to place effects and motions on.",
+    "What is the Camera?" to
+        "The fixed first row in Layers. Give it motions (Motion tab) and they move the whole scene: every element " +
+            "except backgrounds, children with their parents. Its effects and color (FX tab) work on the finished " +
+            "picture, background included. The eye on its row switches the camera off.",
     "Can I zoom into the preview?" to
         "Tap the lock button at the top right of the preview: pinch to zoom, drag to pan (with two fingers while " +
             "placing or editing bones). The target button fits the frame again; locking resets the view. The eye button " +
             "next to it shows / hides the bones.",
+    "Can I save a video?" to
+        "Yes: Save › Video (MP4). It plays the loop several times (at least 3 seconds by default; set the loops in the " +
+        "dialog). Video has no transparency, so empty areas get the edge color from the Output tab. Saved to Movies/StickerLab.",
+    "What do the blend modes do?" to
+        "Element tab › Blend mode: every mode shows a small sample of what it does to the colors behind the element, " +
+        "and the chosen one is explained below the tiles.",
+    "Can particles trail behind a moving element?" to
+        "Yes: particle system › Movement › \"Leave behind\". Each particle then stays where it was born instead of " +
+        "moving with the system, so a moving sticker leaves a trail of sparks.",
     "Can I see an effect before adding it?" to
         "Yes: the Add effect menu plays a live preview of every effect on the selected sticker.",
 )
