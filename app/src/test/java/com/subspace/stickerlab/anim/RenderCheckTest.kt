@@ -28,6 +28,7 @@ import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.data.PatternPlace
 import com.subspace.stickerlab.data.PropLink
 import com.subspace.stickerlab.data.Props
+import com.subspace.stickerlab.data.Transform
 import com.subspace.stickerlab.data.VisualMod
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -249,5 +250,24 @@ class RenderCheckTest {
         assertTrue(el.mods.any { it.type == ModType.HUE_CYCLE })
         assertTrue(el.mods.any { it.type == ModType.PATTERN && it.i("area") == 1 })
         assertTrue(!up.backdrop.on)
+    }
+
+    @Test
+    fun childrenLiveInTheirParentsSpace() {
+        val empty = Element(id = "e", kind = ElementKind.GROUP, transform = Transform(x = 0.3f, y = 0.3f, rotation = 90f, scale = 2f))
+        val child = Element(id = "c", kind = ElementKind.PARTICLES, parentId = "e", transform = Transform(x = 0.6f, y = 0.5f))
+        val folder = Element(id = "f", kind = ElementKind.FOLDER, parentId = "e", transform = Transform(x = 0.9f, y = 0.9f, opacity = 0.5f))
+        val inFolder = Element(id = "g", kind = ElementKind.PARTICLES, parentId = "f", transform = Transform(x = 0.5f, y = 0.6f))
+        val behind = Element(id = "b", kind = ElementKind.PARTICLES, parentId = "c", behindParent = true)
+        val doc = AnimDoc(version = 2, elements = listOf(inFolder, behind, child, folder, empty))
+        val ev = SceneEval(doc, 0f, 100, { null })
+        // 0.1 to the right in the empty's space, turned by 90° and scaled by 2 → 0.2 down
+        val c = ev.center("c")!!
+        assertEquals(30f, c.x, 1e-3f); assertEquals(50f, c.y, 1e-3f)
+        // the folder is skipped: 0.1 down in the empty's space → 0.2 to the left
+        val g = ev.center("g")!!
+        assertEquals(10f, g.x, 1e-3f); assertEquals(30f, g.y, 1e-3f)
+        assertEquals(0.5f, doc.opacityOf(inFolder), 1e-6f)
+        assertEquals(listOf("e", "b", "c", "f", "g"), doc.drawOrder().map { it.id })
     }
 }

@@ -151,6 +151,22 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
         path.close()
         drawPath(path, accent.copy(alpha = if (placing) 0.9f else 0.45f), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
     }
+    if (o.parentLine.size == 2) {
+        val (a, b) = o.parentLine.map { (x, y) -> pt(x, y) }
+        drawLine(accent.copy(alpha = 0.5f), a, b, 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())))
+        drawCircle(accent.copy(alpha = 0.6f), 2.5.dp.toPx(), a)
+    }
+    o.empties.forEach { e ->
+        val p = pt(e.x, e.y)
+        val c = if (e.selected) accent else Color(0xFFFFC107)
+        val w = (if (e.selected) 2f else 1.3f).dp.toPx()
+        listOf(pt(e.ax, e.ay), pt(e.bx, e.by)).forEachIndexed { i, q ->
+            val back = Offset(2 * p.x - q.x, 2 * p.y - q.y)
+            drawLine(Color.Black.copy(alpha = 0.45f), back, q, w + 2.dp.toPx())
+            drawLine(if (i == 0) c else c.copy(alpha = 0.75f), back, q, w)
+        }
+        drawCircle(c, 3.dp.toPx(), p, style = Stroke(w))
+    }
     o.selectionCenter?.let { (x, y) ->
         val p = pt(x, y)
         drawLine(accent.copy(alpha = 0.6f), p.copy(x = p.x - 5.dp.toPx()), p.copy(x = p.x + 5.dp.toPx()), 1.dp.toPx())

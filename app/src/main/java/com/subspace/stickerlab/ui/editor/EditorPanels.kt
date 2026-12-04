@@ -170,6 +170,7 @@ private fun fxSet(fx: Fx, which: String, v: Float) = when (which) {
 @Composable
 fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit) {
     val el = ui.selected ?: return NoElement()
+    if (el.kind == ElementKind.FOLDER) { Hint("Folders don't move. Put the elements into an Empty (Layers › ⋮) to animate them together."); return }
     val m = el.motion
     val doc = ui.doc
     CategoryHeader("Motion", Icons.Filled.Animation, m.on) { on -> vm.editSel { it.copy(motion = it.motion.copy(on = on)) } }
@@ -246,7 +247,7 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
             modifier = Modifier.weight(1f).padding(end = 6.dp),
             textStyle = MaterialTheme.typography.bodyMedium,
         )
-        FilledTonalButton(
+        if (el.kind.hasSpace) FilledTonalButton(
             onClick = { vm.commit(); onPlace(Placing(Placing.Kind.ELEMENT, el.id, "Position of ${el.name}")) },
             modifier = Modifier.height(36.dp),
         ) {
@@ -254,15 +255,29 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
         }
     }
     val parent = doc.element(el.parentId)
-    if (parent != null) {
-        Hint("Attached to \"${parent.name}\": position is relative to it (0.5 / 0.5 = on its center).")
+    val space = doc.spaceParent(el)
+    if (el.kind == ElementKind.FOLDER) {
+        Hint(
+            "A folder only organizes: its content keeps the coordinate system of " +
+                (space?.let { "\"${it.name}\"" } ?: "the frame") + ". Hiding or fading the folder hides / fades all of it. " +
+                "To move things together, use an Empty instead (Layers › ⋮ › Put into new Empty).",
+        )
+    } else if (space != null) {
+        Hint(
+            "Lives in the coordinate system of \"${space.name}\"" + (if (parent != null && parent.id != space.id) " (through folder \"${parent.name}\")" else "") +
+                ": X / Y are relative to it (0.5 / 0.5 = on its origin) and it moves, turns and scales with it as switched here.",
+        )
         val tr = el.transform
         FollowRow(tr.followMove, tr.followScale, tr.followRotate, "Takes over its") { mv, sc, rt ->
             vm.editSel { it.copy(transform = it.transform.copy(followMove = mv, followScale = sc, followRotate = rt)) }
         }
     }
+    if (parent != null) {
+        CompactToggle("Drawn behind \"${parent.name}\"", el.behindParent) { v -> vm.editSel { it.copy(behindParent = v) } }
+    }
     Props.transformSpecs.forEach { spec ->
         if (spec.key == "size" && el.kind != ElementKind.STICKER) return@forEach
+        if (el.kind == ElementKind.FOLDER && spec.key != "opacity") return@forEach
         val path = Props.transform(el.id, spec.key)
         ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
     }
@@ -286,7 +301,10 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
         SectionDivider()
         ParticlesSection(el, doc, vm, imageThumbs, onColor)
     }
-    if (el.kind == ElementKind.GROUP) Hint("A group holds no picture: attach elements to it (Layers tab) and move them together with its motion.")
+    if (el.kind == ElementKind.GROUP) {
+        Hint("An Empty is an invisible placeholder: everything inside it moves, turns, scales and fades with it, its motion included. Shown as a cross on the preview while selected.")
+    }
+    if (!el.kind.draws) Hint("Opacity multiplies into everything inside.")
 }
 
 private val EMISSION = listOf("count", "cycles", "life", "seed", "emitter", "emitW", "emitH")

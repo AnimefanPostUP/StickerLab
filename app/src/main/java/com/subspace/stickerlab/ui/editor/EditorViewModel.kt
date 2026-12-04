@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import android.graphics.Matrix
+
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
@@ -71,7 +73,14 @@ data class Overlay(
     val selectionCenter: Pair<Float, Float>? = null,
     /** Effect anchors of the selected element (own points). */
     val pivots: List<AnchorMark> = emptyList(),
+    /** Empties (invisible placeholders): their origin and axes. */
+    val empties: List<EmptyMark> = emptyList(),
+    /** Selected element inside another one: line from the parent's origin to the element. */
+    val parentLine: List<Pair<Float, Float>> = emptyList(),
 )
+
+/** An Empty on the preview: origin ([x], [y]) and the ends of its local X / Y axes. */
+data class EmptyMark(val x: Float, val y: Float, val ax: Float, val ay: Float, val bx: Float, val by: Float, val selected: Boolean)
 
 data class AnchorMark(val id: String, val name: String, val x: Float, val y: Float, val color: Int, val selected: Boolean)
 
@@ -305,14 +314,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** A new element above the selected one (inside the selected group). */
+    /**
+     * A new element above the selected one, or inside it when the selection is a folder or an
+     * empty. Inside a coordinate system it starts on its parent's origin.
+     */
     private fun insertElement(el: Element) {
         val sel = _ui.value.selected
         edit { d ->
-            val parent = sel?.takeIf { it.kind == ElementKind.GROUP }?.id ?: sel?.parentId
-            val e = if (el.parentId == null && parent != null) el.copy(parentId = parent, transform = el.transform.copy(x = 0.5f, y = 0.5f)) else el
-            val i = d.elements.indexOfFirst { it.id == sel?.id }
+            val container = sel?.takeIf { !it.kind.draws }
+            val parent = container?.id ?: sel?.parentId
+            var e = if (el.parentId == null && parent != null) el.copy(parentId = parent) else el
+            if (e.parentId != null && d.copy(elements = d.elements + e).spaceParent(e) != null) {
+                e = e.copy(transform = e.transform.copy(x = 0.5f, y = 0.5f))
+            }
             val list = d.elements.toMutableList()
+            val i = if (container != null) -1 else d.elements.indexOfFirst { it.id == sel?.id }
             if (i < 0) list += e else list.add(i + 1, e)
             d.copy(elements = list)
         }
@@ -332,47 +348,116 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun addGroup() = insertElement(Element(id = Ids.new("gr"), name = "Group", kind = ElementKind.GROUP))
+    /** Empty placeholder: position / rotation / scale / motion for its children, no picture. */
+    fun addGroup() = insertElement(Element(id = Ids.new("gr"), name = "Empty", kind = ElementKind.GROUP))
 
+    /** Folder: only organizes (hide / fade / fold together), no coordinate system of its own. */
+    fun addFolder() = insertElement(Element(id = Ids.new("fo"), name = "Folder", kind = ElementKind.FOLDER))
+
+    /** Puts the selected element into a new folder or empty at its place. */
+    fun wrapInto(id: String, kind: ElementKind) {
+        val d = _ui.value.doc
+        val el = d.element(id) ?: return
+        val box = Element(
+            id = Ids.new(if (kind == ElementKind.FOLDER) "fo" else "gr"), name = kind.label, kind = kind, parentId = el.parentId,
+            // an empty takes the element's place, so the element sits on its origin
+            transform = if (kind == ElementKind.FOLDER) Transform() else Transform(x = el.transform.x, y = el.transform.y, followMove = el.transform.followMove, followScale = el.transform.followScale, followRotate = el.transform.followRotate),
+        )
+        edit { doc ->
+            val list = doc.elements.toMutableList()
+            list.add(list.indexOfFirst { it.id == id }, box)
+            val withBox = doc.copy(elements = list)
+            val tr = keepPlace(withBox, withBox.element(id)!!, box.id, currentEval(withBox))
+            withBox.updateElement(id) { it.copy(parentId = box.id, transform = tr) }
+        }
+        select(box.id)
+    }
+
+    /** Duplicates [id] together with everything inside it. */
     fun duplicateElement(id: String) {
         val d = _ui.value.doc
         val src = d.element(id) ?: return
-        val copy = src.copy(id = Ids.new(src.kind.name.take(2).lowercase()), name = src.name + " copy", mods = src.mods.map { it.copy(id = Ids.new("fx")) })
+        val subtree = d.elements.filter { d.isInside(it.id, id) }
+        val ids = subtree.associate { it.id to Ids.new(it.kind.name.take(2).lowercase()) }
+        val copies = subtree.map { e ->
+            e.copy(
+                id = ids.getValue(e.id),
+                name = if (e.id == id) e.name + " copy" else e.name,
+                parentId = if (e.id == id) e.parentId else ids[e.parentId] ?: e.parentId,
+                particleSprite = ids[e.particleSprite] ?: e.particleSprite,
+                mods = e.mods.map { it.copy(id = Ids.new("fx")) },
+            )
+        }
         edit { doc ->
             val list = doc.elements.toMutableList()
-            list.add(list.indexOfFirst { it.id == id } + 1, copy)
+            list.addAll(list.indexOfFirst { it.id == id } + 1, copies)
             doc.copy(elements = list)
         }
-        select(copy.id)
+        select(ids.getValue(src.id))
     }
 
-    fun deleteElement(id: String) {
+    /**
+     * Deletes [id]. Its children move up to its parent and stay where they are on screen, or are
+     * deleted too with [withContent]. Anchors on deleted elements stay where they are (in the frame).
+     */
+    fun deleteElement(id: String, withContent: Boolean = false) {
         val d = _ui.value.doc
         val el = d.element(id) ?: return
-        // anchors on it stay where they are (in the frame)
-        val ev = FrameRenderer.eval(d, _index.value / d.output.frames.coerceAtLeast(1).toFloat(), PREVIEW, previewCache)
+        val gone = if (withContent) d.elements.filter { d.isInside(it.id, id) }.map { it.id }.toSet() else setOf(id)
+        val ev = currentEval(d)
         edit { doc ->
+            val kept = doc.elements.filter { it.id !in gone }.map { e ->
+                if (e.parentId == id) e.copy(parentId = el.parentId, transform = keepPlace(doc, e, el.parentId, ev)) else e
+            }
             doc.copy(
-                elements = doc.elements.filter { it.id != id }.map { if (it.parentId == id) it.copy(parentId = el.parentId) else it },
+                elements = kept,
                 anchors = doc.anchors.map { a ->
-                    if (a.elementId != id) a else {
+                    if (a.elementId !in gone) a else {
                         val w = ev.anchorWorld(a.id)
                         a.copy(elementId = null, x = (w?.x ?: (PREVIEW / 2f)) / PREVIEW, y = (w?.y ?: (PREVIEW / 2f)) / PREVIEW)
                     }
                 },
             ).let { Links.prune(it) }
         }
-        if (_ui.value.selectedId == id) select(_ui.value.doc.elements.lastOrNull()?.id)
+        if (_ui.value.selectedId in gone) select(el.parentId?.takeIf { _ui.value.doc.element(it) != null } ?: _ui.value.doc.elements.lastOrNull()?.id)
     }
 
-    /** Moves an element one step up (toward the top of the drawing order) or down. */
+    /**
+     * Moves an element one step in the drawing order among its siblings (same parent; up = toward
+     * the front). Its children go with it.
+     */
     fun moveElement(id: String, up: Boolean) = edit { d ->
+        val el = d.element(id) ?: return@edit d
+        val sib = d.siblings(d.element(el.parentId)?.takeIf { !d.isInside(it.id, id) }?.id)
+        val k = sib.indexOfFirst { it.id == id }
+        val other = sib.getOrNull(if (up) k + 1 else k - 1) ?: return@edit d
         val list = d.elements.toMutableList()
-        val i = list.indexOfFirst { it.id == id }
-        val j = if (up) i + 1 else i - 1
-        if (i < 0 || j !in list.indices) d else {
-            val e = list.removeAt(i); list.add(j, e); d.copy(elements = list)
+        val i = list.indexOfFirst { it.id == id }; val j = list.indexOfFirst { it.id == other.id }
+        list[i] = other; list[j] = el
+        d.copy(elements = list)
+    }
+
+    /**
+     * Transform of [el] that keeps it where it is on screen (position, rotation and scale) once it
+     * hangs below [newParentId] (null = top level; folders count as their own parent's space).
+     */
+    private fun keepPlace(doc: AnimDoc, el: Element, newParentId: String?, ev0: SceneEval? = null): Transform {
+        val tr = el.transform
+        if (el.kind == ElementKind.FOLDER) return tr
+        val ev = ev0 ?: currentEval(doc)
+        val rest = ev.state(el.id)?.rest ?: return tr
+        val target = doc.element(newParentId)
+        val space = target?.let { if (it.kind.hasSpace) it else doc.spaceParent(it) }
+        val local = Matrix(rest)
+        if (space != null) {
+            local.postConcat(MatrixMath.inverse(ev.anchorMatrix(space.id, tr.followMove, tr.followScale, tr.followRotate)))
         }
+        val c = MatrixMath.map(local, 0f, 0f)
+        val off = if (space != null) 0.5f else 0f
+        return tr.copy(
+            x = c.x / PREVIEW + off, y = c.y / PREVIEW + off,
+            rotation = MatrixMath.rotation(local), scale = MatrixMath.scale(local).coerceAtLeast(0.01f),
+        )
     }
 
     /** Attaches [id] to [parentId] (null = top level), keeping where it is on screen. */
@@ -381,18 +466,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (parentId != null && (parentId == id || d.isInside(parentId, id))) {
             showMessage("Can't attach an element to itself or its children"); return
         }
-        val t = _index.value / d.output.frames.coerceAtLeast(1).toFloat()
-        val ev = FrameRenderer.eval(d, t, PREVIEW, previewCache)
-        val c = ev.state(id)?.let { MatrixMath.map(it.rest, 0f, 0f) }
         edit { doc ->
-            doc.updateElement(id) { el ->
-                val tr = el.transform
-                val pos = if (c == null) tr else if (parentId == null) tr.copy(x = c.x / PREVIEW, y = c.y / PREVIEW) else {
-                    val inv = MatrixMath.inverse(ev.anchorMatrix(parentId, tr.followMove, tr.followScale, tr.followRotate))
-                    val l = MatrixMath.map(inv, c.x, c.y)
-                    tr.copy(x = l.x / PREVIEW + 0.5f, y = l.y / PREVIEW + 0.5f)
-                }
-                el.copy(parentId = parentId, transform = pos)
+            doc.updateElement(id) { el -> el.copy(parentId = parentId, transform = keepPlace(doc, el, parentId)) }.let { nd ->
+                // in front of its new siblings
+                val list = nd.elements.toMutableList()
+                val e = list.removeAt(list.indexOfFirst { it.id == id }); list += e
+                nd.copy(elements = list)
             }
         }
     }
@@ -520,8 +599,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 Placing.Kind.ELEMENT -> {
                     val el = doc.element(p.id) ?: return@update doc
                     val tr = el.transform
-                    val (x, y) = if (el.parentId == null || doc.element(el.parentId) == null) nx to ny else {
-                        val (lx, ly) = local(el.parentId, tr.followMove, tr.followScale, tr.followRotate)
+                    val space = doc.spaceParent(el)
+                    val (x, y) = if (el.kind == ElementKind.FOLDER) return@update doc else if (space == null) nx to ny else {
+                        val (lx, ly) = local(space.id, tr.followMove, tr.followScale, tr.followRotate)
                         lx + 0.5f to ly + 0.5f
                     }
                     doc.updateElement(el.id) { it.copy(transform = tr.copy(x = x, y = y)) }
@@ -740,12 +820,33 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val s = PREVIEW.toFloat()
         val sel = u.selected
         val corners = sel?.let { el ->
+            if (el.kind == ElementKind.GROUP) return@let emptyList<Pair<Float, Float>>()
+            if (el.kind == ElementKind.FOLDER) {
+                // a folder: the box around everything inside it
+                val r = android.graphics.RectF()
+                doc.elements.filter { it.id != el.id && it.kind.draws && doc.isInside(it.id, el.id) && doc.shown(it) }
+                    .forEach { e -> ev.state(e.id)?.let { r.union(ev.bounds(it)) } }
+                return@let if (r.isEmpty) emptyList() else listOf(r.left to r.top, r.right to r.top, r.right to r.bottom, r.left to r.bottom).map { (x, y) -> x / s to y / s }
+            }
             val st = ev.state(el.id) ?: return@let emptyList<Pair<Float, Float>>()
             val hw = if (st.hw > 0f) st.hw else s * 0.04f; val hh = if (st.hh > 0f) st.hh else s * 0.04f
             listOf(-hw to -hh, hw to -hh, hw to hh, -hw to hh).map { (x, y) -> MatrixMath.map(st.world, x, y).let { it.x / s to it.y / s } }
         }.orEmpty()
-        val center = sel?.let { ev.center(it.id) }?.let { it.x / s to it.y / s }
-        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center)
+        val center = sel?.takeIf { it.kind.hasSpace }?.let { ev.center(it.id) }?.let { it.x / s to it.y / s }
+        val axis = s * 0.06f
+        val empties = doc.elements.filter { it.kind == ElementKind.GROUP && doc.shown(it) }.mapNotNull { e ->
+            val st = ev.state(e.id) ?: return@mapNotNull null
+            val o = MatrixMath.map(st.world, 0f, 0f)
+            val a = MatrixMath.map(st.world, axis, 0f); val b = MatrixMath.map(st.world, 0f, axis)
+            EmptyMark(o.x / s, o.y / s, a.x / s, a.y / s, b.x / s, b.y / s, e.id == sel?.id)
+        }
+        val parentLine = sel?.takeIf { it.kind.hasSpace }?.let { el ->
+            val sp = doc.spaceParent(el) ?: return@let null
+            val a = ev.center(sp.id) ?: return@let null
+            val b = ev.center(el.id) ?: return@let null
+            listOf(a.x / s to a.y / s, b.x / s to b.y / s)
+        }.orEmpty()
+        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, empties = empties, parentLine = parentLine)
         val marks = doc.anchors.mapNotNull { a ->
             ev.anchorWorld(a.id)?.let { AnchorMark(a.id, a.name, it.x / s, it.y / s, a.colorArgb, a.id == u.selectedAnchorId) }
         }
@@ -757,7 +858,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ev.refWorld(el, ref)?.let { AnchorMark(path, Props.label(doc, path).substringAfter("› ").substringBeforeLast(" › Anchor"), it.x / s, it.y / s, 0xFF00B0FF.toInt(), u.placing?.id == path) }
             }
         }.orEmpty()
-        return Overlay(marks, corners, center, pivots)
+        return Overlay(marks, corners, center, pivots, empties, parentLine)
     }
 
     // ---- preset thumbnails ----------------------------------------------------------------

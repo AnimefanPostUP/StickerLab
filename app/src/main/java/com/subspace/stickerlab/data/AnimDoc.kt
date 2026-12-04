@@ -217,6 +217,68 @@ data class AnimDoc(
         return false
     }
 
+    /** The parent whose coordinate system [el] lives in: its parent, skipping folders (null = the frame). */
+    fun spaceParent(el: Element): Element? {
+        var cur = element(el.parentId)
+        var guard = 0
+        while (cur != null && guard++ < 64) {
+            if (cur.id == el.id) return null
+            if (cur.kind.hasSpace) return cur
+            cur = element(cur.parentId)
+        }
+        return null
+    }
+
+    /** Parent of [el] if it exists and is no cycle. */
+    private fun validParent(el: Element): Element? =
+        element(el.parentId)?.takeIf { it.id != el.id && !isInside(it.id, el.id) }
+
+    /** Opacity of [el] times that of all its parents. */
+    fun opacityOf(el: Element): Float {
+        var o = el.transform.opacity.coerceIn(0f, 1f)
+        var cur = validParent(el)
+        var guard = 0
+        while (cur != null && guard++ < 64) {
+            o *= cur.transform.opacity.coerceIn(0f, 1f)
+            cur = validParent(cur)
+        }
+        return o
+    }
+
+    /** False when [el] or one of its parents is hidden. */
+    fun shown(el: Element): Boolean {
+        var cur: Element? = el
+        var guard = 0
+        while (cur != null && guard++ < 64) {
+            if (!cur.visible) return false
+            cur = validParent(cur)
+        }
+        return true
+    }
+
+    /** Direct children of [parentId] (null = top level) in list order (= back to front). */
+    fun siblings(parentId: String?): List<Element> =
+        elements.filter { e -> (validParent(e)?.id) == parentId }
+
+    /**
+     * Drawing order, back to front, following the hierarchy: siblings in list order, every
+     * element together with its children (children in front of it, or behind with [Element.behindParent]).
+     */
+    fun drawOrder(): List<Element> {
+        val out = ArrayList<Element>(elements.size)
+        val seen = HashSet<String>()
+        fun add(e: Element, depth: Int) {
+            if (!seen.add(e.id)) return
+            val kids = if (depth < 32) siblings(e.id) else emptyList()
+            kids.filter { it.behindParent }.forEach { add(it, depth + 1) }
+            out += e
+            kids.filterNot { it.behindParent }.forEach { add(it, depth + 1) }
+        }
+        siblings(null).forEach { add(it, 0) }
+        elements.forEach { add(it, 0) }
+        return out
+    }
+
     /** The look of this document (what a preset carries): motion, key and effects of its first sticker, and the backdrop. */
     fun look(): AnimDoc {
         val up = Migration.upgrade(this)

@@ -71,12 +71,12 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
                     }
                 }
                 ElementKind.PARTICLES -> { hw = el.particle("emitW") * s / 2; hh = el.particle("emitH") * s / 2 }
-                ElementKind.GROUP -> {}
+                ElementKind.GROUP, ElementKind.FOLDER -> {}
             }
             val rest = rest(el)
             val restInv = MatrixMath.inverse(rest)
             val mo = Matrix()
-            val wrap = if (el.kind == ElementKind.PARTICLES && el.motionSpace == ModSpace.PER_PARTICLE) 0f
+            val wrap = if ((el.kind == ElementKind.PARTICLES && el.motionSpace == ModSpace.PER_PARTICLE) || el.kind == ElementKind.FOLDER) 0f
             else Motion.compute(el.motion, t, s, hw, hh, resolver(el, restInv), mo)
             val world = Matrix(mo).apply { postConcat(rest) }
             content?.postConcat(world)
@@ -86,14 +86,23 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
         }
     }
 
-    /** Local → frame without the element's own motion (its placement, and its parent's animation as the follow flags say). */
+    /**
+     * Local → frame without the element's own motion: its placement inside its parent's coordinate
+     * system (parent = [AnimDoc.spaceParent], folders are skipped), and its parent's animation as
+     * the follow flags say. A folder has no space of its own: it maps like its parent.
+     */
     fun rest(el: Element): Matrix {
         restCache[el.id]?.let { return it }
+        if (el.kind == ElementKind.FOLDER) {
+            val m = doc.spaceParent(el)?.let { p -> state(p.id)?.world ?: rest(p) }?.let { Matrix(it) } ?: Matrix()
+            restCache[el.id] = m
+            return m
+        }
         val tr = el.transform
         val m = Matrix()
         m.setScale(tr.scale, tr.scale)
         m.postRotate(tr.rotation)
-        val parent = doc.element(el.parentId)?.takeIf { it.id != el.id && !doc.isInside(it.id, el.id) }
+        val parent = doc.spaceParent(el)
         if (parent != null) {
             m.postTranslate((tr.x - 0.5f) * s, (tr.y - 0.5f) * s)
             val ps = state(parent.id)
@@ -195,25 +204,14 @@ class FrameRenderer(val size: Int) {
         val bd = doc.backdrop
         if (bd.on && bd.place == PatternPlace.BEHIND) Patterns.draw(oc, bd, size, t, patternPaint)
         val ev = SceneEval(doc, t, size, src)
-        for (el in doc.elements) {
-            if (el.kind == ElementKind.GROUP || !visible(doc, el)) continue
+        for (el in doc.drawOrder()) {
+            if (!el.kind.draws || !doc.shown(el)) continue
             val st = ev.state(el.id) ?: continue
             if (!drawElement(ev, st, t)) continue
-            layerPaint.alpha = (el.transform.opacity.coerceIn(0f, 1f) * 255).toInt()
+            layerPaint.alpha = (doc.opacityOf(el) * 255).toInt()
             oc.drawBitmap(layer, st.wrapX, 0f, layerPaint)
             if (st.wrapX != 0f) oc.drawBitmap(layer, st.wrapX - sign(st.wrapX) * s, 0f, layerPaint)
         }
-    }
-
-    /** Hidden elements hide their children too. */
-    private fun visible(doc: AnimDoc, el: Element): Boolean {
-        var cur: Element? = el
-        var guard = 0
-        while (cur != null && guard++ < 64) {
-            if (!cur.visible) return false
-            cur = doc.element(cur.parentId)
-        }
-        return true
     }
 
     /** Draws [st] into [layer] with its effects; false = nothing to draw. */
@@ -228,7 +226,7 @@ class FrameRenderer(val size: Int) {
                 lc.drawBitmap(p.sticker, st.content!!, stickerPaint)
             }
             ElementKind.PARTICLES -> drawParticles(ev, st, t, lc)
-            ElementKind.GROUP -> return false
+            ElementKind.GROUP, ElementKind.FOLDER -> return false
         }
         val active = el.mods.filter { it.on && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
         if (active.isEmpty()) return true
@@ -273,7 +271,7 @@ class FrameRenderer(val size: Int) {
                 drawParticles(e2, st, tt, Canvas(tmp))
                 c.drawBitmap(tmp, 0f, 0f, paint)
             }
-            ElementKind.GROUP -> {}
+            ElementKind.GROUP, ElementKind.FOLDER -> {}
         }
     }
 

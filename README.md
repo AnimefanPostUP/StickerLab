@@ -27,12 +27,16 @@ Each import becomes a project (`filesDir/projects/<id>`: sticker.png, doc.json, 
 
 ## Editor
 
-A project is a **scene**: several elements (stickers, particle systems, groups) in a hierarchy.
+A project is a **scene**: several elements in a hierarchy: stickers, particle systems,
+**Empties** (invisible placeholders with position, rotation, scale and motion) and **Folders**
+(organize only). An element inside another one lives in its coordinate system: it moves, turns,
+scales and fades with it (follow switches per element; drawn in front of or behind its parent).
+Folders are skipped for positions, but hide / fade their content.
 Old projects are upgraded automatically (one sticker element, its color effects become effect modifiers).
 
 | Tab | What |
 |---|---|
-| Layers | Hierarchy (stickers highlighted): add stickers (gallery / files), particle systems (presets) and groups; reorder, attach to a parent, hide, duplicate, copy / paste effects and motion. |
+| Layers | Hierarchy (stickers highlighted): add stickers (gallery / files), particle systems (presets), folders and empties; reorder among siblings, attach / move into, put into a new folder or empty, hide, duplicate or delete with content, copy / paste effects and motion. Re-parenting keeps an element where it is on screen. |
 | Element | Position, scale, rotation, size, opacity of the selected element, which parent transform it follows; particle settings (count, cycles, life, emitter, speed, gravity, drag, noise, sizes, fades, falloff, colors, spin, sprite = a sticker). |
 | Motion | Bounce, Squeeze, Wobble, Spin, Roll, Pulse, Shake, Hover, Flip, Punch, Dash, Orbit. Each effect can turn around its own anchor (default, a named anchor or an own point, with move / scale / rotate follow switches). Particles: motion per particle or for the whole system. |
 | Effects | Modifier stack: add any effect several times, reorder, blend mode (replace, over, behind, multiply, screen, overlay, add, soft light, difference, color, hue, luminosity), opacity, clip to the element, anchor; for particles: per particle / relative to the system / global. Effects include adjust, hue cycle, strobe, invert, tint, rainbow, pattern, posterize, gradient map, glow, outline, shadow, shine, scanlines, vignette, pixelate, wave, RGB split, glitch, zoom blur, **speed lines**, **rain**, sparkles, trail, caption, hearts and memes (deep fry, vaporwave, "triggered", JPEG). |

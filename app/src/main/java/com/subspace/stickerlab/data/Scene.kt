@@ -12,13 +12,29 @@ object Ids {
 enum class ElementKind(val label: String) {
     STICKER("Sticker"),
     PARTICLES("Particles"),
-    /** Holds no picture: moves its children (hierarchy). */
-    GROUP("Group"),
+    /**
+     * Empty placeholder ("null object"): no picture, but a position, rotation, scale and motion.
+     * Its children sit in its coordinate system and move with it. (Stored as GROUP for old projects.)
+     */
+    GROUP("Empty"),
+    /**
+     * Folder: only organizes. No position of its own; its children keep the coordinate system of
+     * the folder's parent. Hiding / fading a folder hides / fades everything in it.
+     */
+    FOLDER("Folder"),
+    ;
+
+    /** Has a picture of its own. */
+    val draws get() = this == STICKER || this == PARTICLES
+    /** Has a coordinate system for its children (position, rotation, scale, motion). */
+    val hasSpace get() = this != FOLDER
 }
 
 /**
  * Where an element sits. Without a parent: [x], [y] = center in the frame (0..1). With a parent:
- * offset from the parent's origin (0.5 / 0.5 = on it), in the parent's coordinate system.
+ * offset from the parent's origin (0.5 / 0.5 = on it), in the parent's coordinate system, so the
+ * element moves, turns and scales with its parent (folders are skipped: see [AnimDoc.spaceParent]).
+ * [opacity] multiplies with the opacity of all parents.
  * [size] = long edge of the sticker (or the emitter) relative to the frame.
  * The follow flags say which parts of the parent's animation the element takes over.
  */
@@ -60,6 +76,8 @@ data class Element(
     val particleSprite: String = "",
     /** Hierarchy list: children folded. */
     val collapsed: Boolean = false,
+    /** Drawn behind its parent instead of in front of it. */
+    val behindParent: Boolean = false,
 ) {
     val isSticker get() = kind == ElementKind.STICKER
     fun mod(id: String): VisualMod? = mods.firstOrNull { it.id == id }

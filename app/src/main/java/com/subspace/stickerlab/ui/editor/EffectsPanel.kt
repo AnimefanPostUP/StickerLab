@@ -82,7 +82,7 @@ fun EffectsPanel(
     onPlace: (Placing) -> Unit,
 ) {
     val el = ui.selected ?: return NoElement()
-    if (el.kind == ElementKind.GROUP) { Hint("Groups hold no picture: add effects to their elements."); return }
+    if (!el.kind.draws) { Hint("${el.kind.label}s hold no picture: add effects to the elements inside."); return }
     val host = LocalPropHost.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("${el.name}: ${el.mods.size} effects", Modifier.weight(1f).padding(start = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
