@@ -1,5 +1,13 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.NorthEast
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Transform
 import com.subspace.stickerlab.ui.common.SegmentedToggles
 import com.subspace.stickerlab.ui.common.SegmentedBar
@@ -626,16 +634,23 @@ private fun BundleSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
     Hint("Hide the bundle (Layers) to switch it off. Duplicate it or save it as a prefab to reuse it.")
 }
 
-private val EMISSION = listOf("count", "cycles", "life", "seed", "emitter", "emitW", "emitH")
-private val MOVEMENT = listOf("direction", "spread", "speed", "speedVar", "gravity", "gravityDir", "drag", "noise", "noiseFreq", "alignToMotion", "leaveBehind", "stretch")
-private val LOOK = listOf("size", "sizeVar", "sizeStart", "sizeEnd", "fadeIn", "fadeOut", "falloff", "opacity", "spin", "spinVar", "softness", "additive", "clipToFrame")
+/** The particle settings in groups (each a foldout; open / closed is remembered for all systems). */
+private val EMISSION = listOf("count", "cycles", "life", "seed")
+private val EMITTER = listOf("emitter", "emitW", "emitH")
+private val DIRECTION = listOf("direction", "spread", "speed", "speedVar", "drag")
+private val FORCES = listOf("gravity", "gravityDir", "noise", "noiseFreq")
+private val BEHAVIOR = listOf("alignToMotion", "leaveBehind", "stretch")
+private val SIZE = listOf("size", "sizeVar", "sizeStart", "sizeEnd")
+private val FADE = listOf("opacity", "fadeIn", "fadeOut", "falloff")
+private val SPIN = listOf("spin", "spinVar")
 private val COLOR = listOf("colorMode", "hueVar")
+private val RENDERING = listOf("softness", "additive", "clipToFrame")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, imageThumbs: Map<String, ImageBitmap>, onColor: ColorOpener) {
     PanelTitle("Particle system", Icons.Filled.Grain, Props.particlesAll(el.id))
-    Text("Ready-made", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+    Foldout("ps/presets", "Ready-made", Icons.Filled.Bookmarks) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ParticleSpecs.PRESETS.forEach { (name, values) ->
             FilterChip(
@@ -648,9 +663,9 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             )
         }
     }
+    }
     @Composable
-    fun params(title: String, keys: List<String>) {
-        Text(title, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+    fun params(keys: List<String>) {
         keys.forEach { k ->
             val spec = ParticleSpecs.param(k) ?: return@forEach
             if (k == "emitW" || k == "emitH") {
@@ -661,8 +676,13 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             ParamControl(spec, el.particle(k), { v -> vm.editSel(live = true) { it.copy(particles = it.particles + (k to v)) } }, vm::commit, path)
         }
     }
-    params("Emission", EMISSION)
+    @Composable
+    fun group(key: String, title: String, icon: ImageVector, keys: List<String>, defaultOpen: Boolean = true, extra: @Composable ColumnScope.() -> Unit = {}) =
+        Foldout("ps/$key", title, icon, defaultOpen) { params(keys); extra() }
+    group("emission", "Emission · ${el.particle("count").roundToInt()} particles", Icons.Filled.Timer, EMISSION)
+    group("emitter", "Emitter", Icons.Filled.CenterFocusStrong, EMITTER)
     // the particle: a shape or a sticker of the scene
+    Foldout("ps/shape", "Particle shape", Icons.Filled.Category) {
     val shape = ParticleSpecs.param("shape")!!
     ParamControl(shape, el.particle("shape"), { v -> vm.editSel { it.copy(particles = it.particles + ("shape" to v)) } }, {}, Props.particle(el.id, "shape"))
     if (el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_STICKER) {
@@ -683,22 +703,31 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
         }
         Hint("Hide the sticker itself (eye in Layers) if only the particles should show it.")
     }
-    params("Movement", MOVEMENT)
-    params("Look & falloff", LOOK)
-    params("Color", COLOR)
-    ParticleSpecs.colors.forEach { cs ->
-        val path = Props.particleColor(el.id, cs.key)
-        ColorRow(
-            cs.label, el.particleColor(cs.key), PATTERN_COLORS,
-            onPick = { v -> vm.editSel { it.copy(particleColors = it.particleColors + (cs.key to v)) } },
-            onCustom = { onColor(cs.label, path, PATTERN_COLORS) }, propPath = path,
-        )
     }
+    group("direction", "Direction & speed", Icons.Filled.NorthEast, DIRECTION)
+    group("forces", "Gravity & noise", Icons.Filled.Air, FORCES)
+    group("behavior", "Behavior", Icons.Filled.Route, BEHAVIOR, defaultOpen = false)
+    group("size", "Size", Icons.Filled.PhotoSizeSelectLarge, SIZE)
+    group("fade", "Opacity & fade", Icons.Filled.Opacity, FADE)
+    group("spin", "Spin", Icons.Filled.Rotate90DegreesCw, SPIN, defaultOpen = false)
+    group("color", "Color", Icons.Filled.Palette, COLOR) {
+        ParticleSpecs.colors.forEach { cs ->
+            val path = Props.particleColor(el.id, cs.key)
+            ColorRow(
+                cs.label, el.particleColor(cs.key), PATTERN_COLORS,
+                onPick = { v -> vm.editSel { it.copy(particleColors = it.particleColors + (cs.key to v)) } },
+                onCustom = { onColor(cs.label, path, PATTERN_COLORS) }, propPath = path,
+            )
+        }
+    }
+    group("render", "Rendering", Icons.Filled.Layers, RENDERING, defaultOpen = false)
+    Foldout("ps/about", "How particles loop", Icons.Filled.Info, defaultOpen = false) {
     Hint(
         "Loops exactly: every particle is born once per cycle at its own phase, and a system runs a whole number of " +
             "cycles (Repeats) per loop; random values only change with the cycle, so the last frame meets the first. " +
             "Effects of a particle system work on the whole frame (Global), relative to the system, or on every particle (Effects tab).",
     )
+    }
 }
 
 // ---- Background -----------------------------------------------------------------------------
