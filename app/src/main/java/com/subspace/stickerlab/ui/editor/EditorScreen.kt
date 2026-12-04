@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import com.subspace.stickerlab.data.ElementKind
@@ -648,6 +649,36 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             dismissButton = {
                 TextButton(onClick = { saveDialog = false; vm.export(share = true, video = exportVideo, loops = videoLoops) }) {
                     Icon(Icons.Filled.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Share")
+                }
+            },
+        )
+    }
+    ui.exportDone?.let { done ->
+        val mime = ctx.contentResolver.getType(done.uri) ?: if (done.video) "video/mp4" else "image/gif"
+        AlertDialog(
+            onDismissRequest = vm::clearExportDone,
+            icon = { Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text(if (done.video) "Video saved" else "GIF saved") },
+            text = { Text("In ${done.folder} (${done.kb} KB).") },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        val view = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(done.uri, mime)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        runCatching { ctx.startActivity(view) }
+                            .onFailure { vm.showMessage("No app to open ${if (done.video) "videos" else "GIFs"}") }
+                    }) { Text("Open") }
+                    TextButton(onClick = {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = mime
+                            putExtra(Intent.EXTRA_STREAM, done.uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        ctx.startActivity(Intent.createChooser(send, "Share"))
+                    }) { Text("Share") }
+                    FilledTonalButton(onClick = vm::clearExportDone) { Text("OK") }
                 }
             },
         )

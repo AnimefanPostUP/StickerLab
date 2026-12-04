@@ -139,6 +139,9 @@ data class BoneMark(val x1: Float, val y1: Float, val x2: Float, val y2: Float, 
 
 data class EmptyMark(val x: Float, val y: Float, val ax: Float, val ay: Float, val bx: Float, val by: Float, val selected: Boolean)
 
+/** A saved export: where it is ([uri], [folder]), whether it is a video, and its size. */
+data class ExportDone(val uri: Uri, val video: Boolean, val folder: String, val kb: Long)
+
 data class AnchorMark(val id: String, val name: String, val x: Float, val y: Float, val color: Int, val selected: Boolean)
 
 /** Rig tool: joint hit radius, brush radius (frame units) and brush strength per touch event. */
@@ -162,6 +165,8 @@ data class EditorUi(
     val progress: Float = 0f,
     /** Last saved GIF (gallery), for the share button. */
     val exportedUri: Uri? = null,
+    /** A finished save to the gallery: shown in the "saved" popup until closed. */
+    val exportDone: ExportDone? = null,
     /** A finished GIF waiting to be handed to the share sheet. */
     val shareUri: Uri? = null,
     val message: String? = null,
@@ -1741,7 +1746,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     if (share) it.copy(exporting = false, shareUri = uri)
                     else it.copy(
                         exporting = false, exportedUri = uri,
-                        message = if (video) "Video saved to Movies/StickerLab ($kb KB)" else "GIF saved to Pictures/StickerLab ($kb KB)",
+                        exportDone = ExportDone(uri, video, if (video) "Movies/StickerLab" else "Pictures/StickerLab", kb),
                     )
                 }
             }.onFailure { e ->
@@ -1757,6 +1762,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearShare() = _ui.update { it.copy(shareUri = null) }
+    fun clearExportDone() = _ui.update { it.copy(exportDone = null) }
     fun clearMessage() = _ui.update { it.copy(message = null) }
     fun showMessage(m: String) = _ui.update { it.copy(message = m) }
 
