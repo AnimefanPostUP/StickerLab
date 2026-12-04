@@ -15,6 +15,8 @@ data class Fx(
     val extra: Float = 0f,
     /** Pivot / center of the effect (default = the effect's own point, e.g. bottom center for wobble). */
     val anchor: AnchorRef = AnchorRef(),
+    /** Motions: the speed curve (timing within each cycle or the loop). */
+    val timing: TimeCurve = TimeCurve(),
 )
 
 /** Who a motion moves. */
@@ -63,6 +65,8 @@ data class PathMotion(
     val points: List<PathPoint> = emptyList(),
     val playback: Playback = Playback.LOOP,
     val repeats: Int = 1,
+    /** Speed curve of every cycle (or the loop). */
+    val timing: TimeCurve = TimeCurve(),
 ) {
     val active get() = on && points.size >= 2
 }
@@ -74,6 +78,8 @@ data class RecordedMotion(
     val xy: List<Float> = emptyList(),
     val playback: Playback = Playback.LOOP,
     val repeats: Int = 1,
+    /** Speed curve of every cycle (or the loop). */
+    val timing: TimeCurve = TimeCurve(),
 ) {
     val active get() = on && xy.size >= 4
 }
@@ -262,6 +268,8 @@ data class AnimDoc(
     val elements: List<Element> = emptyList(),
     val anchors: List<Anchor> = emptyList(),
     val links: List<PropLink> = emptyList(),
+    /** Values marked as input fields (the Inputs tab), in their order. */
+    val inputs: List<InputField> = emptyList(),
 ) {
     fun element(id: String?): Element? = if (id == null) null else elements.firstOrNull { it.id == id }
     fun anchor(id: String?): Anchor? = if (id == null) null else anchors.firstOrNull { it.id == id }
@@ -358,7 +366,7 @@ data class AnimDoc(
         val first = up.elements.firstOrNull { it.kind == ElementKind.STICKER } ?: up.elements.firstOrNull()
         return AnimDoc(
             version = 2,
-            backdrop = up.backdrop,
+            backdrop = up.backgroundPattern(),
             elements = listOfNotNull(first?.let { Element(id = "look", name = "Look", motion = it.motion, key = it.key, mods = it.mods) }),
         )
     }
@@ -369,9 +377,9 @@ data class AnimDoc(
      */
     fun withLook(preset: AnimDoc, targetId: String? = null): AnimDoc {
         val up = Migration.upgrade(this)
-        val look = Migration.upgrade(preset).elements.firstOrNull() ?: return up
-        val pb = Migration.upgrade(preset).backdrop
-        return up.copy(
+        val look = Migration.upgrade(preset).elements.firstOrNull { it.kind == ElementKind.STICKER } ?: return up
+        val pb = Migration.upgrade(preset).backgroundPattern()
+        return Migration.upgrade(up.copy(
             backdrop = pb,
             elements = up.elements.map { e ->
                 if (e.kind != ElementKind.STICKER || (targetId != null && e.id != targetId)) e
@@ -381,8 +389,12 @@ data class AnimDoc(
                     mods = look.mods.map { it.copy(id = Ids.new("fx")) },
                 )
             },
-        )
+        ))
     }
+
+    /** The pattern of the first Background element (else the legacy scene backdrop). */
+    fun backgroundPattern(): BackdropSettings =
+        elements.firstOrNull { it.kind == ElementKind.BACKGROUND }?.pattern?.copy(on = true) ?: backdrop
 
     companion object {
         /** A new project: a gentle bounce, so the first preview moves. */

@@ -473,7 +473,7 @@ fun ColorRow(
     Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
         val linked = propPath != null && host?.linked(propPath) == true
         Text(
-            label + if (linked) " ⛓" else "",
+            label + (if (linked) " ⛓" else "") + (if (propPath != null && host?.input(propPath) == true) " ✎" else ""),
             Modifier.weight(1f).then(
                 if (propPath != null && host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(propPath) } else Modifier,
             ),

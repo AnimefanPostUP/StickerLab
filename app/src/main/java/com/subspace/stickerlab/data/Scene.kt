@@ -28,10 +28,15 @@ enum class ElementKind(val label: String) {
      * duplicate it, save it as a prefab, drop it onto anything.
      */
     FX_BUNDLE("FX Bundle"),
+    /**
+     * Background: an animated pattern filling the whole frame ([Element.pattern]), drawn where it
+     * sits in the drawing order (usually at the bottom). Takes effects like any element.
+     */
+    BACKGROUND("Background"),
     ;
 
     /** Has a picture of its own. */
-    val draws get() = this == STICKER || this == PARTICLES
+    val draws get() = this == STICKER || this == PARTICLES || this == BACKGROUND
     /** Has a coordinate system for its children (position, rotation, scale). */
     val hasSpace get() = this != FOLDER
     /** Holds other elements without a picture of its own. */
@@ -97,6 +102,35 @@ data class Transform(
 @Serializable
 data class ElementPivot(val on: Boolean = false, val x: Float = 0f, val y: Float = 0f)
 
+/** How an element's picture (with its effects) is combined with what is drawn below it. */
+@Serializable
+enum class ElementBlend(val label: String) {
+    NORMAL("Normal"),
+    MULTIPLY("Multiply"),
+    SCREEN("Screen"),
+    OVERLAY("Overlay"),
+    ADD("Add"),
+    SOFT_LIGHT("Soft light"),
+    DARKEN("Darken"),
+    LIGHTEN("Lighten"),
+    DIFFERENCE("Difference"),
+    COLOR("Color"),
+    HUE("Hue"),
+    LUMINOSITY("Luminosity"),
+}
+
+/** The element's basic color adjustments (FX tab › Color), applied before its effects. */
+@Serializable
+data class ColorAdjust(
+    val brightness: Float = 0f,
+    val contrast: Float = 0f,
+    val saturation: Float = 0f,
+    /** Degrees. */
+    val hue: Float = 0f,
+) {
+    val isDefault get() = brightness == 0f && contrast == 0f && saturation == 0f && hue == 0f
+}
+
 /** One thing in the scene: a sticker, a particle system or a group. */
 @Serializable
 data class Element(
@@ -112,7 +146,12 @@ data class Element(
     val motion: MotionSettings = MotionSettings(),
     /** PARTICLES: GLOBAL / SYSTEM = the motion moves the whole system, PER_PARTICLE = every particle on its own. */
     val motionSpace: ModSpace = ModSpace.SYSTEM,
+    /** Legacy (before the Color key effect): read through [effectiveKey] only. */
     val key: KeySettings = KeySettings(),
+    /** Basic color adjustments, applied before [mods]. */
+    val adjust: ColorAdjust = ColorAdjust(),
+    /** How the finished element is drawn over what is below it. */
+    val blend: ElementBlend = ElementBlend.NORMAL,
     /** Visual effects, applied in this order. */
     val mods: List<VisualMod> = emptyList(),
     /** PARTICLES: values by key (see [ParticleSpecs]); missing = default. */
@@ -133,6 +172,8 @@ data class Element(
     val rig: Rig = Rig(),
     /** Its own anchor (pivot), the default point of its effects. */
     val pivot: ElementPivot = ElementPivot(),
+    /** BACKGROUND: its pattern, colors and movement. */
+    val pattern: BackdropSettings = BackdropSettings(),
     /** FX_BUNDLE: what it applies to. */
     val bundle: BundleSettings = BundleSettings(),
     /** STICKER in a prefab: filled with your sticker when the prefab is used. */
@@ -167,6 +208,25 @@ data class Element(
         val (ox, oy) = shift(pivot); val (nx, ny) = shift(p)
         return copy(pivot = p, transform = tr.copy(x = tr.x + ox - nx, y = tr.y + oy - ny))
     }
+    /**
+     * The color key the picture is prepared with: the first enabled Color key effect (keying
+     * works on the source picture, so it is always applied first), else the legacy [key].
+     */
+    val effectiveKey: KeySettings
+        get() {
+            val m = mods.firstOrNull { it.on && it.type == ModType.COLOR_KEY } ?: return if (key.on) key else NO_KEY
+            return KeySettings(
+                on = true, colorArgb = m.c("color"), tolerance = m.p("tolerance"), softness = m.p("softness"),
+                contiguous = m.p("contiguous") >= 0.5f, invert = m.p("invert") >= 0.5f,
+            )
+        }
+
+    /** [adjust] as an Adjust effect for the renderer (null = nothing to adjust). */
+    fun adjustMod(): VisualMod? = if (adjust.isDefault) null else VisualMod(
+        id = "adjust", type = ModType.ADJUST,
+        params = mapOf("brightness" to adjust.brightness, "contrast" to adjust.contrast, "saturation" to adjust.saturation, "hue" to adjust.hue),
+    )
+
     fun mod(id: String): VisualMod? = mods.firstOrNull { it.id == id }
     fun updateMod(id: String, f: (VisualMod) -> VisualMod) = copy(mods = mods.map { if (it.id == id) f(it) else it })
     fun particle(key: String): Float = particles[key] ?: ParticleSpecs.param(key)?.default ?: 0f
@@ -271,6 +331,20 @@ data class VisualMod(
     }
 }
 
+private val NO_KEY = KeySettings()
+
+/**
+ * A value marked as an input field: listed in the Inputs tab, so a scene can be reused by changing
+ * only these (a sticker's picture, a caption, a color…). [path] = property path (see [Props]).
+ */
+@Serializable
+data class InputField(
+    val id: String = Ids.new("in"),
+    val path: String,
+    /** Shown instead of the value's own name. */
+    val label: String = "",
+)
+
 // ---- property links ----------------------------------------------------------------------------
 
 @Serializable
@@ -287,6 +361,8 @@ enum class LinkKind(val label: String) {
     PARTICLES("Particles"),
     /** An effect's anchor follows another anchor setting. */
     ANCHOR("Anchor"),
+    /** A sticker shows the same picture as another one. */
+    IMAGE("Picture"),
 }
 
 @Serializable

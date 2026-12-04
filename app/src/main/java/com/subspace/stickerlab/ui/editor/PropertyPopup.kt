@@ -61,6 +61,7 @@ fun slotFor(path: String): ClipKind? = when (Props.type(path)) {
     Props.Type.EFFECT -> ClipKind.EFFECT
     Props.Type.MOTION -> ClipKind.MOTION
     Props.Type.PARTICLES -> ClipKind.PARTICLES
+    Props.Type.IMAGE -> null
     Props.Type.OTHER -> null
 }
 
@@ -129,6 +130,9 @@ fun PropertyPopupContent(
                 Icon(Icons.Filled.Delete, null, Modifier.size(16.dp)); Text(" Delete", fontSize = 12.sp)
             }
         }
+    }
+    if (type in Props.INPUT_TYPES) {
+        CompactToggle("Input field (edit it in the Inputs tab) ✎", doc.inputs.any { it.path == path }) { vm.toggleInput(path) }
     }
     // paste / link from the slot
     val entries = slot?.let { slots[it] }.orEmpty()

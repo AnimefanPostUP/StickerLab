@@ -15,7 +15,7 @@ enum class PrefabKind(val label: String, val hint: String) {
     SCENE("Scenes", "A whole scene setup. Replaces the scene; your stickers fill its placeholders."),
     GROUP("Groups & Empties", "Elements with their content, added at the selection. Placeholders get the selected sticker."),
     PARTICLES("Particles", "Particle systems, added at the selection."),
-    BACKDROP("Backdrops", "Fills the frame behind everything: replaces the scene backdrop (tune it in FX › Scene backdrop)."),
+    BACKDROP("Backgrounds", "Restyles the selected Background (or the first one), or adds a Background at the bottom. Tune it in the Element tab."),
 }
 
 /**
@@ -82,9 +82,12 @@ object Prefabs {
         anchors = doc.anchors, links = doc.links, backdrop = doc.backdrop,
     )
 
-    /** The scene backdrop as a BACKDROP prefab. */
-    fun captureBackdrop(doc: AnimDoc, name: String): Prefab =
-        Prefab(name = name.trim(), kind = PrefabKind.BACKDROP, backdrop = doc.backdrop.copy(on = true))
+    /** A Background's pattern (the selected one, else the first) as a BACKDROP prefab. */
+    fun captureBackdrop(doc: AnimDoc, name: String, selectedId: String? = null): Prefab {
+        val el = doc.element(selectedId)?.takeIf { it.kind == ElementKind.BACKGROUND }
+            ?: doc.elements.firstOrNull { it.kind == ElementKind.BACKGROUND }
+        return Prefab(name = name.trim(), kind = PrefabKind.BACKDROP, backdrop = (el?.pattern ?: doc.backdrop).copy(on = true))
+    }
 
     /** Element [rootId] with everything inside it. */
     fun captureElement(doc: AnimDoc, rootId: String, name: String): Prefab? {
@@ -120,7 +123,15 @@ object Prefabs {
         val sel = doc.element(selectedId)
         val roots = p.elements.filter { e -> p.elements.none { it.id == e.parentId } }
         return when (p.kind) {
-            PrefabKind.BACKDROP -> doc.copy(backdrop = (p.backdrop ?: doc.backdrop).copy(on = true)) to selectedId
+            PrefabKind.BACKDROP -> {
+                val pat = (p.backdrop ?: BackdropSettings()).copy(on = true)
+                val bg = sel?.takeIf { it.kind == ElementKind.BACKGROUND } ?: doc.elements.firstOrNull { it.kind == ElementKind.BACKGROUND }
+                if (bg != null) doc.updateElement(bg.id) { it.copy(pattern = pat) } to bg.id
+                else {
+                    val el = Element(id = Ids.new("bg"), name = "Background", kind = ElementKind.BACKGROUND, pattern = pat)
+                    doc.copy(elements = listOf(el) + doc.elements) to el.id
+                }
+            }
             PrefabKind.SCENE -> {
                 val mine = doc.elements.filter { it.isSticker && !it.placeholder }
                     .sortedBy { if (it.id == sel?.id) 0 else 1 }
@@ -134,7 +145,13 @@ object Prefabs {
                         user == null -> e
                         else -> {
                             used += user.id
-                            e.copy(image = user.image, name = user.name, key = if (e.key.on) e.key else user.key, placeholder = false)
+                            val hasKey = e.key.on || e.mods.any { it.type == ModType.COLOR_KEY }
+                            val userKeys = user.mods.filter { it.type == ModType.COLOR_KEY } +
+                                listOfNotNull(user.key.takeIf { it.on }?.let { Migration.keyMod(it) })
+                            e.copy(
+                                image = user.image, name = user.name, key = KeySettings(),
+                                mods = if (hasKey) e.mods else userKeys + e.mods, placeholder = false,
+                            )
                         }
                     }
                 }

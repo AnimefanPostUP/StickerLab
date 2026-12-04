@@ -46,7 +46,7 @@ object SpecialMotion {
             from.time.coerceAtLeast(0.05f)
         }
         val total = w.sum()
-        var u = frac(t * p.repeats.coerceAtLeast(1)) * total
+        var u = frac(p.timing.warp(t, p.repeats.coerceAtLeast(1)) * p.repeats.coerceAtLeast(1)) * total
         var i = 0
         while (i < w.size - 1 && u > w[i]) { u -= w[i]; i++ }
         val a = seq[i]; val b = seq[i + 1]
@@ -58,7 +58,7 @@ object SpecialMotion {
     fun recorded(r: RecordedMotion, t: Float): Pose? {
         if (!r.active) return null
         val n = r.xy.size / 2
-        val u = frac(t * r.repeats.coerceAtLeast(1))
+        val u = frac(r.timing.warp(t, r.repeats.coerceAtLeast(1)) * r.repeats.coerceAtLeast(1))
         val f = if (r.playback == Playback.PING_PONG) (if (u < 0.5f) 2 * u else 2 - 2 * u) else u
         val pos = f * (n - 1)
         val i = pos.toInt().coerceIn(0, n - 2)

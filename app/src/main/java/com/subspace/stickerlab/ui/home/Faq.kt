@@ -36,7 +36,7 @@ private val FAQ = listOf(
         "Elements keep their place on screen when they change their parent. ⋮ › Detach puts one back on the top level.",
     "What happens to elements inside another one?" to
         "Like children in Unity: they live in its coordinate system and follow its position, rotation and scale " +
-        "(Transform tab › Parent › \"Follows its\" switches each off), and fade with it. Whether the parent's " +
+        "(Element tab › Parent › \"Follows its\" switches each off), and fade with it. Whether the parent's " +
         "motion moves them too is set in the parent's Motion tab › Target: \"Itself and its children\" (the default), " +
         "\"Only itself\" or \"Another element\".",
     "Which kinds of motion are there?" to
@@ -44,23 +44,28 @@ private val FAQ = listOf(
         "points (position, rotation, scale) with a falloff into and out of each point and a time per way. " +
         "Recorded: tap Record and drag on the preview, the element follows your finger. Paths and recordings " +
         "play as Loop, Ping-pong or Repeat, any number of cycles per GIF loop.",
+    "How do I change a motion's timing?" to
+        "Every motion has a Speed curve row (Motion tab). Tap it: drag joints from the Joint box onto the graph " +
+            "(time → right, progress ↑); they connect in order of time. Steeper = faster, flat = pause; the duration stays " +
+            "the same, so the loop stays seamless. Drop a joint on the trash to delete it, or pick a preset like " +
+            "\"Fast start, slow end\". \"Each cycle\" shapes every bounce / turn, \"Whole loop\" the loop once.",
     "What is the Z offset?" to
         "Where a child is drawn relative to its parent: negative = behind the parent, positive = in front, " +
         "larger numbers further out (-2 is behind -1). It is never 0. Children with the same Z keep their list order. " +
-        "Set it in the Transform tab; dropping next to a row takes over that row's Z.",
+        "Set it in Element › Parent; dropping next to a row takes over that row's Z.",
     "Folder, Empty or FX Bundle?" to
         "Folders only organize: hide, fade or fold their content together; it keeps its own coordinate system. " +
         "Empties are invisible placeholders that carry position, rotation, scale and motion for their content. " +
         "FX Bundles carry effects and motion for their parent, their content or the siblings below them.",
     "How do I place, turn or size an element?" to
-        "Transform tab: Move, Rotate or Scale, then drag on the preview. X, Y, Scale and Rotation are " +
-        "sliders there too. Size and opacity are in the Sticker tab.",
+        "Element tab › Transform: Move, Rotate or Scale, then drag on the preview. X, Y, Scale and Rotation are " +
+        "sliders there too. Size, opacity, blend mode and the picture are in the Sticker foldout below it.",
     "What is the element's own anchor?" to
-        "Its pivot (Transform tab › Anchor): the element turns and scales about it, and every motion or effect " +
+        "Its pivot (Element tab › Anchor): the element turns and scales about it, and every motion or effect " +
         "whose point is \"Default\" uses it instead of its own point (e.g. wobble turns about it, not the bottom). " +
         "Place it on the preview or pick Center / Bottom / Top / Left / Right; moving it does not move the element.",
     "How do I rename an element?" to
-        "Layers › ⋮ › Rename, or the name field in the Sticker tab.",
+        "Layers › ⋮ › Rename, or the name field in Element › Sticker.",
     "How does Bend / Jiggle work?" to
         "FX › Add › Bend / Jiggle opens the bone tool. Drag a joint out of the Joint box onto the sticker: " +
         "each new joint is joined to the selected one by a bone and becomes the selection, so you can draw a chain. " +
@@ -68,9 +73,21 @@ private val FAQ = listOf(
         "The Brush paints bones Stiff / Wobbly (thick vs. thin, dotted lines) or Springy / Calm (wavier vs. " +
         "straighter). The sticker flops along with its motion or its parent's motion, and the GIF still loops seamlessly. " +
         "\"Edit bones\" on the effect card reopens the tool.",
-    "Where are backdrops?" to
-        "Prefabs › Backdrops has ready-made patterns: tap one to fill the frame behind everything. " +
-        "Tune it in FX › Scene backdrop, and save your own with Save as prefab › Backdrop.",
+    "How do I add a background?" to
+        "Layers › New › Background adds one at the bottom: an animated pattern filling the frame. Its pattern, colors " +
+            "and speed are in its Element tab; FX, blend mode and opacity work on it like on any element. " +
+            "Prefabs › Backgrounds has ready-made ones (they restyle the selected background or add one).",
+    "Where is the color key?" to
+        "It is an effect now: FX › Add › Color key. Pick the key color with the eyedropper in its color picker. " +
+            "It works on the picture itself, so it always applies first. Basic brightness / contrast / saturation / hue " +
+            "are in FX › Color.",
+    "What are input fields?" to
+        "Tap the value of any slider, color or text and switch on \"Input field\" (marked ✎); a sticker's picture in " +
+            "Element › Sticker › Picture. The Inputs tab lists them all, so reusing a scene means changing only those. " +
+            "\"Same picture as\" links a sticker's picture to another sticker's.",
+    "What is the Media tab?" to
+        "Every picture imported into the project, which stickers use it, and the unused ones marked in red. " +
+            "Import pictures, add one as a sticker, or remove unused ones.",
     "Can I see an effect before adding it?" to
         "Yes: the Add effect menu plays a live preview of every effect on the selected sticker.",
 )

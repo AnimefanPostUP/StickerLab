@@ -10,12 +10,18 @@ package com.subspace.stickerlab.data
  * - `e/<el>/x/<mod>/<param>` effect value (`@opacity` = the effect's opacity), `e/<el>/x/<mod>` whole effect,
  *   `e/<el>/xc/<mod>/<color>` effect color, `e/<el>/xt/<mod>` effect text, `e/<el>/x/<mod>/anchor` its anchor
  * - `e/<el>/p/<key>` particle value, `e/<el>/p` all particle settings, `e/<el>/pc/<color>` particle color
- * - `e/<el>/k/<tolerance|softness>` key, `e/<el>/kc` key color
+ * - `e/<el>/k/<tolerance|softness>` key (legacy), `e/<el>/kc` key color (legacy)
+ * - `e/<el>/c/<brightness|contrast|saturation|hue>` color adjustments
+ * - `e/<el>/img` a sticker's picture
+ * - `e/<el>/g/<speed|scale|angle|opacity>` a Background's pattern, `e/<el>/gc/<a|b>` its colors
  * - `a/<anchor>/<x|y>` anchor position
  * - `b/<speed|scale|angle|opacity>` backdrop, `bc/<a|b>` backdrop colors
  */
 object Props {
-    enum class Type { NUMBER, COLOR, TEXT, EFFECT, MOTION, PARTICLES, ANCHOR, OTHER }
+    enum class Type { NUMBER, COLOR, TEXT, EFFECT, MOTION, PARTICLES, ANCHOR, IMAGE, OTHER }
+
+    /** Kinds of values that can be input fields. */
+    val INPUT_TYPES = setOf(Type.NUMBER, Type.COLOR, Type.TEXT, Type.IMAGE)
 
     fun transform(el: String, field: String) = "e/$el/t/$field"
     fun motion(el: String, fx: String, which: String) = "e/$el/m/$fx/$which"
@@ -31,6 +37,18 @@ object Props {
     fun particlesAll(el: String) = "e/$el/p"
     fun particleColor(el: String, key: String) = "e/$el/pc/$key"
     fun key(el: String, field: String) = "e/$el/k/$field"
+    fun adjust(el: String, field: String) = "e/$el/c/$field"
+    fun image(el: String) = "e/$el/img"
+    fun bg(el: String, field: String) = "e/$el/g/$field"
+    fun bgColor(el: String, which: String) = "e/$el/gc/$which"
+
+    private fun patternNumber(b: BackdropSettings, key: String): Float? =
+        when (key) { "speed" -> b.speed.toFloat(); "scale" -> b.scale; "angle" -> b.angle; "opacity" -> b.opacity; else -> null }
+
+    private fun patternSet(b: BackdropSettings, key: String, v: Float): BackdropSettings = when (key) {
+        "speed" -> b.copy(speed = Math.round(v)); "scale" -> b.copy(scale = v)
+        "angle" -> b.copy(angle = v); "opacity" -> b.copy(opacity = v); else -> b
+    }
     fun keyColor(el: String) = "e/$el/kc"
     fun anchor(id: String, field: String) = "a/$id/$field"
     fun backdrop(field: String) = "b/$field"
@@ -45,7 +63,10 @@ object Props {
             p.size >= 2 && p[0] == "b" -> Type.NUMBER
             p.size >= 3 && p[0] == "a" -> Type.NUMBER
             p.size < 3 || p[0] != "e" -> Type.OTHER
-            p[2] == "t" || p[2] == "k" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
+            p[2] == "t" || p[2] == "k" || p[2] == "c" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
+            p[2] == "img" -> Type.IMAGE
+            p[2] == "g" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
+            p[2] == "gc" -> Type.COLOR
             p[2] == "kc" || p[2] == "xc" || p[2] == "pc" -> Type.COLOR
             p[2] == "xt" -> Type.TEXT
             p[2] == "m" -> when (p.size) {
@@ -79,6 +100,14 @@ object Props {
         ParamSpec("tolerance", "Tolerance", 0f, 1f, 0.25f, track = TrackHint.SOFTNESS),
         ParamSpec("softness", "Softness", 0f, 1f, 0.3f, track = TrackHint.SOFTNESS),
     )
+    private val ADJUST_SPECS = listOf(
+        ParamSpec("brightness", "Brightness", -1f, 1f, 0f, track = TrackHint.EXPOSURE),
+        ParamSpec("contrast", "Contrast", -1f, 1f, 0f, track = TrackHint.CONTRAST),
+        ParamSpec("saturation", "Saturation", -1f, 1f, 0f, track = TrackHint.SATURATION),
+        ParamSpec("hue", "Hue", -180f, 180f, 0f, track = TrackHint.HUE, format = "%.0f°"),
+    )
+    val adjustSpecs get() = ADJUST_SPECS
+
     private val BACKDROP_SPECS = listOf(
         ParamSpec("speed", "Speed", -4f, 4f, 1f, ParamKind.INT, track = TrackHint.SPEED, format = "%.0f×"),
         ParamSpec("scale", "Size", 0f, 1f, 0.5f, track = TrackHint.WIDTH),
@@ -99,6 +128,8 @@ object Props {
         return when (p[2]) {
             "t" -> TRANSFORM_SPECS.firstOrNull { it.key == p[3] }
             "k" -> KEY_SPECS.firstOrNull { it.key == p[3] }
+            "c" -> ADJUST_SPECS.firstOrNull { it.key == p[3] }
+            "g" -> BACKDROP_SPECS.firstOrNull { it.key == p[3] }
             "m" -> if (p.size >= 5) MotionSpecs.spec(p[3])?.param(p[4]) else null
             "x" -> if (p.size >= 5) {
                 if (p[4] == "@opacity") OPACITY_SPEC else el?.mod(p[3])?.spec?.param(p[4])
@@ -125,6 +156,8 @@ object Props {
                 when (p[3]) { "x" -> x; "y" -> y; "scale" -> scale; "rotation" -> rotation; "size" -> size; "opacity" -> opacity; else -> null }
             }
             "k" -> when (p[3]) { "tolerance" -> el.key.tolerance; "softness" -> el.key.softness; else -> null }
+            "c" -> with(el.adjust) { when (p[3]) { "brightness" -> brightness; "contrast" -> contrast; "saturation" -> saturation; "hue" -> hue; else -> null } }
+            "g" -> patternNumber(el.pattern, p[3])
             "m" -> if (p.size >= 5) {
                 val fx = el.motion.fx(p[3])
                 when (p[4]) { "amount" -> fx.amount; "speed" -> fx.speed.toFloat(); "extra" -> fx.extra; else -> null }
@@ -163,6 +196,12 @@ object Props {
                     },
                 )
                 "k" -> el.copy(key = when (p[3]) { "tolerance" -> el.key.copy(tolerance = v); "softness" -> el.key.copy(softness = v); else -> el.key })
+                "g" -> el.copy(pattern = patternSet(el.pattern, p[3], v))
+                "c" -> el.copy(
+                    adjust = with(el.adjust) {
+                        when (p[3]) { "brightness" -> copy(brightness = v); "contrast" -> copy(contrast = v); "saturation" -> copy(saturation = v); "hue" -> copy(hue = v); else -> this }
+                    },
+                )
                 "m" -> if (p.size >= 5) {
                     val fx = el.motion.fx(p[3])
                     val nf = when (p[4]) { "amount" -> fx.copy(amount = v); "speed" -> fx.copy(speed = Math.round(v)); "extra" -> fx.copy(extra = v); else -> fx }
@@ -186,6 +225,7 @@ object Props {
         val el = doc.element(p[1]) ?: return null
         return when (p[2]) {
             "kc" -> el.key.colorArgb
+            "gc" -> if (p.getOrNull(3) == "b") el.pattern.colorB else el.pattern.colorA
             "xc" -> if (p.size >= 5) el.mod(p[3])?.c(p[4]) else null
             "pc" -> if (p.size >= 4) el.particleColor(p[3]) else null
             else -> null
@@ -201,6 +241,7 @@ object Props {
         return doc.updateElement(p[1]) { el ->
             when (p[2]) {
                 "kc" -> el.copy(key = el.key.copy(colorArgb = c))
+                "gc" -> el.copy(pattern = if (p.getOrNull(3) == "b") el.pattern.copy(colorB = c) else el.pattern.copy(colorA = c))
                 "xc" -> if (p.size >= 5) el.updateMod(p[3]) { it.copy(colors = it.colors + (p[4] to c)) } else el
                 "pc" -> if (p.size >= 4) el.copy(particleColors = el.particleColors + (p[3] to c)) else el
                 else -> el
@@ -218,6 +259,21 @@ object Props {
         val p = parts(path)
         if (p[0] != "e" || p.size < 4 || p[2] != "xt") return doc
         return doc.updateElement(p[1]) { el -> el.updateMod(p[3]) { it.copy(text = t) } }
+    }
+
+    // ---- pictures -------------------------------------------------------------------------------
+
+    /** A sticker's picture (file name in the project). */
+    fun image(doc: AnimDoc, path: String): String? {
+        val p = parts(path)
+        if (p[0] != "e" || p.size < 3 || p[2] != "img") return null
+        return doc.element(p[1])?.takeIf { it.isSticker }?.image
+    }
+
+    fun setImage(doc: AnimDoc, path: String, image: String): AnimDoc {
+        val p = parts(path)
+        if (p[0] != "e" || p.size < 3 || p[2] != "img") return doc
+        return doc.updateElement(p[1]) { if (it.isSticker) it.copy(image = image, placeholder = false) else it }
     }
 
     // ---- whole groups ---------------------------------------------------------------------------
@@ -261,6 +317,10 @@ object Props {
             "t" -> "Transform › " + (TRANSFORM_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: "")
             "k" -> "Key › " + (KEY_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: "")
             "kc" -> "Key color"
+            "c" -> "Color › " + (ADJUST_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: "")
+            "img" -> "Picture"
+            "g" -> "Background › " + (BACKDROP_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: "")
+            "gc" -> "Background › Color " + if (p.getOrNull(3) == "b") "2" else "1"
             "m" -> {
                 val ms = p.getOrNull(3)?.let { MotionSpecs.spec(it) }
                 when {

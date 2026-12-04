@@ -25,6 +25,7 @@ object Links {
         LinkKind.COLOR -> Props.color(d, l.source)?.let { Props.setColor(d, l.target, it) } ?: d
         LinkKind.TEXT -> Props.text(d, l.source)?.let { Props.setText(d, l.target, it) } ?: d
         LinkKind.ANCHOR -> Props.anchorRef(d, l.source)?.let { Props.setAnchorRef(d, l.target, it) } ?: d
+        LinkKind.IMAGE -> Props.image(d, l.source)?.let { Props.setImage(d, l.target, it) } ?: d
         LinkKind.EFFECT -> {
             val se = Props.elementOf(l.source); val te = Props.elementOf(l.target)
             val sm = d.element(se)?.mod(l.source.substringAfterLast('/'))
@@ -88,10 +89,12 @@ object Links {
     /** Links that read from [path]. */
     fun from(doc: AnimDoc, path: String): List<PropLink> = doc.links.filter { it.source == path }
 
-    /** Removes links whose ends were deleted. */
+    /** Removes links (and input fields) whose ends were deleted. */
     fun prune(doc: AnimDoc): AnimDoc {
         val keep = doc.links.filter { Props.exists(doc, it.source) && Props.exists(doc, it.target) }
-        return if (keep.size == doc.links.size) doc else doc.copy(links = keep)
+        val inputs = doc.inputs.filter { Props.exists(doc, it.path) }
+        if (keep.size == doc.links.size && inputs.size == doc.inputs.size) return doc
+        return doc.copy(links = keep, inputs = inputs)
     }
 
     /** Kind of link that fits a path. */
@@ -102,6 +105,7 @@ object Links {
         Props.Type.MOTION -> LinkKind.MOTION
         Props.Type.PARTICLES -> LinkKind.PARTICLES
         Props.Type.ANCHOR -> LinkKind.ANCHOR
+        Props.Type.IMAGE -> LinkKind.IMAGE
         else -> LinkKind.VALUE
     }
 

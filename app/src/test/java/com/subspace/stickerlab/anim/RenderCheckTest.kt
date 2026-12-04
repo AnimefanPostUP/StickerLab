@@ -544,4 +544,115 @@ class RenderCheckTest {
         val scene = Prefabs.captureScene(withBundle, "Scene")
         assertEquals(withBundle.elements.size, scene.elements.size)
     }
+
+    @Test
+    fun colorKeyIsAnEffectAndOldKeysMoveIntoIt() {
+        val old = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", key = KeySettings(on = true, tolerance = 0.3f, contiguous = true))
+        val up = Migration.upgrade(AnimDoc(version = 2, elements = listOf(old)))
+        val el = up.elements.single()
+        assertEquals(ModType.COLOR_KEY, el.mods.first().type)
+        assertTrue(!el.key.on)
+        assertEquals(old.key, el.effectiveKey)
+        // the effect keys the picture like the old setting did
+        val cache = StickerCache({ mapOf("sticker.png" to sticker()) }) { 300 }
+        val p = cache.get(el)!!
+        assertTrue((p.sticker.getPixel(150, 28) ushr 24) < 30)
+        assertEquals(255, p.sticker.getPixel(105, 100) ushr 24)
+        // switched off: nothing keyed
+        val off = el.copy(mods = el.mods.map { it.copy(on = false) })
+        assertEquals(255, cache.get(off)!!.sticker.getPixel(150, 28) ushr 24)
+    }
+
+    @Test
+    fun colorAdjustmentsAndBlendModeChangeTheRender() {
+        val prep = StickerPrep.prepare(sticker(), 120, KeySettings())
+        val el = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", transform = Transform(size = 0.8f))
+        val r = FrameRenderer(64)
+        fun frame(e: Element, bd: Boolean = false) = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also {
+            r.render({ prep }, AnimDoc(version = 2, elements = listOf(e), backdrop = BackdropSettings(on = bd, pattern = com.subspace.stickerlab.data.Pattern.SOLID, colorA = 0xFF3366CC.toInt())), 0f, it)
+        }
+        val plain = frame(el)
+        val darker = frame(el.copy(adjust = com.subspace.stickerlab.data.ColorAdjust(brightness = -0.6f)))
+        assertTrue(diff(plain, darker) > 1.0)
+        assertEquals(0.0, diff(plain, frame(el.copy(adjust = com.subspace.stickerlab.data.ColorAdjust()))), 1e-9)
+        // blend mode: multiply over a backdrop differs from normal
+        assertTrue(diff(frame(el, true), frame(el.copy(blend = com.subspace.stickerlab.data.ElementBlend.MULTIPLY), true)) > 1.0)
+        // the adjustments have property paths (links, inputs)
+        val path = Props.adjust("s", "hue")
+        val d = Props.setNumber(AnimDoc(version = 2, elements = listOf(el)), path, 90f)
+        assertEquals(90f, Props.number(d, path)!!, 1e-6f)
+    }
+
+    @Test
+    fun picturesLinkAndInputsArePruned() {
+        val a = Element(id = "a", kind = ElementKind.STICKER, image = "one.png")
+        val b = Element(id = "b", kind = ElementKind.STICKER, image = "two.png")
+        val link = PropLink(kind = com.subspace.stickerlab.data.LinkKind.IMAGE, source = Props.image("a"), target = Props.image("b"))
+        val doc = AnimDoc(
+            version = 2, elements = listOf(a, b), links = listOf(link),
+            inputs = listOf(com.subspace.stickerlab.data.InputField(path = Props.image("a")), com.subspace.stickerlab.data.InputField(path = Props.adjust("b", "hue"))),
+        )
+        assertEquals(Props.Type.IMAGE, Props.type(Props.image("a")))
+        assertEquals("one.png", Links.apply(doc).element("b")!!.image)
+        // changing the source picture (e.g. through its input field) changes the linked one
+        val changed = Links.apply(Props.setImage(doc, Props.image("a"), "three.png"))
+        assertEquals("three.png", changed.element("b")!!.image)
+        // deleting an element drops its input fields and links
+        val pruned = Links.prune(doc.copy(elements = listOf(b)))
+        assertEquals(listOf(Props.adjust("b", "hue")), pruned.inputs.map { it.path })
+        assertTrue(pruned.links.isEmpty())
+    }
+
+    @Test
+    fun backgroundIsAnElementWithEffects() {
+        val bd = BackdropSettings(on = true, pattern = com.subspace.stickerlab.data.Pattern.SOLID, colorA = 0xFF3366CC.toInt())
+        val link = PropLink(source = "b/angle", target = "b/opacity")
+        val up = Migration.upgrade(AnimDoc(version = 2, backdrop = bd, links = listOf(link)))
+        val bg = up.elements.first()
+        assertEquals(ElementKind.BACKGROUND, bg.kind)
+        assertTrue(!up.backdrop.on)
+        assertEquals(Props.bg(bg.id, "opacity"), up.links.single().target)
+        assertEquals(bd.colorA, Props.color(up, Props.bgColor(bg.id, "a")))
+        // it renders like the old backdrop did, and its effects apply
+        val r = FrameRenderer(32)
+        val prep = StickerPrep.prepare(sticker(), 64, KeySettings())
+        fun frame(d: AnimDoc) = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).also { r.render({ prep }, d, 0f, it) }
+        assertEquals(0xFF3366CC.toInt(), frame(up).getPixel(2, 2))
+        val inverted = up.updateElement(bg.id) { it.copy(adjust = com.subspace.stickerlab.data.ColorAdjust(brightness = 0.8f)) }
+        assertTrue(frame(inverted).getPixel(2, 2) != 0xFF3366CC.toInt())
+        // a Backgrounds prefab restyles it, or adds one at the bottom
+        val pf = Prefabs.BUILT_IN.first { it.kind == PrefabKind.BACKDROP }
+        val (restyled, id) = Prefabs.instantiate(up, pf, null, null)
+        assertEquals(bg.id, id)
+        assertEquals(pf.backdrop!!.pattern, restyled.element(bg.id)!!.pattern.pattern)
+        val (added, newId) = Prefabs.instantiate(AnimDoc(version = 2), pf, null, null)
+        assertEquals(newId, added.elements.first().id)
+    }
+
+    @Test
+    fun speedCurvesChangeTimingNotDuration() {
+        fun P(x: Float, y: Float) = com.subspace.stickerlab.data.CurvePoint(x, y)
+        val c = com.subspace.stickerlab.data.TimeCurve(listOf(P(0.6f, 0.9f), P(0.25f, 0.55f)))
+        // the ends are fixed; joints join in order of time, whatever order they were added in
+        assertEquals(0f, c.eval(0f), 1e-6f); assertEquals(1f, c.eval(1f), 1e-6f)
+        assertEquals(0.55f, c.eval(0.25f), 1e-4f); assertEquals(0.9f, c.eval(0.6f), 1e-4f)
+        assertEquals(c.eval(0.4f), c.copy(points = c.points.reversed()).eval(0.4f), 1e-6f)
+        // monotone joints → monotone curve (no overshoot); fast start = ahead of linear
+        var last = 0f
+        for (i in 0..100) { val v = c.eval(i / 100f); assertTrue(v >= last - 1e-5f); last = v }
+        assertTrue(c.eval(0.2f) > 0.3f)
+        // whole cycles stay in place, per cycle and per loop
+        for (k in 0..3) assertEquals(k / 3f, c.warp(k / 3f, 3), 1e-5f)
+        assertEquals(c.eval(0.5f), c.copy(perCycle = false).warp(0.5f, 3), 1e-6f)
+        // saved and loaded (the cached nodes are not stored)
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val back = json.decodeFromString(com.subspace.stickerlab.data.TimeCurve.serializer(), json.encodeToString(com.subspace.stickerlab.data.TimeCurve.serializer(), c))
+        assertEquals(c, back); assertEquals(c.eval(0.33f), back.eval(0.33f), 1e-6f)
+        // a motion with the curve: different in the middle, same at the cycle ends, loops
+        val m0 = MotionSettings(spin = Fx(true, 0f, 1))
+        val m1 = m0.copy(spin = m0.spin.copy(timing = c))
+        fun rot(mo: MotionSettings, t: Float) = android.graphics.Matrix().also { Motion.compute(mo, t, 100f, 20f, 20f, LocalPivots(100f), it) }.let { MatrixMath.rotation(it) }
+        assertTrue(kotlin.math.abs(rot(m0, 0.25f) - rot(m1, 0.25f)) > 20f)
+        assertEquals(rot(m1, 0f), rot(m1, 1f), 1e-3f)
+    }
 }

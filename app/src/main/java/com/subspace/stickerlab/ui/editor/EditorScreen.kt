@@ -19,6 +19,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Input
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -114,9 +116,9 @@ private enum class EditorTab(
     val isOn: ((EditorUi) -> Boolean)? = null,
     val toggle: ((AnimDoc, String?, Boolean) -> AnimDoc)? = null,
 ) {
+    INPUTS("Inputs", Icons.Filled.Input),
     LAYERS("Layers", Icons.Filled.AccountTree),
-    TRANSFORM("Transform", Icons.Filled.OpenWith),
-    ELEMENT("Sticker", Icons.Filled.Tune),
+    ELEMENT("Element", Icons.Filled.Tune),
     MOTION(
         "Motion", Icons.Filled.Animation, { it.selected?.motion?.on ?: true },
         { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(motion = e.motion.copy(on = v)) } },
@@ -125,10 +127,7 @@ private enum class EditorTab(
         "FX", Icons.Filled.AutoAwesome, { u -> u.selected?.mods?.let { m -> m.isEmpty() || m.any { it.on } } ?: true },
         { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(mods = e.mods.map { it.copy(on = v) }) } },
     ),
-    KEY(
-        "Key", Icons.Filled.FormatColorReset, { it.selected?.key?.on ?: false },
-        { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(key = e.key.copy(on = v)) } },
-    ),
+    MEDIA("Media", Icons.Filled.PhotoLibrary),
     ANCHORS("Anchors", Icons.Filled.PushPin),
     OUTPUT("Output", Icons.Filled.Gif),
     PRESETS("Prefabs", Icons.Filled.Bookmarks),
@@ -154,8 +153,20 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var tab by remember { mutableStateOf(EditorTab.PRESETS) }
     var propPath by remember { mutableStateOf<String?>(null) }
     var addEffectOpen by remember { mutableStateOf(false) }
+    /** The motion whose speed curve is being built (null = closed). */
+    var curveFor by remember { mutableStateOf<String?>(null) }
     val addGallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.addSticker(uri) }
     val addFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.addSticker(uri) }
+    // Media: import a picture, then hand it on (an input field, a sticker's picture)
+    var mediaThen by remember { mutableStateOf<((String) -> Unit)?>(null) }
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.importMedia(uri, mediaThen)
+        mediaThen = null
+    }
+    val importMedia: MediaImporter = { then ->
+        mediaThen = then
+        mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
     var saveDialog by remember { mutableStateOf(false) }
     var savePresetDialog by remember { mutableStateOf(false) }
     var deletePreset by remember { mutableStateOf<Prefab?>(null) }
@@ -178,11 +189,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             if (final) vm.commit()
         }
     val selId = ui.selected?.id
-    val keyRequest = {
-        request("Key color", ui.selected?.key?.colorArgb ?: -1, KEY_COLORS) { d, c ->
-            if (selId == null) d else d.updateElement(selId) { e -> e.copy(key = e.key.copy(colorArgb = c, on = true)) }
-        }
-    }
     /** The color picker for any color with a property path. */
     val openPathColor: ColorOpener = { title, path, swatches ->
         openColor(request(title, Props.color(doc, path) ?: -1, swatches) { d, c -> Props.setColor(d, path, c) })
@@ -213,6 +219,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var jointGhost by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
     var previewRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     BackHandler(enabled = ui.rigTool != null) { vm.stopRig() }
+    BackHandler(enabled = curveFor != null) { curveFor = null }
     BackHandler(enabled = eyedrop != null || colorReq != null || backgroundOpen || propPath != null || addEffectOpen || ui.placing != null) {
         when {
             eyedrop != null && colorReq == null -> eyedrop = null
@@ -227,6 +234,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         object : PropHost {
             override fun linked(path: String) = Links.into(doc, path) != null
             override fun open(path: String) { propPath = path }
+            override fun input(path: String) = doc.inputs.any { it.path == path }
         }
     }
 
@@ -388,7 +396,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 ) {
                     CompositionLocalProvider(LocalPropHost provides propHost) {
                         // which element the tabs edit
-                        if (tab in listOf(EditorTab.TRANSFORM, EditorTab.ELEMENT, EditorTab.MOTION, EditorTab.EFFECTS, EditorTab.KEY)) {
+                        if (tab in listOf(EditorTab.ELEMENT, EditorTab.MOTION, EditorTab.EFFECTS)) {
                             ui.selected?.let { sel ->
                                 Text(
                                     "Editing: ${sel.name.ifBlank { sel.kind.label }} (${sel.kind.label})",
@@ -402,24 +410,19 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 onAddFromGallery = { addGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 onAddFromFiles = { addFiles.launch(arrayOf("image/*")) },
                             )
-                            EditorTab.TRANSFORM -> TransformPanel(ui, vm, onPlace = vm::startPlacing)
-                            EditorTab.ELEMENT -> ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing)
-                            EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing)
+                            EditorTab.ELEMENT -> TransformPanel(ui, vm, onPlace = vm::startPlacing) {
+                                ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia)
+                            }
+                            EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it })
                             EditorTab.EFFECTS -> {
+                                ColorAdjustSection(ui, vm)
                                 EffectsPanel(
                                     ui, vm, slots[ClipKind.EFFECT].orEmpty(),
                                     onAdd = { addEffectOpen = true }, onColor = openPathColor, onPlace = vm::startPlacing,
                                 )
-                                // the scene's backdrop is an effect of the whole frame
-                                Foldout("backdrop", "Scene backdrop" + if (doc.backdrop.on) " (on)" else "", Icons.Filled.Wallpaper) {
-                                    BackdropPanel(doc, vm, onColor = openPathColor)
-                                }
                             }
-                            EditorTab.KEY -> KeyPanel(
-                                ui, vm,
-                                onCustom = { openColor(keyRequest()) },
-                                onEyedrop = { eyedrop = keyRequest() },
-                            )
+                            EditorTab.INPUTS -> InputsPanel(ui, vm, imageThumbs, openPathColor, importMedia)
+                            EditorTab.MEDIA -> MediaPanel(ui, vm, imageThumbs, importMedia)
                             EditorTab.ANCHORS -> AnchorsPanel(ui, vm, slots[ClipKind.ANCHOR].orEmpty(), onPlace = vm::startPlacing)
                             EditorTab.OUTPUT -> OutputPanel(
                                 doc, vm, onMatte = { openColor(matteRequest()) },
@@ -452,6 +455,26 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 )
                 Hint("Only for viewing: the GIF itself is transparent or uses the Output background.")
             }
+            val curveEl = ui.selected
+            HoverPanel(
+                visible = curveFor != null && curveEl != null,
+                onClose = { curveFor = null },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                header = {
+                    val which = curveFor.orEmpty()
+                    val name = when (which) { "path" -> "Linear Path"; "recorded" -> "Recorded"; else -> com.subspace.stickerlab.data.MotionSpecs.spec(which)?.label ?: which }
+                    Text("Speed curve: $name", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                },
+            ) {
+                val which = curveFor
+                if (which != null && curveEl != null) {
+                    CurveEditor(
+                        vm.curveOf(curveEl, which), vm.cyclesOf(curveEl, which), index / doc.output.frames.coerceAtLeast(1).toFloat(),
+                        onChange = { c, live -> vm.setCurve(curveEl.id, which, c, live) },
+                        onApplyAll = { vm.curveForAll(curveEl.id, vm.curveOf(curveEl, which)) },
+                    )
+                }
+            }
             HoverPanel(
                 visible = addEffectOpen,
                 onClose = { addEffectOpen = false },
@@ -480,9 +503,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     r, colorCur,
                     onDismiss = { colorReq = null; eyedrop = null },
                     modifier = Modifier.align(Alignment.BottomCenter),
-                    // only the key color is picked from the sticker
+                    // any color can be picked from the sticker (e.g. a Color key's key color)
                     eyedropper = eyedrop === r,
-                    onEyedropper = if (r.title == "Key color") { on -> eyedrop = if (on) r else null } else null,
+                    onEyedropper = { on -> eyedrop = if (on) r else null },
                 )
             }
         }
@@ -551,10 +574,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             FilterChip(!whole, { whole = false; saveBackdrop = false; name = sel.name }, label = { Text("${sel.name} + content", maxLines = 1) })
                         }
                         FilterChip(whole && !saveBackdrop, { whole = true; saveBackdrop = false; if (name.isBlank() || name == ui.selected?.name) name = ui.title }, label = { Text("Whole scene") })
-                        FilterChip(saveBackdrop, { saveBackdrop = true; whole = true }, label = { Text("Backdrop") })
+                        FilterChip(saveBackdrop, { saveBackdrop = true; whole = true }, label = { Text("Background") })
                     }
                     Text(
-                        if (saveBackdrop) "Saved under Backdrops: the scene's backdrop pattern."
+                        if (saveBackdrop) "Saved under Backgrounds: the pattern of the selected (or first) Background."
                         else if (whole) "Saved under Scenes: all elements, anchors, links and the backdrop."
                         else "Saved under " + when (ui.selected?.kind) {
                             com.subspace.stickerlab.data.ElementKind.FX_BUNDLE -> "FX Bundles"

@@ -144,10 +144,11 @@ class StickerCache(
         // sizes in steps, so dragging the size slider does not re-key every frame
         val want = edgeFor(el).coerceAtLeast(16)
         val edge = (Math.ceil(want / 64.0) * 64).toInt().coerceAtMost(max(src.width, src.height))
-        val k = K(el.image, if (el.key.on) el.key else KeySettings(), edge)
+        val key = el.effectiveKey
+        val k = K(el.image, key, edge)
         cache[k]?.let { return it }
         if (cache.size > 24) cache.clear()
-        return StickerPrep.prepare(src, edge, el.key).also { cache[k] = it }
+        return StickerPrep.prepare(src, edge, key).also { cache[k] = it }
     }
 
     @Synchronized

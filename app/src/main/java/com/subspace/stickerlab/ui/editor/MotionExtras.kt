@@ -130,11 +130,12 @@ private fun PlaybackRow(playback: Playback, repeats: Int, onChange: (Playback, I
 
 /** Linear Path: a list of points, each with position, rotation, scale, falloffs in / out and time. */
 @Composable
-fun LinearPathSection(el: Element, vm: EditorViewModel, placing: Placing?) {
+fun LinearPathSection(el: Element, vm: EditorViewModel, placing: Placing?, onTiming: (String) -> Unit = {}) {
     val path = el.motion.path
     fun set(live: Boolean = false, f: (PathMotion) -> PathMotion) = vm.editMotion(live) { it.copy(path = f(it.path)) }
     CompactToggle("Linear Path on", path.on) { v -> set { it.copy(on = v) } }
     PlaybackRow(path.playback, path.repeats) { p, r -> set { it.copy(playback = p, repeats = r) } }
+    TimingRow(path.timing) { onTiming("path") }
     Hint(
         "The element moves through the points (offsets from its place, in its parent's space). Ease out / in = " +
             "falloff of the movement leaving / reaching a point; Time = how long the way to the next point takes. " +
@@ -188,7 +189,7 @@ fun LinearPathSection(el: Element, vm: EditorViewModel, placing: Placing?) {
 
 /** Recorded: drag on the preview to record a movement; it plays as loop, ping-pong or repeat. */
 @Composable
-fun RecordedSection(el: Element, vm: EditorViewModel, placing: Placing?) {
+fun RecordedSection(el: Element, vm: EditorViewModel, placing: Placing?, onTiming: (String) -> Unit = {}) {
     val rec = el.motion.recorded
     fun set(f: (RecordedMotion) -> RecordedMotion) = vm.editMotion { it.copy(recorded = f(it.recorded)) }
     val armed = placing?.kind == Placing.Kind.RECORD && placing.id == el.id
@@ -206,6 +207,7 @@ fun RecordedSection(el: Element, vm: EditorViewModel, placing: Placing?) {
         }
     }
     PlaybackRow(rec.playback, rec.repeats) { p, r -> set { it.copy(playback = p, repeats = r) } }
+    TimingRow(rec.timing) { onTiming("recorded") }
     Hint(
         (if (armed) "Recording: drag on the preview; the movement is saved when you lift the finger. "
         else "Tap Record, then drag on the preview: the element follows your finger and the movement is recorded. ") +

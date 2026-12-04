@@ -67,7 +67,7 @@ private fun col(key: String, label: String, def: Long) = ColorSpec(key, label, d
 
 @Serializable
 enum class ModType {
-    ADJUST, HUE_CYCLE, STROBE, INVERT_FLASH, TINT_PULSE, RAINBOW, PATTERN, POSTERIZE, GRADIENT_MAP,
+    ADJUST, COLOR_KEY, HUE_CYCLE, STROBE, INVERT_FLASH, TINT_PULSE, RAINBOW, PATTERN, POSTERIZE, GRADIENT_MAP,
     GLOW, OUTLINE, SHADOW, SHINE, SCANLINES, VIGNETTE,
     PIXELATE, WAVE, RGB_SPLIT, GLITCH, ZOOM_BLUR,
     SPEED_LINES, RAIN, SPARKLES, TRAIL, CAPTION, HEARTS,
@@ -88,6 +88,18 @@ object ModSpecs {
                 f("hue", "Hue", -180f, 180f, 0f, TrackHint.HUE, "%.0f°"),
             ),
             description = "Static brightness, contrast, saturation and hue.",
+        ),
+        ModSpec(
+            ModType.COLOR_KEY, "Color key", ModGroup.COLOR,
+            listOf(
+                f("tolerance", "Tolerance", 0f, 1f, 0.25f, TrackHint.SOFTNESS),
+                f("softness", "Softness", 0f, 1f, 0.3f, TrackHint.SOFTNESS),
+                b("contiguous", "Only connected to the outside (keeps white eyes etc.)", true),
+                b("invert", "Invert: keep only the key color", false),
+            ),
+            listOf(col("color", "Key color", 0xFFFFFFFF)),
+            description = "Removes a color: StickerCreator's white border, a green screen, a paper background. Works on the " +
+                "picture itself, so it always comes first. A Pattern effect with the area \"Keyed area\" fills the removed part.",
         ),
         ModSpec(
             ModType.HUE_CYCLE, "Hue cycle", ModGroup.COLOR,

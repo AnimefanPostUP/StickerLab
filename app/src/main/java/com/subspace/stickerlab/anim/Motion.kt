@@ -111,8 +111,10 @@ class LocalPivots(private val frame: Float) : PivotResolver {
  * Returns the horizontal wrap offset of a roll (frame pixels).
  */
 object Motion {
-    fun compute(mo: MotionSettings, t: Float, s: Float, hw: Float, hh: Float, pivots: PivotResolver, m: Matrix): Float {
+    fun compute(mo: MotionSettings, tIn: Float, s: Float, hw: Float, hh: Float, pivots: PivotResolver, m: Matrix): Float {
         m.reset()
+        // every motion runs on its own time, shaped by its speed curve (per cycle or per loop)
+        fun tw(fx: Fx) = fx.timing.warp(tIn, abs(fx.speed).coerceAtLeast(1))
         if (!mo.on) return 0f
         val center = PointF(0f, 0f)
         val bottom = PointF(0f, hh)
@@ -120,6 +122,7 @@ object Motion {
 
         // bounce: hop and squash & stretch (about the bottom)
         if (mo.bounce.on) {
+            val t = tw(mo.bounce)
             val f = frac(t * mo.bounce.speed)
             val height = sin(PIF * f) // 0 = ground, 1 = top
             val lift = mo.bounce.amount * 0.32f * s
@@ -133,6 +136,7 @@ object Motion {
             if (sx != 1f || sy != 1f) { val p = pv(mo.bounce, bottom); m.postScale(sx, sy, p.x, p.y) }
         }
         if (mo.squeeze.on) {
+            val t = tw(mo.squeeze)
             val a = mo.squeeze.amount * 0.45f
             val ph = TAU * mo.squeeze.speed * t
             val sy = 1f + a * sin(ph)
@@ -142,6 +146,7 @@ object Motion {
         }
         // size and flip
         if (mo.pulse.on) {
+            val t = tw(mo.pulse)
             val f = frac(t * mo.pulse.speed)
             val smooth = 0.5f - 0.5f * cos(TAU * f)
             fun beat(c: Float) = exp(-((f - c) / 0.07f).let { it * it })
@@ -152,6 +157,7 @@ object Motion {
             m.postScale(k, k, p.x, p.y)
         }
         if (mo.flip.on && mo.flip.speed != 0) {
+            val t = tw(mo.flip)
             val a = cos(TAU * eased(t * abs(mo.flip.speed), mo.flip.amount))
             // tiny minimum so the edge-on frame is not empty
             val k = if (abs(a) < 0.02f) 0.02f * (if (a < 0) -1f else 1f) else a
@@ -160,15 +166,18 @@ object Motion {
         }
         // rotations
         if (mo.wobble.on) {
+            val t = tw(mo.wobble)
             val p = pv(mo.wobble, bottom)
             m.postRotate(mo.wobble.amount * 45f * sin(TAU * mo.wobble.speed * t), p.x, p.y)
         }
         if (mo.spin.on && mo.spin.speed != 0) {
+            val t = tw(mo.spin)
             val turns = eased(t * abs(mo.spin.speed), mo.spin.amount)
             val p = pv(mo.spin, center)
             m.postRotate(360f * turns * sign(mo.spin.speed.toFloat()), p.x, p.y)
         }
         if (mo.shake.on) {
+            val t = tw(mo.shake)
             val n = mo.shake.speed.coerceAtLeast(1)
             val amp = mo.shake.amount * 0.07f * s
             val rot = mo.shake.extra * 14f * jitter(t, n, 5.3f)
@@ -177,6 +186,7 @@ object Motion {
         }
         var wrap = 0f
         if (mo.roll.on && mo.roll.speed != 0) {
+            val t = tw(mo.roll)
             val cross = abs(mo.roll.speed)
             val dir = sign(mo.roll.speed.toFloat())
             val r = max(hw, hh).coerceAtLeast(1f)
@@ -187,11 +197,13 @@ object Motion {
             if (mo.roll.amount > 0f) m.postTranslate(0f, -mo.roll.amount * 0.08f * s * abs(sin(PIF * frac(t * cross * turns * 2))))
         }
         if (mo.hover.on) {
+            val t = tw(mo.hover)
             val ph = TAU * mo.hover.speed * t
             m.postTranslate(mo.hover.extra * 0.12f * s * cos(ph), -mo.hover.amount * 0.12f * s * sin(ph))
         }
         // zoom punch ("vine boom"): a sudden zoom that settles, with a shake after the hit
         if (mo.punch.on) {
+            val t = tw(mo.punch)
             val n = mo.punch.speed.coerceAtLeast(1)
             val f = frac(t * n)
             val k = 1f + mo.punch.amount * 0.8f * exp(-f * 7f)
@@ -205,6 +217,7 @@ object Motion {
         }
         // speed dash: rushes through the frame (off-screen at the loop point), stretched by speed
         if (mo.dash.on && mo.dash.speed != 0) {
+            val t = tw(mo.dash)
             val n = abs(mo.dash.speed)
             val dir = sign(mo.dash.speed.toFloat())
             val f = frac(t * n)
@@ -217,6 +230,7 @@ object Motion {
             m.postTranslate(dir * (2f * g - 1f) * (s * 0.5f + hw * st + 2f), 0f)
         }
         if (mo.orbit.on && mo.orbit.speed != 0) {
+            val t = tw(mo.orbit)
             val theta = 360f * mo.orbit.speed * t
             // upright is on / off: a partial counter-rotation would not loop
             val upright = mo.orbit.extra >= 0.5f

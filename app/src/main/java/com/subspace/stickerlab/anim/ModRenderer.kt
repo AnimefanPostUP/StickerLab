@@ -264,6 +264,7 @@ class ModRenderer(val w: Int, val h: Int) {
                 if (m.p("hue") != 0f) cm.postConcat(ColorMatrices.hueRotation(m.p("hue")))
                 filtered(c, ctx, cm)
             }
+            ModType.COLOR_KEY -> Out.NONE // applied to the picture (Element.effectiveKey)
             ModType.HUE_CYCLE -> filtered(c, ctx, ColorMatrices.lerp(ColorMatrix(), ColorMatrices.hueRotation(360f * m.i("speed") * t), m.p("amount")))
             ModType.STROBE -> {
                 val f = max(0f, cos(TAU * m.i("speed") * t)).let { it * it * it * it }

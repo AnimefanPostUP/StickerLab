@@ -329,13 +329,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val u = _ui.value
         val sel = u.selected
         val (nd, id) = Prefabs.instantiate(u.doc, p, sel?.id, placeholderImage(u.doc, sel))
-        edit { nd }
+        edit { com.subspace.stickerlab.data.Migration.upgrade(nd) }
         select(id)
         showMessage(
             when (p.kind) {
                 PrefabKind.FX_BUNDLE -> "FX Bundle \"${p.name}\" added" + (sel?.let { " to ${it.name}" } ?: " to the scene")
                 PrefabKind.SCENE -> "Scene \"${p.name}\" set up (undo to go back)"
-                PrefabKind.BACKDROP -> "Backdrop \"${p.name}\" (FX › Scene backdrop to tune it)"
+                PrefabKind.BACKDROP -> "Background \"${p.name}\" (tune it in the Element tab, add FX to it)"
                 else -> "\"${p.name}\" added"
             },
         )
@@ -345,7 +345,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun savePrefab(name: String, wholeScene: Boolean, backdrop: Boolean = false) {
         val d = _ui.value.doc
         val p = when {
-            backdrop -> Prefabs.captureBackdrop(d, name)
+            backdrop -> Prefabs.captureBackdrop(d, name, _ui.value.selectedId)
             wholeScene -> Prefabs.captureScene(d, name)
             else -> _ui.value.selected?.let { Prefabs.captureElement(d, it.id, name) }
         }
@@ -401,7 +401,33 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Adds another sticker from [uri] (gallery / files) as a new element above the selection. */
-    fun addSticker(uri: Uri) {
+    fun addSticker(uri: Uri) = importImage(uri) { name, title ->
+        val n = _ui.value.doc.elements.count { it.isSticker } + 1
+        val el = Element(
+            id = Ids.new("st"), name = title.ifBlank { "Sticker $n" }, kind = ElementKind.STICKER, image = name,
+            transform = Transform(size = 0.45f, x = 0.5f + 0.08f * (n % 3 - 1), y = 0.5f),
+        )
+        insertElement(el)
+    }
+
+    /** Adds picture [name] (already in the project) as a new sticker. */
+    fun addStickerFromMedia(name: String) {
+        val n = _ui.value.doc.elements.count { it.isSticker } + 1
+        insertElement(
+            Element(
+                id = Ids.new("st"), name = "Sticker $n", kind = ElementKind.STICKER, image = name,
+                transform = Transform(size = 0.45f, x = 0.5f + 0.08f * (n % 3 - 1), y = 0.5f),
+            ),
+        )
+    }
+
+    /** Imports a picture into the project's media only (Media tab); [then] = e.g. use it for an input field. */
+    fun importMedia(uri: Uri, then: ((String) -> Unit)? = null) = importImage(uri) { name, _ ->
+        if (then != null) then(name) else showMessage("Picture added to Media")
+    }
+
+    /** Copies the picture at [uri] into the project and loads it, then calls [done] with its file name and title. */
+    private fun importImage(uri: Uri, done: (String, String) -> Unit) {
         val d = dir ?: return
         if (_ui.value.importing) return
         _ui.update { it.copy(importing = true) }
@@ -414,15 +440,56 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
             r.onSuccess { (name, title, bmp) ->
                 withContext(renderThread) { setImages(images + (name to bmp)) }
-                val n = _ui.value.doc.elements.count { it.isSticker } + 1
-                val el = Element(
-                    id = Ids.new("st"), name = title.ifBlank { "Sticker $n" }, kind = ElementKind.STICKER, image = name,
-                    transform = Transform(size = 0.45f, x = 0.5f + 0.08f * (n % 3 - 1), y = 0.5f),
-                )
-                insertElement(el)
                 _ui.update { it.copy(importing = false) }
+                done(name, title)
             }.onFailure { e -> _ui.update { it.copy(importing = false, message = "Could not load the picture: ${e.message}") } }
         }
+    }
+
+    /** Pixel size of a picture of the project (null = not loaded). */
+    fun imageSize(name: String): Pair<Int, Int>? = images[name]?.let { it.width to it.height }
+
+    /**
+     * Deletes pictures from the project. Pictures a sticker still shows are kept (the Media tab
+     * only offers unused ones).
+     */
+    fun removeMedia(names: Collection<String>) {
+        val d = dir ?: return
+        val used = usedImages(_ui.value.doc)
+        val drop = names.filter { it !in used }.toSet()
+        if (drop.isEmpty()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { drop.forEach { runCatching { java.io.File(d, it).delete() } } }
+            withContext(renderThread) { setImages(images - drop) }
+            showMessage(if (drop.size == 1) "Picture removed" else "${drop.size} pictures removed")
+        }
+    }
+
+    // ---- input fields ---------------------------------------------------------------------
+
+    /** Marks the value at [path] as an input field, or unmarks it. */
+    fun toggleInput(path: String) = edit { d ->
+        if (d.inputs.any { it.path == path }) d.copy(inputs = d.inputs.filterNot { it.path == path })
+        else d.copy(inputs = d.inputs + com.subspace.stickerlab.data.InputField(path = path))
+    }
+
+    fun renameInput(id: String, label: String) = update { d -> d.copy(inputs = d.inputs.map { if (it.id == id) it.copy(label = label) else it }) }
+
+    fun moveInput(id: String, delta: Int) = edit { d ->
+        val i = d.inputs.indexOfFirst { it.id == id }
+        val j = i + delta
+        if (i < 0 || j !in d.inputs.indices) d
+        else d.copy(inputs = d.inputs.toMutableList().apply { add(j, removeAt(i)) })
+    }
+
+    /** Sticker [elId] shows the same picture as sticker [sourceId] (a live link); null = its own picture again. */
+    fun linkImage(elId: String, sourceId: String?) = edit { d ->
+        val target = Props.image(elId)
+        val rest = d.links.filterNot { it.kind == com.subspace.stickerlab.data.LinkKind.IMAGE && it.target == target }
+        d.copy(
+            links = if (sourceId == null || sourceId == elId) rest
+            else rest + com.subspace.stickerlab.data.PropLink(kind = com.subspace.stickerlab.data.LinkKind.IMAGE, source = Props.image(sourceId), target = target),
+        )
     }
 
     /**
@@ -463,6 +530,59 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun addGroup() = insertElement(Element(id = Ids.new("gr"), name = "Empty", kind = ElementKind.GROUP))
 
     /** Folder: only organizes (hide / fade / fold together), no coordinate system of its own. */
+    // ---- speed curves --------------------------------------------------------------------
+
+    /** Speed curve of motion [which] ("path", "recorded" or a motion name like "bounce") of [el]. */
+    fun curveOf(el: Element, which: String): com.subspace.stickerlab.data.TimeCurve = when (which) {
+        "path" -> el.motion.path.timing
+        "recorded" -> el.motion.recorded.timing
+        else -> el.motion.fx(which).timing
+    }
+
+    /** Cycles per loop of motion [which] (what a per-cycle curve repeats with). */
+    fun cyclesOf(el: Element, which: String): Int = when (which) {
+        "path" -> el.motion.path.repeats
+        "recorded" -> el.motion.recorded.repeats
+        else -> kotlin.math.abs(el.motion.fx(which).speed)
+    }.coerceAtLeast(1)
+
+    private fun withCurve(mo: com.subspace.stickerlab.data.MotionSettings, which: String, c: com.subspace.stickerlab.data.TimeCurve) = when (which) {
+        "path" -> mo.copy(path = mo.path.copy(timing = c))
+        "recorded" -> mo.copy(recorded = mo.recorded.copy(timing = c))
+        else -> mo.withFx(which, mo.fx(which).copy(timing = c))
+    }
+
+    /** Sets a speed curve; [live] = while dragging (no undo step yet). */
+    fun setCurve(elId: String, which: String, c: com.subspace.stickerlab.data.TimeCurve, live: Boolean) {
+        val f: (AnimDoc) -> AnimDoc = { d -> d.updateElement(elId) { e -> e.copy(motion = withCurve(e.motion, which, c)) } }
+        if (live) update(f) else edit(f)
+    }
+
+    /** The same speed curve for every motion of [elId]. */
+    fun curveForAll(elId: String, c: com.subspace.stickerlab.data.TimeCurve) {
+        edit { d ->
+            d.updateElement(elId) { e ->
+                var mo = e.motion
+                for (n in com.subspace.stickerlab.data.MotionSettings.FX_NAMES + listOf("path", "recorded")) mo = withCurve(mo, n, c)
+                e.copy(motion = mo)
+            }
+        }
+        showMessage("Speed curve used for every motion of this element")
+    }
+
+    /** A new Background at the bottom of the scene (top level), selected. */
+    fun addBackground() {
+        val el = Element(
+            id = Ids.new("bg"), name = "Background", kind = ElementKind.BACKGROUND,
+            pattern = com.subspace.stickerlab.data.BackdropSettings(
+                on = true, pattern = com.subspace.stickerlab.data.Pattern.RAYS,
+                colorA = 0xFFFFD43B.toInt(), colorB = 0xFFFF922B.toInt(), scale = 0.4f,
+            ),
+        )
+        edit { d -> d.copy(elements = listOf(el) + d.elements) }
+        select(el.id)
+    }
+
     fun addFolder() = insertElement(Element(id = Ids.new("fo"), name = "Folder", kind = ElementKind.FOLDER))
 
     /** Duplicates [id] together with everything inside it. */
@@ -1034,6 +1154,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun copy(path: String) {
         val d = _ui.value.doc
         val e: ClipEntry? = when (Props.type(path)) {
+            Props.Type.IMAGE -> null
             Props.Type.NUMBER -> Props.number(d, path)?.let { ClipEntry(ClipKind.NUMBER, label(path), path, projectId, number = it) }
             Props.Type.COLOR -> Props.color(d, path)?.let { ClipEntry(ClipKind.COLOR, label(path), path, projectId, color = it) }
             Props.Type.TEXT -> Props.text(d, path)?.let { ClipEntry(ClipKind.TEXT, label(path), path, projectId, text = it) }

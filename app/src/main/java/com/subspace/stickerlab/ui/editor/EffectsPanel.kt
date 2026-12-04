@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Opacity
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -226,6 +227,26 @@ private fun ModCard(
             )
         }
         Spacer(Modifier.height(4.dp))
+    }
+}
+
+/** FX tab: the element's basic color adjustments (before its effects). */
+@Composable
+fun ColorAdjustSection(ui: EditorUi, vm: EditorViewModel) {
+    val el = ui.selected ?: return
+    if (!el.kind.draws) return
+    Foldout("coloradjust", "Color" + if (el.adjust.isDefault) "" else " (adjusted)", Icons.Filled.Palette) {
+        Props.adjustSpecs.forEach { spec ->
+            val path = Props.adjust(el.id, spec.key)
+            ParamControl(spec, Props.number(ui.doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Hint("Applied first, before the effects below.")
+            Spacer(Modifier.weight(1f))
+            if (!el.adjust.isDefault) {
+                androidx.compose.material3.TextButton(onClick = { vm.editSel { it.copy(adjust = com.subspace.stickerlab.data.ColorAdjust()) } }) { Text("Reset", fontSize = 12.sp) }
+            }
+        }
     }
 }
 

@@ -6,7 +6,52 @@ object Migration {
     const val FIRST_ELEMENT = "sticker1"
 
     fun upgrade(doc: AnimDoc, image: String = LabStore.STICKER): AnimDoc {
-        if (doc.version >= VERSION) return doc
+        if (doc.version >= VERSION) return backdropToElement(keysToEffects(doc))
+        return backdropToElement(keysToEffects(upgradeV1(doc, image)))
+    }
+
+    /**
+     * The old scene backdrop (behind everything) becomes a Background element at the bottom; links
+     * and input fields of its values move along.
+     */
+    fun backdropToElement(doc: AnimDoc): AnimDoc {
+        val bd = doc.backdrop
+        if (!bd.on || bd.place != PatternPlace.BEHIND) return doc
+        val id = if (doc.element("background") == null) "background" else Ids.new("bg")
+        val el = Element(id = id, name = "Background", kind = ElementKind.BACKGROUND, pattern = bd.copy(on = true))
+        fun mv(p: String) = when {
+            p.startsWith("b/") -> "e/$id/g/" + p.removePrefix("b/")
+            p.startsWith("bc/") -> "e/$id/gc/" + p.removePrefix("bc/")
+            else -> p
+        }
+        return doc.copy(
+            elements = listOf(el) + doc.elements,
+            backdrop = BackdropSettings(),
+            links = doc.links.map { it.copy(source = mv(it.source), target = mv(it.target)) },
+            inputs = doc.inputs.map { it.copy(path = mv(it.path)) },
+        )
+    }
+
+    /** Elements with the old color key get it as a Color key effect (first in their stack). */
+    fun keysToEffects(doc: AnimDoc): AnimDoc {
+        if (doc.elements.none { it.key.on }) return doc
+        return doc.copy(
+            elements = doc.elements.map { e ->
+                if (!e.key.on) e else e.copy(mods = listOf(keyMod(e.key)) + e.mods, key = KeySettings())
+            },
+        )
+    }
+
+    fun keyMod(k: KeySettings) = VisualMod(
+        id = Ids.new("fx"), type = ModType.COLOR_KEY,
+        params = mapOf(
+            "tolerance" to k.tolerance, "softness" to k.softness,
+            "contiguous" to if (k.contiguous) 1f else 0f, "invert" to if (k.invert) 1f else 0f,
+        ),
+        colors = mapOf("color" to k.colorArgb),
+    )
+
+    private fun upgradeV1(doc: AnimDoc, image: String): AnimDoc {
         val bd = doc.backdrop
         val mods = colorMods(doc.color).toMutableList()
         var sceneBackdrop = bd

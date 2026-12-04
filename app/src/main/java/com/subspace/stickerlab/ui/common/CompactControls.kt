@@ -314,6 +314,8 @@ val LocalDoubleTapReset = compositionLocalOf { false }
 interface PropHost {
     fun linked(path: String): Boolean
     fun open(path: String)
+    /** True when [path] is an input field (Inputs tab): marked with ✎. */
+    fun input(path: String): Boolean = false
 }
 
 val LocalPropHost = compositionLocalOf<PropHost?> { null }
@@ -346,6 +348,7 @@ fun CompactSlider(
     val doubleTap = LocalDoubleTapReset.current
     val host = LocalPropHost.current
     val linked = propPath != null && host?.linked(propPath) == true
+    val isInput = propPath != null && host?.input(propPath) == true
     val dim = if (enabled) 1f else 0.38f
     val reset = { onChange(default); onCommit() }
     Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -366,7 +369,7 @@ fun CompactSlider(
                 Spacer(Modifier.width(6.dp))
             }
             Text(
-                label, fontSize = 12.sp, maxLines = 1,
+                label + if (isInput) " ✎" else "", fontSize = 12.sp, maxLines = 1,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
                 textDecoration = if (enabled) null else TextDecoration.LineThrough,
             )

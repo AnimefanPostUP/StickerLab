@@ -83,6 +83,7 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
                     }
                 }
                 ElementKind.PARTICLES -> { hw = el.particle("emitW") * s / 2; hh = el.particle("emitH") * s / 2 }
+                ElementKind.BACKGROUND -> { hw = s / 2; hh = s / 2 }
                 ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE -> {}
             }
             val rest = rest(el)
@@ -271,9 +272,25 @@ class FrameRenderer(val size: Int) {
             val st = ev.state(el.id) ?: continue
             if (!drawElement(ev, st, t)) continue
             layerPaint.alpha = (doc.opacityOf(el) * 255).toInt()
+            layerPaint.blendMode = blendOf(el.blend)
             oc.drawBitmap(layer, st.wrapX, 0f, layerPaint)
             if (st.wrapX != 0f) oc.drawBitmap(layer, st.wrapX - sign(st.wrapX) * s, 0f, layerPaint)
         }
+    }
+
+    private fun blendOf(b: com.subspace.stickerlab.data.ElementBlend): android.graphics.BlendMode = when (b) {
+        com.subspace.stickerlab.data.ElementBlend.NORMAL -> android.graphics.BlendMode.SRC_OVER
+        com.subspace.stickerlab.data.ElementBlend.MULTIPLY -> android.graphics.BlendMode.MULTIPLY
+        com.subspace.stickerlab.data.ElementBlend.SCREEN -> android.graphics.BlendMode.SCREEN
+        com.subspace.stickerlab.data.ElementBlend.OVERLAY -> android.graphics.BlendMode.OVERLAY
+        com.subspace.stickerlab.data.ElementBlend.ADD -> android.graphics.BlendMode.PLUS
+        com.subspace.stickerlab.data.ElementBlend.SOFT_LIGHT -> android.graphics.BlendMode.SOFT_LIGHT
+        com.subspace.stickerlab.data.ElementBlend.DARKEN -> android.graphics.BlendMode.DARKEN
+        com.subspace.stickerlab.data.ElementBlend.LIGHTEN -> android.graphics.BlendMode.LIGHTEN
+        com.subspace.stickerlab.data.ElementBlend.DIFFERENCE -> android.graphics.BlendMode.DIFFERENCE
+        com.subspace.stickerlab.data.ElementBlend.COLOR -> android.graphics.BlendMode.COLOR
+        com.subspace.stickerlab.data.ElementBlend.HUE -> android.graphics.BlendMode.HUE
+        com.subspace.stickerlab.data.ElementBlend.LUMINOSITY -> android.graphics.BlendMode.LUMINOSITY
     }
 
     /** Draws [st] into [layer] with its effects; false = nothing to draw. */
@@ -288,13 +305,15 @@ class FrameRenderer(val size: Int) {
                 lc.drawBitmap(p.sticker, st.content!!, stickerPaint)
             }
             ElementKind.PARTICLES -> drawParticles(ev, st, t, lc)
+            ElementKind.BACKGROUND -> Patterns.draw(lc, el.pattern.copy(on = true), size, t, patternPaint)
             ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE -> return false
         }
-        val active = el.mods.filter { it.on && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
+        val active = listOfNotNull(el.adjustMod()) + el.mods.filter { it.on && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
         if (active.isEmpty()) return true
         val global = el.kind == ElementKind.PARTICLES
         val sysCenter = MatrixMath.map(st.world, 0f, 0f)
-        val b = ev.bounds(st)
+        // a background fills the frame: its effects work on the whole frame
+        val b = if (el.kind == ElementKind.BACKGROUND) RectF(0f, 0f, s, s) else ev.bounds(st)
         val globalSpaceOnly = global && active.all { it.space == ModSpace.GLOBAL }
         val center = if (globalSpaceOnly) PointF(s / 2, s / 2) else sysCenter
         val radius = if (global) max(max(b.width(), b.height()) / 2, s * 0.25f) else max(b.width(), b.height()) / 2
@@ -361,7 +380,8 @@ class FrameRenderer(val size: Int) {
                 drawParticles(e2, st, tt, Canvas(tmp))
                 c.drawBitmap(tmp, dx, 0f, paint)
             }
-            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE -> {}
+            // ghosts of a background: it is the same everywhere, nothing to trail
+            ElementKind.BACKGROUND, ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE -> {}
         }
     }
 

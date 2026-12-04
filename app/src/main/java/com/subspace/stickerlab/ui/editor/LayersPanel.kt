@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -108,6 +109,7 @@ private fun kindIcon(k: ElementKind, open: Boolean = true) = when (k) {
     ElementKind.GROUP -> Icons.Filled.CenterFocusStrong
     ElementKind.FOLDER -> if (open) Icons.Filled.FolderOpen else Icons.Filled.Folder
     ElementKind.FX_BUNDLE -> Icons.Filled.AutoAwesome
+    ElementKind.BACKGROUND -> Icons.Filled.Wallpaper
     ElementKind.STICKER -> Icons.Filled.Image
 }
 
@@ -143,6 +145,7 @@ fun LayersPanel(
             DropdownMenuItem(text = { Text("Sticker from Gallery") }, leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null) }, onClick = { addMenu = false; onAddFromGallery() })
             DropdownMenuItem(text = { Text("Sticker from Files (PNG / WebP)") }, leadingIcon = { Icon(Icons.Filled.FileOpen, null) }, onClick = { addMenu = false; onAddFromFiles() })
             DropdownMenuItem(text = { Text("Particles…") }, leadingIcon = { Icon(Icons.Filled.Grain, null) }, onClick = { addMenu = false; addParticles = true })
+            DropdownMenuItem(text = { Text("Background") }, leadingIcon = { Icon(Icons.Filled.Wallpaper, null) }, onClick = { addMenu = false; vm.addBackground() })
             HorizontalDivider()
             DropdownMenuItem(text = { Text("Folder") }, leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) }, onClick = { addMenu = false; vm.addFolder() })
             DropdownMenuItem(text = { Text("Empty") }, leadingIcon = { Icon(Icons.Filled.CenterFocusStrong, null) }, onClick = { addMenu = false; vm.addGroup() })
