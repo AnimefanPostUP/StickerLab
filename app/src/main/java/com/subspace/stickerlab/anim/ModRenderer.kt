@@ -65,12 +65,18 @@ class ModContext(
     val pivot: PointF? = null,
     /** Bend / Jiggle: the rig's pose now for (floppiness, stiffness shift, springiness shift, angle limit 0..1 or < 0 = off); null = no rig. */
     val rig: ((amount: Float, stiff: Float, spring: Float, limit: Float) -> RigPose?)? = null,
+    /**
+     * Where the element's pixels now are at loop time tt (layer → layer, its motion between now
+     * and then); null = not one rigid motion (particles). Lets motion blur move the finished layer,
+     * with what earlier effects added (afterimages, glow, color), instead of the bare element.
+     */
+    val moveTo: ((tt: Float) -> Matrix?)? = null,
 ) {
     /** The same context at loop time [tt] (an effect's speed curve). */
-    fun withTime(tt: Float) = ModContext(w, h, tt, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig)
+    fun withTime(tt: Float) = ModContext(w, h, tt, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo)
 
     /** The same context working on another [l]ayer (an effect turned to a free direction). */
-    fun withLayer(l: Bitmap) = ModContext(w, h, t, unit, l, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig)
+    fun withLayer(l: Bitmap) = ModContext(w, h, t, unit, l, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo)
 }
 
 /** Color matrices shared by the effects. */
@@ -850,9 +856,13 @@ class ModRenderer(val w: Int, val h: Int) {
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
         paint.blendMode = BlendMode.PLUS
         paint.alpha = (255f / n).roundToInt().coerceAtLeast(1)
+        val move = ctx.moveTo
         for (k in 0 until n) {
             val f = k / (n - 1f)
-            base(frac(ctx.t + if (centered) (f - 0.5f) * win else -f * win), c, paint)
+            val tt = frac(ctx.t + if (centered) (f - 0.5f) * win else -f * win)
+            // the layer as it is now (with earlier effects) moved along the motion; else the bare element
+            val mm = move?.invoke(tt)
+            if (mm != null) c.drawBitmap(ctx.layer, mm, paint) else base(tt, c, paint)
         }
         paint.reset()
         return Out.DRAWN_NO_CLIP
@@ -901,12 +911,13 @@ class ModRenderer(val w: Int, val h: Int) {
         paint.reset()
         val glow = m.p("glow")
         if (glow > 0f) {
-            // cheap colored glow: the copies blurred by scaling down and up, twice as wide the 2nd time
+            // colored glow: the copies blurred smoothly, a tight and a wide halo. (Not by scaling down
+            // and up: that leaves blocky, hard-edged halos that show as boxes around the copies and
+            // get outlined by later effects.)
             p2.reset(); p2.isFilterBitmap = true
-            for ((div, a) in listOf(6 to 0.9f, 14 to 0.7f)) {
-                val small = Bitmap.createScaledBitmap(scratch, max(1, w / div), max(1, h / div), true)
+            for ((r, a) in listOf(0.02f to 0.9f, 0.045f to 0.7f)) {
                 p2.alpha = (255 * glow * a).roundToInt().coerceIn(0, 255)
-                c.drawBitmap(small, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), p2)
+                c.drawBitmap(blurred(scratch, max(1.5f, r * ctx.unit), true, true), 0f, 0f, p2)
             }
             p2.reset()
         }

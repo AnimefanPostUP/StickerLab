@@ -767,4 +767,46 @@ class RenderCheckTest {
         assertTrue(diff(lv, lh) > 1.0)
         assertTrue(diff(lv, frame(lines(2, 90f))) < 0.5)
     }
+
+    @Test
+    fun afterimagesHaveNoHardEdgesAndSurviveMotionBlur() {
+        val b = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888)
+        val cv = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = Color.rgb(255, 140, 40); cv.drawCircle(150f, 150f, 150f, p)
+        val prep = StickerPrep.prepare(b, 300, KeySettings())
+        val after = VisualMod.create(ModType.AFTERIMAGE).let { it.copy(params = it.params + ("glow" to 1f)) }
+        val el = Element(id = "s", kind = ElementKind.STICKER, image = "x", transform = Transform(size = 0.4f),
+            motion = MotionSettings().copy(hover = Fx(true, 0.8f, 1, 0.5f), wobble = Fx(true, 0.5f, 2)), mods = listOf(after))
+        val r = FrameRenderer(200)
+        fun frame(e: Element) = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).also { r.render({ prep }, AnimDoc(version = 2, elements = listOf(e)), 0.35f, it) }
+        // the glow of the copies fades out smoothly: no step from nothing to visible (seen as boxes)
+        val f = frame(el)
+        save(f, "afterimage_glow.png")
+        var step = 0; var at = ""
+        for (y in 1 until 199) for (x in 1 until 199) {
+            if (Color.alpha(f.getPixel(x, y)) != 0) continue
+            for ((dx, dy) in listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) {
+                // the sticker itself (orange) has a sharp edge; only the copies' glow fades out
+                val q = f.getPixel(x + dx, y + dy)
+                if (Color.red(q) > 200 && Color.blue(q) < 100) continue
+                val v = Color.alpha(q); if (v > step) { step = v; at = "$x,$y" }
+            }
+        }
+        assertTrue("edge step $step at $at", step <= 12)
+        // motion blur after the afterimage keeps the copies (it blurs the layer, not the bare sticker)
+        fun covered(bm: Bitmap): Int { var n = 0; for (y in 0 until 200) for (x in 0 until 200) if (Color.alpha(bm.getPixel(x, y)) > 40) n++; return n }
+        val blurred = frame(el.copy(mods = listOf(after, VisualMod.create(ModType.MOTION_BLUR))))
+        save(blurred, "afterimage_motionblur.png")
+        assertTrue("${covered(blurred)} vs ${covered(f)}", covered(blurred) > covered(f) * 0.85)
+        // and keeps the color adjustment
+        val warm = el.copy(mods = listOf(VisualMod.create(ModType.MOTION_BLUR)), adjust = com.subspace.stickerlab.data.ColorAdjust(saturation = -1f))
+        val wf = frame(warm)
+        var solid = 0; var tint = 0
+        for (y in 0 until 200) for (x in 0 until 200) {
+            val q = wf.getPixel(x, y)
+            if (Color.alpha(q) > 200) { solid++; tint = maxOf(tint, kotlin.math.abs(Color.red(q) - Color.blue(q))) }
+        }
+        assertTrue(solid > 500)
+        assertTrue("tint $tint", tint < 30)
+    }
 }

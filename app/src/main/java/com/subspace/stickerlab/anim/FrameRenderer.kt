@@ -326,6 +326,7 @@ class FrameRenderer(val size: Int) {
             seed = el.id.hashCode(),
             pivot = if (el.pivot.on) MatrixMath.map(st.world, el.pivot.x * s, el.pivot.y * s) else null,
             rig = if (el.rig.bones.isEmpty()) null else { amount, stiff, spring, limit -> rigPose(ev, st, amount, stiff, spring, limit) },
+            moveTo = if (el.kind == ElementKind.STICKER) { tt -> moveTo(ev, st, tt) } else null,
         )
         mods.apply(active, ctx)
         return true
@@ -357,6 +358,17 @@ class FrameRenderer(val size: Int) {
             Jiggle.solve(tree, worlds, size.toFloat(), amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit))
         }
         return RigPose(tree, st.world, Jiggle.pose(tree, Jiggle.at(sol, ev.t), size.toFloat()), size.toFloat())
+    }
+
+    /** Layer → layer: where [st]'s pixels are at loop time [tt] (its motion since now, and its roll). */
+    private fun moveTo(ev: SceneEval, st: ElementState, tt: Float): Matrix? {
+        val then = SceneEval(ev.doc, tt, size, { e -> ev.state(e.id)?.sticker }).state(st.el.id) ?: return null
+        val inv = Matrix()
+        if (!st.world.invert(inv)) return null
+        val s = size.toFloat()
+        var dx = then.wrapX - st.wrapX
+        dx -= s * kotlin.math.round(dx / s)
+        return inv.apply { postConcat(then.world); postTranslate(dx, 0f) }
     }
 
     /** The element without effects at loop time [tt] (for the motion trail). */
