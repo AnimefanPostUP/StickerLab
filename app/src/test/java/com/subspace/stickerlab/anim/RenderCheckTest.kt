@@ -12,6 +12,11 @@ import com.subspace.stickerlab.data.AnchorRef
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.BUILT_IN_PRESETS
 import com.subspace.stickerlab.data.BackdropSettings
+import com.subspace.stickerlab.data.BundleSettings
+import com.subspace.stickerlab.data.BundleTarget
+import com.subspace.stickerlab.data.Bundles
+import com.subspace.stickerlab.data.PrefabKind
+import com.subspace.stickerlab.data.Prefabs
 import com.subspace.stickerlab.data.ColorSettings
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
@@ -269,5 +274,51 @@ class RenderCheckTest {
         assertEquals(10f, g.x, 1e-3f); assertEquals(30f, g.y, 1e-3f)
         assertEquals(0.5f, doc.opacityOf(inFolder), 1e-6f)
         assertEquals(listOf("e", "b", "c", "f", "g"), doc.drawOrder().map { it.id })
+    }
+
+    @Test
+    fun bundlesReachTheirTargets() {
+        val st = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png")
+        val other = Element(id = "o", kind = ElementKind.STICKER, image = "sticker.png")
+        val hue = VisualMod.create(ModType.HUE_CYCLE)
+        val onParent = Element(id = "b", kind = ElementKind.FX_BUNDLE, parentId = "s", mods = listOf(hue), motion = MotionSettings(spin = Fx(true, 0.5f, 1)))
+        val below = Element(id = "c", kind = ElementKind.FX_BUNDLE, mods = listOf(VisualMod.create(ModType.GLOW)), bundle = BundleSettings(target = BundleTarget.BELOW))
+        val doc = AnimDoc(version = 2, elements = listOf(st, onParent, other, below))
+        val b = Bundles(doc)
+        assertEquals(listOf("b"), b.effects["s"]?.map { it.id })
+        assertEquals(listOf("b"), b.motion["s"]?.map { it.id })
+        assertEquals(setOf("s", "o"), b.effectTargets(below).map { it.id }.toSet())
+        assertTrue(b.modsOf(st).any { it.id == hue.id })
+        // a hidden bundle does nothing
+        assertTrue(Bundles(doc.updateElement("b") { it.copy(visible = false) }).effects["s"]?.none { it.id == "b" } ?: true)
+    }
+
+    @Test
+    fun everyPrefabWorksAndLoops() {
+        val prep = StickerPrep.prepare(sticker(), 120, KeySettings())
+        val base = Migration.upgrade(AnimDoc.NEW)
+        val sel = base.elements.first()
+        val r = FrameRenderer(64)
+        for (p in Prefabs.BUILT_IN) {
+            val (doc, id) = Prefabs.instantiate(base, p, sel.id, sel.image)
+            assertTrue("${p.name}: nothing selected", id != null && doc.element(id) != null)
+            if (p.kind == PrefabKind.FX_BUNDLE) assertEquals(sel.id, doc.element(id)!!.parentId)
+            if (p.kind == PrefabKind.SCENE) assertTrue("${p.name}: placeholder not filled", doc.elements.none { it.placeholder })
+            // ids are fresh every time
+            val (doc2, _) = Prefabs.instantiate(doc, p, sel.id, sel.image)
+            assertEquals(doc2.elements.size, doc2.elements.map { it.id }.toSet().size)
+            val a = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            val c = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            r.render({ prep }, doc, 0f, a)
+            r.render({ prep }, doc, 1f, c)
+            assertTrue("${p.name}: loop jumps (${diff(a, c)})", diff(a, c) < 2.0)
+        }
+        // capture → use again
+        val withBundle = Prefabs.instantiate(base, Prefabs.BUILT_IN.first { it.kind == PrefabKind.FX_BUNDLE }, sel.id, sel.image).first
+        val captured = Prefabs.captureElement(withBundle, sel.id, "Mine")!!
+        assertEquals(PrefabKind.GROUP, captured.kind)
+        assertTrue(captured.elements.first { it.id == sel.id }.placeholder)
+        val scene = Prefabs.captureScene(withBundle, "Scene")
+        assertEquals(withBundle.elements.size, scene.elements.size)
     }
 }

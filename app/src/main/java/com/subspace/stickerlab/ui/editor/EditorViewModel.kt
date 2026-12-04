@@ -32,8 +32,12 @@ import com.subspace.stickerlab.data.Links
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.ParticleSpecs
-import com.subspace.stickerlab.data.Preset
-import com.subspace.stickerlab.data.PresetRepository
+import com.subspace.stickerlab.data.Prefab
+import com.subspace.stickerlab.data.PrefabKind
+import com.subspace.stickerlab.data.PrefabRepository
+import com.subspace.stickerlab.data.Prefabs
+import com.subspace.stickerlab.data.BundleSettings
+import com.subspace.stickerlab.data.BundleTarget
 import com.subspace.stickerlab.data.PropLink
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.Transform
@@ -118,7 +122,7 @@ data class EditorUi(
 class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx get() = getApplication<Application>()
     val appPrefs = AppPrefs.get(app)
-    val presetRepo = PresetRepository(app)
+    val prefabRepo = PrefabRepository(app)
     val clipboard = LabClipboard.get(app)
 
     private val _ui = MutableStateFlow(EditorUi())
@@ -136,8 +140,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val _sourceImage = MutableStateFlow<ImageBitmap?>(null)
     /** The selected sticker as imported (shown while picking a key color). */
     val sourceImage: StateFlow<ImageBitmap?> = _sourceImage.asStateFlow()
-    private val _thumbs = MutableStateFlow<Map<Preset, List<ImageBitmap>>>(emptyMap())
-    val thumbs: StateFlow<Map<Preset, List<ImageBitmap>>> = _thumbs.asStateFlow()
+    /** Animated prefab thumbnails by prefab id. */
+    private val _thumbs = MutableStateFlow<Map<String, List<ImageBitmap>>>(emptyMap())
+    val thumbs: StateFlow<Map<String, List<ImageBitmap>>> = _thumbs.asStateFlow()
     private val _imageThumbs = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
     /** Small pictures of the project's stickers (hierarchy). */
     val imageThumbs: StateFlow<Map<String, ImageBitmap>> = _imageThumbs.asStateFlow()
@@ -247,17 +252,53 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun publishHistory() =
         _ui.update { it.copy(canUndo = historyPos > 0, canRedo = historyPos < history.lastIndex) }
 
-    fun applyPreset(p: Preset) {
-        val target = _ui.value.selected?.takeIf { it.isSticker }?.id
-        edit { it.withLook(p.doc, target) }
+    // ---- prefabs --------------------------------------------------------------------------
+
+    /** Picture for placeholders: the selected sticker's, else the first one's. */
+    private fun placeholderImage(d: AnimDoc, sel: Element?): String? =
+        sel?.takeIf { it.isSticker && !it.placeholder && it.image.isNotBlank() }?.image
+            ?: d.elements.firstOrNull { it.isSticker && !it.placeholder && it.image.isNotBlank() }?.image
+
+    /** Uses prefab [p] (see [PrefabKind] for where it goes). */
+    fun applyPrefab(p: Prefab) {
+        val u = _ui.value
+        val sel = u.selected
+        val (nd, id) = Prefabs.instantiate(u.doc, p, sel?.id, placeholderImage(u.doc, sel))
+        edit { nd }
+        select(id)
+        showMessage(
+            when (p.kind) {
+                PrefabKind.FX_BUNDLE -> "FX Bundle \"${p.name}\" added" + (sel?.let { " to ${it.name}" } ?: " to the scene")
+                PrefabKind.SCENE -> "Scene \"${p.name}\" set up (undo to go back)"
+                else -> "\"${p.name}\" added"
+            },
+        )
     }
-    fun savePreset(name: String) {
-        val sel = _ui.value.selected
+
+    /** Saves the selected element with its content ([wholeScene] = the whole scene) as prefab [name]. */
+    fun savePrefab(name: String, wholeScene: Boolean) {
         val d = _ui.value.doc
-        val src = if (sel != null) d.copy(elements = listOf(sel) + d.elements.filter { it.id != sel.id }) else d
-        presetRepo.save(name, src)
+        val p = if (wholeScene) Prefabs.captureScene(d, name) else _ui.value.selected?.let { Prefabs.captureElement(d, it.id, name) }
+        if (p == null) { showMessage("Select an element first"); return }
+        prefabRepo.save(p)
+        showMessage("Saved to ${p.kind.label}")
     }
-    fun deletePreset(p: Preset) = presetRepo.delete(p.name)
+
+    fun deletePrefab(p: Prefab) = prefabRepo.delete(p)
+
+    /**
+     * A new FX Bundle in the selected element (it applies to it; in a folder / empty: to its
+     * content), or at the top level for the whole scene.
+     */
+    fun addBundle() {
+        val sel = _ui.value.selected
+        val b = Element(
+            id = Ids.new("fb"), name = "FX Bundle", kind = ElementKind.FX_BUNDLE, parentId = sel?.id,
+            bundle = BundleSettings(target = BundleTarget.PARENT),
+        )
+        edit { d -> d.copy(elements = d.elements + b) }
+        select(b.id)
+    }
 
     private fun scheduleSave() {
         saveJob?.cancel()
@@ -359,7 +400,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val d = _ui.value.doc
         val el = d.element(id) ?: return
         val box = Element(
-            id = Ids.new(if (kind == ElementKind.FOLDER) "fo" else "gr"), name = kind.label, kind = kind, parentId = el.parentId,
+            id = Ids.new(when (kind) { ElementKind.FOLDER -> "fo"; ElementKind.FX_BUNDLE -> "fb"; else -> "gr" }), name = kind.label, kind = kind, parentId = el.parentId,
+            bundle = BundleSettings(target = BundleTarget.CHILDREN),
             // an empty takes the element's place, so the element sits on its origin
             transform = if (kind == ElementKind.FOLDER) Transform() else Transform(x = el.transform.x, y = el.transform.y, followMove = el.transform.followMove, followScale = el.transform.followScale, followRotate = el.transform.followRotate),
         )
@@ -820,7 +862,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val s = PREVIEW.toFloat()
         val sel = u.selected
         val corners = sel?.let { el ->
-            if (el.kind == ElementKind.GROUP) return@let emptyList<Pair<Float, Float>>()
+            if (el.kind == ElementKind.GROUP || el.kind == ElementKind.FX_BUNDLE) return@let emptyList<Pair<Float, Float>>()
             if (el.kind == ElementKind.FOLDER) {
                 // a folder: the box around everything inside it
                 val r = android.graphics.RectF()
@@ -834,7 +876,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }.orEmpty()
         val center = sel?.takeIf { it.kind.hasSpace }?.let { ev.center(it.id) }?.let { it.x / s to it.y / s }
         val axis = s * 0.06f
-        val empties = doc.elements.filter { it.kind == ElementKind.GROUP && doc.shown(it) }.mapNotNull { e ->
+        val empties = doc.elements.filter { (it.kind == ElementKind.GROUP || it.kind == ElementKind.FX_BUNDLE) && doc.shown(it) }.mapNotNull { e ->
             val st = ev.state(e.id) ?: return@mapNotNull null
             val o = MatrixMath.map(st.world, 0f, 0f)
             val a = MatrixMath.map(st.world, axis, 0f); val b = MatrixMath.map(st.world, 0f, axis)
@@ -863,23 +905,32 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- preset thumbnails ----------------------------------------------------------------
 
-    /** Animated thumbnails of [presets] with the selected sticker (built once per preset list). */
-    fun requestThumbs(presets: List<Preset>) {
-        if (previews.isEmpty()) return
-        if (presets.all { it in _thumbs.value }) return
-        if (thumbJob?.isActive == true) return
+    /** Animated thumbnails of [prefabs] with the selected sticker (each built once). */
+    fun requestThumbs(prefabs: List<Prefab>) {
+        if (prefabs.all { it.id in _thumbs.value }) return
+        thumbJob?.cancel()
         thumbJob = viewModelScope.launch(Dispatchers.Default) {
             val r = FrameRenderer(THUMB)
-            val have = _thumbs.value.filterKeys { it in presets }.toMutableMap()
+            val ids = prefabs.map { it.id }.toSet()
+            val have = _thumbs.value.filterKeys { it in ids }.toMutableMap()
             val u = _ui.value
-            val sel = u.selected?.takeIf { it.isSticker }
-            // the preview shows only the selected sticker, centered
-            val base = if (sel != null) u.doc.copy(elements = listOf(sel.copy(parentId = null, transform = sel.transform.copy(x = 0.5f, y = 0.5f, size = 0.72f, scale = 1f, rotation = 0f))), links = emptyList()) else u.doc
+            val sel = u.selected?.takeIf { it.isSticker && !it.placeholder } ?: u.doc.elements.firstOrNull { it.isSticker && !it.placeholder }
+            // the selected sticker alone, centered
+            val single = AnimDoc(
+                version = 2, output = u.doc.output,
+                elements = listOfNotNull(sel?.copy(parentId = null, mods = emptyList(), motion = com.subspace.stickerlab.data.MotionSettings(), transform = sel.transform.copy(x = 0.5f, y = 0.5f, size = 0.72f, scale = 1f, rotation = 0f, opacity = 1f))),
+            )
             val src = StickerCache({ previews }) { el -> ceil(THUMB * el.transform.size * 1.3f).toInt() }
-            for (p in presets) {
-                if (p in have) continue
-                val doc = base.withLook(p.doc, sel?.id)
-                have[p] = List(THUMB_FRAMES) { i -> r.render(src, doc, i, THUMB_FRAMES).asImageBitmap() }
+            for (p in prefabs) {
+                if (p.id in have) continue
+                kotlinx.coroutines.yield()
+                val doc = runCatching {
+                    when (p.kind) {
+                        PrefabKind.FX_BUNDLE, PrefabKind.SCENE -> Prefabs.instantiate(single, p, sel?.id, sel?.image).first
+                        else -> Prefabs.instantiate(AnimDoc(version = 2, output = u.doc.output), p, null, sel?.image).first
+                    }
+                }.getOrNull() ?: continue
+                have[p.id] = List(THUMB_FRAMES) { i -> r.render(src, doc, i, THUMB_FRAMES).asImageBitmap() }
                 _thumbs.value = have.toMap()
             }
         }

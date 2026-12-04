@@ -10,6 +10,7 @@ import android.graphics.RectF
 import com.subspace.stickerlab.data.AnchorMode
 import com.subspace.stickerlab.data.AnchorRef
 import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.Bundles
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Migration
@@ -51,10 +52,14 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
     private val states = HashMap<String, ElementState>()
     private val restCache = HashMap<String, Matrix>()
     private val busy = HashSet<String>()
+    /** Which FX Bundles reach which elements. */
+    val bundles = Bundles(doc)
 
     fun state(id: String): ElementState? {
         states[id]?.let { return it }
-        val el = doc.element(id) ?: return null
+        val el0 = doc.element(id) ?: return null
+        // effects of FX Bundles join the element's own
+        val el = if (bundles.effects.containsKey(id)) el0.copy(mods = bundles.modsOf(el0)) else el0
         if (!busy.add(id)) return null
         try {
             var hw = 0f; var hh = 0f
@@ -71,13 +76,20 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
                     }
                 }
                 ElementKind.PARTICLES -> { hw = el.particle("emitW") * s / 2; hh = el.particle("emitH") * s / 2 }
-                ElementKind.GROUP, ElementKind.FOLDER -> {}
+                ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE -> {}
             }
             val rest = rest(el)
             val restInv = MatrixMath.inverse(rest)
             val mo = Matrix()
-            val wrap = if ((el.kind == ElementKind.PARTICLES && el.motionSpace == ModSpace.PER_PARTICLE) || el.kind == ElementKind.FOLDER) 0f
-            else Motion.compute(el.motion, t, s, hw, hh, resolver(el, restInv), mo)
+            val pivots = resolver(el, restInv)
+            var wrap = if ((el.kind == ElementKind.PARTICLES && el.motionSpace == ModSpace.PER_PARTICLE) || el.kind == ElementKind.FOLDER || !bundles.movesItself(el)) 0f
+            else Motion.compute(el.motion, t, s, hw, hh, pivots, mo)
+            // motion of FX Bundles on top of its own
+            bundles.motion[id]?.forEach { b ->
+                val bm = Matrix()
+                wrap += Motion.compute(b.motion, t, s, hw, hh, pivots, bm)
+                mo.postConcat(bm)
+            }
             val world = Matrix(mo).apply { postConcat(rest) }
             content?.postConcat(world)
             return ElementState(el, rest, mo, world, wrap, hw, hh, content, sticker).also { states[id] = it }
@@ -226,7 +238,7 @@ class FrameRenderer(val size: Int) {
                 lc.drawBitmap(p.sticker, st.content!!, stickerPaint)
             }
             ElementKind.PARTICLES -> drawParticles(ev, st, t, lc)
-            ElementKind.GROUP, ElementKind.FOLDER -> return false
+            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE -> return false
         }
         val active = el.mods.filter { it.on && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
         if (active.isEmpty()) return true
@@ -271,7 +283,7 @@ class FrameRenderer(val size: Int) {
                 drawParticles(e2, st, tt, Canvas(tmp))
                 c.drawBitmap(tmp, 0f, 0f, paint)
             }
-            ElementKind.GROUP, ElementKind.FOLDER -> {}
+            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE -> {}
         }
     }
 

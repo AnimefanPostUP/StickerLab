@@ -32,6 +32,12 @@ A project is a **scene**: several elements in a hierarchy: stickers, particle sy
 (organize only). An element inside another one lives in its coordinate system: it moves, turns,
 scales and fades with it (follow switches per element; drawn in front of or behind its parent).
 Folders are skipped for positions, but hide / fade their content.
+
+**FX Bundles** are containers that carry effects and motion and apply them to their **parent**
+(a folder / empty parent: everything in it; at the top level: the whole scene), their **content**
+(moving as one or each on its own) or the **siblings below** them (like an adjustment layer);
+optionally only stickers / particles, before or after the element's own effects. Hide one to
+switch it off; duplicate it or save it as a prefab to reuse it.
 Old projects are upgraded automatically (one sticker element, its color effects become effect modifiers).
 
 | Tab | What |
@@ -44,7 +50,7 @@ Old projects are upgraded automatically (one sticker element, its color effects 
 | Anchors | Named points on an element or in the frame (follow its move / scale / rotation, default on); place them by tapping the preview; use as pivot of all motion of chosen elements or pick them in any effect. |
 | Backdrop | Scene background (solid / patterns). |
 | Output | Size, frames, frame rate, transparency, colors, dither. |
-| Presets | Looks applied to the selected sticker. |
+| Prefabs | Library split into **FX Bundles**, **Scenes**, **Groups & Empties** and **Particles**, with animated thumbnails of your sticker. FX Bundles go into the selected element; scenes replace the scene (your stickers fill its placeholders); groups and particles are added at the selection. Save the selected element with its content, or the whole scene; stickers become placeholders. Old saved looks are taken over as FX Bundles / scenes. |
 
 **Copy / paste / link:** tap a value's label (underlined) for its popup: copy, paste, add as new,
 or link it to another value (factor, offset, curve, remap to range). Links, effects and every
