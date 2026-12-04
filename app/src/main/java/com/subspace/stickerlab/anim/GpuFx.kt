@@ -97,12 +97,33 @@ object GpuFx {
         } finally {
             t.node.endRecording()
         }
-        val result = t.renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
-        if (result and HardwareRenderer.SYNC_LOST_SURFACE_REWARD_IF_FOUND != 0 || result and HardwareRenderer.SYNC_CONTEXT_IS_STOPPED != 0) {
+        try {
+            return drawAndRead(t)
+        } finally {
+            // the frame's layer textures (one per element, padded ones up to 4096²) would stay
+            // allocated on the GPU between frames; the app's own window then runs short of
+            // graphics memory and flashes white. Everything is redrawn per frame anyway.
+            t.node.discardDisplayList()
+            t.renderer.destroy()
+            t.renderer.setContentRoot(t.node)
+            t.renderer.setSurface(t.reader.surface)
+        }
+    }
+
+    private fun drawAndRead(t: Target): Bitmap {
+        var result = t.renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
+        if (result and HardwareRenderer.SYNC_FRAME_DROPPED != 0) {
+            // not drawn this time (the reader would hand back an older picture): once more
+            result = t.renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
+        }
+        if (result and (HardwareRenderer.SYNC_LOST_SURFACE_REWARD_IF_FOUND or HardwareRenderer.SYNC_CONTEXT_IS_STOPPED or HardwareRenderer.SYNC_FRAME_DROPPED) != 0) {
             throw IllegalStateException("syncAndDraw: $result")
         }
         val image = t.reader.acquireLatestImage() ?: throw IllegalStateException("no image")
         try {
+            // the buffer is handed over before the GPU has finished drawing into it: reading it
+            // back right away gives a blank or half drawn frame (white flashes in the preview)
+            image.fence.use { if (it.isValid && !it.await(java.time.Duration.ofSeconds(2))) throw IllegalStateException("GPU frame timed out") }
             val hb = image.hardwareBuffer ?: throw IllegalStateException("no hardware buffer")
             try {
                 val hw = Bitmap.wrapHardwareBuffer(hb, ColorSpace.get(ColorSpace.Named.SRGB)) ?: throw IllegalStateException("wrap failed")

@@ -109,8 +109,8 @@ class NodeLayer(val node: RenderNode, val w: Int, val h: Int) : Layer {
 }
 
 /**
- * The [RenderNode]s of one GPU frame, reused from frame to frame (same structure, same sizes:
- * their textures are kept). Handed out in order while a frame is recorded; [reset] after the
+ * The [RenderNode]s of one GPU frame, reused from frame to frame (their GPU textures are freed
+ * after every frame, see [GpuFx]). Handed out in order while a frame is recorded; [reset] after the
  * frame is drawn. Not shared between threads.
  */
 class NodePool {
