@@ -1,14 +1,11 @@
 package com.subspace.stickerlab.data
 
-import android.content.Context
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
-import java.io.File
 
-/** A saved look: motion, colors, key and backdrop (not the output settings). */
+/**
+ * An old saved look: motion, colors, key and backdrop. Only read to take old presets over into
+ * prefabs ([Prefabs.fromLook]); the built-in looks below become built-in prefabs.
+ */
 @Serializable
 data class Preset(val name: String, val doc: AnimDoc, val builtIn: Boolean = false)
 
@@ -100,30 +97,3 @@ val BUILT_IN_PRESETS: List<Preset> = listOf(
         ),
     ),
 ).map { it.copy(builtIn = true) }
-
-/** Built-in presets plus the user's own (presets.json). */
-class PresetRepository(context: Context) {
-    private val file = File(context.filesDir, "presets.json")
-    private val serializer = ListSerializer(Preset.serializer())
-    private val _presets = MutableStateFlow(BUILT_IN_PRESETS + loadUser())
-    val presets: StateFlow<List<Preset>> = _presets.asStateFlow()
-
-    private fun loadUser(): List<Preset> = runCatching {
-        if (file.exists()) LabStore.json.decodeFromString(serializer, file.readText()) else emptyList()
-    }.getOrDefault(emptyList())
-
-    private fun store(user: List<Preset>) {
-        _presets.value = BUILT_IN_PRESETS + user
-        runCatching { file.writeText(LabStore.json.encodeToString(serializer, user)) }
-    }
-
-    private fun user() = _presets.value.filter { !it.builtIn }
-
-    /** Saves [doc]'s look as [name] (replaces a user preset with that name). */
-    fun save(name: String, doc: AnimDoc) {
-        val p = Preset(name.trim(), doc.look())
-        store(user().filter { it.name != p.name } + p)
-    }
-
-    fun delete(name: String) = store(user().filter { it.name != name })
-}

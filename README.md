@@ -32,6 +32,12 @@ A project is a **scene**: several elements in a hierarchy: stickers, particle sy
 (organize only). An element inside another one lives in its coordinate system: it moves, turns,
 scales and fades with it (follow switches per element; drawn in front of or behind its parent).
 Folders are skipped for positions, but hide / fade their content.
+
+**FX Bundles** are containers that carry effects and motion and apply them to their **parent**
+(a folder / empty parent: everything in it; at the top level: the whole scene), their **content**
+(moving as one or each on its own) or the **siblings below** them (like an adjustment layer);
+optionally only stickers / particles, before or after the element's own effects. Hide one to
+switch it off; duplicate it or save it as a prefab to reuse it.
 Old projects are upgraded automatically (one sticker element, its color effects become effect modifiers).
 
 | Tab | What |
@@ -39,12 +45,12 @@ Old projects are upgraded automatically (one sticker element, its color effects 
 | Layers | Hierarchy (stickers highlighted): add stickers (gallery / files), particle systems (presets), folders and empties; reorder among siblings, attach / move into, put into a new folder or empty, hide, duplicate or delete with content, copy / paste effects and motion. Re-parenting keeps an element where it is on screen. |
 | Element | Position, scale, rotation, size, opacity of the selected element, which parent transform it follows; particle settings (count, cycles, life, emitter, speed, gravity, drag, noise, sizes, fades, falloff, colors, spin, sprite = a sticker). |
 | Motion | Bounce, Squeeze, Wobble, Spin, Roll, Pulse, Shake, Hover, Flip, Punch, Dash, Orbit. Each effect can turn around its own anchor (default, a named anchor or an own point, with move / scale / rotate follow switches). Particles: motion per particle or for the whole system. |
-| Effects | Modifier stack: add any effect several times, reorder, blend mode (replace, over, behind, multiply, screen, overlay, add, soft light, difference, color, hue, luminosity), opacity, clip to the element, anchor; for particles: per particle / relative to the system / global. Effects include adjust, hue cycle, strobe, invert, tint, rainbow, pattern, posterize, gradient map, glow, outline, shadow, shine, scanlines, vignette, pixelate, wave, RGB split, glitch, zoom blur, **speed lines**, **rain**, sparkles, trail, caption, hearts and memes (deep fry, vaporwave, "triggered", JPEG). |
+| Effects | Modifier stack: add any effect several times, reorder, blend mode (replace, over, behind, multiply, screen, overlay, add, soft light, difference, color, hue, luminosity), opacity, clip to the element, anchor; for particles: per particle / relative to the system / global. Effects include adjust, hue cycle, strobe, invert, tint, rainbow, pattern, posterize, gradient map, glow, outline, shadow, shine, scanlines, vignette, pixelate, wave, RGB split, glitch, zoom blur, **motion blur**, **afterimage chain** (colored fading copies, frozen snapshots or smooth, glow), **speed lines**, **rain**, sparkles, trail, caption, hearts and memes (deep fry, vaporwave, "triggered", JPEG). |
 | Key | Color key per sticker element. |
 | Anchors | Named points on an element or in the frame (follow its move / scale / rotation, default on); place them by tapping the preview; use as pivot of all motion of chosen elements or pick them in any effect. |
 | Backdrop | Scene background (solid / patterns). |
 | Output | Size, frames, frame rate, transparency, colors, dither. |
-| Presets | Looks applied to the selected sticker. |
+| Prefabs | Library split into **FX Bundles**, **Scenes**, **Groups & Empties** and **Particles**, with animated thumbnails of your sticker. FX Bundles go into the selected element; scenes replace the scene (your stickers fill its placeholders); groups and particles are added at the selection. Save the selected element with its content, or the whole scene; stickers become placeholders. Old saved looks are taken over as FX Bundles / scenes. |
 
 **Copy / paste / link:** tap a value's label (underlined) for its popup: copy, paste, add as new,
 or link it to another value (factor, offset, curve, remap to range). Links, effects and every

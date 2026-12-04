@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
@@ -93,6 +94,7 @@ private fun kindIcon(k: ElementKind, open: Boolean = true) = when (k) {
     ElementKind.PARTICLES -> Icons.Filled.Grain
     ElementKind.GROUP -> Icons.Filled.CenterFocusStrong
     ElementKind.FOLDER -> if (open) Icons.Filled.FolderOpen else Icons.Filled.Folder
+    ElementKind.FX_BUNDLE -> Icons.Filled.AutoAwesome
     ElementKind.STICKER -> Icons.Filled.Image
 }
 
@@ -141,6 +143,9 @@ fun LayersPanel(
         FilledTonalButton(onClick = vm::addGroup, modifier = Modifier.height(34.dp)) {
             Icon(Icons.Filled.CenterFocusStrong, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Empty", fontSize = 12.sp)
         }
+        FilledTonalButton(onClick = vm::addBundle, modifier = Modifier.height(34.dp)) {
+            Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("FX Bundle", fontSize = 12.sp)
+        }
     }
     Spacer(Modifier.height(4.dp))
     val rows = tree(doc)
@@ -148,7 +153,8 @@ fun LayersPanel(
     Hint(
         "Top = in front. Elements inside another one live in its coordinate system: they move, turn, " +
             "scale and fade with it (and are drawn in front of it, or behind). Folders only organize; " +
-            "Empties are invisible placeholders that carry position and motion. New elements go into the " +
+            "Empties are invisible placeholders that carry position and motion. FX Bundles carry effects " +
+            "and motion for their parent, their content or the siblings below them. New elements go into the " +
             "selected folder / empty. ⋮ = attach, put into a new folder / empty, duplicate with content.",
     )
 }
@@ -203,6 +209,8 @@ private fun LayerRow(r: TreeRow, ui: EditorUi, vm: EditorViewModel, imageThumbs:
             val info = buildList {
                 add(el.kind.label)
                 if (container) add("${doc.siblings(el.id).size} inside")
+                if (el.kind == ElementKind.FX_BUNDLE) add("→ " + el.bundle.target.label.lowercase())
+                if (el.placeholder) add("placeholder")
                 if (el.behindParent) add("behind parent")
                 if (el.mods.isNotEmpty()) add("${el.mods.count { it.on }} fx")
                 if (el.motion.anyOn) add("moves")
@@ -229,6 +237,7 @@ private fun LayerRow(r: TreeRow, ui: EditorUi, vm: EditorViewModel, imageThumbs:
                 }
                 DropdownMenuItem(text = { Text("Put into new Folder") }, leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) }, onClick = { menu = false; vm.wrapInto(el.id, ElementKind.FOLDER) })
                 DropdownMenuItem(text = { Text("Put into new Empty") }, leadingIcon = { Icon(Icons.Filled.CenterFocusStrong, null) }, onClick = { menu = false; vm.wrapInto(el.id, ElementKind.GROUP) })
+                DropdownMenuItem(text = { Text("Put into new FX Bundle") }, leadingIcon = { Icon(Icons.Filled.AutoAwesome, null) }, onClick = { menu = false; vm.wrapInto(el.id, ElementKind.FX_BUNDLE) })
                 HorizontalDivider()
                 DropdownMenuItem(text = { Text("Copy all effects") }, enabled = el.mods.isNotEmpty(), onClick = { menu = false; vm.copyAllEffects(el.id) })
                 slots[ClipKind.EFFECT]?.firstOrNull()?.let { e ->

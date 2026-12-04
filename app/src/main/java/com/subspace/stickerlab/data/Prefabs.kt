@@ -1,0 +1,318 @@
+package com.subspace.stickerlab.data
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import java.io.File
+
+/** Categories of the prefab library. */
+@Serializable
+enum class PrefabKind(val label: String, val hint: String) {
+    FX_BUNDLE("FX Bundles", "Effects and motion in an FX Bundle: added to the selected element (or the whole scene)."),
+    SCENE("Scenes", "A whole scene setup. Replaces the scene; your stickers fill its placeholders."),
+    GROUP("Groups & Empties", "Elements with their content, added at the selection. Placeholders get the selected sticker."),
+    PARTICLES("Particles", "Particle systems, added at the selection."),
+}
+
+/**
+ * A reusable piece of a scene ("prefab"): elements with their content, anchors and links between
+ * them; a scene prefab also carries the backdrop. Stickers in a prefab are placeholders
+ * ([Element.placeholder]): when it is used they get your stickers.
+ */
+@Serializable
+data class Prefab(
+    val id: String = Ids.new("pf"),
+    val name: String,
+    val kind: PrefabKind,
+    val elements: List<Element> = emptyList(),
+    val anchors: List<Anchor> = emptyList(),
+    val links: List<PropLink> = emptyList(),
+    /** SCENE: the backdrop. */
+    val backdrop: BackdropSettings? = null,
+    val builtIn: Boolean = false,
+    val description: String = "",
+) {
+    val placeholders get() = elements.count { it.placeholder }
+}
+
+object Prefabs {
+
+    // ---- ids -------------------------------------------------------------------------------
+
+    /** [p]'s content with fresh ids everywhere (elements, effects, anchors, links), so it can be used again and again. */
+    fun fresh(p: Prefab): Prefab {
+        val map = HashMap<String, String>()
+        fun nid(old: String) = map.getOrPut(old) { Ids.new(old.substringBefore('_').ifBlank { "id" }) }
+        p.elements.forEach { e -> nid(e.id); e.mods.forEach { nid(it.id) } }
+        p.anchors.forEach { nid(it.id) }
+        fun m(id: String?) = id?.let { map[it] ?: it }
+        fun ref(r: AnchorRef) = if (r.mode == AnchorMode.NAMED) r.copy(anchorId = m(r.anchorId) ?: r.anchorId) else r
+        fun path(s: String) = s.split('/').joinToString("/") { map[it] ?: it }
+        return p.copy(
+            elements = p.elements.map { e ->
+                var mo = e.motion
+                MotionSettings.FX_NAMES.forEach { n -> mo = mo.withFx(n, mo.fx(n).let { it.copy(anchor = ref(it.anchor)) }) }
+                e.copy(
+                    id = map.getValue(e.id),
+                    parentId = m(e.parentId),
+                    particleSprite = if (e.particleSprite.isBlank()) "" else m(e.particleSprite)!!,
+                    mods = e.mods.map { it.copy(id = map.getValue(it.id), anchor = ref(it.anchor)) },
+                    motion = mo,
+                )
+            },
+            anchors = p.anchors.map { it.copy(id = map.getValue(it.id), elementId = m(it.elementId)) },
+            links = p.links.map { it.copy(id = Ids.new("ln"), source = path(it.source), target = path(it.target)) },
+        )
+    }
+
+    /** Stickers become placeholders (pictures stay in their project). */
+    private fun placeholderize(e: Element) =
+        if (e.kind == ElementKind.STICKER) e.copy(placeholder = true, image = "") else e
+
+    // ---- capture ---------------------------------------------------------------------------
+
+    /** The whole scene as a SCENE prefab. */
+    fun captureScene(doc: AnimDoc, name: String): Prefab = Prefab(
+        name = name.trim(), kind = PrefabKind.SCENE,
+        elements = doc.elements.map(::placeholderize),
+        anchors = doc.anchors, links = doc.links, backdrop = doc.backdrop,
+    )
+
+    /** Element [rootId] with everything inside it. */
+    fun captureElement(doc: AnimDoc, rootId: String, name: String): Prefab? {
+        val root = doc.element(rootId) ?: return null
+        val inside = doc.elements.filter { doc.isInside(it.id, rootId) }
+        val ids = inside.map { it.id }.toSet()
+        val elements = inside.map { e ->
+            val base = if (e.id == rootId) e.copy(parentId = null, transform = e.transform.copy(x = 0.5f, y = 0.5f)) else e
+            placeholderize(base).copy(particleSprite = base.particleSprite.takeIf { it in ids } ?: "")
+        }
+        val kind = when (root.kind) {
+            ElementKind.FX_BUNDLE -> PrefabKind.FX_BUNDLE
+            ElementKind.PARTICLES -> PrefabKind.PARTICLES
+            else -> PrefabKind.GROUP
+        }
+        return Prefab(
+            name = name.trim(), kind = kind, elements = elements,
+            anchors = doc.anchors.filter { it.elementId in ids },
+            links = doc.links.filter { Props.elementOf(it.source) in ids && Props.elementOf(it.target) in ids },
+        )
+    }
+
+    // ---- use -------------------------------------------------------------------------------
+
+    /**
+     * Puts [prefab] into [doc0]. [selectedId] = the selected element (where it goes);
+     * [image] = picture for placeholders (the selected / first sticker). Returns the new
+     * document and the element to select.
+     */
+    fun instantiate(doc0: AnimDoc, prefab: Prefab, selectedId: String?, image: String?): Pair<AnimDoc, String?> {
+        val doc = Migration.upgrade(doc0)
+        val p = fresh(prefab)
+        val sel = doc.element(selectedId)
+        val roots = p.elements.filter { e -> p.elements.none { it.id == e.parentId } }
+        return when (p.kind) {
+            PrefabKind.SCENE -> {
+                val mine = doc.elements.filter { it.isSticker && !it.placeholder }
+                    .sortedBy { if (it.id == sel?.id) 0 else 1 }
+                val holders = p.elements.filter { it.placeholder }
+                val used = HashSet<String>()
+                val elements = p.elements.map { e ->
+                    val k = holders.indexOf(e)
+                    val user = mine.getOrNull(k)
+                    when {
+                        k < 0 -> e
+                        user == null -> e
+                        else -> {
+                            used += user.id
+                            e.copy(image = user.image, name = user.name, key = if (e.key.on) e.key else user.key, placeholder = false)
+                        }
+                    }
+                }
+                // stickers without a placeholder stay, on top
+                val rest = mine.filter { it.id !in used }.map { it.copy(parentId = null) }
+                val nd = doc.copy(
+                    elements = elements + rest,
+                    anchors = p.anchors, links = p.links,
+                    backdrop = p.backdrop ?: doc.backdrop,
+                )
+                nd to (elements.firstOrNull { it.isSticker && !it.placeholder }?.id ?: roots.firstOrNull()?.id)
+            }
+            PrefabKind.FX_BUNDLE -> {
+                // the bundle goes into the selected element (and applies to it)
+                val els = p.elements.map { e -> if (e in roots) e.copy(parentId = sel?.id) else e }
+                    .map { fill(it, image) }
+                doc.copy(elements = doc.elements + els, anchors = doc.anchors + p.anchors, links = doc.links + p.links) to roots.firstOrNull()?.id
+            }
+            PrefabKind.GROUP, PrefabKind.PARTICLES -> {
+                val container = sel?.takeIf { it.kind.isContainer }
+                val parent = container?.id ?: sel?.parentId
+                var els = p.elements.map { e -> if (e in roots) e.copy(parentId = parent) else e }.map { fill(it, image) }
+                val probe = doc.copy(elements = doc.elements + els)
+                els = els.map { e ->
+                    if (e.parentId == parent && roots.any { it.id == e.id } && probe.spaceParent(e) != null) e.copy(transform = e.transform.copy(x = 0.5f, y = 0.5f)) else e
+                }
+                val list = doc.elements.toMutableList()
+                val i = if (container != null) -1 else list.indexOfFirst { it.id == sel?.id }
+                if (i < 0) list += els else list.addAll(i + 1, els)
+                doc.copy(elements = list, anchors = doc.anchors + p.anchors, links = doc.links + p.links) to roots.firstOrNull()?.id
+            }
+        }
+    }
+
+    private fun fill(e: Element, image: String?) =
+        if (e.placeholder && image != null) e.copy(image = image, placeholder = false) else e
+
+    // ---- built-ins -------------------------------------------------------------------------
+
+    private fun bundle(name: String, motion: MotionSettings = MotionSettings(), vararg mods: VisualMod, target: BundleTarget = BundleTarget.PARENT) =
+        Element(id = Ids.new("fb"), name = name, kind = ElementKind.FX_BUNDLE, motion = motion, mods = mods.toList(), bundle = BundleSettings(target = target))
+
+    private fun mod(type: ModType, vararg params: Pair<String, Float>) = VisualMod.create(type).copy(params = params.toMap())
+
+    private fun holder(name: String = "Your sticker", tr: Transform = Transform(), parent: String? = null, motion: MotionSettings = MotionSettings()) =
+        Element(id = Ids.new("st"), name = name, kind = ElementKind.STICKER, placeholder = true, parentId = parent, transform = tr, motion = motion)
+
+    private fun particles(preset: String, parent: String? = null, tr: Transform? = null): Element {
+        val values = ParticleSpecs.PRESETS.firstOrNull { it.first == preset }?.second ?: emptyMap()
+        val colors = ParticleSpecs.PRESET_COLORS[preset]?.let { (a, b) -> mapOf("a" to a, "b" to b) } ?: emptyMap()
+        return Element(
+            id = Ids.new("px"), name = preset, kind = ElementKind.PARTICLES, parentId = parent,
+            transform = tr ?: Transform(x = 0.5f, y = if (values["direction"]?.let { it > 0 } == true) 0.05f else 0.6f),
+            particles = values, particleColors = colors,
+        )
+    }
+
+    /**
+     * An old "look" (motion / colors / key / backdrop of a sticker) as a prefab: an FX Bundle, or
+     * a scene (placeholder + bundle + backdrop) when it needs a key or a backdrop.
+     */
+    fun fromLook(name: String, look: AnimDoc, builtIn: Boolean = false): Prefab? {
+        val up = look.look()
+        val el = up.elements.firstOrNull() ?: return null
+        val b = bundle(name, el.motion, *el.mods.toTypedArray())
+        return if (el.key.on || up.backdrop.on) {
+            val h = holder().copy(key = el.key)
+            Prefab(name = name, kind = PrefabKind.SCENE, elements = listOf(h, b.copy(parentId = h.id)), backdrop = up.backdrop, builtIn = builtIn)
+        } else {
+            Prefab(name = name, kind = PrefabKind.FX_BUNDLE, elements = listOf(b), builtIn = builtIn)
+        }
+    }
+
+    private val M = MotionSettings()
+
+    val BUILT_IN: List<Prefab> by lazy {
+        val looks = BUILT_IN_PRESETS.mapNotNull { fromLook(it.name, it.doc, builtIn = true) }
+        val fx = listOf(
+            Prefab(
+                name = "Cyber overdrive", kind = PrefabKind.FX_BUNDLE,
+                elements = listOf(bundle("Cyber overdrive", M.copy(hover = Fx(true, 0.7f, 1, 0.5f), wobble = Fx(true, 0.25f, 2)), mod(ModType.AFTERIMAGE), mod(ModType.RGB_SPLIT))),
+            ),
+            Prefab(
+                name = "Echo drift", kind = PrefabKind.FX_BUNDLE,
+                elements = listOf(bundle("Echo drift", M, mod(ModType.AFTERIMAGE, "timing" to 1f, "drift" to 0.5f, "count" to 5f, "glow" to 0.7f))),
+                description = "Afterimages without motion: offset per copy.",
+            ),
+            Prefab(
+                name = "Blur spin", kind = PrefabKind.FX_BUNDLE,
+                elements = listOf(bundle("Blur spin", M.copy(spin = Fx(true, 0.6f, 1)), mod(ModType.MOTION_BLUR, "shutter" to 0.5f))),
+            ),
+            Prefab(
+                name = "Speed dash", kind = PrefabKind.FX_BUNDLE,
+                elements = listOf(bundle("Speed dash", M.copy(dash = Fx(true, 0.5f, 1, 0.5f)), mod(ModType.MOTION_BLUR), mod(ModType.SPEED_LINES, "mode" to 1f))),
+            ),
+        )
+        val groups = run {
+            val orbit = Element(id = Ids.new("gr"), name = "Orbit pair", kind = ElementKind.GROUP, motion = M.copy(spin = Fx(true, 0.5f, 1)))
+            val twins = Element(id = Ids.new("gr"), name = "Wobble twins", kind = ElementKind.GROUP)
+            val heart = Element(id = Ids.new("gr"), name = "Sticker with hearts", kind = ElementKind.GROUP)
+            val heartSticker = holder(parent = heart.id, tr = Transform(x = 0.5f, y = 0.5f, size = 0.6f), motion = M.copy(pulse = Fx(true, 0.4f, 2, 1f)))
+            listOf(
+                Prefab(
+                    name = "Orbit pair", kind = PrefabKind.GROUP,
+                    elements = listOf(
+                        orbit,
+                        holder("Sticker A", Transform(x = 0.3f, y = 0.5f, size = 0.34f), orbit.id),
+                        holder("Sticker B", Transform(x = 0.7f, y = 0.5f, size = 0.34f), orbit.id),
+                    ),
+                    description = "An Empty that spins; two placeholders circle around it.",
+                ),
+                Prefab(
+                    name = "Wobble twins", kind = PrefabKind.GROUP,
+                    elements = listOf(
+                        twins,
+                        holder("Left", Transform(x = 0.3f, y = 0.5f, size = 0.4f), twins.id, M.copy(wobble = Fx(true, 0.4f, 2))),
+                        holder("Right", Transform(x = 0.7f, y = 0.5f, size = 0.4f), twins.id, M.copy(wobble = Fx(true, 0.4f, 2), hover = Fx(true, 0.3f, 1))),
+                    ),
+                ),
+                Prefab(
+                    name = "Sticker with hearts", kind = PrefabKind.GROUP,
+                    elements = listOf(heart, particles("Hearts", heart.id, Transform(x = 0.5f, y = 0.6f)).copy(behindParent = false), heartSticker),
+                ),
+                Prefab(
+                    name = "FX container", kind = PrefabKind.GROUP,
+                    elements = listOf(bundle("FX container", M.copy(hover = Fx(true, 0.4f, 1)), mod(ModType.GLOW), target = BundleTarget.CHILDREN)),
+                    description = "An empty FX Bundle for its content: put elements into it.",
+                ),
+            )
+        }
+        val parts = ParticleSpecs.PRESETS.map { (name, _) -> Prefab(name = name, kind = PrefabKind.PARTICLES, elements = listOf(particles(name))) }
+        val scenes = run {
+            val rainy = holder(motion = M.copy(hover = Fx(true, 0.3f, 1)))
+            val hype = holder(motion = M.copy(bounce = Fx(true, 0.4f, 2, 0.5f)))
+            val cyber = holder(motion = M.copy(hover = Fx(true, 0.6f, 1, 0.4f)))
+            listOf(
+                Prefab(
+                    name = "Rainy mood", kind = PrefabKind.SCENE,
+                    elements = listOf(rainy, bundle("Gloomy", M, mod(ModType.ADJUST, "saturation" to -0.5f, "brightness" to -0.1f)).copy(parentId = rainy.id), particles("Rain")),
+                    backdrop = BackdropSettings(on = true, pattern = Pattern.SOLID, colorA = 0xFF1B2440.toInt()),
+                ),
+                Prefab(
+                    name = "Hype", kind = PrefabKind.SCENE,
+                    elements = listOf(particles("Confetti"), hype, bundle("Hype FX", M, mod(ModType.SPEED_LINES)).copy(parentId = hype.id)),
+                    backdrop = BackdropSettings(on = true, pattern = Pattern.RAYS, colorA = 0xFFFFD43B.toInt(), colorB = 0xFFFF8A3D.toInt(), speed = 1, scale = 0.4f),
+                ),
+                Prefab(
+                    name = "Cyber", kind = PrefabKind.SCENE,
+                    elements = listOf(cyber, bundle("Cyber FX", M, mod(ModType.AFTERIMAGE), mod(ModType.GLOW)).copy(parentId = cyber.id)),
+                    backdrop = BackdropSettings(on = true, pattern = Pattern.SOLID, colorA = 0xFF120020.toInt()),
+                ),
+            )
+        }
+        (looks + fx + groups + parts + scenes).map { it.copy(builtIn = true) }
+    }
+}
+
+/** Built-in prefabs plus the user's own (prefabs.json; old looks from presets.json are taken over once). */
+class PrefabRepository(context: Context) {
+    private val file = File(context.filesDir, "prefabs.json")
+    private val legacy = File(context.filesDir, "presets.json")
+    private val serializer = ListSerializer(Prefab.serializer())
+    private val _prefabs = MutableStateFlow(Prefabs.BUILT_IN + loadUser())
+    val prefabs: StateFlow<List<Prefab>> = _prefabs.asStateFlow()
+
+    private fun loadUser(): List<Prefab> = runCatching {
+        when {
+            file.exists() -> LabStore.json.decodeFromString(serializer, file.readText())
+            legacy.exists() -> LabStore.json.decodeFromString(ListSerializer(Preset.serializer()), legacy.readText())
+                .mapNotNull { Prefabs.fromLook(it.name, it.doc) }
+                .also { runCatching { file.writeText(LabStore.json.encodeToString(serializer, it)) } }
+            else -> emptyList()
+        }
+    }.getOrDefault(emptyList())
+
+    private fun store(user: List<Prefab>) {
+        _prefabs.value = Prefabs.BUILT_IN + user
+        runCatching { file.writeText(LabStore.json.encodeToString(serializer, user)) }
+    }
+
+    private fun user() = _prefabs.value.filter { !it.builtIn }
+
+    /** Saves [p] (replaces a user prefab of the same kind and name). */
+    fun save(p: Prefab) = store(user().filter { !(it.name == p.name && it.kind == p.kind) } + p.copy(builtIn = false))
+
+    fun delete(p: Prefab) = store(user().filter { it.id != p.id })
+}

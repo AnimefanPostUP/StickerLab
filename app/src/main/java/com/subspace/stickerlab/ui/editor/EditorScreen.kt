@@ -41,6 +41,7 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -82,7 +83,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.AppSettings
 import com.subspace.stickerlab.data.PatternPlace
-import com.subspace.stickerlab.data.Preset
+import com.subspace.stickerlab.data.Prefab
 import com.subspace.stickerlab.data.ClipKind
 import com.subspace.stickerlab.data.Links
 import com.subspace.stickerlab.data.Props
@@ -119,7 +120,7 @@ private enum class EditorTab(
     ANCHORS("Anchors", Icons.Filled.PushPin),
     BACKDROP("Backdrop", Icons.Filled.Wallpaper, { it.doc.backdrop.on }, { d, _, v -> d.copy(backdrop = d.backdrop.copy(on = v)) }),
     OUTPUT("Output", Icons.Filled.Gif),
-    PRESETS("Presets", Icons.Filled.Bookmarks),
+    PRESETS("Prefabs", Icons.Filled.Bookmarks),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,7 +134,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val index by vm.index.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
     val prefs by vm.appPrefs.settings.collectAsStateWithLifecycle()
-    val presets by vm.presetRepo.presets.collectAsStateWithLifecycle()
+    val prefabs by vm.prefabRepo.prefabs.collectAsStateWithLifecycle()
     val thumbs by vm.thumbs.collectAsStateWithLifecycle()
     val overlay by vm.overlay.collectAsStateWithLifecycle()
     val imageThumbs by vm.imageThumbs.collectAsStateWithLifecycle()
@@ -146,7 +147,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val addFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.addSticker(uri) }
     var saveDialog by remember { mutableStateOf(false) }
     var savePresetDialog by remember { mutableStateOf(false) }
-    var deletePreset by remember { mutableStateOf<Preset?>(null) }
+    var deletePreset by remember { mutableStateOf<Prefab?>(null) }
     var backgroundOpen by remember { mutableStateOf(false) }
     val doc = ui.doc
 
@@ -194,7 +195,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             vm.clearShare()
         }
     }
-    LaunchedEffect(tab, presets, ui.loaded) { if (tab == EditorTab.PRESETS && ui.loaded) vm.requestThumbs(presets) }
     BackHandler(enabled = eyedrop != null || colorReq != null || backgroundOpen || propPath != null || addEffectOpen || ui.placing != null) {
         when {
             eyedrop != null && colorReq == null -> eyedrop = null
@@ -373,9 +373,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                     vm.showMessage("New projects start with these output settings")
                                 },
                             )
-                            EditorTab.PRESETS -> PresetsPanel(
-                                presets, thumbs,
-                                onApply = vm::applyPreset,
+                            EditorTab.PRESETS -> PrefabsPanel(
+                                prefabs, thumbs, ui.selected?.name,
+                                onNeedThumbs = { if (ui.loaded) vm.requestThumbs(it) },
+                                onApply = vm::applyPrefab,
                                 onDelete = { deletePreset = it },
                                 onSave = { savePresetDialog = true },
                             )
@@ -480,18 +481,34 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         )
     }
     if (savePresetDialog) {
-        var name by remember { mutableStateOf("") }
+        var name by remember { mutableStateOf(ui.selected?.name.orEmpty()) }
+        var whole by remember { mutableStateOf(ui.selected == null) }
         AlertDialog(
             onDismissRequest = { savePresetDialog = false },
-            title = { Text("Save look as preset") },
+            title = { Text("Save as prefab") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Motion, effects and key of the selected sticker, and the backdrop (not the output settings).", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ui.selected?.let { sel ->
+                            FilterChip(!whole, { whole = false; name = sel.name }, label = { Text("${sel.name} + content", maxLines = 1) })
+                        }
+                        FilterChip(whole, { whole = true; if (name.isBlank() || name == ui.selected?.name) name = ui.title }, label = { Text("Whole scene") })
+                    }
+                    Text(
+                        if (whole) "Saved under Scenes: all elements, anchors, links and the backdrop."
+                        else "Saved under " + when (ui.selected?.kind) {
+                            com.subspace.stickerlab.data.ElementKind.FX_BUNDLE -> "FX Bundles"
+                            com.subspace.stickerlab.data.ElementKind.PARTICLES -> "Particles"
+                            else -> "Groups & Empties"
+                        } + ": the element with everything inside it.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text("Stickers become placeholders: your sticker fills them when the prefab is used.", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
                 }
             },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = { vm.savePreset(name); savePresetDialog = false }) { Text("Save") }
+                TextButton(enabled = name.isNotBlank(), onClick = { vm.savePrefab(name, whole); savePresetDialog = false }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { savePresetDialog = false }) { Text("Cancel") } },
         )
@@ -499,8 +516,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     deletePreset?.let { p ->
         AlertDialog(
             onDismissRequest = { deletePreset = null },
-            title = { Text("Delete preset \"${p.name}\"?") },
-            confirmButton = { TextButton(onClick = { vm.deletePreset(p); deletePreset = null }) { Text("Delete") } },
+            title = { Text("Delete prefab \"${p.name}\"?") },
+            confirmButton = { TextButton(onClick = { vm.deletePrefab(p); deletePreset = null }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deletePreset = null }) { Text("Cancel") } },
         )
     }

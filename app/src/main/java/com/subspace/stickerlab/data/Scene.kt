@@ -22,13 +22,51 @@ enum class ElementKind(val label: String) {
      * the folder's parent. Hiding / fading a folder hides / fades everything in it.
      */
     FOLDER("Folder"),
+    /**
+     * FX Bundle: carries motion and visual effects (no picture) and applies them to its parent,
+     * its children or the siblings below it (see [BundleSettings]). A container like an Empty:
+     * duplicate it, save it as a prefab, drop it onto anything.
+     */
+    FX_BUNDLE("FX Bundle"),
     ;
 
     /** Has a picture of its own. */
     val draws get() = this == STICKER || this == PARTICLES
     /** Has a coordinate system for its children (position, rotation, scale, motion). */
     val hasSpace get() = this != FOLDER
+    /** Holds other elements without a picture of its own. */
+    val isContainer get() = !draws
 }
+
+/** What an FX Bundle applies its effects / motion to. */
+@Serializable
+enum class BundleTarget(val label: String) {
+    /** Its parent (a folder / empty parent: everything in it; no parent: the whole scene). */
+    PARENT("Parent"),
+    /** The elements inside the bundle. */
+    CHILDREN("Content"),
+    /** Its siblings drawn below it, with their content (like an adjustment layer). */
+    BELOW("Siblings below"),
+}
+
+/** Which elements of the target an FX Bundle affects. */
+@Serializable
+enum class BundleFilter(val label: String) { ALL("All"), STICKERS("Stickers"), PARTICLES("Particles") }
+
+/** Settings of an FX Bundle. */
+@Serializable
+data class BundleSettings(
+    val target: BundleTarget = BundleTarget.PARENT,
+    /** Effects reach everything below the target (not only the target itself / direct children). */
+    val deep: Boolean = false,
+    val effects: Boolean = true,
+    val motion: Boolean = true,
+    /** CHILDREN: the bundle moves as one (content follows); off = every child moves on its own. */
+    val motionAsGroup: Boolean = true,
+    /** Effects before the element's own effects (else after). */
+    val effectsFirst: Boolean = false,
+    val only: BundleFilter = BundleFilter.ALL,
+)
 
 /**
  * Where an element sits. Without a parent: [x], [y] = center in the frame (0..1). With a parent:
@@ -78,6 +116,10 @@ data class Element(
     val collapsed: Boolean = false,
     /** Drawn behind its parent instead of in front of it. */
     val behindParent: Boolean = false,
+    /** FX_BUNDLE: what it applies to. */
+    val bundle: BundleSettings = BundleSettings(),
+    /** STICKER in a prefab: filled with your sticker when the prefab is used. */
+    val placeholder: Boolean = false,
 ) {
     val isSticker get() = kind == ElementKind.STICKER
     fun mod(id: String): VisualMod? = mods.firstOrNull { it.id == id }

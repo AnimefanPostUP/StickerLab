@@ -82,7 +82,8 @@ fun EffectsPanel(
     onPlace: (Placing) -> Unit,
 ) {
     val el = ui.selected ?: return NoElement()
-    if (!el.kind.draws) { Hint("${el.kind.label}s hold no picture: add effects to the elements inside."); return }
+    if (!el.kind.draws && el.kind != ElementKind.FX_BUNDLE) { Hint("${el.kind.label}s hold no picture: add effects to the elements inside, or put an FX Bundle in it."); return }
+    if (el.kind == ElementKind.FX_BUNDLE) Hint("These effects are added to every element the bundle reaches (${el.bundle.target.label.lowercase()}, see Element tab).")
     val host = LocalPropHost.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("${el.name}: ${el.mods.size} effects", Modifier.weight(1f).padding(start = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

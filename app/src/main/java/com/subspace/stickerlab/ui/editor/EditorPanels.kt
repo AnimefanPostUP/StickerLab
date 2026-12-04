@@ -77,6 +77,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.BackdropSettings
+import com.subspace.stickerlab.data.BundleFilter
+import com.subspace.stickerlab.data.BundleSettings
+import com.subspace.stickerlab.data.BundleTarget
+import com.subspace.stickerlab.data.Bundles
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Fx
@@ -91,7 +95,6 @@ import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.data.Pattern
-import com.subspace.stickerlab.data.Preset
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.ui.common.CategoryHeader
 import com.subspace.stickerlab.ui.common.ColorRow
@@ -171,6 +174,7 @@ private fun fxSet(fx: Fx, which: String, v: Float) = when (which) {
 fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit) {
     val el = ui.selected ?: return NoElement()
     if (el.kind == ElementKind.FOLDER) { Hint("Folders don't move. Put the elements into an Empty (Layers › ⋮) to animate them together."); return }
+    if (el.kind == ElementKind.FX_BUNDLE) Hint("This motion is added to what the bundle reaches (see Element tab).")
     val m = el.motion
     val doc = ui.doc
     CategoryHeader("Motion", Icons.Filled.Animation, m.on) { on -> vm.editSel { it.copy(motion = it.motion.copy(on = on)) } }
@@ -281,7 +285,8 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
         val path = Props.transform(el.id, spec.key)
         ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
     }
-    if (el.kind == ElementKind.STICKER && imageThumbs.size > 1) {
+    if (el.placeholder) Hint("Placeholder from a prefab: pick a picture below (or add a sticker in Layers).")
+    if (el.kind == ElementKind.STICKER && (imageThumbs.size > 1 || el.placeholder)) {
         SectionDivider()
         Text("Picture", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -291,7 +296,7 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
                     img, n,
                     Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
                         .border(if (sel) 2.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else Color.Gray, RoundedCornerShape(8.dp))
-                        .clickable { vm.editSel { it.copy(image = n) } },
+                        .clickable { vm.editSel { it.copy(image = n, placeholder = false) } },
                     contentScale = ContentScale.Fit,
                 )
             }
@@ -301,10 +306,47 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
         SectionDivider()
         ParticlesSection(el, doc, vm, imageThumbs, onColor)
     }
+    if (el.kind == ElementKind.FX_BUNDLE) {
+        SectionDivider()
+        BundleSection(el, doc, vm)
+    }
     if (el.kind == ElementKind.GROUP) {
         Hint("An Empty is an invisible placeholder: everything inside it moves, turns, scales and fades with it, its motion included. Shown as a cross on the preview while selected.")
     }
     if (!el.kind.draws) Hint("Opacity multiplies into everything inside.")
+}
+
+/** Settings of an FX Bundle: what it reaches, and a list of what it reaches right now. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BundleSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
+    val b = el.bundle
+    fun set(f: (BundleSettings) -> BundleSettings) = vm.editSel { it.copy(bundle = f(it.bundle)) }
+    Text("FX Bundle applies to", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp)) {
+        BundleTarget.entries.forEach { t ->
+            FilterChip(b.target == t, { set { it.copy(target = t) } }, label = { Text(t.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp)) {
+        Text("Only", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
+        BundleFilter.entries.forEach { f ->
+            FilterChip(b.only == f, { set { it.copy(only = f) } }, label = { Text(f.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        }
+    }
+    CompactToggle("Effects (Effects tab of this bundle)", b.effects) { v -> set { it.copy(effects = v) } }
+    CompactToggle("Motion (Motion tab of this bundle)", b.motion) { v -> set { it.copy(motion = v) } }
+    if (b.target == BundleTarget.CHILDREN) {
+        CompactToggle("Content moves as one (off: each element on its own)", b.motionAsGroup) { v -> set { it.copy(motionAsGroup = v) } }
+    }
+    CompactToggle("Effects reach everything inside the target", b.deep) { v -> set { it.copy(deep = v) } }
+    CompactToggle("Effects before the element's own (else after)", b.effectsFirst) { v -> set { it.copy(effectsFirst = v) } }
+    val bs = Bundles(doc)
+    val fx = bs.effectTargets(el).joinToString(", ") { it.name.ifBlank { it.kind.label } }
+    val mo = if (b.target == BundleTarget.CHILDREN && b.motionAsGroup) "the bundle itself (its content follows)"
+    else bs.motionTargets(el).joinToString(", ") { it.name.ifBlank { it.kind.label } }
+    Hint("Effects → ${fx.ifBlank { "nothing" }}\nMotion → ${mo.ifBlank { "nothing" }}" + if (!el.visible) "\n(hidden: the bundle is off)" else "")
+    Hint("Hide the bundle (Layers) to switch it off. Duplicate it or save it as a prefab to reuse it.")
 }
 
 private val EMISSION = listOf("count", "cycles", "life", "seed", "emitter", "emitW", "emitH")
@@ -499,59 +541,4 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
         "GIF transparency is on / off per pixel: soft edges are blended with the edge color. Pick the " +
             "background the GIF will be seen on (white or dark chat) for clean edges. Fewer colors and frames = smaller file.",
     )
-}
-
-// ---- Presets --------------------------------------------------------------------------------
-
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-@Composable
-fun PresetsPanel(
-    presets: List<Preset>,
-    thumbs: Map<Preset, List<ImageBitmap>>,
-    onApply: (Preset) -> Unit,
-    onDelete: (Preset) -> Unit,
-    onSave: () -> Unit,
-) {
-    var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Tap to apply · hold your own to delete", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 4.dp))
-        FilledTonalButton(onClick = onSave, modifier = Modifier.height(32.dp)) {
-            Icon(Icons.Filled.Add, null, Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("Save look", fontSize = 12.sp)
-        }
-    }
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-    ) {
-        presets.forEach { p ->
-            val frames = thumbs[p]
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.width(76.dp).clip(RoundedCornerShape(10.dp))
-                    .combinedClickable(onClick = { onApply(p) }, onLongClick = { if (!p.builtIn) onDelete(p) })
-                    .padding(2.dp),
-            ) {
-                Box(
-                    Modifier.size(70.dp).clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .then(if (!p.builtIn) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp)) else Modifier),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (frames != null && frames.isNotEmpty()) {
-                        Image(
-                            frames[tick % frames.size], p.name, Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit, filterQuality = FilterQuality.Medium,
-                        )
-                    } else {
-                        Icon(Icons.Filled.Animation, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                    }
-                }
-                Text(p.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
 }

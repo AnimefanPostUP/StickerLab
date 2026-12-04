@@ -72,6 +72,7 @@ enum class ModType {
     PIXELATE, WAVE, RGB_SPLIT, GLITCH, ZOOM_BLUR,
     SPEED_LINES, RAIN, SPARKLES, TRAIL, CAPTION, HEARTS,
     DEEP_FRY, VAPORWAVE, TRIGGERED, JPEG,
+    MOTION_BLUR, AFTERIMAGE,
 }
 
 object ModSpecs {
@@ -292,6 +293,38 @@ object ModSpecs {
             listOf(col("color", "Tint", 0x00FFFFFF)),
             blend = ModBlend.BEHIND,
             description = "Ghost copies where the element just was (speed effect). Tint alpha = how much it is tinted.",
+        ),
+        ModSpec(
+            ModType.MOTION_BLUR, "Motion blur", ModGroup.DISTORT,
+            listOf(
+                f("shutter", "Shutter", 0f, 1f, 0.35f, TrackHint.WIDTH),
+                n("samples", "Samples", 2, 16, 8, TrackHint.PLAIN),
+                ch("align", "Window", 0, "Trailing", "Centered"),
+            ),
+            blend = ModBlend.REPLACE,
+            description = "Smears the element along its own motion (averages it over a short time window). " +
+                "Needs motion; best first in the stack, effects above it are not in the blurred copies.",
+        ),
+        ModSpec(
+            ModType.AFTERIMAGE, "Afterimage chain", ModGroup.OVERLAY,
+            listOf(
+                n("count", "Copies", 1, 16, 6, TrackHint.PLAIN),
+                ch("timing", "Copies", 0, "Frozen snapshots", "Smooth"),
+                n("rate", "Snapshots / loop", 4, 60, 24, TrackHint.PLAIN),
+                n("gap", "Snapshots apart", 1, 8, 2, TrackHint.PLAIN),
+                f("fade", "Fade out", 0f, 1f, 0.75f, TrackHint.OPACITY),
+                f("tint", "Tint", 0f, 1f, 0.85f, TrackHint.SATURATION),
+                f("hue", "Hue drift", -180f, 180f, 0f, TrackHint.HUE, "%.0f°"),
+                f("glow", "Glow", 0f, 1f, 0.5f, TrackHint.SOFTNESS),
+                f("drift", "Offset per copy", 0f, 1f, 0f, TrackHint.WIDTH),
+                f("angle", "Offset direction", -180f, 180f, 180f, TrackHint.ANGLE, "%.0f°"),
+                f("grow", "Size per copy", -1f, 1f, 0f, TrackHint.WIDTH),
+                b("additive", "Additive (light)", false),
+            ),
+            listOf(col("a", "Newest copy", 0xFF00F0FF), col("b", "Oldest copy", 0xFFFF2BD6)),
+            blend = ModBlend.BEHIND,
+            description = "A chain of colored copies where the element was, fading away (cyber \"overdrive\" look). " +
+                "Frozen = held snapshots, Smooth = follows the motion. Offset per copy makes a chain even without motion.",
         ),
         ModSpec(
             ModType.CAPTION, "Caption", ModGroup.OVERLAY,
