@@ -1,0 +1,102 @@
+package com.subspace.stickerlab.data
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import java.io.File
+
+/** Clipboard slots: one per kind of value, so copying a number never replaces a copied effect. */
+@Serializable
+enum class ClipKind(val label: String) {
+    NUMBER("Numbers"),
+    COLOR("Colors"),
+    TEXT("Texts"),
+    ANCHOR("Anchors"),
+    EFFECT("Effects"),
+    MOTION("Motion"),
+    PARTICLES("Particles"),
+    LINK("Links"),
+}
+
+/**
+ * One copied thing. [sourcePath] remembers where it came from, so a link can be made to it
+ * ("paste as link"). Only the field(s) of its [kind] are used.
+ */
+@Serializable
+data class ClipEntry(
+    val kind: ClipKind,
+    val label: String,
+    val sourcePath: String = "",
+    val projectId: String = "",
+    val number: Float = 0f,
+    val color: Int = 0,
+    val text: String = "",
+    /** ANCHOR: an effect's anchor setting, or a named anchor ([anchor] then holds its position). */
+    val anchorRef: AnchorRef? = null,
+    val anchor: Anchor? = null,
+    /** EFFECT: one effect, or a whole stack. */
+    val mods: List<VisualMod> = emptyList(),
+    /** MOTION: all motion, or one effect ([fxName]). */
+    val motion: MotionSettings? = null,
+    val fxName: String = "",
+    val fx: Fx? = null,
+    val motionSpace: ModSpace? = null,
+    /** PARTICLES */
+    val particles: Map<String, Float> = emptyMap(),
+    val particleColors: Map<String, Int> = emptyMap(),
+    /** LINK: the link with its settings (target is replaced when pasted). */
+    val link: PropLink? = null,
+    val time: Long = System.currentTimeMillis(),
+)
+
+/** App-wide clipboard (works across projects), kept in clipboard.json. Every slot keeps its last [PER_SLOT] entries. */
+class LabClipboard private constructor(context: Context) {
+    private val file = File(context.filesDir, "clipboard.json")
+    private val serializer = ListSerializer(ClipEntry.serializer())
+    private val _slots = MutableStateFlow(load())
+    /** Newest first, per kind. */
+    val slots: StateFlow<Map<ClipKind, List<ClipEntry>>> = _slots.asStateFlow()
+
+    private fun load(): Map<ClipKind, List<ClipEntry>> = runCatching {
+        if (file.exists()) LabStore.json.decodeFromString(serializer, file.readText()).groupBy { it.kind } else emptyMap()
+    }.getOrDefault(emptyMap())
+
+    private fun store(m: Map<ClipKind, List<ClipEntry>>) {
+        _slots.value = m
+        runCatching {
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(LabStore.json.encodeToString(serializer, m.values.flatten()))
+            tmp.renameTo(file)
+        }
+    }
+
+    @Synchronized
+    fun put(e: ClipEntry) {
+        val cur = _slots.value
+        val list = listOf(e) + cur[e.kind].orEmpty().filter { it.time != e.time }
+        store(cur + (e.kind to list.take(PER_SLOT)))
+    }
+
+    fun latest(kind: ClipKind): ClipEntry? = _slots.value[kind]?.firstOrNull()
+    fun list(kind: ClipKind): List<ClipEntry> = _slots.value[kind].orEmpty()
+
+    @Synchronized
+    fun remove(e: ClipEntry) {
+        val cur = _slots.value
+        store(cur + (e.kind to cur[e.kind].orEmpty().filter { it != e }))
+    }
+
+    @Synchronized
+    fun clear(kind: ClipKind) = store(_slots.value - kind)
+
+    companion object {
+        const val PER_SLOT = 6
+        @Volatile private var instance: LabClipboard? = null
+
+        fun get(context: Context): LabClipboard =
+            instance ?: synchronized(this) { instance ?: LabClipboard(context.applicationContext).also { instance = it } }
+    }
+}

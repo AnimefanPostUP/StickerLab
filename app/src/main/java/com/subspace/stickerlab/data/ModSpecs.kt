@@ -1,0 +1,443 @@
+package com.subspace.stickerlab.data
+
+import kotlinx.serialization.Serializable
+
+/** How a slider's track looks (mapped to the UI's slider tracks). */
+enum class TrackHint { PLAIN, SPEED, ANGLE, HUE, WIDTH, HEIGHT, NOISE, RAINBOW, STROBE, INVERT, SATURATION, EXPOSURE, CONTRAST, SOFTNESS, OPACITY }
+
+enum class ParamKind { FLOAT, INT, CHOICE, BOOL }
+
+/** One number of an effect / particle system: range, default and how it is edited. */
+data class ParamSpec(
+    val key: String,
+    val label: String,
+    val min: Float,
+    val max: Float,
+    val default: Float,
+    val kind: ParamKind = ParamKind.FLOAT,
+    val options: List<String> = emptyList(),
+    val track: TrackHint = TrackHint.PLAIN,
+    /** Shown only when this returns true for the current values. */
+    val visible: ((key: (String) -> Float) -> Boolean)? = null,
+    val format: String? = null,
+) {
+    val span get() = (max - min).takeIf { it != 0f } ?: 1f
+    fun clamp(v: Float): Float {
+        val c = v.coerceIn(min, max)
+        return if (kind == ParamKind.FLOAT) c else Math.round(c).toFloat()
+    }
+}
+
+data class ColorSpec(val key: String, val label: String, val default: Int)
+
+enum class ModGroup(val label: String) { COLOR("Color"), LIGHT("Light & shape"), DISTORT("Distort"), OVERLAY("Overlay"), MEME("Meme") }
+
+/** Everything the editor and the renderer need to know about one effect type. */
+data class ModSpec(
+    val type: ModType,
+    val label: String,
+    val group: ModGroup,
+    val params: List<ParamSpec> = emptyList(),
+    val colors: List<ColorSpec> = emptyList(),
+    /** Default text (null = no text). */
+    val text: String? = null,
+    val blend: ModBlend = ModBlend.REPLACE,
+    val clip: Boolean = false,
+    /** What the anchor means for this effect (null = no anchor). */
+    val anchorLabel: String? = null,
+    val description: String = "",
+) {
+    fun param(key: String) = params.firstOrNull { it.key == key }
+    fun color(key: String) = colors.firstOrNull { it.key == key }
+}
+
+private fun f(key: String, label: String, min: Float, max: Float, def: Float, track: TrackHint = TrackHint.PLAIN, format: String? = null) =
+    ParamSpec(key, label, min, max, def, ParamKind.FLOAT, track = track, format = format)
+
+private fun n(key: String, label: String, min: Int, max: Int, def: Int, track: TrackHint = TrackHint.SPEED) =
+    ParamSpec(key, label, min.toFloat(), max.toFloat(), def.toFloat(), ParamKind.INT, track = track, format = "%.0f")
+
+private fun ch(key: String, label: String, def: Int, vararg options: String) =
+    ParamSpec(key, label, 0f, (options.size - 1).toFloat(), def.toFloat(), ParamKind.CHOICE, options.toList())
+
+private fun b(key: String, label: String, def: Boolean) =
+    ParamSpec(key, label, 0f, 1f, if (def) 1f else 0f, ParamKind.BOOL)
+
+private fun col(key: String, label: String, def: Long) = ColorSpec(key, label, def.toInt())
+
+@Serializable
+enum class ModType {
+    ADJUST, HUE_CYCLE, STROBE, INVERT_FLASH, TINT_PULSE, RAINBOW, PATTERN, POSTERIZE, GRADIENT_MAP,
+    GLOW, OUTLINE, SHADOW, SHINE, SCANLINES, VIGNETTE,
+    PIXELATE, WAVE, RGB_SPLIT, GLITCH, ZOOM_BLUR,
+    SPEED_LINES, RAIN, SPARKLES, TRAIL, CAPTION, HEARTS,
+    DEEP_FRY, VAPORWAVE, TRIGGERED, JPEG,
+}
+
+object ModSpecs {
+    private val all: Map<ModType, ModSpec> = listOf(
+        // ---- color -------------------------------------------------------------------------
+        ModSpec(
+            ModType.ADJUST, "Adjust", ModGroup.COLOR,
+            listOf(
+                f("brightness", "Brightness", -1f, 1f, 0f, TrackHint.EXPOSURE),
+                f("contrast", "Contrast", -1f, 1f, 0f, TrackHint.CONTRAST),
+                f("saturation", "Saturation", -1f, 1f, 0f, TrackHint.SATURATION),
+                f("hue", "Hue", -180f, 180f, 0f, TrackHint.HUE, "%.0f°"),
+            ),
+            description = "Static brightness, contrast, saturation and hue.",
+        ),
+        ModSpec(
+            ModType.HUE_CYCLE, "Hue cycle", ModGroup.COLOR,
+            listOf(f("amount", "Strength", 0f, 1f, 1f, TrackHint.HUE), n("speed", "Turns", -4, 4, 1)),
+            description = "Turns all colors around the color wheel.",
+        ),
+        ModSpec(
+            ModType.STROBE, "Strobe", ModGroup.COLOR,
+            listOf(f("amount", "Flash", 0f, 1f, 0.6f, TrackHint.STROBE), n("speed", "Flashes", 1, 16, 4)),
+        ),
+        ModSpec(
+            ModType.INVERT_FLASH, "Invert flash", ModGroup.COLOR,
+            listOf(f("amount", "Strength", 0f, 1f, 1f, TrackHint.INVERT), n("speed", "Flashes", 1, 8, 2)),
+        ),
+        ModSpec(
+            ModType.TINT_PULSE, "Tint pulse", ModGroup.COLOR,
+            listOf(f("amount", "Strength", 0f, 1f, 0.7f, TrackHint.SATURATION), n("speed", "Pulses", 0, 8, 2)),
+            listOf(col("color", "Tint color", 0xFFFF3B6B)),
+            blend = ModBlend.COLOR, clip = true,
+            description = "Colors the element, pulsing (0 pulses = steady).",
+        ),
+        ModSpec(
+            ModType.RAINBOW, "Rainbow", ModGroup.COLOR,
+            listOf(
+                f("amount", "Strength", 0f, 1f, 0.7f, TrackHint.RAINBOW),
+                n("speed", "Passes", -4, 4, 1),
+                f("width", "Band width", 0f, 1f, 0.4f, TrackHint.WIDTH),
+                f("angle", "Angle", 0f, 180f, 45f, TrackHint.ANGLE, "%.0f°"),
+            ),
+            blend = ModBlend.COLOR, clip = true,
+            description = "Moving rainbow bands over the colors (black lines stay black).",
+        ),
+        ModSpec(
+            ModType.PATTERN, "Pattern", ModGroup.COLOR,
+            listOf(
+                ch("pattern", "Pattern", 1, *Pattern.entries.map { it.label }.toTypedArray()),
+                ch("area", "Area", 0, "Element", "Keyed area", "Whole frame"),
+                n("speed", "Speed", -4, 4, 1),
+                f("scale", "Size", 0f, 1f, 0.5f, TrackHint.WIDTH),
+                f("angle", "Angle", 0f, 180f, 30f, TrackHint.ANGLE, "%.0f°"),
+            ),
+            listOf(col("a", "Color 1", 0xFFFFD43B), col("b", "Color 2", 0xFFFF4D8D)),
+            blend = ModBlend.MULTIPLY, clip = true, anchorLabel = "Center",
+            description = "Animated pattern on the element, in the keyed-out area (e.g. a rainbow border) or over the frame.",
+        ),
+        ModSpec(
+            ModType.POSTERIZE, "Posterize", ModGroup.COLOR,
+            listOf(n("levels", "Levels", 2, 12, 4, TrackHint.PLAIN)),
+            description = "Fewer color steps (poster / cel look).",
+        ),
+        ModSpec(
+            ModType.GRADIENT_MAP, "Gradient map", ModGroup.COLOR,
+            listOf(n("speed", "Shift", -4, 4, 0)),
+            listOf(col("dark", "Dark", 0xFF2B1055), col("mid", "Middle", 0xFFFF3D7F), col("light", "Light", 0xFFFFE66D)),
+            description = "Maps brightness to three colors (duotone / tritone).",
+        ),
+        // ---- light & shape -----------------------------------------------------------------
+        ModSpec(
+            ModType.GLOW, "Glow", ModGroup.LIGHT,
+            listOf(
+                f("radius", "Radius", 0f, 1f, 0.4f, TrackHint.WIDTH),
+                f("strength", "Strength", 0f, 2f, 1f, TrackHint.OPACITY),
+                n("speed", "Pulses", 0, 8, 0),
+            ),
+            listOf(col("color", "Glow color", 0xFFFFE14D)),
+            blend = ModBlend.BEHIND,
+        ),
+        ModSpec(
+            ModType.OUTLINE, "Outline", ModGroup.LIGHT,
+            listOf(f("width", "Width", 0f, 1f, 0.3f, TrackHint.WIDTH), n("speed", "Color cycle", -4, 4, 0)),
+            listOf(col("color", "Outline color", 0xFFFFFFFF)),
+            blend = ModBlend.BEHIND,
+            description = "A solid border around the shape (stack several for the classic sticker look).",
+        ),
+        ModSpec(
+            ModType.SHADOW, "Drop shadow", ModGroup.LIGHT,
+            listOf(
+                f("distance", "Distance", 0f, 1f, 0.3f, TrackHint.WIDTH),
+                f("angle", "Angle", 0f, 360f, 120f, TrackHint.ANGLE, "%.0f°"),
+                f("blur", "Blur", 0f, 1f, 0.3f, TrackHint.SOFTNESS),
+                f("strength", "Darkness", 0f, 1f, 0.5f, TrackHint.OPACITY),
+            ),
+            listOf(col("color", "Shadow color", 0xFF000000)),
+            blend = ModBlend.BEHIND, anchorLabel = "Light source",
+            description = "With an anchor the shadow points away from it (a moving light).",
+        ),
+        ModSpec(
+            ModType.SHINE, "Shine", ModGroup.LIGHT,
+            listOf(
+                n("speed", "Sweeps", 1, 6, 1),
+                f("width", "Width", 0f, 1f, 0.3f, TrackHint.WIDTH),
+                f("angle", "Angle", 0f, 180f, 60f, TrackHint.ANGLE, "%.0f°"),
+                f("amount", "Brightness", 0f, 1f, 0.8f, TrackHint.EXPOSURE),
+                f("pause", "Pause", 0f, 0.9f, 0.5f),
+            ),
+            listOf(col("color", "Shine color", 0xFFFFFFFF)),
+            blend = ModBlend.ADD, clip = true,
+            description = "A glint sweeping over the element.",
+        ),
+        ModSpec(
+            ModType.SCANLINES, "Scanlines", ModGroup.LIGHT,
+            listOf(f("spacing", "Spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), f("amount", "Darkness", 0f, 1f, 0.5f, TrackHint.OPACITY), n("speed", "Scroll", -4, 4, 1)),
+            blend = ModBlend.MULTIPLY, clip = true,
+            description = "Old TV lines.",
+        ),
+        ModSpec(
+            ModType.VIGNETTE, "Spotlight", ModGroup.LIGHT,
+            listOf(f("radius", "Radius", 0f, 1f, 0.5f, TrackHint.WIDTH), f("softness", "Softness", 0f, 1f, 0.5f, TrackHint.SOFTNESS), f("amount", "Darkness", 0f, 1f, 0.8f, TrackHint.OPACITY), n("speed", "Pulses", 0, 8, 0)),
+            listOf(col("color", "Color", 0xFF000000)),
+            blend = ModBlend.OVER, clip = true, anchorLabel = "Light center",
+        ),
+        // ---- distort -----------------------------------------------------------------------
+        ModSpec(
+            ModType.PIXELATE, "Pixelate", ModGroup.DISTORT,
+            listOf(f("amount", "Block size", 0f, 1f, 0.3f, TrackHint.WIDTH), n("speed", "Pulses", 0, 8, 0)),
+        ),
+        ModSpec(
+            ModType.WAVE, "Wave", ModGroup.DISTORT,
+            listOf(
+                f("amount", "Strength", 0f, 1f, 0.3f, TrackHint.HEIGHT),
+                f("length", "Wave length", 0f, 1f, 0.5f, TrackHint.WIDTH),
+                n("speed", "Waves", -6, 6, 2),
+                ch("dir", "Direction", 0, "Sideways", "Up / down", "Both"),
+            ),
+            description = "Wavy distortion (flag / underwater).",
+        ),
+        ModSpec(
+            ModType.RGB_SPLIT, "RGB split", ModGroup.DISTORT,
+            listOf(f("amount", "Offset", 0f, 1f, 0.3f, TrackHint.WIDTH), n("speed", "Jitter", 0, 16, 4), f("angle", "Angle", 0f, 360f, 0f, TrackHint.ANGLE, "%.0f°")),
+            description = "Color channels pulled apart (chromatic aberration).",
+        ),
+        ModSpec(
+            ModType.GLITCH, "Glitch", ModGroup.DISTORT,
+            listOf(f("amount", "Strength", 0f, 1f, 0.4f, TrackHint.NOISE), n("slices", "Slices", 2, 24, 8, TrackHint.PLAIN), n("speed", "Rate", 1, 16, 6), n("seed", "Seed", 0, 99, 1, TrackHint.PLAIN)),
+            description = "Sliced, shifted rows with color noise.",
+        ),
+        ModSpec(
+            ModType.ZOOM_BLUR, "Zoom blur", ModGroup.DISTORT,
+            listOf(f("amount", "Strength", 0f, 1f, 0.3f, TrackHint.WIDTH), n("steps", "Steps", 2, 12, 6, TrackHint.PLAIN), n("speed", "Pulses", 0, 8, 0)),
+            blend = ModBlend.REPLACE, anchorLabel = "Zoom center",
+            description = "Speed blur toward the anchor.",
+        ),
+        // ---- overlay -----------------------------------------------------------------------
+        ModSpec(
+            ModType.SPEED_LINES, "Speed lines", ModGroup.OVERLAY,
+            listOf(
+                ch("mode", "Kind", 0, "Anime focus", "Horizontal", "Vertical"),
+                n("count", "Lines", 8, 120, 48, TrackHint.PLAIN),
+                f("length", "Length", 0f, 1f, 0.5f, TrackHint.WIDTH),
+                f("thickness", "Thickness", 0f, 1f, 0.3f, TrackHint.WIDTH),
+                f("inner", "Free middle", 0f, 1f, 0.45f, TrackHint.WIDTH),
+                n("speed", "Flicker", 1, 16, 6),
+            ),
+            listOf(col("color", "Line color", 0xFF000000)),
+            blend = ModBlend.BEHIND, anchorLabel = "Focus point",
+            description = "Manga speed / focus lines; a speed effect.",
+        ),
+        ModSpec(
+            ModType.RAIN, "Rain", ModGroup.OVERLAY,
+            listOf(
+                n("count", "Drops", 10, 300, 80, TrackHint.PLAIN),
+                f("angle", "Wind", -45f, 45f, 12f, TrackHint.ANGLE, "%.0f°"),
+                f("length", "Length", 0f, 1f, 0.35f, TrackHint.HEIGHT),
+                f("thickness", "Thickness", 0f, 1f, 0.25f, TrackHint.WIDTH),
+                n("speed", "Falls", 1, 6, 2),
+                f("splash", "Splashes", 0f, 1f, 0.4f),
+                ch("place", "Area", 0, "Whole frame", "On element"),
+            ),
+            listOf(col("color", "Drop color", 0xCC9AC8FF)),
+            blend = ModBlend.OVER,
+            description = "Falling rain, loops seamlessly.",
+        ),
+        ModSpec(
+            ModType.SPARKLES, "Sparkles", ModGroup.OVERLAY,
+            listOf(
+                n("count", "Sparkles", 1, 60, 12, TrackHint.PLAIN),
+                f("size", "Size", 0f, 1f, 0.35f, TrackHint.WIDTH),
+                f("spread", "Spread", 0f, 1f, 0.7f, TrackHint.WIDTH),
+                n("speed", "Twinkles", 1, 8, 2),
+                n("seed", "Seed", 0, 99, 3, TrackHint.PLAIN),
+            ),
+            listOf(col("color", "Color", 0xFFFFF7AE)),
+            blend = ModBlend.OVER, anchorLabel = "Center",
+        ),
+        ModSpec(
+            ModType.HEARTS, "Floating hearts", ModGroup.OVERLAY,
+            listOf(
+                n("count", "Hearts", 1, 30, 6, TrackHint.PLAIN),
+                f("size", "Size", 0f, 1f, 0.4f, TrackHint.WIDTH),
+                f("spread", "Spread", 0f, 1f, 0.6f, TrackHint.WIDTH),
+                n("speed", "Rises", 1, 4, 1),
+                n("seed", "Seed", 0, 99, 5, TrackHint.PLAIN),
+            ),
+            listOf(col("color", "Color", 0xFFFF4D8D)),
+            blend = ModBlend.OVER, anchorLabel = "Start point",
+        ),
+        ModSpec(
+            ModType.TRAIL, "Motion trail", ModGroup.OVERLAY,
+            listOf(
+                n("count", "Ghosts", 1, 8, 4, TrackHint.PLAIN),
+                f("spacing", "Spacing", 0f, 1f, 0.3f, TrackHint.WIDTH),
+                f("fade", "Fade", 0f, 1f, 0.6f, TrackHint.OPACITY),
+            ),
+            listOf(col("color", "Tint", 0x00FFFFFF)),
+            blend = ModBlend.BEHIND,
+            description = "Ghost copies where the element just was (speed effect). Tint alpha = how much it is tinted.",
+        ),
+        ModSpec(
+            ModType.CAPTION, "Caption", ModGroup.OVERLAY,
+            listOf(
+                ch("place", "Place", 1, "Top", "Bottom", "Anchor"),
+                f("size", "Size", 0f, 1f, 0.45f, TrackHint.WIDTH),
+                f("outline", "Outline", 0f, 1f, 0.5f, TrackHint.WIDTH),
+                ch("anim", "Animation", 0, "None", "Shake", "Pop", "Wave", "Rainbow", "Typewriter"),
+                n("speed", "Speed", 1, 8, 2),
+                b("bar", "Bar behind", false),
+            ),
+            listOf(col("color", "Text color", 0xFFFFFFFF), col("stroke", "Outline color", 0xFF000000), col("barColor", "Bar color", 0xFFE53935)),
+            text = "WHEN THE",
+            blend = ModBlend.OVER, anchorLabel = "Text position",
+            description = "Meme text (bold with an outline).",
+        ),
+        // ---- meme --------------------------------------------------------------------------
+        ModSpec(
+            ModType.DEEP_FRY, "Deep fried", ModGroup.MEME,
+            listOf(f("amount", "Fry", 0f, 1f, 0.7f, TrackHint.SATURATION), f("noise", "Crunch", 0f, 1f, 0.5f, TrackHint.NOISE), n("speed", "Sizzle", 0, 8, 2)),
+            description = "Oversaturated, crunchy, orange: the deep-fried meme.",
+        ),
+        ModSpec(
+            ModType.VAPORWAVE, "Vaporwave", ModGroup.MEME,
+            listOf(f("amount", "Strength", 0f, 1f, 0.8f, TrackHint.HUE), n("speed", "Shift", -4, 4, 1), f("lines", "Scanlines", 0f, 1f, 0.3f, TrackHint.OPACITY)),
+            description = "Pink / cyan aesthetic.",
+        ),
+        ModSpec(
+            ModType.TRIGGERED, "Triggered", ModGroup.MEME,
+            listOf(f("amount", "Red", 0f, 1f, 0.6f, TrackHint.SATURATION), f("shake", "Shake", 0f, 1f, 0.6f, TrackHint.NOISE), n("speed", "Rate", 2, 24, 12)),
+            text = "TRIGGERED",
+            description = "Red tint, jitter and the label bar.",
+        ),
+        ModSpec(
+            ModType.JPEG, "Needs more JPEG", ModGroup.MEME,
+            listOf(f("amount", "Blockiness", 0f, 1f, 0.6f, TrackHint.NOISE), n("levels", "Color levels", 2, 16, 5, TrackHint.PLAIN)),
+            description = "Blocky low-quality look.",
+        ),
+    ).associateBy { it.type }
+
+    fun spec(type: ModType): ModSpec = all.getValue(type)
+    val types: List<ModType> get() = ModType.entries
+    fun byGroup(): Map<ModGroup, List<ModSpec>> = ModType.entries.map { spec(it) }.groupBy { it.group }
+}
+
+/** Settings of a particle system (values by key in [Element.particles]). */
+object ParticleSpecs {
+    val SHAPES = listOf("Circle", "Square", "Star", "Heart", "Drop", "Streak", "Sparkle", "Ring", "Triangle", "Confetti", "Snowflake", "Sticker")
+    const val SHAPE_STICKER = 11
+    val EMITTERS = listOf("Point", "Line", "Circle", "Area", "Ring", "Whole frame")
+    val COLOR_MODES = listOf("Color 1", "1 → 2 over life", "Random 1 – 2", "Rainbow", "Rainbow over life")
+
+    val params: List<ParamSpec> = listOf(
+        n("count", "Count", 1, 300, 40, TrackHint.PLAIN),
+        n("cycles", "Repeats / loop", 1, 8, 1),
+        f("life", "Life", 0.05f, 1f, 1f, TrackHint.WIDTH),
+        n("seed", "Seed", 0, 999, 7, TrackHint.PLAIN),
+        ch("shape", "Shape", 0, *SHAPES.toTypedArray()),
+        // emitter
+        ch("emitter", "Emitter", 0, *EMITTERS.toTypedArray()),
+        f("emitW", "Emitter width", 0f, 1.5f, 0.3f, TrackHint.WIDTH),
+        f("emitH", "Emitter height", 0f, 1.5f, 0.3f, TrackHint.HEIGHT),
+        // movement
+        f("direction", "Direction", -180f, 180f, -90f, TrackHint.ANGLE, "%.0f°"),
+        f("spread", "Spread", 0f, 360f, 40f, TrackHint.ANGLE, "%.0f°"),
+        f("speed", "Distance", 0f, 1.5f, 0.45f, TrackHint.SPEED),
+        f("speedVar", "Distance random", 0f, 1f, 0.3f, TrackHint.NOISE),
+        f("gravity", "Gravity", -1f, 1f, 0f, TrackHint.HEIGHT),
+        f("drag", "Slow down", 0f, 1f, 0f),
+        f("noise", "Noise", 0f, 1f, 0.1f, TrackHint.NOISE),
+        f("noiseFreq", "Noise detail", 0f, 1f, 0.3f, TrackHint.NOISE),
+        b("alignToMotion", "Point along the motion", false),
+        f("stretch", "Stretch by speed", 0f, 1f, 0f, TrackHint.WIDTH),
+        // look
+        f("size", "Size", 0f, 0.4f, 0.05f, TrackHint.WIDTH),
+        f("sizeVar", "Size random", 0f, 1f, 0.4f, TrackHint.NOISE),
+        f("sizeStart", "Size at birth", 0f, 2f, 1f, TrackHint.WIDTH),
+        f("sizeEnd", "Size at death", 0f, 2f, 0.4f, TrackHint.WIDTH),
+        f("fadeIn", "Fade in", 0f, 1f, 0.1f, TrackHint.OPACITY),
+        f("fadeOut", "Fade out", 0f, 1f, 0.35f, TrackHint.OPACITY),
+        ch("falloff", "Falloff curve", 0, "Linear", "Smooth", "Sharp", "Soft"),
+        f("opacity", "Opacity", 0f, 1f, 1f, TrackHint.OPACITY),
+        f("spin", "Spin", -4f, 4f, 0f, TrackHint.SPEED, "%.1f"),
+        f("spinVar", "Spin random", 0f, 1f, 0.5f, TrackHint.NOISE),
+        ch("colorMode", "Color", 1, *COLOR_MODES.toTypedArray()),
+        f("hueVar", "Hue random", 0f, 1f, 0f, TrackHint.HUE),
+        f("softness", "Edge glow", 0f, 1f, 0f, TrackHint.SOFTNESS),
+        b("additive", "Add light (glow)", false),
+        b("clipToFrame", "Wrap around the frame", false),
+    )
+    val colors: List<ColorSpec> = listOf(
+        col("a", "Color 1", 0xFFFFD43B),
+        col("b", "Color 2", 0xFFFF4D8D),
+    )
+
+    fun param(key: String) = params.firstOrNull { it.key == key }
+    fun color(key: String) = colors.firstOrNull { it.key == key }
+
+    /** Ready-made systems (meme / weather), applied as values. */
+    val PRESETS: List<Pair<String, Map<String, Float>>> = listOf(
+        "Fountain" to mapOf("count" to 50f, "emitter" to 0f, "direction" to -90f, "spread" to 30f, "speed" to 0.7f, "gravity" to 0.8f, "shape" to 0f, "colorMode" to 2f, "fadeOut" to 0.3f),
+        "Rain" to mapOf(
+            "count" to 120f, "emitter" to 1f, "emitW" to 1.4f, "direction" to 100f, "spread" to 0f, "speed" to 1.3f, "speedVar" to 0.1f,
+            "shape" to 5f, "size" to 0.04f, "sizeVar" to 0.3f, "sizeStart" to 1f, "sizeEnd" to 1f, "fadeIn" to 0f, "fadeOut" to 0.05f,
+            "alignToMotion" to 1f, "stretch" to 0.6f, "colorMode" to 0f, "opacity" to 0.7f, "noise" to 0f, "cycles" to 2f,
+        ),
+        "Snow" to mapOf(
+            "count" to 70f, "emitter" to 1f, "emitW" to 1.4f, "direction" to 90f, "spread" to 20f, "speed" to 1.1f, "shape" to 10f,
+            "size" to 0.035f, "sizeVar" to 0.6f, "sizeStart" to 1f, "sizeEnd" to 1f, "noise" to 0.35f, "colorMode" to 0f, "fadeOut" to 0.1f, "spin" to 0.5f,
+        ),
+        "Confetti" to mapOf(
+            "count" to 80f, "emitter" to 0f, "direction" to -90f, "spread" to 120f, "speed" to 0.8f, "gravity" to 0.6f, "drag" to 0.4f,
+            "shape" to 9f, "size" to 0.035f, "colorMode" to 3f, "spin" to 2f, "spinVar" to 1f, "fadeOut" to 0.2f, "sizeEnd" to 1f,
+        ),
+        "Hearts" to mapOf(
+            "count" to 16f, "emitter" to 1f, "emitW" to 0.6f, "direction" to -90f, "spread" to 20f, "speed" to 0.6f, "shape" to 3f,
+            "size" to 0.08f, "noise" to 0.3f, "sizeStart" to 0.5f, "sizeEnd" to 1.2f, "colorMode" to 0f, "fadeOut" to 0.4f,
+        ),
+        "Sparkle burst" to mapOf(
+            "count" to 30f, "emitter" to 0f, "spread" to 360f, "speed" to 0.5f, "drag" to 0.7f, "shape" to 6f, "size" to 0.06f,
+            "colorMode" to 4f, "additive" to 1f, "spin" to 1f, "fadeOut" to 0.5f, "sizeEnd" to 0.2f, "cycles" to 2f,
+        ),
+        "Fire" to mapOf(
+            "count" to 90f, "emitter" to 1f, "emitW" to 0.35f, "direction" to -90f, "spread" to 25f, "speed" to 0.45f, "speedVar" to 0.5f,
+            "shape" to 0f, "size" to 0.08f, "sizeStart" to 1f, "sizeEnd" to 0.1f, "noise" to 0.4f, "colorMode" to 1f, "softness" to 0.8f,
+            "additive" to 1f, "fadeIn" to 0.05f, "fadeOut" to 0.6f, "cycles" to 2f,
+        ),
+        "Bubbles" to mapOf(
+            "count" to 25f, "emitter" to 1f, "emitW" to 0.8f, "direction" to -90f, "spread" to 10f, "speed" to 0.9f, "shape" to 7f,
+            "size" to 0.05f, "sizeVar" to 0.7f, "noise" to 0.3f, "colorMode" to 0f, "fadeOut" to 0.15f, "sizeStart" to 0.6f, "sizeEnd" to 1.1f,
+        ),
+        "Orbit ring" to mapOf(
+            "count" to 24f, "emitter" to 4f, "emitW" to 0.8f, "emitH" to 0.8f, "speed" to 0f, "noise" to 0f, "shape" to 2f,
+            "size" to 0.04f, "fadeIn" to 0f, "fadeOut" to 0f, "sizeEnd" to 1f, "colorMode" to 3f,
+        ),
+        "Money rain" to mapOf(
+            "count" to 40f, "emitter" to 1f, "emitW" to 1.4f, "direction" to 90f, "spread" to 15f, "speed" to 1.2f, "shape" to 1f,
+            "size" to 0.06f, "spin" to 1f, "spinVar" to 1f, "noise" to 0.3f, "colorMode" to 0f, "sizeEnd" to 1f, "fadeOut" to 0.05f,
+        ),
+    )
+    val PRESET_COLORS: Map<String, Pair<Int, Int>> = mapOf(
+        "Rain" to (0xFF9AC8FF.toInt() to 0xFF9AC8FF.toInt()),
+        "Snow" to (0xFFFFFFFF.toInt() to 0xFFDDEEFF.toInt()),
+        "Hearts" to (0xFFFF4D8D.toInt() to 0xFFFF9EC4.toInt()),
+        "Fire" to (0xFFFFE14D.toInt() to 0xFFFF3B1F.toInt()),
+        "Bubbles" to (0xFFBDF0FF.toInt() to 0xFFFFFFFF.toInt()),
+        "Money rain" to (0xFF5FBF5A.toInt() to 0xFF2E7D32.toInt()),
+    )
+}

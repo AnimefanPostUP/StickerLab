@@ -1,0 +1,117 @@
+package com.subspace.stickerlab.data
+
+/** Evaluates property links: targets take the (shaped) values of their sources. */
+object Links {
+    /**
+     * Writes every enabled link's source into its target, in list order (so chains work).
+     * Links whose source or target no longer exists are skipped (and can be cleaned up with [prune]).
+     */
+    fun apply(doc: AnimDoc): AnimDoc {
+        if (doc.links.isEmpty()) return doc
+        var d = doc
+        for (l in doc.links) {
+            if (!l.enabled || l.source == l.target) continue
+            if (!Props.exists(d, l.source) || !Props.exists(d, l.target)) continue
+            d = applyOne(d, l)
+        }
+        return d
+    }
+
+    private fun applyOne(d: AnimDoc, l: PropLink): AnimDoc = when (l.kind) {
+        LinkKind.VALUE -> {
+            val src = Props.number(d, l.source)
+            if (src == null) d else Props.setNumber(d, l.target, mapValue(d, l, src))
+        }
+        LinkKind.COLOR -> Props.color(d, l.source)?.let { Props.setColor(d, l.target, it) } ?: d
+        LinkKind.TEXT -> Props.text(d, l.source)?.let { Props.setText(d, l.target, it) } ?: d
+        LinkKind.ANCHOR -> Props.anchorRef(d, l.source)?.let { Props.setAnchorRef(d, l.target, it) } ?: d
+        LinkKind.EFFECT -> {
+            val se = Props.elementOf(l.source); val te = Props.elementOf(l.target)
+            val sm = d.element(se)?.mod(l.source.substringAfterLast('/'))
+            if (sm == null || te == null) d
+            else d.updateElement(te) { el ->
+                el.updateMod(l.target.substringAfterLast('/')) { tm ->
+                    val base = tm.copy(type = sm.type, params = sm.params, colors = sm.colors, text = sm.text, on = sm.on)
+                    if (l.withBlend) base.copy(blend = sm.blend, opacity = sm.opacity, clip = sm.clip, anchor = sm.anchor, space = sm.space) else base
+                }
+            }
+        }
+        LinkKind.MOTION -> {
+            val s = d.element(Props.elementOf(l.source)); val te = Props.elementOf(l.target)
+            if (s == null || te == null) d
+            else {
+                // whole motion (`e/x/m`) or one effect (`e/x/m/fx`)
+                val sp = l.source.split('/'); val tp = l.target.split('/')
+                if (sp.size >= 4 && tp.size >= 4) {
+                    val fx = s.motion.fx(sp[3])
+                    d.updateElement(te) { el ->
+                        val keep = el.motion.fx(tp[3]).anchor
+                        el.copy(motion = el.motion.withFx(tp[3], if (l.withBlend) fx else fx.copy(anchor = keep)))
+                    }
+                } else d.updateElement(te) { el -> el.copy(motion = s.motion) }
+            }
+        }
+        LinkKind.PARTICLES -> {
+            val s = d.element(Props.elementOf(l.source)); val te = Props.elementOf(l.target)
+            if (s == null || te == null) d
+            else d.updateElement(te) { it.copy(particles = s.particles, particleColors = s.particleColors, particleSprite = s.particleSprite) }
+        }
+    }
+
+    /** VALUE link: normalize in the source range → curve → target (or source) range → × factor + offset. */
+    fun mapValue(d: AnimDoc, l: PropLink, src: Float): Float {
+        val ss = Props.spec(d, l.source)
+        val ts = Props.spec(d, l.target)
+        var v = src
+        if (ss != null && (l.curve != LinkCurve.LINEAR || l.remap)) {
+            val n = (src - ss.min) / ss.span
+            val c = l.curve.map(n)
+            val r = if (l.remap && ts != null) ts else ss
+            v = r.min + c * r.span
+        }
+        v = v * l.factor + l.offset
+        return ts?.let { v.coerceIn(it.min, it.max) } ?: v
+    }
+
+    /** The link driving [path] (null = not linked). */
+    fun into(doc: AnimDoc, path: String): PropLink? = doc.links.lastOrNull { it.target == path || covers(it, path) }
+
+    /** True when [l] (a whole-group link) writes [path]. */
+    private fun covers(l: PropLink, path: String): Boolean = when (l.kind) {
+        LinkKind.EFFECT -> path.startsWith(l.target + "/") || path == l.target ||
+            path.startsWith(l.target.replace("/x/", "/xc/") + "/") || path == l.target.replace("/x/", "/xt/")
+        LinkKind.MOTION -> path.startsWith(l.target + "/")
+        LinkKind.PARTICLES -> path.startsWith(l.target + "/") || path.startsWith(l.target.replace("/p", "/pc") + "/")
+        else -> false
+    }
+
+    /** Links that read from [path]. */
+    fun from(doc: AnimDoc, path: String): List<PropLink> = doc.links.filter { it.source == path }
+
+    /** Removes links whose ends were deleted. */
+    fun prune(doc: AnimDoc): AnimDoc {
+        val keep = doc.links.filter { Props.exists(doc, it.source) && Props.exists(doc, it.target) }
+        return if (keep.size == doc.links.size) doc else doc.copy(links = keep)
+    }
+
+    /** Kind of link that fits a path. */
+    fun kindFor(path: String): LinkKind = when (Props.type(path)) {
+        Props.Type.COLOR -> LinkKind.COLOR
+        Props.Type.TEXT -> LinkKind.TEXT
+        Props.Type.EFFECT -> LinkKind.EFFECT
+        Props.Type.MOTION -> LinkKind.MOTION
+        Props.Type.PARTICLES -> LinkKind.PARTICLES
+        Props.Type.ANCHOR -> LinkKind.ANCHOR
+        else -> LinkKind.VALUE
+    }
+
+    /** True when a link of [kind] may go from [source] to [target] (same kind of value, no self link). */
+    fun compatible(source: String, target: String): Boolean {
+        if (source == target) return false
+        val a = Props.type(source); val b = Props.type(target)
+        if (a != b) return false
+        // one motion effect ↔ one, all ↔ all
+        if (a == Props.Type.MOTION) return source.split('/').size == target.split('/').size
+        return true
+    }
+}

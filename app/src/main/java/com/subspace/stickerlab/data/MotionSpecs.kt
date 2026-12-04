@@ -1,0 +1,40 @@
+package com.subspace.stickerlab.data
+
+/**
+ * The motion effects for the editor, links and the clipboard: which value of an [Fx]
+ * ("amount", "speed", "extra") means what. [main] is the big slider (tap its name: on / off).
+ */
+data class MotionSpec(
+    val name: String,
+    val label: String,
+    val main: ParamSpec,
+    val subs: List<ParamSpec>,
+    /** What the default pivot is. */
+    val pivot: String,
+) {
+    fun param(which: String): ParamSpec? = (listOf(main) + subs).firstOrNull { it.key == which }
+}
+
+object MotionSpecs {
+    private fun amount(label: String, track: TrackHint = TrackHint.PLAIN) = ParamSpec("amount", label, 0f, 1f, 0.5f, track = track)
+    private fun speed(label: String, min: Int, max: Int) =
+        ParamSpec("speed", label, min.toFloat(), max.toFloat(), 1f, ParamKind.INT, track = TrackHint.SPEED, format = "%.0f×")
+    private fun extra(label: String, track: TrackHint = TrackHint.PLAIN) = ParamSpec("extra", label, 0f, 1f, 0f, track = track)
+
+    val all: List<MotionSpec> = listOf(
+        MotionSpec("bounce", "Bounce", amount("Bounce", TrackHint.HEIGHT), listOf(speed("Bounces", 1, 8), extra("Squash", TrackHint.WIDTH)), "Bottom center (squash)"),
+        MotionSpec("squeeze", "Squeeze", amount("Squeeze", TrackHint.WIDTH), listOf(speed("Squeezes", 1, 8), extra("Jelly", TrackHint.SOFTNESS)), "Bottom center"),
+        MotionSpec("wobble", "Wobble", amount("Wobble", TrackHint.ANGLE), listOf(speed("Swings", 1, 8)), "Bottom center"),
+        MotionSpec("spin", "Spin", speed("Spin", -4, 4), listOf(amount("Ease")), "Center"),
+        MotionSpec("roll", "Roll", speed("Roll", -3, 3), listOf(amount("Hop")), "Center"),
+        MotionSpec("pulse", "Pulse", amount("Pulse", TrackHint.WIDTH), listOf(speed("Beats", 1, 8), extra("Heartbeat")), "Center"),
+        MotionSpec("shake", "Shake", amount("Shake", TrackHint.NOISE), listOf(speed("Rate", 1, 16), extra("Twist", TrackHint.ANGLE)), "Center (twist)"),
+        MotionSpec("hover", "Hover", amount("Hover", TrackHint.HEIGHT), listOf(speed("Cycles", 1, 4), extra("Drift")), "–"),
+        MotionSpec("flip", "Flip", speed("Flip", -3, 3), listOf(amount("Ease")), "Center (axis)"),
+        MotionSpec("punch", "Zoom punch", amount("Zoom", TrackHint.WIDTH), listOf(speed("Punches", 1, 8), extra("Shake after", TrackHint.NOISE)), "Center"),
+        MotionSpec("dash", "Speed dash", amount("Stretch", TrackHint.WIDTH), listOf(speed("Dashes", -3, 3), extra("Pause in middle")), "–"),
+        MotionSpec("orbit", "Orbit", amount("Radius", TrackHint.WIDTH), listOf(speed("Turns", -4, 4), extra("Keep upright (≥ 0.5)")), "Circle around the rest position (set an anchor to orbit around it)"),
+    )
+
+    fun spec(name: String): MotionSpec? = all.firstOrNull { it.name == name }
+}

@@ -1,0 +1,904 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.BlendMode
+import android.graphics.BlurMaskFilter
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PointF
+import android.graphics.PorterDuff
+import android.graphics.RadialGradient
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import com.subspace.stickerlab.data.AnchorMode
+import com.subspace.stickerlab.data.AnchorRef
+import com.subspace.stickerlab.data.BackdropSettings
+import com.subspace.stickerlab.data.ModBlend
+import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.Pattern
+import com.subspace.stickerlab.data.VisualMod
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * What an effect works on: the element's [layer] ([w] × [h]) at loop time [t]. [unit] is the
+ * reference length effect sizes are relative to (the frame edge; a particle's size for
+ * per-particle effects). [center] / [radius] / [bounds] describe where the element is.
+ */
+class ModContext(
+    val w: Int,
+    val h: Int,
+    val t: Float,
+    val unit: Float,
+    val layer: Bitmap,
+    val center: PointF,
+    val radius: Float,
+    val bounds: RectF,
+    /** Alpha = what the color key removed, placed by [keyMatrix] (null = no key). */
+    val keyMask: Bitmap? = null,
+    val keyMatrix: Matrix? = null,
+    /** Point of a named / own anchor in layer pixels (null = use the effect's default). */
+    val anchor: (AnchorRef) -> PointF? = { null },
+    /** Draws the element without effects at another loop time (motion trail). */
+    val drawBase: ((tt: Float, c: Canvas, p: Paint) -> Unit)? = null,
+    /** Varies random effects per element / particle. */
+    val seed: Int = 0,
+)
+
+/** Color matrices shared by the effects. */
+object ColorMatrices {
+    fun scaleOffset(k: Float, off: Float) = ColorMatrix(
+        floatArrayOf(
+            k, 0f, 0f, 0f, off,
+            0f, k, 0f, 0f, off,
+            0f, 0f, k, 0f, off,
+            0f, 0f, 0f, 1f, 0f,
+        ),
+    )
+
+    /** Luminance-preserving hue rotation (the classic SVG feColorMatrix hueRotate). */
+    fun hueRotation(deg: Float): ColorMatrix {
+        val r = Math.toRadians(deg.toDouble())
+        val c = cos(r).toFloat(); val s = sin(r).toFloat()
+        return ColorMatrix(
+            floatArrayOf(
+                0.213f + c * 0.787f - s * 0.213f, 0.715f - c * 0.715f - s * 0.715f, 0.072f - c * 0.072f + s * 0.928f, 0f, 0f,
+                0.213f - c * 0.213f + s * 0.143f, 0.715f + c * 0.285f + s * 0.140f, 0.072f - c * 0.072f - s * 0.283f, 0f, 0f,
+                0.213f - c * 0.213f - s * 0.787f, 0.715f - c * 0.715f + s * 0.715f, 0.072f + c * 0.928f + s * 0.072f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        )
+    }
+
+    fun lerp(a: ColorMatrix, b: ColorMatrix, f: Float): ColorMatrix {
+        val x = a.array; val y = b.array
+        return ColorMatrix(FloatArray(20) { x[it] + (y[it] - x[it]) * f })
+    }
+
+    fun contrastBrightness(contrast: Float, brightness: Float): ColorMatrix {
+        val k = if (contrast >= 0) 1f + contrast * 1.5f else 1f + contrast * 0.9f
+        return scaleOffset(k, 128f * (1f - k) + brightness * 110f)
+    }
+
+    fun saturation(s: Float) = ColorMatrix().apply { setSaturation(s) }
+
+    /** Moves every color toward [color] by [f] (keeps alpha). */
+    fun toward(color: Int, f: Float): ColorMatrix {
+        val r = Color.red(color).toFloat(); val g = Color.green(color).toFloat(); val b = Color.blue(color).toFloat()
+        val k = 1f - f
+        return ColorMatrix(
+            floatArrayOf(
+                k, 0f, 0f, 0f, r * f,
+                0f, k, 0f, 0f, g * f,
+                0f, 0f, k, 0f, b * f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        )
+    }
+}
+
+/** Small deterministic random numbers (the same every frame, so animations loop). */
+internal class Rng(seed: Int) {
+    private var s = (seed.toLong() * 0x5DEECE66DL + 0xBL) xor 0x2545F4914F6CDD1DL
+    fun next(): Float {
+        s = s xor (s shl 13); s = s xor (s ushr 7); s = s xor (s shl 17)
+        return ((s ushr 11) and 0xFFFFFF).toFloat() / 0x1000000.toFloat()
+    }
+    fun range(a: Float, b: Float) = a + (b - a) * next()
+}
+
+internal fun hash01(a: Int, b: Int = 0, c: Int = 0): Float {
+    var h = a * 374761393 + b * 668265263 + c * 1274126177
+    h = (h xor (h ushr 13)) * 1274126177
+    h = h xor (h ushr 16)
+    return (h and 0xFFFFFF) / 16777216f
+}
+
+/**
+ * Applies visual effects (modifiers) to a layer, one after the other: each effect draws its
+ * result into a scratch bitmap, which is optionally clipped to the layer's shape and then
+ * combined with the layer by its blend mode and opacity. One instance per bitmap size and thread.
+ */
+class ModRenderer(val w: Int, val h: Int) {
+    private val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    private val scratch by lazy { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val p2 = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val px by lazy { IntArray(w * h) }
+    private val px2 by lazy { IntArray(w * h) }
+
+    private enum class Out { NONE, DRAWN, DRAWN_NO_CLIP }
+
+    fun apply(mods: List<VisualMod>, ctx: ModContext) {
+        for (m in mods) {
+            if (!m.on || m.opacity <= 0f) continue
+            val rc = Canvas(result)
+            rc.drawColor(0, PorterDuff.Mode.CLEAR)
+            val o = runCatching { draw(m, ctx, rc) }.getOrDefault(Out.NONE)
+            if (o == Out.NONE) continue
+            if (m.clip && o == Out.DRAWN) clipTo(rc, ctx.layer)
+            composite(ctx.layer, m.blend, m.opacity)
+        }
+    }
+
+    private fun clipTo(c: Canvas, shape: Bitmap) {
+        p2.reset(); p2.blendMode = BlendMode.DST_IN
+        c.drawBitmap(shape, 0f, 0f, p2)
+    }
+
+    private fun composite(layer: Bitmap, blend: ModBlend, opacity: Float) {
+        val lc = Canvas(layer)
+        val a = (opacity.coerceIn(0f, 1f) * 255).roundToInt()
+        p2.reset(); p2.isFilterBitmap = true
+        if (blend == ModBlend.REPLACE) {
+            // crossfade: layer × (1 − o) + result × o
+            lc.drawColor(Color.argb(255 - a, 0, 0, 0), BlendMode.DST_IN)
+            p2.alpha = a
+            p2.blendMode = BlendMode.PLUS
+            lc.drawBitmap(result, 0f, 0f, p2)
+            return
+        }
+        p2.alpha = a
+        p2.blendMode = when (blend) {
+            ModBlend.OVER -> BlendMode.SRC_OVER
+            ModBlend.BEHIND -> BlendMode.DST_OVER
+            ModBlend.MULTIPLY -> BlendMode.MULTIPLY
+            ModBlend.SCREEN -> BlendMode.SCREEN
+            ModBlend.OVERLAY -> BlendMode.OVERLAY
+            ModBlend.ADD -> BlendMode.PLUS
+            ModBlend.SOFT_LIGHT -> BlendMode.SOFT_LIGHT
+            ModBlend.DIFFERENCE -> BlendMode.DIFFERENCE
+            ModBlend.COLOR -> BlendMode.COLOR
+            ModBlend.HUE -> BlendMode.HUE
+            ModBlend.LUMINOSITY -> BlendMode.LUMINOSITY
+            ModBlend.REPLACE -> BlendMode.SRC_OVER
+        }
+        lc.drawBitmap(result, 0f, 0f, p2)
+    }
+
+    // ---- helpers ---------------------------------------------------------------------------------
+
+    private fun filtered(c: Canvas, ctx: ModContext, cm: ColorMatrix): Out {
+        paint.reset(); paint.isFilterBitmap = true
+        paint.colorFilter = ColorMatrixColorFilter(cm)
+        c.drawBitmap(ctx.layer, 0f, 0f, paint)
+        paint.colorFilter = null
+        return Out.DRAWN
+    }
+
+    private fun pulse(speed: Int, t: Float): Float = if (speed == 0) 1f else 0.5f - 0.5f * cos(TAU * speed * t)
+
+    private fun anchorOr(ctx: ModContext, m: VisualMod, def: PointF): PointF =
+        if (m.anchor.mode == AnchorMode.DEFAULT) def else ctx.anchor(m.anchor) ?: def
+
+    private fun shiftShader(p: Paint, dx: Float, dy: Float) {
+        val sh = p.shader ?: return
+        val lm = Matrix()
+        sh.getLocalMatrix(lm)
+        lm.postTranslate(dx, dy)
+        sh.setLocalMatrix(lm)
+    }
+
+    private fun hueShift(color: Int, deg: Float): Int {
+        if (deg == 0f) return color
+        val hsv = FloatArray(3)
+        Color.colorToHSV(color, hsv)
+        hsv[0] = ((hsv[0] + deg) % 360f + 360f) % 360f
+        return Color.HSVToColor(Color.alpha(color), hsv)
+    }
+
+    private fun alphaOf(c: Int, f: Float) = (Color.alpha(c) * f.coerceIn(0f, 1f)).roundToInt()
+
+    /** Alpha of the layer, blurred by [radius] (px), as an ALPHA_8 bitmap with its offset. */
+    private fun blurredAlpha(src: Bitmap, radius: Float): Pair<Bitmap, IntArray> {
+        val bp = Paint()
+        if (radius >= 0.5f) bp.maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL)
+        val off = IntArray(2)
+        return src.extractAlpha(bp, off) to off
+    }
+
+    private fun drawTinted(c: Canvas, alpha: Bitmap, x: Float, y: Float, color: Int, a: Int) {
+        paint.reset(); paint.isAntiAlias = true; paint.isFilterBitmap = true
+        paint.color = color
+        paint.alpha = a.coerceIn(0, 255)
+        c.drawBitmap(alpha, x, y, paint)
+    }
+
+    // ---- the effects -------------------------------------------------------------------------------
+
+    private fun draw(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val t = ctx.t
+        val u = ctx.unit
+        return when (m.type) {
+            ModType.ADJUST -> {
+                val cm = ColorMatrix()
+                if (m.p("saturation") != 0f) cm.postConcat(ColorMatrices.saturation(1f + m.p("saturation")))
+                if (m.p("contrast") != 0f || m.p("brightness") != 0f) cm.postConcat(ColorMatrices.contrastBrightness(m.p("contrast"), m.p("brightness")))
+                if (m.p("hue") != 0f) cm.postConcat(ColorMatrices.hueRotation(m.p("hue")))
+                filtered(c, ctx, cm)
+            }
+            ModType.HUE_CYCLE -> filtered(c, ctx, ColorMatrices.lerp(ColorMatrix(), ColorMatrices.hueRotation(360f * m.i("speed") * t), m.p("amount")))
+            ModType.STROBE -> {
+                val f = max(0f, cos(TAU * m.i("speed") * t)).let { it * it * it * it }
+                val a = m.p("amount") * f
+                filtered(c, ctx, ColorMatrices.scaleOffset(1f + a * 0.8f, a * 130f))
+            }
+            ModType.INVERT_FLASH -> {
+                val v = 0.5f - 0.5f * cos(TAU * m.i("speed") * t)
+                // a hard flip: a crossfade would pass through flat gray (50 % invert)
+                val e = if (v > 0.5f) 1f else 0f
+                filtered(c, ctx, ColorMatrices.lerp(ColorMatrix(), ColorMatrices.scaleOffset(-1f, 255f), m.p("amount") * e))
+            }
+            ModType.TINT_PULSE -> {
+                val col = m.c("color")
+                c.drawColor(Color.argb(alphaOf(col, m.p("amount") * pulse(m.i("speed"), t)), Color.red(col), Color.green(col), Color.blue(col)))
+                Out.DRAWN
+            }
+            ModType.RAINBOW -> {
+                val period = u * (0.15f + m.p("width") * 1.2f)
+                paint.reset(); paint.isAntiAlias = true
+                paint.shader = Patterns.stripes(RAINBOW, null, period, m.p("angle"), m.i("speed") * t * period, u)
+                paint.alpha = (m.p("amount") * 255).roundToInt().coerceIn(0, 255)
+                c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+                paint.shader = null
+                Out.DRAWN
+            }
+            ModType.PATTERN -> pattern(m, ctx, c)
+            ModType.POSTERIZE -> pixels(ctx, c) { a, r, g, b -> val n = m.i("levels").coerceAtLeast(2); argb(a, post(r, n), post(g, n), post(b, n)) }
+            ModType.GRADIENT_MAP -> gradientMap(m, ctx, c)
+            ModType.GLOW -> {
+                val r = 1f + m.p("radius") * 0.08f * u
+                val (al, off) = blurredAlpha(ctx.layer, r)
+                val strength = m.p("strength") * (if (m.i("speed") == 0) 1f else 0.55f + 0.45f * cos(TAU * m.i("speed") * t))
+                val col = m.c("color")
+                var s = strength
+                while (s > 0f) {
+                    drawTinted(c, al, off[0].toFloat(), off[1].toFloat(), col, alphaOf(col, min(1f, s)))
+                    s -= 1f
+                }
+                Out.DRAWN_NO_CLIP
+            }
+            ModType.OUTLINE -> {
+                val wd = m.p("width") * 0.04f * u
+                if (wd < 0.3f) return Out.NONE
+                val (al, off) = blurredAlpha(ctx.layer, 0f)
+                val col = hueShift(m.c("color"), 360f * m.i("speed") * t)
+                val rings = if (wd > 6f) 3 else if (wd > 2.5f) 2 else 1
+                for (ring in 1..rings) {
+                    val rr = wd * ring / rings
+                    val steps = (8 + rr * 2).toInt().coerceIn(8, 32)
+                    for (k in 0 until steps) {
+                        val ang = TAU * k / steps
+                        drawTinted(c, al, off[0] + rr * cos(ang), off[1] + rr * sin(ang), col, Color.alpha(col))
+                    }
+                }
+                Out.DRAWN_NO_CLIP
+            }
+            ModType.SHADOW -> {
+                val dist = m.p("distance") * 0.1f * u
+                var ang = Math.toRadians(m.p("angle").toDouble()).toFloat()
+                if (m.anchor.mode != AnchorMode.DEFAULT) {
+                    ctx.anchor(m.anchor)?.let { light -> ang = atan2(ctx.center.y - light.y, ctx.center.x - light.x) }
+                }
+                val (al, off) = blurredAlpha(ctx.layer, m.p("blur") * 0.05f * u)
+                val col = m.c("color")
+                drawTinted(c, al, off[0] + dist * cos(ang), off[1] + dist * sin(ang), col, alphaOf(col, m.p("strength")))
+                Out.DRAWN_NO_CLIP
+            }
+            ModType.SHINE -> shine(m, ctx, c)
+            ModType.SCANLINES -> {
+                val period = ((2f + m.p("spacing") * 14f) * u / 400f).coerceAtLeast(1.5f)
+                val dark = Color.argb(alphaOf(0xFF000000.toInt(), m.p("amount")), 0, 0, 0)
+                // scrolls by whole periods per loop
+                val steps = max(1f, floor(u / period / 8f))
+                val lines = Patterns.stripes(
+                    intArrayOf(dark, dark, 0, 0), floatArrayOf(0f, 0.45f, 0.55f, 1f), period, 90f, -m.i("speed") * t * period * steps, u,
+                )
+                paint.reset(); paint.shader = lines
+                c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+                paint.shader = null
+                Out.DRAWN
+            }
+            ModType.VIGNETTE -> {
+                val ctr = anchorOr(ctx, m, ctx.center)
+                val r = max(4f, (0.1f + m.p("radius") * 0.9f) * ctx.radius * 1.6f * (if (m.i("speed") == 0) 1f else 0.85f + 0.15f * cos(TAU * m.i("speed") * t)))
+                val soft = m.p("softness").coerceIn(0.02f, 1f)
+                val col = m.c("color")
+                val edge = Color.argb(alphaOf(col, m.p("amount")), Color.red(col), Color.green(col), Color.blue(col))
+                paint.reset(); paint.isAntiAlias = true
+                paint.shader = RadialGradient(
+                    ctr.x, ctr.y, r * (1f + soft), intArrayOf(0, 0, edge), floatArrayOf(0f, 1f / (1f + soft), 1f), Shader.TileMode.CLAMP,
+                )
+                c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+                paint.shader = null
+                Out.DRAWN
+            }
+            ModType.PIXELATE -> {
+                val amt = m.p("amount") * pulse(m.i("speed"), t)
+                val block = 1f + amt * 0.08f * u
+                if (block < 1.5f) return Out.NONE
+                blocks(ctx.layer, c, block)
+                Out.DRAWN
+            }
+            ModType.WAVE -> wave(m, ctx, c)
+            ModType.RGB_SPLIT -> {
+                var d = m.p("amount") * 0.04f * u
+                if (m.i("speed") > 0) d *= 0.6f + 0.6f * abs(jitter(t, m.i("speed"), 1.7f))
+                val ang = Math.toRadians(m.p("angle").toDouble())
+                rgbSplit(ctx, c, (d * cos(ang)).roundToInt(), (d * sin(ang)).roundToInt())
+            }
+            ModType.GLITCH -> glitch(m, ctx, c)
+            ModType.ZOOM_BLUR -> {
+                val ctr = anchorOr(ctx, m, ctx.center)
+                val amt = m.p("amount") * pulse(m.i("speed"), t) * 0.25f
+                val n = m.i("steps").coerceIn(2, 16)
+                paint.reset(); paint.isFilterBitmap = true
+                for (i in n downTo 1) {
+                    val k = 1f + amt * i / n
+                    paint.alpha = (255f / (i + 1)).roundToInt()
+                    c.save(); c.scale(k, k, ctr.x, ctr.y)
+                    c.drawBitmap(ctx.layer, 0f, 0f, paint)
+                    c.restore()
+                }
+                paint.alpha = 255
+                c.drawBitmap(ctx.layer, 0f, 0f, paint)
+                Out.DRAWN_NO_CLIP
+            }
+            ModType.SPEED_LINES -> speedLines(m, ctx, c)
+            ModType.RAIN -> rain(m, ctx, c)
+            ModType.SPARKLES -> sparkles(m, ctx, c)
+            ModType.HEARTS -> hearts(m, ctx, c)
+            ModType.TRAIL -> trail(m, ctx, c)
+            ModType.CAPTION -> { Captions.draw(c, m, ctx, w, h, m.text, paint); Out.DRAWN_NO_CLIP }
+            ModType.DEEP_FRY -> deepFry(m, ctx, c)
+            ModType.VAPORWAVE -> vaporwave(m, ctx, c)
+            ModType.TRIGGERED -> triggered(m, ctx, c)
+            ModType.JPEG -> {
+                val block = 1.5f + m.p("amount") * 0.035f * u
+                blocks(ctx.layer, c, block)
+                val n = m.i("levels").coerceAtLeast(2)
+                result.getPixels(px, 0, w, 0, 0, w, h)
+                for (i in px.indices) {
+                    val v = px[i]; val a = v ushr 24
+                    if (a == 0) continue
+                    px[i] = argb(a, post((v shr 16) and 0xFF, n), post((v shr 8) and 0xFF, n), post(v and 0xFF, n))
+                }
+                result.setPixels(px, 0, w, 0, 0, w, h)
+                Out.DRAWN
+            }
+        }
+    }
+
+    private fun argb(a: Int, r: Int, g: Int, b: Int) = (a shl 24) or (r.coerceIn(0, 255) shl 16) or (g.coerceIn(0, 255) shl 8) or b.coerceIn(0, 255)
+    private fun post(v: Int, n: Int): Int = (Math.round(v / 255f * (n - 1)) * 255f / (n - 1)).roundToInt()
+
+    /** Per pixel (unpremultiplied ARGB) from the layer into the result. */
+    private inline fun pixels(ctx: ModContext, c: Canvas, f: (a: Int, r: Int, g: Int, b: Int) -> Int): Out {
+        ctx.layer.getPixels(px, 0, w, 0, 0, w, h)
+        for (i in px.indices) {
+            val v = px[i]; val a = v ushr 24
+            if (a == 0) { px[i] = 0; continue }
+            px[i] = f(a, (v shr 16) and 0xFF, (v shr 8) and 0xFF, v and 0xFF)
+        }
+        result.setPixels(px, 0, w, 0, 0, w, h)
+        return Out.DRAWN
+    }
+
+    private fun lum(r: Int, g: Int, b: Int) = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+
+    private fun blocks(src: Bitmap, c: Canvas, block: Float) {
+        val sw = max(1, (w / block).roundToInt()); val sh = max(1, (h / block).roundToInt())
+        val small = Bitmap.createScaledBitmap(src, sw, sh, true)
+        paint.reset(); paint.isFilterBitmap = false; paint.isAntiAlias = false
+        c.drawBitmap(small, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), paint)
+    }
+
+    private fun pattern(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val pat = Pattern.entries.getOrElse(m.i("pattern")) { Pattern.RAINBOW }
+        val bd = BackdropSettings(
+            on = true, pattern = pat, colorA = m.c("a"), colorB = m.c("b"),
+            speed = m.i("speed"), scale = m.p("scale"), angle = m.p("angle"), opacity = 1f,
+        )
+        Patterns.paint(bd, ctx.unit.roundToInt().coerceAtLeast(1), ctx.t, paint)
+        val ctr = anchorOr(ctx, m, PointF(w / 2f, h / 2f))
+        shiftShader(paint, ctr.x - w / 2f, ctr.y - h / 2f)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = null
+        return when (m.i("area")) {
+            1 -> {
+                val km = ctx.keyMask ?: return Out.NONE
+                val sh = BitmapShader(km, Shader.TileMode.DECAL, Shader.TileMode.DECAL)
+                sh.setLocalMatrix(ctx.keyMatrix ?: Matrix())
+                p2.reset(); p2.isFilterBitmap = true; p2.shader = sh; p2.blendMode = BlendMode.DST_IN
+                c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p2)
+                p2.shader = null
+                Out.DRAWN_NO_CLIP
+            }
+            2 -> Out.DRAWN_NO_CLIP
+            else -> Out.DRAWN
+        }
+    }
+
+    private fun gradientMap(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val d = m.c("dark"); val mid = m.c("mid"); val l = m.c("light")
+        val lut = IntArray(256) { i ->
+            var x = i / 255f
+            if (m.i("speed") != 0) x = 0.5f - 0.5f * cos(PIF * x + TAU * m.i("speed") * ctx.t)
+            if (x < 0.5f) Patterns.lerpColor(d, mid, x * 2f) else Patterns.lerpColor(mid, l, (x - 0.5f) * 2f)
+        }
+        return pixels(ctx, c) { a, r, g, b ->
+            val v = lut[(lum(r, g, b) * 255).roundToInt().coerceIn(0, 255)]
+            (a shl 24) or (v and 0xFFFFFF)
+        }
+    }
+
+    private fun shine(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val n = m.i("speed").coerceAtLeast(1)
+        val f = frac(ctx.t * n)
+        val active = 1f - m.p("pause").coerceIn(0f, 0.95f)
+        if (f > active) return Out.NONE
+        val pos = f / active
+        val b = ctx.bounds
+        val diag = hypot(b.width(), b.height()).coerceAtLeast(4f)
+        val ang = Math.toRadians(m.p("angle").toDouble())
+        val dx = cos(ang).toFloat(); val dy = sin(ang).toFloat()
+        val bandW = diag * (0.05f + m.p("width") * 0.35f)
+        val travel = diag + bandW * 2
+        val cx = b.centerX() + dx * (pos * travel - travel / 2)
+        val cy = b.centerY() + dy * (pos * travel - travel / 2)
+        val col = m.c("color")
+        val on = Color.argb(alphaOf(col, m.p("amount")), Color.red(col), Color.green(col), Color.blue(col))
+        paint.reset(); paint.isAntiAlias = true
+        paint.shader = LinearGradient(
+            cx - dx * bandW / 2, cy - dy * bandW / 2, cx + dx * bandW / 2, cy + dy * bandW / 2,
+            intArrayOf(0, on, 0), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP,
+        )
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = null
+        return Out.DRAWN
+    }
+
+    private fun wave(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val amp = m.p("amount") * 0.06f * ctx.unit
+        if (amp < 0.2f) return Out.NONE
+        val len = (0.08f + m.p("length") * 0.9f) * ctx.unit
+        val ph = TAU * m.i("speed") * ctx.t
+        val dir = m.i("dir")
+        val mw = 32; val mh = 32
+        val verts = FloatArray((mw + 1) * (mh + 1) * 2)
+        var k = 0
+        for (j in 0..mh) {
+            val y = h * j / mh.toFloat()
+            for (i in 0..mw) {
+                val x = w * i / mw.toFloat()
+                val dx = if (dir == 0 || dir == 2) amp * sin(TAU * y / len + ph) else 0f
+                val dy = if (dir == 1 || dir == 2) amp * sin(TAU * x / len + ph + 1.1f) else 0f
+                verts[k++] = x + dx; verts[k++] = y + dy
+            }
+        }
+        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
+        c.drawBitmapMesh(ctx.layer, mw, mh, verts, 0, null, 0, paint)
+        return Out.DRAWN_NO_CLIP
+    }
+
+    private fun rgbSplit(ctx: ModContext, c: Canvas, dx: Int, dy: Int): Out {
+        if (dx == 0 && dy == 0) return Out.NONE
+        ctx.layer.getPixels(px, 0, w, 0, 0, w, h)
+        fun at(x: Int, y: Int): Int = if (x < 0 || y < 0 || x >= w || y >= h) 0 else px[y * w + x]
+        for (y in 0 until h) for (x in 0 until w) {
+            val pr = at(x - dx, y - dy); val pg = px[y * w + x]; val pb = at(x + dx, y + dy)
+            val ar = pr ushr 24; val ag = pg ushr 24; val ab = pb ushr 24
+            val a = max(ar, max(ag, ab))
+            if (a == 0) { px2[y * w + x] = 0; continue }
+            // premultiplied channels, then back to straight color
+            val r = ((pr shr 16) and 0xFF) * ar / a
+            val g = ((pg shr 8) and 0xFF) * ag / a
+            val b = (pb and 0xFF) * ab / a
+            px2[y * w + x] = argb(a, r, g, b)
+        }
+        result.setPixels(px2, 0, w, 0, 0, w, h)
+        return Out.DRAWN_NO_CLIP
+    }
+
+    private fun glitch(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val n = m.i("speed").coerceAtLeast(1)
+        val step = floor(ctx.t * n).toInt().mod(n)
+        val rng = Rng(m.i("seed") * 7919 + step * 31 + ctx.seed)
+        val slices = m.i("slices").coerceAtLeast(2)
+        val amt = m.p("amount")
+        paint.reset(); paint.isFilterBitmap = false
+        var y = 0
+        val src = Rect(); val dst = Rect()
+        val tints = intArrayOf(0xFFFF0040.toInt(), 0xFF00FFFF.toInt(), 0xFF40FF00.toInt())
+        while (y < h) {
+            val hh = max(2, (h / slices * rng.range(0.3f, 1.7f)).roundToInt())
+            val shifted = rng.next() < amt
+            val dx = if (shifted) (rng.range(-1f, 1f) * amt * 0.15f * ctx.unit).roundToInt() else 0
+            src.set(0, y, w, min(h, y + hh))
+            dst.set(dx, y, w + dx, min(h, y + hh))
+            paint.colorFilter = if (shifted && rng.next() < 0.35f) {
+                ColorMatrixColorFilter(ColorMatrices.toward(tints[(rng.next() * 3).toInt().coerceIn(0, 2)], 0.45f))
+            } else null
+            c.drawBitmap(ctx.layer, src, dst, paint)
+            y += hh
+        }
+        paint.colorFilter = null
+        return Out.DRAWN_NO_CLIP
+    }
+
+    private fun speedLines(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val n = m.i("speed").coerceAtLeast(1)
+        val step = floor(ctx.t * n).toInt().mod(n)
+        val rng = Rng(9173 + step * 101 + ctx.seed)
+        val count = m.i("count")
+        val col = m.c("color")
+        paint.reset(); paint.isAntiAlias = true; paint.color = col; paint.style = Paint.Style.FILL
+        val thick = (0.002f + m.p("thickness") * 0.03f) * ctx.unit
+        val path = Path()
+        when (m.i("mode")) {
+            0 -> {
+                val ctr = anchorOr(ctx, m, ctx.center)
+                val outer = hypot(w.toFloat(), h.toFloat())
+                val inner = m.p("inner") * 0.6f * ctx.unit
+                for (i in 0 until count) {
+                    val ang = TAU * (i + rng.range(-0.4f, 0.4f)) / count
+                    val r0 = inner * (1f + (1f - m.p("length")) * rng.range(0f, 1.4f)) + rng.range(0f, 0.05f) * ctx.unit
+                    val wd = thick * rng.range(0.4f, 1.6f)
+                    val ca = cos(ang); val sa = sin(ang)
+                    path.reset()
+                    path.moveTo(ctr.x + ca * r0, ctr.y + sa * r0)
+                    path.lineTo(ctr.x + ca * outer - sa * wd, ctr.y + sa * outer + ca * wd)
+                    path.lineTo(ctr.x + ca * outer + sa * wd, ctr.y + sa * outer - ca * wd)
+                    path.close()
+                    c.drawPath(path, paint)
+                }
+            }
+            else -> {
+                val horizontal = m.i("mode") == 1
+                val along = if (horizontal) w.toFloat() else h.toFloat()
+                val across = if (horizontal) h.toFloat() else w.toFloat()
+                val cut = m.p("inner") * 0.5f * ctx.unit
+                for (i in 0 until count) {
+                    val q = rng.range(0f, across)
+                    val len = along * (0.1f + m.p("length") * 0.6f) * rng.range(0.5f, 1.2f)
+                    // lines run through the whole loop: whole frame lengths per loop
+                    val start = frac(rng.next() - ctx.t * n) * (along + len) - len
+                    val wd = thick * rng.range(0.3f, 1.2f)
+                    // keep the area around the element free
+                    val mid = if (horizontal) ctx.center.y else ctx.center.x
+                    if (abs(q - mid) < cut) continue
+                    if (horizontal) c.drawRect(start, q - wd / 2, start + len, q + wd / 2, paint)
+                    else c.drawRect(q - wd / 2, start, q + wd / 2, start + len, paint)
+                }
+            }
+        }
+        return Out.DRAWN_NO_CLIP
+    }
+
+    private fun rain(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val count = m.i("count")
+        val n = m.i("speed").coerceAtLeast(1)
+        val area = if (m.i("place") == 1) RectF(ctx.bounds) else RectF(0f, 0f, w.toFloat(), h.toFloat())
+        val col = m.c("color")
+        val wind = Math.toRadians(m.p("angle").toDouble()).toFloat()
+        val len = (0.02f + m.p("length") * 0.12f) * ctx.unit
+        paint.reset(); paint.isAntiAlias = true; paint.color = col; paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = (0.002f + m.p("thickness") * 0.008f) * ctx.unit
+        val rng = Rng(4242 + ctx.seed)
+        val ah = area.height() + len
+        val slant = kotlin.math.tan(wind)
+        c.save(); c.clipRect(area)
+        for (i in 0 until count) {
+            val x0 = rng.next(); val ph = rng.next(); val sp = rng.range(0.85f, 1.15f)
+            // each drop falls a whole number of times per loop (speed varies by whole steps)
+            val falls = if (sp > 1.05f) n + 1 else n
+            val f = frac(ph + ctx.t * falls)
+            val y = area.top - len + f * ah
+            val x = area.left + frac(x0 + (y - area.top) * slant / area.width().coerceAtLeast(1f)) * area.width()
+            c.drawLine(x, y, x - slant * len, y - len, paint)
+            if (m.p("splash") > 0f && f > 0.9f) {
+                val sf = (f - 0.9f) / 0.1f
+                val sr = (0.004f + 0.02f * m.p("splash")) * ctx.unit * sf
+                val sa = paint.alpha
+                paint.alpha = (Color.alpha(col) * (1f - sf)).roundToInt()
+                c.drawOval(x - sr, area.bottom - sr * 0.35f - 2f, x + sr, area.bottom + sr * 0.35f - 2f, paint)
+                paint.alpha = sa
+            }
+        }
+        c.restore()
+        return Out.DRAWN_NO_CLIP
+    }
+
+    private fun starPath(path: Path, x: Float, y: Float, r: Float) {
+        val k = r * 0.22f
+        path.reset()
+        path.moveTo(x, y - r); path.quadTo(x + k * 0.3f, y - k * 0.3f, x + r, y)
+        path.quadTo(x + k * 0.3f, y + k * 0.3f, x, y + r)
+        path.quadTo(x - k * 0.3f, y + k * 0.3f, x - r, y)
+        path.quadTo(x - k * 0.3f, y - k * 0.3f, x, y - r)
+        path.close()
+    }
+
+    private fun sparkles(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val ctr = anchorOr(ctx, m, ctx.center)
+        val rng = Rng(m.i("seed") * 1013 + ctx.seed)
+        val col = m.c("color")
+        val spread = ctx.radius * (0.3f + m.p("spread") * 1.4f)
+        val path = Path()
+        paint.reset(); paint.isAntiAlias = true; paint.style = Paint.Style.FILL
+        for (i in 0 until m.i("count")) {
+            val a = rng.range(0f, TAU); val d = sqrt(rng.next()) * spread
+            val ph = rng.next()
+            val v = sin(PIF * frac(ctx.t * m.i("speed") + ph)).let { it * it }
+            if (v < 0.02f) continue
+            val r = (0.01f + m.p("size") * 0.06f) * ctx.unit * v * rng.range(0.6f, 1.3f)
+            val x = ctr.x + cos(a) * d; val y = ctr.y + sin(a) * d
+            paint.color = col
+            paint.alpha = alphaOf(col, 0.35f * v)
+            c.drawCircle(x, y, r * 0.55f, paint)
+            paint.alpha = alphaOf(col, v)
+            starPath(path, x, y, r)
+            c.drawPath(path, paint)
+        }
+        return Out.DRAWN_NO_CLIP
+    }
+
+    private fun hearts(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val start = anchorOr(ctx, m, PointF(ctx.center.x, ctx.center.y))
+        val rng = Rng(m.i("seed") * 211 + ctx.seed)
+        val col = m.c("color")
+        val path = Path()
+        paint.reset(); paint.isAntiAlias = true; paint.style = Paint.Style.FILL
+        val rise = ctx.radius * (0.6f + m.p("spread") * 1.8f)
+        for (i in 0 until m.i("count")) {
+            val ph = rng.next(); val side = rng.range(-1f, 1f); val wob = rng.range(0f, TAU)
+            val f = frac(ctx.t * m.i("speed") + ph)
+            val x = start.x + side * ctx.radius * 0.6f + sin(TAU * f * 2 + wob) * ctx.radius * 0.12f
+            val y = start.y - f * rise
+            val s = (0.02f + m.p("size") * 0.07f) * ctx.unit * (0.6f + 0.6f * f)
+            paint.color = col
+            paint.alpha = alphaOf(col, min(1f, (1f - f) * 2f) * min(1f, f * 6f))
+            Shapes.heart(path, x, y, s)
+            c.drawPath(path, paint)
+        }
+        return Out.DRAWN_NO_CLIP
+    }
+
+    private fun trail(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val base = ctx.drawBase ?: return Out.NONE
+        val n = m.i("count")
+        val dt = 0.01f + m.p("spacing") * 0.06f
+        val col = m.c("color")
+        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
+        if (Color.alpha(col) > 0) paint.colorFilter = ColorMatrixColorFilter(ColorMatrices.toward(col, Color.alpha(col) / 255f))
+        for (k in n downTo 1) {
+            paint.alpha = (255 * (1f - m.p("fade") * k / (n + 0.5f)).coerceIn(0.05f, 1f) * 0.8f).roundToInt()
+            base(frac(ctx.t - k * dt), c, paint)
+        }
+        paint.colorFilter = null
+        return Out.DRAWN_NO_CLIP
+    }
+
+    private fun deepFry(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val a = m.p("amount")
+        val cm = ColorMatrix()
+        cm.postConcat(ColorMatrices.saturation(1f + a * 2.5f))
+        cm.postConcat(ColorMatrices.contrastBrightness(a * 0.6f, a * 0.1f))
+        cm.postConcat(ColorMatrix(floatArrayOf(1f + a * 0.25f, 0f, 0f, 0f, a * 30f, 0f, 1f, 0f, 0f, a * 8f, 0f, 0f, 1f - a * 0.4f, 0f, -a * 20f, 0f, 0f, 0f, 1f, 0f)))
+        filtered(c, ctx, cm)
+        val n = m.i("speed")
+        val step = if (n == 0) 0 else floor(ctx.t * n).toInt().mod(n)
+        val crunch = m.p("noise") * 70f
+        val levels = (12 - (a * 7).toInt()).coerceAtLeast(3)
+        result.getPixels(px, 0, w, 0, 0, w, h)
+        for (i in px.indices) {
+            val v = px[i]; val al = v ushr 24
+            if (al == 0) continue
+            val nz = (hash01(i, step, 77) - 0.5f) * crunch
+            px[i] = argb(
+                al,
+                post(((v shr 16) and 0xFF) + nz.toInt(), levels).coerceIn(0, 255),
+                post(((v shr 8) and 0xFF) + nz.toInt(), levels).coerceIn(0, 255),
+                post((v and 0xFF) + nz.toInt(), levels).coerceIn(0, 255),
+            )
+        }
+        result.setPixels(px, 0, w, 0, 0, w, h)
+        return Out.DRAWN
+    }
+
+    private fun vaporwave(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val pal = intArrayOf(0xFF2D0B59.toInt(), 0xFFB967FF.toInt(), 0xFFFF71CE.toInt(), 0xFF01CDFE.toInt(), 0xFF05FFA1.toInt())
+        val shift = m.i("speed") * ctx.t
+        val lut = IntArray(256) { i ->
+            val x = 0.5f - 0.5f * cos(PIF * (i / 255f) + TAU * shift)
+            val f = x * (pal.size - 1)
+            val k = floor(f).toInt().coerceIn(0, pal.size - 2)
+            Patterns.lerpColor(pal[k], pal[k + 1], f - k)
+        }
+        val amt = m.p("amount")
+        val lines = m.p("lines")
+        val period = max(2, (h / 90f).roundToInt() * 2)
+        ctx.layer.getPixels(px, 0, w, 0, 0, w, h)
+        for (i in px.indices) {
+            val v = px[i]; val a = v ushr 24
+            if (a == 0) continue
+            val r = (v shr 16) and 0xFF; val g = (v shr 8) and 0xFF; val b = v and 0xFF
+            val mp = lut[(lum(r, g, b) * 255).roundToInt().coerceIn(0, 255)]
+            val dark = if (lines > 0f && (i / w) % period == 0) 1f - lines * 0.6f else 1f
+            px[i] = argb(
+                a,
+                ((r + (((mp shr 16) and 0xFF) - r) * amt) * dark).roundToInt(),
+                ((g + (((mp shr 8) and 0xFF) - g) * amt) * dark).roundToInt(),
+                ((b + ((mp and 0xFF) - b) * amt) * dark).roundToInt(),
+            )
+        }
+        result.setPixels(px, 0, w, 0, 0, w, h)
+        return Out.DRAWN
+    }
+
+    private fun triggered(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val n = m.i("speed").coerceAtLeast(1)
+        val amp = m.p("shake") * 0.04f * ctx.unit
+        val jx = amp * jitter(ctx.t, n, 0.3f); val jy = amp * jitter(ctx.t, n, 2.1f)
+        val a = m.p("amount")
+        paint.reset(); paint.isFilterBitmap = true
+        paint.colorFilter = ColorMatrixColorFilter(
+            ColorMatrix(floatArrayOf(1f + a * 0.3f, 0f, 0f, 0f, a * 40f, 0f, 1f - a * 0.55f, 0f, 0f, 0f, 0f, 0f, 1f - a * 0.55f, 0f, 0f, 0f, 0f, 0f, 1f, 0f)),
+        )
+        c.drawBitmap(ctx.layer, jx, jy, paint)
+        paint.colorFilter = null
+        if (m.text.isNotBlank()) {
+            val b = ctx.bounds
+            val barH = max(b.height() * 0.2f, ctx.unit * 0.08f)
+            val top = min(h.toFloat() - barH, b.bottom - barH * 0.6f) + jy * 0.5f
+            paint.reset(); paint.isAntiAlias = true
+            paint.color = 0xFFD50000.toInt()
+            c.drawRect(b.left + jx, top, b.right + jx, top + barH, paint)
+            Captions.fitText(c, m.text, b.centerX() + jx, top + barH * 0.5f, b.width() * 0.92f, barH * 0.8f, 0xFFFFFFFF.toInt(), 0, 0f, paint)
+        }
+        return Out.DRAWN_NO_CLIP
+    }
+}
+
+/** Shapes for particles and overlays. */
+object Shapes {
+    fun heart(path: Path, x: Float, y: Float, s: Float) {
+        path.reset()
+        path.moveTo(x, y + s * 0.9f)
+        path.cubicTo(x - s * 1.3f, y + s * 0.1f, x - s * 0.9f, y - s * 1.0f, x, y - s * 0.35f)
+        path.cubicTo(x + s * 0.9f, y - s * 1.0f, x + s * 1.3f, y + s * 0.1f, x, y + s * 0.9f)
+        path.close()
+    }
+
+    fun star(path: Path, x: Float, y: Float, r: Float, points: Int = 5, inner: Float = 0.45f) {
+        path.reset()
+        for (i in 0 until points * 2) {
+            val rr = if (i % 2 == 0) r else r * inner
+            val a = -PIF / 2 + PIF * i / points
+            val px = x + rr * cos(a); val py = y + rr * sin(a)
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        path.close()
+    }
+}
+
+/** Meme captions: bold text with an outline, fitted to the width. */
+object Captions {
+    private val typeface: Typeface by lazy {
+        runCatching { Typeface.create("sans-serif-black", Typeface.NORMAL) }.getOrDefault(Typeface.DEFAULT_BOLD)
+    }
+
+    /** One line (or several, split at \n) centered at [cx] / [cy], scaled down to fit [maxW]. */
+    fun fitText(
+        c: Canvas, text: String, cx: Float, cy: Float, maxW: Float, size: Float,
+        fill: Int, stroke: Int, strokeW: Float, paint: Paint,
+        perChar: ((index: Int, x: Float, y: Float) -> Triple<Float, Float, Int>)? = null,
+    ) {
+        val lines = text.split('\n')
+        paint.reset(); paint.isAntiAlias = true; paint.typeface = typeface; paint.textAlign = Paint.Align.LEFT
+        paint.textSize = size
+        val widest = lines.maxOf { paint.measureText(it) }.coerceAtLeast(1f)
+        val ts = if (widest > maxW) size * maxW / widest else size
+        paint.textSize = ts
+        val fm = paint.fontMetrics
+        val lineH = (fm.descent - fm.ascent) * 0.95f
+        var y = cy - lineH * (lines.size - 1) / 2f - (fm.ascent + fm.descent) / 2f
+        var index = 0
+        for (line in lines) {
+            val lw = paint.measureText(line)
+            var x = cx - lw / 2
+            for (ch in line) {
+                val s = ch.toString()
+                val cw = paint.measureText(s)
+                val (ox, oy, col) = perChar?.invoke(index, x, y) ?: Triple(0f, 0f, fill)
+                if (col != 0) {
+                    if (strokeW > 0f && Color.alpha(stroke) > 0) {
+                        paint.style = Paint.Style.STROKE; paint.strokeWidth = strokeW; paint.strokeJoin = Paint.Join.ROUND
+                        paint.color = stroke
+                        c.drawText(s, x + ox, y + oy, paint)
+                    }
+                    paint.style = Paint.Style.FILL; paint.color = col
+                    c.drawText(s, x + ox, y + oy, paint)
+                }
+                x += cw
+                index++
+            }
+            y += lineH
+        }
+    }
+
+    fun draw(c: Canvas, m: VisualMod, ctx: ModContext, w: Int, h: Int, text: String, paint: Paint) {
+        if (text.isBlank()) return
+        val size = (0.05f + m.p("size") * 0.16f) * ctx.unit
+        val margin = size * 0.75f
+        val n = m.i("speed").coerceAtLeast(1)
+        val f = frac(ctx.t * n)
+        var cx = w / 2f
+        var cy = when (m.i("place")) {
+            0 -> margin
+            1 -> h - margin
+            else -> ctx.center.y
+        }
+        if (m.i("place") == 2) ctx.anchor(m.anchor)?.let { cx = it.x; cy = it.y } ?: run { cx = ctx.center.x }
+        val anim = m.i("anim")
+        var scale = 1f
+        if (anim == 1) { cx += size * 0.12f * jitter(ctx.t, n * 3, 0.5f); cy += size * 0.12f * jitter(ctx.t, n * 3, 1.9f) }
+        if (anim == 2) scale = 1f + 0.35f * exp(-f * 7f)
+        val total = text.count { it != '\n' }
+        val visible = if (anim == 5) (f * 1.4f * total).toInt() else Int.MAX_VALUE
+        if (m.p("bar") > 0.5f) {
+            paint.reset(); paint.color = m.c("barColor")
+            c.drawRect(0f, cy - size * 0.75f * scale, w.toFloat(), cy + size * 0.75f * scale, paint)
+        }
+        val fill = m.c("color")
+        val perChar: ((Int, Float, Float) -> Triple<Float, Float, Int>)? = when (anim) {
+            3 -> { i, _, _ -> Triple(0f, size * 0.18f * sin(TAU * f + i * 0.6f), fill) }
+            4 -> { i, _, _ -> Triple(0f, 0f, Color.HSVToColor(floatArrayOf(((i * 30f + 360f * f) % 360f), 0.85f, 1f))) }
+            5 -> { i, _, _ -> Triple(0f, 0f, if (i < visible) fill else 0) }
+            else -> null
+        }
+        c.save()
+        c.scale(scale, scale, cx, cy)
+        fitText(c, text, cx, cy, w * 0.94f, size, fill, m.c("stroke"), size * 0.22f * m.p("outline"), paint, perChar)
+        c.restore()
+    }
+}

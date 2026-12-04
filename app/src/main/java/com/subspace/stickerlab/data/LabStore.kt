@@ -71,9 +71,31 @@ object LabStore {
 
     fun delete(ctx: Context, id: String) { dir(ctx, id).deleteRecursively() }
 
-    fun loadDoc(d: File): AnimDoc = runCatching {
-        json.decodeFromString<AnimDoc>(File(d, DOC).readText())
-    }.getOrDefault(AnimDoc.NEW)
+    /** The project's document, upgraded to the scene format (version 1 projects: one sticker element). */
+    fun loadDoc(d: File): AnimDoc = Migration.upgrade(
+        runCatching { json.decodeFromString<AnimDoc>(File(d, DOC).readText()) }.getOrDefault(AnimDoc.NEW),
+    )
+
+    /** Every picture of the project (sticker.png and the ones added later), by file name. */
+    fun images(d: File): List<String> =
+        d.listFiles { f -> f.isFile && (f.name == STICKER || (f.name.startsWith("sticker_") && f.name.endsWith(".png"))) }
+            ?.map { it.name }?.sorted().orEmpty()
+
+    fun loadImage(d: File, name: String): Bitmap =
+        requireNotNull(BitmapFactory.decodeFile(File(d, name).path, BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        })) { "Picture $name missing" }
+
+    /** Adds another sticker to project [d] (decoded like an import); returns its file name. */
+    fun addImage(ctx: Context, d: File, uri: Uri): Pair<String, String> {
+        val bmp = decode(ctx, uri)
+        val title = displayName(ctx, uri)?.substringBeforeLast('.').orEmpty()
+        var n = 2
+        while (File(d, "sticker_$n.png").exists()) n++
+        val name = "sticker_$n.png"
+        File(d, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return name to title
+    }
 
     fun saveDoc(d: File, doc: AnimDoc) {
         val tmp = File(d, "$DOC.tmp")
@@ -94,11 +116,7 @@ object LabStore {
         saveMeta(d, meta(d).copy(title = title.trim()))
     }
 
-    fun loadSticker(d: File): Bitmap =
-        requireNotNull(BitmapFactory.decodeFile(File(d, STICKER).path, BitmapFactory.Options().apply {
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-            inMutable = false
-        })) { "Sticker image missing" }
+    fun loadSticker(d: File): Bitmap = loadImage(d, STICKER)
 
     fun saveThumb(d: File, bmp: Bitmap) {
         runCatching { File(d, THUMB).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }

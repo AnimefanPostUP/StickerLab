@@ -1,0 +1,308 @@
+package com.subspace.stickerlab.data
+
+/**
+ * Property paths: every value the editor shows has an address, used by links, the clipboard
+ * and the property popup.
+ *
+ * - `e/<el>/t/<x|y|scale|rotation|size|opacity>` transform
+ * - `e/<el>/m/<fx>/<amount|speed|extra>` motion value, `e/<el>/m/<fx>` one motion, `e/<el>/m` all motion,
+ *   `e/<el>/m/<fx>/anchor` its anchor
+ * - `e/<el>/x/<mod>/<param>` effect value (`@opacity` = the effect's opacity), `e/<el>/x/<mod>` whole effect,
+ *   `e/<el>/xc/<mod>/<color>` effect color, `e/<el>/xt/<mod>` effect text, `e/<el>/x/<mod>/anchor` its anchor
+ * - `e/<el>/p/<key>` particle value, `e/<el>/p` all particle settings, `e/<el>/pc/<color>` particle color
+ * - `e/<el>/k/<tolerance|softness>` key, `e/<el>/kc` key color
+ * - `a/<anchor>/<x|y>` anchor position
+ * - `b/<speed|scale|angle|opacity>` backdrop, `bc/<a|b>` backdrop colors
+ */
+object Props {
+    enum class Type { NUMBER, COLOR, TEXT, EFFECT, MOTION, PARTICLES, ANCHOR, OTHER }
+
+    fun transform(el: String, field: String) = "e/$el/t/$field"
+    fun motion(el: String, fx: String, which: String) = "e/$el/m/$fx/$which"
+    fun motionFx(el: String, fx: String) = "e/$el/m/$fx"
+    fun motionAll(el: String) = "e/$el/m"
+    fun motionAnchor(el: String, fx: String) = "e/$el/m/$fx/anchor"
+    fun mod(el: String, mod: String) = "e/$el/x/$mod"
+    fun modParam(el: String, mod: String, key: String) = "e/$el/x/$mod/$key"
+    fun modColor(el: String, mod: String, key: String) = "e/$el/xc/$mod/$key"
+    fun modText(el: String, mod: String) = "e/$el/xt/$mod"
+    fun modAnchor(el: String, mod: String) = "e/$el/x/$mod/anchor"
+    fun particle(el: String, key: String) = "e/$el/p/$key"
+    fun particlesAll(el: String) = "e/$el/p"
+    fun particleColor(el: String, key: String) = "e/$el/pc/$key"
+    fun key(el: String, field: String) = "e/$el/k/$field"
+    fun keyColor(el: String) = "e/$el/kc"
+    fun anchor(id: String, field: String) = "a/$id/$field"
+    fun backdrop(field: String) = "b/$field"
+    fun backdropColor(which: String) = "bc/$which"
+
+    private fun parts(path: String) = path.split('/')
+
+    fun type(path: String): Type {
+        val p = parts(path)
+        return when {
+            p.size >= 2 && p[0] == "bc" -> Type.COLOR
+            p.size >= 2 && p[0] == "b" -> Type.NUMBER
+            p.size >= 3 && p[0] == "a" -> Type.NUMBER
+            p.size < 3 || p[0] != "e" -> Type.OTHER
+            p[2] == "t" || p[2] == "k" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
+            p[2] == "kc" || p[2] == "xc" || p[2] == "pc" -> Type.COLOR
+            p[2] == "xt" -> Type.TEXT
+            p[2] == "m" -> when (p.size) {
+                3 -> Type.MOTION
+                4 -> Type.MOTION
+                else -> if (p[4] == "anchor") Type.ANCHOR else Type.NUMBER
+            }
+            p[2] == "x" -> when (p.size) {
+                4 -> Type.EFFECT
+                else -> if (p[4] == "anchor") Type.ANCHOR else Type.NUMBER
+            }
+            p[2] == "p" -> if (p.size == 3) Type.PARTICLES else Type.NUMBER
+            else -> Type.OTHER
+        }
+    }
+
+    // ---- numbers -------------------------------------------------------------------------------
+
+    private val TRANSFORM_SPECS = listOf(
+        ParamSpec("x", "X", -0.25f, 1.25f, 0.5f, track = TrackHint.WIDTH),
+        ParamSpec("y", "Y", -0.25f, 1.25f, 0.5f, track = TrackHint.HEIGHT),
+        ParamSpec("scale", "Scale", 0.1f, 4f, 1f, track = TrackHint.WIDTH),
+        ParamSpec("rotation", "Rotation", -180f, 180f, 0f, track = TrackHint.ANGLE, format = "%.0f°"),
+        ParamSpec("size", "Size", 0.05f, 1.5f, 0.72f, track = TrackHint.WIDTH),
+        ParamSpec("opacity", "Opacity", 0f, 1f, 1f, track = TrackHint.OPACITY),
+    )
+    fun transformSpec(field: String) = TRANSFORM_SPECS.first { it.key == field }
+    val transformSpecs get() = TRANSFORM_SPECS
+
+    private val KEY_SPECS = listOf(
+        ParamSpec("tolerance", "Tolerance", 0f, 1f, 0.25f, track = TrackHint.SOFTNESS),
+        ParamSpec("softness", "Softness", 0f, 1f, 0.3f, track = TrackHint.SOFTNESS),
+    )
+    private val BACKDROP_SPECS = listOf(
+        ParamSpec("speed", "Speed", -4f, 4f, 1f, ParamKind.INT, track = TrackHint.SPEED, format = "%.0f×"),
+        ParamSpec("scale", "Size", 0f, 1f, 0.5f, track = TrackHint.WIDTH),
+        ParamSpec("angle", "Angle", 0f, 180f, 30f, track = TrackHint.ANGLE, format = "%.0f°"),
+        ParamSpec("opacity", "Opacity", 0f, 1f, 1f, track = TrackHint.OPACITY),
+    )
+    val OPACITY_SPEC = ParamSpec("@opacity", "Opacity", 0f, 1f, 1f, track = TrackHint.OPACITY)
+    private val ANCHOR_X = ParamSpec("x", "Anchor X", -1f, 1f, 0f, track = TrackHint.WIDTH)
+    private val ANCHOR_Y = ParamSpec("y", "Anchor Y", -1f, 1f, 0f, track = TrackHint.HEIGHT)
+
+    /** Range and kind of a number path (for links and the popup). */
+    fun spec(doc: AnimDoc, path: String): ParamSpec? {
+        val p = parts(path)
+        if (p[0] == "b" && p.size >= 2) return BACKDROP_SPECS.firstOrNull { it.key == p[1] }
+        if (p[0] == "a" && p.size >= 3) return if (p[2] == "x") ANCHOR_X else ANCHOR_Y
+        if (p[0] != "e" || p.size < 4) return null
+        val el = doc.element(p[1])
+        return when (p[2]) {
+            "t" -> TRANSFORM_SPECS.firstOrNull { it.key == p[3] }
+            "k" -> KEY_SPECS.firstOrNull { it.key == p[3] }
+            "m" -> if (p.size >= 5) MotionSpecs.spec(p[3])?.param(p[4]) else null
+            "x" -> if (p.size >= 5) {
+                if (p[4] == "@opacity") OPACITY_SPEC else el?.mod(p[3])?.spec?.param(p[4])
+            } else null
+            "p" -> ParticleSpecs.param(p[3])
+            else -> null
+        }
+    }
+
+    fun number(doc: AnimDoc, path: String): Float? {
+        val p = parts(path)
+        if (p[0] == "b" && p.size >= 2) {
+            val b = doc.backdrop
+            return when (p[1]) { "speed" -> b.speed.toFloat(); "scale" -> b.scale; "angle" -> b.angle; "opacity" -> b.opacity; else -> null }
+        }
+        if (p[0] == "a" && p.size >= 3) {
+            val a = doc.anchor(p[1]) ?: return null
+            return if (p[2] == "x") a.x else a.y
+        }
+        if (p[0] != "e" || p.size < 4) return null
+        val el = doc.element(p[1]) ?: return null
+        return when (p[2]) {
+            "t" -> with(el.transform) {
+                when (p[3]) { "x" -> x; "y" -> y; "scale" -> scale; "rotation" -> rotation; "size" -> size; "opacity" -> opacity; else -> null }
+            }
+            "k" -> when (p[3]) { "tolerance" -> el.key.tolerance; "softness" -> el.key.softness; else -> null }
+            "m" -> if (p.size >= 5) {
+                val fx = el.motion.fx(p[3])
+                when (p[4]) { "amount" -> fx.amount; "speed" -> fx.speed.toFloat(); "extra" -> fx.extra; else -> null }
+            } else null
+            "x" -> if (p.size >= 5) {
+                val m = el.mod(p[3]) ?: return null
+                if (p[4] == "@opacity") m.opacity else m.p(p[4])
+            } else null
+            "p" -> el.particle(p[3])
+            else -> null
+        }
+    }
+
+    fun setNumber(doc: AnimDoc, path: String, value: Float): AnimDoc {
+        val p = parts(path)
+        val v = spec(doc, path)?.let { if (it.kind == ParamKind.FLOAT) value else Math.round(value).toFloat() } ?: value
+        if (p[0] == "b" && p.size >= 2) {
+            val b = doc.backdrop
+            return doc.copy(
+                backdrop = when (p[1]) {
+                    "speed" -> b.copy(speed = Math.round(v)); "scale" -> b.copy(scale = v)
+                    "angle" -> b.copy(angle = v); "opacity" -> b.copy(opacity = v); else -> b
+                },
+            )
+        }
+        if (p[0] == "a" && p.size >= 3) return doc.updateAnchor(p[1]) { if (p[2] == "x") it.copy(x = v) else it.copy(y = v) }
+        if (p[0] != "e" || p.size < 4) return doc
+        return doc.updateElement(p[1]) { el ->
+            when (p[2]) {
+                "t" -> el.copy(
+                    transform = with(el.transform) {
+                        when (p[3]) {
+                            "x" -> copy(x = v); "y" -> copy(y = v); "scale" -> copy(scale = v); "rotation" -> copy(rotation = v)
+                            "size" -> copy(size = v); "opacity" -> copy(opacity = v); else -> this
+                        }
+                    },
+                )
+                "k" -> el.copy(key = when (p[3]) { "tolerance" -> el.key.copy(tolerance = v); "softness" -> el.key.copy(softness = v); else -> el.key })
+                "m" -> if (p.size >= 5) {
+                    val fx = el.motion.fx(p[3])
+                    val nf = when (p[4]) { "amount" -> fx.copy(amount = v); "speed" -> fx.copy(speed = Math.round(v)); "extra" -> fx.copy(extra = v); else -> fx }
+                    el.copy(motion = el.motion.withFx(p[3], nf))
+                } else el
+                "x" -> if (p.size >= 5) {
+                    el.updateMod(p[3]) { m -> if (p[4] == "@opacity") m.copy(opacity = v) else m.copy(params = m.params + (p[4] to v)) }
+                } else el
+                "p" -> el.copy(particles = el.particles + (p[3] to v))
+                else -> el
+            }
+        }
+    }
+
+    // ---- colors and text ----------------------------------------------------------------------
+
+    fun color(doc: AnimDoc, path: String): Int? {
+        val p = parts(path)
+        if (p[0] == "bc" && p.size >= 2) return if (p[1] == "a") doc.backdrop.colorA else doc.backdrop.colorB
+        if (p[0] != "e" || p.size < 3) return null
+        val el = doc.element(p[1]) ?: return null
+        return when (p[2]) {
+            "kc" -> el.key.colorArgb
+            "xc" -> if (p.size >= 5) el.mod(p[3])?.c(p[4]) else null
+            "pc" -> if (p.size >= 4) el.particleColor(p[3]) else null
+            else -> null
+        }
+    }
+
+    fun setColor(doc: AnimDoc, path: String, c: Int): AnimDoc {
+        val p = parts(path)
+        if (p[0] == "bc" && p.size >= 2) {
+            return doc.copy(backdrop = if (p[1] == "a") doc.backdrop.copy(colorA = c) else doc.backdrop.copy(colorB = c))
+        }
+        if (p[0] != "e" || p.size < 3) return doc
+        return doc.updateElement(p[1]) { el ->
+            when (p[2]) {
+                "kc" -> el.copy(key = el.key.copy(colorArgb = c))
+                "xc" -> if (p.size >= 5) el.updateMod(p[3]) { it.copy(colors = it.colors + (p[4] to c)) } else el
+                "pc" -> if (p.size >= 4) el.copy(particleColors = el.particleColors + (p[3] to c)) else el
+                else -> el
+            }
+        }
+    }
+
+    fun text(doc: AnimDoc, path: String): String? {
+        val p = parts(path)
+        if (p[0] != "e" || p.size < 4 || p[2] != "xt") return null
+        return doc.element(p[1])?.mod(p[3])?.text
+    }
+
+    fun setText(doc: AnimDoc, path: String, t: String): AnimDoc {
+        val p = parts(path)
+        if (p[0] != "e" || p.size < 4 || p[2] != "xt") return doc
+        return doc.updateElement(p[1]) { el -> el.updateMod(p[3]) { it.copy(text = t) } }
+    }
+
+    // ---- whole groups ---------------------------------------------------------------------------
+
+    fun anchorRef(doc: AnimDoc, path: String): AnchorRef? {
+        val p = parts(path)
+        if (p[0] != "e" || p.size < 5 || p[4] != "anchor") return null
+        val el = doc.element(p[1]) ?: return null
+        return when (p[2]) {
+            "m" -> el.motion.fx(p[3]).anchor
+            "x" -> el.mod(p[3])?.anchor
+            else -> null
+        }
+    }
+
+    fun setAnchorRef(doc: AnimDoc, path: String, a: AnchorRef): AnimDoc {
+        val p = parts(path)
+        if (p[0] != "e" || p.size < 5 || p[4] != "anchor") return doc
+        return doc.updateElement(p[1]) { el ->
+            when (p[2]) {
+                "m" -> el.copy(motion = el.motion.withFx(p[3], el.motion.fx(p[3]).copy(anchor = a)))
+                "x" -> el.updateMod(p[3]) { it.copy(anchor = a) }
+                else -> el
+            }
+        }
+    }
+
+    // ---- labels ---------------------------------------------------------------------------------
+
+    /** Readable name of a path, e.g. "Sticker 2 › Glow › Radius". */
+    fun label(doc: AnimDoc, path: String): String {
+        val p = parts(path)
+        if (p[0] == "b") return "Backdrop › " + (BACKDROP_SPECS.firstOrNull { it.key == p.getOrNull(1) }?.label ?: p.getOrNull(1).orEmpty())
+        if (p[0] == "bc") return "Backdrop › Color " + if (p.getOrNull(1) == "a") "1" else "2"
+        if (p[0] == "a") return "Anchor " + (doc.anchor(p.getOrNull(1))?.name ?: "?") + " › " + p.getOrNull(2).orEmpty().uppercase()
+        if (p[0] != "e" || p.size < 2) return path
+        val el = doc.element(p[1])
+        val elName = el?.name?.ifBlank { el.kind.label } ?: "(deleted)"
+        if (p.size < 3) return elName
+        val rest = when (p[2]) {
+            "t" -> "Transform › " + (TRANSFORM_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: "")
+            "k" -> "Key › " + (KEY_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: "")
+            "kc" -> "Key color"
+            "m" -> {
+                val ms = p.getOrNull(3)?.let { MotionSpecs.spec(it) }
+                when {
+                    p.size == 3 -> "Motion (all)"
+                    p.size == 4 -> "Motion › ${ms?.label ?: p[3]}"
+                    p[4] == "anchor" -> "Motion › ${ms?.label ?: p[3]} › Anchor"
+                    else -> "Motion › ${ms?.label ?: p[3]} › ${ms?.param(p[4])?.label ?: p[4]}"
+                }
+            }
+            "x", "xc", "xt" -> {
+                val m = p.getOrNull(3)?.let { el?.mod(it) }
+                val mn = m?.title ?: "(deleted effect)"
+                when {
+                    p[2] == "xt" -> "$mn › Text"
+                    p[2] == "xc" -> "$mn › " + (m?.spec?.color(p.getOrNull(4).orEmpty())?.label ?: "Color")
+                    p.size == 4 -> mn
+                    p[4] == "anchor" -> "$mn › Anchor"
+                    p[4] == "@opacity" -> "$mn › Opacity"
+                    else -> "$mn › " + (m?.spec?.param(p[4])?.label ?: p[4])
+                }
+            }
+            "p" -> if (p.size == 3) "Particles (all)" else "Particles › " + (ParticleSpecs.param(p[3])?.label ?: p[3])
+            "pc" -> "Particles › " + (ParticleSpecs.color(p.getOrNull(3).orEmpty())?.label ?: "Color")
+            else -> p.drop(2).joinToString(" › ")
+        }
+        return "$elName › $rest"
+    }
+
+    /** False when the element / effect / anchor of [path] no longer exists. */
+    fun exists(doc: AnimDoc, path: String): Boolean {
+        val p = parts(path)
+        return when (p[0]) {
+            "b", "bc" -> true
+            "a" -> doc.anchor(p.getOrNull(1)) != null
+            "e" -> {
+                val el = doc.element(p.getOrNull(1)) ?: return false
+                if (p.getOrNull(2) in listOf("x", "xc", "xt") && p.size >= 4) el.mod(p[3]) != null else true
+            }
+            else -> false
+        }
+    }
+
+    /** The element a path belongs to (null = scene). */
+    fun elementOf(path: String): String? = parts(path).let { if (it[0] == "e" && it.size >= 2) it[1] else null }
+}

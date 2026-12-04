@@ -13,6 +13,8 @@ data class Fx(
     val amount: Float = 0.5f,
     val speed: Int = 1,
     val extra: Float = 0f,
+    /** Pivot / center of the effect (default = the effect's own point, e.g. bottom center for wobble). */
+    val anchor: AnchorRef = AnchorRef(),
 )
 
 /** Movement of the sticker. [on] switches the whole group (tap the open Motion tab). */
@@ -37,7 +39,37 @@ data class MotionSettings(
     val hover: Fx = Fx(amount = 0.4f, speed = 1, extra = 0f),
     /** amount = ease, speed = flips (± axis direction). */
     val flip: Fx = Fx(amount = 0f, speed = 1),
-)
+    /** "Vine boom" zoom punch: amount = zoom, speed = punches, extra = shake after the hit. */
+    val punch: Fx = Fx(amount = 0.5f, speed = 1, extra = 0.4f),
+    /** Speed dash: rushes across the frame (wraps), amount = stretch, speed = dashes (± direction), extra = pause in the middle. */
+    val dash: Fx = Fx(amount = 0.5f, speed = 1, extra = 0.5f),
+    /** Orbit: circles around its anchor (or the rest position), amount = radius, speed = turns (±), extra = keep upright. */
+    val orbit: Fx = Fx(amount = 0.4f, speed = 1, extra = 1f),
+) {
+    /** Every effect with its name (stable keys used by links, clipboard and the editor). */
+    fun all(): List<Pair<String, Fx>> = FX_NAMES.map { it to fx(it) }
+
+    fun fx(name: String): Fx = when (name) {
+        "spin" -> spin; "roll" -> roll; "wobble" -> wobble; "bounce" -> bounce; "squeeze" -> squeeze
+        "pulse" -> pulse; "shake" -> shake; "hover" -> hover; "flip" -> flip; "punch" -> punch
+        "dash" -> dash; "orbit" -> orbit
+        else -> Fx()
+    }
+
+    fun withFx(name: String, f: Fx): MotionSettings = when (name) {
+        "spin" -> copy(spin = f); "roll" -> copy(roll = f); "wobble" -> copy(wobble = f); "bounce" -> copy(bounce = f)
+        "squeeze" -> copy(squeeze = f); "pulse" -> copy(pulse = f); "shake" -> copy(shake = f); "hover" -> copy(hover = f)
+        "flip" -> copy(flip = f); "punch" -> copy(punch = f); "dash" -> copy(dash = f); "orbit" -> copy(orbit = f)
+        else -> this
+    }
+
+    /** True when any effect moves the sticker. */
+    val anyOn: Boolean get() = on && FX_NAMES.any { fx(it).on }
+
+    companion object {
+        val FX_NAMES = listOf("bounce", "squeeze", "wobble", "spin", "roll", "pulse", "shake", "hover", "flip", "punch", "dash", "orbit")
+    }
+}
 
 /** Color filters, animated and static. */
 @Serializable
@@ -141,6 +173,14 @@ data class OutputSettings(
     val seconds: Float get() = frames * delayCs / 100f
 }
 
+/**
+ * The animation: a scene of [elements] (stickers, particle systems, groups) with named
+ * [anchors], property [links], the scene [backdrop] (behind everything) and the [output].
+ *
+ * Version 1 documents (one sticker; [motion], [color], [key] and an inside / keyed [backdrop]
+ * at the top level) are upgraded by [Migration.upgrade]; those fields stay only to read old
+ * projects and the built-in presets.
+ */
 @Serializable
 data class AnimDoc(
     val motion: MotionSettings = MotionSettings(),
@@ -148,17 +188,66 @@ data class AnimDoc(
     val key: KeySettings = KeySettings(),
     val backdrop: BackdropSettings = BackdropSettings(),
     val output: OutputSettings = OutputSettings(),
+    val version: Int = 1,
+    /** Drawing order: first = bottom. */
+    val elements: List<Element> = emptyList(),
+    val anchors: List<Anchor> = emptyList(),
+    val links: List<PropLink> = emptyList(),
 ) {
-    /** The look without the output settings (what a preset carries). */
-    fun look() = copy(output = OutputSettings())
+    fun element(id: String?): Element? = if (id == null) null else elements.firstOrNull { it.id == id }
+    fun anchor(id: String?): Anchor? = if (id == null) null else anchors.firstOrNull { it.id == id }
 
-    /** Applies the look of [preset]; output (size, timing) stays; the key only if the preset uses one. */
-    fun withLook(preset: AnimDoc) = copy(
-        motion = preset.motion,
-        color = preset.color,
-        backdrop = preset.backdrop,
-        key = if (preset.key.on) preset.key else key,
-    )
+    fun updateElement(id: String, f: (Element) -> Element): AnimDoc =
+        copy(elements = elements.map { if (it.id == id) f(it) else it })
+
+    fun updateAnchor(id: String, f: (Anchor) -> Anchor): AnimDoc =
+        copy(anchors = anchors.map { if (it.id == id) f(it) else it })
+
+    /** Children of [id] (direct). */
+    fun children(id: String): List<Element> = elements.filter { it.parentId == id }
+
+    /** True when [id] is [ancestor] or lies below it. */
+    fun isInside(id: String, ancestor: String): Boolean {
+        var cur: String? = id
+        var guard = 0
+        while (cur != null && guard++ < 64) {
+            if (cur == ancestor) return true
+            cur = element(cur)?.parentId
+        }
+        return false
+    }
+
+    /** The look of this document (what a preset carries): motion, key and effects of its first sticker, and the backdrop. */
+    fun look(): AnimDoc {
+        val up = Migration.upgrade(this)
+        val first = up.elements.firstOrNull { it.kind == ElementKind.STICKER } ?: up.elements.firstOrNull()
+        return AnimDoc(
+            version = 2,
+            backdrop = up.backdrop,
+            elements = listOfNotNull(first?.let { Element(id = "look", name = "Look", motion = it.motion, key = it.key, mods = it.mods) }),
+        )
+    }
+
+    /**
+     * Applies the look of [preset] to the sticker [targetId] (null = every sticker): motion and
+     * effects; the key only if the preset uses one; and the scene backdrop.
+     */
+    fun withLook(preset: AnimDoc, targetId: String? = null): AnimDoc {
+        val up = Migration.upgrade(this)
+        val look = Migration.upgrade(preset).elements.firstOrNull() ?: return up
+        val pb = Migration.upgrade(preset).backdrop
+        return up.copy(
+            backdrop = pb,
+            elements = up.elements.map { e ->
+                if (e.kind != ElementKind.STICKER || (targetId != null && e.id != targetId)) e
+                else e.copy(
+                    motion = look.motion,
+                    key = if (look.key.on) look.key else e.key,
+                    mods = look.mods.map { it.copy(id = Ids.new("fx")) },
+                )
+            },
+        )
+    }
 
     companion object {
         /** A new project: a gentle bounce, so the first preview moves. */

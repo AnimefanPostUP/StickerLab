@@ -466,9 +466,21 @@ fun ColorRow(
     onPick: (Int) -> Unit,
     onCustom: () -> Unit,
     onEyedropper: (() -> Unit)? = null,
+    /** Property path: tapping the label opens the copy / paste / link popup. */
+    propPath: String? = null,
 ) {
+    val host = LocalPropHost.current
     Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), fontSize = 12.sp, maxLines = 2, lineHeight = 13.sp)
+        val linked = propPath != null && host?.linked(propPath) == true
+        Text(
+            label + if (linked) " ⛓" else "",
+            Modifier.weight(1f).then(
+                if (propPath != null && host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(propPath) } else Modifier,
+            ),
+            fontSize = 12.sp, maxLines = 2, lineHeight = 13.sp,
+            color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+            textDecoration = if (propPath != null && host != null) androidx.compose.ui.text.style.TextDecoration.Underline else null,
+        )
         val argbs = colors.map { it.toArgb() }
         colors.forEachIndexed { i, c ->
             val sel = argbs[i] == selected
