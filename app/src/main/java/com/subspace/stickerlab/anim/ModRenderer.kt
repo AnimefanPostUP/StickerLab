@@ -71,12 +71,14 @@ class ModContext(
      * with what earlier effects added (afterimages, glow, color), instead of the bare element.
      */
     val moveTo: ((tt: Float) -> Matrix?)? = null,
+    /** Where the frame is in the layer (the layer can be larger: room for copies from outside the frame). */
+    val frame: RectF = RectF(0f, 0f, w.toFloat(), h.toFloat()),
 ) {
     /** The same context at loop time [tt] (an effect's speed curve). */
-    fun withTime(tt: Float) = ModContext(w, h, tt, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo)
+    fun withTime(tt: Float) = ModContext(w, h, tt, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame)
 
     /** The same context working on another [l]ayer (an effect turned to a free direction). */
-    fun withLayer(l: Bitmap) = ModContext(w, h, t, unit, l, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo)
+    fun withLayer(l: Bitmap) = ModContext(w, h, t, unit, l, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame)
 }
 
 /** Color matrices shared by the effects. */
@@ -1134,10 +1136,11 @@ object Captions {
         val margin = size * 0.75f
         val n = m.i("speed").coerceAtLeast(1)
         val f = frac(ctx.t * n)
-        var cx = w / 2f
+        val fr = ctx.frame
+        var cx = fr.centerX()
         var cy = when (m.i("place")) {
-            0 -> margin
-            1 -> h - margin
+            0 -> fr.top + margin
+            1 -> fr.bottom - margin
             else -> ctx.center.y
         }
         if (m.i("place") == 2) ctx.anchor(m.anchor)?.let { cx = it.x; cy = it.y } ?: run { cx = ctx.center.x }
@@ -1149,7 +1152,7 @@ object Captions {
         val visible = if (anim == 5) (f * 1.4f * total).toInt() else Int.MAX_VALUE
         if (m.p("bar") > 0.5f) {
             paint.reset(); paint.color = m.c("barColor")
-            c.drawRect(0f, cy - size * 0.75f * scale, w.toFloat(), cy + size * 0.75f * scale, paint)
+            c.drawRect(fr.left, cy - size * 0.75f * scale, fr.right, cy + size * 0.75f * scale, paint)
         }
         val fill = m.c("color")
         val perChar: ((Int, Float, Float) -> Triple<Float, Float, Int>)? = when (anim) {

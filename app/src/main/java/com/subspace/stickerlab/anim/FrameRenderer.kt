@@ -237,13 +237,61 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
  * system) on its own layer with its motion and its stack of visual effects. Software canvas, so
  * preview, thumbnails and the GIF look the same. One instance per thread ([size]² frames).
  */
-class FrameRenderer(val size: Int) {
+class FrameRenderer(
+    val size: Int,
+    /** Fixed room around the frame for elements with copies (tests); null = as much as they need. */
+    private val fixedPad: Int? = null,
+) {
     private val layer = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     private val mods by lazy { ModRenderer(size, size) }
     private val particles by lazy { ParticleDrawer(size.toFloat()) }
     private val stickerPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val patternPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val layerPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /**
+     * Room around the frame for elements with copies (afterimage, trail, motion blur): the copies
+     * move the element's finished layer to where it was, so what is outside the frame now must
+     * still be in the layer, else copies coming into the frame show a straight cut. The room
+     * grows (in quarter frames, up to a frame on each side) when an element needs more, see [reach].
+     */
+    private var pad = -1
+    private var padLayer: Bitmap? = null
+    private var padMods: ModRenderer? = null
+
+    /** The padded layer and its effects, with at least [need] pixels of room on each side. */
+    private fun padded(need: Int): Triple<Bitmap, ModRenderer, Int> {
+        val want = fixedPad ?: run {
+            val q = max(1, size / 4)
+            (((need + q - 1) / q) * q).coerceIn(q, size)
+        }
+        if (padLayer == null || (if (fixedPad != null) want != pad else want > pad)) {
+            pad = want
+            padLayer = Bitmap.createBitmap(size + 2 * pad, size + 2 * pad, Bitmap.Config.ARGB_8888)
+            padMods = ModRenderer(size + 2 * pad, size + 2 * pad)
+        }
+        return Triple(padLayer!!, padMods!!, pad)
+    }
+
+    /**
+     * How far outside the frame an element with copies can have content the copies bring into
+     * the frame: what sticks out of the frame now, the spread of effects (glow, outline…), how far
+     * afterimage copies are offset / grown, and copies of copies (trail after afterimage…).
+     */
+    private fun reach(active: List<com.subspace.stickerlab.data.VisualMod>, b: RectF): Int {
+        val s = size.toFloat()
+        var r = maxOf(0f, -b.left, -b.top, b.right - s, b.bottom - s) + 0.15f * s
+        val half = max(b.width(), b.height()) / 2
+        active.filter { it.type == com.subspace.stickerlab.data.ModType.AFTERIMAGE }.forEach { m ->
+            val n = m.i("count")
+            r += m.p("drift") * 0.12f * s * n + kotlin.math.abs(m.p("grow")) * 0.08f * n * half
+        }
+        if (active.count { it.type in COPIES } > 1) r += 0.5f * s
+        return kotlin.math.ceil(r).toInt()
+    }
+    /** The layer [drawElement] drew into, and where the frame starts in it. */
+    private var drawn: Bitmap = layer
+    private var drawnPad = 0f
 
     /** Renders frame [index] into a new bitmap. */
     fun render(src: StickerSource, doc: AnimDoc, index: Int, frames: Int = doc.output.frames): Bitmap {
@@ -273,8 +321,8 @@ class FrameRenderer(val size: Int) {
             if (!drawElement(ev, st, t)) continue
             layerPaint.alpha = (doc.opacityOf(el) * 255).toInt()
             layerPaint.blendMode = blendOf(el.blend)
-            oc.drawBitmap(layer, st.wrapX, 0f, layerPaint)
-            if (st.wrapX != 0f) oc.drawBitmap(layer, st.wrapX - sign(st.wrapX) * s, 0f, layerPaint)
+            oc.drawBitmap(drawn, st.wrapX - drawnPad, -drawnPad, layerPaint)
+            if (st.wrapX != 0f) oc.drawBitmap(drawn, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, layerPaint)
         }
     }
 
@@ -296,8 +344,16 @@ class FrameRenderer(val size: Int) {
     /** Draws [st] into [layer] with its effects; false = nothing to draw. */
     private fun drawElement(ev: SceneEval, st: ElementState, t: Float): Boolean {
         val el = st.el
-        val lc = Canvas(layer)
+        val active = listOfNotNull(el.adjustMod()) + el.mods.filter { it.on && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
+        // stickers with copies get room around the frame (see [padded])
+        val withCopies = el.kind == ElementKind.STICKER && st.sticker != null && active.any { it.type in COPIES }
+        val room = if (withCopies) padded(reach(active, ev.bounds(st))) else null
+        val o = room?.third?.toFloat() ?: 0f
+        val target = room?.first ?: layer
+        drawn = target; drawnPad = o
+        val lc = Canvas(target)
         lc.drawColor(0, PorterDuff.Mode.CLEAR)
+        lc.translate(o, o)
         val s = size.toFloat()
         when (el.kind) {
             ElementKind.STICKER -> {
@@ -308,7 +364,6 @@ class FrameRenderer(val size: Int) {
             ElementKind.BACKGROUND -> Patterns.draw(lc, el.pattern.copy(on = true), size, t, patternPaint)
             ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE -> return false
         }
-        val active = listOfNotNull(el.adjustMod()) + el.mods.filter { it.on && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
         if (active.isEmpty()) return true
         val global = el.kind == ElementKind.PARTICLES
         val sysCenter = MatrixMath.map(st.world, 0f, 0f)
@@ -317,18 +372,24 @@ class FrameRenderer(val size: Int) {
         val globalSpaceOnly = global && active.all { it.space == ModSpace.GLOBAL }
         val center = if (globalSpaceOnly) PointF(s / 2, s / 2) else sysCenter
         val radius = if (global) max(max(b.width(), b.height()) / 2, s * 0.25f) else max(b.width(), b.height()) / 2
+        // frame -> layer pixels (shifted by the room around the frame, if any)
+        fun pt(p: PointF) = PointF(p.x + o, p.y + o)
+        fun mx(m: Matrix) = Matrix(m).apply { postTranslate(o, o) }
+        val lb = RectF(if (globalSpaceOnly) RectF(0f, 0f, s, s) else b).apply { offset(o, o) }
         val ctx = ModContext(
-            size, size, t, s, layer, center, radius,
-            if (globalSpaceOnly) RectF(0f, 0f, s, s) else b,
-            keyMask = st.sticker?.keyMask, keyMatrix = st.content,
-            anchor = { ref -> ev.refWorld(el, ref) },
-            drawBase = { tt, c, paint -> drawBase(ev.doc, el.id, tt, c, paint, ev) },
+            target.width, target.height, t, s, target, pt(center), radius, lb,
+            keyMask = st.sticker?.keyMask, keyMatrix = st.content?.let(::mx),
+            anchor = { ref -> ev.refWorld(el, ref)?.let(::pt) },
+            drawBase = { tt, c, paint -> c.save(); c.translate(o, o); drawBase(ev.doc, el.id, tt, c, paint, ev); c.restore() },
             seed = el.id.hashCode(),
-            pivot = if (el.pivot.on) MatrixMath.map(st.world, el.pivot.x * s, el.pivot.y * s) else null,
-            rig = if (el.rig.bones.isEmpty()) null else { amount, stiff, spring, limit -> rigPose(ev, st, amount, stiff, spring, limit) },
-            moveTo = if (el.kind == ElementKind.STICKER) { tt -> moveTo(ev, st, tt) } else null,
+            pivot = if (el.pivot.on) pt(MatrixMath.map(st.world, el.pivot.x * s, el.pivot.y * s)) else null,
+            rig = if (el.rig.bones.isEmpty()) null else { amount, stiff, spring, limit ->
+                rigPose(ev, st, amount, stiff, spring, limit)?.let { RigPose(it.tree, mx(it.world), it.bones, it.s) }
+            },
+            moveTo = if (el.kind == ElementKind.STICKER) { tt -> moveTo(ev, st, tt)?.apply { preTranslate(-o, -o); postTranslate(o, o) } } else null,
+            frame = RectF(o, o, o + s, o + s),
         )
-        mods.apply(active, ctx)
+        (room?.second ?: mods).apply(active, ctx)
         return true
     }
 
@@ -398,6 +459,9 @@ class FrameRenderer(val size: Int) {
     }
 
     companion object {
+        /** Effects that copy the element's layer to where it was (need room around the frame). */
+        private val COPIES = setOf(com.subspace.stickerlab.data.ModType.AFTERIMAGE, com.subspace.stickerlab.data.ModType.TRAIL, com.subspace.stickerlab.data.ModType.MOTION_BLUR)
+
         /** Element bounds etc. for the editor overlay, at loop time [t]. */
         fun eval(doc: AnimDoc, t: Float, size: Int, src: StickerSource) = SceneEval(Migration.upgrade(doc), t, size, src)
     }

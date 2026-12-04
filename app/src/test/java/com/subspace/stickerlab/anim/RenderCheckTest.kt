@@ -821,4 +821,37 @@ class RenderCheckTest {
             assertEquals("$t orange copies", 0, orange)
         }
     }
+
+    @Test
+    fun copiesFromOutsideTheFrameAreWhole() {
+        val b = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888)
+        val cv = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = Color.WHITE; cv.drawCircle(150f, 150f, 150f, p)
+        p.color = Color.rgb(255, 140, 40); cv.drawCircle(150f, 150f, 130f, p)
+        val prep = StickerPrep.prepare(b, 300, KeySettings())
+        val motion = MotionSettings().copy(hover = Fx(true, 1f, 1, 0.9f), wobble = Fx(true, 0.8f, 1))
+        val sz = 180
+        // reference: so much room around the frame that nothing can be cut
+        val wide = FrameRenderer(sz, fixedPad = sz * 2)
+        val normal = FrameRenderer(sz)
+        val none = FrameRenderer(sz, fixedPad = 0)
+        for (mod in listOf(
+            VisualMod.create(ModType.TRAIL).let { it.copy(params = it.params + mapOf("count" to 8f, "spacing" to 1f)) },
+            VisualMod.create(ModType.AFTERIMAGE).let { it.copy(params = it.params + mapOf("count" to 12f, "drift" to 0.6f, "glow" to 0f)) },
+            VisualMod.create(ModType.MOTION_BLUR).let { it.copy(params = it.params + mapOf("shutter" to 1f)) },
+        )) {
+            // near the corner, moving in and out of the frame
+            val el = Element(id = "s", kind = ElementKind.STICKER, image = "x", transform = Transform(x = 0.8f, y = 0.3f, size = 0.5f), motion = motion, mods = listOf(mod))
+            val doc = AnimDoc(version = 2, elements = listOf(el))
+            var cutWithout = 0.0
+            for (k in 0 until 5) {
+                fun frame(r: FrameRenderer) = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888).also { r.render({ prep }, doc, k / 5f, it) }
+                val ref = frame(wide)
+                assertEquals("${mod.type} frame $k", 0.0, diff(frame(normal), ref), 0.05)
+                cutWithout = maxOf(cutWithout, diff(frame(none), ref))
+            }
+            // without room, copies coming in from outside the frame are cut (the case this guards)
+            assertTrue("${mod.type} without room: $cutWithout", cutWithout > 0.3)
+        }
+    }
 }
