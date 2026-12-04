@@ -835,9 +835,13 @@ class ModRenderer(val w: Int, val h: Int) {
         val col = m.c("color")
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
         if (Color.alpha(col) > 0) paint.colorFilter = ColorMatrixColorFilter(ColorMatrices.toward(col, Color.alpha(col) / 255f))
+        val move = ctx.moveTo
         for (k in n downTo 1) {
             paint.alpha = (255 * (1f - m.p("fade") * k / (n + 0.5f)).coerceIn(0.05f, 1f) * 0.8f).roundToInt()
-            base(frac(ctx.t - k * dt), c, paint)
+            val tt = frac(ctx.t - k * dt)
+            // the layer as it is now (color, glow, afterimages…) where the element was; else the bare element
+            val mm = move?.invoke(tt)
+            if (mm != null) c.drawBitmap(ctx.layer, mm, paint) else base(tt, c, paint)
         }
         paint.colorFilter = null
         return Out.DRAWN_NO_CLIP
@@ -905,7 +909,9 @@ class ModRenderer(val w: Int, val h: Int) {
             sc.translate(dx * k, dy * k)
             val g = (1f + grow * k).coerceAtLeast(0.05f)
             sc.scale(g, g, ctx.center.x, ctx.center.y)
-            base(tt, sc, paint)
+            // the layer as it is now (color, glow, earlier effects) where the element was; else the bare element
+            val mm = ctx.moveTo?.invoke(tt)
+            if (mm != null) sc.drawBitmap(ctx.layer, mm, paint) else base(tt, sc, paint)
             sc.restore()
         }
         paint.reset()

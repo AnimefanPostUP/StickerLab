@@ -769,7 +769,7 @@ class RenderCheckTest {
     }
 
     @Test
-    fun afterimagesHaveNoHardEdgesAndSurviveMotionBlur() {
+    fun copiesHaveNoHardEdgesAndKeepEarlierEffects() {
         val b = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888)
         val cv = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.color = Color.rgb(255, 140, 40); cv.drawCircle(150f, 150f, 150f, p)
@@ -808,5 +808,17 @@ class RenderCheckTest {
         }
         assertTrue(solid > 500)
         assertTrue("tint $tint", tint < 30)
+        // trail and afterimage copies keep the color adjustment too (no orange copies of a gray sticker)
+        for (t in listOf(ModType.TRAIL, ModType.AFTERIMAGE)) {
+            val mod = VisualMod.create(t).let { if (t == ModType.AFTERIMAGE) it.copy(params = it.params + ("tint" to 0f)) else it }
+            val tf = frame(warm.copy(mods = listOf(mod)))
+            var orange = 0; var seen = 0
+            for (y in 0 until 200) for (x in 0 until 200) {
+                val q = tf.getPixel(x, y)
+                if (Color.alpha(q) > 30) { seen++; if (Color.red(q) - Color.blue(q) > 60) orange++ }
+            }
+            assertTrue("$t seen $seen", seen > 500)
+            assertEquals("$t orange copies", 0, orange)
+        }
     }
 }
