@@ -28,7 +28,8 @@ object GpuFx {
 
     /** Use the GPU where it can (else always the CPU). */
     @Volatile var enabled = true
-    @Volatile private var broken = false
+    /** Unit tests (Robolectric) have no GPU: there it is never tried. */
+    @Volatile private var broken = android.os.Build.FINGERPRINT == "robolectric"
 
     /** Off-screen target of one size. */
     private class Target(w: Int, h: Int) {
