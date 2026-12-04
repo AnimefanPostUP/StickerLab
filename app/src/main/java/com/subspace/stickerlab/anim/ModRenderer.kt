@@ -63,9 +63,15 @@ class ModContext(
     val seed: Int = 0,
     /** The element's own anchor in layer pixels: the default point of effects (null = each effect's own). */
     val pivot: PointF? = null,
-    /** Bend / Jiggle: the rig's pose now for (floppiness, stiffness shift, springiness shift); null = no rig. */
-    val rig: ((amount: Float, stiff: Float, spring: Float) -> RigPose?)? = null,
-)
+    /** Bend / Jiggle: the rig's pose now for (floppiness, stiffness shift, springiness shift, angle limit 0..1 or < 0 = off); null = no rig. */
+    val rig: ((amount: Float, stiff: Float, spring: Float, limit: Float) -> RigPose?)? = null,
+) {
+    /** The same context at loop time [tt] (an effect's speed curve). */
+    fun withTime(tt: Float) = ModContext(w, h, tt, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig)
+
+    /** The same context working on another [l]ayer (an effect turned to a free direction). */
+    fun withLayer(l: Bitmap) = ModContext(w, h, t, unit, l, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig)
+}
 
 /** Color matrices shared by the effects. */
 object ColorMatrices {
@@ -161,7 +167,9 @@ class ModRenderer(val w: Int, val h: Int) {
             if (!m.on || m.opacity <= 0f) continue
             val rc = Canvas(result)
             rc.drawColor(0, PorterDuff.Mode.CLEAR)
-            val o = runCatching { draw(m, ctx, rc) }.getOrDefault(Out.NONE)
+            // the effect's speed curve: its own time, per cycle (speed) or over the loop
+            val mc = if (m.spec.timed && !m.timing.isLinear) ctx.withTime(m.timing.warp(ctx.t, kotlin.math.abs(m.i("speed")).coerceAtLeast(1))) else ctx
+            val o = runCatching { draw(m, mc, rc) }.getOrDefault(Out.NONE)
             if (o == Out.NONE) continue
             if (m.clip && o == Out.DRAWN) clipTo(rc, ctx.layer)
             composite(ctx.layer, m.blend, m.opacity)
@@ -237,6 +245,64 @@ class ModRenderer(val w: Int, val h: Int) {
     private fun alphaOf(c: Int, f: Float) = (Color.alpha(c) * f.coerceIn(0f, 1f)).roundToInt()
 
     /** Alpha of the layer, blurred by [radius] (px), as an ALPHA_8 bitmap with its offset. */
+    private val blurPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /**
+     * A color blur of [src] ([radius] pixels, along x and / or y): three box passes (≈ Gaussian) on
+     * premultiplied colors (no dark fringes at transparent edges), on a copy scaled down by about a
+     * third of the radius, then scaled back up.
+     */
+    private fun blurred(src: Bitmap, radius: Float, horiz: Boolean, vert: Boolean): Bitmap {
+        val f = max(1f, radius / 3f)
+        val w = if (horiz) max(1, (src.width / f).roundToInt()) else src.width
+        val h = if (vert) max(1, (src.height / f).roundToInt()) else src.height
+        val small = Bitmap.createScaledBitmap(src, w, h, true)
+        val px = IntArray(w * h)
+        small.getPixels(px, 0, w, 0, 0, w, h)
+        val a = IntArray(px.size); val rr = IntArray(px.size); val g = IntArray(px.size); val b = IntArray(px.size)
+        for (i in px.indices) {
+            val p = px[i]; val al = p ushr 24
+            a[i] = al
+            rr[i] = ((p shr 16) and 255) * al / 255
+            g[i] = ((p shr 8) and 255) * al / 255
+            b[i] = (p and 255) * al / 255
+        }
+        val rx = max(1, (radius / (if (horiz) f else 1f) / 1.7f).roundToInt())
+        val ry = max(1, (radius / (if (vert) f else 1f) / 1.7f).roundToInt())
+        val tmp = IntArray(max(w, h))
+        for (ch in arrayOf(a, rr, g, b)) repeat(3) {
+            if (horiz) boxPass(ch, w, h, rx, true, tmp)
+            if (vert) boxPass(ch, w, h, ry, false, tmp)
+        }
+        for (i in px.indices) {
+            val al = a[i].coerceIn(0, 255)
+            px[i] = if (al == 0) 0 else (al shl 24) or
+                ((rr[i] * 255 / al).coerceIn(0, 255) shl 16) or ((g[i] * 255 / al).coerceIn(0, 255) shl 8) or (b[i] * 255 / al).coerceIn(0, 255)
+        }
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        out.setPixels(px, 0, w, 0, 0, w, h)
+        return if (w == src.width && h == src.height) out else Bitmap.createScaledBitmap(out, src.width, src.height, true)
+    }
+
+    /** One box blur pass of radius [r] along rows ([alongX]) or columns; outside the picture = transparent. */
+    private fun boxPass(ch: IntArray, w: Int, h: Int, r: Int, alongX: Boolean, tmp: IntArray) {
+        val n = if (alongX) w else h
+        val lines = if (alongX) h else w
+        val win = 2 * r + 1
+        for (l in 0 until lines) {
+            fun idx(k: Int) = if (alongX) l * w + k else k * w + l
+            var sum = 0
+            for (k in 0..min(r, n - 1)) sum += ch[idx(k)]
+            for (k in 0 until n) {
+                tmp[k] = sum / win
+                val add = k + r + 1; val sub = k - r
+                if (add < n) sum += ch[idx(add)]
+                if (sub >= 0) sum -= ch[idx(sub)]
+            }
+            for (k in 0 until n) ch[idx(k)] = tmp[k]
+        }
+    }
+
     private fun blurredAlpha(src: Bitmap, radius: Float): Pair<Bitmap, IntArray> {
         val bp = Paint()
         if (radius >= 0.5f) bp.maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL)
@@ -253,7 +319,39 @@ class ModRenderer(val w: Int, val h: Int) {
 
     // ---- the effects -------------------------------------------------------------------------------
 
+    private val rotLayer by lazy { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }
+    private val rotOut by lazy { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }
+    private val rotPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+
+    /** An effect, turned when its direction is free (or a direction made by turning). */
     private fun draw(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val d = m.spec.direction ?: return drawEffect(m, ctx, c)
+        val i = m.i(d.key)
+        val deg = if (i == d.free) m.p("rot") else d.fixed[i] ?: return drawEffect(m, ctx, c)
+        return rotated(m.copy(params = m.params + (d.key to d.native.toFloat())), ctx, c, deg)
+    }
+
+    /**
+     * [m] in its native (horizontal) direction, turned by [deg] about the element: the layer is
+     * turned back by [deg], the effect drawn (into [result], like every effect), and its result
+     * turned forward again. Content beyond the frame's corners while turned is lost.
+     */
+    private fun rotated(m: VisualMod, ctx: ModContext, c: Canvas, deg: Float): Out {
+        val cx = ctx.center.x; val cy = ctx.center.y
+        val lc = Canvas(rotLayer)
+        lc.drawColor(0, PorterDuff.Mode.CLEAR)
+        lc.save(); lc.rotate(-deg, cx, cy); lc.drawBitmap(ctx.layer, 0f, 0f, rotPaint); lc.restore()
+        val o = drawEffect(m, ctx.withLayer(rotLayer), c)
+        if (o == Out.NONE) return o
+        val oc = Canvas(rotOut)
+        oc.drawColor(0, PorterDuff.Mode.CLEAR)
+        oc.drawBitmap(result, 0f, 0f, null)
+        c.drawColor(0, PorterDuff.Mode.CLEAR)
+        c.save(); c.rotate(deg, cx, cy); c.drawBitmap(rotOut, 0f, 0f, rotPaint); c.restore()
+        return o
+    }
+
+    private fun drawEffect(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val t = ctx.t
         val u = ctx.unit
         return when (m.type) {
@@ -376,6 +474,14 @@ class ModRenderer(val w: Int, val h: Int) {
                 rgbSplit(ctx, c, (d * cos(ang)).roundToInt(), (d * sin(ang)).roundToInt())
             }
             ModType.GLITCH -> glitch(m, ctx, c)
+            ModType.BLUR -> {
+                val pulse = if (m.i("speed") == 0) 1f else 0.5f - 0.5f * cos(TAU * m.i("speed") * t)
+                val r = m.p("radius") * 0.06f * u * pulse
+                val dir = m.i("direction")
+                if (r < 0.5f) c.drawBitmap(ctx.layer, 0f, 0f, null)
+                else c.drawBitmap(blurred(ctx.layer, r, dir != 2, dir != 1), 0f, 0f, blurPaint)
+                Out.DRAWN_NO_CLIP
+            }
             ModType.ZOOM_BLUR -> {
                 val ctr = anchorOr(ctx, m, ctx.center)
                 val amt = m.p("amount") * pulse(m.i("speed"), t) * 0.25f
@@ -813,7 +919,7 @@ class ModRenderer(val w: Int, val h: Int) {
      * moved by its bones' turns, blended by distance; see [Jiggle.weights]).
      */
     private fun bend(m: VisualMod, ctx: ModContext, c: Canvas): Out {
-        val pose = ctx.rig?.invoke(m.p("amount"), m.p("stiffness"), m.p("spring")) ?: return Out.NONE
+        val pose = ctx.rig?.invoke(m.p("amount"), m.p("stiffness"), m.p("spring"), if (m.p("limits") > 0.5f) m.p("limit") / 100f else -1f) ?: return Out.NONE
         if (pose.tree.isEmpty()) return Out.NONE
         // the element's box, with room for what bends out of it
         val r = RectF(ctx.bounds)

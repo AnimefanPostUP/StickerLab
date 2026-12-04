@@ -56,8 +56,6 @@ enum class MotionCategory(val label: String) { STANDARD("Standard"), PATH("Linea
 
 /** Open category of the Motion tab (kept while switching tabs). */
 private var motionCategory by mutableStateOf(MotionCategory.STANDARD)
-/** Open point of the Linear Path list (-1 = none). */
-private var openPoint by mutableStateOf(0)
 
 private fun EditorViewModel.editMotion(live: Boolean = false, f: (MotionSettings) -> MotionSettings) = editSel(live) { it.copy(motion = f(it.motion)) }
 
@@ -133,6 +131,11 @@ private fun PlaybackRow(playback: Playback, repeats: Int, onChange: (Playback, I
 fun LinearPathSection(el: Element, vm: EditorViewModel, placing: Placing?, onTiming: (String) -> Unit = {}) {
     val path = el.motion.path
     fun set(live: Boolean = false, f: (PathMotion) -> PathMotion) = vm.editMotion(live) { it.copy(path = f(it.path)) }
+    // open point of the Linear Path list per element (-1 = none)
+    com.subspace.stickerlab.ui.common.Folds.Init()
+    val pointKey = "pt/${el.id}"
+    val openPoint = com.subspace.stickerlab.ui.common.Folds.openIndex(pointKey)
+    fun openPt(i: Int) = com.subspace.stickerlab.ui.common.Folds.setIndex(pointKey, i)
     CompactToggle("Linear Path on", path.on) { v -> set { it.copy(on = v) } }
     PlaybackRow(path.playback, path.repeats) { p, r -> set { it.copy(playback = p, repeats = r) } }
     TimingRow(path.timing) { onTiming("path") }
@@ -153,7 +156,7 @@ fun LinearPathSection(el: Element, vm: EditorViewModel, placing: Placing?, onTim
         Row(
             Modifier.fillMaxWidth().padding(top = 2.dp).height(34.dp).clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (open) 0.8f else 0.4f))
-                .clickable { openPoint = if (open) -1 else i }.padding(start = 8.dp),
+                .clickable { openPt(if (open) -1 else i) }.padding(start = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("P${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color(0xFFFFB300))
@@ -181,7 +184,7 @@ fun LinearPathSection(el: Element, vm: EditorViewModel, placing: Placing?, onTim
             CompactSlider("Time", pt.time, 0.1f..4f, 1f, { v -> setPt(true) { it.copy(time = v) } }, vm::commit, "%.2f")
         }
     }
-    FilledTonalButton(onClick = { openPoint = path.points.size; vm.addPathPoint() }, modifier = Modifier.padding(top = 4.dp).height(34.dp)) {
+    FilledTonalButton(onClick = { openPt(path.points.size); vm.addPathPoint() }, modifier = Modifier.padding(top = 4.dp).height(34.dp)) {
         Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Add point (tap it on the preview)", fontSize = 12.sp)
     }
     if (path.on && path.points.size < 2) Hint("Add at least two points.")

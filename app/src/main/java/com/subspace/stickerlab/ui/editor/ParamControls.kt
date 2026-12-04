@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -89,6 +90,21 @@ fun ParamControl(
     path: String?,
     icon: ImageVector? = null,
 ) {
+    val host = LocalPropHost.current
+    // angles: a button opens the rotation panel (dial, snapping, ±5 / ±20, 90°)
+    if (spec.kind == ParamKind.FLOAT && spec.track == com.subspace.stickerlab.data.TrackHint.ANGLE && path != null && host != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                CompactSlider(
+                    spec.label, value, spec.min..spec.max, spec.default,
+                    { v -> onChange(spec.clamp(v)) }, onCommit, fmt(spec),
+                    icon = icon, track = trackOf(spec.track), propPath = path,
+                )
+            }
+            MiniButton(Icons.Filled.RotateRight, "Rotation panel") { host.rotate(path) }
+        }
+        return
+    }
     when (spec.kind) {
         ParamKind.FLOAT, ParamKind.INT -> CompactSlider(
             spec.label, value, spec.min..spec.max, spec.default,
@@ -97,7 +113,6 @@ fun ParamControl(
         )
         ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f) { v -> onChange(if (v) 1f else 0f); onCommit() }
         ParamKind.CHOICE -> {
-            val host = LocalPropHost.current
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     spec.label, fontSize = 12.sp,

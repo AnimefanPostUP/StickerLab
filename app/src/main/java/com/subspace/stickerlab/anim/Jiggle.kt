@@ -44,7 +44,7 @@ object Jiggle {
      * local → frame matrix at each sample; [s] = frame size in pixels. [stiff] / [spring] shift the
      * painted values of all bones; [amount] scales the result.
      */
-    fun solve(tree: List<TreeBone>, worlds: List<Matrix>, s: Float, amount: Float, stiff: Float, spring: Float): Array<FloatArray> {
+    fun solve(tree: List<TreeBone>, worlds: List<Matrix>, s: Float, amount: Float, stiff: Float, spring: Float, limits: List<Pair<Float, Float>>? = null): Array<FloatArray> {
         val n = worlds.size
         val pts = FloatArray(4)
         return Array(tree.size) { i ->
@@ -87,9 +87,51 @@ object Jiggle {
             }
             val (w0, zeta) = spring(tb.bone.stiffness + stiff, tb.bone.spring + spring)
             val out = steadyState(u, w0, zeta)
-            val maxRad = Math.toRadians(80.0)
-            FloatArray(n) { k -> Math.toDegrees((out[k] * amount).coerceIn(-maxRad, maxRad)).toFloat() }
+            val lim = limits?.getOrNull(i)
+            if (lim != null) FloatArray(n) { k -> soft(Math.toDegrees(out[k] * amount).toFloat(), lim.first, lim.second) }
+            else {
+                val maxRad = Math.toRadians(80.0)
+                FloatArray(n) { k -> Math.toDegrees((out[k] * amount).coerceIn(-maxRad, maxRad)).toFloat() }
+            }
         }
+    }
+
+    /**
+     * Angle limits per tree bone (degrees it may turn each way: negative side, positive side):
+     * [pct] (0..1, or the bone's own limit) of the room to its neighbors at its root joint, the bone
+     * it hangs on and the bones beside it (those share the gap: half each, as both may turn). A
+     * bone without neighbors has half a turn each way. Relative to the bone it hangs on, like the bend.
+     */
+    fun limits(tree: List<TreeBone>, pct: Float): List<Pair<Float, Float>> = tree.mapIndexed { i, tb ->
+        val p = (tb.bone.limit ?: pct).coerceIn(0f, 1f).toDouble()
+        val d0 = atan2((tb.to.y - tb.from.y).toDouble(), (tb.to.x - tb.from.x).toDouble())
+        val nbrs = ArrayList<Pair<Double, Double>>()
+        if (tb.parent >= 0) {
+            val pb = tree[tb.parent]
+            nbrs += atan2((pb.from.y - tb.from.y).toDouble(), (pb.from.x - tb.from.x).toDouble()) to 1.0
+        }
+        tree.forEachIndexed { j, o ->
+            if (j != i && o.from.id == tb.from.id) nbrs += atan2((o.to.y - o.from.y).toDouble(), (o.to.x - o.from.x).toDouble()) to 0.5
+        }
+        // the nearest neighbor on each side (by angle), then its share of the gap
+        var posGap = Double.MAX_VALUE; var posShare = 1.0
+        var negGap = Double.MAX_VALUE; var negShare = 1.0
+        for ((dn, share) in nbrs) {
+            var g = dn - d0
+            while (g <= 0) g += 2 * PI
+            while (g > 2 * PI) g -= 2 * PI
+            if (g < posGap) { posGap = g; posShare = share }
+            if (2 * PI - g < negGap) { negGap = 2 * PI - g; negShare = share }
+        }
+        val pos = if (nbrs.isEmpty()) PI else minOf(PI, posGap * posShare)
+        val neg = if (nbrs.isEmpty()) PI else minOf(PI, negGap * negShare)
+        Math.toDegrees(neg * p).toFloat() to Math.toDegrees(pos * p).toFloat()
+    }
+
+    /** [deg] softly held inside -[neg]..[pos] (eases into the limit instead of a hard stop). */
+    fun soft(deg: Float, neg: Float, pos: Float): Float = when {
+        deg >= 0f -> if (pos <= 0f) 0f else pos * kotlin.math.tanh(deg / pos)
+        else -> if (neg <= 0f) 0f else -neg * kotlin.math.tanh(-deg / neg)
     }
 
     /** Periodic solution of θ'' + 2ζω θ' + ω² θ = u (time in loops), per harmonic of the loop. */

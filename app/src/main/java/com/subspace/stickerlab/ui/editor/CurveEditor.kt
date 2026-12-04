@@ -78,6 +78,7 @@ fun CurveEditor(
     time: Float,
     onChange: (TimeCurve, live: Boolean) -> Unit,
     onApplyAll: () -> Unit,
+    applyAllLabel: String = "Use for all motions",
 ) {
     val cur by rememberUpdatedState(curve)
     val change by rememberUpdatedState(onChange)
@@ -215,7 +216,7 @@ fun CurveEditor(
                 FilterChip(curve.perCycle, { change(curve.copy(perCycle = true), false) }, label = { Text("Each cycle", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
                 FilterChip(!curve.perCycle, { change(curve.copy(perCycle = false), false) }, label = { Text("Whole loop", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onApplyAll) { Text("Use for all motions", fontSize = 11.sp) }
+                TextButton(onClick = onApplyAll) { Text(applyAllLabel, fontSize = 11.sp) }
             }
         }
         ghost?.let { g ->

@@ -19,6 +19,12 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Input
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -116,7 +122,6 @@ private enum class EditorTab(
     val isOn: ((EditorUi) -> Boolean)? = null,
     val toggle: ((AnimDoc, String?, Boolean) -> AnimDoc)? = null,
 ) {
-    INPUTS("Inputs", Icons.Filled.Input),
     LAYERS("Layers", Icons.Filled.AccountTree),
     ELEMENT("Element", Icons.Filled.Tune),
     MOTION(
@@ -130,6 +135,7 @@ private enum class EditorTab(
     MEDIA("Media", Icons.Filled.PhotoLibrary),
     ANCHORS("Anchors", Icons.Filled.PushPin),
     OUTPUT("Output", Icons.Filled.Gif),
+    INPUTS("Inputs", Icons.Filled.Input),
     PRESETS("Prefabs", Icons.Filled.Bookmarks),
 }
 
@@ -155,6 +161,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var addEffectOpen by remember { mutableStateOf(false) }
     /** The motion whose speed curve is being built (null = closed). */
     var curveFor by remember { mutableStateOf<String?>(null) }
+    /** The angle the rotation panel edits (null = closed). */
+    var rotatePath by remember { mutableStateOf<String?>(null) }
+    // preview: bones shown, view unlocked (zoom / pan)
+    var showBones by rememberSaveable { mutableStateOf(true) }
+    var viewUnlocked by rememberSaveable { mutableStateOf(false) }
+    var previewView by remember { mutableStateOf(PreviewView()) }
     val addGallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.addSticker(uri) }
     val addFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.addSticker(uri) }
     // Media: import a picture, then hand it on (an input field, a sticker's picture)
@@ -220,6 +232,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var previewRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     BackHandler(enabled = ui.rigTool != null) { vm.stopRig() }
     BackHandler(enabled = curveFor != null) { curveFor = null }
+    BackHandler(enabled = rotatePath != null) { vm.commit(); rotatePath = null }
     BackHandler(enabled = eyedrop != null || colorReq != null || backgroundOpen || propPath != null || addEffectOpen || ui.placing != null) {
         when {
             eyedrop != null && colorReq == null -> eyedrop = null
@@ -235,6 +248,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             override fun linked(path: String) = Links.into(doc, path) != null
             override fun open(path: String) { propPath = path }
             override fun input(path: String) = doc.inputs.any { it.path == path }
+            override fun rotate(path: String) { rotatePath = path }
         }
     }
 
@@ -285,6 +299,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             if (ev == RigEvent.UP && overTrash) vm.rigDropOnTrash() else vm.rigGesture(ev, nx, ny)
                         },
                         onFrameRect = { frameRoot = it },
+                        showRig = showBones,
+                        unlocked = viewUnlocked, view = previewView, onView = { previewView = it },
                         onPlace = { x, y, final -> vm.placeAt(x, y, final) },
                         onTap = { vm.setPlaying(!playing) },
                         onPick = { nx, ny ->
@@ -296,6 +312,24 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         },
                     )
                     Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (viewUnlocked && !previewView.isDefault) {
+                            HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = { previewView = PreviewView() }, onLongClick = { previewView = PreviewView() })
+                        }
+                        HoldIconButton(
+                            if (viewUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                            if (viewUnlocked) "View unlocked: pinch to zoom, drag to pan (tap to lock and fit)" else "Unlock the view (zoom and pan)",
+                            viewUnlocked,
+                            onClick = { viewUnlocked = !viewUnlocked; if (!viewUnlocked) previewView = PreviewView() },
+                            onLongClick = { previewView = PreviewView() },
+                        )
+                        val hasRig = ui.rigTool != null || (ui.selected?.rig?.joints?.isNotEmpty() == true)
+                        if (hasRig) {
+                            HoldIconButton(
+                                if (showBones) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                if (showBones) "Hide the bones" else "Show the bones", showBones,
+                                onClick = { showBones = !showBones }, onLongClick = { showBones = !showBones },
+                            )
+                        }
                         HoldIconButton(
                             AppIcons.Checker, "Preview background (hold for options)", backgroundOpen,
                             onClick = { backgroundOpen = !backgroundOpen }, onLongClick = { backgroundOpen = true },
@@ -306,7 +340,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     }
                     ui.rigTool?.let { tool ->
                         RigToolbar(
-                            tool, trashHot,
+                            tool, trashHot, limitsOn = vm.rigLimit(doc.element(tool.elementId)) != null,
                             onTool = vm::setRigTool, onDone = vm::stopRig, onDeleteSelected = { vm.rigDeleteJoint() },
                             onJointDrag = { jointGhost = it },
                             onJointDrop = { root ->
@@ -419,6 +453,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 EffectsPanel(
                                     ui, vm, slots[ClipKind.EFFECT].orEmpty(),
                                     onAdd = { addEffectOpen = true }, onColor = openPathColor, onPlace = vm::startPlacing,
+                                    onTiming = { curveFor = it },
                                 )
                             }
                             EditorTab.INPUTS -> InputsPanel(ui, vm, imageThumbs, openPathColor, importMedia)
@@ -455,6 +490,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 )
                 Hint("Only for viewing: the GIF itself is transparent or uses the Output background.")
             }
+            HoverPanel(
+                visible = rotatePath != null,
+                onClose = { vm.commit(); rotatePath = null },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                header = { Text("Rotation: " + (rotatePath?.let { Props.label(doc, it) } ?: ""), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
+            ) {
+                rotatePath?.let { p -> RotationPanel(p, doc, vm) }
+            }
             val curveEl = ui.selected
             HoverPanel(
                 visible = curveFor != null && curveEl != null,
@@ -462,7 +505,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 modifier = Modifier.align(Alignment.BottomCenter),
                 header = {
                     val which = curveFor.orEmpty()
-                    val name = when (which) { "path" -> "Linear Path"; "recorded" -> "Recorded"; else -> com.subspace.stickerlab.data.MotionSpecs.spec(which)?.label ?: which }
+                    val name = when {
+                        which.startsWith("fx:") -> curveEl?.mod(which.removePrefix("fx:"))?.title ?: "Effect"
+                        which == "path" -> "Linear Path"
+                        which == "recorded" -> "Recorded"
+                        else -> com.subspace.stickerlab.data.MotionSpecs.spec(which)?.label ?: which
+                    }
                     Text("Speed curve: $name", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 },
             ) {
@@ -471,7 +519,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     CurveEditor(
                         vm.curveOf(curveEl, which), vm.cyclesOf(curveEl, which), index / doc.output.frames.coerceAtLeast(1).toFloat(),
                         onChange = { c, live -> vm.setCurve(curveEl.id, which, c, live) },
-                        onApplyAll = { vm.curveForAll(curveEl.id, vm.curveOf(curveEl, which)) },
+                        onApplyAll = {
+                            if (which.startsWith("fx:")) vm.curveForAllEffects(curveEl.id, vm.curveOf(curveEl, which))
+                            else vm.curveForAll(curveEl.id, vm.curveOf(curveEl, which))
+                        },
+                        applyAllLabel = if (which.startsWith("fx:")) "Use for all effects" else "Use for all motions",
                     )
                 }
             }

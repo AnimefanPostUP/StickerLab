@@ -33,6 +33,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.filled.Architecture
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -54,6 +57,8 @@ import androidx.compose.ui.unit.sp
 fun RigToolbar(
     tool: RigTool,
     trashHot: Boolean,
+    /** The effect's angle limits are on: offer the Limits tool. */
+    limitsOn: Boolean = false,
     onTool: ((RigTool) -> RigTool) -> Unit,
     onDone: () -> Unit,
     onDeleteSelected: () -> Unit,
@@ -109,6 +114,7 @@ fun RigToolbar(
                     when (tool.mode) {
                         RigMode.MOVE -> "Drag a joint from the box onto the sticker: it joins the selected joint. Drag joints to move them, onto the trash to delete."
                         RigMode.CUT -> "Swipe across bones to cut them."
+                        RigMode.LIMIT -> "Paint over bones: " + if (tool.more) "more room to swing (wider wedge)." else "less room (narrower wedge)."
                         RigMode.BRUSH -> "Paint over bones: " + if (tool.channel == BrushChannel.STIFFNESS) {
                             if (tool.more) "stiffer (thick lines)." else "floppier (thin, dotted)."
                         } else {
@@ -120,31 +126,66 @@ fun RigToolbar(
                 )
                 IconButton(onClick = onDone) { Icon(Icons.Filled.Check, "Done") }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                RigMode.entries.forEach { m ->
-                    FilterChip(
-                        tool.mode == m, { onTool { it.copy(mode = m) } },
-                        label = { Text(m.label, fontSize = 11.sp) },
-                        leadingIcon = {
-                            Icon(
-                                when (m) { RigMode.MOVE -> Icons.Filled.OpenWith; RigMode.CUT -> Icons.Filled.ContentCut; RigMode.BRUSH -> Icons.Filled.Brush },
-                                null, Modifier.size(14.dp),
-                            )
-                        },
-                        modifier = Modifier.height(28.dp),
-                    )
+            // the edit modes: one switch, set apart from the other buttons
+            val modes = RigMode.entries.filter { it != RigMode.LIMIT || limitsOn }
+            val mode = if (tool.mode == RigMode.LIMIT && !limitsOn) RigMode.MOVE else tool.mode
+            Row(
+                Modifier.clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
+                    .border(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f), RoundedCornerShape(18.dp)).padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                modes.forEach { m ->
+                    val sel = mode == m
+                    Row(
+                        Modifier.height(30.dp).clip(RoundedCornerShape(15.dp))
+                            .background(if (sel) MaterialTheme.colorScheme.secondary else Color.Transparent)
+                            .clickable { onTool { it.copy(mode = m) } }.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val tint = if (sel) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSecondaryContainer
+                        Icon(
+                            when (m) {
+                                RigMode.MOVE -> Icons.Filled.OpenWith; RigMode.CUT -> Icons.Filled.ContentCut
+                                RigMode.BRUSH -> Icons.Filled.Brush; RigMode.LIMIT -> Icons.Filled.Architecture
+                            },
+                            null, Modifier.size(15.dp), tint = tint,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(m.label, fontSize = 11.sp, color = tint)
+                    }
                 }
             }
-            if (tool.mode == RigMode.BRUSH) {
+            if (mode == RigMode.BRUSH || mode == RigMode.LIMIT) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BrushChannel.entries.forEach { c ->
-                        FilterChip(tool.channel == c, { onTool { it.copy(channel = c) } }, label = { Text(c.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+                    if (mode == RigMode.BRUSH) {
+                        BrushChannel.entries.forEach { c ->
+                            FilterChip(tool.channel == c, { onTool { it.copy(channel = c) } }, label = { Text(c.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+                        }
                     }
-                    val (moreLabel, lessLabel) = if (tool.channel == BrushChannel.STIFFNESS) "Stiff" to "Wobbly" else "Springy" to "Calm"
-                    FilterChip(tool.more, { onTool { it.copy(more = true) } }, label = { Text("+ $moreLabel", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-                    FilterChip(!tool.more, { onTool { it.copy(more = false) } }, label = { Text("− $lessLabel", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+                    val (moreLabel, lessLabel) = when {
+                        mode == RigMode.LIMIT -> "More room" to "Less room"
+                        tool.channel == BrushChannel.STIFFNESS -> "Stiff" to "Wobbly"
+                        else -> "Springy" to "Calm"
+                    }
+                    // strengthening = green, weakening = red
+                    PolarityButton("+ $moreLabel", tool.more, Color(0xFF2E7D32)) { onTool { it.copy(more = true) } }
+                    PolarityButton("− $lessLabel", !tool.more, Color(0xFFC62828)) { onTool { it.copy(more = false) } }
                 }
             }
         }
+    }
+}
+
+/** Brush direction: filled in its color while picked, outlined otherwise. */
+@Composable
+private fun PolarityButton(label: String, selected: Boolean, color: Color, onClick: () -> Unit) {
+    Box(
+        Modifier.height(28.dp).clip(RoundedCornerShape(8.dp))
+            .background(if (selected) color else color.copy(alpha = 0.12f))
+            .border(1.5.dp, color, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick).padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 11.sp, color = if (selected) Color.White else color, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
     }
 }

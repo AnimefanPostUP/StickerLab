@@ -32,6 +32,13 @@ data class ColorSpec(val key: String, val label: String, val default: Int)
 
 enum class ModGroup(val label: String) { COLOR("Color"), LIGHT("Light & shape"), DISTORT("Distort"), OVERLAY("Overlay"), MEME("Meme") }
 
+/**
+ * A direction choice of an effect ([key]) that the renderer draws natively at option [native]
+ * (the horizontal one); option [free] = turned by the "rot" value, [fixed] = options drawn by
+ * turning the native one by that many degrees.
+ */
+data class DirSpec(val key: String, val native: Int, val free: Int, val fixed: Map<Int, Float> = emptyMap())
+
 /** Everything the editor and the renderer need to know about one effect type. */
 data class ModSpec(
     val type: ModType,
@@ -46,9 +53,23 @@ data class ModSpec(
     /** What the anchor means for this effect (null = no anchor). */
     val anchorLabel: String? = null,
     val description: String = "",
+    /** Its direction can be turned freely (see [DirSpec]). */
+    val direction: DirSpec? = null,
 ) {
     fun param(key: String) = params.firstOrNull { it.key == key }
     fun color(key: String) = colors.firstOrNull { it.key == key }
+
+    /**
+     * The effect animates "speed" times per loop, so a speed curve can shape it. Not the ones that
+     * follow the element's motion (trail, motion blur, afterimage, bend): warping their time would
+     * pull them away from the motion.
+     */
+    val timed: Boolean
+        get() = type !in UNTIMED && params.any { it.key == "speed" }
+
+    private companion object {
+        val UNTIMED = setOf(ModType.TRAIL, ModType.MOTION_BLUR, ModType.AFTERIMAGE, ModType.BEND, ModType.COLOR_KEY)
+    }
 }
 
 private fun f(key: String, label: String, min: Float, max: Float, def: Float, track: TrackHint = TrackHint.PLAIN, format: String? = null) =
@@ -69,7 +90,7 @@ private fun col(key: String, label: String, def: Long) = ColorSpec(key, label, d
 enum class ModType {
     ADJUST, COLOR_KEY, HUE_CYCLE, STROBE, INVERT_FLASH, TINT_PULSE, RAINBOW, PATTERN, POSTERIZE, GRADIENT_MAP,
     GLOW, OUTLINE, SHADOW, SHINE, SCANLINES, VIGNETTE,
-    PIXELATE, WAVE, RGB_SPLIT, GLITCH, ZOOM_BLUR,
+    PIXELATE, WAVE, RGB_SPLIT, GLITCH, ZOOM_BLUR, BLUR,
     SPEED_LINES, RAIN, SPARKLES, TRAIL, CAPTION, HEARTS,
     DEEP_FRY, VAPORWAVE, TRIGGERED, JPEG,
     MOTION_BLUR, AFTERIMAGE,
@@ -201,9 +222,14 @@ object ModSpecs {
         ),
         ModSpec(
             ModType.SCANLINES, "Scanlines", ModGroup.LIGHT,
-            listOf(f("spacing", "Spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), f("amount", "Darkness", 0f, 1f, 0.5f, TrackHint.OPACITY), n("speed", "Scroll", -4, 4, 1)),
+            listOf(
+                f("spacing", "Spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), f("amount", "Darkness", 0f, 1f, 0.5f, TrackHint.OPACITY), n("speed", "Scroll", -4, 4, 1),
+                ch("dir", "Lines", 0, "Horizontal", "Vertical", "Free"),
+                ParamSpec("rot", "Rotation", -180f, 180f, 0f, ParamKind.FLOAT, track = TrackHint.ANGLE, format = "%.0f°", visible = { k -> Math.round(k("dir")) == 2 }),
+            ),
             blend = ModBlend.MULTIPLY, clip = true,
             description = "Old TV lines.",
+            direction = DirSpec("dir", native = 0, free = 2, fixed = mapOf(1 to 90f)),
         ),
         ModSpec(
             ModType.VIGNETTE, "Spotlight", ModGroup.LIGHT,
@@ -222,9 +248,11 @@ object ModSpecs {
                 f("amount", "Strength", 0f, 1f, 0.3f, TrackHint.HEIGHT),
                 f("length", "Wave length", 0f, 1f, 0.5f, TrackHint.WIDTH),
                 n("speed", "Waves", -6, 6, 2),
-                ch("dir", "Direction", 0, "Sideways", "Up / down", "Both"),
+                ch("dir", "Direction", 0, "Sideways", "Up / down", "Both", "Free"),
+                ParamSpec("rot", "Rotation", -180f, 180f, 0f, ParamKind.FLOAT, track = TrackHint.ANGLE, format = "%.0f°", visible = { k -> Math.round(k("dir")) == 3 }),
             ),
-            description = "Wavy distortion (flag / underwater).",
+            description = "Wavy distortion (flag / underwater). Free = sideways, turned by the rotation.",
+            direction = DirSpec("dir", native = 0, free = 3),
         ),
         ModSpec(
             ModType.RGB_SPLIT, "RGB split", ModGroup.DISTORT,
@@ -242,11 +270,24 @@ object ModSpecs {
             blend = ModBlend.REPLACE, anchorLabel = "Zoom center",
             description = "Speed blur toward the anchor.",
         ),
+        ModSpec(
+            ModType.BLUR, "Blur", ModGroup.DISTORT,
+            listOf(
+                f("radius", "Radius", 0f, 1f, 0.3f, TrackHint.SOFTNESS),
+                ch("direction", "Direction", 0, "All", "Horizontal", "Vertical", "Free"),
+                ParamSpec("rot", "Rotation", -180f, 180f, 0f, ParamKind.FLOAT, track = TrackHint.ANGLE, format = "%.0f°", visible = { k -> Math.round(k("direction")) == 3 }),
+                n("speed", "Pulses", 0, 8, 0),
+            ),
+            blend = ModBlend.REPLACE,
+            description = "Soft focus. Horizontal / vertical / free = a streak in one direction. Pulses: blurs and sharpens in step with the loop.",
+            direction = DirSpec("direction", native = 1, free = 3),
+        ),
         // ---- overlay -----------------------------------------------------------------------
         ModSpec(
             ModType.SPEED_LINES, "Speed lines", ModGroup.OVERLAY,
             listOf(
-                ch("mode", "Kind", 0, "Anime focus", "Horizontal", "Vertical"),
+                ch("mode", "Kind", 0, "Anime focus", "Horizontal", "Vertical", "Free"),
+                ParamSpec("rot", "Rotation", -180f, 180f, 0f, ParamKind.FLOAT, track = TrackHint.ANGLE, format = "%.0f°", visible = { k -> Math.round(k("mode")) == 3 }),
                 n("count", "Lines", 8, 120, 48, TrackHint.PLAIN),
                 f("length", "Length", 0f, 1f, 0.5f, TrackHint.WIDTH),
                 f("thickness", "Thickness", 0f, 1f, 0.3f, TrackHint.WIDTH),
@@ -255,7 +296,8 @@ object ModSpecs {
             ),
             listOf(col("color", "Line color", 0xFF000000)),
             blend = ModBlend.BEHIND, anchorLabel = "Focus point",
-            description = "Manga speed / focus lines; a speed effect.",
+            description = "Manga speed / focus lines; a speed effect. Free = horizontal lines turned by the rotation.",
+            direction = DirSpec("mode", native = 1, free = 3),
         ),
         ModSpec(
             ModType.RAIN, "Rain", ModGroup.OVERLAY,
@@ -325,10 +367,17 @@ object ModSpecs {
                 f("stiffness", "Stiffness", -0.5f, 0.5f, 0f, TrackHint.PLAIN, "%+.2f"),
                 f("spring", "Springiness", -0.5f, 0.5f, 0f, TrackHint.PLAIN, "%+.2f"),
                 f("smooth", "Smooth skin", 0f, 1f, 0.5f, TrackHint.SOFTNESS),
+                b("limits", "Angle limits (bones keep their order)", false),
+                ParamSpec(
+                    "limit", "Limit", 5f, 100f, 50f, ParamKind.FLOAT, track = TrackHint.PLAIN, format = "%.0f %%",
+                    visible = { k -> k("limits") > 0.5f },
+                ),
             ),
             blend = ModBlend.REPLACE,
             description = "Makes the element floppy: its bones (Edit bones) lag behind and swing with its motion. " +
-                "Stiffness / springiness are painted per bone with the brush; these sliders shift all bones. Needs motion.",
+                "Stiffness / springiness are painted per bone with the brush; these sliders shift all bones. Needs motion. " +
+                "Angle limits: every bone turns at most this share of the room to its neighbors (the bone it hangs on, the " +
+                "bones beside it), so bones never swing past each other; the Limits tool sets it per bone.",
         ),
         ModSpec(
             ModType.AFTERIMAGE, "Afterimage chain", ModGroup.OVERLAY,

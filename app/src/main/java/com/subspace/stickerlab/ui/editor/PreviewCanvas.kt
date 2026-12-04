@@ -45,6 +45,12 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -61,9 +67,34 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** The square GIF frame inside a [w] × [h] area (with a margin). */
-private fun frameRect(w: Float, h: Float, margin: Float): Rect {
+private fun fitFrame(w: Float, h: Float, margin: Float): Rect {
     val side = min(w, h) - 2 * margin
     return Rect(Offset((w - side) / 2, (h - side) / 2), Size(side, side))
+}
+
+/** Zoom and pan of the preview (unlocked view): scaled about the canvas center by [zoom], then moved by [pan]. */
+data class PreviewView(val zoom: Float = 1f, val pan: Offset = Offset.Zero) {
+    val isDefault get() = zoom == 1f && pan == Offset.Zero
+
+    fun apply(r: Rect, w: Float, h: Float): Rect {
+        if (isDefault) return r
+        val cx = w / 2; val cy = h / 2
+        return Rect(
+            cx + (r.left - cx) * zoom + pan.x, cy + (r.top - cy) * zoom + pan.y,
+            cx + (r.right - cx) * zoom + pan.x, cy + (r.bottom - cy) * zoom + pan.y,
+        )
+    }
+
+    /** Zoom by [factor] keeping the point under [centroid] in place, then move by [move]. */
+    fun transform(factor: Float, centroid: Offset, move: Offset, w: Float, h: Float): PreviewView {
+        val z = (zoom * factor).coerceIn(1f, 8f)
+        val c = Offset(w / 2, h / 2)
+        val k = z / zoom
+        val p = centroid - c - (centroid - c - pan) * k + move
+        // keep some of the frame on screen
+        val lx = w * z / 2; val ly = h * z / 2
+        return PreviewView(z, Offset(p.x.coerceIn(-lx, lx), p.y.coerceIn(-ly, ly)))
+    }
 }
 
 /**
@@ -91,7 +122,17 @@ fun PreviewCanvas(
     onRig: (RigEvent, Float, Float) -> Unit = { _, _, _ -> },
     /** Where the frame is on screen (root coordinates), for drops from outside the canvas. */
     onFrameRect: (Rect) -> Unit = {},
+    /** Show the bones of the rig (else hidden, also while editing). */
+    showRig: Boolean = true,
+    /** Unlocked view: pinch to zoom, two fingers (or one, when nothing else uses the touch) to pan. */
+    unlocked: Boolean = false,
+    view: PreviewView = PreviewView(),
+    onView: (PreviewView) -> Unit = {},
 ) {
+    val viewNow by rememberUpdatedState(view)
+    val viewOut by rememberUpdatedState(onView)
+    /** The GIF frame on screen: fitted, then zoomed and panned. */
+    fun frameRect(w: Float, h: Float, margin: Float): Rect = viewNow.apply(fitFrame(w, h, margin), w, h)
     val rig by rememberUpdatedState(onRig)
     val frameOut by rememberUpdatedState(onFrameRect)
     val marginPx = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
@@ -103,8 +144,30 @@ fun PreviewCanvas(
     val outline = MaterialTheme.colorScheme.outline
     val accent = MaterialTheme.colorScheme.primary
     val measurer = rememberTextMeasurer()
+    // one finger pans only when nothing else listens to it
+    val singlePan = unlocked && !placing && !rigActive && !eyedrop
     Canvas(
-        modifier.fillMaxSize()
+        modifier.fillMaxSize().clipToBounds()
+            .pointerInput(unlocked, singlePan) {
+                if (!unlocked) return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var moved = 0f
+                    var panning = false
+                    do {
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
+                        val fingers = e.changes.count { it.pressed }
+                        val pan = e.calculatePan()
+                        moved += pan.getDistance()
+                        if (fingers >= 2 || (singlePan && fingers == 1 && (panning || moved > viewConfiguration.touchSlop))) {
+                            panning = true
+                            val w = size.width.toFloat(); val h = size.height.toFloat()
+                            viewOut(viewNow.transform(e.calculateZoom(), e.calculateCentroid(useCurrent = true), pan, w, h))
+                            e.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (e.changes.any { it.pressed })
+                }
+            }
             .onGloballyPositioned { c ->
                 val fr = frameRect(c.size.width.toFloat(), c.size.height.toFloat(), marginPx)
                 frameOut(fr.translate(c.positionInRoot()))
@@ -122,6 +185,7 @@ fun PreviewCanvas(
                         val e = awaitPointerEvent()
                         val ch = e.changes.firstOrNull { it.id == down.id } ?: break
                         if (!ch.pressed) { ch.consume(); break }
+                        if (e.changes.count { it.pressed } >= 2) break
                         if (ch.position != last) {
                             last = ch.position
                             n(last).let { (x, y) -> rig(RigEvent.MOVE, x, y) }
@@ -178,7 +242,7 @@ fun PreviewCanvas(
             outline.copy(alpha = 0.7f), r.topLeft, r.size,
             style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
         )
-        if (!eyedrop) drawOverlay(overlay, r, accent, measurer, placing)
+        if (!eyedrop) drawOverlay(if (showRig) overlay else overlay.copy(rig = null), r, accent, measurer, placing)
     }
 }
 
@@ -264,6 +328,18 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
         } else { path.moveTo(p.x, p.y); path.lineTo(q.x, q.y) }
         drawPath(path, Color.Black.copy(alpha = 0.45f * a), style = Stroke(w + 2.dp.toPx(), pathEffect = dash))
         drawPath(path, boneColor.copy(alpha = a), style = Stroke(w, pathEffect = dash))
+    }
+    // angle limits: how far each bone may swing (strong while painting limits)
+    val limitMode = rig.mode == RigMode.LIMIT && rig.editing
+    for (b in rig.bones) {
+        val arc = b.arc ?: continue
+        val c = pt(arc.cx, arc.cy)
+        val r = arc.r * (pt(1f, 0f).x - pt(0f, 0f).x)
+        if (r < 2f) continue
+        val col = if (arc.own) Color(0xFF26C6DA) else Color(0xFF80DEEA)
+        val tl = Offset(c.x - r, c.y - r); val sz = androidx.compose.ui.geometry.Size(2 * r, 2 * r)
+        drawArc(col.copy(alpha = (if (limitMode) 0.35f else 0.14f) * a), arc.start, arc.sweep, true, tl, sz)
+        drawArc(col.copy(alpha = (if (limitMode) 0.9f else 0.35f) * a), arc.start, arc.sweep, true, tl, sz, style = Stroke(1.5.dp.toPx()))
     }
     for (j in rig.joints) {
         val p = pt(j.x, j.y)

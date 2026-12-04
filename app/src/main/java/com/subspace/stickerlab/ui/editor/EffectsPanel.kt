@@ -86,6 +86,8 @@ fun EffectsPanel(
     onAdd: () -> Unit,
     onColor: ColorOpener,
     onPlace: (Placing) -> Unit,
+    /** Opens the speed curve builder for an effect ("fx:<id>"). */
+    onTiming: (String) -> Unit = {},
 ) {
     val el = ui.selected ?: return NoElement()
     if (!el.kind.draws && el.kind != ElementKind.FX_BUNDLE) { Hint("${el.kind.label}s hold no picture: add effects to the elements inside, or put an FX Bundle in it."); return }
@@ -107,7 +109,7 @@ fun EffectsPanel(
         )
     }
     el.mods.forEachIndexed { i, m ->
-        ModCard(m, i, el.mods.size, el.id, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace, onMenu = { host?.open(Props.mod(el.id, m.id)) })
+        ModCard(m, i, el.mods.size, el.id, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace, onMenu = { host?.open(Props.mod(el.id, m.id)) }, onTiming = { onTiming("fx:${m.id}") })
     }
 }
 
@@ -124,8 +126,13 @@ private fun ModCard(
     onColor: ColorOpener,
     onPlace: (Placing) -> Unit,
     onMenu: () -> Unit,
+    onTiming: () -> Unit = {},
 ) {
-    var open by rememberSaveable(m.id) { mutableStateOf(index == count - 1) }
+    // per element and effect, so it stays put when switching tabs / elements or moving effects
+    com.subspace.stickerlab.ui.common.Folds.Init()
+    val foldKey = "fx/$elId/${m.id}"
+    val open = com.subspace.stickerlab.ui.common.Folds.isOpen(foldKey, default = false)
+    val toggle = { com.subspace.stickerlab.ui.common.Folds.set(foldKey, !open) }
     val spec = m.spec
     val set: (VisualMod, Boolean) -> Unit = { nm, live -> vm.editSel(live) { it.updateMod(m.id) { nm } } }
     val linked = Links.into(ui.doc, Props.mod(elId, m.id)) != null
@@ -139,11 +146,11 @@ private fun ModCard(
         Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, null,
-                Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { open = !open },
+                Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { toggle() },
             )
             Text(
                 "${index + 1}. ${m.title}" + if (linked) " ⛓" else "",
-                Modifier.weight(1f).clickable { open = !open }, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                Modifier.weight(1f).clickable { toggle() }, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textDecoration = if (m.on) null else TextDecoration.LineThrough,
                 color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
@@ -177,9 +184,12 @@ private fun ModCard(
             }
         }
         spec.params.forEach { p ->
+            if (p.visible?.invoke { k -> m.p(k) } == false) return@forEach
             val path = Props.modParam(elId, m.id, p.key)
             ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, path)
         }
+        // animated effects: how the timing of each cycle runs
+        if (spec.timed && m.i("speed") != 0) TimingRow(m.timing, onTiming)
         spec.colors.forEach { cs ->
             val path = Props.modColor(elId, m.id, cs.key)
             ColorRow(

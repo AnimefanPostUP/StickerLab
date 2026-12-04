@@ -48,7 +48,12 @@ private val FAQ = listOf(
         "Every motion has a Speed curve row (Motion tab). Tap it: drag joints from the Joint box onto the graph " +
             "(time → right, progress ↑); they connect in order of time. Steeper = faster, flat = pause; the duration stays " +
             "the same, so the loop stays seamless. Drop a joint on the trash to delete it, or pick a preset like " +
-            "\"Fast start, slow end\". \"Each cycle\" shapes every bounce / turn, \"Whole loop\" the loop once.",
+            "\"Fast start, slow end\". \"Each cycle\" shapes every bounce / turn, \"Whole loop\" the loop once. " +
+            "Animated effects (strobe, hue cycle, glitch, rain, blur pulses…) have a Speed curve row on their card too.",
+    "Can effects go diagonal?" to
+        "Blur, Wave, Scanlines and Speed lines have a \"Free\" direction with a Rotation value. The button next to " +
+            "any angle opens the Rotation panel: drag around the dial (0° = right, clockwise), snap in 1° / 5° / 15° / " +
+            "45° steps, nudge by ±5 / ±20, turn by 90° or reset.",
     "What is the Z offset?" to
         "Where a child is drawn relative to its parent: negative = behind the parent, positive = in front, " +
         "larger numbers further out (-2 is behind -1). It is never 0. Children with the same Z keep their list order. " +
@@ -72,7 +77,9 @@ private val FAQ = listOf(
         "Move drags joints, Cut swipes bones apart, drag a joint onto the trash (or tap it) to delete it. " +
         "The Brush paints bones Stiff / Wobbly (thick vs. thin, dotted lines) or Springy / Calm (wavier vs. " +
         "straighter). The sticker flops along with its motion or its parent's motion, and the GIF still loops seamlessly. " +
-        "\"Edit bones\" on the effect card reopens the tool.",
+        "\"Edit bones\" on the effect card reopens the tool. With Angle limits on (effect card), every bone swings at most " +
+        "that share of the room to its neighbors, so bones never pass each other; the Limits tool paints it per bone " +
+        "(green = more room, red = less; the wedges show the range).",
     "How do I add a background?" to
         "Layers › New › Background adds one at the bottom: an animated pattern filling the frame. Its pattern, colors " +
             "and speed are in its Element tab; FX, blend mode and opacity work on it like on any element. " +
@@ -88,6 +95,10 @@ private val FAQ = listOf(
     "What is the Media tab?" to
         "Every picture imported into the project, which stickers use it, and the unused ones marked in red. " +
             "Import pictures, add one as a sticker, or remove unused ones.",
+    "Can I zoom into the preview?" to
+        "Tap the lock button at the top right of the preview: pinch to zoom, drag to pan (with two fingers while " +
+            "placing or editing bones). The target button fits the frame again; locking resets the view. The eye button " +
+            "next to it shows / hides the bones.",
     "Can I see an effect before adding it?" to
         "Yes: the Add effect menu plays a live preview of every effect on the selected sticker.",
 )
@@ -95,9 +106,11 @@ private val FAQ = listOf(
 /** The FAQ as foldable questions. */
 @Composable
 fun FaqList() {
+    com.subspace.stickerlab.ui.common.Folds.Init()
     FAQ.forEachIndexed { i, (q, a) ->
-        var open by remember { mutableStateOf(i == 0) }
-        Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 6.dp, horizontal = 4.dp)) {
+        val key = "faq/$q"
+        val open = com.subspace.stickerlab.ui.common.Folds.isOpen(key, default = i == 0)
+        Column(Modifier.fillMaxWidth().clickable { com.subspace.stickerlab.ui.common.Folds.set(key, !open) }.padding(vertical = 6.dp, horizontal = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(q, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                 Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, Modifier.size(20.dp))

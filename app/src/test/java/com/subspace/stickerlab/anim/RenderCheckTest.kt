@@ -655,4 +655,116 @@ class RenderCheckTest {
         assertTrue(kotlin.math.abs(rot(m0, 0.25f) - rot(m1, 0.25f)) > 20f)
         assertEquals(rot(m1, 0f), rot(m1, 1f), 1e-3f)
     }
+
+    @Test
+    fun angleLimitsKeepBonesInOrder() {
+        // a chain up from the root, and a side branch at the middle joint, 90° clockwise of the chain
+        val rig = Rig(
+            listOf(Joint("a", 0f, 0.2f), Joint("b", 0f, 0f), Joint("c", 0f, -0.2f), Joint("d", 0.2f, 0f)),
+            listOf(Bone("1", "a", "b"), Bone("2", "b", "c"), Bone("3", "b", "d", limit = 1f)),
+        )
+        val tree = rig.tree()
+        val lim = Jiggle.limits(tree, 0.5f)
+        val byId = tree.mapIndexed { k, tb -> tb.bone.id to lim[k] }.toMap()
+        // root bone, no neighbors: half a turn each way × 50 %
+        assertEquals(90f, byId.getValue("1").first, 0.5f); assertEquals(90f, byId.getValue("1").second, 0.5f)
+        // bone 2 (up): clockwise the branch (90°, shared) → 45° × 50 %; counter-clockwise the parent comes first (180°) → 90°
+        assertEquals(22.5f, byId.getValue("2").second, 0.5f)
+        assertEquals(90f, byId.getValue("2").first, 0.5f)
+        // bone 3 has its own limit (100 %): to bone 2 (counter-clockwise, shared) 45°, to the parent (clockwise) 90°
+        assertEquals(45f, byId.getValue("3").first, 0.5f)
+        assertEquals(90f, byId.getValue("3").second, 0.5f)
+        // the solved bend stays inside the limits, softly, and still loops
+        val worlds = List(Jiggle.N) { k -> android.graphics.Matrix().apply { setTranslate(0f, 40f * kotlin.math.sin(2 * Math.PI * 2 * k / Jiggle.N).toFloat()) } }
+        val sol = Jiggle.solve(tree, worlds, 100f, 2f, -0.3f, 0.4f, lim)
+        sol.forEachIndexed { k, a -> a.forEach { v -> assertTrue("bone $k: $v", v >= -lim[k].first - 1e-3f && v <= lim[k].second + 1e-3f) } }
+        assertEquals(Jiggle.soft(10f, 30f, 30f), -Jiggle.soft(-10f, 30f, 30f), 1e-6f)
+    }
+
+    @Test
+    fun blurSpreadsWithoutDarkFringes() {
+        val r = FrameRenderer(96)
+        // a solid red square in the middle of the frame
+        val sq = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val prep = StickerPrep.prepare(sq, 200, KeySettings())
+        val el = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", transform = Transform(size = 0.4f))
+        fun frame(e: Element) = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { r.render({ prep }, AnimDoc(version = 2, elements = listOf(e)), 0f, it) }
+        fun blur(dir: Int) = el.copy(mods = listOf(VisualMod.create(ModType.BLUR).let { it.copy(params = mapOf("radius" to 0.6f, "direction" to dir.toFloat())) }))
+        val sharp = frame(el); val soft = frame(blur(0))
+        save(soft, "blur.png")
+        // the square spans 29..67: just outside it is transparent when sharp, half covered when blurred
+        assertEquals(0, Color.alpha(sharp.getPixel(26, 48)))
+        val edge = soft.getPixel(26, 48)
+        assertTrue("alpha ${Color.alpha(edge)}", Color.alpha(edge) in 20..235)
+        // no dark fringe: still red where it is faded
+        assertTrue(Color.red(edge) > 200 && Color.green(edge) < 40)
+        // the middle stays solid
+        assertEquals(255, Color.alpha(soft.getPixel(48, 48)))
+        // horizontal only: spreads left / right, not up / down
+        val h = frame(blur(1))
+        assertTrue(Color.alpha(h.getPixel(26, 48)) > 20)
+        assertEquals(0, Color.alpha(h.getPixel(48, 25)))
+    }
+
+    @Test
+    fun previewZoomKeepsThePointUnderTheFingers() {
+        val v0 = com.subspace.stickerlab.ui.editor.PreviewView()
+        val r = androidx.compose.ui.geometry.Rect(0f, 0f, 100f, 100f)
+        val c = androidx.compose.ui.geometry.Offset(30f, 70f)
+        val v1 = v0.transform(2f, c, androidx.compose.ui.geometry.Offset.Zero, 100f, 100f)
+        val z = v1.apply(r, 100f, 100f)
+        // the frame point that was under the centroid (0.3 / 0.7) still is
+        assertEquals(30f, z.left + 0.3f * z.width, 1e-3f)
+        assertEquals(70f, z.top + 0.7f * z.height, 1e-3f)
+        assertEquals(200f, z.width, 1e-3f)
+        // never smaller than fitted
+        assertEquals(1f, v0.transform(0.2f, c, androidx.compose.ui.geometry.Offset.Zero, 100f, 100f).zoom, 1e-6f)
+    }
+
+    @Test
+    fun effectsTakeASpeedCurve() {
+        assertTrue(com.subspace.stickerlab.data.ModSpecs.spec(ModType.STROBE).timed)
+        assertTrue(com.subspace.stickerlab.data.ModSpecs.spec(ModType.BLUR).timed)
+        listOf(ModType.TRAIL, ModType.MOTION_BLUR, ModType.AFTERIMAGE, ModType.BEND, ModType.ADJUST).forEach {
+            assertTrue("$it", !com.subspace.stickerlab.data.ModSpecs.spec(it).timed)
+        }
+        val prep = StickerPrep.prepare(sticker(), 120, KeySettings())
+        val strobe = VisualMod.create(ModType.STROBE).copy(params = mapOf("amount" to 1f, "speed" to 1f))
+        val curve = com.subspace.stickerlab.data.TimeCurve(listOf(com.subspace.stickerlab.data.CurvePoint(0.25f, 0.6f)))
+        val el = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", transform = Transform(size = 0.8f), mods = listOf(strobe))
+        val curved = el.copy(mods = listOf(strobe.copy(timing = curve)))
+        val r = FrameRenderer(64)
+        fun frame(e: Element, t: Float) = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also { r.render({ prep }, AnimDoc(version = 2, elements = listOf(e)), t, it) }
+        // mid-cycle: different; at the loop point: the same, and it loops
+        assertTrue(diff(frame(el, 0.1f), frame(curved, 0.1f)) > 1.0)
+        assertEquals(0.0, diff(frame(el, 0f), frame(curved, 0f)), 1e-9)
+        assertEquals(0.0, diff(frame(curved, 0f), frame(curved, 1f)), 1e-9)
+    }
+
+    @Test
+    fun directionalEffectsTurnFreely() {
+        val r = FrameRenderer(96)
+        val sq = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val prep = StickerPrep.prepare(sq, 200, KeySettings())
+        val el = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", transform = Transform(size = 0.4f))
+        fun frame(e: Element) = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { r.render({ prep }, AnimDoc(version = 2, elements = listOf(e)), 0f, it) }
+        fun blur(dir: Int, rot: Float = 0f) = el.copy(mods = listOf(VisualMod.create(ModType.BLUR).let { it.copy(params = mapOf("radius" to 0.6f, "direction" to dir.toFloat(), "rot" to rot)) }))
+        val h = frame(blur(1)); val v = frame(blur(2))
+        // free at 0 = horizontal, free at 90 = vertical
+        assertTrue("free 0 vs h ${diff(frame(blur(3, 0f)), h)}", diff(frame(blur(3, 0f)), h) < 1.0)
+        val turned = frame(blur(3, 90f))
+        save(turned, "blur_free90.png")
+        assertTrue("free 90 vs v ${diff(turned, v)} vs h ${diff(turned, h)}", diff(turned, v) < diff(turned, h) / 3)
+        assertTrue(Color.alpha(turned.getPixel(48, 25)) > 20)
+        assertEquals(0, Color.alpha(turned.getPixel(26, 48)))
+        // the rotation shows only for "Free"
+        val rot = com.subspace.stickerlab.data.ModSpecs.spec(ModType.BLUR).param("rot")!!
+        assertEquals(false, rot.visible!!.invoke { 1f })
+        assertEquals(true, rot.visible!!.invoke { 3f })
+        // vertical scanlines are horizontal ones turned by 90
+        fun lines(dir: Int, rot: Float = 0f) = el.copy(mods = listOf(VisualMod.create(ModType.SCANLINES).let { it.copy(params = it.params + mapOf("amount" to 1f, "dir" to dir.toFloat(), "rot" to rot)) }))
+        val lv = frame(lines(1)); val lh = frame(lines(0))
+        assertTrue(diff(lv, lh) > 1.0)
+        assertTrue(diff(lv, frame(lines(2, 90f))) < 0.5)
+    }
 }

@@ -11,7 +11,11 @@ data class Joint(val id: String, val x: Float, val y: Float)
  * swings back); [spring] 0 = settles at once … 1 = keeps bouncing. Both are painted with the brush.
  */
 @Serializable
-data class Bone(val id: String, val a: String, val b: String, val stiffness: Float = 0.5f, val spring: Float = 0.5f)
+data class Bone(
+    val id: String, val a: String, val b: String, val stiffness: Float = 0.5f, val spring: Float = 0.5f,
+    /** Angle limit of this bone (0..1 of the room to its neighbors); null = the effect's limit. Painted with the Limits tool. */
+    val limit: Float? = null,
+)
 
 /** A bone of the rig's tree: from the joint closer to the root to the other one; [parent] = index of the bone it hangs on (-1 = a root bone). */
 data class TreeBone(val bone: Bone, val from: Joint, val to: Joint, val parent: Int)

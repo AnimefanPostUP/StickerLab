@@ -316,6 +316,8 @@ interface PropHost {
     fun open(path: String)
     /** True when [path] is an input field (Inputs tab): marked with ✎. */
     fun input(path: String): Boolean = false
+    /** Opens the rotation panel (dial, snapping, steps) for the angle at [path]. */
+    fun rotate(path: String) {}
 }
 
 val LocalPropHost = compositionLocalOf<PropHost?> { null }

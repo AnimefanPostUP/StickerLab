@@ -270,17 +270,15 @@ private fun FxBlock(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorViewM
 
 // ---- Transform and Sticker tabs -------------------------------------------------------------
 
-/** Open / closed foldouts by key (kept while switching tabs and elements). */
-private val foldouts = mutableStateMapOf<String, Boolean>()
-
 /** A titled section that opens and closes by tapping its title. */
 @Composable
 fun Foldout(key: String, title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
-    val open = foldouts[key] ?: true
+    com.subspace.stickerlab.ui.common.Folds.Init()
+    val open = com.subspace.stickerlab.ui.common.Folds.isOpen(key)
     Row(
         Modifier.fillMaxWidth().padding(top = 4.dp).height(36.dp).clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-            .clickable { foldouts[key] = !open }
+            .clickable { com.subspace.stickerlab.ui.common.Folds.set(key, !open) }
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

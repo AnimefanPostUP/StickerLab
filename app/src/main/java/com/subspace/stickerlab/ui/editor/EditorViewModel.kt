@@ -99,7 +99,11 @@ data class Overlay(
 
 /** An Empty on the preview: origin ([x], [y]) and the ends of its local X / Y axes. */
 /** Rig tool: what a drag on the preview does. */
-enum class RigMode(val label: String) { MOVE("Move"), CUT("Cut"), BRUSH("Brush") }
+enum class RigMode(val label: String) {
+    MOVE("Move"), CUT("Cut"), BRUSH("Brush"),
+    /** Paints the angle limit per bone (only while the effect's angle limits are on). */
+    LIMIT("Limits"),
+}
 
 /** What the rig brush paints. */
 enum class BrushChannel(val label: String) { STIFFNESS("Stiffness"), SPRING("Springiness") }
@@ -127,8 +131,10 @@ data class RigMarks(
     val radius: Float = 0f,
     val mode: RigMode = RigMode.MOVE,
 )
+/** How far a bone may turn: a wedge at its root joint (frame units, degrees clockwise from +x), [limit] 0..1. */
+data class LimitArc(val cx: Float, val cy: Float, val start: Float, val sweep: Float, val r: Float, val limit: Float, val own: Boolean)
 data class JointMark(val id: String, val x: Float, val y: Float, val selected: Boolean)
-data class BoneMark(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val stiffness: Float, val spring: Float)
+data class BoneMark(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val stiffness: Float, val spring: Float, val arc: LimitArc? = null)
 
 data class EmptyMark(val x: Float, val y: Float, val ax: Float, val ay: Float, val bx: Float, val by: Float, val selected: Boolean)
 
@@ -533,14 +539,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // ---- speed curves --------------------------------------------------------------------
 
     /** Speed curve of motion [which] ("path", "recorded" or a motion name like "bounce") of [el]. */
-    fun curveOf(el: Element, which: String): com.subspace.stickerlab.data.TimeCurve = when (which) {
+    fun curveOf(el: Element, which: String): com.subspace.stickerlab.data.TimeCurve = when {
+        which.startsWith("fx:") -> el.mod(which.removePrefix("fx:"))?.timing ?: com.subspace.stickerlab.data.TimeCurve()
+        else -> motionCurve(el, which)
+    }
+
+    private fun motionCurve(el: Element, which: String): com.subspace.stickerlab.data.TimeCurve = when (which) {
         "path" -> el.motion.path.timing
         "recorded" -> el.motion.recorded.timing
         else -> el.motion.fx(which).timing
     }
 
     /** Cycles per loop of motion [which] (what a per-cycle curve repeats with). */
-    fun cyclesOf(el: Element, which: String): Int = when (which) {
+    fun cyclesOf(el: Element, which: String): Int = if (which.startsWith("fx:")) {
+        kotlin.math.abs(el.mod(which.removePrefix("fx:"))?.i("speed") ?: 1).coerceAtLeast(1)
+    } else when (which) {
         "path" -> el.motion.path.repeats
         "recorded" -> el.motion.recorded.repeats
         else -> kotlin.math.abs(el.motion.fx(which).speed)
@@ -554,8 +567,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Sets a speed curve; [live] = while dragging (no undo step yet). */
     fun setCurve(elId: String, which: String, c: com.subspace.stickerlab.data.TimeCurve, live: Boolean) {
-        val f: (AnimDoc) -> AnimDoc = { d -> d.updateElement(elId) { e -> e.copy(motion = withCurve(e.motion, which, c)) } }
+        val f: (AnimDoc) -> AnimDoc = { d ->
+            d.updateElement(elId) { e ->
+                if (which.startsWith("fx:")) e.updateMod(which.removePrefix("fx:")) { it.copy(timing = c) }
+                else e.copy(motion = withCurve(e.motion, which, c))
+            }
+        }
         if (live) update(f) else edit(f)
+    }
+
+    /** The same speed curve for every timed effect of [elId]. */
+    fun curveForAllEffects(elId: String, c: com.subspace.stickerlab.data.TimeCurve) {
+        edit { d -> d.updateElement(elId) { e -> e.copy(mods = e.mods.map { if (it.spec.timed) it.copy(timing = c) else it }) } }
+        showMessage("Speed curve used for every animated effect of this element")
     }
 
     /** The same speed curve for every motion of [elId]. */
@@ -724,7 +748,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addMod(type: ModType) {
         val el = _ui.value.selected ?: return
-        editSel { it.copy(mods = it.mods + VisualMod.create(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m }) }
+        val mod = VisualMod.create(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m }
+        editSel { it.copy(mods = it.mods + mod) }
+        // a new effect's card starts open
+        com.subspace.stickerlab.ui.common.Folds.set("fx/${el.id}/${mod.id}", true)
         // a new Bend / Jiggle starts with placing the joints
         if (type == ModType.BEND && el.rig.joints.isEmpty()) startRig(el.id)
     }
@@ -838,10 +865,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 if (gone.isNotEmpty()) editRig(live = true) { r -> r.copy(bones = r.bones.filter { it.id !in gone }) }
                 if (ev == RigEvent.UP) commit()
             }
-            RigMode.BRUSH -> {
+            RigMode.BRUSH, RigMode.LIMIT -> {
                 rigFinger = if (ev == RigEvent.UP) null else p
                 if (ev == RigEvent.UP) { commit(); return }
                 val sign = if (tool.more) 1f else -1f
+                val global = rigLimit(_ui.value.doc.element(tool.elementId)) ?: 0.5f
                 editRig(live = true) { r ->
                     r.copy(bones = r.bones.map { b ->
                         val a = pts[b.a] ?: return@map b
@@ -849,7 +877,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         val d = kotlin.math.sqrt(segDist2(p, a, c))
                         if (d > BRUSH_RADIUS) b else {
                             val k = BRUSH_STEP * sign * (1f - d / BRUSH_RADIUS)
-                            if (tool.channel == BrushChannel.STIFFNESS) b.copy(stiffness = (b.stiffness + k).coerceIn(0f, 1f))
+                            if (tool.mode == RigMode.LIMIT) b.copy(limit = ((b.limit ?: global) + k).coerceIn(0.05f, 1f))
+                            else if (tool.channel == BrushChannel.STIFFNESS) b.copy(stiffness = (b.stiffness + k).coerceIn(0f, 1f))
                             else b.copy(spring = (b.spring + k).coerceIn(0f, 1f))
                         }
                     })
@@ -1357,6 +1386,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         overlayBase(doc, i, u, showAnchors).copy(rig = rigMarks(doc, i, u))
 
     /** The rig of the rig tool's element (or, faint, of the selected one) at frame [i]. */
+    /** The angle limit (0..1) of [el]'s Bend / Jiggle effect; null = limits off (or no such effect). */
+    fun rigLimit(el: Element?): Float? = el?.mods?.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND && it.p("limits") > 0.5f }
+        ?.let { it.p("limit") / 100f }
+
     private fun rigMarks(doc: AnimDoc, i: Int, u: EditorUi): RigMarks? {
         val tool = u.rigTool
         val el = doc.element(tool?.elementId ?: u.selectedId) ?: return null
@@ -1366,16 +1399,30 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val s = PREVIEW.toFloat()
         fun at(j: Joint) = MatrixMath.map(w, j.x * s, j.y * s).let { it.x / s to it.y / s }
         val joints = el.rig.joints.associate { it.id to at(it) }
+        // limits: a wedge at each bone's root joint, as far as it may turn each way
+        val arcs = HashMap<String, LimitArc>()
+        rigLimit(el)?.let { pct ->
+            val tree = el.rig.tree()
+            val lims = com.subspace.stickerlab.anim.Jiggle.limits(tree, pct)
+            tree.forEachIndexed { k, tb ->
+                val f = joints[tb.from.id] ?: return@forEachIndexed
+                val t = joints[tb.to.id] ?: return@forEachIndexed
+                val dir = Math.toDegrees(kotlin.math.atan2((t.second - f.second).toDouble(), (t.first - f.first).toDouble())).toFloat()
+                val len = kotlin.math.sqrt(dist2(f, t))
+                val (neg, pos) = lims[k]
+                arcs[tb.bone.id] = LimitArc(f.first, f.second, dir - neg, neg + pos, len * 0.45f, tb.bone.limit ?: pct, tb.bone.limit != null)
+            }
+        }
         return RigMarks(
             joints = el.rig.joints.map { j -> joints.getValue(j.id).let { (x, y) -> JointMark(j.id, x, y, j.id == tool?.selectedJoint) } },
             bones = el.rig.bones.mapNotNull { b ->
                 val a = joints[b.a] ?: return@mapNotNull null
                 val c = joints[b.b] ?: return@mapNotNull null
-                BoneMark(a.first, a.second, c.first, c.second, b.stiffness, b.spring)
+                BoneMark(a.first, a.second, c.first, c.second, b.stiffness, b.spring, arcs[b.id])
             },
             editing = tool != null,
             finger = rigFinger?.takeIf { tool?.mode != RigMode.MOVE },
-            radius = if (tool?.mode == RigMode.BRUSH) BRUSH_RADIUS else HIT * 0.6f,
+            radius = if (tool?.mode == RigMode.BRUSH || tool?.mode == RigMode.LIMIT) BRUSH_RADIUS else HIT * 0.6f,
             mode = tool?.mode ?: RigMode.MOVE,
         )
     }

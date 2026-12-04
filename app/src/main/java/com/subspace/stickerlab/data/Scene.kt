@@ -319,6 +319,8 @@ data class VisualMod(
     val space: ModSpace = ModSpace.SYSTEM,
     /** Shown in the list instead of the type name. */
     val label: String = "",
+    /** Speed curve of the animation (effects that repeat "speed" times per loop, see [ModSpec.timed]). */
+    val timing: TimeCurve = TimeCurve(),
 ) {
     val spec get() = ModSpecs.spec(type)
     fun p(key: String): Float = params[key] ?: spec.param(key)?.default ?: 0f
