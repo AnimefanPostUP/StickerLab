@@ -8,6 +8,8 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.LabStore
+import com.subspace.stickerlab.data.Migration
 import com.subspace.stickerlab.gif.GifEncoder
 import com.subspace.stickerlab.gif.Quantizer
 import kotlinx.coroutines.ensureActive
@@ -17,18 +19,23 @@ import java.util.Date
 import java.util.Locale
 import kotlin.coroutines.coroutineContext
 import kotlin.math.ceil
-import kotlin.math.max
 
 object GifExport {
+    /** Single-sticker projects (tests): [src] is every element's picture. */
+    suspend fun write(src: Bitmap, doc: AnimDoc, file: File, progress: (Float) -> Unit) {
+        val up = Migration.upgrade(doc)
+        write(up.elements.associate { it.image to src } + (LabStore.STICKER to src), up, file, progress)
+    }
+
     /**
      * Renders every frame of [doc] at the output size and writes the GIF to [file].
      * [progress] gets 0..1. Cancellable between frames.
      */
-    suspend fun write(src: Bitmap, doc: AnimDoc, file: File, progress: (Float) -> Unit) {
+    suspend fun write(images: Map<String, Bitmap>, doc0: AnimDoc, file: File, progress: (Float) -> Unit) {
+        val doc = Migration.upgrade(doc0)
         val o = doc.output
-        // a little more than the sticker's size in the frame (it is scaled up by pulse / bounce)
-        val edge = ceil(o.size * o.stickerScale * 1.3f).toInt().coerceAtMost(max(src.width, src.height))
-        val prepared = StickerPrep.prepare(src, edge, doc.key)
+        // a little more than each sticker's size in the frame (it is scaled up by pulse / bounce)
+        val prepared = StickerCache({ images }) { el -> ceil(o.size * el.transform.size * el.transform.scale * 1.3f).toInt() }
         val renderer = FrameRenderer(o.size)
         val frame = Bitmap.createBitmap(o.size, o.size, Bitmap.Config.ARGB_8888)
         val px = IntArray(o.size * o.size)

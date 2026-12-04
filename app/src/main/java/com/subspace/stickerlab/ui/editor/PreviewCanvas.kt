@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -42,6 +44,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -72,20 +78,48 @@ fun PreviewCanvas(
     onTap: () -> Unit,
     onPick: (Float, Float) -> Unit,
     modifier: Modifier = Modifier,
+    overlay: Overlay = Overlay(),
+    /** Anchor mode: taps and drags place the current target ([onPlace]: normalized frame position, final = gesture ended). */
+    placing: Boolean = false,
+    onPlace: (Float, Float, Boolean) -> Unit = { _, _, _ -> },
 ) {
     val tap by rememberUpdatedState(onTap)
     val pick by rememberUpdatedState(onPick)
+    val place by rememberUpdatedState(onPlace)
     val eye by rememberUpdatedState(eyedrop)
     val src by rememberUpdatedState(source)
     val outline = MaterialTheme.colorScheme.outline
+    val accent = MaterialTheme.colorScheme.primary
+    val measurer = rememberTextMeasurer()
     Canvas(
-        modifier.fillMaxSize().pointerInput(Unit) {
+        modifier.fillMaxSize().pointerInput(placing) {
             detectTapGestures { p ->
                 val s = src
+                val fr = frameRect(size.width.toFloat(), size.height.toFloat(), 12.dp.toPx())
                 if (eye && s != null) {
-                    val r = fitRect(frameRect(size.width.toFloat(), size.height.toFloat(), 12.dp.toPx()), s.width, s.height)
+                    val r = fitRect(fr, s.width, s.height)
                     pick((p.x - r.left) / r.width, (p.y - r.top) / r.height)
+                } else if (placing) {
+                    place((p.x - fr.left) / fr.width, (p.y - fr.top) / fr.height, true)
                 } else tap()
+            }
+        }.pointerInput(placing) {
+            if (!placing) return@pointerInput
+            var last = Offset.Zero
+            detectDragGestures(
+                onDragStart = { p ->
+                    last = p
+                    val fr = frameRect(size.width.toFloat(), size.height.toFloat(), 12.dp.toPx())
+                    place((p.x - fr.left) / fr.width, (p.y - fr.top) / fr.height, false)
+                },
+                onDragEnd = {
+                    val fr = frameRect(size.width.toFloat(), size.height.toFloat(), 12.dp.toPx())
+                    place((last.x - fr.left) / fr.width, (last.y - fr.top) / fr.height, true)
+                },
+            ) { ch, _ ->
+                last = ch.position
+                val fr = frameRect(size.width.toFloat(), size.height.toFloat(), 12.dp.toPx())
+                place((last.x - fr.left) / fr.width, (last.y - fr.top) / fr.height, false)
             }
         },
     ) {
@@ -104,7 +138,61 @@ fun PreviewCanvas(
             outline.copy(alpha = 0.7f), r.topLeft, r.size,
             style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
         )
+        if (!eyedrop) drawOverlay(overlay, r, accent, measurer, placing)
     }
+}
+
+/** Selection outline, named anchors and the selected element's own effect points over the frame [r]. */
+private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: TextMeasurer, placing: Boolean) {
+    fun pt(x: Float, y: Float) = Offset(r.left + x * r.width, r.top + y * r.height)
+    if (o.selection.size == 4) {
+        val path = Path()
+        o.selection.forEachIndexed { i, (x, y) -> val p = pt(x, y); if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y) }
+        path.close()
+        drawPath(path, accent.copy(alpha = if (placing) 0.9f else 0.45f), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
+    }
+    if (o.parentLine.size == 2) {
+        val (a, b) = o.parentLine.map { (x, y) -> pt(x, y) }
+        drawLine(accent.copy(alpha = 0.5f), a, b, 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())))
+        drawCircle(accent.copy(alpha = 0.6f), 2.5.dp.toPx(), a)
+    }
+    o.empties.forEach { e ->
+        val p = pt(e.x, e.y)
+        val c = if (e.selected) accent else Color(0xFFFFC107)
+        val w = (if (e.selected) 2f else 1.3f).dp.toPx()
+        listOf(pt(e.ax, e.ay), pt(e.bx, e.by)).forEachIndexed { i, q ->
+            val back = Offset(2 * p.x - q.x, 2 * p.y - q.y)
+            drawLine(Color.Black.copy(alpha = 0.45f), back, q, w + 2.dp.toPx())
+            drawLine(if (i == 0) c else c.copy(alpha = 0.75f), back, q, w)
+        }
+        drawCircle(c, 3.dp.toPx(), p, style = Stroke(w))
+    }
+    o.selectionCenter?.let { (x, y) ->
+        val p = pt(x, y)
+        drawLine(accent.copy(alpha = 0.6f), p.copy(x = p.x - 5.dp.toPx()), p.copy(x = p.x + 5.dp.toPx()), 1.dp.toPx())
+        drawLine(accent.copy(alpha = 0.6f), p.copy(y = p.y - 5.dp.toPx()), p.copy(y = p.y + 5.dp.toPx()), 1.dp.toPx())
+    }
+    fun mark(m: AnchorMark, diamond: Boolean) {
+        val p = pt(m.x, m.y)
+        val c = Color(m.color)
+        val rad = (if (m.selected) 8 else 6).dp.toPx()
+        if (diamond) {
+            val path = Path().apply { moveTo(p.x, p.y - rad); lineTo(p.x + rad, p.y); lineTo(p.x, p.y + rad); lineTo(p.x - rad, p.y); close() }
+            drawPath(path, Color.Black.copy(alpha = 0.5f), style = Stroke(3.dp.toPx()))
+            drawPath(path, c, style = Stroke(1.6.dp.toPx()))
+        } else {
+            drawCircle(Color.Black.copy(alpha = 0.5f), rad, p, style = Stroke(3.dp.toPx()))
+            drawCircle(c, rad, p, style = Stroke(1.6.dp.toPx()))
+            drawCircle(c, 1.8.dp.toPx(), p)
+        }
+        if (m.selected) drawCircle(Color.White, rad + 3.dp.toPx(), p, style = Stroke(1.dp.toPx()))
+        val label = measurer.measure(m.name, TextStyle(fontSize = 10.sp, color = Color.White))
+        val tl = Offset(p.x + rad + 2.dp.toPx(), p.y - label.size.height / 2f)
+        drawRect(Color.Black.copy(alpha = 0.55f), tl, Size(label.size.width.toFloat() + 4.dp.toPx(), label.size.height.toFloat()))
+        drawText(label, topLeft = tl.copy(x = tl.x + 2.dp.toPx()))
+    }
+    o.pivots.forEach { mark(it, diamond = true) }
+    o.anchors.forEach { mark(it, diamond = false) }
 }
 
 private fun fitRect(r: Rect, w: Int, h: Int): Rect {

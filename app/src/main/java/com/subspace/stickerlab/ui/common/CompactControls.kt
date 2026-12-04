@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -307,6 +308,17 @@ object Tracks {
 val LocalDoubleTapReset = compositionLocalOf { false }
 
 /**
+ * Property popup host: values with a property path open the copy / paste / link popup when
+ * their value is tapped, and show a link mark while another value drives them.
+ */
+interface PropHost {
+    fun linked(path: String): Boolean
+    fun open(path: String)
+}
+
+val LocalPropHost = compositionLocalOf<PropHost?> { null }
+
+/**
  * One parameter row: icon · label · fill slider · value · tiny reset button.
  * [onChange] fires continuously while dragging; [onCommit] once when the gesture ends
  * (used for the undo history).
@@ -328,8 +340,12 @@ fun CompactSlider(
     onToggle: ((Boolean) -> Unit)? = null,
     /** Shown instead of [format] (e.g. an index slider showing the value it picks). */
     valueText: ((Float) -> String)? = null,
+    /** Property path: tapping the value opens the copy / paste / link popup. */
+    propPath: String? = null,
 ) {
     val doubleTap = LocalDoubleTapReset.current
+    val host = LocalPropHost.current
+    val linked = propPath != null && host?.linked(propPath) == true
     val dim = if (enabled) 1f else 0.38f
     val reset = { onChange(default); onCommit() }
     Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -362,10 +378,28 @@ fun CompactSlider(
             onDoubleTap = if (doubleTap) reset else null,
         )
         val changed = value != default
-        Text(
-            valueText?.invoke(value) ?: format.format(value), Modifier.width(if (doubleTap) 52.dp else 44.dp).alpha(dim), fontSize = 11.sp, textAlign = TextAlign.End,
-            color = if (changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        val valueMod = if (propPath != null && host != null) {
+            Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(propPath) }
+        } else Modifier
+        Row(
+            Modifier.width(if (doubleTap) 52.dp else 44.dp).height(30.dp).then(valueMod).alpha(dim),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+        ) {
+            if (linked) {
+                Icon(Icons.Filled.Link, "Linked", Modifier.size(12.dp), tint = MaterialTheme.colorScheme.tertiary)
+                Spacer(Modifier.width(2.dp))
+            }
+            Text(
+                valueText?.invoke(value) ?: format.format(value), fontSize = 11.sp, textAlign = TextAlign.End, maxLines = 1,
+                color = when {
+                    linked -> MaterialTheme.colorScheme.tertiary
+                    changed -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                textDecoration = if (propPath != null && host != null) TextDecoration.Underline else null,
+            )
+        }
         if (!doubleTap) {
             IconButton(
                 onClick = reset,

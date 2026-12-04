@@ -21,12 +21,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Animation
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.FormatColorReset
 import androidx.compose.material.icons.filled.Gif
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
@@ -50,7 +54,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -75,6 +83,11 @@ import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.AppSettings
 import com.subspace.stickerlab.data.PatternPlace
 import com.subspace.stickerlab.data.Preset
+import com.subspace.stickerlab.data.ClipKind
+import com.subspace.stickerlab.data.Links
+import com.subspace.stickerlab.data.Props
+import com.subspace.stickerlab.ui.common.LocalPropHost
+import com.subspace.stickerlab.ui.common.PropHost
 import com.subspace.stickerlab.ui.common.AppIcons
 import com.subspace.stickerlab.ui.common.ColorPickerPanel
 import com.subspace.stickerlab.ui.common.ColorRequest
@@ -82,17 +95,29 @@ import com.subspace.stickerlab.ui.common.FillSlider
 import com.subspace.stickerlab.ui.common.HoverPanel
 import com.subspace.stickerlab.ui.common.Tracks
 
-/** [isOn] / [toggle]: the effect group that tapping the open tab again switches off / on. */
+/** [isOn] / [toggle]: the effect group that tapping the open tab again switches off / on (of the selected element). */
 private enum class EditorTab(
     val label: String,
     val icon: ImageVector,
-    val isOn: ((AnimDoc) -> Boolean)? = null,
-    val toggle: ((AnimDoc, Boolean) -> AnimDoc)? = null,
+    val isOn: ((EditorUi) -> Boolean)? = null,
+    val toggle: ((AnimDoc, String?, Boolean) -> AnimDoc)? = null,
 ) {
-    MOTION("Motion", Icons.Filled.Animation, { it.motion.on }, { d, v -> d.copy(motion = d.motion.copy(on = v)) }),
-    COLOR("Color", Icons.Filled.Palette, { it.color.on }, { d, v -> d.copy(color = d.color.copy(on = v)) }),
-    KEY("Key", Icons.Filled.FormatColorReset, { it.key.on }, { d, v -> d.copy(key = d.key.copy(on = v)) }),
-    BACKDROP("Backdrop", Icons.Filled.Wallpaper, { it.backdrop.on }, { d, v -> d.copy(backdrop = d.backdrop.copy(on = v)) }),
+    LAYERS("Layers", Icons.Filled.AccountTree),
+    ELEMENT("Element", Icons.Filled.Tune),
+    MOTION(
+        "Motion", Icons.Filled.Animation, { it.selected?.motion?.on ?: true },
+        { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(motion = e.motion.copy(on = v)) } },
+    ),
+    EFFECTS(
+        "Effects", Icons.Filled.AutoAwesome, { u -> u.selected?.mods?.let { m -> m.isEmpty() || m.any { it.on } } ?: true },
+        { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(mods = e.mods.map { it.copy(on = v) }) } },
+    ),
+    KEY(
+        "Key", Icons.Filled.FormatColorReset, { it.selected?.key?.on ?: false },
+        { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(key = e.key.copy(on = v)) } },
+    ),
+    ANCHORS("Anchors", Icons.Filled.PushPin),
+    BACKDROP("Backdrop", Icons.Filled.Wallpaper, { it.doc.backdrop.on }, { d, _, v -> d.copy(backdrop = d.backdrop.copy(on = v)) }),
     OUTPUT("Output", Icons.Filled.Gif),
     PRESETS("Presets", Icons.Filled.Bookmarks),
 }
@@ -110,8 +135,15 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val prefs by vm.appPrefs.settings.collectAsStateWithLifecycle()
     val presets by vm.presetRepo.presets.collectAsStateWithLifecycle()
     val thumbs by vm.thumbs.collectAsStateWithLifecycle()
+    val overlay by vm.overlay.collectAsStateWithLifecycle()
+    val imageThumbs by vm.imageThumbs.collectAsStateWithLifecycle()
+    val slots by vm.clipboard.slots.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var tab by remember { mutableStateOf(EditorTab.PRESETS) }
+    var propPath by remember { mutableStateOf<String?>(null) }
+    var addEffectOpen by remember { mutableStateOf(false) }
+    val addGallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.addSticker(uri) }
+    val addFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.addSticker(uri) }
     var saveDialog by remember { mutableStateOf(false) }
     var savePresetDialog by remember { mutableStateOf(false) }
     var deletePreset by remember { mutableStateOf<Preset?>(null) }
@@ -133,12 +165,16 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             vm.update { set(it, c) }
             if (final) vm.commit()
         }
-    val keyRequest = { request("Key color", doc.key.colorArgb, KEY_COLORS) { d, c -> d.copy(key = d.key.copy(colorArgb = c, on = true)) } }
-    val tintRequest = { request("Tint color", doc.color.tintArgb, TINT_COLORS) { d, c -> d.copy(color = d.color.copy(tintArgb = c, tint = d.color.tint.copy(on = true))) } }
-    fun patternRequest(first: Boolean) = request(
-        if (first) "Pattern color 1" else "Pattern color 2",
-        if (first) doc.backdrop.colorA else doc.backdrop.colorB, PATTERN_COLORS,
-    ) { d, c -> d.copy(backdrop = if (first) d.backdrop.copy(colorA = c, on = true) else d.backdrop.copy(colorB = c, on = true)) }
+    val selId = ui.selected?.id
+    val keyRequest = {
+        request("Key color", ui.selected?.key?.colorArgb ?: -1, KEY_COLORS) { d, c ->
+            if (selId == null) d else d.updateElement(selId) { e -> e.copy(key = e.key.copy(colorArgb = c, on = true)) }
+        }
+    }
+    /** The color picker for any color with a property path. */
+    val openPathColor: ColorOpener = { title, path, swatches ->
+        openColor(request(title, Props.color(doc, path) ?: -1, swatches) { d, c -> Props.setColor(d, path, c) })
+    }
     val matteRequest = { request("Edge / background color", doc.output.matteArgb, MATTE_COLORS) { d, c -> d.copy(output = d.output.copy(matteArgb = c)) } }
     val customBgRequest = {
         ColorRequest("Preview background", prefs.customBackgroundArgb, listOf(0xFF7E57C2.toInt(), 0xFF26A69A.toInt())) { c, _ ->
@@ -159,11 +195,20 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         }
     }
     LaunchedEffect(tab, presets, ui.loaded) { if (tab == EditorTab.PRESETS && ui.loaded) vm.requestThumbs(presets) }
-    BackHandler(enabled = eyedrop != null || colorReq != null || backgroundOpen) {
+    BackHandler(enabled = eyedrop != null || colorReq != null || backgroundOpen || propPath != null || addEffectOpen || ui.placing != null) {
         when {
             eyedrop != null && colorReq == null -> eyedrop = null
             colorReq != null -> cancelColor()
+            propPath != null -> propPath = null
+            addEffectOpen -> addEffectOpen = false
+            ui.placing != null -> vm.startPlacing(null)
             else -> backgroundOpen = false
+        }
+    }
+    val propHost = remember(doc) {
+        object : PropHost {
+            override fun linked(path: String) = Links.into(doc, path) != null
+            override fun open(path: String) { propPath = path }
         }
     }
 
@@ -205,6 +250,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     PreviewCanvas(
                         frame = frame, source = source, eyedrop = eyedrop != null,
                         background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
+                        overlay = overlay, placing = ui.placing != null,
+                        onPlace = { x, y, final -> vm.placeAt(x, y, final) },
                         onTap = { vm.setPlaying(!playing) },
                         onPick = { nx, ny ->
                             val r = eyedrop ?: return@PreviewCanvas
@@ -222,6 +269,20 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     }
                     if (!ui.loaded || frame == null) {
                         CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(10.dp).size(20.dp), strokeWidth = 2.dp)
+                    }
+                    ui.placing?.let { pl ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(10.dp),
+                        ) {
+                            Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.MyLocation, null, Modifier.size(18.dp))
+                                Text("  Tap / drag: ${pl.label}", fontSize = 13.sp, maxLines = 1)
+                                TextButton(onClick = { vm.startPlacing(null) }) { Text("Done") }
+                            }
+                        }
                     }
                     if (eyedrop != null && colorReq == null) {
                         Surface(
@@ -249,20 +310,20 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 PrimaryTabRow(selectedTabIndex = tab.ordinal) {
                     EditorTab.entries.forEach { t ->
                         val selected = tab == t
-                        val groupOn = t.isOn?.invoke(doc) ?: true
+                        val groupOn = t.isOn?.invoke(ui) ?: true
                         // a group that is off is shown faded (only when it has something to switch)
                         Tab(
                             selected = selected,
                             onClick = {
                                 val tg = t.toggle
-                                if (selected && tg != null) vm.edit { tg(it, !groupOn) } else tab = t
+                                if (selected && tg != null) vm.edit { tg(it, ui.selected?.id, !groupOn) } else tab = t
                             },
                             modifier = Modifier.height(46.dp).alpha(if (groupOn || t.toggle == null) 1f else 0.4f),
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(t.icon, t.label + if (groupOn) "" else " (off)", Modifier.size(22.dp))
+                                Icon(t.icon, t.label + if (groupOn) "" else " (off)", Modifier.size(20.dp))
                                 if (selected) Text(
-                                    if (groupOn) t.label else "${t.label} off", fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1,
+                                    if (groupOn) t.label else "${t.label} off", fontSize = 8.sp, lineHeight = 9.sp, maxLines = 1, softWrap = false,
                                     textDecoration = if (groupOn) null else TextDecoration.LineThrough,
                                 )
                             }
@@ -276,28 +337,49 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    when (tab) {
-                        EditorTab.MOTION -> MotionPanel(doc, vm)
-                        EditorTab.COLOR -> ColorPanel(doc, vm, onTintColor = { openColor(tintRequest()) })
-                        EditorTab.KEY -> KeyPanel(
-                            doc, vm,
-                            onCustom = { openColor(keyRequest()) },
-                            onEyedrop = { eyedrop = keyRequest() },
-                        )
-                        EditorTab.BACKDROP -> BackdropPanel(doc, vm, onColor = { first -> openColor(patternRequest(first)) })
-                        EditorTab.OUTPUT -> OutputPanel(
-                            doc, vm, onMatte = { openColor(matteRequest()) },
-                            onMakeDefault = {
-                                vm.appPrefs.update { it.copy(defaultOutput = doc.output) }
-                                vm.showMessage("New projects start with these output settings")
-                            },
-                        )
-                        EditorTab.PRESETS -> PresetsPanel(
-                            presets, thumbs,
-                            onApply = vm::applyPreset,
-                            onDelete = { deletePreset = it },
-                            onSave = { savePresetDialog = true },
-                        )
+                    CompositionLocalProvider(LocalPropHost provides propHost) {
+                        // which element the tabs edit
+                        if (tab in listOf(EditorTab.ELEMENT, EditorTab.MOTION, EditorTab.EFFECTS, EditorTab.KEY)) {
+                            ui.selected?.let { sel ->
+                                Text(
+                                    "Editing: ${sel.name.ifBlank { sel.kind.label }} (${sel.kind.label})",
+                                    fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp),
+                                )
+                            }
+                        }
+                        when (tab) {
+                            EditorTab.LAYERS -> LayersPanel(
+                                ui, vm, imageThumbs, slots,
+                                onAddFromGallery = { addGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                onAddFromFiles = { addFiles.launch(arrayOf("image/*")) },
+                            )
+                            EditorTab.ELEMENT -> ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing)
+                            EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing)
+                            EditorTab.EFFECTS -> EffectsPanel(
+                                ui, vm, slots[ClipKind.EFFECT].orEmpty(),
+                                onAdd = { addEffectOpen = true }, onColor = openPathColor, onPlace = vm::startPlacing,
+                            )
+                            EditorTab.KEY -> KeyPanel(
+                                ui, vm,
+                                onCustom = { openColor(keyRequest()) },
+                                onEyedrop = { eyedrop = keyRequest() },
+                            )
+                            EditorTab.ANCHORS -> AnchorsPanel(ui, vm, slots[ClipKind.ANCHOR].orEmpty(), onPlace = vm::startPlacing)
+                            EditorTab.BACKDROP -> BackdropPanel(doc, vm, onColor = openPathColor)
+                            EditorTab.OUTPUT -> OutputPanel(
+                                doc, vm, onMatte = { openColor(matteRequest()) },
+                                onMakeDefault = {
+                                    vm.appPrefs.update { it.copy(defaultOutput = doc.output) }
+                                    vm.showMessage("New projects start with these output settings")
+                                },
+                            )
+                            EditorTab.PRESETS -> PresetsPanel(
+                                presets, thumbs,
+                                onApply = vm::applyPreset,
+                                onDelete = { deletePreset = it },
+                                onSave = { savePresetDialog = true },
+                            )
+                        }
                     }
                 }
             }
@@ -313,6 +395,27 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     onEditCustom = { openColor(customBgRequest()) },
                 )
                 Hint("Only for viewing: the GIF itself is transparent or uses the Output background.")
+            }
+            HoverPanel(
+                visible = addEffectOpen,
+                onClose = { addEffectOpen = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                header = { Text("Add effect to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
+            ) {
+                AddEffectGrid { type -> vm.addMod(type); addEffectOpen = false }
+            }
+            HoverPanel(
+                visible = propPath != null,
+                onClose = { propPath = null },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                header = {
+                    Text(
+                        propPath?.let { Props.label(doc, it) } ?: "", fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                        maxLines = 2, modifier = Modifier.weight(1f),
+                    )
+                },
+            ) {
+                propPath?.let { p -> PropertyPopupContent(p, ui, vm, slots, onClose = { propPath = null }) }
             }
             colorReq?.let { r ->
                 ColorPickerPanel(
@@ -330,12 +433,17 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     if (saveDialog) {
         val o = doc.output
         val opaque = !o.transparent || (doc.backdrop.on && doc.backdrop.place == PatternPlace.BEHIND && doc.backdrop.opacity >= 1f)
+        val stickers = doc.elements.count { it.isSticker }; val systems = doc.elements.count { it.kind == com.subspace.stickerlab.data.ElementKind.PARTICLES }
         AlertDialog(
             onDismissRequest = { saveDialog = false },
             title = { Text("Save GIF") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${o.size} × ${o.size} px · ${o.frames} frames · %.2f s · %.1f fps".format(o.seconds, o.fps))
+                    Text(
+                        "$stickers sticker(s)" + (if (systems > 0) " · $systems particle system(s)" else ""),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Text(
                         if (opaque) "Background: filled" else "Background: transparent (edges blended with the edge color)",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -378,7 +486,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             title = { Text("Save look as preset") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Motion, colors, key and backdrop (not the output settings).", style = MaterialTheme.typography.bodySmall)
+                    Text("Motion, effects and key of the selected sticker, and the backdrop (not the output settings).", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
                 }
             },

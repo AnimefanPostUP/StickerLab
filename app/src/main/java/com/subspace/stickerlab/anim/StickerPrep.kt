@@ -126,3 +126,30 @@ object StickerPrep {
         return if ((c ushr 24) < 16) null else c or (0xFF shl 24)
     }
 }
+
+/**
+ * Prepared pictures of a scene's stickers ([images] by file name), cached per picture, key and
+ * size. [edgeFor] = the long edge an element needs (pixels).
+ */
+class StickerCache(
+    private val images: () -> Map<String, Bitmap>,
+    private val edgeFor: (com.subspace.stickerlab.data.Element) -> Int,
+) : StickerSource {
+    private data class K(val image: String, val key: KeySettings, val edge: Int)
+    private val cache = HashMap<K, PreparedSticker>()
+
+    @Synchronized
+    override fun get(el: com.subspace.stickerlab.data.Element): PreparedSticker? {
+        val src = images()[el.image] ?: return null
+        // sizes in steps, so dragging the size slider does not re-key every frame
+        val want = edgeFor(el).coerceAtLeast(16)
+        val edge = (Math.ceil(want / 64.0) * 64).toInt().coerceAtMost(max(src.width, src.height))
+        val k = K(el.image, if (el.key.on) el.key else KeySettings(), edge)
+        cache[k]?.let { return it }
+        if (cache.size > 24) cache.clear()
+        return StickerPrep.prepare(src, edge, el.key).also { cache[k] = it }
+    }
+
+    @Synchronized
+    fun clear() = cache.clear()
+}

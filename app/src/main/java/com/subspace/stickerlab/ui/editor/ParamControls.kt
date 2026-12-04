@@ -1,0 +1,208 @@
+package com.subspace.stickerlab.ui.editor
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddLocationAlt
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.data.Anchor
+import com.subspace.stickerlab.data.AnchorMode
+import com.subspace.stickerlab.data.AnchorRef
+import com.subspace.stickerlab.data.ParamKind
+import com.subspace.stickerlab.data.ParamSpec
+import com.subspace.stickerlab.data.TrackHint
+import com.subspace.stickerlab.ui.common.CompactSlider
+import com.subspace.stickerlab.ui.common.CompactToggle
+import com.subspace.stickerlab.ui.common.LabTracks
+import com.subspace.stickerlab.ui.common.LocalPropHost
+import com.subspace.stickerlab.ui.common.SliderTrack
+import com.subspace.stickerlab.ui.common.Tracks
+
+fun trackOf(h: TrackHint): SliderTrack = when (h) {
+    TrackHint.PLAIN -> Tracks.Plain
+    TrackHint.SPEED -> LabTracks.Speed
+    TrackHint.ANGLE -> LabTracks.Angle
+    TrackHint.HUE -> Tracks.Hue
+    TrackHint.WIDTH -> Tracks.Width
+    TrackHint.HEIGHT -> LabTracks.Height
+    TrackHint.NOISE -> Tracks.Noise
+    TrackHint.RAINBOW -> LabTracks.Rainbow
+    TrackHint.STROBE -> LabTracks.Strobe
+    TrackHint.INVERT -> LabTracks.Invert
+    TrackHint.SATURATION -> Tracks.Saturation
+    TrackHint.EXPOSURE -> Tracks.Exposure
+    TrackHint.CONTRAST -> Tracks.Contrast
+    TrackHint.SOFTNESS -> Tracks.Softness
+    TrackHint.OPACITY -> Tracks.Overlay
+}
+
+private fun fmt(spec: ParamSpec) = spec.format ?: when (spec.kind) {
+    ParamKind.INT -> "%.0f"
+    else -> if (spec.max - spec.min > 20f) "%.0f" else "%.2f"
+}
+
+/**
+ * One value of an effect / particle system, edited the way its spec says: a slider (numbers),
+ * chips (choices) or a switch. [path] = its property path (copy / paste / link popup).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ParamControl(
+    spec: ParamSpec,
+    value: Float,
+    onChange: (Float) -> Unit,
+    onCommit: () -> Unit,
+    path: String?,
+    icon: ImageVector? = null,
+) {
+    when (spec.kind) {
+        ParamKind.FLOAT, ParamKind.INT -> CompactSlider(
+            spec.label, value, spec.min..spec.max, spec.default,
+            { v -> onChange(spec.clamp(v)) }, onCommit, fmt(spec),
+            icon = icon, track = trackOf(spec.track), propPath = path,
+        )
+        ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f) { v -> onChange(if (v) 1f else 0f); onCommit() }
+        ParamKind.CHOICE -> {
+            val host = LocalPropHost.current
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    spec.label, fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 4.dp, end = 6.dp)
+                        .then(if (path != null && host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(path) } else Modifier),
+                )
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp)) {
+                spec.options.forEachIndexed { i, o ->
+                    FilterChip(
+                        selected = Math.round(value) == i, onClick = { onChange(i.toFloat()); onCommit() },
+                        label = { Text(o, fontSize = 11.sp) }, modifier = Modifier.height(28.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Small round icon button. */
+@Composable
+fun MiniButton(icon: ImageVector, label: String, enabled: Boolean = true, tint: Color = Color.Unspecified, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(30.dp)) {
+        Icon(icon, label, Modifier.size(18.dp), tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else tint)
+    }
+}
+
+/**
+ * Which point an effect turns / starts at: its default, a named anchor, or an own point (placed
+ * on the preview), with the follow switches (move / scale / rotate). [path] = the anchor's
+ * property path (copy / paste / link popup).
+ */
+@Composable
+fun AnchorRow(
+    label: String,
+    ref: AnchorRef,
+    defaultLabel: String,
+    anchors: List<Anchor>,
+    path: String,
+    onChange: (AnchorRef) -> Unit,
+    onPlace: () -> Unit,
+    onNewAnchor: () -> Unit,
+    /** Opens the popup of the whole effect (copy / paste / link its settings). */
+    onEffectMenu: (() -> Unit)? = null,
+) {
+    var open by remember { mutableStateOf(false) }
+    val host = LocalPropHost.current
+    val linked = host?.linked(path) == true
+    val current = when (ref.mode) {
+        AnchorMode.DEFAULT -> "Default: $defaultLabel"
+        AnchorMode.NAMED -> anchors.firstOrNull { it.id == ref.anchorId }?.name?.let { "⚓ $it" } ?: "(deleted anchor)"
+        AnchorMode.CUSTOM -> "Own point"
+    }
+    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            Icons.Filled.PushPin, null, Modifier.size(15.dp),
+            tint = if (ref.mode == AnchorMode.DEFAULT) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(label + if (linked) " ⛓" else "", fontSize = 12.sp, modifier = Modifier.width(56.dp))
+        Box(Modifier.weight(1f)) {
+            Row(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = true }.padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(current, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, color = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp))
+            }
+            DropdownMenu(open, onDismissRequest = { open = false }) {
+                DropdownMenuItem(text = { Text("Default ($defaultLabel)") }, onClick = { open = false; onChange(ref.copy(mode = AnchorMode.DEFAULT)) })
+                anchors.forEach { a ->
+                    DropdownMenuItem(
+                        text = { Text("⚓ ${a.name}") },
+                        leadingIcon = { Icon(Icons.Filled.PushPin, null, tint = Color(a.colorArgb)) },
+                        onClick = { open = false; onChange(ref.copy(mode = AnchorMode.NAMED, anchorId = a.id)) },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Own point (tap the preview)") },
+                    leadingIcon = { Icon(Icons.Filled.MyLocation, null) },
+                    onClick = { open = false; onChange(ref.copy(mode = AnchorMode.CUSTOM)); onPlace() },
+                )
+                DropdownMenuItem(
+                    text = { Text("New named anchor…") },
+                    leadingIcon = { Icon(Icons.Filled.AddLocationAlt, null) },
+                    onClick = { open = false; onNewAnchor() },
+                )
+            }
+        }
+        if (ref.mode == AnchorMode.CUSTOM) MiniButton(Icons.Filled.MyLocation, "Place on the preview", onClick = onPlace)
+        if (host != null) MiniButton(Icons.Filled.PushPin, "Copy / paste / link the anchor setting") { host.open(path) }
+        if (onEffectMenu != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link these settings", onClick = onEffectMenu)
+    }
+    if (ref.mode != AnchorMode.NAMED) {
+        FollowRow(ref.followMove, ref.followScale, ref.followRotate) { m, s, r -> onChange(ref.copy(followMove = m, followScale = s, followRotate = r)) }
+    }
+}
+
+/** The three "follows the transform" switches of an anchor. */
+@Composable
+fun FollowRow(move: Boolean, scale: Boolean, rotate: Boolean, title: String = "Follows", onChange: (Boolean, Boolean, Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 21.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FilterChip(move, { onChange(!move, scale, rotate) }, label = { Text("Move", fontSize = 11.sp) }, modifier = Modifier.height(26.dp))
+        FilterChip(scale, { onChange(move, !scale, rotate) }, label = { Text("Scale", fontSize = 11.sp) }, modifier = Modifier.height(26.dp))
+        FilterChip(rotate, { onChange(move, scale, !rotate) }, label = { Text("Rotate", fontSize = 11.sp) }, modifier = Modifier.height(26.dp))
+    }
+}

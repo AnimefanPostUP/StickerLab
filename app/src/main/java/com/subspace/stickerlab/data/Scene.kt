@@ -1,0 +1,252 @@
+package com.subspace.stickerlab.data
+
+import kotlinx.serialization.Serializable
+import java.util.UUID
+
+/** Short unique ids for elements, anchors, effects and links. */
+object Ids {
+    fun new(prefix: String): String = prefix + "_" + UUID.randomUUID().toString().replace("-", "").take(8)
+}
+
+@Serializable
+enum class ElementKind(val label: String) {
+    STICKER("Sticker"),
+    PARTICLES("Particles"),
+    /**
+     * Empty placeholder ("null object"): no picture, but a position, rotation, scale and motion.
+     * Its children sit in its coordinate system and move with it. (Stored as GROUP for old projects.)
+     */
+    GROUP("Empty"),
+    /**
+     * Folder: only organizes. No position of its own; its children keep the coordinate system of
+     * the folder's parent. Hiding / fading a folder hides / fades everything in it.
+     */
+    FOLDER("Folder"),
+    ;
+
+    /** Has a picture of its own. */
+    val draws get() = this == STICKER || this == PARTICLES
+    /** Has a coordinate system for its children (position, rotation, scale, motion). */
+    val hasSpace get() = this != FOLDER
+}
+
+/**
+ * Where an element sits. Without a parent: [x], [y] = center in the frame (0..1). With a parent:
+ * offset from the parent's origin (0.5 / 0.5 = on it), in the parent's coordinate system, so the
+ * element moves, turns and scales with its parent (folders are skipped: see [AnimDoc.spaceParent]).
+ * [opacity] multiplies with the opacity of all parents.
+ * [size] = long edge of the sticker (or the emitter) relative to the frame.
+ * The follow flags say which parts of the parent's animation the element takes over.
+ */
+@Serializable
+data class Transform(
+    val x: Float = 0.5f,
+    val y: Float = 0.5f,
+    val scale: Float = 1f,
+    val rotation: Float = 0f,
+    val size: Float = 0.72f,
+    val opacity: Float = 1f,
+    val followMove: Boolean = true,
+    val followScale: Boolean = true,
+    val followRotate: Boolean = true,
+)
+
+/** One thing in the scene: a sticker, a particle system or a group. */
+@Serializable
+data class Element(
+    val id: String,
+    val name: String = "",
+    val kind: ElementKind = ElementKind.STICKER,
+    val visible: Boolean = true,
+    /** Hierarchy: the element this one is attached to (moves with it). */
+    val parentId: String? = null,
+    /** STICKER: the picture in the project folder (sticker.png, sticker_2.png, …). */
+    val image: String = "",
+    val transform: Transform = Transform(),
+    val motion: MotionSettings = MotionSettings(),
+    /** PARTICLES: GLOBAL / SYSTEM = the motion moves the whole system, PER_PARTICLE = every particle on its own. */
+    val motionSpace: ModSpace = ModSpace.SYSTEM,
+    val key: KeySettings = KeySettings(),
+    /** Visual effects, applied in this order. */
+    val mods: List<VisualMod> = emptyList(),
+    /** PARTICLES: values by key (see [ParticleSpecs]); missing = default. */
+    val particles: Map<String, Float> = emptyMap(),
+    val particleColors: Map<String, Int> = emptyMap(),
+    /** PARTICLES: a sticker element whose picture is used as the particle (empty = the shape). */
+    val particleSprite: String = "",
+    /** Hierarchy list: children folded. */
+    val collapsed: Boolean = false,
+    /** Drawn behind its parent instead of in front of it. */
+    val behindParent: Boolean = false,
+) {
+    val isSticker get() = kind == ElementKind.STICKER
+    fun mod(id: String): VisualMod? = mods.firstOrNull { it.id == id }
+    fun updateMod(id: String, f: (VisualMod) -> VisualMod) = copy(mods = mods.map { if (it.id == id) f(it) else it })
+    fun particle(key: String): Float = particles[key] ?: ParticleSpecs.param(key)?.default ?: 0f
+    fun particleColor(key: String): Int = particleColors[key] ?: ParticleSpecs.color(key)?.default ?: -1
+}
+
+/**
+ * A named point. Attached to an element ([elementId]) it lives in that element's coordinate
+ * system ([x], [y] relative to the frame size, 0 / 0 = the element's center) and follows its
+ * animation as the flags say; without an element it is a fixed point in the frame (0..1).
+ */
+@Serializable
+data class Anchor(
+    val id: String,
+    val name: String,
+    val elementId: String? = null,
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val followMove: Boolean = true,
+    val followScale: Boolean = true,
+    val followRotate: Boolean = true,
+    val colorArgb: Int = 0xFFFF4081.toInt(),
+)
+
+@Serializable
+enum class AnchorMode(val label: String) {
+    /** The effect's own point (e.g. the bottom for wobble, the center for spin). */
+    DEFAULT("Default"),
+    /** A named anchor from the list. */
+    NAMED("Anchor"),
+    /** The effect's own point at [AnchorRef.x] / [AnchorRef.y] (element coordinates). */
+    CUSTOM("Own point"),
+}
+
+/** Which point an effect uses. */
+@Serializable
+data class AnchorRef(
+    val mode: AnchorMode = AnchorMode.DEFAULT,
+    val anchorId: String = "",
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val followMove: Boolean = true,
+    val followScale: Boolean = true,
+    val followRotate: Boolean = true,
+)
+
+/** How an effect's result is combined with what is already there. */
+@Serializable
+enum class ModBlend(val label: String) {
+    /** Crossfade to the result by the opacity (filters). */
+    REPLACE("Replace"),
+    OVER("Over"),
+    BEHIND("Behind"),
+    MULTIPLY("Multiply"),
+    SCREEN("Screen"),
+    OVERLAY("Overlay"),
+    ADD("Add"),
+    SOFT_LIGHT("Soft light"),
+    DIFFERENCE("Difference"),
+    COLOR("Color"),
+    HUE("Hue"),
+    LUMINOSITY("Luminosity"),
+}
+
+/** Particle systems: where an effect works. */
+@Serializable
+enum class ModSpace(val label: String) {
+    /** On the whole frame (anchors in frame coordinates). */
+    GLOBAL("Global"),
+    /** On the whole system (anchors relative to the emitter). */
+    SYSTEM("System"),
+    /** On every particle, in its own coordinate system. */
+    PER_PARTICLE("Per particle"),
+}
+
+/** One visual effect of an element (a modifier: several of a kind, any order). */
+@Serializable
+data class VisualMod(
+    val id: String,
+    val type: ModType,
+    val on: Boolean = true,
+    val blend: ModBlend = ModSpecs.spec(type).blend,
+    val opacity: Float = 1f,
+    /** Keep the result inside the element's shape. */
+    val clip: Boolean = ModSpecs.spec(type).clip,
+    val params: Map<String, Float> = emptyMap(),
+    val colors: Map<String, Int> = emptyMap(),
+    val text: String = ModSpecs.spec(type).text ?: "",
+    val anchor: AnchorRef = AnchorRef(),
+    val space: ModSpace = ModSpace.SYSTEM,
+    /** Shown in the list instead of the type name. */
+    val label: String = "",
+) {
+    val spec get() = ModSpecs.spec(type)
+    fun p(key: String): Float = params[key] ?: spec.param(key)?.default ?: 0f
+    fun i(key: String): Int = Math.round(p(key))
+    fun c(key: String): Int = colors[key] ?: spec.color(key)?.default ?: -1
+    val title get() = label.ifBlank { spec.label }
+
+    companion object {
+        fun create(type: ModType) = VisualMod(id = Ids.new("fx"), type = type)
+    }
+}
+
+// ---- property links ----------------------------------------------------------------------------
+
+@Serializable
+enum class LinkKind(val label: String) {
+    /** One number (slider) follows another, through curve, factor and offset. */
+    VALUE("Value"),
+    COLOR("Color"),
+    TEXT("Text"),
+    /** All settings of an effect follow another effect. */
+    EFFECT("Effect"),
+    /** The whole motion of an element follows another element. */
+    MOTION("Motion"),
+    /** All particle settings follow another particle system. */
+    PARTICLES("Particles"),
+    /** An effect's anchor follows another anchor setting. */
+    ANCHOR("Anchor"),
+}
+
+@Serializable
+enum class LinkCurve(val label: String) {
+    LINEAR("Linear"),
+    INVERT("Invert"),
+    EASE_IN("Ease in"),
+    EASE_OUT("Ease out"),
+    SMOOTH("Smooth"),
+    SINE("Up & down"),
+    STEPS("Steps"),
+    SQUARE("Square"),
+    ROOT("Root");
+
+    /** [n] 0..1 → 0..1. */
+    fun map(n: Float): Float {
+        val x = n.coerceIn(0f, 1f)
+        return when (this) {
+            LINEAR -> x
+            INVERT -> 1f - x
+            EASE_IN -> x * x
+            EASE_OUT -> 1f - (1f - x) * (1f - x)
+            SMOOTH -> x * x * (3f - 2f * x)
+            SINE -> kotlin.math.sin(Math.PI.toFloat() * x)
+            STEPS -> kotlin.math.floor(x * 4f).coerceAtMost(3f) / 3f
+            SQUARE -> if (x < 0.5f) 0f else 1f
+            ROOT -> kotlin.math.sqrt(x)
+        }
+    }
+}
+
+/**
+ * A live link: [target] takes the value of [source] (property paths, see [Props]).
+ * VALUE links: the source is normalized in its range, shaped by [curve], mapped into the
+ * target's range ([remap]) or the source's, then × [factor] + [offset].
+ */
+@Serializable
+data class PropLink(
+    val id: String = Ids.new("ln"),
+    val kind: LinkKind = LinkKind.VALUE,
+    val source: String,
+    val target: String,
+    val enabled: Boolean = true,
+    val factor: Float = 1f,
+    val offset: Float = 0f,
+    val curve: LinkCurve = LinkCurve.LINEAR,
+    val remap: Boolean = false,
+    /** EFFECT links: also take over blend mode, opacity and the anchor. */
+    val withBlend: Boolean = false,
+)
