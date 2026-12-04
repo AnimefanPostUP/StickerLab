@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CenterFocusStrong
@@ -57,6 +58,7 @@ fun prefabIcon(k: PrefabKind): ImageVector = when (k) {
     PrefabKind.SCENE -> Icons.Filled.Landscape
     PrefabKind.GROUP -> Icons.Filled.CenterFocusStrong
     PrefabKind.PARTICLES -> Icons.Filled.Grain
+    PrefabKind.BACKDROP -> Icons.Filled.Wallpaper
 }
 
 /**

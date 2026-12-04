@@ -61,6 +61,18 @@ private val FAQ = listOf(
         "Place it on the preview or pick Center / Bottom / Top / Left / Right; moving it does not move the element.",
     "How do I rename an element?" to
         "Layers › ⋮ › Rename, or the name field in the Sticker tab.",
+    "How does Bend / Jiggle work?" to
+        "FX › Add › Bend / Jiggle opens the bone tool. Drag a joint out of the Joint box onto the sticker: " +
+        "each new joint is joined to the selected one by a bone and becomes the selection, so you can draw a chain. " +
+        "Move drags joints, Cut swipes bones apart, drag a joint onto the trash (or tap it) to delete it. " +
+        "The Brush paints bones Stiff / Wobbly (thick vs. thin, dotted lines) or Springy / Calm (wavier vs. " +
+        "straighter). The sticker flops along with its motion or its parent's motion, and the GIF still loops seamlessly. " +
+        "\"Edit bones\" on the effect card reopens the tool.",
+    "Where are backdrops?" to
+        "Prefabs › Backdrops has ready-made patterns: tap one to fill the frame behind everything. " +
+        "Tune it in FX › Scene backdrop, and save your own with Save as prefab › Backdrop.",
+    "Can I see an effect before adding it?" to
+        "Yes: the Add effect menu plays a live preview of every effect on the selected sticker.",
 )
 
 /** The FAQ as foldable questions. */

@@ -93,12 +93,14 @@ object Patterns {
     private fun tile(tile: Bitmap, cell: Float, b: BackdropSettings, t: Float): Shader {
         val sh = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
         val sc = cell / tile.width
-        // one whole tile per speed step, along the angle
+        // one whole tile per speed step, along the angle snapped to the nearest of the 8 grid
+        // directions: only whole-tile steps land back on the grid, so the loop has no jump
         val d = b.speed * t * cell
         val rad = Math.toRadians(b.angle.toDouble())
+        fun step(c: Double) = if (c > 0.38) 1f else if (c < -0.38) -1f else 0f
         sh.setLocalMatrix(Matrix().apply {
             setScale(sc, sc)
-            postTranslate((d * cos(rad)).toFloat(), (d * kotlin.math.sin(rad)).toFloat())
+            postTranslate(d * step(cos(rad)), d * step(kotlin.math.sin(rad)))
         })
         return sh
     }

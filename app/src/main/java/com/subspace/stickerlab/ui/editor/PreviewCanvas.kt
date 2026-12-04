@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +45,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -82,7 +86,15 @@ fun PreviewCanvas(
     /** Anchor mode: taps and drags place the current target ([onPlace]: normalized frame position, final = gesture ended). */
     placing: Boolean = false,
     onPlace: (Float, Float, Boolean) -> Unit = { _, _, _ -> },
+    /** Rig tool: every touch goes to [onRig] (frame 0..1). */
+    rigActive: Boolean = false,
+    onRig: (RigEvent, Float, Float) -> Unit = { _, _, _ -> },
+    /** Where the frame is on screen (root coordinates), for drops from outside the canvas. */
+    onFrameRect: (Rect) -> Unit = {},
 ) {
+    val rig by rememberUpdatedState(onRig)
+    val frameOut by rememberUpdatedState(onFrameRect)
+    val marginPx = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
     val tap by rememberUpdatedState(onTap)
     val pick by rememberUpdatedState(onPick)
     val place by rememberUpdatedState(onPlace)
@@ -92,7 +104,35 @@ fun PreviewCanvas(
     val accent = MaterialTheme.colorScheme.primary
     val measurer = rememberTextMeasurer()
     Canvas(
-        modifier.fillMaxSize().pointerInput(placing) {
+        modifier.fillMaxSize()
+            .onGloballyPositioned { c ->
+                val fr = frameRect(c.size.width.toFloat(), c.size.height.toFloat(), marginPx)
+                frameOut(fr.translate(c.positionInRoot()))
+            }
+            .pointerInput(rigActive) {
+                if (!rigActive) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val fr = frameRect(size.width.toFloat(), size.height.toFloat(), 12.dp.toPx())
+                    fun n(o: Offset) = (o.x - fr.left) / fr.width to (o.y - fr.top) / fr.height
+                    down.consume()
+                    n(down.position).let { (x, y) -> rig(RigEvent.DOWN, x, y) }
+                    var last = down.position
+                    while (true) {
+                        val e = awaitPointerEvent()
+                        val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) { ch.consume(); break }
+                        if (ch.position != last) {
+                            last = ch.position
+                            n(last).let { (x, y) -> rig(RigEvent.MOVE, x, y) }
+                        }
+                        ch.consume()
+                    }
+                    n(last).let { (x, y) -> rig(RigEvent.UP, x, y) }
+                }
+            }
+            .pointerInput(placing, rigActive) {
+                if (rigActive) return@pointerInput
             detectTapGestures { p ->
                 val s = src
                 val fr = frameRect(size.width.toFloat(), size.height.toFloat(), 12.dp.toPx())
@@ -193,6 +233,52 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
     }
     o.pivots.forEach { mark(it, diamond = true) }
     o.anchors.forEach { mark(it, diamond = false) }
+    o.rig?.let { drawRig(it, ::pt, accent) }
+}
+
+/**
+ * The rig: bones from thin and dotted (floppy) to thick (stiff), wavy the springier they are;
+ * joints as rings (the selected one filled). Faint while the rig tool is closed.
+ */
+private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accent: Color) {
+    val a = if (rig.editing) 1f else 0.45f
+    val boneColor = Color(0xFFFFB300)
+    for (b in rig.bones) {
+        val p = pt(b.x1, b.y1); val q = pt(b.x2, b.y2)
+        val w = (1f + 4.5f * b.stiffness).dp.toPx()
+        val dash = if (b.stiffness < 0.35f) PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), (2f + 6f * (0.35f - b.stiffness) * 3f).dp.toPx())) else null
+        val path = Path()
+        val len = (q - p).getDistance()
+        if (b.spring > 0.08f && len > 4f) {
+            // springiness: a wave along the bone, more and higher waves the springier
+            val nx = -(q.y - p.y) / len; val ny = (q.x - p.x) / len
+            val waves = 1.5f + 5f * b.spring
+            val amp = (1.5f + 5f * b.spring).dp.toPx()
+            val steps = 48
+            for (i in 0..steps) {
+                val t = i / steps.toFloat()
+                val off = amp * kotlin.math.sin(t * waves * 2 * Math.PI).toFloat() * kotlin.math.sin(t * Math.PI).toFloat()
+                val x = p.x + (q.x - p.x) * t + nx * off; val y = p.y + (q.y - p.y) * t + ny * off
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+        } else { path.moveTo(p.x, p.y); path.lineTo(q.x, q.y) }
+        drawPath(path, Color.Black.copy(alpha = 0.45f * a), style = Stroke(w + 2.dp.toPx(), pathEffect = dash))
+        drawPath(path, boneColor.copy(alpha = a), style = Stroke(w, pathEffect = dash))
+    }
+    for (j in rig.joints) {
+        val p = pt(j.x, j.y)
+        val r = (if (j.selected) 7 else 5.5f).toFloat().dp.toPx()
+        drawCircle(Color.Black.copy(alpha = 0.5f * a), r + 1.5.dp.toPx(), p)
+        drawCircle(if (j.selected) accent.copy(alpha = a) else Color.White.copy(alpha = a), r, p)
+        drawCircle(boneColor.copy(alpha = a), r, p, style = Stroke(2.dp.toPx()))
+    }
+    rig.finger?.let { (x, y) ->
+        val p = pt(x, y)
+        val r = rig.radius * (pt(1f, 0f).x - pt(0f, 0f).x)
+        val c = if (rig.mode == RigMode.CUT) Color(0xFFFF5252) else Color.White
+        drawCircle(Color.Black.copy(alpha = 0.4f), r, p, style = Stroke(3.dp.toPx()))
+        drawCircle(c, r, p, style = Stroke(1.5.dp.toPx()))
+    }
 }
 
 private fun fitRect(r: Rect, w: Int, h: Int): Rect {

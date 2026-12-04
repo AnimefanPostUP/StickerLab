@@ -49,6 +49,8 @@ class ElementState(
  * Cycles (an element whose anchor depends on itself through others) fall back to rest positions.
  */
 class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: StickerSource) {
+    /** Where the stickers come from (for evaluating other moments of the same scene). */
+    val source: StickerSource get() = src
     val s = size.toFloat()
     private val states = HashMap<String, ElementState>()
     private val restCache = HashMap<String, Matrix>()
@@ -304,6 +306,7 @@ class FrameRenderer(val size: Int) {
             drawBase = { tt, c, paint -> drawBase(ev.doc, el.id, tt, c, paint, ev) },
             seed = el.id.hashCode(),
             pivot = if (el.pivot.on) MatrixMath.map(st.world, el.pivot.x * s, el.pivot.y * s) else null,
+            rig = if (el.rig.bones.isEmpty()) null else { amount, stiff, spring -> rigPose(ev, st, amount, stiff, spring) },
         )
         mods.apply(active, ctx)
         return true
@@ -314,6 +317,27 @@ class FrameRenderer(val size: Int) {
         val spriteEl = ev.doc.element(el.particleSprite)?.takeIf { it.kind == ElementKind.STICKER }
         val sprite = spriteEl?.let { ev.state(it.id)?.sticker?.sticker }
         particles.draw(c, el, st.world, t, sprite)
+    }
+
+    /** Bend / Jiggle solutions of the current document: (element, settings) → bend angles over the loop. */
+    private var jiggleDoc: AnimDoc? = null
+    private val jiggleCache = HashMap<String, Array<FloatArray>>()
+
+    /** [st]'s rig at the scene's time, its bones turned by the solved floppiness. */
+    private fun rigPose(ev: SceneEval, st: ElementState, amount: Float, stiff: Float, spring: Float): RigPose? {
+        val el = st.el
+        val tree = el.rig.tree()
+        if (tree.isEmpty()) return null
+        if (jiggleDoc !== ev.doc) { jiggleDoc = ev.doc; jiggleCache.clear() }
+        val key = "${el.id}/$amount/$stiff/$spring"
+        val sol = jiggleCache.getOrPut(key) {
+            val worlds = List(Jiggle.N) { k ->
+                if (k == 0 && ev.t == 0f) st.world
+                else SceneEval(ev.doc, k / Jiggle.N.toFloat(), size, ev.source).state(el.id)?.world ?: st.world
+            }
+            Jiggle.solve(tree, worlds, size.toFloat(), amount, stiff, spring)
+        }
+        return RigPose(tree, st.world, Jiggle.pose(tree, Jiggle.at(sol, ev.t), size.toFloat()), size.toFloat())
     }
 
     /** The element without effects at loop time [tt] (for the motion trail). */

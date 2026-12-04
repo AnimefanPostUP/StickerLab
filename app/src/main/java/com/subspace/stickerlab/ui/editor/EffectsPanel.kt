@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -36,6 +38,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -193,6 +198,21 @@ private fun ModCard(
                 if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link the text") { host.open(textPath) }
             }
         }
+        if (m.type == com.subspace.stickerlab.data.ModType.BEND) {
+            val rig = ui.doc.element(elId)?.rig
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilledTonalButton(onClick = { vm.startRig(elId) }, modifier = Modifier.height(32.dp)) {
+                    Icon(Icons.Filled.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Edit bones", fontSize = 12.sp)
+                }
+                Text(
+                    if (rig == null || rig.joints.isEmpty()) "No joints yet" else "${rig.joints.size} joints · ${rig.bones.size} bones",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (rig != null && rig.bones.isNotEmpty() && ui.doc.element(elId)?.motion?.anyOn != true) {
+                Hint("Floppiness reacts to motion: give the element (or its parent) some motion to see it jiggle.")
+            }
+        }
         if (spec.anchorLabel != null) {
             val path = Props.modAnchor(elId, m.id)
             AnchorRow(
@@ -212,22 +232,44 @@ private fun ModCard(
 /** Grid of effect types to add, by group. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AddEffectGrid(onPick: (ModType) -> Unit) {
+fun AddEffectGrid(
+    /** Live preview loops per effect type (rendered on the selected sticker); missing = still rendering. */
+    previews: Map<ModType, List<androidx.compose.ui.graphics.ImageBitmap>> = emptyMap(),
+    onPick: (ModType) -> Unit,
+) {
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
     ModSpecs.byGroup().forEach { (g: ModGroup, specs) ->
         Text(g.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             specs.forEach { s ->
-                Box(
-                    Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
-                        .clickable { onPick(s.type) }.padding(horizontal = 10.dp, vertical = 7.dp),
+                Column(
+                    Modifier.width(76.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
+                        .clickable { onPick(s.type) }.padding(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.AutoAwesome, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Spacer(Modifier.width(4.dp))
-                        Text(s.label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Box(
+                        Modifier.size(68.dp).clip(RoundedCornerShape(8.dp)).background(CheckerBrush),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val frames = previews[s.type]
+                        if (frames.isNullOrEmpty()) {
+                            Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
+                        } else {
+                            androidx.compose.foundation.Image(frames[tick % frames.size], s.label, Modifier.fillMaxSize())
+                        }
                     }
+                    Text(
+                        s.label, fontSize = 11.sp, lineHeight = 12.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(top = 3.dp),
+                    )
                 }
             }
         }
     }
 }
+
+/** A light checkerboard so transparent previews read as transparent. */
+private val CheckerBrush = androidx.compose.ui.graphics.Brush.linearGradient(
+    listOf(androidx.compose.ui.graphics.Color(0xFF3A3A44), androidx.compose.ui.graphics.Color(0xFF2A2A32)),
+)

@@ -73,6 +73,7 @@ enum class ModType {
     SPEED_LINES, RAIN, SPARKLES, TRAIL, CAPTION, HEARTS,
     DEEP_FRY, VAPORWAVE, TRIGGERED, JPEG,
     MOTION_BLUR, AFTERIMAGE,
+    BEND,
 }
 
 object ModSpecs {
@@ -304,6 +305,18 @@ object ModSpecs {
             blend = ModBlend.REPLACE,
             description = "Smears the element along its own motion (averages it over a short time window). " +
                 "Needs motion; best first in the stack, effects above it are not in the blurred copies.",
+        ),
+        ModSpec(
+            ModType.BEND, "Bend / Jiggle", ModGroup.DISTORT,
+            listOf(
+                f("amount", "Floppiness", 0f, 2f, 1f, TrackHint.WIDTH),
+                f("stiffness", "Stiffness", -0.5f, 0.5f, 0f, TrackHint.PLAIN, "%+.2f"),
+                f("spring", "Springiness", -0.5f, 0.5f, 0f, TrackHint.PLAIN, "%+.2f"),
+                f("smooth", "Smooth skin", 0f, 1f, 0.5f, TrackHint.SOFTNESS),
+            ),
+            blend = ModBlend.REPLACE,
+            description = "Makes the element floppy: its bones (Edit bones) lag behind and swing with its motion. " +
+                "Stiffness / springiness are painted per bone with the brush; these sliders shift all bones. Needs motion.",
         ),
         ModSpec(
             ModType.AFTERIMAGE, "Afterimage chain", ModGroup.OVERLAY,

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -70,6 +71,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -112,7 +122,7 @@ private enum class EditorTab(
         { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(motion = e.motion.copy(on = v)) } },
     ),
     EFFECTS(
-        "Effects", Icons.Filled.AutoAwesome, { u -> u.selected?.mods?.let { m -> m.isEmpty() || m.any { it.on } } ?: true },
+        "FX", Icons.Filled.AutoAwesome, { u -> u.selected?.mods?.let { m -> m.isEmpty() || m.any { it.on } } ?: true },
         { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(mods = e.mods.map { it.copy(on = v) }) } },
     ),
     KEY(
@@ -120,7 +130,6 @@ private enum class EditorTab(
         { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(key = e.key.copy(on = v)) } },
     ),
     ANCHORS("Anchors", Icons.Filled.PushPin),
-    BACKDROP("Backdrop", Icons.Filled.Wallpaper, { it.doc.backdrop.on }, { d, _, v -> d.copy(backdrop = d.backdrop.copy(on = v)) }),
     OUTPUT("Output", Icons.Filled.Gif),
     PRESETS("Prefabs", Icons.Filled.Bookmarks),
 }
@@ -197,6 +206,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             vm.clearShare()
         }
     }
+    // rig tool: where the frame and the trash are on screen, the joint being dragged out of the box
+    var frameRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    var trashRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    var trashHot by remember { mutableStateOf(false) }
+    var jointGhost by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+    var previewRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    BackHandler(enabled = ui.rigTool != null) { vm.stopRig() }
     BackHandler(enabled = eyedrop != null || colorReq != null || backgroundOpen || propPath != null || addEffectOpen || ui.placing != null) {
         when {
             eyedrop != null && colorReq == null -> eyedrop = null
@@ -248,11 +264,19 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
             Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { previewRoot = it.positionInRoot() }) {
                     PreviewCanvas(
                         frame = frame, source = source, eyedrop = eyedrop != null,
                         background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
-                        overlay = overlay, placing = ui.placing != null,
+                        overlay = overlay, placing = ui.placing != null && ui.rigTool == null,
+                        rigActive = ui.rigTool != null,
+                        onRig = { ev, nx, ny ->
+                            val root = androidx.compose.ui.geometry.Offset(frameRoot.left + nx * frameRoot.width, frameRoot.top + ny * frameRoot.height)
+                            val overTrash = vm.rigDragging && trashRoot.contains(root)
+                            trashHot = overTrash && ev != RigEvent.UP
+                            if (ev == RigEvent.UP && overTrash) vm.rigDropOnTrash() else vm.rigGesture(ev, nx, ny)
+                        },
+                        onFrameRect = { frameRoot = it },
                         onPlace = { x, y, final -> vm.placeAt(x, y, final) },
                         onTap = { vm.setPlaying(!playing) },
                         onPick = { nx, ny ->
@@ -272,7 +296,25 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     if (!ui.loaded || frame == null) {
                         CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(10.dp).size(20.dp), strokeWidth = 2.dp)
                     }
-                    ui.placing?.let { pl ->
+                    ui.rigTool?.let { tool ->
+                        RigToolbar(
+                            tool, trashHot,
+                            onTool = vm::setRigTool, onDone = vm::stopRig, onDeleteSelected = { vm.rigDeleteJoint() },
+                            onJointDrag = { jointGhost = it },
+                            onJointDrop = { root ->
+                                if (frameRoot.contains(root)) vm.rigAddJointAt((root.x - frameRoot.left) / frameRoot.width, (root.y - frameRoot.top) / frameRoot.height)
+                            },
+                            onTrashRect = { trashRoot = it },
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                    jointGhost?.let { g ->
+                        Box(
+                            Modifier.offset { IntOffset((g.x - previewRoot.x).roundToInt() - 30, (g.y - previewRoot.y).roundToInt() - 30) }
+                                .size(20.dp).clip(CircleShape).background(Color.White).border(3.dp, Color(0xFFFFB300), CircleShape),
+                        )
+                    }
+                    if (ui.rigTool == null) ui.placing?.let { pl ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -363,17 +405,22 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             EditorTab.TRANSFORM -> TransformPanel(ui, vm, onPlace = vm::startPlacing)
                             EditorTab.ELEMENT -> ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing)
                             EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing)
-                            EditorTab.EFFECTS -> EffectsPanel(
-                                ui, vm, slots[ClipKind.EFFECT].orEmpty(),
-                                onAdd = { addEffectOpen = true }, onColor = openPathColor, onPlace = vm::startPlacing,
-                            )
+                            EditorTab.EFFECTS -> {
+                                EffectsPanel(
+                                    ui, vm, slots[ClipKind.EFFECT].orEmpty(),
+                                    onAdd = { addEffectOpen = true }, onColor = openPathColor, onPlace = vm::startPlacing,
+                                )
+                                // the scene's backdrop is an effect of the whole frame
+                                Foldout("backdrop", "Scene backdrop" + if (doc.backdrop.on) " (on)" else "", Icons.Filled.Wallpaper) {
+                                    BackdropPanel(doc, vm, onColor = openPathColor)
+                                }
+                            }
                             EditorTab.KEY -> KeyPanel(
                                 ui, vm,
                                 onCustom = { openColor(keyRequest()) },
                                 onEyedrop = { eyedrop = keyRequest() },
                             )
                             EditorTab.ANCHORS -> AnchorsPanel(ui, vm, slots[ClipKind.ANCHOR].orEmpty(), onPlace = vm::startPlacing)
-                            EditorTab.BACKDROP -> BackdropPanel(doc, vm, onColor = openPathColor)
                             EditorTab.OUTPUT -> OutputPanel(
                                 doc, vm, onMatte = { openColor(matteRequest()) },
                                 onMakeDefault = {
@@ -411,7 +458,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 modifier = Modifier.align(Alignment.BottomCenter),
                 header = { Text("Add effect to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
             ) {
-                AddEffectGrid { type -> vm.addMod(type); addEffectOpen = false }
+                val fxPreviews by vm.effectThumbs.collectAsStateWithLifecycle()
+                LaunchedEffect(addEffectOpen, ui.selected?.id) { if (addEffectOpen) vm.requestEffectThumbs() }
+                AddEffectGrid(fxPreviews) { type -> vm.addMod(type); addEffectOpen = false }
             }
             HoverPanel(
                 visible = propPath != null,
@@ -491,19 +540,22 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     if (savePresetDialog) {
         var name by remember { mutableStateOf(ui.selected?.name.orEmpty()) }
         var whole by remember { mutableStateOf(ui.selected == null) }
+        var saveBackdrop by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { savePresetDialog = false },
             title = { Text("Save as prefab") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ui.selected?.let { sel ->
-                            FilterChip(!whole, { whole = false; name = sel.name }, label = { Text("${sel.name} + content", maxLines = 1) })
+                            FilterChip(!whole, { whole = false; saveBackdrop = false; name = sel.name }, label = { Text("${sel.name} + content", maxLines = 1) })
                         }
-                        FilterChip(whole, { whole = true; if (name.isBlank() || name == ui.selected?.name) name = ui.title }, label = { Text("Whole scene") })
+                        FilterChip(whole && !saveBackdrop, { whole = true; saveBackdrop = false; if (name.isBlank() || name == ui.selected?.name) name = ui.title }, label = { Text("Whole scene") })
+                        FilterChip(saveBackdrop, { saveBackdrop = true; whole = true }, label = { Text("Backdrop") })
                     }
                     Text(
-                        if (whole) "Saved under Scenes: all elements, anchors, links and the backdrop."
+                        if (saveBackdrop) "Saved under Backdrops: the scene's backdrop pattern."
+                        else if (whole) "Saved under Scenes: all elements, anchors, links and the backdrop."
                         else "Saved under " + when (ui.selected?.kind) {
                             com.subspace.stickerlab.data.ElementKind.FX_BUNDLE -> "FX Bundles"
                             com.subspace.stickerlab.data.ElementKind.PARTICLES -> "Particles"
@@ -516,7 +568,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 }
             },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = { vm.savePrefab(name, whole); savePresetDialog = false }) { Text("Save") }
+                TextButton(enabled = name.isNotBlank(), onClick = { vm.savePrefab(name, whole, saveBackdrop); savePresetDialog = false }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { savePresetDialog = false }) { Text("Cancel") } },
         )

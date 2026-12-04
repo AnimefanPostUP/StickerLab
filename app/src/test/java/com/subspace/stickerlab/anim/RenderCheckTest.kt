@@ -20,6 +20,9 @@ import com.subspace.stickerlab.data.Prefabs
 import com.subspace.stickerlab.data.ColorSettings
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
+import com.subspace.stickerlab.data.Bone
+import com.subspace.stickerlab.data.Joint
+import com.subspace.stickerlab.data.Rig
 import com.subspace.stickerlab.data.ElementPivot
 import com.subspace.stickerlab.data.Fx
 import com.subspace.stickerlab.data.KeySettings
@@ -403,6 +406,62 @@ class RenderCheckTest {
             android.graphics.RectF(0f, 0f, 10f, 10f), pivot = android.graphics.PointF(2f, 8f))
         val p = ModRenderer(10, 10).anchorOr(ctx, mod, android.graphics.PointF(5f, 5f))
         assertEquals(2f, p.x, 1e-6f); assertEquals(8f, p.y, 1e-6f)
+    }
+
+    @Test
+    fun jiggleSpringIsPeriodicAndExact() {
+        // one harmonic in, the same harmonic out, scaled by the spring's response
+        val n = Jiggle.N
+        val w0 = 2 * Math.PI * 3; val zeta = 0.3
+        val u = DoubleArray(n) { k -> 100 * kotlin.math.cos(2 * Math.PI * k / n) }
+        val th = Jiggle.steadyState(u, w0, zeta)
+        val om = 2 * Math.PI
+        val gain = 100 / kotlin.math.hypot(w0 * w0 - om * om, 2 * zeta * w0 * om)
+        assertEquals(gain, th.maxOf { it }, gain * 0.01)
+        // it satisfies the equation (finite differences over the loop)
+        val dt = 1.0 / n
+        for (k in 0 until n) {
+            val a = (th[(k + 1) % n] - 2 * th[k] + th[(k - 1 + n) % n]) / (dt * dt)
+            val v = (th[(k + 1) % n] - th[(k - 1 + n) % n]) / (2 * dt)
+            assertEquals(u[k], a + 2 * zeta * w0 * v + w0 * w0 * th[k], 4.0)
+        }
+    }
+
+    @Test
+    fun rigTreeStartsAtTheFirstJointAndSkipsLoops() {
+        val j = listOf(Joint("a", 0f, 0f), Joint("b", 0f, 0.1f), Joint("c", 0f, 0.2f), Joint("d", 0.1f, 0.1f))
+        val rig = Rig(j, listOf(Bone("1", "b", "a"), Bone("2", "b", "c"), Bone("3", "b", "d"), Bone("4", "c", "d")))
+        val t = rig.tree()
+        assertEquals(3, t.size)
+        assertEquals("a", t[0].from.id); assertEquals("b", t[0].to.id); assertEquals(-1, t[0].parent)
+        assertTrue(t.drop(1).all { it.parent == 0 && it.from.id == "b" })
+        assertEquals(1, rig.withoutJoint("b").joints.size - 2)
+        assertTrue(rig.withoutJoint("b").bones.map { it.id } == listOf("4"))
+    }
+
+    @Test
+    fun bendJigglesWithMotionAndLoops() {
+        val prep = StickerPrep.prepare(sticker(), 120, KeySettings())
+        val rig = Rig(
+            listOf(Joint("a", 0f, 0.05f), Joint("b", 0f, -0.1f), Joint("c", 0f, -0.25f)),
+            listOf(Bone("1", "a", "b", stiffness = 0.2f, spring = 0.8f), Bone("2", "b", "c", stiffness = 0.2f, spring = 0.8f)),
+        )
+        val bend = VisualMod.create(ModType.BEND)
+        val moving = Element(
+            id = "s", kind = ElementKind.STICKER, image = "sticker.png", transform = Transform(size = 0.6f),
+            motion = MotionSettings(bounce = Fx(true, 0.6f, 2, 0f)), rig = rig, mods = listOf(bend),
+        )
+        val r = FrameRenderer(96)
+        fun frame(e: Element, t: Float) = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { r.render({ prep }, AnimDoc(version = 2, elements = listOf(e)), t, it) }
+        val plain = moving.copy(mods = emptyList())
+        // floppy: the picture differs from the stiff one, and the loop closes
+        val diffs = listOf(0.1f, 0.3f, 0.6f).map { t -> diff(frame(moving, t), frame(plain, t)) }
+        save(frame(moving, 0.3f), "bend.png")
+        assertTrue("no bending: $diffs", diffs.max() > 1.0)
+        assertEquals(0.0, diff(frame(moving, 0f), frame(moving, 1f)), 1e-9)
+        // without motion nothing bends
+        val still = moving.copy(motion = MotionSettings())
+        assertTrue(diff(frame(still, 0.3f), frame(still.copy(mods = emptyList()), 0.3f)) < 0.5)
     }
 
     @Test

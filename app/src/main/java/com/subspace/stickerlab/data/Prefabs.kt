@@ -15,6 +15,7 @@ enum class PrefabKind(val label: String, val hint: String) {
     SCENE("Scenes", "A whole scene setup. Replaces the scene; your stickers fill its placeholders."),
     GROUP("Groups & Empties", "Elements with their content, added at the selection. Placeholders get the selected sticker."),
     PARTICLES("Particles", "Particle systems, added at the selection."),
+    BACKDROP("Backdrops", "Fills the frame behind everything: replaces the scene backdrop (tune it in FX › Scene backdrop)."),
 }
 
 /**
@@ -30,7 +31,7 @@ data class Prefab(
     val elements: List<Element> = emptyList(),
     val anchors: List<Anchor> = emptyList(),
     val links: List<PropLink> = emptyList(),
-    /** SCENE: the backdrop. */
+    /** SCENE / BACKDROP: the backdrop. */
     val backdrop: BackdropSettings? = null,
     val builtIn: Boolean = false,
     val description: String = "",
@@ -81,6 +82,10 @@ object Prefabs {
         anchors = doc.anchors, links = doc.links, backdrop = doc.backdrop,
     )
 
+    /** The scene backdrop as a BACKDROP prefab. */
+    fun captureBackdrop(doc: AnimDoc, name: String): Prefab =
+        Prefab(name = name.trim(), kind = PrefabKind.BACKDROP, backdrop = doc.backdrop.copy(on = true))
+
     /** Element [rootId] with everything inside it. */
     fun captureElement(doc: AnimDoc, rootId: String, name: String): Prefab? {
         val root = doc.element(rootId) ?: return null
@@ -115,6 +120,7 @@ object Prefabs {
         val sel = doc.element(selectedId)
         val roots = p.elements.filter { e -> p.elements.none { it.id == e.parentId } }
         return when (p.kind) {
+            PrefabKind.BACKDROP -> doc.copy(backdrop = (p.backdrop ?: doc.backdrop).copy(on = true)) to selectedId
             PrefabKind.SCENE -> {
                 val mine = doc.elements.filter { it.isSticker && !it.placeholder }
                     .sortedBy { if (it.id == sel?.id) 0 else 1 }
@@ -162,6 +168,31 @@ object Prefabs {
             }
         }
     }
+
+    private fun backdrop(name: String, pattern: Pattern, a: Long, b: Long = a, speed: Int = 1, scale: Float = 0.5f, angle: Float = 30f, opacity: Float = 1f) = Prefab(
+        name = name, kind = PrefabKind.BACKDROP,
+        backdrop = BackdropSettings(on = true, pattern = pattern, colorA = a.toInt(), colorB = b.toInt(), speed = speed, scale = scale, angle = angle, opacity = opacity),
+    )
+
+    /** Ready-made backdrops (the scene's pattern behind everything). */
+    private fun backdrops() = listOf(
+        backdrop("Sunburst", Pattern.RAYS, 0xFFFFD43B, 0xFFFF922B),
+        backdrop("Rainbow sweep", Pattern.RAINBOW, 0xFFFFFFFF, speed = 1, angle = 30f),
+        backdrop("Pastel rainbow", Pattern.RAINBOW, 0xFFFFFFFF, speed = 1, angle = 120f, opacity = 0.45f),
+        backdrop("Candy stripes", Pattern.STRIPES, 0xFFFF4D8D, 0xFFFFFFFF, angle = 45f, scale = 0.4f),
+        backdrop("Warning tape", Pattern.STRIPES, 0xFFFFD000, 0xFF111111, angle = 45f, scale = 0.35f),
+        backdrop("Ocean waves", Pattern.STRIPES, 0xFF1C7ED6, 0xFF66D9E8, speed = -1, angle = 0f, scale = 0.6f),
+        backdrop("Sunset", Pattern.STRIPES, 0xFFFF922B, 0xFF7048E8, speed = 1, angle = 90f, scale = 0.95f),
+        backdrop("Matrix rain", Pattern.STRIPES, 0xFF2B8A3E, 0xFF000000, speed = 2, angle = 90f, scale = 0.2f),
+        backdrop("Retro checker", Pattern.CHECKER, 0xFF111111, 0xFFFFFFFF, scale = 0.4f, angle = 0f),
+        backdrop("Lava checker", Pattern.CHECKER, 0xFFE03131, 0xFFFF922B, speed = 1, scale = 0.5f, angle = 45f),
+        backdrop("Polka party", Pattern.DOTS, 0xFFFFD43B, 0xFFFF4D8D),
+        backdrop("Bubblegum", Pattern.DOTS, 0xFFFFC9E3, 0xFFFF8CC6, scale = 0.3f),
+        backdrop("Hypno rays", Pattern.RAYS, 0xFF7048E8, 0xFF111111, speed = 2, scale = 0.3f),
+        backdrop("Disco flash", Pattern.FLASH, 0xFFFF00C8, 0xFF00E5FF, speed = 4),
+        backdrop("Night sky", Pattern.SOLID, 0xFF0B1E3F),
+        backdrop("Mint", Pattern.SOLID, 0xFFB2F2BB),
+    )
 
     private fun fill(e: Element, image: String?) =
         if (e.placeholder && image != null) e.copy(image = image, placeholder = false) else e
@@ -282,7 +313,7 @@ object Prefabs {
                 ),
             )
         }
-        (looks + fx + groups + parts + scenes).map { it.copy(builtIn = true) }
+        (looks + fx + groups + parts + scenes + backdrops()).map { it.copy(builtIn = true) }
     }
 }
 

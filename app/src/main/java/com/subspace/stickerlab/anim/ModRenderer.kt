@@ -63,6 +63,8 @@ class ModContext(
     val seed: Int = 0,
     /** The element's own anchor in layer pixels: the default point of effects (null = each effect's own). */
     val pivot: PointF? = null,
+    /** Bend / Jiggle: the rig's pose now for (floppiness, stiffness shift, springiness shift); null = no rig. */
+    val rig: ((amount: Float, stiff: Float, spring: Float) -> RigPose?)? = null,
 )
 
 /** Color matrices shared by the effects. */
@@ -140,6 +142,11 @@ internal fun hash01(a: Int, b: Int = 0, c: Int = 0): Float {
  * combined with the layer by its blend mode and opacity. One instance per bitmap size and thread.
  */
 class ModRenderer(val w: Int, val h: Int) {
+    companion object {
+        /** Bend / Jiggle: mesh cells per side. */
+        const val MESH = 28
+    }
+
     private val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     private val scratch by lazy { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -391,6 +398,7 @@ class ModRenderer(val w: Int, val h: Int) {
             ModType.TRAIL -> trail(m, ctx, c)
             ModType.MOTION_BLUR -> motionBlur(m, ctx, c)
             ModType.AFTERIMAGE -> afterimage(m, ctx, c)
+            ModType.BEND -> bend(m, ctx, c)
             ModType.CAPTION -> { Captions.draw(c, m, ctx, w, h, m.text, paint); Out.DRAWN_NO_CLIP }
             ModType.DEEP_FRY -> deepFry(m, ctx, c)
             ModType.VAPORWAVE -> vaporwave(m, ctx, c)
@@ -796,6 +804,50 @@ class ModRenderer(val w: Int, val h: Int) {
             p2.reset()
         }
         c.drawBitmap(scratch, 0f, 0f, null)
+        return Out.DRAWN_NO_CLIP
+    }
+
+    /**
+     * Bend / Jiggle: the layer warped by the rig's bones (a mesh over the element, every point
+     * moved by its bones' turns, blended by distance; see [Jiggle.weights]).
+     */
+    private fun bend(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val pose = ctx.rig?.invoke(m.p("amount"), m.p("stiffness"), m.p("spring")) ?: return Out.NONE
+        if (pose.tree.isEmpty()) return Out.NONE
+        // the element's box, with room for what bends out of it
+        val r = RectF(ctx.bounds)
+        r.inset(-r.width() * 0.35f - 4f, -r.height() * 0.35f - 4f)
+        if (!r.intersect(0f, 0f, w.toFloat(), h.toFloat())) return Out.NONE
+        val x0 = floor(r.left).toInt(); val y0 = floor(r.top).toInt()
+        val x1 = min(w, kotlin.math.ceil(r.right).toInt()); val y1 = min(h, kotlin.math.ceil(r.bottom).toInt())
+        if (x1 - x0 < 2 || y1 - y0 < 2) return Out.NONE
+        val crop = Bitmap.createBitmap(ctx.layer, x0, y0, x1 - x0, y1 - y0)
+        val g = MESH
+        val verts = FloatArray((g + 1) * (g + 1) * 2)
+        val inv = Matrix().also { if (!pose.world.invert(it)) return Out.NONE }
+        val wt = FloatArray(pose.tree.size + 1)
+        val p = FloatArray(2); val q = FloatArray(2)
+        val smooth = m.p("smooth")
+        var i = 0
+        for (yy in 0..g) for (xx in 0..g) {
+            p[0] = x0 + (x1 - x0) * xx / g.toFloat(); p[1] = y0 + (y1 - y0) * yy / g.toFloat()
+            inv.mapPoints(p)
+            Jiggle.weights(pose.tree, p[0], p[1], pose.s, smooth, wt)
+            // the body (last weight) stays; every bone moves the point by its turn
+            var dx = 0f; var dy = 0f
+            for (b in pose.tree.indices) {
+                if (wt[b] <= 0f) continue
+                q[0] = p[0]; q[1] = p[1]
+                pose.bones[b].mapPoints(q)
+                dx += (q[0] - p[0]) * wt[b]; dy += (q[1] - p[1]) * wt[b]
+            }
+            p[0] += dx; p[1] += dy
+            pose.world.mapPoints(p)
+            verts[i++] = p[0]; verts[i++] = p[1]
+        }
+        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
+        c.drawBitmapMesh(crop, g, g, verts, 0, null, 0, paint)
+        crop.recycle()
         return Out.DRAWN_NO_CLIP
     }
 

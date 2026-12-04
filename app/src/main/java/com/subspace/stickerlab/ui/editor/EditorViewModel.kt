@@ -26,6 +26,9 @@ import com.subspace.stickerlab.data.ClipKind
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.ElementPivot
+import com.subspace.stickerlab.data.Joint
+import com.subspace.stickerlab.data.Bone
+import com.subspace.stickerlab.data.Rig
 import com.subspace.stickerlab.data.Ids
 import com.subspace.stickerlab.data.LabClipboard
 import com.subspace.stickerlab.data.LabStore
@@ -90,12 +93,51 @@ data class Overlay(
     val empties: List<EmptyMark> = emptyList(),
     /** Selected element inside another one: line from the parent's origin to the element. */
     val parentLine: List<Pair<Float, Float>> = emptyList(),
+    /** The selected element's rig (Bend / Jiggle). */
+    val rig: RigMarks? = null,
 )
 
 /** An Empty on the preview: origin ([x], [y]) and the ends of its local X / Y axes. */
+/** Rig tool: what a drag on the preview does. */
+enum class RigMode(val label: String) { MOVE("Move"), CUT("Cut"), BRUSH("Brush") }
+
+/** What the rig brush paints. */
+enum class BrushChannel(val label: String) { STIFFNESS("Stiffness"), SPRING("Springiness") }
+
+/** The rig tool on the preview (Bend / Jiggle): editing [elementId]'s joints and bones. */
+data class RigTool(
+    val elementId: String,
+    val mode: RigMode = RigMode.MOVE,
+    val channel: BrushChannel = BrushChannel.STIFFNESS,
+    /** Brush: true = more (stiffer / springier), false = less (floppier / calmer). */
+    val more: Boolean = true,
+    val selectedJoint: String? = null,
+)
+
+enum class RigEvent { DOWN, MOVE, UP }
+
+/** The rig drawn over the preview (frame 0..1). */
+data class RigMarks(
+    val joints: List<JointMark>,
+    val bones: List<BoneMark>,
+    /** The rig tool is open (else only a faint hint of the bones). */
+    val editing: Boolean,
+    /** Cut / brush stroke: where the finger is, and the brush radius (frame units). */
+    val finger: Pair<Float, Float>? = null,
+    val radius: Float = 0f,
+    val mode: RigMode = RigMode.MOVE,
+)
+data class JointMark(val id: String, val x: Float, val y: Float, val selected: Boolean)
+data class BoneMark(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val stiffness: Float, val spring: Float)
+
 data class EmptyMark(val x: Float, val y: Float, val ax: Float, val ay: Float, val bx: Float, val by: Float, val selected: Boolean)
 
 data class AnchorMark(val id: String, val name: String, val x: Float, val y: Float, val color: Int, val selected: Boolean)
+
+/** Rig tool: joint hit radius, brush radius (frame units) and brush strength per touch event. */
+const val HIT = 0.05f
+const val BRUSH_RADIUS = 0.07f
+const val BRUSH_STEP = 0.06f
 
 /** Samples of a recorded movement (evenly over its time). */
 const val RECORD_SAMPLES = 64
@@ -121,6 +163,8 @@ data class EditorUi(
     val selectedAnchorId: String? = null,
     /** Anchor mode: what a tap on the preview places (null = off). */
     val placing: Placing? = null,
+    /** The rig tool, when open. */
+    val rigTool: RigTool? = null,
     val showAnchors: Boolean = false,
     val importing: Boolean = false,
 ) {
@@ -158,6 +202,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Animated prefab thumbnails by prefab id. */
     private val _thumbs = MutableStateFlow<Map<String, List<ImageBitmap>>>(emptyMap())
     val thumbs: StateFlow<Map<String, List<ImageBitmap>>> = _thumbs.asStateFlow()
+
+    /** Live previews of every effect type on the selected sticker (the add-effect menu). */
+    private val _effectThumbs = MutableStateFlow<Map<ModType, List<ImageBitmap>>>(emptyMap())
+    val effectThumbs: StateFlow<Map<ModType, List<ImageBitmap>>> = _effectThumbs.asStateFlow()
+    private var effectThumbKey: String? = null
+    private var effectThumbJob: Job? = null
     private val _imageThumbs = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
     /** Small pictures of the project's stickers (hierarchy). */
     val imageThumbs: StateFlow<Map<String, ImageBitmap>> = _imageThumbs.asStateFlow()
@@ -285,15 +335,20 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             when (p.kind) {
                 PrefabKind.FX_BUNDLE -> "FX Bundle \"${p.name}\" added" + (sel?.let { " to ${it.name}" } ?: " to the scene")
                 PrefabKind.SCENE -> "Scene \"${p.name}\" set up (undo to go back)"
+                PrefabKind.BACKDROP -> "Backdrop \"${p.name}\" (FX › Scene backdrop to tune it)"
                 else -> "\"${p.name}\" added"
             },
         )
     }
 
     /** Saves the selected element with its content ([wholeScene] = the whole scene) as prefab [name]. */
-    fun savePrefab(name: String, wholeScene: Boolean) {
+    fun savePrefab(name: String, wholeScene: Boolean, backdrop: Boolean = false) {
         val d = _ui.value.doc
-        val p = if (wholeScene) Prefabs.captureScene(d, name) else _ui.value.selected?.let { Prefabs.captureElement(d, it.id, name) }
+        val p = when {
+            backdrop -> Prefabs.captureBackdrop(d, name)
+            wholeScene -> Prefabs.captureScene(d, name)
+            else -> _ui.value.selected?.let { Prefabs.captureElement(d, it.id, name) }
+        }
         if (p == null) { showMessage("Select an element first"); return }
         prefabRepo.save(p)
         showMessage("Saved to ${p.kind.label}")
@@ -550,6 +605,154 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun addMod(type: ModType) {
         val el = _ui.value.selected ?: return
         editSel { it.copy(mods = it.mods + VisualMod.create(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m }) }
+        // a new Bend / Jiggle starts with placing the joints
+        if (type == ModType.BEND && el.rig.joints.isEmpty()) startRig(el.id)
+    }
+
+    // ---- rig tool (Bend / Jiggle) ---------------------------------------------------------
+
+    /** Finger position of a cut / brush stroke (frame 0..1), for the overlay. */
+    @Volatile private var rigFinger: Pair<Float, Float>? = null
+    private var rigDragJoint: String? = null
+    private var rigLast: Pair<Float, Float>? = null
+
+    fun startRig(id: String) {
+        startPlacing(null)
+        _playing.value = false
+        _ui.update { it.copy(rigTool = RigTool(id, selectedJoint = it.doc.element(id)?.rig?.joints?.lastOrNull()?.id)) }
+    }
+
+    fun stopRig() {
+        commit(); rigFinger = null; rigDragJoint = null
+        _ui.update { it.copy(rigTool = null) }
+    }
+
+    fun setRigTool(f: (RigTool) -> RigTool) = _ui.update { u -> u.copy(rigTool = u.rigTool?.let(f)) }
+
+    private fun editRig(live: Boolean = false, f: (Rig) -> Rig) {
+        val id = _ui.value.rigTool?.elementId ?: return
+        val g: (AnimDoc) -> AnimDoc = { d -> d.updateElement(id) { it.copy(rig = f(it.rig)) } }
+        if (live) update(g) else edit(g)
+    }
+
+    /** Frame point (0..1) in the rig element's local space (frame units) at the shown frame. */
+    private fun rigLocal(nx: Float, ny: Float): Pair<Float, Float>? {
+        val d = _ui.value.doc
+        val id = _ui.value.rigTool?.elementId ?: return null
+        val w = currentEval(d).state(id)?.world ?: return null
+        val l = MatrixMath.map(MatrixMath.inverse(w), nx * PREVIEW, ny * PREVIEW)
+        return l.x / PREVIEW to l.y / PREVIEW
+    }
+
+    /** Joints of the rig element in the frame (0..1) at the shown frame, and its rig. */
+    private fun rigWorld(): Pair<Map<String, Pair<Float, Float>>, Rig>? {
+        val d = _ui.value.doc
+        val el = d.element(_ui.value.rigTool?.elementId) ?: return null
+        val w = currentEval(d).state(el.id)?.world ?: return null
+        val pts = el.rig.joints.associate { j -> j.id to MatrixMath.map(w, j.x * PREVIEW, j.y * PREVIEW).let { it.x / PREVIEW to it.y / PREVIEW } }
+        return pts to el.rig
+    }
+
+    /** A joint dropped from the joint box at frame point ([nx], [ny]): joined to the selected joint by a bone, then selected. */
+    fun rigAddJointAt(nx: Float, ny: Float) {
+        val tool = _ui.value.rigTool ?: return
+        val (x, y) = rigLocal(nx, ny) ?: return
+        val j = Joint(Ids.new("jt"), x, y)
+        val from = tool.selectedJoint?.takeIf { id -> _ui.value.doc.element(tool.elementId)?.rig?.joint(id) != null }
+        editRig { r -> r.copy(joints = r.joints + j, bones = if (from != null) r.bones + Bone(Ids.new("bn"), from, j.id) else r.bones) }
+        setRigTool { it.copy(selectedJoint = j.id) }
+    }
+
+    /** Deletes joint [id] (default: the selected one) with its bones; a joint it was joined to gets selected. */
+    fun rigDeleteJoint(id: String? = null) {
+        val tool = _ui.value.rigTool ?: return
+        val jid = id ?: tool.selectedJoint ?: return
+        val rig = _ui.value.doc.element(tool.elementId)?.rig ?: return
+        val neighbour = rig.bones.firstOrNull { it.a == jid || it.b == jid }?.let { if (it.a == jid) it.b else it.a }
+        editRig { it.withoutJoint(jid) }
+        setRigTool { it.copy(selectedJoint = neighbour ?: rig.joints.lastOrNull { j -> j.id != jid }?.id) }
+    }
+
+    /** Is a joint being dragged (Move tool)? */
+    val rigDragging: Boolean get() = rigDragJoint != null
+
+    /** The joint being dragged was dropped on the trash. */
+    fun rigDropOnTrash() {
+        val id = rigDragJoint ?: return
+        rigDragJoint = null; rigFinger = null
+        rigDeleteJoint(id)
+    }
+
+    /** A touch on the preview while the rig tool is open ([nx], [ny] = frame 0..1). */
+    fun rigGesture(ev: RigEvent, nx: Float, ny: Float) {
+        val tool = _ui.value.rigTool ?: return
+        val (pts, rig) = rigWorld() ?: return
+        val p = nx to ny
+        when (tool.mode) {
+            RigMode.MOVE -> when (ev) {
+                RigEvent.DOWN -> {
+                    val near = pts.minByOrNull { (_, q) -> dist2(q, p) }
+                    val hit = near?.takeIf { dist2(it.value, p) < HIT * HIT }?.key
+                    rigDragJoint = hit
+                    if (hit != null) setRigTool { it.copy(selectedJoint = hit) }
+                }
+                RigEvent.MOVE -> rigDragJoint?.let { id ->
+                    val (x, y) = rigLocal(nx, ny) ?: return
+                    editRig(live = true) { r -> r.copy(joints = r.joints.map { if (it.id == id) it.copy(x = x, y = y) else it }) }
+                }
+                RigEvent.UP -> {
+                    if (rigDragJoint != null) commit()
+                    rigDragJoint = null
+                }
+            }
+            RigMode.CUT -> {
+                val last = if (ev == RigEvent.DOWN) null else rigLast
+                rigLast = p
+                rigFinger = if (ev == RigEvent.UP) null else p
+                // bones the stroke crosses (or a tap lands on) are cut
+                val gone = rig.bones.filter { b ->
+                    val a = pts[b.a] ?: return@filter false
+                    val c = pts[b.b] ?: return@filter false
+                    (last != null && crosses(last, p, a, c)) || segDist2(p, a, c) < (HIT * 0.6f).let { it * it }
+                }.map { it.id }.toSet()
+                if (gone.isNotEmpty()) editRig(live = true) { r -> r.copy(bones = r.bones.filter { it.id !in gone }) }
+                if (ev == RigEvent.UP) commit()
+            }
+            RigMode.BRUSH -> {
+                rigFinger = if (ev == RigEvent.UP) null else p
+                if (ev == RigEvent.UP) { commit(); return }
+                val sign = if (tool.more) 1f else -1f
+                editRig(live = true) { r ->
+                    r.copy(bones = r.bones.map { b ->
+                        val a = pts[b.a] ?: return@map b
+                        val c = pts[b.b] ?: return@map b
+                        val d = kotlin.math.sqrt(segDist2(p, a, c))
+                        if (d > BRUSH_RADIUS) b else {
+                            val k = BRUSH_STEP * sign * (1f - d / BRUSH_RADIUS)
+                            if (tool.channel == BrushChannel.STIFFNESS) b.copy(stiffness = (b.stiffness + k).coerceIn(0f, 1f))
+                            else b.copy(spring = (b.spring + k).coerceIn(0f, 1f))
+                        }
+                    })
+                }
+            }
+        }
+    }
+
+    private fun dist2(a: Pair<Float, Float>, b: Pair<Float, Float>) = (a.first - b.first).let { it * it } + (a.second - b.second).let { it * it }
+
+    private fun segDist2(p: Pair<Float, Float>, a: Pair<Float, Float>, b: Pair<Float, Float>): Float {
+        val vx = b.first - a.first
+        val vy = b.second - a.second
+        val l2 = (vx * vx + vy * vy).coerceAtLeast(1e-9f)
+        val t = (((p.first - a.first) * vx + (p.second - a.second) * vy) / l2).coerceIn(0f, 1f)
+        return dist2(p, a.first + vx * t to a.second + vy * t)
+    }
+
+    /** Do segments p1-p2 and q1-q2 cross? */
+    private fun crosses(p1: Pair<Float, Float>, p2: Pair<Float, Float>, q1: Pair<Float, Float>, q2: Pair<Float, Float>): Boolean {
+        fun o(a: Pair<Float, Float>, b: Pair<Float, Float>, c: Pair<Float, Float>) =
+            kotlin.math.sign((b.first - a.first) * (c.second - a.second) - (b.second - a.second) * (c.first - a.first))
+        return o(p1, p2, q1) != o(p1, p2, q2) && o(q1, q2, p1) != o(q1, q2, p2)
     }
 
     fun moveMod(modId: String, up: Boolean) = editSel { el ->
@@ -989,6 +1192,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             var shownSel: String? = null
             var shownAnchors = false
             var shownAnchor: String? = null
+            var shownRig: Any? = null
             while (isActive) {
                 val start = System.nanoTime()
                 val u = _ui.value
@@ -1000,11 +1204,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val i = _index.value
                 val showAnchors = u.showAnchors || u.placing != null
-                if (doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor) {
+                val rigKey = u.rigTool to rigFinger
+                if (doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || rigKey != shownRig) {
                     val (img, ov) = withContext(renderThread) { frameAt(doc, i) to overlayAt(doc, i, u, showAnchors) }
                     if (img != null) _frame.value = img
                     _overlay.value = ov
-                    shownDoc = doc; shownIndex = i; shownSel = u.selectedId; shownAnchors = showAnchors; shownAnchor = u.selectedAnchorId
+                    shownDoc = doc; shownIndex = i; shownSel = u.selectedId; shownAnchors = showAnchors; shownAnchor = u.selectedAnchorId; shownRig = rigKey
                 }
                 val frameMs = if (_playing.value) doc.output.delayCs * 10L else 30L
                 val spent = (System.nanoTime() - start) / 1_000_000
@@ -1027,7 +1232,34 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         return img
     }
 
-    private fun overlayAt(doc: AnimDoc, i: Int, u: EditorUi, showAnchors: Boolean): Overlay {
+    private fun overlayAt(doc: AnimDoc, i: Int, u: EditorUi, showAnchors: Boolean): Overlay =
+        overlayBase(doc, i, u, showAnchors).copy(rig = rigMarks(doc, i, u))
+
+    /** The rig of the rig tool's element (or, faint, of the selected one) at frame [i]. */
+    private fun rigMarks(doc: AnimDoc, i: Int, u: EditorUi): RigMarks? {
+        val tool = u.rigTool
+        val el = doc.element(tool?.elementId ?: u.selectedId) ?: return null
+        if (el.rig.joints.isEmpty() && tool == null) return null
+        val ev = FrameRenderer.eval(doc, i / doc.output.frames.coerceAtLeast(1).toFloat(), PREVIEW, previewCache)
+        val w = ev.state(el.id)?.world ?: return null
+        val s = PREVIEW.toFloat()
+        fun at(j: Joint) = MatrixMath.map(w, j.x * s, j.y * s).let { it.x / s to it.y / s }
+        val joints = el.rig.joints.associate { it.id to at(it) }
+        return RigMarks(
+            joints = el.rig.joints.map { j -> joints.getValue(j.id).let { (x, y) -> JointMark(j.id, x, y, j.id == tool?.selectedJoint) } },
+            bones = el.rig.bones.mapNotNull { b ->
+                val a = joints[b.a] ?: return@mapNotNull null
+                val c = joints[b.b] ?: return@mapNotNull null
+                BoneMark(a.first, a.second, c.first, c.second, b.stiffness, b.spring)
+            },
+            editing = tool != null,
+            finger = rigFinger?.takeIf { tool?.mode != RigMode.MOVE },
+            radius = if (tool?.mode == RigMode.BRUSH) BRUSH_RADIUS else HIT * 0.6f,
+            mode = tool?.mode ?: RigMode.MOVE,
+        )
+    }
+
+    private fun overlayBase(doc: AnimDoc, i: Int, u: EditorUi, showAnchors: Boolean): Overlay {
         val ev = FrameRenderer.eval(doc, i / doc.output.frames.coerceAtLeast(1).toFloat(), PREVIEW, previewCache)
         val s = PREVIEW.toFloat()
         val sel = u.selected
@@ -1110,12 +1342,64 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 kotlinx.coroutines.yield()
                 val doc = runCatching {
                     when (p.kind) {
-                        PrefabKind.FX_BUNDLE, PrefabKind.SCENE -> Prefabs.instantiate(single, p, sel?.id, sel?.image).first
+                        PrefabKind.FX_BUNDLE, PrefabKind.SCENE, PrefabKind.BACKDROP -> Prefabs.instantiate(single, p, sel?.id, sel?.image).first
                         else -> Prefabs.instantiate(AnimDoc(version = 2, output = u.doc.output), p, null, sel?.image).first
                     }
                 }.getOrNull() ?: continue
                 have[p.id] = List(THUMB_FRAMES) { i -> r.render(src, doc, i, THUMB_FRAMES).asImageBitmap() }
                 _thumbs.value = have.toMap()
+            }
+        }
+    }
+
+    /**
+     * Renders a short loop of each effect type on the selected sticker (alone, centered), for the
+     * add-effect menu. Effects that need movement (trails, blur, jiggle…) get a gentle hover.
+     */
+    fun requestEffectThumbs() {
+        val u = _ui.value
+        val sel = u.selected?.takeIf { it.isSticker && !it.placeholder } ?: u.doc.elements.firstOrNull { it.isSticker && !it.placeholder }
+        val key = "${sel?.image}/${sel?.id}"
+        if (key == effectThumbKey && _effectThumbs.value.size == ModType.entries.size) return
+        if (key != effectThumbKey) _effectThumbs.value = emptyMap()
+        effectThumbKey = key
+        effectThumbJob?.cancel()
+        effectThumbJob = viewModelScope.launch(Dispatchers.Default) {
+            val r = FrameRenderer(THUMB)
+            val have = _effectThumbs.value.toMutableMap()
+            val base = sel?.copy(
+                parentId = null, mods = emptyList(), motion = com.subspace.stickerlab.data.MotionSettings(),
+                transform = sel.transform.copy(x = 0.5f, y = 0.5f, size = 0.62f, scale = 1f, rotation = 0f, opacity = 1f),
+            )
+            val src = StickerCache({ previews }) { el -> ceil(THUMB * el.transform.size * 1.3f).toInt() }
+            val moving = setOf(ModType.TRAIL, ModType.MOTION_BLUR, ModType.AFTERIMAGE, ModType.BEND, ModType.SPEED_LINES)
+            val hover = com.subspace.stickerlab.data.MotionSettings(
+                on = true,
+                hover = com.subspace.stickerlab.data.Fx(on = true, amount = 0.5f, speed = 1, extra = 0.6f),
+            )
+            val sampleRig = com.subspace.stickerlab.data.Rig(
+                joints = listOf(
+                    com.subspace.stickerlab.data.Joint("j0", 0f, 0.22f),
+                    com.subspace.stickerlab.data.Joint("j1", 0f, 0f),
+                    com.subspace.stickerlab.data.Joint("j2", 0f, -0.22f),
+                ),
+                bones = listOf(
+                    com.subspace.stickerlab.data.Bone("b0", "j0", "j1", stiffness = 0.35f, spring = 0.6f),
+                    com.subspace.stickerlab.data.Bone("b1", "j1", "j2", stiffness = 0.2f, spring = 0.7f),
+                ),
+            )
+            for (type in ModType.entries) {
+                if (type in have) continue
+                kotlinx.coroutines.yield()
+                val el = base?.copy(
+                    mods = listOf(VisualMod.create(type)),
+                    motion = if (type in moving) hover else base.motion,
+                    rig = if (type == ModType.BEND) sampleRig else base.rig,
+                )
+                val doc = AnimDoc(version = 2, output = u.doc.output, elements = listOfNotNull(el))
+                val frames = runCatching { List(THUMB_FRAMES) { i -> r.render(src, doc, i, THUMB_FRAMES).asImageBitmap() } }.getOrNull() ?: continue
+                have[type] = frames
+                _effectThumbs.value = have.toMap()
             }
         }
     }

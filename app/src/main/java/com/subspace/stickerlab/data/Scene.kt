@@ -129,6 +129,8 @@ data class Element(
     val zOffset: Int = 1,
     /** Legacy (before [zOffset]): drawn behind the parent. Read through [z] only. */
     val behindParent: Boolean = false,
+    /** Joints and bones for the Bend / Jiggle effect. */
+    val rig: Rig = Rig(),
     /** Its own anchor (pivot), the default point of its effects. */
     val pivot: ElementPivot = ElementPivot(),
     /** FX_BUNDLE: what it applies to. */
