@@ -387,6 +387,8 @@ class ModRenderer(val w: Int, val h: Int) {
             ModType.SPARKLES -> sparkles(m, ctx, c)
             ModType.HEARTS -> hearts(m, ctx, c)
             ModType.TRAIL -> trail(m, ctx, c)
+            ModType.MOTION_BLUR -> motionBlur(m, ctx, c)
+            ModType.AFTERIMAGE -> afterimage(m, ctx, c)
             ModType.CAPTION -> { Captions.draw(c, m, ctx, w, h, m.text, paint); Out.DRAWN_NO_CLIP }
             ModType.DEEP_FRY -> deepFry(m, ctx, c)
             ModType.VAPORWAVE -> vaporwave(m, ctx, c)
@@ -716,6 +718,88 @@ class ModRenderer(val w: Int, val h: Int) {
         }
         paint.colorFilter = null
         return Out.DRAWN_NO_CLIP
+    }
+
+    /**
+     * Motion blur: the element (without effects) averaged over [samples] moments in a short window
+     * before (or around) now. Loop safe: the window wraps around the loop like the motion does.
+     */
+    private fun motionBlur(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val base = ctx.drawBase ?: return Out.NONE
+        val n = m.i("samples").coerceIn(2, 32)
+        val win = m.p("shutter") * 0.08f
+        if (win <= 0f) return Out.NONE
+        val centered = m.i("align") == 1
+        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
+        paint.blendMode = BlendMode.PLUS
+        paint.alpha = (255f / n).roundToInt().coerceAtLeast(1)
+        for (k in 0 until n) {
+            val f = k / (n - 1f)
+            base(frac(ctx.t + if (centered) (f - 0.5f) * win else -f * win), c, paint)
+        }
+        paint.reset()
+        return Out.DRAWN_NO_CLIP
+    }
+
+    /**
+     * Afterimage chain: [count] copies of the element at earlier moments, colored from the newest
+     * to the oldest color, fading out, with optional glow, offset and size change per copy.
+     * Frozen copies are snapshots taken [rate] times per loop (held, like stuttering ghosts);
+     * smooth copies follow the motion. Both loop: snapshot times repeat with the loop.
+     */
+    private fun afterimage(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val base = ctx.drawBase ?: return Out.NONE
+        val n = m.i("count").coerceIn(1, 32)
+        val rate = m.i("rate").coerceAtLeast(1)
+        val gap = m.i("gap").coerceAtLeast(1)
+        val frozen = m.i("timing") == 0
+        val ca = m.c("a"); val cb = m.c("b")
+        val tint = m.p("tint")
+        val fade = m.p("fade")
+        val hue = m.p("hue")
+        val ang = Math.toRadians(m.p("angle").toDouble())
+        val step = m.p("drift") * 0.12f * ctx.unit
+        val dx = (cos(ang) * step).toFloat(); val dy = (sin(ang) * step).toFloat()
+        val grow = m.p("grow") * 0.08f
+        val sc = Canvas(scratch)
+        sc.drawColor(0, PorterDuff.Mode.CLEAR)
+        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
+        if (m.p("additive") > 0.5f) paint.blendMode = BlendMode.PLUS
+        val snap = floor(ctx.t * rate)
+        for (k in n downTo 1) {
+            val f = if (n == 1) 0f else (k - 1) / (n - 1f)
+            val col = lerpColor(ca, cb, f)
+            val cm = ColorMatrices.hueRotation(hue * k / n)
+            cm.postConcat(ColorMatrices.toward(col, tint))
+            paint.colorFilter = ColorMatrixColorFilter(cm)
+            paint.alpha = (255 * (1f - fade * k / (n + 1f)).coerceIn(0f, 1f) * Color.alpha(col) / 255f).roundToInt()
+            val tt = if (frozen) frac((snap - k * gap) / rate) else frac(ctx.t - k * gap / rate.toFloat())
+            sc.save()
+            sc.translate(dx * k, dy * k)
+            val g = (1f + grow * k).coerceAtLeast(0.05f)
+            sc.scale(g, g, ctx.center.x, ctx.center.y)
+            base(tt, sc, paint)
+            sc.restore()
+        }
+        paint.reset()
+        val glow = m.p("glow")
+        if (glow > 0f) {
+            // cheap colored glow: the copies blurred by scaling down and up, twice as wide the 2nd time
+            p2.reset(); p2.isFilterBitmap = true
+            for ((div, a) in listOf(6 to 0.9f, 14 to 0.7f)) {
+                val small = Bitmap.createScaledBitmap(scratch, max(1, w / div), max(1, h / div), true)
+                p2.alpha = (255 * glow * a).roundToInt().coerceIn(0, 255)
+                c.drawBitmap(small, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), p2)
+            }
+            p2.reset()
+        }
+        c.drawBitmap(scratch, 0f, 0f, null)
+        return Out.DRAWN_NO_CLIP
+    }
+
+    private fun lerpColor(a: Int, b: Int, f: Float): Int {
+        fun l(x: Int, y: Int) = (x + (y - x) * f).roundToInt()
+        return Color.argb(l(Color.alpha(a), Color.alpha(b)), l(Color.red(a), Color.red(b)), l(Color.green(a), Color.green(b)), l(Color.blue(a), Color.blue(b)))
     }
 
     private fun deepFry(m: VisualMod, ctx: ModContext, c: Canvas): Out {
