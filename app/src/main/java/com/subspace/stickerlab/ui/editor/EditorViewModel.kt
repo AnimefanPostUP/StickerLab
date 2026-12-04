@@ -254,12 +254,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val frames = AtomicReferenceArray<ImageBitmap?>(n)
         fun matches(d: AnimDoc, v: Int, c: Boolean, g: Boolean) = version == v && cam == c && gpu == g && doc == d
     }
-    /** Live preview render times (logged as "StickerLabPerf" to compare GPU / CPU effects). */
+    /** Live preview render times (logged as "StickerLabPerf" to compare GPU / CPU rendering). */
     private var perfNanos = 0L
     private var perfCount = 0
 
     init {
-        // the GPU effects switch (Settings); cached frames are redrawn with the new setting
+        // the GPU rendering switch (Settings); cached frames are redrawn with the new setting
         viewModelScope.launch {
             appPrefs.settings.collect { s -> GpuFx.enabled = s.gpuEffects }
         }
@@ -1484,7 +1484,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val img = renderer.render(previewCache, doc, i, doc.output.frames, cameraView).asImageBitmap()
         perfNanos += System.nanoTime() - t0
         if (++perfCount == 30) {
-            android.util.Log.d("StickerLabPerf", "preview frame %.1f ms (gpu effects %s)".format(perfNanos / 1e6 / perfCount, if (gpu) "on" else "off"))
+            android.util.Log.d("StickerLabPerf", "preview frame %.1f ms (gpu rendering %s)".format(perfNanos / 1e6 / perfCount, if (gpu) "on" else "off"))
             perfNanos = 0L; perfCount = 0
         }
         if (i < fc.frames.length()) fc.frames.compareAndSet(i, null, img)

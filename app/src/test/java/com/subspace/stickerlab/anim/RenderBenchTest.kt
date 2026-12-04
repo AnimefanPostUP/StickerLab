@@ -134,6 +134,40 @@ class RenderBenchTest {
         File("build/render-bench.txt").writeText(text + "\n")
     }
 
+    /** Every effect type on its own (moving, with a rig for Bend), particles with effects, and camera effects. */
+    private fun effectScenes(): List<Pair<String, AnimDoc>> {
+        val one = ModType.entries.map { type ->
+            val mod = VisualMod.create(type).let { if (type == ModType.CAPTION || type == ModType.TRIGGERED) it.copy(text = "HELLO") else it }
+            "fx ${type.name}" to doc(st("a", motions(3), listOf(mod)).let { if (type == ModType.BEND) it.copy(rig = rig) else it })
+        }
+        // a direction made by turning (effects with a free direction)
+        val turned = ModType.entries.mapNotNull { type ->
+            val spec = VisualMod.create(type).spec.direction ?: return@mapNotNull null
+            "turned ${type.name}" to doc(st("a", motions(2), listOf(VisualMod.create(type).let { it.copy(params = it.params + (spec.key to spec.free.toFloat()) + ("rot" to 33f)) })))
+        }
+        val stack = "stack glow+outline+trail" to doc(st("a", motions(3), listOf(ModType.GLOW, ModType.OUTLINE, ModType.TRAIL, ModType.HUE_CYCLE).map { VisualMod.create(it) }))
+        val clipped = "clipped blends" to doc(st("a", motions(2), listOf(
+            VisualMod.create(ModType.RAINBOW).copy(blend = com.subspace.stickerlab.data.ModBlend.MULTIPLY, opacity = 0.7f),
+            VisualMod.create(ModType.SHINE).copy(blend = com.subspace.stickerlab.data.ModBlend.REPLACE, opacity = 0.6f),
+            VisualMod.create(ModType.SPARKLES).copy(clip = true),
+        )))
+        val parts = com.subspace.stickerlab.data.ParticleSpecs.PRESETS.take(3).map { (n, values) ->
+            "particles $n" to doc(Element(id = "p_$n", name = n, kind = ElementKind.PARTICLES, particles = values, mods = listOf(VisualMod.create(ModType.GLOW))))
+        }
+        val perParticle = "particles per-particle fx" to doc(Element(
+            id = "pp", name = "pp", kind = ElementKind.PARTICLES, particles = com.subspace.stickerlab.data.ParticleSpecs.PRESETS.first().second,
+            mods = listOf(VisualMod.create(ModType.HUE_CYCLE).copy(space = com.subspace.stickerlab.data.ModSpace.PER_PARTICLE)),
+        ))
+        val cam = "camera fx" to doc(st("a", motions(3))).let { d ->
+            d.copy(camera = d.camera.copy(motion = motions(1), mods = listOf(VisualMod.create(ModType.VIGNETTE), VisualMod.create(ModType.TRAIL), VisualMod.create(ModType.RGB_SPLIT))))
+        }
+        val bg = "background+sticker" to doc(
+            Element(id = "bg", name = "bg", kind = ElementKind.BACKGROUND, pattern = com.subspace.stickerlab.data.BackdropSettings(on = true), mods = listOf(VisualMod.create(ModType.VIGNETTE))),
+            st("a", motions(2), listOf(VisualMod.create(ModType.SHADOW))).copy(blend = com.subspace.stickerlab.data.ElementBlend.MULTIPLY),
+        )
+        return one + turned + listOf(stack, clipped) + parts + listOf(perParticle, cam, bg)
+    }
+
     /** Raw pixels of a few frames of every scene (build/bench-frames), to compare renderer versions byte for byte. */
     @Test
     fun dumpFrames() {
@@ -142,11 +176,11 @@ class RenderBenchTest {
         val dir = File("build/bench-frames").apply { mkdirs() }
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val px = IntArray(size * size)
-        for ((name, d) in scenes()) for (i in listOf(0, 7, 13, 22)) {
+        for ((name, d) in scenes() + effectScenes()) for (i in listOf(0, 7, 13, 22)) {
             r.render({ prep }, d, i / frames.toFloat(), out)
             out.getPixels(px, 0, size, 0, 0, size, size)
             val buf = java.nio.ByteBuffer.allocate(px.size * 4).also { it.asIntBuffer().put(px) }
-            File(dir, "${name.replace(Regex("[^a-z0-9]+"), "_")}_$i.bin").writeBytes(buf.array())
+            File(dir, "${name.lowercase().replace(Regex("[^a-z0-9]+"), "_")}_$i.bin").writeBytes(buf.array())
         }
     }
 }

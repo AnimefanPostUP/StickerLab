@@ -402,7 +402,7 @@ class RenderCheckTest {
     @Test
     fun effectsDefaultToTheElementAnchor() {
         val mod = VisualMod.create(ModType.GLOW)
-        val ctx = ModContext(10, 10, 0f, 10f, Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888), android.graphics.PointF(5f, 5f), 3f,
+        val ctx = ModContext(10, 10, 0f, 10f, BitmapLayer(Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)), android.graphics.PointF(5f, 5f), 3f,
             android.graphics.RectF(0f, 0f, 10f, 10f), pivot = android.graphics.PointF(2f, 8f))
         val p = ModRenderer(10, 10).anchorOr(ctx, mod, android.graphics.PointF(5f, 5f))
         assertEquals(2f, p.x, 1e-6f); assertEquals(8f, p.y, 1e-6f)

@@ -15,18 +15,18 @@ import android.media.ImageReader
 import android.util.Log
 
 /**
- * Effects drawn on the GPU: drawing commands (and an optional [RenderEffect], e.g. a Gaussian
- * blur) rendered off screen into an [ImageReader], then copied back into a software bitmap (the
- * other effects work on pixels). Used for the blurs and the motion blur's copies.
+ * Drawing on the GPU: drawing commands (a whole frame's display list, see [FrameRenderer]) rendered
+ * off screen into an [ImageReader], then copied back into a software bitmap (for the preview, the
+ * GIF encoder, the video encoder).
  *
- * Every call returns null when the GPU path is off or fails; the caller then draws on the CPU.
- * After a failure (no GPU, e.g. unit tests) the GPU path stays off for the session.
- * Experimental: switch with [enabled] (Settings → "GPU effects") to compare with the CPU.
+ * Every call returns null when the GPU is off or fails; the caller then draws on the CPU. After a
+ * failure (no GPU, e.g. unit tests) the GPU stays off for the session. Switch with [enabled]
+ * (Settings → "GPU rendering").
  */
 object GpuFx {
     private const val TAG = "GpuFx"
 
-    /** Use the GPU where it can (else always the CPU). */
+    /** Draw on the GPU (else always the CPU). */
     @Volatile var enabled = true
     /** Unit tests (Robolectric) have no GPU: there it is never tried. */
     @Volatile private var broken = android.os.Build.FINGERPRINT == "robolectric"
@@ -57,7 +57,7 @@ object GpuFx {
     private fun target(w: Int, h: Int): Target {
         val key = (w.toLong() shl 32) or h.toLong()
         targets.remove(key)?.let { targets[key] = it; return it }
-        if (targets.size >= 3) targets.remove(targets.keys.first())?.close()
+        if (targets.size >= 4) targets.remove(targets.keys.first())?.close()
         return Target(w, h).also { targets[key] = it }
     }
 
@@ -71,26 +71,21 @@ object GpuFx {
         return try {
             synchronized(this) { renderLocked(w, h, effect, draw) }
         } catch (t: Throwable) {
-            broken = true
-            Log.w(TAG, "GPU effects unavailable, using the CPU", t)
-            synchronized(this) { targets.values.forEach { it.close() }; targets.clear() }
+            fail(t)
             null
         }
     }
 
-    /**
-     * [src] blurred with a Gaussian of [sigmaX] / [sigmaY] pixels (0 = not along that axis), as a
-     * new bitmap of the same size; outside the picture counts as transparent. Null = not done.
-     */
-    fun blur(src: Bitmap, sigmaX: Float, sigmaY: Float): Bitmap? {
-        if (sigmaX <= 0f && sigmaY <= 0f) return null
-        if (!enabled || broken) return null
-        val effect = runCatching { RenderEffect.createBlurEffect(radiusFor(sigmaX), radiusFor(sigmaY), Shader.TileMode.DECAL) }.getOrNull() ?: return null
-        return render(src.width, src.height, effect) { c -> c.drawBitmap(src, 0f, 0f, null) }
-    }
+    /** True when frames can be drawn on the GPU (switched on, and it worked so far). */
+    val available: Boolean get() = enabled && !broken
 
-    /** RenderEffect takes a "radius"; Skia turns it into sigma = 0.57735 · radius + 0.5. */
-    private fun radiusFor(sigma: Float) = if (sigma <= 0f) 0f else ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.01f)
+    /** Drawing on the GPU failed ([t]): the CPU from now on (this session). */
+    fun fail(t: Throwable) {
+        if (broken) return
+        broken = true
+        Log.w(TAG, "GPU rendering failed, using the CPU", t)
+        synchronized(this) { targets.values.forEach { it.close() }; targets.clear() }
+    }
 
     private fun renderLocked(w: Int, h: Int, effect: RenderEffect?, draw: (Canvas) -> Unit): Bitmap {
         val t = target(w, h)

@@ -1,0 +1,361 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.BlendMode
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.Rect
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
+import android.graphics.Shader
+import com.subspace.stickerlab.data.ModBlend
+import com.subspace.stickerlab.data.VisualMod
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * The effects on the GPU: every layer and result is a recorded [android.graphics.RenderNode]
+ * ([NodeLayer], from [nodes]), nothing is drawn until the whole frame is (see [FrameRenderer]).
+ * Pixel effects are AGSL shaders ([GpuShaders]) run over a node's content, blurs are the GPU's
+ * Gaussian blur. Looks like the CPU effects; not identical to the pixel (rounding, a Gaussian
+ * instead of box passes, noise patterns).
+ */
+class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
+    private var result: Surface? = null
+
+    /** A failing effect on the GPU (e.g. a shader the driver will not compile) is logged once per type. */
+    override fun onError(m: VisualMod, e: Throwable) {
+        if (logged.add(m.type)) android.util.Log.w("GpuEffects", "effect ${m.type} failed on the GPU", e)
+    }
+
+    private companion object {
+        val logged: MutableSet<com.subspace.stickerlab.data.ModType> = java.util.Collections.synchronizedSet(HashSet())
+    }
+
+    private fun surface() = nodes.surface(w, h)
+
+    /** [src] drawn into a node of its own with [effect] on it (blur, shader…). */
+    private fun withEffect(src: Layer, effect: RenderEffect?, paint: Paint? = null): Layer {
+        val s = surface()
+        src.draw(s.canvas, 0f, 0f, paint)
+        val l = s.finish() as NodeLayer
+        if (effect != null) l.node.setRenderEffect(effect)
+        return l
+    }
+
+    /** [src] through the AGSL [shader] (its `content` = the layer). */
+    private fun shaded(src: Layer, shader: RuntimeShader): Layer =
+        withEffect(src, RenderEffect.createRuntimeShaderEffect(shader, "content"))
+
+    override fun beginResult(): Canvas = surface().also { result = it }.canvas
+
+    override fun dropResult() {
+        result?.finish()
+        result = null
+    }
+
+    override fun endResult(layer: Layer, clip: Boolean, blend: ModBlend, opacity: Float): Layer {
+        val r = result!!
+        result = null
+        if (clip) {
+            p2.reset(); p2.blendMode = BlendMode.DST_IN
+            layer.draw(r.canvas, 0f, 0f, p2)
+        }
+        val res = r.finish()
+        val s = surface()
+        val lc = s.canvas
+        layer.draw(lc, 0f, 0f, null)
+        val a = (opacity.coerceIn(0f, 1f) * 255).roundToInt()
+        p2.reset(); p2.isFilterBitmap = true
+        if (blend == ModBlend.REPLACE) {
+            // crossfade: layer × (1 − o) + result × o
+            lc.drawColor(Color.argb(255 - a, 0, 0, 0), BlendMode.DST_IN)
+            p2.alpha = a
+            p2.blendMode = BlendMode.PLUS
+        } else {
+            p2.alpha = a
+            p2.blendMode = blendModeOf(blend)
+        }
+        res.draw(lc, 0f, 0f, p2)
+        return s.finish()
+    }
+
+    override fun scratchSurface(): Surface = surface()
+
+    private val rotPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+
+    override fun rotated(m: VisualMod, ctx: ModContext, c: Canvas, deg: Float): Out {
+        val cx = ctx.center.x; val cy = ctx.center.y
+        val back = surface()
+        back.canvas.rotate(-deg, cx, cy)
+        ctx.layer.draw(back.canvas, 0f, 0f, rotPaint)
+        val turned = back.finish()
+        val inner = surface()
+        val o = drawEffect(m, ctx.withLayer(turned), inner.canvas)
+        val drawn = inner.finish()
+        if (o == Out.NONE) return o
+        c.save(); c.rotate(deg, cx, cy)
+        drawn.draw(c, 0f, 0f, rotPaint)
+        c.restore()
+        return o
+    }
+
+    override fun contentRect(layer: Layer): Rect = Rect(0, 0, w, h)
+
+    override fun blurred(src: Layer, radius: Float, horiz: Boolean, vert: Boolean): Layer {
+        // a Gaussian about as wide as the CPU's three box passes
+        val sigma = radius / 1.7f
+        val rx = if (horiz) GpuShaders.blurRadius(sigma) else 0f
+        val ry = if (vert) GpuShaders.blurRadius(sigma) else 0f
+        if (rx <= 0f && ry <= 0f) return src
+        return withEffect(src, GpuShaders.blur(rx, ry))
+    }
+
+    private val white = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
+
+    override fun alphaMask(src: Layer, radius: Float): Mask {
+        // the shape in white; blurred like a blur mask filter of that radius
+        val p = Paint().apply { colorFilter = white }
+        val l = withEffect(src, if (radius >= 0.5f) GpuShaders.blur(radius, radius) else null, p)
+        return Mask(l, 0f, 0f)
+    }
+
+    override fun drawTinted(c: Canvas, mask: Mask, dx: Float, dy: Float, color: Int, a: Int) {
+        paint.reset()
+        paint.colorFilter = PorterDuffColorFilter(color or (0xFF shl 24), PorterDuff.Mode.SRC_IN)
+        paint.alpha = a.coerceIn(0, 255)
+        mask.layer.draw(c, mask.x + dx, mask.y + dy, paint)
+        paint.colorFilter = null
+    }
+
+    override fun blocks(src: Layer, c: Canvas, block: Float) {
+        shaded(src, GpuShaders.blocks(w, h, block, 0)).draw(c, 0f, 0f, null)
+    }
+
+    override fun posterize(ctx: ModContext, c: Canvas, n: Int): Out {
+        shaded(ctx.layer, GpuShaders.blocks(w, h, 0f, n)).draw(c, 0f, 0f, null)
+        return Out.DRAWN
+    }
+
+    override fun lutMap(ctx: ModContext, c: Canvas, lut: IntArray): Out {
+        shaded(ctx.layer, GpuShaders.lut(lut, 1f, 0, 1f)).draw(c, 0f, 0f, null)
+        return Out.DRAWN
+    }
+
+    override fun rgbSplit(ctx: ModContext, c: Canvas, dx: Int, dy: Int): Out {
+        if (dx == 0 && dy == 0) return Out.NONE
+        shaded(ctx.layer, GpuShaders.rgbSplit(w, h, dx.toFloat(), dy.toFloat())).draw(c, 0f, 0f, null)
+        return Out.DRAWN_NO_CLIP
+    }
+
+    override fun deepFry(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val a = m.p("amount")
+        val n = m.i("speed")
+        val step = if (n == 0) 0 else floor(ctx.t * n).toInt().mod(n)
+        val levels = (12 - (a * 7).toInt()).coerceAtLeast(3)
+        shaded(ctx.layer, GpuShaders.deepFry(deepFryMatrix(a), m.p("noise") * 70f, levels, step)).draw(c, 0f, 0f, null)
+        return Out.DRAWN
+    }
+
+    override fun vaporwave(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val lines = m.p("lines")
+        val period = max(2, (h / 90f).roundToInt() * 2)
+        val sh = GpuShaders.lut(vaporLut(m.i("speed") * ctx.t), m.p("amount"), if (lines > 0f) period else 0, 1f - lines * 0.6f)
+        shaded(ctx.layer, sh).draw(c, 0f, 0f, null)
+        return Out.DRAWN
+    }
+
+    override fun jpeg(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val block = 1.5f + m.p("amount") * 0.035f * ctx.unit
+        shaded(ctx.layer, GpuShaders.blocks(w, h, block, m.i("levels").coerceAtLeast(2))).draw(c, 0f, 0f, null)
+        return Out.DRAWN
+    }
+
+    override fun wave(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val amp = m.p("amount") * 0.06f * ctx.unit
+        if (amp < 0.2f) return Out.NONE
+        val len = (0.08f + m.p("length") * 0.9f) * ctx.unit
+        val ph = TAU * m.i("speed") * ctx.t
+        shaded(ctx.layer, GpuShaders.wave(w, h, amp, len, ph, m.i("dir"))).draw(c, 0f, 0f, null)
+        return Out.DRAWN_NO_CLIP
+    }
+
+    /**
+     * A mesh needs a bitmap: the part of the layer is drawn on the GPU on its own first and read
+     * back (Bend / Jiggle only), then drawn through the mesh in the frame.
+     */
+    override fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray) {
+        // drawn at a size rounded up (one GPU target serves many crops), then cut to the crop
+        fun up(v: Int) = (v + 63) / 64 * 64
+        val cw = x1 - x0; val ch = y1 - y0
+        val full = GpuFx.render(up(cw), up(ch)) { gc ->
+            gc.translate(-x0.toFloat(), -y0.toFloat())
+            layer.draw(gc, 0f, 0f, null)
+        } ?: throw IllegalStateException("GPU: could not draw the layer for the mesh")
+        val crop = if (full.width == cw && full.height == ch) full else Bitmap.createBitmap(full, 0, 0, cw, ch)
+        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
+        // the bitmap stays untouched until the frame is drawn (the GPU reads it then)
+        c.drawBitmapMesh(crop, g, g, verts, 0, null, 0, paint)
+    }
+}
+
+/** The AGSL shaders and blurs of [GpuEffects]. Shader sources are compiled once per use (cheap). */
+object GpuShaders {
+    /** RenderEffect takes a "radius"; Skia turns it into sigma = 0.57735 · radius + 0.5. */
+    fun blurRadius(sigma: Float) = if (sigma <= 0f) 0f else ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.01f)
+
+    fun blur(rx: Float, ry: Float): RenderEffect =
+        RenderEffect.createBlurEffect(rx.coerceAtLeast(0.01f), ry.coerceAtLeast(0.01f), Shader.TileMode.DECAL)
+
+    /** Blocks of [block] pixels (0 = none, averaged 4 × 4 samples each) and [levels] per channel (0 = all). */
+    private const val BLOCKS = """
+uniform shader content;
+uniform float2 size;
+uniform float2 cell;
+uniform float levels;
+half4 px(float2 p) {
+    if (cell.x <= 0.0) return content.eval(p);
+    float2 b = floor(p / cell) * cell;
+    half4 acc = half4(0.0);
+    for (int j = 0; j < 4; j++) {
+        for (int i = 0; i < 4; i++) {
+            float2 q = b + (float2(float(i), float(j)) + 0.5) * cell * 0.25;
+            acc += content.eval(clamp(q, float2(0.5), size - 0.5));
+        }
+    }
+    return acc / 16.0;
+}
+half4 main(float2 p) {
+    half4 c = px(p);
+    if (levels < 2.0 || c.a <= 0.0) return c;
+    half3 s = c.rgb / c.a;
+    s = floor(s * half(levels - 1.0) + 0.5) / half(levels - 1.0);
+    return half4(clamp(s, 0.0, 1.0) * c.a, c.a);
+}"""
+
+    fun blocks(w: Int, h: Int, block: Float, levels: Int): RuntimeShader {
+        val sw = max(1, (w / block).roundToInt()); val sh = max(1, (h / block).roundToInt())
+        return RuntimeShader(BLOCKS).apply {
+            setFloatUniform("size", w.toFloat(), h.toFloat())
+            if (block > 0f) setFloatUniform("cell", w / sw.toFloat(), h / sh.toFloat()) else setFloatUniform("cell", 0f, 0f)
+            setFloatUniform("levels", levels.toFloat())
+        }
+    }
+
+    /** Gradient map / vaporwave: the color at the pixel's luminance, mixed in by [amount]; every [period]-th row darkened. */
+    private const val LUT = """
+uniform shader content;
+uniform shader lut;
+uniform float amount;
+uniform float period;
+uniform float dark;
+half4 main(float2 p) {
+    half4 c = content.eval(p);
+    if (c.a <= 0.0) return half4(0.0);
+    half3 s = c.rgb / c.a;
+    float l = dot(float3(s), float3(0.299, 0.587, 0.114));
+    half3 m = lut.eval(float2(floor(l * 255.0 + 0.5) + 0.5, 0.5)).rgb;
+    half3 o = mix(s, m, half(amount));
+    if (period > 0.0 && mod(floor(p.y), period) < 0.5) o *= half(dark);
+    return half4(clamp(o, 0.0, 1.0) * c.a, c.a);
+}"""
+
+    fun lut(colors: IntArray, amount: Float, period: Int, dark: Float): RuntimeShader {
+        val bmp = Bitmap.createBitmap(IntArray(256) { colors[it] or (0xFF shl 24) }, 256, 1, Bitmap.Config.ARGB_8888)
+        val lutShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_NEAREST }
+        return RuntimeShader(LUT).apply {
+            setInputShader("lut", lutShader)
+            setFloatUniform("amount", amount)
+            setFloatUniform("period", period.toFloat())
+            setFloatUniform("dark", dark)
+        }
+    }
+
+    /** Red from one side, blue from the other (premultiplied channels, the most alpha of the three). */
+    private const val RGB_SPLIT = """
+uniform shader content;
+uniform float2 size;
+uniform float2 d;
+half4 at(float2 p) {
+    if (p.x < 0.0 || p.y < 0.0 || p.x >= size.x || p.y >= size.y) return half4(0.0);
+    return content.eval(p);
+}
+half4 main(float2 p) {
+    half4 r = at(p - d);
+    half4 g = content.eval(p);
+    half4 b = at(p + d);
+    return half4(r.r, g.g, b.b, max(r.a, max(g.a, b.a)));
+}"""
+
+    fun rgbSplit(w: Int, h: Int, dx: Float, dy: Float) = RuntimeShader(RGB_SPLIT).apply {
+        setFloatUniform("size", w.toFloat(), h.toFloat())
+        setFloatUniform("d", dx, dy)
+    }
+
+    /** Deep fry: a color matrix, noise per pixel (changes [step] times per loop), then few levels. */
+    private const val DEEP_FRY = """
+uniform shader content;
+uniform float4x4 cm;
+uniform float4 co;
+uniform float crunch;
+uniform float levels;
+uniform float step;
+float hash(float2 p) { return fract(sin(dot(p, float2(12.9898, 78.233)) + step * 37.719) * 43758.5453); }
+half4 main(float2 p) {
+    half4 c = content.eval(p);
+    if (c.a <= 0.0) return half4(0.0);
+    float4 s = float4(float3(c.rgb / c.a), float(c.a));
+    float4 f = clamp(cm * s + co, 0.0, 1.0);
+    float nz = (hash(floor(p)) - 0.5) * crunch / 255.0;
+    float3 q = clamp(f.rgb + nz, 0.0, 1.0);
+    q = clamp(floor(q * (levels - 1.0) + 0.5) / (levels - 1.0), 0.0, 1.0);
+    return half4(half3(q) * half(f.a), half(f.a));
+}"""
+
+    fun deepFry(cm: android.graphics.ColorMatrix, crunch: Float, levels: Int, step: Int): RuntimeShader {
+        val a = cm.array
+        // Android: rows of (r, g, b, a, offset 0..255); AGSL matrices are column-major
+        val m = FloatArray(16) { i -> val col = i / 4; val row = i % 4; a[row * 5 + col] }
+        return RuntimeShader(DEEP_FRY).apply {
+            setFloatUniform("cm", m)
+            setFloatUniform("co", a[4] / 255f, a[9] / 255f, a[14] / 255f, a[19] / 255f)
+            setFloatUniform("crunch", crunch)
+            setFloatUniform("levels", levels.toFloat())
+            setFloatUniform("step", step.toFloat())
+        }
+    }
+
+    /** Wave: where each pixel came from (the inverse of the CPU's mesh: exact along one axis). */
+    private const val WAVE = """
+uniform shader content;
+uniform float2 size;
+uniform float amp;
+uniform float len;
+uniform float ph;
+uniform float dir;
+float2 disp(float2 p) {
+    float dx = (dir < 0.5 || dir > 1.5) ? amp * sin(6.2831853 * p.y / len + ph) : 0.0;
+    float dy = (dir > 0.5) ? amp * sin(6.2831853 * p.x / len + ph + 1.1) : 0.0;
+    return float2(dx, dy);
+}
+half4 main(float2 q) {
+    float2 p = q - disp(q);
+    p = q - disp(p);
+    p = q - disp(p);
+    if (p.x < 0.0 || p.y < 0.0 || p.x >= size.x || p.y >= size.y) return half4(0.0);
+    return content.eval(p);
+}"""
+
+    fun wave(w: Int, h: Int, amp: Float, len: Float, ph: Float, dir: Int) = RuntimeShader(WAVE).apply {
+        setFloatUniform("size", w.toFloat(), h.toFloat())
+        setFloatUniform("amp", amp)
+        setFloatUniform("len", len)
+        setFloatUniform("ph", ph)
+        setFloatUniform("dir", dir.toFloat())
+    }
+}

@@ -259,20 +259,38 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
 
 /**
  * Draws single frames of a scene: the backdrop, then every element (sticker or particle
- * system) on its own layer with its motion and its stack of visual effects. Software canvas, so
- * preview, thumbnails and the GIF look the same. One instance per thread ([size]² frames).
+ * system) on its own layer with its motion and its stack of visual effects.
+ *
+ * Two ways to draw, the same scene code for both: on the GPU ([GpuFx]: every layer a render node,
+ * the effects as shaders and GPU blurs, the whole frame drawn in one pass, then read back) or on
+ * the CPU (software bitmaps; the reference the unit tests check, and the fallback when the GPU is
+ * off, fails, or for small frames where it does not pay). Preview, thumbnails and exports go
+ * through the same code. One instance per thread ([size]² frames).
  */
 class FrameRenderer(
     val size: Int,
     /** Fixed room around the frame for elements with copies (tests); null = as much as they need. */
     private val fixedPad: Int? = null,
+    /** Allow the GPU (still only when [GpuFx.available] and the frame is big enough to pay off). */
+    private val allowGpu: Boolean = true,
+    /** The GPU nodes of the frame this renderer draws into (the camera's ghosts share their owner's). */
+    shared: NodePool? = null,
 ) {
-    private val layer = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    private val layer by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
     private val mods by lazy { ModRenderer(size, size) }
     private val particles by lazy { ParticleDrawer(size.toFloat()) }
     private val stickerPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val patternPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val layerPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /** GPU: the nodes of the frame being recorded, and the effects per layer size. */
+    private val nodes = shared ?: NodePool()
+    private val ownsNodes = shared == null
+    private val gpuEffects = HashMap<Int, GpuEffects>()
+    private fun gpuEffects(edge: Int) = gpuEffects.getOrPut(edge) { GpuEffects(edge, edge, nodes) }
+
+    /** True when this frame is drawn on the GPU. */
+    private val gpu: Boolean get() = allowGpu && size >= MIN_GPU && GpuFx.available
 
     /**
      * Room around the frame for elements with copies (afterimage, trail, motion blur): the copies
@@ -306,6 +324,9 @@ class FrameRenderer(
         return Triple(padLayer!!, padMods!!, pad)
     }
 
+    /** GPU: the room for [need] pixels; layers stay within [MAX_GPU_LAYER] (textures have a size limit). */
+    private fun gpuPad(need: Int): Int = (fixedPad ?: roomFor(need)).coerceAtMost(max(0, (MAX_GPU_LAYER - size) / 2))
+
     /**
      * Gives back room nobody needs any more: every effect of an element with copies runs on the
      * padded layer, so a layer once grown for a far afterimage (e.g. while dragging a slider)
@@ -336,9 +357,6 @@ class FrameRenderer(
         if (active.count { it.type in COPIES } > 1) r += 0.5f * s
         return kotlin.math.ceil(r).toInt()
     }
-    /** The layer [drawElement] drew into, and where the frame starts in it. */
-    private var drawn: Bitmap = layer
-    private var drawnPad = 0f
 
     /** Renders frame [index] into a new bitmap. */
     fun render(src: StickerSource, doc: AnimDoc, index: Int, frames: Int = doc.output.frames, cameraView: Boolean = true): Bitmap {
@@ -362,8 +380,8 @@ class FrameRenderer(
 
     /** The scene for the camera's effects: everything drawn, before the camera's effects. */
     private val scene by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
-    /** Renders other loop times of the scene for the camera's copies (trail, motion blur…). */
-    private val ghost by lazy { FrameRenderer(size, fixedPad) }
+    /** Renders other loop times of the scene for the camera's copies (trail, motion blur…); on the GPU into the same frame. */
+    private val ghost by lazy { FrameRenderer(size, fixedPad, allowGpu, nodes) }
 
     /**
      * [cameraFx] = apply the camera's effects (off for the camera's own ghosts); [cameraView] =
@@ -371,12 +389,89 @@ class FrameRenderer(
      */
     private fun render(src: StickerSource, doc0: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean, cameraView: Boolean) {
         val doc = Migration.upgrade(doc0)
+        if (gpu) {
+            try {
+                renderGpu(src, doc, t, out, cameraFx, cameraView)
+                return
+            } catch (e: Throwable) {
+                GpuFx.fail(e)
+            } finally {
+                if (ownsNodes) nodes.reset()
+            }
+        }
+        renderCpu(src, doc, t, out, cameraFx, cameraView)
+    }
+
+    /** The camera's effects, if they apply. */
+    private fun cameraFx(doc: AnimDoc, cameraFx: Boolean) = doc.camera.let { cam ->
+        if (!cameraFx || !cam.visible) emptyList() else listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on }
+    }
+
+    /** The camera's effects context on the finished scene [layer]. */
+    private fun cameraContext(ev: SceneEval, layer: Layer, t: Float, drawBase: (Float, Canvas, Paint) -> Unit): ModContext {
         val s = size.toFloat()
-        val cam = doc.camera
-        val camFx = if (!cameraFx || !cam.visible) emptyList() else listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on }
+        val cam = ev.doc.camera
+        return ModContext(
+            size, size, t, s, layer, PointF(s / 2, s / 2), s / 2, RectF(0f, 0f, s, s),
+            anchor = { ref -> ev.refWorld(cam, ref) },
+            drawBase = drawBase,
+            seed = cam.id.hashCode(),
+            pivot = if (cam.pivot.on) PointF(cam.pivot.x * s, cam.pivot.y * s) else null,
+        )
+    }
+
+    private fun renderCpu(src: StickerSource, doc: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean, cameraView: Boolean) {
+        val camFx = cameraFx(doc, cameraFx)
         val into = if (camFx.isEmpty() || out.width != size || out.height != size) out else scene
         val oc = Canvas(into)
         oc.drawColor(0, PorterDuff.Mode.CLEAR)
+        val ev = drawScene(oc, src, doc, t, cameraView, gpu = false)
+        shrinkRoom()
+        if (into === scene) {
+            // the camera's effects on the finished picture
+            val ctx = cameraContext(ev, BitmapLayer(scene), t) { tt, c, paint ->
+                val tmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                ghost.renderCpu(src, doc, tt, tmp, cameraFx = false, cameraView = true)
+                c.drawBitmap(tmp, 0f, 0f, paint)
+                tmp.recycle()
+            }
+            mods.apply(camFx, ctx)
+            val fc = Canvas(out)
+            fc.drawColor(0, PorterDuff.Mode.CLEAR)
+            fc.drawBitmap(scene, 0f, 0f, null)
+        }
+    }
+
+    /** The whole frame recorded into render nodes, drawn on the GPU in one pass, read back into [out]. */
+    private fun renderGpu(src: StickerSource, doc: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean, cameraView: Boolean) {
+        val camFx = cameraFx(doc, cameraFx)
+        val root = nodes.surface(size, size)
+        if (camFx.isEmpty()) {
+            drawScene(root.canvas, src, doc, t, cameraView, gpu = true)
+        } else {
+            val sc = nodes.surface(size, size)
+            val ev = drawScene(sc.canvas, src, doc, t, cameraView, gpu = true)
+            val ctx = cameraContext(ev, sc.finish(), t) { tt, c, paint -> ghost.recordGhost(c, paint, src, doc, tt) }
+            gpuEffects(size).apply(camFx, ctx).draw(root.canvas, 0f, 0f, null)
+        }
+        val frame = root.finish() as NodeLayer
+        val bmp = GpuFx.render(size, size) { c -> c.drawRenderNode(frame.node) } ?: throw IllegalStateException("GPU frame not drawn")
+        val fc = Canvas(out)
+        fc.drawColor(0, PorterDuff.Mode.CLEAR)
+        fc.drawBitmap(bmp, 0f, 0f, null)
+        bmp.recycle()
+    }
+
+    /** GPU: the scene at loop time [tt] (no camera effects) drawn into [c] of the frame being recorded. */
+    private fun recordGhost(c: Canvas, paint: Paint, src: StickerSource, doc: AnimDoc, tt: Float) {
+        val s = nodes.surface(size, size)
+        drawScene(s.canvas, src, doc, tt, cameraView = true, gpu = true)
+        s.finish().draw(c, 0f, 0f, paint)
+    }
+
+    /** The backdrop and every element, back to front, into [oc]. */
+    private fun drawScene(oc: Canvas, src: StickerSource, doc: AnimDoc, t: Float, cameraView: Boolean, gpu: Boolean): SceneEval {
+        val s = size.toFloat()
         val bd = doc.backdrop
         if (bd.on && bd.place == PatternPlace.BEHIND) Patterns.draw(oc, bd, size, t, patternPaint)
         val ev = SceneEval(doc, t, size, src)
@@ -384,35 +479,16 @@ class FrameRenderer(
         for (el in doc.drawOrder()) {
             if (!el.kind.draws || !doc.shown(el)) continue
             val st = ev.state(el.id) ?: continue
-            if (!drawElement(ev, st, t)) continue
+            val (drawn, drawnPad) = drawElement(ev, st, t, gpu) ?: continue
             layerPaint.alpha = (doc.opacityOf(el) * 255).toInt()
             layerPaint.blendMode = blendOf(el.blend)
             val through = view != null && el.kind != ElementKind.BACKGROUND
             if (through) { oc.save(); oc.concat(view) }
-            oc.drawBitmap(drawn, st.wrapX - drawnPad, -drawnPad, layerPaint)
-            if (st.wrapX != 0f) oc.drawBitmap(drawn, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, layerPaint)
+            drawn.draw(oc, st.wrapX - drawnPad, -drawnPad, layerPaint)
+            if (st.wrapX != 0f) drawn.draw(oc, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, layerPaint)
             if (through) oc.restore()
         }
-        shrinkRoom()
-        if (into === scene) {
-            // the camera's effects on the finished picture
-            val ctx = ModContext(
-                size, size, t, s, scene, PointF(s / 2, s / 2), s / 2, RectF(0f, 0f, s, s),
-                anchor = { ref -> ev.refWorld(cam, ref) },
-                drawBase = { tt, c, paint ->
-                    val tmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-                    ghost.render(src, doc, tt, tmp, cameraFx = false, cameraView = true)
-                    c.drawBitmap(tmp, 0f, 0f, paint)
-                    tmp.recycle()
-                },
-                seed = cam.id.hashCode(),
-                pivot = if (cam.pivot.on) PointF(cam.pivot.x * s, cam.pivot.y * s) else null,
-            )
-            mods.apply(camFx, ctx)
-            val fc = Canvas(out)
-            fc.drawColor(0, PorterDuff.Mode.CLEAR)
-            fc.drawBitmap(scene, 0f, 0f, null)
-        }
+        return ev
     }
 
     private fun blendOf(b: com.subspace.stickerlab.data.ElementBlend): android.graphics.BlendMode = when (b) {
@@ -430,30 +506,48 @@ class FrameRenderer(
         com.subspace.stickerlab.data.ElementBlend.LUMINOSITY -> android.graphics.BlendMode.LUMINOSITY
     }
 
-    /** Draws [st] into [layer] with its effects; false = nothing to draw. */
-    private fun drawElement(ev: SceneEval, st: ElementState, t: Float): Boolean {
+    /**
+     * Draws [st] onto a layer of its own with its effects: the finished layer and how much room it
+     * has around the frame (its top left is that far outside the frame); null = nothing to draw.
+     */
+    private fun drawElement(ev: SceneEval, st: ElementState, t: Float, gpu: Boolean): Pair<Layer, Float>? {
         val el = st.el
+        when (el.kind) {
+            ElementKind.STICKER -> if (st.sticker == null) return null
+            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.CAMERA -> return null
+            ElementKind.PARTICLES, ElementKind.BACKGROUND -> {}
+        }
         val active = listOfNotNull(el.adjustMod()) + el.mods.filter { it.on && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
         // stickers with copies get room around the frame (see [padded])
-        val withCopies = el.kind == ElementKind.STICKER && st.sticker != null && active.any { it.type in COPIES }
-        val room = if (withCopies) padded(reach(active, ev.bounds(st))) else null
-        val o = room?.third?.toFloat() ?: 0f
-        val target = room?.first ?: layer
-        drawn = target; drawnPad = o
-        val lc = Canvas(target)
-        lc.drawColor(0, PorterDuff.Mode.CLEAR)
+        val withCopies = el.kind == ElementKind.STICKER && active.any { it.type in COPIES }
+        val surface: Surface
+        val pad: Int
+        val effects: () -> Effects
+        if (gpu) {
+            pad = if (withCopies) gpuPad(reach(active, ev.bounds(st))) else 0
+            val edge = size + 2 * pad
+            surface = nodes.surface(edge, edge)
+            effects = { gpuEffects(edge) }
+        } else {
+            val room = if (withCopies) padded(reach(active, ev.bounds(st))) else null
+            pad = room?.third ?: 0
+            val target = room?.first ?: layer
+            surface = BitmapSurface(target)
+            surface.canvas.drawColor(0, PorterDuff.Mode.CLEAR)
+            effects = { room?.second ?: mods }
+        }
+        val o = pad.toFloat()
+        val lc = surface.canvas
         lc.translate(o, o)
         val s = size.toFloat()
         when (el.kind) {
-            ElementKind.STICKER -> {
-                val p = st.sticker ?: return false
-                lc.drawBitmap(p.sticker, st.content!!, stickerPaint)
-            }
+            ElementKind.STICKER -> lc.drawBitmap(st.sticker!!.sticker, st.content!!, stickerPaint)
             ElementKind.PARTICLES -> drawParticles(ev, st, t, lc)
             ElementKind.BACKGROUND -> Patterns.draw(lc, el.pattern.copy(on = true), size, t, patternPaint)
-            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.CAMERA -> return false
+            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.CAMERA -> {}
         }
-        if (active.isEmpty()) return true
+        val base = surface.finish()
+        if (active.isEmpty()) return base to o
         val global = el.kind == ElementKind.PARTICLES
         val sysCenter = MatrixMath.map(st.world, 0f, 0f)
         // a background fills the frame: its effects work on the whole frame
@@ -465,8 +559,9 @@ class FrameRenderer(
         fun pt(p: PointF) = PointF(p.x + o, p.y + o)
         fun mx(m: Matrix) = Matrix(m).apply { postTranslate(o, o) }
         val lb = RectF(if (globalSpaceOnly) RectF(0f, 0f, s, s) else b).apply { offset(o, o) }
+        val edge = size + 2 * pad
         val ctx = ModContext(
-            target.width, target.height, t, s, target, pt(center), radius, lb,
+            edge, edge, t, s, base, pt(center), radius, lb,
             keyMask = st.sticker?.keyMask, keyMatrix = st.content?.let(::mx),
             anchor = { ref -> ev.refWorld(el, ref)?.let(::pt) },
             drawBase = { tt, c, paint -> c.save(); c.translate(o, o); drawBase(ev.doc, el.id, tt, c, paint, ev); c.restore() },
@@ -478,8 +573,7 @@ class FrameRenderer(
             moveTo = if (el.kind == ElementKind.STICKER) { tt -> moveTo(ev, st, tt)?.apply { preTranslate(-o, -o); postTranslate(o, o) } } else null,
             frame = RectF(o, o, o + s, o + s),
         )
-        (room?.second ?: mods).apply(active, ctx)
-        return true
+        return effects().apply(active, ctx) to o
     }
 
     private fun drawParticles(ev: SceneEval, st: ElementState, t: Float, c: Canvas) {
@@ -555,6 +649,12 @@ class FrameRenderer(
     companion object {
         /** Birth times of particles left behind are rounded to this many steps per loop. */
         private const val BIRTH_STEPS = 120
+
+        /** Smaller frames (thumbnails) are drawn on the CPU: the GPU round trip costs more than it saves there. */
+        const val MIN_GPU = 200
+
+        /** Largest layer edge on the GPU (room around the frame is cut to fit). */
+        const val MAX_GPU_LAYER = 4096
 
         /** Effects that copy the element's layer to where it was (need room around the frame). */
         private val COPIES = setOf(com.subspace.stickerlab.data.ModType.AFTERIMAGE, com.subspace.stickerlab.data.ModType.TRAIL, com.subspace.stickerlab.data.ModType.MOTION_BLUR)

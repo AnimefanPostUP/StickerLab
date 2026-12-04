@@ -36,7 +36,7 @@ data class AppSettings(
     val defaultOutput: OutputSettings = OutputSettings(),
     val columns: Int = 3,
     val newOpen: Boolean = true,
-    /** Blurs and motion blur on the GPU (experimental; off = always the CPU). */
+    /** Frames drawn on the GPU (preview and exports; off = always the CPU). */
     val gpuEffects: Boolean = true,
 ) {
     companion object {

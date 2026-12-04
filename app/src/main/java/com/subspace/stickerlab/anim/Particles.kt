@@ -216,14 +216,16 @@ class ParticleDrawer(private val frame: Float) {
                 mr.apply(
                     perMods,
                     ModContext(
-                        box, box, frac(t + p.phase), r * 2f, bmp, PointF(box / 2f, box / 2f), r,
+                        box, box, frac(t + p.phase), r * 2f, BitmapLayer(bmp), PointF(box / 2f, box / 2f), r,
                         RectF(box / 2f - r, box / 2f - r, box / 2f + r, box / 2f + r), seed = p.seed,
                     ),
                 )
                 paint.reset(); paint.isFilterBitmap = true
                 if (additive) paint.blendMode = BlendMode.PLUS
                 mm.setTranslate(x - box / 2f, y - box / 2f)
-                c.drawBitmap(bmp, mm, paint)
+                // a GPU canvas reads the bitmap only when the frame is drawn: the next particle
+                // reuses it, so each one gets a copy of its own there
+                c.drawBitmap(if (c.isHardwareAccelerated) bmp.copy(Bitmap.Config.ARGB_8888, false) else bmp, mm, paint)
             }
         }
         paint.reset()

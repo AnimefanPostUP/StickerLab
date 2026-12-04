@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
@@ -31,8 +32,29 @@ object VideoExport {
     fun autoLoops(doc: AnimDoc, minSeconds: Float = 3f): Int =
         max(1, ceil(minSeconds / doc.output.seconds.coerceAtLeast(0.05f)).toInt()).coerceAtMost(30)
 
-    /** The video edge: the output size rounded down to a multiple of 16 (at least 64). */
-    fun edge(size: Int): Int = max(64, size / 16 * 16)
+    /** The H.264 encoder used (the first the system lists; usually the hardware one). */
+    private val encoder: MediaCodecInfo? by lazy {
+        runCatching {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { info ->
+                info.isEncoder && info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, ignoreCase = true) }
+            }
+        }.getOrNull()
+    }
+
+    private val caps: MediaCodecInfo.VideoCapabilities? by lazy {
+        runCatching { encoder?.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)?.videoCapabilities }.getOrNull()
+    }
+
+    /**
+     * The video edge: the output size rounded down to a multiple of 16 (at least 64), and no
+     * larger than the phone's encoder takes (big square videos are past some encoders' limits).
+     */
+    fun edge(size: Int): Int {
+        var e = max(64, size / 16 * 16)
+        val c = caps ?: return e
+        while (e > 64 && !runCatching { c.isSizeSupported(e, e) }.getOrDefault(true)) e -= 16
+        return e
+    }
 
     suspend fun write(images: Map<String, Bitmap>, doc0: AnimDoc, file: File, loops: Int, progress: (Float) -> Unit) {
         val doc = Migration.upgrade(doc0)
@@ -47,15 +69,18 @@ object VideoExport {
         val fc = Canvas(flat)
         val px = IntArray(size * size)
 
+        // the bitrate grows with the picture; within what the encoder takes
+        val want = max(1_500_000L, (size.toLong() * size * fps * 0.35).toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val bitrate = caps?.bitrateRange?.let { want.coerceIn(it.lower, it.upper) } ?: want
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size, size).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
-            setInteger(MediaFormat.KEY_BIT_RATE, max(1_500_000, (size.toLong() * size * fps * 0.35).toInt()))
+            setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
         }
         file.parentFile?.mkdirs()
         file.delete()
-        val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        val codec = encoder?.let { runCatching { MediaCodec.createByCodecName(it.name) }.getOrNull() } ?: MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         val muxer = MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         var track = -1
         var muxing = false
@@ -118,23 +143,41 @@ object VideoExport {
         }
     }
 
-    /** ARGB → the encoder's YUV 4:2:0 image (BT.601, limited range), whatever its plane layout. */
+    /**
+     * ARGB → the encoder's YUV 4:2:0 image (BT.601, limited range), whatever its plane layout. Rows
+     * are built in arrays and written in one go (large videos have millions of pixels per frame).
+     */
     private fun writeYuv(px: IntArray, w: Int, h: Int, img: Image) {
         val (yP, uP, vP) = img.planes
         val y = yP.buffer; val u = uP.buffer; val v = vP.buffer
+        val yRow = ByteArray((w - 1) * yP.pixelStride + 1)
         for (j in 0 until h) {
-            val row = j * yP.rowStride
-            for (i in 0 until w) y.put(row + i * yP.pixelStride, luma(px[j * w + i]).toByte())
+            val o = j * w
+            var k = 0
+            for (i in 0 until w) { yRow[k] = luma(px[o + i]).toByte(); k += yP.pixelStride }
+            if (yP.pixelStride == 1) { y.position(j * yP.rowStride); y.put(yRow, 0, w) }
+            else for (i in 0 until w) y.put(j * yP.rowStride + i * yP.pixelStride, yRow[i * yP.pixelStride])
         }
-        for (j in 0 until h / 2) for (i in 0 until w / 2) {
-            // average of the 2 × 2 block
-            val a = px[2 * j * w + 2 * i]; val b = px[2 * j * w + 2 * i + 1]
-            val c = px[(2 * j + 1) * w + 2 * i]; val d = px[(2 * j + 1) * w + 2 * i + 1]
-            val r = (ch(a, 16) + ch(b, 16) + ch(c, 16) + ch(d, 16)) / 4
-            val g = (ch(a, 8) + ch(b, 8) + ch(c, 8) + ch(d, 8)) / 4
-            val bl = (ch(a, 0) + ch(b, 0) + ch(c, 0) + ch(d, 0)) / 4
-            u.put(j * uP.rowStride + i * uP.pixelStride, cb(r, g, bl).toByte())
-            v.put(j * vP.rowStride + i * vP.pixelStride, cr(r, g, bl).toByte())
+        val cw = w / 2
+        val uRow = ByteArray((cw - 1) * uP.pixelStride + 1)
+        val vRow = ByteArray((cw - 1) * vP.pixelStride + 1)
+        for (j in 0 until h / 2) {
+            val r0 = 2 * j * w; val r1 = r0 + w
+            for (i in 0 until cw) {
+                // average of the 2 × 2 block
+                val a = px[r0 + 2 * i]; val b = px[r0 + 2 * i + 1]
+                val c = px[r1 + 2 * i]; val d = px[r1 + 2 * i + 1]
+                val r = (ch(a, 16) + ch(b, 16) + ch(c, 16) + ch(d, 16)) / 4
+                val g = (ch(a, 8) + ch(b, 8) + ch(c, 8) + ch(d, 8)) / 4
+                val bl = (ch(a, 0) + ch(b, 0) + ch(c, 0) + ch(d, 0)) / 4
+                uRow[i * uP.pixelStride] = cb(r, g, bl).toByte()
+                vRow[i * vP.pixelStride] = cr(r, g, bl).toByte()
+            }
+            // planes may share memory (semi-planar): write only our own samples there
+            if (uP.pixelStride == 1) { u.position(j * uP.rowStride); u.put(uRow, 0, cw) }
+            else for (i in 0 until cw) u.put(j * uP.rowStride + i * uP.pixelStride, uRow[i * uP.pixelStride])
+            if (vP.pixelStride == 1) { v.position(j * vP.rowStride); v.put(vRow, 0, cw) }
+            else for (i in 0 until cw) v.put(j * vP.rowStride + i * vP.pixelStride, vRow[i * vP.pixelStride])
         }
     }
 

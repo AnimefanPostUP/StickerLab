@@ -238,7 +238,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri) -> Unit, importing: Boo
                 CompactToggle("Double-tap a slider to reset it (no reset buttons)", prefs.doubleTapReset) { v ->
                     appPrefs.update { it.copy(doubleTapReset = v) }
                 }
-                CompactToggle("GPU effects: blurs and motion blur on the graphics chip (experimental)", prefs.gpuEffects) { v ->
+                CompactToggle("GPU rendering: preview and exports drawn on the graphics chip (off = CPU, slower)", prefs.gpuEffects) { v ->
                     appPrefs.update { it.copy(gpuEffects = v) }
                 }
                 CompactSlider(

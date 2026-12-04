@@ -486,4 +486,5 @@ data class AnimDoc(
 
 /** Frame delays GIF players handle reliably (1/100 s); 1 cs is often clamped to 10. */
 val GIF_DELAYS = listOf(2, 3, 4, 5, 6, 8, 10, 12, 15, 20)
-val OUTPUT_SIZES = listOf(128, 256, 320, 384, 512, 640, 768, 1024)
+/** Output edges; the large ones are for video (and drawn on the GPU). */
+val OUTPUT_SIZES = listOf(128, 256, 320, 384, 512, 640, 768, 1024, 1280, 1536, 2048)
