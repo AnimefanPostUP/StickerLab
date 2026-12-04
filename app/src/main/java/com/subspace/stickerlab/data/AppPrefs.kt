@@ -36,6 +36,8 @@ data class AppSettings(
     val defaultOutput: OutputSettings = OutputSettings(),
     val columns: Int = 3,
     val newOpen: Boolean = true,
+    /** Blurs and motion blur on the GPU (experimental; off = always the CPU). */
+    val gpuEffects: Boolean = true,
 ) {
     companion object {
         const val MIN_PANEL_HEIGHT = 160

@@ -252,6 +252,42 @@ class ModRenderer(val w: Int, val h: Int) {
 
     private fun alphaOf(c: Int, f: Float) = (Color.alpha(c) * f.coerceIn(0f, 1f)).roundToInt()
 
+    /**
+     * The part of [b] with any visible pixels, grown by 2 px (so filtered edges sample only
+     * transparency), or null when it is empty. Copies (trail, motion blur, afterimage) draw only
+     * this part: the layer has room around the frame and is mostly empty, and drawing all of it
+     * once per copy made those effects several times slower.
+     */
+    private fun contentRect(b: Bitmap): Rect? {
+        val bw = b.width; val bh = b.height
+        val a = if (bw == w && bh == h) px else IntArray(bw * bh)
+        b.getPixels(a, 0, bw, 0, 0, bw, bh)
+        var x0 = bw; var x1 = -1; var y0 = -1; var y1 = -1
+        for (y in 0 until bh) {
+            val row = y * bw
+            var l = 0
+            while (l < bw && (a[row + l] ushr 24) == 0) l++
+            if (l == bw) continue
+            var r = bw - 1
+            while ((a[row + r] ushr 24) == 0) r--
+            if (y0 < 0) y0 = y
+            y1 = y
+            if (l < x0) x0 = l
+            if (r > x1) x1 = r
+        }
+        if (y0 < 0) return null
+        return Rect((x0 - 2).coerceAtLeast(0), (y0 - 2).coerceAtLeast(0), (x1 + 3).coerceAtMost(bw), (y1 + 3).coerceAtMost(bh))
+    }
+
+    /** Draws the part [r] of [layer] moved by [m] (see [contentRect]). */
+    private fun drawMoved(c: Canvas, layer: Bitmap, m: Matrix, r: Rect?, p: Paint) {
+        if (r == null) return
+        c.save()
+        c.concat(m)
+        c.drawBitmap(layer, r, RectF(r), p)
+        c.restore()
+    }
+
     /** Alpha of the layer, blurred by [radius] (px), as an ALPHA_8 bitmap with its offset. */
     private val blurPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
@@ -261,6 +297,9 @@ class ModRenderer(val w: Int, val h: Int) {
      * third of the radius, then scaled back up.
      */
     private fun blurred(src: Bitmap, radius: Float, horiz: Boolean, vert: Boolean): Bitmap {
+        // on the GPU when it can: a Gaussian about as wide as the three box passes below
+        val sigma = radius / 1.7f
+        GpuFx.blur(src, if (horiz) sigma else 0f, if (vert) sigma else 0f)?.let { return it }
         val f = max(1f, radius / 3f)
         val w = if (horiz) max(1, (src.width / f).roundToInt()) else src.width
         val h = if (vert) max(1, (src.height / f).roundToInt()) else src.height
@@ -838,12 +877,13 @@ class ModRenderer(val w: Int, val h: Int) {
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
         if (Color.alpha(col) > 0) paint.colorFilter = ColorMatrixColorFilter(ColorMatrices.toward(col, Color.alpha(col) / 255f))
         val move = ctx.moveTo
+        val area = if (move != null) contentRect(ctx.layer) else null
         for (k in n downTo 1) {
             paint.alpha = (255 * (1f - m.p("fade") * k / (n + 0.5f)).coerceIn(0.05f, 1f) * 0.8f).roundToInt()
             val tt = frac(ctx.t - k * dt)
             // the layer as it is now (color, glow, afterimages…) where the element was; else the bare element
             val mm = move?.invoke(tt)
-            if (mm != null) c.drawBitmap(ctx.layer, mm, paint) else base(tt, c, paint)
+            if (mm != null) drawMoved(c, ctx.layer, mm, area, paint) else base(tt, c, paint)
         }
         paint.colorFilter = null
         return Out.DRAWN_NO_CLIP
@@ -863,12 +903,25 @@ class ModRenderer(val w: Int, val h: Int) {
         paint.blendMode = BlendMode.PLUS
         paint.alpha = (255f / n).roundToInt().coerceAtLeast(1)
         val move = ctx.moveTo
-        for (k in 0 until n) {
-            val f = k / (n - 1f)
-            val tt = frac(ctx.t + if (centered) (f - 0.5f) * win else -f * win)
+        val area = if (move != null) contentRect(ctx.layer) else null
+        fun times() = (0 until n).map { k -> val f = k / (n - 1f); frac(ctx.t + if (centered) (f - 0.5f) * win else -f * win) }
+        if (move != null) {
+            // the copies of the layer moved along the motion, added up on the GPU
+            val moves = times().map { move(it) }
+            if (moves.all { it != null }) {
+                val gpu = GpuFx.render(c.width, c.height) { g -> moves.forEach { mm -> drawMoved(g, ctx.layer, mm!!, area, paint) } }
+                if (gpu != null) {
+                    paint.reset()
+                    c.drawBitmap(gpu, 0f, 0f, null)
+                    gpu.recycle()
+                    return Out.DRAWN_NO_CLIP
+                }
+            }
+        }
+        for (tt in times()) {
             // the layer as it is now (with earlier effects) moved along the motion; else the bare element
             val mm = move?.invoke(tt)
-            if (mm != null) c.drawBitmap(ctx.layer, mm, paint) else base(tt, c, paint)
+            if (mm != null) drawMoved(c, ctx.layer, mm, area, paint) else base(tt, c, paint)
         }
         paint.reset()
         return Out.DRAWN_NO_CLIP
@@ -899,6 +952,7 @@ class ModRenderer(val w: Int, val h: Int) {
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
         if (m.p("additive") > 0.5f) paint.blendMode = BlendMode.PLUS
         val snap = floor(ctx.t * rate)
+        val area = if (ctx.moveTo != null) contentRect(ctx.layer) else null
         for (k in n downTo 1) {
             val f = if (n == 1) 0f else (k - 1) / (n - 1f)
             val col = lerpColor(ca, cb, f)
@@ -913,7 +967,7 @@ class ModRenderer(val w: Int, val h: Int) {
             sc.scale(g, g, ctx.center.x, ctx.center.y)
             // the layer as it is now (color, glow, earlier effects) where the element was; else the bare element
             val mm = ctx.moveTo?.invoke(tt)
-            if (mm != null) sc.drawBitmap(ctx.layer, mm, paint) else base(tt, sc, paint)
+            if (mm != null) drawMoved(sc, ctx.layer, mm, area, paint) else base(tt, sc, paint)
             sc.restore()
         }
         paint.reset()

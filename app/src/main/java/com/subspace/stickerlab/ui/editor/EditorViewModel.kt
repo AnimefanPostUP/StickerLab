@@ -12,6 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.subspace.stickerlab.anim.FrameRenderer
 import com.subspace.stickerlab.anim.GifExport
+import com.subspace.stickerlab.anim.GpuFx
 import com.subspace.stickerlab.anim.MatrixMath
 import com.subspace.stickerlab.anim.SceneEval
 import com.subspace.stickerlab.anim.StickerCache
@@ -52,6 +53,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +64,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -244,10 +249,28 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val renderThread = Dispatchers.Default.limitedParallelism(1)
     private val renderer = FrameRenderer(PREVIEW)
     private val previewCache = StickerCache({ previews }) { el -> previewEdge(el) }
-    private var cacheDoc: AnimDoc? = null
-    private var cacheCam = false
-    private var cacheVersion = -1
-    private var cache: Array<ImageBitmap?> = emptyArray()
+    /** The preview frames of one document, as rendered so far (on demand and ahead of playback). */
+    private class FrameCache(val doc: AnimDoc, val version: Int, val cam: Boolean, val gpu: Boolean, n: Int) {
+        val frames = AtomicReferenceArray<ImageBitmap?>(n)
+        fun matches(d: AnimDoc, v: Int, c: Boolean, g: Boolean) = version == v && cam == c && gpu == g && doc == d
+    }
+    /** Live preview render times (logged as "StickerLabPerf" to compare GPU / CPU effects). */
+    private var perfNanos = 0L
+    private var perfCount = 0
+
+    init {
+        // the GPU effects switch (Settings); cached frames are redrawn with the new setting
+        viewModelScope.launch {
+            appPrefs.settings.collect { s -> GpuFx.enabled = s.gpuEffects }
+        }
+    }
+    @Volatile private var frameCache: FrameCache? = null
+    /** Renders the rest of the loop ahead of playback after a change (see [renderAhead]). */
+    private var ahead: Job? = null
+    /** One renderer per render-ahead worker (renderers are not shared between threads). */
+    private val aheadRenderers by lazy {
+        List((Runtime.getRuntime().availableProcessors() - 2).coerceIn(1, AHEAD_WORKERS)) { FrameRenderer(PREVIEW) }
+    }
     private var loop: Job? = null
     private var saveJob: Job? = null
     private var exportJob: Job? = null
@@ -1447,16 +1470,58 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun frameAt(doc: AnimDoc, i: Int, cameraView: Boolean): ImageBitmap? {
         if (previews.isEmpty() && doc.elements.any { it.isSticker }) return null
-        if (doc != cacheDoc || cacheVersion != imagesVersion || cameraView != cacheCam) {
-            cacheDoc = doc; cacheVersion = imagesVersion; cacheCam = cameraView
+        var fc = frameCache
+        val gpu = GpuFx.enabled
+        if (fc == null || !fc.matches(doc, imagesVersion, cameraView, gpu)) {
             // cache only what fits comfortably (~64 MB); long animations render live
             val bytes = doc.output.frames.toLong() * PREVIEW * PREVIEW * 4
-            cache = if (bytes <= 64L shl 20) arrayOfNulls(doc.output.frames) else emptyArray()
+            fc = FrameCache(doc, imagesVersion, cameraView, gpu, if (bytes <= 64L shl 20) doc.output.frames else 0)
+            frameCache = fc
+            renderAhead(fc)
         }
-        cache.getOrNull(i)?.let { return it }
+        if (i < fc.frames.length()) fc.frames.get(i)?.let { return it }
+        val t0 = System.nanoTime()
         val img = renderer.render(previewCache, doc, i, doc.output.frames, cameraView).asImageBitmap()
-        if (i < cache.size) cache[i] = img
+        perfNanos += System.nanoTime() - t0
+        if (++perfCount == 30) {
+            android.util.Log.d("StickerLabPerf", "preview frame %.1f ms (gpu effects %s)".format(perfNanos / 1e6 / perfCount, if (gpu) "on" else "off"))
+            perfNanos = 0L; perfCount = 0
+        }
+        if (i < fc.frames.length()) fc.frames.compareAndSet(i, null, img)
         return img
+    }
+
+    /**
+     * After a change, fills [fc] ahead of the playhead on background workers (own renderers, other
+     * cores), so playback is smooth again long before it has gone round the loop once. Waits until
+     * the document has settled (a slider being dragged changes it every few ms: those frames are
+     * never needed), and stops as soon as a newer document is shown.
+     */
+    private fun renderAhead(fc: FrameCache) {
+        val prev = ahead
+        ahead = viewModelScope.launch(Dispatchers.Default) {
+            // the workers of the last document must be done before their renderers are used again
+            prev?.cancelAndJoin()
+            val n = fc.frames.length()
+            if (n == 0) return@launch
+            delay(AHEAD_SETTLE_MS)
+            if (frameCache !== fc) return@launch
+            val from = _index.value
+            val next = AtomicInteger(0)
+            coroutineScope {
+                for (r in aheadRenderers) launch {
+                    while (isActive && frameCache === fc) {
+                        val k = next.getAndIncrement()
+                        if (k >= n) break
+                        // from the frame after the playhead on, round the loop
+                        val i = (from + 1 + k) % n
+                        if (fc.frames.get(i) != null) continue
+                        val img = runCatching { r.render(previewCache, fc.doc, i, n, fc.cam).asImageBitmap() }.getOrNull() ?: continue
+                        fc.frames.compareAndSet(i, null, img)
+                    }
+                }
+            }
+        }
     }
 
     private fun overlayAt(doc: AnimDoc, i: Int, u: EditorUi, showAnchors: Boolean): Overlay =
@@ -1795,6 +1860,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val THUMB = 128
         const val THUMB_FRAMES = 12
         const val MAX_HISTORY = 100
+        /** Most background workers rendering preview frames ahead of playback. */
+        const val AHEAD_WORKERS = 3
+        /** How long the document must stay unchanged before frames are rendered ahead (ms). */
+        const val AHEAD_SETTLE_MS = 120L
         val ANCHOR_COLORS = listOf(0xFFFF4081.toInt(), 0xFF00E676.toInt(), 0xFFFFC400.toInt(), 0xFF2979FF.toInt(), 0xFFD500F9.toInt(), 0xFFFF6D00.toInt())
     }
 }

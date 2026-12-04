@@ -238,6 +238,9 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri) -> Unit, importing: Boo
                 CompactToggle("Double-tap a slider to reset it (no reset buttons)", prefs.doubleTapReset) { v ->
                     appPrefs.update { it.copy(doubleTapReset = v) }
                 }
+                CompactToggle("GPU effects: blurs and motion blur on the graphics chip (experimental)", prefs.gpuEffects) { v ->
+                    appPrefs.update { it.copy(gpuEffects = v) }
+                }
                 CompactSlider(
                     "Panel height", prefs.panelHeightDp.toFloat(),
                     AppSettings.MIN_PANEL_HEIGHT.toFloat()..AppSettings.MAX_PANEL_HEIGHT.toFloat(), AppSettings().panelHeightDp.toFloat(),
