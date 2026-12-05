@@ -45,6 +45,8 @@ data class AppSettings(
     val cacheMemoryMb: Int = DEFAULT_CACHE_MB,
     /** The editor shows memory use and frame times over the preview. */
     val showPerf: Boolean = false,
+    /** The small hierarchy beside the bottom panel (pick elements from any tab). */
+    val miniHierarchy: Boolean = true,
 ) {
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20

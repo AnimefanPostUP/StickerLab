@@ -95,6 +95,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.draw.scale
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.alpha
@@ -251,6 +252,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var jointGhost by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
     var previewRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     var previewBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    var screenBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // the bottom panel under the preview (tab bar and the panel itself, as tall as set in the settings)
+    val bottomHeight = with(density) { (screenBounds.bottom - previewBounds.bottom).coerceAtLeast(0f).toDp() }
     // the rig tool starts zoomed out a little (room around the frame for joints outside it); back to normal when done
     val rigOpen = ui.rigTool != null
     LaunchedEffect(rigOpen) {
@@ -313,7 +318,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
+        Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).onGloballyPositioned { screenBounds = it.boundsInRoot() }) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }) {
                     PreviewCanvas(
@@ -454,7 +459,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 val panelHeight = prefs.panelHeightDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.MAX_PANEL_HEIGHT).dp
                 Row(Modifier.fillMaxWidth().height(panelHeight)) {
                 // a small hierarchy beside the panel: pick elements without going to Layers
-                if (tab != EditorTab.LAYERS) {
+                if (tab != EditorTab.LAYERS && prefs.miniHierarchy) {
                     MiniHierarchy(ui, vm, Modifier.width(96.dp).fillMaxHeight()) { el ->
                         pickedName = el.name.ifBlank { el.kind.label }; pickedTick++
                     }
@@ -474,6 +479,16 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                     fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp),
                                 )
                             }
+                        }
+                        if (tab == EditorTab.LAYERS) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                "Small hierarchy beside the other tabs", fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 4.dp),
+                            )
+                            androidx.compose.material3.Switch(
+                                prefs.miniHierarchy, { on -> vm.appPrefs.update { it.copy(miniHierarchy = on) } },
+                                Modifier.scale(0.8f),
+                            )
                         }
                         when (tab) {
                             EditorTab.LAYERS -> LayersPanel(
@@ -533,6 +548,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 visible = ui.rigTool != null && rigEl != null,
                 onClose = vm::stopRig,
                 modifier = Modifier.align(Alignment.BottomCenter),
+                // covers the whole bottom panel
+                height = bottomHeight.takeIf { it > 120.dp },
                 header = {
                     Text(
                         "Rig: " + (rigEl?.name?.ifBlank { rigEl.kind.label } ?: ""), fontSize = 16.sp, fontWeight = FontWeight.Medium,

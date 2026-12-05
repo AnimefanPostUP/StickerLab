@@ -142,18 +142,37 @@ private fun AnchorItem(a: Anchor, ui: EditorUi, vm: EditorViewModel, onPlace: (P
                 vm.edit { d -> d.updateAnchor(a.id) { it.copy(followMove = m, followScale = s, followRotate = r) } }
             }
             val owner = doc.element(a.elementId)
-            val hasBones = owner?.rig?.bones?.isNotEmpty() == true
-            if (hasBones || a.onBone) {
+            // which of its effects move pixels (and so the anchor with them)
+            val warps = owner?.mods.orEmpty().filter {
+                it.on && it.type in setOf(
+                    com.subspace.stickerlab.data.ModType.BEND, com.subspace.stickerlab.data.ModType.FISHEYE,
+                    com.subspace.stickerlab.data.ModType.TWIRL, com.subspace.stickerlab.data.ModType.RIPPLE,
+                    com.subspace.stickerlab.data.ModType.WAVE,
+                )
+            }.map { it.spec.label }.distinct()
+            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Stick to the picture", fontSize = 12.sp)
+                    Text(
+                        if (warps.isNotEmpty()) "Moves with the pixels under it through ${warps.joinToString(", ")}: hook elements onto it and they follow."
+                        else "Moves with the pixels under it as its effects bend and warp them (Bend / Jiggle, Fisheye, Twirl, Ripple, Wave).",
+                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                androidx.compose.material3.Switch(a.onBone, { on -> vm.setAnchorStuck(a.id, on, a.catchBone) })
+            }
+            if (owner?.rig?.bones?.isNotEmpty() == true || a.catchBone) {
                 androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Catch onto the closest bone", fontSize = 12.sp)
                         Text(
-                            if (owner?.mods?.any { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND } == true) "Swings along with that bone of its Bend / Jiggle."
+                            if (owner?.mods?.any { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND } == true)
+                                "Swings fully with the bone nearest to it (the picture blends the bones near a point; this does not)."
                             else "Needs the element's Bend / Jiggle effect on.",
                             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    androidx.compose.material3.Switch(a.onBone, { on -> vm.setAnchorOnBone(a.id, on) })
+                    androidx.compose.material3.Switch(a.catchBone, { on -> vm.setAnchorStuck(a.id, a.onBone, on) })
                 }
             }
         }

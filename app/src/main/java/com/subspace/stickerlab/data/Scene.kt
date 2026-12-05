@@ -322,11 +322,19 @@ data class Anchor(
     val followRotate: Boolean = true,
     val colorArgb: Int = 0xFFFF4081.toInt(),
     /**
-     * Rides on the closest bone of its element's rig: turns with that bone as the Bend / Jiggle
-     * effect swings it (the bone closest to the anchor's rest position).
+     * Sticks to the picture: carried through its element's effects like the pixel under it (bent
+     * by the rig's Bend / Jiggle, bulged, twirled, rippled, waved). The name stays for saved projects.
      */
     val onBone: Boolean = false,
-)
+    /**
+     * Rides on the closest bone of its element's rig: turns with that one bone, fully, as the
+     * Bend / Jiggle swings it (the picture blends the bones near a point: this does not).
+     */
+    val catchBone: Boolean = false,
+) {
+    /** Carried through its element's effects at all ([onBone] or [catchBone]). */
+    val stuck: Boolean get() = onBone || catchBone
+}
 
 @Serializable
 enum class AnchorMode(val label: String) {

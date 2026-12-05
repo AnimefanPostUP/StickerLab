@@ -75,6 +75,8 @@ fun ColumnScope.RigPanel(
     onTrashRect: (Rect) -> Unit,
 ) {
     val onTool: ((RigTool) -> RigTool) -> Unit = vm::setRigTool
+    // add / delete first: always in reach, in every mode
+    JointTools(tool, trashHot, vm, onJointDrag, onJointDrop, onTrashRect)
     // the modes: one switch, set apart from the rest
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
@@ -103,7 +105,10 @@ fun ColumnScope.RigPanel(
         }
     }
     when (tool.mode) {
-        RigMode.BONES -> BonesMode(tool, trashHot, vm, onJointDrag, onJointDrop, onTrashRect)
+        RigMode.BONES -> Hint(
+            "Tap empty room (or drag a joint out of the box) for a new joint: it joins the selected one. " +
+                "Tap a joint to select it, drag it to move it, onto the trash to delete it.",
+        )
         RigMode.CUT -> {
             SegmentedBar(listOf("Cut", "Connect"), if (tool.connect) 1 else 0, Modifier.fillMaxWidth()) { i -> onTool { it.copy(connect = i == 1) } }
             Hint(
@@ -119,7 +124,7 @@ fun ColumnScope.RigPanel(
 }
 
 @Composable
-private fun BonesMode(
+private fun JointTools(
     tool: RigTool,
     trashHot: Boolean,
     vm: EditorViewModel,
@@ -148,7 +153,7 @@ private fun BonesMode(
             verticalArrangement = Arrangement.Center,
         ) {
             Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White).border(3.dp, Color(0xFFFFB300), CircleShape))
-            Text("Joint", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text("+ Add", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
         }
         // the trash: drop a joint on it, or tap to delete the selected joint
         Column(
@@ -160,7 +165,7 @@ private fun BonesMode(
                 .clickable(enabled = tool.selectedJoint != null) { vm.rigDeleteJoint() },
         ) {
             Icon(Icons.Filled.Delete, "Delete joint", Modifier.size(20.dp), tint = if (trashHot) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer)
-            Text("Trash", fontSize = 10.sp, color = if (trashHot) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer)
+            Text("Delete", fontSize = 10.sp, color = if (trashHot) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer)
         }
         Column(Modifier.weight(1f)) {
             OutlinedButton(
@@ -173,10 +178,6 @@ private fun BonesMode(
             }
         }
     }
-    Hint(
-        "Tap empty room (or drag a joint out of the box) for a new joint: it joins the selected one. " +
-            "Tap a joint to select it, drag it to move it, onto the trash to delete it.",
-    )
 }
 
 @Composable

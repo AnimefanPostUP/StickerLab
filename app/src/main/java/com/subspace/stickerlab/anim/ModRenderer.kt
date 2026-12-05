@@ -36,6 +36,7 @@ import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -511,6 +512,7 @@ abstract class Effects(val w: Int, val h: Int) {
             ModType.AFTERIMAGE -> afterimage(m, ctx, c)
             ModType.BEND -> bend(m, ctx, c)
             ModType.MIRROR -> mirror(m, ctx, c)
+            ModType.INFINITE_ZOOM -> infiniteZoom(m, ctx, c)
             ModType.KALEIDOSCOPE -> kaleidoscope(m, ctx, c)
             ModType.CAPTION -> { Captions.draw(c, m, ctx, w, h, m.text, paint); Out.DRAWN_NO_CLIP }
             ModType.DEEP_FRY -> deepFry(m, ctx, c)
@@ -984,6 +986,46 @@ abstract class Effects(val w: Int, val h: Int) {
      * Mirror: one half (or the top left quarter) of the layer kept, the rest drawn as its mirror
      * image. The line runs through the anchor at "angle", turned "speed" whole turns per loop.
      */
+    /**
+     * Infinite zoom: copies of the element nested inside each other, each [zoom] times smaller than
+     * the next, all growing by one level per round. A copy fades in as the smallest and out as it
+     * grows past the full size, so after a round the picture is the same again (seamless loop).
+     */
+    private fun infiniteZoom(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val ctr = anchorOr(ctx, m, ctx.center)
+        val z = m.p("zoom").coerceAtLeast(1.05f)
+        val n = m.i("copies").coerceAtLeast(1)
+        val sp = m.i("speed")
+        val u = when {
+            sp == 0 -> 0f
+            sp > 0 -> frac(ctx.t * sp)
+            else -> 1f - frac(ctx.t * -sp)
+        }
+        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
+        // biggest first, the smaller ones on top (each nested inside the one before)
+        for (i in -1..n) {
+            // level position on the log scale: 0 = full size, 1 = one level bigger, -n = the smallest
+            val v = u - i
+            val alpha = when {
+                v > 0f -> 1f - v
+                v < -(n - 1) -> (v + n).coerceIn(0f, 1f)
+                else -> 1f
+            }
+            if (alpha <= 0.003f) continue
+            val k = z.toDouble().pow(v.toDouble()).toFloat()
+            paint.alpha = (alpha * 255).roundToInt()
+            c.save()
+            c.translate(ctr.x, ctr.y)
+            c.rotate(m.p("turn") * v)
+            c.scale(k, k)
+            c.translate(-ctr.x, -ctr.y)
+            ctx.layer.draw(c, 0f, 0f, paint)
+            c.restore()
+        }
+        if (m.p("keep") > 0.5f) { paint.alpha = 255; ctx.layer.draw(c, 0f, 0f, paint) }
+        return Out.DRAWN_NO_CLIP
+    }
+
     private fun mirror(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val ctr = anchorOr(ctx, m, ctx.center)
         val side = m.i("side")

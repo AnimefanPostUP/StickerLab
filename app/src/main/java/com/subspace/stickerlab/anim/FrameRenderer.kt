@@ -27,20 +27,24 @@ import kotlin.math.sign
  * too, not only the effect when it draws). Kept per document while it stays the same.
  */
 object RigSolver {
-    private var doc: AnimDoc? = null
-    private val cache = HashMap<String, Array<FloatArray>>()
+    /** Solutions of the last few documents (by identity: each edit makes a new one). */
+    private val docs = ArrayDeque<Pair<AnimDoc, HashMap<String, Array<FloatArray>>>>()
+
+    private fun cacheOf(d: AnimDoc): HashMap<String, Array<FloatArray>> {
+        docs.firstOrNull { it.first === d }?.let { return it.second }
+        if (docs.size >= 4) docs.removeLast()
+        return HashMap<String, Array<FloatArray>>().also { docs.addFirst(d to it) }
+    }
     /** Solving now (on this thread): anchors on bones met meanwhile stay rigid (no endless loop). */
     private val busy = ThreadLocal<Boolean>()
+    val solving: Boolean get() = busy.get() == true
 
     fun solve(ev: SceneEval, el: Element, m: com.subspace.stickerlab.data.VisualMod): Array<FloatArray>? {
         if (busy.get() == true) return null
         val amount = m.p("amount"); val stiff = m.p("stiffness"); val spring = m.p("spring")
         val limit = if (m.p("limits") > 0.5f) m.p("limit") / 100f else -1f
         val key = "${el.id}/${ev.size}/$amount/$stiff/$spring/$limit"
-        synchronized(this) {
-            if (doc !== ev.base) { doc = ev.base; cache.clear() }
-            cache[key]?.let { return it }
-        }
+        synchronized(this) { cacheOf(ev.base)[key]?.let { return it } }
         val tree = el.rig.tree()
         busy.set(true)
         val sol = try {
@@ -52,7 +56,7 @@ object RigSolver {
         } finally {
             busy.set(false)
         }
-        synchronized(this) { if (doc === ev.base) cache[key] = sol }
+        synchronized(this) { cacheOf(ev.base)[key] = sol }
         return sol
     }
 
@@ -70,6 +74,23 @@ object RigSolver {
         return best
     }
 }
+
+/** A rig at one moment: its bones as a tree, each one's turn (local pixels), and the effect's Smooth. */
+class RigNow(val tree: List<com.subspace.stickerlab.data.TreeBone>, val bones: Array<Matrix>, val smooth: Float) {
+    /** Where joint ([x], [y], local pixels) of [id] is now: carried by the bone ending at it (roots stay). */
+    fun joint(id: String, x: Float, y: Float): PointF {
+        val i = tree.indexOfFirst { it.to.id == id }
+        return if (i < 0) PointF(x, y) else MatrixMath.map(bones[i], x, y)
+    }
+
+    /** The turn that carries joint [id] (null = a root joint, it does not move). */
+    fun carrying(id: String): Matrix? = tree.indexOfFirst { it.to.id == id }.takeIf { it >= 0 }?.let { bones[it] }
+}
+
+private val NO_RIG = RigNow(emptyList(), emptyArray(), 0f)
+
+/** Elements whose effects a point is being carried through now (on this thread): no endless loops. */
+private val sticking = ThreadLocal.withInitial { HashSet<String>() }
 
 /** The pictures of a scene, ready for drawing (color key applied per element). */
 fun interface StickerSource {
@@ -302,8 +323,137 @@ class SceneEval(
     fun anchorWorld(id: String): PointF? {
         val a = doc.anchor(id) ?: return null
         if (a.elementId == null || doc.element(a.elementId) == null) return PointF(a.x * s, a.y * s)
-        val local = if (a.onBone) onBone(a.elementId, a.x * s, a.y * s) else null
-        return MatrixMath.map(anchorMatrix(a.elementId, a.followMove, a.followScale, a.followRotate), local?.x ?: (a.x * s), local?.y ?: (a.y * s))
+        val w = MatrixMath.map(anchorMatrix(a.elementId, a.followMove, a.followScale, a.followRotate), a.x * s, a.y * s)
+        return if (a.stuck) stick(a.elementId, w, warps = a.onBone, bone = a.catchBone) else w
+    }
+
+    /** [p] (frame pixels) un-carried as anchor [a] is ([stick] undone with its settings). */
+    fun unstickAnchor(a: com.subspace.stickerlab.data.Anchor, elementId: String, p: PointF): PointF =
+        if (!a.stuck) p else solve2(p) { x, y -> stick(elementId, PointF(x, y), warps = a.onBone, bone = a.catchBone) }
+
+    /**
+     * Frame point [p] (pixels) carried through [elementId]'s effects the way the pixel there is:
+     * bent by the rig (Bend / Jiggle), bulged, twirled, rippled, waved. Effects that do not move
+     * pixels (colors, blurs, copies) leave it where it is.
+     */
+    fun stick(elementId: String, p: PointF, warps: Boolean = true, bone: Boolean = false): PointF {
+        val st = state(elementId) ?: return p
+        val busyNow = sticking.get()
+        if (!busyNow.add(elementId)) return p
+        try {
+            val el = st.el
+            val center = MatrixMath.map(st.world, 0f, 0f)
+            val b = bounds(st)
+            val radius = max(b.width(), b.height()) / 2
+            val pivot = if (el.pivot.on) MatrixMath.map(st.world, el.pivot.x * s, el.pivot.y * s) else null
+            val inv = MatrixMath.inverse(st.world)
+            var q = PointF(p.x, p.y)
+            var bendDone = false
+            for (m in el.mods) {
+                if (!m.on || m.type.isText || m.opacity <= 0f) continue
+                // only the bone: the other effects leave it
+                if (!warps && m.type != com.subspace.stickerlab.data.ModType.BEND) continue
+                val tm = if (m.spec.timed && (!m.timing.isLinear || m.offset != 0f)) {
+                    m.timing.warp(shifted(t, m.offset), kotlin.math.abs(m.i("speed")).coerceAtLeast(1))
+                } else t
+                val ctr = if (m.anchor.mode == AnchorMode.DEFAULT) pivot ?: center else refWorld(el, m.anchor) ?: center
+                val moved: PointF? = when (m.type) {
+                    com.subspace.stickerlab.data.ModType.BEND -> if (bendDone) null else {
+                        bendDone = true
+                        val l = MatrixMath.map(inv, q.x, q.y)
+                        val turned = if (bone) {
+                            // the closest bone carries it all the way
+                            rigNow(elementId)?.let { pose -> MatrixMath.map(pose.bones[RigSolver.closest(pose.tree, l.x, l.y, s)], l.x, l.y) }
+                        } else onBone(elementId, l.x, l.y)
+                        turned?.let { MatrixMath.map(st.world, it.x, it.y) }
+                    }
+                    com.subspace.stickerlab.data.ModType.FISHEYE -> {
+                        val sp = m.i("speed")
+                        val k = m.p("amount") * (if (sp == 0) 1f else 0.5f - 0.5f * kotlin.math.cos(TAU * sp * tm))
+                        if (kotlin.math.abs(k) < 0.01f) null else {
+                            val e = if (k >= 0f) 1f + 1.5f * k else 1f / (1f + 1.5f * -k)
+                            unwarp(Warp.BULGE, q, ctr, max(2f, m.p("radius") * radius), e, 0f, 0f)
+                        }
+                    }
+                    com.subspace.stickerlab.data.ModType.TWIRL -> {
+                        val sp = m.i("speed")
+                        val deg = m.p("angle") * (if (sp == 0) 1f else kotlin.math.sin(TAU * sp * tm))
+                        if (kotlin.math.abs(deg) < 0.5f) null else unwarp(Warp.TWIRL, q, ctr, max(2f, m.p("radius") * radius), deg, 0f, 0f)
+                    }
+                    com.subspace.stickerlab.data.ModType.RIPPLE -> {
+                        val amp = m.p("amount") * 0.03f * s
+                        if (amp < 0.2f) null else unwarp(Warp.RIPPLE, q, ctr, max(2f, m.p("radius") * radius), amp, max(2f, m.p("length") * s), m.i("speed") * tm)
+                    }
+                    com.subspace.stickerlab.data.ModType.WAVE -> wave(m, q, tm, center)
+                    else -> null
+                }
+                if (moved != null) {
+                    // a see-through effect moves the point only part of the way
+                    val o = m.opacity.coerceIn(0f, 1f)
+                    q = PointF(q.x + (moved.x - q.x) * o, q.y + (moved.y - q.y) * o)
+                }
+            }
+            return q
+        } finally {
+            busyNow.remove(elementId)
+        }
+    }
+
+    /** The other way ([stick] undone): the frame point that [stick] carries to [p]. */
+    fun unstick(elementId: String, p: PointF): PointF = solve2(p) { x, y -> stick(elementId, PointF(x, y)) }
+
+    /** Where a remap warp ([Warp.source]: from where each pixel takes its color) puts the pixel at [p]. */
+    private fun unwarp(kind: Int, p: PointF, c: PointF, radius: Float, a: Float, b: Float, cc: Float): PointF {
+        val out = FloatArray(2)
+        // the pixel lands at d with source(d) = p
+        return solve2(p) { x, y -> if (Warp.source(kind, x, y, c.x, c.y, radius, a, b, cc, out)) PointF(out[0], out[1]) else PointF(x, y) }
+    }
+
+    /**
+     * The point x with f(x) = [target] (Newton steps, the slope measured; halved while a step makes
+     * it worse). Starts at [target] itself: the warps here move points by a bit, not across the frame.
+     */
+    private fun solve2(target: PointF, f: (Float, Float) -> PointF): PointF {
+        var x = target.x; var y = target.y
+        var v = f(x, y)
+        var err = kotlin.math.hypot(v.x - target.x, v.y - target.y)
+        val h = 0.25f
+        for (it in 0 until 24) {
+            if (err < 0.01f) break
+            val fx = f(x + h, y); val fy = f(x, y + h)
+            val a = (fx.x - v.x) / h; val c = (fx.y - v.y) / h
+            val b = (fy.x - v.x) / h; val d = (fy.y - v.y) / h
+            val det = a * d - b * c
+            val ex = target.x - v.x; val ey = target.y - v.y
+            var sx: Float; var sy: Float
+            if (kotlin.math.abs(det) < 1e-6f) { sx = ex; sy = ey } else { sx = (d * ex - b * ey) / det; sy = (-c * ex + a * ey) / det }
+            var k = 1f
+            var moved = false
+            while (k > 1f / 64f) {
+                val nv = f(x + sx * k, y + sy * k)
+                val ne = kotlin.math.hypot(nv.x - target.x, nv.y - target.y)
+                if (ne < err) { x += sx * k; y += sy * k; v = nv; err = ne; moved = true; break }
+                k /= 2f
+            }
+            if (!moved) break
+        }
+        return PointF(x, y)
+    }
+
+    /** The Wave effect moves pixels along a sine (turned about the element for a free direction). */
+    private fun wave(m: com.subspace.stickerlab.data.VisualMod, p: PointF, tm: Float, center: PointF): PointF? {
+        val amp = m.p("amount") * 0.06f * s
+        if (amp < 0.2f) return null
+        val len = (0.08f + m.p("length") * 0.9f) * s
+        val ph = TAU * m.i("speed") * tm
+        var dir = m.i("dir")
+        val rot = if (dir == 3) m.p("rot") else 0f
+        if (dir == 3) dir = 0
+        val r = Matrix().apply { setRotate(-rot, center.x, center.y) }
+        val l = MatrixMath.map(r, p.x, p.y)
+        val dx = if (dir == 0 || dir == 2) amp * kotlin.math.sin(TAU * l.y / len + ph) else 0f
+        val dy = if (dir == 1 || dir == 2) amp * kotlin.math.sin(TAU * l.x / len + ph + 1.1f) else 0f
+        return MatrixMath.map(MatrixMath.inverse(r), l.x + dx, l.y + dy)
     }
 
     /**
@@ -311,16 +461,33 @@ class SceneEval(
      * Jiggle effect turns it now; null = no rig, no effect on, or the rig is being solved already.
      */
     fun onBone(elementId: String, x: Float, y: Float): PointF? {
+        val pose = rigNow(elementId) ?: return null
+        // the same blend of bones as the bent picture: the point moves with the picture under it
+        val wt = FloatArray(pose.tree.size + 1)
+        Jiggle.weights(pose.tree, x, y, s, pose.smooth, wt)
+        var dx = 0f; var dy = 0f
+        for (b in pose.tree.indices) {
+            if (wt[b] <= 0f) continue
+            val q = MatrixMath.map(pose.bones[b], x, y)
+            dx += (q.x - x) * wt[b]; dy += (q.y - y) * wt[b]
+        }
+        return PointF(x + dx, y + dy)
+    }
+
+    /** [elementId]'s rig as its Bend / Jiggle effect turns it now (local pixels); null = no rig or no effect on. */
+    fun rigNow(elementId: String): RigNow? {
+        rigNows[elementId]?.let { return it.takeIf { r -> r !== NO_RIG } }
         val st = state(elementId) ?: return null
         val el = st.el
-        val m = el.mods.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND } ?: return null
-        val tree = el.rig.tree()
-        if (tree.isEmpty()) return null
-        val sol = RigSolver.solve(this, el, m) ?: return null
-        val bones = Jiggle.pose(tree, Jiggle.at(sol, t), s)
-        val i = RigSolver.closest(tree, x, y, s)
-        return MatrixMath.map(bones[i], x, y)
+        val m = el.mods.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND }
+        val tree = if (m == null) emptyList() else el.rig.tree()
+        val sol = if (m == null || tree.isEmpty()) null else RigSolver.solve(this, el, m)
+        // (not kept while the rig is being solved: that answer is only "rigid for now")
+        if (sol == null) { if (RigSolver.solving) return null; rigNows[elementId] = NO_RIG; return null }
+        return RigNow(tree, Jiggle.pose(tree, Jiggle.at(sol, t), s), m!!.p("smooth")).also { rigNows[elementId] = it }
     }
+
+    private val rigNows = HashMap<String, RigNow>()
 
     /** The other way ([onBone] undone): where to put an anchor on a bone so it shows at local point ([x], [y]) now. */
     fun offBone(elementId: String, x: Float, y: Float): PointF {

@@ -87,4 +87,92 @@ class AnchorOnBoneTest {
         assertEquals(up, RigSolver.closest(tree, 1f, -20f, 200f))
         assertEquals(side, RigSolver.closest(tree, 20f, 1f, 200f))
     }
+
+    @Test
+    fun theRigSwingsOverTheLoop() {
+        val d = doc(onBone = true, bend = true)
+        val tips = (0 until 8).map { k ->
+            val pose = SceneEval(d, k / 8f, size, { blank }).rigNow("s")!!
+            pose.joint("j2", 0f, -0.15f * size)
+        }
+        val spread = tips.maxOf { it.x } - tips.minOf { it.x }
+        assertTrue("the tip joint swings ($spread px)", spread > 1f)
+        // the root joint stays
+        assertEquals(0f, SceneEval(d, 0.3f, size, { blank }).rigNow("s")!!.joint("j1", 0f, 0f).x, 1e-4f)
+        // no effect: no pose
+        assertTrue(SceneEval(doc(onBone = true, bend = false), 0.3f, size, { blank }).rigNow("s") == null)
+    }
+
+    private fun warped(onBone: Boolean, mods: List<VisualMod>): AnimDoc {
+        val el = Element(
+            id = "s", name = "Shape", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()),
+            transform = Transform(x = 0.5f, y = 0.5f, size = 0.6f), mods = mods,
+        )
+        val a = Anchor("a", "A", elementId = "s", x = 0.1f, y = 0.05f, onBone = onBone)
+        return AnimDoc(version = 2, elements = listOf(el), anchors = listOf(a))
+    }
+
+    @Test
+    fun sticksThroughWarps() {
+        for (m in listOf(
+            VisualMod("f", ModType.FISHEYE), VisualMod("t", ModType.TWIRL),
+            VisualMod("r", ModType.RIPPLE, params = mapOf("amount" to 1f)), VisualMod("w", ModType.WAVE, params = mapOf("amount" to 1f)),
+        )) {
+            val p = at(warped(false, listOf(m)), 0.1f); val q = at(warped(true, listOf(m)), 0.1f)
+            assertTrue("${m.type} moves the anchor", abs(p.x - q.x) + abs(p.y - q.y) > 0.5f)
+            // and it lands where the warp takes the pixel: the warp maps it back to where it was
+            if (m.type == ModType.FISHEYE) {
+                val ev = SceneEval(warped(true, listOf(m)), 0.1f, size, { blank })
+                val c = ev.center("s")!!
+                val out = FloatArray(2)
+                val r = 0.7f * maxOf(ev.bounds(ev.state("s")!!).width(), ev.bounds(ev.state("s")!!).height()) / 2
+                Warp.source(Warp.BULGE, q.x, q.y, c.x, c.y, r, 1f + 1.5f * 0.6f, 0f, 0f, out)
+                assertEquals(p.x, out[0], 0.3f); assertEquals(p.y, out[1], 0.3f)
+            }
+        }
+        // no warping effect: nothing changes
+        val plain = listOf(VisualMod("b", ModType.BLUR))
+        val p = at(warped(false, plain), 0.2f); val q = at(warped(true, plain), 0.2f)
+        assertEquals(p.x, q.x, 1e-4f); assertEquals(p.y, q.y, 1e-4f)
+    }
+
+    @Test
+    fun unstickUndoesStick() {
+        val ev = SceneEval(warped(true, listOf(VisualMod("t", ModType.TWIRL), VisualMod("w", ModType.WAVE))), 0.3f, size, { blank })
+        val target = android.graphics.PointF(110f, 95f)
+        val back = ev.stick("s", ev.unstick("s", target))
+        assertEquals(target.x, back.x, 0.5f); assertEquals(target.y, back.y, 0.5f)
+    }
+
+    @Test
+    fun anElementHookedOntoTheBoneWiggles() {
+        fun hooked(stick: Boolean, bone: Boolean): AnimDoc {
+            val d = doc(onBone = stick, bend = true)
+            val a = d.anchors[0].copy(onBone = stick, catchBone = bone)
+            val hat = Element(
+                id = "h", name = "Hat", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()),
+                transform = Transform(x = 0.5f, y = 0.3f, size = 0.1f),
+                motion = MotionSettings().added("constrain").let {
+                    it.withFx("constrain", it.constrain.copy(anchor = com.subspace.stickerlab.data.AnchorRef(com.subspace.stickerlab.data.AnchorMode.NAMED, "a")))
+                },
+            )
+            return d.copy(elements = d.elements + hat, anchors = listOf(a))
+        }
+        fun hatAt(d: AnimDoc, t: Float) = SceneEval(d, t, size, { blank }).center("h")!!
+        val rigid = hooked(stick = false, bone = false)
+        for ((stick, bone) in listOf(false to true, true to false, true to true)) {
+            val d = hooked(stick, bone)
+            val most = (0 until 12).maxOf { k ->
+                val p = hatAt(rigid, k / 12f); val q = hatAt(d, k / 12f)
+                abs(p.x - q.x) + abs(p.y - q.y)
+            }
+            assertTrue("stick=$stick bone=$bone: the hat wiggles with the bone ($most px)", most > 1f)
+        }
+        // the bone alone follows the whole turn of that bone: at the tip, as far as the joint itself
+        val d = hooked(stick = false, bone = true)
+        val ev = SceneEval(d, 0.3f, size, { blank })
+        val tip = ev.rigNow("s")!!.joint("j2", 0f, -0.15f * size).let { MatrixMath.map(ev.state("s")!!.world, it.x, it.y) }
+        val a = ev.anchorWorld("a")!!
+        assertEquals(tip.x, a.x, 0.05f); assertEquals(tip.y, a.y, 0.05f)
+    }
 }

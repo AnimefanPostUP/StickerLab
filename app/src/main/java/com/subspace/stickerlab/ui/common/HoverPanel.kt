@@ -51,6 +51,8 @@ fun HoverPanel(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     maxContentHeight: Dp = 330.dp,
+    /** A fixed height for the whole panel (e.g. the bottom panel it covers); the content scrolls inside. */
+    height: Dp? = null,
     header: @Composable RowScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -67,7 +69,7 @@ fun HoverPanel(
             shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 12.dp,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().then(if (height != null) Modifier.height(height) else Modifier)
                 .offset { IntOffset(0, drag.value.roundToInt()) }
                 .draggable(
                     rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } },
@@ -87,7 +89,8 @@ fun HoverPanel(
                     IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
                 }
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = maxContentHeight).verticalScroll(rememberScrollState()),
+                    (if (height != null) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = maxContentHeight))
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     content = content,
                 )

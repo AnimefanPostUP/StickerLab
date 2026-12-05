@@ -180,4 +180,19 @@ class MotionExtrasTest {
         assertTrue("constrain" in MotionSettings.FX_NAMES)
         assertEquals(Fx().copy(wMove = 0.5f).wMove, 0.5f)
     }
+
+    @Test
+    fun infiniteZoomLoopsSeamlessly() {
+        val z = VisualMod("z", ModType.INFINITE_ZOOM)
+        val base = frame(emptyList())
+        val a = frame(listOf(z), 0f)
+        assertFalse("it changes the picture", same(base, a))
+        assertFalse("it moves", same(a, frame(listOf(z), 0.4f)))
+        // the end of the loop meets its start: almost no pixel differs much
+        val b = frame(listOf(z), 0.999f)
+        val pa = IntArray(size * size); val pb = IntArray(size * size)
+        a.getPixels(pa, 0, size, 0, 0, size, size); b.getPixels(pb, 0, size, 0, 0, size, size)
+        val off = pa.indices.count { i -> abs(android.graphics.Color.alpha(pa[i]) - android.graphics.Color.alpha(pb[i])) > 40 }
+        assertTrue("seam: $off pixels", off < size * size / 100)
+    }
 }

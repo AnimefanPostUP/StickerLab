@@ -125,7 +125,7 @@ enum class ModType {
     BEND,
     MIRROR, KALEIDOSCOPE,
     GRADIENT, CURVES, NOISE, GLARE, LENS_FLARE, PHOTO_FILTER, THRESHOLD,
-    LED, SCREEN, FUZZ, FOG, FISHEYE, TWIRL, RIPPLE,
+    LED, SCREEN, FUZZ, FOG, FISHEYE, TWIRL, RIPPLE, INFINITE_ZOOM,
     TEXT_WAVE, TEXT_JUMP, TEXT_TYPE, TEXT_SHAKE, TEXT_RAINBOW, TEXT_POP,
     TEXT_FADE, TEXT_SPIN, TEXT_SWING, TEXT_SCATTER, TEXT_FLICKER, TEXT_GRADIENT, TEXT_DROP,
     ;
@@ -600,6 +600,18 @@ object ModSpecs {
             anchorLabel = "Element center",
             description = "One wedge of the element repeated around its center like a kaleidoscope. " +
                 "Spin turns the picture under the wedges (whole turns per loop), Zoom scales it.",
+        ),
+        ModSpec(
+            ModType.INFINITE_ZOOM, "Infinite zoom", ModGroup.DISTORT,
+            listOf(
+                f("zoom", "Zoom per level", 1.2f, 6f, 2f, TrackHint.WIDTH, "%.1f×"),
+                n("copies", "Levels", 2, 10, 5, TrackHint.PLAIN),
+                n("speed", "Levels per loop (− = out)", -4, 4, 1),
+                f("turn", "Turn per level", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"),
+                b("keep", "Keep the original on top", false),
+            ),
+            anchorLabel = "Center", clip = false,
+            description = "The element inside itself, smaller and smaller, zooming in (or out) without end: the loop is seamless.",
         ),
         ModSpec(
             ModType.AFTERIMAGE, "Afterimage chain", ModGroup.OVERLAY,

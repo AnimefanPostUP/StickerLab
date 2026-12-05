@@ -1101,10 +1101,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun rigWorld(): Pair<Map<String, Pair<Float, Float>>, Rig>? {
         val d = _ui.value.doc
         val el = d.element(_ui.value.rigTool?.elementId) ?: return null
-        val w = currentEval(d).state(el.id)?.world ?: return null
-        val pts = el.rig.joints.associate { j -> j.id to MatrixMath.map(w, j.x * PREVIEW, j.y * PREVIEW).let { it.x / PREVIEW to it.y / PREVIEW } }
+        val ev = currentEval(d)
+        val w = ev.state(el.id)?.world ?: return null
+        // where they are drawn: swung by the Bend / Jiggle as at this frame
+        val pose = ev.rigNow(el.id)
+        val pts = el.rig.joints.associate { j ->
+            val p = pose?.joint(j.id, j.x * PREVIEW, j.y * PREVIEW) ?: android.graphics.PointF(j.x * PREVIEW, j.y * PREVIEW)
+            j.id to MatrixMath.map(w, p.x, p.y).let { it.x / PREVIEW to it.y / PREVIEW }
+        }
         return pts to el.rig
     }
+
+    /** Joint drag: undoes the swing of the bone carrying the dragged joint (as it was when the drag began). */
+    private var rigDragUnpose: android.graphics.Matrix? = null
 
     /** A joint dropped from the joint box at frame point ([nx], [ny]): joined to the selected joint by a bone, then selected. */
     fun rigAddJointAt(nx: Float, ny: Float) {
@@ -1190,13 +1199,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val near = pts.minByOrNull { (_, q) -> dist2(q, p) }
                     val hit = near?.takeIf { dist2(it.value, p) < HIT * HIT }?.key
                     rigDragJoint = hit
+                    rigDragUnpose = hit?.let { id -> currentEval(_ui.value.doc).rigNow(tool.elementId)?.carrying(id)?.let { MatrixMath.inverse(it) } }
                     if (hit != null) setRigTool { it.copy(selectedJoint = hit) }
                 }
                 RigEvent.MOVE -> {
                     // more than a little way from where it went down: not a tap
                     if (rigLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) rigMoved = true
                     val id = rigDragJoint ?: return
-                    val (x, y) = rigLocal(nx, ny) ?: return
+                    val (x0, y0) = rigLocal(nx, ny) ?: return
+                    val (x, y) = rigDragUnpose?.let { MatrixMath.map(it, x0 * PREVIEW, y0 * PREVIEW).let { p -> p.x / PREVIEW to p.y / PREVIEW } } ?: (x0 to y0)
                     editRig(live = true) { r -> r.copy(joints = r.joints.map { if (it.id == id) it.copy(x = x, y = y) else it }) }
                 }
                 RigEvent.UP, RigEvent.CANCEL -> {
@@ -1319,22 +1330,27 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val w = ev.anchorWorld(id) ?: return
         val na = if (elementId == null) a.copy(elementId = null, x = w.x / PREVIEW, y = w.y / PREVIEW) else {
             val inv = MatrixMath.inverse(ev.anchorMatrix(elementId, a.followMove, a.followScale, a.followRotate))
-            val l = MatrixMath.map(inv, w.x, w.y).let { if (a.onBone) ev.offBone(elementId, it.x, it.y) else it }
+            val l = ev.unstickAnchor(a, elementId, w).let { MatrixMath.map(inv, it.x, it.y) }
             a.copy(elementId = elementId, x = l.x / PREVIEW, y = l.y / PREVIEW)
         }
         edit { it.updateAnchor(id) { na } }
     }
 
-    /** Anchor [id] rides on the closest bone of its element (or not), staying where it is on screen now. */
-    fun setAnchorOnBone(id: String, on: Boolean) {
+    /**
+     * Anchor [id] sticks to the picture ([stick]) and / or rides on the closest bone ([bone]),
+     * staying where it is on screen now.
+     */
+    fun setAnchorStuck(id: String, stick: Boolean, bone: Boolean) {
         val d = _ui.value.doc
         val a = d.anchor(id) ?: return
         val elementId = a.elementId ?: return
         val ev = currentEval(d)
         val w = ev.anchorWorld(id) ?: return
-        val l = MatrixMath.map(MatrixMath.inverse(ev.anchorMatrix(elementId, a.followMove, a.followScale, a.followRotate)), w.x, w.y)
-            .let { if (on) ev.offBone(elementId, it.x, it.y) else it }
-        edit { it.updateAnchor(id) { an -> an.copy(onBone = on, x = l.x / PREVIEW, y = l.y / PREVIEW) } }
+        val na = a.copy(onBone = stick, catchBone = bone)
+        // stays where it is on screen: un-carried with the new settings first
+        val f = ev.unstickAnchor(na, elementId, w)
+        val l = MatrixMath.map(MatrixMath.inverse(ev.anchorMatrix(elementId, a.followMove, a.followScale, a.followRotate)), f.x, f.y)
+        edit { it.updateAnchor(id) { na.copy(x = l.x / PREVIEW, y = l.y / PREVIEW) } }
     }
 
     /** Uses anchor [anchorId] as the pivot of every motion effect of [elementId] (or stops using it). */
@@ -1585,9 +1601,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             when (p.kind) {
                 Placing.Kind.ANCHOR -> {
                     val a = doc.anchor(p.id) ?: return@update doc
-                    val (x, y) = local(a.elementId, a.followMove, a.followScale, a.followRotate)
-                    // on a bone: where it has to rest so it shows under the finger as the bone is turned now
-                    val (bx, by) = if (a.onBone && a.elementId != null) ev.offBone(a.elementId, x * PREVIEW, y * PREVIEW).let { it.x / PREVIEW to it.y / PREVIEW } else x to y
+                    // stuck to the picture: where it has to rest so it shows under the finger as the picture is bent now
+                    val (bx, by) = if (a.stuck && a.elementId != null && d.element(a.elementId) != null) {
+                        val f = ev.unstickAnchor(a, a.elementId, android.graphics.PointF(fx, fy))
+                        MatrixMath.map(MatrixMath.inverse(ev.anchorMatrix(a.elementId, a.followMove, a.followScale, a.followRotate)), f.x, f.y)
+                            .let { it.x / PREVIEW to it.y / PREVIEW }
+                    } else local(a.elementId, a.followMove, a.followScale, a.followRotate)
                     doc.updateAnchor(a.id) { it.copy(x = bx, y = by) }
                 }
                 Placing.Kind.EFFECT_ANCHOR -> {
@@ -2031,7 +2050,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val ev = FrameRenderer.eval(doc, i / doc.output.frames.coerceAtLeast(1).toFloat(), PREVIEW, previewCache)
         val w = ev.state(el.id)?.world ?: return null
         val s = PREVIEW.toFloat()
-        fun at(j: Joint) = MatrixMath.map(w, j.x * s, j.y * s).let { it.x / s to it.y / s }
+        // the bones as the Bend / Jiggle swings them at this frame (so they move with the picture)
+        val pose = ev.rigNow(el.id)
+        fun at(j: Joint) = (pose?.joint(j.id, j.x * s, j.y * s) ?: android.graphics.PointF(j.x * s, j.y * s))
+            .let { MatrixMath.map(w, it.x, it.y) }.let { it.x / s to it.y / s }
         val joints = el.rig.joints.associate { it.id to at(it) }
         // limits: a wedge at each bone's root joint, as far as it may turn each way
         val arcs = HashMap<String, LimitArc>()
