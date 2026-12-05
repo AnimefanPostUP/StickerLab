@@ -163,8 +163,10 @@ object LayerHistory {
     const val SETTLE_MS = 1_000L
     const val MAX_SETTLE_MS = 6_000L
     const val HALF_LIFE_MS = 10_000.0
+    /** Changed this recently = being edited right now (a slider dragged): its layer is not worth keeping. */
+    const val ACTIVE_MS = 400L
 
-    private class Track(var sig: Long, var changed: Long, var edits: Double)
+    private class Track(var sig: Long, var changed: Long, var edits: Double, var el: Element?, var hot: String? = null)
 
     /** Guarded by `this`. */
     private val tracks = HashMap<String, Track>()
@@ -174,18 +176,47 @@ object LayerHistory {
     /**
      * Notes element [id] as [sig] (what its layer and the way it is put into the frame depend on);
      * true = unchanged long enough to be bundled. An element seen for the first time counts as
-     * just changed (a new element is usually edited next).
+     * just changed (a new element is usually edited next). [el] = the element as edited, to find
+     * which of its effects an edit changed ([hotEffect]).
      */
     @Synchronized
-    fun settled(id: String, sig: Long, at: Long = now()): Boolean {
-        val tr = tracks[id] ?: Track(sig, at, 1.0).also { tracks[id] = it }
+    fun settled(id: String, sig: Long, at: Long = now(), el: Element? = null): Boolean {
+        val tr = tracks[id] ?: Track(sig, at, 1.0, el).also { tracks[id] = it }
         if (tr.sig != sig) {
             tr.edits = tr.edits * Math.pow(0.5, (at - tr.changed) / HALF_LIFE_MS) + 1.0
             tr.sig = sig
             tr.changed = at
+            val old = tr.el
+            tr.hot = if (old != null && el != null && old !== el) firstChangedEffect(old, el) else null
+            tr.el = el
         }
         val wait = (SETTLE_MS * tr.edits).toLong().coerceIn(SETTLE_MS, MAX_SETTLE_MS)
         return at - tr.changed >= wait
+    }
+
+    /**
+     * The effect of [id] its last edit changed (an effect id, "adjust" for the color adjustment),
+     * while it is being worked on (changed within [MAX_SETTLE_MS]); null = none, or the edit
+     * changed more than one effect's settings (its picture, motion, place…).
+     */
+    @Synchronized
+    fun hotEffect(id: String, at: Long = now()): String? = tracks[id]?.takeIf { at - it.changed < MAX_SETTLE_MS }?.hot
+
+    /** True while [id] is being changed right now (within [ACTIVE_MS] of its last change). */
+    @Synchronized
+    fun active(id: String, at: Long = now()): Boolean = tracks[id]?.let { at - it.changed < ACTIVE_MS } == true
+
+    /**
+     * The first effect (in drawing order, the color adjustment first) that differs between [old]
+     * and [new], when nothing else about the element differs; null = something else changed.
+     */
+    fun firstChangedEffect(old: Element, new: Element): String? {
+        val none = com.subspace.stickerlab.data.ColorAdjust()
+        if (old.copy(mods = emptyList(), adjust = none) != new.copy(mods = emptyList(), adjust = none)) return null
+        val a = listOfNotNull(old.adjustMod()) + old.mods
+        val b = listOfNotNull(new.adjustMod()) + new.mods
+        for (k in b.indices) if (k >= a.size || a[k] != b[k]) return b[k].id
+        return null
     }
 
     @Synchronized
@@ -200,64 +231,115 @@ object LayerHistory {
  * (opacity, blend mode, the camera) is not part of it. Built once per document.
  */
 class ElementKeys(private val doc: AnimDoc) {
-    private val json = Json { encodeDefaults = true }
     private val bundles = Bundles(doc)
-    private val text = HashMap<String, String>()
-    private val anchorText = doc.anchors.associate { it.id to json.encodeToString(com.subspace.stickerlab.data.Anchor.serializer(), it) }
+    private val anchorText = doc.anchors.associate { a ->
+        val t = json.encodeToString(com.subspace.stickerlab.data.Anchor.serializer(), a)
+        a.id to Text(t, literals(t))
+    }
     private val motionFrom: Map<String, List<Element>> = doc.elements
         .filter { it.motionTarget == MotionTarget.OTHER && it.motion.anyOn && it.motion.targetId != it.id && doc.element(it.motion.targetId) != null && doc.shown(it) }
         .groupBy { it.motion.targetId }
-    private val allIds = doc.elements.map { it.id } + doc.camera.id
+    private val allIds = (doc.elements.map { it.id } + doc.camera.id).toHashSet()
     private val keys = HashMap<String, String>()
     private val global = "${doc.version}|${doc.motion}|${doc.color}|${doc.key}"
 
+    /** The key of [id]'s layer (without time, size and pictures). */
+    fun key(id: String): String = keys.getOrPut(id) { build(id, null) }
+
     /**
-     * [el] as text, without what only matters when its layer is put into the frame (opacity, blend
-     * mode, drawing order) or not at all (name). Visibility counts where it matters: hidden FX
-     * Bundles and motion sources are left out of the lists in the key.
+     * The key of [id]'s layer after only the effects [prefix] (the first ones of its stack, as
+     * drawn: color adjustment and FX Bundle effects included, curves applied), for keeping that
+     * part while a later effect is edited. Like [key], but the element's own effects are left out
+     * except [prefix], so a change to a later one keeps the key.
      */
-    private fun textOf(el: Element) = text.getOrPut(el.id) {
-        val plain = el.copy(
-            name = "", visible = true, blend = com.subspace.stickerlab.data.ElementBlend.NORMAL,
-            transform = el.transform.copy(opacity = 1f), zOffset = 0, behindParent = false,
-        )
-        json.encodeToString(Element.serializer(), plain)
+    fun prefixKey(id: String, prefix: List<com.subspace.stickerlab.data.VisualMod>): String {
+        val el = doc.element(id) ?: return key(id)
+        val bare = textOf(el.copy(mods = emptyList(), adjust = com.subspace.stickerlab.data.ColorAdjust()), cache = false)
+        val pre = prefix.joinToString("\n") { json.encodeToString(com.subspace.stickerlab.data.VisualMod.serializer(), it) }
+        return build(id, Text(bare.text, bare.refs + literals(pre))) + "\nprefix\n" + pre
     }
 
-    /** The key of [id]'s layer (without time, size and pictures). */
-    fun key(id: String): String = keys.getOrPut(id) {
+    /** [id]'s key, [own] in place of its own text (null = as it is). */
+    private fun build(id: String, own: Text?): String {
         val els = sortedSetOf<String>()
         val anchors = sortedSetOf<String>()
         fun visit(eid: String) {
             if (!els.add(eid)) return
             val el = doc.element(eid) ?: return
-            val t = textOf(el)
-            for (o in allIds) if (o != eid && t.contains("\"$o\"")) visit(o)
-            for ((aid, at) in anchorText) if (t.contains("\"$aid\"") && anchors.add(aid)) {
+            val t = if (eid == id && own != null) own else textOf(el)
+            for (o in t.refs) if (o != eid && o in allIds) visit(o)
+            for (aid in t.refs) {
+                val at = anchorText[aid] ?: continue
+                if (!anchors.add(aid)) continue
                 doc.anchor(aid)?.elementId?.let { if (doc.element(it) != null) visit(it) }
-                for (o in allIds) if (at.contains("\"$o\"")) visit(o)
+                for (o in at.refs) if (o in allIds) visit(o)
             }
             bundles.effects[eid]?.forEach { visit(it.id) }
             bundles.motion[eid]?.forEach { visit(it.id) }
             motionFrom[eid]?.forEach { visit(it.id) }
         }
         visit(id)
-        buildString {
+        return buildString {
             append(global).append('|').append(id).append('|')
             append(bundles.effects[id]?.joinToString(",") { it.id }).append('|')
             append(bundles.motion[id]?.joinToString(",") { it.id }).append('|')
             append(motionFrom[id]?.joinToString(",") { it.id }).append('|')
-            for (e in els) doc.element(e)?.let { append(textOf(it)).append('\n') }
-            for (a in anchors) append(anchorText[a]).append('\n')
+            for (e in els) {
+                val t = if (e == id && own != null) own else doc.element(e)?.let { textOf(it) }
+                t?.let { append(it.text).append('\n') }
+            }
+            for (a in anchors) append(anchorText[a]?.text).append('\n')
         }
     }
 
+    /** An element (or anchor) as text, and the strings in it (ids it refers to are among them). */
+    private class Text(val text: String, val refs: Set<String>)
+
     companion object {
+        private val json = Json { encodeDefaults = true }
+
         private val serials = WeakHashMap<Any, Long>()
         private var next = 1L
 
         /** A number for [o] that no other object gets (pictures in a key). */
         @Synchronized
         fun serial(o: Any?): Long = if (o == null) 0L else serials.getOrPut(o) { next++ }
+
+        /** A key that is equal only for the same object (elements are compared by identity, not content: much cheaper). */
+        private class Same(val o: Any) {
+            override fun equals(other: Any?) = other is Same && other.o === o
+            override fun hashCode() = System.identityHashCode(o)
+        }
+
+        /**
+         * Text of elements seen lately, by object: documents after an edit share every element the
+         * edit did not touch (and curves only replace the elements they drive), so only those are
+         * turned into text again. Guarded by itself.
+         */
+        private val texts = object : LinkedHashMap<Same, Text>(256, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Same, Text>?) = size > 1024
+        }
+
+        /**
+         * [el] as text, without what only matters when its layer is put into the frame (opacity, blend
+         * mode, drawing order) or not at all (name). Visibility counts where it matters: hidden FX
+         * Bundles and motion sources are left out of the lists in the key.
+         */
+        private fun textOf(el: Element, cache: Boolean = true): Text {
+            if (cache) synchronized(texts) { texts[Same(el)] }?.let { return it }
+            val plain = el.copy(
+                name = "", visible = true, blend = com.subspace.stickerlab.data.ElementBlend.NORMAL,
+                transform = el.transform.copy(opacity = 1f), zOffset = 0, behindParent = false,
+            )
+            val t = json.encodeToString(Element.serializer(), plain)
+            val text = Text(t, literals(t))
+            if (cache) synchronized(texts) { texts[Same(el)] = text }
+            return text
+        }
+
+        private val STRING = Regex("\"((?:[^\"\\\\]|\\\\.)*)\"")
+
+        /** Every string in the JSON text [t] (ids are found among them, as `"id"` in the text). */
+        internal fun literals(t: String): Set<String> = STRING.findAll(t).mapTo(HashSet()) { it.groupValues[1] }
     }
 }

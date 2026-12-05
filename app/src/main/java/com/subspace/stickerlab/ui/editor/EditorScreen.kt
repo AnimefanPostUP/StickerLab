@@ -155,6 +155,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val source by vm.sourceImage.collectAsStateWithLifecycle()
     val index by vm.index.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
+    val rendering by vm.rendering.collectAsStateWithLifecycle()
     val prefs by vm.appPrefs.settings.collectAsStateWithLifecycle()
     val prefabs by vm.prefabRepo.prefabs.collectAsStateWithLifecycle()
     val thumbs by vm.thumbs.collectAsStateWithLifecycle()
@@ -352,7 +353,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             onClick = { backgroundOpen = !backgroundOpen }, onLongClick = { backgroundOpen = true },
                         )
                     }
-                    if (!ui.loaded || frame == null) {
+                    // loading, or a newer frame still being drawn (the older one stays on screen meanwhile)
+                    if (!ui.loaded || frame == null || rendering) {
                         CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(10.dp).size(20.dp), strokeWidth = 2.dp)
                     }
                     ui.rigTool?.let { tool ->

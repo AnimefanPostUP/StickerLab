@@ -1,6 +1,11 @@
 package com.subspace.stickerlab.anim
 
+import com.subspace.stickerlab.data.Element
+import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.VisualMod
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -27,6 +32,27 @@ class LayerHistoryTest {
         val last = t - 100
         assertFalse(LayerHistory.settled("a", 19L, at = last + 2_000L))
         assertTrue(LayerHistory.settled("a", 19L, at = last + LayerHistory.MAX_SETTLE_MS))
+    }
+
+    private val el = Element(id = "a", image = "a.png", mods = listOf(VisualMod("g", ModType.GLOW), VisualMod("o", ModType.OUTLINE)))
+
+    @Test fun findsTheEditedEffect() {
+        val later = el.copy(mods = listOf(el.mods[0], el.mods[1].copy(opacity = 0.5f)))
+        assertEquals("o", LayerHistory.firstChangedEffect(el, later))
+        val added = el.copy(mods = el.mods + VisualMod("s", ModType.OUTLINE))
+        assertEquals("s", LayerHistory.firstChangedEffect(el, added))
+        // the element itself changed: no single effect
+        assertNull(LayerHistory.firstChangedEffect(el, el.copy(transform = el.transform.copy(x = 0.2f))))
+    }
+
+    @Test fun hotEffectWhileBeingEdited() {
+        val later = el.copy(mods = listOf(el.mods[0], el.mods[1].copy(opacity = 0.5f)))
+        LayerHistory.settled("a", 1L, at = 0L, el = el)
+        LayerHistory.settled("a", 2L, at = 100L, el = later)
+        assertEquals("o", LayerHistory.hotEffect("a", at = 200L))
+        assertTrue(LayerHistory.active("a", at = 200L))
+        assertFalse(LayerHistory.active("a", at = 100L + LayerHistory.ACTIVE_MS))
+        assertNull(LayerHistory.hotEffect("a", at = 100L + LayerHistory.MAX_SETTLE_MS))
     }
 
     @Test fun elementsAreTrackedApart() {

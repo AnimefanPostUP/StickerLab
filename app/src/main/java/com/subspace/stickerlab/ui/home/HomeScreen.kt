@@ -28,6 +28,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.subspace.stickerlab.data.IconFrame
 import com.subspace.stickerlab.data.LabFolders
 import android.net.Uri
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -139,7 +141,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private class LabItem(val id: String, val meta: LabMeta, val thumb: Bitmap?)
+/** [gif]: the animated preview, if written yet ([gifStamp]: its time, so a newer one is shown). */
+private class LabItem(val id: String, val meta: LabMeta, val thumb: Bitmap?, val gif: java.io.File? = null, val gifStamp: Long = 0L)
 
 private val COLUMN_MODES = listOf(2, 3, 4)
 
@@ -199,10 +202,19 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     BackHandler(enabled = !settingsOpen && !faqOpen && selecting) { endSelect() }
 
     LifecycleResumeEffect(Unit) { reload++; onPauseOrDispose { } }
+    // new animated previews: shown once a few are done (not one reload per project)
+    LaunchedEffect(Unit) {
+        com.subspace.stickerlab.anim.PreviewGifs.changed.drop(1).collectLatest { kotlinx.coroutines.delay(400); reload++ }
+    }
     LaunchedEffect(reload) {
         val (list, all, looks) = withContext(Dispatchers.IO) {
-            val list = LabStore.list(ctx).map { d -> LabItem(d.name, LabStore.meta(d), LabStore.loadThumb(d, 320)) }
-                .sortedByDescending { it.meta.changedAt }
+            val dirs = LabStore.list(ctx)
+            val list = dirs.map { d ->
+                val gif = java.io.File(d, LabStore.PREVIEW_GIF).takeIf { it.exists() }
+                LabItem(d.name, LabStore.meta(d), LabStore.loadThumb(d, 320), gif, gif?.lastModified() ?: 0L)
+            }.sortedByDescending { it.meta.changedAt }
+            // animated previews that are missing or older than their project: drawn in the background
+            com.subspace.stickerlab.anim.PreviewGifs.ensure(dirs)
             val infos = LabFolders.infos(ctx)
             val looks = infos.associate { fi ->
                 fi.name to FolderLook(
@@ -698,9 +710,7 @@ private fun ProjectTile(
             .then(gesture),
         contentAlignment = Alignment.Center,
     ) {
-        p.thumb?.let {
-            Image(it.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(if (selected) 10.dp else 6.dp))
-        }
+        AnimatedThumb(p.gif, p.gifStamp, p.thumb, Modifier.fillMaxSize().padding(if (selected) 10.dp else 6.dp))
         val label = listOfNotNull(p.meta.title.takeIf { it.isNotEmpty() }, folderLabel?.let { "📁 $it" }).joinToString(" · ")
         if (label.isNotEmpty()) {
             Text(

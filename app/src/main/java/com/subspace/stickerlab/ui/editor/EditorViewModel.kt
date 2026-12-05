@@ -219,6 +219,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val index: StateFlow<Int> = _index.asStateFlow()
     private val _playing = MutableStateFlow(true)
     val playing: StateFlow<Boolean> = _playing.asStateFlow()
+    private val _rendering = MutableStateFlow(false)
+    /** A frame is being drawn and the one on screen is older (a small spinner shows it). */
+    val rendering: StateFlow<Boolean> = _rendering.asStateFlow()
+    /** The preview frame being drawn in the background (the loop does not wait for it). */
+    private var drawing: Job? = null
+    private var drawingSince = 0L
+    /** Counts frames put on screen: a frame drawn in the background is dropped when a newer one came first. */
+    private var shownStamp = 0L
     private val _sourceImage = MutableStateFlow<ImageBitmap?>(null)
     /** The selected sticker as imported (shown while picking a key color). */
     val sourceImage: StateFlow<ImageBitmap?> = _sourceImage.asStateFlow()
@@ -245,7 +253,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Full-size pictures (export) and preview-size ones, by file name. */
     @Volatile private var images: Map<String, Bitmap> = emptyMap()
     @Volatile private var previews: Map<String, Bitmap> = emptyMap()
-    private var imagesVersion = 0
+    @Volatile private var imagesVersion = 0
     private val history = ArrayList<AnimDoc>()
     private var historyPos = -1
 
@@ -447,6 +455,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val src = StickerCache({ previews }) { el -> ceil(THUMB * el.transform.size * 1.3f).toInt() }
             LabStore.saveThumb(d, r.render(src, doc, frameForThumb(doc), doc.output.frames))
         }
+        // the animated preview for the home screen: in the background, once the edits pause
+        com.subspace.stickerlab.anim.PreviewGifs.schedule(d, doc, previews)
     }
 
     /** A frame that shows the effect (frame 0 is often the plain rest position). */
@@ -1581,13 +1591,36 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val showAnchors = u.showAnchors || u.placing != null
                 val rigKey = u.rigTool to rigFinger
                 if (doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || rigKey != shownRig || u.cameraView != shownCam) {
+                    fun shown() {
+                        shownCam = u.cameraView
+                        shownDoc = doc; shownIndex = i; shownSel = u.selectedId; shownAnchors = showAnchors; shownAnchor = u.selectedAnchorId; shownRig = rigKey
+                    }
                     // through the camera: the edit marks would sit in the wrong place, none are shown
-                    val (img, ov) = withContext(renderThread) { frameAt(doc, i, u.cameraView) to (if (u.cameraView) Overlay() else overlayAt(doc, i, u, showAnchors)) }
-                    if (img != null) _frame.value = img
-                    _overlay.value = ov
-                    shownCam = u.cameraView
-                    shownDoc = doc; shownIndex = i; shownSel = u.selectedId; shownAnchors = showAnchors; shownAnchor = u.selectedAnchorId; shownRig = rigKey
+                    fun overlay() = if (u.cameraView) Overlay() else overlayAt(doc, i, u, showAnchors)
+                    val ready = cachedFrame(doc, i, u.cameraView)
+                    if (ready != null) {
+                        // rendered already (ahead of playback): shown right away, even while a frame is still being drawn
+                        _overlay.value = withContext(Dispatchers.Default) { overlay() }
+                        _frame.value = ready
+                        shownStamp++
+                        shown()
+                    } else if (drawing?.isActive != true) {
+                        // drawn in the background: the frame on screen stays (and playback keeps its pace) until it is done
+                        val stamp = shownStamp
+                        drawingSince = System.nanoTime()
+                        drawing = launch {
+                            val r = withContext(renderThread) { frameAt(doc, i, u.cameraView)?.let { it to overlay() } }
+                            // a frame shown since (rendered ahead) is newer than this one
+                            // null = the pictures are not loaded yet: tried again next tick
+                            if (shownStamp != stamp || r == null) return@launch
+                            _frame.value = r.first; _overlay.value = r.second
+                            shownStamp++
+                            shown()
+                        }
+                    }
                 }
+                // the spinner only for waits that can be seen
+                _rendering.value = drawing?.isActive == true && System.nanoTime() - drawingSince > SPINNER_DELAY_MS * 1_000_000
                 val frameMs = if (_playing.value) doc.output.delayCs * 10L else 30L
                 val spent = (System.nanoTime() - start) / 1_000_000
                 delay(max(4L, frameMs - spent))
@@ -1595,9 +1628,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun frameAt(doc: AnimDoc, i: Int, cameraView: Boolean): ImageBitmap? {
-        if (previews.isEmpty() && doc.elements.any { it.isSticker }) return null
-        com.subspace.stickerlab.anim.LayerCache.updateBudget(ctx)
+    /**
+     * The [FrameCache] of [doc] as shown now (made, and filled ahead of playback, when the document
+     * changed). Main thread: so the cache and its workers are only ever replaced from one place.
+     */
+    private fun frameCacheFor(doc: AnimDoc, i: Int, cameraView: Boolean): FrameCache {
         var fc = frameCache
         val gpu = GpuFx.enabled
         if (fc == null || !fc.matches(doc, imagesVersion, cameraView, gpu)) {
@@ -1612,7 +1647,22 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             // frames the playhead has passed (or left by a seek) make room for those ahead
             for (j in 0 until fc.n) if (!fc.keeps(j, i)) fc.frames.set(j, null)
         }
-        if (i < fc.frames.length()) fc.frames.get(i)?.let { return it }
+        return fc
+    }
+
+    /** Frame [i] if it is rendered already (no waiting); null = it has to be drawn ([frameAt]). */
+    private fun cachedFrame(doc: AnimDoc, i: Int, cameraView: Boolean): ImageBitmap? {
+        val fc = frameCacheFor(doc, i, cameraView)
+        return if (i < fc.frames.length()) fc.frames.get(i) else null
+    }
+
+    /** Renders frame [i] (render thread), unless it was rendered already; kept in the [FrameCache]. */
+    private fun frameAt(doc: AnimDoc, i: Int, cameraView: Boolean): ImageBitmap? {
+        if (previews.isEmpty() && doc.elements.any { it.isSticker }) return null
+        com.subspace.stickerlab.anim.LayerCache.updateBudget(ctx)
+        val fc = frameCache?.takeIf { it.matches(doc, imagesVersion, cameraView, GpuFx.enabled) }
+        val gpu = GpuFx.enabled
+        if (fc != null && i < fc.frames.length()) fc.frames.get(i)?.let { return it }
         val t0 = System.nanoTime()
         val img = renderer.render(previewCache, doc, i, doc.output.frames, cameraView).asImageBitmap()
         perfNanos += System.nanoTime() - t0
@@ -1620,7 +1670,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             android.util.Log.d("StickerLabPerf", "preview frame %.1f ms (gpu rendering %s)".format(perfNanos / 1e6 / perfCount, if (gpu) "on" else "off"))
             perfNanos = 0L; perfCount = 0
         }
-        if (i < fc.frames.length()) fc.frames.compareAndSet(i, null, img)
+        if (fc != null && i < fc.frames.length() && fc.keeps(i, _index.value)) fc.frames.compareAndSet(i, null, img)
         return img
     }
 
@@ -2031,6 +2081,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val AHEAD_WORKERS = 3
         /** How long the document must stay unchanged before frames are rendered ahead (ms). */
         const val AHEAD_SETTLE_MS = 120L
+        /** A frame drawn for longer than this shows the spinner (ms). */
+        const val SPINNER_DELAY_MS = 150L
         /** Memory for finished preview frames: the whole loop when it fits, else a window ahead of the playhead. */
         const val FRAME_CACHE_BYTES = 64L shl 20
         val ANCHOR_COLORS = listOf(0xFFFF4081.toInt(), 0xFF00E676.toInt(), 0xFFFFC400.toInt(), 0xFF2979FF.toInt(), 0xFFD500F9.toInt(), 0xFFFF6D00.toInt())

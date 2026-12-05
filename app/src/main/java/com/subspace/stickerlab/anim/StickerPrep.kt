@@ -136,7 +136,18 @@ class StickerCache(
     private val edgeFor: (com.subspace.stickerlab.data.Element) -> Int,
 ) : StickerSource {
     private data class K(val image: String, val key: KeySettings, val edge: Int)
-    private val cache = HashMap<K, PreparedSticker>()
+    /**
+     * Least recently used first: dragging a size or key slider makes new pictures of one sticker;
+     * only old ones are let go, the other stickers keep theirs (and so their kept layers, whose
+     * keys name the picture, see [ElementKeys.serial]).
+     */
+    private val cache = object : LinkedHashMap<K, PreparedSticker>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, PreparedSticker>?) = size > MAX_ENTRIES
+    }
+
+    /** Counts [clear]s: pictures handed out before may be out of date. */
+    @Volatile var generation = 0
+        private set
 
     @Synchronized
     override fun get(el: com.subspace.stickerlab.data.Element): PreparedSticker? {
@@ -147,10 +158,13 @@ class StickerCache(
         val key = el.effectiveKey
         val k = K(el.image, key, edge)
         cache[k]?.let { return it }
-        if (cache.size > 24) cache.clear()
         return StickerPrep.prepare(src, edge, key).also { cache[k] = it }
     }
 
     @Synchronized
-    fun clear() = cache.clear()
+    fun clear() { cache.clear(); generation++ }
+
+    private companion object {
+        const val MAX_ENTRIES = 24
+    }
 }

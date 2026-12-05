@@ -67,4 +67,28 @@ class ElementKeysTest {
         val after = keys(base.edit("a") { it.copy(name = "x", blend = ElementBlend.SCREEN, transform = it.transform.copy(opacity = 0.4f), zOffset = 3) })
         assertEquals(before, after)
     }
+
+    private val stack = base.edit("b") { it.copy(mods = listOf(VisualMod("g", ModType.GLOW), VisualMod("o", ModType.OUTLINE))) }
+    private fun prefix(doc: AnimDoc) = doc.element("b")!!.mods.take(1).let { ElementKeys(doc).prefixKey("b", it) }
+
+    @Test
+    fun editingALaterEffectKeepsTheEffectsBeforeIt() {
+        val after = stack.edit("b") { it.copy(mods = listOf(it.mods[0], it.mods[1].copy(opacity = 0.3f))) }
+        assertEquals(prefix(stack), prefix(after))
+    }
+
+    @Test
+    fun editingAnEarlierEffectOrTheElementRedrawsThePrefix() {
+        val glow = stack.edit("b") { it.copy(mods = listOf(it.mods[0].copy(opacity = 0.3f), it.mods[1])) }
+        assertNotEquals(prefix(stack), prefix(glow))
+        val moved = stack.edit("b") { it.copy(transform = it.transform.copy(x = 0.1f)) }
+        assertNotEquals(prefix(stack), prefix(moved))
+    }
+
+    @Test
+    fun prefixFollowsAnchorsOfItsEffects() {
+        // C's first effect is anchored to A: moving A changes C's prefix
+        val pre = { d: AnimDoc -> ElementKeys(d).prefixKey("c", d.element("c")!!.mods.take(1)) }
+        assertNotEquals(pre(base), pre(base.edit("a") { it.copy(transform = it.transform.copy(x = 0.9f)) }))
+    }
 }

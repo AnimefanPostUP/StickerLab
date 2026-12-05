@@ -56,6 +56,8 @@ class SceneEval(
     val t: Float,
     val size: Int,
     private val src: StickerSource,
+    /** Another moment of the same scene: what depends on the document alone is taken from it when the document is the same. */
+    like: SceneEval? = null,
 ) {
     /** The document at this moment: values driven by curves set to their value now ([Drivers]). */
     val doc: AnimDoc = com.subspace.stickerlab.data.Drivers.apply(base, t)
@@ -65,10 +67,11 @@ class SceneEval(
     private val states = HashMap<String, ElementState>()
     private val restCache = HashMap<String, Matrix>()
     private val busy = HashSet<String>()
+    private val same = like?.takeIf { it.doc === doc }
     /** Which FX Bundles reach which elements. */
-    val bundles = Bundles(doc)
+    val bundles: Bundles = same?.bundles ?: Bundles(doc)
     /** Element id → elements whose motion targets it ([MotionTarget.OTHER]). */
-    private val motionFrom: Map<String, List<Element>> = doc.elements
+    private val motionFrom: Map<String, List<Element>> = same?.motionFrom ?: doc.elements
         .filter { it.motionTarget == MotionTarget.OTHER && it.motion.anyOn && it.motion.targetId != it.id && doc.element(it.motion.targetId) != null && doc.shown(it) }
         .groupBy { it.motion.targetId }
 
@@ -488,8 +491,7 @@ class FrameRenderer(
 
     /** The backdrop and every element, back to front, into [oc]. */
     private fun drawScene(oc: Canvas, src: StickerSource, doc0: AnimDoc, t: Float, cameraView: Boolean, gpu: Boolean): SceneEval {
-        val s = size.toFloat()
-        val ev = SceneEval(doc0, t, size, src)
+        val ev = evalAt(doc0, src, t)
         // values driven by curves: as they are at this moment
         val doc = ev.doc
         val bd = doc.backdrop
@@ -589,8 +591,8 @@ class FrameRenderer(
     private fun settled(ev: SceneEval, el: com.subspace.stickerlab.data.Element): Boolean {
         // the document as edited: curve-driven values differ at every time but are no edit
         val base = ev.base
-        if (baseKeysDoc != base) {
-            baseKeys = if (keysDoc == base) keys else ElementKeys(base)
+        if (baseKeysDoc !== base) {
+            baseKeys = if (keysDoc === base) keys else ElementKeys(base)
             baseKeysDoc = base
         }
         val be = base.element(el.id) ?: return false
@@ -599,7 +601,7 @@ class FrameRenderer(
         sig = sig * 31 + k.length
         sig = sig * 31 + be.blend.ordinal
         sig = sig * 31 + base.opacityOf(be).toRawBits()
-        return LayerHistory.settled(el.id, sig)
+        return LayerHistory.settled(el.id, sig, el = be)
     }
 
     private fun blendOf(b: com.subspace.stickerlab.data.ElementBlend): android.graphics.BlendMode = when (b) {
@@ -621,12 +623,31 @@ class FrameRenderer(
     private var keys: ElementKeys? = null
     private var keysDoc: AnimDoc? = null
 
+    /**
+     * Element keys of the document at this moment. Compared by object: a deep comparison of two
+     * documents (every frame with curves makes a new one) costs about as much as new keys, whose
+     * texts are mostly shared with the last ones anyway ([ElementKeys]).
+     */
+    private fun keysOf(doc: AnimDoc): ElementKeys {
+        if (keysDoc !== doc) { keys = if (baseKeysDoc === doc) baseKeys else ElementKeys(doc); keysDoc = doc }
+        return keys!!
+    }
+
+    /** What else [st]'s layer at the time of [ev] depends on: size, room, time and its pictures. */
+    private fun keyTail(ev: SceneEval, st: ElementState): String {
+        val sprite = ev.doc.element(st.el.particleSprite)?.let { ev.state(it.id)?.sticker }
+        return "$size|$fixedPad|${ev.t.toRawBits()}|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}"
+    }
+
     /** The [LayerCache] key of [st]'s finished layer at loop time [t] of [ev]. */
-    private fun elementKey(ev: SceneEval, st: ElementState): String {
-        val doc = ev.doc
-        if (keysDoc != doc) { keys = ElementKeys(doc); keysDoc = doc }
-        val sprite = doc.element(st.el.particleSprite)?.let { ev.state(it.id)?.sticker }
-        return "${keys!!.key(st.el.id)}|$size|$fixedPad|${ev.t.toRawBits()}|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}"
+    private fun elementKey(ev: SceneEval, st: ElementState): String = "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}"
+
+    /** [layer] ([edge]² with [pad] room) kept in the [LayerCache] as [key]; null = could not be kept. */
+    private fun keep(key: String, layer: Layer, edge: Int, pad: Float): LayerCache.Entry? {
+        val node = (layer as? NodeLayer)?.takeIf { it.w == edge && it.h == edge }?.node
+            ?: nodes.surface(edge, edge).let { sf -> layer.draw(sf.canvas, 0f, 0f, null); (sf.finish() as NodeLayer).node }
+        val kept = try { GpuFx.keep(node, edge, edge) } catch (e: Throwable) { LayerCache.failed(e); null } ?: return null
+        return LayerCache.Entry(key, kept.first, kept.second, pad).also { LayerCache.put(it, nodes.pins) }
     }
 
     /**
@@ -638,14 +659,11 @@ class FrameRenderer(
         if (!gpu || !keepLayers || !LayerCache.available) return drawElementNow(ev, st, t, gpu)
         val key = elementKey(ev, st)
         LayerCache.get(key, nodes.pins)?.let { return BitmapLayer(it.bitmap) to it.pad }
-        if (!keep) return drawElementNow(ev, st, t, gpu)
+        // being changed right now (a slider dragged): the next change makes it stale before any
+        // later frame could use it, so waiting for the GPU to keep it is wasted
+        if (!keep || LayerHistory.active(st.el.id)) return drawElementNow(ev, st, t, gpu)
         val (layer, pad) = drawElementNow(ev, st, t, gpu) ?: return null
-        val edge = size + 2 * pad.roundToInt()
-        val node = (layer as? NodeLayer)?.takeIf { it.w == edge && it.h == edge }?.node
-            ?: nodes.surface(edge, edge).let { sf -> layer.draw(sf.canvas, 0f, 0f, null); (sf.finish() as NodeLayer).node }
-        val kept = try { GpuFx.keep(node, edge, edge) } catch (e: Throwable) { LayerCache.failed(e); null } ?: return layer to pad
-        val e = LayerCache.Entry(key, kept.first, kept.second, pad)
-        LayerCache.put(e, nodes.pins)
+        val e = keep(key, layer, size + 2 * pad.roundToInt(), pad) ?: return layer to pad
         return BitmapLayer(e.bitmap) to pad
     }
 
@@ -716,6 +734,19 @@ class FrameRenderer(
             moveTo = if (el.kind.pictured) { tt -> moveTo(ev, st, tt)?.apply { preTranslate(-o, -o); postTranslate(o, o) } } else null,
             frame = RectF(o, o, o + s, o + s),
         )
+        // an effect being edited: the effects before it are kept as they were (only it and those
+        // after it are drawn again while its sliders move)
+        val hot = if (gpu && keepLayers && LayerCache.available) LayerHistory.hotEffect(el.id) else null
+        val split = hot?.let { h -> active.indexOfFirst { it.id == h } } ?: -1
+        if (split >= 1) {
+            val prefix = active.subList(0, split)
+            val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st)}|$pad|$globalSpaceOnly"
+            val pre = LayerCache.get(key, nodes.pins)?.let { BitmapLayer(it.bitmap) } ?: run {
+                val l = effects().apply(prefix, ctx)
+                keep(key, l, edge, o)?.let { BitmapLayer(it.bitmap) } ?: l
+            }
+            return effects().apply(active.subList(split, active.size), ctx.withLayer(pre)) to o
+        }
         return effects().apply(active, ctx) to o
     }
 
@@ -727,8 +758,30 @@ class FrameRenderer(
         val at = HashMap<Int, Matrix>()
         particles.draw(c, el, st.world, t, sprite) { tb ->
             val k = (tb * BIRTH_STEPS).roundToInt().mod(BIRTH_STEPS)
-            at.getOrPut(k) { SceneEval(ev.base, k / BIRTH_STEPS.toFloat(), size, ev.source).state(el.id)?.world ?: st.world }
+            at.getOrPut(k) { evalAt(ev.base, ev.source, k / BIRTH_STEPS.toFloat(), ev).state(el.id)?.world ?: st.world }
         }
+    }
+
+    /**
+     * The scene at other moments, kept while the document (and where its pictures come from) stays
+     * the same: trail and motion blur copies, particles left behind and floppiness all evaluate the
+     * scene at other loop times, many of them the same ones for every element and for later frames.
+     */
+    private val evals = object : LinkedHashMap<Int, SceneEval>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, SceneEval>?) = size > MAX_EVALS
+    }
+    private var evalsBase: AnimDoc? = null
+    private var evalsSrc: StickerSource? = null
+    private var evalsGen = 0
+
+    /** The scene [base] at loop time [tt] ([like]: an evaluation of the same scene to share with). */
+    private fun evalAt(base: AnimDoc, src: StickerSource, tt: Float, like: SceneEval? = null): SceneEval {
+        // the pictures were loaded again: evaluations hold the old ones
+        val gen = (src as? StickerCache)?.generation ?: 0
+        if (evalsBase !== base || evalsSrc !== src || evalsGen != gen) { evals.clear(); evalsBase = base; evalsSrc = src; evalsGen = gen }
+        val k = tt.toRawBits()
+        evals[k]?.let { return it }
+        return SceneEval(base, tt, size, src, like ?: evals.values.firstOrNull()).also { evals[k] = it }
     }
 
     /** Bend / Jiggle solutions of the current document: (element, settings) → bend angles over the loop. */
@@ -745,7 +798,7 @@ class FrameRenderer(
         val sol = jiggleCache.getOrPut(key) {
             val worlds = List(Jiggle.N) { k ->
                 if (k == 0 && ev.t == 0f) st.world
-                else SceneEval(ev.base, k / Jiggle.N.toFloat(), size, ev.source).state(el.id)?.world ?: st.world
+                else evalAt(ev.base, ev.source, k / Jiggle.N.toFloat(), ev).state(el.id)?.world ?: st.world
             }
             Jiggle.solve(tree, worlds, size.toFloat(), amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit))
         }
@@ -754,7 +807,7 @@ class FrameRenderer(
 
     /** Layer → layer: where [st]'s pixels are at loop time [tt] (its motion since now, and its roll). */
     private fun moveTo(ev: SceneEval, st: ElementState, tt: Float): Matrix? {
-        val then = SceneEval(ev.base, tt, size, { e -> ev.state(e.id)?.sticker }).state(st.el.id) ?: return null
+        val then = evalAt(ev.base, ev.source, tt, ev).state(st.el.id) ?: return null
         val inv = Matrix()
         if (!st.world.invert(inv)) return null
         val s = size.toFloat()
@@ -765,7 +818,7 @@ class FrameRenderer(
 
     /** The element without effects at loop time [tt] (for the motion trail). */
     private fun drawBase(doc: AnimDoc, id: String, tt: Float, c: Canvas, paint: Paint, ev: SceneEval) {
-        val e2 = SceneEval(doc, tt, size, { el -> ev.state(el.id)?.sticker })
+        val e2 = evalAt(doc, ev.source, tt, ev)
         val st = e2.state(id) ?: return
         // the layer is drawn shifted by the current roll (wrap) offset, so a ghost only moves by the
         // difference, the short way round the seam (else it lands outside the layer and is cut off)
@@ -795,6 +848,9 @@ class FrameRenderer(
 
         /** Fewest settled elements in a row put together into one kept layer. */
         private const val MIN_BUNDLE = 2
+
+        /** Moments of the scene kept per renderer ([evalAt]). */
+        private const val MAX_EVALS = 256
 
         /** Smaller frames (thumbnails) are drawn on the CPU: the GPU round trip costs more than it saves there. */
         const val MIN_GPU = 200

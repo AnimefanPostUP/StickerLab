@@ -32,6 +32,8 @@ object LabStore {
     const val DOC = "doc.json"
     const val META = "meta.json"
     const val THUMB = "thumb.png"
+    /** The whole loop, small and animated, for the home screen ([com.subspace.stickerlab.anim.PreviewGifs]). */
+    const val PREVIEW_GIF = "thumb.gif"
     /** Imported stickers are scaled down to this edge (GIFs are rarely larger than 1024 px). */
     const val MAX_EDGE = 1280
 
