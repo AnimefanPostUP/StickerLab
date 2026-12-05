@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Tune
@@ -32,14 +33,12 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -49,8 +48,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.Props
-import com.subspace.stickerlab.ui.common.CompactToggle
-import com.subspace.stickerlab.ui.common.Folds
 
 /**
  * The Bones tab (only for an element with Bones): a row of buttons opening its parts as foldouts:
@@ -81,28 +78,23 @@ fun ColumnScope.BonesPanel(ui: EditorUi, vm: EditorViewModel) {
             Icon(Icons.Filled.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Edit bones", fontSize = 12.sp)
         }
         MiniButton(Icons.Filled.Delete, "Remove the bones effect (the rig is kept)") { vm.removeBones(el.id) }
-        Switch(m.on, { set(m.copy(on = it), false) }, Modifier.scale(0.65f))
     }
-    if (rig.bones.isNotEmpty() && !el.motion.anyOn) {
+    if (m.on && rig.bones.isNotEmpty() && !el.motion.anyOn) {
         Hint("Bones react to motion: give the element (or its parent) some motion to see them swing, or try it in the bone screen's split view.")
     }
-    // one button per part of the settings: each opens / closes its foldout below
-    Folds.Init()
-    val limitKeys = setOf("limits", "limit")
+    // one switch per feature: on = it works, and its settings appear below
+    val limitOn = m.p("limits") > 0.5f
     val parts = listOf(
-        BonePart("bones/global", "Global", true, false),
-        BonePart("bones/limit", "Limit", false, m.p("limits") > 0.5f),
-        BonePart("bones/weight", "Weight", false, rig.weightsOn),
-        BonePart("bones/list", "Bones", true, false),
+        BonePart("Bones", m.on) { on -> set(m.copy(on = on), false) },
+        BonePart("Limit", limitOn) { on -> set(m.copy(params = m.params + ("limits" to if (on) 1f else 0f)), false) },
+        BonePart("Weight", rig.weightsOn) { on -> vm.setWeightsOn(el.id, on) },
     )
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         parts.forEach { part ->
-            val open = Folds.isOpen(part.key, part.default)
             FilterChip(
-                open, { Folds.set(part.key, !open) },
-                label = { Text(part.label, fontSize = 12.sp, maxLines = 1) },
-                // a dot: the feature is switched on
-                trailingIcon = if (part.active) ({ Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF43A047))) }) else null,
+                part.on, { part.set(!part.on) },
+                label = { Text(part.label + if (part.on) " on" else " off", fontSize = 12.sp, maxLines = 1) },
+                leadingIcon = if (part.on) ({ Icon(Icons.Filled.Check, null, Modifier.size(16.dp)) }) else null,
                 modifier = Modifier.weight(1f).height(34.dp),
             )
         }
@@ -111,31 +103,26 @@ fun ColumnScope.BonesPanel(ui: EditorUi, vm: EditorViewModel) {
         if (!keep(p.key) || p.visible?.invoke { k -> m.p(k) } == false) return@forEach
         ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, Props.modParam(el.id, m.id, p.key))
     }
-    // the shifts of all bones, the skin
-    if (Folds.isOpen("bones/global", true)) Foldout("bones/global", "Global adjustments", Icons.Filled.Tune) {
-        params { it !in limitKeys }
+    // the shifts of all bones, the skin (while the bones work)
+    if (m.on) Foldout("bones/global", "Global adjustments", Icons.Filled.Tune) {
+        params { it != "limits" && it != "limit" }
     }
-    if (Folds.isOpen("bones/limit", false)) Foldout("bones/limit", "Limit", Icons.Filled.Straighten, false) {
-        params { it in limitKeys }
+    if (limitOn) Foldout("bones/limit", "Limit", Icons.Filled.Straighten) {
+        params { it == "limit" }
     }
-    if (Folds.isOpen("bones/weight", false)) Foldout("bones/weight", "Weight", Icons.Filled.Brush, false) {
-        CompactToggle("Painted weights (Weight brush)", rig.weightsOn) { on -> vm.setWeightsOn(el.id, on) }
-        if (rig.weightsOn) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Hint("Painted weights replace Smooth skin.")
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { vm.setWeightsOn(el.id, true, reset = true) }) { Text("Reset", fontSize = 12.sp) }
-            }
-        } else Hint("Off: the skin follows the bones automatically (Global › Smooth skin).")
+    if (rig.weightsOn) Foldout("bones/weight", "Weight", Icons.Filled.Brush) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Hint("Painted weights (Weight brush) replace Smooth skin.")
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { vm.setWeightsOn(el.id, true, reset = true) }) { Text("Reset", fontSize = 12.sp) }
+        }
     }
-    // the bones, by name
-    if (Folds.isOpen("bones/list", true)) Foldout(
-        "bones/list", "Bones" + if (rig.bones.isEmpty()) "" else " (${rig.bones.size})", Icons.Filled.List,
-    ) { BoneList(ui, vm, el) }
+    // the bones, by name (always: naming them works with the effect off too)
+    Foldout("bones/list", "Bone list" + if (rig.bones.isEmpty()) "" else " (${rig.bones.size})", Icons.Filled.List) { BoneList(ui, vm, el) }
 }
 
-/** A button of the Bones tab's row: the foldout it opens ([key]), whether its feature is on ([active]). */
-private class BonePart(val key: String, val label: String, val default: Boolean, val active: Boolean)
+/** A switch of the Bones tab's row: the feature is [on]; [set] switches it. Its foldout shows while on. */
+private class BonePart(val label: String, val on: Boolean, val set: (Boolean) -> Unit)
 
 /** The rig's bones: color, name (editable), values, name shown on the preview; tap = select. */
 @Composable

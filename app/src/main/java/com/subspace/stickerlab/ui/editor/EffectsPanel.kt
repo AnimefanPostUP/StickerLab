@@ -92,6 +92,7 @@ import com.subspace.stickerlab.ui.common.ColorRow
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.CompactToggle
 import com.subspace.stickerlab.ui.common.LocalPropHost
+import com.subspace.stickerlab.ui.common.SectionBox
 import com.subspace.stickerlab.ui.common.Tracks
 
 /**
@@ -189,48 +190,24 @@ private fun ModCard(
         }
         if (!open) return@Column
         if (spec.description.isNotEmpty()) Hint(spec.description)
-        // how it is combined
-        Text("Blend", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            ModBlend.entries.forEach { b ->
-                FilterChip(b == m.blend, { set(m.copy(blend = b), false) }, label = { Text(b.label, fontSize = 10.sp) }, modifier = Modifier.height(26.dp))
-            }
+        // the settings in boxes by what they change (open / closed remembered per effect type)
+        val shownParams = spec.params.filter { p -> p.visible?.invoke { k -> m.p(k) } != false }
+        val bySection = shownParams.groupBy { fxSection(it.key, it.label) }
+        val colorRows = spec.colors.filter { !it.hidden }
+        val timing = spec.timed && m.i("speed") != 0
+        val look = bySection[FxSection.LOOK].orEmpty()
+        val colorParams = bySection[FxSection.COLOR].orEmpty()
+        val place = bySection[FxSection.PLACE].orEmpty()
+        val motion = bySection[FxSection.MOTION].orEmpty()
+        val hasColors = colorParams.isNotEmpty() || colorRows.isNotEmpty()
+        val hasPlace = place.isNotEmpty() || spec.anchorLabel != null
+        val hasMotion = motion.isNotEmpty() || timing
+        val boxKey = { s: String -> "fxbox/${m.type.name}/$s" }
+        @Composable
+        fun params(list: List<com.subspace.stickerlab.data.ParamSpec>) = list.forEach { p ->
+            ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, Props.modParam(elId, m.id, p.key))
         }
-        CompactSlider(
-            "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
-            icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(elId, m.id, "@opacity"),
-        )
-        CompactToggle("Only on the element's shape", m.clip) { v -> set(m.copy(clip = v), false) }
-        if (particles) {
-            Text("Works on", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                ModSpace.entries.forEach { sp ->
-                    FilterChip(sp == m.space, { set(m.copy(space = sp), false) }, label = { Text(sp.label, fontSize = 11.sp) }, modifier = Modifier.height(26.dp))
-                }
-            }
-        }
-        spec.params.forEach { p ->
-            if (p.visible?.invoke { k -> m.p(k) } == false) return@forEach
-            val path = Props.modParam(elId, m.id, p.key)
-            ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, path)
-        }
-        // animated effects: how the timing of each cycle runs
-        if (spec.timed && m.i("speed") != 0) {
-            TimingRow(m.timing, onTiming)
-            TimeOffsetRow(m.offset, { v -> set(m.copy(offset = v), true) }, vm::commit, Props.modParam(elId, m.id, "@offset"))
-        }
-        if (m.type == ModType.GRADIENT) GradientEditor(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
-        if (m.type == ModType.CURVES) CurvesEditor(m, { nm, live -> set(nm, live) }, vm::commit)
-        spec.colors.forEach { cs ->
-            if (cs.hidden) return@forEach
-            val path = Props.modColor(elId, m.id, cs.key)
-            ColorRow(
-                cs.label, m.c(cs.key), PATTERN_COLORS,
-                onPick = { v -> set(m.copy(colors = m.colors + (cs.key to v)), false) },
-                onCustom = { onColor("${m.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path,
-            )
-        }
-        if (spec.text != null) {
+        if (spec.text != null) SectionBox(boxKey("text"), "Text") {
             val host = LocalPropHost.current
             val textPath = Props.modText(elId, m.id)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -239,6 +216,71 @@ private fun ModCard(
                     modifier = Modifier.weight(1f), textStyle = MaterialTheme.typography.bodyMedium,
                 )
                 if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link the text") { host.open(textPath) }
+            }
+        }
+        if (look.isNotEmpty()) {
+            SectionBox(boxKey("look"), if (hasColors || hasPlace || hasMotion) "Look" else "Settings", look.size) { params(look) }
+        }
+        if (m.type == ModType.GRADIENT) SectionBox(boxKey("gradient"), "Gradient") {
+            GradientEditor(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
+        }
+        if (m.type == ModType.CURVES) SectionBox(boxKey("curves"), "Curves") {
+            CurvesEditor(m, { nm, live -> set(nm, live) }, vm::commit)
+        }
+        if (hasColors) SectionBox(boxKey("colors"), "Colors", colorParams.size + colorRows.size) {
+            params(colorParams)
+            colorRows.forEach { cs ->
+                val path = Props.modColor(elId, m.id, cs.key)
+                ColorRow(
+                    cs.label, m.c(cs.key), PATTERN_COLORS,
+                    onPick = { v -> set(m.copy(colors = m.colors + (cs.key to v)), false) },
+                    onCustom = { onColor("${m.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path,
+                )
+            }
+        }
+        if (hasPlace) SectionBox(boxKey("place"), "Placement", place.size + if (spec.anchorLabel != null) 1 else 0) {
+            params(place)
+            if (spec.anchorLabel != null) {
+                val path = Props.modAnchor(elId, m.id)
+                AnchorRow(
+                    spec.anchorLabel.take(8), m.anchor, if (ui.doc.element(elId)?.pivot?.on == true) "element anchor" else "element center", ui.doc.anchors, path,
+                    onChange = { r -> set(m.copy(anchor = r), false) },
+                    onPlace = { onPlace(Placing(Placing.Kind.EFFECT_ANCHOR, path, "${m.title}: ${spec.anchorLabel}")) },
+                    onNewAnchor = {
+                        val id = vm.addAnchor("${m.title} ${spec.anchorLabel}", scene = false)
+                        vm.edit { d -> Props.setAnchorRef(d, path, m.anchor.copy(mode = AnchorMode.NAMED, anchorId = id)) }
+                    },
+                )
+            }
+        }
+        if (hasMotion) SectionBox(boxKey("motion"), "Motion", motion.size + if (timing) 2 else 0) {
+            params(motion)
+            // animated effects: how the timing of each cycle runs
+            if (timing) {
+                TimingRow(m.timing, onTiming)
+                TimeOffsetRow(m.offset, { v -> set(m.copy(offset = v), true) }, vm::commit, Props.modParam(elId, m.id, "@offset"))
+            }
+        }
+        // how it is combined with the picture
+        SectionBox(boxKey("mix"), "Mixing", if (particles) 4 else 3) {
+            Text("Blend", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ModBlend.entries.forEach { b ->
+                    FilterChip(b == m.blend, { set(m.copy(blend = b), false) }, label = { Text(b.label, fontSize = 10.sp) }, modifier = Modifier.height(26.dp))
+                }
+            }
+            CompactSlider(
+                "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
+                icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(elId, m.id, "@opacity"),
+            )
+            CompactToggle("Only on the element's shape", m.clip) { v -> set(m.copy(clip = v), false) }
+            if (particles) {
+                Text("Works on", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ModSpace.entries.forEach { sp ->
+                        FilterChip(sp == m.space, { set(m.copy(space = sp), false) }, label = { Text(sp.label, fontSize = 11.sp) }, modifier = Modifier.height(26.dp))
+                    }
+                }
             }
         }
         if (m.type == com.subspace.stickerlab.data.ModType.BEND) {
@@ -256,19 +298,45 @@ private fun ModCard(
                 Hint("Floppiness reacts to motion: give the element (or its parent) some motion to see it jiggle.")
             }
         }
-        if (spec.anchorLabel != null) {
-            val path = Props.modAnchor(elId, m.id)
-            AnchorRow(
-                spec.anchorLabel.take(8), m.anchor, if (ui.doc.element(elId)?.pivot?.on == true) "element anchor" else "element center", ui.doc.anchors, path,
-                onChange = { r -> set(m.copy(anchor = r), false) },
-                onPlace = { onPlace(Placing(Placing.Kind.EFFECT_ANCHOR, path, "${m.title}: ${spec.anchorLabel}")) },
-                onNewAnchor = {
-                    val id = vm.addAnchor("${m.title} ${spec.anchorLabel}", scene = false)
-                    vm.edit { d -> Props.setAnchorRef(d, path, m.anchor.copy(mode = AnchorMode.NAMED, anchorId = id)) }
-                },
-            )
-        }
         Spacer(Modifier.height(4.dp))
+    }
+}
+
+/** The boxes an effect's settings are sorted into (see [fxSection]). */
+private enum class FxSection { LOOK, COLOR, PLACE, MOTION }
+
+private val COLOR_KEYS = setOf(
+    "tint", "hue", "hueVar", "saturation", "brightness", "contrast", "rainbow", "temperature", "vibrance", "gamma",
+    "exposure", "sepia", "mono", "palette", "colorMode", "twoColor", "holo",
+)
+private val PLACE_KEYS = setOf(
+    "angle", "dir", "direction", "rot", "turn", "place", "area", "side", "align", "axis", "margin", "corner", "distance",
+    "spacing", "gap", "pan", "zoom", "mirror", "flip", "tile", "emitter", "emitW", "emitH", "gravityDir", "alignToMotion",
+    "clipToFrame", "fromShape", "dutch", "ground",
+)
+private val MOTION_KEYS = setOf(
+    "speed", "speedVar", "hold", "pause", "pingPong", "random", "timer", "anim", "cycles", "rate", "life", "bounce", "spin",
+    "spinVar", "shake", "flicker", "float", "gravity", "wind", "drift", "fadeIn", "fadeOut", "out", "jello", "spring",
+    "stiffness", "drag", "motion", "shutter", "leaveBehind", "bursts",
+)
+private val MOTION_WORDS = listOf("shake", "flicker", "swing", "bounce", "spin", "float", "drift", "delay", "/ loop", "per loop", "fade out", "fade in", "hold")
+private val COLOR_WORDS = listOf("color", "colour", "hue", "tint", "saturation", "brightness")
+
+/**
+ * Which box a setting goes in, from its key (most effects share key names) and else its label;
+ * everything not about colors, where / which way or timing is part of the look.
+ */
+private fun fxSection(key: String, label: String): FxSection {
+    when (key) {
+        in COLOR_KEYS -> return FxSection.COLOR
+        in PLACE_KEYS -> return FxSection.PLACE
+        in MOTION_KEYS -> return FxSection.MOTION
+    }
+    val l = label.lowercase()
+    return when {
+        MOTION_WORDS.any { it in l } -> FxSection.MOTION
+        COLOR_WORDS.any { it in l } -> FxSection.COLOR
+        else -> FxSection.LOOK
     }
 }
 

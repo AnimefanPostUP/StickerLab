@@ -75,6 +75,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -180,9 +181,9 @@ fun ColorPickerPanel(
             Box(Modifier.fillMaxWidth().padding(top = 5.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.width(36.dp).height(4.dp).background(MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)))
             }
-            // the other colors of the same thing: tap one to edit it instead (this one is kept)
-            if (siblings.size > 1) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // the other colors of the same thing (tap one to edit it instead, this one is kept) · cancel / ok
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (siblings.size > 1) {
                     siblings.forEach { sb ->
                         val fill = androidx.compose.ui.graphics.Color(sb.color)
                         val ink = if (fill.luminance() > 0.5f) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
@@ -197,26 +198,31 @@ fun ColorPickerPanel(
                         ) { Text(sb.mark, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ink) }
                     }
                     Text(
-                        siblings.firstOrNull { it.selected }?.name.orEmpty(), fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                        siblings.firstOrNull { it.selected }?.name.orEmpty(), Modifier.weight(1f), fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = ::cancel, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Cancel") }
+                    TextButton(onClick = ::confirm, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("OK") }
                 }
             }
-            // title · hex value · cancel / ok (the color's own name is next to the bubbles, not repeated here)
+            // title · hex value · old | new · wheel / sliders · channels · eyedropper
+            // (the color's own name is next to the bubbles, not repeated in the title)
             val picked = siblings.firstOrNull { it.selected }?.name
             val title = if (siblings.size > 1 && picked != null) {
                 request.title.removeSuffix(picked).trimEnd().removeSuffix("›").removeSuffix("·").trimEnd().ifEmpty { "Color" }
             } else request.title
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, lineHeight = 16.sp)
-                ValueButton("#%06X".format(color and 0xFFFFFF), KeyboardType.Ascii, width = 84) { t ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    title, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 2, lineHeight = 15.sp, overflow = TextOverflow.Ellipsis,
+                )
+                ValueButton("#%06X".format(color and 0xFFFFFF), KeyboardType.Ascii, width = 78) { t ->
                     parseHex(t)?.let { setArgb(it) }
                 }
-                TextButton(onClick = ::cancel, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Cancel") }
-                TextButton(onClick = ::confirm, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("OK") }
-            }
-            // old | new · wheel / sliders · channels · eyedropper
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
                 NewOld(color, request.original) { setArgb(request.original) }
                 val other = if (view == PickerView.WHEEL) PickerView.SLIDERS else PickerView.WHEEL
                 Box(
