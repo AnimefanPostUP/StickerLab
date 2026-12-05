@@ -281,15 +281,10 @@ fun AddEffectGrid(
     LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
     // tabs: the normal effects and the effects only a text has (more tabs may join)
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    com.subspace.stickerlab.ui.common.SegmentedBar(listOf("Effects", "Text"), tab, Modifier.padding(bottom = 4.dp)) { tab = it }
-    val textTab = tab == 1
-    if (textTab && kind != ElementKind.TEXT && kind != ElementKind.FX_BUNDLE) {
-        Hint(
-            if (kind == ElementKind.CAMERA) "Text effects move the letters of a Text element: they work on Text elements only, not on the camera."
-            else "Text effects move, color and type the single letters of a Text element. Select a Text (or an FX Bundle) to add them.",
-        )
-        return
-    }
+    // the Text tab only where text effects work: a Text (or an FX Bundle, which may hold texts)
+    val textAllowed = kind == ElementKind.TEXT || kind == ElementKind.FX_BUNDLE
+    if (textAllowed) com.subspace.stickerlab.ui.common.SegmentedBar(listOf("Effects", "Text"), tab, Modifier.padding(bottom = 4.dp)) { tab = it }
+    val textTab = tab == 1 && textAllowed
     ModSpecs.byGroup().filter { (g, _) -> (g == ModGroup.TEXT) == textTab }.forEach { (g: ModGroup, specs) ->
         Text(g.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

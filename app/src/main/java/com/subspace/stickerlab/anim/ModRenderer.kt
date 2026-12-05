@@ -560,7 +560,8 @@ abstract class Effects(val w: Int, val h: Int) {
                 remap(ctx, c, Warp.RIPPLE, ctr.x, ctr.y, max(2f, m.p("radius") * ctx.radius), amp, max(2f, m.p("length") * u), m.i("speed") * t)
             }
             // text effects move the letters themselves (TextFx), not the picture
-            ModType.TEXT_WAVE, ModType.TEXT_JUMP, ModType.TEXT_TYPE, ModType.TEXT_SHAKE, ModType.TEXT_RAINBOW, ModType.TEXT_POP -> Out.NONE
+            ModType.TEXT_WAVE, ModType.TEXT_JUMP, ModType.TEXT_TYPE, ModType.TEXT_SHAKE, ModType.TEXT_RAINBOW, ModType.TEXT_POP,
+            ModType.TEXT_FADE, ModType.TEXT_SPIN, ModType.TEXT_SWING, ModType.TEXT_SCATTER, ModType.TEXT_FLICKER, ModType.TEXT_GRADIENT, ModType.TEXT_DROP -> Out.NONE
         }
     }
 

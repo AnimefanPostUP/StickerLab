@@ -127,6 +127,7 @@ enum class ModType {
     GRADIENT, CURVES, NOISE, GLARE, LENS_FLARE, PHOTO_FILTER, THRESHOLD,
     LED, SCREEN, FUZZ, FOG, FISHEYE, TWIRL, RIPPLE,
     TEXT_WAVE, TEXT_JUMP, TEXT_TYPE, TEXT_SHAKE, TEXT_RAINBOW, TEXT_POP,
+    TEXT_FADE, TEXT_SPIN, TEXT_SWING, TEXT_SCATTER, TEXT_FLICKER, TEXT_GRADIENT, TEXT_DROP,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([ModGroup.TEXT]). */
@@ -691,6 +692,52 @@ object ModSpecs {
             ModType.TEXT_POP, "Letter pop", ModGroup.TEXT,
             listOf(f("amount", "Pop", 0f, 1f, 0.5f, TrackHint.WIDTH), f("spread", "Letter delay", 0f, 1f, 0.5f, TrackHint.WIDTH), n("speed", "Rounds", 1, 8, 1)),
             description = "Letters grow and shrink one after another.",
+        ),
+        ModSpec(
+            ModType.TEXT_FADE, "Letter fade", ModGroup.TEXT,
+            listOf(
+                n("speed", "Repeats", 1, 4, 1), f("spread", "Letter delay", 0f, 1f, 0.6f, TrackHint.WIDTH),
+                f("hold", "Hold full text", 0f, 0.9f, 0.3f, TrackHint.WIDTH), b("out", "Fade out again", true),
+            ),
+            description = "Letters fade in one after another (and out again, so it loops).",
+        ),
+        ModSpec(
+            ModType.TEXT_SPIN, "Spinning letters", ModGroup.TEXT,
+            listOf(n("speed", "Turns", -4, 4, 1), f("spread", "Letter delay", 0f, 1f, 0.3f, TrackHint.WIDTH), b("flip", "Flip (around the upright)", false)),
+            description = "Every letter spins around its own middle, one after another.",
+        ),
+        ModSpec(
+            ModType.TEXT_SWING, "Swinging letters", ModGroup.TEXT,
+            listOf(f("amount", "Swing", 0f, 1f, 0.4f, TrackHint.ANGLE), n("speed", "Swings", 1, 8, 1), f("spread", "Letter delay", 0f, 1f, 0.4f, TrackHint.WIDTH)),
+            description = "Letters swing like signs hanging from their top.",
+        ),
+        ModSpec(
+            ModType.TEXT_SCATTER, "Scatter & gather", ModGroup.TEXT,
+            listOf(
+                f("amount", "Distance", 0f, 1f, 0.6f, TrackHint.WIDTH), n("speed", "Repeats", 1, 4, 1),
+                f("hold", "Hold gathered", 0f, 0.9f, 0.4f, TrackHint.WIDTH), f("twist", "Tumble", 0f, 1f, 0.5f, TrackHint.ANGLE), n("seed", "Variation", 0, 99, 0),
+            ),
+            description = "Letters fly in from all around, line up, and fly apart again.",
+        ),
+        ModSpec(
+            ModType.TEXT_FLICKER, "Flickering letters", ModGroup.TEXT,
+            listOf(f("amount", "Flicker", 0f, 1f, 0.5f, TrackHint.STROBE), n("speed", "Rate", 1, 24, 8), f("dim", "Dimmest", 0f, 1f, 0.15f, TrackHint.OPACITY), n("seed", "Variation", 0, 99, 0)),
+            description = "Single letters flicker like a broken neon sign.",
+        ),
+        ModSpec(
+            ModType.TEXT_GRADIENT, "Gradient letters", ModGroup.TEXT,
+            listOf(n("speed", "Slides", -4, 4, 0), f("spread", "Across", 0f, 1f, 1f, TrackHint.WIDTH), b("mirror", "There and back", true)),
+            listOf(col("from", "From", 0xFFFF4081), col("to", "To", 0xFF40C4FF)),
+            description = "Letters colored from one color to another (sliding along, if you like; the outline stays).",
+        ),
+        ModSpec(
+            ModType.TEXT_DROP, "Letter drop", ModGroup.TEXT,
+            listOf(
+                f("amount", "Height", 0f, 1f, 0.6f, TrackHint.HEIGHT), n("speed", "Repeats", 1, 4, 1),
+                f("spread", "Letter delay", 0f, 1f, 0.5f, TrackHint.WIDTH), f("bounce", "Bounce", 0f, 1f, 0.5f, TrackHint.HEIGHT),
+                f("hold", "Hold", 0f, 0.9f, 0.4f, TrackHint.WIDTH),
+            ),
+            description = "Letters drop in from above and bounce, then fall away again.",
         ),
     ).associateBy { it.type }
 

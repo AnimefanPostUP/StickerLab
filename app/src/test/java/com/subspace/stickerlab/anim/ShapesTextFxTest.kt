@@ -107,6 +107,30 @@ class ShapesTextFxTest {
     }
 
     @Test
+    fun moreTextEffectsChangeTheLetters() {
+        val plain = frame(text(), 0.2f)
+        val kinds = listOf(
+            ModType.TEXT_FADE, ModType.TEXT_SPIN, ModType.TEXT_SWING, ModType.TEXT_SCATTER,
+            ModType.TEXT_FLICKER, ModType.TEXT_GRADIENT, ModType.TEXT_DROP,
+        )
+        for (t in kinds) {
+            val m = VisualMod("m", t, params = if (t == ModType.TEXT_FLICKER) mapOf("amount" to 1f) else emptyMap())
+            val el = text(listOf(m))
+            // somewhere in the loop the letters look different than plain
+            val differs = listOf(0.05f, 0.2f, 0.45f, 0.8f).any { tt -> !same(frame(el, tt), frame(text(), tt)) }
+            assertTrue("$t changes the letters", differs)
+        }
+        // they settle: fade, scatter and drop stand still while holding, with all letters there
+        for (t in listOf(ModType.TEXT_FADE, ModType.TEXT_SCATTER, ModType.TEXT_DROP)) {
+            val el = text(listOf(VisualMod("m", t, params = mapOf("hold" to 0.6f))))
+            val a = frame(el, 0.35f); val b = frame(el, 0.65f)
+            assertTrue("$t holds still", same(a, b))
+            assertEquals("$t shows all letters", covered(frame(text(), 0.5f)).toFloat(), covered(a).toFloat(), covered(a) * 0.05f)
+        }
+        assertTrue(covered(plain) > 50)
+    }
+
+    @Test
     fun textEffectsOnOtherElementsDoNothing() {
         val wave = VisualMod("w", ModType.TEXT_WAVE, params = mapOf("speed" to 1f))
         assertTrue(same(frame(shape(0, listOf(wave)), 0f), frame(shape(0), 0f)))
