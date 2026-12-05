@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -146,10 +147,12 @@ fun LayersPanel(
     slots: Map<ClipKind, List<ClipEntry>>,
     onAddFromGallery: () -> Unit,
     onAddFromFiles: () -> Unit,
+    headerEnd: @Composable RowScope.() -> Unit = {},
 ) {
     val doc = ui.doc
     var addMenu by remember { mutableStateOf(false) }
     var addParticles by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
     Box {
         FilledTonalButton(onClick = { addMenu = true }, modifier = Modifier.height(34.dp), enabled = !ui.importing) {
             Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("New", fontSize = 12.sp)
@@ -172,6 +175,8 @@ fun LayersPanel(
                 DropdownMenuItem(text = { Text(name) }, onClick = { addParticles = false; vm.addParticles(name) })
             }
         }
+    }
+    headerEnd()
     }
     Spacer(Modifier.height(4.dp))
     CameraRow(ui, vm)

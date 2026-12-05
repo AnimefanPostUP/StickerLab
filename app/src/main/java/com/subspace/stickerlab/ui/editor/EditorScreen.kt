@@ -104,6 +104,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -484,22 +485,22 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 )
                             }
                         }
-                        if (tab == EditorTab.LAYERS) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                "Small hierarchy beside the other tabs", fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 4.dp),
-                            )
-                            androidx.compose.material3.Switch(
-                                prefs.miniHierarchy, { on -> vm.appPrefs.update { it.copy(miniHierarchy = on) } },
-                                Modifier.scale(0.8f),
-                            )
-                        }
                         when (tab) {
                             EditorTab.LAYERS -> LayersPanel(
                                 ui, vm, imageThumbs, slots,
                                 onAddFromGallery = { addGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 onAddFromFiles = { addFiles.launch(arrayOf("image/*")) },
-                            )
+                            ) {
+                                // the small hierarchy beside the other tabs: on / off
+                                Text(
+                                    "Small hierarchy", fontSize = 12.sp, textAlign = TextAlign.End,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 2.dp),
+                                )
+                                androidx.compose.material3.Switch(
+                                    prefs.miniHierarchy, { on -> vm.appPrefs.update { it.copy(miniHierarchy = on) } },
+                                    Modifier.scale(0.8f),
+                                )
+                            }
                             EditorTab.ELEMENT -> if (ui.selected?.kind == ElementKind.CAMERA) {
                                 Hint(
                                     "The Camera is the view of the export: it is not placed or drawn. Its motion (Motion tab) moves the " +
