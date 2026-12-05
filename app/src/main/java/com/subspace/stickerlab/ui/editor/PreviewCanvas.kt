@@ -369,7 +369,8 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
 private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accent: Color, measurer: TextMeasurer) {
     val a = if (rig.editing) 1f else 0.45f
     val boneColor = Color(0xFFFFB300)
-    val tipGreen = Color(0xFF66BB6A)
+    val stretchGreen = Color(0xFF00E676)
+    val squishRed = Color(0xFFFF1744)
     for (b in rig.bones) {
         val p = pt(b.x1, b.y1); val q = pt(b.x2, b.y2)
         val w = (1f + 4.5f * b.stiffness).dp.toPx()
@@ -396,10 +397,27 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
             // Weight mode: the bone in its weight color
             drawPath(path, Color(b.color).copy(alpha = a), style = Stroke(w + if (b.selected) 1.dp.toPx() else 0f, pathEffect = dash))
         } else {
-            // root (yellow) to tip (green): the more it stretches, the greener the tip
-            val tip = androidx.compose.ui.graphics.lerp(boneColor, tipGreen, 0.35f + 0.65f * b.stretch.coerceIn(0f, 1f))
+            // root yellow; toward the tip green (stretches) and / or red (squishes), the more the stronger
+            val st = b.stretch.coerceIn(0f, 1f); val sq = b.squish.coerceIn(0f, 1f)
+            val tip = if (st + sq < 0.02f) boneColor else androidx.compose.ui.graphics.lerp(
+                boneColor, androidx.compose.ui.graphics.lerp(stretchGreen, squishRed, sq / (st + sq)), 0.45f + 0.55f * maxOf(st, sq),
+            )
             val brush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(boneColor.copy(alpha = a), tip.copy(alpha = a)), p, q)
             drawPath(path, brush, style = Stroke(w, pathEffect = dash))
+            // and a rail on each side: green = stretch, red = squish, thicker the more
+            if (len > 4f) {
+                val nx = -(q.y - p.y) / len; val ny = (q.x - p.x) / len
+                fun rail(v: Float, side: Float, col: Color) {
+                    if (v < 0.03f) return
+                    val rw = (1.2f + 3f * v).dp.toPx()
+                    val off = side * (w / 2f + 1.5.dp.toPx() + rw / 2f)
+                    val rp = Path().apply { addPath(path, Offset(nx * off, ny * off)) }
+                    drawPath(rp, Color.Black.copy(alpha = 0.4f * a), style = Stroke(rw + 1.5.dp.toPx(), cap = StrokeCap.Round))
+                    drawPath(rp, col.copy(alpha = (0.65f + 0.35f * v) * a), style = Stroke(rw, cap = StrokeCap.Round))
+                }
+                rail(st, 1f, stretchGreen)
+                rail(sq, -1f, squishRed)
+            }
         }
     }
     // names of selected bones (when they are set to show them)

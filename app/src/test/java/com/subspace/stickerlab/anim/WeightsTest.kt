@@ -35,3 +35,26 @@ class WeightsTest {
         assertEquals("largest difference to the automatic weights", 0f, worst, 0.02f)
     }
 }
+
+/** A bone added after painting has no weight until "Weigh new" gives it its automatic share. */
+class WeighNewBonesTest {
+    @Test
+    fun newBonesGetWeight() {
+        val joints = listOf(Joint("a", -0.1f, 0f), Joint("b", 0.05f, 0f), Joint("c", 0.15f, 0.05f))
+        val before = Rig(joints = joints, bones = listOf(Bone("1", "a", "b")))
+        val after = before.copy(bones = before.bones + Bone("2", "b", "c"))
+        val map = Weights.fromAuto(before, -0.3f, -0.3f, 0.3f, 0.3f, 0.5f)
+        assertEquals(listOf("2"), Weights.unweighted(map, after))
+        val m2 = Weights.weighNewBones(map, after, 0.5f)!!
+        assertEquals(emptyList<String>(), Weights.unweighted(m2, after))
+        // every cell still adds up to 1
+        val f = Weights.decode(m2)
+        val ch = m2.channels.size
+        for (cell in 0 until m2.res * m2.res) {
+            var s = 0f
+            for (c in 0 until ch) s += f[cell * ch + c]
+            assertEquals(1f, s, 0.03f)
+        }
+        assertEquals(null, Weights.weighNewBones(m2, after, 0.5f))
+    }
+}

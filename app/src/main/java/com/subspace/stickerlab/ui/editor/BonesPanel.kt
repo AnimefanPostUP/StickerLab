@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.data.squishNow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,11 +20,16 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.LabelOff
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -44,11 +50,13 @@ import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.ui.common.CompactToggle
+import com.subspace.stickerlab.ui.common.Folds
 
 /**
- * The Bones tab (only for an element with Bones): the bone system's general settings (how floppy,
- * the shifts of all bones, the skin, angle limits), painted weights on / off, and the list of
- * its bones with their names (shown on the preview while selected, if set to).
+ * The Bones tab (only for an element with Bones): a row of buttons opening its parts as foldouts:
+ * Global adjustments (how floppy, the shifts of all bones, the skin), Limit (angle limits), Weight
+ * (painted weights on / off) and the list of its bones with their names (shown on the preview
+ * while selected, if set to).
  */
 @Composable
 fun ColumnScope.BonesPanel(ui: EditorUi, vm: EditorViewModel) {
@@ -78,24 +86,61 @@ fun ColumnScope.BonesPanel(ui: EditorUi, vm: EditorViewModel) {
     if (rig.bones.isNotEmpty() && !el.motion.anyOn) {
         Hint("Bones react to motion: give the element (or its parent) some motion to see them swing, or try it in the bone screen's split view.")
     }
-    // the general settings (the effect's values)
-    m.spec.params.forEach { p ->
-        if (p.visible?.invoke { k -> m.p(k) } == false) return@forEach
-        ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, Props.modParam(el.id, m.id, p.key))
-    }
-    CompactToggle("Painted weights (Weight brush)", rig.weightsOn) { on -> vm.setWeightsOn(el.id, on) }
-    if (rig.weightsOn) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Hint("Painted weights replace Smooth skin.")
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { vm.setWeightsOn(el.id, true, reset = true) }) { Text("Reset", fontSize = 12.sp) }
+    // one button per part of the settings: each opens / closes its foldout below
+    Folds.Init()
+    val limitKeys = setOf("limits", "limit")
+    val parts = listOf(
+        BonePart("bones/global", "Global", true, false),
+        BonePart("bones/limit", "Limit", false, m.p("limits") > 0.5f),
+        BonePart("bones/weight", "Weight", false, rig.weightsOn),
+        BonePart("bones/list", "Bones", true, false),
+    )
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        parts.forEach { part ->
+            val open = Folds.isOpen(part.key, part.default)
+            FilterChip(
+                open, { Folds.set(part.key, !open) },
+                label = { Text(part.label, fontSize = 12.sp, maxLines = 1) },
+                // a dot: the feature is switched on
+                trailingIcon = if (part.active) ({ Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF43A047))) }) else null,
+                modifier = Modifier.weight(1f).height(34.dp),
+            )
         }
     }
+    @Composable fun ColumnScope.params(keep: (String) -> Boolean) = m.spec.params.forEach { p ->
+        if (!keep(p.key) || p.visible?.invoke { k -> m.p(k) } == false) return@forEach
+        ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, Props.modParam(el.id, m.id, p.key))
+    }
+    // the shifts of all bones, the skin
+    if (Folds.isOpen("bones/global", true)) Foldout("bones/global", "Global adjustments", Icons.Filled.Tune) {
+        params { it !in limitKeys }
+    }
+    if (Folds.isOpen("bones/limit", false)) Foldout("bones/limit", "Limit", Icons.Filled.Straighten, false) {
+        params { it in limitKeys }
+    }
+    if (Folds.isOpen("bones/weight", false)) Foldout("bones/weight", "Weight", Icons.Filled.Brush, false) {
+        CompactToggle("Painted weights (Weight brush)", rig.weightsOn) { on -> vm.setWeightsOn(el.id, on) }
+        if (rig.weightsOn) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Hint("Painted weights replace Smooth skin.")
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { vm.setWeightsOn(el.id, true, reset = true) }) { Text("Reset", fontSize = 12.sp) }
+            }
+        } else Hint("Off: the skin follows the bones automatically (Global › Smooth skin).")
+    }
     // the bones, by name
-    Text(
-        "Bones" + if (rig.bones.isEmpty()) "" else " (${rig.bones.size})", fontSize = 13.sp, fontWeight = FontWeight.Medium,
-        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-    )
+    if (Folds.isOpen("bones/list", true)) Foldout(
+        "bones/list", "Bones" + if (rig.bones.isEmpty()) "" else " (${rig.bones.size})", Icons.Filled.List,
+    ) { BoneList(ui, vm, el) }
+}
+
+/** A button of the Bones tab's row: the foldout it opens ([key]), whether its feature is on ([active]). */
+private class BonePart(val key: String, val label: String, val default: Boolean, val active: Boolean)
+
+/** The rig's bones: color, name (editable), values, name shown on the preview; tap = select. */
+@Composable
+private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subspace.stickerlab.data.Element) {
+    val rig = el.rig
     if (rig.bones.isEmpty()) Hint("Open Edit bones and tap the picture to place joints: each new joint is joined to the selected one by a bone.")
     rig.bones.forEachIndexed { i, b ->
         val sel = ui.selectedBone == b.id
@@ -118,7 +163,7 @@ fun ColumnScope.BonesPanel(ui: EditorUi, vm: EditorViewModel) {
                     modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) vm.commit() },
                 )
             }
-            Text("%.0f / %.0f / %.0f".format(b.stiffness * 100, b.spring * 100, b.stretch * 100), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("%.0f / %.0f / %.0f / %.0f".format(b.stiffness * 100, b.spring * 100, b.stretch * 100, b.squishNow * 100), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             MiniButton(
                 if (b.showName) Icons.Filled.Label else Icons.Filled.LabelOff,
                 if (b.showName) "Name shown on the preview when selected" else "Show the name on the preview when selected",
@@ -126,5 +171,5 @@ fun ColumnScope.BonesPanel(ui: EditorUi, vm: EditorViewModel) {
             ) { vm.setBoneShowName(el.id, b.id, !b.showName) }
         }
     }
-    if (rig.bones.isNotEmpty()) Hint("Values: stiffness / springiness / stretch (%). Tap a bone to select it; elements can hang on a bone (Layers › show bones, drop onto a bone).")
+    if (rig.bones.isNotEmpty()) Hint("Values: stiffness / springiness / stretch / squish (%). Tap a bone to select it; elements can hang on a bone (Layers › show bones, drop onto a bone).")
 }

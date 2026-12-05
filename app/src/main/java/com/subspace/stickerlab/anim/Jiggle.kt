@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.anim
 
+import com.subspace.stickerlab.data.squishNow
 import android.graphics.Matrix
 import com.subspace.stickerlab.data.TreeBone
 import kotlin.math.PI
@@ -102,7 +103,7 @@ object Jiggle {
             }
             val (w0, zeta) = spring(tb.bone.stiffness + stiff, tb.bone.spring + spring)
             val out = steadyState(u, w0, zeta)
-            if (tb.bone.stretch > 0f) {
+            if (tb.bone.stretch > 0f || tb.bone.squishNow > 0f) {
                 // the tip lags behind the root along the bone: accelerating toward the tip squashes it
                 val v = DoubleArray(n) { k ->
                     val kp = (k + 1) % n; val km = (k - 1 + n) % n
@@ -111,7 +112,7 @@ object Jiggle {
                     -(cos(ang[k]) * ax + sin(ang[k]) * ay) / len
                 }
                 val e = steadyState(v, w0, zeta)
-                for (k in 0 until n) stretch[i][k] = stretchOf(e[k] * amount, tb.bone.stretch)
+                for (k in 0 until n) stretch[i][k] = stretchOf(e[k] * amount, tb.bone.stretch, tb.bone.squishNow)
             }
             val lim = limits?.getOrNull(i)
             if (lim != null) FloatArray(n) { k -> soft(Math.toDegrees(out[k] * amount).toFloat(), lim.first, lim.second) }
@@ -126,9 +127,12 @@ object Jiggle {
     /** Most a bone stretches or squashes (share of its length). */
     private const val MAX_STRETCH = 0.6f
 
-    /** A bone's stretch from its spring's swing [raw] and its painted [stretch] (0..1), softly held within +-[MAX_STRETCH]. */
-    fun stretchOf(raw: Double, stretch: Float): Float {
-        val v = raw * 1.6 * stretch.coerceIn(0f, 1f)
+    /**
+     * A bone's stretch from its spring's swing [raw] and its painted [stretch] (longer, 0..1) and
+     * [squish] (shorter, 0..1), softly held within +-[MAX_STRETCH].
+     */
+    fun stretchOf(raw: Double, stretch: Float, squish: Float = stretch): Float {
+        val v = raw * 1.6 * (if (raw > 0) stretch else squish).coerceIn(0f, 1f)
         return (MAX_STRETCH * kotlin.math.tanh(v / MAX_STRETCH)).toFloat()
     }
 
@@ -310,7 +314,7 @@ object Jiggle {
         }
 
         /** The stretches now (share of each bone's length). */
-        fun stretches(amount: Float): FloatArray = FloatArray(tree.size) { i -> stretchOf(st[i] * amount, tree[i].bone.stretch) }
+        fun stretches(amount: Float): FloatArray = FloatArray(tree.size) { i -> stretchOf(st[i] * amount, tree[i].bone.stretch, tree[i].bone.squishNow) }
     }
 
     /**

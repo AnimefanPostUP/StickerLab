@@ -86,9 +86,9 @@ private val FAQ = listOf(
     "How do Bones work?" to
         "Motion › Add motion › Bones opens the bone screen: the element alone (the scene and its children optional, " +
         "burger menu), still in its rest pose while locked. Tap empty room (or drag the green + out) for a joint: it is joined " +
-        "to the selected one by a bone. Drag joints to move them, onto the red − to delete them. Cut swipes bones apart, " +
-        "Connect joins two joints. The Brush paints Stiffness, Springiness, Stretch (and Limit) up (+) or down (−) or toward a " +
-        "value (Set); Wire edits one bone with the upright sliders. Weight paints how much each bone carries each spot " +
+        "to the selected one by a bone. Drag joints to move them, onto the red − to delete them. Wire › Cut swipes bones apart, " +
+        "Connect joins two joints. The Brush paints Stiffness, Springiness, Stretch (green), Squish (red) (and Limit) up (+) or down (−) " +
+        "or toward a value (Set); hold a value's button to paint several at once. Tune edits one bone with the upright sliders. Weight paints how much each bone carries each spot " +
         "(switch painted weights on first): Add, Set, Blur and Smear; weakening one bone strengthens its neighbors. " +
         "Unlock the rig and drag the handle at the bottom right to shake it live; the split view plays it with a test " +
         "motion. The Bones tab holds the general settings and the list of bones (names, shown on the preview when " +

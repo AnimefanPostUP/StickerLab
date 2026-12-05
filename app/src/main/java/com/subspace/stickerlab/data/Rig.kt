@@ -9,20 +9,26 @@ data class Joint(val id: String, val x: Float, val y: Float)
 /**
  * A bone between two joints. [stiffness] 0 = floppy … 1 = stiff (how far it bends and how fast it
  * swings back); [spring] 0 = settles at once … 1 = keeps bouncing; [stretch] 0 = keeps its length
- * … 1 = stretches and squashes a lot along itself. All are painted with the brush.
+ * … 1 = gets much longer when pulled; [squish] the same for shorter when pushed. All are painted
+ * with the brush.
  */
 @Serializable
 data class Bone(
     val id: String, val a: String, val b: String, val stiffness: Float = 0.5f, val spring: Float = 0.5f,
     /** Angle limit of this bone (0..1 of the room to its neighbors); null = the effect's limit. Painted with the Limits tool. */
     val limit: Float? = null,
-    /** How much it stretches / squashes along itself as it is pushed and pulled (0..1). */
+    /** How much it stretches (gets longer) along itself as it is pulled (0..1). */
     val stretch: Float = 0f,
+    /** How much it squishes (gets shorter) as it is pushed (0..1); null = as [stretch] (older projects: one value for both). */
+    val squish: Float? = null,
     /** Its name (Bones tab; empty = "Bone n"). */
     val name: String = "",
     /** The name is shown on the preview while the bone is selected. */
     val showName: Boolean = false,
 )
+
+/** How much [this] bone squishes (0..1): its own value, or its stretch when it has none. */
+val Bone.squishNow: Float get() = squish ?: stretch
 
 /** A bone of the rig's tree: from the joint closer to the root to the other one; [parent] = index of the bone it hangs on (-1 = a root bone). */
 data class TreeBone(val bone: Bone, val from: Joint, val to: Joint, val parent: Int)

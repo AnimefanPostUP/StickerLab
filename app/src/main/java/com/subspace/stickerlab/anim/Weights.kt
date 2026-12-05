@@ -100,6 +100,47 @@ object Weights {
         return WeightMap(res, x0, y0, x1, y1, channels, encode(f))
     }
 
+    /** Bones of [rig] that [m] gives no weight anywhere (added after the weights were made): their ids. */
+    fun unweighted(m: WeightMap, rig: Rig): List<String> {
+        val f = decode(m)
+        val ch = m.channels.size
+        return rig.bones.map { it.id }.filter { id ->
+            val c = m.channels.indexOf(id)
+            if (c < 0) return@filter true
+            var sum = 0f
+            for (cell in 0 until m.res * m.res) sum += f[cell * ch + c]
+            sum < 0.5f
+        }
+    }
+
+    /**
+     * [m] with the [unweighted] bones weighted: each takes its share of the automatic blend (of the
+     * whole rig, with [smooth]), the painted shares make room for it in proportion. Null = none to weigh.
+     */
+    fun weighNewBones(m: WeightMap, rig: Rig, smooth: Float): WeightMap? {
+        val add = unweighted(m, rig)
+        if (add.isEmpty()) return null
+        val auto = fromAuto(rig, m.x0, m.y0, m.x1, m.y1, smooth, m.res)
+        val af = decode(auto)
+        val ac = auto.channels.size
+        val (f0, nc) = withAllBones(decode(m), m.res, m.channels, rig)
+        val f = f0.copyOf()
+        val ch = nc.size
+        val newCh = add.map { nc.indexOf(it) }
+        val autoCh = add.map { auto.channels.indexOf(it) }
+        for (cell in 0 until m.res * m.res) {
+            var taken = 0f
+            for (k in add.indices) taken += af[cell * ac + autoCh[k]]
+            if (taken <= 1e-4f) continue
+            taken = taken.coerceAtMost(1f)
+            val base = cell * ch
+            // the painted bones keep their proportions, scaled down by what the new ones take
+            for (c in 0 until ch) f[base + c] *= 1f - taken
+            for (k in add.indices) f[base + newCh[k]] = af[cell * ac + autoCh[k]]
+        }
+        return with(m, f, nc)
+    }
+
     /** [f] (shares of [channels]) with a channel for every bone of [rig] (new ones start at 0). */
     fun withAllBones(f: FloatArray, res: Int, channels: List<String>, rig: Rig): Pair<FloatArray, List<String>> {
         val add = rig.bones.map { it.id }.filter { it !in channels }

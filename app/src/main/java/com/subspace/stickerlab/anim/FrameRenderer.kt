@@ -684,8 +684,10 @@ class FrameRenderer(
      * the frame: what sticks out of the frame now, the spread of effects (glow, outline…), how far
      * afterimage copies are offset / grown, and copies of copies (trail after afterimage…).
      */
-    private fun reach(active: List<com.subspace.stickerlab.data.VisualMod>, b: RectF): Int {
+    private fun reach(active: List<com.subspace.stickerlab.data.VisualMod>, b0: RectF): Int {
         val s = size.toFloat()
+        // bones warp the element's box with room around it (see the Bones effect)
+        val b = if (active.any { it.type == com.subspace.stickerlab.data.ModType.BEND }) bendArea(b0) else b0
         var r = maxOf(0f, -b.left, -b.top, b.right - s, b.bottom - s) + 0.12f * s
         val half = max(b.width(), b.height()) / 2
         active.filter { it.type == com.subspace.stickerlab.data.ModType.AFTERIMAGE }.forEach { m ->
@@ -694,6 +696,20 @@ class FrameRenderer(
         }
         if (active.count { it.type in COPIES } > 1) r += 0.5f * s
         return kotlin.math.ceil(r).toInt()
+    }
+
+    /** The area the Bones effect warps around an element with bounds [b] (as in its renderer). */
+    private fun bendArea(b: RectF) = RectF(b).apply { inset(-b.width() * 0.35f - 4f, -b.height() * 0.35f - 4f) }
+
+    /**
+     * True when [el]'s bones warp an area reaching past the frame: the picture out there must be
+     * drawn too (room around the layer), or a bone swinging it into view leaves a hard cut.
+     */
+    private fun bendsPastFrame(el: Element, active: List<com.subspace.stickerlab.data.VisualMod>, b: RectF): Boolean {
+        if (el.rig.bones.isEmpty() || active.none { it.type == com.subspace.stickerlab.data.ModType.BEND }) return false
+        val a = bendArea(b)
+        val s = size.toFloat()
+        return a.left < 0f || a.top < 0f || a.right > s || a.bottom > s
     }
 
     /** Renders frame [index] into a new bitmap. */
@@ -1048,7 +1064,8 @@ class FrameRenderer(
         }
         val active = activeMods(el)
         // stickers with copies get room around the frame (see [padded])
-        val withCopies = el.kind.pictured && active.any { it.type in COPIES }
+        // bones reaching past the frame (e.g. peeking in from an edge) need the picture there too: they swing it into view
+        val withCopies = el.kind.pictured && (active.any { it.type in COPIES } || bendsPastFrame(el, active, ev.bounds(st)))
         val surface: Surface
         val pad: Int
         val effects: () -> Effects

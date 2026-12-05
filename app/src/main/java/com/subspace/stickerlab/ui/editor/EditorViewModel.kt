@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.data.squishNow
 import android.graphics.Matrix
 import android.graphics.PointF
 
@@ -119,17 +120,40 @@ enum class RigMode(val label: String) {
     /** Add (tap or drag out of the box), move, select and delete joints. */
     BONES("Bones"),
     /** Swipe across bones to cut them, or ([RigTool.connect]) join two joints by a new bone. */
-    CUT("Cut"),
+    CUT("Wire"),
     /** Paint values onto the bones. */
     BRUSH("Brush"),
     /** Tap a bone, set its values with sliders. */
-    WIRE("Wire"),
+    WIRE("Tune"),
     /** Paint the picture's weights: how much each bone carries each spot (painted weights only). */
     WEIGHT("Weight"),
 }
 
 /** What the rig brush paints; [LIMIT] only while the effect's angle limits are on. */
-enum class BrushChannel(val label: String) { STIFFNESS("Stiffness"), SPRING("Springiness"), STRETCH("Stretch"), LIMIT("Limit") }
+enum class BrushChannel(val label: String) { STIFFNESS("Stiffness"), SPRING("Springiness"), STRETCH("Stretch"), SQUISH("Squish"), LIMIT("Limit") }
+
+/**
+ * The values the brush paints, in the rail's order: [RigTool.channel] and the ones held in with it;
+ * Limit only when the effect has limits ([limits]), Stiffness when nothing else is left.
+ */
+fun RigTool.brushChannels(limits: Boolean): List<BrushChannel> =
+    BrushChannel.entries.filter { (it == channel || it in moreChannels) && (it != BrushChannel.LIMIT || limits) }
+        .ifEmpty { listOf(BrushChannel.STIFFNESS) }
+
+/** Brush, set: the value [c] is painted toward. */
+fun RigTool.targetOf(c: BrushChannel): Float = targets[c] ?: target
+
+/** Tap: paint only [c]. */
+fun RigTool.pickChannel(c: BrushChannel) = copy(channel = c, moreChannels = emptySet())
+
+/** Hold: [c] painted too, or not any more (the last one stays). */
+fun RigTool.toggleChannel(c: BrushChannel, limits: Boolean): RigTool {
+    val now = brushChannels(limits)
+    if (c !in now) return copy(moreChannels = moreChannels + c)
+    if (now.size == 1) return this
+    val rest = now - c
+    return copy(channel = rest.first(), moreChannels = (rest - rest.first()).toSet())
+}
 
 /** How the brush changes a value: up / down by its strength, or toward a target value. */
 enum class BrushOp(val label: String) { RELATIVE("Add"), SET("Set") }
@@ -139,6 +163,8 @@ data class RigTool(
     val elementId: String,
     val mode: RigMode = RigMode.BONES,
     val channel: BrushChannel = BrushChannel.STIFFNESS,
+    /** Brush: further values painted at the same time (held in the rail), besides [channel]. */
+    val moreChannels: Set<BrushChannel> = emptySet(),
     /** Brush, relative: true = more (stiffer / springier / more room), false = less. */
     val more: Boolean = true,
     val selectedJoint: String? = null,
@@ -147,8 +173,10 @@ data class RigTool(
     /** Brush strength 0..1: how much one stroke changes (relative) or how close it gets to the target (set). */
     val strength: Float = 0.5f,
     val op: BrushOp = BrushOp.RELATIVE,
-    /** Brush, set: the value painted toward (0..1). */
+    /** Brush, set: the value painted toward (0..1); Weight mode, and bone values without their own ([targets]). */
     val target: Float = 0.5f,
+    /** Brush, set: each bone value's own target (one slider each when several are painted at once). */
+    val targets: Map<BrushChannel, Float> = emptyMap(),
     /** Wire mode: the bone being edited. */
     val selectedBone: String? = null,
     /** Lock: the rig shown and edited in its rest pose (else the simulated one: drag the physics handle). */
@@ -191,6 +219,7 @@ data class JointMark(val id: String, val x: Float, val y: Float, val selected: B
 data class BoneMark(
     val x1: Float, val y1: Float, val x2: Float, val y2: Float, val stiffness: Float, val spring: Float, val arc: LimitArc? = null, val selected: Boolean = false,
     val stretch: Float = 0f,
+    val squish: Float = 0f,
     /** Weight mode: drawn in its weight color (ARGB); null = the usual yellow to green. */
     val color: Int? = null,
     /** Its name, shown next to it (selected and "show name" on). */
@@ -218,12 +247,14 @@ fun brushBone(b: Bone, channel: BrushChannel, tool: RigTool, falloff: Float, glo
     val f = falloff.coerceIn(0f, 1f)
     fun paint(v: Float, lo: Float): Float = when (tool.op) {
         BrushOp.RELATIVE -> v + BRUSH_STEP * tool.strength * f * (if (tool.more) 1f else -1f)
-        BrushOp.SET -> v + (tool.target.coerceIn(lo, 1f) - v) * (tool.strength * f * 0.5f).coerceAtMost(1f)
+        BrushOp.SET -> v + (tool.targetOf(channel).coerceIn(lo, 1f) - v) * (tool.strength * f * 0.5f).coerceAtMost(1f)
     }.coerceIn(lo, 1f)
     return when (channel) {
         BrushChannel.STIFFNESS -> b.copy(stiffness = paint(b.stiffness, 0f))
         BrushChannel.SPRING -> b.copy(spring = paint(b.spring, 0f))
-        BrushChannel.STRETCH -> b.copy(stretch = paint(b.stretch, 0f))
+        // the old shared value stays as the squish when only stretch is painted
+        BrushChannel.STRETCH -> b.copy(stretch = paint(b.stretch, 0f), squish = b.squishNow)
+        BrushChannel.SQUISH -> b.copy(squish = paint(b.squishNow, 0f))
         BrushChannel.LIMIT -> b.copy(limit = paint(b.limit ?: globalLimit, 0.05f))
     }
 }
@@ -1445,6 +1476,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         weightWork = null
     }
 
+    /** Painted weights: gives the bones added since (no weight yet) their automatic share; the painted rest is kept. */
+    fun weighNewBones(elId: String) {
+        val el = _ui.value.doc.element(elId) ?: return
+        val map = el.rig.weights ?: return
+        val smooth = el.mods.firstOrNull { it.type == ModType.BEND }?.p("smooth") ?: 0.5f
+        val n = com.subspace.stickerlab.anim.Weights.unweighted(map, el.rig).size
+        val m2 = com.subspace.stickerlab.anim.Weights.weighNewBones(map, el.rig, smooth) ?: return showMessage("Every bone has weight already")
+        edit { d -> d.updateElement(elId) { it.copy(rig = it.rig.copy(weights = m2)) } }
+        weightWork = null
+        showMessage(if (n == 1) "1 new bone weighted" else "$n new bones weighted")
+    }
+
     /** The weights being painted (a stroke works on floats; the map holds bytes): shares and channels. */
     private var weightWork: Pair<FloatArray, List<String>>? = null
 
@@ -1781,13 +1824,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 rigFinger = if (ev == RigEvent.UP) null else p
                 if (ev == RigEvent.UP) { commit(); return }
                 val limits = rigLimit(_ui.value.doc.element(tool.elementId))
-                val channel = if (tool.channel == BrushChannel.LIMIT && limits == null) BrushChannel.STIFFNESS else tool.channel
+                // every value picked in the rail, in one stroke
+                val channels = tool.brushChannels(limits != null)
                 editRig(live = true) { r ->
                     r.copy(bones = r.bones.map { b ->
                         val a = pts[b.a] ?: return@map b
                         val c = pts[b.b] ?: return@map b
                         val d = kotlin.math.sqrt(segDist2(p, a, c))
-                        if (d > tool.radius) b else brushBone(b, channel, tool, 1f - d / tool.radius, limits ?: 0.5f)
+                        if (d > tool.radius) b
+                        else channels.fold(b) { bb, ch -> brushBone(bb, ch, tool, 1f - d / tool.radius, limits ?: 0.5f) }
                     })
                 }
             }
@@ -2644,6 +2689,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     a.first, a.second, c.first, c.second, b.stiffness, b.spring, arcs[b.id],
                     selected = b.id == picked && (tool == null || tool.mode == RigMode.WIRE || weightMode),
                     stretch = b.stretch,
+                    squish = b.squishNow,
                     color = if (weightMode) el.rig.colorOf(b.id) else null,
                     label = if (b.showName && b.id == picked) el.rig.nameOf(b) else null,
                 )
@@ -2652,7 +2698,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             finger = rigFinger?.takeIf { tool?.mode == RigMode.BRUSH || weightMode || (tool?.mode == RigMode.CUT && !tool.connect) },
             radius = if (tool?.mode == RigMode.BRUSH || weightMode) tool!!.radius else HIT * 0.6f,
             mode = tool?.mode ?: RigMode.BONES,
-            limitsStrong = tool != null && ((tool.mode == RigMode.BRUSH && tool.channel == BrushChannel.LIMIT) || tool.mode == RigMode.WIRE),
+            limitsStrong = tool != null && ((tool.mode == RigMode.BRUSH && (tool.channel == BrushChannel.LIMIT || BrushChannel.LIMIT in tool.moreChannels)) || tool.mode == RigMode.WIRE),
             link = if (tool?.mode == RigMode.CUT && tool.connect) {
                 val from = (rigLinkFrom ?: tool.selectedJoint.takeIf { rigPendingTap })?.let { joints[it] }
                 val to = rigFinger ?: from
