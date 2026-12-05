@@ -705,7 +705,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 onClose = { vm.keepTry(); addEffectOpen = false },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 header = {
-                    Text("Add effect to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text("Fx → ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    FxBlendButton(fxBlend, vm::setNewFxBlend)
                     androidx.compose.material3.IconButton(onClick = { fxSearching = !fxSearching; if (!fxSearching) fxQuery = "" }, modifier = Modifier.size(32.dp)) {
                         Icon(
                             androidx.compose.material.icons.Icons.Filled.Search, "Search", Modifier.size(20.dp),
@@ -724,7 +725,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 val tried = trying?.let { vm.triedEffectType() }
                 val bgPreviews by vm.bgThumbs.collectAsStateWithLifecycle()
                 val triedBg = trying?.let { vm.triedBackground() }
-                AddEffectToolbar(fxSearching, fxQuery, { fxQuery = it }, fxBlend, vm::setNewFxBlend)
+                AddEffectToolbar(fxSearching, fxQuery, { fxQuery = it })
                 AddEffectGrid(
                     fxPreviews, ui.selected?.kind, prefs.pickerColumns, fxNav, tried, onTry = vm::tryEffect,
                     bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = vm::tryBackground,

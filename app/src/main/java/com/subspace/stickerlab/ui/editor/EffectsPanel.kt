@@ -2,6 +2,8 @@ package com.subspace.stickerlab.ui.editor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -143,7 +145,7 @@ fun EffectsPanel(
                     "The list reads like Layers: the bottom effect is applied first, right on the element, and each one above " +
                     "works on the result below it, so the top one is applied last (on top of all the others).\n\n" +
                     "Change the order with the arrows or drag an effect by its handle (⠿). Tap the blend mode on an effect's bar " +
-                    "to change how it is mixed in. Copy effects to other elements with ⋮ or the copy button.",
+                    "to switch to the next way it is mixed in, hold it for the list of all of them. Copy effects to other elements with ⋮ or the copy button.",
             )
         }
         MiniButton(Icons.Filled.ContentCopy, "Copy all effects", enabled = el.mods.isNotEmpty()) { vm.copyAllEffects(el.id) }
@@ -201,7 +203,7 @@ fun EffectsPanel(
     if (shown.size != el.mods.size) Hint("This element has Bones: they are set in the Bones tab.")
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ModCard(
     m: VisualMod,
@@ -249,12 +251,17 @@ private fun ModCard(
                 textDecoration = if (m.on) null else TextDecoration.LineThrough,
                 color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
             )
-            // the blend mode: tap for a menu of them
+            // the blend mode: tap for the next one, hold for a menu of them (as the add menu's Blend)
             var blendMenu by remember { mutableStateOf(false) }
             Box {
                 Text(
                     m.blend.label + " ▾", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { blendMenu = true }
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                        .combinedClickable(
+                            onClickLabel = "Next blend mode", onLongClickLabel = "All blend modes",
+                            onClick = { set(m.copy(blend = ModBlend.entries[(m.blend.ordinal + 1) % ModBlend.entries.size]), false) },
+                            onLongClick = { blendMenu = true },
+                        )
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)).padding(horizontal = 5.dp, vertical = 3.dp),
                 )
                 androidx.compose.material3.DropdownMenu(blendMenu, { blendMenu = false }) {
@@ -604,39 +611,59 @@ fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
     }
 }
 
-/**
- * The add-effect menu's top row: the search field (while [searching]) and the blend mode every
- * effect added or tried from the menu gets ([blend]; null = each effect's own).
- */
+/** The add-effect menu's search field (shown while [searching]). */
 @Composable
-fun AddEffectToolbar(searching: Boolean, query: String, onQuery: (String) -> Unit, blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
+fun AddEffectToolbar(searching: Boolean, query: String, onQuery: (String) -> Unit) {
+    if (!searching) return
+    OutlinedTextField(
+        query, onQuery, Modifier.fillMaxWidth().padding(bottom = 4.dp), singleLine = true,
+        placeholder = { Text("Search effects & backgrounds", fontSize = 12.sp) },
+        textStyle = MaterialTheme.typography.bodySmall,
+        trailingIcon = if (query.isNotEmpty()) ({ MiniButton(Icons.Filled.Close, "Clear") { onQuery("") } }) else null,
+    )
+}
+
+/**
+ * The blend mode every effect added or tried from the add-effect menu gets ([blend]; null = each
+ * effect's own), in the menu's title row: tap for the next one, hold for the list.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun FxBlendButton(blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (searching) {
-            OutlinedTextField(
-                query, onQuery, Modifier.weight(1f), singleLine = true,
-                placeholder = { Text("Search effects & backgrounds", fontSize = 12.sp) },
-                textStyle = MaterialTheme.typography.bodySmall,
-                trailingIcon = if (query.isNotEmpty()) ({ MiniButton(Icons.Filled.Close, "Clear") { onQuery("") } }) else null,
-            )
-        } else Spacer(Modifier.weight(1f))
-        Box {
-            FilterChip(
-                blend != null, { open = true },
-                label = { Text("Blend: ${blend?.label ?: "Default"} \u25BE", fontSize = 11.sp, maxLines = 1) },
-                modifier = Modifier.height(30.dp),
-            )
-            androidx.compose.material3.DropdownMenu(open, { open = false }) {
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text("Default (each effect's own)", fontSize = 13.sp, fontWeight = if (blend == null) FontWeight.SemiBold else FontWeight.Normal) },
-                    onClick = { onBlend(null); open = false },
+    // Default, then every mode in order, then Default again
+    val cycle = listOf<ModBlend?>(null) + ModBlend.entries
+    val on = blend != null
+    Box {
+        Text(
+            blend?.label ?: "Blend",
+            fontSize = 11.sp, maxLines = 1,
+            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.height(28.dp).clip(RoundedCornerShape(8.dp))
+                .then(
+                    if (on) Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
+                    else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
                 )
-                ModBlend.entries.forEach { b ->
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(b.label, fontSize = 13.sp, fontWeight = if (b == blend) FontWeight.SemiBold else FontWeight.Normal) },
-                        onClick = { onBlend(b); open = false },
-                    )
-                }
+                .combinedClickable(
+                    onClickLabel = "Next blend mode", onLongClickLabel = "All blend modes",
+                    onClick = { onBlend(cycle[(cycle.indexOf(blend) + 1) % cycle.size]) },
+                    onLongClick = { open = true },
+                )
+                .wrapContentHeight(Alignment.CenterVertically)
+                .padding(horizontal = 8.dp),
+        )
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            Text("Blend for new effects", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Default (each effect's own)", fontSize = 13.sp, fontWeight = if (blend == null) FontWeight.SemiBold else FontWeight.Normal) },
+                onClick = { onBlend(null); open = false },
+            )
+            ModBlend.entries.forEach { b ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(b.label, fontSize = 13.sp, fontWeight = if (b == blend) FontWeight.SemiBold else FontWeight.Normal) },
+                    onClick = { onBlend(b); open = false },
+                )
             }
         }
     }
