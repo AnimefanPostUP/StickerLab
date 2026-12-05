@@ -321,6 +321,11 @@ data class Anchor(
     val followScale: Boolean = true,
     val followRotate: Boolean = true,
     val colorArgb: Int = 0xFFFF4081.toInt(),
+    /**
+     * Rides on the closest bone of its element's rig: turns with that bone as the Bend / Jiggle
+     * effect swings it (the bone closest to the anchor's rest position).
+     */
+    val onBone: Boolean = false,
 )
 
 @Serializable

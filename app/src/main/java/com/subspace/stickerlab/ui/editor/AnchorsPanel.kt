@@ -141,6 +141,21 @@ private fun AnchorItem(a: Anchor, ui: EditorUi, vm: EditorViewModel, onPlace: (P
             FollowRow(a.followMove, a.followScale, a.followRotate, "Follows its") { m, s, r ->
                 vm.edit { d -> d.updateAnchor(a.id) { it.copy(followMove = m, followScale = s, followRotate = r) } }
             }
+            val owner = doc.element(a.elementId)
+            val hasBones = owner?.rig?.bones?.isNotEmpty() == true
+            if (hasBones || a.onBone) {
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Catch onto the closest bone", fontSize = 12.sp)
+                        Text(
+                            if (owner?.mods?.any { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND } == true) "Swings along with that bone of its Bend / Jiggle."
+                            else "Needs the element's Bend / Jiggle effect on.",
+                            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    androidx.compose.material3.Switch(a.onBone, { on -> vm.setAnchorOnBone(a.id, on) })
+                }
+            }
         }
         val range = if (a.elementId == null) 0f..1f else -1f..1f
         listOf("x" to a.x, "y" to a.y).forEach { (k, v) ->

@@ -43,6 +43,9 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,8 +90,8 @@ data class PreviewView(val zoom: Float = 1f, val pan: Offset = Offset.Zero) {
     }
 
     /** Zoom by [factor] keeping the point under [centroid] in place, then move by [move]. */
-    fun transform(factor: Float, centroid: Offset, move: Offset, w: Float, h: Float): PreviewView {
-        val z = (zoom * factor).coerceIn(1f, 8f)
+    fun transform(factor: Float, centroid: Offset, move: Offset, w: Float, h: Float, minZoom: Float = 1f): PreviewView {
+        val z = (zoom * factor).coerceIn(minZoom, 8f)
         val c = Offset(w / 2, h / 2)
         val k = z / zoom
         val p = centroid - c - (centroid - c - pan) * k + move
@@ -186,7 +189,8 @@ fun PreviewCanvas(
                         if (fingers >= 2 || (singlePan && fingers == 1 && (panning || moved > viewConfiguration.touchSlop))) {
                             panning = true
                             val w = size.width.toFloat(); val h = size.height.toFloat()
-                            viewOut(viewNow.transform(e.calculateZoom(), e.calculateCentroid(useCurrent = true), pan, w, h))
+                            // the rig tool may zoom out past the frame (to reach joints outside it)
+                            viewOut(viewNow.transform(e.calculateZoom(), e.calculateCentroid(useCurrent = true), pan, w, h, if (rigActive) RIG_MIN_ZOOM else 1f))
                             e.changes.forEach { if (it.positionChanged()) it.consume() }
                         }
                     } while (e.changes.any { it.pressed })
@@ -205,18 +209,19 @@ fun PreviewCanvas(
                     down.consume()
                     n(down.position).let { (x, y) -> rig(RigEvent.DOWN, x, y) }
                     var last = down.position
+                    var cancelled = false
                     while (true) {
                         val e = awaitPointerEvent()
                         val ch = e.changes.firstOrNull { it.id == down.id } ?: break
                         if (!ch.pressed) { ch.consume(); break }
-                        if (e.changes.count { it.pressed } >= 2) break
+                        if (e.changes.count { it.pressed } >= 2) { cancelled = true; break }
                         if (ch.position != last) {
                             last = ch.position
                             n(last).let { (x, y) -> rig(RigEvent.MOVE, x, y) }
                         }
                         ch.consume()
                     }
-                    n(last).let { (x, y) -> rig(RigEvent.UP, x, y) }
+                    n(last).let { (x, y) -> rig(if (cancelled) RigEvent.CANCEL else RigEvent.UP, x, y) }
                 }
             }
             .pointerInput(placing, rigActive) {
@@ -253,6 +258,17 @@ fun PreviewCanvas(
     ) {
         val r = frameRect(size.width, size.height, 12.dp.toPx())
         drawPreviewBackground(r, background, custom, matte)
+        // rig tool: the element's own picture where it reaches past the frame, faint
+        if (!eyedrop && showRig) overlay.rig?.ghost?.let { g ->
+            val nc = drawContext.canvas.nativeCanvas
+            nc.save()
+            nc.clipOutRect(r.left, r.top, r.right, r.bottom)
+            nc.translate(r.left, r.top)
+            nc.scale(r.width, r.height)
+            nc.concat(android.graphics.Matrix().apply { setValues(g.matrix) })
+            nc.drawBitmap(g.image.asAndroidBitmap(), 0f, 0f, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { alpha = 110 })
+            nc.restore()
+        }
         val img = if (eyedrop) source else frame
         if (img != null) {
             val d = if (eyedrop) fitRect(r, img.width, img.height) else r
@@ -342,6 +358,8 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
     for (b in rig.bones) {
         val p = pt(b.x1, b.y1); val q = pt(b.x2, b.y2)
         val w = (1f + 4.5f * b.stiffness).dp.toPx()
+        // Wire mode: the bone being edited, haloed
+        if (b.selected) drawLine(accent.copy(alpha = 0.55f), p, q, w + 9.dp.toPx(), cap = StrokeCap.Round)
         val dash = if (b.stiffness < 0.35f) PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), (2f + 6f * (0.35f - b.stiffness) * 3f).dp.toPx())) else null
         val path = Path()
         val len = (q - p).getDistance()
@@ -362,7 +380,7 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
         drawPath(path, boneColor.copy(alpha = a), style = Stroke(w, pathEffect = dash))
     }
     // angle limits: how far each bone may swing (strong while painting limits)
-    val limitMode = rig.mode == RigMode.LIMIT && rig.editing
+    val limitMode = rig.limitsStrong && rig.editing
     for (b in rig.bones) {
         val arc = b.arc ?: continue
         val c = pt(arc.cx, arc.cy)
@@ -380,6 +398,13 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
         drawCircle(if (j.selected) accent.copy(alpha = a) else Color.White.copy(alpha = a), r, p)
         drawCircle(boneColor.copy(alpha = a), r, p, style = Stroke(2.dp.toPx()))
     }
+    // Connect: the new bone being pulled from a joint
+    rig.link?.let { (a, b) ->
+        val p = pt(a.first, a.second); val q = pt(b.first, b.second)
+        drawLine(Color.Black.copy(alpha = 0.45f), p, q, 4.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(Color(0xFF69F0AE), p, q, 2.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+        drawCircle(Color(0xFF69F0AE), 9.dp.toPx(), p, style = Stroke(2.dp.toPx()))
+    }
     rig.finger?.let { (x, y) ->
         val p = pt(x, y)
         val r = rig.radius * (pt(1f, 0f).x - pt(0f, 0f).x)
@@ -388,6 +413,9 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
         drawCircle(c, r, p, style = Stroke(1.5.dp.toPx()))
     }
 }
+
+/** How far the rig tool may zoom out (to edit joints outside the frame). */
+const val RIG_MIN_ZOOM = 0.3f
 
 private fun fitRect(r: Rect, w: Int, h: Int): Rect {
     val s = min(r.width / w, r.height / h)

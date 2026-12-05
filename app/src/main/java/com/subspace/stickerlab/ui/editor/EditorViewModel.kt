@@ -113,25 +113,43 @@ data class Overlay(
 /** An Empty on the preview: origin ([x], [y]) and the ends of its local X / Y axes. */
 /** Rig tool: what a drag on the preview does. */
 enum class RigMode(val label: String) {
-    MOVE("Move"), CUT("Cut"), BRUSH("Brush"),
-    /** Paints the angle limit per bone (only while the effect's angle limits are on). */
-    LIMIT("Limits"),
+    /** Add (tap or drag out of the box), move, select and delete joints. */
+    BONES("Bones"),
+    /** Swipe across bones to cut them, or ([RigTool.connect]) join two joints by a new bone. */
+    CUT("Cut"),
+    /** Paint values onto the bones. */
+    BRUSH("Brush"),
+    /** Tap a bone, set its values with sliders. */
+    WIRE("Wire"),
 }
 
-/** What the rig brush paints. */
-enum class BrushChannel(val label: String) { STIFFNESS("Stiffness"), SPRING("Springiness") }
+/** What the rig brush paints; [LIMIT] only while the effect's angle limits are on. */
+enum class BrushChannel(val label: String) { STIFFNESS("Stiffness"), SPRING("Springiness"), LIMIT("Limit") }
+
+/** How the brush changes a value: up / down by its strength, or toward a target value. */
+enum class BrushOp(val label: String) { RELATIVE("Relative"), SET("Set") }
 
 /** The rig tool on the preview (Bend / Jiggle): editing [elementId]'s joints and bones. */
 data class RigTool(
     val elementId: String,
-    val mode: RigMode = RigMode.MOVE,
+    val mode: RigMode = RigMode.BONES,
     val channel: BrushChannel = BrushChannel.STIFFNESS,
-    /** Brush: true = more (stiffer / springier), false = less (floppier / calmer). */
+    /** Brush, relative: true = more (stiffer / springier / more room), false = less. */
     val more: Boolean = true,
     val selectedJoint: String? = null,
+    /** Cut mode: join joints instead of cutting bones. */
+    val connect: Boolean = false,
+    /** Brush strength 0..1: how much one stroke changes (relative) or how close it gets to the target (set). */
+    val strength: Float = 0.5f,
+    val op: BrushOp = BrushOp.RELATIVE,
+    /** Brush, set: the value painted toward (0..1). */
+    val target: Float = 0.5f,
+    /** Wire mode: the bone being edited. */
+    val selectedBone: String? = null,
 )
 
-enum class RigEvent { DOWN, MOVE, UP }
+/** [CANCEL]: a second finger came (pinch to zoom): the stroke ends, a tap does nothing. */
+enum class RigEvent { DOWN, MOVE, UP, CANCEL }
 
 /** The rig drawn over the preview (frame 0..1). */
 data class RigMarks(
@@ -142,12 +160,21 @@ data class RigMarks(
     /** Cut / brush stroke: where the finger is, and the brush radius (frame units). */
     val finger: Pair<Float, Float>? = null,
     val radius: Float = 0f,
-    val mode: RigMode = RigMode.MOVE,
+    val mode: RigMode = RigMode.BONES,
+    /** The angle limits are what is being edited (brush on Limit, or Wire): wedges drawn strong. */
+    val limitsStrong: Boolean = false,
+    /** Connect: the line from the joint being joined to the finger (or the joint waiting for a second tap). */
+    val link: Pair<Pair<Float, Float>, Pair<Float, Float>>? = null,
+    /** The rig element's own picture, drawn faint where it is outside the frame (so its whole rig can be edited). */
+    val ghost: RigGhost? = null,
 )
+
+/** A picture and where it is: [matrix] maps its pixels to the frame (0..1). */
+class RigGhost(val image: androidx.compose.ui.graphics.ImageBitmap, val matrix: FloatArray)
 /** How far a bone may turn: a wedge at its root joint (frame units, degrees clockwise from +x), [limit] 0..1. */
 data class LimitArc(val cx: Float, val cy: Float, val start: Float, val sweep: Float, val r: Float, val limit: Float, val own: Boolean)
 data class JointMark(val id: String, val x: Float, val y: Float, val selected: Boolean)
-data class BoneMark(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val stiffness: Float, val spring: Float, val arc: LimitArc? = null)
+data class BoneMark(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val stiffness: Float, val spring: Float, val arc: LimitArc? = null, val selected: Boolean = false)
 
 data class EmptyMark(val x: Float, val y: Float, val ax: Float, val ay: Float, val bx: Float, val by: Float, val selected: Boolean)
 
@@ -159,7 +186,25 @@ data class AnchorMark(val id: String, val name: String, val x: Float, val y: Flo
 /** Rig tool: joint hit radius, brush radius (frame units) and brush strength per touch event. */
 const val HIT = 0.05f
 const val BRUSH_RADIUS = 0.07f
-const val BRUSH_STEP = 0.06f
+const val BRUSH_STEP = 0.12f
+
+/**
+ * One brush dab on bone [b] ([falloff] 1 at the brush's center … 0 at its rim). Relative: up or
+ * down by the strength; Set: that much of the way to the target. [globalLimit] = the effect's
+ * limit (the start for a bone without its own).
+ */
+fun brushBone(b: Bone, channel: BrushChannel, tool: RigTool, falloff: Float, globalLimit: Float): Bone {
+    val f = falloff.coerceIn(0f, 1f)
+    fun paint(v: Float, lo: Float): Float = when (tool.op) {
+        BrushOp.RELATIVE -> v + BRUSH_STEP * tool.strength * f * (if (tool.more) 1f else -1f)
+        BrushOp.SET -> v + (tool.target.coerceIn(lo, 1f) - v) * (tool.strength * f * 0.5f).coerceAtMost(1f)
+    }.coerceIn(lo, 1f)
+    return when (channel) {
+        BrushChannel.STIFFNESS -> b.copy(stiffness = paint(b.stiffness, 0f))
+        BrushChannel.SPRING -> b.copy(spring = paint(b.spring, 0f))
+        BrushChannel.LIMIT -> b.copy(limit = paint(b.limit ?: globalLimit, 0.05f))
+    }
+}
 
 /** Samples of a recorded movement (evenly over its time). */
 const val RECORD_SAMPLES = 64
@@ -984,16 +1029,55 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var rigFinger: Pair<Float, Float>? = null
     private var rigDragJoint: String? = null
     private var rigLast: Pair<Float, Float>? = null
+    /** Bones mode: the finger moved since it went down (else it was a tap). */
+    private var rigMoved = false
+    /** Connect: the joint the drag started on. */
+    @Volatile private var rigLinkFrom: String? = null
+    /** The ghost picture: made once per picture (a copy, the cache may let the original go). */
+    private var ghostOf: android.graphics.Bitmap? = null
+    private var ghostImage: Pair<androidx.compose.ui.graphics.ImageBitmap, Float>? = null
 
     fun startRig(id: String) {
         startPlacing(null)
         _playing.value = false
+        rigPendingTap = false
         _ui.update { it.copy(rigTool = RigTool(id, selectedJoint = it.doc.element(id)?.rig?.joints?.lastOrNull()?.id)) }
     }
 
     fun stopRig() {
-        commit(); rigFinger = null; rigDragJoint = null
+        commit(); rigFinger = null; rigDragJoint = null; rigLinkFrom = null
+        ghostOf = null; ghostImage = null
         _ui.update { it.copy(rigTool = null) }
+    }
+
+    /** Wire mode: changes the selected bone ([live] while a slider is dragged; commit at the end). */
+    fun rigEditBone(live: Boolean = true, f: (Bone) -> Bone) {
+        val id = _ui.value.rigTool?.selectedBone ?: return
+        editRig(live) { r -> r.copy(bones = r.bones.map { if (it.id == id) f(it) else it }) }
+    }
+
+    /** Deletes the selected bone (Wire mode). */
+    fun rigDeleteBone() {
+        val id = _ui.value.rigTool?.selectedBone ?: return
+        editRig { r -> r.copy(bones = r.bones.filter { it.id != id }) }
+        setRigTool { it.copy(selectedBone = null) }
+    }
+
+    /** Removes every bone of the selected joint (the joint stays). */
+    fun rigUnlinkJoint() {
+        val j = _ui.value.rigTool?.selectedJoint ?: return
+        editRig { r -> r.copy(bones = r.bones.filter { it.a != j && it.b != j }) }
+    }
+
+    /** Joins joints [a] and [b] by a new bone (not twice, not to itself). */
+    fun rigConnect(a: String, b: String) {
+        if (a == b) return
+        val rig = _ui.value.doc.element(_ui.value.rigTool?.elementId)?.rig ?: return
+        if (rig.joint(a) == null || rig.joint(b) == null) return
+        if (rig.bones.any { (it.a == a && it.b == b) || (it.a == b && it.b == a) }) return
+        val bone = Bone(Ids.new("bn"), a, b)
+        editRig { r -> r.copy(bones = r.bones + bone) }
+        setRigTool { it.copy(selectedJoint = b, selectedBone = bone.id) }
     }
 
     fun setRigTool(f: (RigTool) -> RigTool) = _ui.update { u -> u.copy(rigTool = u.rigTool?.let(f)) }
@@ -1054,23 +1138,71 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A touch on the preview while the rig tool is open ([nx], [ny] = frame 0..1). */
     fun rigGesture(ev: RigEvent, nx: Float, ny: Float) {
+        if (ev == RigEvent.CANCEL) {
+            rigMoved = true; rigLinkFrom = null; rigPendingTap = false
+            rigGesture(RigEvent.UP, nx, ny)
+            return
+        }
         val tool = _ui.value.rigTool ?: return
         val (pts, rig) = rigWorld() ?: return
         val p = nx to ny
+        fun jointAt(): String? = pts.minByOrNull { dist2(it.value, p) }?.takeIf { dist2(it.value, p) < HIT * HIT }?.key
         when (tool.mode) {
-            RigMode.MOVE -> when (ev) {
+            RigMode.CUT -> if (tool.connect) {
+                // drag from one joint to another, or tap one and then the other
+                when (ev) {
+                    RigEvent.DOWN -> { rigLinkFrom = jointAt(); rigFinger = p; rigMoved = false }
+                    RigEvent.MOVE -> { rigFinger = p; rigMoved = true }
+                    RigEvent.UP, RigEvent.CANCEL -> {
+                        val from = rigLinkFrom
+                        val to = jointAt()
+                        rigLinkFrom = null; rigFinger = null
+                        when {
+                            from != null && to != null && from != to -> rigConnect(from, to)
+                            to != null && from == to -> {
+                                val waiting = tool.selectedJoint
+                                if (waiting != null && waiting != to && tool.connect && rigPendingTap) { rigConnect(waiting, to); rigPendingTap = false }
+                                else { setRigTool { it.copy(selectedJoint = to) }; rigPendingTap = true }
+                            }
+                            else -> { rigPendingTap = false; setRigTool { it.copy(selectedJoint = null) } }
+                        }
+                    }
+                }
+                return
+            }
+            RigMode.WIRE -> {
+                if (ev != RigEvent.UP) return
+                val hit = rig.bones.mapNotNull { b ->
+                    val a = pts[b.a] ?: return@mapNotNull null
+                    val c = pts[b.b] ?: return@mapNotNull null
+                    b.id to segDist2(p, a, c)
+                }.minByOrNull { it.second }?.takeIf { it.second < HIT * HIT }?.first
+                setRigTool { it.copy(selectedBone = hit) }
+                return
+            }
+            else -> {}
+        }
+        when (tool.mode) {
+            RigMode.BONES -> when (ev) {
                 RigEvent.DOWN -> {
+                    rigMoved = false
+                    rigLast = p
                     val near = pts.minByOrNull { (_, q) -> dist2(q, p) }
                     val hit = near?.takeIf { dist2(it.value, p) < HIT * HIT }?.key
                     rigDragJoint = hit
                     if (hit != null) setRigTool { it.copy(selectedJoint = hit) }
                 }
-                RigEvent.MOVE -> rigDragJoint?.let { id ->
+                RigEvent.MOVE -> {
+                    // more than a little way from where it went down: not a tap
+                    if (rigLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) rigMoved = true
+                    val id = rigDragJoint ?: return
                     val (x, y) = rigLocal(nx, ny) ?: return
                     editRig(live = true) { r -> r.copy(joints = r.joints.map { if (it.id == id) it.copy(x = x, y = y) else it }) }
                 }
-                RigEvent.UP -> {
+                RigEvent.UP, RigEvent.CANCEL -> {
                     if (rigDragJoint != null) commit()
+                    // a tap on empty room: a new joint there (joined to the selected one)
+                    else if (!rigMoved && jointAt() == null) rigAddJointAt(nx, ny)
                     rigDragJoint = null
                 }
             }
@@ -1087,27 +1219,26 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 if (gone.isNotEmpty()) editRig(live = true) { r -> r.copy(bones = r.bones.filter { it.id !in gone }) }
                 if (ev == RigEvent.UP) commit()
             }
-            RigMode.BRUSH, RigMode.LIMIT -> {
+            RigMode.BRUSH -> {
                 rigFinger = if (ev == RigEvent.UP) null else p
                 if (ev == RigEvent.UP) { commit(); return }
-                val sign = if (tool.more) 1f else -1f
-                val global = rigLimit(_ui.value.doc.element(tool.elementId)) ?: 0.5f
+                val limits = rigLimit(_ui.value.doc.element(tool.elementId))
+                val channel = if (tool.channel == BrushChannel.LIMIT && limits == null) BrushChannel.STIFFNESS else tool.channel
                 editRig(live = true) { r ->
                     r.copy(bones = r.bones.map { b ->
                         val a = pts[b.a] ?: return@map b
                         val c = pts[b.b] ?: return@map b
                         val d = kotlin.math.sqrt(segDist2(p, a, c))
-                        if (d > BRUSH_RADIUS) b else {
-                            val k = BRUSH_STEP * sign * (1f - d / BRUSH_RADIUS)
-                            if (tool.mode == RigMode.LIMIT) b.copy(limit = ((b.limit ?: global) + k).coerceIn(0.05f, 1f))
-                            else if (tool.channel == BrushChannel.STIFFNESS) b.copy(stiffness = (b.stiffness + k).coerceIn(0f, 1f))
-                            else b.copy(spring = (b.spring + k).coerceIn(0f, 1f))
-                        }
+                        if (d > BRUSH_RADIUS) b else brushBone(b, channel, tool, 1f - d / BRUSH_RADIUS, limits ?: 0.5f)
                     })
                 }
             }
+            else -> {}
         }
     }
+
+    /** Cut / Connect: a joint tapped once waits for the second tap. */
+    private var rigPendingTap = false
 
     private fun dist2(a: Pair<Float, Float>, b: Pair<Float, Float>) = (a.first - b.first).let { it * it } + (a.second - b.second).let { it * it }
 
@@ -1188,10 +1319,22 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val w = ev.anchorWorld(id) ?: return
         val na = if (elementId == null) a.copy(elementId = null, x = w.x / PREVIEW, y = w.y / PREVIEW) else {
             val inv = MatrixMath.inverse(ev.anchorMatrix(elementId, a.followMove, a.followScale, a.followRotate))
-            val l = MatrixMath.map(inv, w.x, w.y)
+            val l = MatrixMath.map(inv, w.x, w.y).let { if (a.onBone) ev.offBone(elementId, it.x, it.y) else it }
             a.copy(elementId = elementId, x = l.x / PREVIEW, y = l.y / PREVIEW)
         }
         edit { it.updateAnchor(id) { na } }
+    }
+
+    /** Anchor [id] rides on the closest bone of its element (or not), staying where it is on screen now. */
+    fun setAnchorOnBone(id: String, on: Boolean) {
+        val d = _ui.value.doc
+        val a = d.anchor(id) ?: return
+        val elementId = a.elementId ?: return
+        val ev = currentEval(d)
+        val w = ev.anchorWorld(id) ?: return
+        val l = MatrixMath.map(MatrixMath.inverse(ev.anchorMatrix(elementId, a.followMove, a.followScale, a.followRotate)), w.x, w.y)
+            .let { if (on) ev.offBone(elementId, it.x, it.y) else it }
+        edit { it.updateAnchor(id) { an -> an.copy(onBone = on, x = l.x / PREVIEW, y = l.y / PREVIEW) } }
     }
 
     /** Uses anchor [anchorId] as the pivot of every motion effect of [elementId] (or stops using it). */
@@ -1443,7 +1586,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 Placing.Kind.ANCHOR -> {
                     val a = doc.anchor(p.id) ?: return@update doc
                     val (x, y) = local(a.elementId, a.followMove, a.followScale, a.followRotate)
-                    doc.updateAnchor(a.id) { it.copy(x = x, y = y) }
+                    // on a bone: where it has to rest so it shows under the finger as the bone is turned now
+                    val (bx, by) = if (a.onBone && a.elementId != null) ev.offBone(a.elementId, x * PREVIEW, y * PREVIEW).let { it.x / PREVIEW to it.y / PREVIEW } else x to y
+                    doc.updateAnchor(a.id) { it.copy(x = bx, y = by) }
                 }
                 Placing.Kind.EFFECT_ANCHOR -> {
                     val ref = Props.anchorRef(doc, p.id) ?: return@update doc
@@ -1670,7 +1815,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 com.subspace.stickerlab.anim.LayerHistory.focus = u.selectedId
                 perfMeter.seen(doc)
                 val showAnchors = u.showAnchors || u.placing != null
-                val rigKey = u.rigTool to rigFinger
+                val rigKey = Triple(u.rigTool, rigFinger, rigLinkFrom to rigPendingTap)
                 if (doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || rigKey != shownRig || u.cameraView != shownCam) {
                     fun shown() {
                         perfMeter.shown(doc, _playing.value)
@@ -1907,13 +2052,39 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             bones = el.rig.bones.mapNotNull { b ->
                 val a = joints[b.a] ?: return@mapNotNull null
                 val c = joints[b.b] ?: return@mapNotNull null
-                BoneMark(a.first, a.second, c.first, c.second, b.stiffness, b.spring, arcs[b.id])
+                BoneMark(a.first, a.second, c.first, c.second, b.stiffness, b.spring, arcs[b.id], b.id == tool?.selectedBone && tool.mode == RigMode.WIRE)
             },
             editing = tool != null,
-            finger = rigFinger?.takeIf { tool?.mode != RigMode.MOVE },
-            radius = if (tool?.mode == RigMode.BRUSH || tool?.mode == RigMode.LIMIT) BRUSH_RADIUS else HIT * 0.6f,
-            mode = tool?.mode ?: RigMode.MOVE,
+            finger = rigFinger?.takeIf { tool?.mode == RigMode.BRUSH || (tool?.mode == RigMode.CUT && !tool.connect) },
+            radius = if (tool?.mode == RigMode.BRUSH) BRUSH_RADIUS else HIT * 0.6f,
+            mode = tool?.mode ?: RigMode.BONES,
+            limitsStrong = tool != null && ((tool.mode == RigMode.BRUSH && tool.channel == BrushChannel.LIMIT) || tool.mode == RigMode.WIRE),
+            link = if (tool?.mode == RigMode.CUT && tool.connect) {
+                val from = (rigLinkFrom ?: tool.selectedJoint.takeIf { rigPendingTap })?.let { joints[it] }
+                val to = rigFinger ?: from
+                if (from != null && to != null) from to to else null
+            } else null,
+            ghost = if (tool != null) ghost(ev.state(el.id)) else null,
         )
+    }
+
+    /** The rig element's picture and where it is in the frame, for drawing it outside the frame. */
+    private fun ghost(st: com.subspace.stickerlab.anim.ElementState?): RigGhost? {
+        val p = st?.sticker?.sticker ?: return null
+        val content = st.content ?: return null
+        if (p.isRecycled) return null
+        if (ghostOf !== p || ghostImage == null) {
+            // a copy at most 512 px: drawn faint, it need not be sharp
+            val k = (512f / maxOf(p.width, p.height)).coerceAtMost(1f)
+            val copy = runCatching {
+                android.graphics.Bitmap.createScaledBitmap(p, (p.width * k).toInt().coerceAtLeast(1), (p.height * k).toInt().coerceAtLeast(1), true)
+                    .let { if (it === p) p.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else it }
+            }.getOrNull() ?: return null
+            ghostOf = p; ghostImage = copy.asImageBitmap() to k
+        }
+        val (img, k) = ghostImage ?: return null
+        val m = android.graphics.Matrix().apply { setScale(1f / k, 1f / k); postConcat(content); postScale(1f / PREVIEW, 1f / PREVIEW) }
+        return RigGhost(img, FloatArray(9).also { m.getValues(it) })
     }
 
     private fun overlayBase(doc: AnimDoc, i: Int, u: EditorUi, showAnchors: Boolean): Overlay {

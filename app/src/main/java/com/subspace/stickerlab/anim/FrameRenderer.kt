@@ -22,6 +22,55 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
+/**
+ * Bend / Jiggle solutions for anchors that ride on bones (the scene evaluation needs the pose
+ * too, not only the effect when it draws). Kept per document while it stays the same.
+ */
+object RigSolver {
+    private var doc: AnimDoc? = null
+    private val cache = HashMap<String, Array<FloatArray>>()
+    /** Solving now (on this thread): anchors on bones met meanwhile stay rigid (no endless loop). */
+    private val busy = ThreadLocal<Boolean>()
+
+    fun solve(ev: SceneEval, el: Element, m: com.subspace.stickerlab.data.VisualMod): Array<FloatArray>? {
+        if (busy.get() == true) return null
+        val amount = m.p("amount"); val stiff = m.p("stiffness"); val spring = m.p("spring")
+        val limit = if (m.p("limits") > 0.5f) m.p("limit") / 100f else -1f
+        val key = "${el.id}/${ev.size}/$amount/$stiff/$spring/$limit"
+        synchronized(this) {
+            if (doc !== ev.base) { doc = ev.base; cache.clear() }
+            cache[key]?.let { return it }
+        }
+        val tree = el.rig.tree()
+        busy.set(true)
+        val sol = try {
+            val worlds = List(Jiggle.N) { k ->
+                val tt = k / Jiggle.N.toFloat()
+                (if (tt == ev.t) ev else SceneEval(ev.base, tt, ev.size, ev.source, ev)).state(el.id)?.world ?: Matrix()
+            }
+            Jiggle.solve(tree, worlds, ev.s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit))
+        } finally {
+            busy.set(false)
+        }
+        synchronized(this) { if (doc === ev.base) cache[key] = sol }
+        return sol
+    }
+
+    /** Index of the tree bone closest to local point ([x], [y]) (pixels; joints are relative to [s]). */
+    fun closest(tree: List<com.subspace.stickerlab.data.TreeBone>, x: Float, y: Float, s: Float): Int {
+        var best = 0; var bestD = Float.MAX_VALUE
+        tree.forEachIndexed { i, tb ->
+            val ax = tb.from.x * s; val ay = tb.from.y * s
+            val vx = tb.to.x * s - ax; val vy = tb.to.y * s - ay
+            val l2 = (vx * vx + vy * vy).coerceAtLeast(1e-6f)
+            val u = (((x - ax) * vx + (y - ay) * vy) / l2).coerceIn(0f, 1f)
+            val d = (x - ax - vx * u).let { it * it } + (y - ay - vy * u).let { it * it }
+            if (d < bestD) { bestD = d; best = i }
+        }
+        return best
+    }
+}
+
 /** The pictures of a scene, ready for drawing (color key applied per element). */
 fun interface StickerSource {
     fun get(el: Element): PreparedSticker?
@@ -253,7 +302,35 @@ class SceneEval(
     fun anchorWorld(id: String): PointF? {
         val a = doc.anchor(id) ?: return null
         if (a.elementId == null || doc.element(a.elementId) == null) return PointF(a.x * s, a.y * s)
-        return MatrixMath.map(anchorMatrix(a.elementId, a.followMove, a.followScale, a.followRotate), a.x * s, a.y * s)
+        val local = if (a.onBone) onBone(a.elementId, a.x * s, a.y * s) else null
+        return MatrixMath.map(anchorMatrix(a.elementId, a.followMove, a.followScale, a.followRotate), local?.x ?: (a.x * s), local?.y ?: (a.y * s))
+    }
+
+    /**
+     * Local point ([x], [y], pixels) carried by the closest bone of [elementId]'s rig as its Bend /
+     * Jiggle effect turns it now; null = no rig, no effect on, or the rig is being solved already.
+     */
+    fun onBone(elementId: String, x: Float, y: Float): PointF? {
+        val st = state(elementId) ?: return null
+        val el = st.el
+        val m = el.mods.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND } ?: return null
+        val tree = el.rig.tree()
+        if (tree.isEmpty()) return null
+        val sol = RigSolver.solve(this, el, m) ?: return null
+        val bones = Jiggle.pose(tree, Jiggle.at(sol, t), s)
+        val i = RigSolver.closest(tree, x, y, s)
+        return MatrixMath.map(bones[i], x, y)
+    }
+
+    /** The other way ([onBone] undone): where to put an anchor on a bone so it shows at local point ([x], [y]) now. */
+    fun offBone(elementId: String, x: Float, y: Float): PointF {
+        var p = PointF(x, y)
+        // a few rounds: the closest bone depends on the rest position being looked for
+        repeat(3) {
+            val q = onBone(elementId, p.x, p.y) ?: return p
+            p = PointF(p.x + (x - q.x), p.y + (y - q.y))
+        }
+        return p
     }
 
     /** Frame position of an effect's anchor on [el] (null = the effect's default). */

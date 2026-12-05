@@ -94,6 +94,8 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -248,6 +250,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var trashHot by remember { mutableStateOf(false) }
     var jointGhost by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
     var previewRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var previewBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    // the rig tool starts zoomed out a little (room around the frame for joints outside it); back to normal when done
+    val rigOpen = ui.rigTool != null
+    LaunchedEffect(rigOpen) {
+        if (rigOpen && previewView.isDefault) previewView = PreviewView(zoom = 0.8f)
+        else if (!rigOpen && previewView.zoom < 1f) previewView = PreviewView()
+    }
     BackHandler(enabled = ui.rigTool != null) { vm.stopRig() }
     BackHandler(enabled = curveFor != null) { curveFor = null }
     BackHandler(enabled = rotatePath != null) { vm.commit(); rotatePath = null }
@@ -306,7 +315,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
             Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { previewRoot = it.positionInRoot() }) {
+                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }) {
                     PreviewCanvas(
                         frame = frame, source = source, eyedrop = eyedrop != null,
                         background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
@@ -322,7 +331,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         },
                         onFrameRect = { frameRoot = it },
                         showRig = showBones,
-                        unlocked = viewUnlocked, view = previewView, onView = { previewView = it },
+                        unlocked = viewUnlocked || ui.rigTool != null, view = previewView, onView = { previewView = it },
                         onPlace = { x, y, final -> vm.placeAt(x, y, final) },
                         onTap = { vm.setPlaying(!playing) },
                         onPick = { nx, ny ->
@@ -370,18 +379,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     // loading, or a newer frame still being drawn (the older one stays on screen meanwhile)
                     if (!ui.loaded || frame == null || rendering) {
                         CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(10.dp).size(20.dp), strokeWidth = 2.dp)
-                    }
-                    ui.rigTool?.let { tool ->
-                        RigToolbar(
-                            tool, trashHot, limitsOn = vm.rigLimit(doc.element(tool.elementId)) != null,
-                            onTool = vm::setRigTool, onDone = vm::stopRig, onDeleteSelected = { vm.rigDeleteJoint() },
-                            onJointDrag = { jointGhost = it },
-                            onJointDrop = { root ->
-                                if (frameRoot.contains(root)) vm.rigAddJointAt((root.x - frameRoot.left) / frameRoot.width, (root.y - frameRoot.top) / frameRoot.height)
-                            },
-                            onTrashRect = { trashRoot = it },
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                        )
                     }
                     jointGhost?.let { g ->
                         Box(
@@ -529,6 +526,34 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         }
                     }
                 }
+                }
+            }
+            val rigEl = ui.rigTool?.let { doc.element(it.elementId) }
+            HoverPanel(
+                visible = ui.rigTool != null && rigEl != null,
+                onClose = vm::stopRig,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                header = {
+                    Text(
+                        "Rig: " + (rigEl?.name?.ifBlank { rigEl.kind.label } ?: ""), fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                        maxLines = 1, modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = vm::stopRig) { Icon(Icons.Filled.Check, "Done") }
+                },
+            ) {
+                val tool = ui.rigTool
+                if (tool != null && rigEl != null) {
+                    RigPanel(
+                        tool, rigEl.rig, trashHot, vm.rigLimit(rigEl), vm,
+                        onJointDrag = { jointGhost = it },
+                        onJointDrop = { root ->
+                            // anywhere on the preview, also outside the frame
+                            if (previewBounds.contains(root) && frameRoot.width > 0f) {
+                                vm.rigAddJointAt((root.x - frameRoot.left) / frameRoot.width, (root.y - frameRoot.top) / frameRoot.height)
+                            }
+                        },
+                        onTrashRect = { trashRoot = it },
+                    )
                 }
             }
             HoverPanel(
