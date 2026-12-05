@@ -32,9 +32,19 @@ data class Fx(
     val refX: Float = 0f,
     val refY: Float = 0f,
     val refSet: Boolean = false,
+    /**
+     * More values by key: the settings of newer motions and the options added to older ones
+     * (time window, stop-motion, axis, …). A missing key = the spec's default (see [MotionSpecs]).
+     */
+    val p: Map<String, Float> = emptyMap(),
 ) {
     /** All of the motion applied as it is. */
     val fullWeights get() = wMove == 1f && wRotate == 1f && wScale == 1f
+
+    /** The value [key] of [p], or [def] when it was never set. */
+    fun v(key: String, def: Float = 0f): Float = p[key] ?: def
+
+    fun withP(key: String, value: Float): Fx = copy(p = p + (key to value))
 }
 
 /** Who a motion moves. */
@@ -195,6 +205,8 @@ data class MotionSettings(
     val passToChildren: MotionParts = MotionParts(),
     /** What this element takes over of its parent's motion. */
     val fromParent: MotionParts = MotionParts(),
+    /** The motions added later ([MoreMotionSpecs]) by name; missing = their default (switched off). */
+    val more: Map<String, Fx> = emptyMap(),
 ) {
     /** True when motion [name] (a standard motion, "path" or "recorded") is switched on. */
     fun isOn(name: String): Boolean = when (name) {
@@ -259,7 +271,7 @@ data class MotionSettings(
         "dash" -> dash; "orbit" -> orbit; "lookAt" -> lookAt
         "swing" -> swing; "jelly" -> jelly; "figure8" -> figure8; "pop" -> pop; "teleport" -> teleport
         "constrain" -> constrain
-        else -> Fx()
+        else -> more[name] ?: MoreMotionSpecs.defaultOf(name) ?: Fx()
     }
 
     fun withFx(name: String, f: Fx): MotionSettings = when (name) {
@@ -269,7 +281,7 @@ data class MotionSettings(
         "lookAt" -> copy(lookAt = f)
         "swing" -> copy(swing = f); "jelly" -> copy(jelly = f); "figure8" -> copy(figure8 = f); "pop" -> copy(pop = f); "teleport" -> copy(teleport = f)
         "constrain" -> copy(constrain = f)
-        else -> this
+        else -> if (MoreMotionSpecs.defaultOf(name) != null) copy(more = more + (name to f)) else this
     }
 
     /** True when any effect moves the sticker. */
@@ -279,12 +291,12 @@ data class MotionSettings(
         val FX_NAMES = listOf(
             "bounce", "squeeze", "wobble", "spin", "roll", "pulse", "shake", "hover", "flip", "punch", "dash", "orbit", "lookAt",
             "swing", "jelly", "figure8", "pop", "teleport", "constrain",
-        )
+        ) + MoreMotionSpecs.NAMES
         /** The order motions were applied in before they became components (scale, then turns, then moves). */
         val DEFAULT_ORDER = listOf(
             "bounce", "squeeze", "pulse", "flip", "wobble", "spin", "shake", "roll", "hover", "punch", "dash", "orbit", "lookAt",
             "pop", "jelly", "swing", "figure8", "teleport", "path", "recorded", "constrain",
-        )
+        ) + MoreMotionSpecs.NAMES
         val ALL_NAMES = DEFAULT_ORDER.toSet()
     }
 }
