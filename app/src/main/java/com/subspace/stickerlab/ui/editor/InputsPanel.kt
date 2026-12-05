@@ -42,6 +42,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.text.input.KeyboardType
+import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.CurveShape
+import com.subspace.stickerlab.data.InputVariable
+import com.subspace.stickerlab.data.ParamKind
+import com.subspace.stickerlab.data.ValueDriver
+import com.subspace.stickerlab.data.VarType
+import com.subspace.stickerlab.data.Variables
+import com.subspace.stickerlab.ui.common.CompactSlider
+import com.subspace.stickerlab.ui.common.CompactToggle
+import com.subspace.stickerlab.ui.common.SectionDivider
 import com.subspace.stickerlab.data.InputField
 import com.subspace.stickerlab.data.LinkKind
 import com.subspace.stickerlab.data.Links
@@ -49,10 +69,12 @@ import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.Props
 
 /**
- * Inputs tab: the values marked as input fields, in one place, so a scene is reused by changing
- * only these (a caption, a color, a sticker's picture…). Mark a value by tapping its number /
- * color name › "Input field"; a sticker's picture in Element › Sticker › Picture.
+ * Inputs tab: global input variables (Text, Int, Float, Curve: one value that drives every value
+ * bound to it, "global drivers") and the values marked as input fields, in one place, so a scene is
+ * reused by changing only these. Mark a value by tapping its number / color / text › "Input field"
+ * (and pick or create a variable there); a sticker's picture in Element › Sticker › Picture.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InputsPanel(
     ui: EditorUi,
@@ -62,6 +84,30 @@ fun InputsPanel(
     onImport: MediaImporter,
 ) {
     val doc = ui.doc
+    val index by vm.index.collectAsState()
+    val t = index / doc.output.frames.coerceAtLeast(1).toFloat()
+
+    // ---- global variables ----
+    Text("Variables", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        VarType.entries.forEach { type ->
+            AssistChip(
+                onClick = { vm.addVariable(type) }, label = { Text("+ " + type.label, fontSize = 11.sp) },
+                modifier = Modifier.height(30.dp),
+            )
+        }
+    }
+    if (doc.variables.isEmpty()) {
+        Hint(
+            "Variables are global inputs: bind any number or text to one (tap the value › Input field › pick the variable) " +
+                "and all of them follow it. A Curve variable can drive many value curves (∿) at once.",
+        )
+    }
+    doc.variables.forEachIndexed { i, v -> VariableRow(v, i, doc.variables.size, doc, vm, t) }
+
+    // ---- input fields ----
+    SectionDivider()
+    Text("Input fields", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
     val fields = doc.inputs.filter { Props.exists(doc, it.path) }
     if (fields.isEmpty()) {
         Hint(
@@ -71,9 +117,136 @@ fun InputsPanel(
         return
     }
     fields.forEachIndexed { i, f -> InputRow(f, i, fields.size, ui, vm, imageThumbs, onColor, onImport) }
-    Hint("✎ marks input fields in the other tabs. A field driven by a link follows its source.")
+    Hint("✎ marks input fields in the other tabs, 🌐 a value that follows a variable. A field driven by a link follows its source.")
 }
 
+/** A global variable: name, value editor (range for numbers, the curve for curves) and what uses it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, vm: EditorViewModel, t: Float) {
+    var renaming by remember(v.id) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)).padding(horizontal = 6.dp, vertical = 4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (renaming) {
+                var text by remember(v.id) { mutableStateOf(v.name) }
+                OutlinedTextField(
+                    text, { text = it; vm.updateVariable(v.id, live = true) { x -> x.copy(name = it) } }, singleLine = true,
+                    label = { Text("Name") }, textStyle = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) vm.commit() },
+                )
+            } else {
+                Column(Modifier.weight(1f).clickable { renaming = true }) {
+                    Text("🌐 " + v.name, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(v.type.label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            MiniButton(Icons.Filled.Edit, "Rename") { if (renaming) vm.commit(); renaming = !renaming }
+            MiniButton(Icons.Filled.ArrowUpward, "Up", enabled = index > 0) { vm.moveVariable(v.id, -1) }
+            MiniButton(Icons.Filled.ArrowDownward, "Down", enabled = index < count - 1) { vm.moveVariable(v.id, 1) }
+            MiniButton(Icons.Filled.Delete, "Delete the variable (bound values keep their value)") { vm.deleteVariable(v.id) }
+        }
+        when (v.type) {
+            VarType.TEXT -> {
+                var value by remember(v.id) { mutableStateOf(v.text) }
+                androidx.compose.runtime.LaunchedEffect(v.text) { if (value != v.text) value = v.text }
+                OutlinedTextField(
+                    value, { value = it; vm.updateVariable(v.id, live = true) { x -> x.copy(text = it) } },
+                    textStyle = MaterialTheme.typography.bodyMedium, maxLines = 6,
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) vm.commit() },
+                )
+            }
+            VarType.INT, VarType.FLOAT -> {
+                val int = v.type == VarType.INT
+                val lo = minOf(v.min, v.max); val hi = maxOf(v.min, v.max).let { if (it == lo) lo + 1f else it }
+                CompactSlider(
+                    "Value", v.value.coerceIn(lo, hi), lo..hi, lo,
+                    { x -> vm.updateVariable(v.id, live = true) { it.copy(value = if (int) Math.round(x).toFloat() else x) } },
+                    vm::commit, if (int) "%.0f" else "%.2f",
+                )
+                RangeRow(v.min, v.max, int) { mn, mx -> vm.updateVariable(v.id) { it.copy(min = mn, max = mx) } }
+            }
+            VarType.CURVE -> {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    CurveShape.entries.forEach { sh ->
+                        FilterChip(v.shape == sh, { vm.updateVariable(v.id) { it.copy(shape = sh) } }, label = { Text(sh.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+                    }
+                }
+                CompactSlider(
+                    "Repeats", v.repeats.toFloat(), 1f..8f, 1f,
+                    { x -> vm.updateVariable(v.id, live = true) { it.copy(repeats = Math.round(x)) } }, vm::commit, "%.0f× / loop",
+                )
+                ValueCurveGraph(v.points, v.shape, v.repeats, t, "1", "0") { pts, live -> vm.updateVariable(v.id, live) { it.copy(points = pts) } }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ValueDriver.PRESETS.forEach { (name, pts) ->
+                        FilterChip(v.points == pts, { vm.updateVariable(v.id) { it.copy(points = pts) } }, label = { Text(name, fontSize = 10.sp) }, modifier = Modifier.height(28.dp))
+                    }
+                }
+            }
+        }
+        val uses = Variables.usages(doc, v.id)
+        Text(
+            if (uses.isEmpty()) {
+                if (v.type == VarType.CURVE) "Not used yet: open a value's curve (∿) and pick it under Curve."
+                else "Not used yet: tap a value › Input field › pick \"${v.name}\"."
+            } else "Used by: " + uses.joinToString(", ") { Props.label(doc, it) },
+            fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp, top = 2.dp),
+        )
+    }
+}
+
+/** Min / max of a slider's range as two number fields. */
+@Composable
+fun RangeRow(min: Float, max: Float, int: Boolean, onChange: (Float, Float) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Range", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+        NumberBox("Min", min, int, Modifier.weight(1f)) { onChange(it, max) }
+        NumberBox("Max", max, int, Modifier.weight(1f)) { onChange(min, it) }
+    }
+}
+
+/** A number typed in; [onValue] gets it when it parses. */
+@Composable
+fun NumberBox(label: String, value: Float, int: Boolean, modifier: Modifier = Modifier, onValue: (Float) -> Unit) {
+    fun show(x: Float) = if (int) Math.round(x).toString() else "%.3f".format(java.util.Locale.US, x).trimEnd('0').trimEnd('.')
+    var text by remember { mutableStateOf(show(value)) }
+    androidx.compose.runtime.LaunchedEffect(value) { if (text.toFloatOrNull() != value) text = show(value) }
+    OutlinedTextField(
+        text,
+        { s -> text = s; s.replace(',', '.').toFloatOrNull()?.let { x -> onValue(if (int) Math.round(x).toFloat() else x) } },
+        singleLine = true, label = { Text(label, fontSize = 10.sp) }, textStyle = MaterialTheme.typography.bodySmall,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = modifier,
+    )
+}
+
+/**
+ * Property popup: the "Input field" switch and, for numbers and texts, the global variable the
+ * value follows: its own value, an existing variable of its type, or a new named one.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun InputBindingSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
+    val field = doc.inputs.firstOrNull { it.path == path }
+    CompactToggle("Input field (edit it in the Inputs tab) ✎", field != null) { vm.toggleInput(path) }
+    val type = Variables.typeFor(doc, path) ?: return
+    if (field == null) return
+    val bound = Variables.of(doc, field.variable)
+    var naming by remember(path) { mutableStateOf(false) }
+    Text("Input variable (${type.label})", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        FilterChip(bound == null, { vm.bindInput(path, null) }, label = { Text("Own value", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        doc.variables.filter { it.type == type }.forEach { v ->
+            FilterChip(bound?.id == v.id, { vm.bindInput(path, v.id) }, label = { Text("🌐 " + v.name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        }
+        FilterChip(naming, { naming = !naming }, label = { Text("+ New variable", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+    }
+    if (naming) NameAndCreate(Variables.freeName(doc, type), "Create") { name -> vm.bindNewVariable(path, name); naming = false }
+    if (bound != null) Hint("Follows \"${bound.name}\": changing it here or in the Inputs tab changes every value bound to it.")
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InputRow(
     f: InputField,
@@ -88,6 +261,7 @@ private fun InputRow(
     val doc = ui.doc
     val path = f.path
     val title = f.label.ifBlank { Props.label(doc, path) }
+    val bound = Variables.of(doc, f.variable)
     var renaming by remember(f.id) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp))
@@ -105,6 +279,7 @@ private fun InputRow(
                 Column(Modifier.weight(1f).clickable { renaming = true }) {
                     Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (f.label.isNotBlank()) Text(Props.label(doc, path), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (bound != null) Text("🌐 follows " + bound.name, fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             MiniButton(Icons.Filled.Edit, "Rename") { if (renaming) vm.commit(); renaming = !renaming }
@@ -116,8 +291,26 @@ private fun InputRow(
         if (link != null) Hint("Linked: follows " + Props.label(doc, link.source) + ".")
         when (Props.type(path)) {
             Props.Type.NUMBER -> {
-                val spec = Props.spec(doc, path) ?: ParamSpec(path.substringAfterLast('/'), "Value", 0f, 1f, 0f)
+                val spec0 = Props.spec(doc, path) ?: ParamSpec(path.substringAfterLast('/'), "Value", 0f, 1f, 0f)
+                // the slider's range: the variable's, a custom one, or the value's usual one
+                val custom = bound == null && (f.min != null || f.max != null)
+                val lo = bound?.min ?: f.min ?: spec0.min
+                val hi = (bound?.max ?: f.max ?: spec0.max).let { if (it <= lo) lo + 1f else it }
+                val spec = if (spec0.kind == ParamKind.FLOAT || spec0.kind == ParamKind.INT) spec0.copy(min = lo, max = hi, default = spec0.default.coerceIn(lo, hi)) else spec0
                 ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
+                if (bound == null && (spec0.kind == ParamKind.FLOAT || spec0.kind == ParamKind.INT)) {
+                    var open by remember(f.id) { mutableStateOf(custom) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilterChip(open, { open = !open }, label = { Text("Slider range", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+                        if (custom) TextButton(onClick = { vm.setInputRange(f.id, null, null) }) { Text("Usual range", fontSize = 11.sp) }
+                    }
+                    if (open) {
+                        RangeRow(lo, hi, spec0.kind == ParamKind.INT) { mn, mx -> vm.setInputRange(f.id, mn, mx) }
+                        Hint("Usual range: " + (spec0.format ?: "%.2f").format(spec0.min) + " … " + (spec0.format ?: "%.2f").format(spec0.max) + ". The slider here runs over your range instead.")
+                    }
+                } else if (bound != null) {
+                    Hint("The range is the variable's (set it above).")
+                }
             }
             Props.Type.COLOR -> {
                 val c = Props.color(doc, path) ?: -1

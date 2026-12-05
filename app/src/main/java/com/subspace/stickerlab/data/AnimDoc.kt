@@ -368,6 +368,8 @@ data class AnimDoc(
     val camera: Element = Element(id = CAMERA_ID, name = "Camera", kind = ElementKind.CAMERA),
     /** Values driven over the loop by a curve (property paths, see [Drivers]). */
     val drivers: List<ValueDriver> = emptyList(),
+    /** Global input variables (Inputs tab): values bound to one follow it ([Variables]). */
+    val variables: List<InputVariable> = emptyList(),
 ) {
     fun element(id: String?): Element? = when (id) {
         null -> null

@@ -38,9 +38,17 @@ data class ValueDriver(
     val gain: Float = 1f,
     /** The curve shifted later in the loop by this share of it (0..1). */
     val offset: Float = 0f,
+    /** A global CURVE [InputVariable] used instead of [points] / [shape] / [repeats] (null = its own curve). */
+    val variable: String? = null,
 ) {
     /** The curve (0..1) at loop time [t]. */
     fun curve(t: Float): Float = eval(points, shape, frac((t - offset) * repeats.coerceAtLeast(1)))
+
+    /** This driver with the curve of its global variable (if it uses one that still exists). */
+    fun resolved(doc: AnimDoc): ValueDriver {
+        val v = Variables.of(doc, variable)?.takeIf { it.type == VarType.CURVE } ?: return this
+        return copy(points = v.points, shape = v.shape, repeats = v.repeats)
+    }
 
     companion object {
         /** Up and down once: 0 → 1 → 0. */
@@ -109,7 +117,7 @@ object Drivers {
             if (!dr.on || !Props.exists(doc, dr.path)) continue
             val base = Props.number(doc, dr.path) ?: continue
             val spec = Props.spec(doc, dr.path)
-            val c = dr.curve(t)
+            val c = dr.resolved(doc).curve(t)
             val v = when (dr.mode) {
                 DriveMode.MULTIPLY -> base * c * dr.gain
                 DriveMode.INPUT -> if (spec != null) spec.min + c * (spec.max - spec.min) else c

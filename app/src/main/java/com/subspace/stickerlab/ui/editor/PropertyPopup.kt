@@ -133,7 +133,7 @@ fun PropertyPopupContent(
         }
     }
     if (type in Props.INPUT_TYPES) {
-        CompactToggle("Input field (edit it in the Inputs tab) ✎", doc.inputs.any { it.path == path }) { vm.toggleInput(path) }
+        InputBindingSection(path, doc, vm)
     }
     // paste / link from the slot
     val entries = slot?.let { slots[it] }.orEmpty()

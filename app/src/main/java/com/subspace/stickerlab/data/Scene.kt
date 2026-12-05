@@ -394,6 +394,11 @@ data class InputField(
     val path: String,
     /** Shown instead of the value's own name. */
     val label: String = "",
+    /** The global [InputVariable] this value follows (and sets, when it is changed); null = its own value. */
+    val variable: String? = null,
+    /** Numbers: the slider's range in the Inputs tab instead of the value's usual one (null = usual). */
+    val min: Float? = null,
+    val max: Float? = null,
 )
 
 // ---- property links ----------------------------------------------------------------------------

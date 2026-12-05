@@ -322,7 +322,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Live change (while dragging): no undo step yet. Links are applied after every change. */
     fun update(f: (AnimDoc) -> AnimDoc) {
-        _ui.update { it.copy(doc = Links.apply(f(it.doc))) }
+        _ui.update { it.copy(doc = Links.apply(com.subspace.stickerlab.data.Variables.sync(it.doc, f(it.doc)))) }
     }
 
     /** Ends a change: one undo step (if anything changed) and an autosave. */
@@ -520,6 +520,96 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun renameInput(id: String, label: String) = update { d -> d.copy(inputs = d.inputs.map { if (it.id == id) it.copy(label = label) else it }) }
+
+    /** The Inputs tab slider of number field [id] runs over [min]..[max] (null = the value's usual range). */
+    fun setInputRange(id: String, min: Float?, max: Float?, live: Boolean = false) {
+        val g: (AnimDoc) -> AnimDoc = { d -> d.copy(inputs = d.inputs.map { if (it.id == id) it.copy(min = min, max = max) else it }) }
+        if (live) update(g) else edit(g)
+    }
+
+    // ---- global input variables -----------------------------------------------------------
+
+    /** A new variable of [type] (named "<type> n" unless [name] is given); returns its id. */
+    fun addVariable(type: com.subspace.stickerlab.data.VarType, name: String? = null): String {
+        val d0 = _ui.value.doc
+        val v = com.subspace.stickerlab.data.InputVariable(
+            name = name?.takeIf { it.isNotBlank() } ?: com.subspace.stickerlab.data.Variables.freeName(d0, type),
+            type = type,
+            text = if (type == com.subspace.stickerlab.data.VarType.TEXT) "Text" else "",
+            value = if (type == com.subspace.stickerlab.data.VarType.INT) 1f else 0.5f,
+            max = if (type == com.subspace.stickerlab.data.VarType.INT) 10f else 1f,
+        )
+        edit { d -> d.copy(variables = d.variables + v) }
+        return v.id
+    }
+
+    fun updateVariable(id: String, live: Boolean = false, f: (com.subspace.stickerlab.data.InputVariable) -> com.subspace.stickerlab.data.InputVariable) {
+        val g: (AnimDoc) -> AnimDoc = { d -> d.copy(variables = d.variables.map { if (it.id == id) f(it) else it }) }
+        if (live) update(g) else edit(g)
+    }
+
+    fun deleteVariable(id: String) = edit { d -> com.subspace.stickerlab.data.Variables.remove(d, id) }
+
+    fun moveVariable(id: String, delta: Int) = edit { d ->
+        val i = d.variables.indexOfFirst { it.id == id }
+        val j = i + delta
+        if (i < 0 || j !in d.variables.indices) d
+        else d.copy(variables = d.variables.toMutableList().apply { add(j, removeAt(i)) })
+    }
+
+    /** The value at [path] becomes an input field that follows variable [varId] (null = its own value again). */
+    fun bindInput(path: String, varId: String?) = edit { d ->
+        val has = d.inputs.any { it.path == path }
+        val inputs = if (has) d.inputs.map { if (it.path == path) it.copy(variable = varId) else it }
+        else d.inputs + com.subspace.stickerlab.data.InputField(path = path, variable = varId)
+        d.copy(inputs = inputs)
+    }
+
+    /** A new variable named [name] holding the value at [path] now (and its range), bound to it. */
+    fun bindNewVariable(path: String, name: String) {
+        val d0 = _ui.value.doc
+        val type = com.subspace.stickerlab.data.Variables.typeFor(d0, path) ?: return
+        val spec = Props.spec(d0, path)
+        val v = com.subspace.stickerlab.data.InputVariable(
+            name = name.ifBlank { com.subspace.stickerlab.data.Variables.freeName(d0, type) },
+            type = type,
+            text = Props.text(d0, path).orEmpty(),
+            value = Props.number(d0, path) ?: 0f,
+            min = spec?.min ?: 0f,
+            max = spec?.max ?: 1f,
+        )
+        edit { d ->
+            val has = d.inputs.any { it.path == path }
+            d.copy(
+                variables = d.variables + v,
+                inputs = if (has) d.inputs.map { if (it.path == path) it.copy(variable = v.id) else it }
+                else d.inputs + com.subspace.stickerlab.data.InputField(path = path, variable = v.id),
+            )
+        }
+    }
+
+    /** The value curve of [path] uses global curve [varId] (null = its own curve, a copy of the global one). */
+    fun setDriverVariable(path: String, varId: String?) = edit { d ->
+        d.copy(
+            drivers = d.drivers.map { dr ->
+                if (dr.path != path) dr
+                else if (varId == null) dr.resolved(d).copy(variable = null)
+                else dr.copy(variable = varId)
+            },
+        )
+    }
+
+    /** A new global curve named [name] from the value curve of [path] (which then uses it). */
+    fun driverToVariable(path: String, name: String) {
+        val d0 = _ui.value.doc
+        val dr = d0.drivers.firstOrNull { it.path == path } ?: return
+        val type = com.subspace.stickerlab.data.VarType.CURVE
+        val v = com.subspace.stickerlab.data.InputVariable(
+            name = name.ifBlank { com.subspace.stickerlab.data.Variables.freeName(d0, type) }, type = type,
+            points = dr.points, shape = dr.shape, repeats = dr.repeats,
+        )
+        edit { d -> d.copy(variables = d.variables + v, drivers = d.drivers.map { if (it.path == path) it.copy(variable = v.id) else it }) }
+    }
 
     fun moveInput(id: String, delta: Int) = edit { d ->
         val i = d.inputs.indexOfFirst { it.id == id }

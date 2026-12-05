@@ -160,6 +160,31 @@ class NewFeaturesTest {
     }
 
     @Test
+    fun motionStillSwingsTheBones() {
+        val rig = com.subspace.stickerlab.data.Rig(
+            joints = listOf(com.subspace.stickerlab.data.Joint("j0", 0f, 0.22f), com.subspace.stickerlab.data.Joint("j1", 0f, 0f), com.subspace.stickerlab.data.Joint("j2", 0f, -0.22f)),
+            bones = listOf(
+                com.subspace.stickerlab.data.Bone("b0", "j0", "j1", stiffness = 0.2f, spring = 0.6f),
+                com.subspace.stickerlab.data.Bone("b1", "j1", "j2", stiffness = 0.1f, spring = 0.7f),
+            ),
+        )
+        val moving = MotionSettings(wobble = Fx(true, 0.6f, 2), hover = Fx(true, 0.8f, 1, 0.8f))
+        val r = FrameRenderer(100, allowGpu = false)
+        fun frames(el: Element) = (0 until 8).map { i -> r.render(halves(), AnimDoc(version = 2, elements = listOf(el), output = OutputSettings(size = 100, frames = 8)), i, 8) }
+        fun diff(a: Bitmap, b: Bitmap): Int { var n = 0; for (y in 0 until 100) for (x in 0 until 100) if (a.getPixel(x, y) != b.getPixel(x, y)) n++; return n }
+        val bent = st.copy(rig = rig, motion = moving, mods = listOf(VisualMod.create(ModType.BEND)))
+        val withBend = frames(bent)
+        val without = frames(bent.copy(mods = emptyList()))
+        val swing = withBend.indices.maxOf { diff(withBend[it], without[it]) }
+        assertTrue("bend with motion changes the picture ($swing px)", swing > 200)
+        // without motion nothing swings: (almost) the plain picture
+        val still = frames(bent.copy(motion = MotionSettings()))
+        val plain = frames(bent.copy(motion = MotionSettings(), mods = emptyList()))
+        val rest = still.indices.maxOf { diff(still[it], plain[it]) }
+        assertTrue("bend without motion stays put ($rest px)", rest < swing / 4)
+    }
+
+    @Test
     fun driversMultiplyOrSetTheValue() {
         val el = Element(id = "e", kind = ElementKind.PARTICLES, motion = MotionSettings(bounce = Fx(true, 0.5f, 2)))
         val amount = Props.motion("e", "bounce", "amount")

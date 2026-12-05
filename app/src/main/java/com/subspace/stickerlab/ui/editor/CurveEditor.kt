@@ -92,103 +92,74 @@ fun CurveEditor(
     var trashRoot by remember { mutableStateOf(Rect.Zero) }
     var trashHot by remember { mutableStateOf(false) }
     var ghost by remember { mutableStateOf<Offset?>(null) }
-    val hitPx = with(LocalDensity.current) { 26.dp.toPx() }
+    val hitPx = with(LocalDensity.current) { 28.dp.toPx() }
+    val insetPx = with(LocalDensity.current) { GRAPH_INSET.toPx() }
     val ghostPx = with(LocalDensity.current) { 10.dp.toPx() }
 
     fun pointAt(root: Offset): CurvePoint? {
         if (!graphRoot.contains(root)) return null
-        return CurvePoint(
-            ((root.x - graphRoot.left) / graphRoot.width).coerceIn(0.02f, 0.98f),
-            (1f - (root.y - graphRoot.top) / graphRoot.height).coerceIn(0f, 1f),
-        )
+        val m = GraphMap(graphRoot.width, graphRoot.height, insetPx)
+        return CurvePoint(m.u(root.x - graphRoot.left).coerceIn(0.02f, 0.98f), m.v(root.y - graphRoot.top).coerceIn(0f, 1f))
     }
 
     Box(Modifier.fillMaxWidth().onGloballyPositioned { editorRoot = it.positionInRoot() }) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                // the joint box: drag a joint out of it onto the graph
-                var boxPos by remember { mutableStateOf(Offset.Zero) }
-                var pos by remember { mutableStateOf(Offset.Zero) }
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
-                        .onGloballyPositioned { boxPos = it.positionInRoot() }
-                        .pointerInput(Unit) {
-                            detectDragGestures(
-                                onDragStart = { o -> pos = boxPos + o; ghost = pos },
-                                onDragEnd = {
-                                    pointAt(pos)?.let { p -> change(cur.copy(points = (cur.points + p).sortedBy { it.x }), false) }
-                                    ghost = null
-                                },
-                                onDragCancel = { ghost = null },
-                            ) { ch, d -> ch.consume(); pos += d; ghost = pos }
-                        },
-                ) {
-                    Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White).border(3.dp, JOINT, CircleShape))
-                    Text("Joint", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                }
-                // the trash: drop a joint on it
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp))
-                        .background(if (trashHot) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.errorContainer)
-                        .onGloballyPositioned { trashRoot = it.boundsInRoot() },
-                ) {
-                    val tint = if (trashHot) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer
-                    Icon(Icons.Filled.Delete, "Trash", Modifier.size(20.dp), tint = tint)
-                    Text("Trash", fontSize = 10.sp, color = tint)
-                }
-                Text(
-                    "Drag joints from the box onto the graph; they join in order of time. Drag them to shape the timing, " +
-                        "onto the trash to delete. Steeper = faster; the duration stays the same.",
-                    fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
-                )
-            }
-
-            // the graph: time → right, progress ↑
+            // the graph: time → right, progress ↑; the Joint box and the trash beside it
             val u = if (curve.perCycle) (time * cycles).let { it - floor(it) } else time
             val accent = MaterialTheme.colorScheme.primary
             val grid = MaterialTheme.colorScheme.outlineVariant
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Canvas(
-                    Modifier.widthIn(max = 260.dp).fillMaxWidth().aspectRatio(1.25f)
-                        .clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .onGloballyPositioned { graphRoot = it.boundsInRoot() }
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown()
-                                down.consume()
-                                val w = size.width.toFloat(); val h = size.height.toFloat()
-                                fun toPt(o: Offset) = CurvePoint((o.x / w).coerceIn(0.02f, 0.98f), (1f - o.y / h).coerceIn(0f, 1f))
-                                var work = cur.points
-                                // grab the joint under the finger, or put a new one there
-                                var idx = work.indices.minByOrNull { i -> hypot(work[i].x * w - down.position.x, (1f - work[i].y) * h - down.position.y) }
-                                    ?.takeIf { i -> hypot(work[i].x * w - down.position.x, (1f - work[i].y) * h - down.position.y) < hitPx } ?: -1
-                                if (idx < 0) {
-                                    work = work + toPt(down.position); idx = work.lastIndex
-                                    change(cur.copy(points = work), true)
-                                }
-                                var moved = false
-                                while (true) {
-                                    val e = awaitPointerEvent()
-                                    val ch = e.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!ch.pressed) { ch.consume(); break }
-                                    if (ch.position != ch.previousPosition) {
-                                        moved = true
-                                        work = work.toMutableList().also { it[idx] = toPt(ch.position) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                JointTrashColumn(
+                    trashHot,
+                    onTrashBounds = { trashRoot = it },
+                    onGhost = { ghost = it },
+                    onDrop = { pos -> pointAt(pos)?.let { p -> change(cur.copy(points = (cur.points + p).sortedBy { it.x }), false) } },
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Canvas(
+                        Modifier.widthIn(max = 280.dp).fillMaxWidth().aspectRatio(1.25f)
+                            .clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .onGloballyPositioned { graphRoot = it.boundsInRoot() }
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown()
+                                    down.consume()
+                                    val m = GraphMap(size.width.toFloat(), size.height.toFloat(), insetPx)
+                                    fun toPt(o: Offset) = CurvePoint(m.u(o.x).coerceIn(0.02f, 0.98f), m.v(o.y).coerceIn(0f, 1f))
+                                    var work = cur.points
+                                    // grab the joint under the finger, or put a new one there
+                                    var idx = m.nearest(work, down.position, hitPx)
+                                    if (idx < 0) {
+                                        work = work + toPt(down.position); idx = work.lastIndex
                                         change(cur.copy(points = work), true)
-                                        trashHot = trashRoot.contains(graphRoot.topLeft + ch.position)
                                     }
-                                    ch.consume()
+                                    var moved = false
+                                    while (true) {
+                                        val e = awaitPointerEvent()
+                                        val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!ch.pressed) { ch.consume(); break }
+                                        if (ch.position != ch.previousPosition) {
+                                            moved = true
+                                            work = work.toMutableList().also { it[idx] = toPt(ch.position) }
+                                            change(cur.copy(points = work), true)
+                                            trashHot = trashRoot.contains(graphRoot.topLeft + ch.position)
+                                        }
+                                        ch.consume()
+                                    }
+                                    if (trashHot && moved) work = work.filterIndexed { i, _ -> i != idx }
+                                    trashHot = false
+                                    change(cur.copy(points = work.sortedBy { it.x }), false)
                                 }
-                                if (trashHot && moved) work = work.filterIndexed { i, _ -> i != idx }
-                                trashHot = false
-                                change(cur.copy(points = work.sortedBy { it.x }), false)
-                            }
-                        },
-                ) { drawCurve(curve, u, accent, grid) }
+                            },
+                    ) { drawCurve(curve, u, accent, grid, insetPx) }
+                }
             }
+            Text(
+                "Drag joints from the box onto the graph; they join in order of time. Drag them to shape the timing, " +
+                    "onto the trash to delete. Steeper = faster; the duration stays the same.",
+                fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp),
+            )
 
             // where the motion is now: linear (gray) vs. with the curve (accent)
             Box(
@@ -235,13 +206,10 @@ fun CurveEditor(
     }
 }
 
-private fun DrawScope.drawCurve(curve: TimeCurve, u: Float, accent: Color, grid: Color) {
-    val w = size.width; val h = size.height
-    fun pt(x: Float, y: Float) = Offset(x * w, (1f - y) * h)
-    for (i in 1..3) {
-        drawLine(grid, Offset(w * i / 4, 0f), Offset(w * i / 4, h), 1f)
-        drawLine(grid, Offset(0f, h * i / 4), Offset(w, h * i / 4), 1f)
-    }
+private fun DrawScope.drawCurve(curve: TimeCurve, u: Float, accent: Color, grid: Color, inset: Float = 0f) {
+    val m = GraphMap(size.width, size.height, inset)
+    fun pt(x: Float, y: Float) = m.at(x, y)
+    m.drawFrame(this, grid, rows = 4)
     // linear reference
     drawLine(Color.Gray.copy(alpha = 0.6f), pt(0f, 0f), pt(1f, 1f), 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
     // connections in order of time (the "bones" between the joints)
@@ -257,15 +225,92 @@ private fun DrawScope.drawCurve(curve: TimeCurve, u: Float, accent: Color, grid:
     }
     drawPath(path, accent, style = Stroke(3.dp.toPx()))
     // now
-    drawLine(accent.copy(alpha = 0.4f), Offset(u * w, 0f), Offset(u * w, h), 2f)
+    drawLine(accent.copy(alpha = 0.4f), Offset(m.x(u), 0f), Offset(m.x(u), size.height), 2f)
     drawCircle(accent, 5.dp.toPx(), pt(u, curve.eval(u)))
     // the fixed ends and the joints
     for (e in listOf(pt(0f, 0f), pt(1f, 1f))) drawCircle(Color.Gray, 4.dp.toPx(), e)
-    for (p in curve.points) {
-        val c = pt(p.x, p.y)
-        drawCircle(Color.Black.copy(alpha = 0.5f), 8.5f.dp.toPx(), c)
-        drawCircle(Color.White, 7.dp.toPx(), c)
-        drawCircle(JOINT, 7.dp.toPx(), c, style = Stroke(2.5f.dp.toPx()))
+    for (p in curve.points) drawJoint(pt(p.x, p.y))
+}
+
+/** Space around the graph's area inside its box, so joints at the edges stay whole and easy to grab. */
+internal val GRAPH_INSET = 14.dp
+
+/**
+ * Maps a curve graph (x, y in 0..1, y up) into a box of [w] × [h] pixels with [inset] pixels of
+ * room on every side, and back.
+ */
+internal class GraphMap(val w: Float, val h: Float, val inset: Float) {
+    private val iw = (w - 2 * inset).coerceAtLeast(1f)
+    private val ih = (h - 2 * inset).coerceAtLeast(1f)
+    fun x(u: Float) = inset + u * iw
+    fun y(v: Float) = inset + (1f - v) * ih
+    fun at(u: Float, v: Float) = Offset(x(u), y(v))
+    fun u(px: Float) = (px - inset) / iw
+    fun v(py: Float) = 1f - (py - inset) / ih
+
+    /** The joint of [pts] closest to [o] within [hit] pixels; -1 = none. */
+    fun nearest(pts: List<CurvePoint>, o: Offset, hit: Float): Int {
+        val i = pts.indices.minByOrNull { (at(pts[it].x, pts[it].y) - o).getDistance() } ?: return -1
+        return if ((at(pts[i].x, pts[i].y) - o).getDistance() < hit) i else -1
+    }
+
+    /** The grid (quarters across, [rows] rows) and the graph area's outline. */
+    fun drawFrame(d: DrawScope, grid: Color, rows: Int) {
+        for (i in 1..3) d.drawLine(grid, Offset(x(i / 4f), y(0f)), Offset(x(i / 4f), y(1f)), 1f)
+        for (i in 1 until rows) d.drawLine(grid, Offset(x(0f), y(i / rows.toFloat())), Offset(x(1f), y(i / rows.toFloat())), 1f)
+        d.drawRect(grid, Offset(x(0f), y(1f)), androidx.compose.ui.geometry.Size(iw, ih), style = Stroke(1.5f))
+    }
+}
+
+/** A joint: white dot with an amber ring and a soft shadow. */
+internal fun DrawScope.drawJoint(c: Offset) {
+    drawCircle(Color.Black.copy(alpha = 0.45f), 9.5f.dp.toPx(), c)
+    drawCircle(Color.White, 8.dp.toPx(), c)
+    drawCircle(JOINT, 8.dp.toPx(), c, style = Stroke(2.5f.dp.toPx()))
+}
+
+/**
+ * The Joint box (drag a joint out of it onto a graph) above the trash (drop a joint on it), side
+ * by side with the graph. Positions are in root coordinates.
+ */
+@Composable
+internal fun JointTrashColumn(
+    trashHot: Boolean,
+    onTrashBounds: (Rect) -> Unit,
+    onGhost: (Offset?) -> Unit,
+    onDrop: (Offset) -> Unit,
+) {
+    val ghost by rememberUpdatedState(onGhost)
+    val drop by rememberUpdatedState(onDrop)
+    var boxPos by remember { mutableStateOf(Offset.Zero) }
+    var pos by remember { mutableStateOf(Offset.Zero) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .onGloballyPositioned { boxPos = it.positionInRoot() }
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { o -> pos = boxPos + o; ghost(pos) },
+                        onDragEnd = { drop(pos); ghost(null) },
+                        onDragCancel = { ghost(null) },
+                    ) { ch, d -> ch.consume(); pos += d; ghost(pos) }
+                },
+        ) {
+            Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White).border(3.dp, JOINT, CircleShape))
+            Text("Joint", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp))
+                .background(if (trashHot) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.errorContainer)
+                .onGloballyPositioned { onTrashBounds(it.boundsInRoot()) },
+        ) {
+            val tint = if (trashHot) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer
+            Icon(Icons.Filled.Delete, "Trash", Modifier.size(20.dp), tint = tint)
+            Text("Trash", fontSize = 10.sp, color = tint)
+        }
     }
 }
 
