@@ -250,7 +250,7 @@ object TextFx {
     private fun smooth(x: Float): Float { val k = x.coerceIn(0f, 1f); return k * k * (3 - 2 * k) }
 
     /** When letter [i] of [n] starts (0..1-[dur]) for a wave of letters one after another. */
-    private fun startOf(i: Int, n: Int, dur: Float) = if (n <= 1) 0f else i / (n - 1f) * (1f - dur)
+    private fun startOf(i: Float, n: Int, dur: Float) = if (n <= 1) 0f else i / (n - 1f) * (1f - dur)
 
     /**
      * A loop in three parts: coming in, holding, going out ([out] = false: no going out, it stays).
@@ -273,6 +273,7 @@ object TextFx {
         val looks = Array(n) { TextLook() }
         val deco = TextDeco()
         var cursorAfter = -2
+        var cursorStyle = 0
         val h = l.glyphH
         for (m in mods) {
             if (!m.on || m.opacity <= 0f) continue
@@ -287,7 +288,7 @@ object TextFx {
                     val u = frac(tt * speed.coerceAtLeast(1))
                     val dur = 0.15f + 0.5f * (1f - m.p("spread"))
                     for (g in l.glyphs) {
-                        val start = if (n <= 1) 0f else g.index / (n - 1f) * (1f - dur)
+                        val start = startOf(TextFxMore.ordered(m, g.index, n), n, dur)
                         val x = (u - start) / dur
                         if (x !in 0f..1f) continue
                         val k = sin(PIF * x)
@@ -311,8 +312,9 @@ object TextFx {
                         u < typing -> floor(u / typing * (n + 1)).toInt()
                         !erase || u < typing + hold -> n
                         else -> n - floor((u - typing - hold) / typing * (n + 1)).toInt()
-                    }.coerceIn(0, n)
+                    }.coerceIn(0, n).let { if (m.p("words") > 0.5f) TextFxMore.wordStart(l, it) else it }
                     for (g in l.glyphs) if (g.index >= shownCount) looks[g.index].shown = false
+                    cursorStyle = m.i("cursorStyle")
                     if (m.p("cursor") > 0.5f) {
                         // blinks while it waits, steady while typing
                         val busy = u < typing || (erase && u >= typing + hold)
@@ -342,7 +344,7 @@ object TextFx {
                     val (phase, p) = inHoldOut(frac(tt * speed.coerceAtLeast(1)), m.p("hold"), m.p("out") > 0.5f)
                     val dur = 0.15f + 0.85f * (1f - m.p("spread"))
                     for (g in l.glyphs) {
-                        val a = smooth((p - startOf(g.index, n, dur)) / dur)
+                        val a = smooth((p - startOf(TextFxMore.ordered(m, g.index, n), n, dur)) / dur)
                         looks[g.index].alpha *= when (phase) { 0 -> a; 1 -> 1f; else -> 1f - a }
                     }
                 }
@@ -351,7 +353,7 @@ object TextFx {
                     val dur = 0.3f + 0.7f * (1f - m.p("spread"))
                     val flip = m.p("flip") > 0.5f
                     for (g in l.glyphs) {
-                        val deg = kotlin.math.sign(speed.toFloat()) * 360f * smooth((u - startOf(g.index, n, dur)) / dur)
+                        val deg = kotlin.math.sign(speed.toFloat()) * 360f * smooth((u - startOf(TextFxMore.ordered(m, g.index, n), n, dur)) / dur)
                         val lk = looks[g.index]
                         if (flip) lk.sx *= kotlin.math.cos(Math.toRadians(deg.toDouble())).toFloat() else lk.rot += deg
                     }
@@ -419,7 +421,7 @@ object TextFx {
                     val bounce = m.p("bounce")
                     for (g in l.glyphs) {
                         if (phase == 1) continue
-                        val x = ((p - startOf(g.index, n, dur)) / dur).coerceIn(0f, 1f)
+                        val x = ((p - startOf(TextFxMore.ordered(m, g.index, n), n, dur)) / dur).coerceIn(0f, 1f)
                         val lk = looks[g.index]
                         if (phase == 0) {
                             // falls in (faster and faster), lands, bounces up a little and settles
@@ -627,7 +629,11 @@ object TextFx {
             val x = if (g != null) g.x + g.width + l.glyphH * 0.04f else first.x
             val base = g?.baseline ?: first.baseline
             paint.color = t0.colorArgb
-            c.drawRect(x, base - l.ascent * 0.85f, x + l.glyphH * 0.06f, base + l.glyphH * 0.08f, paint)
+            when (cursorStyle) {
+                1 -> c.drawRect(x, base + l.glyphH * 0.02f, x + l.ascent * 0.5f, base + l.glyphH * 0.08f, paint)
+                2 -> { paint.alpha = paint.alpha * 2 / 3; c.drawRect(x, base - l.ascent * 0.85f, x + l.ascent * 0.5f, base + l.glyphH * 0.08f, paint) }
+                else -> c.drawRect(x, base - l.ascent * 0.85f, x + l.glyphH * 0.06f, base + l.glyphH * 0.08f, paint)
+            }
         }
         c.restore()
     }

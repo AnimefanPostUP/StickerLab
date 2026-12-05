@@ -110,6 +110,22 @@ internal object TextFxMore {
         return when (ph) { 0 -> x; 1 -> 1f; else -> 1f - x }
     }
 
+    /** Letter [i]'s place in the order chosen by [m]'s "order" (left to right if it has none). */
+    fun ordered(m: VisualMod, i: Int, n: Int): Float = rank(i, n, m.i("order"), 7)
+
+    /** [count] letters rounded down to whole words (a word shows all at once). */
+    fun wordStart(l: TextPictures.TextLayout, count: Int): Int {
+        val gl = l.glyphs
+        if (count >= gl.size) return gl.size
+        var k = count
+        while (k > 0) {
+            val a = gl[k - 1]; val b = gl[k]
+            if (b.baseline != a.baseline || b.x - (a.x + a.width) > l.glyphH * 0.12f) break
+            k--
+        }
+        return k
+    }
+
     /** Applies the newer text effect [m]; false = not one of them. */
     fun apply(m: VisualMod, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, deco: TextDeco): Boolean {
         val gl = l.glyphs

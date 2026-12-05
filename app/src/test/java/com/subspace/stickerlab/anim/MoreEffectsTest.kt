@@ -77,6 +77,43 @@ class MoreEffectsTest {
     }
 
     @Test
+    fun addedOptionsChangeTheirEffect() {
+        val src = sticker()
+        val cases = listOf(
+            ModType.ADJUST to mapOf("exposure" to 1f), ModType.ADJUST to mapOf("temperature" to 1f), ModType.ADJUST to mapOf("vibrance" to 1f, "gamma" to 0.5f),
+            ModType.THRESHOLD to mapOf("dither" to 1f),
+            ModType.GLOW to mapOf("rainbow" to 1f), ModType.OUTLINE to mapOf("style" to 1f), ModType.OUTLINE to mapOf("style" to 2f),
+            ModType.OUTLINE to mapOf("style" to 3f), ModType.SHADOW to mapOf("style" to 1f), ModType.SCANLINES to mapOf("band" to 1f),
+            ModType.PIXELATE to mapOf("shape" to 1f), ModType.PIXELATE to mapOf("shape" to 2f, "gap" to 0.5f), ModType.PIXELATE to mapOf("shape" to 3f),
+            ModType.RGB_SPLIT to mapOf("mode" to 1f), ModType.BLUR to mapOf("kind" to 1f), ModType.BLUR to mapOf("kind" to 2f),
+            ModType.SPARKLES to mapOf("shape" to 2f, "rainbow" to 1f), ModType.HEARTS to mapOf("symbol" to 2f, "pop" to 1f),
+            ModType.JPEG to mapOf("worse" to 1f), ModType.PHOTO_FILTER to mapOf("look" to 13f),
+        )
+        val sheet = Bitmap.createBitmap(cases.size * size, 2 * size, Bitmap.Config.ARGB_8888)
+        val sc = Canvas(sheet)
+        sc.drawColor(Color.rgb(200, 200, 210))
+        val same = mutableListOf<String>()
+        for ((k, case) in cases.withIndex()) {
+            val (type, extra) = case
+            fun render(m: VisualMod): IntArray {
+                val ctx = ModContext(size, size, 0.37f, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 85f), 50f, RectF(30f, 40f, 130f, 130f))
+                val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+                val px = IntArray(size * size); out.getPixels(px, 0, size, 0, 0, size, size)
+                return px
+            }
+            val base = VisualMod.create(type)
+            val withOpt = base.copy(params = base.params + extra)
+            val a = render(base); val b = render(withOpt)
+            if (a.contentEquals(b)) same += "$type $extra"
+            val ba = Bitmap.createBitmap(a, size, size, Bitmap.Config.ARGB_8888); val bb = Bitmap.createBitmap(b, size, size, Bitmap.Config.ARGB_8888)
+            sc.drawBitmap(ba, (k * size).toFloat(), 0f, null); sc.drawBitmap(bb, (k * size).toFloat(), size.toFloat(), null)
+        }
+        File("build/render-check/added-options.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue("no change: " + same.joinToString(), same.isEmpty())
+    }
+
+    @Test
     fun newEffectsHaveSpecs() {
         for (t in newTypes) assertTrue("$t has no spec", ModSpecs.spec(t).label.isNotBlank())
         assertTrue(ModGroup.entries.size > 5)

@@ -360,6 +360,7 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     internal fun drawEffect(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        drawAdded(m, ctx, c)?.let { return it }
         val t = ctx.t
         val u = ctx.unit
         return when (m.type) {

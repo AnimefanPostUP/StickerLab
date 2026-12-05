@@ -764,7 +764,7 @@ object ModSpecs {
             ),
             description = "Letters drop in from above and bounce, then fall away again.",
         ),
-    ).let { it + MoreModSpecs.specs }.associateBy { it.type }
+    ).let { it + MoreModSpecs.specs }.map { AddedSpecs.extend(it) }.associateBy { it.type }
 
     fun spec(type: ModType): ModSpec = all.getValue(type)
     val types: List<ModType> get() = ModType.entries

@@ -237,3 +237,40 @@ Checked against what already exists: 19 motions, 51 visual effects, 13 text effe
 198. **Needs more JPEG**: chroma bleed, loss that gets worse over the loop.
 199. **Letter effects (all)**: letter order (left→right, right→left, center-out, random), easing.
 200. **Typewriter**: word mode, random typing speed, a choice of cursor styles.
+
+---
+
+## Implementation status (branch ccr-213bd703-2a9lwy)
+
+- **A. Motions:** all implemented (`data/MoreMotionSpecs.kt`, `anim/MoreMotions.kt`), plus the time window, stop-motion and fade options for every motion and the new options on existing motions. Path follow was skipped because Linear Path already covers it.
+- **B–E. Visual effects:** 90 new effect types in new groups (`data/MoreModSpecs.kt`, `anim/*Fx.kt`). Some ideas were merged into one effect:
+  - Thermal, night vision and X-ray are the "Vision" effect.
+  - Dissolve and burn are the "Dissolve" effect.
+  - Snow, leaves, petals, bubbles and confetti are the "Weather" effect.
+  - Depth of field is approximated by "Focus pull".
+- **Text effects:** 22 new ones (`anim/TextFxMore.kt`).
+- **F. Additions** (`data/AddedSpecs.kt`, `anim/AddedFx.kt`). Defaults keep old projects unchanged.
+  - Done:
+    - Adjust: exposure, temperature, tint, vibrance, gamma.
+    - Strobe: color, random rhythm.
+    - Photo filter: four new looks.
+    - Threshold: dither.
+    - Glow: rainbow, flicker.
+    - Outline: marching ants, rainbow, sketchy.
+    - Drop shadow: ground shadow.
+    - Scanlines: rolling band.
+    - Pixelate: hexagons, circles, diamonds, gaps.
+    - RGB split: radial.
+    - Blur: spin, tilt-shift.
+    - Sparkles: shapes, rainbow, turn.
+    - Hearts: symbols, pop.
+    - JPEG: gets worse over the loop.
+    - Letter order on Jump, Pop, Fade, Spin and Drop.
+    - Typewriter: cursor styles, word mode.
+  - Already existed: Mirror 4-way, Triggered label text, the cross-process, faded and infrared looks.
+  - Covered by a new effect instead: inner glow, long shadow, draw-on outline.
+  - Not done: 161, 162, 164, 165, 167, 169–173, 177, 179–181, 183, 185, 187, 188, 191, 192, 194–196, and some sub-points (shadows/highlights, phosphor mask, per-channel/CMY split, bokeh, separate X/Y pixel size, a chosen sticker as a symbol, random typing speed).
+- Tests:
+  - `MoreMotionsTest` checks seamless loops.
+  - `MoreEffectsTest` and `MoreTextFxTest` render every new effect and write contact sheets to `app/build/render-check/`.
+  - The tests run only the CPU renderer. The GPU path (`GpuEffects`) shares the drawing code but is untested on a device.
