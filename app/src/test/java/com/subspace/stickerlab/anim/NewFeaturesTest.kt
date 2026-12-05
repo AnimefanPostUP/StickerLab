@@ -131,6 +131,35 @@ class NewFeaturesTest {
     }
 
     @Test
+    fun textElementsDrawTheirText() {
+        val el = Element(
+            id = "t", kind = ElementKind.TEXT, transform = Transform(size = 0.8f),
+            text = com.subspace.stickerlab.data.TextSettings(text = "HI", colorArgb = Color.RED, outlineArgb = Color.BLUE, outline = 0.5f),
+        )
+        val doc = AnimDoc(version = 2, elements = listOf(el), output = OutputSettings(size = 100, frames = 4))
+        val f = FrameRenderer(100, allowGpu = false).render({ null }, doc, 0)
+        var red = 0; var blue = 0; var empty = 0
+        for (y in 0 until 100) for (x in 0 until 100) {
+            val c = f.getPixel(x, y)
+            when { Color.alpha(c) < 10 -> empty++; isRed(c) -> red++; isBlue(c) -> blue++ }
+        }
+        assertTrue("fill $red", red > 100); assertTrue("outline $blue", blue > 100); assertTrue("background $empty", empty > 2000)
+        // as wide as its size says (the long edge), centered
+        val ev = SceneEval(doc, 0f, 100, { null })
+        val b = ev.bounds(ev.state("t")!!)
+        assertEquals(80f, kotlin.math.max(b.width(), b.height()), 1f)
+        assertEquals(50f, b.centerX(), 1f)
+        // the text is a value like any other: input field, links, clipboard, curves for its numbers
+        val path = Props.textOf("t")
+        assertEquals(Props.Type.TEXT, Props.type(path))
+        assertEquals("YO", Props.text(Props.setText(doc, path, "YO"), path))
+        assertEquals(Color.GREEN, Props.color(Props.setColor(doc, Props.textColor("t", "fill"), Color.GREEN), Props.textColor("t", "fill")))
+        assertTrue(Drivers.drivable(doc, Props.textNumber("t", "outline")))
+        // blank text: nothing drawn
+        assertEquals(null, TextPictures.get(el.text.copy(text = " "), 100))
+    }
+
+    @Test
     fun driversMultiplyOrSetTheValue() {
         val el = Element(id = "e", kind = ElementKind.PARTICLES, motion = MotionSettings(bounce = Fx(true, 0.5f, 2)))
         val amount = Props.motion("e", "bounce", "amount")

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Grain
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LinkOff
@@ -118,6 +119,7 @@ private fun kindIcon(k: ElementKind, open: Boolean = true) = when (k) {
     ElementKind.BACKGROUND -> Icons.Filled.Wallpaper
     ElementKind.STICKER -> Icons.Filled.Image
     ElementKind.CAMERA -> Icons.Filled.Videocam
+    ElementKind.TEXT -> Icons.Filled.TextFields
 }
 
 /** A row being dragged: the finger in root coordinates where it started and where it is now. */
@@ -152,6 +154,7 @@ fun LayersPanel(
         DropdownMenu(addMenu, { addMenu = false }) {
             DropdownMenuItem(text = { Text("Sticker from Gallery") }, leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null) }, onClick = { addMenu = false; onAddFromGallery() })
             DropdownMenuItem(text = { Text("Sticker from Files (PNG / WebP)") }, leadingIcon = { Icon(Icons.Filled.FileOpen, null) }, onClick = { addMenu = false; onAddFromFiles() })
+            DropdownMenuItem(text = { Text("Text") }, leadingIcon = { Icon(Icons.Filled.TextFields, null) }, onClick = { addMenu = false; vm.addText() })
             DropdownMenuItem(text = { Text("Particles…") }, leadingIcon = { Icon(Icons.Filled.Grain, null) }, onClick = { addMenu = false; addParticles = true })
             DropdownMenuItem(text = { Text("Background") }, leadingIcon = { Icon(Icons.Filled.Wallpaper, null) }, onClick = { addMenu = false; vm.addBackground() })
             HorizontalDivider()
@@ -223,7 +226,7 @@ private fun LayerRow(
     val el = r.el
     val doc = ui.doc
     val selected = ui.selected?.id == el.id
-    val sticker = el.kind == ElementKind.STICKER
+    val sticker = el.kind.pictured
     val container = !el.kind.draws
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }

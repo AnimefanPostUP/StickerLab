@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.FormatColorReset
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Opacity
@@ -561,11 +562,11 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
             textStyle = MaterialTheme.typography.bodyMedium,
         )
         Props.transformSpecs.filter { it.key !in TRANSFORM_KEYS }.forEach { spec ->
-            if (spec.key == "size" && el.kind != ElementKind.STICKER) return@forEach
+            if (spec.key == "size" && !el.kind.pictured) return@forEach
             val path = Props.transform(el.id, spec.key)
             ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
         }
-        if (el.kind == ElementKind.STICKER) {
+        if (el.kind.pictured) {
             // the picture only: children, motion and anchors stay as they are
             CompactToggle("Flip picture horizontally ⇆", el.transform.flipX) { v -> vm.editSel { it.copy(transform = it.transform.copy(flipX = v)) } }
             CompactToggle("Flip picture vertically ⇅", el.transform.flipY) { v -> vm.editSel { it.copy(transform = it.transform.copy(flipY = v)) } }
@@ -604,6 +605,9 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
             }
         }
     }
+    if (el.kind == ElementKind.TEXT) {
+        Foldout("text", "Text", Icons.Filled.TextFields) { TextSection(el, doc, vm, onColor) }
+    }
     if (el.kind == ElementKind.PARTICLES) {
         SectionDivider()
         ParticlesSection(el, doc, vm, imageThumbs, onColor)
@@ -619,6 +623,51 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
         Hint("An Empty is an invisible placeholder: everything inside it moves, turns, scales and fades with it, its motion included. Shown as a cross on the preview while selected.")
     }
     if (!el.kind.draws) Hint("Opacity multiplies into everything inside.")
+}
+
+/** A Text element: its text, font, alignment, colors, outline and spacing. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TextSection(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor: ColorOpener) {
+    val t = el.text
+    fun set(live: Boolean = false, f: (com.subspace.stickerlab.data.TextSettings) -> com.subspace.stickerlab.data.TextSettings) =
+        vm.editSel(live) { it.copy(text = f(it.text)) }
+    val host = LocalPropHost.current
+    val textPath = Props.textOf(el.id)
+    var value by remember(el.id) { mutableStateOf(t.text) }
+    // undo / paste / links change the text from outside: show it
+    androidx.compose.runtime.LaunchedEffect(t.text) { if (value != t.text) value = t.text }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value, { value = it; set(live = true) { s -> s.copy(text = it) } },
+            label = { Text("Text (new line = ↵)" + if (host?.input(textPath) == true) " ✎" else "") },
+            modifier = Modifier.weight(1f), textStyle = MaterialTheme.typography.bodyMedium, maxLines = 6,
+        )
+        if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link / input field") { host.open(textPath) }
+    }
+    Text("Font", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        com.subspace.stickerlab.data.TextFont.entries.forEach { f ->
+            FilterChip(t.font == f, { set { it.copy(font = f) } }, label = { Text(f.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        }
+    }
+    if (t.text.contains('\n')) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            com.subspace.stickerlab.data.TextAlign.entries.forEach { a ->
+                FilterChip(t.align == a, { set { it.copy(align = a) } }, label = { Text(a.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+            }
+        }
+    }
+    val fillPath = Props.textColor(el.id, "fill")
+    val outlinePath = Props.textColor(el.id, "outline")
+    ColorRow("Color", t.colorArgb, PATTERN_COLORS, onPick = { v -> set { it.copy(colorArgb = v) } }, onCustom = { onColor("Text color", fillPath, PATTERN_COLORS) }, propPath = fillPath)
+    ColorRow("Outline", t.outlineArgb, PATTERN_COLORS, onPick = { v -> set { it.copy(outlineArgb = v) } }, onCustom = { onColor("Text outline", outlinePath, PATTERN_COLORS) }, propPath = outlinePath)
+    Props.textSpecs.forEach { spec ->
+        if (spec.key == "lines" && !t.text.contains('\n')) return@forEach
+        val path = Props.textNumber(el.id, spec.key)
+        ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
+    }
+    Hint("Size sets the long edge of the text in the frame. Effects, motion and anchors work as on a sticker.")
 }
 
 /** Settings of an FX Bundle: what it reaches, and a list of what it reaches right now. */

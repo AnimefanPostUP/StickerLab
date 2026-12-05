@@ -17,6 +17,7 @@ import com.subspace.stickerlab.data.Migration
 import com.subspace.stickerlab.data.ModSpace
 import com.subspace.stickerlab.data.MotionTarget
 import com.subspace.stickerlab.data.PatternPlace
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -82,8 +83,12 @@ class SceneEval(
             var content: Matrix? = null
             var sticker: PreparedSticker? = null
             when (el.kind) {
-                ElementKind.STICKER -> {
-                    sticker = src.get(el)
+                ElementKind.STICKER, ElementKind.TEXT -> {
+                    sticker = if (el.kind == ElementKind.TEXT) {
+                        // drawn sharp for its size in the frame (in steps, so small changes reuse the picture)
+                        val edge = ceil(s * el.transform.size * max(1f, el.transform.scale) * 1.3f / 32f).toInt() * 32
+                        TextPictures.get(el.text, edge)
+                    } else src.get(el)
                     sticker?.let { p ->
                         val w = p.sticker.width; val h = p.sticker.height
                         val base = s * el.transform.size / max(w, h).coerceAtLeast(1)
@@ -552,13 +557,13 @@ class FrameRenderer(
     private fun drawElementNow(ev: SceneEval, st: ElementState, t: Float, gpu: Boolean): Pair<Layer, Float>? {
         val el = st.el
         when (el.kind) {
-            ElementKind.STICKER -> if (st.sticker == null) return null
+            ElementKind.STICKER, ElementKind.TEXT -> if (st.sticker == null) return null
             ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.CAMERA -> return null
             ElementKind.PARTICLES, ElementKind.BACKGROUND -> {}
         }
         val active = listOfNotNull(el.adjustMod()) + el.mods.filter { it.on && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
         // stickers with copies get room around the frame (see [padded])
-        val withCopies = el.kind == ElementKind.STICKER && active.any { it.type in COPIES }
+        val withCopies = el.kind.pictured && active.any { it.type in COPIES }
         val surface: Surface
         val pad: Int
         val effects: () -> Effects
@@ -580,7 +585,7 @@ class FrameRenderer(
         lc.translate(o, o)
         val s = size.toFloat()
         when (el.kind) {
-            ElementKind.STICKER -> lc.drawBitmap(st.sticker!!.sticker, st.content!!, stickerPaint)
+            ElementKind.STICKER, ElementKind.TEXT -> lc.drawBitmap(st.sticker!!.sticker, st.content!!, stickerPaint)
             ElementKind.PARTICLES -> drawParticles(ev, st, t, lc)
             ElementKind.BACKGROUND -> Patterns.draw(lc, el.pattern.copy(on = true), size, t, patternPaint)
             ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.CAMERA -> {}
@@ -609,7 +614,7 @@ class FrameRenderer(
             rig = if (el.rig.bones.isEmpty()) null else { amount, stiff, spring, limit ->
                 rigPose(ev, st, amount, stiff, spring, limit)?.let { RigPose(it.tree, mx(it.world), it.bones, it.s) }
             },
-            moveTo = if (el.kind == ElementKind.STICKER) { tt -> moveTo(ev, st, tt)?.apply { preTranslate(-o, -o); postTranslate(o, o) } } else null,
+            moveTo = if (el.kind.pictured) { tt -> moveTo(ev, st, tt)?.apply { preTranslate(-o, -o); postTranslate(o, o) } } else null,
             frame = RectF(o, o, o + s, o + s),
         )
         return effects().apply(active, ctx) to o
@@ -617,7 +622,7 @@ class FrameRenderer(
 
     private fun drawParticles(ev: SceneEval, st: ElementState, t: Float, c: Canvas) {
         val el = st.el
-        val spriteEl = ev.doc.element(el.particleSprite)?.takeIf { it.kind == ElementKind.STICKER }
+        val spriteEl = ev.doc.element(el.particleSprite)?.takeIf { it.kind.pictured }
         val sprite = spriteEl?.let { ev.state(it.id)?.sticker?.sticker }
         // "Leave behind": where the system was when a particle was born (sampled, cached per frame)
         val at = HashMap<Int, Matrix>()
@@ -669,7 +674,7 @@ class FrameRenderer(
         var dx = st.wrapX - (ev.state(id)?.wrapX ?: 0f)
         dx -= s * kotlin.math.round(dx / s)
         when (st.el.kind) {
-            ElementKind.STICKER -> st.sticker?.let { p ->
+            ElementKind.STICKER, ElementKind.TEXT -> st.sticker?.let { p ->
                 c.save(); c.translate(dx, 0f)
                 c.drawBitmap(p.sticker, st.content!!, paint)
                 c.restore()

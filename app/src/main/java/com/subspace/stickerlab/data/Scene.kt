@@ -39,15 +39,51 @@ enum class ElementKind(val label: String) {
      * finished picture.
      */
     CAMERA("Camera"),
+    /** Text: lines of text in a font with fill and outline ([Element.text]), drawn like a sticker's picture. */
+    TEXT("Text"),
     ;
 
     /** Has a picture of its own. */
-    val draws get() = this == STICKER || this == PARTICLES || this == BACKGROUND
+    val draws get() = this == STICKER || this == PARTICLES || this == BACKGROUND || this == TEXT
+    /** Its picture is a bitmap placed by its transform: a sticker's image or the rendered text. */
+    val pictured get() = this == STICKER || this == TEXT
     /** Has a coordinate system for its children (position, rotation, scale). */
     val hasSpace get() = this != FOLDER
     /** Holds other elements without a picture of its own. */
     val isContainer get() = !draws && this != CAMERA
 }
+
+/** Fonts of a Text element (system fonts, available everywhere). */
+@Serializable
+enum class TextFont(val label: String, val family: String, val bold: Boolean) {
+    HEAVY("Heavy", "sans-serif-black", false),
+    BOLD("Bold", "sans-serif", true),
+    REGULAR("Regular", "sans-serif", false),
+    CONDENSED("Condensed", "sans-serif-condensed", true),
+    SERIF("Serif", "serif", true),
+    MONO("Mono", "monospace", true),
+    HANDWRITTEN("Handwritten", "cursive", false),
+}
+
+@Serializable
+enum class TextAlign(val label: String) { LEFT("Left"), CENTER("Center"), RIGHT("Right") }
+
+/**
+ * A Text element's text (lines split at new lines) and look. [outline] = outline width (0..1,
+ * relative to the letter height), [letterSpacing] in ems, [lineSpacing] = line height factor.
+ * The text is drawn into a picture whose long edge is the element's size, like a sticker.
+ */
+@Serializable
+data class TextSettings(
+    val text: String = "Text",
+    val font: TextFont = TextFont.HEAVY,
+    val align: TextAlign = TextAlign.CENTER,
+    val colorArgb: Int = 0xFFFFFFFF.toInt(),
+    val outlineArgb: Int = 0xFF000000.toInt(),
+    val outline: Float = 0.35f,
+    val letterSpacing: Float = 0f,
+    val lineSpacing: Float = 1f,
+)
 
 /** What an FX Bundle applies its effects / motion to. */
 @Serializable
@@ -187,6 +223,8 @@ data class Element(
     val bundle: BundleSettings = BundleSettings(),
     /** STICKER in a prefab: filled with your sticker when the prefab is used. */
     val placeholder: Boolean = false,
+    /** TEXT: what it says and how it looks. */
+    val text: TextSettings = TextSettings(),
 ) {
     val isSticker get() = kind == ElementKind.STICKER
     /** Who this element's motion moves (see [MotionSettings.target]). */

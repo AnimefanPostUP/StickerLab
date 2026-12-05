@@ -13,6 +13,7 @@ package com.subspace.stickerlab.data
  * - `e/<el>/k/<tolerance|softness>` key (legacy), `e/<el>/kc` key color (legacy)
  * - `e/<el>/c/<brightness|contrast|saturation|hue>` color adjustments
  * - `e/<el>/img` a sticker's picture
+ * - `e/<el>/tx` a Text element's text, `e/<el>/txc/<fill|outline>` its colors, `e/<el>/tn/<outline|spacing|lines>` its numbers
  * - `e/<el>/g/<speed|scale|angle|opacity>` a Background's pattern, `e/<el>/gc/<a|b>` its colors
  * - `a/<anchor>/<x|y>` anchor position
  * - `b/<speed|scale|angle|opacity>` backdrop, `bc/<a|b>` backdrop colors
@@ -41,6 +42,22 @@ object Props {
     fun image(el: String) = "e/$el/img"
     fun bg(el: String, field: String) = "e/$el/g/$field"
     fun bgColor(el: String, which: String) = "e/$el/gc/$which"
+    fun textOf(el: String) = "e/$el/tx"
+    fun textColor(el: String, which: String) = "e/$el/txc/$which"
+    fun textNumber(el: String, key: String) = "e/$el/tn/$key"
+
+    private val TEXT_SPECS = listOf(
+        ParamSpec("outline", "Outline", 0f, 1f, 0.35f, track = TrackHint.WIDTH),
+        ParamSpec("spacing", "Letter spacing", -0.2f, 1f, 0f, track = TrackHint.WIDTH),
+        ParamSpec("lines", "Line spacing", 0.5f, 2.5f, 1f, track = TrackHint.HEIGHT),
+    )
+    val textSpecs get() = TEXT_SPECS
+
+    private fun textNumberOf(t: TextSettings, key: String): Float? =
+        when (key) { "outline" -> t.outline; "spacing" -> t.letterSpacing; "lines" -> t.lineSpacing; else -> null }
+
+    private fun textNumberSet(t: TextSettings, key: String, v: Float): TextSettings =
+        when (key) { "outline" -> t.copy(outline = v); "spacing" -> t.copy(letterSpacing = v); "lines" -> t.copy(lineSpacing = v); else -> t }
 
     private fun patternNumber(b: BackdropSettings, key: String): Float? =
         when (key) { "speed" -> b.speed.toFloat(); "scale" -> b.scale; "angle" -> b.angle; "opacity" -> b.opacity; else -> null }
@@ -65,6 +82,9 @@ object Props {
             p.size < 3 || p[0] != "e" -> Type.OTHER
             p[2] == "t" || p[2] == "k" || p[2] == "c" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
             p[2] == "img" -> Type.IMAGE
+            p[2] == "tx" -> Type.TEXT
+            p[2] == "txc" -> Type.COLOR
+            p[2] == "tn" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
             p[2] == "g" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
             p[2] == "gc" -> Type.COLOR
             p[2] == "kc" || p[2] == "xc" || p[2] == "pc" -> Type.COLOR
@@ -133,6 +153,7 @@ object Props {
             "k" -> KEY_SPECS.firstOrNull { it.key == p[3] }
             "c" -> ADJUST_SPECS.firstOrNull { it.key == p[3] }
             "g" -> BACKDROP_SPECS.firstOrNull { it.key == p[3] }
+            "tn" -> TEXT_SPECS.firstOrNull { it.key == p[3] }
             "m" -> if (p.size >= 5) { if (p[4] == "offset") OFFSET_SPEC else MotionSpecs.spec(p[3])?.param(p[4]) } else null
             "x" -> if (p.size >= 5) {
                 if (p[4] == "@opacity") OPACITY_SPEC else if (p[4] == "@offset") EFFECT_OFFSET_SPEC else el?.mod(p[3])?.spec?.param(p[4])
@@ -161,6 +182,7 @@ object Props {
             "k" -> when (p[3]) { "tolerance" -> el.key.tolerance; "softness" -> el.key.softness; else -> null }
             "c" -> with(el.adjust) { when (p[3]) { "brightness" -> brightness; "contrast" -> contrast; "saturation" -> saturation; "hue" -> hue; else -> null } }
             "g" -> patternNumber(el.pattern, p[3])
+            "tn" -> textNumberOf(el.text, p[3])
             "m" -> if (p.size >= 5) {
                 val fx = el.motion.fx(p[3])
                 when (p[4]) { "amount" -> fx.amount; "speed" -> fx.speed.toFloat(); "extra" -> fx.extra; "offset" -> el.motion.offsetOf(p[3]); else -> null }
@@ -200,6 +222,7 @@ object Props {
                 )
                 "k" -> el.copy(key = when (p[3]) { "tolerance" -> el.key.copy(tolerance = v); "softness" -> el.key.copy(softness = v); else -> el.key })
                 "g" -> el.copy(pattern = patternSet(el.pattern, p[3], v))
+                "tn" -> el.copy(text = textNumberSet(el.text, p[3], v))
                 "c" -> el.copy(
                     adjust = with(el.adjust) {
                         when (p[3]) { "brightness" -> copy(brightness = v); "contrast" -> copy(contrast = v); "saturation" -> copy(saturation = v); "hue" -> copy(hue = v); else -> this }
@@ -235,6 +258,7 @@ object Props {
             "gc" -> if (p.getOrNull(3) == "b") el.pattern.colorB else el.pattern.colorA
             "xc" -> if (p.size >= 5) el.mod(p[3])?.c(p[4]) else null
             "pc" -> if (p.size >= 4) el.particleColor(p[3]) else null
+            "txc" -> if (p.getOrNull(3) == "outline") el.text.outlineArgb else el.text.colorArgb
             else -> null
         }
     }
@@ -251,6 +275,7 @@ object Props {
                 "gc" -> el.copy(pattern = if (p.getOrNull(3) == "b") el.pattern.copy(colorB = c) else el.pattern.copy(colorA = c))
                 "xc" -> if (p.size >= 5) el.updateMod(p[3]) { it.copy(colors = it.colors + (p[4] to c)) } else el
                 "pc" -> if (p.size >= 4) el.copy(particleColors = el.particleColors + (p[3] to c)) else el
+                "txc" -> el.copy(text = if (p.getOrNull(3) == "outline") el.text.copy(outlineArgb = c) else el.text.copy(colorArgb = c))
                 else -> el
             }
         }
@@ -258,12 +283,14 @@ object Props {
 
     fun text(doc: AnimDoc, path: String): String? {
         val p = parts(path)
+        if (p[0] == "e" && p.size == 3 && p[2] == "tx") return doc.element(p[1])?.takeIf { it.kind == ElementKind.TEXT }?.text?.text
         if (p[0] != "e" || p.size < 4 || p[2] != "xt") return null
         return doc.element(p[1])?.mod(p[3])?.text
     }
 
     fun setText(doc: AnimDoc, path: String, t: String): AnimDoc {
         val p = parts(path)
+        if (p[0] == "e" && p.size == 3 && p[2] == "tx") return doc.updateElement(p[1]) { el -> el.copy(text = el.text.copy(text = t)) }
         if (p[0] != "e" || p.size < 4 || p[2] != "xt") return doc
         return doc.updateElement(p[1]) { el -> el.updateMod(p[3]) { it.copy(text = t) } }
     }
@@ -326,6 +353,9 @@ object Props {
             "kc" -> "Key color"
             "c" -> "Color › " + (ADJUST_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: "")
             "img" -> "Picture"
+            "tx" -> "Text"
+            "txc" -> "Text › " + if (p.getOrNull(3) == "outline") "Outline color" else "Color"
+            "tn" -> "Text › " + (TEXT_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: "")
             "g" -> "Background › " + (BACKDROP_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: "")
             "gc" -> "Background › Color " + if (p.getOrNull(3) == "b") "2" else "1"
             "m" -> {

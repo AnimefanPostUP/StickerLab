@@ -575,6 +575,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Empty placeholder: position / rotation / scale / motion for its children, no picture. */
     fun addGroup() = insertElement(Element(id = Ids.new("gr"), name = "Empty", kind = ElementKind.GROUP))
 
+    /** A Text element ("Text", heavy white letters with a black outline). */
+    fun addText() {
+        val n = _ui.value.doc.elements.count { it.kind == ElementKind.TEXT } + 1
+        insertElement(
+            Element(
+                id = Ids.new("tx"), name = if (n == 1) "Text" else "Text $n", kind = ElementKind.TEXT,
+                transform = com.subspace.stickerlab.data.Transform(size = 0.6f),
+            ),
+        )
+    }
+
     /** Folder: only organizes (hide / fade / fold together), no coordinate system of its own. */
     // ---- speed curves --------------------------------------------------------------------
 
