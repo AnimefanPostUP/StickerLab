@@ -484,6 +484,9 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                 CompactToggle("GPU rendering: preview and exports drawn on the graphics chip (off = CPU, slower)", prefs.gpuEffects) { v ->
                     appPrefs.update { it.copy(gpuEffects = v) }
                 }
+                CompactToggle("Show performance: memory use and frame times over the editor's preview", prefs.showPerf) { v ->
+                    appPrefs.update { it.copy(showPerf = v) }
+                }
                 CompactSlider(
                     "Panel height", prefs.panelHeightDp.toFloat(),
                     AppSettings.MIN_PANEL_HEIGHT.toFloat()..AppSettings.MAX_PANEL_HEIGHT.toFloat(), AppSettings().panelHeightDp.toFloat(),

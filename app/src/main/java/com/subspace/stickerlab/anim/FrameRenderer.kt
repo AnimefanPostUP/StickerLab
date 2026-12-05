@@ -677,12 +677,12 @@ class FrameRenderer(
     /** The [LayerCache] key of [st]'s finished layer at loop time [t] of [ev]. */
     private fun elementKey(ev: SceneEval, st: ElementState): String = "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}"
 
-    /** [layer] ([edge]² with [pad] room) kept in the [LayerCache] as [key]; null = could not be kept. */
-    private fun keep(key: String, layer: Layer, edge: Int, pad: Float): LayerCache.Entry? {
+    /** [layer] ([edge]² with [pad] room) kept in the [LayerCache] as [key] ([protectFor]: see [LayerCache.Entry]); null = could not be kept. */
+    private fun keep(key: String, layer: Layer, edge: Int, pad: Float, protectFor: String? = null): LayerCache.Entry? {
         val node = (layer as? NodeLayer)?.takeIf { it.w == edge && it.h == edge }?.node
             ?: nodes.surface(edge, edge).let { sf -> layer.draw(sf.canvas, 0f, 0f, null); (sf.finish() as NodeLayer).node }
         val kept = try { GpuFx.keep(node, edge, edge) } catch (e: Throwable) { LayerCache.failed(e); null } ?: return null
-        return LayerCache.Entry(key, kept.first, kept.second, pad).also { LayerCache.put(it, nodes.pins) }
+        return LayerCache.Entry(key, kept.first, kept.second, pad, protectFor).also { LayerCache.put(it, nodes.pins) }
     }
 
     /**
@@ -778,7 +778,7 @@ class FrameRenderer(
             val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly"
             val pre = LayerCache.get(key, nodes.pins)?.let { BitmapLayer(it.bitmap) } ?: run {
                 val l = effects().apply(prefix, ctx)
-                keep(key, l, edge, o)?.let { BitmapLayer(it.bitmap) } ?: l
+                keep(key, l, edge, o, protectFor = el.id)?.let { BitmapLayer(it.bitmap) } ?: l
             }
             return effects().apply(active.subList(split, active.size), ctx.withLayer(pre)) to o
         }

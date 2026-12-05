@@ -43,6 +43,8 @@ data class AppSettings(
      * and rendered frames. The device's free memory can still allow less.
      */
     val cacheMemoryMb: Int = DEFAULT_CACHE_MB,
+    /** The editor shows memory use and frame times over the preview. */
+    val showPerf: Boolean = false,
 ) {
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20

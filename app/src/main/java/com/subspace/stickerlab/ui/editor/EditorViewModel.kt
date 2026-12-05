@@ -222,6 +222,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val _rendering = MutableStateFlow(false)
     /** A frame is being drawn and the one on screen is older (a small spinner shows it). */
     val rendering: StateFlow<Boolean> = _rendering.asStateFlow()
+    /** Memory and frame times for the performance overlay (null = off, Settings → "Show performance"). */
+    private val _perf = MutableStateFlow<PerfStats?>(null)
+    val perf: StateFlow<PerfStats?> = _perf.asStateFlow()
+    private val perfMeter = PerfMeter()
+    private var perfJob: Job? = null
     /** The preview frame being drawn in the background (the loop does not wait for it). */
     private var drawing: Job? = null
     private var drawingSince = 0L
@@ -288,6 +293,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 // frames get a share of the cache memory (at least [MIN_CACHED_FRAMES] of them), layers the rest
                 frameBytes = max(MIN_CACHED_FRAMES * PREVIEW_FRAME_BYTES, s.cacheBytes / FRAME_SHARE)
                 com.subspace.stickerlab.anim.LayerCache.setLimit(s.cacheBytes - frameBytes)
+                showPerf(s.showPerf)
             }
         }
         // kept GPU layers: let go when Android runs short of memory
@@ -1603,10 +1609,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     _index.value = (_index.value + 1) % frames
                 }
                 val i = _index.value
+                // the selected element is the one being edited: kept apart, its effect stack split (LayerHistory.focus)
+                com.subspace.stickerlab.anim.LayerHistory.focus = u.selectedId
+                perfMeter.seen(doc)
                 val showAnchors = u.showAnchors || u.placing != null
                 val rigKey = u.rigTool to rigFinger
                 if (doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || rigKey != shownRig || u.cameraView != shownCam) {
                     fun shown() {
+                        perfMeter.shown(doc, _playing.value)
                         shownCam = u.cameraView
                         shownDoc = doc; shownIndex = i; shownSel = u.selectedId; shownAnchors = showAnchors; shownAnchor = u.selectedAnchorId; shownRig = rigKey
                     }
@@ -1696,7 +1706,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         } finally {
             liveRenders.decrementAndGet()
         }
-        perfNanos += System.nanoTime() - t0
+        val took = System.nanoTime() - t0
+        perfMeter.drawn(took)
+        perfNanos += took
         if (++perfCount == 30) {
             android.util.Log.d("StickerLabPerf", "preview frame %.1f ms (gpu rendering %s)".format(perfNanos / 1e6 / perfCount, if (gpu) "on" else "off"))
             perfNanos = 0L; perfCount = 0
@@ -1732,10 +1744,31 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         val i = (from + 1 + k) % n
                         if (fc.frames.get(i) != null) continue
                         yieldToLive()
+                        val t0 = System.nanoTime()
                         val img = runCatching { r.render(previewCache, fc.doc, i, n, fc.cam).asImageBitmap() }.getOrNull() ?: continue
+                        perfMeter.drawnAhead(System.nanoTime() - t0)
                         fc.frames.compareAndSet(i, null, img)
                     }
                 }
+            }
+        }
+    }
+
+    /** Starts or stops measuring for the performance overlay ([perf]). */
+    private fun showPerf(on: Boolean) {
+        if (!on) { perfJob?.cancel(); perfJob = null; _perf.value = null; return }
+        if (perfJob?.isActive == true) return
+        perfJob = viewModelScope.launch(Dispatchers.Default) {
+            while (isActive) {
+                val fc = frameCache
+                var cached = 0
+                if (fc != null) for (i in 0 until fc.frames.length()) if (fc.frames.get(i) != null) cached++
+                // earlier documents' frames (undo): read on the main thread, a snapshot is enough here
+                val earlier = runCatching { recentCaches.toList() }.getOrDefault(emptyList())
+                    .sumOf { r -> (0 until r.frames.length()).count { r.frames.get(it) != null } }
+                val doc = _ui.value.doc
+                _perf.value = perfMeter.take(cached, doc.output.frames, cached + earlier, PREVIEW_FRAME_BYTES, doc.output.delayCs * 10)
+                delay(500)
             }
         }
     }
@@ -1770,7 +1803,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 try {
                     yieldToLive()
+                    val t0 = System.nanoTime()
                     val img = runCatching { r.render(previewCache, fc.doc, i, n, fc.cam).asImageBitmap() }.getOrNull()
+                    if (img != null) perfMeter.drawnAhead(System.nanoTime() - t0)
                     if (img != null && frameCache === fc && fc.keeps(i, _index.value)) fc.frames.compareAndSet(i, null, img)
                 } finally {
                     fc.claimed.set(i, 0)

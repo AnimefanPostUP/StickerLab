@@ -62,4 +62,19 @@ class LayerHistoryTest {
         assertTrue(LayerHistory.settled("a", 1L, at = 1_600L))
         assertFalse(LayerHistory.settled("b", 2L, at = 1_600L))
     }
+
+    @Test fun selectedElementStaysSplitAndApart() {
+        val later = el.copy(mods = listOf(el.mods[0], el.mods[1].copy(opacity = 0.5f)))
+        LayerHistory.focus = "a"
+        LayerHistory.settled("a", 1L, at = 0L, el = el)
+        LayerHistory.settled("a", 2L, at = 100L, el = later)
+        // long after the edit: still split at the edited effect, never bundled
+        val muchLater = 100L + LayerHistory.MAX_SETTLE_MS * 10
+        assertEquals("o", LayerHistory.hotEffect("a", at = muchLater))
+        assertFalse(LayerHistory.settled("a", 2L, at = muchLater, el = later))
+        // once another element is selected, it settles as usual
+        LayerHistory.focus = "b"
+        assertNull(LayerHistory.hotEffect("a", at = muchLater))
+        assertTrue(LayerHistory.settled("a", 2L, at = muchLater, el = later))
+    }
 }

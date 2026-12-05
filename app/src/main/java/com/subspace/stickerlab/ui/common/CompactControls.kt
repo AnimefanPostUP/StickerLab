@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -330,6 +331,8 @@ val LocalPropHost = compositionLocalOf<PropHost?> { null }
  * (used for the undo history).
  * With [onToggle], tapping icon + label switches the effect on/off ([enabled]); while off the
  * slider is grayed out, and dragging it switches the effect back on.
+ * With [onMark], tapping icon + label marks this slider ([marked]: shown with a lock), e.g. as
+ * the value that stays put while related ones change.
  */
 @Composable
 fun CompactSlider(
@@ -348,6 +351,8 @@ fun CompactSlider(
     valueText: ((Float) -> String)? = null,
     /** Property path: tapping the value opens the copy / paste / link popup. */
     propPath: String? = null,
+    marked: Boolean = false,
+    onMark: (() -> Unit)? = null,
 ) {
     val doubleTap = LocalDoubleTapReset.current
     val host = LocalPropHost.current
@@ -357,15 +362,18 @@ fun CompactSlider(
     val dim = if (enabled) 1f else 0.38f
     val reset = { onChange(default); onCommit() }
     Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
-        val labelMod = if (onToggle != null) {
-            Modifier.clip(RoundedCornerShape(8.dp)).clickable { onToggle(!enabled) }
-        } else Modifier
+        val labelMod = when {
+            onToggle != null -> Modifier.clip(RoundedCornerShape(8.dp)).clickable { onToggle(!enabled) }
+            onMark != null -> Modifier.clip(RoundedCornerShape(8.dp)).clickable { onMark() }
+            else -> Modifier
+        }
         Row(
             Modifier.width(112.dp).height(34.dp).then(labelMod).padding(start = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
                 val tint = when {
+                    marked -> MaterialTheme.colorScheme.primary
                     onToggle == null -> MaterialTheme.colorScheme.onSurfaceVariant
                     enabled -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
@@ -375,9 +383,13 @@ fun CompactSlider(
             }
             Text(
                 label + (if (isDriven) " ∿" else "") + if (isInput) " ✎" else "", fontSize = 12.sp, maxLines = 1,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
+                color = if (marked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
                 textDecoration = if (enabled) null else TextDecoration.LineThrough,
             )
+            if (marked) {
+                Spacer(Modifier.width(3.dp))
+                Icon(Icons.Filled.Lock, "Stays put", Modifier.size(11.dp), tint = MaterialTheme.colorScheme.primary)
+            }
         }
         FillSlider(
             value, range,

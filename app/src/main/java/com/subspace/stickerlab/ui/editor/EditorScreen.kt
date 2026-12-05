@@ -157,6 +157,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val playing by vm.playing.collectAsStateWithLifecycle()
     val rendering by vm.rendering.collectAsStateWithLifecycle()
     val prefs by vm.appPrefs.settings.collectAsStateWithLifecycle()
+    val perf by vm.perf.collectAsStateWithLifecycle()
     val prefabs by vm.prefabRepo.prefabs.collectAsStateWithLifecycle()
     val thumbs by vm.thumbs.collectAsStateWithLifecycle()
     val overlay by vm.overlay.collectAsStateWithLifecycle()
@@ -353,6 +354,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             onClick = { backgroundOpen = !backgroundOpen }, onLongClick = { backgroundOpen = true },
                         )
                     }
+                    if (prefs.showPerf) perf?.let { PerfOverlay(it, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 36.dp)) }
                     // loading, or a newer frame still being drawn (the older one stays on screen meanwhile)
                     if (!ui.loaded || frame == null || rendering) {
                         CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(10.dp).size(20.dp), strokeWidth = 2.dp)
@@ -804,6 +806,32 @@ private fun TransformToolButton(ui: EditorUi, vm: EditorViewModel) {
                     text = { Text(label + if (k == tool) " ✓" else "") },
                     leadingIcon = { Icon(ic, null) },
                     onClick = { menu = false; tool = k; start(k) },
+                )
+            }
+        }
+    }
+}
+
+/** Memory and frame times over the preview (Settings → "Show performance"). */
+@Composable
+private fun PerfOverlay(p: PerfStats, modifier: Modifier = Modifier) {
+    fun ms(v: Double) = if (v.isNaN()) "–" else "%.1f".format(v)
+    val slow = !p.frameMaxMs.isNaN() && p.frameMaxMs > p.targetMs * 1.5
+    val lines = listOf(
+        "RAM ${p.ramMb} MB · GPU ${p.graphicsMb} · Java ${p.javaMb}",
+        "Layers ${p.layersMb}/${p.layersBudgetMb} MB · ${p.layers} · hits ${p.layerHitPct}%",
+        "Frames ${p.framesCached}/${p.frames} · ${p.framesMb} MB",
+        "Draw ${ms(p.drawMs)} ms · ahead ${ms(p.aheadMs)} ms",
+        "Frametime ${ms(p.frameMs)} / max ${ms(p.frameMaxMs)} ms (${p.targetMs})",
+        "Edit → screen ${ms(p.editMs)} ms",
+    )
+    Surface(shape = RoundedCornerShape(6.dp), color = Color.Black.copy(alpha = 0.6f), contentColor = Color.White, modifier = modifier) {
+        Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+            lines.forEachIndexed { i, l ->
+                Text(
+                    l, fontSize = 10.sp, lineHeight = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    // the time between frames turns orange when frames come late (stutter)
+                    color = if (i == 4 && slow) Color(0xFFFFB74D) else Color.White,
                 )
             }
         }

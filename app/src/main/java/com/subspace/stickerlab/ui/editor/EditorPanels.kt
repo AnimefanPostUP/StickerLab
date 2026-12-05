@@ -113,13 +113,13 @@ import com.subspace.stickerlab.data.Bundles
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Fx
-import com.subspace.stickerlab.data.GIF_DELAYS
 import com.subspace.stickerlab.data.KeySettings
 import com.subspace.stickerlab.data.ModSpace
 import com.subspace.stickerlab.data.MotionSpec
 import com.subspace.stickerlab.data.MotionSpecs
 import com.subspace.stickerlab.data.OUTPUT_SIZES
 import com.subspace.stickerlab.data.OutputSettings
+import com.subspace.stickerlab.data.TimingLock
 import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.ParticleSpecs
@@ -139,6 +139,14 @@ import kotlin.math.roundToInt
 private val DEF_KEY = KeySettings()
 private val DEF_BACKDROP = BackdropSettings()
 private val DEF_OUTPUT = OutputSettings()
+private const val MIN_LENGTH_S = 0.2f
+private const val MAX_LENGTH_S = 10f
+
+/** Frames per second of a GIF frame delay of [delayCs] (1/100 s): "20 fps", "16.7 fps". */
+private fun fpsText(delayCs: Int): String {
+    val fps = 100f / delayCs
+    return if (100 % delayCs == 0) "%.0f fps".format(fps) else "%.1f fps".format(fps)
+}
 
 val KEY_COLORS = listOf(Color.White, Color.Black, Color(0xFF00FF00), Color(0xFF0000FF))
 val PATTERN_COLORS = listOf(Color(0xFFFFD43B), Color(0xFFFF4D8D), Color(0xFF4DABF7), Color(0xFF51CF66), Color.White, Color.Black)
@@ -857,16 +865,35 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
         icon = Icons.Filled.AspectRatio, track = Tracks.Width,
         valueText = { v -> "${OUTPUT_SIZES[v.roundToInt().coerceIn(0, OUTPUT_SIZES.lastIndex)]}" },
     )
-    CompactSlider("Frames", o.frames.toFloat(), 6f..90f, DEF_OUTPUT.frames.toFloat(), { v -> set { copy(frames = v.roundToInt()) } }, commit, "%.0f", icon = Icons.Filled.Layers, track = LabTracks.Speed)
-    val delayIdx = GIF_DELAYS.indexOf(o.delayCs).takeIf { it >= 0 } ?: GIF_DELAYS.indexOf(5)
-    // faster (shorter delay) to the right
+    // tap a label to lock that value: changing one of the other two then changes the third
+    val mark: (TimingLock) -> Unit = { l -> vm.edit { it.copy(output = it.output.locked(l)) } }
     CompactSlider(
-        "Frame rate", (GIF_DELAYS.size - 1 - delayIdx).toFloat(), 0f..(GIF_DELAYS.size - 1f),
-        (GIF_DELAYS.size - 1 - GIF_DELAYS.indexOf(DEF_OUTPUT.delayCs)).toFloat(),
-        { v -> set { copy(delayCs = GIF_DELAYS[GIF_DELAYS.size - 1 - v.roundToInt()]) } }, commit,
-        icon = Icons.Filled.ShutterSpeed, track = LabTracks.Speed,
-        valueText = { v -> "%.0f fps".format(100f / GIF_DELAYS[GIF_DELAYS.size - 1 - v.roundToInt().coerceIn(0, GIF_DELAYS.lastIndex)]) },
+        "Frames", o.frames.toFloat(), OutputSettings.MIN_FRAMES.toFloat()..OutputSettings.MAX_FRAMES.toFloat(), DEF_OUTPUT.frames.toFloat(),
+        { v -> set { withFrames(v.roundToInt()) } }, commit, "%.0f", icon = Icons.Filled.Layers, track = LabTracks.Speed,
+        marked = o.lock == TimingLock.FRAMES, onMark = { mark(TimingLock.FRAMES) },
     )
+    // faster (shorter delay) to the right: the slider runs over the delays, longest first
+    fun delayAt(v: Float) = OutputSettings.MAX_DELAY_CS - v.roundToInt()
+    CompactSlider(
+        "Frame rate", (OutputSettings.MAX_DELAY_CS - o.delayCs).toFloat(), 0f..(OutputSettings.MAX_DELAY_CS - OutputSettings.MIN_DELAY_CS).toFloat(),
+        (OutputSettings.MAX_DELAY_CS - DEF_OUTPUT.delayCs).toFloat(),
+        { v -> set { withDelay(delayAt(v)) } }, commit,
+        icon = Icons.Filled.ShutterSpeed, track = LabTracks.Speed,
+        valueText = { v -> fpsText(delayAt(v).coerceIn(OutputSettings.MIN_DELAY_CS, OutputSettings.MAX_DELAY_CS)) },
+        marked = o.lock == TimingLock.RATE, onMark = { mark(TimingLock.RATE) },
+    )
+    // in 0.05 s steps
+    val lengthShown = (if (o.lock == TimingLock.LENGTH) o.targetCs else o.frames * o.delayCs) / 100f
+    CompactSlider(
+        "Length", lengthShown.coerceIn(MIN_LENGTH_S, MAX_LENGTH_S), MIN_LENGTH_S..MAX_LENGTH_S, DEF_OUTPUT.seconds,
+        { v -> set { withLength((v * 20f).roundToInt() * 5) } }, commit,
+        icon = Icons.Filled.Timer, track = LabTracks.Speed,
+        valueText = { v -> "%.2f s".format(v) },
+        marked = o.lock == TimingLock.LENGTH, onMark = { mark(TimingLock.LENGTH) },
+    )
+    if (o.lock == TimingLock.LENGTH && o.frames * o.delayCs != o.targetCs) {
+        Hint("Length set to %.2f s: %.2f s with %d frames at %s (GIF timing is in 1/100 s).".format(o.targetCs / 100f, o.seconds, o.frames, fpsText(o.delayCs)))
+    }
     SectionDivider()
     CompactToggle("Transparent background", o.transparent) { v -> vm.edit { it.copy(output = it.output.copy(transparent = v)) } }
     ColorRow(

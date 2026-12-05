@@ -337,10 +337,62 @@ data class OutputSettings(
     val matteArgb: Int = 0xFFFFFFFF.toInt(),
     val dither: Boolean = false,
     val colors: Int = 256,
+    /** Which of frames, frame rate and length stays when one of the other two is changed. */
+    val lock: TimingLock = TimingLock.RATE,
+    /** The length kept while it is [lock]ed (1/100 s; 0 = [frames] × [delayCs]). */
+    val lengthCs: Int = 0,
 ) {
     val fps: Float get() = 100f / delayCs
     val seconds: Float get() = frames * delayCs / 100f
+    /** The length aimed at (1/100 s): the locked one, else the actual one. */
+    val targetCs: Int get() = if (lock == TimingLock.LENGTH && lengthCs > 0) lengthCs else frames * delayCs
+
+    /** [l] locked (the length as it is now, when it is the length). */
+    fun locked(l: TimingLock) = copy(lock = l, lengthCs = if (l == TimingLock.LENGTH) frames * delayCs else 0)
+
+    /**
+     * [n] frames: with the length locked the frame rate follows (as close as whole 1/100 s
+     * delays get), else the frame rate stays and the length follows.
+     */
+    fun withFrames(n: Int): OutputSettings {
+        val f = n.coerceIn(MIN_FRAMES, MAX_FRAMES)
+        return if (lock == TimingLock.LENGTH) copy(frames = f, delayCs = delayFor(targetCs, f)) else copy(frames = f)
+    }
+
+    /** A delay of [d] (1/100 s): with the length locked the frame count follows, else the frames stay. */
+    fun withDelay(d: Int): OutputSettings {
+        val dc = d.coerceIn(MIN_DELAY_CS, MAX_DELAY_CS)
+        return if (lock == TimingLock.LENGTH) copy(delayCs = dc, frames = framesFor(targetCs, dc)) else copy(delayCs = dc)
+    }
+
+    /**
+     * A length of [cs] (1/100 s): with the frame rate locked the frame count follows, else (frames
+     * locked, or the length itself) the frames stay and the frame rate follows.
+     */
+    fun withLength(cs: Int): OutputSettings = when (lock) {
+        TimingLock.RATE -> copy(frames = framesFor(cs, delayCs))
+        TimingLock.FRAMES -> copy(delayCs = delayFor(cs, frames))
+        TimingLock.LENGTH -> copy(delayCs = delayFor(cs, frames), lengthCs = cs.coerceAtLeast(1))
+    }
+
+    companion object {
+        const val MIN_FRAMES = 6
+        const val MAX_FRAMES = 128
+        /** Shortest delay GIF players show reliably (1 cs is often clamped to 10). */
+        const val MIN_DELAY_CS = 2
+        const val MAX_DELAY_CS = 20
+
+        fun delayFor(lengthCs: Int, frames: Int): Int =
+            Math.round(lengthCs / frames.coerceAtLeast(1).toFloat()).coerceIn(MIN_DELAY_CS, MAX_DELAY_CS)
+
+        fun framesFor(lengthCs: Int, delayCs: Int): Int =
+            Math.round(lengthCs / delayCs.coerceAtLeast(1).toFloat()).coerceIn(MIN_FRAMES, MAX_FRAMES)
+    }
 }
+
+/** The timing value that stays put ([OutputSettings.lock]). */
+@Serializable
+enum class TimingLock { FRAMES, RATE, LENGTH }
 
 /**
  * The animation: a scene of [elements] (stickers, particle systems, groups) with named

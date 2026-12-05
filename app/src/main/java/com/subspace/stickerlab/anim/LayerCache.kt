@@ -42,7 +42,12 @@ object LayerCache {
         if (budget > l) { budget = l; trimTo(l) }
     }
 
-    class Entry(val key: String, val buffer: HardwareBuffer, val bitmap: Bitmap, val pad: Float) {
+    /**
+     * [protectFor] = an element id: the layer is the start of that element's effect stack (the
+     * effects before the one being edited); while it is the element being edited
+     * ([LayerHistory.focus]) the layer goes last when room is needed.
+     */
+    class Entry(val key: String, val buffer: HardwareBuffer, val bitmap: Bitmap, val pad: Float, val protectFor: String? = null) {
         val bytes = bitmap.width.toLong() * bitmap.height * 4
         /** Frames being drawn with this layer (guarded by [LayerCache]). */
         internal var pins = 0
@@ -58,6 +63,15 @@ object LayerCache {
     @Volatile var broken = android.os.Build.VERSION.SDK_INT < 34
     private var hits = 0L
     private var misses = 0L
+    /** Since the start (for the performance overlay); [hits] / [misses] are per log line. */
+    private var allHits = 0L
+    private var allMisses = 0L
+
+    /** What the cache holds now, its budget (bytes), its hits and misses so far, and its layer count. */
+    class Stats(val used: Long, val budget: Long, val hits: Long, val misses: Long, val layers: Int)
+
+    @Synchronized
+    fun stats() = Stats(used, budget, allHits, allMisses, map.size)
 
     val available: Boolean get() = !broken && GpuFx.available
 
@@ -65,8 +79,8 @@ object LayerCache {
     @Synchronized
     fun get(key: String, pins: MutableList<Entry>): Entry? {
         val e = map[key]
-        if (e == null) { misses++; return null }
-        hits++
+        if (e == null) { misses++; allMisses++; return null }
+        hits++; allHits++
         e.pins++
         pins += e
         return e
@@ -93,8 +107,23 @@ object LayerCache {
         pins.clear()
     }
 
+    /**
+     * Lets go of the least recently used layers until at most [bytes] are held: first those not
+     * protected for the element being edited ([Entry.protectFor]), then, if still needed, those.
+     */
     @Synchronized
     fun trimTo(bytes: Long) {
+        if (used <= bytes) return
+        val focus = LayerHistory.focus
+        if (focus != null) {
+            val it = map.values.iterator()
+            while (used > bytes && it.hasNext()) {
+                val e = it.next()
+                if (e.protectFor == focus) continue
+                it.remove()
+                drop(e)
+            }
+        }
         val it = map.values.iterator()
         while (used > bytes && it.hasNext()) {
             val e = it.next()
@@ -184,6 +213,14 @@ object LayerHistory {
     /** Guarded by `this`. */
     private val tracks = HashMap<String, Track>()
 
+    /**
+     * The element being edited (the editor's selection): it is never bundled (an edit would redraw
+     * its whole bundle), the effect its last edit changed stays split off for as long as it is
+     * selected ([hotEffect], no time limit), and the layers of the effects before that one go last
+     * when the [LayerCache] needs room.
+     */
+    @Volatile var focus: String? = null
+
     private fun now() = System.nanoTime() / 1_000_000
 
     /**
@@ -203,17 +240,19 @@ object LayerHistory {
             tr.hot = if (old != null && el != null && old !== el) firstChangedEffect(old, el) else null
             tr.el = el
         }
+        if (id == focus) return false
         val wait = (SETTLE_MS * tr.edits).toLong().coerceIn(SETTLE_MS, MAX_SETTLE_MS)
         return at - tr.changed >= wait
     }
 
     /**
      * The effect of [id] its last edit changed (an effect id, "adjust" for the color adjustment),
-     * while it is being worked on (changed within [MAX_SETTLE_MS]); null = none, or the edit
-     * changed more than one effect's settings (its picture, motion, place…).
+     * while it is being worked on: as long as it is the [focus], else when changed within
+     * [MAX_SETTLE_MS]; null = none, or the edit changed more than one effect's settings (its
+     * picture, motion, place…).
      */
     @Synchronized
-    fun hotEffect(id: String, at: Long = now()): String? = tracks[id]?.takeIf { at - it.changed < MAX_SETTLE_MS }?.hot
+    fun hotEffect(id: String, at: Long = now()): String? = tracks[id]?.takeIf { id == focus || at - it.changed < MAX_SETTLE_MS }?.hot
 
     /** True while [id] is being changed right now (within [ACTIVE_MS] of its last change). */
     @Synchronized
@@ -233,7 +272,7 @@ object LayerHistory {
     }
 
     @Synchronized
-    fun clear() = tracks.clear()
+    fun clear() { tracks.clear(); focus = null }
 }
 
 /**
