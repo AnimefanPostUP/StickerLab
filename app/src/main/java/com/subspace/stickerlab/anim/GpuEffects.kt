@@ -154,6 +154,16 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
 
     override fun tempSurface(): Surface = surface()
 
+    override fun remap(ctx: ModContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float): Out {
+        shaded(ctx.layer, GpuShaders.warp(kind, cx, cy, radius, a, b, cc)).draw(c, 0f, 0f, null)
+        return Out.DRAWN_NO_CLIP
+    }
+
+    override fun scatter(ctx: ModContext, c: Canvas, radius: Float, seed: Int, strands: Boolean): Out {
+        shaded(ctx.layer, GpuShaders.scatter(radius, seed, strands)).draw(c, 0f, 0f, null)
+        return Out.DRAWN_NO_CLIP
+    }
+
     override fun rgbSplit(ctx: ModContext, c: Canvas, dx: Int, dy: Int): Out {
         if (dx == 0 && dy == 0) return Out.NONE
         shaded(ctx.layer, GpuShaders.rgbSplit(w, h, dx.toFloat(), dy.toFloat())).draw(c, 0f, 0f, null)
@@ -302,6 +312,66 @@ half4 main(float2 p) {
         val bmp = Bitmap.createBitmap(px, 256, 1, Bitmap.Config.ARGB_8888)
         val lutShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_NEAREST }
         return RuntimeShader(CURVES).apply { setInputShader("lut", lutShader) }
+    }
+
+    /** Distortions (see [Warp.source]): fisheye / bulge, twirl, ripple within a radius. */
+    private const val WARP = """
+uniform shader content;
+uniform float kind;
+uniform float2 center;
+uniform float radius;
+uniform float3 k;
+half4 main(float2 p) {
+    float2 d = p - center;
+    float r = length(d);
+    if (r >= radius || r < 0.0001) return content.eval(p);
+    float nr = r / radius;
+    float2 s;
+    if (kind < 0.5) {
+        s = center + d * (radius * pow(nr, k.x) / r);
+    } else if (kind < 1.5) {
+        float f = 1.0 - nr;
+        float th = radians(k.x) * f * f;
+        float cs = cos(th); float sn = sin(th);
+        s = center + float2(d.x * cs - d.y * sn, d.x * sn + d.y * cs);
+    } else {
+        float off = k.x * sin(6.2831853 * (r / k.y - k.z)) * (1.0 - nr);
+        s = p + d / r * off;
+    }
+    return content.eval(s);
+}"""
+
+    fun warp(kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, c: Float) = RuntimeShader(WARP).apply {
+        setFloatUniform("kind", kind.toFloat())
+        setFloatUniform("center", cx, cy)
+        setFloatUniform("radius", radius)
+        setFloatUniform("k", a, b, c)
+    }
+
+    /** Fuzz: every pixel from a random place up to a radius away (strands: lined up in small cells). */
+    private const val SCATTER = """
+uniform shader content;
+uniform float radius;
+uniform float seed;
+uniform float strands;
+float h(float2 q, float s) { return fract(sin(dot(q, float2(12.9898, 78.233)) + s * 0.731) * 43758.5453); }
+half4 main(float2 p) {
+    float2 q = floor(p);
+    float ang; float len;
+    if (strands > 0.5) {
+        ang = 6.2831853 * h(floor(q / 6.0), seed) + 0.6 * (h(q, seed + 3.0) - 0.5);
+        len = radius * h(q, seed + 1.0);
+    } else {
+        ang = 6.2831853 * h(q, seed);
+        len = radius * sqrt(h(q, seed + 1.0));
+    }
+    return content.eval(p + float2(cos(ang), sin(ang)) * len);
+}"""
+
+    fun scatter(radius: Float, seed: Int, strands: Boolean) = RuntimeShader(SCATTER).apply {
+        setFloatUniform("radius", radius)
+        setFloatUniform("seed", (seed % 10007).toFloat())
+        setFloatUniform("strands", if (strands) 1f else 0f)
     }
 
     /** Red from one side, blue from the other (premultiplied channels, the most alpha of the three). */

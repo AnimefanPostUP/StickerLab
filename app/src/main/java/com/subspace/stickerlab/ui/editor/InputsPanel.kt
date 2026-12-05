@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -87,37 +91,41 @@ fun InputsPanel(
     val index by vm.index.collectAsState()
     val t = index / doc.output.frames.coerceAtLeast(1).toFloat()
 
-    // ---- global variables ----
-    Text("Variables", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        VarType.entries.forEach { type ->
-            AssistChip(
-                onClick = { vm.addVariable(type) }, label = { Text("+ " + type.label, fontSize = 11.sp) },
-                modifier = Modifier.height(30.dp),
+    // ---- input fields ----
+    val fields = doc.inputs.filter { Props.exists(doc, it.path) }
+    Foldout("inputs/fields", "Input fields" + if (fields.isEmpty()) "" else " (${fields.size})", Icons.Filled.Edit) {
+        if (fields.isEmpty()) {
+            Hint(
+                "No input fields yet. Tap the value of any slider, color or text (e.g. a caption) and switch on \"Input field\"; " +
+                    "for a sticker's picture use Element › Sticker › Picture › Input field. They are then all edited here.",
             )
         }
+        fields.forEachIndexed { i, f -> InputRow(f, i, fields.size, ui, vm, imageThumbs, onColor, onImport) }
     }
-    if (doc.variables.isEmpty()) {
-        Hint(
-            "Variables are global inputs: bind any number or text to one (tap the value › Input field › pick the variable) " +
-                "and all of them follow it. A Curve variable can drive many value curves (∿) at once.",
-        )
-    }
-    doc.variables.forEachIndexed { i, v -> VariableRow(v, i, doc.variables.size, doc, vm, t) }
 
-    // ---- input fields ----
-    SectionDivider()
-    Text("Input fields", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
-    val fields = doc.inputs.filter { Props.exists(doc, it.path) }
-    if (fields.isEmpty()) {
-        Hint(
-            "No input fields yet. Tap the value of any slider, color or text (e.g. a caption) and switch on \"Input field\"; " +
-                "for a sticker's picture use Element › Sticker › Picture › Input field. They are then all edited here.",
-        )
-        return
+    // ---- global variables ----
+    Foldout("inputs/vars", "Variables" + if (doc.variables.isEmpty()) "" else " (${doc.variables.size})", Icons.Filled.Public) {
+        doc.variables.forEachIndexed { i, v -> VariableRow(v, i, doc.variables.size, doc, vm, t) }
+        if (doc.variables.isEmpty()) Hint("No variables yet: add one below.")
     }
-    fields.forEachIndexed { i, f -> InputRow(f, i, fields.size, ui, vm, imageThumbs, onColor, onImport) }
-    Hint("✎ marks input fields in the other tabs, 🌐 a value that follows a variable. A field driven by a link follows its source.")
+    Foldout("inputs/addvar", "Add a variable", Icons.Filled.Add, defaultOpen = false) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            VarType.entries.forEach { type ->
+                AssistChip(
+                    onClick = { vm.addVariable(type); com.subspace.stickerlab.ui.common.Folds.set("inputs/vars", true) },
+                    label = { Text("+ " + type.label, fontSize = 11.sp) }, modifier = Modifier.height(30.dp),
+                )
+            }
+        }
+    }
+    Foldout("inputs/help", "How inputs and variables work", Icons.Filled.Info, defaultOpen = false) {
+        Hint(
+            "Input fields: values you change often, collected here (tap a value › Input field). Variables are global inputs: " +
+                "bind any number or text to one (tap the value › Input field › pick the variable) and all of them follow it. " +
+                "A Curve variable can drive many value curves (∿) at once.",
+        )
+        Hint("✎ marks input fields in the other tabs, 🌐 a value that follows a variable. A field driven by a link follows its source.")
+    }
 }
 
 /** A global variable: name, value editor (range for numbers, the curve for curves) and what uses it. */
@@ -125,6 +133,10 @@ fun InputsPanel(
 @Composable
 private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, vm: EditorViewModel, t: Float) {
     var renaming by remember(v.id) { mutableStateOf(false) }
+    // each variable folds on its own (kept, like the sections)
+    com.subspace.stickerlab.ui.common.Folds.Init()
+    val foldKey = "inputs/var/${v.id}"
+    val open = com.subspace.stickerlab.ui.common.Folds.isOpen(foldKey, true)
     Column(
         Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)).padding(horizontal = 6.dp, vertical = 4.dp),
@@ -138,9 +150,18 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
                     modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) vm.commit() },
                 )
             } else {
-                Column(Modifier.weight(1f).clickable { renaming = true }) {
+                Icon(
+                    if (open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+                    Modifier.size(20.dp).clickable { com.subspace.stickerlab.ui.common.Folds.set(foldKey, !open) },
+                )
+                Column(Modifier.weight(1f).clickable { com.subspace.stickerlab.ui.common.Folds.set(foldKey, !open) }) {
                     Text("🌐 " + v.name, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(v.type.label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(v.type.label + if (open) "" else " · " + when (v.type) {
+                        VarType.TEXT -> v.text.take(24)
+                        VarType.INT -> Math.round(v.value).toString()
+                        VarType.FLOAT -> "%.2f".format(v.value)
+                        VarType.CURVE -> v.shape.label
+                    }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
             }
             MiniButton(Icons.Filled.Edit, "Rename") { if (renaming) vm.commit(); renaming = !renaming }
@@ -148,6 +169,7 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
             MiniButton(Icons.Filled.ArrowDownward, "Down", enabled = index < count - 1) { vm.moveVariable(v.id, 1) }
             MiniButton(Icons.Filled.Delete, "Delete the variable (bound values keep their value)") { vm.deleteVariable(v.id) }
         }
+        if (!open) return@Column
         when (v.type) {
             VarType.TEXT -> {
                 var value by remember(v.id) { mutableStateOf(v.text) }
@@ -229,7 +251,7 @@ fun NumberBox(label: String, value: Float, int: Boolean, modifier: Modifier = Mo
 @Composable
 fun InputBindingSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     val field = doc.inputs.firstOrNull { it.path == path }
-    CompactToggle("Input field (edit it in the Inputs tab) ✎", field != null) { vm.toggleInput(path) }
+    CompactToggle("Input field (edit it in Resources › Inputs) ✎", field != null) { vm.toggleInput(path) }
     val type = Variables.typeFor(doc, path) ?: return
     if (field == null) return
     val bound = Variables.of(doc, field.variable)
@@ -243,7 +265,7 @@ fun InputBindingSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
         FilterChip(naming, { naming = !naming }, label = { Text("+ New variable", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
     }
     if (naming) NameAndCreate(Variables.freeName(doc, type), "Create") { name -> vm.bindNewVariable(path, name); naming = false }
-    if (bound != null) Hint("Follows \"${bound.name}\": changing it here or in the Inputs tab changes every value bound to it.")
+    if (bound != null) Hint("Follows \"${bound.name}\": changing it here or in Resources › Inputs changes every value bound to it.")
 }
 
 @OptIn(ExperimentalLayoutApi::class)

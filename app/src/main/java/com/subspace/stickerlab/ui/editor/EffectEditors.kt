@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material3.FilterChip
@@ -146,6 +148,11 @@ fun GradientEditor(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> Unit
                         .clickable { onColor("${m.title}: stop ${sel + 1}", Props.modColor(elId, m.id, "c$sel"), PATTERN_COLORS) },
                 )
                 Text("Stop ${sel + 1} · ${Math.round(s.pos * 100)} %", fontSize = 12.sp)
+                // copy / paste / link / input field for the stop's color and place
+                com.subspace.stickerlab.ui.common.LocalPropHost.current?.let { host ->
+                    MiniButton(Icons.Filled.Palette, "Stop color: copy, link or input field") { host.open(Props.modColor(elId, m.id, "c$sel")) }
+                    MiniButton(Icons.Filled.MoreVert, "Stop place: copy, link or input field") { host.open(Props.modParam(elId, m.id, "s$sel")) }
+                }
             }
             Spacer(Modifier.weight(1f))
             MiniButton(Icons.Filled.Delete, "Remove stop", enabled = stops.size > 2) {

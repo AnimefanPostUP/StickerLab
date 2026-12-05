@@ -125,6 +125,7 @@ enum class ModType {
     BEND,
     MIRROR, KALEIDOSCOPE,
     GRADIENT, CURVES, NOISE, GLARE, LENS_FLARE, PHOTO_FILTER, THRESHOLD,
+    LED, SCREEN, FUZZ, FOG, FISHEYE, TWIRL, RIPPLE,
     TEXT_WAVE, TEXT_JUMP, TEXT_TYPE, TEXT_SHAKE, TEXT_RAINBOW, TEXT_POP,
     ;
 
@@ -260,6 +261,57 @@ object ModSpecs {
             listOf(col("dark", "Dark", 0xFF000000), col("light", "Light", 0xFFFFFFFF)),
             description = "Two colors only: everything darker than the level becomes Dark, the rest Light (ink / stamp look).",
         ),
+        ModSpec(
+            ModType.LED, "LED panel", ModGroup.FILTER,
+            listOf(
+                f("cell", "LED size", 0f, 1f, 0.3f, TrackHint.WIDTH),
+                f("dot", "Dot size", 0.2f, 1f, 0.75f, TrackHint.WIDTH),
+                ch("look", "LEDs", 0, "Round", "Square", "RGB triples"),
+                f("glow", "Glow", 0f, 1f, 0.35f, TrackHint.SOFTNESS),
+                n("speed", "Flicker", 0, 12, 0),
+            ),
+            listOf(col("off", "Panel (off LEDs)", 0xFF101014)),
+            blend = ModBlend.REPLACE, clip = true,
+            description = "The picture as a board of LEDs: one light per cell, the panel between them. Flicker: the lights waver over the loop.",
+        ),
+        ModSpec(
+            ModType.SCREEN, "Screen", ModGroup.FILTER,
+            listOf(
+                ch("kind", "Screen", 0, "LCD", "CRT", "Old green monitor"),
+                f("cell", "Pixel size", 0f, 1f, 0.2f, TrackHint.WIDTH),
+                f("lines", "Scanlines", 0f, 1f, 0.4f, TrackHint.OPACITY),
+                f("amount", "Strength", 0f, 1f, 0.8f, TrackHint.OPACITY),
+                n("speed", "Flicker / roll", 0, 8, 0),
+            ),
+            blend = ModBlend.REPLACE, clip = true,
+            description = "Shown on a display: red / green / blue sub-pixels, scanlines and a slight glow. Flicker / roll: brightness flicker and a rolling bar.",
+        ),
+        ModSpec(
+            ModType.FUZZ, "Fuzz", ModGroup.FILTER,
+            listOf(
+                ch("mode", "Kind", 0, "Diffuse", "Fuzzy edge", "TV static", "Fur"),
+                f("amount", "Amount", 0f, 1f, 0.4f, TrackHint.NOISE),
+                n("speed", "Changes / loop", 0, 24, 8),
+                n("seed", "Seed", 0, 99, 1, TrackHint.PLAIN),
+            ),
+            blend = ModBlend.REPLACE,
+            description = "Diffuse scatters the pixels, Fuzzy edge frays only the outline, TV static covers it with flickering snow, Fur grows fine hairs out of the edge.",
+        ),
+        ModSpec(
+            ModType.FOG, "Fog / smoke", ModGroup.OVERLAY,
+            listOf(
+                f("amount", "Density", 0f, 1f, 0.6f, TrackHint.OPACITY),
+                f("scale", "Cloud size", 0f, 1f, 0.5f, TrackHint.WIDTH),
+                n("speed", "Drift / loop", -4, 4, 1),
+                f("angle", "Drift direction", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"),
+                f("ground", "Thicker at the bottom", 0f, 1f, 0.4f, TrackHint.HEIGHT),
+                f("contrast", "Wisps", 0f, 1f, 0.4f, TrackHint.EXPOSURE),
+                ch("area", "Fits", 1, "Element", "Whole frame"),
+            ),
+            listOf(col("color", "Color", 0xFFE8EEF4)),
+            blend = ModBlend.OVER, clip = false,
+            description = "Drifting fog or smoke clouds that loop seamlessly. On the Camera it covers the whole picture; switch Only on the shape on to keep it on the element.",
+        ),
         // ---- light & shape -----------------------------------------------------------------
         ModSpec(
             ModType.GLARE, "Glare", ModGroup.LIGHT,
@@ -350,6 +402,37 @@ object ModSpecs {
             blend = ModBlend.OVER, clip = true, anchorLabel = "Light center",
         ),
         // ---- distort -----------------------------------------------------------------------
+        ModSpec(
+            ModType.FISHEYE, "Fisheye / bulge", ModGroup.DISTORT,
+            listOf(
+                f("amount", "Bulge (− = pinch)", -1f, 1f, 0.6f, TrackHint.WIDTH, "%+.2f"),
+                f("radius", "Radius", 0.05f, 1.5f, 0.7f, TrackHint.WIDTH),
+                n("speed", "Pulses", 0, 8, 0),
+            ),
+            anchorLabel = "Center", clip = false,
+            description = "A lens: bulges the middle out (fisheye) or pinches it in. Pulses: breathes in and out over the loop.",
+        ),
+        ModSpec(
+            ModType.TWIRL, "Twirl", ModGroup.DISTORT,
+            listOf(
+                f("angle", "Twist", -720f, 720f, 180f, TrackHint.ANGLE, "%.0f°"),
+                f("radius", "Radius", 0.05f, 1.5f, 0.7f, TrackHint.WIDTH),
+                n("speed", "Swirls", -4, 4, 0),
+            ),
+            anchorLabel = "Center", clip = false,
+            description = "Twists the picture around its center, strongest in the middle. Swirls: the twist turns back and forth over the loop.",
+        ),
+        ModSpec(
+            ModType.RIPPLE, "Ripple", ModGroup.DISTORT,
+            listOf(
+                f("amount", "Strength", 0f, 1f, 0.4f, TrackHint.WIDTH),
+                f("length", "Wave length", 0.02f, 0.5f, 0.12f, TrackHint.WIDTH),
+                f("radius", "Radius", 0.05f, 2f, 1f, TrackHint.WIDTH),
+                n("speed", "Waves / loop", -8, 8, 2),
+            ),
+            anchorLabel = "Center", clip = false,
+            description = "Rings spreading from the center like a drop in water.",
+        ),
         ModSpec(
             ModType.PIXELATE, "Pixelate", ModGroup.DISTORT,
             listOf(f("amount", "Block size", 0f, 1f, 0.3f, TrackHint.WIDTH), n("speed", "Pulses", 0, 8, 0)),
@@ -709,6 +792,16 @@ object ParticleSpecs {
             "count" to 24f, "emitter" to 4f, "emitW" to 0.8f, "emitH" to 0.8f, "speed" to 0f, "noise" to 0f, "shape" to 2f,
             "size" to 0.04f, "fadeIn" to 0f, "fadeOut" to 0f, "sizeEnd" to 1f, "colorMode" to 3f,
         ),
+        "Smoke" to mapOf(
+            "count" to 45f, "emitter" to 1f, "emitW" to 0.12f, "direction" to -90f, "spread" to 25f, "speed" to 0.55f, "speedVar" to 0.4f,
+            "shape" to 0f, "size" to 0.12f, "sizeVar" to 0.5f, "sizeStart" to 0.4f, "sizeEnd" to 2f, "noise" to 0.45f, "noiseFreq" to 0.2f,
+            "colorMode" to 1f, "softness" to 1f, "opacity" to 0.55f, "fadeIn" to 0.2f, "fadeOut" to 0.6f, "drag" to 0.3f, "spin" to 0.3f, "cycles" to 1f,
+        ),
+        "Fog" to mapOf(
+            "count" to 30f, "emitter" to 5f, "direction" to 0f, "spread" to 30f, "speed" to 0.25f, "speedVar" to 0.5f,
+            "shape" to 0f, "size" to 0.3f, "sizeVar" to 0.5f, "sizeStart" to 0.8f, "sizeEnd" to 1.4f, "noise" to 0.2f, "noiseFreq" to 0.1f,
+            "colorMode" to 2f, "softness" to 1f, "opacity" to 0.35f, "fadeIn" to 0.35f, "fadeOut" to 0.45f, "clipToFrame" to 1f,
+        ),
         "Money rain" to mapOf(
             "count" to 40f, "emitter" to 1f, "emitW" to 1.4f, "direction" to 90f, "spread" to 15f, "speed" to 1.2f, "shape" to 1f,
             "size" to 0.06f, "spin" to 1f, "spinVar" to 1f, "noise" to 0.3f, "colorMode" to 0f, "sizeEnd" to 1f, "fadeOut" to 0.05f,
@@ -721,5 +814,7 @@ object ParticleSpecs {
         "Fire" to (0xFFFFE14D.toInt() to 0xFFFF3B1F.toInt()),
         "Bubbles" to (0xFFBDF0FF.toInt() to 0xFFFFFFFF.toInt()),
         "Money rain" to (0xFF5FBF5A.toInt() to 0xFF2E7D32.toInt()),
+        "Smoke" to (0xFF8A8F99.toInt() to 0xFFD9DCE2.toInt()),
+        "Fog" to (0xFFE6ECF2.toInt() to 0xFFC9D3DE.toInt()),
     )
 }

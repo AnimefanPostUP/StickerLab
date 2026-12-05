@@ -923,7 +923,10 @@ class FrameRenderer(
             com.subspace.stickerlab.data.ModType.ZOOM_BLUR, com.subspace.stickerlab.data.ModType.GRADIENT,
             com.subspace.stickerlab.data.ModType.CURVES, com.subspace.stickerlab.data.ModType.PHOTO_FILTER,
             com.subspace.stickerlab.data.ModType.THRESHOLD, com.subspace.stickerlab.data.ModType.NOISE,
-            com.subspace.stickerlab.data.ModType.GLARE,
+            com.subspace.stickerlab.data.ModType.GLARE, com.subspace.stickerlab.data.ModType.LED,
+            com.subspace.stickerlab.data.ModType.SCREEN, com.subspace.stickerlab.data.ModType.FUZZ,
+            com.subspace.stickerlab.data.ModType.FOG, com.subspace.stickerlab.data.ModType.FISHEYE,
+            com.subspace.stickerlab.data.ModType.TWIRL, com.subspace.stickerlab.data.ModType.RIPPLE,
         )
 
         /** [el]'s text effects (letters drawn one by one): only a Text has them. */

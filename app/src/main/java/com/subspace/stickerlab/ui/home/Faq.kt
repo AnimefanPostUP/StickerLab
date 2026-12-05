@@ -102,7 +102,7 @@ private val FAQ = listOf(
             "are in FX › Color.",
     "What are input fields?" to
         "Tap the value of any slider, color or text and switch on \"Input field\" (marked ✎); a sticker's picture in " +
-            "Element › Sticker › Picture. The Inputs tab lists them all, so reusing a scene means changing only those. " +
+            "Element › Sticker › Picture. Resources › Inputs lists them all, so reusing a scene means changing only those. " +
             "\"Same picture as\" links a sticker's picture to another sticker's.",
     "Where are Media and Anchors?" to
         "In the Resources tab, as two sub tabs. Media: every picture imported into the project, which stickers use " +

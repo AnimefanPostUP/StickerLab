@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -138,10 +139,9 @@ private enum class EditorTab(
         "FX", Icons.Filled.AutoAwesome, { u -> u.selected?.mods?.let { m -> m.isEmpty() || m.any { it.on } } ?: true },
         { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(mods = e.mods.map { it.copy(on = v) }) } },
     ),
-    /** Media and Anchors, as sub tabs. */
+    /** Media, Anchors and Inputs (input fields and variables), as sub tabs. */
     RESOURCES("Resources", Icons.Filled.PhotoLibrary),
     OUTPUT("Output", Icons.Filled.Gif),
-    INPUTS("Inputs", Icons.Filled.Input),
     PRESETS("Prefabs", Icons.Filled.Bookmarks),
 }
 
@@ -177,6 +177,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     // preview: bones shown, view unlocked (zoom / pan)
     var showBones by rememberSaveable { mutableStateOf(true) }
     var viewUnlocked by rememberSaveable { mutableStateOf(false) }
+    // name of an element picked in the small hierarchy, shown for a moment over the preview
+    var pickedName by remember { mutableStateOf<String?>(null) }
+    var pickedTick by remember { mutableStateOf(0) }
+    LaunchedEffect(pickedTick) { if (pickedName != null) { kotlinx.coroutines.delay(3000); pickedName = null } }
     var previewView by remember { mutableStateOf(PreviewView()) }
     val addGallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.addSticker(uri) }
     val addFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.addSticker(uri) }
@@ -280,7 +284,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
-                    TransformToolButton(ui, vm)
                     ui.exportedUri?.let { uri ->
                         IconButton(onClick = {
                             val send = Intent(Intent.ACTION_SEND).apply {
@@ -334,6 +337,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         if (viewUnlocked && !previewView.isDefault) {
                             HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = { previewView = PreviewView() }, onLongClick = { previewView = PreviewView() })
                         }
+                        TransformToolButton(ui, vm)
                         HoldIconButton(
                             if (viewUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
                             if (viewUnlocked) "View unlocked: pinch to zoom, drag to pan (tap to lock and fit)" else "Unlock the view (zoom and pan)",
@@ -355,6 +359,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         )
                     }
                     if (prefs.showPerf) perf?.let { PerfOverlay(it, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 36.dp)) }
+                    pickedName?.let { n ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.65f), contentColor = Color.White,
+                            modifier = Modifier.align(Alignment.TopStart).padding(start = 36.dp, top = 8.dp),
+                        ) {
+                            Text(n, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                        }
+                    }
                     // loading, or a newer frame still being drawn (the older one stays on screen meanwhile)
                     if (!ui.loaded || frame == null || rendering) {
                         CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(10.dp).size(20.dp), strokeWidth = 2.dp)
@@ -443,9 +455,16 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     }
                 }
                 val panelHeight = prefs.panelHeightDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.MAX_PANEL_HEIGHT).dp
+                Row(Modifier.fillMaxWidth().height(panelHeight)) {
+                // a small hierarchy beside the panel: pick elements without going to Layers
+                if (tab != EditorTab.LAYERS) {
+                    MiniHierarchy(ui, vm, Modifier.width(96.dp).fillMaxHeight()) { el ->
+                        pickedName = el.name.ifBlank { el.kind.label }; pickedTick++
+                    }
+                }
                 Column(
                     // fixed height: switching tabs never resizes the preview; longer tabs scroll
-                    Modifier.fillMaxWidth().height(panelHeight).verticalScroll(key(tab) { rememberScrollState() })
+                    Modifier.weight(1f).fillMaxHeight().verticalScroll(key(tab) { rememberScrollState() })
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -483,13 +502,15 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                     onTiming = { curveFor = it },
                                 )
                             }
-                            EditorTab.INPUTS -> InputsPanel(ui, vm, imageThumbs, openPathColor, importMedia)
                             EditorTab.RESOURCES -> {
                                 com.subspace.stickerlab.ui.common.SegmentedBar(
-                                    listOf("Media", "Anchors"), resourceTab, Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                                    listOf("Media", "Anchors", "Inputs"), resourceTab, Modifier.fillMaxWidth().padding(bottom = 4.dp),
                                 ) { resourceTab = it }
-                                if (resourceTab == 0) MediaPanel(ui, vm, imageThumbs, importMedia)
-                                else AnchorsPanel(ui, vm, slots[ClipKind.ANCHOR].orEmpty(), onPlace = vm::startPlacing)
+                                when (resourceTab) {
+                                    0 -> MediaPanel(ui, vm, imageThumbs, importMedia)
+                                    1 -> AnchorsPanel(ui, vm, slots[ClipKind.ANCHOR].orEmpty(), onPlace = vm::startPlacing)
+                                    else -> InputsPanel(ui, vm, imageThumbs, openPathColor, importMedia)
+                                }
                             }
                             EditorTab.OUTPUT -> OutputPanel(
                                 doc, vm, onMatte = { openColor(matteRequest()) },
@@ -507,6 +528,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             )
                         }
                     }
+                }
                 }
             }
             HoverPanel(
@@ -558,6 +580,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         applyAllLabel = if (which.startsWith("fx:")) "Use for all effects" else "Use for all motions",
                         onCopy = { vm.copyCurve(curveEl, which) },
                         onPaste = if (slots[com.subspace.stickerlab.data.ClipKind.CURVE].isNullOrEmpty()) null else ({ vm.pasteCurve(curveEl.id, which) }),
+                        markers = if (which == "path") com.subspace.stickerlab.anim.SpecialMotion.pointTimes(curveEl.motion.path) else emptyList(),
+                        path = if (which == "path") curveEl.motion.path else null,
                     )
                 }
             }

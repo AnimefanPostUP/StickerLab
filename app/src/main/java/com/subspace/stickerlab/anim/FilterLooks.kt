@@ -84,3 +84,138 @@ object Noise {
         }
     }
 }
+
+/** The pixel moves of the distortion effects (fisheye, twirl, ripple) and the fuzz scatter. */
+object Warp {
+    const val BULGE = 0
+    const val TWIRL = 1
+    const val RIPPLE = 2
+
+    /**
+     * Where the pixel at ([x], [y]) takes its color from (into [out]); false = from itself
+     * (outside the [radius] around ([cx], [cy])). See [Effects.remap] for [a] / [b] / [c].
+     */
+    fun source(kind: Int, x: Float, y: Float, cx: Float, cy: Float, radius: Float, a: Float, b: Float, c: Float, out: FloatArray): Boolean {
+        val dx = x - cx; val dy = y - cy
+        val r = kotlin.math.hypot(dx, dy)
+        if (r >= radius || r < 1e-4f) return false
+        val nr = r / radius
+        when (kind) {
+            BULGE -> {
+                val k = radius * Math.pow(nr.toDouble(), a.toDouble()).toFloat() / r
+                out[0] = cx + dx * k; out[1] = cy + dy * k
+            }
+            TWIRL -> {
+                val f = 1f - nr
+                val th = Math.toRadians(a.toDouble()) * f * f
+                val cs = kotlin.math.cos(th).toFloat(); val sn = kotlin.math.sin(th).toFloat()
+                out[0] = cx + dx * cs - dy * sn; out[1] = cy + dx * sn + dy * cs
+            }
+            else -> {
+                val off = a * kotlin.math.sin(TAU * (r / b - c)) * (1f - nr)
+                out[0] = x + dx / r * off; out[1] = y + dy / r * off
+            }
+        }
+        return true
+    }
+
+    /** Fuzz: how far pixel ([x], [y]) takes its color from (into [out]); strands = lined-up hair. */
+    fun scatterOffset(x: Int, y: Int, seed: Int, radius: Float, strands: Boolean, out: FloatArray) {
+        val ang: Float
+        val len: Float
+        if (strands) {
+            ang = TAU * hash01(x / 6, y / 6, seed) + 0.6f * (hash01(x, y, seed + 3) - 0.5f)
+            len = radius * hash01(x, y, seed + 1)
+        } else {
+            ang = TAU * hash01(x, y, seed)
+            len = radius * kotlin.math.sqrt(hash01(x, y, seed + 1))
+        }
+        out[0] = len * kotlin.math.cos(ang); out[1] = len * kotlin.math.sin(ang)
+    }
+}
+
+/** Tiles of the LED, Screen and Fog effects (made once, kept). */
+object Screens {
+    private val tiles = HashMap<String, Bitmap>()
+
+    private fun cached(key: String, make: () -> Bitmap): Bitmap = synchronized(tiles) { tiles.getOrPut(key, make) }
+
+    /** One LED cell (48 px): a round or square light, or red / green / blue bars; transparent around. */
+    fun ledTile(look: Int, dot: Float): Bitmap {
+        val d = (dot.coerceIn(0.2f, 1f) * 20).toInt() / 20f
+        return cached("led$look/$d") {
+            val n = 48
+            val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(b)
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+            val r = n / 2f * d
+            when (look) {
+                1 -> c.drawRoundRect(n / 2f - r, n / 2f - r, n / 2f + r, n / 2f + r, r * 0.2f, r * 0.2f, p)
+                2 -> {
+                    val bw = n / 3f
+                    listOf(0xFFFF2020.toInt(), 0xFF20FF20.toInt(), 0xFF3030FF.toInt()).forEachIndexed { i, col ->
+                        p.color = col
+                        val cx = bw * (i + 0.5f)
+                        c.drawRoundRect(cx - bw / 2 * d, n / 2f - r, cx + bw / 2 * d, n / 2f + r, bw * 0.2f, bw * 0.2f, p)
+                    }
+                }
+                else -> c.drawCircle(n / 2f, n / 2f, r, p)
+            }
+            b
+        }
+    }
+
+    /** Screen sub-pixels (30 px): red, green and blue columns and a dark row, mixed toward white by 1 − [amount]. */
+    fun subpixels(amount: Float): Bitmap {
+        val a = (amount.coerceIn(0f, 1f) * 10).toInt() / 10f
+        return cached("sub$a") {
+            val n = 30
+            fun mix(col: Int) = Gradients.lerpArgb(0xFFFFFFFF.toInt(), col, a)
+            val px = IntArray(n * n) { i ->
+                val x = i % n; val y = i / n
+                when {
+                    y >= n - 4 -> mix(0xFF303030.toInt())
+                    x < 10 -> mix(0xFFFF3030.toInt())
+                    x < 20 -> mix(0xFF30FF30.toInt())
+                    else -> mix(0xFF4040FF.toInt())
+                }
+            }
+            Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
+        }
+    }
+
+    /** Seamless cloud noise (256 px, alpha only): several octaves of smooth value noise; [contrast] = wispier. */
+    fun fogTile(contrast: Float): Bitmap {
+        val k = (contrast.coerceIn(0f, 1f) * 10).toInt()
+        return cached("fog$k") {
+            val n = 256
+            val rng = Rng(4242)
+            val octaves = listOf(4, 8, 16, 32, 64)
+            val grids = octaves.map { g -> FloatArray(g * g) { rng.next() } }
+            val v = FloatArray(n * n)
+            for (y in 0 until n) for (x in 0 until n) {
+                var sum = 0f; var amp = 0.5f; var norm = 0f
+                octaves.forEachIndexed { o, g ->
+                    val fx = x * g / n.toFloat(); val fy = y * g / n.toFloat()
+                    val x0 = fx.toInt(); val y0 = fy.toInt()
+                    val tx = fx - x0; val ty = fy - y0
+                    val sx = tx * tx * (3 - 2 * tx); val sy = ty * ty * (3 - 2 * ty)
+                    val gr = grids[o]
+                    fun at(i: Int, j: Int) = gr[(j % g) * g + (i % g)]
+                    val a0 = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx
+                    val a1 = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * sx
+                    sum += (a0 + (a1 - a0) * sy) * amp
+                    norm += amp
+                    amp *= 0.5f
+                }
+                v[y * n + x] = sum / norm
+            }
+            val gain = 1.2f + k * 0.35f
+            val bytes = ByteArray(n * n) { i ->
+                val c = ((v[i] - 0.5f) * gain * 2f + 0.5f).coerceIn(0f, 1f)
+                (c * c * (3 - 2 * c) * 255).toInt().toByte()
+            }
+            Bitmap.createBitmap(n, n, Bitmap.Config.ALPHA_8).apply { copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(bytes)) }
+        }
+    }
+}

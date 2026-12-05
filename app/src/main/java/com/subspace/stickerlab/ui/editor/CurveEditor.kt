@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -84,6 +85,10 @@ fun CurveEditor(
     /** Copy this curve / paste the last copied one (null = no button). */
     onCopy: (() -> Unit)? = null,
     onPaste: (() -> Unit)? = null,
+    /** Linear Path: where each point is reached (label, progress 0..1), marked on the graph. */
+    markers: List<Pair<String, Float>> = emptyList(),
+    /** Linear Path: the path itself, drawn small with where the element is on it now. */
+    path: com.subspace.stickerlab.data.PathMotion? = null,
 ) {
     val cur by rememberUpdatedState(curve)
     val change by rememberUpdatedState(onChange)
@@ -152,9 +157,10 @@ fun CurveEditor(
                                     change(cur.copy(points = work.sortedBy { it.x }), false)
                                 }
                             },
-                    ) { drawCurve(curve, u, accent, grid, insetPx) }
+                    ) { drawCurve(curve, u, accent, grid, insetPx, markers) }
                 }
             }
+            if (path != null && path.points.size >= 2) PathMiniMap(path, curve.eval(u), markers)
             Text(
                 "Drag joints from the box onto the graph; they join in order of time. Drag them to shape the timing, " +
                     "onto the trash to delete. Steeper = faster; the duration stays the same.",
@@ -206,10 +212,52 @@ fun CurveEditor(
     }
 }
 
-private fun DrawScope.drawCurve(curve: TimeCurve, u: Float, accent: Color, grid: Color, inset: Float = 0f) {
+/** Linear Path in small: its line, its points (labels) and where the element is at progress [progress] of a cycle. */
+@Composable
+private fun PathMiniMap(path: com.subspace.stickerlab.data.PathMotion, progress: Float, markers: List<Pair<String, Float>>) {
+    val line = remember(path) { com.subspace.stickerlab.anim.SpecialMotion.outline(path) }
+    val accent = MaterialTheme.colorScheme.primary
+    val bg = MaterialTheme.colorScheme.surfaceContainerHighest
+    Canvas(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(10.dp)).background(bg)) {
+        val xs = line.map { it.first }; val ys = line.map { it.second }
+        val minX = xs.min(); val maxX = xs.max(); val minY = ys.min(); val maxY = ys.max()
+        val pad = 14.dp.toPx()
+        val k = minOf((size.width - 2 * pad) / (maxX - minX).coerceAtLeast(1e-3f), (size.height - 2 * pad) / (maxY - minY).coerceAtLeast(1e-3f))
+        val ox = (size.width - (maxX - minX) * k) / 2 - minX * k
+        val oy = (size.height - (maxY - minY) * k) / 2 - minY * k
+        fun at(x: Float, y: Float) = Offset(ox + x * k, oy + y * k)
+        val p = Path()
+        line.forEachIndexed { i, (x, y) -> val o = at(x, y); if (i == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y) }
+        drawPath(p, JOINT.copy(alpha = 0.7f), style = Stroke(2.dp.toPx()))
+        val label = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; textSize = 10.dp.toPx() }
+        path.points.forEachIndexed { i, pt ->
+            val o = at(pt.x, pt.y)
+            drawCircle(JOINT, 4.dp.toPx(), o)
+            drawContext.canvas.nativeCanvas.drawText("P${i + 1}", o.x + 5.dp.toPx(), o.y - 4.dp.toPx(), label)
+        }
+        // where the element is now (the speed curve applied)
+        com.subspace.stickerlab.anim.SpecialMotion.path(path.copy(on = true, repeats = 1, timing = TimeCurve()), progress.coerceIn(0f, 0.9999f))?.let { pose ->
+            drawCircle(Color.White, 6.dp.toPx(), at(pose.x, pose.y))
+            drawCircle(accent, 4.5.dp.toPx(), at(pose.x, pose.y))
+        }
+    }
+}
+
+private fun DrawScope.drawCurve(curve: TimeCurve, u: Float, accent: Color, grid: Color, inset: Float = 0f, markers: List<Pair<String, Float>> = emptyList()) {
     val m = GraphMap(size.width, size.height, inset)
     fun pt(x: Float, y: Float) = m.at(x, y)
     m.drawFrame(this, grid, rows = 4)
+    // path points: at which progress each is reached, and when (where the curve gets there)
+    if (markers.isNotEmpty()) {
+        val label = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFB300.toInt(); textSize = 9.dp.toPx() }
+        for ((name, y) in markers) {
+            drawLine(JOINT.copy(alpha = 0.3f), pt(0f, y), pt(1f, y), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f)))
+            var x = y
+            for (i in 0..200) { val xx = i / 200f; if (curve.eval(xx) >= y - 1e-4f) { x = xx; break } }
+            drawCircle(JOINT.copy(alpha = 0.8f), 3.dp.toPx(), pt(x, y))
+            drawContext.canvas.nativeCanvas.drawText(name, m.x(0f) + 2.dp.toPx(), m.y(y) - 2.dp.toPx(), label)
+        }
+    }
     // linear reference
     drawLine(Color.Gray.copy(alpha = 0.6f), pt(0f, 0f), pt(1f, 1f), 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
     // connections in order of time (the "bones" between the joints)

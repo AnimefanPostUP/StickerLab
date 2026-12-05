@@ -85,10 +85,7 @@ fun DriverSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     val dr0 = Drivers.of(doc, path)
     SectionDivider()
     CompactToggle("Curve over time ∿", dr0 != null) { v -> vm.setDriver(path, v) }
-    if (dr0 == null) {
-        Hint("Drives this value along the loop with a curve you draw: multiply the slider value by it, or let the curve be the value.")
-        return
-    }
+    if (dr0 == null) return
     val global = Variables.of(doc, dr0.variable)?.takeIf { it.type == VarType.CURVE }
     val dr = dr0.resolved(doc)
     val index by vm.index.collectAsState()
@@ -117,7 +114,7 @@ fun DriverSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     if (naming) {
         NameAndCreate(Variables.freeName(doc, VarType.CURVE), "Make global") { name -> vm.driverToVariable(path, name); naming = false }
     }
-    if (global != null) Hint("Global curve \"${global.name}\": editing it here changes every value curve that uses it (also in the Inputs tab).")
+    if (global != null) Hint("Global curve \"${global.name}\": editing it here changes every value curve that uses it (also in Resources › Inputs).")
 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         DriveMode.entries.forEach { m ->

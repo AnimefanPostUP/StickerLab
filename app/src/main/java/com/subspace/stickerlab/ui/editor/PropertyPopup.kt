@@ -137,8 +137,7 @@ fun PropertyPopupContent(
     }
     // paste / link from the slot
     val entries = slot?.let { slots[it] }.orEmpty()
-    if (slot != null) {
-        Text("Clipboard: ${slot.label}", fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 4.dp))
+    if (slot != null) Foldout("pp/clipboard", "Clipboard: ${slot.label}" + if (entries.isEmpty()) " (empty)" else " (${entries.size})", Icons.Filled.ContentPaste) {
         if (entries.isEmpty()) Hint("Empty: copy a ${slot.label.lowercase().trimEnd('s')} first (tap a value, then Copy).")
         entries.forEach { e ->
             val canLink = e.sourcePath.isNotEmpty() && e.sourcePath != path && Props.exists(doc, e.sourcePath) &&
@@ -177,8 +176,7 @@ fun PropertyPopupContent(
         }
     }
     val linkSlot = slots[ClipKind.LINK].orEmpty().filter { it.link != null && Links.compatible(it.link.source, path) }
-    if (linkSlot.isNotEmpty()) {
-        Text("Clipboard: links (with their settings)", fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
+    if (linkSlot.isNotEmpty()) Foldout("pp/cliplinks", "Clipboard: links (${linkSlot.size})", Icons.Filled.Link) {
         linkSlot.forEach { e ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

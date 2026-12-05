@@ -3,6 +3,7 @@ package com.subspace.stickerlab.ui.editor
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.filled.AllInclusive
@@ -225,6 +226,7 @@ fun motionIcon(name: String): ImageVector = when (name) {
     "figure8" -> Icons.Filled.AllInclusive
     "pop" -> Icons.Filled.BubbleChart
     "teleport" -> Icons.Filled.FlashOn
+    "constrain" -> Icons.Filled.Link
     else -> Icons.Filled.Animation
 }
 
@@ -382,17 +384,48 @@ private fun FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorVi
             propPath = Props.motion(el.id, spec.name, p.key),
         )
     }
-    val lookAt = spec.name == "lookAt"
-    // Look at has no cycles: nothing for a speed curve to shape
+    val constrain = spec.name == "constrain"
+    val lookAt = spec.name == "lookAt" || constrain
+    // Look at / Constrain have no cycles: nothing for a speed curve to shape
     if (!lookAt) {
         TimingRow(fx.timing) { onTiming(spec.name) }
         TimeOffsetRow(fx.offset, { v -> set(fx.copy(offset = v), true) }, vm::commit, Props.motion(el.id, spec.name, "offset"))
+    }
+    if (constrain) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilledTonalButton(onClick = { vm.setConstrainOffset(el.id) }, enabled = fx.anchor.mode != com.subspace.stickerlab.data.AnchorMode.DEFAULT, modifier = Modifier.height(32.dp)) {
+                Icon(Icons.Filled.MyLocation, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Keep offset from this frame", fontSize = 12.sp)
+            }
+            if (fx.refSet) androidx.compose.material3.TextButton(onClick = { set(fx.copy(refSet = false), false) }) { Text("Snap onto target", fontSize = 12.sp) }
+        }
+        Hint(
+            if (fx.refSet) "Keeps the distance to the target it had at the frame you set it on, and follows the target's movement from there."
+            else "Sits on the target point. Go to a frame, place the element, then tap \"Keep offset from this frame\" to keep its distance instead.",
+        )
+    }
+    // how much of the motion's move / turn / scale is used
+    val weighted = !fx.fullWeights
+    Foldout(
+        "mweights",
+        "Applied: " + if (weighted) "move %.0f%% · turn %.0f%% · scale %.0f%%".format(fx.wMove * 100, fx.wRotate * 100, fx.wScale * 100) else "all",
+        Icons.Filled.Tune, defaultOpen = false,
+    ) {
+        MotionSpecs.WEIGHTS.forEach { p ->
+            val v = when (p.key) { "wMove" -> fx.wMove; "wRotate" -> fx.wRotate; else -> fx.wScale }
+            CompactSlider(
+                p.label, v, p.min..p.max, p.default,
+                { x -> set(when (p.key) { "wMove" -> fx.copy(wMove = x); "wRotate" -> fx.copy(wRotate = x); else -> fx.copy(wScale = x) }, true) },
+                vm::commit, p.format ?: "%.2f", track = trackOf(p.track), propPath = Props.motion(el.id, spec.name, p.key),
+            )
+        }
+        Hint("How much of this motion's position change, rotation and scaling (also squash and lean) is used: 0 = none, 1 = as it is, 2 = double.")
     }
     val anchorPath = Props.motionAnchor(el.id, spec.name)
     val host = LocalPropHost.current
     val custom = fx.anchor.mode != com.subspace.stickerlab.data.AnchorMode.DEFAULT
     val word = if (lookAt) "Target" else "Pivot"
-    if (lookAt && !custom) Hint("Pick the target below: a named anchor (e.g. on another element) or an own point. Its top faces the target; Turn offset turns it further.")
+    if (constrain && !custom) Hint("Pick the target below: a named anchor (e.g. on another element) or an own point. The element follows it.")
+    if (spec.name == "lookAt" && !custom) Hint("Pick the target below: a named anchor (e.g. on another element) or an own point. Its top faces the target; Turn offset turns it further.")
     Foldout(
         "mpivot/${el.id}/${spec.name}",
         word + if (custom) " (set)" else ": " + if (el.pivot.on && !lookAt) "element anchor" else spec.pivot,
@@ -452,6 +485,12 @@ fun AddMotionGrid(previews: Map<String, List<ImageBitmap>>, added: Set<String>, 
 }
 
 // ---- Transform and Sticker tabs -------------------------------------------------------------
+
+/** A section title of the Output tab. */
+@Composable
+private fun OutputTitle(text: String) {
+    Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp))
+}
 
 /** A titled section that opens and closes by tapping its title. */
 @Composable
@@ -990,6 +1029,7 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
         "${o.size} × ${o.size} px · ${o.frames} frames · %.2f s · %.1f fps".format(o.seconds, o.fps),
         fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
     )
+    OutputTitle("Picture size")
     val sizeIdx = OUTPUT_SIZES.indexOf(o.size).takeIf { it >= 0 } ?: OUTPUT_SIZES.indexOf(512)
     CompactSlider(
         "Size", sizeIdx.toFloat(), 0f..(OUTPUT_SIZES.size - 1f), OUTPUT_SIZES.indexOf(DEF_OUTPUT.size).toFloat(),
@@ -997,6 +1037,7 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
         icon = Icons.Filled.AspectRatio, track = Tracks.Width,
         valueText = { v -> "${OUTPUT_SIZES[v.roundToInt().coerceIn(0, OUTPUT_SIZES.lastIndex)]}" },
     )
+    OutputTitle("Timing (tap a name to lock it)")
     // tap a label to lock that value: changing one of the other two then changes the third
     val mark: (TimingLock) -> Unit = { l -> vm.edit { it.copy(output = it.output.locked(l)) } }
     CompactSlider(
@@ -1026,13 +1067,14 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
     if (o.lock == TimingLock.LENGTH && o.frames * o.delayCs != o.targetCs) {
         Hint("Length set to %.2f s: %.2f s with %d frames at %s (GIF timing is in 1/100 s).".format(o.targetCs / 100f, o.seconds, o.frames, fpsText(o.delayCs)))
     }
-    SectionDivider()
+    OutputTitle("Background")
     CompactToggle("Transparent background", o.transparent) { v -> vm.edit { it.copy(output = it.output.copy(transparent = v)) } }
     ColorRow(
         if (o.transparent) "Edge color (chat background)" else "Background color", o.matteArgb, MATTE_COLORS,
         onPick = { v -> vm.edit { it.copy(output = it.output.copy(matteArgb = v)) } },
         onCustom = onMatte,
     )
+    OutputTitle("Colors & file size")
     CompactSlider("Colors", o.colors.toFloat(), 16f..256f, DEF_OUTPUT.colors.toFloat(), { v -> set { copy(colors = v.roundToInt()) } }, commit, "%.0f", icon = Icons.Filled.Palette, track = Tracks.Levels)
     CompactToggle("Dither (smoother gradients, larger file)", o.dither) { v -> vm.edit { it.copy(output = it.output.copy(dither = v)) } }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {

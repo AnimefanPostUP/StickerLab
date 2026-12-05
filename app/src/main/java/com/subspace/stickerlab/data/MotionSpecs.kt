@@ -16,6 +16,13 @@ data class MotionSpec(
 }
 
 object MotionSpecs {
+    /** How much of a motion's move / turn / scale is applied ([Fx.wMove] …). */
+    val WEIGHTS: List<ParamSpec> = listOf(
+        ParamSpec("wMove", "Position applied", 0f, 2f, 1f, track = TrackHint.WIDTH, format = "%.2f×"),
+        ParamSpec("wRotate", "Rotation applied", 0f, 2f, 1f, track = TrackHint.ANGLE, format = "%.2f×"),
+        ParamSpec("wScale", "Scale applied", 0f, 2f, 1f, track = TrackHint.WIDTH, format = "%.2f×"),
+    )
+
     private fun amount(label: String, track: TrackHint = TrackHint.PLAIN) = ParamSpec("amount", label, 0f, 1f, 0.5f, track = track)
     private fun speed(label: String, min: Int, max: Int) =
         ParamSpec("speed", label, min.toFloat(), max.toFloat(), 1f, ParamKind.INT, track = TrackHint.SPEED, format = "%.0f×")
@@ -43,6 +50,10 @@ object MotionSpecs {
         MotionSpec("jelly", "Jelly", amount("Lean", TrackHint.ANGLE), listOf(speed("Wobbles", 1, 8), extra("Squash", TrackHint.WIDTH)), "Bottom center"),
         MotionSpec("figure8", "Figure 8", amount("Size", TrackHint.WIDTH), listOf(speed("Loops", -4, 4), extra("Lean into turns", TrackHint.ANGLE)), "–"),
         MotionSpec("pop", "Pop in / out", amount("Overshoot", TrackHint.WIDTH), listOf(speed("Pops", 1, 4), extra("Time shown")), "Center"),
+        MotionSpec(
+            "constrain", "Constrain", amount("Influence", TrackHint.OPACITY).copy(default = 1f), listOf(extra("Lean when pulled", TrackHint.ANGLE)),
+            "nothing: pick the target point (an anchor)",
+        ),
         MotionSpec("teleport", "Teleport", amount("Distance", TrackHint.WIDTH), listOf(speed("Jumps", 1, 16), extra("Glitch stretch", TrackHint.NOISE)), "–"),
     )
 

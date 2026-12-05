@@ -70,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -429,6 +430,50 @@ private fun CameraRow(ui: EditorUi, vm: EditorViewModel) {
         )
         IconButton(onClick = { vm.edit { it.updateElement(cam.id) { e -> e.copy(visible = !e.visible) } } }) {
             Icon(if (cam.visible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (cam.visible) "Camera on" else "Camera off", Modifier.size(20.dp))
+        }
+    }
+}
+
+/**
+ * A small hierarchy beside the panel: tap a row to select its element, hold a row to fold /
+ * unfold what is inside it; scrolls. Nothing else (no dragging or menus: that is the Layers tab).
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun MiniHierarchy(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Modifier, onPicked: (Element) -> Unit = {}) {
+    val doc = ui.doc
+    val rows = remember(doc) { tree(doc) }
+    val selId = ui.selected?.id
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    androidx.compose.foundation.lazy.LazyColumn(
+        modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)),
+        state = list,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp),
+    ) {
+        items(rows.size, key = { rows[it].el.id }) { i ->
+            val r = rows[i]
+            val el = r.el
+            val sel = el.id == selId
+            Row(
+                Modifier.fillMaxWidth().height(22.dp)
+                    .background(if (sel) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                    .combinedClickable(
+                        onClick = { vm.select(el.id); onPicked(el) },
+                        onLongClick = { if (r.hasChildren) vm.edit { it.updateElement(el.id) { e -> e.copy(collapsed = !e.collapsed) } } },
+                    )
+                    .padding(start = (2 + r.depth * 7).dp, end = 2.dp)
+                    .alpha(if (doc.shown(el)) 1f else 0.45f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(if (!r.hasChildren) " " else if (el.collapsed) "▸" else "▾", fontSize = 9.sp, modifier = Modifier.width(8.dp))
+                Icon(kindIcon(el.kind, open = !el.collapsed), null, Modifier.size(11.dp), tint = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(3.dp))
+                Text(
+                    el.name.ifBlank { el.kind.label }, fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
         }
     }
 }

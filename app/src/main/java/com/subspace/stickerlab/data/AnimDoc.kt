@@ -19,7 +19,23 @@ data class Fx(
     val timing: TimeCurve = TimeCurve(),
     /** Motions: shifted later in the loop by this share of it (0..1; the loop stays seamless). */
     val offset: Float = 0f,
-)
+    /** How much of the motion's movement (its center moving) is applied (1 = all, 0 = none, 2 = double). */
+    val wMove: Float = 1f,
+    /** How much of its turning is applied. */
+    val wRotate: Float = 1f,
+    /** How much of its scaling (and squash / lean) is applied. */
+    val wScale: Float = 1f,
+    /**
+     * Constrain: the target's point when the offset was set (element space, frame units), so the
+     * element keeps its distance from it; [refSet] = an offset was set.
+     */
+    val refX: Float = 0f,
+    val refY: Float = 0f,
+    val refSet: Boolean = false,
+) {
+    /** All of the motion applied as it is. */
+    val fullWeights get() = wMove == 1f && wRotate == 1f && wScale == 1f
+}
 
 /** Who a motion moves. */
 @Serializable
@@ -75,6 +91,12 @@ data class PathPoint(
     val easeIn: Float = 0.5f,
     val easeOut: Float = 0.5f,
     val time: Float = 1f,
+    /**
+     * Curved paths: the handle leaving this point (offset from it, parent units); the handle
+     * reaching it is the mirror. 0 / 0 = automatic (a smooth curve through the neighbors).
+     */
+    val hx: Float = 0f,
+    val hy: Float = 0f,
 )
 
 /** Linear Path: moves through [points], [repeats] cycles per loop. */
@@ -88,6 +110,8 @@ data class PathMotion(
     val timing: TimeCurve = TimeCurve(),
     /** Shifted later in the loop by this share of it (0..1). */
     val offset: Float = 0f,
+    /** Moves along smooth Bézier curves between the points (else straight lines). */
+    val curved: Boolean = false,
 ) {
     val active get() = on && points.size >= 2
 }
@@ -147,6 +171,11 @@ data class MotionSettings(
     val pop: Fx = Fx(amount = 0.5f, speed = 1, extra = 0.6f),
     /** Teleport: jumps to random places, amount = distance, speed = jumps, extra = glitch stretch on each jump. */
     val teleport: Fx = Fx(amount = 0.4f, speed = 4, extra = 0.5f),
+    /**
+     * Constrain: follows a target point (the anchor) and keeps the distance it had when the offset
+     * was set ([Fx.refX] / [Fx.refY]); amount = influence, extra = how strongly it also leans along.
+     */
+    val constrain: Fx = Fx(amount = 1f, speed = 1, extra = 0f),
     /** Who this motion moves; null = [MotionTarget.WITH_CHILDREN]. */
     val target: MotionTarget? = null,
     /** [MotionTarget.OTHER]: the element moved instead. */
@@ -229,6 +258,7 @@ data class MotionSettings(
         "pulse" -> pulse; "shake" -> shake; "hover" -> hover; "flip" -> flip; "punch" -> punch
         "dash" -> dash; "orbit" -> orbit; "lookAt" -> lookAt
         "swing" -> swing; "jelly" -> jelly; "figure8" -> figure8; "pop" -> pop; "teleport" -> teleport
+        "constrain" -> constrain
         else -> Fx()
     }
 
@@ -238,6 +268,7 @@ data class MotionSettings(
         "flip" -> copy(flip = f); "punch" -> copy(punch = f); "dash" -> copy(dash = f); "orbit" -> copy(orbit = f)
         "lookAt" -> copy(lookAt = f)
         "swing" -> copy(swing = f); "jelly" -> copy(jelly = f); "figure8" -> copy(figure8 = f); "pop" -> copy(pop = f); "teleport" -> copy(teleport = f)
+        "constrain" -> copy(constrain = f)
         else -> this
     }
 
@@ -247,12 +278,12 @@ data class MotionSettings(
     companion object {
         val FX_NAMES = listOf(
             "bounce", "squeeze", "wobble", "spin", "roll", "pulse", "shake", "hover", "flip", "punch", "dash", "orbit", "lookAt",
-            "swing", "jelly", "figure8", "pop", "teleport",
+            "swing", "jelly", "figure8", "pop", "teleport", "constrain",
         )
         /** The order motions were applied in before they became components (scale, then turns, then moves). */
         val DEFAULT_ORDER = listOf(
             "bounce", "squeeze", "pulse", "flip", "wobble", "spin", "shake", "roll", "hover", "punch", "dash", "orbit", "lookAt",
-            "pop", "jelly", "swing", "figure8", "teleport", "path", "recorded",
+            "pop", "jelly", "swing", "figure8", "teleport", "path", "recorded", "constrain",
         )
         val ALL_NAMES = DEFAULT_ORDER.toSet()
     }

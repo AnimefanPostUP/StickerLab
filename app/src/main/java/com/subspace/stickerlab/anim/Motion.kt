@@ -134,6 +134,9 @@ object Motion {
         for (name in mo.components()) {
             if (!mo.isOn(name)) continue
             if (mo.blendOf(name) == com.subspace.stickerlab.data.MotionBlend.OVERWRITE) { m.reset(); wrap = 0f }
+            // how much of the motion's move / turn / scale is applied: its change is weighted afterwards
+            val weights = if (name == "path" || name == "recorded") null else mo.fx(name).takeUnless { it.fullWeights }
+            val before = if (weights != null) Matrix(m) else null
             when (name) {
                 "bounce" -> if (mo.bounce.on) {
                     val t = tw(mo.bounce)
@@ -338,10 +341,60 @@ object Motion {
                         m.postScale(k, 1f / k, c.x, c.y)
                     }
                 }
+                "constrain" -> if (mo.constrain.on && mo.constrain.anchor.mode != com.subspace.stickerlab.data.AnchorMode.DEFAULT) {
+                    // keeps the distance to the target it had when the offset was set (else: moves onto it)
+                    val target = pv(mo.constrain, center)
+                    val c = MatrixMath.map(m, 0f, 0f)
+                    val fx = mo.constrain
+                    val rx = if (fx.refSet) fx.refX * s else c.x
+                    val ry = if (fx.refSet) fx.refY * s else c.y
+                    val dx = (target.x - rx) * fx.amount
+                    val dy = (target.y - ry) * fx.amount
+                    if (fx.extra != 0f && hypot(dx, dy) > 0.5f) {
+                        // leans into the direction it is pulled
+                        val lean = (dx / s * 90f).coerceIn(-45f, 45f) * fx.extra
+                        m.postRotate(lean, c.x, c.y)
+                    }
+                    m.postTranslate(dx, dy)
+                }
                 // Linear Path / Recorded: offsets in the parent's space (see [SpecialMotion])
                 "path", "recorded" -> if (tr != null) SpecialMotion.matrix(mo, name, tr, shifted(tIn, mo.offsetOf(name)), s)?.let { m.postConcat(it) }
             }
+            if (weights != null && before != null) weigh(m, before, weights)
         }
         return wrap
+    }
+
+    /**
+     * [m] (= the motion's change after [before]) with that change weighted by [fx]'s move /
+     * rotate / scale amounts: about the element's center as it was before the motion.
+     */
+    internal fun weigh(m: Matrix, before: Matrix, fx: Fx) {
+        val d = Matrix(m).apply { preConcat(MatrixMath.inverse(before)) }
+        val c = MatrixMath.map(before, 0f, 0f)
+        val c2 = MatrixMath.map(d, c.x, c.y)
+        val v = FloatArray(9)
+        d.getValues(v)
+        var a = v[Matrix.MSCALE_X]; val b = v[Matrix.MSKEW_X]
+        var cc = v[Matrix.MSKEW_Y]; val dd = v[Matrix.MSCALE_Y]
+        // a mirror (flip) is taken as a negative width, not as a half turn
+        val det = a * dd - b * cc
+        val mirror = det < 0f
+        if (mirror) { a = -a; cc = -cc }
+        val sx0 = hypot(a, cc).coerceAtLeast(1e-6f)
+        val theta = atan2(cc, a)
+        val shear = (a * b + cc * dd) / sx0
+        val sy0 = kotlin.math.abs(det) / sx0
+        fun w(x: Float) = 1f + (x - 1f) * fx.wScale
+        val lin = Matrix()
+        lin.setValues(floatArrayOf(w(if (mirror) -sx0 else sx0), shear * fx.wScale, 0f, 0f, w(sy0), 0f, 0f, 0f, 1f))
+        lin.postRotate(Math.toDegrees(theta.toDouble()).toFloat() * fx.wRotate)
+        // about the old center, which moves by the weighted part of its own movement
+        val out = Matrix()
+        out.setTranslate(-c.x, -c.y)
+        out.postConcat(lin)
+        out.postTranslate(c.x + (c2.x - c.x) * fx.wMove, c.y + (c2.y - c.y) * fx.wMove)
+        m.set(before)
+        m.postConcat(out)
     }
 }

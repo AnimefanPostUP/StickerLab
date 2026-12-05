@@ -114,6 +114,7 @@ fun LinearPathSection(el: Element, vm: EditorViewModel, placing: Placing?, onTim
     fun openPt(i: Int) = com.subspace.stickerlab.ui.common.Folds.setIndex(pointKey, i)
     if (showToggle) CompactToggle("Linear Path on", path.on) { v -> set { it.copy(on = v) } }
     PlaybackRow(path.playback, path.repeats) { p, r -> set { it.copy(playback = p, repeats = r) } }
+    CompactToggle("Curved (Bézier curves between the points)", path.curved) { v -> set { it.copy(curved = v) } }
     TimingRow(path.timing) { onTiming("path") }
     TimeOffsetRow(path.offset, { v -> set(live = true) { it.copy(offset = v) } }, vm::commit, com.subspace.stickerlab.data.Props.motion(el.id, "path", "offset"))
     Hint(
@@ -159,6 +160,32 @@ fun LinearPathSection(el: Element, vm: EditorViewModel, placing: Placing?, onTim
             CompactSlider("Ease in", pt.easeIn, 0f..1f, 0.5f, { v -> setPt(true) { it.copy(easeIn = v) } }, vm::commit)
             CompactSlider("Ease out", pt.easeOut, 0f..1f, 0.5f, { v -> setPt(true) { it.copy(easeOut = v) } }, vm::commit)
             CompactSlider("Time", pt.time, 0.1f..4f, 1f, { v -> setPt(true) { it.copy(time = v) } }, vm::commit, "%.2f")
+            if (path.curved) {
+                val auto = pt.hx == 0f && pt.hy == 0f
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Curve handle: " + if (auto) "automatic (smooth)" else "%+.2f / %+.2f".format(pt.hx, pt.hy),
+                        fontSize = 12.sp, modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    )
+                    val hid = "${el.id}#$i"
+                    val placingHandle = placing?.kind == Placing.Kind.PATH_HANDLE && placing.id == hid
+                    MiniButton(Icons.Filled.MyLocation, "Drag the handle on the preview", tint = if (placingHandle) MaterialTheme.colorScheme.primary else Color(0xFF00E5FF)) {
+                        if (auto) {
+                            // start from the automatic handle, so it does not jump
+                            val pts = path.points
+                            val prev = pts.getOrNull(i - 1) ?: pt; val next = pts.getOrNull(i + 1) ?: pt
+                            val hx = ((next.x - prev.x) / 6f).takeIf { it != 0f } ?: 0.05f
+                            setPt { it.copy(hx = hx, hy = (next.y - prev.y) / 6f) }
+                        }
+                        vm.startPlacing(if (placingHandle) null else Placing(Placing.Kind.PATH_HANDLE, hid, "Handle of point ${i + 1}"))
+                    }
+                    if (!auto) androidx.compose.material3.TextButton(onClick = { setPt { it.copy(hx = 0f, hy = 0f) } }) { Text("Auto", fontSize = 12.sp) }
+                }
+                if (!auto) {
+                    CompactSlider("Handle X", pt.hx, -1f..1f, 0f, { v -> setPt(true) { it.copy(hx = if (v == 0f && pt.hy == 0f) 0.001f else v) } }, vm::commit, "%+.2f")
+                    CompactSlider("Handle Y", pt.hy, -1f..1f, 0f, { v -> setPt(true) { it.copy(hy = if (v == 0f && pt.hx == 0f) 0.001f else v) } }, vm::commit, "%+.2f")
+                }
+            }
         }
     }
     FilledTonalButton(onClick = { openPt(path.points.size); vm.addPathPoint() }, modifier = Modifier.padding(top = 4.dp).height(34.dp)) {

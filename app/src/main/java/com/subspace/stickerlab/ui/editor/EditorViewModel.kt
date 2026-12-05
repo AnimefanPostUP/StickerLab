@@ -86,7 +86,7 @@ data class Placing(
     /** ELEMENT = move, ELEMENT_ROTATE / ELEMENT_SCALE = turn / size the element by dragging around its center. */
     /** PATH_POINT: id = "elementId#index"; RECORD: drag to record the element's movement. */
     /** ELEMENT_FREE = free transform: one finger moves, two fingers move, turn and scale. */
-    enum class Kind { ANCHOR, EFFECT_ANCHOR, ELEMENT, ELEMENT_ROTATE, ELEMENT_SCALE, ELEMENT_FREE, PATH_POINT, RECORD, PIVOT;
+    enum class Kind { ANCHOR, EFFECT_ANCHOR, ELEMENT, ELEMENT_ROTATE, ELEMENT_SCALE, ELEMENT_FREE, PATH_POINT, PATH_HANDLE, RECORD, PIVOT;
         val isElement get() = this == ELEMENT || this == ELEMENT_ROTATE || this == ELEMENT_SCALE || this == ELEMENT_FREE
     }
 }
@@ -105,6 +105,9 @@ data class Overlay(
     val parentLine: List<Pair<Float, Float>> = emptyList(),
     /** The selected element's rig (Bend / Jiggle). */
     val rig: RigMarks? = null,
+    /** The selected element's path as it moves along it (a polyline), and its curve handles (point → handle). */
+    val pathLine: List<Pair<Float, Float>> = emptyList(),
+    val handleLines: List<Pair<Pair<Float, Float>, Pair<Float, Float>>> = emptyList(),
 )
 
 /** An Empty on the preview: origin ([x], [y]) and the ends of its local X / Y axes. */
@@ -1226,6 +1229,24 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         setPivot(id, true, fx * hw / PREVIEW, fy * hh / PREVIEW)
     }
 
+    /**
+     * Constrain of [elId]: keeps the distance to its target as it is at the current frame (the
+     * target's point now, in the element's space without its motion).
+     */
+    fun setConstrainOffset(elId: String) {
+        val d0 = _ui.value.doc
+        val el = d0.element(elId) ?: return
+        val fx = el.motion.constrain
+        // where the target is now, the constraint itself left out
+        val d = d0.updateElement(elId) { it.copy(motion = it.motion.withFx("constrain", fx.copy(on = false))) }
+        val ev = currentEval(d)
+        val st = ev.state(elId) ?: return
+        val target = ev.refWorld(el, fx.anchor) ?: return
+        val local = com.subspace.stickerlab.anim.MatrixMath.map(com.subspace.stickerlab.anim.MatrixMath.inverse(st.rest), target.x, target.y)
+        val s = PREVIEW.toFloat()
+        edit { doc -> doc.updateElement(elId) { it.copy(motion = it.motion.withFx("constrain", it.motion.constrain.copy(refX = local.x / s, refY = local.y / s, refSet = true))) } }
+    }
+
     // ---- special motion: linear path and recording ----------------------------------------
 
     /** Adds a point to the selected element's path (next to the last one) and starts placing it. */
@@ -1248,6 +1269,30 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val pts = e.motion.path.points
                 if (i !in pts.indices) e else e.copy(motion = e.motion.copy(path = e.motion.path.copy(
                     points = pts.toMutableList().also { it[i] = it[i].copy(x = l.x - e.transform.x, y = l.y - e.transform.y) },
+                )))
+            }
+        }
+        if (final) commit()
+    }
+
+    /** Moves the curve handle of path point "elementId#index" to the finger. */
+    private fun placePathHandle(p: Placing, fx: Float, fy: Float, final: Boolean) {
+        val id = p.id.substringBefore('#'); val i = p.id.substringAfter('#').toIntOrNull() ?: return
+        val d = _ui.value.doc
+        val el = d.element(id) ?: return
+        val l = currentEval(d).frameToParent(el, fx, fy)
+        update { doc ->
+            doc.updateElement(id) { e ->
+                val pts = e.motion.path.points
+                if (i !in pts.indices) e else e.copy(motion = e.motion.copy(path = e.motion.path.copy(
+                    curved = true,
+                    points = pts.toMutableList().also {
+                        val pt = it[i]
+                        // a handle exactly on its point would mean "automatic": keep a tiny length
+                        var hx = l.x - e.transform.x - pt.x; var hy = l.y - e.transform.y - pt.y
+                        if (hx == 0f && hy == 0f) hx = 0.001f
+                        it[i] = pt.copy(hx = hx, hy = hy)
+                    },
                 )))
             }
         }
@@ -1372,6 +1417,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         when (p.kind) {
             Placing.Kind.ELEMENT_ROTATE, Placing.Kind.ELEMENT_SCALE -> { turnAt(p, nx * PREVIEW, ny * PREVIEW, final); return }
             Placing.Kind.PATH_POINT -> { placePathPoint(p, nx * PREVIEW, ny * PREVIEW, final); return }
+            Placing.Kind.PATH_HANDLE -> { placePathHandle(p, nx * PREVIEW, ny * PREVIEW, final); return }
             Placing.Kind.RECORD -> { record(p, nx * PREVIEW, ny * PREVIEW, final); return }
             Placing.Kind.PIVOT -> {
                 val d = _ui.value.doc
@@ -1914,8 +1960,25 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val p = MatrixMath.map(w, el.pivot.x * s, el.pivot.y * s)
             AnchorMark("pivot:${el.id}", "Anchor", p.x / s, p.y / s, 0xFF00E676.toInt(), u.placing?.kind == Placing.Kind.PIVOT)
         }
-        val ownMarks = pathMarks + listOfNotNull(pivotMark)
-        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, pivots = ownMarks, empties = empties, parentLine = parentLine)
+        // the path as drawn, and its handles (explicit ones, or the automatic ones while curved)
+        var pathLine = emptyList<Pair<Float, Float>>()
+        val handleLines = ArrayList<Pair<Pair<Float, Float>, Pair<Float, Float>>>()
+        val handleMarks = ArrayList<AnchorMark>()
+        sel?.takeIf { it.motion.path.on && it.motion.path.points.size >= 2 }?.let { el ->
+            val tr = el.transform
+            fun f(x: Float, y: Float) = ev.parentToFrame(el, tr.x + x, tr.y + y).let { it.x / s to it.y / s }
+            pathLine = com.subspace.stickerlab.anim.SpecialMotion.outline(el.motion.path).map { (x, y) -> f(x, y) }
+            if (el.motion.path.curved) el.motion.path.points.forEachIndexed { i, pt ->
+                if (pt.hx == 0f && pt.hy == 0f) return@forEachIndexed
+                val a = f(pt.x, pt.y); val h = f(pt.x + pt.hx, pt.y + pt.hy); val h2 = f(pt.x - pt.hx, pt.y - pt.hy)
+                handleLines += h2 to h
+                val id = "${el.id}#$i"
+                handleMarks += AnchorMark("h:$id", "", h.first, h.second, 0xFF00E5FF.toInt(), u.placing?.kind == Placing.Kind.PATH_HANDLE && u.placing?.id == id)
+                if (a == h) handleLines.removeAt(handleLines.lastIndex)
+            }
+        }
+        val ownMarks = pathMarks + handleMarks + listOfNotNull(pivotMark)
+        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, pivots = ownMarks, empties = empties, parentLine = parentLine, pathLine = pathLine, handleLines = handleLines)
         val marks = doc.anchors.mapNotNull { a ->
             ev.anchorWorld(a.id)?.let { AnchorMark(a.id, a.name, it.x / s, it.y / s, a.colorArgb, a.id == u.selectedAnchorId) }
         }
@@ -1927,7 +1990,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ev.refWorld(el, ref)?.let { AnchorMark(path, Props.label(doc, path).substringAfter("› ").substringBeforeLast(" › Anchor"), it.x / s, it.y / s, 0xFF00B0FF.toInt(), u.placing?.id == path) }
             }
         }.orEmpty()
-        return Overlay(marks, corners, center, pivots + ownMarks, empties, parentLine)
+        return Overlay(marks, corners, center, pivots + ownMarks, empties, parentLine, pathLine = pathLine, handleLines = handleLines)
     }
 
     // ---- preset thumbnails ----------------------------------------------------------------

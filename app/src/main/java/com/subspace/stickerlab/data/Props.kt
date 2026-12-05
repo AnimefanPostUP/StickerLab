@@ -160,7 +160,7 @@ object Props {
             "g" -> BACKDROP_SPECS.firstOrNull { it.key == p[3] }
             "tn" -> TEXT_SPECS.firstOrNull { it.key == p[3] }
             "sh" -> ShapeSpecs.param(p[3])
-            "m" -> if (p.size >= 5) { if (p[4] == "offset") OFFSET_SPEC else MotionSpecs.spec(p[3])?.param(p[4]) } else null
+            "m" -> if (p.size >= 5) { if (p[4] == "offset") OFFSET_SPEC else MotionSpecs.spec(p[3])?.param(p[4]) ?: MotionSpecs.WEIGHTS.firstOrNull { it.key == p[4] } } else null
             "x" -> if (p.size >= 5) {
                 if (p[4] == "@opacity") OPACITY_SPEC else if (p[4] == "@offset") EFFECT_OFFSET_SPEC else el?.mod(p[3])?.spec?.param(p[4])
             } else null
@@ -192,7 +192,11 @@ object Props {
             "sh" -> el.shapeValue(p[3])
             "m" -> if (p.size >= 5) {
                 val fx = el.motion.fx(p[3])
-                when (p[4]) { "amount" -> fx.amount; "speed" -> fx.speed.toFloat(); "extra" -> fx.extra; "offset" -> el.motion.offsetOf(p[3]); else -> null }
+                when (p[4]) {
+                    "amount" -> fx.amount; "speed" -> fx.speed.toFloat(); "extra" -> fx.extra; "offset" -> el.motion.offsetOf(p[3])
+                    "wMove" -> fx.wMove; "wRotate" -> fx.wRotate; "wScale" -> fx.wScale
+                    else -> null
+                }
             } else null
             "x" -> if (p.size >= 5) {
                 val m = el.mod(p[3]) ?: return null
@@ -239,7 +243,11 @@ object Props {
                 "m" -> if (p.size >= 5) {
                     if (p[4] == "offset") el.copy(motion = el.motion.withOffset(p[3], v)) else {
                         val fx = el.motion.fx(p[3])
-                        val nf = when (p[4]) { "amount" -> fx.copy(amount = v); "speed" -> fx.copy(speed = Math.round(v)); "extra" -> fx.copy(extra = v); else -> fx }
+                        val nf = when (p[4]) {
+                            "amount" -> fx.copy(amount = v); "speed" -> fx.copy(speed = Math.round(v)); "extra" -> fx.copy(extra = v)
+                            "wMove" -> fx.copy(wMove = v); "wRotate" -> fx.copy(wRotate = v); "wScale" -> fx.copy(wScale = v)
+                            else -> fx
+                        }
                         el.copy(motion = el.motion.withFx(p[3], nf))
                     }
                 } else el

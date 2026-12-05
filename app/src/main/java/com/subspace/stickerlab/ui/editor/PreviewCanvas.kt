@@ -284,6 +284,14 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
         drawLine(accent.copy(alpha = 0.5f), a, b, 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())))
         drawCircle(accent.copy(alpha = 0.6f), 2.5.dp.toPx(), a)
     }
+    // the selected element's path (curved or straight) and its curve handles
+    if (o.pathLine.size >= 2) {
+        val path = Path()
+        o.pathLine.forEachIndexed { i, (x, y) -> val p = pt(x, y); if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y) }
+        drawPath(path, Color.Black.copy(alpha = 0.35f), style = Stroke(3.dp.toPx()))
+        drawPath(path, Color(0xFFFFB300).copy(alpha = 0.85f), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 3.dp.toPx()))))
+    }
+    o.handleLines.forEach { (a, b) -> drawLine(Color(0xFF00E5FF).copy(alpha = 0.7f), pt(a.first, a.second), pt(b.first, b.second), 1.dp.toPx()) }
     o.empties.forEach { e ->
         val p = pt(e.x, e.y)
         val c = if (e.selected) accent else Color(0xFFFFC107)
