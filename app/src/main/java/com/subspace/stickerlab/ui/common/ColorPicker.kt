@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -201,9 +202,21 @@ fun ColorPickerPanel(
                     )
                 }
             }
-            // title · old | new · wheel / sliders · channels · eyedropper
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(request.title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, lineHeight = 16.sp)
+            // title · hex value · cancel / ok (the color's own name is next to the bubbles, not repeated here)
+            val picked = siblings.firstOrNull { it.selected }?.name
+            val title = if (siblings.size > 1 && picked != null) {
+                request.title.removeSuffix(picked).trimEnd().removeSuffix("›").removeSuffix("·").trimEnd().ifEmpty { "Color" }
+            } else request.title
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, lineHeight = 16.sp)
+                ValueButton("#%06X".format(color and 0xFFFFFF), KeyboardType.Ascii, width = 84) { t ->
+                    parseHex(t)?.let { setArgb(it) }
+                }
+                TextButton(onClick = ::cancel, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Cancel") }
+                TextButton(onClick = ::confirm, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("OK") }
+            }
+            // old | new · wheel / sliders · channels · eyedropper
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
                 NewOld(color, request.original) { setArgb(request.original) }
                 val other = if (view == PickerView.WHEEL) PickerView.SLIDERS else PickerView.WHEEL
                 Box(
@@ -257,18 +270,6 @@ fun ColorPickerPanel(
                     }
                 }
                 PickerView.SLIDERS -> ChannelSliders(channels, color, h, sat, v, ::setArgb, ::setHsv)
-            }
-
-            // hex value · cancel / ok
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Hex", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(6.dp))
-                ValueButton("#%06X".format(color and 0xFFFFFF), KeyboardType.Ascii, width = 92) { t ->
-                    parseHex(t)?.let { setArgb(it) }
-                }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = ::cancel) { Text("Cancel") }
-                TextButton(onClick = ::confirm) { Text("OK") }
             }
         }
     }

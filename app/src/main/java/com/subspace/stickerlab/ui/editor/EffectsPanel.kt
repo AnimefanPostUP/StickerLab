@@ -21,6 +21,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Hive
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.BubbleChart
+import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material.icons.filled.TagFaces
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -296,6 +306,7 @@ fun groupIcon(g: ModGroup): androidx.compose.ui.graphics.vector.ImageVector = wh
     ModGroup.REACTION -> Icons.Filled.EmojiEmotions
     ModGroup.MEME -> Icons.Filled.TagFaces
     ModGroup.TEXT -> Icons.Filled.TextFields
+    ModGroup.BACKGROUND -> Icons.Filled.Wallpaper
 }
 
 /**
@@ -312,39 +323,101 @@ fun AddEffectGrid(
     nav: PickerNav? = null,
     tried: ModType? = null,
     onTry: ((ModType) -> Unit)? = null,
+    /** Effects › Backgrounds: previews of the variations, the one tried, try / add one (by variation). */
+    bgPreviews: Map<Int, List<androidx.compose.ui.graphics.ImageBitmap>> = emptyMap(),
+    triedBg: Int? = null,
+    onTryBg: ((Int) -> Unit)? = null,
+    onPickBg: ((Int) -> Unit)? = null,
+    /** The Backgrounds tab was opened (its previews are wanted). */
+    onBackgrounds: () -> Unit = {},
     onPick: (ModType) -> Unit,
 ) {
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
-    // tabs: the normal effects and the effects only a text has (more tabs may join)
+    // tabs: the normal effects, the backgrounds and the effects only a text has
     var tab by rememberSaveable { mutableIntStateOf(0) }
     // the Text tab only where text effects work: a Text (or an FX Bundle, which may hold texts)
     val textAllowed = kind == ElementKind.TEXT || kind == ElementKind.FX_BUNDLE
-    if (textAllowed) com.subspace.stickerlab.ui.common.SegmentedBar(listOf("Effects", "Text"), tab, Modifier.padding(bottom = 4.dp)) { tab = it }
-    val textTab = tab == 1 && textAllowed
-    // Bones are added from the Motion tab
-    val groups = ModSpecs.byGroup().filter { (g, _) -> (g == ModGroup.TEXT) == textTab }
-        .map { (g, l) -> g to l.filter { it.type != ModType.BEND } }.filter { it.second.isNotEmpty() }
-    if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { (g, _) -> g.label to groupIcon(g) } }
-    groups.forEach { (g: ModGroup, specs) ->
-        PickerGroupTitle(g.label, nav)
-        ColumnGrid(specs, columns) { s ->
-            PickerTile(
-                s.label, preview = s.type == tried, dim = false, picture = Color.Transparent,
-                onClick = { onPick(s.type) }, onHold = onTry?.let { t -> { t(s.type) } },
-            ) {
-                Box(Modifier.fillMaxSize().background(CheckerBrush), contentAlignment = Alignment.Center) {
-                    val frames = previews[s.type]
+    val tabs = listOfNotNull("Effects", "Backgrounds", if (textAllowed) "Text" else null)
+    if (tab >= tabs.size) tab = 0
+    com.subspace.stickerlab.ui.common.SegmentedBar(tabs, tab, Modifier.padding(bottom = 4.dp)) { tab = it }
+    val bgTab = tab == 1
+    val textTab = tab == 2 && textAllowed
+    if (bgTab) LaunchedEffect(Unit) { onBackgrounds() }
+    if (bgTab) {
+        // Pattern (and later ready-made ones), then the variations by category
+        val own = ModSpecs.byGroup()[ModGroup.BACKGROUND].orEmpty().filter { it.type != ModType.BACKGROUND }
+        val bs = com.subspace.stickerlab.anim.BgStyles
+        if (nav != null) androidx.compose.runtime.SideEffect {
+            nav.groups = listOf("Patterns" to Icons.Filled.Wallpaper) + bs.CATEGORIES.mapIndexed { i, c -> c to bgCategoryIcon(i) }
+        }
+        PickerGroupTitle("Patterns", nav)
+        EffectTiles(own, columns, previews, tick, tried, onTry, onPick)
+        bs.CATEGORIES.forEachIndexed { ci, name ->
+            PickerGroupTitle(name, nav)
+            ColumnGrid(bs.styles.indices.filter { bs.styles[it].cat == ci }, columns) { i ->
+                val st = bs.styles[i]
+                PickerTile(
+                    st.name, preview = i == triedBg, dim = false, picture = Color(st.colors[0]),
+                    onClick = { onPickBg?.invoke(i) }, onHold = onTryBg?.let { t -> { t(i) } },
+                ) {
+                    val frames = bgPreviews[i]
                     if (frames.isNullOrEmpty()) {
-                        Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
+                        Icon(Icons.Filled.Wallpaper, null, Modifier.size(18.dp), tint = Color(st.colors[1]).copy(alpha = 0.7f))
                     } else {
-                        androidx.compose.foundation.Image(frames[tick % frames.size], s.label, Modifier.fillMaxSize())
+                        androidx.compose.foundation.Image(frames[tick % frames.size], st.name, Modifier.fillMaxSize())
                     }
                 }
             }
         }
+        Hint("Backgrounds fill the frame behind the element (Blend: Over lays them on top). Hold one to try it; tap it then to keep it.")
+        return
+    }
+    // Bones are added from the Motion tab; backgrounds have their own tab
+    val groups = ModSpecs.byGroup().filter { (g, _) -> g != ModGroup.BACKGROUND && (g == ModGroup.TEXT) == textTab }
+        .map { (g, l) -> g to l.filter { it.type != ModType.BEND } }.filter { it.second.isNotEmpty() }
+    if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { (g, _) -> g.label to groupIcon(g) } }
+    groups.forEach { (g: ModGroup, specs) ->
+        PickerGroupTitle(g.label, nav)
+        EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
     }
     Hint("Hold an effect to try it on the element (orange); tap it then to keep it, close with X to drop it.")
+}
+
+/** Effect types as tiles of the add menu, with their live previews (frame [tick]). */
+@Composable
+private fun EffectTiles(
+    specs: List<com.subspace.stickerlab.data.ModSpec>, columns: Int,
+    previews: Map<ModType, List<androidx.compose.ui.graphics.ImageBitmap>>, tick: Int,
+    tried: ModType?, onTry: ((ModType) -> Unit)?, onPick: (ModType) -> Unit,
+) = ColumnGrid(specs, columns) { s ->
+    PickerTile(
+        s.label, preview = s.type == tried, dim = false, picture = Color.Transparent,
+        onClick = { onPick(s.type) }, onHold = onTry?.let { t -> { t(s.type) } },
+    ) {
+        Box(Modifier.fillMaxSize().background(CheckerBrush), contentAlignment = Alignment.Center) {
+            val frames = previews[s.type]
+            if (frames.isNullOrEmpty()) {
+                Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
+            } else {
+                androidx.compose.foundation.Image(frames[tick % frames.size], s.label, Modifier.fillMaxSize())
+            }
+        }
+    }
+}
+
+/** The jump strip's icon of a background category ([com.subspace.stickerlab.anim.BgStyles.CATEGORIES]). */
+private fun bgCategoryIcon(i: Int): androidx.compose.ui.graphics.vector.ImageVector = when (i) {
+    0 -> Icons.Filled.ViewWeek
+    1 -> Icons.Filled.BubbleChart
+    2 -> Icons.Filled.GridOn
+    3 -> Icons.Filled.WbSunny
+    4 -> Icons.Filled.Waves
+    5 -> Icons.Filled.Cloud
+    6 -> Icons.Filled.Hive
+    7 -> Icons.Filled.Favorite
+    8 -> Icons.Filled.Album
+    else -> Icons.Filled.NightsStay
 }
 
 /** A light checkerboard so transparent previews read as transparent. */

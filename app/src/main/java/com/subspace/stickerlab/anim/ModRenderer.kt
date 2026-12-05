@@ -399,6 +399,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 Out.DRAWN
             }
             ModType.PATTERN -> pattern(m, ctx, c)
+            ModType.BACKGROUND -> backgroundFx(m, ctx, c)
             ModType.POSTERIZE -> posterize(ctx, c, m.i("levels").coerceAtLeast(2))
             ModType.GRADIENT_MAP -> gradientMap(m, ctx, c)
             ModType.GLOW -> {

@@ -683,8 +683,16 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 val fxPreviews by vm.effectThumbs.collectAsStateWithLifecycle()
                 LaunchedEffect(addEffectOpen, ui.selected?.id) { if (addEffectOpen) vm.requestEffectThumbs() }
                 val tried = trying?.let { vm.triedEffectType() }
+                val bgPreviews by vm.bgThumbs.collectAsStateWithLifecycle()
+                val triedBg = trying?.let { vm.triedBackground() }
                 AddEffectGrid(
                     fxPreviews, ui.selected?.kind, prefs.pickerColumns, fxNav, tried, onTry = vm::tryEffect,
+                    bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = vm::tryBackground,
+                    onPickBg = { i ->
+                        if (i == triedBg) vm.keepTry() else { vm.discardTry(); vm.addBackground(i) }
+                        addEffectOpen = false
+                    },
+                    onBackgrounds = vm::requestBgThumbs,
                 ) { type ->
                     if (type == tried) vm.keepTry() else { vm.discardTry(); vm.addMod(type) }
                     addEffectOpen = false

@@ -1101,6 +1101,72 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (type == ModType.BEND && el.rig.joints.isEmpty()) startRig(el.id)
     }
 
+    /** A Background effect of variation [style] ([com.subspace.stickerlab.anim.BgStyles]): its name and colors. */
+    private fun backgroundMod(style: Int): VisualMod {
+        val st = com.subspace.stickerlab.anim.BgStyles.get(style)
+        return VisualMod.create(ModType.BACKGROUND).copy(
+            label = st.name,
+            params = mapOf("style" to style.toFloat()),
+            colors = mapOf("c1" to st.colors[0], "c2" to st.colors[1], "c3" to st.colors[2]),
+        )
+    }
+
+    /** Effects › Backgrounds: adds variation [style] to the selected element. */
+    fun addBackground(style: Int) {
+        val el = _ui.value.selected ?: return
+        val mod = backgroundMod(style)
+        editSel { it.copy(mods = it.mods + mod) }
+        com.subspace.stickerlab.ui.common.Folds.set("fx/${el.id}/${mod.id}", true)
+    }
+
+    /** Holding a background in the add menu: added for a look (the previous one tried goes). */
+    fun tryBackground(style: Int) {
+        discardTry()
+        val el = _ui.value.selected ?: return
+        val mod = backgroundMod(style)
+        update { d -> d.updateElement(el.id) { it.copy(mods = it.mods + mod) } }
+        _trying.value = el.id to "fx:${mod.id}"
+    }
+
+    /** The background variation being tried (null = none, or another effect). */
+    fun triedBackground(): Int? = _trying.value?.takeIf { it.second.startsWith("fx:") }?.let { (e, w) ->
+        _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.takeIf { it.type == ModType.BACKGROUND }?.i("style")
+    }
+
+    /** Live previews of the background variations (Effects › Backgrounds), by variation. */
+    private val _bgThumbs = MutableStateFlow<Map<Int, List<ImageBitmap>>>(emptyMap())
+    val bgThumbs: StateFlow<Map<Int, List<ImageBitmap>>> = _bgThumbs.asStateFlow()
+    private var bgThumbJob: kotlinx.coroutines.Job? = null
+
+    /** Renders a short loop of every background variation (once; they do not depend on the element). */
+    fun requestBgThumbs() {
+        val bs = com.subspace.stickerlab.anim.BgStyles
+        if (_bgThumbs.value.size >= bs.size || bgThumbJob?.isActive == true) return
+        bgThumbJob = viewModelScope.launch(Dispatchers.Default) {
+            val have = _bgThumbs.value.toMutableMap()
+            val n = BG_THUMB
+            for (i in 0 until bs.size) {
+                if (i in have) continue
+                kotlinx.coroutines.yield()
+                val st = bs.get(i)
+                val spec = com.subspace.stickerlab.data.ModSpecs.spec(ModType.BACKGROUND)
+                fun p(k: String) = spec.param(k)?.default ?: 0f
+                val frames = runCatching {
+                    List(BG_THUMB_FRAMES) { f ->
+                        bs.render(
+                            st, n, n, n / 2f, n / 2f, n.toFloat(), f / BG_THUMB_FRAMES.toFloat(), 1,
+                            p("scale"), p("angle"), p("detail"), p("soft"), 0, st.colors[0], st.colors[1], st.colors[2],
+                        ).asImageBitmap()
+                    }
+                }.getOrNull() ?: continue
+                have[i] = frames
+                // a few at a time: fewer updates of the menu
+                if (i % 4 == 3 || i == bs.size - 1) _bgThumbs.value = have.toMap()
+            }
+            _bgThumbs.value = have.toMap()
+        }
+    }
+
     // ---- trying an effect / motion from the add menus (hold = preview) ----------------------
 
     /** What is being tried from an add menu: element, and an effect id ("fx:") or a motion name ("mo:"). */
@@ -3044,6 +3110,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val PREVIEW = 400
         const val THUMB = 128
         const val THUMB_FRAMES = 12
+        /** Background variation previews: size (pixels) and frames per loop. */
+        const val BG_THUMB = 72
+        const val BG_THUMB_FRAMES = 12
         const val MAX_HISTORY = 100
         /** Most background workers rendering preview frames ahead of playback. */
         const val AHEAD_WORKERS = 3

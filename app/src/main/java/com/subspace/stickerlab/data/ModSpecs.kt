@@ -36,6 +36,8 @@ enum class ModGroup(val label: String) {
     TRANSITION("Transitions"), OVERLAY("Overlay"), CAMERA("Camera"), REACTION("Reactions"), MEME("Meme"),
     /** Only for Text elements: they change the letters themselves (see [ModType.isText]). */
     TEXT("Text"),
+    /** Patterns over the frame (their own tab of the add menu: Pattern and the Background variations). */
+    BACKGROUND("Backgrounds"),
 }
 
 /**
@@ -159,6 +161,8 @@ enum class ModType {
     TEXT_SCRAMBLE, TEXT_GLITCH, TEXT_NEON, TEXT_EXTRUDE, TEXT_ARC, TEXT_MARQUEE, TEXT_COUNTER, TEXT_KARAOKE, TEXT_WORDS,
     TEXT_FLY_IN, TEXT_SLIDE_IN, TEXT_BLUR_IN, TEXT_MELT, TEXT_JELLY, TEXT_WRITE, TEXT_CHASE, TEXT_DOCK, TEXT_FLAP,
     TEXT_RAIN, TEXT_TRACKING, TEXT_RANSOM, TEXT_SPARKLE,
+    /** One of the background variations ([com.subspace.stickerlab.anim.BgStyles], by its "style"). */
+    BACKGROUND,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([ModGroup.TEXT]). */
@@ -222,7 +226,7 @@ object ModSpecs {
             description = "Moving rainbow bands over the colors (black lines stay black).",
         ),
         ModSpec(
-            ModType.PATTERN, "Pattern", ModGroup.COLOR,
+            ModType.PATTERN, "Pattern", ModGroup.BACKGROUND,
             listOf(
                 ch("pattern", "Pattern", 1, *Pattern.entries.map { it.label }.toTypedArray()),
                 ch("area", "Area", 0, "Element", "Keyed area", "Whole frame"),
@@ -233,6 +237,24 @@ object ModSpecs {
             listOf(col("a", "Color 1", 0xFFFFD43B), col("b", "Color 2", 0xFFFF4D8D)),
             blend = ModBlend.MULTIPLY, clip = true, anchorLabel = "Center",
             description = "Animated pattern on the element, in the keyed-out area (e.g. a rainbow border) or over the frame.",
+        ),
+        ModSpec(
+            ModType.BACKGROUND, "Background", ModGroup.BACKGROUND,
+            listOf(
+                hidden("style", 0f, 999f, 0f, ParamKind.INT),
+                ch("area", "Area", 0, "Whole frame", "Element shape", "Keyed area"),
+                n("speed", "Speed", -4, 4, 1),
+                f("scale", "Size", 0f, 1f, 0.5f, TrackHint.WIDTH),
+                f("angle", "Angle", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"),
+                f("detail", "Detail", 0f, 1f, 0.5f),
+                f("soft", "Softness", 0f, 1f, 0.1f, TrackHint.SOFTNESS),
+                n("seed", "Seed", 0, 99, 0, TrackHint.PLAIN),
+            ),
+            listOf(col("c1", "Color 1", 0xFF1B1B3A), col("c2", "Color 2", 0xFFFF4D8D), col("c3", "Color 3", 0xFFFFFFFF)),
+            blend = ModBlend.BEHIND, clip = true, anchorLabel = "Center",
+            description = "An animated background over the whole frame, behind the element (Blend: Over to lay it on top). " +
+                "Area: the whole frame, only the element's shape or the keyed-out area. Detail changes each variation's own " +
+                "feature (line width, number of rays, how wavy…); Seed picks other random shapes.",
         ),
         ModSpec(
             ModType.POSTERIZE, "Posterize", ModGroup.COLOR,
