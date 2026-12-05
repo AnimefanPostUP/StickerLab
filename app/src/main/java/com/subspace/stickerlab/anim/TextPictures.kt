@@ -99,6 +99,30 @@ object Fonts {
         return "app:" + out.name
     }
 
+    /**
+     * Adds the font file [src] (bundled in a project file) to the app's fonts as [name]; its "app:"
+     * reference. The same font already there is reused; another one of that name is kept, so this
+     * one gets a new name. Null = not a font this device can read.
+     */
+    fun install(context: Context, src: File, name: String): String? {
+        init(context)
+        val d = dir ?: return null
+        val clean = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").let { if (it.substringAfterLast('.', "").lowercase() in EXT) it else "$it.ttf" }
+        val base = clean.substringBeforeLast('.')
+        val ext = clean.substringAfterLast('.')
+        var out = File(d, clean)
+        var n = 2
+        while (out.exists()) {
+            if (out.length() == src.length() && out.readBytes().contentEquals(src.readBytes())) return "app:" + out.name
+            out = File(d, "${base}_$n.$ext")
+            n++
+        }
+        src.copyTo(out)
+        if (runCatching { Typeface.createFromFile(out) }.getOrNull() == null) { out.delete(); return null }
+        synchronized(this) { faces.remove(out.path) }
+        return "app:" + out.name
+    }
+
     fun delete(ref: String) {
         if (!ref.startsWith("app:")) return
         file(ref)?.delete()

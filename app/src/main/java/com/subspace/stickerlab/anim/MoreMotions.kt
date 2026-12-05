@@ -448,6 +448,7 @@ internal object MoreMotions {
                 val bobs = fx.v("bobs", 4f).toInt()
                 m.postTranslate(dirSign * (-d + 2f * d * f), if (bobs > 0) -a * 0.08f * s * abs(sin(PIF * bobs * f)) else 0f)
             }
+            else -> MoreMotions2.apply(name, fx, t, s, hw, hh, m, pv)
         }
     }
 

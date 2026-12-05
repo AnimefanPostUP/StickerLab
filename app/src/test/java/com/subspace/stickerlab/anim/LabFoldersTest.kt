@@ -21,6 +21,17 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class LabFoldersTest {
     @Test
+    fun projectStaysListedWithoutItsFirstPicture() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val id = LabStore.create(ctx, Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888), AnimDoc.NEW, "No first picture")
+        // Resources › Media: the first picture removed
+        assertTrue(java.io.File(LabStore.dir(ctx, id), LabStore.STICKER).delete())
+        assertTrue(LabStore.list(ctx).any { it.name == id })
+        assertEquals("No first picture", LabStore.meta(LabStore.dir(ctx, id)).title)
+        LabStore.loadDoc(LabStore.dir(ctx, id))
+    }
+
+    @Test
     fun foldersHoldProjects() {
         val ctx = RuntimeEnvironment.getApplication()
         val bmp = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)

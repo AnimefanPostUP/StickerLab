@@ -32,6 +32,13 @@ import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Cyclone
 import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Hive
@@ -106,7 +113,7 @@ import com.subspace.stickerlab.ui.common.Tracks
 
 /**
  * The visual effects of the selected element: a stack of modifiers (any kind, several of a
- * kind), applied top to bottom. Each has on / off, order, blend mode, opacity, "only on the
+ * kind), listed like Layers: the bottom one is applied first, the top one last. Each has on / off, order, blend mode, opacity, "only on the
  * shape", its values, colors, text and anchor, and a popup to copy / paste / link it.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -132,8 +139,11 @@ fun EffectsPanel(
                     ElementKind.CAMERA -> "Camera effects work on the finished picture (everything the camera sees, like a filter on the output), after every element's own effects. Shown with the camera view on and in the export.\n\n"
                     ElementKind.FX_BUNDLE -> "These effects are added to every element the bundle reaches (${el.bundle.target.label.lowercase()}, see Element tab).\n\n"
                     else -> ""
-                } + "Effects are modifiers, applied top to bottom: add as many as you like (also several of one kind), " +
-                    "change their order and blend mode. Copy them to other elements with ⋮ or the copy button.",
+                } + "Effects are modifiers: add as many as you like (also several of one kind). " +
+                    "The list reads like Layers: the bottom effect is applied first, right on the element, and each one above " +
+                    "works on the result below it, so the top one is applied last (on top of all the others).\n\n" +
+                    "Change the order with the arrows or drag an effect by its handle (⠿). Tap the blend mode on an effect's bar " +
+                    "to change how it is mixed in. Copy effects to other elements with ⋮ or the copy button.",
             )
         }
         MiniButton(Icons.Filled.ContentCopy, "Copy all effects", enabled = el.mods.isNotEmpty()) { vm.copyAllEffects(el.id) }
@@ -146,10 +156,47 @@ fun EffectsPanel(
     if (el.mods.isEmpty()) {
         Hint("No effects yet: tap + Effect.")
     }
-    // Bones are set in their own tab (they stay in the stack: the effects after them see the bent picture)
-    val shown = el.mods.filter { it.type != ModType.BEND }
+    // Bones are set in their own tab (they stay in the stack: the effects after them see the bent picture).
+    // Shown like Layers: the last one applied on top, the first one at the bottom.
+    val shown = el.mods.filter { it.type != ModType.BEND }.asReversed()
+    val shownNow by androidx.compose.runtime.rememberUpdatedState(shown)
+    // dragging an effect by its handle: which one, how far it is from its place (px), the cards' heights
+    var dragId by remember { mutableStateOf<String?>(null) }
+    var dragY by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val heights = remember { androidx.compose.runtime.snapshots.SnapshotStateMap<String, Int>() }
     shown.forEachIndexed { i, m ->
-        ModCard(m, i, shown.size, el.id, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace, onMenu = { host?.open(Props.mod(el.id, m.id)) }, onTiming = { onTiming("fx:${m.id}") })
+        androidx.compose.runtime.key(m.id) {
+            val dragging = dragId == m.id
+            val handle = Modifier.pointerInput(m.id) {
+                detectDragGestures(
+                    onDragStart = { dragId = m.id; dragY = 0f },
+                    onDragEnd = { dragId = null; dragY = 0f; vm.commit() },
+                    onDragCancel = { dragId = null; dragY = 0f; vm.commit() },
+                ) { change, amount ->
+                    change.consume()
+                    dragY += amount.y
+                    // past half of the neighbour: they swap (down the list = earlier in the stack)
+                    val list = shownNow
+                    val idx = list.indexOfFirst { it.id == m.id }
+                    if (dragY > 0f && idx in 0 until list.lastIndex) {
+                        val h = heights[list[idx + 1].id] ?: 0
+                        if (h > 0 && dragY > h / 2f) { vm.moveMod(m.id, up = true, live = true); dragY -= h }
+                    } else if (dragY < 0f && idx > 0) {
+                        val h = heights[list[idx - 1].id] ?: 0
+                        if (h > 0 && -dragY > h / 2f) { vm.moveMod(m.id, up = false, live = true); dragY += h }
+                    }
+                }
+            }
+            Box(
+                Modifier.onGloballyPositioned { heights[m.id] = it.size.height }
+                    .then(if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragY; shadowElevation = 12f; alpha = 0.92f } else Modifier),
+            ) {
+                ModCard(
+                    m, i, shown.size, el.id, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace,
+                    onMenu = { host?.open(Props.mod(el.id, m.id)) }, onTiming = { onTiming("fx:${m.id}") }, dragHandle = handle,
+                )
+            }
+        }
     }
     if (shown.size != el.mods.size) Hint("This element has Bones: they are set in the Bones tab.")
 }
@@ -168,6 +215,8 @@ private fun ModCard(
     onPlace: (Placing) -> Unit,
     onMenu: () -> Unit,
     onTiming: () -> Unit = {},
+    /** The drag handle's gesture (drag the card to another place in the list). */
+    dragHandle: Modifier = Modifier,
 ) {
     // per element and effect, so it stays put when switching tabs / elements or moving effects
     com.subspace.stickerlab.ui.common.Folds.Init()
@@ -186,19 +235,42 @@ private fun ModCard(
     ) {
         Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
+                Icons.Filled.DragIndicator, "Drag to reorder",
+                dragHandle.size(width = 18.dp, height = 30.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            )
+            Icon(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, null,
                 Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { toggle() },
             )
             Text(
-                "${index + 1}. ${m.title}" + if (linked) " ⛓" else "",
+                "${count - index}. ${m.title}" + if (linked) " ⛓" else "",
                 Modifier.weight(1f).clickable { toggle() }, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textDecoration = if (m.on) null else TextDecoration.LineThrough,
                 color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
             )
-            Text(m.blend.label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            MiniButton(Icons.Filled.ArrowUpward, "Earlier", enabled = index > 0) { vm.moveMod(m.id, up = true) }
-            MiniButton(Icons.Filled.ArrowDownward, "Later", enabled = index < count - 1) { vm.moveMod(m.id, up = false) }
+            // the blend mode: tap for a menu of them
+            var blendMenu by remember { mutableStateOf(false) }
+            Box {
+                Text(
+                    m.blend.label + " ▾", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { blendMenu = true }
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)).padding(horizontal = 5.dp, vertical = 3.dp),
+                )
+                androidx.compose.material3.DropdownMenu(blendMenu, { blendMenu = false }) {
+                    Text("Blend", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                    ModBlend.entries.forEach { b ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(b.label, fontSize = 13.sp, fontWeight = if (b == m.blend) FontWeight.SemiBold else FontWeight.Normal) },
+                            onClick = { set(m.copy(blend = b), false); blendMenu = false },
+                            modifier = Modifier.height(36.dp),
+                        )
+                    }
+                }
+            }
+            // up the list = later in the stack (on top), like Layers
+            MiniButton(Icons.Filled.ArrowUpward, "Up (applied later)", enabled = index > 0) { vm.moveMod(m.id, up = false) }
+            MiniButton(Icons.Filled.ArrowDownward, "Down (applied earlier)", enabled = index < count - 1) { vm.moveMod(m.id, up = true) }
             MiniButton(Icons.Filled.MoreVert, "Copy / paste / link / delete", onClick = onMenu)
             Switch(m.on, { set(m.copy(on = it), false) }, Modifier.scale(0.65f))
         }
@@ -276,13 +348,8 @@ private fun ModCard(
             }
         }
         // how it is combined with the picture
-        SectionBox(boxKey("mix"), "Mixing", if (particles) 4 else 3) {
-            Text("Blend", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                ModBlend.entries.forEach { b ->
-                    FilterChip(b == m.blend, { set(m.copy(blend = b), false) }, label = { Text(b.label, fontSize = 10.sp) }, modifier = Modifier.height(26.dp))
-                }
-            }
+        // (the blend mode: on the effect's bar)
+        SectionBox(boxKey("mix"), "Mixing", if (particles) 3 else 2) {
             CompactSlider(
                 "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
                 icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(elId, m.id, "@opacity"),
@@ -365,7 +432,7 @@ fun ColorAdjustSection(ui: EditorUi, vm: EditorViewModel) {
             ParamControl(spec, Props.number(ui.doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Hint("Applied first, before the effects below.")
+            Hint("Applied first, before all the effects (even the bottom one).")
             Spacer(Modifier.weight(1f))
             if (!el.adjust.isDefault) {
                 androidx.compose.material3.TextButton(onClick = { vm.editSel { it.copy(adjust = com.subspace.stickerlab.data.ColorAdjust()) } }) { Text("Reset", fontSize = 12.sp) }
@@ -414,10 +481,58 @@ fun AddEffectGrid(
     onBackgrounds: () -> Unit = {},
     /** The tab shown ([FX_TAB_EFFECTS] …), picked with [FxTabIcons] in the panel's title row. */
     tab: Int = FX_TAB_EFFECTS,
+    /** Search text: not blank = the matches of every tab (by name or category). */
+    query: String = "",
     onPick: (ModType) -> Unit,
 ) {
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
+    val bs = com.subspace.stickerlab.anim.BgStyles
+    @Composable
+    fun bgTiles(indices: List<Int>) = ColumnGrid(indices, columns) { i ->
+        val st = bs.styles[i]
+        PickerTile(
+            st.name, preview = i == triedBg, dim = false, picture = Color(st.colors[0]),
+            onClick = { onPickBg?.invoke(i) }, onHold = onTryBg?.let { t -> { t(i) } },
+        ) {
+            val frames = bgPreviews[i]
+            if (frames.isNullOrEmpty()) {
+                Icon(Icons.Filled.Wallpaper, null, Modifier.size(18.dp), tint = Color(st.colors[1]).copy(alpha = 0.7f))
+            } else {
+                androidx.compose.foundation.Image(frames[tick % frames.size], st.name, Modifier.fillMaxSize())
+            }
+        }
+    }
+    val q = query.trim().lowercase()
+    if (q.isNotEmpty()) {
+        // searching: the matches of all tabs, by name or by their group's / category's name
+        LaunchedEffect(Unit) { onBackgrounds() }
+        fun hit(vararg names: String) = names.any { q in it.lowercase() }
+        val fx = ModSpecs.byGroup().filter { (g, _) -> g != ModGroup.BACKGROUND && (g != ModGroup.TEXT || textAllowed(kind)) }
+            .map { (g, l) -> g to l.filter { it.type != ModType.BEND && hit(it.label, g.label) } }.filter { it.second.isNotEmpty() }
+        val pats = ModSpecs.byGroup()[ModGroup.BACKGROUND].orEmpty().filter { it.type != ModType.BACKGROUND && hit(it.label, "Patterns", "Backgrounds") }
+        val bgs = bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci && hit(bs.styles[it].name, bs.CATEGORIES[ci]) } }
+            .filter { it.second.isNotEmpty() }
+        if (nav != null) androidx.compose.runtime.SideEffect {
+            nav.groups = fx.map { (g, _) -> g.label to groupIcon(g) } +
+                (if (pats.isNotEmpty()) listOf("Patterns" to Icons.Filled.Wallpaper) else emptyList()) +
+                bgs.map { (ci, _) -> bs.CATEGORIES[ci] to bgCategoryIcon(ci) }
+        }
+        fx.forEach { (g, specs) ->
+            PickerGroupTitle(g.label, nav)
+            EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
+        }
+        if (pats.isNotEmpty()) {
+            PickerGroupTitle("Patterns", nav)
+            EffectTiles(pats, columns, previews, tick, tried, onTry, onPick)
+        }
+        bgs.forEach { (ci, list) ->
+            PickerGroupTitle(bs.CATEGORIES[ci], nav)
+            bgTiles(list)
+        }
+        if (fx.isEmpty() && pats.isEmpty() && bgs.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
+        return
+    }
     // tabs (icons in the title row): the normal effects, the backgrounds and the effects only a text has
     val bgTab = tab == FX_TAB_BACKGROUNDS
     val textTab = tab == FX_TAB_TEXT && textAllowed(kind)
@@ -425,7 +540,6 @@ fun AddEffectGrid(
     if (bgTab) {
         // Pattern (and later ready-made ones), then the variations by category
         val own = ModSpecs.byGroup()[ModGroup.BACKGROUND].orEmpty().filter { it.type != ModType.BACKGROUND }
-        val bs = com.subspace.stickerlab.anim.BgStyles
         if (nav != null) androidx.compose.runtime.SideEffect {
             nav.groups = listOf("Patterns" to Icons.Filled.Wallpaper) + bs.ORDER.map { i -> bs.CATEGORIES[i] to bgCategoryIcon(i) }
         }
@@ -434,20 +548,7 @@ fun AddEffectGrid(
         bs.ORDER.forEach { ci ->
             val name = bs.CATEGORIES[ci]
             PickerGroupTitle(name, nav)
-            ColumnGrid(bs.styles.indices.filter { bs.styles[it].cat == ci }, columns) { i ->
-                val st = bs.styles[i]
-                PickerTile(
-                    st.name, preview = i == triedBg, dim = false, picture = Color(st.colors[0]),
-                    onClick = { onPickBg?.invoke(i) }, onHold = onTryBg?.let { t -> { t(i) } },
-                ) {
-                    val frames = bgPreviews[i]
-                    if (frames.isNullOrEmpty()) {
-                        Icon(Icons.Filled.Wallpaper, null, Modifier.size(18.dp), tint = Color(st.colors[1]).copy(alpha = 0.7f))
-                    } else {
-                        androidx.compose.foundation.Image(frames[tick % frames.size], st.name, Modifier.fillMaxSize())
-                    }
-                }
-            }
+            bgTiles(bs.styles.indices.filter { bs.styles[it].cat == ci })
         }
         Hint("Backgrounds fill the frame behind the element (Blend: Over lays them on top). Hold one to try it; tap it then to keep it.")
         return
@@ -498,6 +599,44 @@ fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(icon, label, Modifier.size(18.dp), tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/**
+ * The add-effect menu's top row: the search field (while [searching]) and the blend mode every
+ * effect added or tried from the menu gets ([blend]; null = each effect's own).
+ */
+@Composable
+fun AddEffectToolbar(searching: Boolean, query: String, onQuery: (String) -> Unit, blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (searching) {
+            OutlinedTextField(
+                query, onQuery, Modifier.weight(1f), singleLine = true,
+                placeholder = { Text("Search effects & backgrounds", fontSize = 12.sp) },
+                textStyle = MaterialTheme.typography.bodySmall,
+                trailingIcon = if (query.isNotEmpty()) ({ MiniButton(Icons.Filled.Close, "Clear") { onQuery("") } }) else null,
+            )
+        } else Spacer(Modifier.weight(1f))
+        Box {
+            FilterChip(
+                blend != null, { open = true },
+                label = { Text("Blend: ${blend?.label ?: "Default"} \u25BE", fontSize = 11.sp, maxLines = 1) },
+                modifier = Modifier.height(30.dp),
+            )
+            androidx.compose.material3.DropdownMenu(open, { open = false }) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Default (each effect's own)", fontSize = 13.sp, fontWeight = if (blend == null) FontWeight.SemiBold else FontWeight.Normal) },
+                    onClick = { onBlend(null); open = false },
+                )
+                ModBlend.entries.forEach { b ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(b.label, fontSize = 13.sp, fontWeight = if (b == blend) FontWeight.SemiBold else FontWeight.Normal) },
+                        onClick = { onBlend(b); open = false },
+                    )
+                }
             }
         }
     }

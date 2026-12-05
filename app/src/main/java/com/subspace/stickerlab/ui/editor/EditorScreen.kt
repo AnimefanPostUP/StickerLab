@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
@@ -695,12 +696,22 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 androidx.compose.runtime.mutableIntStateOf(defaultFxTab(fxKind))
             }
             val moNav = remember { PickerNav() }
+            // search in the add-effect menu (the magnifier in its title row), and the blend it adds effects with
+            var fxSearching by remember { mutableStateOf(false) }
+            var fxQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+            val fxBlend by vm.newFxBlend.collectAsStateWithLifecycle()
             HoverPanel(
                 visible = addEffectOpen,
                 onClose = { vm.keepTry(); addEffectOpen = false },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 header = {
                     Text("Add effect to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.IconButton(onClick = { fxSearching = !fxSearching; if (!fxSearching) fxQuery = "" }, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            androidx.compose.material.icons.Icons.Filled.Search, "Search", Modifier.size(20.dp),
+                            tint = if (fxSearching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     FxTabIcons(fxKind, fxTab) { fxTab = it }
                     Spacer(Modifier.width(6.dp))
                     ColumnsButton(prefs.pickerColumns, columnsSetter)
@@ -713,6 +724,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 val tried = trying?.let { vm.triedEffectType() }
                 val bgPreviews by vm.bgThumbs.collectAsStateWithLifecycle()
                 val triedBg = trying?.let { vm.triedBackground() }
+                AddEffectToolbar(fxSearching, fxQuery, { fxQuery = it }, fxBlend, vm::setNewFxBlend)
                 AddEffectGrid(
                     fxPreviews, ui.selected?.kind, prefs.pickerColumns, fxNav, tried, onTry = vm::tryEffect,
                     bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = vm::tryBackground,
@@ -722,6 +734,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     },
                     onBackgrounds = vm::requestBgThumbs,
                     tab = shownFxTab(fxTab, fxKind),
+                    query = if (fxSearching) fxQuery else "",
                 ) { type ->
                     if (type == tried) vm.keepTry() else { vm.discardTry(); vm.addMod(type) }
                     addEffectOpen = false

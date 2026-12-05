@@ -25,6 +25,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.AppPrefs
+import com.subspace.stickerlab.data.LabArchive
 import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.ui.common.LocalDoubleTapReset
 import com.subspace.stickerlab.ui.editor.EditorScreen
@@ -35,7 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
-    /** A sticker shared into the app ("Share" in StickerCreator), waiting to be opened. */
+    /** A sticker or project file shared into / opened with the app, waiting to be opened. */
     private val shared = mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,8 +60,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun takeShare(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND) {
-            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { shared.value = it }
+        when (intent?.action) {
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { shared.value = it }
+            // a project file opened from a file manager / messenger
+            Intent.ACTION_VIEW -> intent.data?.let { shared.value = it }
         }
     }
 }
@@ -74,15 +77,23 @@ private fun AppNav(shared: Uri?, onSharedTaken: () -> Unit) {
     val import: (Uri, String?) -> Unit = { uri, folder ->
         if (!importing) scope.launch {
             importing = true
+            // pictures become new animations; anything else is taken for a project file
+            val type = ctx.contentResolver.getType(uri).orEmpty()
+            val archive = !type.startsWith("image/") && (type.isNotEmpty() || uri.path.orEmpty().endsWith(".zip", ignoreCase = true))
             val r = withContext(Dispatchers.IO) {
                 runCatching {
-                    val out = AppPrefs.get(ctx).settings.value.defaultOutput
-                    LabStore.create(ctx, uri, AnimDoc.NEW.copy(output = out), folder)
+                    if (archive) LabArchive.import(ctx, uri, folder)
+                    else LabStore.create(ctx, uri, AnimDoc.NEW.copy(output = AppPrefs.get(ctx).settings.value.defaultOutput), folder)
                 }
             }
             importing = false
-            r.onSuccess { id -> nav.navigate("editor/$id") { popUpTo("home") } }
-                .onFailure { Toast.makeText(ctx, "Could not load the picture: ${it.message}", Toast.LENGTH_LONG).show() }
+            r.onSuccess { id ->
+                if (archive) Toast.makeText(ctx, "Project imported", Toast.LENGTH_SHORT).show()
+                nav.navigate("editor/$id") { popUpTo("home") }
+            }.onFailure {
+                val what = if (archive) "the project file" else "the picture"
+                Toast.makeText(ctx, "Could not load $what: ${it.message}", Toast.LENGTH_LONG).show()
+            }
         }
     }
     LaunchedEffect(shared) {

@@ -42,8 +42,13 @@ object LabStore {
     fun root(ctx: Context) = File(ctx.filesDir, "projects").apply { mkdirs() }
     fun dir(ctx: Context, id: String) = File(root(ctx), id)
 
+    /**
+     * The project folders: those with a document (or, from before there was one, the sticker).
+     * Not by the sticker alone: removing the first picture (Resources › Media) deletes
+     * sticker.png, and the project then went missing from the home screen.
+     */
     fun list(ctx: Context): List<File> =
-        root(ctx).listFiles { f -> f.isDirectory && File(f, STICKER).exists() }?.toList().orEmpty()
+        root(ctx).listFiles { f -> f.isDirectory && (File(f, DOC).exists() || File(f, STICKER).exists()) }?.toList().orEmpty()
 
     /** New project from an image (PNG with transparency, typically from StickerCreator). */
     fun create(ctx: Context, uri: Uri, doc: AnimDoc, folder: String? = null): String {

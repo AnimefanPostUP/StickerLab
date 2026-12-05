@@ -32,6 +32,12 @@ private val FAQ = listOf(
             "appears at the top. The checklist button selects several at once. Long-press a folder to rename or remove " +
             "it (its animations move back to the top level) or to give it a picture and a color (Icon & color). " +
             "Stickers imported while a folder is open go into it; \"All\" lists every animation.",
+    "How do I back up a project or send it to someone?" to
+        "Long-press an animation › Share project file (to a messenger, mail, Drive…) or Save project file…. A project " +
+            "file (.stickerlab.zip) holds everything: pictures, animation, title and the fonts its texts use. The " +
+            "import / export button at the top saves many at once (all, a folder or the selection) into a folder you pick, " +
+            "as project files or as finished GIFs. Import project files… opens them again as new animations (in the open " +
+            "folder); a project file opened or shared from another app is imported the same way.",
     "How does the Layers list work?" to
         "Top = in front. Tap a row to select it (the other tabs edit it), the eye shows / hides it, " +
         "the arrows move it one step in the drawing order. \"New\" adds a sticker, particles, a folder, " +

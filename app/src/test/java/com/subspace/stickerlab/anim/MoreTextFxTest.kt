@@ -10,6 +10,7 @@ import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.TextSettings
 import com.subspace.stickerlab.data.VisualMod
 import org.junit.Assert.assertTrue
+import kotlin.math.abs
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -52,5 +53,40 @@ class MoreTextFxTest {
         File("build/render-check").mkdirs()
         File("build/render-check/more-text.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    /** Those that change on purpose every few frames (a new random look each step): no smooth seam to check. */
+    private val stepped = setOf(
+        ModType.TEXT_BOIL, ModType.TEXT_DISCO, ModType.TEXT_MOCKING, ModType.TEXT_LEET, ModType.TEXT_SLOT, ModType.TEXT_MATRIX, ModType.TEXT_ANGRY,
+    )
+
+    private fun render(l: TextPictures.TextLayout, m: VisualMod, t: Float): IntArray {
+        val b = Bitmap.createBitmap(l.w + 160, l.h + 160, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b); c.translate(80f, 80f)
+        TextFx.draw(c, l, listOf(m), t)
+        return IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+    }
+
+    private fun differing(a: IntArray, b: IntArray): Int = a.indices.count { i ->
+        val p = a[i]; val q = b[i]
+        abs(Color.alpha(p) - Color.alpha(q)) > 60 || abs(Color.red(p) - Color.red(q)) > 60 || abs(Color.green(p) - Color.green(q)) > 60 || abs(Color.blue(p) - Color.blue(q)) > 60
+    }
+
+    @Test
+    fun thirdSetMovesAndLoopsSeamlessly() {
+        val third = ModType.entries.filter { it.ordinal >= ModType.TEXT_BOUNCE_ROW.ordinal && ModSpecs.spec(it).group == ModGroup.TEXT }
+        assertTrue(third.size >= 50)
+        val l = TextPictures.layout(TextSettings(text = "Hello 42", colorArgb = Color.rgb(255, 140, 40), outlineArgb = Color.BLACK, outline = 0.2f), 160)
+        val problems = mutableListOf<String>()
+        for (type in third) {
+            val m = VisualMod.create(type)
+            val start = render(l, m, 0f)
+            if (listOf(0.13f, 0.31f, 0.52f, 0.77f).none { differing(start, render(l, m, it)) > 30 }) problems += "$type does not change"
+            if (type !in stepped) {
+                val d = differing(start, render(l, m, 0.99995f))
+                if (d > start.size / 400) problems += "$type: the loop's end does not meet its start ($d px)"
+            }
+        }
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
     }
 }

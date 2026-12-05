@@ -1,0 +1,104 @@
+package com.subspace.stickerlab.data
+
+/** The third set of text effects ([com.subspace.stickerlab.anim.TextFxMore2]). */
+internal object MoreTextSpecs2 {
+    private fun f(key: String, label: String, min: Float, max: Float, def: Float, track: TrackHint = TrackHint.PLAIN, format: String? = null) =
+        ParamSpec(key, label, min, max, def, ParamKind.FLOAT, track = track, format = format)
+
+    private fun n(key: String, label: String, min: Int, max: Int, def: Int, track: TrackHint = TrackHint.SPEED) =
+        ParamSpec(key, label, min.toFloat(), max.toFloat(), def.toFloat(), ParamKind.INT, track = track, format = "%.0f")
+
+    private fun ch(key: String, label: String, def: Int, vararg options: String) =
+        ParamSpec(key, label, 0f, (options.size - 1).toFloat(), def.toFloat(), ParamKind.CHOICE, options.toList())
+
+    private fun b(key: String, label: String, def: Boolean) = ParamSpec(key, label, 0f, 1f, if (def) 1f else 0f, ParamKind.BOOL)
+
+    private fun col(key: String, label: String, def: Long) = ColorSpec(key, label, def.toInt())
+
+    private fun amt(label: String, def: Float = 0.5f, track: TrackHint = TrackHint.PLAIN) = f("amount", label, 0f, 1f, def, track)
+    private fun loops(label: String, def: Int = 1, max: Int = 8) = n("speed", label, 1, max, def)
+    private fun repeats(def: Int = 1) = n("speed", "Repeats", 1, 4, def)
+    private fun delay(def: Float = 0.5f) = f("spread", "Letter delay", 0f, 1f, def, TrackHint.WIDTH)
+    private fun hold(def: Float = 0.4f) = f("hold", "Hold", 0f, 0.9f, def, TrackHint.WIDTH)
+    private fun order() = ch("order", "Order", 0, "Left → right", "Right → left", "Center out", "Random")
+    private fun length() = f("length", "Wave length", 0f, 1f, 0.3f, TrackHint.WIDTH)
+    private fun seed() = n("seed", "Seed", 0, 99, 1, TrackHint.PLAIN)
+
+    /** Come in, hold, leave: the settings they share (and [extra] of their own). */
+    private fun entry(type: ModType, label: String, amount: String, description: String, vararg extra: ParamSpec, def: Float = 0.5f) =
+        ModSpec(type, label, ModGroup.TEXT, listOf(amt(amount, def, TrackHint.WIDTH), repeats(), delay(), hold()) + extra.toList() + order(), description = description)
+
+    private fun spec(type: ModType, label: String, params: List<ParamSpec>, description: String, colors: List<ColorSpec> = emptyList()) =
+        ModSpec(type, label, ModGroup.TEXT, params, colors, description = description)
+
+    val specs: List<ModSpec> = listOf(
+        // ---- moving loops ----
+        spec(ModType.TEXT_BOUNCE_ROW, "Bouncing row", listOf(amt("Height", 0.5f, TrackHint.HEIGHT), loops("Bounces / loop", 2), length()), "The letters bounce one after another like balls in a row."),
+        spec(ModType.TEXT_TILT_WAVE, "Tilt wave", listOf(amt("Tilt", 0.5f, TrackHint.ANGLE), loops("Waves / loop"), length()), "A wave of tilting runs through the letters."),
+        spec(ModType.TEXT_SIZE_WAVE, "Size wave", listOf(amt("Size change", 0.4f, TrackHint.WIDTH), loops("Waves / loop"), length()), "Letters grow and shrink in a wave."),
+        spec(ModType.TEXT_HANG, "Hanging letters", listOf(amt("Swing", 0.5f, TrackHint.ANGLE), loops("Swings / loop"), delay(0.5f)), "Every letter hangs from its top and swings, like a garland."),
+        spec(ModType.TEXT_BOIL, "Boiling (hand-drawn)", listOf(amt("Wobble", 0.4f, TrackHint.NOISE), n("speed", "Redraws / loop", 2, 24, 12)), "The letters jitter a little every few frames, like a hand-drawn animation."),
+        spec(ModType.TEXT_SWAY, "Seaweed sway", listOf(amt("Sway", 0.5f, TrackHint.WIDTH), loops("Sways / loop")), "Letters sway side to side under water."),
+        spec(ModType.TEXT_CIRCLE, "Circling letters", listOf(amt("Circle size", 0.5f, TrackHint.WIDTH), loops("Circles / loop"), delay(0.5f)), "Every letter runs around a small circle."),
+        spec(ModType.TEXT_DOMINO, "Dominoes", listOf(amt("Tip over", 0.8f, TrackHint.ANGLE), loops("Falls / loop", 1, 4), order()), "The letters tip over one after another and stand up again."),
+        spec(ModType.TEXT_SPOTLIGHT, "Spotlight", listOf(amt("Dim the rest", 0.7f, TrackHint.OPACITY), loops("Passes / loop", 1, 4), f("width", "Light width", 0f, 1f, 0.3f, TrackHint.WIDTH), order()), "A spotlight runs along the text: the lit letter grows, the others dim."),
+        spec(ModType.TEXT_FLIPPING, "Flipping letters", listOf(loops("Flips / loop", 1, 4), delay(0.5f)), "Letters turn around like cards, one after another."),
+        spec(ModType.TEXT_DIZZY, "Dizzy letters", listOf(amt("Dizziness", 0.5f, TrackHint.WIDTH), loops("Circles / loop")), "Letters stagger around in little circles."),
+        spec(ModType.TEXT_BUBBLES, "Bubble letters", listOf(amt("Float", 0.5f, TrackHint.HEIGHT), loops("Bobs / loop"), f("glow", "Soap glow", 0f, 1f, 0.3f)), "Letters float and wobble like soap bubbles."),
+        spec(ModType.TEXT_WORM, "Worm", listOf(amt("Wave height", 0.5f, TrackHint.HEIGHT), loops("Crawls / loop"), length()), "The text crawls like a worm: the letters follow a moving wave and turn with it."),
+        spec(ModType.TEXT_DANCE, "Dancing letters", listOf(amt("Hop", 0.4f, TrackHint.HEIGHT), loops("Bars (4 beats)", 1, 4), f("tilt", "Tilt", 0f, 1f, 0.5f, TrackHint.ANGLE)), "Every other letter hops on the beat, leaning left and right."),
+        spec(ModType.TEXT_POPCORN, "Popcorn letters", listOf(amt("Pop", 0.5f, TrackHint.HEIGHT), loops("Pops / loop", 1, 6), seed()), "Each letter pops up at its own random moment."),
+        spec(ModType.TEXT_SHUFFLE, "Shuffle", listOf(amt("Lift", 0.4f, TrackHint.HEIGHT), loops("Shuffles / loop", 1, 4), seed()), "The letters swap places and go back."),
+        spec(ModType.TEXT_EXPLODE, "Explode & return", listOf(amt("Blast", 0.5f, TrackHint.WIDTH), loops("Blasts / loop", 1, 4)), "The letters burst apart from the middle, hang, and fly back."),
+        spec(ModType.TEXT_TURN, "Turning sign", listOf(loops("Turns / loop", 1, 4), b("back", "Darker back side", true)), "The whole text turns around like a sign on a pole."),
+        spec(
+            ModType.TEXT_PRESS, "Push button", listOf(amt("Depth", 0.5f, TrackHint.WIDTH), loops("Presses / loop", 2), f("angle", "Side direction", -180f, 180f, 60f, TrackHint.ANGLE, "%.0f°")),
+            "3D letters pressed down like a button and popping back.", listOf(col("side", "Side color", 0xFF7A2E9E)),
+        ),
+        spec(ModType.TEXT_TV_OFF, "TV switch-off", listOf(amt("Flash", 0.6f, TrackHint.OPACITY), loops("Switch-offs / loop", 1, 4)), "The text squashes into a line and a dot like an old TV, then comes back."),
+        spec(ModType.TEXT_SCANLINE, "Scan bar", listOf(amt("Glitch", 0.6f, TrackHint.NOISE), loops("Scans / loop", 1, 6), f("width", "Bar width", 0f, 1f, 0.3f, TrackHint.WIDTH)), "A glitchy bar sweeps over the text, slicing the letters it passes."),
+        // ---- colors and looks ----
+        ModSpec(
+            ModType.TEXT_HIGHLIGHT, "Marker highlight", ModGroup.TEXT, listOf(repeats(), delay(0.6f), hold(0.5f), order()),
+            listOf(col("color", "Marker", 0xC8FFE14D)), description = "A highlighter marks the text letter by letter.",
+        ),
+        spec(
+            ModType.TEXT_TILES, "Letter tiles", listOf(amt("Tilt", 0.4f, TrackHint.ANGLE), loops("Flips / loop", 1, 4), order()),
+            "Every letter on a little game tile; the tiles flip one after another.", listOf(col("color", "Tile", 0xFFF3DDB0), col("ink", "Letters", 0xFF3A2A1A)),
+        ),
+        spec(ModType.TEXT_BLOCKS, "Color blocks", listOf(amt("Color steps", 0.4f, TrackHint.HUE), loops("Color cycles / loop", 1, 4)), "Each letter on its own colored block, the colors running along.", listOf(col("ink", "Letters", 0xFFFFFFFF))),
+        spec(ModType.TEXT_DISCO, "Disco letters", listOf(amt("Glow", 0.5f), n("speed", "Color changes / loop", 1, 24, 8)), "Every letter jumps to a new bright color on the beat."),
+        spec(ModType.TEXT_FIRE, "Fire letters", listOf(amt("Heat", 0.6f), loops("Flicker speed", 1, 4)), "Flickering yellow-to-red letters with an orange glow."),
+        spec(
+            ModType.TEXT_ICE, "Frozen letters", listOf(amt("Frost", 0.6f), loops("Glints / loop", 2, 4), f("shiver", "Shiver", 0f, 1f, 0.3f, TrackHint.NOISE)),
+            "Icy blue letters with a cold glow, glints and a shiver.", listOf(col("color", "Ice", 0xFFD6F4FF)),
+        ),
+        spec(ModType.TEXT_GOLD, "Gold shine", listOf(amt("Depth", 0.5f, TrackHint.WIDTH), loops("Shines / loop", 1, 4)), "Golden letters with a shine sweeping across.", listOf(col("color", "Gold", 0xFFF2B630))),
+        spec(ModType.TEXT_GLOW_PULSE, "Glow pulse", listOf(amt("Glow", 0.7f), loops("Pulses / loop", 2), delay(0.4f)), "A soft glow breathes through the letters.", listOf(col("color", "Glow", 0xFF4DD2FF))),
+        spec(ModType.TEXT_NEON_RAINBOW, "Rainbow neon", listOf(amt("Glow", 0.7f), loops("Color cycles / loop", 1, 4), delay(0.4f), b("tube", "Hollow tube", true)), "Neon letters running through all colors."),
+        spec(ModType.TEXT_RAINBOW_WAVE, "Rainbow wave", listOf(amt("Wave height", 0.4f, TrackHint.HEIGHT), loops("Waves / loop"), length()), "Rainbow colors riding on a wave through the letters."),
+        ModSpec(
+            ModType.TEXT_MATRIX, "Matrix decode", ModGroup.TEXT, listOf(amt("Glow", 0.5f), repeats(), delay(0.6f), hold(0.4f), order()),
+            listOf(col("color", "Code color", 0xFF3BFF6B)), description = "Green code characters flicker and settle into the text.",
+        ),
+        spec(ModType.TEXT_SLOT, "Slot machine", listOf(amt("Roll", 0.6f, TrackHint.HEIGHT), repeats(), order()), "The letters roll like slot machine reels and stop one by one."),
+        spec(ModType.TEXT_MOCKING, "mOcKiNg CaSe", listOf(amt("Bounce", 0.4f, TrackHint.NOISE), n("speed", "Changes / loop", 1, 24, 6)), "Letters jump between upper and lower case."),
+        spec(ModType.TEXT_LEET, "L33t speak", listOf(amt("Swapped letters", 0.6f), n("speed", "Changes / loop", 1, 24, 6), b("color", "Hacker green", false)), "Letters flicker into numbers: E → 3, A → 4, O → 0…"),
+        spec(ModType.TEXT_ANGRY, "Angry text", listOf(amt("Rage", 0.6f, TrackHint.NOISE), loops("Fits / loop", 1, 4), f("red", "Turns red", 0f, 1f, 0.8f)), "Shaking, swelling text that turns red with anger."),
+        spec(ModType.TEXT_LOVE, "Love struck", listOf(amt("Heartbeat", 0.5f, TrackHint.WIDTH), loops("Beats / loop", 2), delay(0.4f)), "Pink letters beating like a heart.", listOf(col("color", "Color", 0xFFFF4F8B))),
+        spec(ModType.TEXT_SPOOKY, "Spooky", listOf(amt("Drift", 0.5f, TrackHint.WIDTH), loops("Drifts / loop", 1, 4), f("fade", "Fade in and out", 0f, 1f, 0.5f, TrackHint.OPACITY)), "Ghostly letters drifting and fading.", listOf(col("color", "Color", 0xFFB8FFD0))),
+        spec(ModType.TEXT_SLEEPY, "Sleepy letters", listOf(amt("Droop", 0.5f, TrackHint.ANGLE), loops("Dozes / loop", 1, 4), delay(0.5f)), "The letters slowly droop and snap awake again."),
+        // ---- come in, hold, leave ----
+        entry(ModType.TEXT_SPIRAL_IN, "Spiral in", "Spiral size", "Letters spiral in from around, turning and growing."),
+        entry(ModType.TEXT_SWING_IN, "Swing in", "Overshoot", "Letters swing down into place from their corner."),
+        entry(ModType.TEXT_GROW_IN, "Grow in", "Overshoot", "Letters grow out of nothing with a springy overshoot."),
+        entry(ModType.TEXT_FLIP_IN, "Flip in", "Shade", "Letters flip open like cards.", ch("axis", "Flip", 0, "Top to bottom", "Side to side")),
+        entry(ModType.TEXT_ROLL_IN, "Roll in", "Distance", "Letters roll in like wheels.", ch("from", "From", 0, "Left", "Right")),
+        entry(ModType.TEXT_BOUNCE_IN, "Bounce in", "Height", "Letters drop in and bounce to a stop."),
+        entry(ModType.TEXT_ELASTIC_IN, "Elastic in", "Distance", "Letters snap in on a rubber band.", ch("from", "From", 0, "Left", "Right", "Both sides")),
+        entry(ModType.TEXT_STOMP_IN, "Stomp in", "Height", "Letters fall in and squash as they land."),
+        entry(ModType.TEXT_ORBIT, "Orbit & land", "Orbit size", "Letters circle around the text and land in their places."),
+        entry(ModType.TEXT_FALL_APART, "Fall apart", "Fall", "The text falls to pieces, letters tumbling down, and comes back."),
+        entry(ModType.TEXT_FLOAT_AWAY, "Float away", "Rise", "Letters float up and fade away like smoke, and return."),
+    )
+}

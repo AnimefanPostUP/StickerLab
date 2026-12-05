@@ -449,7 +449,7 @@ internal object TextFxMore {
                     if (r > 0f) deco.sparkles += floatArrayOf(x, y, r, lk.alpha)
                 }
             }
-            else -> return false
+            else -> return TextFxMore2.apply(m, tt, l, looks, deco)
         }
         return true
     }

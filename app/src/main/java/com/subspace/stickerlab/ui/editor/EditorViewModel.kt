@@ -1092,7 +1092,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun addMod(type: ModType) {
         if (type == ModType.BEND) { addBones(); return }
         val el = _ui.value.selected ?: return
-        val mod = VisualMod.create(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m }
+        val mod = withNewBlend(VisualMod.create(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m })
         editSel { it.copy(mods = it.mods + mod) }
         // a new effect's card starts open
         com.subspace.stickerlab.ui.common.Folds.set("fx/${el.id}/${mod.id}", true)
@@ -1110,10 +1110,24 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** The blend mode effects added (or tried) from the add-effect menu get; null = each effect's own. */
+    val newFxBlend = MutableStateFlow<com.subspace.stickerlab.data.ModBlend?>(null)
+
+    /** [m] with the add menu's blend mode, if one is set. */
+    private fun withNewBlend(m: VisualMod): VisualMod = newFxBlend.value?.let { m.copy(blend = it) } ?: m
+
+    /** Sets the add menu's blend mode; the effect being tried takes it at once. */
+    fun setNewFxBlend(b: com.subspace.stickerlab.data.ModBlend?) {
+        newFxBlend.value = b
+        val (elId, what) = _trying.value ?: return
+        if (!what.startsWith("fx:")) return
+        update { d -> d.updateElement(elId) { e -> e.updateMod(what.removePrefix("fx:")) { it.copy(blend = b ?: it.spec.blend) } } }
+    }
+
     /** Effects › Backgrounds: adds variation [style] to the selected element (also to a Background: effects stack). */
     fun addBackground(style: Int) {
         val el = _ui.value.selected ?: return
-        val mod = backgroundMod(style)
+        val mod = withNewBlend(backgroundMod(style))
         editSel { it.copy(mods = it.mods + mod) }
         com.subspace.stickerlab.ui.common.Folds.set("fx/${el.id}/${mod.id}", true)
     }
@@ -1122,7 +1136,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun tryBackground(style: Int) {
         discardTry()
         val el = _ui.value.selected ?: return
-        val mod = backgroundMod(style)
+        val mod = withNewBlend(backgroundMod(style))
         update { d -> d.updateElement(el.id) { it.copy(mods = it.mods + mod) } }
         _trying.value = el.id to "fx:${mod.id}"
     }
@@ -1177,7 +1191,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (type == ModType.BEND) return
         discardTry()
         val el = _ui.value.selected ?: return
-        val mod = VisualMod.create(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m }
+        val mod = withNewBlend(VisualMod.create(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m })
         update { d -> d.updateElement(el.id) { it.copy(mods = it.mods + mod) } }
         _trying.value = el.id to "fx:${mod.id}"
     }
@@ -1944,7 +1958,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         return o(p1, p2, q1) != o(p1, p2, q2) && o(q1, q2, p1) != o(q1, q2, p2)
     }
 
-    fun moveMod(modId: String, up: Boolean) = editSel { el ->
+    /** [modId] one step earlier ([up]) or later in the stack; [live] = while dragging (one undo step at the end: [commit]). */
+    fun moveMod(modId: String, up: Boolean, live: Boolean = false) = editSel(live) { el ->
         val list = el.mods.toMutableList()
         val i = list.indexOfFirst { it.id == modId }
         // past the Bones (not listed with the effects) to the next one shown

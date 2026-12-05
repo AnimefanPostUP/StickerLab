@@ -2,6 +2,15 @@ package com.subspace.stickerlab.ui.home
 
 import android.graphics.Bitmap
 import android.content.Context
+import android.content.Intent
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Gif
+import androidx.compose.material.icons.filled.ImportExport
+import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.Share
+import com.subspace.stickerlab.anim.GifExport
+import com.subspace.stickerlab.data.LabArchive
+import kotlinx.coroutines.Job
 import androidx.compose.foundation.border
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -257,6 +266,99 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
         }
     }
 
+    // ---- project files in / out, GIFs out in bulk ----
+    var ioMenu by remember { mutableStateOf(false) }
+    var selExportMenu by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf<String?>(null) } // a project file being read / written
+    var archiveFor by remember { mutableStateOf<LabItem?>(null) }
+    var batchKind by remember { mutableStateOf<BatchKind?>(null) }
+    var batchInitial by remember { mutableStateOf("all") }
+    var exportTree by remember { mutableStateOf(savedExportTree(ctx)) }
+    val treeLabel = remember(exportTree) { exportTree?.let { treeName(ctx, it) ?: "Chosen folder" } }
+    var batch by remember { mutableStateOf<BatchProgress?>(null) }
+    var batchJob by remember { mutableStateOf<Job?>(null) }
+    // one project file, saved where the user picks
+    val archiveSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(LabArchive.MIME)) { uri ->
+        val p = archiveFor
+        archiveFor = null
+        if (uri != null && p != null) scope.launch {
+            working = "Saving project file…"
+            val r = withContext(Dispatchers.IO) { runCatching { LabArchive.export(ctx, LabStore.dir(ctx, p.id), uri) } }
+            working = null
+            Toast.makeText(ctx, r.fold({ "Project file saved" }, { "Saving failed: ${it.message}" }), Toast.LENGTH_LONG).show()
+        }
+    }
+    // one project file handed to another app (messenger, mail, Drive…)
+    fun shareArchive(p: LabItem) {
+        scope.launch {
+            working = "Packing project file…"
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    val f = GifExport.shareFile(ctx, LabArchive.fileName(p.meta.title, p.id))
+                    f.outputStream().use { LabArchive.write(ctx, LabStore.dir(ctx, p.id), it) }
+                    GifExport.shareUri(ctx, f)
+                }
+            }
+            working = null
+            r.onSuccess { uri ->
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = LabArchive.MIME
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                ctx.startActivity(Intent.createChooser(send, "Share project file"))
+            }.onFailure { Toast.makeText(ctx, "Could not pack the project: ${it.message}", Toast.LENGTH_LONG).show() }
+        }
+    }
+    // one or several project files at once, each a new project (in the open folder)
+    val archivePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            working = if (uris.size == 1) "Importing project…" else "Importing ${uris.size} projects…"
+            val results = withContext(Dispatchers.IO) { uris.map { runCatching { LabArchive.import(ctx, it, importTo) } } }
+            working = null
+            reload++
+            val ok = results.count { it.isSuccess }
+            val failed = results.mapNotNull { it.exceptionOrNull() }
+            val msg = when {
+                failed.isEmpty() -> if (ok == 1) "Project imported" else "$ok projects imported"
+                ok == 0 && failed.size == 1 -> "Import failed: ${failed.first().message}"
+                else -> "$ok imported, ${failed.size} failed: ${failed.first().message}"
+            }
+            Toast.makeText(ctx, msg, if (failed.isEmpty()) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+        }
+    }
+    // the folder batch exports are saved to (kept for next time)
+    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            rememberExportTree(ctx, uri)
+            exportTree = uri
+        }
+    }
+    fun openBatch(kind: BatchKind) {
+        batchInitial = when {
+            selection.isNotEmpty() -> "sel"
+            folder != null && !viewAll -> "f:$folder"
+            else -> "all"
+        }
+        batchKind = kind
+    }
+    fun startBatch(kind: BatchKind, chosen: BatchScope) {
+        val tree = exportTree ?: return
+        batchKind = null
+        batch = BatchProgress(kind, chosen.entries.size, location = treeLabel ?: "the chosen folder")
+        batchJob = scope.launch {
+            val failed = runCatching {
+                withContext(Dispatchers.Default) {
+                    runBatch(ctx, kind, chosen.entries, tree) { d, c, part, f ->
+                        batch = batch?.copy(done = d, current = c, part = part, failures = f)
+                    }
+                }
+            }.isFailure
+            batch = batch?.copy(finished = true, cancelled = failed || batch?.cancelled == true)
+            if (selecting) endSelect()
+        }
+    }
+
     val newOpen = prefs.newOpen
     val barColor by animateColorAsState(
         if (newOpen) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface, label = "bar",
@@ -276,6 +378,15 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             val all = shown.map { it.id }.toSet()
                             selection = if (selection == all) emptySet() else all
                         }) { Icon(Icons.Filled.SelectAll, "Select all") }
+                        Box {
+                            IconButton(onClick = { selExportMenu = true }, enabled = chosen.isNotEmpty()) {
+                                Icon(Icons.Filled.IosShare, "Export")
+                            }
+                            DropdownMenu(expanded = selExportMenu, onDismissRequest = { selExportMenu = false }) {
+                                MenuItem(Icons.Filled.Archive, "Export project files…") { selExportMenu = false; openBatch(BatchKind.PROJECTS) }
+                                MenuItem(Icons.Filled.Gif, "Export GIFs…") { selExportMenu = false; openBatch(BatchKind.GIFS) }
+                            }
+                        }
                         IconButton(onClick = { moving = chosen }, enabled = chosen.isNotEmpty()) {
                             Icon(Icons.AutoMirrored.Filled.DriveFileMove, "Move to folder")
                         }
@@ -301,6 +412,19 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("New", fontSize = 13.sp)
+                        }
+                    }
+                    // project files in / out, GIFs out in bulk
+                    Box {
+                        IconButton(onClick = { ioMenu = true }) { Icon(Icons.Filled.ImportExport, "Import / export") }
+                        DropdownMenu(expanded = ioMenu, onDismissRequest = { ioMenu = false }) {
+                            MenuItem(Icons.Filled.FileOpen, "Import project files…") {
+                                ioMenu = false
+                                archivePicker.launch(LabArchive.PICK_TYPES)
+                            }
+                            MenuItem(Icons.Filled.Archive, "Export project files…") { ioMenu = false; openBatch(BatchKind.PROJECTS) }
+                            HorizontalDivider()
+                            MenuItem(Icons.Filled.Gif, "Export GIFs…") { ioMenu = false; openBatch(BatchKind.GIFS) }
                         }
                     }
                     IconButton(onClick = { settingsOpen = !settingsOpen; faqOpen = false }) { Icon(Icons.Filled.Settings, "Settings") }
@@ -455,6 +579,13 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                                     scope.launch { withContext(Dispatchers.IO) { LabStore.duplicate(ctx, p.id) }; reload++ }
                                 }
                                 HorizontalDivider()
+                                MenuItem(Icons.Filled.Share, "Share project file") { menuFor = null; shareArchive(p) }
+                                MenuItem(Icons.Filled.Archive, "Save project file…") {
+                                    menuFor = null
+                                    archiveFor = p
+                                    archiveSaver.launch(LabArchive.fileName(p.meta.title, p.id))
+                                }
+                                HorizontalDivider()
                                 MenuItem(Icons.Filled.Delete, "Delete", MaterialTheme.colorScheme.error) { menuFor = null; deleting = p }
                             }
                         }
@@ -525,7 +656,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
             ) {
                 FaqList()
             }
-            if (importing) {
+            val busy = working ?: if (importing) "Loading…" else null
+            if (busy != null) {
                 Surface(
                     shape = RoundedCornerShape(12.dp), shadowElevation = 6.dp,
                     modifier = Modifier.align(Alignment.Center),
@@ -533,7 +665,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(12.dp))
-                        Text("Loading sticker…")
+                        Text(busy)
                     }
                 }
             }
@@ -569,6 +701,30 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                 reload++
             }
         }
+    }
+    batchKind?.let { kind ->
+        val scopes = remember(items, folders, selection) {
+            fun entries(list: List<LabItem>) = list.map { BatchEntry(LabStore.dir(ctx, it.id), it.meta.title) }
+            buildList {
+                if (selection.isNotEmpty()) add(BatchScope("sel", "Selected", entries(items.filter { it.id in selection })))
+                add(BatchScope("all", "All", entries(items)))
+                add(BatchScope("top", "Not in a folder", entries(items.filter { it.meta.folder == null })))
+                folders.forEach { f -> add(BatchScope("f:$f", f, entries(items.filter { it.meta.folder == f }))) }
+            }.filter { it.key == "all" || it.entries.isNotEmpty() } // (nothing to export: not offered)
+        }
+        BatchExportDialog(
+            kind, scopes, batchInitial, treeLabel,
+            onPickTree = { treePicker.launch(exportTree) },
+            onCancel = { batchKind = null },
+            onStart = { startBatch(kind, it) },
+        )
+    }
+    batch?.let { b ->
+        BatchProgressDialog(
+            b,
+            onCancel = { batch = b.copy(cancelled = true); batchJob?.cancel() },
+            onClose = { batch = null; batchJob = null },
+        )
     }
     renaming?.let { p ->
         TextInputDialog(

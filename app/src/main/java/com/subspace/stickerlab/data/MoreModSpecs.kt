@@ -471,5 +471,5 @@ internal object MoreModSpecs {
             listOf(f("zoom", "Zoom", 0f, 1f, 0.3f, TrackHint.WIDTH), ang("angle", "Pan direction", 30f), f("pan", "Pan", 0f, 1f, 0.3f, TrackHint.WIDTH), f("vignette", "Vignette", 0f, 1f, 0.4f)),
             description = "A slow documentary zoom and pan with a vignette (zooms out again to loop).",
         ),
-    ) + MoreTextSpecs.specs
+    ) + MoreTextSpecs.specs + MoreTextSpecs2.specs
 }
