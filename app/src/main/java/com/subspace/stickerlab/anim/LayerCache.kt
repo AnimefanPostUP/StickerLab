@@ -19,15 +19,28 @@ import java.util.WeakHashMap
  * after an edit only redraws the elements the edit touched; the rest is put together from what is
  * kept. Each layer is a [HardwareBuffer] (graphics memory) wrapped in a hardware bitmap.
  *
- * The memory it may use follows the free memory of the device (half of what is free above the
- * point where Android starts closing apps, counting what the cache holds, up to [MAX_BYTES]),
- * and it lets go when Android asks apps to free memory ([callbacks]). Least recently used layers
- * go first. Layers a frame being drawn still uses are freed after that frame ([Entry.pins]).
+ * The memory it may use follows the free memory of the device (three quarters of what is free
+ * above the point where Android starts closing apps, counting what the cache holds, up to
+ * [limit], the user's setting), and it lets go when Android asks apps to free memory
+ * ([callbacks]). Least recently used layers go first. Layers a frame being drawn still uses are
+ * freed after that frame ([Entry.pins]).
  */
 object LayerCache {
     private const val TAG = "StickerLabPerf"
-    const val MAX_BYTES = 2L shl 30
     private const val MIN_BYTES = 32L shl 20
+
+    /** The most the cache may hold (Settings → cache memory); the free memory may allow less. */
+    @Volatile var limit = 2L shl 30
+        private set
+
+    /** Sets [limit] (bytes); a lower limit lets go of layers right away. */
+    fun setLimit(bytes: Long) {
+        val l = bytes.coerceAtLeast(MIN_BYTES)
+        if (l == limit) return
+        limit = l
+        lastCheck = 0L
+        if (budget > l) { budget = l; trimTo(l) }
+    }
 
     class Entry(val key: String, val buffer: HardwareBuffer, val bitmap: Bitmap, val pad: Float) {
         val bytes = bitmap.width.toLong() * bitmap.height * 4
@@ -103,7 +116,7 @@ object LayerCache {
         runCatching { e.buffer.close() }
     }
 
-    private var lastCheck = 0L
+    @Volatile private var lastCheck = 0L
 
     /** Sets the budget from the free memory (at most every 2 s). */
     fun updateBudget(context: Context) {
@@ -115,7 +128,7 @@ object LayerCache {
         am.getMemoryInfo(mi)
         val held = synchronized(this) { used }
         val headroom = mi.availMem - mi.threshold + held
-        val b = (headroom / 2).coerceIn(MIN_BYTES, MAX_BYTES)
+        val b = (headroom / 4 * 3).coerceIn(MIN_BYTES, limit.coerceAtLeast(MIN_BYTES))
         val (h, m) = synchronized(this) { (hits to misses).also { hits = 0; misses = 0 } }
         if (b != budget || h + m > 0) {
             Log.d(TAG, "layer cache %d / %d MB (free %d MB), hits %d misses %d".format(held shr 20, b shr 20, mi.availMem shr 20, h, m))

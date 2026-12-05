@@ -282,12 +282,27 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // the GPU rendering switch (Settings); cached frames are redrawn with the new setting
         viewModelScope.launch {
-            appPrefs.settings.collect { s -> GpuFx.enabled = s.gpuEffects; if (!s.gpuEffects) com.subspace.stickerlab.anim.LayerCache.clear() }
+            appPrefs.settings.collect { s ->
+                GpuFx.enabled = s.gpuEffects
+                if (!s.gpuEffects) com.subspace.stickerlab.anim.LayerCache.clear()
+                // frames get a share of the cache memory (at least [MIN_CACHED_FRAMES] of them), layers the rest
+                frameBytes = max(MIN_CACHED_FRAMES * PREVIEW_FRAME_BYTES, s.cacheBytes / FRAME_SHARE)
+                com.subspace.stickerlab.anim.LayerCache.setLimit(s.cacheBytes - frameBytes)
+            }
         }
         // kept GPU layers: let go when Android runs short of memory
         app.registerComponentCallbacks(com.subspace.stickerlab.anim.LayerCache.callbacks)
     }
     @Volatile private var frameCache: FrameCache? = null
+    /** Memory for finished preview frames (from the cache memory setting). */
+    @Volatile private var frameBytes = MIN_CACHED_FRAMES * PREVIEW_FRAME_BYTES
+    /**
+     * Frame caches of the last documents shown before the current one, most recent last (main
+     * thread): undo, redo or a value set back finds its frames still there. Only whole loops.
+     */
+    private val recentCaches = java.util.ArrayDeque<FrameCache>()
+    /** Frames being drawn for the screen right now: workers rendering ahead let them go first. */
+    private val liveRenders = AtomicInteger(0)
     /** Renders the rest of the loop ahead of playback after a change (see [renderAhead]). */
     private var ahead: Job? = null
     /** One renderer per render-ahead worker (renderers are not shared between threads). */
@@ -1636,10 +1651,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         var fc = frameCache
         val gpu = GpuFx.enabled
         if (fc == null || !fc.matches(doc, imagesVersion, cameraView, gpu)) {
-            // keep what fits comfortably (~64 MB): the whole loop, or a window ahead of the playhead
             val n = doc.output.frames.coerceAtLeast(0)
-            val fit = (FRAME_CACHE_BYTES / (PREVIEW.toLong() * PREVIEW * 4)).toInt()
-            fc = FrameCache(doc, imagesVersion, cameraView, gpu, n, window = min(n, fit))
+            val fit = (frameBytes / PREVIEW_FRAME_BYTES).toInt().coerceAtLeast(1)
+            // the one shown so far stays at hand (undo, a value set back), as far as memory allows
+            if (fc != null && !fc.windowed && fc.n > 0) recentCaches.addLast(fc)
+            val again = recentCaches.lastOrNull { it.matches(doc, imagesVersion, cameraView, gpu) }
+            if (again != null) recentCaches.remove(again)
+            var keep = fit - n
+            val it = recentCaches.descendingIterator()
+            var kept = 0
+            while (it.hasNext()) {
+                val r = it.next()
+                if (r.version != imagesVersion || kept >= RECENT_CACHES || r.n > keep) it.remove() else { keep -= r.n; kept++ }
+            }
+            // the whole loop when it fits, else a window ahead of the playhead
+            fc = again ?: FrameCache(doc, imagesVersion, cameraView, gpu, n, window = min(n, fit))
             frameCache = fc
             renderAhead(fc)
         }
@@ -1664,7 +1690,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val gpu = GpuFx.enabled
         if (fc != null && i < fc.frames.length()) fc.frames.get(i)?.let { return it }
         val t0 = System.nanoTime()
-        val img = renderer.render(previewCache, doc, i, doc.output.frames, cameraView).asImageBitmap()
+        liveRenders.incrementAndGet()
+        val img = try {
+            renderer.render(previewCache, doc, i, doc.output.frames, cameraView).asImageBitmap()
+        } finally {
+            liveRenders.decrementAndGet()
+        }
         perfNanos += System.nanoTime() - t0
         if (++perfCount == 30) {
             android.util.Log.d("StickerLabPerf", "preview frame %.1f ms (gpu rendering %s)".format(perfNanos / 1e6 / perfCount, if (gpu) "on" else "off"))
@@ -1700,12 +1731,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         // from the frame after the playhead on, round the loop
                         val i = (from + 1 + k) % n
                         if (fc.frames.get(i) != null) continue
+                        yieldToLive()
                         val img = runCatching { r.render(previewCache, fc.doc, i, n, fc.cam).asImageBitmap() }.getOrNull() ?: continue
                         fc.frames.compareAndSet(i, null, img)
                     }
                 }
             }
         }
+    }
+
+    /**
+     * Waits while a frame for the screen is being drawn: the GPU draws one frame at a time, so a
+     * worker starting a frame now would make the one the user waits for wait as well.
+     */
+    private suspend fun yieldToLive() {
+        while (liveRenders.get() > 0) delay(2)
     }
 
     /**
@@ -1729,6 +1769,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     continue
                 }
                 try {
+                    yieldToLive()
                     val img = runCatching { r.render(previewCache, fc.doc, i, n, fc.cam).asImageBitmap() }.getOrNull()
                     if (img != null && frameCache === fc && fc.keeps(i, _index.value)) fc.frames.compareAndSet(i, null, img)
                 } finally {
@@ -2083,8 +2124,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val AHEAD_SETTLE_MS = 120L
         /** A frame drawn for longer than this shows the spinner (ms). */
         const val SPINNER_DELAY_MS = 150L
-        /** Memory for finished preview frames: the whole loop when it fits, else a window ahead of the playhead. */
-        const val FRAME_CACHE_BYTES = 64L shl 20
+        /** Frames always kept (when the loop has as many): the whole loop of most stickers. */
+        const val MIN_CACHED_FRAMES = 128
+        /** One finished preview frame (ARGB). */
+        const val PREVIEW_FRAME_BYTES = PREVIEW.toLong() * PREVIEW * 4
+        /** Share of the cache memory setting for finished preview frames (the rest: element layers). */
+        const val FRAME_SHARE = 4
+        /** Frame caches of earlier documents kept (undo / redo / a value set back show at once). */
+        const val RECENT_CACHES = 4
         val ANCHOR_COLORS = listOf(0xFFFF4081.toInt(), 0xFF00E676.toInt(), 0xFFFFC400.toInt(), 0xFF2979FF.toInt(), 0xFFD500F9.toInt(), 0xFFFF6D00.toInt())
     }
 }

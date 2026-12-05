@@ -371,12 +371,32 @@ data class AnimDoc(
     /** Global input variables (Inputs tab): values bound to one follow it ([Variables]). */
     val variables: List<InputVariable> = emptyList(),
 ) {
+    /*
+     * Lookups built once per document (on first use; a document never changes, an edit makes a
+     * new one): the renderer asks them for every element of every frame. Not part of the saved
+     * document, nor of equals / copy (body properties).
+     */
+    /** Elements by id (the first one, as a search through the list would find). */
+    private val byId: Map<String, Element> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        HashMap<String, Element>(elements.size * 2).also { m -> for (e in elements) m.putIfAbsent(e.id, e) }
+    }
+    private val anchorsById: Map<String, Anchor> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        HashMap<String, Anchor>(anchors.size * 2).also { m -> for (a in anchors) m.putIfAbsent(a.id, a) }
+    }
+    /** Direct children by parent id (null = top level), in list order ([siblings]). */
+    private val childrenOf: Map<String?, List<Element>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val m = HashMap<String?, MutableList<Element>>()
+        for (e in elements) m.getOrPut(validParent(e)?.id) { ArrayList() } += e
+        m
+    }
+    private val order: List<Element> by lazy(LazyThreadSafetyMode.PUBLICATION) { buildDrawOrder() }
+
     fun element(id: String?): Element? = when (id) {
         null -> null
         CAMERA_ID -> camera
-        else -> elements.firstOrNull { it.id == id }
+        else -> byId[id]
     }
-    fun anchor(id: String?): Anchor? = if (id == null) null else anchors.firstOrNull { it.id == id }
+    fun anchor(id: String?): Anchor? = if (id == null) null else anchorsById[id]
 
     fun updateElement(id: String, f: (Element) -> Element): AnimDoc =
         if (id == CAMERA_ID) copy(camera = f(camera).copy(id = CAMERA_ID, kind = ElementKind.CAMERA, parentId = null))
@@ -439,8 +459,7 @@ data class AnimDoc(
     }
 
     /** Direct children of [parentId] (null = top level) in list order. */
-    fun siblings(parentId: String?): List<Element> =
-        elements.filter { e -> (validParent(e)?.id) == parentId }
+    fun siblings(parentId: String?): List<Element> = childrenOf[parentId].orEmpty()
 
     /** Direct children of [parentId] back to front as drawn (by z, then list order; the top level has no z). */
     fun layerOrder(parentId: String?): List<Element> = siblings(parentId).let { s -> if (parentId == null) s else s.sortedBy { it.z } }
@@ -450,7 +469,9 @@ data class AnimDoc(
      * element together with its children, ordered by their [Element.z] (negative = behind it,
      * positive = in front; the same z keeps list order).
      */
-    fun drawOrder(): List<Element> {
+    fun drawOrder(): List<Element> = order
+
+    private fun buildDrawOrder(): List<Element> {
         val out = ArrayList<Element>(elements.size)
         val seen = HashSet<String>()
         fun add(e: Element, depth: Int) {

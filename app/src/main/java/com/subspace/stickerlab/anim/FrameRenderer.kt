@@ -380,9 +380,22 @@ class FrameRenderer(
 
     /** Renders frame [index] into a new bitmap. */
     fun render(src: StickerSource, doc: AnimDoc, index: Int, frames: Int = doc.output.frames, cameraView: Boolean = true): Bitmap {
+        val t = index / frames.coerceAtLeast(1).toFloat()
+        // on the GPU the frame read back is handed out as it is (no second copy)
+        if (gpu) gpuFrame(src, Migration.upgrade(doc), t, cameraView, cameraView)?.let { return it }
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        render(src, doc, index / frames.coerceAtLeast(1).toFloat(), out, cameraFx = cameraView, cameraView = cameraView)
+        render(src, doc, t, out, cameraFx = cameraView, cameraView = cameraView)
         return out
+    }
+
+    /** The frame drawn on the GPU into a new bitmap; null = the GPU failed (now off: draw on the CPU). */
+    private fun gpuFrame(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean): Bitmap? = try {
+        renderGpu(src, doc, t, cameraFx, cameraView)
+    } catch (e: Throwable) {
+        GpuFx.fail(e)
+        null
+    } finally {
+        if (ownsNodes) nodes.reset()
     }
 
     /** One picture for every sticker (tests, single-sticker previews). */
@@ -410,20 +423,19 @@ class FrameRenderer(
     private fun render(src: StickerSource, doc0: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean, cameraView: Boolean) {
         val doc = Migration.upgrade(doc0)
         if (gpu) {
-            try {
-                renderGpu(src, doc, t, out, cameraFx, cameraView)
+            gpuFrame(src, doc, t, cameraFx, cameraView)?.let { bmp ->
+                val fc = Canvas(out)
+                fc.drawColor(0, PorterDuff.Mode.CLEAR)
+                fc.drawBitmap(bmp, 0f, 0f, null)
+                bmp.recycle()
                 return
-            } catch (e: Throwable) {
-                GpuFx.fail(e)
-            } finally {
-                if (ownsNodes) nodes.reset()
             }
         }
         renderCpu(src, doc, t, out, cameraFx, cameraView)
     }
 
-    /** The camera's effects, if they apply. */
-    private fun cameraFx(doc: AnimDoc, t: Float, cameraFx: Boolean) = (if (doc.drivers.isEmpty()) doc.camera else com.subspace.stickerlab.data.Drivers.apply(doc, t).camera).let { cam ->
+    /** The camera's effects, if they apply (as at [t]: the scene's evaluation there, which drawing it uses again). */
+    private fun cameraFx(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean) = (if (doc.drivers.isEmpty()) doc.camera else evalAt(doc, src, t).doc.camera).let { cam ->
         if (!cameraFx || !cam.visible) emptyList() else listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on }
     }
 
@@ -441,7 +453,7 @@ class FrameRenderer(
     }
 
     private fun renderCpu(src: StickerSource, doc: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean, cameraView: Boolean) {
-        val camFx = cameraFx(doc, t, cameraFx)
+        val camFx = cameraFx(src, doc, t, cameraFx)
         val into = if (camFx.isEmpty() || out.width != size || out.height != size) out else scene
         val oc = Canvas(into)
         oc.drawColor(0, PorterDuff.Mode.CLEAR)
@@ -462,9 +474,9 @@ class FrameRenderer(
         }
     }
 
-    /** The whole frame recorded into render nodes, drawn on the GPU in one pass, read back into [out]. */
-    private fun renderGpu(src: StickerSource, doc: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean, cameraView: Boolean) {
-        val camFx = cameraFx(doc, t, cameraFx)
+    /** The whole frame recorded into render nodes, drawn on the GPU in one pass, read back into a new bitmap. */
+    private fun renderGpu(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean): Bitmap {
+        val camFx = cameraFx(src, doc, t, cameraFx)
         val root = nodes.surface(size, size)
         if (camFx.isEmpty()) {
             drawScene(root.canvas, src, doc, t, cameraView, gpu = true)
@@ -475,11 +487,7 @@ class FrameRenderer(
             gpuEffects(size).apply(camFx, ctx).draw(root.canvas, 0f, 0f, null)
         }
         val frame = root.finish() as NodeLayer
-        val bmp = GpuFx.render(size, size) { c -> c.drawRenderNode(frame.node) } ?: throw IllegalStateException("GPU frame not drawn")
-        val fc = Canvas(out)
-        fc.drawColor(0, PorterDuff.Mode.CLEAR)
-        fc.drawBitmap(bmp, 0f, 0f, null)
-        bmp.recycle()
+        return GpuFx.render(size, size) { c -> c.drawRenderNode(frame.node) } ?: throw IllegalStateException("GPU frame not drawn")
     }
 
     /** GPU: the scene at loop time [tt] (no camera effects) drawn into [c] of the frame being recorded. */
@@ -554,14 +562,16 @@ class FrameRenderer(
     /**
      * GPU: the elements of [run] (back to front) put together into one layer kept in the
      * [LayerCache], so a later frame draws one texture instead of each of them. The key holds
-     * every member's own key and how it is put in (opacity, blend, roll offset, the camera's view),
+     * every member's own key and how it is put in (opacity, blend, roll offset, the camera's view);
+     * members that look the same all loop long make it reusable across frames,
      * so the bundle is only reused when each of them would look the same. When it is drawn anew,
      * members are taken from the cache if kept there, else drawn without keeping them on their own
      * (one wait for the GPU for the bundle, not one per member).
      */
     private fun drawBundle(oc: Canvas, ev: SceneEval, run: List<DrawItem>, view: Matrix?, t: Float) {
         val key = buildString {
-            append("bundle|").append(size).append('|').append(fixedPad).append('|').append(t.toRawBits())
+            // no time of its own: each member's key holds the time, or its place when it looks the same all loop long
+            append("bundle|").append(size).append('|').append(fixedPad)
             if (view != null && run.any { it.through }) {
                 val v = FloatArray(9)
                 view.getValues(v)
@@ -633,11 +643,36 @@ class FrameRenderer(
         return keys!!
     }
 
-    /** What else [st]'s layer at the time of [ev] depends on: size, room, time and its pictures. */
-    private fun keyTail(ev: SceneEval, st: ElementState): String {
+    /**
+     * What else [st]'s layer at the time of [ev] depends on: size, room, its pictures, and the time
+     * ([timePart]: or, when [mods] look the same all loop long, only where the element is).
+     */
+    private fun keyTail(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod> = activeMods(st.el)): String {
         val sprite = ev.doc.element(st.el.particleSprite)?.let { ev.state(it.id)?.sticker }
-        return "$size|$fixedPad|${ev.t.toRawBits()}|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}"
+        return "$size|$fixedPad|${timePart(ev, st, mods)}|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}"
     }
+
+    /**
+     * The time in a layer key, or, for an element that looks the same at every moment of the loop
+     * (a picture whose effects do not change over time, see [still]), where it is in the frame
+     * instead: then every frame with the element in the same place (all of them when it does not
+     * move) shares one kept layer instead of one per frame. The world matrix fixes where the
+     * picture is drawn, and the bounds, center and anchors the effects work with.
+     */
+    private fun timePart(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod>): String {
+        if (!still(st.el, mods)) return "t${ev.t.toRawBits()}"
+        val v = FloatArray(9)
+        st.world.getValues(v)
+        return buildString {
+            append('w')
+            for (x in v) append(x.toRawBits()).append(',')
+            append(st.hw.toRawBits()).append(',').append(st.hh.toRawBits())
+        }
+    }
+
+    /** The effects drawn on [el]'s layer (the color adjustment first), as in [drawElementNow]. */
+    private fun activeMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> =
+        listOfNotNull(el.adjustMod()) + el.mods.filter { it.on && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
 
     /** The [LayerCache] key of [st]'s finished layer at loop time [t] of [ev]. */
     private fun elementKey(ev: SceneEval, st: ElementState): String = "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}"
@@ -678,7 +713,7 @@ class FrameRenderer(
             ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.CAMERA -> return null
             ElementKind.PARTICLES, ElementKind.BACKGROUND -> {}
         }
-        val active = listOfNotNull(el.adjustMod()) + el.mods.filter { it.on && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
+        val active = activeMods(el)
         // stickers with copies get room around the frame (see [padded])
         val withCopies = el.kind.pictured && active.any { it.type in COPIES }
         val surface: Surface
@@ -740,7 +775,7 @@ class FrameRenderer(
         val split = hot?.let { h -> active.indexOfFirst { it.id == h } } ?: -1
         if (split >= 1) {
             val prefix = active.subList(0, split)
-            val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st)}|$pad|$globalSpaceOnly"
+            val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly"
             val pre = LayerCache.get(key, nodes.pins)?.let { BitmapLayer(it.bitmap) } ?: run {
                 val l = effects().apply(prefix, ctx)
                 keep(key, l, edge, o)?.let { BitmapLayer(it.bitmap) } ?: l
@@ -857,6 +892,33 @@ class FrameRenderer(
 
         /** Largest layer edge on the GPU (room around the frame is cut to fit). */
         const val MAX_GPU_LAYER = 4096
+
+        /**
+         * Effects that look the same at every moment of the loop when their "speed" is 0 (or they
+         * have none) and they use the element's own default anchor: they depend on the element's
+         * picture and place only. Effects not listed here are taken to change over time.
+         */
+        private val STILL = setOf(
+            com.subspace.stickerlab.data.ModType.ADJUST, com.subspace.stickerlab.data.ModType.COLOR_KEY,
+            com.subspace.stickerlab.data.ModType.POSTERIZE, com.subspace.stickerlab.data.ModType.GLOW,
+            com.subspace.stickerlab.data.ModType.OUTLINE, com.subspace.stickerlab.data.ModType.SHADOW,
+            com.subspace.stickerlab.data.ModType.BLUR, com.subspace.stickerlab.data.ModType.VIGNETTE,
+            com.subspace.stickerlab.data.ModType.PIXELATE, com.subspace.stickerlab.data.ModType.RGB_SPLIT,
+            com.subspace.stickerlab.data.ModType.GRADIENT_MAP, com.subspace.stickerlab.data.ModType.HUE_CYCLE,
+            com.subspace.stickerlab.data.ModType.ZOOM_BLUR,
+        )
+
+        /**
+         * True when [el]'s layer with the effects [mods] is the same at every moment of the loop,
+         * wherever the element is ([timePart]): a sticker or text whose effects are all [STILL].
+         * Particles and backgrounds (patterns move) always change.
+         */
+        internal fun still(el: Element, mods: List<com.subspace.stickerlab.data.VisualMod>): Boolean {
+            if (el.kind != ElementKind.STICKER && el.kind != ElementKind.TEXT) return false
+            return mods.all { m ->
+                m.type in STILL && m.anchor.mode == AnchorMode.DEFAULT && (m.spec.param("speed") == null || m.i("speed") == 0)
+            }
+        }
 
         /** Effects that copy the element's layer to where it was (need room around the frame). */
         private val COPIES = setOf(com.subspace.stickerlab.data.ModType.AFTERIMAGE, com.subspace.stickerlab.data.ModType.TRAIL, com.subspace.stickerlab.data.ModType.MOTION_BLUR)

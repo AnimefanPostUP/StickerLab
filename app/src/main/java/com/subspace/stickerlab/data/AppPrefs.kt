@@ -38,10 +38,23 @@ data class AppSettings(
     val newOpen: Boolean = true,
     /** Frames drawn on the GPU (preview and exports; off = always the CPU). */
     val gpuEffects: Boolean = true,
+    /**
+     * The most memory the editor's preview caches may use (MB): finished element layers on the GPU
+     * and rendered frames. The device's free memory can still allow less.
+     */
+    val cacheMemoryMb: Int = DEFAULT_CACHE_MB,
 ) {
+    /** [cacheMemoryMb] in bytes. */
+    val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20
+
     companion object {
         const val MIN_PANEL_HEIGHT = 160
         const val MAX_PANEL_HEIGHT = 380
+        const val MIN_CACHE_MB = 256
+        const val MAX_CACHE_MB = 10_240
+        const val DEFAULT_CACHE_MB = 2_048
+        /** The slider moves in steps of this many MB. */
+        const val CACHE_STEP_MB = 256
     }
 }
 

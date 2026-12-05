@@ -489,6 +489,21 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                     AppSettings.MIN_PANEL_HEIGHT.toFloat()..AppSettings.MAX_PANEL_HEIGHT.toFloat(), AppSettings().panelHeightDp.toFloat(),
                     { v -> appPrefs.update { it.copy(panelHeightDp = v.roundToInt()) } }, {}, "%.0f", track = Tracks.Width,
                 )
+                CompactSlider(
+                    "Cache memory (MB)", prefs.cacheMemoryMb.toFloat(),
+                    AppSettings.MIN_CACHE_MB.toFloat()..AppSettings.MAX_CACHE_MB.toFloat(), AppSettings.DEFAULT_CACHE_MB.toFloat(),
+                    { v ->
+                        val mb = ((v / AppSettings.CACHE_STEP_MB).roundToInt() * AppSettings.CACHE_STEP_MB).coerceIn(AppSettings.MIN_CACHE_MB, AppSettings.MAX_CACHE_MB)
+                        if (mb != prefs.cacheMemoryMb) appPrefs.update { it.copy(cacheMemoryMb = mb) }
+                    },
+                    {}, "%.0f", track = Tracks.Width,
+                )
+                Text(
+                    "Cache memory: how much the editor may keep of drawn layers and frames, so edits and playback " +
+                        "do not draw everything again. More = smoother on big projects. The free memory of the device is respected.",
+                    fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(4.dp),
+                )
                 Text(
                     "GIFs are saved to Pictures/StickerLab. Output settings for new projects: Output tab → \"Use for new projects\".",
                     fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
