@@ -28,13 +28,15 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -162,19 +164,44 @@ fun ColorPickerPanel(
                 onDragStopped = { if (drag.value > closeDistance) { drag.snapTo(0f); confirm() } else drag.animateTo(0f) }, // swiping away keeps the color
             ),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
+        Column(Modifier.padding(horizontal = 10.dp).padding(bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.fillMaxWidth().padding(top = 5.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.width(36.dp).height(4.dp).background(MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)))
             }
-            // title · wheel / sliders bar · eyedropper
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // title · old | new · wheel / sliders · channels · eyedropper
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(request.title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, lineHeight = 16.sp)
-                SingleChoiceSegmentedButtonRow(Modifier.width(170.dp).height(32.dp)) {
-                    PickerView.entries.forEachIndexed { i, pv ->
-                        SegmentedButton(
-                            selected = view == pv, onClick = { app.update { it.copy(colorPickerView = pv.ordinal) } },
-                            shape = SegmentedButtonDefaults.itemShape(i, PickerView.entries.size), icon = {},
-                        ) { Text(pv.label, fontSize = 11.sp) }
+                NewOld(color, request.original) { setArgb(request.original) }
+                val other = if (view == PickerView.WHEEL) PickerView.SLIDERS else PickerView.WHEEL
+                Box(
+                    Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)
+                        .clickable { app.update { it.copy(colorPickerView = other.ordinal) } },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (view == PickerView.WHEEL) Icons.Filled.DonutLarge else Icons.Filled.Tune,
+                        "${view.label} (tap for ${other.label})", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+                if (view == PickerView.SLIDERS) {
+                    var open by remember { mutableStateOf(false) }
+                    Box {
+                        Row(
+                            Modifier.height(34.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
+                                .clickable { open = true }.padding(start = 8.dp, end = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(channels.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                        }
+                        DropdownMenu(open, { open = false }) {
+                            ChannelSet.entries.forEach { cs ->
+                                DropdownMenuItem(
+                                    text = { Text(cs.label, fontWeight = if (cs == channels) FontWeight.Bold else null) },
+                                    onClick = { open = false; app.update { it.copy(colorPickerChannels = cs.ordinal) } },
+                                )
+                            }
+                        }
                     }
                 }
                 if (onEyedropper != null) {
@@ -188,33 +215,15 @@ fun ColorPickerPanel(
             }
 
             when (view) {
-                PickerView.WHEEL -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        HueSatWheel(h, sat, v, Modifier.size(140.dp)) { nh, ns -> setHsv(nh, ns, if (v < 0.05f) 1f else v) }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            NewOld(color, request.original) { setArgb(request.original) }
-                            Swatches(request.swatches, color, perRow = 4) { setArgb(it) }
-                        }
-                    }
-                    val hueColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, 1f)))
-                    ChannelRow("Bright", v * 100f, 100f, listOf(Color.Black, hueColor), suffix = "%") { setHsv(h, sat, it / 100f) }
-                }
-                PickerView.SLIDERS -> {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(30.dp)) {
-                        ChannelSet.entries.forEachIndexed { i, cs ->
-                            SegmentedButton(
-                                selected = channels == cs, onClick = { app.update { it.copy(colorPickerChannels = cs.ordinal) } },
-                                shape = SegmentedButtonDefaults.itemShape(i, ChannelSet.entries.size), icon = {},
-                            ) { Text(cs.label, fontSize = 11.sp) }
-                        }
-                    }
-                    ChannelSliders(channels, color, h, sat, v, ::setArgb, ::setHsv)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        NewOld(color, request.original) { setArgb(request.original) }
-                        Swatches(request.swatches, color, perRow = 8) { setArgb(it) }
+                PickerView.WHEEL -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    HueSatWheel(h, sat, v, Modifier.size(110.dp)) { nh, ns -> setHsv(nh, ns, if (v < 0.05f) 1f else v) }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        val hueColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, 1f)))
+                        ChannelRow("Bright", v * 100f, 100f, listOf(Color.Black, hueColor), suffix = "%") { setHsv(h, sat, it / 100f) }
                     }
                 }
+                PickerView.SLIDERS -> ChannelSliders(channels, color, h, sat, v, ::setArgb, ::setHsv)
             }
 
             // hex value · cancel / ok
@@ -348,29 +357,12 @@ private fun ValueButton(text: String, type: KeyboardType, width: Int, onCommit: 
     }
 }
 
+/** One bubble: the old color on the left (tap = back to it), the new one on the right. */
 @Composable
 private fun NewOld(color: Int, original: Int, onOriginal: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(Color(color)))
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(Color(original)).clickable(onClick = onOriginal))
-        Text("new\nold", fontSize = 9.sp, lineHeight = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun Swatches(swatches: List<Int>, selected: Int, perRow: Int, onPick: (Int) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        swatches.chunked(perRow).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { c ->
-                    Box(
-                        Modifier.size(26.dp).background(Color(c), CircleShape)
-                            .border(if (c == selected) 3.dp else 1.dp, if (c == selected) MaterialTheme.colorScheme.primary else Color.Gray, CircleShape)
-                            .clickable { onPick(c) },
-                    )
-                }
-            }
-        }
+    Row(Modifier.size(width = 52.dp, height = 30.dp).clip(RoundedCornerShape(15.dp)).border(1.dp, Color.Gray, RoundedCornerShape(15.dp))) {
+        Box(Modifier.weight(1f).height(30.dp).background(Color(original)).clickable(onClick = onOriginal))
+        Box(Modifier.weight(1f).height(30.dp).background(Color(color)))
     }
 }
 

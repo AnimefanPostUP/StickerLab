@@ -91,6 +91,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import kotlin.math.roundToInt
@@ -162,7 +163,7 @@ private enum class EditorTab(
     PRESETS("Prefabs", Icons.Filled.Bookmarks),
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = viewModel()) {
     val ctx = LocalContext.current
@@ -474,18 +475,27 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         val selected = tab == t
                         val groupOn = t.isOn?.invoke(ui) ?: true
                         // a group that is off is shown faded (only when it has something to switch)
-                        Tab(
-                            selected = selected,
-                            onClick = {
-                                val tg = t.toggle
-                                if (selected && tg != null) vm.edit { tg(it, ui.selected?.id, !groupOn) } else tab = t
-                            },
-                            modifier = Modifier.height(46.dp).alpha(if (groupOn || t.toggle == null) 1f else 0.4f),
+                        // tap = open (again: on / off); hold = fold up every menu in it
+                        Box(
+                            Modifier.height(46.dp).fillMaxWidth().alpha(if (groupOn || t.toggle == null) 1f else 0.4f)
+                                .combinedClickable(
+                                    onClick = {
+                                        val tg = t.toggle
+                                        if (selected && tg != null) vm.edit { tg(it, ui.selected?.id, !groupOn) } else tab = t
+                                    },
+                                    onLongClick = {
+                                        tab = t
+                                        com.subspace.stickerlab.ui.common.Folds.collapse(t.name)
+                                        vm.showMessage("${t.label}: all menus folded up")
+                                    },
+                                ),
+                            contentAlignment = Alignment.Center,
                         ) {
+                            val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(t.icon, t.label + if (groupOn) "" else " (off)", Modifier.size(20.dp))
+                                Icon(t.icon, t.label + if (groupOn) "" else " (off)", Modifier.size(20.dp), tint = tint)
                                 if (selected) Text(
-                                    if (groupOn) t.label else "${t.label} off", fontSize = 8.sp, lineHeight = 9.sp, maxLines = 1, softWrap = false,
+                                    if (groupOn) t.label else "${t.label} off", fontSize = 8.sp, lineHeight = 9.sp, maxLines = 1, softWrap = false, color = tint,
                                     textDecoration = if (groupOn) null else TextDecoration.LineThrough,
                                 )
                             }
@@ -516,6 +526,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 )
                             }
                         }
+                        com.subspace.stickerlab.ui.common.Folds.scope = tab.name
                         when (tab) {
                             EditorTab.LAYERS -> LayersPanel(
                                 ui, vm, imageThumbs, slots,
@@ -538,6 +549,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                         "camera, so the scene moves the other way in the picture; its effects and color (FX tab) work on the " +
                                         "finished picture. \"View\" on its row in Layers previews through it; the eye switches it off.",
                                 )
+                                CameraLensPanel(ui, vm)
                             } else TransformPanel(ui, vm, onPlace = vm::startPlacing) {
                                 ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia)
                             }
@@ -573,9 +585,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 onNeedThumbs = { if (ui.loaded) vm.requestThumbs(it) },
                                 onApply = vm::applyPrefab,
                                 onDelete = { deletePreset = it },
+                                columns = prefs.pickerColumns,
+                                onColumns = { c -> vm.appPrefs.update { it.copy(pickerColumns = c) } },
                                 onSave = { savePresetDialog = true },
                             )
                         }
+                        com.subspace.stickerlab.ui.common.Folds.scope = null
                     }
                 }
                 }
@@ -634,27 +649,56 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     )
                 }
             }
+            // the add menus: items per row, a jump strip of the categories; hold = try (dropped on X)
+            val trying by vm.trying.collectAsStateWithLifecycle()
+            val columnsSetter: (Int) -> Unit = { c -> vm.appPrefs.update { it.copy(pickerColumns = c) } }
+            val fxNav = remember { PickerNav() }
+            val moNav = remember { PickerNav() }
             HoverPanel(
                 visible = addEffectOpen,
-                onClose = { addEffectOpen = false },
+                onClose = { vm.discardTry(); addEffectOpen = false },
                 modifier = Modifier.align(Alignment.BottomCenter),
-                header = { Text("Add effect to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
+                header = {
+                    Text("Add effect to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+                    ColumnsButton(prefs.pickerColumns, columnsSetter)
+                },
+                scroll = fxNav.scroll,
+                side = { PickerStrip(fxNav) },
             ) {
                 val fxPreviews by vm.effectThumbs.collectAsStateWithLifecycle()
                 LaunchedEffect(addEffectOpen, ui.selected?.id) { if (addEffectOpen) vm.requestEffectThumbs() }
-                AddEffectGrid(fxPreviews, ui.selected?.kind) { type -> vm.addMod(type); addEffectOpen = false }
+                val tried = trying?.let { vm.triedEffectType() }
+                AddEffectGrid(
+                    fxPreviews, ui.selected?.kind, prefs.pickerColumns, fxNav, tried, onTry = vm::tryEffect,
+                ) { type ->
+                    if (type == tried) vm.keepTry() else { vm.discardTry(); vm.addMod(type) }
+                    addEffectOpen = false
+                }
             }
             HoverPanel(
                 visible = addMotionOpen,
-                onClose = { addMotionOpen = false },
+                onClose = { vm.discardTry(); addMotionOpen = false },
                 modifier = Modifier.align(Alignment.BottomCenter),
-                header = { Text("Add motion to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
+                header = {
+                    Text("Add motion to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+                    ColumnsButton(prefs.pickerColumns, columnsSetter)
+                },
+                scroll = moNav.scroll,
+                side = { PickerStrip(moNav) },
             ) {
                 val moPreviews by vm.motionThumbs.collectAsStateWithLifecycle()
                 LaunchedEffect(addMotionOpen, ui.selected?.id) { if (addMotionOpen) vm.requestMotionThumbs() }
-                val added = (ui.selected?.motion?.components()?.toSet() ?: emptySet()) +
+                val tried = trying?.second?.takeIf { it.startsWith("mo:") }?.removePrefix("mo:")
+                val added = (ui.selected?.motion?.components()?.toSet() ?: emptySet()) - setOfNotNull(tried) +
                     (if (ui.selected?.mods?.any { it.type == com.subspace.stickerlab.data.ModType.BEND } == true) setOf("bones") else emptySet())
-                AddMotionGrid(moPreviews, added) { n -> if (n == "bones") vm.addBones() else vm.addMotion(n); addMotionOpen = false }
+                AddMotionGrid(moPreviews, added, prefs.pickerColumns, moNav, tried, onTry = vm::tryMotion) { n ->
+                    when {
+                        n == tried -> vm.keepTry()
+                        n == "bones" -> { vm.discardTry(); vm.addBones() }
+                        else -> { vm.discardTry(); vm.addMotion(n) }
+                    }
+                    addMotionOpen = false
+                }
             }
             HoverPanel(
                 visible = propPath != null,

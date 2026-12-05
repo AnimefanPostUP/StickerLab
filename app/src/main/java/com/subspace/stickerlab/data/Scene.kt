@@ -156,6 +156,8 @@ data class Transform(
     /** The picture mirrored left / right and / or upside down (only the picture: children and motion are not). */
     val flipX: Boolean = false,
     val flipY: Boolean = false,
+    /** Depth for the camera's field of view ([LensSpecs]): + = further away, − = nearer; added to its parent's. */
+    val depth: Float = 0f,
 )
 
 /**
@@ -249,7 +251,11 @@ data class Element(
     /** SHAPE: its values by key (see [ShapeSpecs]); missing = default. */
     val shape: Map<String, Float> = emptyMap(),
     val shapeColors: Map<String, Int> = emptyMap(),
+    /** CAMERA: its lens values by key (see [LensSpecs]); missing = default. */
+    val lens: Map<String, Float> = emptyMap(),
 ) {
+    /** CAMERA: lens value [key] (or its default). */
+    fun lensValue(key: String): Float = lens[key] ?: LensSpecs.param(key)?.default ?: 0f
     /** SHAPE: value [key] (or its default). */
     fun shapeValue(key: String): Float = shape[key] ?: ShapeSpecs.param(key)?.default ?: 0f
     fun shapeColor(key: String): Int = shapeColors[key] ?: ShapeSpecs.color(key)?.default ?: -1

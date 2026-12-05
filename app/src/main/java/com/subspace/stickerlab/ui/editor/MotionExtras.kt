@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -56,29 +57,54 @@ import com.subspace.stickerlab.ui.common.CompactToggle
 
 private fun EditorViewModel.editMotion(live: Boolean = false, f: (MotionSettings) -> MotionSettings) = editSel(live) { it.copy(motion = f(it.motion)) }
 
-/** Target: who the motion moves. */
-@OptIn(ExperimentalLayoutApi::class)
+/** What the motion moves: one dropdown, no label (the Motion tab puts it in its header row). */
 @Composable
-fun MotionTargetSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
+fun MotionTargetDropdown(el: Element, doc: AnimDoc, vm: EditorViewModel, modifier: Modifier = Modifier) {
     val cur = el.motionTarget
-    Text("Target", fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
-    com.subspace.stickerlab.ui.common.SegmentedBar(MotionTarget.entries.map { it.label }, MotionTarget.entries.indexOf(cur)) { i ->
-        vm.editMotion { it.copy(target = MotionTarget.entries[i]) }
+    val options = doc.elements.filter { it.id != el.id && it.kind.hasSpace && it.kind != ElementKind.FX_BUNDLE }
+    fun nameOf(e: Element) = e.name.ifBlank { e.kind.label }
+    val other = if (cur == MotionTarget.OTHER) doc.element(el.motion.targetId) else null
+    val shown = when (cur) {
+        MotionTarget.SELF -> nameOf(el)
+        MotionTarget.WITH_CHILDREN -> nameOf(el) + " + children"
+        MotionTarget.OTHER -> other?.let { "→ " + nameOf(it) } ?: "→ (pick an element)"
     }
-    if (cur == MotionTarget.OTHER) {
-        val options = doc.elements.filter { it.id != el.id && it.kind.hasSpace && it.kind != ElementKind.FX_BUNDLE }
-        if (options.isEmpty()) Hint("There is no other element to move.")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp)) {
+    // one dropdown, no label: what the motion moves
+    var open by androidx.compose.runtime.remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box(modifier.padding(start = 2.dp, top = 2.dp)) {
+        Row(
+            Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                .clickable { open = true }.padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.MyLocation, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(6.dp))
+            Text(shown, Modifier.weight(1f, fill = false), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp))
+        }
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("This element") }, onClick = { open = false; vm.editMotion { it.copy(target = MotionTarget.SELF) } },
+            )
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("This + children") }, onClick = { open = false; vm.editMotion { it.copy(target = MotionTarget.WITH_CHILDREN) } },
+            )
+            if (options.isNotEmpty()) androidx.compose.material3.HorizontalDivider()
             options.forEach { o ->
-                FilterChip(
-                    el.motion.targetId == o.id, { vm.editMotion { it.copy(targetId = o.id) } },
-                    label = { Text(o.name.ifBlank { o.kind.label }, fontSize = 11.sp) }, modifier = Modifier.height(28.dp),
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("→ " + nameOf(o)) },
+                    onClick = { open = false; vm.editMotion { it.copy(target = MotionTarget.OTHER, targetId = o.id) } },
                 )
             }
         }
     }
+}
+
+/** What the current motion target means. */
+@Composable
+fun MotionTargetHint(el: Element) {
     Hint(
-        when (cur) {
+        when (el.motionTarget) {
             MotionTarget.SELF -> "Moves only this element; its children stay hooked onto its placement."
             MotionTarget.WITH_CHILDREN -> "Moves this element and everything inside it (like a parent in Unity)."
             MotionTarget.OTHER -> "This element stays; its motion moves the element picked here (and that one's children as its own Target says)."

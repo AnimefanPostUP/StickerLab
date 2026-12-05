@@ -18,6 +18,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.filled.FilterVintage
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.TagFaces
+import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Waves
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Texture
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -270,14 +282,36 @@ fun ColorAdjustSection(ui: EditorUi, vm: EditorViewModel) {
     }
 }
 
-/** Grid of effect types to add, by group. */
-@OptIn(ExperimentalLayoutApi::class)
+/** The icon of an effect group (the jump strip of the add menu). */
+fun groupIcon(g: ModGroup): androidx.compose.ui.graphics.vector.ImageVector = when (g) {
+    ModGroup.COLOR -> Icons.Filled.Palette
+    ModGroup.FILTER -> Icons.Filled.FilterVintage
+    ModGroup.STYLIZE -> Icons.Filled.Brush
+    ModGroup.MATERIAL -> Icons.Filled.Texture
+    ModGroup.LIGHT -> Icons.Filled.LightMode
+    ModGroup.DISTORT -> Icons.Filled.Waves
+    ModGroup.TRANSITION -> Icons.Filled.SwapHoriz
+    ModGroup.OVERLAY -> Icons.Filled.Layers
+    ModGroup.CAMERA -> Icons.Filled.PhotoCamera
+    ModGroup.REACTION -> Icons.Filled.EmojiEmotions
+    ModGroup.MEME -> Icons.Filled.TagFaces
+    ModGroup.TEXT -> Icons.Filled.TextFields
+}
+
+/**
+ * Grid of effect types to add, by group, [columns] per row. Tap = add; hold = try it on the element
+ * ([onTry], marked [tried]); tap the tried one = keep it.
+ */
 @Composable
 fun AddEffectGrid(
     /** Live preview loops per effect type (rendered on the selected sticker); missing = still rendering. */
     previews: Map<ModType, List<androidx.compose.ui.graphics.ImageBitmap>> = emptyMap(),
     /** The element the effect is for (text effects only for a Text; the camera gets no text effects). */
     kind: ElementKind? = null,
+    columns: Int = 4,
+    nav: PickerNav? = null,
+    tried: ModType? = null,
+    onTry: ((ModType) -> Unit)? = null,
     onPick: (ModType) -> Unit,
 ) {
     var tick by remember { mutableIntStateOf(0) }
@@ -289,34 +323,28 @@ fun AddEffectGrid(
     if (textAllowed) com.subspace.stickerlab.ui.common.SegmentedBar(listOf("Effects", "Text"), tab, Modifier.padding(bottom = 4.dp)) { tab = it }
     val textTab = tab == 1 && textAllowed
     // Bones are added from the Motion tab
-    ModSpecs.byGroup().filter { (g, _) -> (g == ModGroup.TEXT) == textTab }.map { (g, l) -> g to l.filter { it.type != ModType.BEND } }.forEach { (g: ModGroup, specs) ->
-        Text(g.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            specs.forEach { s ->
-                Column(
-                    Modifier.width(76.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
-                        .clickable { onPick(s.type) }.padding(4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier.size(68.dp).clip(RoundedCornerShape(8.dp)).background(CheckerBrush),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val frames = previews[s.type]
-                        if (frames.isNullOrEmpty()) {
-                            Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
-                        } else {
-                            androidx.compose.foundation.Image(frames[tick % frames.size], s.label, Modifier.fillMaxSize())
-                        }
+    val groups = ModSpecs.byGroup().filter { (g, _) -> (g == ModGroup.TEXT) == textTab }
+        .map { (g, l) -> g to l.filter { it.type != ModType.BEND } }.filter { it.second.isNotEmpty() }
+    if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { (g, _) -> g.label to groupIcon(g) } }
+    groups.forEach { (g: ModGroup, specs) ->
+        PickerGroupTitle(g.label, nav)
+        ColumnGrid(specs, columns) { s ->
+            PickerTile(
+                s.label, preview = s.type == tried, dim = false, picture = Color.Transparent,
+                onClick = { onPick(s.type) }, onHold = onTry?.let { t -> { t(s.type) } },
+            ) {
+                Box(Modifier.fillMaxSize().background(CheckerBrush), contentAlignment = Alignment.Center) {
+                    val frames = previews[s.type]
+                    if (frames.isNullOrEmpty()) {
+                        Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
+                    } else {
+                        androidx.compose.foundation.Image(frames[tick % frames.size], s.label, Modifier.fillMaxSize())
                     }
-                    Text(
-                        s.label, fontSize = 11.sp, lineHeight = 12.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(top = 3.dp),
-                    )
                 }
             }
         }
     }
+    Hint("Hold an effect to try it on the element (orange); tap it then to keep it, close with X to drop it.")
 }
 
 /** A light checkerboard so transparent previews read as transparent. */

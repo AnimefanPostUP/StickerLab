@@ -64,6 +64,10 @@ data class AppSettings(
     val boneTestMotion: String = "own",
     /** Layers: the bones of rigged elements listed in the hierarchy (elements can be dropped onto them). */
     val bonesInHierarchy: Boolean = false,
+    /** Bone screen: a dragged joint moves by this share of the finger's way (fine placing). */
+    val boneJointSpeed: Float = 0.25f,
+    /** Pictures per row in the add-effect / add-motion menus and the prefabs (3..5). */
+    val pickerColumns: Int = 4,
 ) {
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20

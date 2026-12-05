@@ -256,8 +256,18 @@ fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, o
     if (el.kind == ElementKind.FX_BUNDLE) Hint("This motion is added to what the bundle reaches (see Sticker tab).")
     val m = el.motion
     val doc = ui.doc
-    CategoryHeader("Motion", Icons.Filled.Animation, m.on) { on -> vm.editSel { it.copy(motion = it.motion.copy(on = on)) } }
-    PanelTitle("${el.name.ifBlank { el.kind.label }}: all motion", motionIcon(""), Props.motionAll(el.id))
+    val comps = m.components()
+    // the tab itself switches the motion on / off; here: the count, Add motion and the all-motion menu
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // what the motion moves sits where the "Motions" label was (the camera and bundles have no target)
+        if (el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) MotionTargetDropdown(el, doc, vm, Modifier.weight(1f))
+        else Spacer(Modifier.weight(1f))
+        FilledTonalButton(onClick = onAdd, modifier = Modifier.height(32.dp)) {
+            Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Add motion", fontSize = 12.sp)
+        }
+        val host = LocalPropHost.current
+        if (host != null) MiniButton(Icons.Filled.MoreVert, "${el.name.ifBlank { el.kind.label }}: all motion (copy / paste / link)") { host.open(Props.motionAll(el.id)) }
+    }
     if (el.kind == ElementKind.PARTICLES) {
         SegmentedBar(
             listOf("Moves the whole system", "Every particle"),
@@ -268,15 +278,8 @@ fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, o
         "Camera motion moves the camera, not the elements: the export (and the preview in Camera view, Layers) " +
             "looks through it, so the scene moves the other way. Backgrounds stay, they fill the frame.",
     )
-    if (el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) MotionTargetSection(el, doc, vm)
+    if (el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) MotionTargetHint(el)
     MotionFamily(el, doc, vm)
-    val comps = m.components()
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Motions" + if (comps.isEmpty()) "" else " (${comps.size})", fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).padding(start = 4.dp))
-        FilledTonalButton(onClick = onAdd, modifier = Modifier.height(32.dp)) {
-            Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Add motion", fontSize = 12.sp)
-        }
-    }
     if (comps.isEmpty()) Hint("No motion yet: tap Add motion and pick one from the previews. Motions combine, from the top down.")
     // Bones (floppiness) live with the motion: a row that leads to their own tab
     el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.ModType.BEND }?.let { b ->
@@ -485,54 +488,47 @@ private fun FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorVi
     }
 }
 
-/** The motions to add, each with a live preview on the selected sticker (one of each kind). */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * The motions to add, each with a live preview on the selected sticker (one of each kind), [columns]
+ * per row. Tap = add; hold = try it on the element ([onTry], marked [tried]); tap the tried one = keep it.
+ */
 @Composable
-fun AddMotionGrid(previews: Map<String, List<ImageBitmap>>, added: Set<String>, onPick: (String) -> Unit) {
+fun AddMotionGrid(
+    previews: Map<String, List<ImageBitmap>>,
+    added: Set<String>,
+    columns: Int = 4,
+    nav: PickerNav? = null,
+    tried: String? = null,
+    onTry: ((String) -> Unit)? = null,
+    onPick: (String) -> Unit,
+) {
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(90); tick++ } }
-    listOf(
-        "Standard" to MotionSpecs.all.map { it.name },
-        "Special" to listOf("path", "recorded"),
-        "Rig" to listOf("bones"),
-    ).forEach { (group, names) ->
-        Text(group, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            names.forEach { n ->
-                val have = n in added
-                Column(
-                    Modifier.width(76.dp).clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (have) 0.4f else 1f))
-                        .clickable(enabled = !have) { onPick(n) }.padding(4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier.size(68.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF2E2E38)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val frames = previews[n]
-                        if (frames.isNullOrEmpty()) Icon(motionIcon(n), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
-                        else androidx.compose.foundation.Image(frames[tick % frames.size], motionLabel(n), Modifier.fillMaxSize().alpha(if (have) 0.4f else 1f))
-                    }
-                    Text(
-                        motionLabel(n) + if (have) " ✓" else "", fontSize = 11.sp, lineHeight = 12.sp, maxLines = 2,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(top = 3.dp),
-                    )
-                }
+    val groups = listOf(
+        Triple("Standard", Icons.Filled.Animation, MotionSpecs.all.map { it.name }),
+        Triple("Special", Icons.Filled.Timeline, listOf("path", "recorded")),
+        Triple("Rig", Icons.Filled.Accessibility, listOf("bones")),
+    )
+    if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { it.first to it.second } }
+    groups.forEach { (group, _, names) ->
+        PickerGroupTitle(group, nav)
+        ColumnGrid(names, columns) { n ->
+            val have = n in added
+            PickerTile(
+                motionLabel(n) + if (have) " ✓" else "", preview = n == tried, dim = have, picture = Color(0xFF2E2E38),
+                onClick = if (have) null else ({ onPick(n) }),
+                onHold = if (have || n == "bones" || onTry == null) null else ({ onTry(n) }),
+            ) {
+                val frames = previews[n]
+                if (frames.isNullOrEmpty()) Icon(motionIcon(n), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
+                else androidx.compose.foundation.Image(frames[tick % frames.size], motionLabel(n), Modifier.fillMaxSize().alpha(if (have) 0.4f else 1f))
             }
         }
     }
-    Hint("Each kind can be added once; ✓ = already added (switch it on / off on its card).")
+    Hint("Each kind can be added once; ✓ = already added. Hold one to try it on the element (orange); tap it then to keep it, close with X to drop it.")
 }
 
 // ---- Transform and Sticker tabs -------------------------------------------------------------
-
-/** A section title of the Output tab. */
-@Composable
-private fun OutputTitle(text: String) {
-    Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp))
-}
 
 /** A titled section that opens and closes by tapping its title. */
 @Composable
@@ -668,6 +664,7 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
             val path = Props.transform(el.id, spec.key)
             ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
         }
+        ElementDepthControl(el, doc, vm)
         if (el.kind.pictured) {
             // the picture only: children, motion and anchors stay as they are
             CompactToggle("Flip picture horizontally ⇆", el.transform.flipX) { v -> vm.editSel { it.copy(transform = it.transform.copy(flipX = v)) } }
@@ -969,54 +966,69 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
     @Composable
     fun group(key: String, title: String, icon: ImageVector, keys: List<String>, defaultOpen: Boolean = true, extra: @Composable ColumnScope.() -> Unit = {}) =
         Foldout("ps/$key", title, icon, defaultOpen) { params(keys); extra() }
-    group("emission", "Emission · ${el.particle("count").roundToInt()} particles", Icons.Filled.Timer, EMISSION)
-    group("emitter", "Emitter", Icons.Filled.CenterFocusStrong, EMITTER)
-    // the particle: a shape or a sticker of the scene
-    Foldout("ps/shape", "Particle shape", Icons.Filled.Category) {
-    val shape = ParticleSpecs.param("shape")!!
-    ParamControl(shape, el.particle("shape"), { v -> vm.editSel { it.copy(particles = it.particles + ("shape" to v)) } }, {}, Props.particle(el.id, "shape"))
-    if (el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_STICKER) {
-        val stickers = doc.elements.filter { it.kind == ElementKind.STICKER }
-        if (stickers.isEmpty()) Hint("Add a sticker to the scene to use it as the particle.")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            stickers.forEach { s ->
-                val sel = el.particleSprite == s.id
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(56.dp).clickable { vm.editSel { it.copy(particleSprite = s.id) } }) {
-                    val img = imageThumbs[s.image]
-                    Box(
-                        Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
-                            .border(if (sel) 2.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else Color.Gray, RoundedCornerShape(8.dp)),
-                    ) { if (img != null) Image(img, s.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-                    Text(s.name, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    // the groups in four sub-tabs
+    val sub = com.subspace.stickerlab.ui.common.Folds.openIndex("ps/tab")
+    com.subspace.stickerlab.ui.common.SegmentedBar(
+        listOf("Emission", "Movement", "Visual", "Other"), sub.coerceIn(0, 3), Modifier.fillMaxWidth().padding(top = 4.dp),
+    ) { com.subspace.stickerlab.ui.common.Folds.setIndex("ps/tab", it) }
+    when (sub.coerceIn(0, 3)) {
+        0 -> {
+            group("emission", "Emission · ${el.particle("count").roundToInt()} particles", Icons.Filled.Timer, EMISSION)
+            group("emitter", "Emitter", Icons.Filled.CenterFocusStrong, EMITTER)
+            group("direction", "Direction & speed", Icons.Filled.NorthEast, DIRECTION)
+        }
+        1 -> {
+            group("forces", "Gravity & noise", Icons.Filled.Air, FORCES)
+            group("behavior", "Behavior", Icons.Filled.Route, BEHAVIOR, defaultOpen = false)
+            group("spin", "Spin", Icons.Filled.Rotate90DegreesCw, SPIN, defaultOpen = false)
+        }
+        2 -> {
+            // the particle: a shape or a sticker of the scene
+            Foldout("ps/shape", "Particle shape", Icons.Filled.Category) {
+            val shape = ParticleSpecs.param("shape")!!
+            ParamControl(shape, el.particle("shape"), { v -> vm.editSel { it.copy(particles = it.particles + ("shape" to v)) } }, {}, Props.particle(el.id, "shape"))
+            if (el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_STICKER) {
+                val stickers = doc.elements.filter { it.kind == ElementKind.STICKER }
+                if (stickers.isEmpty()) Hint("Add a sticker to the scene to use it as the particle.")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    stickers.forEach { s ->
+                        val sel = el.particleSprite == s.id
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(56.dp).clickable { vm.editSel { it.copy(particleSprite = s.id) } }) {
+                            val img = imageThumbs[s.image]
+                            Box(
+                                Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
+                                    .border(if (sel) 2.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else Color.Gray, RoundedCornerShape(8.dp)),
+                            ) { if (img != null) Image(img, s.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                            Text(s.name, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                Hint("Hide the sticker itself (eye in Layers) if only the particles should show it.")
+            }
+            }
+            group("color", "Color", Icons.Filled.Palette, COLOR) {
+                ParticleSpecs.colors.forEach { cs ->
+                    val path = Props.particleColor(el.id, cs.key)
+                    ColorRow(
+                        cs.label, el.particleColor(cs.key), PATTERN_COLORS,
+                        onPick = { v -> vm.editSel { it.copy(particleColors = it.particleColors + (cs.key to v)) } },
+                        onCustom = { onColor(cs.label, path, PATTERN_COLORS) }, propPath = path,
+                    )
                 }
             }
+            group("fade", "Opacity & fade", Icons.Filled.Opacity, FADE)
+            group("size", "Size", Icons.Filled.PhotoSizeSelectLarge, SIZE)
         }
-        Hint("Hide the sticker itself (eye in Layers) if only the particles should show it.")
-    }
-    }
-    group("direction", "Direction & speed", Icons.Filled.NorthEast, DIRECTION)
-    group("forces", "Gravity & noise", Icons.Filled.Air, FORCES)
-    group("behavior", "Behavior", Icons.Filled.Route, BEHAVIOR, defaultOpen = false)
-    group("size", "Size", Icons.Filled.PhotoSizeSelectLarge, SIZE)
-    group("fade", "Opacity & fade", Icons.Filled.Opacity, FADE)
-    group("spin", "Spin", Icons.Filled.Rotate90DegreesCw, SPIN, defaultOpen = false)
-    group("color", "Color", Icons.Filled.Palette, COLOR) {
-        ParticleSpecs.colors.forEach { cs ->
-            val path = Props.particleColor(el.id, cs.key)
-            ColorRow(
-                cs.label, el.particleColor(cs.key), PATTERN_COLORS,
-                onPick = { v -> vm.editSel { it.copy(particleColors = it.particleColors + (cs.key to v)) } },
-                onCustom = { onColor(cs.label, path, PATTERN_COLORS) }, propPath = path,
+        else -> {
+            group("render", "Rendering", Icons.Filled.Layers, RENDERING, defaultOpen = false)
+            Foldout("ps/about", "How particles loop", Icons.Filled.Info, defaultOpen = false) {
+            Hint(
+                "Loops exactly: every particle is born once per cycle at its own phase, and a system runs a whole number of " +
+                    "cycles (Repeats) per loop; random values only change with the cycle, so the last frame meets the first. " +
+                    "Effects of a particle system work on the whole frame (Global), relative to the system, or on every particle (Effects tab).",
             )
+            }
         }
-    }
-    group("render", "Rendering", Icons.Filled.Layers, RENDERING, defaultOpen = false)
-    Foldout("ps/about", "How particles loop", Icons.Filled.Info, defaultOpen = false) {
-    Hint(
-        "Loops exactly: every particle is born once per cycle at its own phase, and a system runs a whole number of " +
-            "cycles (Repeats) per loop; random values only change with the cycle, so the last frame meets the first. " +
-            "Effects of a particle system work on the whole frame (Global), relative to the system, or on every particle (Effects tab).",
-    )
     }
 }
 
@@ -1071,7 +1083,7 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
         "${o.size} × ${o.size} px · ${o.frames} frames · %.2f s · %.1f fps".format(o.seconds, o.fps),
         fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
     )
-    OutputTitle("Picture size")
+    Foldout("out/size", "Picture size", Icons.Filled.AspectRatio) {
     val sizeIdx = OUTPUT_SIZES.indexOf(o.size).takeIf { it >= 0 } ?: OUTPUT_SIZES.indexOf(512)
     CompactSlider(
         "Size", sizeIdx.toFloat(), 0f..(OUTPUT_SIZES.size - 1f), OUTPUT_SIZES.indexOf(DEF_OUTPUT.size).toFloat(),
@@ -1079,7 +1091,9 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
         icon = Icons.Filled.AspectRatio, track = Tracks.Width,
         valueText = { v -> "${OUTPUT_SIZES[v.roundToInt().coerceIn(0, OUTPUT_SIZES.lastIndex)]}" },
     )
-    OutputTitle("Timing (tap a name to lock it)")
+    }
+    Foldout("out/timing", "Timing", Icons.Filled.Timer) {
+    Hint("Tap a name to lock it: changing one of the other two then changes the third.")
     // tap a label to lock that value: changing one of the other two then changes the third
     val mark: (TimingLock) -> Unit = { l -> vm.edit { it.copy(output = it.output.locked(l)) } }
     CompactSlider(
@@ -1109,16 +1123,19 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
     if (o.lock == TimingLock.LENGTH && o.frames * o.delayCs != o.targetCs) {
         Hint("Length set to %.2f s: %.2f s with %d frames at %s (GIF timing is in 1/100 s).".format(o.targetCs / 100f, o.seconds, o.frames, fpsText(o.delayCs)))
     }
-    OutputTitle("Background")
+    }
+    Foldout("out/background", "Background", Icons.Filled.Wallpaper) {
     CompactToggle("Transparent background", o.transparent) { v -> vm.edit { it.copy(output = it.output.copy(transparent = v)) } }
     ColorRow(
         if (o.transparent) "Edge color (chat background)" else "Background color", o.matteArgb, MATTE_COLORS,
         onPick = { v -> vm.edit { it.copy(output = it.output.copy(matteArgb = v)) } },
         onCustom = onMatte,
     )
-    OutputTitle("Colors & file size")
+    }
+    Foldout("out/colors", "Colors & file size", Icons.Filled.Palette) {
     CompactSlider("Colors", o.colors.toFloat(), 16f..256f, DEF_OUTPUT.colors.toFloat(), { v -> set { copy(colors = v.roundToInt()) } }, commit, "%.0f", icon = Icons.Filled.Palette, track = Tracks.Levels)
     CompactToggle("Dither (smoother gradients, larger file)", o.dither) { v -> vm.edit { it.copy(output = it.output.copy(dither = v)) } }
+    }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
         FilledTonalButton(onClick = onMakeDefault, modifier = Modifier.height(34.dp)) {
             Icon(Icons.Filled.SettingsBackupRestore, null, Modifier.size(16.dp))

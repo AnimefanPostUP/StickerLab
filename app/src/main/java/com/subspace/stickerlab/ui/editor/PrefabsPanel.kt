@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -76,6 +77,8 @@ fun PrefabsPanel(
     onApply: (Prefab) -> Unit,
     onDelete: (Prefab) -> Unit,
     onSave: () -> Unit,
+    columns: Int = 4,
+    onColumns: (Int) -> Unit = {},
 ) {
     var kind by rememberSaveable { mutableStateOf(PrefabKind.FX_BUNDLE) }
     val shown = prefabs.filter { it.kind == kind }
@@ -83,17 +86,29 @@ fun PrefabsPanel(
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
 
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // the kinds as plain buttons; the chosen one's name below; items per row on the right
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         PrefabKind.entries.forEach { k ->
-            val n = prefabs.count { it.kind == k }
-            FilterChip(
-                selected = kind == k, onClick = { kind = k },
-                label = { Text("${k.label} ($n)", fontSize = 11.sp) },
-                leadingIcon = { Icon(prefabIcon(k), null, Modifier.size(16.dp)) },
-                modifier = Modifier.height(30.dp),
-            )
+            val sel = kind == k
+            Box(
+                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                    .combinedClickable(onClick = { kind = k }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    prefabIcon(k), k.label, Modifier.size(20.dp),
+                    tint = if (sel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
+        Spacer(Modifier.weight(1f))
+        ColumnsButton(columns, onColumns)
     }
+    Text(
+        "${kind.label} (${shown.size})", fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+        modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+    )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             kind.hint + if (kind == PrefabKind.FX_BUNDLE && selectedName != null) " (now: $selectedName)" else "",
@@ -106,21 +121,17 @@ fun PrefabsPanel(
         }
     }
     if (shown.isEmpty()) Hint("Nothing here yet. Save an element (with its content) or the whole scene as a prefab.")
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-    ) {
-        shown.forEach { p ->
+    Spacer(Modifier.height(6.dp))
+    ColumnGrid(shown, columns, 8.dp) { p ->
             val frames = thumbs[p.id]
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.width(76.dp).clip(RoundedCornerShape(10.dp))
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                     .combinedClickable(onClick = { onApply(p) }, onLongClick = { if (!p.builtIn) onDelete(p) })
                     .padding(2.dp),
             ) {
                 Box(
-                    Modifier.size(70.dp).clip(RoundedCornerShape(10.dp))
+                    Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .then(if (!p.builtIn) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp)) else Modifier),
                     contentAlignment = Alignment.Center,
@@ -140,6 +151,5 @@ fun PrefabsPanel(
                 }
                 Text(p.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-        }
     }
 }

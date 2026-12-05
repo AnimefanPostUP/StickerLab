@@ -1050,6 +1050,59 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (type == ModType.BEND && el.rig.joints.isEmpty()) startRig(el.id)
     }
 
+    // ---- trying an effect / motion from the add menus (hold = preview) ----------------------
+
+    /** What is being tried from an add menu: element, and an effect id ("fx:") or a motion name ("mo:"). */
+    private val _trying = MutableStateFlow<Pair<String, String>?>(null)
+    val trying: StateFlow<Pair<String, String>?> = _trying.asStateFlow()
+
+    /** Holding an effect in the add menu: added to the selected element for a look (the previous one tried goes). */
+    fun tryEffect(type: ModType) {
+        if (type == ModType.BEND) return
+        discardTry()
+        val el = _ui.value.selected ?: return
+        val mod = VisualMod.create(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m }
+        update { d -> d.updateElement(el.id) { it.copy(mods = it.mods + mod) } }
+        _trying.value = el.id to "fx:${mod.id}"
+    }
+
+    /** Holding a motion in the add menu: added for a look (the previous one tried goes). */
+    fun tryMotion(name: String) {
+        if (name == "bones") return
+        discardTry()
+        val el = _ui.value.selected ?: return
+        if (el.motion.has(name)) return
+        update { d -> d.updateElement(el.id) { it.copy(motion = it.motion.added(name)) } }
+        _playing.value = true
+        _trying.value = el.id to "mo:$name"
+    }
+
+    /** The effect / motion tried is kept (one undo step). */
+    fun keepTry() {
+        val t = _trying.value ?: return
+        _trying.value = null
+        commit()
+        if (t.second.startsWith("fx:")) com.subspace.stickerlab.ui.common.Folds.set("fx/${t.first}/${t.second.removePrefix("fx:")}", true)
+        else com.subspace.stickerlab.ui.common.Folds.set("mo/${t.first}/${t.second.removePrefix("mo:")}", true)
+    }
+
+    /** The effect / motion tried is taken away again. */
+    fun discardTry() {
+        val (elId, what) = _trying.value ?: return
+        _trying.value = null
+        update { d ->
+            d.updateElement(elId) { e ->
+                if (what.startsWith("fx:")) e.copy(mods = e.mods.filter { it.id != what.removePrefix("fx:") })
+                else e.copy(motion = e.motion.removed(what.removePrefix("mo:")))
+            }
+        }
+    }
+
+    /** The type of the effect being tried (for marking it in the menu). */
+    fun triedEffectType(): ModType? = _trying.value?.takeIf { it.second.startsWith("fx:") }?.let { (e, w) ->
+        _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.type
+    }
+
     // ---- rig tool (Bones) ---------------------------------------------------------------
 
     /** Finger position of a cut / brush stroke (frame 0..1), for the overlay. */
@@ -1559,6 +1612,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Joint drag: undoes the swing of the bone carrying the dragged joint (as it was when the drag began). */
     private var rigDragUnpose: android.graphics.Matrix? = null
+    /** Joint drag: where the joint was and where the finger went down (unposed local frame units). */
+    private var rigDragFrom: Pair<Pair<Float, Float>, Pair<Float, Float>>? = null
+
+    /** Local point (frame units, rest pose) under frame point ([nx], [ny]) for a joint drag. */
+    private fun rigDragLocal(nx: Float, ny: Float): Pair<Float, Float>? {
+        val (x0, y0) = rigLocal(nx, ny) ?: return null
+        return rigDragUnpose?.let { MatrixMath.map(it, x0 * PREVIEW, y0 * PREVIEW).let { p -> p.x / PREVIEW to p.y / PREVIEW } } ?: (x0 to y0)
+    }
 
     /** A joint dropped from the joint box at frame point ([nx], [ny]): joined to the selected joint by a bone, then selected. */
     fun rigAddJointAt(nx: Float, ny: Float) {
@@ -1647,13 +1708,22 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     rigDragJoint = hit
                     rigDragUnpose = hit?.let { id -> currentEval(previewDoc(_ui.value)).rigNow(tool.elementId)?.carrying(id)?.let { MatrixMath.inverse(it) } }
                     if (hit != null) setRigTool { it.copy(selectedJoint = hit) }
+                    // the joint moves by a share of the finger's way (fine placing), from where it is
+                    rigDragFrom = hit?.let { id ->
+                        val j = _ui.value.doc.element(tool.elementId)?.rig?.joint(id)
+                        val f = rigDragLocal(nx, ny)
+                        if (j != null && f != null) (j.x to j.y) to f else null
+                    }
                 }
                 RigEvent.MOVE -> {
                     // more than a little way from where it went down: not a tap
                     if (rigLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) rigMoved = true
                     val id = rigDragJoint ?: return
-                    val (x0, y0) = rigLocal(nx, ny) ?: return
-                    val (x, y) = rigDragUnpose?.let { MatrixMath.map(it, x0 * PREVIEW, y0 * PREVIEW).let { p -> p.x / PREVIEW to p.y / PREVIEW } } ?: (x0 to y0)
+                    val (fx, fy) = rigDragLocal(nx, ny) ?: return
+                    val from = rigDragFrom ?: return
+                    val k = appPrefs.settings.value.boneJointSpeed.coerceIn(0.05f, 1f)
+                    val x = from.first.first + (fx - from.second.first) * k
+                    val y = from.first.second + (fy - from.second.second) * k
                     editRig(live = true) { r -> r.copy(joints = r.joints.map { if (it.id == id) it.copy(x = x, y = y) else it }) }
                 }
                 RigEvent.UP, RigEvent.CANCEL -> {

@@ -33,7 +33,22 @@ object Folds {
         }
     }
 
-    fun isOpen(key: String, default: Boolean = true): Boolean = open[key] ?: default
+    /** The panel being composed (set around a tab's content): the folds read in it are remembered for [collapse]. */
+    var scope: String? = null
+    private val scoped = HashMap<String, MutableSet<String>>()
+
+    fun isOpen(key: String, default: Boolean = true): Boolean {
+        scope?.let { sc -> scoped.getOrPut(sc) { HashSet() }.add(key) }
+        return open[key] ?: default
+    }
+
+    /** Folds up every foldout seen in the panel [scope] (e.g. holding its tab). */
+    fun collapse(scope: String) {
+        val keys = scoped[scope] ?: return
+        val e = prefs?.edit()
+        keys.forEach { k -> open[k] = false; e?.putBoolean(k, false) }
+        e?.apply()
+    }
 
     fun set(key: String, value: Boolean) {
         open[key] = value

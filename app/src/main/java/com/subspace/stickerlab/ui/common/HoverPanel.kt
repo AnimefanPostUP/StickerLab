@@ -54,6 +54,10 @@ fun HoverPanel(
     /** A fixed height for the whole panel (e.g. the bottom panel it covers); the content scrolls inside. */
     height: Dp? = null,
     header: @Composable RowScope.() -> Unit,
+    /** The content's scroll (to jump to a part of it from outside); null = its own. */
+    scroll: androidx.compose.foundation.ScrollState? = null,
+    /** A narrow strip left of the content (e.g. jump buttons), not scrolled with it. */
+    side: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val drag = remember { Animatable(0f) }
@@ -88,12 +92,17 @@ fun HoverPanel(
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = header)
                     IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
                 }
-                Column(
-                    (if (height != null) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = maxContentHeight))
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    content = content,
-                )
+                val sc = scroll ?: rememberScrollState()
+                val area = if (height != null) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = maxContentHeight)
+                if (side == null) {
+                    Column(area.verticalScroll(sc), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
+                } else androidx.compose.foundation.layout.Row(area) {
+                    Column(
+                        Modifier.width(40.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, content = side,
+                    )
+                    Column(Modifier.weight(1f).verticalScroll(sc).padding(start = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
+                }
             }
         }
     }

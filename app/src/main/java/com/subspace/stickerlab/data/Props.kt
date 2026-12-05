@@ -16,6 +16,7 @@ package com.subspace.stickerlab.data
  * - `e/<el>/tx` a Text element's text, `e/<el>/txc/<fill|outline>` its colors, `e/<el>/tn/<outline|spacing|lines>` its numbers
  * - `e/<el>/g/<speed|scale|angle|opacity>` a Background's pattern, `e/<el>/gc/<a|b>` its colors
  * - `e/<el>/sh/<key>` a Shape's value ([ShapeSpecs]), `e/<el>/shc/<fill|stroke>` its colors
+ * - `e/<el>/ln/<key>` the Camera's lens value ([LensSpecs]); `e/<el>/t/depth` an element's depth for it
  * - `a/<anchor>/<x|y>` anchor position
  * - `b/<speed|scale|angle|opacity>` backdrop, `bc/<a|b>` backdrop colors
  */
@@ -48,6 +49,7 @@ object Props {
     fun textNumber(el: String, key: String) = "e/$el/tn/$key"
     fun shape(el: String, key: String) = "e/$el/sh/$key"
     fun shapeColor(el: String, key: String) = "e/$el/shc/$key"
+    fun lens(el: String, key: String) = "e/$el/ln/$key"
 
     private val TEXT_SPECS = listOf(
         ParamSpec("outline", "Outline", 0f, 1f, 0.35f, track = TrackHint.WIDTH),
@@ -90,7 +92,7 @@ object Props {
             p[2] == "tn" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
             p[2] == "g" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
             p[2] == "gc" -> Type.COLOR
-            p[2] == "sh" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
+            p[2] == "sh" || p[2] == "ln" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
             p[2] == "shc" -> Type.COLOR
             p[2] == "kc" || p[2] == "xc" || p[2] == "pc" -> Type.COLOR
             p[2] == "xt" -> Type.TEXT
@@ -154,7 +156,8 @@ object Props {
         if (p[0] != "e" || p.size < 4) return null
         val el = doc.element(p[1])
         return when (p[2]) {
-            "t" -> TRANSFORM_SPECS.firstOrNull { it.key == p[3] }
+            "t" -> TRANSFORM_SPECS.firstOrNull { it.key == p[3] } ?: LensSpecs.DEPTH.takeIf { p[3] == "depth" }
+            "ln" -> LensSpecs.param(p[3])
             "k" -> KEY_SPECS.firstOrNull { it.key == p[3] }
             "c" -> ADJUST_SPECS.firstOrNull { it.key == p[3] }
             "g" -> BACKDROP_SPECS.firstOrNull { it.key == p[3] }
@@ -183,13 +186,14 @@ object Props {
         val el = doc.element(p[1]) ?: return null
         return when (p[2]) {
             "t" -> with(el.transform) {
-                when (p[3]) { "x" -> x; "y" -> y; "scale" -> scale; "rotation" -> rotation; "size" -> size; "opacity" -> opacity; else -> null }
+                when (p[3]) { "x" -> x; "y" -> y; "scale" -> scale; "rotation" -> rotation; "size" -> size; "opacity" -> opacity; "depth" -> depth; else -> null }
             }
             "k" -> when (p[3]) { "tolerance" -> el.key.tolerance; "softness" -> el.key.softness; else -> null }
             "c" -> with(el.adjust) { when (p[3]) { "brightness" -> brightness; "contrast" -> contrast; "saturation" -> saturation; "hue" -> hue; else -> null } }
             "g" -> patternNumber(el.pattern, p[3])
             "tn" -> textNumberOf(el.text, p[3])
             "sh" -> el.shapeValue(p[3])
+            "ln" -> if (LensSpecs.param(p[3]) != null) el.lensValue(p[3]) else null
             "m" -> if (p.size >= 5) {
                 val fx = el.motion.fx(p[3])
                 when (p[4]) {
@@ -227,7 +231,7 @@ object Props {
                     transform = with(el.transform) {
                         when (p[3]) {
                             "x" -> copy(x = v); "y" -> copy(y = v); "scale" -> copy(scale = v); "rotation" -> copy(rotation = v)
-                            "size" -> copy(size = v); "opacity" -> copy(opacity = v); else -> this
+                            "size" -> copy(size = v); "opacity" -> copy(opacity = v); "depth" -> copy(depth = v); else -> this
                         }
                     },
                 )
@@ -235,6 +239,7 @@ object Props {
                 "g" -> el.copy(pattern = patternSet(el.pattern, p[3], v))
                 "tn" -> el.copy(text = textNumberSet(el.text, p[3], v))
                 "sh" -> el.copy(shape = el.shape + (p[3] to v))
+                "ln" -> if (LensSpecs.param(p[3]) != null) el.copy(lens = el.lens + (p[3] to v)) else el
                 "c" -> el.copy(
                     adjust = with(el.adjust) {
                         when (p[3]) { "brightness" -> copy(brightness = v); "contrast" -> copy(contrast = v); "saturation" -> copy(saturation = v); "hue" -> copy(hue = v); else -> this }
@@ -366,7 +371,8 @@ object Props {
         val elName = el?.name?.ifBlank { el.kind.label } ?: "(deleted)"
         if (p.size < 3) return elName
         val rest = when (p[2]) {
-            "t" -> "Transform › " + (TRANSFORM_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: "")
+            "t" -> "Transform › " + (TRANSFORM_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: LensSpecs.DEPTH.label.takeIf { p.getOrNull(3) == "depth" } ?: "")
+            "ln" -> "Lens › " + (LensSpecs.param(p.getOrNull(3).orEmpty())?.label ?: p.getOrNull(3).orEmpty())
             "k" -> "Key › " + (KEY_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: "")
             "kc" -> "Key color"
             "c" -> "Color › " + (ADJUST_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: "")

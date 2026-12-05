@@ -267,7 +267,7 @@ private fun PhysicsKnob(vm: EditorViewModel, frameWidth: Float, modifier: Modifi
 @Composable
 private fun ModeHint(tool: RigTool, rig: Rig, modifier: Modifier) {
     val text = when (tool.mode) {
-        RigMode.BONES -> "Tap empty room for a joint (joined to the selected one). Drag a joint to move it, onto − to delete it."
+        RigMode.BONES -> "Tap empty room for a joint (joined to the selected one). Touch a joint and drag to nudge it (slower than the finger); onto − to delete it."
         RigMode.CUT -> if (tool.connect) "Drag from joint to joint (or tap one, then the other) for a new bone." else "Swipe across bones to cut them."
         RigMode.BRUSH -> "Paint over the bones."
         RigMode.WIRE -> if (tool.selectedBone == null) "Tap a bone to edit it." else "Set the bone's values on the side."
@@ -353,7 +353,11 @@ private fun ColumnScope.BoneSettings(prefs: AppSettings, vm: EditorViewModel, do
         "Frame count", prefs.boneFrames, 0.5f..4f, 1f, { v -> vm.appPrefs.update { it.copy(boneFrames = v) } }, {},
         valueText = { v -> "×%.2f (%d frames)".format(v, (doc.output.frames * v).roundToInt().coerceIn(4, 240)) },
     )
-    Hint("Speed and frames only change the split view's test animation and the physics handle, not the export.")
+    CompactSlider(
+        "Joint drag", prefs.boneJointSpeed, 0.1f..1f, 0.25f, { v -> vm.appPrefs.update { it.copy(boneJointSpeed = v) } }, {},
+        valueText = { v -> "%.0f%% of the finger".format(v * 100) },
+    )
+    Hint("Speed and frames only change the split view's test animation and the physics handle, not the export. Joint drag: a dragged joint moves by this share of your finger's way, for fine placing.")
 }
 
 // ---- the side rail ---------------------------------------------------------------------------

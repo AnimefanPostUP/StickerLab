@@ -241,12 +241,10 @@ class SceneEval(
     }
 
     /**
-     * The camera's view: frame → picture. The camera moves by its own motion (about the frame
-     * center); what it films moves the other way (the inverse). Null = the camera does not move.
-     * The elements themselves never move with the camera: the view is applied when the picture is
-     * put together ([FrameRenderer.render] with cameraView).
+     * The camera's motion: it moves by its own motion (about the frame center); what it films
+     * moves the other way (the inverse). Null = the camera does not move.
      */
-    val cameraView: Matrix? by lazy {
+    private val motionView: Matrix? by lazy {
         val cam = doc.camera
         if (!cam.visible || !cam.motion.on || !cam.motion.anyOn) return@lazy null
         val world = state(cam.id)?.world ?: return@lazy null
@@ -254,6 +252,68 @@ class SceneEval(
         val rest = Matrix().apply { setTranslate(s / 2, s / 2) }
         val moved = Matrix(MatrixMath.inverse(rest)).apply { postConcat(world) }
         MatrixMath.inverse(moved).takeUnless { it.isIdentity }
+    }
+
+    /**
+     * The camera's lens at rest ([LensSpecs]), about the frame center: framed off center (the
+     * scene the other way), rolled, then zoomed and stretched in the picture. Null = plain.
+     */
+    private val lensView: Matrix? by lazy {
+        val cam = doc.camera
+        if (!cam.visible || com.subspace.stickerlab.data.LensSpecs.isDefault(cam.lens)) return@lazy null
+        val c = s / 2
+        val z = cam.lensValue("zoom")
+        Matrix().apply {
+            postTranslate(-cam.lensValue("panX") * s, -cam.lensValue("panY") * s)
+            postRotate(-cam.lensValue("roll"), c, c)
+            postScale(z * cam.lensValue("scaleX"), z * cam.lensValue("scaleY"), c, c)
+        }.takeUnless { it.isIdentity }
+    }
+
+    /**
+     * The camera's view (frame -> picture) without depth: its motion, then its lens. Null = the
+     * picture is the frame. The elements themselves never move with the camera: the view is
+     * applied when the picture is put together ([FrameRenderer.render] with cameraView).
+     */
+    val cameraView: Matrix? by lazy {
+        val m = motionView
+        val l = lensView
+        when {
+            m == null -> l
+            l == null -> m
+            else -> Matrix(m).apply { postConcat(l) }
+        }
+    }
+
+    /** The camera's fake field of view (0 = depth changes nothing). */
+    val cameraFov: Float get() = doc.camera.let { if (it.visible) it.lensValue("fov") else 0f }
+
+    /**
+     * The camera's view of [el] at [order] in the drawing order (0 = the back, 1 = the front):
+     * [cameraView], scaled about the frame center by its depth when the camera has a field of
+     * view, so far elements look smaller and follow the camera's moves less (parallax).
+     */
+    fun cameraViewFor(el: Element, order: Float): Matrix? {
+        val base = cameraView
+        val fov = cameraFov
+        if (fov <= 0f) return base
+        val cam = doc.camera
+        val depth = cam.lensValue("spread") * (1f - 2f * order) + depthOf(el)
+        val k = com.subspace.stickerlab.data.LensSpecs.depthScale(fov, depth, cam.lensValue("focus"))
+        if (k == 1f) return base
+        return Matrix(base ?: Matrix()).apply { postScale(k, k, s / 2, s / 2) }
+    }
+
+    /** [el]'s own depth plus its parents' (a group's depth carries its content). */
+    private fun depthOf(el: Element): Float {
+        var d = 0f
+        var cur: Element? = el
+        var guard = 0
+        while (cur != null && guard++ < 64) {
+            d += cur.transform.depth
+            cur = doc.element(cur.parentId)
+        }
+        return d
     }
 
     private fun resolver(el: Element, restInv: Matrix) = PivotResolver { ref, def0, cur ->
@@ -764,17 +824,26 @@ class FrameRenderer(
         val solo = doc0.solo
         val behind = solo == null && bd.on && bd.place == PatternPlace.BEHIND
         if (behind) Patterns.draw(oc, bd, size, t, patternPaint)
-        val view = if (cameraView) ev.cameraView else null
         val bundling = gpu && keepLayers && LayerCache.available
-        val items = ArrayList<DrawItem>()
+        val drawn = ArrayList<ElementState>()
         for (el in doc.drawOrder()) {
             if (!el.kind.draws || !doc.shown(el)) continue
             // shown alone: the others only place their children
             if (solo != null && el.id !in solo) continue
-            val st = ev.state(el.id) ?: continue
+            drawn += ev.state(el.id) ?: continue
+        }
+        // through the camera: every element but backgrounds (they fill the frame), each at its depth
+        val filmed = if (cameraView) drawn.count { it.el.kind != ElementKind.BACKGROUND } else 0
+        var place = 0
+        val items = ArrayList<DrawItem>(drawn.size)
+        for (st in drawn) {
+            val el = st.el
+            val view = if (filmed > 0 && el.kind != ElementKind.BACKGROUND) {
+                ev.cameraViewFor(el, if (filmed > 1) place++ / (filmed - 1f) else 0.5f)
+            } else null
             items += DrawItem(
                 st, (doc.opacityOf(el) * 255).toInt(), el.blend,
-                through = view != null && el.kind != ElementKind.BACKGROUND,
+                view = view,
                 settled = bundling && settled(ev, el),
             )
         }
@@ -787,10 +856,10 @@ class FrameRenderer(
             var j = i
             while (j < items.size && items[j].settled && (bottom || items[j].blend == com.subspace.stickerlab.data.ElementBlend.NORMAL)) j++
             if (j - i >= MIN_BUNDLE) {
-                drawBundle(oc, ev, items.subList(i, j), view, t)
+                drawBundle(oc, ev, items.subList(i, j), t)
                 i = j
             } else {
-                drawItem(oc, ev, items[i], view, t, gpu, keep = true)
+                drawItem(oc, ev, items[i], t, gpu, keep = true)
                 i++
             }
         }
@@ -802,18 +871,20 @@ class FrameRenderer(
         val st: ElementState,
         val alpha: Int,
         val blend: com.subspace.stickerlab.data.ElementBlend,
-        val through: Boolean,
+        /** The camera's view of it (frame -> picture); null = put in as it is. */
+        val view: Matrix?,
         val settled: Boolean,
     )
 
-    /** [item]'s finished layer put into [oc] (through the camera's [view] when it applies). */
-    private fun drawItem(oc: Canvas, ev: SceneEval, item: DrawItem, view: Matrix?, t: Float, gpu: Boolean, keep: Boolean) {
+    /** [item]'s finished layer put into [oc] (through the camera's view when it has one). */
+    private fun drawItem(oc: Canvas, ev: SceneEval, item: DrawItem, t: Float, gpu: Boolean, keep: Boolean) {
         val st = item.st
         val s = size.toFloat()
         val (drawn, drawnPad) = drawElement(ev, st, t, gpu, keep) ?: return
         layerPaint.alpha = item.alpha
         layerPaint.blendMode = blendOf(item.blend)
-        val through = item.through && view != null
+        val view = item.view
+        val through = view != null
         if (through) { oc.save(); oc.concat(view) }
         drawn.draw(oc, st.wrapX - drawnPad, -drawnPad, layerPaint)
         if (st.wrapX != 0f) drawn.draw(oc, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, layerPaint)
@@ -829,23 +900,21 @@ class FrameRenderer(
      * members are taken from the cache if kept there, else drawn without keeping them on their own
      * (one wait for the GPU for the bundle, not one per member).
      */
-    private fun drawBundle(oc: Canvas, ev: SceneEval, run: List<DrawItem>, view: Matrix?, t: Float) {
+    private fun drawBundle(oc: Canvas, ev: SceneEval, run: List<DrawItem>, t: Float) {
         val key = buildString {
             // no time of its own: each member's key holds the time, or its place when it looks the same all loop long
             append("bundle|").append(size).append('|').append(fixedPad)
-            if (view != null && run.any { it.through }) {
-                val v = FloatArray(9)
-                view.getValues(v)
-                for (x in v) append('|').append(x.toRawBits())
-            }
+            val v = FloatArray(9)
             for (m in run) {
                 append('\n').append(elementKey(ev, m.st)).append('|').append(m.alpha).append('|').append(m.blend.ordinal)
-                    .append('|').append(m.st.wrapX.toRawBits()).append('|').append(m.through)
+                    .append('|').append(m.st.wrapX.toRawBits())
+                // the camera's view of each member (with a field of view they differ)
+                m.view?.let { mv -> mv.getValues(v); append("|v"); for (x in v) append(',').append(x.toRawBits()) }
             }
         }
         LayerCache.get(key, nodes.pins)?.let { oc.drawBitmap(it.bitmap, 0f, 0f, null); return }
         val sf = nodes.surface(size, size)
-        for (m in run) drawItem(sf.canvas, ev, m, view, t, gpu = true, keep = false)
+        for (m in run) drawItem(sf.canvas, ev, m, t, gpu = true, keep = false)
         val layer = sf.finish() as NodeLayer
         val kept = try { GpuFx.keep(layer.node, size, size) } catch (e: Throwable) { LayerCache.failed(e); null }
         if (kept == null) { layer.draw(oc, 0f, 0f, null); return }
