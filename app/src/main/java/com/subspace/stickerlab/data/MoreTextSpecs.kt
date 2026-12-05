@@ -1,0 +1,141 @@
+package com.subspace.stickerlab.data
+
+/** The text effects added after the first set (letters of a Text element, see [ModType.isText]). */
+internal object MoreTextSpecs {
+    private fun f(key: String, label: String, min: Float, max: Float, def: Float, track: TrackHint = TrackHint.PLAIN, format: String? = null) =
+        ParamSpec(key, label, min, max, def, ParamKind.FLOAT, track = track, format = format)
+
+    private fun n(key: String, label: String, min: Int, max: Int, def: Int, track: TrackHint = TrackHint.SPEED) =
+        ParamSpec(key, label, min.toFloat(), max.toFloat(), def.toFloat(), ParamKind.INT, track = track, format = "%.0f")
+
+    private fun ch(key: String, label: String, def: Int, vararg options: String) =
+        ParamSpec(key, label, 0f, (options.size - 1).toFloat(), def.toFloat(), ParamKind.CHOICE, options.toList())
+
+    private fun b(key: String, label: String, def: Boolean) = ParamSpec(key, label, 0f, 1f, if (def) 1f else 0f, ParamKind.BOOL)
+
+    private fun col(key: String, label: String, def: Long) = ColorSpec(key, label, def.toInt())
+
+    private fun repeats(def: Int = 1) = n("speed", "Repeats", 1, 4, def)
+    private fun delay(def: Float = 0.5f) = f("spread", "Letter delay", 0f, 1f, def, TrackHint.WIDTH)
+    private fun hold(def: Float = 0.4f) = f("hold", "Hold", 0f, 0.9f, def, TrackHint.WIDTH)
+    private fun order() = ch("order", "Order", 0, "Left → right", "Right → left", "Center out", "Random")
+
+    val specs: List<ModSpec> = listOf(
+        ModSpec(
+            ModType.TEXT_SCRAMBLE, "Scramble / decode", ModGroup.TEXT,
+            listOf(repeats(), delay(), hold(), ch("chars", "Random characters", 0, "Letters & digits", "Symbols", "Binary", "Katakana-like"), order()),
+            description = "Random characters settle into the text, letter by letter.",
+        ),
+        ModSpec(
+            ModType.TEXT_GLITCH, "Glitch letters", ModGroup.TEXT,
+            listOf(f("amount", "Glitch", 0f, 1f, 0.5f, TrackHint.NOISE), n("speed", "Rate", 1, 24, 8), f("split", "Color split", 0f, 1f, 0.5f)),
+            description = "Letters jump, slice and split into colors.",
+        ),
+        ModSpec(
+            ModType.TEXT_NEON, "Neon tube", ModGroup.TEXT,
+            listOf(f("glow", "Glow", 0f, 1f, 0.7f), repeats(), delay(0.6f), f("flicker", "Flicker", 0f, 1f, 0.4f, TrackHint.STROBE), b("tube", "Hollow tube", true)),
+            listOf(col("color", "Neon color", 0xFFFF3DCB)),
+            description = "Glowing neon tubes switching on letter by letter, with flicker.",
+        ),
+        ModSpec(
+            ModType.TEXT_EXTRUDE, "3D letters", ModGroup.TEXT,
+            listOf(f("depth", "Depth", 0f, 1f, 0.4f, TrackHint.WIDTH), f("angle", "Direction", -180f, 180f, 45f, TrackHint.ANGLE, "%.0f°"), n("speed", "Swings / loop", 0, 4, 0)),
+            listOf(col("side", "Side color", 0xFF5A2D82)),
+            description = "Letters with a solid 3D side.",
+        ),
+        ModSpec(
+            ModType.TEXT_ARC, "Text on an arc", ModGroup.TEXT,
+            listOf(f("amount", "Bend", -1f, 1f, 0.5f), n("speed", "Turns / loop (circle)", -4, 4, 0), b("circle", "Full circle", false)),
+            description = "Letters bent along an arc or a whole circle (which can turn).",
+        ),
+        ModSpec(
+            ModType.TEXT_MARQUEE, "Marquee / ticker", ModGroup.TEXT,
+            listOf(n("speed", "Passes / loop", -4, 4, 1), f("gap", "Gap", 0f, 1f, 0.3f, TrackHint.WIDTH)),
+            description = "The text scrolls through and comes round again.",
+        ),
+        ModSpec(
+            ModType.TEXT_COUNTER, "Counter", ModGroup.TEXT,
+            listOf(f("from", "From", -9999f, 9999f, 0f, TrackHint.PLAIN, "%.0f"), f("to", "To", -9999f, 99999f, 0f, TrackHint.PLAIN, "%.0f"), repeats(), hold(0.3f), b("ease", "Slows down at the end", true)),
+            description = "Every number in the text counts from one value to another (the text's number is the end value if From = To).",
+        ),
+        ModSpec(
+            ModType.TEXT_KARAOKE, "Karaoke fill", ModGroup.TEXT,
+            listOf(repeats(), hold(0.2f), b("smooth", "Smooth within a letter", true)),
+            listOf(col("fill", "Sung color", 0xFF3DD9FF)),
+            description = "A color sweeps through the words as they are sung.",
+        ),
+        ModSpec(
+            ModType.TEXT_WORDS, "Word by word", ModGroup.TEXT,
+            listOf(repeats(), hold(0.3f), ch("style", "Each word", 0, "Pops in", "Fades in", "Drops in"), b("out", "Words leave again", true)),
+            description = "The text shows up one word at a time.",
+        ),
+        ModSpec(
+            ModType.TEXT_FLY_IN, "Fly in", ModGroup.TEXT,
+            listOf(repeats(), delay(), hold(), f("amount", "Zoom", 0f, 1f, 0.7f, TrackHint.WIDTH), order()),
+            description = "Letters zoom in from the camera and land.",
+        ),
+        ModSpec(
+            ModType.TEXT_SLIDE_IN, "Slide in", ModGroup.TEXT,
+            listOf(repeats(), delay(), hold(), f("angle", "From", -180f, 180f, 180f, TrackHint.ANGLE, "%.0f°"), f("amount", "Distance", 0f, 1f, 0.6f, TrackHint.WIDTH), order()),
+            description = "Letters slide in from one side, one after another.",
+        ),
+        ModSpec(
+            ModType.TEXT_BLUR_IN, "Blur in", ModGroup.TEXT,
+            listOf(repeats(), delay(), hold(), f("amount", "Blur", 0f, 1f, 0.6f, TrackHint.SOFTNESS), order()),
+            description = "Letters come into focus one after another.",
+        ),
+        ModSpec(
+            ModType.TEXT_MELT, "Melting letters", ModGroup.TEXT,
+            listOf(f("amount", "Melt", 0f, 1f, 0.6f, TrackHint.HEIGHT), n("speed", "Melts / loop", 1, 4, 1), delay(0.3f), f("drips", "Drips", 0f, 1f, 0.5f)),
+            description = "Letters sag and drip down, then pop back.",
+        ),
+        ModSpec(
+            ModType.TEXT_JELLY, "Jelly letters", ModGroup.TEXT,
+            listOf(f("amount", "Wobble", 0f, 1f, 0.5f), n("speed", "Wobbles / loop", 1, 8, 2), delay(0.4f)),
+            description = "Letters squash and wobble like jelly.",
+        ),
+        ModSpec(
+            ModType.TEXT_WRITE, "Handwriting", ModGroup.TEXT,
+            listOf(repeats(), hold(0.4f), f("fill", "Fill after the outline", 0f, 1f, 1f), b("erase", "Erase again", false)),
+            listOf(col("pen", "Pen color (alpha 0 = text color)", 0x00000000)),
+            description = "Each letter's stroke is drawn, as if written, then filled.",
+        ),
+        ModSpec(
+            ModType.TEXT_CHASE, "Chase lights", ModGroup.TEXT,
+            listOf(n("speed", "Runs / loop", -8, 8, 2), f("width", "Lit letters", 0f, 1f, 0.2f, TrackHint.WIDTH), f("dim", "Dim letters", 0f, 1f, 0.35f, TrackHint.OPACITY)),
+            listOf(col("color", "Light color", 0xFFFFE14D)),
+            description = "A flash of color running along the letters, like marquee bulbs.",
+        ),
+        ModSpec(
+            ModType.TEXT_DOCK, "Dock magnify", ModGroup.TEXT,
+            listOf(f("amount", "Grow", 0f, 1f, 0.6f, TrackHint.WIDTH), n("speed", "Passes / loop", -4, 4, 1), f("width", "Width", 0f, 1f, 0.3f, TrackHint.WIDTH)),
+            description = "A wave of growing letters passes along the text.",
+        ),
+        ModSpec(
+            ModType.TEXT_FLAP, "Split-flap board", ModGroup.TEXT,
+            listOf(repeats(), delay(0.5f), hold(0.4f), n("flips", "Flips per letter", 2, 20, 8, TrackHint.PLAIN)),
+            description = "Letters flip through characters until each lands on its own.",
+        ),
+        ModSpec(
+            ModType.TEXT_RAIN, "Letter rain", ModGroup.TEXT,
+            listOf(repeats(), f("amount", "Fall height", 0f, 1f, 0.7f, TrackHint.HEIGHT), f("pile", "Pile up", 0f, 1f, 0.5f), hold(0.3f)),
+            description = "Letters rain down from above in a random order and land in place, then fall away.",
+        ),
+        ModSpec(
+            ModType.TEXT_TRACKING, "Tracking breathe", ModGroup.TEXT,
+            listOf(f("amount", "Spacing", -1f, 1f, 0.5f, TrackHint.WIDTH), n("speed", "Breaths / loop", 1, 8, 1)),
+            description = "The space between the letters grows and shrinks.",
+        ),
+        ModSpec(
+            ModType.TEXT_RANSOM, "Ransom note", ModGroup.TEXT,
+            listOf(f("tilt", "Tilt", 0f, 1f, 0.5f, TrackHint.ANGLE), f("size", "Size jumble", 0f, 1f, 0.4f, TrackHint.WIDTH), b("backs", "Paper backs", true), n("speed", "Shuffles / loop", 0, 8, 0), n("seed", "Seed", 0, 99, 1, TrackHint.PLAIN)),
+            description = "Every letter its own color, size, tilt and paper scrap, like cut from magazines.",
+        ),
+        ModSpec(
+            ModType.TEXT_SPARKLE, "Sparkling letters", ModGroup.TEXT,
+            listOf(n("count", "Sparkles", 1, 12, 4, TrackHint.PLAIN), n("speed", "Twinkles / loop", 1, 8, 2), f("size", "Size", 0f, 1f, 0.4f, TrackHint.WIDTH), n("seed", "Seed", 0, 99, 1, TrackHint.PLAIN)),
+            listOf(col("color", "Sparkle color", 0xFFFFFFFF)),
+            description = "Glints twinkling on random letters.",
+        ),
+    )
+}

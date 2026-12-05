@@ -238,7 +238,6 @@ object TextPictures {
  * places them in the frame). Several text effects add up (a wave and rainbow letters, …).
  */
 object TextFx {
-    private class Look(var dx: Float = 0f, var dy: Float = 0f, var rot: Float = 0f, var sx: Float = 1f, var sy: Float = 1f, var color: Int? = null, var shown: Boolean = true, var alpha: Float = 1f)
 
     /** 0..1 from three numbers (the same every time). */
     private fun hash(a: Int, b: Int, c: Int): Float {
@@ -251,7 +250,7 @@ object TextFx {
     private fun smooth(x: Float): Float { val k = x.coerceIn(0f, 1f); return k * k * (3 - 2 * k) }
 
     /** When letter [i] of [n] starts (0..1-[dur]) for a wave of letters one after another. */
-    private fun startOf(i: Int, n: Int, dur: Float) = if (n <= 1) 0f else i / (n - 1f) * (1f - dur)
+    private fun startOf(i: Float, n: Int, dur: Float) = if (n <= 1) 0f else i / (n - 1f) * (1f - dur)
 
     /**
      * A loop in three parts: coming in, holding, going out ([out] = false: no going out, it stays).
@@ -271,8 +270,10 @@ object TextFx {
     fun draw(c: Canvas, l: TextPictures.TextLayout, mods: List<VisualMod>, t: Float) {
         val n = l.glyphs.size
         if (n == 0) return
-        val looks = Array(n) { Look() }
+        val looks = Array(n) { TextLook() }
+        val deco = TextDeco()
         var cursorAfter = -2
+        var cursorStyle = 0
         val h = l.glyphH
         for (m in mods) {
             if (!m.on || m.opacity <= 0f) continue
@@ -287,7 +288,7 @@ object TextFx {
                     val u = frac(tt * speed.coerceAtLeast(1))
                     val dur = 0.15f + 0.5f * (1f - m.p("spread"))
                     for (g in l.glyphs) {
-                        val start = if (n <= 1) 0f else g.index / (n - 1f) * (1f - dur)
+                        val start = startOf(TextFxMore.ordered(m, g.index, n), n, dur)
                         val x = (u - start) / dur
                         if (x !in 0f..1f) continue
                         val k = sin(PIF * x)
@@ -311,8 +312,9 @@ object TextFx {
                         u < typing -> floor(u / typing * (n + 1)).toInt()
                         !erase || u < typing + hold -> n
                         else -> n - floor((u - typing - hold) / typing * (n + 1)).toInt()
-                    }.coerceIn(0, n)
+                    }.coerceIn(0, n).let { if (m.p("words") > 0.5f) TextFxMore.wordStart(l, it) else it }
                     for (g in l.glyphs) if (g.index >= shownCount) looks[g.index].shown = false
+                    cursorStyle = m.i("cursorStyle")
                     if (m.p("cursor") > 0.5f) {
                         // blinks while it waits, steady while typing
                         val busy = u < typing || (erase && u >= typing + hold)
@@ -342,7 +344,7 @@ object TextFx {
                     val (phase, p) = inHoldOut(frac(tt * speed.coerceAtLeast(1)), m.p("hold"), m.p("out") > 0.5f)
                     val dur = 0.15f + 0.85f * (1f - m.p("spread"))
                     for (g in l.glyphs) {
-                        val a = smooth((p - startOf(g.index, n, dur)) / dur)
+                        val a = smooth((p - startOf(TextFxMore.ordered(m, g.index, n), n, dur)) / dur)
                         looks[g.index].alpha *= when (phase) { 0 -> a; 1 -> 1f; else -> 1f - a }
                     }
                 }
@@ -351,7 +353,7 @@ object TextFx {
                     val dur = 0.3f + 0.7f * (1f - m.p("spread"))
                     val flip = m.p("flip") > 0.5f
                     for (g in l.glyphs) {
-                        val deg = kotlin.math.sign(speed.toFloat()) * 360f * smooth((u - startOf(g.index, n, dur)) / dur)
+                        val deg = kotlin.math.sign(speed.toFloat()) * 360f * smooth((u - startOf(TextFxMore.ordered(m, g.index, n), n, dur)) / dur)
                         val lk = looks[g.index]
                         if (flip) lk.sx *= kotlin.math.cos(Math.toRadians(deg.toDouble())).toFloat() else lk.rot += deg
                     }
@@ -419,7 +421,7 @@ object TextFx {
                     val bounce = m.p("bounce")
                     for (g in l.glyphs) {
                         if (phase == 1) continue
-                        val x = ((p - startOf(g.index, n, dur)) / dur).coerceIn(0f, 1f)
+                        val x = ((p - startOf(TextFxMore.ordered(m, g.index, n), n, dur)) / dur).coerceIn(0f, 1f)
                         val lk = looks[g.index]
                         if (phase == 0) {
                             // falls in (faster and faster), lands, bounces up a little and settles
@@ -433,26 +435,99 @@ object TextFx {
                         }
                     }
                 }
-                else -> {}
+                else -> TextFxMore.apply(m, tt, l, looks, deco)
             }
         }
         c.save()
         c.scale(l.scale, l.scale)
+        if (deco.clipBox) c.clipRect(0f, 0f, l.w / l.scale, l.h / l.scale)
         val paint = l.paint()
+        val baseFace = paint.typeface
         val t0 = l.settings
-        fun letter(g: TextPictures.Glyph, lk: Look) {
-            c.save()
+        val path = android.graphics.Path()
+        val seg = android.graphics.Path()
+        fun place(g: TextPictures.Glyph, lk: TextLook, ox: Float = 0f, oy: Float = 0f) {
             val cx = g.x + g.width / 2; val cy = g.baseline - l.ascent * 0.35f
-            c.translate(lk.dx, lk.dy)
+            c.translate(lk.dx + ox, lk.dy + oy)
             if (lk.rot != 0f || lk.sx != 1f || lk.sy != 1f) {
                 c.rotate(lk.rot, cx, cy)
                 c.scale(lk.sx, lk.sy, cx, cy)
             }
+        }
+        fun glyphText(g: TextPictures.Glyph, lk: TextLook): Pair<String, Float> {
+            val s = lk.text ?: return g.text to g.x
+            return s to g.x + (g.width - paint.measureText(s)) / 2
+        }
+        fun face(lk: TextLook) {
+            paint.typeface = when (lk.face) {
+                1 -> android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
+                2 -> android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+                3 -> android.graphics.Typeface.create(baseFace, android.graphics.Typeface.BOLD_ITALIC)
+                else -> baseFace
+            }
+        }
+        fun letter(g: TextPictures.Glyph, lk: TextLook, ox: Float = 0f, oy: Float = 0f) {
+            c.save()
+            place(g, lk, ox, oy)
             val keep = paint.alpha
             if (lk.alpha < 1f) paint.alpha = (keep * lk.alpha.coerceIn(0f, 1f)).toInt()
-            c.drawText(g.text, g.x, g.baseline, paint)
+            val blur = lk.blur
+            if (blur > 0.5f) paint.maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL)
+            val (txt, x) = glyphText(g, lk)
+            if (lk.slice != 0f) {
+                // the top half moved aside, the bottom half in place
+                val cut = g.baseline - l.ascent * 0.45f
+                c.save(); c.clipRect(x - l.glyphH, cut - l.glyphH * 2, x + g.width + l.glyphH, cut)
+                c.drawText(txt, x + lk.slice, g.baseline, paint); c.restore()
+                c.save(); c.clipRect(x - l.glyphH, cut, x + g.width + l.glyphH, cut + l.glyphH * 2)
+                c.drawText(txt, x, g.baseline, paint); c.restore()
+            } else c.drawText(txt, x, g.baseline, paint)
+            paint.maskFilter = null
             paint.alpha = keep
             c.restore()
+        }
+        fun visible(lk: TextLook) = lk.shown && lk.alpha > 0f
+        // paper scraps behind (ransom note)
+        paint.style = Paint.Style.FILL
+        for (g in l.glyphs) {
+            val lk = looks[g.index]
+            val back = lk.back ?: continue
+            if (!visible(lk)) continue
+            c.save(); place(g, lk)
+            paint.color = back
+            paint.alpha = (Color.alpha(back) * lk.alpha.coerceIn(0f, 1f)).toInt()
+            val pad = l.glyphH * 0.06f
+            c.drawRect(g.x - pad, g.baseline - l.ascent - pad * 0.5f, g.x + g.width + pad, g.baseline + l.glyphH * 0.12f + pad, paint)
+            c.restore()
+        }
+        // the solid 3D side: copies stepping away behind the letters
+        if (deco.extDepth > 0f) {
+            val steps = (deco.extDepth / (l.glyphH * 0.012f)).toInt().coerceIn(2, 48)
+            paint.style = Paint.Style.FILL
+            for (k in steps downTo 1) {
+                val d = deco.extDepth * k / steps
+                val shade = Gradients.lerpArgb(deco.extColor, Color.argb(Color.alpha(deco.extColor), 0, 0, 0), 0.35f * k / steps)
+                for (g in l.glyphs) {
+                    val lk = looks[g.index]
+                    if (!visible(lk)) continue
+                    paint.color = shade
+                    face(lk)
+                    letter(g, lk, deco.extDx * d, deco.extDy * d)
+                }
+            }
+        }
+        // neon / chase glow
+        for (g in l.glyphs) {
+            val lk = looks[g.index]
+            if (lk.glow <= 0f || !visible(lk)) continue
+            face(lk)
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = l.glyphH * 0.08f
+            paint.color = lk.glowColor
+            paint.alpha = (255 * lk.glow.coerceIn(0f, 1f) * lk.alpha.coerceIn(0f, 1f)).toInt()
+            val keepA = lk.alpha; lk.alpha = 1f
+            lk.blur = max(lk.blur, l.glyphH * 0.18f)
+            letter(g, lk)
+            lk.blur = 0f; lk.alpha = keepA
         }
         // the outlines of all letters first, then their fills (as the whole text is drawn)
         if (l.stroke > 0f && Color.alpha(t0.outlineArgb) > 0) {
@@ -460,14 +535,93 @@ object TextFx {
             paint.strokeWidth = l.stroke
             paint.strokeJoin = Paint.Join.ROUND
             paint.color = t0.outlineArgb
-            for (g in l.glyphs) if (looks[g.index].shown && looks[g.index].alpha > 0f) letter(g, looks[g.index])
+            for (g in l.glyphs) {
+                val lk = looks[g.index]
+                if (visible(lk) && lk.write < 0f && !lk.tube) { face(lk); letter(g, lk) }
+            }
         }
         paint.style = Paint.Style.FILL
         for (g in l.glyphs) {
             val lk = looks[g.index]
-            if (!lk.shown || lk.alpha <= 0f) continue
-            paint.color = lk.color ?: t0.colorArgb
+            if (!visible(lk)) continue
+            face(lk)
+            val col = lk.color ?: t0.colorArgb
+            if (lk.split > 0f) {
+                // red and cyan copies to the sides
+                paint.color = Color.argb(Color.alpha(col) * 3 / 4, 255, 30, 60)
+                letter(g, lk, -lk.split, 0f)
+                paint.color = Color.argb(Color.alpha(col) * 3 / 4, 30, 230, 255)
+                letter(g, lk, lk.split, 0f)
+            }
+            if (lk.write >= 0f) {
+                // handwriting: the letter's outline drawn up to [write] along its strokes, then filled
+                val (txt, x) = glyphText(g, lk)
+                path.reset(); paint.getTextPath(txt, 0, txt.length, x, g.baseline, path)
+                val pm = android.graphics.PathMeasure(path, false)
+                var total = 0f
+                do { total += pm.length } while (pm.nextContour())
+                var left = total * lk.write
+                seg.reset()
+                val pm2 = android.graphics.PathMeasure(path, false)
+                do {
+                    val len = pm2.length
+                    if (left <= 0f) break
+                    pm2.getSegment(0f, kotlin.math.min(len, left), seg, true)
+                    left -= len
+                } while (pm2.nextContour())
+                c.save(); place(g, lk)
+                if (lk.writeFill > 0f) {
+                    paint.style = Paint.Style.FILL; paint.color = col
+                    paint.alpha = (Color.alpha(col) * lk.writeFill * lk.alpha.coerceIn(0f, 1f)).toInt()
+                    c.drawPath(path, paint)
+                }
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = l.glyphH * 0.035f
+                paint.strokeCap = Paint.Cap.ROUND; paint.strokeJoin = Paint.Join.ROUND
+                paint.color = lk.pen; paint.alpha = (Color.alpha(lk.pen) * lk.alpha.coerceIn(0f, 1f)).toInt()
+                c.drawPath(seg, paint)
+                paint.style = Paint.Style.FILL
+                c.restore()
+                continue
+            }
+            if (lk.tube) {
+                // hollow neon tube with a bright core
+                paint.style = Paint.Style.STROKE; paint.strokeJoin = Paint.Join.ROUND
+                paint.strokeWidth = l.glyphH * 0.05f; paint.color = col
+                letter(g, lk)
+                paint.strokeWidth = l.glyphH * 0.015f
+                paint.color = Gradients.lerpArgb(col, Color.WHITE, 0.7f)
+                letter(g, lk)
+                paint.style = Paint.Style.FILL
+                continue
+            }
+            paint.color = col
             letter(g, lk)
+            if (lk.fillFrac > 0f) {
+                // karaoke: the sung part in its color
+                c.save()
+                val (_, x) = glyphText(g, lk)
+                c.clipRect(x + lk.dx - l.glyphH, g.baseline + lk.dy - l.glyphH * 2, x + lk.dx + g.width * lk.fillFrac, g.baseline + lk.dy + l.glyphH)
+                paint.color = lk.fillColor
+                letter(g, lk)
+                c.restore()
+            }
+        }
+        paint.typeface = baseFace
+        // drips under melting letters
+        for ((k, d) in deco.drips.withIndex()) {
+            paint.style = Paint.Style.FILL; paint.color = deco.dripColors[k]
+            c.drawRoundRect(d[0] - d[2] / 2, d[1], d[0] + d[2] / 2, d[1] + d[3], d[2] / 2, d[2] / 2, paint)
+            c.drawCircle(d[0], d[1] + d[3], d[2] * 0.85f, paint)
+        }
+        // glints
+        for (sp in deco.sparkles) {
+            val x = sp[0]; val y = sp[1]; val r = sp[2]
+            path.reset()
+            path.moveTo(x, y - r); path.quadTo(x, y, x + r, y); path.quadTo(x, y, x, y + r)
+            path.quadTo(x, y, x - r, y); path.quadTo(x, y, x, y - r)
+            paint.style = Paint.Style.FILL; paint.color = deco.sparkleColor
+            paint.alpha = (Color.alpha(deco.sparkleColor) * sp[3].coerceIn(0f, 1f)).toInt()
+            c.drawPath(path, paint)
         }
         if (cursorAfter >= -1) {
             val g = l.glyphs.getOrNull(cursorAfter)
@@ -475,7 +629,11 @@ object TextFx {
             val x = if (g != null) g.x + g.width + l.glyphH * 0.04f else first.x
             val base = g?.baseline ?: first.baseline
             paint.color = t0.colorArgb
-            c.drawRect(x, base - l.ascent * 0.85f, x + l.glyphH * 0.06f, base + l.glyphH * 0.08f, paint)
+            when (cursorStyle) {
+                1 -> c.drawRect(x, base + l.glyphH * 0.02f, x + l.ascent * 0.5f, base + l.glyphH * 0.08f, paint)
+                2 -> { paint.alpha = paint.alpha * 2 / 3; c.drawRect(x, base - l.ascent * 0.85f, x + l.ascent * 0.5f, base + l.glyphH * 0.08f, paint) }
+                else -> c.drawRect(x, base - l.ascent * 0.85f, x + l.glyphH * 0.06f, base + l.glyphH * 0.08f, paint)
+            }
         }
         c.restore()
     }

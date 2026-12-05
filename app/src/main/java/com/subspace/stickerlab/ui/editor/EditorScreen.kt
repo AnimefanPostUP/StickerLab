@@ -256,6 +256,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val density = androidx.compose.ui.platform.LocalDensity.current
     // the bottom panel under the preview (tab bar and the panel itself, as tall as set in the settings)
     val bottomHeight = with(density) { (screenBounds.bottom - previewBounds.bottom).coerceAtLeast(0f).toDp() }
+    // under the timeline (the rig panel leaves the timeline free, so play / scrub still work while drawing bones)
+    var timelineBottom by remember { mutableStateOf(0f) }
+    val belowTimeline = with(density) { (screenBounds.bottom - timelineBottom).coerceAtLeast(0f).toDp() }
     // the rig tool starts zoomed out a little (room around the frame for joints outside it); back to normal when done
     val rigOpen = ui.rigTool != null
     LaunchedEffect(rigOpen) {
@@ -430,7 +433,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 Timeline(
                     playing = playing, index = index, frames = doc.output.frames,
                     onPlay = vm::setPlaying, onSeek = vm::seek,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(38.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(38.dp)
+                        .onGloballyPositioned { timelineBottom = it.boundsInRoot().bottom },
                 )
                 // icon tabs; tapping the open tab again switches its group off / on
                 PrimaryTabRow(selectedTabIndex = tab.ordinal) {
@@ -548,8 +552,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 visible = ui.rigTool != null && rigEl != null,
                 onClose = vm::stopRig,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                // covers the whole bottom panel
-                height = bottomHeight.takeIf { it > 120.dp },
+                // covers the bottom panel, but not the timeline above it
+                height = (if (timelineBottom > 0f) belowTimeline else bottomHeight).takeIf { it > 120.dp },
                 header = {
                     Text(
                         "Rig: " + (rigEl?.name?.ifBlank { rigEl.kind.label } ?: ""), fontSize = 16.sp, fontWeight = FontWeight.Medium,

@@ -162,5 +162,5 @@ object Curves {
 
 /** The looks of the Photo filter effect (see the renderer for what each does). */
 object Filters {
-    val LOOKS = listOf("Black & white", "Sepia", "Warm", "Cool", "Vintage", "Noir", "Night vision", "Thermal", "Polaroid", "Cross process", "Faded", "Infrared")
+    val LOOKS = listOf("Black & white", "Sepia", "Warm", "Cool", "Vintage", "Noir", "Night vision", "Thermal", "Polaroid", "Cross process", "Faded", "Infrared", "Bleach bypass", "Teal & orange", "Lomo", "Day for night")
 }

@@ -32,7 +32,8 @@ data class ParamSpec(
 data class ColorSpec(val key: String, val label: String, val default: Int, val hidden: Boolean = false)
 
 enum class ModGroup(val label: String) {
-    COLOR("Color"), FILTER("Filters"), LIGHT("Light & shape"), DISTORT("Distort"), OVERLAY("Overlay"), MEME("Meme"),
+    COLOR("Color"), FILTER("Filters"), STYLIZE("Stylize"), MATERIAL("Material"), LIGHT("Light & shape"), DISTORT("Distort"),
+    TRANSITION("Transitions"), OVERLAY("Overlay"), CAMERA("Camera"), REACTION("Reactions"), MEME("Meme"),
     /** Only for Text elements: they change the letters themselves (see [ModType.isText]). */
     TEXT("Text"),
 }
@@ -128,6 +129,18 @@ enum class ModType {
     LED, SCREEN, FUZZ, FOG, FISHEYE, TWIRL, RIPPLE, INFINITE_ZOOM,
     TEXT_WAVE, TEXT_JUMP, TEXT_TYPE, TEXT_SHAKE, TEXT_RAINBOW, TEXT_POP,
     TEXT_FADE, TEXT_SPIN, TEXT_SWING, TEXT_SCATTER, TEXT_FLICKER, TEXT_GRADIENT, TEXT_DROP,
+    // ---- added later (MoreModSpecs) ----
+    HALFTONE, DITHER, RETRO_PALETTE, EMBOSS, SHARPEN, SKETCH, TOON, OIL_PAINT, CROSSHATCH, STAINED_GLASS, ASCII_ART, SELF_MOSAIC, VISION,
+    HOLO_FOIL, GLITTER, CHROME, GLASS, INNER_GLOW, RIM_LIGHT, EXTRUDE, LONG_SHADOW, PAPER_STICKER, PEEL_CORNER,
+    DISSOLVE, WIPE, SHATTER, DISINTEGRATE, DRAW_ON, SCAN_REVEAL,
+    DRIP, HEAT_HAZE, PIXEL_SORT, DATAMOSH, SLIT_SCAN, FEEDBACK, POLAR, PERSPECTIVE, ROLLING_SHUTTER, TILE, DISPLACE,
+    GOD_RAYS, LIGHTNING, FLAME_OUTLINE, FROST, SLIME, WEATHER, REFLECTION, CAUSTICS, STARFIELD,
+    CAMERA_MOVE, FOCUS_PULL, SCREEN_SHAKE, FILM_DAMAGE, VHS, LIGHT_LEAK,
+    EMOTION_MARK, SYMBOL_POP, DIZZY, STEAM, IMPACT_FRAME, ACTION_BURST, SUNGLASSES, LASER_EYES,
+    BASS_BOOST, THUMB_SHOCK, CURSED, LOW_RES, BIG_EYES, REC_FRAME, PHOTO_FRAME, KEN_BURNS,
+    TEXT_SCRAMBLE, TEXT_GLITCH, TEXT_NEON, TEXT_EXTRUDE, TEXT_ARC, TEXT_MARQUEE, TEXT_COUNTER, TEXT_KARAOKE, TEXT_WORDS,
+    TEXT_FLY_IN, TEXT_SLIDE_IN, TEXT_BLUR_IN, TEXT_MELT, TEXT_JELLY, TEXT_WRITE, TEXT_CHASE, TEXT_DOCK, TEXT_FLAP,
+    TEXT_RAIN, TEXT_TRACKING, TEXT_RANSOM, TEXT_SPARKLE,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([ModGroup.TEXT]). */
@@ -751,7 +764,7 @@ object ModSpecs {
             ),
             description = "Letters drop in from above and bounce, then fall away again.",
         ),
-    ).associateBy { it.type }
+    ).let { it + MoreModSpecs.specs }.map { AddedSpecs.extend(it) }.associateBy { it.type }
 
     fun spec(type: ModType): ModSpec = all.getValue(type)
     val types: List<ModType> get() = ModType.entries

@@ -13,6 +13,7 @@ import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
@@ -124,7 +125,16 @@ object Motion {
     ): Float {
         m.reset()
         // every motion runs on its own time, shaped by its speed curve (per cycle or per loop)
-        fun tw(fx: Fx) = fx.timing.warp(shifted(tIn, fx.offset), abs(fx.speed).coerceAtLeast(1))
+        fun tw(fx: Fx): Float {
+            var tt = shifted(tIn, fx.offset)
+            // stop-motion: held poses
+            val poses = fx.v("poses").roundToInt()
+            if (poses > 0) tt = floor(tt * poses) / poses
+            // a time window: the whole motion runs inside it, before and after it rests at its start
+            val w0 = fx.v("win0", 0f); val w1 = fx.v("win1", 1f)
+            if (w0 > 0f || w1 < 1f) tt = if (w1 <= w0 || tt < w0 || tt >= w1) 0f else (tt - w0) / (w1 - w0)
+            return fx.timing.warp(tt, abs(fx.speed).coerceAtLeast(1))
+        }
         if (!mo.on) return 0f
         val center = PointF(0f, 0f)
         val bottom = PointF(0f, hh)
@@ -135,14 +145,23 @@ object Motion {
             if (!mo.isOn(name)) continue
             if (mo.blendOf(name) == com.subspace.stickerlab.data.MotionBlend.OVERWRITE) { m.reset(); wrap = 0f }
             // how much of the motion's move / turn / scale is applied: its change is weighted afterwards
-            val weights = if (name == "path" || name == "recorded") null else mo.fx(name).takeUnless { it.fullWeights }
+            val weights = if (name == "path" || name == "recorded") null else mo.fx(name).let { f0 ->
+                // fades in and out over the loop: its weight follows
+                val fade = f0.v("fade")
+                if (fade <= 0f) f0 else {
+                    val env = 1f - fade * (0.5f + 0.5f * cos(TAU * tIn))
+                    f0.copy(wMove = f0.wMove * env, wRotate = f0.wRotate * env, wScale = f0.wScale * env)
+                }
+            }.takeUnless { it.fullWeights }
             val before = if (weights != null) Matrix(m) else null
             when (name) {
                 "bounce" -> if (mo.bounce.on) {
                     val t = tw(mo.bounce)
                     val f = frac(t * mo.bounce.speed)
                     val height = sin(PIF * f) // 0 = ground, 1 = top
-                    val lift = mo.bounce.amount * 0.32f * s
+                    val decay = mo.bounce.v("decay")
+                    val nb = mo.bounce.speed.coerceAtLeast(1)
+                    val lift = mo.bounce.amount * 0.32f * s * (if (decay > 0f) Math.pow((1f - 0.6f * decay).toDouble(), (floor(t * nb).toInt().mod(nb)).toDouble()).toFloat() else 1f)
                     m.postTranslate(0f, lift * (0.5f - height)) // centered around the base position
                     var sx = 1f; var sy = 1f
                     val contact = max(0f, 1f - height / 0.22f).let { it * it }
@@ -159,7 +178,7 @@ object Motion {
                     val sy = 1f + a * sin(ph)
                     val sx = 1f - a * 0.75f * sin(ph - mo.squeeze.extra * PIF * 0.6f)
                     val p = pv(mo.squeeze, bottom)
-                    m.postScale(sx, sy, p.x, p.y)
+                    scaleAlong(m, sx, sy, mo.squeeze.v("axis"), p)
                 }
                 "pulse" -> if (mo.pulse.on) {
                     val t = tw(mo.pulse)
@@ -170,7 +189,8 @@ object Motion {
                     val v = smooth + (heart - smooth) * mo.pulse.extra
                     val k = 1f + mo.pulse.amount * 0.45f * (v - 0.35f)
                     val p = pv(mo.pulse, center)
-                    m.postScale(k, k, p.x, p.y)
+                    val asp = mo.pulse.v("aspect")
+                    m.postScale(1f + (k - 1f) * (1f - asp), 1f + (k - 1f) * (1f + asp), p.x, p.y)
                 }
                 "flip" -> if (mo.flip.on && mo.flip.speed != 0) {
                     val t = tw(mo.flip)
@@ -183,21 +203,37 @@ object Motion {
                 "wobble" -> if (mo.wobble.on) {
                     val t = tw(mo.wobble)
                     val p = pv(mo.wobble, bottom)
-                    m.postRotate(mo.wobble.amount * 45f * sin(TAU * mo.wobble.speed * t), p.x, p.y)
+                    m.postRotate(mo.wobble.amount * 45f * damped(sin(TAU * mo.wobble.speed * t), t, mo.wobble.speed, mo.wobble.v("damp")), p.x, p.y)
                 }
                 "spin" -> if (mo.spin.on && mo.spin.speed != 0) {
                     val t = tw(mo.spin)
                     val turns = eased(t * abs(mo.spin.speed), mo.spin.amount)
                     val p = pv(mo.spin, center)
-                    m.postRotate(360f * turns * sign(mo.spin.speed.toFloat()), p.x, p.y)
+                    val deg = 360f * turns * sign(mo.spin.speed.toFloat())
+                    if (mo.spin.v("yAxis") > 0.5f) {
+                        // around the upright: narrower edge-on, a little perspective lean
+                        val r = Math.toRadians(deg.toDouble())
+                        val k = cos(r).toFloat()
+                        m.postScale(if (abs(k) < 0.02f) 0.02f * (if (k < 0) -1f else 1f) else k, 1f, p.x, p.y)
+                        m.postSkew(0f, 0.12f * sin(r).toFloat(), p.x, p.y)
+                    } else m.postRotate(deg, p.x, p.y)
                 }
                 "shake" -> if (mo.shake.on) {
                     val t = tw(mo.shake)
                     val n = mo.shake.speed.coerceAtLeast(1)
-                    val amp = mo.shake.amount * 0.07f * s
-                    val rot = mo.shake.extra * 14f * jitter(t, n, 5.3f)
+                    val bursts = mo.shake.v("bursts")
+                    val env = if (bursts <= 0f) 1f else 1f - bursts * (1f - max(0f, cos(TAU * t * max(1, n / 4))).let { it * it })
+                    val amp = mo.shake.amount * 0.07f * s * env
+                    val kind = mo.shake.v("noise").roundToInt()
+                    fun nz(seed: Float): Float = when (kind) {
+                        1 -> jitter(t, max(1, (n + 2) / 3), seed)
+                        2 -> 2f * hash01(floor(t * n * 2).toInt(), (seed * 100).toInt(), 13) - 1f
+                        else -> jitter(t, n, seed)
+                    }
+                    val rot = mo.shake.extra * 14f * env * nz(5.3f)
                     if (rot != 0f) { val p = pv(mo.shake, center); m.postRotate(rot, p.x, p.y) }
-                    m.postTranslate(amp * jitter(t, n, 0.7f), amp * jitter(t, n, 2.9f))
+                    val axis = mo.shake.v("axis").roundToInt()
+                    m.postTranslate(if (axis == 2) 0f else amp * nz(0.7f), if (axis == 1) 0f else amp * nz(2.9f))
                 }
                 "roll" -> if (mo.roll.on && mo.roll.speed != 0) {
                     val t = tw(mo.roll)
@@ -219,7 +255,7 @@ object Motion {
                     val t = tw(mo.punch)
                     val n = mo.punch.speed.coerceAtLeast(1)
                     val f = frac(t * n)
-                    val k = 1f + mo.punch.amount * 0.8f * exp(-f * 7f)
+                    val k = if (mo.punch.v("out") > 0.5f) 1f - mo.punch.amount * 0.5f * exp(-f * 7f) else 1f + mo.punch.amount * 0.8f * exp(-f * 7f)
                     val p = pv(mo.punch, center)
                     m.postScale(k, k, p.x, p.y)
                     if (mo.punch.extra > 0f) {
@@ -238,8 +274,13 @@ object Motion {
                     val vel = (1f + e * cos(TAU * f)) / (1f + e) // 0..1
                     val st = 1f + mo.dash.amount * 1.2f * vel
                     val p = pv(mo.dash, center)
-                    m.postScale(st, 1f / kotlin.math.sqrt(st), p.x, p.y)
-                    m.postTranslate(dir * (2f * g - 1f) * (s * 0.5f + hw * st + 2f), 0f)
+                    val dAng = mo.dash.v("angle")
+                    scaleAlong(m, st, 1f / kotlin.math.sqrt(st), dAng, p)
+                    // far enough to leave the frame in that direction
+                    val half = if (dAng == 0f) hw else max(hw, hh)
+                    val travel = dir * (2f * g - 1f) * (s * 0.5f + half * st + 2f)
+                    val dr = Math.toRadians(dAng.toDouble())
+                    m.postTranslate(travel * cos(dr).toFloat(), travel * sin(dr).toFloat())
                 }
                 "orbit" -> if (mo.orbit.on && mo.orbit.speed != 0) {
                     val t = tw(mo.orbit)
@@ -251,7 +292,10 @@ object Motion {
                         val rad = Math.toRadians(theta.toDouble())
                         val c0 = MatrixMath.map(m, 0f, 0f)
                         if (!upright) m.postRotate(theta, c0.x, c0.y)
-                        m.postTranslate((r * cos(rad)).toFloat() - r, (r * sin(rad)).toFloat())
+                        val depth = mo.orbit.v("depth")
+                        // smaller at the back (the top of the circle)
+                        if (depth > 0f) { val k = 1f - depth * 0.45f * (0.5f - 0.5f * sin(rad).toFloat()); m.postScale(k, k, c0.x, c0.y) }
+                        m.postTranslate((r * cos(rad)).toFloat() - r, (r * sin(rad)).toFloat() * (1f - mo.orbit.v("ellipse")))
                     } else {
                         val p = pv(mo.orbit, center)
                         m.postRotate(theta, p.x, p.y)
@@ -270,13 +314,18 @@ object Motion {
                         val want = Math.toDegrees(atan2(dy, dx).toDouble()).toFloat() + 90f + mo.lookAt.extra
                         var d = want - MatrixMath.rotation(m)
                         d -= 360f * kotlin.math.round(d / 360f)
-                        m.postRotate(d * mo.lookAt.amount, c.x, c.y)
+                        val limit = mo.lookAt.v("limit")
+                        if (limit > 0f) d = d.coerceIn(-limit, limit)
+                        if (mo.lookAt.v("mirror") > 0.5f) {
+                            // faces left or right instead of turning
+                            if (dx < 0f) m.postScale(-1f, 1f, c.x, c.y)
+                        } else m.postRotate(d * mo.lookAt.amount, c.x, c.y)
                     }
                 }
                 "swing" -> if (mo.swing.on) {
                     // a pendulum: fastest at the bottom, resting at both ends; Snappy = quicker through the middle
                     val t = tw(mo.swing)
-                    val sn = sin(TAU * mo.swing.speed * t)
+                    val sn = damped(sin(TAU * mo.swing.speed * t), t, mo.swing.speed, mo.swing.v("damp"))
                     val shaped = sign(sn) * Math.pow(abs(sn).toDouble(), (1f - 0.7f * mo.swing.extra).toDouble()).toFloat()
                     val p = pv(mo.swing, PointF(0f, -hh))
                     m.postRotate(mo.swing.amount * 60f * shaped, p.x, p.y)
@@ -285,7 +334,10 @@ object Motion {
                     val t = tw(mo.jelly)
                     val ph = TAU * mo.jelly.speed * t
                     val p = pv(mo.jelly, bottom)
+                    val ax = mo.jelly.v("axis")
+                    if (ax != 0f) m.postRotate(-ax, p.x, p.y)
                     m.postSkew(mo.jelly.amount * 0.45f * sin(ph), 0f, p.x, p.y)
+                    if (ax != 0f) m.postRotate(ax, p.x, p.y)
                     if (mo.jelly.extra > 0f) {
                         // squashes as it leans back through the middle
                         val k = mo.jelly.extra * 0.15f * cos(2f * ph)
@@ -296,7 +348,11 @@ object Motion {
                     val t = tw(mo.figure8)
                     val ph = TAU * mo.figure8.speed * t
                     val r = mo.figure8.amount * 0.3f * s
-                    val x = r * sin(ph); val y = r * 0.5f * sin(2f * ph)
+                    val (fa, fb) = when (mo.figure8.v("ratio").roundToInt()) { 1 -> 1f to 3f; 2 -> 2f to 3f; else -> 1f to 2f }
+                    val tilt = Math.toRadians(mo.figure8.v("tilt").toDouble())
+                    val x0 = r * sin(fa * ph); val y0 = r * 0.5f * sin(fb * ph)
+                    val x = x0 * cos(tilt).toFloat() - y0 * sin(tilt).toFloat()
+                    val y = x0 * sin(tilt).toFloat() + y0 * cos(tilt).toFloat()
                     if (mo.figure8.extra > 0f) {
                         // leans along the direction it moves
                         val dx = cos(ph); val dy = cos(2f * ph)
@@ -324,7 +380,16 @@ object Motion {
                         else -> 0f
                     }.coerceAtLeast(0.001f)
                     val p = pv(mo.pop, center)
-                    m.postScale(k, k, p.x, p.y)
+                    when (mo.pop.v("style").roundToInt()) {
+                        1 -> {
+                            // drops in from above instead of growing (still shrinks away)
+                            if (f < grow) m.postTranslate(0f, -(1f - k.coerceAtMost(1f)) * s * 0.4f)
+                            else m.postScale(k.coerceAtMost(1f), k.coerceAtMost(1f), p.x, p.y)
+                        }
+                        2 -> { m.postRotate((1f - k.coerceIn(0f, 1f)) * 360f, p.x, p.y); m.postScale(k, k, p.x, p.y) }
+                        3 -> m.postScale(k, 1f, p.x, p.y)
+                        else -> m.postScale(k, k, p.x, p.y)
+                    }
                 }
                 "teleport" -> if (mo.teleport.on) {
                     val t = tw(mo.teleport)
@@ -335,6 +400,13 @@ object Motion {
                     m.postTranslate(amp * (2f * hash01(step, 11, 3) - 1f), amp * (2f * hash01(step, 29, 7) - 1f))
                     // a short glitch right after each jump
                     val since = f - floor(f)
+                    val style = mo.teleport.v("style").roundToInt()
+                    if (style != 0) {
+                        // shrinks away before the jump and grows back after it
+                        val k = (min(since, 1f - since) / 0.08f).coerceIn(0.02f, 1f)
+                        val c = MatrixMath.map(m, 0f, 0f)
+                        if (style == 1) m.postScale(k, k, c.x, c.y) else m.postScale(1f + (1f - k) * 1.5f, k, c.x, c.y)
+                    }
                     if (mo.teleport.extra > 0f && since < 0.15f) {
                         val k = 1f + mo.teleport.extra * 0.8f * (1f - since / 0.15f)
                         val c = MatrixMath.map(m, 0f, 0f)
@@ -348,8 +420,10 @@ object Motion {
                     val fx = mo.constrain
                     val rx = if (fx.refSet) fx.refX * s else c.x
                     val ry = if (fx.refSet) fx.refY * s else c.y
-                    val dx = (target.x - rx) * fx.amount
-                    val dy = (target.y - ry) * fx.amount
+                    var dx = (target.x - rx) * fx.amount
+                    var dy = (target.y - ry) * fx.amount
+                    val maxD = fx.v("maxDist") * s
+                    if (maxD > 0f) { val dd = hypot(dx, dy); if (dd > maxD) { dx *= maxD / dd; dy *= maxD / dd } }
                     if (fx.extra != 0f && hypot(dx, dy) > 0.5f) {
                         // leans into the direction it is pulled
                         val lean = (dx / s * 90f).coerceIn(-45f, 45f) * fx.extra
@@ -359,10 +433,31 @@ object Motion {
                 }
                 // Linear Path / Recorded: offsets in the parent's space (see [SpecialMotion])
                 "path", "recorded" -> if (tr != null) SpecialMotion.matrix(mo, name, tr, shifted(tIn, mo.offsetOf(name)), s)?.let { m.postConcat(it) }
+                else -> if (MoreMotions.handles(name)) {
+                    val fx = mo.fx(name)
+                    if (fx.on) MoreMotions.apply(name, fx, tw(fx), s, hw, hh, m, MoreMotions.anchored(fx)) { d -> pv(fx, d) }
+                }
             }
             if (weights != null && before != null) weigh(m, before, weights)
         }
         return wrap
+    }
+
+    /** Scales by [sx] / [sy] along the axis turned by [deg] about [p]. */
+    internal fun scaleAlong(m: Matrix, sx: Float, sy: Float, deg: Float, p: PointF) {
+        if (deg == 0f) { m.postScale(sx, sy, p.x, p.y); return }
+        m.postRotate(-deg, p.x, p.y); m.postScale(sx, sy, p.x, p.y); m.postRotate(deg, p.x, p.y)
+    }
+
+    /**
+     * A swing [v] (−1..1, [speed] per loop) turned into strike & settle by [damp]: each cycle
+     * starts with a hit that rings out (0 = the plain swing).
+     */
+    internal fun damped(v: Float, t: Float, speed: Int, damp: Float): Float {
+        if (damp <= 0f) return v
+        val f = frac(t * speed.coerceAtLeast(1))
+        val ring = exp(-f * 5f) * sin(TAU * 3f * f)
+        return v * (1f - damp) + ring * damp
     }
 
     /**

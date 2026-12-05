@@ -55,7 +55,7 @@ object MotionSpecs {
             "nothing: pick the target point (an anchor)",
         ),
         MotionSpec("teleport", "Teleport", amount("Distance", TrackHint.WIDTH), listOf(speed("Jumps", 1, 16), extra("Glitch stretch", TrackHint.NOISE)), "–"),
-    )
+    ) + MoreMotionSpecs.specs
 
     fun spec(name: String): MotionSpec? = all.firstOrNull { it.name == name }
 }

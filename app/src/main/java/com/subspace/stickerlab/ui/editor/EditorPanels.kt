@@ -230,9 +230,11 @@ fun motionIcon(name: String): ImageVector = when (name) {
     else -> Icons.Filled.Animation
 }
 
-private fun fxGet(fx: Fx, which: String) = when (which) { "amount" -> fx.amount; "speed" -> fx.speed.toFloat(); else -> fx.extra }
+private fun fxGet(fx: Fx, which: String, def: Float = 0f) = when (which) {
+    "amount" -> fx.amount; "speed" -> fx.speed.toFloat(); "extra" -> fx.extra; else -> fx.v(which, def)
+}
 private fun fxSet(fx: Fx, which: String, v: Float) = when (which) {
-    "amount" -> fx.copy(amount = v); "speed" -> fx.copy(speed = v.roundToInt()); else -> fx.copy(extra = v)
+    "amount" -> fx.copy(amount = v); "speed" -> fx.copy(speed = v.roundToInt()); "extra" -> fx.copy(extra = v); else -> fx.withP(which, v)
 }
 
 // ---- Motion ---------------------------------------------------------------------------------
@@ -376,13 +378,22 @@ private fun MotionCard(
 private fun FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit) {
     val fx = el.motion.fx(spec.name)
     val set: (Fx, Boolean) -> Unit = { f, live -> vm.editSel(live) { it.copy(motion = it.motion.withFx(spec.name, f)) } }
-    (listOf(spec.main) + spec.subs).forEach { p ->
-        CompactSlider(
-            p.label, fxGet(fx, p.key), p.min..p.max, p.default,
+    (listOf(spec.main) + spec.subs + com.subspace.stickerlab.data.MoreMotionSpecs.ADDED[spec.name].orEmpty()).forEach { p ->
+        if (p.kind == ParamKind.CHOICE || p.kind == ParamKind.BOOL || p.track == com.subspace.stickerlab.data.TrackHint.ANGLE && p.key != "amount") {
+            ParamControl(p, fxGet(fx, p.key, p.default), { v -> set(fxSet(fx, p.key, v), true) }, vm::commit, Props.motion(el.id, spec.name, p.key))
+        } else CompactSlider(
+            p.label, fxGet(fx, p.key, p.default), p.min..p.max, p.default,
             { v -> set(fxSet(fx, p.key, v), true) }, vm::commit, p.format ?: "%.2f",
             icon = if (p.key == "speed") Icons.Filled.Speed else null, track = trackOf(p.track),
             propPath = Props.motion(el.id, spec.name, p.key),
         )
+    }
+    // quick settings: change amount / speed in one tap
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Quick:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        com.subspace.stickerlab.data.MoreMotionSpecs.PRESETS.forEach { (label, change) ->
+            androidx.compose.material3.TextButton(onClick = { set(change(fx), false) }, modifier = Modifier.height(30.dp)) { Text(label, fontSize = 11.sp) }
+        }
     }
     val constrain = spec.name == "constrain"
     val lookAt = spec.name == "lookAt" || constrain
@@ -402,6 +413,15 @@ private fun FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorVi
             if (fx.refSet) "Keeps the distance to the target it had at the frame you set it on, and follows the target's movement from there."
             else "Sits on the target point. Go to a frame, place the element, then tap \"Keep offset from this frame\" to keep its distance instead.",
         )
+    }
+    // time window, stop-motion, fade over the loop
+    if (!lookAt) {
+        val gen = com.subspace.stickerlab.data.MoreMotionSpecs.GENERIC
+        val changed = gen.any { g -> fx.v(g.key, g.default) != g.default }
+        Foldout("mtime", "Time: " + if (changed) "changed" else "whole loop, smooth", Icons.Filled.Speed, defaultOpen = false) {
+            gen.forEach { p -> ParamControl(p, fx.v(p.key, p.default), { v -> set(fx.withP(p.key, v), true) }, vm::commit, Props.motion(el.id, spec.name, p.key)) }
+            Hint("Starts at / Ends at: the motion runs only in that part of the loop and rests outside it. Stop-motion holds each pose (choppy, hand-made look). Fade: the motion fades out toward the loop's ends.")
+        }
     }
     // how much of the motion's move / turn / scale is used
     val weighted = !fx.fullWeights

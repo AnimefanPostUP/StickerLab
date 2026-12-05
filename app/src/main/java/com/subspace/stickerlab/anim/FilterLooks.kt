@@ -44,6 +44,14 @@ object FilterLooks {
             0.6f, -0.2f, 0.5f, 0f, 0f,
             0f, 0f, 0f, 1f, 0f,
         )
+        // bleach bypass: half the color, harder contrast
+        12 -> concat(ColorMatrices.saturation(0.45f), ColorMatrices.contrastBrightness(0.4f, -0.04f))
+        // teal shadows, orange skin
+        13 -> concat(m(1.1f, 0.05f, -0.1f, 0f, 6f, -0.05f, 1.02f, 0.05f, 0f, 2f, -0.12f, 0.1f, 1.05f, 0f, 14f, 0f, 0f, 0f, 1f, 0f), ColorMatrices.saturation(1.15f), ColorMatrices.contrastBrightness(0.12f, 0f))
+        // lomo: punchy, saturated, a little cross-processed
+        14 -> concat(ColorMatrices.saturation(1.45f), ColorMatrices.contrastBrightness(0.35f, 0f), m(1.05f, 0f, 0f, 0f, 4f, 0f, 1.05f, 0f, 0f, 6f, 0f, 0f, 0.92f, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
+        // day for night: dark and blue
+        15 -> concat(ColorMatrices.saturation(0.5f), m(0.45f, 0f, 0f, 0f, 0f, 0f, 0.55f, 0f, 0f, 4f, 0f, 0f, 0.85f, 0f, 22f, 0f, 0f, 0f, 1f, 0f))
         else -> ColorMatrix()
     }
 

@@ -183,82 +183,85 @@ abstract class Effects(val w: Int, val h: Int) {
         }
     }
 
-    protected val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    protected val p2 = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    internal val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    internal val p2 = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-    protected enum class Out { NONE, DRAWN, DRAWN_NO_CLIP }
+    internal enum class Out { NONE, DRAWN, DRAWN_NO_CLIP }
 
     /** An alpha mask of a layer (glow, outline, shadow) and where it lies in layer pixels. */
-    protected class Mask(val layer: Layer, val x: Float, val y: Float)
+    internal class Mask(val layer: Layer, val x: Float, val y: Float)
 
     // ---- the backend ------------------------------------------------------------------------------
 
     /** Starts the result of the next effect: a cleared canvas of the layer's size. */
-    protected abstract fun beginResult(): Canvas
+    internal abstract fun beginResult(): Canvas
 
     /** The effect drew nothing: its result is dropped. */
-    protected abstract fun dropResult()
+    internal abstract fun dropResult()
 
     /**
      * The effect is drawn: its result, clipped to [layer]'s shape ([clip]), combined with [layer]
      * by [blend] and [opacity]. Returns the layer as it is now.
      */
-    protected abstract fun endResult(layer: Layer, clip: Boolean, blend: ModBlend, opacity: Float): Layer
+    internal abstract fun endResult(layer: Layer, clip: Boolean, blend: ModBlend, opacity: Float): Layer
 
     /** A second cleared surface of the layer's size (afterimage copies). */
-    protected abstract fun scratchSurface(): Surface
+    internal abstract fun scratchSurface(): Surface
 
     /** [m] in its native direction, turned by [deg] about the element (see [draw]). */
-    protected abstract fun rotated(m: VisualMod, ctx: ModContext, c: Canvas, deg: Float): Out
+    internal abstract fun rotated(m: VisualMod, ctx: ModContext, c: Canvas, deg: Float): Out
 
     /** The part of [layer] with anything in it (null = empty); copies draw only that. */
-    protected abstract fun contentRect(layer: Layer): Rect?
+    internal abstract fun contentRect(layer: Layer): Rect?
 
     /** [src] blurred by [radius] pixels along x ([horiz]) and / or y ([vert]). */
-    protected abstract fun blurred(src: Layer, radius: Float, horiz: Boolean, vert: Boolean): Layer
+    internal abstract fun blurred(src: Layer, radius: Float, horiz: Boolean, vert: Boolean): Layer
 
     /** The alpha of [src], blurred by [radius] (0 = sharp), as a mask for [drawTinted]. */
-    protected abstract fun alphaMask(src: Layer, radius: Float): Mask
+    internal abstract fun alphaMask(src: Layer, radius: Float): Mask
 
     /** [mask] filled with [color] at alpha [a], moved by [dx] / [dy]. */
-    protected abstract fun drawTinted(c: Canvas, mask: Mask, dx: Float, dy: Float, color: Int, a: Int)
+    internal abstract fun drawTinted(c: Canvas, mask: Mask, dx: Float, dy: Float, color: Int, a: Int)
 
     /** [src] in square blocks of [block] pixels (pixelate). */
-    protected abstract fun blocks(src: Layer, c: Canvas, block: Float)
+    internal abstract fun blocks(src: Layer, c: Canvas, block: Float)
 
     /** Posterize: [n] levels per channel. */
-    protected abstract fun posterize(ctx: ModContext, c: Canvas, n: Int): Out
+    internal abstract fun posterize(ctx: ModContext, c: Canvas, n: Int): Out
 
     /** Every pixel's color replaced by [lut] at its luminance (gradient map); alpha kept. */
-    protected abstract fun lutMap(ctx: ModContext, c: Canvas, lut: IntArray): Out
+    internal abstract fun lutMap(ctx: ModContext, c: Canvas, lut: IntArray): Out
 
     /** Curves: every channel through its table ([0] red, [1] green, [2] blue; 256 values 0..255); alpha kept. */
-    protected abstract fun curvesMap(ctx: ModContext, c: Canvas, tables: Array<IntArray>): Out
+    internal abstract fun curvesMap(ctx: ModContext, c: Canvas, tables: Array<IntArray>): Out
 
     /** A new cleared surface of the layer's size (several at once: glare streaks). */
-    protected abstract fun tempSurface(): Surface
+    internal abstract fun tempSurface(): Surface
 
     /**
      * Every pixel taken from another place ([Warp]): within [radius] of ([cx], [cy]) a lens
      * ([Warp.BULGE], [a] = exponent), a twist ([Warp.TWIRL], [a] = degrees in the middle) or rings
      * ([Warp.RIPPLE], [a] = strength px, [b] = wave length px, [cc] = phase); outside unchanged.
      */
-    protected abstract fun remap(ctx: ModContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float): Out
+    internal abstract fun remap(ctx: ModContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float): Out
 
     /**
      * Fuzz: every pixel taken from a random place up to [radius] px away ([seed] = which);
      * [strands] = in directions that line up locally (hair) instead of every pixel its own.
      */
-    protected abstract fun scatter(ctx: ModContext, c: Canvas, radius: Float, seed: Int, strands: Boolean): Out
+    internal abstract fun scatter(ctx: ModContext, c: Canvas, radius: Float, seed: Int, strands: Boolean): Out
 
-    protected abstract fun rgbSplit(ctx: ModContext, c: Canvas, dx: Int, dy: Int): Out
-    protected abstract fun deepFry(m: VisualMod, ctx: ModContext, c: Canvas): Out
-    protected abstract fun vaporwave(m: VisualMod, ctx: ModContext, c: Canvas): Out
-    protected abstract fun jpeg(m: VisualMod, ctx: ModContext, c: Canvas): Out
-    protected abstract fun wave(m: VisualMod, ctx: ModContext, c: Canvas): Out
+    internal abstract fun rgbSplit(ctx: ModContext, c: Canvas, dx: Int, dy: Int): Out
+    internal abstract fun deepFry(m: VisualMod, ctx: ModContext, c: Canvas): Out
+    internal abstract fun vaporwave(m: VisualMod, ctx: ModContext, c: Canvas): Out
+    internal abstract fun jpeg(m: VisualMod, ctx: ModContext, c: Canvas): Out
+    internal abstract fun wave(m: VisualMod, ctx: ModContext, c: Canvas): Out
 
     /** The part [x0]..[x1] × [y0]..[y1] of [layer] drawn on a [g] × [g] mesh through [verts] (Bend). */
-    protected abstract fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray)
+    internal abstract fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray)
+
+    /** [layer]'s pixels (straight ARGB, [w] × [h], row by row); the GPU backend reads it back first. */
+    internal abstract fun readPixels(layer: Layer): IntArray
 
     /** An effect failed (it is left out of the frame). */
     protected open fun onError(m: VisualMod, e: Throwable) {}
@@ -286,7 +289,7 @@ abstract class Effects(val w: Int, val h: Int) {
 
     // ---- helpers ---------------------------------------------------------------------------------
 
-    protected fun filtered(c: Canvas, ctx: ModContext, cm: ColorMatrix): Out {
+    internal fun filtered(c: Canvas, ctx: ModContext, cm: ColorMatrix): Out {
         paint.reset(); paint.isFilterBitmap = true
         paint.colorFilter = ColorMatrixColorFilter(cm)
         ctx.layer.draw(c, 0f, 0f, paint)
@@ -294,7 +297,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN
     }
 
-    private fun pulse(speed: Int, t: Float): Float = if (speed == 0) 1f else 0.5f - 0.5f * cos(TAU * speed * t)
+    internal fun pulse(speed: Int, t: Float): Float = if (speed == 0) 1f else 0.5f - 0.5f * cos(TAU * speed * t)
 
     internal fun anchorOr(ctx: ModContext, m: VisualMod, def: PointF): PointF =
         if (m.anchor.mode == AnchorMode.DEFAULT) ctx.pivot ?: def else ctx.anchor(m.anchor) ?: def
@@ -307,7 +310,7 @@ abstract class Effects(val w: Int, val h: Int) {
         sh.setLocalMatrix(lm)
     }
 
-    private fun hueShift(color: Int, deg: Float): Int {
+    internal fun hueShift(color: Int, deg: Float): Int {
         if (deg == 0f) return color
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
@@ -315,16 +318,16 @@ abstract class Effects(val w: Int, val h: Int) {
         return Color.HSVToColor(Color.alpha(color), hsv)
     }
 
-    private fun alphaOf(c: Int, f: Float) = (Color.alpha(c) * f.coerceIn(0f, 1f)).roundToInt()
+    internal fun alphaOf(c: Int, f: Float) = (Color.alpha(c) * f.coerceIn(0f, 1f)).roundToInt()
 
-    protected val blurPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    internal val blurPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
-    protected fun argb(a: Int, r: Int, g: Int, b: Int) = (a shl 24) or (r.coerceIn(0, 255) shl 16) or (g.coerceIn(0, 255) shl 8) or b.coerceIn(0, 255)
-    protected fun post(v: Int, n: Int): Int = (Math.round(v / 255f * (n - 1)) * 255f / (n - 1)).roundToInt()
-    protected fun lum(r: Int, g: Int, b: Int) = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+    internal fun argb(a: Int, r: Int, g: Int, b: Int) = (a shl 24) or (r.coerceIn(0, 255) shl 16) or (g.coerceIn(0, 255) shl 8) or b.coerceIn(0, 255)
+    internal fun post(v: Int, n: Int): Int = (Math.round(v / 255f * (n - 1)) * 255f / (n - 1)).roundToInt()
+    internal fun lum(r: Int, g: Int, b: Int) = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
 
     /** The vaporwave palette at every luminance, shifted along by [shift]. */
-    protected fun vaporLut(shift: Float): IntArray {
+    internal fun vaporLut(shift: Float): IntArray {
         val pal = intArrayOf(0xFF2D0B59.toInt(), 0xFFB967FF.toInt(), 0xFFFF71CE.toInt(), 0xFF01CDFE.toInt(), 0xFF05FFA1.toInt())
         return IntArray(256) { i ->
             val x = 0.5f - 0.5f * cos(PIF * (i / 255f) + TAU * shift)
@@ -335,7 +338,7 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     /** The deep fry color matrix for strength [a]. */
-    protected fun deepFryMatrix(a: Float): ColorMatrix {
+    internal fun deepFryMatrix(a: Float): ColorMatrix {
         val cm = ColorMatrix()
         cm.postConcat(ColorMatrices.saturation(1f + a * 2.5f))
         cm.postConcat(ColorMatrices.contrastBrightness(a * 0.6f, a * 0.1f))
@@ -344,19 +347,20 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     /** Draws the part [r] of [layer] moved by [m] (see [contentRect]). */
-    protected fun drawMoved(c: Canvas, layer: Layer, m: Matrix, r: Rect?, p: Paint) = layer.drawPart(c, r, m, p)
+    internal fun drawMoved(c: Canvas, layer: Layer, m: Matrix, r: Rect?, p: Paint) = layer.drawPart(c, r, m, p)
 
     // ---- the effects -------------------------------------------------------------------------------
 
     /** An effect, turned when its direction is free (or a direction made by turning). */
-    protected fun draw(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    internal fun draw(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val d = m.spec.direction ?: return drawEffect(m, ctx, c)
         val i = m.i(d.key)
         val deg = if (i == d.free) m.p("rot") else d.fixed[i] ?: return drawEffect(m, ctx, c)
         return rotated(m.copy(params = m.params + (d.key to d.native.toFloat())), ctx, c, deg)
     }
 
-    protected fun drawEffect(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    internal fun drawEffect(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        drawAdded(m, ctx, c)?.let { return it }
         val t = ctx.t
         val u = ctx.unit
         return when (m.type) {
@@ -564,6 +568,8 @@ abstract class Effects(val w: Int, val h: Int) {
             // text effects move the letters themselves (TextFx), not the picture
             ModType.TEXT_WAVE, ModType.TEXT_JUMP, ModType.TEXT_TYPE, ModType.TEXT_SHAKE, ModType.TEXT_RAINBOW, ModType.TEXT_POP,
             ModType.TEXT_FADE, ModType.TEXT_SPIN, ModType.TEXT_SWING, ModType.TEXT_SCATTER, ModType.TEXT_FLICKER, ModType.TEXT_GRADIENT, ModType.TEXT_DROP -> Out.NONE
+            // the effects added later (MoreEffects.kt and the files next to it)
+            else -> drawMore(m, ctx, c)
         }
     }
 
@@ -1201,7 +1207,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN_NO_CLIP
     }
 
-    private fun starPath(path: Path, x: Float, y: Float, r: Float) {
+    internal fun starPath(path: Path, x: Float, y: Float, r: Float) {
         val k = r * 0.22f
         path.reset()
         path.moveTo(x, y - r); path.quadTo(x + k * 0.3f, y - k * 0.3f, x + r, y)
@@ -1404,7 +1410,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN_NO_CLIP
     }
 
-    private fun lerpColor(a: Int, b: Int, f: Float): Int {
+    internal fun lerpColor(a: Int, b: Int, f: Float): Int {
         fun l(x: Int, y: Int) = (x + (y - x) * f).roundToInt()
         return Color.argb(l(Color.alpha(a), Color.alpha(b)), l(Color.red(a), Color.red(b)), l(Color.green(a), Color.green(b)), l(Color.blue(a), Color.blue(b)))
     }
@@ -1625,6 +1631,14 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
         }
         result.setPixels(px, 0, w, 0, 0, w, h)
         return Out.DRAWN
+    }
+
+    override fun readPixels(layer: Layer): IntArray {
+        val b = layer.bitmap
+        val out = IntArray(w * h)
+        if (b.width == w && b.height == h) b.getPixels(out, 0, w, 0, 0, w, h)
+        else Bitmap.createScaledBitmap(b, w, h, true).getPixels(out, 0, w, 0, 0, w, h)
+        return out
     }
 
     override fun blocks(src: Layer, c: Canvas, block: Float) {
