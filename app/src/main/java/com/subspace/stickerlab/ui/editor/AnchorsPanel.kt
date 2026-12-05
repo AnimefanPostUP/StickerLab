@@ -155,7 +155,7 @@ private fun AnchorItem(a: Anchor, ui: EditorUi, vm: EditorViewModel, onPlace: (P
                     Text("Stick to the picture", fontSize = 12.sp)
                     Text(
                         if (warps.isNotEmpty()) "Moves with the pixels under it through ${warps.joinToString(", ")}: hook elements onto it and they follow."
-                        else "Moves with the pixels under it as its effects bend and warp them (Bend / Jiggle, Fisheye, Twirl, Ripple, Wave).",
+                        else "Moves with the pixels under it as its effects bend and warp them (Bones, Fisheye, Twirl, Ripple, Wave).",
                         fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -168,7 +168,7 @@ private fun AnchorItem(a: Anchor, ui: EditorUi, vm: EditorViewModel, onPlace: (P
                         Text(
                             if (owner?.mods?.any { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND } == true)
                                 "Swings fully with the bone nearest to it (the picture blends the bones near a point; this does not)."
-                            else "Needs the element's Bend / Jiggle effect on.",
+                            else "Needs the element's Bones on.",
                             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

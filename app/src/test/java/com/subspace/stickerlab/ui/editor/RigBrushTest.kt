@@ -54,4 +54,14 @@ class RigBrushTest {
         val low = brushBone(bone.copy(limit = 0.06f), BrushChannel.LIMIT, tool.copy(more = false, strength = 1f), 1f, 0.3f)
         assertEquals(0.05f, low.limit!!, 1e-6f)
     }
+
+    @Test
+    fun stretchIsPaintedLikeTheOthers() {
+        val up = brushBone(bone, BrushChannel.STRETCH, tool.copy(strength = 1f), 1f, 0.5f)
+        assertEquals(BRUSH_STEP, up.stretch, 1e-5f)
+        assertEquals(0.5f, up.stiffness, 0f)
+        val set = brushBone(bone, BrushChannel.STRETCH, tool.copy(op = BrushOp.SET, target = 1f, strength = 1f), 1f, 0.5f)
+        assertTrue(set.stretch > 0f && set.stretch <= 1f)
+        assertEquals(0f, brushBone(bone, BrushChannel.STRETCH, tool.copy(more = false), 1f, 0.5f).stretch, 0f)
+    }
 }

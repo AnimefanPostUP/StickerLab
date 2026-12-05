@@ -463,6 +463,12 @@ enum class TimingLock { FRAMES, RATE, LENGTH }
  * at the top level) are upgraded by [Migration.upgrade]; those fields stay only to read old
  * projects and the built-in presets.
  */
+/**
+ * A rig's pose set from outside (the bone screen's live physics): per tree bone of
+ * [elementId]'s rig its turn (degrees) and its stretch (0 = its length). Compared by identity.
+ */
+class LivePose(val elementId: String, val angles: FloatArray, val stretch: FloatArray)
+
 @Serializable
 data class AnimDoc(
     val motion: MotionSettings = MotionSettings(),
@@ -483,6 +489,13 @@ data class AnimDoc(
     val drivers: List<ValueDriver> = emptyList(),
     /** Global input variables (Inputs tab): values bound to one follow it ([Variables]). */
     val variables: List<InputVariable> = emptyList(),
+    /**
+     * Preview only (never saved): only these elements are drawn (the others still place their
+     * children); null = all. See the editor's "show alone" and the bone screen.
+     */
+    @kotlinx.serialization.Transient val solo: Set<String>? = null,
+    /** Preview only (never saved): a rig's pose from the live physics, instead of the solved one. */
+    @kotlinx.serialization.Transient val livePose: LivePose? = null,
 ) {
     /*
      * Lookups built once per document (on first use; a document never changes, an edit makes a

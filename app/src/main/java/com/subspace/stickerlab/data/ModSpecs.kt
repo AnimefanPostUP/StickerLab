@@ -570,7 +570,7 @@ object ModSpecs {
                 "Needs motion; best first in the stack, effects above it are not in the blurred copies.",
         ),
         ModSpec(
-            ModType.BEND, "Bend / Jiggle", ModGroup.DISTORT,
+            ModType.BEND, "Bones", ModGroup.DISTORT,
             listOf(
                 f("amount", "Floppiness", 0f, 2f, 1f, TrackHint.WIDTH),
                 f("stiffness", "Stiffness", -0.5f, 0.5f, 0f, TrackHint.PLAIN, "%+.2f"),
@@ -583,8 +583,8 @@ object ModSpecs {
                 ),
             ),
             blend = ModBlend.REPLACE,
-            description = "Makes the element floppy: its bones (Edit bones) lag behind and swing with its motion. " +
-                "Stiffness / springiness are painted per bone with the brush; these sliders shift all bones. Needs motion. " +
+            description = "Makes the element floppy: its bones (Edit bones) lag behind, swing and stretch with its motion. " +
+                "Stiffness / springiness / stretch are painted per bone with the brush; these sliders shift all bones. Needs motion. " +
                 "Angle limits: every bone turns at most this share of the room to its neighbors (the bone it hangs on, the " +
                 "bones beside it), so bones never swing past each other; the Limits tool sets it per bone.",
         ),

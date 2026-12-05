@@ -18,7 +18,17 @@ class RigPose(
     val bones: Array<Matrix>,
     /** Frame size in pixels (joint coordinates are relative to it). */
     val s: Float,
+    /** How much each bone carries a point (null = the automatic blend by distance). */
+    val skin: Skin? = null,
 )
+
+/** Skin weights of a local point (pixels): per tree bone, the body (does not move) last. */
+fun interface Skin {
+    fun weights(x: Float, y: Float, out: FloatArray)
+}
+
+/** Bend angles (degrees) and stretches (share of the length) of every tree bone at the [Jiggle.N] samples. */
+class JiggleSol(val angles: Array<FloatArray>, val stretch: Array<FloatArray>)
 
 /**
  * Floppiness: every bone is a damped spring (angle) driven by how its root joint is accelerated
@@ -44,10 +54,15 @@ object Jiggle {
      * local → frame matrix at each sample; [s] = frame size in pixels. [stiff] / [spring] shift the
      * painted values of all bones; [amount] scales the result.
      */
-    fun solve(tree: List<TreeBone>, worlds: List<Matrix>, s: Float, amount: Float, stiff: Float, spring: Float, limits: List<Pair<Float, Float>>? = null): Array<FloatArray> {
+    fun solve(tree: List<TreeBone>, worlds: List<Matrix>, s: Float, amount: Float, stiff: Float, spring: Float, limits: List<Pair<Float, Float>>? = null): Array<FloatArray> =
+        solveFull(tree, worlds, s, amount, stiff, spring, limits).angles
+
+    /** [solve] with the stretch of every bone (pushed along itself: squashes; pulled: stretches), by its painted stretch. */
+    fun solveFull(tree: List<TreeBone>, worlds: List<Matrix>, s: Float, amount: Float, stiff: Float, spring: Float, limits: List<Pair<Float, Float>>? = null): JiggleSol {
         val n = worlds.size
         val pts = FloatArray(4)
-        return Array(tree.size) { i ->
+        val stretch = Array(tree.size) { FloatArray(n) }
+        val angles = Array(tree.size) { i ->
             val tb = tree[i]
             val fx = tb.from.x * s; val fy = tb.from.y * s
             val dx = (tb.to.x - tb.from.x) * s; val dy = (tb.to.y - tb.from.y) * s
@@ -87,6 +102,17 @@ object Jiggle {
             }
             val (w0, zeta) = spring(tb.bone.stiffness + stiff, tb.bone.spring + spring)
             val out = steadyState(u, w0, zeta)
+            if (tb.bone.stretch > 0f) {
+                // the tip lags behind the root along the bone: accelerating toward the tip squashes it
+                val v = DoubleArray(n) { k ->
+                    val kp = (k + 1) % n; val km = (k - 1 + n) % n
+                    val ax = (px[kp] - 2 * px[k] + px[km]) * nn
+                    val ay = (py[kp] - 2 * py[k] + py[km]) * nn
+                    -(cos(ang[k]) * ax + sin(ang[k]) * ay) / len
+                }
+                val e = steadyState(v, w0, zeta)
+                for (k in 0 until n) stretch[i][k] = stretchOf(e[k] * amount, tb.bone.stretch)
+            }
             val lim = limits?.getOrNull(i)
             if (lim != null) FloatArray(n) { k -> soft(Math.toDegrees(out[k] * amount).toFloat(), lim.first, lim.second) }
             else {
@@ -94,6 +120,16 @@ object Jiggle {
                 FloatArray(n) { k -> Math.toDegrees((out[k] * amount).coerceIn(-maxRad, maxRad)).toFloat() }
             }
         }
+        return JiggleSol(angles, stretch)
+    }
+
+    /** Most a bone stretches or squashes (share of its length). */
+    private const val MAX_STRETCH = 0.6f
+
+    /** A bone's stretch from its spring's swing [raw] and its painted [stretch] (0..1), softly held within +-[MAX_STRETCH]. */
+    fun stretchOf(raw: Double, stretch: Float): Float {
+        val v = raw * 1.6 * stretch.coerceIn(0f, 1f)
+        return (MAX_STRETCH * kotlin.math.tanh(v / MAX_STRETCH)).toFloat()
     }
 
     /**
@@ -171,15 +207,110 @@ object Jiggle {
         return FloatArray(sol.size) { i -> sol[i][k] + (sol[i][(k + 1) % n] - sol[i][k]) * f }
     }
 
-    /** Bone matrices (local pixels): each bone turns about its root joint, on top of its parent's turn. */
-    fun pose(tree: List<TreeBone>, angles: FloatArray, s: Float): Array<Matrix> {
-        val out = Array(tree.size) { Matrix() }
+    /**
+     * Bone matrices (local pixels): each bone turns about its root joint, on top of its parent's
+     * turn, and stretches along itself by [stretch] (share of its length). A child is carried
+     * to its parent's stretched tip, but not stretched itself by it (no shearing).
+     */
+    fun pose(tree: List<TreeBone>, angles: FloatArray, s: Float, stretch: FloatArray? = null): Array<Matrix> {
+        val full = Array(tree.size) { Matrix() }
+        val rigid = Array(tree.size) { Matrix() }
+        val pt = FloatArray(2); val pr = FloatArray(2)
         for (i in tree.indices) {
             val tb = tree[i]
-            out[i].setRotate(angles.getOrElse(i) { 0f }, tb.from.x * s, tb.from.y * s)
-            if (tb.parent >= 0) out[i].postConcat(out[tb.parent])
+            val rx = tb.from.x * s; val ry = tb.from.y * s
+            rigid[i].setRotate(angles.getOrElse(i) { 0f }, rx, ry)
+            if (tb.parent >= 0) {
+                val p = tb.parent
+                val carry = Matrix(rigid[p])
+                // where the parent's stretch puts this root, compared to its turn alone
+                pt[0] = rx; pt[1] = ry; full[p].mapPoints(pt)
+                pr[0] = rx; pr[1] = ry; rigid[p].mapPoints(pr)
+                carry.postTranslate(pt[0] - pr[0], pt[1] - pr[1])
+                rigid[i].postConcat(carry)
+            }
+            val e = stretch?.getOrNull(i) ?: 0f
+            if (e != 0f) {
+                val d = Math.toDegrees(atan2((tb.to.y - tb.from.y).toDouble(), (tb.to.x - tb.from.x).toDouble())).toFloat()
+                full[i].setRotate(-d, rx, ry)
+                full[i].postScale(1f + e, 1f, rx, ry)
+                full[i].postRotate(d, rx, ry)
+                full[i].postConcat(rigid[i])
+            } else full[i].set(rigid[i])
         }
-        return out
+        return full
+    }
+
+    /**
+     * Live physics (the bone screen's drag handle): every bone a damped spring driven by how its
+     * root is accelerated, stepped in real time instead of solved over the loop. Same springs as
+     * [solveFull]; time in loops.
+     */
+    class Live(val tree: List<TreeBone>, private val s: Float) {
+        private val th = DoubleArray(tree.size)
+        private val om = DoubleArray(tree.size)
+        private val st = DoubleArray(tree.size)
+        private val sv = DoubleArray(tree.size)
+        /** Bone directions (radians) and lengths in the frame (no bend), see [setWorld]. */
+        private val dir = DoubleArray(tree.size)
+        private val len = DoubleArray(tree.size) { 1.0 }
+        private val side = DoubleArray(tree.size) { i ->
+            val tb = tree[i]
+            val c = (tb.to.x - tb.from.x).toDouble() * tb.from.y - (tb.to.y - tb.from.y).toDouble() * tb.from.x
+            if (kotlin.math.abs(c) < 1e-6) 1.0 else -kotlin.math.sign(c)
+        }
+
+        /** Where the bones are in the frame: the element's local -> frame [world] matrix. */
+        fun setWorld(world: Matrix) {
+            val p = FloatArray(4)
+            tree.forEachIndexed { i, tb ->
+                p[0] = tb.from.x * s; p[1] = tb.from.y * s; p[2] = tb.to.x * s; p[3] = tb.to.y * s
+                world.mapPoints(p)
+                dir[i] = atan2((p[3] - p[1]).toDouble(), (p[2] - p[0]).toDouble())
+                len[i] = hypot((p[2] - p[0]).toDouble(), (p[3] - p[1]).toDouble()).coerceAtLeast(1.0)
+            }
+        }
+
+        /** True while any bone still moves noticeably. */
+        val moving: Boolean
+            get() = th.indices.any {
+                kotlin.math.abs(th[it]) > 2e-3 || kotlin.math.abs(om[it]) > 2e-2 || kotlin.math.abs(st[it]) > 2e-3 || kotlin.math.abs(sv[it]) > 2e-2
+            }
+
+        /**
+         * One step of [dt] loops with the whole element accelerated by ([ax], [ay]) frame pixels
+         * per loop squared (every root alike: the element is dragged, not turned).
+         */
+        fun step(dt: Double, ax: Double, ay: Double, stiff: Float, spring: Float) {
+            val sub = kotlin.math.max(1, kotlin.math.ceil(dt / 0.004).toInt())
+            val h = dt / sub
+            for (i in tree.indices) {
+                val tb = tree[i]
+                val (w0, zeta) = spring(tb.bone.stiffness + stiff, tb.bone.spring + spring)
+                val cx = cos(dir[i]); val cy = sin(dir[i])
+                val across = cx * ay - cy * ax
+                val along = cx * ax + cy * ay
+                val u = (-across + ALONG * side[i] * along) / len[i]
+                val v = -along / len[i]
+                repeat(sub) {
+                    // semi-implicit Euler: stable for these springs at small steps
+                    om[i] += h * (u - 2 * zeta * w0 * om[i] - w0 * w0 * th[i])
+                    th[i] += h * om[i]
+                    sv[i] += h * (v - 2 * zeta * w0 * sv[i] - w0 * w0 * st[i])
+                    st[i] += h * sv[i]
+                }
+            }
+        }
+
+        /** The turns now (degrees, scaled by [amount], within [limits] if given). */
+        fun angles(amount: Float, limits: List<Pair<Float, Float>>?): FloatArray = FloatArray(tree.size) { i ->
+            val deg = Math.toDegrees(th[i] * amount).toFloat()
+            val lim = limits?.getOrNull(i)
+            if (lim != null) soft(deg, lim.first, lim.second) else deg.coerceIn(-80f, 80f)
+        }
+
+        /** The stretches now (share of each bone's length). */
+        fun stretches(amount: Float): FloatArray = FloatArray(tree.size) { i -> stretchOf(st[i] * amount, tree[i].bone.stretch) }
     }
 
     /**

@@ -28,18 +28,18 @@ import kotlin.math.sign
  */
 object RigSolver {
     /** Solutions of the last few documents (by identity: each edit makes a new one). */
-    private val docs = ArrayDeque<Pair<AnimDoc, HashMap<String, Array<FloatArray>>>>()
+    private val docs = ArrayDeque<Pair<AnimDoc, HashMap<String, JiggleSol>>>()
 
-    private fun cacheOf(d: AnimDoc): HashMap<String, Array<FloatArray>> {
+    private fun cacheOf(d: AnimDoc): HashMap<String, JiggleSol> {
         docs.firstOrNull { it.first === d }?.let { return it.second }
         if (docs.size >= 4) docs.removeLast()
-        return HashMap<String, Array<FloatArray>>().also { docs.addFirst(d to it) }
+        return HashMap<String, JiggleSol>().also { docs.addFirst(d to it) }
     }
     /** Solving now (on this thread): anchors on bones met meanwhile stay rigid (no endless loop). */
     private val busy = ThreadLocal<Boolean>()
     val solving: Boolean get() = busy.get() == true
 
-    fun solve(ev: SceneEval, el: Element, m: com.subspace.stickerlab.data.VisualMod): Array<FloatArray>? {
+    fun solve(ev: SceneEval, el: Element, m: com.subspace.stickerlab.data.VisualMod): JiggleSol? {
         if (busy.get() == true) return null
         val amount = m.p("amount"); val stiff = m.p("stiffness"); val spring = m.p("spring")
         val limit = if (m.p("limits") > 0.5f) m.p("limit") / 100f else -1f
@@ -52,7 +52,7 @@ object RigSolver {
                 val tt = k / Jiggle.N.toFloat()
                 (if (tt == ev.t) ev else SceneEval(ev.base, tt, ev.size, ev.source, ev)).state(el.id)?.world ?: Matrix()
             }
-            Jiggle.solve(tree, worlds, ev.s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit))
+            Jiggle.solveFull(tree, worlds, ev.s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit))
         } finally {
             busy.set(false)
         }
@@ -76,7 +76,12 @@ object RigSolver {
 }
 
 /** A rig at one moment: its bones as a tree, each one's turn (local pixels), and the effect's Smooth. */
-class RigNow(val tree: List<com.subspace.stickerlab.data.TreeBone>, val bones: Array<Matrix>, val smooth: Float) {
+class RigNow(val tree: List<com.subspace.stickerlab.data.TreeBone>, val bones: Array<Matrix>, val smooth: Float, val skin: Skin? = null) {
+    /** Skin weights of local point ([x], [y], pixels; [s] = frame size): painted, else by distance. */
+    fun weights(x: Float, y: Float, s: Float, out: FloatArray) {
+        if (skin != null) skin.weights(x, y, out) else Jiggle.weights(tree, x, y, s, smooth, out)
+    }
+
     /** Where joint ([x], [y], local pixels) of [id] is now: carried by the bone ending at it (roots stay). */
     fun joint(id: String, x: Float, y: Float): PointF {
         val i = tree.indexOfFirst { it.to.id == id }
@@ -288,7 +293,11 @@ class SceneEval(
     fun childSpace(parentId: String, move: Boolean, scale: Boolean, rotate: Boolean, child: Element? = null): Matrix {
         val p = doc.element(parentId) ?: return Matrix()
         val st = state(p.id)
-        val full = (if (p.passesMotion) st?.let { motionFor(it, child?.let { c -> passed(p, c) } ?: p.motion.passToChildren) } else null) ?: st?.rest ?: rest(p)
+        val full0 = (if (p.passesMotion) st?.let { motionFor(it, child?.let { c -> passed(p, c) } ?: p.motion.passToChildren) } else null) ?: st?.rest ?: rest(p)
+        // hung on a bone of the parent's rig: carried by that bone's swing (in the parent's local space)
+        val full = child?.parentBone?.let { bid ->
+            rigNow(p.id)?.let { pose -> pose.tree.indexOfFirst { it.bone.id == bid }.takeIf { it >= 0 }?.let { Matrix(pose.bones[it]).apply { postConcat(full0) } } }
+        } ?: full0
         if (move && scale && rotate) return Matrix(full)
         return MatrixMath.filter(full, move, scale, rotate).also { if (!move) it.postTranslate(s / 2, s / 2) }
     }
@@ -464,7 +473,7 @@ class SceneEval(
         val pose = rigNow(elementId) ?: return null
         // the same blend of bones as the bent picture: the point moves with the picture under it
         val wt = FloatArray(pose.tree.size + 1)
-        Jiggle.weights(pose.tree, x, y, s, pose.smooth, wt)
+        pose.weights(x, y, s, wt)
         var dx = 0f; var dy = 0f
         for (b in pose.tree.indices) {
             if (wt[b] <= 0f) continue
@@ -481,10 +490,15 @@ class SceneEval(
         val el = st.el
         val m = el.mods.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND }
         val tree = if (m == null) emptyList() else el.rig.tree()
+        val skin = el.rig.painted?.takeIf { tree.isNotEmpty() }?.let { Weights.skin(it, tree, s) }
+        // the bone screen's live physics, instead of the solved swing
+        base.livePose?.takeIf { it.elementId == elementId && m != null && it.angles.size == tree.size }?.let { lp ->
+            return RigNow(tree, Jiggle.pose(tree, lp.angles, s, lp.stretch), m!!.p("smooth"), skin).also { rigNows[elementId] = it }
+        }
         val sol = if (m == null || tree.isEmpty()) null else RigSolver.solve(this, el, m)
         // (not kept while the rig is being solved: that answer is only "rigid for now")
         if (sol == null) { if (RigSolver.solving) return null; rigNows[elementId] = NO_RIG; return null }
-        return RigNow(tree, Jiggle.pose(tree, Jiggle.at(sol, t), s), m!!.p("smooth")).also { rigNows[elementId] = it }
+        return RigNow(tree, Jiggle.pose(tree, Jiggle.at(sol.angles, t), s, Jiggle.at(sol.stretch, t)), m!!.p("smooth"), skin).also { rigNows[elementId] = it }
     }
 
     private val rigNows = HashMap<String, RigNow>()
@@ -747,13 +761,16 @@ class FrameRenderer(
         // values driven by curves: as they are at this moment
         val doc = ev.doc
         val bd = doc.backdrop
-        val behind = bd.on && bd.place == PatternPlace.BEHIND
+        val solo = doc0.solo
+        val behind = solo == null && bd.on && bd.place == PatternPlace.BEHIND
         if (behind) Patterns.draw(oc, bd, size, t, patternPaint)
         val view = if (cameraView) ev.cameraView else null
         val bundling = gpu && keepLayers && LayerCache.available
         val items = ArrayList<DrawItem>()
         for (el in doc.drawOrder()) {
             if (!el.kind.draws || !doc.shown(el)) continue
+            // shown alone: the others only place their children
+            if (solo != null && el.id !in solo) continue
             val st = ev.state(el.id) ?: continue
             items += DrawItem(
                 st, (doc.opacityOf(el) * 255).toInt(), el.blend,
@@ -845,6 +862,8 @@ class FrameRenderer(
     private fun settled(ev: SceneEval, el: com.subspace.stickerlab.data.Element): Boolean {
         // the document as edited: curve-driven values differ at every time but are no edit
         val base = ev.base
+        // live physics: every frame is new
+        if (base.livePose != null) return false
         if (baseKeysDoc !== base) {
             baseKeys = if (keysDoc === base) keys else ElementKeys(base)
             baseKeysDoc = base
@@ -919,7 +938,8 @@ class FrameRenderer(
         listOfNotNull(el.adjustMod()) + el.mods.filter { it.on && !it.type.isText && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
 
     /** The [LayerCache] key of [st]'s finished layer at loop time [t] of [ev]. */
-    private fun elementKey(ev: SceneEval, st: ElementState): String = "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}"
+    private fun elementKey(ev: SceneEval, st: ElementState): String =
+        "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}" + (ev.base.livePose?.let { "|live${System.identityHashCode(it)}" } ?: "")
 
     /** [layer] ([edge]² with [pad] room) kept in the [LayerCache] as [key] ([protectFor]: see [LayerCache.Entry]); null = could not be kept. */
     private fun keep(key: String, layer: Layer, edge: Int, pad: Float, protectFor: String? = null): LayerCache.Entry? {
@@ -1008,7 +1028,7 @@ class FrameRenderer(
             seed = el.id.hashCode(),
             pivot = if (el.pivot.on) pt(MatrixMath.map(st.world, el.pivot.x * s, el.pivot.y * s)) else null,
             rig = if (el.rig.bones.isEmpty()) null else { amount, stiff, spring, limit ->
-                rigPose(ev, st, amount, stiff, spring, limit)?.let { RigPose(it.tree, mx(it.world), it.bones, it.s) }
+                rigPose(ev, st, amount, stiff, spring, limit)?.let { RigPose(it.tree, mx(it.world), it.bones, it.s, it.skin) }
             },
             moveTo = if (el.kind.pictured) { tt -> moveTo(ev, st, tt)?.apply { preTranslate(-o, -o); postTranslate(o, o) } } else null,
             frame = RectF(o, o, o + s, o + s),
@@ -1065,13 +1085,19 @@ class FrameRenderer(
 
     /** Bend / Jiggle solutions of the current document: (element, settings) → bend angles over the loop. */
     private var jiggleDoc: AnimDoc? = null
-    private val jiggleCache = HashMap<String, Array<FloatArray>>()
+    private val jiggleCache = HashMap<String, JiggleSol>()
 
     /** [st]'s rig at the scene's time, its bones turned by the solved floppiness. */
     private fun rigPose(ev: SceneEval, st: ElementState, amount: Float, stiff: Float, spring: Float, limit: Float): RigPose? {
         val el = st.el
         val tree = el.rig.tree()
         if (tree.isEmpty()) return null
+        val s = size.toFloat()
+        val skin = el.rig.painted?.let { Weights.skin(it, tree, s) }
+        // the bone screen's live physics, instead of the solved swing
+        ev.base.livePose?.takeIf { it.elementId == el.id && it.angles.size == tree.size }?.let { lp ->
+            return RigPose(tree, st.world, Jiggle.pose(tree, lp.angles, s, lp.stretch), s, skin)
+        }
         if (jiggleDoc !== ev.base) { jiggleDoc = ev.base; jiggleCache.clear() }
         val key = "${el.id}/$amount/$stiff/$spring/$limit"
         val sol = jiggleCache.getOrPut(key) {
@@ -1079,9 +1105,9 @@ class FrameRenderer(
                 if (k == 0 && ev.t == 0f) st.world
                 else evalAt(ev.base, ev.source, k / Jiggle.N.toFloat(), ev).state(el.id)?.world ?: st.world
             }
-            Jiggle.solve(tree, worlds, size.toFloat(), amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit))
+            Jiggle.solveFull(tree, worlds, s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit))
         }
-        return RigPose(tree, st.world, Jiggle.pose(tree, Jiggle.at(sol, ev.t), size.toFloat()), size.toFloat())
+        return RigPose(tree, st.world, Jiggle.pose(tree, Jiggle.at(sol.angles, ev.t), s, Jiggle.at(sol.stretch, ev.t)), s, skin)
     }
 
     /** Layer → layer: where [st]'s pixels are at loop time [tt] (its motion since now, and its roll). */

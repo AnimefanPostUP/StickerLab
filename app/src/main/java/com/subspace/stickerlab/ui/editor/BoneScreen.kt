@@ -1,0 +1,681 @@
+package com.subspace.stickerlab.ui.editor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Cable
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.Gradient
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.PanTool
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.subspace.stickerlab.anim.WeightOp
+import com.subspace.stickerlab.data.AppSettings
+import com.subspace.stickerlab.data.Element
+import com.subspace.stickerlab.data.MotionSpecs
+import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.ui.common.CompactSlider
+import com.subspace.stickerlab.ui.common.CompactToggle
+import com.subspace.stickerlab.ui.common.HoverPanel
+import com.subspace.stickerlab.ui.common.SegmentedBar
+import kotlin.math.roundToInt
+
+/** The test animations of the split view ("own" = the element's own motion). */
+private val TEST_MOTIONS = listOf("own", "bounce", "shake", "wobble", "hover", "swing", "jelly", "squeeze", "spin", "dash", "punch", "figure8")
+
+private fun testLabel(n: String) = if (n == "own") "Own motion" else MotionSpecs.spec(n)?.label ?: n.replaceFirstChar { it.uppercase() }
+
+/** Green = more, red = less; on springiness yellow = more. */
+private val PLUS_GREEN = Color(0xFF2E7D32)
+private val PLUS_YELLOW = Color(0xFFF9A825)
+private val MINUS_RED = Color(0xFFC62828)
+
+/**
+ * The bone screen: the rig element on its own (the scene optional), still. The tools sit in a
+ * narrow rail on one side (modes on top, then the mode's tools, then its sliders, upright);
+ * lock, bones and settings at the top right; with the rig unlocked a handle at the bottom
+ * right drags the element and lets its bones swing (live physics, back when let go). The
+ * split view plays the element with a test motion above the rig (own zoom and pan each).
+ */
+@Composable
+fun BoneScreen(
+    ui: EditorUi,
+    vm: EditorViewModel,
+    prefs: AppSettings,
+    frame: ImageBitmap?,
+    overlay: Overlay,
+    rendering: Boolean,
+    background: com.subspace.stickerlab.data.PreviewBackground,
+    custom: Color,
+    matte: Color,
+    modifier: Modifier = Modifier,
+) {
+    val tool = ui.rigTool ?: return
+    val el = ui.doc.element(tool.elementId) ?: return
+    val physShift by vm.physShift.collectAsStateWithLifecycle()
+    var settingsOpen by remember { mutableStateOf(false) }
+    var editView by remember { mutableStateOf(PreviewView(zoom = 0.8f)) }
+    var testView by remember { mutableStateOf(PreviewView()) }
+    // where the frame, the edit view and the trash are on screen; the joint being dragged out of the "+"
+    var frameRoot by remember { mutableStateOf(Rect.Zero) }
+    var editBounds by remember { mutableStateOf(Rect.Zero) }
+    var trashRoot by remember { mutableStateOf(Rect.Zero) }
+    var trashHot by remember { mutableStateOf(false) }
+    var jointGhost by remember { mutableStateOf<Offset?>(null) }
+    var rootPos by remember { mutableStateOf(Offset.Zero) }
+    val limit = vm.rigLimit(el)
+
+    Box(modifier.fillMaxSize().onGloballyPositioned { rootPos = it.positionInRoot() }) {
+        Row(Modifier.fillMaxSize()) {
+            val rail: @Composable () -> Unit = {
+                BoneRail(
+                    tool, el, limit, trashHot, vm,
+                    onJointDrag = { jointGhost = it },
+                    onJointDrop = { root ->
+                        // anywhere on the edit view, also outside the frame
+                        if (editBounds.contains(root) && frameRoot.width > 0f) {
+                            vm.rigAddJointAt((root.x - frameRoot.left) / frameRoot.width, (root.y - frameRoot.top) / frameRoot.height)
+                        }
+                    },
+                    onJointTap = {
+                        // a tap on "+": a joint in the middle of what is shown
+                        if (frameRoot.width > 0f) {
+                            val c = editBounds.center
+                            vm.rigAddJointAt((c.x - frameRoot.left) / frameRoot.width, (c.y - frameRoot.top) / frameRoot.height)
+                        }
+                    },
+                    onTrashRect = { trashRoot = it },
+                )
+            }
+            if (!prefs.boneToolsRight) rail()
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                if (prefs.boneSplit) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        TestView(vm, prefs, el, background, custom, matte, testView) { testView = it }
+                    }
+                    HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                }
+                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { editBounds = it.boundsInRoot() }) {
+                    PreviewCanvas(
+                        frame = frame, source = null, eyedrop = false,
+                        background = background, custom = custom, matte = matte,
+                        overlay = overlay,
+                        rigActive = true,
+                        onRig = { ev, nx, ny ->
+                            val root = Offset(frameRoot.left + nx * frameRoot.width, frameRoot.top + ny * frameRoot.height)
+                            val overTrash = vm.rigDragging && trashRoot.contains(root)
+                            trashHot = overTrash && ev != RigEvent.UP
+                            if (ev == RigEvent.UP && overTrash) vm.rigDropOnTrash() else vm.rigGesture(ev, nx, ny)
+                        },
+                        onFrameRect = { frameRoot = it },
+                        showRig = prefs.boneShowBones,
+                        unlocked = true, view = editView, onView = { editView = it },
+                        onTap = {}, onPick = { _, _ -> },
+                        shift = physShift,
+                    )
+                    EditViewButtons(tool, prefs, vm, editView, onFit = { editView = PreviewView(zoom = 0.8f) }, onSettings = { settingsOpen = !settingsOpen })
+                    if (rendering) {
+                        androidx.compose.material3.CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(10.dp).size(18.dp), strokeWidth = 2.dp)
+                    }
+                    ModeHint(tool, el.rig, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp, end = 72.dp))
+                    if (!tool.locked) PhysicsKnob(vm, frameRoot.width, Modifier.align(Alignment.BottomEnd).padding(10.dp))
+                }
+            }
+            if (prefs.boneToolsRight) rail()
+        }
+        jointGhost?.let { g ->
+            Box(
+                Modifier.offset { IntOffset((g.x - rootPos.x).roundToInt() - 30, (g.y - rootPos.y).roundToInt() - 30) }
+                    .size(20.dp).clip(CircleShape).background(Color.White).border(3.dp, Color(0xFFFFB300), CircleShape),
+            )
+        }
+        HoverPanel(
+            visible = settingsOpen,
+            onClose = { settingsOpen = false },
+            modifier = Modifier.align(Alignment.BottomCenter),
+            header = { Text("Bone screen", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
+        ) {
+            BoneSettings(prefs, vm, ui.doc)
+        }
+    }
+}
+
+/** Top right of the rig view: lock (rest pose / simulated), bones on / off, fit, settings. */
+@Composable
+private fun BoxScope.EditViewButtons(tool: RigTool, prefs: AppSettings, vm: EditorViewModel, view: PreviewView, onFit: () -> Unit, onSettings: () -> Unit) {
+    Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (view != PreviewView(zoom = 0.8f)) {
+            HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = onFit, onLongClick = onFit)
+        }
+        HoldIconButton(
+            if (tool.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+            if (tool.locked) "Locked: rest pose (tap for the simulated pose)" else "Simulated pose: drag the handle (tap to lock in the rest pose)",
+            tool.locked,
+            onClick = { vm.setRigLocked(!tool.locked) }, onLongClick = { vm.setRigLocked(!tool.locked) },
+        )
+        HoldIconButton(
+            if (prefs.boneShowBones) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+            if (prefs.boneShowBones) "Hide the bones" else "Show the bones", prefs.boneShowBones,
+            onClick = { vm.appPrefs.update { it.copy(boneShowBones = !it.boneShowBones) } },
+            onLongClick = { vm.appPrefs.update { it.copy(boneShowBones = !it.boneShowBones) } },
+        )
+        HoldIconButton(Icons.Filled.Menu, "Bone screen settings", false, onClick = onSettings, onLongClick = onSettings)
+    }
+}
+
+/** The physics handle: drag it and the element follows, its bones swing; let go and it springs back. */
+@Composable
+private fun PhysicsKnob(vm: EditorViewModel, frameWidth: Float, modifier: Modifier) {
+    val fw by rememberUpdatedState(frameWidth)
+    var held by remember { mutableStateOf(false) }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(56.dp).clip(CircleShape)
+                .background(if (held) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.tertiaryContainer)
+                .border(2.dp, MaterialTheme.colorScheme.tertiary, CircleShape)
+                .pointerInput(Unit) {
+                    var total = Offset.Zero
+                    detectDragGestures(
+                        onDragStart = { total = Offset.Zero; held = true },
+                        onDragEnd = { held = false; vm.physicsRelease() },
+                        onDragCancel = { held = false; vm.physicsRelease() },
+                    ) { ch, d ->
+                        ch.consume()
+                        total += d
+                        if (fw > 0f) vm.physicsDrag(total.x / fw, total.y / fw)
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.PanTool, "Drag to shake the element (live physics)", Modifier.size(24.dp),
+                tint = if (held) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+        }
+        Text("Drag", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A short hint for the mode, over the bottom of the rig view. */
+@Composable
+private fun ModeHint(tool: RigTool, rig: Rig, modifier: Modifier) {
+    val text = when (tool.mode) {
+        RigMode.BONES -> "Tap empty room for a joint (joined to the selected one). Drag a joint to move it, onto − to delete it."
+        RigMode.CUT -> if (tool.connect) "Drag from joint to joint (or tap one, then the other) for a new bone." else "Swipe across bones to cut them."
+        RigMode.BRUSH -> "Paint over the bones."
+        RigMode.WIRE -> if (tool.selectedBone == null) "Tap a bone to edit it." else "Set the bone's values on the side."
+        RigMode.WEIGHT -> if (!rig.weightsOn) "Painted weights are off: switch them on at the side."
+        else "Tap a bone to pick it, then paint where it carries the picture."
+    }
+    Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.5f), contentColor = Color.White, modifier = modifier) {
+        Text(text, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+    }
+}
+
+/** The split view's upper half: the element alone with a test motion; tap = pause / play. */
+@Composable
+private fun TestView(
+    vm: EditorViewModel, prefs: AppSettings, el: Element,
+    background: com.subspace.stickerlab.data.PreviewBackground, custom: Color, matte: Color,
+    view: PreviewView, onView: (PreviewView) -> Unit,
+) {
+    val img by vm.testFrame.collectAsStateWithLifecycle()
+    val playing by vm.testPlaying.collectAsStateWithLifecycle()
+    Box(Modifier.fillMaxSize()) {
+        PreviewCanvas(
+            frame = img, source = null, eyedrop = false, background = background, custom = custom, matte = matte,
+            unlocked = true, view = view, onView = onView,
+            onTap = { vm.setTestPlaying(!playing) }, onPick = { _, _ -> },
+        )
+        var open by remember { mutableStateOf(false) }
+        Box(Modifier.align(Alignment.TopStart).padding(6.dp)) {
+            Surface(
+                shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.height(34.dp).clip(RoundedCornerShape(18.dp)).clickable { open = true },
+            ) {
+                Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(motionIcon(prefs.boneTestMotion), null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(testLabel(prefs.boneTestMotion), fontSize = 12.sp)
+                    Icon(Icons.Filled.ArrowDropDown, "Test animation", Modifier.size(20.dp))
+                }
+            }
+            DropdownMenu(open, { open = false }) {
+                TEST_MOTIONS.forEach { n ->
+                    DropdownMenuItem(
+                        text = { Text(testLabel(n) + if (n == "own" && !el.motion.anyOn) " (none)" else "") },
+                        leadingIcon = { Icon(motionIcon(n), null, Modifier.size(18.dp)) },
+                        onClick = { open = false; vm.appPrefs.update { it.copy(boneTestMotion = n) } },
+                    )
+                }
+            }
+        }
+        Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!view.isDefault) HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit", false, onClick = { onView(PreviewView()) }, onLongClick = { onView(PreviewView()) })
+            HoldIconButton(
+                if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", false,
+                onClick = { vm.setTestPlaying(!playing) }, onLongClick = { vm.setTestPlaying(!playing) },
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.5f), contentColor = Color.White,
+            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+        ) {
+            Text("Speed ×%.2f · frames ×%.2f".format(prefs.boneSpeed, prefs.boneFrames), fontSize = 10.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+        }
+    }
+}
+
+/** The settings hover panel of the bone screen. */
+@Composable
+private fun ColumnScope.BoneSettings(prefs: AppSettings, vm: EditorViewModel, doc: com.subspace.stickerlab.data.AnimDoc) {
+    CompactToggle("Split screen (animated on top)", prefs.boneSplit) { v -> vm.appPrefs.update { it.copy(boneSplit = v) } }
+    CompactToggle("Show the scene around it", prefs.boneShowScene) { v -> vm.appPrefs.update { it.copy(boneShowScene = v) } }
+    CompactToggle("Hide its children", prefs.boneHideChildren) { v -> vm.appPrefs.update { it.copy(boneHideChildren = v) } }
+    CompactToggle("Show the bones", prefs.boneShowBones) { v -> vm.appPrefs.update { it.copy(boneShowBones = v) } }
+    Text("Tools", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+    SegmentedBar(listOf("Left side", "Right side"), if (prefs.boneToolsRight) 1 else 0, Modifier.fillMaxWidth()) { i ->
+        vm.appPrefs.update { it.copy(boneToolsRight = i == 1) }
+    }
+    CompactSlider(
+        "Playback speed", prefs.boneSpeed, 0.25f..3f, 1f, { v -> vm.appPrefs.update { it.copy(boneSpeed = v) } }, {},
+        valueText = { v -> "×%.2f".format(v) },
+    )
+    CompactSlider(
+        "Frame count", prefs.boneFrames, 0.5f..4f, 1f, { v -> vm.appPrefs.update { it.copy(boneFrames = v) } }, {},
+        valueText = { v -> "×%.2f (%d frames)".format(v, (doc.output.frames * v).roundToInt().coerceIn(4, 240)) },
+    )
+    Hint("Speed and frames only change the split view's test animation and the physics handle, not the export.")
+}
+
+// ---- the side rail ---------------------------------------------------------------------------
+
+/** Width of the side rail (like the small hierarchy). */
+private val RAIL = 96.dp
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BoneRail(
+    tool: RigTool,
+    el: Element,
+    limit: Float?,
+    trashHot: Boolean,
+    vm: EditorViewModel,
+    onJointDrag: (Offset?) -> Unit,
+    onJointDrop: (Offset) -> Unit,
+    onJointTap: () -> Unit,
+    onTrashRect: (Rect) -> Unit,
+) {
+    val onTool: ((RigTool) -> RigTool) -> Unit = vm::setRigTool
+    val rig = el.rig
+    Column(
+        Modifier.width(RAIL).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        // the modes, on top
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxItemsInEachRow = 2) {
+            RigMode.entries.forEach { m ->
+                ModeButton(
+                    when (m) {
+                        RigMode.BONES -> Icons.Filled.AccountTree; RigMode.CUT -> Icons.Filled.ContentCut
+                        RigMode.BRUSH -> Icons.Filled.Brush; RigMode.WIRE -> Icons.Filled.Cable
+                        RigMode.WEIGHT -> Icons.Filled.Gradient
+                    },
+                    m.label, tool.mode == m,
+                ) { onTool { it.copy(mode = m) } }
+            }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 2.dp))
+        // the mode's tools (scroll when they do not fit)
+        Column(
+            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            when (tool.mode) {
+                RigMode.BONES -> BonesTools(tool, trashHot, vm, onJointDrag, onJointDrop, onJointTap, onTrashRect)
+                RigMode.CUT -> {
+                    RailChoice("Cut", Icons.Filled.ContentCut, !tool.connect) { onTool { it.copy(connect = false) } }
+                    RailChoice("Connect", Icons.Filled.Link, tool.connect) { onTool { it.copy(connect = true) } }
+                }
+                RigMode.BRUSH -> {
+                    val channels = BrushChannel.entries.filter { it != BrushChannel.LIMIT || limit != null }
+                    val channel = if (tool.channel == BrushChannel.LIMIT && limit == null) BrushChannel.STIFFNESS else tool.channel
+                    channels.forEach { c -> RailChoice(c.label, null, channel == c) { onTool { it.copy(channel = c) } } }
+                    OpRow(BrushOp.entries.map { it.label }, tool.op.ordinal) { i -> onTool { it.copy(op = BrushOp.entries[i]) } }
+                    if (tool.op == BrushOp.RELATIVE) PlusMinus(tool.more, if (channel == BrushChannel.SPRING) PLUS_YELLOW else PLUS_GREEN) { v -> onTool { it.copy(more = v) } }
+                }
+                RigMode.WIRE -> WireTools(tool, rig, limit, vm)
+                RigMode.WEIGHT -> WeightTools(tool, el, vm)
+            }
+        }
+        // the mode's sliders, upright
+        val sliders = sliderSet(tool, rig, limit, vm)
+        if (sliders.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().weight(1.3f).padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                sliders.forEach { sp ->
+                    VerticalSlider(sp.label, sp.value, sp.range, sp.color, sp.onChange, sp.onDone, Modifier.weight(1f).fillMaxHeight(), sp.text)
+                }
+            }
+        }
+    }
+}
+
+/** One upright slider of the rail. */
+private class RailSlider(
+    val label: String, val value: Float, val range: ClosedFloatingPointRange<Float>, val color: Color,
+    val onChange: (Float) -> Unit, val onDone: () -> Unit, val text: (Float) -> String,
+)
+
+private fun pct(v: Float) = "%.0f%%".format(v * 100)
+
+/** The sliders of the mode: brush strength / size / target, or the picked bone's values. */
+@Composable
+private fun sliderSet(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewModel): List<RailSlider> {
+    val onTool: ((RigTool) -> RigTool) -> Unit = vm::setRigTool
+    val accent = MaterialTheme.colorScheme.primary
+    fun brush(target: Boolean, targetLo: Float) = listOfNotNull(
+        RailSlider("Str", tool.strength, 0.05f..1f, accent, { v -> onTool { it.copy(strength = v) } }, {}, ::pct),
+        RailSlider("Size", tool.radius, 0.02f..0.25f, Color(0xFF26A69A), { v -> onTool { it.copy(radius = v) } }, {}) { v -> "%.0f".format(v * 100) },
+        if (target) RailSlider("Tgt", tool.target, targetLo..1f, Color(0xFFFFB300), { v -> onTool { it.copy(target = v) } }, {}, ::pct) else null,
+    )
+    return when (tool.mode) {
+        RigMode.BRUSH -> brush(tool.op == BrushOp.SET, if (tool.channel == BrushChannel.LIMIT) 0.05f else 0f)
+        RigMode.WEIGHT -> if (rig.weightsOn) brush(tool.weightOp == WeightOp.SET, 0f) else emptyList()
+        RigMode.WIRE -> {
+            val b = rig.bone(tool.selectedBone) ?: return emptyList()
+            listOfNotNull(
+                RailSlider("Stiff", b.stiffness, 0f..1f, PLUS_GREEN, { v -> vm.rigEditBone { it.copy(stiffness = v) } }, vm::commit, ::pct),
+                RailSlider("Sprg", b.spring, 0f..1f, PLUS_YELLOW, { v -> vm.rigEditBone { it.copy(spring = v) } }, vm::commit, ::pct),
+                RailSlider("Strch", b.stretch, 0f..1f, Color(0xFF66BB6A), { v -> vm.rigEditBone { it.copy(stretch = v) } }, vm::commit, ::pct),
+                if (limit != null && b.limit != null) RailSlider("Lim", b.limit, 0.05f..1f, Color(0xFF26C6DA), { v -> vm.rigEditBone { it.copy(limit = v) } }, vm::commit, ::pct) else null,
+            )
+        }
+        else -> emptyList()
+    }
+}
+
+/** A mode switch: rounded, icon over a small label; filled while picked. */
+@Composable
+private fun ModeButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+    Column(
+        Modifier.width(42.dp).height(44.dp).clip(RoundedCornerShape(14.dp)).background(bg).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, label, Modifier.size(18.dp), tint = fg)
+        Text(label, fontSize = 8.sp, lineHeight = 9.sp, color = fg, maxLines = 1)
+    }
+}
+
+/** A choice in the rail (full width, rounded). */
+@Composable
+private fun RailChoice(label: String, icon: ImageVector?, selected: Boolean, onClick: () -> Unit) {
+    val bg = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant
+    val fg = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(15.dp)).background(bg).clickable(onClick = onClick).padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) { Icon(icon, null, Modifier.size(14.dp), tint = fg); Spacer(Modifier.width(4.dp)) }
+        Text(label, fontSize = 10.sp, color = fg, maxLines = 1)
+    }
+}
+
+/** Two or more small choices side by side (rows of two). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OpRow(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp), maxItemsInEachRow = 2) {
+        labels.forEachIndexed { i, l ->
+            val sel = i == selected
+            Box(
+                Modifier.weight(1f).height(28.dp).clip(RoundedCornerShape(14.dp))
+                    .background(if (sel) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { onSelect(i) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(l, fontSize = 10.sp, color = if (sel) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** + (green, or yellow for springiness) and − (red): more or less with each stroke. */
+@Composable
+private fun PlusMinus(more: Boolean, plus: Color, onChange: (Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RoundSign("+", more, plus) { onChange(true) }
+        RoundSign("−", !more, MINUS_RED) { onChange(false) }
+    }
+}
+
+/** A round sign button: filled in its color while picked, outlined otherwise. */
+@Composable
+private fun RoundSign(sign: String, selected: Boolean, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.size(38.dp).clip(CircleShape).background(if (selected) color else color.copy(alpha = 0.12f))
+            .border(2.dp, color, CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(sign, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (selected) Color.White else color)
+    }
+}
+
+/** Bones mode: + (drag a joint out, or tap) and − (drop a joint on it, or tap: the selected joint goes); unlink. */
+@Composable
+private fun BonesTools(
+    tool: RigTool, trashHot: Boolean, vm: EditorViewModel,
+    onJointDrag: (Offset?) -> Unit, onJointDrop: (Offset) -> Unit, onJointTap: () -> Unit, onTrashRect: (Rect) -> Unit,
+) {
+    val drag by rememberUpdatedState(onJointDrag)
+    val drop by rememberUpdatedState(onJointDrop)
+    val tap by rememberUpdatedState(onJointTap)
+    var boxPos by remember { mutableStateOf(Offset.Zero) }
+    var pos by remember { mutableStateOf(Offset.Zero) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            Modifier.size(38.dp).clip(CircleShape).background(PLUS_GREEN)
+                .onGloballyPositioned { boxPos = it.positionInRoot() }
+                .pointerInput(Unit) {
+                    // drag a new joint out onto the preview; a tap puts one in the middle
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        var moved = false
+                        pos = boxPos + down.position
+                        while (true) {
+                            val e = awaitPointerEvent()
+                            val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) break
+                            val d = ch.position - ch.previousPosition
+                            if (d != Offset.Zero) {
+                                if (!moved && (ch.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                                pos += d
+                                if (moved) drag(pos)
+                            }
+                            ch.consume()
+                        }
+                        if (moved) { drop(pos); drag(null) } else tap()
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) { Text("+", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+        Box(
+            Modifier.size(38.dp).clip(CircleShape)
+                .background(if (trashHot) MINUS_RED else MINUS_RED.copy(alpha = if (tool.selectedJoint != null) 0.85f else 0.35f))
+                .border(if (trashHot) 3.dp else 0.dp, Color.White, CircleShape)
+                .onGloballyPositioned { onTrashRect(it.boundsInRoot()) }
+                .clickable(enabled = tool.selectedJoint != null) { vm.rigDeleteJoint() },
+            contentAlignment = Alignment.Center,
+        ) { Text("−", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+    }
+    Text("Joint", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    RailChoice("Unlink", Icons.Filled.LinkOff, false) { vm.rigUnlinkJoint() }
+}
+
+/** Wire mode: the picked bone (its sliders are below), cut it, its own limit. */
+@Composable
+private fun WireTools(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewModel) {
+    val b = rig.bone(tool.selectedBone)
+    if (b == null) { Text("Tap a bone", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center); return }
+    Text(rig.nameOf(b), fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center)
+    RailChoice("Cut", Icons.Filled.ContentCut, false) { vm.rigDeleteBone() }
+    if (limit != null) {
+        RailChoice(if (b.limit != null) "Own limit" else "Effect limit", null, b.limit != null) {
+            vm.rigEditBone(live = false) { it.copy(limit = if (it.limit == null) limit else null) }
+        }
+    }
+}
+
+/** Weight mode: on / off, the brush (Add / Set / Blur / Smear, + / −) and the bone painted. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WeightTools(tool: RigTool, el: Element, vm: EditorViewModel) {
+    val rig = el.rig
+    if (!rig.weightsOn) {
+        Text("Painted weights are an alternative to the automatic blend.", fontSize = 9.sp, lineHeight = 11.sp, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        RailChoice("Turn on", null, true) { vm.setWeightsOn(el.id, true) }
+        return
+    }
+    OpRow(WeightOp.entries.map { it.label }, tool.weightOp.ordinal) { i -> vm.setRigTool { it.copy(weightOp = WeightOp.entries[i]) } }
+    if (tool.weightOp == WeightOp.ADD) PlusMinus(tool.more, PLUS_GREEN) { v -> vm.setRigTool { it.copy(more = v) } }
+    // the bone painted: the body first, then every bone in its color
+    val picked = tool.weightBone ?: rig.bones.firstOrNull()?.id
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        (listOf("") + rig.bones.map { it.id }).forEachIndexed { i, id ->
+            val sel = id == picked
+            Box(
+                Modifier.size(24.dp).clip(CircleShape).background(Color(rig.colorOf(id)))
+                    .border(if (sel) 3.dp else 1.dp, if (sel) MaterialTheme.colorScheme.onSurface else Color.Black.copy(alpha = 0.3f), CircleShape)
+                    .clickable { vm.setRigTool { it.copy(weightBone = id, selectedBone = id.ifEmpty { null }) } },
+                contentAlignment = Alignment.Center,
+            ) { Text(if (id.isEmpty()) "B" else "$i", fontSize = 9.sp, color = Color.Black.copy(alpha = 0.75f)) }
+        }
+    }
+    Text(
+        rig.bone(picked)?.let { rig.nameOf(it) } ?: "Body (stays)", fontSize = 10.sp, maxLines = 1,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    RailChoice("Reset", null, false) { vm.setWeightsOn(el.id, true, reset = true) }
+    RailChoice("Off", null, false) { vm.setWeightsOn(el.id, false) }
+}
+
+/**
+ * An upright slider: fills from the bottom; touch and drag anywhere on it to set the value.
+ * [label] on top, the value below.
+ */
+@Composable
+fun VerticalSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    color: Color,
+    onChange: (Float) -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    valueText: (Float) -> String = { "%.2f".format(it) },
+) {
+    val change by rememberUpdatedState(onChange)
+    val done by rememberUpdatedState(onDone)
+    val r by rememberUpdatedState(range)
+    val frac = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, fontSize = 9.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(
+            Modifier.weight(1f).width(22.dp).padding(vertical = 2.dp).clip(RoundedCornerShape(11.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .pointerInput(Unit) {
+                    fun set(y: Float) {
+                        val f = (1f - y / size.height).coerceIn(0f, 1f)
+                        change(r.start + (r.endInclusive - r.start) * f)
+                    }
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        set(down.position.y)
+                        while (true) {
+                            val e = awaitPointerEvent()
+                            val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) break
+                            set(ch.position.y)
+                            ch.consume()
+                        }
+                        done()
+                    }
+                },
+        ) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(frac).background(color.copy(alpha = 0.85f)))
+        }
+        Text(valueText(value), fontSize = 9.sp, maxLines = 1)
+    }
+}

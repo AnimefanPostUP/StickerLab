@@ -232,8 +232,10 @@ data class Element(
     val zOffset: Int = 1,
     /** Legacy (before [zOffset]): drawn behind the parent. Read through [z] only. */
     val behindParent: Boolean = false,
-    /** Joints and bones for the Bend / Jiggle effect. */
+    /** Joints and bones for the Bones (floppiness) effect. */
     val rig: Rig = Rig(),
+    /** Hangs on this bone of its parent's rig: turns, moves and stretches with it as it swings (null = on the parent itself). */
+    val parentBone: String? = null,
     /** Its own anchor (pivot), the default point of its effects. */
     val pivot: ElementPivot = ElementPivot(),
     /** BACKGROUND: its pattern, colors and movement. */

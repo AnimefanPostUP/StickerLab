@@ -8,22 +8,63 @@ data class Joint(val id: String, val x: Float, val y: Float)
 
 /**
  * A bone between two joints. [stiffness] 0 = floppy … 1 = stiff (how far it bends and how fast it
- * swings back); [spring] 0 = settles at once … 1 = keeps bouncing. Both are painted with the brush.
+ * swings back); [spring] 0 = settles at once … 1 = keeps bouncing; [stretch] 0 = keeps its length
+ * … 1 = stretches and squashes a lot along itself. All are painted with the brush.
  */
 @Serializable
 data class Bone(
     val id: String, val a: String, val b: String, val stiffness: Float = 0.5f, val spring: Float = 0.5f,
     /** Angle limit of this bone (0..1 of the room to its neighbors); null = the effect's limit. Painted with the Limits tool. */
     val limit: Float? = null,
+    /** How much it stretches / squashes along itself as it is pushed and pulled (0..1). */
+    val stretch: Float = 0f,
+    /** Its name (Bones tab; empty = "Bone n"). */
+    val name: String = "",
+    /** The name is shown on the preview while the bone is selected. */
+    val showName: Boolean = false,
 )
 
 /** A bone of the rig's tree: from the joint closer to the root to the other one; [parent] = index of the bone it hangs on (-1 = a root bone). */
 data class TreeBone(val bone: Bone, val from: Joint, val to: Joint, val parent: Int)
 
-/** Joints and bones that make an element floppy (Bend / Jiggle effect). */
+/**
+ * Painted skin weights: a [res] × [res] grid over the element's local box [x0]..[x1] × [y0]..[y1]
+ * (frame units, like the joints). Every cell belongs to the [channels] (bone ids; "" = the body,
+ * which never moves) by shares that add up to 1. [data] = base64 of one byte per cell and
+ * channel (cell by cell, row by row).
+ */
 @Serializable
-data class Rig(val joints: List<Joint> = emptyList(), val bones: List<Bone> = emptyList()) {
+data class WeightMap(
+    val res: Int,
+    val x0: Float,
+    val y0: Float,
+    val x1: Float,
+    val y1: Float,
+    val channels: List<String>,
+    val data: String,
+)
+
+/** Joints and bones that make an element floppy (Bones). */
+@Serializable
+data class Rig(
+    val joints: List<Joint> = emptyList(),
+    val bones: List<Bone> = emptyList(),
+    /** Painted weights (kept while switched off, see [weightsOn]). */
+    val weights: WeightMap? = null,
+    /** The picture follows the painted [weights] instead of the automatic blend by distance. */
+    val weightsOn: Boolean = false,
+) {
     fun joint(id: String?) = joints.firstOrNull { it.id == id }
+    fun bone(id: String?) = bones.firstOrNull { it.id == id }
+
+    /** The painted weights when they are in use. */
+    val painted: WeightMap? get() = weights?.takeIf { weightsOn }
+
+    /** Display name of [b]: its own, else "Bone n" by its place in the list. */
+    fun nameOf(b: Bone): String = b.name.ifBlank { "Bone ${bones.indexOfFirst { it.id == b.id } + 1}" }
+
+    /** The color of bone [id] (weights, list, preview); the body is gray. */
+    fun colorOf(id: String): Int = if (id.isEmpty()) BODY_COLOR else boneColor(bones.indexOfFirst { it.id == id }.coerceAtLeast(0))
 
     /**
      * The bones as trees, parents first: each connected group starts at its first joint (in list
@@ -56,4 +97,22 @@ data class Rig(val joints: List<Joint> = emptyList(), val bones: List<Bone> = em
 
     /** Without joint [id] and its bones. */
     fun withoutJoint(id: String) = copy(joints = joints.filter { it.id != id }, bones = bones.filter { it.a != id && it.b != id })
+
+    companion object {
+        /** The body (painted weights that do not move). */
+        const val BODY_COLOR = 0xFFB0B0B8.toInt()
+
+        /** Colors that mix well with each other (weights blend them), then hues around the circle. */
+        private val PALETTE = intArrayOf(
+            0xFFEF5350.toInt(), 0xFF42A5F5.toInt(), 0xFF66BB6A.toInt(), 0xFFFFCA28.toInt(), 0xFFAB47BC.toInt(), 0xFF26C6DA.toInt(),
+            0xFFFF7043.toInt(), 0xFF9CCC65.toInt(), 0xFF5C6BC0.toInt(), 0xFFEC407A.toInt(), 0xFF26A69A.toInt(), 0xFFFFA726.toInt(),
+        )
+
+        /** The color of the [index]th bone. */
+        fun boneColor(index: Int): Int {
+            if (index < PALETTE.size) return PALETTE[index]
+            val h = (index * 137.508f) % 360f
+            return android.graphics.Color.HSVToColor(floatArrayOf(h, 0.62f, 0.95f))
+        }
+    }
 }

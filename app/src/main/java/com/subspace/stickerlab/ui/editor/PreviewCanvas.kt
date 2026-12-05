@@ -135,6 +135,8 @@ fun PreviewCanvas(
     /** Free transform: drags and pinches go to [onFree] (move in frame 0..1, zoom factor, degrees, final). */
     freeTransform: Boolean = false,
     onFree: (Float, Float, Float, Float, Boolean) -> Unit = { _, _, _, _, _ -> },
+    /** The picture and its marks drawn moved by this much (frame units): the bone screen's physics drag. */
+    shift: Pair<Float, Float> = 0f to 0f,
 ) {
     val free by rememberUpdatedState(onFree)
     val viewNow by rememberUpdatedState(view)
@@ -256,8 +258,10 @@ fun PreviewCanvas(
             }
         },
     ) {
-        val r = frameRect(size.width, size.height, 12.dp.toPx())
-        drawPreviewBackground(r, background, custom, matte)
+        val r0 = frameRect(size.width, size.height, 12.dp.toPx())
+        drawPreviewBackground(r0, background, custom, matte)
+        // the physics drag moves the picture, not the frame
+        val r = if (shift.first == 0f && shift.second == 0f) r0 else r0.translate(shift.first * r0.width, shift.second * r0.height)
         // rig tool: the element's own picture where it reaches past the frame, faint
         if (!eyedrop && showRig) overlay.rig?.ghost?.let { g ->
             val nc = drawContext.canvas.nativeCanvas
@@ -278,8 +282,18 @@ fun PreviewCanvas(
                 filterQuality = FilterQuality.Medium,
             )
         }
+        // Weight mode: the painted weights in the bones' colors over the picture
+        if (!eyedrop) overlay.rig?.weights?.let { g ->
+            val nc = drawContext.canvas.nativeCanvas
+            nc.save()
+            nc.translate(r.left, r.top)
+            nc.scale(r.width, r.height)
+            nc.concat(android.graphics.Matrix().apply { setValues(g.matrix) })
+            nc.drawBitmap(g.image.asAndroidBitmap(), 0f, 0f, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { alpha = 215 })
+            nc.restore()
+        }
         drawRect(
-            outline.copy(alpha = 0.7f), r.topLeft, r.size,
+            outline.copy(alpha = 0.7f), r0.topLeft, r0.size,
             style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
         )
         if (!eyedrop) drawOverlay(if (showRig) overlay else overlay.copy(rig = null), r, accent, measurer, placing)
@@ -345,16 +359,17 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
     }
     o.pivots.forEach { mark(it, diamond = true) }
     o.anchors.forEach { mark(it, diamond = false) }
-    o.rig?.let { drawRig(it, ::pt, accent) }
+    o.rig?.let { drawRig(it, ::pt, accent, measurer) }
 }
 
 /**
  * The rig: bones from thin and dotted (floppy) to thick (stiff), wavy the springier they are;
  * joints as rings (the selected one filled). Faint while the rig tool is closed.
  */
-private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accent: Color) {
+private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accent: Color, measurer: TextMeasurer) {
     val a = if (rig.editing) 1f else 0.45f
     val boneColor = Color(0xFFFFB300)
+    val tipGreen = Color(0xFF66BB6A)
     for (b in rig.bones) {
         val p = pt(b.x1, b.y1); val q = pt(b.x2, b.y2)
         val w = (1f + 4.5f * b.stiffness).dp.toPx()
@@ -377,7 +392,28 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
             }
         } else { path.moveTo(p.x, p.y); path.lineTo(q.x, q.y) }
         drawPath(path, Color.Black.copy(alpha = 0.45f * a), style = Stroke(w + 2.dp.toPx(), pathEffect = dash))
-        drawPath(path, boneColor.copy(alpha = a), style = Stroke(w, pathEffect = dash))
+        if (b.color != null) {
+            // Weight mode: the bone in its weight color
+            drawPath(path, Color(b.color).copy(alpha = a), style = Stroke(w + if (b.selected) 1.dp.toPx() else 0f, pathEffect = dash))
+        } else {
+            // root (yellow) to tip (green): the more it stretches, the greener the tip
+            val tip = androidx.compose.ui.graphics.lerp(boneColor, tipGreen, 0.35f + 0.65f * b.stretch.coerceIn(0f, 1f))
+            val brush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(boneColor.copy(alpha = a), tip.copy(alpha = a)), p, q)
+            drawPath(path, brush, style = Stroke(w, pathEffect = dash))
+        }
+    }
+    // names of selected bones (when they are set to show them)
+    for (b in rig.bones) {
+        val name = b.label ?: continue
+        val p = pt((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2)
+        val label = measurer.measure(name, TextStyle(fontSize = 11.sp, color = Color.White))
+        val tl = Offset(p.x + 8.dp.toPx(), p.y - label.size.height - 4.dp.toPx())
+        drawRoundRect(
+            Color.Black.copy(alpha = 0.65f), tl.copy(x = tl.x - 4.dp.toPx()),
+            Size(label.size.width + 8.dp.toPx(), label.size.height.toFloat()),
+            androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),
+        )
+        drawText(label, topLeft = tl)
     }
     // angle limits: how far each bone may swing (strong while painting limits)
     val limitMode = rig.limitsStrong && rig.editing

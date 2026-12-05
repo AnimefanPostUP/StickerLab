@@ -109,9 +109,12 @@ fun EffectsPanel(
                 "change their order and blend mode. Copy them to other elements with ⋮ or the copy button.",
         )
     }
-    el.mods.forEachIndexed { i, m ->
-        ModCard(m, i, el.mods.size, el.id, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace, onMenu = { host?.open(Props.mod(el.id, m.id)) }, onTiming = { onTiming("fx:${m.id}") })
+    // Bones are set in their own tab (they stay in the stack: the effects after them see the bent picture)
+    val shown = el.mods.filter { it.type != ModType.BEND }
+    shown.forEachIndexed { i, m ->
+        ModCard(m, i, shown.size, el.id, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace, onMenu = { host?.open(Props.mod(el.id, m.id)) }, onTiming = { onTiming("fx:${m.id}") })
     }
+    if (shown.size != el.mods.size) Hint("This element has Bones: they are set in the Bones tab.")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -285,7 +288,8 @@ fun AddEffectGrid(
     val textAllowed = kind == ElementKind.TEXT || kind == ElementKind.FX_BUNDLE
     if (textAllowed) com.subspace.stickerlab.ui.common.SegmentedBar(listOf("Effects", "Text"), tab, Modifier.padding(bottom = 4.dp)) { tab = it }
     val textTab = tab == 1 && textAllowed
-    ModSpecs.byGroup().filter { (g, _) -> (g == ModGroup.TEXT) == textTab }.forEach { (g: ModGroup, specs) ->
+    // Bones are added from the Motion tab
+    ModSpecs.byGroup().filter { (g, _) -> (g == ModGroup.TEXT) == textTab }.map { (g, l) -> g to l.filter { it.type != ModType.BEND } }.forEach { (g: ModGroup, specs) ->
         Text(g.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             specs.forEach { s ->

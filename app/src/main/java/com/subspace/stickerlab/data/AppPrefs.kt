@@ -47,6 +47,23 @@ data class AppSettings(
     val showPerf: Boolean = false,
     /** The small hierarchy beside the bottom panel (pick elements from any tab). */
     val miniHierarchy: Boolean = true,
+    /** Bone screen: its tools on the right side (else the left). */
+    val boneToolsRight: Boolean = true,
+    /** Bone screen: split view (the element animated on top, the rig below). */
+    val boneSplit: Boolean = false,
+    /** Bone screen: the rest of the scene shown around the element. */
+    val boneShowScene: Boolean = false,
+    /** Bone screen: the element's children hidden. */
+    val boneHideChildren: Boolean = false,
+    /** Bone screen: the bones drawn over the picture. */
+    val boneShowBones: Boolean = true,
+    /** Bone screen: playback speed and frame count of the test animation (multipliers). */
+    val boneSpeed: Float = 1f,
+    val boneFrames: Float = 1f,
+    /** Bone screen: the test animation ("own" = the element's own motion, else a motion name). */
+    val boneTestMotion: String = "own",
+    /** Layers: the bones of rigged elements listed in the hierarchy (elements can be dropped onto them). */
+    val bonesInHierarchy: Boolean = false,
 ) {
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20

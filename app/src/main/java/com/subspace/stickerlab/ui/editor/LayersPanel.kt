@@ -25,6 +25,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
@@ -95,19 +99,36 @@ import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.data.Props
 
-/** One row of the hierarchy: an element at its depth. */
-private data class TreeRow(val el: Element, val depth: Int, val hasChildren: Boolean)
+/** One row of the hierarchy: an element at its depth; or ([bone] set) a bone of [el]'s rig. */
+private data class TreeRow(val el: Element, val depth: Int, val hasChildren: Boolean, val bone: com.subspace.stickerlab.data.Bone? = null) {
+    /** Unique per row (a bone row's element is its owner). */
+    val key: String get() = if (bone != null) "bone:${el.id}/${bone.id}" else el.id
+}
 
-/** The hierarchy front first (as drawn, see [AnimDoc.drawOrder]); children under their parent. */
-private fun tree(doc: AnimDoc): List<TreeRow> {
+/**
+ * The hierarchy front first (as drawn, see [AnimDoc.drawOrder]); children under their parent.
+ * With [bones]: a rigged element's bones under it, the elements hanging on a bone under that bone.
+ */
+private fun tree(doc: AnimDoc, bones: Boolean = false): List<TreeRow> {
     val out = ArrayList<TreeRow>()
     val seen = HashSet<String>()
-    fun add(parent: String?, depth: Int) {
+    fun add(parent: String?, depth: Int, onBone: String? = null, only: Boolean = false) {
         for (k in doc.layerOrder(parent).reversed()) {
-            if (!seen.add(k.id)) continue
+            // under a bone: only the elements on it; under the element: the others
+            if (only && k.parentBone != onBone) continue
+            if (seen.contains(k.id)) continue
+            val p = doc.element(parent)
+            if (!only && bones && p != null && k.parentBone != null && p.rig.bone(k.parentBone) != null) continue
+            seen += k.id
             val kids = doc.siblings(k.id)
-            out += TreeRow(k, depth, kids.isNotEmpty())
-            if (!k.collapsed && depth < 16) add(k.id, depth + 1)
+            val rigBones = if (bones) k.rig.bones else emptyList()
+            out += TreeRow(k, depth, kids.isNotEmpty() || rigBones.isNotEmpty())
+            if (k.collapsed || depth >= 16) continue
+            rigBones.forEach { b ->
+                out += TreeRow(k, depth + 1, false, b)
+                add(k.id, depth + 2, b.id, only = true)
+            }
+            add(k.id, depth + 1)
         }
     }
     add(null, 0)
@@ -176,29 +197,45 @@ fun LayersPanel(
             }
         }
     }
+    // bones in the hierarchy (elements can be dropped onto a bone to hang on it)
+    if (doc.elements.any { it.rig.bones.isNotEmpty() }) {
+        val prefs by vm.appPrefs.settings.collectAsState()
+        FilterChip(
+            prefs.bonesInHierarchy, { vm.appPrefs.update { it.copy(bonesInHierarchy = !it.bonesInHierarchy) } },
+            label = { Text("Bones", fontSize = 11.sp) }, modifier = Modifier.padding(start = 6.dp).height(30.dp),
+            leadingIcon = { Icon(Icons.Filled.Accessibility, null, Modifier.size(14.dp)) },
+        )
+    }
     headerEnd()
     }
     Spacer(Modifier.height(4.dp))
     CameraRow(ui, vm)
-    val rows = tree(doc)
+    val showBones by vm.appPrefs.settings.collectAsState()
+    val rows = tree(doc, showBones.bonesInHierarchy)
     // row bounds (top, bottom) in root coordinates, to find the row under the finger
     val bounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
     var drag by remember { mutableStateOf<RowDrag?>(null) }
     fun targetOf(d: RowDrag): DropTarget? {
-        val cand = rows.filter { !doc.isInside(it.el.id, d.id) }.mapNotNull { r -> bounds[r.el.id]?.let { r to it } }
+        val cand = rows.filter { !doc.isInside(it.el.id, d.id) }.mapNotNull { r -> bounds[r.key]?.let { r to it } }
         if (cand.isEmpty()) return null
         val hit = cand.firstOrNull { (_, b) -> d.y >= b.first && d.y < b.second }
         val (r, b) = hit ?: if (d.y < cand.first().second.first) cand.first() else cand.last()
         val f = (d.y - b.first) / (b.second - b.first)
         val zone = when {
+            // a bone only takes elements in
+            r.bone != null -> DropZone.INTO
             f < 0.3f -> DropZone.ABOVE
             f > 0.7f -> DropZone.BELOW
             else -> DropZone.INTO
         }
-        return DropTarget(r.el.id, zone)
+        return DropTarget(r.key, zone)
     }
     val target = drag?.let { targetOf(it) }
     rows.forEach { r ->
+        if (r.bone != null) {
+            BoneRow(r, ui, vm, drop = target?.takeIf { it.id == r.key }?.zone) { top, bottom -> bounds[r.key] = top to bottom }
+            return@forEach
+        }
         val d = drag?.takeIf { it.id == r.el.id }
         LayerRow(
             r, ui, vm, imageThumbs, slots,
@@ -211,9 +248,41 @@ fun LayersPanel(
             onDragEnd = { cancel ->
                 val cur = drag
                 drag = null
-                if (!cancel && cur != null) targetOf(cur)?.let { t -> vm.dropOn(cur.id, t.id, t.zone) }
+                if (!cancel && cur != null) targetOf(cur)?.let { t ->
+                    val row = rows.firstOrNull { it.key == t.id }
+                    val bone = row?.bone
+                    if (row != null && bone != null) vm.attachToBone(cur.id, row.el.id, bone.id) else vm.dropOn(cur.id, t.id, t.zone)
+                }
             },
         )
+    }
+}
+
+/** A bone in the hierarchy: its color and name; elements dropped onto it hang on it. Tap = select it. */
+@Composable
+private fun BoneRow(r: TreeRow, ui: EditorUi, vm: EditorViewModel, drop: DropZone?, onBounds: (Float, Float) -> Unit) {
+    val b = r.bone ?: return
+    val rig = r.el.rig
+    val selected = ui.selected?.id == r.el.id && ui.selectedBone == b.id
+    val shape = RoundedCornerShape(15.dp)
+    val accent = MaterialTheme.colorScheme.tertiary
+    Row(
+        Modifier.fillMaxWidth()
+            .onGloballyPositioned { c -> val top = c.positionInRoot().y; onBounds(top, top + c.size.height) }
+            .padding(start = (r.depth * 16).dp, top = 1.dp, bottom = 1.dp).height(30.dp).clip(shape)
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+            .border(if (drop == DropZone.INTO || selected) 2.dp else 0.dp, if (drop == DropZone.INTO) accent else if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
+            .clickable { vm.select(r.el.id); vm.selectBone(r.el.id, if (selected) null else b.id) }
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(Color(rig.colorOf(b.id))))
+        Spacer(Modifier.width(6.dp))
+        Icon(Icons.Filled.Accessibility, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(4.dp))
+        Text(rig.nameOf(b), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        val on = ui.doc.elements.count { it.parentId == r.el.id && it.parentBone == b.id }
+        if (on > 0) Text("$on", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

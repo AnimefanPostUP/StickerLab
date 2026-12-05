@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
@@ -207,6 +208,8 @@ fun PanelTitle(text: String, icon: ImageVector, menuPath: String? = null) {
 }
 
 fun motionIcon(name: String): ImageVector = when (name) {
+    "bones" -> Icons.Filled.Accessibility
+    "own" -> Icons.Filled.Animation
     "path" -> Icons.Filled.Timeline
     "recorded" -> Icons.Filled.FiberManualRecord
     "bounce" -> Icons.Filled.SportsBasketball
@@ -247,7 +250,7 @@ private fun fxSet(fx: Fx, which: String, v: Float) = when (which) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit = {}, onAdd: () -> Unit = {}) {
+fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit = {}, onAdd: () -> Unit = {}, onBones: () -> Unit = {}) {
     val el = ui.selected ?: return NoElement()
     if (el.kind == ElementKind.FOLDER) { Hint("Folders don't move. Drag the elements into an Empty (Layers) to animate them together."); return }
     if (el.kind == ElementKind.FX_BUNDLE) Hint("This motion is added to what the bundle reaches (see Sticker tab).")
@@ -275,6 +278,23 @@ fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, o
         }
     }
     if (comps.isEmpty()) Hint("No motion yet: tap Add motion and pick one from the previews. Motions combine, from the top down.")
+    // Bones (floppiness) live with the motion: a row that leads to their own tab
+    el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.ModType.BEND }?.let { b ->
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 3.dp).height(40.dp).clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = if (b.on) 0.8f else 0.35f))
+                .clickable(onClick = onBones).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Accessibility, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Bones: ${el.rig.bones.size} bones" + if (b.on) "" else " (off)", Modifier.weight(1f), fontSize = 13.sp,
+                fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            androidx.compose.material3.TextButton(onClick = { vm.startRig(el.id) }) { Text("Edit bones", fontSize = 12.sp) }
+        }
+    }
     comps.forEachIndexed { i, name -> MotionCard(name, i, comps.size, el, doc, vm, ui.placing, onPlace, onTiming) }
     if (comps.isNotEmpty()) Hint(
         "Applied from the top down. Additive = on top of the motions above; Overwrite = replaces them. Every motion " +
@@ -310,6 +330,7 @@ private fun PartsRow(label: String, parts: com.subspace.stickerlab.data.MotionPa
 }
 
 private fun motionLabel(name: String) = when (name) {
+    "bones" -> "Bones"
     "path" -> "Linear Path"
     "recorded" -> "Recorded"
     else -> MotionSpecs.spec(name)?.label ?: name
@@ -473,6 +494,7 @@ fun AddMotionGrid(previews: Map<String, List<ImageBitmap>>, added: Set<String>, 
     listOf(
         "Standard" to MotionSpecs.all.map { it.name },
         "Special" to listOf("path", "recorded"),
+        "Rig" to listOf("bones"),
     ).forEach { (group, names) ->
         Text(group, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

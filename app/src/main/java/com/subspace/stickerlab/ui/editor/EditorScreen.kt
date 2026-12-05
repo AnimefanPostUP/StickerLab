@@ -21,11 +21,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Accessibility
+import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -138,6 +141,16 @@ private enum class EditorTab(
     MOTION(
         "Motion", Icons.Filled.Animation, { it.selected?.motion?.on ?: true },
         { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(motion = e.motion.copy(on = v)) } },
+    ),
+    /** Only for an element with Bones: the bone system's settings and its bones. */
+    BONES(
+        "Bones", Icons.Filled.Accessibility,
+        { u -> u.selected?.mods?.firstOrNull { it.type == com.subspace.stickerlab.data.ModType.BEND }?.on ?: true },
+        { d, id, v ->
+            if (id == null) d else d.updateElement(id) { e ->
+                e.copy(mods = e.mods.map { if (it.type == com.subspace.stickerlab.data.ModType.BEND) it.copy(on = v) else it })
+            }
+        },
     ),
     EFFECTS(
         "FX", Icons.Filled.AutoAwesome, { u -> u.selected?.mods?.let { m -> m.isEmpty() || m.any { it.on } } ?: true },
@@ -260,13 +273,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     // under the timeline (the rig panel leaves the timeline free, so play / scrub still work while drawing bones)
     var timelineBottom by remember { mutableStateOf(0f) }
     val belowTimeline = with(density) { (screenBounds.bottom - timelineBottom).coerceAtLeast(0f).toDp() }
-    // the rig tool starts zoomed out a little (room around the frame for joints outside it); back to normal when done
-    val rigOpen = ui.rigTool != null
-    LaunchedEffect(rigOpen) {
-        if (rigOpen && previewView.isDefault) previewView = PreviewView(zoom = 0.8f)
-        else if (!rigOpen && previewView.zoom < 1f) previewView = PreviewView()
-    }
     BackHandler(enabled = ui.rigTool != null) { vm.stopRig() }
+    // the Bones tab only while the selected element has Bones
+    val hasBones = ui.selected?.mods?.any { it.type == com.subspace.stickerlab.data.ModType.BEND } == true
+    val tabs = EditorTab.entries.filter { it != EditorTab.BONES || hasBones }
+    LaunchedEffect(hasBones) { if (!hasBones && tab == EditorTab.BONES) tab = EditorTab.MOTION }
     BackHandler(enabled = curveFor != null) { curveFor = null }
     BackHandler(enabled = rotatePath != null) { vm.commit(); rotatePath = null }
     BackHandler(enabled = eyedrop != null || colorReq != null || backgroundOpen || propPath != null || addEffectOpen || addMotionOpen || ui.placing != null) {
@@ -300,8 +311,20 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         IconButton(onClick = vm::redo, enabled = ui.canRedo) { Icon(Icons.AutoMirrored.Filled.Redo, "Redo") }
                     }
                 },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = {
+                    if (ui.rigTool != null) IconButton(onClick = vm::stopRig) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close the bone screen") }
+                    else IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                },
                 actions = {
+                    if (ui.rigTool != null) {
+                        val rigEl = doc.element(ui.rigTool?.elementId)
+                        Text(
+                            "Bones: " + (rigEl?.name?.ifBlank { rigEl.kind.label } ?: ""), fontSize = 13.sp,
+                            maxLines = 1, modifier = Modifier.widthIn(max = 120.dp),
+                        )
+                        IconButton(onClick = vm::stopRig) { Icon(Icons.Filled.Check, "Done") }
+                        return@CenterAlignedTopAppBar
+                    }
                     ui.exportedUri?.let { uri ->
                         IconButton(onClick = {
                             val send = Intent(Intent.ACTION_SEND).apply {
@@ -323,7 +346,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).onGloballyPositioned { screenBounds = it.boundsInRoot() }) {
-            Column(Modifier.fillMaxSize()) {
+            if (ui.rigTool != null) BoneScreen(
+                ui, vm, prefs, frame, overlay, rendering,
+                background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
+            ) else Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }) {
                     PreviewCanvas(
                         frame = frame, source = source, eyedrop = eyedrop != null,
@@ -356,6 +382,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = { previewView = PreviewView() }, onLongClick = { previewView = PreviewView() })
                         }
                         TransformToolButton(ui, vm)
+                        HoldIconButton(
+                            Icons.Filled.CenterFocusWeak,
+                            if (ui.solo) "Showing the selected element alone (tap for the whole scene)" else "Show the selected element alone",
+                            ui.solo, onClick = { vm.setSolo(!ui.solo) }, onLongClick = { vm.setSolo(!ui.solo) },
+                        )
                         HoldIconButton(
                             if (viewUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
                             if (viewUnlocked) "View unlocked: pinch to zoom, drag to pan (tap to lock and fit)" else "Unlock the view (zoom and pan)",
@@ -438,8 +469,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         .onGloballyPositioned { timelineBottom = it.boundsInRoot().bottom },
                 )
                 // icon tabs; tapping the open tab again switches its group off / on
-                PrimaryTabRow(selectedTabIndex = tab.ordinal) {
-                    EditorTab.entries.forEach { t ->
+                PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0)) {
+                    tabs.forEach { t ->
                         val selected = tab == t
                         val groupOn = t.isOn?.invoke(ui) ?: true
                         // a group that is off is shown faded (only when it has something to switch)
@@ -477,7 +508,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 ) {
                     CompositionLocalProvider(LocalPropHost provides propHost) {
                         // which element the tabs edit
-                        if (tab in listOf(EditorTab.ELEMENT, EditorTab.MOTION, EditorTab.EFFECTS)) {
+                        if (tab in listOf(EditorTab.ELEMENT, EditorTab.MOTION, EditorTab.BONES, EditorTab.EFFECTS)) {
                             ui.selected?.let { sel ->
                                 Text(
                                     "Editing: ${sel.name.ifBlank { sel.kind.label }} (${sel.kind.label})",
@@ -510,7 +541,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             } else TransformPanel(ui, vm, onPlace = vm::startPlacing) {
                                 ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia)
                             }
-                            EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true })
+                            EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true }, onBones = { tab = EditorTab.BONES })
+                            EditorTab.BONES -> BonesPanel(ui, vm)
                             EditorTab.EFFECTS -> {
                                 ColorAdjustSection(ui, vm)
                                 EffectsPanel(
@@ -546,36 +578,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         }
                     }
                 }
-                }
-            }
-            val rigEl = ui.rigTool?.let { doc.element(it.elementId) }
-            HoverPanel(
-                visible = ui.rigTool != null && rigEl != null,
-                onClose = vm::stopRig,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                // covers the bottom panel, but not the timeline above it
-                height = (if (timelineBottom > 0f) belowTimeline else bottomHeight).takeIf { it > 120.dp },
-                header = {
-                    Text(
-                        "Rig: " + (rigEl?.name?.ifBlank { rigEl.kind.label } ?: ""), fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                        maxLines = 1, modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = vm::stopRig) { Icon(Icons.Filled.Check, "Done") }
-                },
-            ) {
-                val tool = ui.rigTool
-                if (tool != null && rigEl != null) {
-                    RigPanel(
-                        tool, rigEl.rig, trashHot, vm.rigLimit(rigEl), vm,
-                        onJointDrag = { jointGhost = it },
-                        onJointDrop = { root ->
-                            // anywhere on the preview, also outside the frame
-                            if (previewBounds.contains(root) && frameRoot.width > 0f) {
-                                vm.rigAddJointAt((root.x - frameRoot.left) / frameRoot.width, (root.y - frameRoot.top) / frameRoot.height)
-                            }
-                        },
-                        onTrashRect = { trashRoot = it },
-                    )
                 }
             }
             HoverPanel(
@@ -650,8 +652,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             ) {
                 val moPreviews by vm.motionThumbs.collectAsStateWithLifecycle()
                 LaunchedEffect(addMotionOpen, ui.selected?.id) { if (addMotionOpen) vm.requestMotionThumbs() }
-                val added = ui.selected?.motion?.components()?.toSet() ?: emptySet()
-                AddMotionGrid(moPreviews, added) { n -> vm.addMotion(n); addMotionOpen = false }
+                val added = (ui.selected?.motion?.components()?.toSet() ?: emptySet()) +
+                    (if (ui.selected?.mods?.any { it.type == com.subspace.stickerlab.data.ModType.BEND } == true) setOf("bones") else emptySet())
+                AddMotionGrid(moPreviews, added) { n -> if (n == "bones") vm.addBones() else vm.addMotion(n); addMotionOpen = false }
             }
             HoverPanel(
                 visible = propPath != null,

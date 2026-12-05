@@ -83,15 +83,16 @@ private val FAQ = listOf(
         "Place it on the preview or pick Center / Bottom / Top / Left / Right; moving it does not move the element.",
     "How do I rename an element?" to
         "Layers › ⋮ › Rename, or the name field in Element › Sticker.",
-    "How does Bend / Jiggle work?" to
-        "FX › Add › Bend / Jiggle opens the bone tool. Drag a joint out of the Joint box onto the sticker: " +
-        "each new joint is joined to the selected one by a bone and becomes the selection, so you can draw a chain. " +
-        "Move drags joints, Cut swipes bones apart, drag a joint onto the trash (or tap it) to delete it. " +
-        "The Brush paints bones Stiff / Wobbly (thick vs. thin, dotted lines) or Springy / Calm (wavier vs. " +
-        "straighter). The sticker flops along with its motion or its parent's motion, and the GIF still loops seamlessly. " +
-        "\"Edit bones\" on the effect card reopens the tool. With Angle limits on (effect card), every bone swings at most " +
-        "that share of the room to its neighbors, so bones never pass each other; the Limits tool paints it per bone " +
-        "(green = more room, red = less; the wedges show the range).",
+    "How do Bones work?" to
+        "Motion › Add motion › Bones opens the bone screen: the element alone (the scene and its children optional, " +
+        "burger menu), still in its rest pose while locked. Tap empty room (or drag the green + out) for a joint: it is joined " +
+        "to the selected one by a bone. Drag joints to move them, onto the red − to delete them. Cut swipes bones apart, " +
+        "Connect joins two joints. The Brush paints Stiffness, Springiness, Stretch (and Limit) up (+) or down (−) or toward a " +
+        "value (Set); Wire edits one bone with the upright sliders. Weight paints how much each bone carries each spot " +
+        "(switch painted weights on first): Add, Set, Blur and Smear; weakening one bone strengthens its neighbors. " +
+        "Unlock the rig and drag the handle at the bottom right to shake it live; the split view plays it with a test " +
+        "motion. The Bones tab holds the general settings and the list of bones (names, shown on the preview when " +
+        "selected). Layers › Bones lists the bones: drop an element onto one to hang it on that bone.",
     "How do I add a background?" to
         "Layers › New › Background adds one at the bottom: an animated pattern filling the frame. Its pattern, colors " +
             "and speed are in its Element tab; FX, blend mode and opacity work on it like on any element. " +

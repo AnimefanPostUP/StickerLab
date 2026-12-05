@@ -1370,7 +1370,7 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     /**
-     * Bend / Jiggle: the layer warped by the rig's bones (a mesh over the element, every point
+     * Bones: the layer warped by the rig's bones (a mesh over the element, every point
      * moved by its bones' turns, blended by distance; see [Jiggle.weights]).
      */
     private fun bend(m: VisualMod, ctx: ModContext, c: Canvas): Out {
@@ -1393,7 +1393,7 @@ abstract class Effects(val w: Int, val h: Int) {
         for (yy in 0..g) for (xx in 0..g) {
             p[0] = x0 + (x1 - x0) * xx / g.toFloat(); p[1] = y0 + (y1 - y0) * yy / g.toFloat()
             inv.mapPoints(p)
-            Jiggle.weights(pose.tree, p[0], p[1], pose.s, smooth, wt)
+            if (pose.skin != null) pose.skin.weights(p[0], p[1], wt) else Jiggle.weights(pose.tree, p[0], p[1], pose.s, smooth, wt)
             // the body (last weight) stays; every bone moves the point by its turn
             var dx = 0f; var dy = 0f
             for (b in pose.tree.indices) {
