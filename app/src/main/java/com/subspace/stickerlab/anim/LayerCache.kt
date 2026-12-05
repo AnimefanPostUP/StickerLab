@@ -150,6 +150,49 @@ object LayerCache {
 }
 
 /**
+ * How often each element changed lately (edits), so the elements that stay as they are can be
+ * put together into one kept layer (bundles, see [FrameRenderer]) while those being edited stay
+ * apart (an edit would otherwise redraw everything bundled with them). Only a hint: what a bundle
+ * shows is fully decided by its key in the [LayerCache].
+ *
+ * An element is settled once it has not changed for a while: [SETTLE_MS] after a single edit,
+ * longer (up to [MAX_SETTLE_MS]) the more it was edited lately (the count fades by half every
+ * [HALF_LIFE_MS]), so an element being worked on does not join a bundle between two edits.
+ */
+object LayerHistory {
+    const val SETTLE_MS = 1_000L
+    const val MAX_SETTLE_MS = 6_000L
+    const val HALF_LIFE_MS = 10_000.0
+
+    private class Track(var sig: Long, var changed: Long, var edits: Double)
+
+    /** Guarded by `this`. */
+    private val tracks = HashMap<String, Track>()
+
+    private fun now() = System.nanoTime() / 1_000_000
+
+    /**
+     * Notes element [id] as [sig] (what its layer and the way it is put into the frame depend on);
+     * true = unchanged long enough to be bundled. An element seen for the first time counts as
+     * just changed (a new element is usually edited next).
+     */
+    @Synchronized
+    fun settled(id: String, sig: Long, at: Long = now()): Boolean {
+        val tr = tracks[id] ?: Track(sig, at, 1.0).also { tracks[id] = it }
+        if (tr.sig != sig) {
+            tr.edits = tr.edits * Math.pow(0.5, (at - tr.changed) / HALF_LIFE_MS) + 1.0
+            tr.sig = sig
+            tr.changed = at
+        }
+        val wait = (SETTLE_MS * tr.edits).toLong().coerceIn(SETTLE_MS, MAX_SETTLE_MS)
+        return at - tr.changed >= wait
+    }
+
+    @Synchronized
+    fun clear() = tracks.clear()
+}
+
+/**
  * What an element's finished layer depends on, as text (equal text = equal layer at the same loop
  * time and size): the element (with the FX Bundles that reach it), elements whose motion goes to
  * it, and every element and anchor it refers to (its parents, named anchors, the particle sprite…),

@@ -493,21 +493,113 @@ class FrameRenderer(
         // values driven by curves: as they are at this moment
         val doc = ev.doc
         val bd = doc.backdrop
-        if (bd.on && bd.place == PatternPlace.BEHIND) Patterns.draw(oc, bd, size, t, patternPaint)
+        val behind = bd.on && bd.place == PatternPlace.BEHIND
+        if (behind) Patterns.draw(oc, bd, size, t, patternPaint)
         val view = if (cameraView) ev.cameraView else null
+        val bundling = gpu && keepLayers && LayerCache.available
+        val items = ArrayList<DrawItem>()
         for (el in doc.drawOrder()) {
             if (!el.kind.draws || !doc.shown(el)) continue
             val st = ev.state(el.id) ?: continue
-            val (drawn, drawnPad) = drawElement(ev, st, t, gpu) ?: continue
-            layerPaint.alpha = (doc.opacityOf(el) * 255).toInt()
-            layerPaint.blendMode = blendOf(el.blend)
-            val through = view != null && el.kind != ElementKind.BACKGROUND
-            if (through) { oc.save(); oc.concat(view) }
-            drawn.draw(oc, st.wrapX - drawnPad, -drawnPad, layerPaint)
-            if (st.wrapX != 0f) drawn.draw(oc, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, layerPaint)
-            if (through) oc.restore()
+            items += DrawItem(
+                st, (doc.opacityOf(el) * 255).toInt(), el.blend,
+                through = view != null && el.kind != ElementKind.BACKGROUND,
+                settled = bundling && settled(ev, el),
+            )
+        }
+        var i = 0
+        while (i < items.size) {
+            // a run of settled elements goes into one kept layer: inside it each is put onto the
+            // ones below it in the run, so only plain (normal blend) elements may join, unless the
+            // run is at the very bottom (then nothing else is below them anyway)
+            val bottom = i == 0 && !behind
+            var j = i
+            while (j < items.size && items[j].settled && (bottom || items[j].blend == com.subspace.stickerlab.data.ElementBlend.NORMAL)) j++
+            if (j - i >= MIN_BUNDLE) {
+                drawBundle(oc, ev, items.subList(i, j), view, t)
+                i = j
+            } else {
+                drawItem(oc, ev, items[i], view, t, gpu, keep = true)
+                i++
+            }
         }
         return ev
+    }
+
+    /** An element to put into the frame, and how. [settled] = may be bundled ([LayerHistory]). */
+    private class DrawItem(
+        val st: ElementState,
+        val alpha: Int,
+        val blend: com.subspace.stickerlab.data.ElementBlend,
+        val through: Boolean,
+        val settled: Boolean,
+    )
+
+    /** [item]'s finished layer put into [oc] (through the camera's [view] when it applies). */
+    private fun drawItem(oc: Canvas, ev: SceneEval, item: DrawItem, view: Matrix?, t: Float, gpu: Boolean, keep: Boolean) {
+        val st = item.st
+        val s = size.toFloat()
+        val (drawn, drawnPad) = drawElement(ev, st, t, gpu, keep) ?: return
+        layerPaint.alpha = item.alpha
+        layerPaint.blendMode = blendOf(item.blend)
+        val through = item.through && view != null
+        if (through) { oc.save(); oc.concat(view) }
+        drawn.draw(oc, st.wrapX - drawnPad, -drawnPad, layerPaint)
+        if (st.wrapX != 0f) drawn.draw(oc, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, layerPaint)
+        if (through) oc.restore()
+    }
+
+    /**
+     * GPU: the elements of [run] (back to front) put together into one layer kept in the
+     * [LayerCache], so a later frame draws one texture instead of each of them. The key holds
+     * every member's own key and how it is put in (opacity, blend, roll offset, the camera's view),
+     * so the bundle is only reused when each of them would look the same. When it is drawn anew,
+     * members are taken from the cache if kept there, else drawn without keeping them on their own
+     * (one wait for the GPU for the bundle, not one per member).
+     */
+    private fun drawBundle(oc: Canvas, ev: SceneEval, run: List<DrawItem>, view: Matrix?, t: Float) {
+        val key = buildString {
+            append("bundle|").append(size).append('|').append(fixedPad).append('|').append(t.toRawBits())
+            if (view != null && run.any { it.through }) {
+                val v = FloatArray(9)
+                view.getValues(v)
+                for (x in v) append('|').append(x.toRawBits())
+            }
+            for (m in run) {
+                append('\n').append(elementKey(ev, m.st)).append('|').append(m.alpha).append('|').append(m.blend.ordinal)
+                    .append('|').append(m.st.wrapX.toRawBits()).append('|').append(m.through)
+            }
+        }
+        LayerCache.get(key, nodes.pins)?.let { oc.drawBitmap(it.bitmap, 0f, 0f, null); return }
+        val sf = nodes.surface(size, size)
+        for (m in run) drawItem(sf.canvas, ev, m, view, t, gpu = true, keep = false)
+        val layer = sf.finish() as NodeLayer
+        val kept = try { GpuFx.keep(layer.node, size, size) } catch (e: Throwable) { LayerCache.failed(e); null }
+        if (kept == null) { layer.draw(oc, 0f, 0f, null); return }
+        val e = LayerCache.Entry(key, kept.first, kept.second, 0f)
+        LayerCache.put(e, nodes.pins)
+        oc.drawBitmap(e.bitmap, 0f, 0f, null)
+    }
+
+    /** Element keys of the document as edited (without curve values at a time), for [LayerHistory]. */
+    private var baseKeys: ElementKeys? = null
+    private var baseKeysDoc: AnimDoc? = null
+
+    /** Notes [el] in the [LayerHistory]: true = it has not changed lately (may be bundled). */
+    private fun settled(ev: SceneEval, el: com.subspace.stickerlab.data.Element): Boolean {
+        // the document as edited: curve-driven values differ at every time but are no edit
+        val base = ev.base
+        if (baseKeysDoc != base) {
+            baseKeys = if (keysDoc == base) keys else ElementKeys(base)
+            baseKeysDoc = base
+        }
+        val be = base.element(el.id) ?: return false
+        val k = baseKeys!!.key(el.id)
+        var sig = k.hashCode().toLong()
+        sig = sig * 31 + k.length
+        sig = sig * 31 + be.blend.ordinal
+        sig = sig * 31 + base.opacityOf(be).toRawBits()
+        return LayerHistory.settled(el.id, sig)
     }
 
     private fun blendOf(b: com.subspace.stickerlab.data.ElementBlend): android.graphics.BlendMode = when (b) {
@@ -529,17 +621,24 @@ class FrameRenderer(
     private var keys: ElementKeys? = null
     private var keysDoc: AnimDoc? = null
 
-    /**
-     * [st]'s finished layer and its room around the frame (see [drawElementNow]); on the GPU with
-     * [keepLayers], taken from the [LayerCache] when the element is unchanged, else drawn and kept.
-     */
-    private fun drawElement(ev: SceneEval, st: ElementState, t: Float, gpu: Boolean): Pair<Layer, Float>? {
-        if (!gpu || !keepLayers || !LayerCache.available) return drawElementNow(ev, st, t, gpu)
+    /** The [LayerCache] key of [st]'s finished layer at loop time [t] of [ev]. */
+    private fun elementKey(ev: SceneEval, st: ElementState): String {
         val doc = ev.doc
         if (keysDoc != doc) { keys = ElementKeys(doc); keysDoc = doc }
         val sprite = doc.element(st.el.particleSprite)?.let { ev.state(it.id)?.sticker }
-        val key = "${keys!!.key(st.el.id)}|$size|$fixedPad|${t.toRawBits()}|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}"
+        return "${keys!!.key(st.el.id)}|$size|$fixedPad|${ev.t.toRawBits()}|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}"
+    }
+
+    /**
+     * [st]'s finished layer and its room around the frame (see [drawElementNow]); on the GPU with
+     * [keepLayers], taken from the [LayerCache] when the element is unchanged, else drawn and kept
+     * ([keep]; false = drawn but not kept, for a bundle that is kept as a whole).
+     */
+    private fun drawElement(ev: SceneEval, st: ElementState, t: Float, gpu: Boolean, keep: Boolean = true): Pair<Layer, Float>? {
+        if (!gpu || !keepLayers || !LayerCache.available) return drawElementNow(ev, st, t, gpu)
+        val key = elementKey(ev, st)
         LayerCache.get(key, nodes.pins)?.let { return BitmapLayer(it.bitmap) to it.pad }
+        if (!keep) return drawElementNow(ev, st, t, gpu)
         val (layer, pad) = drawElementNow(ev, st, t, gpu) ?: return null
         val edge = size + 2 * pad.roundToInt()
         val node = (layer as? NodeLayer)?.takeIf { it.w == edge && it.h == edge }?.node
@@ -693,6 +792,9 @@ class FrameRenderer(
     companion object {
         /** Birth times of particles left behind are rounded to this many steps per loop. */
         private const val BIRTH_STEPS = 120
+
+        /** Fewest settled elements in a row put together into one kept layer. */
+        private const val MIN_BUNDLE = 2
 
         /** Smaller frames (thumbnails) are drawn on the CPU: the GPU round trip costs more than it saves there. */
         const val MIN_GPU = 200

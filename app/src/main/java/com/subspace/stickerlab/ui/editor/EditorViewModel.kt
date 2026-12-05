@@ -65,12 +65,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicIntegerArray
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 
 /** What a tap on the preview places while the anchor mode is on. */
 data class Placing(
@@ -249,9 +253,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val renderThread = Dispatchers.Default.limitedParallelism(1)
     private val renderer = FrameRenderer(PREVIEW, keepLayers = true)
     private val previewCache = StickerCache({ previews }) { el -> previewEdge(el) }
-    /** The preview frames of one document, as rendered so far (on demand and ahead of playback). */
-    private class FrameCache(val doc: AnimDoc, val version: Int, val cam: Boolean, val gpu: Boolean, n: Int) {
+    /**
+     * The preview frames of one document, as rendered so far (on demand and ahead of playback).
+     * All [n] frames are kept when they fit ([window] = [n]); for longer loops only the [window]
+     * frames ahead of the playhead (a sliding look-ahead, see [renderAhead]).
+     */
+    private class FrameCache(val doc: AnimDoc, val version: Int, val cam: Boolean, val gpu: Boolean, val n: Int, val window: Int) {
         val frames = AtomicReferenceArray<ImageBitmap?>(n)
+        /** Frames a look-ahead worker is rendering (1), so no two render the same one. */
+        val claimed = AtomicIntegerArray(n)
+        val windowed: Boolean get() = window < n
+        /** Frame [i] is kept while the playhead is at [at]: at it or within the window ahead of it. */
+        fun keeps(i: Int, at: Int) = !windowed || (i - at).mod(n) <= window
         fun matches(d: AnimDoc, v: Int, c: Boolean, g: Boolean) = version == v && cam == c && gpu == g && doc == d
     }
     /** Live preview render times (logged as "StickerLabPerf" to compare GPU / CPU rendering). */
@@ -1588,11 +1601,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         var fc = frameCache
         val gpu = GpuFx.enabled
         if (fc == null || !fc.matches(doc, imagesVersion, cameraView, gpu)) {
-            // cache only what fits comfortably (~64 MB); long animations render live
-            val bytes = doc.output.frames.toLong() * PREVIEW * PREVIEW * 4
-            fc = FrameCache(doc, imagesVersion, cameraView, gpu, if (bytes <= 64L shl 20) doc.output.frames else 0)
+            // keep what fits comfortably (~64 MB): the whole loop, or a window ahead of the playhead
+            val n = doc.output.frames.coerceAtLeast(0)
+            val fit = (FRAME_CACHE_BYTES / (PREVIEW.toLong() * PREVIEW * 4)).toInt()
+            fc = FrameCache(doc, imagesVersion, cameraView, gpu, n, window = min(n, fit))
             frameCache = fc
             renderAhead(fc)
+        }
+        if (fc.windowed) {
+            // frames the playhead has passed (or left by a seek) make room for those ahead
+            for (j in 0 until fc.n) if (!fc.keeps(j, i)) fc.frames.set(j, null)
         }
         if (i < fc.frames.length()) fc.frames.get(i)?.let { return it }
         val t0 = System.nanoTime()
@@ -1621,6 +1639,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             if (n == 0) return@launch
             delay(AHEAD_SETTLE_MS)
             if (frameCache !== fc) return@launch
+            if (fc.windowed) { fillWindow(fc); return@launch }
             val from = _index.value
             val next = AtomicInteger(0)
             coroutineScope {
@@ -1634,6 +1653,36 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         val img = runCatching { r.render(previewCache, fc.doc, i, n, fc.cam).asImageBitmap() }.getOrNull() ?: continue
                         fc.frames.compareAndSet(i, null, img)
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * Loops too long to keep whole: the workers keep the [FrameCache.window] frames after the
+     * playhead rendered, nearest first, as long as [fc] is shown. Playback then only picks up
+     * finished frames instead of waiting for each one to be drawn; when the window is full they
+     * wait for the playhead to move.
+     */
+    private suspend fun fillWindow(fc: FrameCache) = coroutineScope {
+        val n = fc.n
+        for (r in aheadRenderers) launch {
+            while (isActive && frameCache === fc) {
+                val at = _index.value
+                var i = -1
+                for (k in 1..fc.window) {
+                    val j = (at + k) % n
+                    if (fc.frames.get(j) == null && fc.claimed.compareAndSet(j, 0, 1)) { i = j; break }
+                }
+                if (i < 0) {
+                    withTimeoutOrNull(250) { _index.first { it != at } }
+                    continue
+                }
+                try {
+                    val img = runCatching { r.render(previewCache, fc.doc, i, n, fc.cam).asImageBitmap() }.getOrNull()
+                    if (img != null && frameCache === fc && fc.keeps(i, _index.value)) fc.frames.compareAndSet(i, null, img)
+                } finally {
+                    fc.claimed.set(i, 0)
                 }
             }
         }
@@ -1964,6 +2013,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         ctx.unregisterComponentCallbacks(com.subspace.stickerlab.anim.LayerCache.callbacks)
         com.subspace.stickerlab.anim.LayerCache.clear()
+        com.subspace.stickerlab.anim.LayerHistory.clear()
         saveJob?.cancel()
         if (historyPos >= 0) {
             // last changes: written even though the screen is gone
@@ -1981,6 +2031,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val AHEAD_WORKERS = 3
         /** How long the document must stay unchanged before frames are rendered ahead (ms). */
         const val AHEAD_SETTLE_MS = 120L
+        /** Memory for finished preview frames: the whole loop when it fits, else a window ahead of the playhead. */
+        const val FRAME_CACHE_BYTES = 64L shl 20
         val ANCHOR_COLORS = listOf(0xFFFF4081.toInt(), 0xFF00E676.toInt(), 0xFFFFC400.toInt(), 0xFF2979FF.toInt(), 0xFFD500F9.toInt(), 0xFFFF6D00.toInt())
     }
 }
