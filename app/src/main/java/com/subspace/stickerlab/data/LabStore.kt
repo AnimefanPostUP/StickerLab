@@ -19,6 +19,8 @@ data class LabMeta(
     val title: String = "",
     val createdAt: Long = 0L,
     val changedAt: Long = 0L,
+    /** Folder on the home screen ([LabFolders]); null = top level. */
+    val folder: String? = null,
 )
 
 /**
@@ -42,19 +44,19 @@ object LabStore {
         root(ctx).listFiles { f -> f.isDirectory && File(f, STICKER).exists() }?.toList().orEmpty()
 
     /** New project from an image (PNG with transparency, typically from StickerCreator). */
-    fun create(ctx: Context, uri: Uri, doc: AnimDoc): String {
+    fun create(ctx: Context, uri: Uri, doc: AnimDoc, folder: String? = null): String {
         val bmp = decode(ctx, uri)
         val title = displayName(ctx, uri)?.substringBeforeLast('.').orEmpty()
-        return create(ctx, bmp, doc, title)
+        return create(ctx, bmp, doc, title, folder)
     }
 
-    fun create(ctx: Context, sticker: Bitmap, doc: AnimDoc, title: String): String {
+    fun create(ctx: Context, sticker: Bitmap, doc: AnimDoc, title: String, folder: String? = null): String {
         val id = "lab_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().take(4)
         val d = dir(ctx, id).apply { mkdirs() }
         File(d, STICKER).outputStream().use { sticker.compress(Bitmap.CompressFormat.PNG, 100, it) }
         saveDoc(d, doc)
         val now = System.currentTimeMillis()
-        saveMeta(d, LabMeta(title, now, now))
+        saveMeta(d, LabMeta(title, now, now, folder))
         return id
     }
 

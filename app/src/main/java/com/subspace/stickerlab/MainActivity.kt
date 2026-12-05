@@ -70,13 +70,13 @@ private fun AppNav(shared: Uri?, onSharedTaken: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var importing by remember { mutableStateOf(false) }
-    val import: (Uri) -> Unit = { uri ->
+    val import: (Uri, String?) -> Unit = { uri, folder ->
         if (!importing) scope.launch {
             importing = true
             val r = withContext(Dispatchers.IO) {
                 runCatching {
                     val out = AppPrefs.get(ctx).settings.value.defaultOutput
-                    LabStore.create(ctx, uri, AnimDoc.NEW.copy(output = out))
+                    LabStore.create(ctx, uri, AnimDoc.NEW.copy(output = out), folder)
                 }
             }
             importing = false
@@ -85,7 +85,7 @@ private fun AppNav(shared: Uri?, onSharedTaken: () -> Unit) {
         }
     }
     LaunchedEffect(shared) {
-        if (shared != null) { onSharedTaken(); import(shared) }
+        if (shared != null) { onSharedTaken(); import(shared, null) }
     }
     NavHost(nav, startDestination = "home") {
         composable("home") {

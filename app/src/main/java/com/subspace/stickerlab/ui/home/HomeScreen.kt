@@ -1,6 +1,32 @@
 package com.subspace.stickerlab.ui.home
 
 import android.graphics.Bitmap
+import android.content.Context
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOff
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.subspace.stickerlab.data.IconFrame
+import com.subspace.stickerlab.data.LabFolders
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -117,13 +143,28 @@ private class LabItem(val id: String, val meta: LabMeta, val thumb: Bitmap?)
 
 private val COLUMN_MODES = listOf(2, 3, 4)
 
+/** New folder ([rename] null) or rename; a new folder can take [moveProjects] right away. */
+private class FolderInput(val rename: String? = null, val moveProjects: List<String> = emptyList())
+
+/** A picture being placed into [folder]'s icon; [newSource]: not stored yet. */
+private class IconEdit(val folder: String, val source: Bitmap, val initial: IconFrame?, val newSource: Boolean)
+
+/** Text to type before several projects are deleted at once. */
+private const val MASS_DELETE_PHRASE = "YES Delete"
+
+/**
+ * The projects, in folders as in StickerCreator: Folders view (folder tiles, then the projects of
+ * the top level; tap a folder to open it) or All. Hold a project for its menu, hold and drag it
+ * onto a folder to move it; the checklist button selects several. Imports go into the open folder.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri) -> Unit, importing: Boolean) {
+fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, importing: Boolean) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val appPrefs = remember { AppPrefs.get(ctx) }
     val prefs by appPrefs.settings.collectAsState()
+    val homePrefs = remember { ctx.getSharedPreferences("home", Context.MODE_PRIVATE) }
     var items by remember { mutableStateOf<List<LabItem>>(emptyList()) }
     var reload by remember { mutableIntStateOf(0) }
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -131,25 +172,110 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri) -> Unit, importing: Boo
     var deleting by remember { mutableStateOf<LabItem?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
     var faqOpen by remember { mutableStateOf(false) }
+    // folders: the one shown (null = top level), all that exist and their looks
+    var folders by remember { mutableStateOf<List<String>>(emptyList()) }
+    var folderLooks by remember { mutableStateOf<Map<String, FolderLook>>(emptyMap()) }
+    var folder by rememberSaveable { mutableStateOf<String?>(null) }
+    var viewAll by remember { mutableStateOf(homePrefs.getBoolean("viewAll", false)) }
+    fun setViewAll(v: Boolean) { viewAll = v; folder = null; homePrefs.edit().putBoolean("viewAll", v).apply() }
+    var folderMenu by remember { mutableStateOf<String?>(null) }
+    var folderInput by remember { mutableStateOf<FolderInput?>(null) }
+    var confirmDeleteFolder by remember { mutableStateOf<String?>(null) }
+    var moving by remember { mutableStateOf<List<LabItem>?>(null) }
+    var styling by remember { mutableStateOf<String?>(null) } // folder whose icon & color are edited
+    var iconFor by remember { mutableStateOf<String?>(null) } // folder waiting for a picked picture
+    var iconEdit by remember { mutableStateOf<IconEdit?>(null) }
+    // multiselect and drag & drop onto folders
+    var selecting by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf<Set<String>>(emptySet()) }
+    fun endSelect() { selecting = false; selection = emptySet() }
+    var confirmDeleteMany by remember { mutableStateOf<List<LabItem>?>(null) }
+    val drag = remember { DragState() }
+    var rootOrigin by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(folder, viewAll) { endSelect() }
+    fun toggle(p: LabItem) { selection = if (p.id in selection) selection - p.id else selection + p.id }
     BackHandler(enabled = settingsOpen || faqOpen) { settingsOpen = false; faqOpen = false }
+    BackHandler(enabled = !settingsOpen && !faqOpen && folder != null) { folder = null }
+    BackHandler(enabled = !settingsOpen && !faqOpen && selecting) { endSelect() }
 
     LifecycleResumeEffect(Unit) { reload++; onPauseOrDispose { } }
     LaunchedEffect(reload) {
-        items = withContext(Dispatchers.IO) {
-            LabStore.list(ctx).map { d -> LabItem(d.name, LabStore.meta(d), LabStore.loadThumb(d, 320)) }
+        val (list, all, looks) = withContext(Dispatchers.IO) {
+            val list = LabStore.list(ctx).map { d -> LabItem(d.name, LabStore.meta(d), LabStore.loadThumb(d, 320)) }
                 .sortedByDescending { it.meta.changedAt }
+            val infos = LabFolders.infos(ctx)
+            val looks = infos.associate { fi ->
+                fi.name to FolderLook(
+                    fi.color?.let { Color(it) },
+                    LabFolders.iconFile(ctx, fi)?.let { runCatching { LabStore.decodeFile(it, 256) }.getOrNull() },
+                )
+            }
+            Triple(list, (infos.map { it.name } + list.mapNotNull { it.meta.folder }).distinct().sortedBy { it.lowercase() }, looks)
+        }
+        items = list
+        folders = all
+        folderLooks = looks
+        selection = selection.filterTo(HashSet()) { n -> list.any { it.id == n } }
+        if (folder != null && folder !in all) folder = null
+    }
+    fun moveProjects(ids: List<String>, to: String?) {
+        val moved = ids.filter { id -> items.firstOrNull { it.id == id }?.meta?.folder != to }
+        scope.launch {
+            withContext(Dispatchers.IO) { moved.forEach { LabFolders.move(ctx, it, to) } }
+            endSelect()
+            reload++
+            if (moved.isNotEmpty()) {
+                val what = if (moved.size == 1) "1 animation" else "${moved.size} animations"
+                Toast.makeText(ctx, "Moved $what to ${to ?: "the top level"}", Toast.LENGTH_SHORT).show()
+            }
         }
     }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) onImport(uri) }
-    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onImport(uri) }
+    // new projects go into the open folder
+    val importTo = if (viewAll) null else folder
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) onImport(uri, importTo) }
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onImport(uri, importTo) }
+    // a picture for a folder's icon
+    val iconPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val f = iconFor
+        iconFor = null
+        if (uri != null && f != null) scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { LabFolders.loadIconSource(ctx, uri) } }
+            r.onSuccess { iconEdit = IconEdit(f, it, null, newSource = true) }
+                .onFailure { Toast.makeText(ctx, "Could not use the picture: ${it.message}", Toast.LENGTH_LONG).show() }
+        }
+    }
 
     val newOpen = prefs.newOpen
     val barColor by animateColorAsState(
         if (newOpen) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface, label = "bar",
     )
+    val shown = if (viewAll) items else items.filter { it.meta.folder == folder }
+    val shownFolders = if (viewAll || folder != null) emptyList() else folders
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (selecting) {
+                val chosen = items.filter { it.id in selection }
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    navigationIcon = { IconButton(onClick = ::endSelect) { Icon(Icons.Filled.Close, "End selection") } },
+                    title = { Text(if (selection.isEmpty()) "Tap to select" else "${selection.size} selected") },
+                    actions = {
+                        IconButton(onClick = {
+                            val all = shown.map { it.id }.toSet()
+                            selection = if (selection == all) emptySet() else all
+                        }) { Icon(Icons.Filled.SelectAll, "Select all") }
+                        IconButton(onClick = { moving = chosen }, enabled = chosen.isNotEmpty()) {
+                            Icon(Icons.AutoMirrored.Filled.DriveFileMove, "Move to folder")
+                        }
+                        IconButton(
+                            onClick = { if (chosen.size == 1) deleting = chosen.first() else confirmDeleteMany = chosen },
+                            enabled = chosen.isNotEmpty(),
+                        ) {
+                            Icon(Icons.Filled.Delete, "Delete", tint = if (chosen.isNotEmpty()) MaterialTheme.colorScheme.error else LocalContentColor.current)
+                        }
+                    },
+                )
+            } else TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor, scrolledContainerColor = barColor),
                 title = { Text("Sticker Lab", maxLines = 1) },
                 actions = {
@@ -165,21 +291,17 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri) -> Unit, importing: Boo
                             Text("New", fontSize = 13.sp)
                         }
                     }
-                    IconButton(onClick = {
-                        val next = COLUMN_MODES[(COLUMN_MODES.indexOf(prefs.columns).coerceAtLeast(0) + 1) % COLUMN_MODES.size]
-                        appPrefs.update { it.copy(columns = next) }
-                    }) { Icon(Icons.Filled.GridView, "${prefs.columns} columns – tap for more") }
                     IconButton(onClick = { settingsOpen = !settingsOpen; faqOpen = false }) { Icon(Icons.Filled.Settings, "Settings") }
                     IconButton(onClick = { faqOpen = !faqOpen; settingsOpen = false }) { Icon(Icons.AutoMirrored.Filled.HelpOutline, "Help / FAQ") }
                 },
             )
         },
     ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad)) {
+        Box(Modifier.fillMaxSize().padding(pad).onGloballyPositioned { rootOrigin = it.positionInWindow() }) {
             Column(Modifier.fillMaxSize()) {
                 TopDropPanel(open = newOpen, onOpenChange = { v -> appPrefs.update { it.copy(newOpen = v) } }) {
                     Text("From StickerCreator", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 2.dp))
-                    CreatorStickerStrip(onPick = onImport)
+                    CreatorStickerStrip(onPick = { onImport(it, importTo) })
                     Text("Import", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 2.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ModeButton(Icons.Filled.PhotoLibrary, "Gallery", "Any picture", Modifier.weight(1f)) {
@@ -189,8 +311,59 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri) -> Unit, importing: Boo
                             files.launch(arrayOf("image/*"))
                         }
                     }
+                    if (importTo != null) Text(
+                        "New animations go into the folder “$importTo”.",
+                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp),
+                    )
                 }
                 val columns = prefs.columns.coerceIn(2, 4)
+                if (items.isNotEmpty() || folders.isNotEmpty()) {
+                    Row(
+                        Modifier.padding(start = if (folder != null) 4.dp else 16.dp, end = 4.dp, top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val open = folder
+                        if (open != null) {
+                            // arrow + name: one big back button (up to the folders)
+                            Row(
+                                Modifier.weight(1f).padding(start = 4.dp, end = 8.dp).height(44.dp)
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp))
+                                    .clickable(onClickLabel = "Back to all folders") { folder = null }
+                                    .padding(end = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.padding(horizontal = 10.dp))
+                                FolderGlyph(folderLooks[open], 24.dp, MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.width(6.dp))
+                                Text(open, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            }
+                        } else {
+                            SingleChoiceSegmentedButtonRow(Modifier.weight(1f).padding(end = 4.dp)) {
+                                SegmentedButton(
+                                    selected = !viewAll, onClick = { setViewAll(false) },
+                                    shape = SegmentedButtonDefaults.itemShape(0, 2),
+                                    icon = { SegmentedButtonDefaults.Icon(!viewAll) { Icon(Icons.Filled.Folder, null, Modifier.size(18.dp)) } },
+                                ) { Text("Folders", maxLines = 1) }
+                                SegmentedButton(
+                                    selected = viewAll, onClick = { setViewAll(true) },
+                                    shape = SegmentedButtonDefaults.itemShape(1, 2),
+                                    icon = { SegmentedButtonDefaults.Icon(viewAll) { Icon(Icons.Filled.Apps, null, Modifier.size(18.dp)) } },
+                                ) { Text("All", maxLines = 1) }
+                            }
+                        }
+                        IconButton(onClick = { if (selecting) endSelect() else selecting = true }) {
+                            Icon(Icons.Filled.Checklist, "Select animations", tint = if (selecting) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+                        }
+                        if (open == null && !viewAll) {
+                            IconButton(onClick = { folderInput = FolderInput() }) { Icon(Icons.Filled.CreateNewFolder, "New folder") }
+                        }
+                        IconButton(onClick = {
+                            val next = COLUMN_MODES[(COLUMN_MODES.indexOf(prefs.columns).coerceAtLeast(0) + 1) % COLUMN_MODES.size]
+                            appPrefs.update { it.copy(columns = next) }
+                        }) { Icon(Icons.Filled.GridView, "$columns columns – tap for more") }
+                    }
+                }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
                     modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp),
@@ -198,7 +371,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri) -> Unit, importing: Boo
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (items.isEmpty()) {
+                    if (items.isEmpty() && folders.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Column(Modifier.padding(vertical = 32.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(Icons.Filled.Movie, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.outline)
@@ -212,12 +385,59 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri) -> Unit, importing: Boo
                             }
                         }
                     }
-                    items(items, key = { it.id }) { p ->
+                    items(shownFolders, key = { "folder:$it" }) { f ->
+                        val count = items.count { it.meta.folder == f }
+                        val target = DropTarget(f)
+                        Box(Modifier.dropTarget(drag, "tile:$f", target)) {
+                            FolderEntry(
+                                f, count, columns, folderLooks[f], hovered = drag.active && drag.hover == target,
+                                onOpen = { folder = f }, onMenu = { folderMenu = f },
+                            )
+                            DropdownMenu(expanded = folderMenu == f, onDismissRequest = { folderMenu = null }) {
+                                MenuItem(Icons.Filled.Edit, "Rename") { folderMenu = null; folderInput = FolderInput(rename = f) }
+                                MenuItem(Icons.Filled.Palette, "Icon & color") { folderMenu = null; styling = f }
+                                HorizontalDivider()
+                                MenuItem(Icons.Filled.FolderOff, "Remove folder", MaterialTheme.colorScheme.error) { folderMenu = null; confirmDeleteFolder = f }
+                            }
+                        }
+                    }
+                    items(shown, key = { it.id }) { p ->
+                        // tap: open (selecting: select). Hold: menu (selecting: select on release);
+                        // hold and drag: move it (or the whole selection) onto a folder
+                        val gesture = Modifier.longPressDrag(
+                            key = p.id,
+                            onLongPress = { if (!selecting) menuFor = p.id },
+                            onRelease = { if (selecting) toggle(p) },
+                            onDragStart = {
+                                menuFor = null
+                                val ids = if (p.id in selection) shown.filter { it.id in selection }.map { it.id } else listOf(p.id)
+                                drag.start(ids, p.thumb)
+                            },
+                            onDrag = drag::moveTo,
+                            onDrop = {
+                                val t = drag.hover
+                                val ids = drag.ids
+                                drag.end()
+                                when {
+                                    t == null -> {}
+                                    t.newFolder -> folderInput = FolderInput(moveProjects = ids)
+                                    else -> moveProjects(ids, t.folder)
+                                }
+                            },
+                            onCancel = drag::end,
+                        )
                         Box {
-                            ProjectTile(p, onOpen = { onOpen(p.id) }, onMenu = { menuFor = p.id })
+                            ProjectTile(
+                                p, folderLabel = p.meta.folder.takeIf { viewAll },
+                                selected = p.id in selection, selecting = selecting,
+                                dragged = drag.active && p.id in drag.ids, gesture = gesture,
+                                onOpen = { if (selecting) toggle(p) else onOpen(p.id) },
+                            )
                             DropdownMenu(expanded = menuFor == p.id, onDismissRequest = { menuFor = null }) {
                                 MenuItem(Icons.Filled.Movie, "Open") { menuFor = null; onOpen(p.id) }
+                                MenuItem(Icons.Filled.CheckCircle, "Select") { menuFor = null; selecting = true; selection = setOf(p.id) }
                                 MenuItem(Icons.Filled.Edit, if (p.meta.title.isEmpty()) "Add title" else "Rename") { menuFor = null; renaming = p }
+                                MenuItem(Icons.AutoMirrored.Filled.DriveFileMove, "Move to folder") { menuFor = null; moving = listOf(p) }
                                 MenuItem(Icons.Filled.ContentCopy, "Duplicate") {
                                     menuFor = null
                                     scope.launch { withContext(Dispatchers.IO) { LabStore.duplicate(ctx, p.id) }; reload++ }
@@ -225,6 +445,17 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri) -> Unit, importing: Boo
                                 HorizontalDivider()
                                 MenuItem(Icons.Filled.Delete, "Delete", MaterialTheme.colorScheme.error) { menuFor = null; deleting = p }
                             }
+                        }
+                    }
+                    if (folder != null && shown.isEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                "This folder is empty. Drag animations onto the folder (long-press, then move) or use " +
+                                    "Move to folder; stickers imported while it is open go in here.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 24.dp, horizontal = 8.dp),
+                            )
                         }
                     }
                 }
@@ -273,22 +504,155 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri) -> Unit, importing: Boo
                     }
                 }
             }
+            // while dragging: every place to drop on, also folders scrolled out of view
+            if (drag.active) {
+                val from = items.filter { it.id in drag.ids }.map { it.meta.folder }.toSet()
+                DropBar(
+                    drag,
+                    targets = buildList {
+                        if (from.any { it != null }) add(DropTarget(null))
+                        folders.filter { f -> from != setOf(f) }.forEach { add(DropTarget(it)) }
+                        add(DropTarget(null, newFolder = true))
+                    },
+                    count = drag.ids.size,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+                DragPreview(drag, rootOrigin)
+            }
         }
     }
 
+    iconEdit?.let { e ->
+        IconAdjustDialog(
+            source = e.source,
+            initial = e.initial,
+            folderColor = folderLooks[e.folder]?.color ?: MaterialTheme.colorScheme.secondaryContainer,
+            onCancel = { iconEdit = null },
+        ) { frame ->
+            iconEdit = null
+            scope.launch {
+                val r = withContext(Dispatchers.IO) { runCatching { LabFolders.setIcon(ctx, e.folder, e.source, frame, e.newSource) } }
+                r.onFailure { Toast.makeText(ctx, "Could not save the icon: ${it.message}", Toast.LENGTH_LONG).show() }
+                reload++
+            }
+        }
+    }
     renaming?.let { p ->
-        var name by remember(p.id) { mutableStateOf(p.meta.title) }
+        TextInputDialog(
+            "Title", p.meta.title, "Title", "OK",
+            onDismiss = { renaming = null }, allowEmpty = true,
+        ) { t ->
+            renaming = null
+            scope.launch { withContext(Dispatchers.IO) { LabStore.rename(ctx, p.id, t) }; reload++ }
+        }
+    }
+    moving?.let { list ->
+        val ids = list.map { it.id }
+        MoveToFolderDialog(
+            folders, list.map { it.meta.folder }.distinct().singleOrNull(),
+            count = list.size,
+            onDismiss = { moving = null },
+            onNewFolder = { moving = null; folderInput = FolderInput(moveProjects = ids) },
+        ) { f ->
+            moving = null
+            moveProjects(ids, f)
+        }
+    }
+    folderInput?.let { fi ->
+        val old = fi.rename
+        TextInputDialog(
+            if (old != null) "Rename folder" else "New folder", old ?: "", "Folder name",
+            if (old != null) "Rename" else "Create",
+            onDismiss = { folderInput = null },
+            validate = { n -> if (n != old && folders.any { it.equals(n, ignoreCase = true) }) "A folder with this name exists" else null },
+        ) { n ->
+            folderInput = null
+            scope.launch {
+                val renamed = withContext(Dispatchers.IO) {
+                    if (old != null) n != old && LabFolders.rename(ctx, old, n) else { LabFolders.create(ctx, n); false }
+                }
+                if (renamed && folder == old) folder = n
+                if (old == null && fi.moveProjects.isNotEmpty()) moveProjects(fi.moveProjects, n)
+                reload++
+            }
+        }
+    }
+    styling?.let { f ->
+        FolderStyleDialog(
+            name = f,
+            color = folderLooks[f]?.color,
+            icon = folderLooks[f]?.icon,
+            onDismiss = { styling = null },
+            onPickIcon = {
+                iconFor = f
+                iconPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onAdjustIcon = {
+                scope.launch {
+                    // the stored original picture (else the icon itself)
+                    val edit = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val info = LabFolders.infos(ctx).first { it.name == f }
+                            val src = LabFolders.iconSource(ctx, info)
+                            val file = src ?: LabFolders.iconFile(ctx, info) ?: error("No picture")
+                            IconEdit(f, LabStore.decodeFile(file, 1600) ?: error("Cannot read the picture"), info.iconFrame.takeIf { src != null }, newSource = src == null)
+                        }
+                    }
+                    edit.onSuccess { iconEdit = it }
+                        .onFailure { Toast.makeText(ctx, "Could not open the picture: ${it.message}", Toast.LENGTH_LONG).show() }
+                }
+            },
+            onRemoveIcon = {
+                scope.launch { withContext(Dispatchers.IO) { LabFolders.removeIcon(ctx, f) }; reload++ }
+            },
+            onColor = { c ->
+                scope.launch { withContext(Dispatchers.IO) { LabFolders.setColor(ctx, f, c?.toArgb()) }; reload++ }
+            },
+        )
+    }
+    confirmDeleteFolder?.let { f ->
         AlertDialog(
-            onDismissRequest = { renaming = null },
-            title = { Text("Title") },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+            onDismissRequest = { confirmDeleteFolder = null },
+            title = { Text("Remove folder “$f”?") },
+            text = { Text("Its animations are not deleted: they move back to the top level.") },
             confirmButton = {
                 TextButton(onClick = {
-                    renaming = null
-                    scope.launch { withContext(Dispatchers.IO) { LabStore.rename(ctx, p.id, name) }; reload++ }
-                }) { Text("OK") }
+                    confirmDeleteFolder = null
+                    scope.launch { withContext(Dispatchers.IO) { LabFolders.delete(ctx, f) }; reload++ }
+                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmDeleteFolder = null }) { Text("Cancel") } },
+        )
+    }
+    confirmDeleteMany?.let { list ->
+        var typed by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { confirmDeleteMany = null },
+            title = { Text("Delete ${list.size} animations?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("These projects are removed for good. Saved GIFs in the gallery stay.")
+                    Text("Type $MASS_DELETE_PHRASE to confirm:", fontWeight = FontWeight.Medium)
+                    OutlinedTextField(
+                        typed, { typed = it }, singleLine = true, placeholder = { Text(MASS_DELETE_PHRASE) },
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDeleteMany = null
+                        scope.launch {
+                            withContext(Dispatchers.IO) { list.forEach { LabStore.delete(ctx, it.id) } }
+                            endSelect()
+                            reload++
+                        }
+                    },
+                    enabled = typed.trim() == MASS_DELETE_PHRASE,
+                ) { Text("Delete ${list.size}", color = if (typed.trim() == MASS_DELETE_PHRASE) MaterialTheme.colorScheme.error else Color.Unspecified) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteMany = null }) { Text("Cancel") } },
         )
     }
     deleting?.let { p ->
@@ -301,6 +665,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri) -> Unit, importing: Boo
                     deleting = null
                     scope.launch {
                         withContext(Dispatchers.IO) { LabStore.delete(ctx, p.id) }
+                        selection = selection - p.id
                         Toast.makeText(ctx, "Deleted", Toast.LENGTH_SHORT).show()
                         reload++
                     }
@@ -311,26 +676,41 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri) -> Unit, importing: Boo
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ProjectTile(p: LabItem, onOpen: () -> Unit, onMenu: () -> Unit) {
+private fun ProjectTile(
+    p: LabItem,
+    /** The project's folder, shown in the "All" view. */
+    folderLabel: String?,
+    selected: Boolean,
+    selecting: Boolean,
+    /** Being dragged: shown faded. */
+    dragged: Boolean,
+    /** Long-press / drag handling ([longPressDrag]), placed after the click handling. */
+    gesture: Modifier,
+    onOpen: () -> Unit,
+) {
+    val primary = MaterialTheme.colorScheme.primary
     Box(
-        Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .combinedClickable(onClick = onOpen, onLongClick = onMenu),
+        Modifier.alpha(if (dragged) 0.35f else 1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+            .then(if (selected) Modifier.border(3.dp, primary, RoundedCornerShape(12.dp)) else Modifier)
+            .clickable(onClick = onOpen)
+            .then(gesture),
         contentAlignment = Alignment.Center,
     ) {
         p.thumb?.let {
-            Image(it.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(6.dp))
+            Image(it.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(if (selected) 10.dp else 6.dp))
         }
-        if (p.meta.title.isNotEmpty()) {
+        val label = listOfNotNull(p.meta.title.takeIf { it.isNotEmpty() }, folderLabel?.let { "📁 $it" }).joinToString(" · ")
+        if (label.isNotEmpty()) {
             Text(
-                p.meta.title, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = Color.White,
                 modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
                     .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
             )
         }
+        if (selecting) SelectMark(selected, Modifier.align(Alignment.TopEnd).padding(4.dp))
     }
 }
 

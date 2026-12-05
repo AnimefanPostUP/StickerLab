@@ -26,6 +26,12 @@ import androidx.compose.ui.unit.sp
 
 /** Questions and answers about the editor, shown in the help panel of the home screen. */
 private val FAQ = listOf(
+    "How do I sort animations into folders?" to
+        "Create a folder with the folder button next to Folders / All. Long-press an animation for its menu " +
+            "(Move to folder, Select…), or long-press and drag it onto a folder tile or onto a folder in the bar that " +
+            "appears at the top. The checklist button selects several at once. Long-press a folder to rename or remove " +
+            "it (its animations move back to the top level) or to give it a picture and a color (Icon & color). " +
+            "Stickers imported while a folder is open go into it; \"All\" lists every animation.",
     "How does the Layers list work?" to
         "Top = in front. Tap a row to select it (the other tabs edit it), the eye shows / hides it, " +
         "the arrows move it one step in the drawing order. \"New\" adds a sticker, particles, a folder, " +
