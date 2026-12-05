@@ -88,6 +88,8 @@ data class Placing(
     /** ELEMENT_FREE = free transform: one finger moves, two fingers move, turn and scale. */
     enum class Kind { ANCHOR, EFFECT_ANCHOR, ELEMENT, ELEMENT_ROTATE, ELEMENT_SCALE, ELEMENT_FREE, PATH_POINT, PATH_HANDLE, RECORD, PIVOT;
         val isElement get() = this == ELEMENT || this == ELEMENT_ROTATE || this == ELEMENT_SCALE || this == ELEMENT_FREE
+        /** Placing this needs the anchors on the preview. */
+        val showsAnchors get() = this == ANCHOR || this == EFFECT_ANCHOR
     }
 }
 
@@ -1509,7 +1511,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun startPlacing(p: Placing?) {
         turnStart = null
         recording = null; recordFrom = null
-        _ui.update { it.copy(placing = p, showAnchors = it.showAnchors || p != null) }
+        // only placing an anchor needs the anchors shown (moving / turning an element does not)
+        _ui.update { it.copy(placing = p, showAnchors = it.showAnchors || p?.kind?.showsAnchors == true) }
         if (p != null) _playing.value = false
     }
 
@@ -1833,7 +1836,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 // the selected element is the one being edited: kept apart, its effect stack split (LayerHistory.focus)
                 com.subspace.stickerlab.anim.LayerHistory.focus = u.selectedId
                 perfMeter.seen(doc)
-                val showAnchors = u.showAnchors || u.placing != null
+                val showAnchors = u.showAnchors || u.placing?.kind?.showsAnchors == true
                 val rigKey = Triple(u.rigTool, rigFinger, rigLinkFrom to rigPendingTap)
                 if (doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || rigKey != shownRig || u.cameraView != shownCam) {
                     fun shown() {
