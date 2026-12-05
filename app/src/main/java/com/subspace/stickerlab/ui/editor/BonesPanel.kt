@@ -79,6 +79,7 @@ fun ColumnScope.BonesPanel(ui: EditorUi, vm: EditorViewModel) {
         }
         MiniButton(Icons.Filled.Delete, "Remove the bones effect (the rig is kept)") { vm.removeBones(el.id) }
     }
+    Spacer(Modifier.height(6.dp))
     if (m.on && rig.bones.isNotEmpty() && !el.motion.anyOn) {
         Hint("Bones react to motion: give the element (or its parent) some motion to see them swing, or try it in the bone screen's split view.")
     }

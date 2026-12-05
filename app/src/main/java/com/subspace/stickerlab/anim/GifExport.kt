@@ -35,7 +35,7 @@ object GifExport {
         val doc = Migration.upgrade(doc0)
         val o = doc.output
         // a little more than each sticker's size in the frame (it is scaled up by pulse / bounce)
-        val prepared = StickerCache({ images }) { el -> ceil(o.size * el.transform.size * el.transform.scale * 1.3f).toInt() }
+        val prepared = StickerCache({ images }) { el -> ceil(o.size * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
         val renderer = FrameRenderer(o.size)
         val frame = Bitmap.createBitmap(o.size, o.size, Bitmap.Config.ARGB_8888)
         val px = IntArray(o.size * o.size)

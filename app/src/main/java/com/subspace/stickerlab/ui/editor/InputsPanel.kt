@@ -188,6 +188,20 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
                     { x -> vm.updateVariable(v.id, live = true) { it.copy(value = if (int) Math.round(x).toFloat() else x) } },
                     vm::commit, if (int) "%.0f" else "%.2f",
                 )
+                // fine adjusting: a wheel that moves the value a tenth as far as the slider would
+                val fineKey = "inputs/var/${v.id}/fine"
+                val fine = com.subspace.stickerlab.ui.common.Folds.isOpen(fineKey, false)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        fine, { com.subspace.stickerlab.ui.common.Folds.set(fineKey, !fine) },
+                        label = { Text("Fine", fontSize = 11.sp) }, modifier = Modifier.height(28.dp),
+                    )
+                    if (fine) com.subspace.stickerlab.ui.common.FineWheel(
+                        v.value, hi - lo,
+                        { x -> vm.updateVariable(v.id, live = true) { it.copy(value = if (int) Math.round(x).toFloat() else x) } },
+                        vm::commit, Modifier.weight(1f), range = lo..hi,
+                    ) else Text("Drag a wheel for 1/10 of the slider's step", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 RangeRow(v.min, v.max, int) { mn, mx -> vm.updateVariable(v.id) { it.copy(min = mn, max = mx) } }
             }
             VarType.CURVE -> {

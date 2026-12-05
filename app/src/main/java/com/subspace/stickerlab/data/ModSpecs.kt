@@ -170,6 +170,21 @@ enum class ModType {
 }
 
 object ModSpecs {
+    /**
+     * Effects that cost the most to draw (blurs and glows, pixel-by-pixel filters, frame history):
+     * Performance mode skips them in the editor preview unless they are open in the Effects tab.
+     * Bones are never skipped (they move the picture).
+     */
+    val HEAVY: Set<ModType> = setOf(
+        ModType.BLUR, ModType.ZOOM_BLUR, ModType.MOTION_BLUR, ModType.AFTERIMAGE, ModType.TRAIL, ModType.FOCUS_PULL,
+        ModType.GLOW, ModType.SHADOW, ModType.INNER_GLOW, ModType.RIM_LIGHT, ModType.GLARE, ModType.GOD_RAYS, ModType.LENS_FLARE,
+        ModType.FOG, ModType.LIGHT_LEAK, ModType.EXTRUDE, ModType.LONG_SHADOW,
+        ModType.OIL_PAINT, ModType.TOON, ModType.SKETCH, ModType.CROSSHATCH, ModType.STAINED_GLASS, ModType.ASCII_ART,
+        ModType.SELF_MOSAIC, ModType.EMBOSS, ModType.SHARPEN, ModType.PIXEL_SORT, ModType.DATAMOSH, ModType.SLIT_SCAN,
+        ModType.FEEDBACK, ModType.HEAT_HAZE, ModType.FROST, ModType.GLASS, ModType.CHROME, ModType.CAUSTICS, ModType.DISPLACE,
+        ModType.DISINTEGRATE, ModType.SHATTER, ModType.DRIP, ModType.INFINITE_ZOOM, ModType.LED, ModType.SCREEN,
+        ModType.JPEG, ModType.DEEP_FRY,
+    )
     private val all: Map<ModType, ModSpec> = listOf(
         // ---- color -------------------------------------------------------------------------
         ModSpec(

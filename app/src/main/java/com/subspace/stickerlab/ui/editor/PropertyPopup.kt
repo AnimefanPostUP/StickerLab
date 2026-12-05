@@ -213,7 +213,10 @@ fun PropertyPopupContent(
     if (incoming != null) {
         LinkEditor(incoming, doc, vm, direct = incoming.target == path)
     } else {
-        Text("Not linked", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Not linked", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            com.subspace.stickerlab.ui.common.InfoButton(LINK_INFO)
+        }
     }
     val outgoing = Links.from(doc, path)
     if (outgoing.isNotEmpty()) {
@@ -237,11 +240,14 @@ fun PropertyPopupContent(
             }
         }
     }
-    Hint(
-        "Copy puts the value into its own clipboard slot (numbers, colors, texts, anchors, effects, motion, " +
-            "particles and links each have one). Link = this value follows the copied one live.",
-    )
+    if (incoming != null) Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.weight(1f))
+        com.subspace.stickerlab.ui.common.InfoButton(LINK_INFO)
+    }
 }
+
+private const val LINK_INFO = "Copy puts the value into its own clipboard slot (numbers, colors, texts, anchors, effects, motion, " +
+    "particles and links each have one). Link = this value follows the copied one live."
 
 /** Settings of the link that drives a value: curve, factor, offset, range, on / off; copy and remove. */
 @OptIn(ExperimentalLayoutApi::class)

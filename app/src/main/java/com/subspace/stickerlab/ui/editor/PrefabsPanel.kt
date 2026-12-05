@@ -105,15 +105,16 @@ fun PrefabsPanel(
         Spacer(Modifier.weight(1f))
         ColumnsButton(columns, onColumns)
     }
-    Text(
-        "${kind.label} (${shown.size})", fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-        modifier = Modifier.padding(start = 4.dp, top = 2.dp),
-    )
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    // the kind's name, its explanation behind "?", and Save
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            kind.hint + if (kind == PrefabKind.FX_BUNDLE && selectedName != null) " (now: $selectedName)" else "",
-            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 4.dp),
+            "${kind.label} (${shown.size})", fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+            modifier = Modifier.padding(start = 4.dp), maxLines = 1,
         )
+        com.subspace.stickerlab.ui.common.InfoButton(
+            kind.hint + if (kind == PrefabKind.FX_BUNDLE && selectedName != null) " (now: $selectedName)" else "",
+        )
+        Spacer(Modifier.weight(1f))
         FilledTonalButton(onClick = onSave, modifier = Modifier.height(32.dp)) {
             Icon(Icons.Filled.Add, null, Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))

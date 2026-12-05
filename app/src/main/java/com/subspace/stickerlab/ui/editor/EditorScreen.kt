@@ -5,6 +5,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import com.subspace.stickerlab.data.ElementKind
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material3.DropdownMenu
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -192,8 +193,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var curveFor by remember { mutableStateOf<String?>(null) }
     /** The angle the rotation panel edits (null = closed). */
     var rotatePath by remember { mutableStateOf<String?>(null) }
-    // preview: bones shown, view unlocked (zoom / pan)
-    var showBones by rememberSaveable { mutableStateOf(true) }
+    // preview: helper drawings shown (eye button; hold it for the parts and the elements), view unlocked (zoom / pan)
+    var eyeMenu by remember { mutableStateOf(false) }
+    // performance mode: the effects open in the FX tab are still drawn
+    com.subspace.stickerlab.ui.common.Folds.Init()
+    val openEffects = if (tab == EditorTab.EFFECTS) ui.selected?.let { el ->
+        el.mods.filter { com.subspace.stickerlab.ui.common.Folds.isOpen("fx/${el.id}/${it.id}", false) }.map { it.id }.toSet()
+    }.orEmpty() else emptySet()
+    LaunchedEffect(openEffects) { vm.setOpenEffects(openEffects) }
     var viewUnlocked by rememberSaveable { mutableStateOf(false) }
     // name of an element picked in the small hierarchy, shown for a moment over the preview
     var pickedName by remember { mutableStateOf<String?>(null) }
@@ -370,7 +377,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     PreviewCanvas(
                         frame = frame, source = source, eyedrop = eyedrop != null,
                         background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
-                        overlay = overlay, placing = ui.placing != null && ui.rigTool == null && ui.placing?.kind != Placing.Kind.ELEMENT_FREE,
+                        overlay = shownOverlay(overlay, prefs, ui.placing != null), placing = ui.placing != null && ui.rigTool == null && ui.placing?.kind != Placing.Kind.ELEMENT_FREE,
                         freeTransform = ui.rigTool == null && ui.placing?.kind == Placing.Kind.ELEMENT_FREE,
                         onFree = { dx, dy, z, r, final -> vm.freeTransform(dx, dy, z, r, final) },
                         rigActive = ui.rigTool != null,
@@ -381,7 +388,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             if (ev == RigEvent.UP && overTrash) vm.rigDropOnTrash() else vm.rigGesture(ev, nx, ny)
                         },
                         onFrameRect = { frameRoot = it },
-                        showRig = showBones,
+                        showRig = !prefs.overlayOff && com.subspace.stickerlab.data.OverlayPart.BONES.name !in prefs.overlayHidden,
                         unlocked = viewUnlocked || ui.rigTool != null, view = previewView, onView = { previewView = it },
                         onPlace = { x, y, final -> vm.placeAt(x, y, final) },
                         onTap = { vm.setPlaying(!playing) },
@@ -410,14 +417,28 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             onClick = { viewUnlocked = !viewUnlocked; if (!viewUnlocked) previewView = PreviewView() },
                             onLongClick = { previewView = PreviewView() },
                         )
-                        val hasRig = ui.rigTool != null || (ui.selected?.rig?.joints?.isNotEmpty() == true)
-                        if (hasRig) {
+                        // tap: all helper drawings on / off; hold: choose the parts and show / hide elements
+                        Box {
+                            val shown = !prefs.overlayOff
                             HoldIconButton(
-                                if (showBones) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                                if (showBones) "Hide the bones" else "Show the bones", showBones,
-                                onClick = { showBones = !showBones }, onLongClick = { showBones = !showBones },
+                                if (shown) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                if (shown) "Hide the helper drawings (hold for more)" else "Show the helper drawings (hold for more)", shown,
+                                onClick = { vm.appPrefs.update { it.copy(overlayOff = !it.overlayOff) } }, onLongClick = { eyeMenu = true },
                             )
+                            VisibilityMenu(eyeMenu, { eyeMenu = false }, ui, vm, prefs)
                         }
+                        // performance mode: heavy effects skipped in the preview (except the ones open in the Effects tab)
+                        HoldIconButton(
+                            Icons.Filled.Bolt,
+                            if (prefs.performanceMode) "Performance mode on: heavy effects skipped in the preview" else "Performance mode: skip heavy effects in the preview",
+                            prefs.performanceMode,
+                            onClick = {
+                                val on = !prefs.performanceMode
+                                vm.appPrefs.update { it.copy(performanceMode = on) }
+                                vm.showMessage(if (on) "Performance mode: blurs and other heavy effects are skipped in the preview (not in the export). Open one in the FX tab to see it." else "Performance mode off")
+                            },
+                            onLongClick = { vm.appPrefs.update { it.copy(performanceMode = !it.performanceMode) } },
+                        )
                         HoldIconButton(
                             AppIcons.Checker, "Preview background (hold for options)", backgroundOpen,
                             onClick = { backgroundOpen = !backgroundOpen }, onLongClick = { backgroundOpen = true },

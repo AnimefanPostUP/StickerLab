@@ -116,6 +116,8 @@ object Props {
         ParamSpec("x", "X", -0.25f, 1.25f, 0.5f, track = TrackHint.WIDTH),
         ParamSpec("y", "Y", -0.25f, 1.25f, 0.5f, track = TrackHint.HEIGHT),
         ParamSpec("scale", "Scale", 0.1f, 4f, 1f, track = TrackHint.WIDTH),
+        ParamSpec("scaleX", "Scale X", 0.1f, 4f, 1f, track = TrackHint.WIDTH),
+        ParamSpec("scaleY", "Scale Y", 0.1f, 4f, 1f, track = TrackHint.HEIGHT),
         ParamSpec("rotation", "Rotation", -180f, 180f, 0f, track = TrackHint.ANGLE, format = "%.0f°"),
         ParamSpec("size", "Size", 0.05f, 1.5f, 0.72f, track = TrackHint.WIDTH),
         ParamSpec("opacity", "Opacity", 0f, 1f, 1f, track = TrackHint.OPACITY),
@@ -186,7 +188,7 @@ object Props {
         val el = doc.element(p[1]) ?: return null
         return when (p[2]) {
             "t" -> with(el.transform) {
-                when (p[3]) { "x" -> x; "y" -> y; "scale" -> scale; "rotation" -> rotation; "size" -> size; "opacity" -> opacity; "depth" -> depth; else -> null }
+                when (p[3]) { "x" -> x; "y" -> y; "scale" -> scale; "scaleX" -> scaleX; "scaleY" -> scaleY; "rotation" -> rotation; "size" -> size; "opacity" -> opacity; "depth" -> depth; else -> null }
             }
             "k" -> when (p[3]) { "tolerance" -> el.key.tolerance; "softness" -> el.key.softness; else -> null }
             "c" -> with(el.adjust) { when (p[3]) { "brightness" -> brightness; "contrast" -> contrast; "saturation" -> saturation; "hue" -> hue; else -> null } }
@@ -230,7 +232,7 @@ object Props {
                 "t" -> el.copy(
                     transform = with(el.transform) {
                         when (p[3]) {
-                            "x" -> copy(x = v); "y" -> copy(y = v); "scale" -> copy(scale = v); "rotation" -> copy(rotation = v)
+                            "x" -> copy(x = v); "y" -> copy(y = v); "scale" -> copy(scale = v); "scaleX" -> copy(scaleX = v); "scaleY" -> copy(scaleY = v); "rotation" -> copy(rotation = v)
                             "size" -> copy(size = v); "opacity" -> copy(opacity = v); "depth" -> copy(depth = v); else -> this
                         }
                     },

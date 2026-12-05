@@ -253,7 +253,6 @@ private fun fxSet(fx: Fx, which: String, v: Float) = when (which) {
 fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit = {}, onAdd: () -> Unit = {}, onBones: () -> Unit = {}) {
     val el = ui.selected ?: return NoElement()
     if (el.kind == ElementKind.FOLDER) { Hint("Folders don't move. Drag the elements into an Empty (Layers) to animate them together."); return }
-    if (el.kind == ElementKind.FX_BUNDLE) Hint("This motion is added to what the bundle reaches (see Sticker tab).")
     val m = el.motion
     val doc = ui.doc
     val comps = m.components()
@@ -262,6 +261,15 @@ fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, o
         // what the motion moves sits where the "Motions" label was (the camera and bundles have no target)
         if (el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) MotionTargetDropdown(el, doc, vm, Modifier.weight(1f))
         else Spacer(Modifier.weight(1f))
+        // what this tab's motion does, behind "?"
+        com.subspace.stickerlab.ui.common.InfoButton(
+            when (el.kind) {
+                ElementKind.FX_BUNDLE -> "This motion is added to what the bundle reaches (see Sticker tab)."
+                ElementKind.CAMERA -> "Camera motion moves the camera, not the elements: the export (and the preview in Camera view, Layers) " +
+                    "looks through it, so the scene moves the other way. Backgrounds stay, they fill the frame."
+                else -> motionTargetText(el)
+            } + "\n\nMotions combine, from the top down.",
+        )
         FilledTonalButton(onClick = onAdd, modifier = Modifier.height(32.dp)) {
             Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Add motion", fontSize = 12.sp)
         }
@@ -274,11 +282,6 @@ fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, o
             if (el.motionSpace == ModSpace.PER_PARTICLE) 1 else 0,
         ) { i -> vm.editSel { it.copy(motionSpace = if (i == 1) ModSpace.PER_PARTICLE else ModSpace.SYSTEM) } }
     }
-    if (el.kind == ElementKind.CAMERA) Hint(
-        "Camera motion moves the camera, not the elements: the export (and the preview in Camera view, Layers) " +
-            "looks through it, so the scene moves the other way. Backgrounds stay, they fill the frame.",
-    )
-    if (el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) MotionTargetHint(el)
     MotionFamily(el, doc, vm)
     if (comps.isEmpty()) Hint("No motion yet: tap Add motion and pick one from the previews. Motions combine, from the top down.")
     // Bones (floppiness) live with the motion: a row that leads to their own tab
@@ -616,7 +619,7 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
     }
 }
 
-private val TRANSFORM_KEYS = setOf("x", "y", "scale", "rotation")
+private val TRANSFORM_KEYS = setOf("x", "y", "scale", "scaleX", "scaleY", "rotation")
 
 /** The element's own anchor: where it turns and scales, and the default point of its effects. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -1094,10 +1097,13 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
     val o = doc.output
     val set: (OutputSettings.() -> OutputSettings) -> Unit = { f -> vm.update { it.copy(output = it.output.f()) } }
     val commit = vm::commit
-    Text(
-        "${o.size} × ${o.size} px · ${o.frames} frames · %.2f s · %.1f fps".format(o.seconds, o.fps),
-        fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
-    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "${o.size} × ${o.size} px · ${o.frames} frames · %.2f s · %.1f fps".format(o.seconds, o.fps),
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f).padding(start = 4.dp),
+        )
+        com.subspace.stickerlab.ui.common.InfoButton("Timing: tap a value's name to lock it: changing one of the other two then changes the third.")
+    }
     Foldout("out/size", "Picture size", Icons.Filled.AspectRatio) {
     val sizeIdx = OUTPUT_SIZES.indexOf(o.size).takeIf { it >= 0 } ?: OUTPUT_SIZES.indexOf(512)
     CompactSlider(
@@ -1108,7 +1114,6 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
     )
     }
     Foldout("out/timing", "Timing", Icons.Filled.Timer) {
-    Hint("Tap a name to lock it: changing one of the other two then changes the third.")
     // tap a label to lock that value: changing one of the other two then changes the third
     val mark: (TimingLock) -> Unit = { l -> vm.edit { it.copy(output = it.output.locked(l)) } }
     CompactSlider(

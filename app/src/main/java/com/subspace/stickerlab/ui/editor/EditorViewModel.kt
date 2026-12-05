@@ -295,6 +295,8 @@ data class EditorUi(
     val selectedBone: String? = null,
     val showAnchors: Boolean = false,
     val importing: Boolean = false,
+    /** Effects (ids) open in the Effects tab right now: Performance mode still draws these. */
+    val openEffects: Set<String> = emptySet(),
 ) {
     val selected: Element? get() = doc.element(selectedId) ?: doc.elements.lastOrNull { it.kind == ElementKind.STICKER } ?: doc.elements.lastOrNull()
 }
@@ -425,7 +427,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var exportJob: Job? = null
     private var thumbJob: Job? = null
 
-    private fun previewEdge(el: Element) = ceil(PREVIEW * el.transform.size * el.transform.scale.coerceAtMost(2.5f) * 1.25f).toInt()
+    private fun previewEdge(el: Element) = ceil(PREVIEW * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt()
 
     fun load(id: String) {
         if (dir != null) return
@@ -1330,22 +1332,41 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun previewDoc(u: EditorUi): AnimDoc {
         val tool = u.rigTool
-        if (tool == null && !u.solo) return u.doc
         val st = appPrefs.settings.value
+        if (tool == null && !u.solo && !st.performanceMode) return u.doc
         val sel = u.selected?.id?.takeIf { it != AnimDoc.CAMERA_ID }
-        val key = arrayOf<Any?>(u.doc, tool?.elementId, tool?.locked, st.boneShowScene, st.boneHideChildren, if (tool == null) sel else null)
+        val key = arrayOf<Any?>(
+            u.doc, tool?.elementId, tool?.locked, st.boneShowScene, st.boneHideChildren, if (tool == null && u.solo) sel else null,
+            st.performanceMode, if (st.performanceMode) u.openEffects else null,
+        )
         synchronized(this) {
             val k0 = pvKey
             if (pvDoc != null && k0.size == key.size && k0[0] === key[0] && (1 until key.size).all { k0[it] == key[it] }) return pvDoc!!
         }
-        val out = when {
+        val base = when {
             tool != null -> rigStill(u.doc, tool.elementId, tool.locked, st.boneShowScene, st.boneHideChildren)
-            sel != null -> u.doc.copy(solo = setOf(sel) + descendants(u.doc, sel))
+            u.solo && sel != null -> u.doc.copy(solo = setOf(sel) + descendants(u.doc, sel))
             else -> u.doc
         }
+        val out = if (st.performanceMode) withoutHeavy(base, u.openEffects) else base
         synchronized(this) { pvKey = key; pvDoc = out }
         return out
     }
+
+    /** Performance mode: the heavy effects switched off, except those in [keep] (open in the Effects tab). */
+    private fun withoutHeavy(d: AnimDoc, keep: Set<String>): AnimDoc {
+        val heavy = com.subspace.stickerlab.data.ModSpecs.HEAVY
+        if (d.elements.none { e -> e.mods.any { it.on && it.type in heavy && it.id !in keep } }) return d
+        return d.copy(
+            elements = d.elements.map { e ->
+                if (e.mods.none { it.on && it.type in heavy && it.id !in keep }) e
+                else e.copy(mods = e.mods.map { if (it.on && it.type in heavy && it.id !in keep) it.copy(on = false) else it })
+            },
+        )
+    }
+
+    /** The effects open in the Effects tab (drawn even in Performance mode). */
+    fun setOpenEffects(ids: Set<String>) { if (_ui.value.openEffects != ids) _ui.update { it.copy(openEffects = ids) } }
 
     private fun descendants(d: AnimDoc, id: String): Set<String> = d.elements.filter { it.id != id && d.isInside(it.id, id) }.map { it.id }.toSet()
 
@@ -2167,7 +2188,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startPlacing(p: Placing?) {
-        turnStart = null
+        turnStart = null; placeDrag = null
         recording = null; recordFrom = null
         // only placing an anchor needs the anchors shown (moving / turning an element does not)
         _ui.update { it.copy(placing = p, showAnchors = it.showAnchors || p?.kind?.showsAnchors == true) }
@@ -2231,9 +2252,47 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (final) commit()
     }
 
-    /** Anchor mode: puts the current target at normalized frame position ([nx], [ny]). [final] = end of the gesture. */
+    /** A relative point drag: where the finger went down and where the point was then (frame 0..1). */
+    private var placeDrag: Pair<Pair<Float, Float>, Pair<Float, Float>>? = null
+
+    /**
+     * Anchor mode: puts the current target at normalized frame position ([nx], [ny]). [final] = end of the gesture.
+     * Anchors and other points (effect anchors, the element anchor, path points and handles) move like bone
+     * joints: a drag moves them by a share of the finger's way from where they are (fine placing,
+     * [AppSettings.boneJointSpeed]); a tap still puts them where it lands.
+     */
     fun placeAt(nx: Float, ny: Float, final: Boolean) {
         val p = _ui.value.placing ?: return
+        val relative = p.kind == Placing.Kind.ANCHOR || p.kind == Placing.Kind.EFFECT_ANCHOR || p.kind == Placing.Kind.PIVOT ||
+            p.kind == Placing.Kind.PATH_POINT || p.kind == Placing.Kind.PATH_HANDLE
+        if (relative) {
+            val start = placeDrag
+            if (start == null) {
+                // a tap: right there
+                if (final) { placeAbsolute(p, nx, ny, true); return }
+                // a drag begins: from where the point is shown now
+                val ov = _overlay.value
+                val markId = when (p.kind) {
+                    Placing.Kind.PIVOT -> "pivot:${p.id}"
+                    Placing.Kind.PATH_HANDLE -> "h:${p.id}"
+                    else -> p.id
+                }
+                val mark = (ov.anchors + ov.pivots).firstOrNull { it.id == markId }
+                placeDrag = (nx to ny) to (mark?.let { it.x to it.y } ?: (nx to ny))
+                return
+            }
+            val k = appPrefs.settings.value.boneJointSpeed.coerceIn(0.05f, 1f)
+            val (f0, m0) = start
+            val tx = m0.first + (nx - f0.first) * k
+            val ty = m0.second + (ny - f0.second) * k
+            if (final) placeDrag = null
+            placeAbsolute(p, tx, ty, final)
+            return
+        }
+        placeAbsolute(p, nx, ny, final)
+    }
+
+    private fun placeAbsolute(p: Placing, nx: Float, ny: Float, final: Boolean) {
         when (p.kind) {
             Placing.Kind.ELEMENT_ROTATE, Placing.Kind.ELEMENT_SCALE -> { turnAt(p, nx * PREVIEW, ny * PREVIEW, final); return }
             Placing.Kind.PATH_POINT -> { placePathPoint(p, nx * PREVIEW, ny * PREVIEW, final); return }

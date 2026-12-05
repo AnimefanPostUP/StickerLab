@@ -148,8 +148,9 @@ object SpecialMotion {
         m.postRotate(rot)
         // the offset is in the parent's space: undo the element's own rotation and scale
         val rad = Math.toRadians(-tr.rotation.toDouble())
-        val k = 1f / tr.scale.coerceAtLeast(0.01f)
-        m.postTranslate(((ox * cos(rad) - oy * sin(rad)) * k).toFloat(), ((ox * sin(rad) + oy * cos(rad)) * k).toFloat())
+        val kx = 1f / (tr.scale * tr.scaleX).coerceAtLeast(0.01f)
+        val ky = 1f / (tr.scale * tr.scaleY).coerceAtLeast(0.01f)
+        m.postTranslate(((ox * cos(rad) - oy * sin(rad)) * kx).toFloat(), ((ox * sin(rad) + oy * cos(rad)) * ky).toFloat())
         return m
     }
 }

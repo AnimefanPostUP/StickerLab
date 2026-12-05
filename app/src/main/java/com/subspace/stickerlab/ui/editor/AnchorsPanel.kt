@@ -83,10 +83,15 @@ fun AnchorsPanel(ui: EditorUi, vm: EditorViewModel, anchorSlot: List<ClipEntry>,
                 modifier = Modifier.height(34.dp),
             ) { Text("Paste ${a.name}", fontSize = 12.sp, maxLines = 1) }
         }
+        Spacer(Modifier.weight(1f))
+        com.subspace.stickerlab.ui.common.InfoButton(
+            "Add an anchor, then tap the preview to place it, or drag to move it from where it is (fine placing, like bone joints). " +
+                "Name them: in every effect you can pick them from a list.",
+        )
     }
     CompactToggle("Show anchors on the preview", ui.showAnchors || ui.placing != null) { vm.setShowAnchors(it) }
     if (doc.anchors.isEmpty()) {
-        Hint("No anchors yet. Add one, then tap the preview to place it. Name them: in every effect you can pick them from a list.")
+        Hint("No anchors yet.")
     }
     doc.anchors.forEach { a -> AnchorItem(a, ui, vm, onPlace) }
 }

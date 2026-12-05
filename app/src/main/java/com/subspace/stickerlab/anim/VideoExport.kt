@@ -62,7 +62,7 @@ object VideoExport {
         val size = edge(o.size)
         val fps = o.fps.roundToInt().coerceIn(1, 60)
         val frameUs = 1_000_000L * o.delayCs / 100
-        val prepared = StickerCache({ images }) { el -> ceil(size * el.transform.size * el.transform.scale * 1.3f).toInt() }
+        val prepared = StickerCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
         val renderer = FrameRenderer(size)
         val frame = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val flat = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)

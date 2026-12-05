@@ -102,15 +102,15 @@ fun MotionTargetDropdown(el: Element, doc: AnimDoc, vm: EditorViewModel, modifie
 
 /** What the current motion target means. */
 @Composable
-fun MotionTargetHint(el: Element) {
-    Hint(
+fun MotionTargetHint(el: Element) = Hint(motionTargetText(el))
+
+/** What the element's motion target means. */
+fun motionTargetText(el: Element): String =
         when (el.motionTarget) {
             MotionTarget.SELF -> "Moves only this element; its children stay hooked onto its placement."
             MotionTarget.WITH_CHILDREN -> "Moves this element and everything inside it (like a parent in Unity)."
             MotionTarget.OTHER -> "This element stays; its motion moves the element picked here (and that one's children as its own Target says)."
-        },
-    )
-}
+        }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

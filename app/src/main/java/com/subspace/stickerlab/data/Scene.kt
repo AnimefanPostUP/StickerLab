@@ -149,6 +149,9 @@ data class Transform(
     val scale: Float = 1f,
     val rotation: Float = 0f,
     val size: Float = 0.72f,
+    /** Stretch along the element's own X / Y (on top of [scale]; 1 = as is). */
+    val scaleX: Float = 1f,
+    val scaleY: Float = 1f,
     val opacity: Float = 1f,
     val followMove: Boolean = true,
     val followScale: Boolean = true,
@@ -158,7 +161,10 @@ data class Transform(
     val flipY: Boolean = false,
     /** Depth for the camera's field of view ([LensSpecs]): + = further away, − = nearer; added to its parent's. */
     val depth: Float = 0f,
-)
+) {
+    /** The largest scale along any axis (for how big its picture is prepared). */
+    val maxScale: Float get() = scale * kotlin.math.max(scaleX, scaleY)
+}
 
 /**
  * The element's own anchor (pivot), in its local space like [Anchor] (frame units, 0 / 0 = its
@@ -281,8 +287,9 @@ data class Element(
         fun shift(pv: ElementPivot): Pair<Float, Float> {
             if (!pv.on) return 0f to 0f
             val r = Math.toRadians(tr.rotation.toDouble())
-            val rx = tr.scale * (pv.x * kotlin.math.cos(r) - pv.y * kotlin.math.sin(r)).toFloat()
-            val ry = tr.scale * (pv.x * kotlin.math.sin(r) + pv.y * kotlin.math.cos(r)).toFloat()
+            val sx = tr.scale * tr.scaleX * pv.x; val sy = tr.scale * tr.scaleY * pv.y
+            val rx = (sx * kotlin.math.cos(r) - sy * kotlin.math.sin(r)).toFloat()
+            val ry = (sx * kotlin.math.sin(r) + sy * kotlin.math.cos(r)).toFloat()
             return pv.x - rx to pv.y - ry
         }
         val (ox, oy) = shift(pivot); val (nx, ny) = shift(p)

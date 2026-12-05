@@ -114,11 +114,19 @@ fun EffectsPanel(
 ) {
     val el = ui.selected ?: return NoElement()
     if (!el.kind.draws && el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) { Hint("${el.kind.label}s hold no picture: add effects to the elements inside, or put an FX Bundle in it."); return }
-    if (el.kind == ElementKind.CAMERA) Hint("Camera effects work on the finished picture (everything the camera sees, like a filter on the output), after every element's own effects. Shown with the camera view on and in the export.")
-    if (el.kind == ElementKind.FX_BUNDLE) Hint("These effects are added to every element the bundle reaches (${el.bundle.target.label.lowercase()}, see Element tab).")
     val host = LocalPropHost.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("${el.name}: ${el.mods.size} effects", Modifier.weight(1f).padding(start = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text("${el.name}: ${el.mods.size} effects", Modifier.weight(1f, fill = false).padding(start = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            com.subspace.stickerlab.ui.common.InfoButton(
+                when (el.kind) {
+                    ElementKind.CAMERA -> "Camera effects work on the finished picture (everything the camera sees, like a filter on the output), after every element's own effects. Shown with the camera view on and in the export.\n\n"
+                    ElementKind.FX_BUNDLE -> "These effects are added to every element the bundle reaches (${el.bundle.target.label.lowercase()}, see Element tab).\n\n"
+                    else -> ""
+                } + "Effects are modifiers, applied top to bottom: add as many as you like (also several of one kind), " +
+                    "change their order and blend mode. Copy them to other elements with ⋮ or the copy button.",
+            )
+        }
         MiniButton(Icons.Filled.ContentCopy, "Copy all effects", enabled = el.mods.isNotEmpty()) { vm.copyAllEffects(el.id) }
         val latest = effectSlot.firstOrNull()
         MiniButton(Icons.Filled.ContentPaste, "Paste effects as new", enabled = latest != null) { latest?.let { vm.pasteEffectsAsNew(it, el.id) } }
@@ -127,10 +135,7 @@ fun EffectsPanel(
         }
     }
     if (el.mods.isEmpty()) {
-        Hint(
-            "No effects yet. Effects are modifiers: add as many as you like (also several of one kind), " +
-                "change their order and blend mode. Copy them to other elements with ⋮ or the copy button.",
-        )
+        Hint("No effects yet: tap + Effect.")
     }
     // Bones are set in their own tab (they stay in the stack: the effects after them see the bent picture)
     val shown = el.mods.filter { it.type != ModType.BEND }

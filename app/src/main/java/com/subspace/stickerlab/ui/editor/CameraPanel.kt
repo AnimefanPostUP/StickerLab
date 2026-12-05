@@ -28,7 +28,7 @@ fun CameraLensPanel(ui: EditorUi, vm: EditorViewModel) {
             val path = Props.lens(cam.id, spec.key)
             ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
         }
-        Hint(
+        val lensInfo = (
             if (cam.lensValue("fov") > 0f) {
                 "Field of view: every element gets a depth from its place in Layers (the bottom far away, the top near) " +
                     "plus its own Depth (Element tab). Far ones look smaller and move less when the camera moves; " +
@@ -36,10 +36,10 @@ fun CameraLensPanel(ui: EditorUi, vm: EditorViewModel) {
             } else {
                 "Zoom, scale and roll work on the whole picture about its center; Frame X / Y move the view. " +
                     "Field of view adds fake depth: far elements smaller, near ones bigger, with parallax when the camera moves."
-            },
-        )
+            }
+        ) + "\n\n" + if (ui.cameraView) "Previewing through the camera." else "Turn on Camera view (Layers) to see it in the preview."
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Hint(if (ui.cameraView) "Previewing through the camera." else "Turn on Camera view (Layers) to see it in the preview.")
+            com.subspace.stickerlab.ui.common.InfoButton(lensInfo)
             Spacer(Modifier.weight(1f))
             if (!ui.cameraView) TextButton(onClick = { vm.setCameraView(true) }) { Text("View", fontSize = 12.sp) }
             if (changed || cam.lensValue("spread") != 0.5f || cam.lensValue("focus") != 0f) {

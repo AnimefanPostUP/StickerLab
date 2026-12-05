@@ -164,7 +164,7 @@ class SceneEval(
                 ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> {
                     sticker = if (el.kind != ElementKind.STICKER) {
                         // drawn sharp for its size in the frame (in steps, so small changes reuse the picture)
-                        val edge = ceil(s * el.transform.size * max(1f, el.transform.scale) * 1.3f / 32f).toInt() * 32
+                        val edge = ceil(s * el.transform.size * max(1f, el.transform.maxScale) * 1.3f / 32f).toInt() * 32
                         if (el.kind == ElementKind.TEXT) TextPictures.get(el.text, edge) else ShapePictures.get(el, edge)
                     } else src.get(el)
                     sticker?.let { p ->
@@ -226,7 +226,7 @@ class SceneEval(
         // rotation and scale turn about the element's own anchor
         val pv = el.pivot.takeIf { it.on }
         if (pv != null) m.setTranslate(-pv.x * s, -pv.y * s)
-        m.postScale(tr.scale, tr.scale)
+        m.postScale(tr.scale * tr.scaleX, tr.scale * tr.scaleY)
         m.postRotate(tr.rotation)
         if (pv != null) m.postTranslate(pv.x * s, pv.y * s)
         val parent = doc.spaceParent(el)

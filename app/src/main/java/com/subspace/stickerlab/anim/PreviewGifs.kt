@@ -92,7 +92,7 @@ object PreviewGifs {
         val o = doc.output
         val n = o.frames.coerceAtLeast(1)
         val step = ceil(n / MAX_FRAMES.toFloat()).toInt().coerceAtLeast(1)
-        val src = StickerCache({ images }) { el -> ceil(EDGE * el.transform.size * el.transform.scale.coerceAtMost(2.5f) * 1.3f).toInt() }
+        val src = StickerCache({ images }) { el -> ceil(EDGE * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.3f).toInt() }
         val renderer = FrameRenderer(EDGE)
         val frame = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
         val px = IntArray(EDGE * EDGE)

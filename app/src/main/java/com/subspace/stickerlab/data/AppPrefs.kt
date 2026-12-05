@@ -23,6 +23,17 @@ enum class PreviewBackground(val label: String) {
     CUSTOM("Custom"),
 }
 
+/** The helper drawings over the editor preview that the eye button's menu hides one by one. */
+enum class OverlayPart(val label: String) {
+    BONES("Bones"),
+    ANCHORS("Anchors"),
+    POINTS("Effect anchors & path points"),
+    SELECTION("Selection frame"),
+    EMPTIES("Empties"),
+    PARENT("Parent line"),
+    PATH("Motion path"),
+}
+
 /** App-wide settings (not per project). */
 @Serializable
 data class AppSettings(
@@ -68,6 +79,15 @@ data class AppSettings(
     val boneJointSpeed: Float = 0.25f,
     /** Pictures per row in the add-effect / add-motion menus and the prefabs (3..5). */
     val pickerColumns: Int = 4,
+    /** Editor preview: the helper drawings (bones, anchors, selection…) all switched off by the eye button. */
+    val overlayOff: Boolean = false,
+    /** Editor preview: the helper drawings hidden one by one (see [OverlayPart], by name). */
+    val overlayHidden: Set<String> = emptySet(),
+    /**
+     * Performance mode: heavy effects (blurs and the like) are skipped in the editor preview, except
+     * the effect open in the Effects tab. Exports always draw everything.
+     */
+    val performanceMode: Boolean = false,
 ) {
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20
