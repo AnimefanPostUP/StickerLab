@@ -86,11 +86,11 @@ class SceneEval(
             var content: Matrix? = null
             var sticker: PreparedSticker? = null
             when (el.kind) {
-                ElementKind.STICKER, ElementKind.TEXT -> {
-                    sticker = if (el.kind == ElementKind.TEXT) {
+                ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> {
+                    sticker = if (el.kind != ElementKind.STICKER) {
                         // drawn sharp for its size in the frame (in steps, so small changes reuse the picture)
                         val edge = ceil(s * el.transform.size * max(1f, el.transform.scale) * 1.3f / 32f).toInt() * 32
-                        TextPictures.get(el.text, edge)
+                        if (el.kind == ElementKind.TEXT) TextPictures.get(el.text, edge) else ShapePictures.get(el, edge)
                     } else src.get(el)
                     sticker?.let { p ->
                         val w = p.sticker.width; val h = p.sticker.height
@@ -672,7 +672,7 @@ class FrameRenderer(
 
     /** The effects drawn on [el]'s layer (the color adjustment first), as in [drawElementNow]. */
     private fun activeMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> =
-        listOfNotNull(el.adjustMod()) + el.mods.filter { it.on && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
+        listOfNotNull(el.adjustMod()) + el.mods.filter { it.on && !it.type.isText && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
 
     /** The [LayerCache] key of [st]'s finished layer at loop time [t] of [ev]. */
     private fun elementKey(ev: SceneEval, st: ElementState): String = "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}"
@@ -709,7 +709,7 @@ class FrameRenderer(
     private fun drawElementNow(ev: SceneEval, st: ElementState, t: Float, gpu: Boolean): Pair<Layer, Float>? {
         val el = st.el
         when (el.kind) {
-            ElementKind.STICKER, ElementKind.TEXT -> if (st.sticker == null) return null
+            ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> if (st.sticker == null) return null
             ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.CAMERA -> return null
             ElementKind.PARTICLES, ElementKind.BACKGROUND -> {}
         }
@@ -737,7 +737,7 @@ class FrameRenderer(
         lc.translate(o, o)
         val s = size.toFloat()
         when (el.kind) {
-            ElementKind.STICKER, ElementKind.TEXT -> lc.drawBitmap(st.sticker!!.sticker, st.content!!, stickerPaint)
+            ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> drawPicture(st, lc, stickerPaint, t)
             ElementKind.PARTICLES -> drawParticles(ev, st, t, lc)
             ElementKind.BACKGROUND -> Patterns.draw(lc, el.pattern.copy(on = true), size, t, patternPaint)
             ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.CAMERA -> {}
@@ -852,6 +852,21 @@ class FrameRenderer(
     }
 
     /** The element without effects at loop time [tt] (for the motion trail). */
+    /**
+     * [st]'s picture placed in the frame; a text with text effects ([TextFx]) letter by letter at
+     * loop time [t] instead.
+     */
+    private fun drawPicture(st: ElementState, c: Canvas, paint: Paint, t: Float) {
+        val p = st.sticker ?: return
+        val tm = textMods(st.el)
+        if (tm.isEmpty()) { c.drawBitmap(p.sticker, st.content!!, paint); return }
+        val plain = paint.alpha == 255 && paint.colorFilter == null && (paint.blendMode == null || paint.blendMode == android.graphics.BlendMode.SRC_OVER)
+        val n = if (plain) c.save() else c.saveLayer(null, paint)
+        c.concat(st.content!!)
+        TextFx.draw(c, TextPictures.layout(st.el.text, p.edge), tm, t)
+        c.restoreToCount(n)
+    }
+
     private fun drawBase(doc: AnimDoc, id: String, tt: Float, c: Canvas, paint: Paint, ev: SceneEval) {
         val e2 = evalAt(doc, ev.source, tt, ev)
         val st = e2.state(id) ?: return
@@ -861,9 +876,9 @@ class FrameRenderer(
         var dx = st.wrapX - (ev.state(id)?.wrapX ?: 0f)
         dx -= s * kotlin.math.round(dx / s)
         when (st.el.kind) {
-            ElementKind.STICKER, ElementKind.TEXT -> st.sticker?.let { p ->
+            ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> if (st.sticker != null) {
                 c.save(); c.translate(dx, 0f)
-                c.drawBitmap(p.sticker, st.content!!, paint)
+                drawPicture(st, c, paint, tt)
                 c.restore()
             }
             ElementKind.PARTICLES -> {
@@ -905,8 +920,15 @@ class FrameRenderer(
             com.subspace.stickerlab.data.ModType.BLUR, com.subspace.stickerlab.data.ModType.VIGNETTE,
             com.subspace.stickerlab.data.ModType.PIXELATE, com.subspace.stickerlab.data.ModType.RGB_SPLIT,
             com.subspace.stickerlab.data.ModType.GRADIENT_MAP, com.subspace.stickerlab.data.ModType.HUE_CYCLE,
-            com.subspace.stickerlab.data.ModType.ZOOM_BLUR,
+            com.subspace.stickerlab.data.ModType.ZOOM_BLUR, com.subspace.stickerlab.data.ModType.GRADIENT,
+            com.subspace.stickerlab.data.ModType.CURVES, com.subspace.stickerlab.data.ModType.PHOTO_FILTER,
+            com.subspace.stickerlab.data.ModType.THRESHOLD, com.subspace.stickerlab.data.ModType.NOISE,
+            com.subspace.stickerlab.data.ModType.GLARE,
         )
+
+        /** [el]'s text effects (letters drawn one by one): only a Text has them. */
+        internal fun textMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> =
+            if (el.kind != ElementKind.TEXT) emptyList() else el.mods.filter { it.on && it.opacity > 0f && it.type.isText }
 
         /**
          * True when [el]'s layer with the effects [mods] is the same at every moment of the loop,
@@ -914,7 +936,9 @@ class FrameRenderer(
          * Particles and backgrounds (patterns move) always change.
          */
         internal fun still(el: Element, mods: List<com.subspace.stickerlab.data.VisualMod>): Boolean {
-            if (el.kind != ElementKind.STICKER && el.kind != ElementKind.TEXT) return false
+            if (el.kind != ElementKind.STICKER && el.kind != ElementKind.TEXT && el.kind != ElementKind.SHAPE) return false
+            // moving letters
+            if (textMods(el).isNotEmpty()) return false
             return mods.all { m ->
                 m.type in STILL && m.anchor.mode == AnchorMode.DEFAULT && (m.spec.param("speed") == null || m.i("speed") == 0)
             }

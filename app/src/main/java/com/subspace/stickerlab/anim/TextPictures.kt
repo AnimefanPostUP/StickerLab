@@ -1,20 +1,117 @@
 package com.subspace.stickerlab.anim
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.net.Uri
+import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.TextAlign
 import com.subspace.stickerlab.data.TextFont
 import com.subspace.stickerlab.data.TextSettings
+import com.subspace.stickerlab.data.VisualMod
+import java.io.File
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.sin
+
+/**
+ * Fonts of Text elements: the built-in families ([TextFont]), font files of the device
+ * ("sys:<path>") and font files imported into the app ("app:<name>", in [dir], shared by all
+ * projects). See [TextSettings.fontFile].
+ */
+object Fonts {
+    @Volatile private var dir: File? = null
+
+    /** Call once at start (where imported fonts live). */
+    fun init(context: Context) {
+        if (dir == null) dir = File(context.applicationContext.filesDir, "fonts").apply { mkdirs() }
+    }
+
+    private val faces = HashMap<String, Typeface>()
+
+    /** The typeface of [t]: its font file if set and present, else its built-in font. */
+    @Synchronized
+    fun typeface(t: TextSettings): Typeface {
+        val file = t.fontFile.takeIf { it.isNotEmpty() }?.let(::file)
+        val key = file?.path ?: "${t.font.name}"
+        return faces.getOrPut(key) {
+            if (file != null) runCatching { Typeface.createFromFile(file) }.getOrNull() ?: builtIn(t.font)
+            else builtIn(t.font)
+        }
+    }
+
+    private fun builtIn(f: TextFont): Typeface {
+        val style = when {
+            f.bold && f.italic -> Typeface.BOLD_ITALIC
+            f.bold -> Typeface.BOLD
+            f.italic -> Typeface.ITALIC
+            else -> Typeface.NORMAL
+        }
+        return runCatching { Typeface.create(f.family, style) }.getOrDefault(Typeface.DEFAULT_BOLD)
+    }
+
+    /** The file of a font reference, if it exists here. */
+    fun file(ref: String): File? = when {
+        ref.startsWith("sys:") -> File(ref.removePrefix("sys:"))
+        ref.startsWith("app:") -> dir?.let { File(it, ref.removePrefix("app:")) }
+        else -> null
+    }?.takeIf { it.isFile }
+
+    /** A readable name of a font reference ("DancingScript-Bold.ttf" → "Dancing Script Bold"). */
+    fun label(ref: String): String {
+        val n = ref.substringAfterLast('/').substringAfter(':').substringBeforeLast('.')
+        return n.replace('-', ' ').replace('_', ' ').replace(Regex("(?<=[a-z])(?=[A-Z])"), " ").trim()
+    }
+
+    /** Fonts imported into the app ("app:" references), by name. */
+    fun imported(): List<String> =
+        dir?.listFiles { f -> f.isFile && f.extension.lowercase() in EXT }?.map { "app:" + it.name }?.sortedBy { label(it).lowercase() }.orEmpty()
+
+    /**
+     * Font files of the device worth offering (Latin text fonts; the many script fonts for other
+     * languages and the default ones are left out), as "sys:" references.
+     */
+    val system: List<String> by lazy {
+        runCatching {
+            android.graphics.fonts.SystemFonts.getAvailableFonts().mapNotNull { it.file }
+                .filter { f -> f.extension.lowercase() in EXT && SKIP.none { f.name.startsWith(it) } }
+                .distinctBy { it.name }
+                .map { "sys:" + it.path }
+                .sortedBy { label(it).lowercase() }
+        }.getOrDefault(emptyList())
+    }
+
+    /** Copies the font file at [uri] into the app's fonts; its "app:" reference (null = not a font). */
+    fun import(context: Context, uri: Uri, name: String?): String? {
+        init(context)
+        val d = dir ?: return null
+        val base = (name ?: "font.ttf").replace(Regex("[^A-Za-z0-9._ -]"), "_").let { if (it.substringAfterLast('.', "").lowercase() in EXT) it else "$it.ttf" }
+        val out = File(d, base)
+        context.contentResolver.openInputStream(uri)?.use { i -> out.outputStream().use { o -> i.copyTo(o) } } ?: return null
+        // not a font (or a broken one): not kept
+        if (runCatching { Typeface.createFromFile(out) }.getOrNull() == null) { out.delete(); return null }
+        synchronized(this) { faces.remove(out.path) }
+        return "app:" + out.name
+    }
+
+    fun delete(ref: String) {
+        if (!ref.startsWith("app:")) return
+        file(ref)?.delete()
+    }
+
+    private val EXT = setOf("ttf", "otf")
+    private val SKIP = listOf("Noto", "Roboto", "Android", "DroidSansFallback", "NanumGothic", "MTLmr", "SysSans", "GoogleSans", "Clock", "Emoji")
+}
 
 /**
  * The pictures of Text elements: the text drawn into a bitmap whose long edge is [edge] pixels,
  * then used like a sticker's picture (placed by the transform, effects on top). Kept per text,
- * look and size (a few dozen), shared by every renderer.
+ * look and size (a few dozen), shared by every renderer. With text effects ([TextFx]) the letters
+ * are drawn one by one into the frame instead, along the same [layout].
  */
 object TextPictures {
     private const val MAX = 48
@@ -26,12 +123,8 @@ object TextPictures {
     private val cache = object : LinkedHashMap<Key, PreparedSticker>(MAX, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, PreparedSticker>?) = size > MAX
     }
-
-    private val faces = HashMap<TextFont, Typeface>()
-
-    @Synchronized
-    private fun face(f: TextFont): Typeface = faces.getOrPut(f) {
-        runCatching { Typeface.create(f.family, if (f.bold) Typeface.BOLD else Typeface.NORMAL) }.getOrDefault(Typeface.DEFAULT_BOLD)
+    private val layouts = object : LinkedHashMap<Key, TextLayout>(MAX, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, TextLayout>?) = size > MAX
     }
 
     /** The picture of [t] with a long edge of [edge] pixels; null = nothing to show (no text). */
@@ -40,14 +133,41 @@ object TextPictures {
         val e = edge.coerceIn(16, 4096)
         val k = Key(t, e)
         synchronized(cache) { cache[k]?.let { return it } }
-        val p = PreparedSticker(render(t, e), null)
+        val p = PreparedSticker(render(t, e), null, e)
         synchronized(cache) { cache[k] = p }
         return p
     }
 
-    fun render(t: TextSettings, edge: Int): Bitmap {
+    /** One letter (a grapheme: emoji and accents stay whole) of a [TextLayout], in reference units. */
+    class Glyph(val text: String, val x: Float, val baseline: Float, val width: Float, val index: Int)
+
+    /**
+     * Where every letter of [t] goes in its picture: reference units ([REF] text size) scaled by
+     * [scale] into the picture ([w] × [h] pixels). [paint] is set up for the text (fill).
+     */
+    class TextLayout(
+        val w: Int, val h: Int, val scale: Float, val glyphs: List<Glyph>, val lines: List<Triple<String, Float, Float>>,
+        val glyphH: Float, val ascent: Float, val stroke: Float, private val t: TextSettings,
+    ) {
+        fun paint(): Paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+            typeface = Fonts.typeface(t)
+            textSize = REF
+            letterSpacing = t.letterSpacing
+        }
+        val settings get() = t
+    }
+
+    fun layout(t: TextSettings, edge: Int): TextLayout {
+        val k = Key(t, edge)
+        synchronized(layouts) { layouts[k]?.let { return it } }
+        val l = buildLayout(t, edge)
+        synchronized(layouts) { layouts[k] = l }
+        return l
+    }
+
+    private fun buildLayout(t: TextSettings, edge: Int): TextLayout {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-            typeface = face(t.font)
+            typeface = Fonts.typeface(t)
             textSize = REF
             letterSpacing = t.letterSpacing
         }
@@ -63,9 +183,9 @@ object TextPictures {
         val w = textW + 2 * pad
         val h = glyphH + lineH * (lines.size - 1) + 2 * pad
         val scale = edge / max(w, h)
-        val bmp = Bitmap.createBitmap(max(1, ceil(w * scale).toInt()), max(1, ceil(h * scale).toInt()), Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        c.scale(scale, scale)
+        val placed = ArrayList<Triple<String, Float, Float>>()
+        val glyphs = ArrayList<Glyph>()
+        var index = 0
         lines.forEachIndexed { i, line ->
             val x = pad + when (t.align) {
                 TextAlign.LEFT -> 0f
@@ -73,9 +193,32 @@ object TextPictures {
                 TextAlign.RIGHT -> textW - widths[i]
             }
             val y = pad - fm.ascent + i * lineH
-            if (stroke > 0f && Color.alpha(t.outlineArgb) > 0) {
+            placed += Triple(line, x, y)
+            val it = java.text.BreakIterator.getCharacterInstance()
+            it.setText(line)
+            var start = it.first()
+            var end = it.next()
+            while (end != java.text.BreakIterator.DONE) {
+                val g = line.substring(start, end)
+                val gx = x + paint.measureText(line, 0, start)
+                if (g.isNotBlank()) glyphs += Glyph(g, gx, y, paint.measureText(g), index++)
+                start = end
+                end = it.next()
+            }
+        }
+        return TextLayout(max(1, ceil(w * scale).toInt()), max(1, ceil(h * scale).toInt()), scale, glyphs, placed, glyphH, -fm.ascent, stroke, t)
+    }
+
+    fun render(t: TextSettings, edge: Int): Bitmap {
+        val l = layout(t, edge)
+        val bmp = Bitmap.createBitmap(l.w, l.h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.scale(l.scale, l.scale)
+        val paint = l.paint()
+        for ((line, x, y) in l.lines) {
+            if (l.stroke > 0f && Color.alpha(t.outlineArgb) > 0) {
                 paint.style = Paint.Style.STROKE
-                paint.strokeWidth = stroke
+                paint.strokeWidth = l.stroke
                 paint.strokeJoin = Paint.Join.ROUND
                 paint.color = t.outlineArgb
                 c.drawText(line, x, y, paint)
@@ -85,5 +228,129 @@ object TextPictures {
             c.drawText(line, x, y, paint)
         }
         return bmp
+    }
+}
+
+/**
+ * Text effects ([ModType.isText]): the letters of a Text element drawn one by one, each moved,
+ * turned, scaled, colored or hidden by the effects together, in the picture's pixels (the caller
+ * places them in the frame). Several text effects add up (a wave and rainbow letters, …).
+ */
+object TextFx {
+    private class Look(var dx: Float = 0f, var dy: Float = 0f, var rot: Float = 0f, var sx: Float = 1f, var sy: Float = 1f, var color: Int? = null, var shown: Boolean = true)
+
+    /** Draws [l]'s letters at loop time [t] with the text effects [mods] into [c] (picture pixels). */
+    fun draw(c: Canvas, l: TextPictures.TextLayout, mods: List<VisualMod>, t: Float) {
+        val n = l.glyphs.size
+        if (n == 0) return
+        val looks = Array(n) { Look() }
+        var cursorAfter = -2
+        val h = l.glyphH
+        for (m in mods) {
+            if (!m.on || m.opacity <= 0f) continue
+            val speed = m.i("speed")
+            val tt = if (!m.timing.isLinear || m.offset != 0f) m.timing.warp(shifted(t, m.offset), kotlin.math.abs(speed).coerceAtLeast(1)) else t
+            when (m.type) {
+                ModType.TEXT_WAVE -> {
+                    val perWave = 2f + m.p("length") * 14f
+                    for (g in l.glyphs) looks[g.index].dy -= m.p("amount") * 0.35f * h * sin(TAU * speed * tt - TAU * g.index / perWave)
+                }
+                ModType.TEXT_JUMP, ModType.TEXT_POP -> {
+                    val u = frac(tt * speed.coerceAtLeast(1))
+                    val dur = 0.15f + 0.5f * (1f - m.p("spread"))
+                    for (g in l.glyphs) {
+                        val start = if (n <= 1) 0f else g.index / (n - 1f) * (1f - dur)
+                        val x = (u - start) / dur
+                        if (x !in 0f..1f) continue
+                        val k = sin(PIF * x)
+                        val lk = looks[g.index]
+                        if (m.type == ModType.TEXT_JUMP) {
+                            lk.dy -= m.p("amount") * 0.6f * h * k
+                            val sq = m.p("squash") * 0.25f * k
+                            lk.sy *= 1f + sq; lk.sx *= 1f - sq * 0.6f
+                        } else {
+                            val s = 1f + m.p("amount") * 0.7f * k
+                            lk.sx *= s; lk.sy *= s
+                        }
+                    }
+                }
+                ModType.TEXT_TYPE -> {
+                    val u = frac(tt * speed.coerceAtLeast(1))
+                    val hold = m.p("hold").coerceIn(0f, 0.9f)
+                    val erase = m.p("erase") > 0.5f
+                    val typing = if (erase) (1f - hold) / 2f else 1f - hold
+                    val shownCount = when {
+                        u < typing -> floor(u / typing * (n + 1)).toInt()
+                        !erase || u < typing + hold -> n
+                        else -> n - floor((u - typing - hold) / typing * (n + 1)).toInt()
+                    }.coerceIn(0, n)
+                    for (g in l.glyphs) if (g.index >= shownCount) looks[g.index].shown = false
+                    if (m.p("cursor") > 0.5f) {
+                        // blinks while it waits, steady while typing
+                        val busy = u < typing || (erase && u >= typing + hold)
+                        if (busy || frac(u * 6f) < 0.5f) cursorAfter = shownCount - 1
+                    }
+                }
+                ModType.TEXT_SHAKE -> {
+                    val amp = m.p("amount") * 0.12f * h
+                    val nn = speed.coerceAtLeast(1)
+                    for (g in l.glyphs) {
+                        val lk = looks[g.index]
+                        val sd = g.index * 1.7f + 0.3f
+                        lk.dx += amp * jitter(tt, nn, sd)
+                        lk.dy += amp * jitter(tt, nn, sd + 3.1f)
+                        lk.rot += m.p("twist") * 18f * jitter(tt, nn, sd + 6.7f)
+                    }
+                }
+                ModType.TEXT_RAINBOW -> {
+                    val sat = m.p("saturation")
+                    for (g in l.glyphs) {
+                        val hue = ((speed * tt + g.index * m.p("spread") * 0.25f) * 360f).let { ((it % 360f) + 360f) % 360f }
+                        val a = Color.alpha(l.settings.colorArgb)
+                        looks[g.index].color = Color.HSVToColor(a, floatArrayOf(hue, sat, 1f))
+                    }
+                }
+                else -> {}
+            }
+        }
+        c.save()
+        c.scale(l.scale, l.scale)
+        val paint = l.paint()
+        val t0 = l.settings
+        fun letter(g: TextPictures.Glyph, lk: Look) {
+            c.save()
+            val cx = g.x + g.width / 2; val cy = g.baseline - l.ascent * 0.35f
+            c.translate(lk.dx, lk.dy)
+            if (lk.rot != 0f || lk.sx != 1f || lk.sy != 1f) {
+                c.rotate(lk.rot, cx, cy)
+                c.scale(lk.sx, lk.sy, cx, cy)
+            }
+            c.drawText(g.text, g.x, g.baseline, paint)
+            c.restore()
+        }
+        // the outlines of all letters first, then their fills (as the whole text is drawn)
+        if (l.stroke > 0f && Color.alpha(t0.outlineArgb) > 0) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = l.stroke
+            paint.strokeJoin = Paint.Join.ROUND
+            paint.color = t0.outlineArgb
+            for (g in l.glyphs) if (looks[g.index].shown) letter(g, looks[g.index])
+        }
+        paint.style = Paint.Style.FILL
+        for (g in l.glyphs) {
+            val lk = looks[g.index]
+            if (!lk.shown) continue
+            paint.color = lk.color ?: t0.colorArgb
+            letter(g, lk)
+        }
+        if (cursorAfter >= -1) {
+            val g = l.glyphs.getOrNull(cursorAfter)
+            val first = l.glyphs.first()
+            val x = if (g != null) g.x + g.width + l.glyphH * 0.04f else first.x
+            val base = g?.baseline ?: first.baseline
+            paint.color = t0.colorArgb
+            c.drawRect(x, base - l.ascent * 0.85f, x + l.glyphH * 0.06f, base + l.glyphH * 0.08f, paint)
+        }
+        c.restore()
     }
 }

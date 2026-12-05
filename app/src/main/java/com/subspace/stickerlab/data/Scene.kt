@@ -41,21 +41,23 @@ enum class ElementKind(val label: String) {
     CAMERA("Camera"),
     /** Text: lines of text in a font with fill and outline ([Element.text]), drawn like a sticker's picture. */
     TEXT("Text"),
+    /** Shape: a rectangle, circle, star, heart… with fill and outline ([Element.shape], see [ShapeSpecs]), drawn like a sticker's picture. */
+    SHAPE("Shape"),
     ;
 
     /** Has a picture of its own. */
-    val draws get() = this == STICKER || this == PARTICLES || this == BACKGROUND || this == TEXT
-    /** Its picture is a bitmap placed by its transform: a sticker's image or the rendered text. */
-    val pictured get() = this == STICKER || this == TEXT
+    val draws get() = this == STICKER || this == PARTICLES || this == BACKGROUND || this == TEXT || this == SHAPE
+    /** Its picture is a bitmap placed by its transform: a sticker's image, the rendered text or shape. */
+    val pictured get() = this == STICKER || this == TEXT || this == SHAPE
     /** Has a coordinate system for its children (position, rotation, scale). */
     val hasSpace get() = this != FOLDER
     /** Holds other elements without a picture of its own. */
     val isContainer get() = !draws && this != CAMERA
 }
 
-/** Fonts of a Text element (system fonts, available everywhere). */
+/** Fonts of a Text element (system fonts, available everywhere; [TextSettings.fontFile] picks any other). */
 @Serializable
-enum class TextFont(val label: String, val family: String, val bold: Boolean) {
+enum class TextFont(val label: String, val family: String, val bold: Boolean, val italic: Boolean = false) {
     HEAVY("Heavy", "sans-serif-black", false),
     BOLD("Bold", "sans-serif", true),
     REGULAR("Regular", "sans-serif", false),
@@ -63,6 +65,17 @@ enum class TextFont(val label: String, val family: String, val bold: Boolean) {
     SERIF("Serif", "serif", true),
     MONO("Mono", "monospace", true),
     HANDWRITTEN("Handwritten", "cursive", false),
+    MEDIUM("Medium", "sans-serif-medium", false),
+    LIGHT("Light", "sans-serif-light", false),
+    THIN("Thin", "sans-serif-thin", false),
+    ITALIC("Italic", "sans-serif", true, italic = true),
+    HEAVY_ITALIC("Heavy italic", "sans-serif-black", false, italic = true),
+    SERIF_LIGHT("Serif light", "serif", false),
+    SERIF_ITALIC("Serif italic", "serif", false, italic = true),
+    TYPEWRITER("Typewriter", "serif-monospace", false),
+    CASUAL("Casual", "casual", false),
+    SMALL_CAPS("Small caps", "sans-serif-smallcaps", false),
+    CONDENSED_LIGHT("Narrow", "sans-serif-condensed-light", false),
 }
 
 @Serializable
@@ -83,6 +96,12 @@ data class TextSettings(
     val outline: Float = 0.35f,
     val letterSpacing: Float = 0f,
     val lineSpacing: Float = 1f,
+    /**
+     * Another font than [font]: "sys:<path>" = a font file of the device (Fonts › More), "app:<name>"
+     * = a font file imported into the app (shared by all projects); empty = [font]. A font that is
+     * missing (another device) falls back to [font].
+     */
+    val fontFile: String = "",
 )
 
 /** What an FX Bundle applies its effects / motion to. */
@@ -225,7 +244,13 @@ data class Element(
     val placeholder: Boolean = false,
     /** TEXT: what it says and how it looks. */
     val text: TextSettings = TextSettings(),
+    /** SHAPE: its values by key (see [ShapeSpecs]); missing = default. */
+    val shape: Map<String, Float> = emptyMap(),
+    val shapeColors: Map<String, Int> = emptyMap(),
 ) {
+    /** SHAPE: value [key] (or its default). */
+    fun shapeValue(key: String): Float = shape[key] ?: ShapeSpecs.param(key)?.default ?: 0f
+    fun shapeColor(key: String): Int = shapeColors[key] ?: ShapeSpecs.color(key)?.default ?: -1
     val isSticker get() = kind == ElementKind.STICKER
     /** Who this element's motion moves (see [MotionSettings.target]). */
     val motionTarget: MotionTarget

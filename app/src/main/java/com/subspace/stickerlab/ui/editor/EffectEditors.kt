@@ -1,0 +1,297 @@
+package com.subspace.stickerlab.ui.editor
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.ViewWeek
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.data.Curves
+import com.subspace.stickerlab.data.Gradients
+import com.subspace.stickerlab.data.Props
+import com.subspace.stickerlab.data.VisualMod
+import kotlin.math.abs
+
+private fun gradientBrush(stops: List<Gradients.Stop>): Brush {
+    val s = stops.sortedBy { it.pos }
+    return if (s.size < 2) Brush.horizontalGradient(listOf(Color(s.firstOrNull()?.color ?: 0), Color(s.firstOrNull()?.color ?: 0)))
+    else Brush.horizontalGradient(*s.map { it.pos to Color(it.color) }.toTypedArray())
+}
+
+/**
+ * The color stops of a Gradient effect: the gradient as a bar with a handle per stop. Tap the
+ * bar to add a stop there (in the color it has there), drag handles to move them, tap a handle
+ * to select it; the selected stop's color, delete, reverse, even spacing and presets below.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun GradientEditor(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> Unit, commit: () -> Unit, onColor: ColorOpener) {
+    val stops = Gradients.stops(m)
+    var sel by rememberSaveable(m.id) { mutableIntStateOf(0) }
+    if (sel >= stops.size) sel = stops.size - 1
+    val cur by rememberUpdatedState(m)
+    val handleR = with(LocalDensity.current) { 9.dp.toPx() }
+    val outline = MaterialTheme.colorScheme.outline
+    val accent = MaterialTheme.colorScheme.primary
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text("Color stops", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+        Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(56.dp)) {
+            Canvas(
+                Modifier.fillMaxWidth().height(56.dp)
+                    .pointerInput(m.id) {
+                        detectTapGestures { o ->
+                            val st = Gradients.stops(cur)
+                            val x = (o.x / size.width).coerceIn(0f, 1f)
+                            val near = st.indices.minByOrNull { abs(st[it].pos - x) }
+                            if (near != null && abs(st[near].pos - x) * size.width < handleR * 1.6f) { sel = near; return@detectTapGestures }
+                            if (st.size >= Gradients.MAX_STOPS) return@detectTapGestures
+                            val col = Gradients.colorAt(st.sortedBy { it.pos }, x)
+                            set(Gradients.withStops(cur, st + Gradients.Stop(x, col)), false)
+                            sel = st.size
+                        }
+                    }
+                    .pointerInput(m.id) {
+                        var drag = -1
+                        detectDragGestures(
+                            onDragStart = { o ->
+                                val st = Gradients.stops(cur)
+                                val x = o.x / size.width
+                                drag = st.indices.minByOrNull { abs(st[it].pos - x) }?.takeIf { abs(st[it].pos - x) * size.width < handleR * 2.5f } ?: -1
+                                if (drag >= 0) sel = drag
+                            },
+                            onDragEnd = { if (drag >= 0) commit(); drag = -1 },
+                            onDragCancel = { if (drag >= 0) commit(); drag = -1 },
+                        ) { ch, _ ->
+                            if (drag < 0) return@detectDragGestures
+                            ch.consume()
+                            val st = Gradients.stops(cur).toMutableList()
+                            val x = (ch.position.x / size.width).coerceIn(0f, 1f)
+                            st[drag] = st[drag].copy(pos = x)
+                            set(Gradients.withStops(cur, st), true)
+                        }
+                    },
+            ) {
+                val barH = size.height * 0.55f
+                // checker behind, for see-through colors
+                val cell = barH / 3
+                var cx = 0f
+                var k = 0
+                while (cx < size.width) {
+                    for (r in 0 until 3) {
+                        drawRect(if ((k + r) % 2 == 0) Color(0xFF3A3A44) else Color(0xFF55555F), Offset(cx, r * cell), Size(cell, cell))
+                    }
+                    cx += cell; k++
+                }
+                drawRect(gradientBrush(stops), Offset.Zero, Size(size.width, barH))
+                drawRect(outline, Offset.Zero, Size(size.width, barH), style = Stroke(1f))
+                stops.forEachIndexed { i, s ->
+                    val x = s.pos * size.width
+                    val y = barH + handleR + 2f
+                    // a pointer up to the bar
+                    val p = Path().apply { moveTo(x, barH); lineTo(x - handleR * 0.6f, y - handleR * 0.6f); lineTo(x + handleR * 0.6f, y - handleR * 0.6f); close() }
+                    drawPath(p, if (i == sel) accent else Color.White)
+                    drawCircle(if (i == sel) accent else Color.White, handleR, Offset(x, y))
+                    drawCircle(Color(s.color).copy(alpha = 1f), handleR * 0.68f, Offset(x, y))
+                }
+            }
+        }
+        val s = stops.getOrNull(sel)
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (s != null) {
+                Box(
+                    Modifier.size(30.dp).clip(CircleShape).background(Color(s.color)).border(2.dp, accent, CircleShape)
+                        .clickable { onColor("${m.title}: stop ${sel + 1}", Props.modColor(elId, m.id, "c$sel"), PATTERN_COLORS) },
+                )
+                Text("Stop ${sel + 1} · ${Math.round(s.pos * 100)} %", fontSize = 12.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            MiniButton(Icons.Filled.Delete, "Remove stop", enabled = stops.size > 2) {
+                set(Gradients.withStops(m, stops.filterIndexed { i, _ -> i != sel }), false); sel = (sel - 1).coerceAtLeast(0)
+            }
+            MiniButton(Icons.Filled.SwapHoriz, "Reverse") { set(Gradients.withStops(m, stops.map { it.copy(pos = 1f - it.pos) }), false) }
+            MiniButton(Icons.Filled.ViewWeek, "Space evenly") { set(Gradients.withStops(m, Gradients.even(stops.sortedBy { it.pos }.map { it.color })), false) }
+        }
+        // quick colors for the selected stop
+        if (s != null) {
+            Row(Modifier.padding(start = 4.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                PATTERN_COLORS.forEach { c ->
+                    Box(
+                        Modifier.size(22.dp).clip(CircleShape).background(c).border(1.dp, outline, CircleShape).clickable {
+                            val argb = c.toArgb()
+                            set(cur.copy(colors = cur.colors + ("c$sel" to argb)), false)
+                        },
+                    )
+                }
+            }
+        }
+        Text("Presets", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Gradients.PRESETS.forEach { (name, colors) ->
+                Column(
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { set(Gradients.withStops(m, Gradients.even(colors)), false); sel = 0 }.padding(2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.widthIn(min = 52.dp).height(16.dp).clip(RoundedCornerShape(5.dp)).background(gradientBrush(Gradients.even(colors))))
+                    Text(name, fontSize = 10.sp)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The gradation curve of a Curves effect: a square plot (input → output) for all channels or
+ * one. Tap to add a point, drag points, double-tap a point to remove it; presets below.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CurvesEditor(m: VisualMod, set: (VisualMod, Boolean) -> Unit, commit: () -> Unit) {
+    var chIndex by rememberSaveable(m.id) { mutableIntStateOf(0) }
+    val ch = Curves.CHANNELS[chIndex]
+    val pts = Curves.points(m, ch)
+    val cur by rememberUpdatedState(m)
+    var sel by remember(m.id, ch) { mutableIntStateOf(-1) }
+    val pointR = with(LocalDensity.current) { 7.dp.toPx() }
+    val curveColor = when (ch) { "r" -> Color(0xFFFF5A5A); "g" -> Color(0xFF51CF66); "b" -> Color(0xFF4DABF7); else -> Color.White }
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    val accent = MaterialTheme.colorScheme.primary
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Curves.CHANNEL_LABELS.forEachIndexed { i, l ->
+                val changed = !Curves.isIdentity(Curves.points(m, Curves.CHANNELS[i]))
+                FilterChip(i == chIndex, { chIndex = i }, label = { Text(l + if (changed) " •" else "", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+            }
+        }
+        fun nearest(st: List<Curves.Pt>, o: Offset, w: Float, h: Float, reach: Float): Int =
+            st.indices.minByOrNull { val dx = st[it].x * w - o.x; val dy = (1 - st[it].y) * h - o.y; dx * dx + dy * dy }
+                ?.takeIf { val dx = st[it].x * w - o.x; val dy = (1 - st[it].y) * h - o.y; dx * dx + dy * dy < reach * reach } ?: -1
+        Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+            Canvas(
+                Modifier.widthIn(max = 280.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(6.dp)).background(Color(0xFF1C1C22))
+                    .pointerInput(m.id, ch) {
+                        detectTapGestures(
+                            onDoubleTap = { o ->
+                                val st = Curves.points(cur, ch)
+                                val i = nearest(st, o, size.width.toFloat(), size.height.toFloat(), pointR * 3)
+                                if (i >= 0 && st.size > 2) { set(Curves.withPoints(cur, ch, st.filterIndexed { k, _ -> k != i }), false); sel = -1 }
+                            },
+                            onTap = { o ->
+                                val st = Curves.points(cur, ch)
+                                val i = nearest(st, o, size.width.toFloat(), size.height.toFloat(), pointR * 3)
+                                if (i >= 0) { sel = i; return@detectTapGestures }
+                                if (st.size >= Curves.MAX_POINTS) return@detectTapGestures
+                                val x = (o.x / size.width).coerceIn(0f, 1f)
+                                // on the curve where tapped (only its height follows the finger when dragged)
+                                val y = (1f - o.y / size.height).coerceIn(0f, 1f)
+                                set(Curves.withPoints(cur, ch, st + Curves.Pt(x, y)), false)
+                                sel = st.size
+                            },
+                        )
+                    }
+                    .pointerInput(m.id, ch) {
+                        var drag = -1
+                        detectDragGestures(
+                            onDragStart = { o ->
+                                drag = nearest(Curves.points(cur, ch), o, size.width.toFloat(), size.height.toFloat(), pointR * 3.5f)
+                                if (drag >= 0) sel = drag
+                            },
+                            onDragEnd = { if (drag >= 0) commit(); drag = -1 },
+                            onDragCancel = { if (drag >= 0) commit(); drag = -1 },
+                        ) { c, _ ->
+                            if (drag < 0) return@detectDragGestures
+                            c.consume()
+                            val st = Curves.points(cur, ch).toMutableList()
+                            st[drag] = Curves.Pt((c.position.x / size.width).coerceIn(0f, 1f), (1f - c.position.y / size.height).coerceIn(0f, 1f))
+                            set(Curves.withPoints(cur, ch, st), true)
+                        }
+                    },
+            ) {
+                val w = size.width; val h = size.height
+                for (k in 1..3) {
+                    drawLine(grid, Offset(w * k / 4, 0f), Offset(w * k / 4, h), 1f)
+                    drawLine(grid, Offset(0f, h * k / 4), Offset(w, h * k / 4), 1f)
+                }
+                drawLine(grid, Offset(0f, h), Offset(w, 0f), 1.5f)
+                // the other channels faintly, for reference
+                Curves.CHANNELS.forEach { other ->
+                    if (other == ch) return@forEach
+                    val op = Curves.points(m, other)
+                    if (Curves.isIdentity(op)) return@forEach
+                    val f = Curves.spline(op)
+                    val c = when (other) { "r" -> Color(0x66FF5A5A); "g" -> Color(0x6651CF66); "b" -> Color(0x664DABF7); else -> Color(0x66FFFFFF) }
+                    val p = Path()
+                    for (i in 0..64) { val x = i / 64f; val px = x * w; val py = (1 - f(x)) * h; if (i == 0) p.moveTo(px, py) else p.lineTo(px, py) }
+                    drawPath(p, c, style = Stroke(1.5f))
+                }
+                val f = Curves.spline(pts)
+                val p = Path()
+                for (i in 0..96) { val x = i / 96f; val px = x * w; val py = (1 - f(x)) * h; if (i == 0) p.moveTo(px, py) else p.lineTo(px, py) }
+                drawPath(p, curveColor, style = Stroke(2.5f))
+                pts.forEachIndexed { i, q ->
+                    val o = Offset(q.x * w, (1 - q.y) * h)
+                    drawCircle(if (i == sel) accent else Color.White, pointR, o)
+                    drawCircle(Color(0xFF1C1C22), pointR * 0.55f, o)
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val s = pts.getOrNull(sel)
+            Text(
+                if (s != null) "Point ${sel + 1}: in ${Math.round(s.x * 255)} → out ${Math.round(s.y * 255)}" else "Tap to add · drag · double-tap removes",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 4.dp),
+            )
+            MiniButton(Icons.Filled.Delete, "Remove point", enabled = s != null && pts.size > 2) {
+                set(Curves.withPoints(m, ch, pts.filterIndexed { k, _ -> k != sel }), false); sel = -1
+            }
+        }
+        Text("Presets (${Curves.CHANNEL_LABELS[chIndex]})", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Curves.PRESETS.forEach { (name, p) ->
+                FilterChip(false, { set(Curves.withPoints(m, ch, p), false); sel = -1 }, label = { Text(name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+            }
+        }
+    }
+}

@@ -270,6 +270,74 @@ object Motion {
                         m.postRotate(d * mo.lookAt.amount, c.x, c.y)
                     }
                 }
+                "swing" -> if (mo.swing.on) {
+                    // a pendulum: fastest at the bottom, resting at both ends; Snappy = quicker through the middle
+                    val t = tw(mo.swing)
+                    val sn = sin(TAU * mo.swing.speed * t)
+                    val shaped = sign(sn) * Math.pow(abs(sn).toDouble(), (1f - 0.7f * mo.swing.extra).toDouble()).toFloat()
+                    val p = pv(mo.swing, PointF(0f, -hh))
+                    m.postRotate(mo.swing.amount * 60f * shaped, p.x, p.y)
+                }
+                "jelly" -> if (mo.jelly.on) {
+                    val t = tw(mo.jelly)
+                    val ph = TAU * mo.jelly.speed * t
+                    val p = pv(mo.jelly, bottom)
+                    m.postSkew(mo.jelly.amount * 0.45f * sin(ph), 0f, p.x, p.y)
+                    if (mo.jelly.extra > 0f) {
+                        // squashes as it leans back through the middle
+                        val k = mo.jelly.extra * 0.15f * cos(2f * ph)
+                        m.postScale(1f + k, 1f - k, p.x, p.y)
+                    }
+                }
+                "figure8" -> if (mo.figure8.on && mo.figure8.speed != 0) {
+                    val t = tw(mo.figure8)
+                    val ph = TAU * mo.figure8.speed * t
+                    val r = mo.figure8.amount * 0.3f * s
+                    val x = r * sin(ph); val y = r * 0.5f * sin(2f * ph)
+                    if (mo.figure8.extra > 0f) {
+                        // leans along the direction it moves
+                        val dx = cos(ph); val dy = cos(2f * ph)
+                        val lean = Math.toDegrees(atan2(dy.toDouble(), (abs(dx) + 0.2f).toDouble())).toFloat() * sign(dx.takeIf { it != 0f } ?: 1f)
+                        val c = MatrixMath.map(m, 0f, 0f)
+                        m.postRotate(mo.figure8.extra * 0.5f * lean, c.x, c.y)
+                    }
+                    m.postTranslate(x, y)
+                }
+                "pop" -> if (mo.pop.on) {
+                    val t = tw(mo.pop)
+                    val f = frac(t * mo.pop.speed.coerceAtLeast(1))
+                    val shown = 0.3f + 0.65f * mo.pop.extra.coerceIn(0f, 1f)
+                    val grow = 0.18f
+                    val shrink = 0.12f
+                    val k = when {
+                        f < grow -> {
+                            // springs in: overshoots, settles
+                            val x = f / grow
+                            val o = mo.pop.amount * 0.5f
+                            1f - (1f - x) * (1f - x) * (1f - x) + o * sin(PIF * x) * (1f - x)
+                        }
+                        f < shown -> 1f
+                        f < shown + shrink -> 1f - ((f - shown) / shrink).let { it * it }
+                        else -> 0f
+                    }.coerceAtLeast(0.001f)
+                    val p = pv(mo.pop, center)
+                    m.postScale(k, k, p.x, p.y)
+                }
+                "teleport" -> if (mo.teleport.on) {
+                    val t = tw(mo.teleport)
+                    val n = mo.teleport.speed.coerceAtLeast(1)
+                    val f = t * n
+                    val step = floor(f).toInt().mod(n)
+                    val amp = mo.teleport.amount * 0.4f * s
+                    m.postTranslate(amp * (2f * hash01(step, 11, 3) - 1f), amp * (2f * hash01(step, 29, 7) - 1f))
+                    // a short glitch right after each jump
+                    val since = f - floor(f)
+                    if (mo.teleport.extra > 0f && since < 0.15f) {
+                        val k = 1f + mo.teleport.extra * 0.8f * (1f - since / 0.15f)
+                        val c = MatrixMath.map(m, 0f, 0f)
+                        m.postScale(k, 1f / k, c.x, c.y)
+                    }
+                }
                 // Linear Path / Recorded: offsets in the parent's space (see [SpecialMotion])
                 "path", "recorded" -> if (tr != null) SpecialMotion.matrix(mo, name, tr, shifted(tIn, mo.offsetOf(name)), s)?.let { m.postConcat(it) }
             }

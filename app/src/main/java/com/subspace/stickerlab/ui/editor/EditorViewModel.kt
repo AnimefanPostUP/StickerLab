@@ -720,6 +720,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    fun addShape(shape: Int = com.subspace.stickerlab.data.ShapeSpecs.STAR) {
+        val n = _ui.value.doc.elements.count { it.kind == ElementKind.SHAPE } + 1
+        insertElement(
+            Element(
+                id = Ids.new("sh"), name = if (n == 1) "Shape" else "Shape $n", kind = ElementKind.SHAPE,
+                transform = com.subspace.stickerlab.data.Transform(size = 0.4f),
+                shape = mapOf("shape" to shape.toFloat()),
+            ),
+        )
+    }
+
     /** Folder: only organizes (hide / fade / fold together), no coordinate system of its own. */
     // ---- speed curves --------------------------------------------------------------------
 
@@ -1988,10 +1999,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     com.subspace.stickerlab.data.Bone("b1", "j1", "j2", stiffness = 0.2f, spring = 0.7f),
                 ),
             )
+            // text effects: shown on a sample text
+            val sampleText = Element(
+                id = "fxthumbtext", name = "Text", kind = ElementKind.TEXT,
+                text = com.subspace.stickerlab.data.TextSettings(text = "Hey!"),
+                transform = com.subspace.stickerlab.data.Transform(x = 0.5f, y = 0.5f, size = 0.8f),
+            )
             for (type in ModType.entries) {
                 if (type in have) continue
                 kotlinx.coroutines.yield()
-                val el = base?.copy(
+                val el = if (type.isText) sampleText.copy(mods = listOf(VisualMod.create(type))) else base?.copy(
                     mods = listOf(VisualMod.create(type)),
                     motion = if (type in moving) hover else base.motion,
                     rig = if (type == ModType.BEND) sampleRig else base.rig,

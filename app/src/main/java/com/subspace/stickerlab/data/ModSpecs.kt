@@ -28,9 +28,14 @@ data class ParamSpec(
     }
 }
 
-data class ColorSpec(val key: String, val label: String, val default: Int)
+/** [hidden] = edited by an effect's own editor (gradient stops), not as a color row. */
+data class ColorSpec(val key: String, val label: String, val default: Int, val hidden: Boolean = false)
 
-enum class ModGroup(val label: String) { COLOR("Color"), LIGHT("Light & shape"), DISTORT("Distort"), OVERLAY("Overlay"), MEME("Meme") }
+enum class ModGroup(val label: String) {
+    COLOR("Color"), FILTER("Filters"), LIGHT("Light & shape"), DISTORT("Distort"), OVERLAY("Overlay"), MEME("Meme"),
+    /** Only for Text elements: they change the letters themselves (see [ModType.isText]). */
+    TEXT("Text"),
+}
 
 /**
  * A direction choice of an effect ([key]) that the renderer draws natively at option [native]
@@ -86,6 +91,29 @@ private fun b(key: String, label: String, def: Boolean) =
 
 private fun col(key: String, label: String, def: Long) = ColorSpec(key, label, def.toInt())
 
+/** A value edited by an effect's own editor (gradient stops, curve points), not as a slider. */
+private fun hidden(key: String, min: Float, max: Float, def: Float, kind: ParamKind = ParamKind.FLOAT) =
+    ParamSpec(key, key, min, max, def, kind, visible = { false })
+
+/** Gradient stops: [Gradients.MAX_STOPS] positions "s<i>" and colors "c<i>", "n" of them used. */
+private val GRADIENT_DEFAULT_COLORS = longArrayOf(0xFFFF3D7F, 0xFFFFC23D, 0xFF3DD9FF, 0xFF7C4DFF, 0xFF00E676, 0xFFFFFFFF, 0xFF000000, 0xFFFF6D00)
+private fun gradientStops(): Pair<List<ParamSpec>, List<ColorSpec>> {
+    val n = Gradients.MAX_STOPS
+    val params = listOf(hidden("n", 2f, n.toFloat(), 3f, ParamKind.INT)) +
+        (0 until n).map { i -> hidden("s$i", 0f, 1f, if (i < 3) i / 2f else i / (n - 1f)) }
+    val colors = (0 until n).map { i -> ColorSpec("c$i", "Stop ${i + 1}", GRADIENT_DEFAULT_COLORS[i].toInt(), hidden = true) }
+    return params to colors
+}
+
+/** Curve points: per channel ("m" all, "r", "g", "b") "<ch>n" points "<ch>x<i>" / "<ch>y<i>" (see [Curves]). */
+private fun curvePoints(): List<ParamSpec> = Curves.CHANNELS.flatMap { ch ->
+    listOf(hidden("${ch}n", 2f, Curves.MAX_POINTS.toFloat(), 2f, ParamKind.INT)) +
+        (0 until Curves.MAX_POINTS).flatMap { i ->
+            val d = when (i) { 0 -> 0f; 1 -> 1f; else -> 0.5f }
+            listOf(hidden("${ch}x$i", 0f, 1f, d), hidden("${ch}y$i", 0f, 1f, d))
+        }
+}
+
 @Serializable
 enum class ModType {
     ADJUST, COLOR_KEY, HUE_CYCLE, STROBE, INVERT_FLASH, TINT_PULSE, RAINBOW, PATTERN, POSTERIZE, GRADIENT_MAP,
@@ -96,6 +124,12 @@ enum class ModType {
     MOTION_BLUR, AFTERIMAGE,
     BEND,
     MIRROR, KALEIDOSCOPE,
+    GRADIENT, CURVES, NOISE, GLARE, LENS_FLARE, PHOTO_FILTER, THRESHOLD,
+    TEXT_WAVE, TEXT_JUMP, TEXT_TYPE, TEXT_SHAKE, TEXT_RAINBOW, TEXT_POP,
+    ;
+
+    /** Only for Text elements: drawn into the letters themselves, before the other effects ([ModGroup.TEXT]). */
+    val isText: Boolean get() = ModSpecs.spec(this).group == ModGroup.TEXT
 }
 
 object ModSpecs {
@@ -177,6 +211,83 @@ object ModSpecs {
             listOf(n("speed", "Shift", -4, 4, 0)),
             listOf(col("dark", "Dark", 0xFF2B1055), col("mid", "Middle", 0xFFFF3D7F), col("light", "Light", 0xFFFFE66D)),
             description = "Maps brightness to three colors (duotone / tritone).",
+        ),
+        ModSpec(
+            ModType.GRADIENT, "Gradient", ModGroup.COLOR,
+            listOf(
+                ch("kind", "Shape", 0, "Linear", "Radial", "Angle", "Reflected"),
+                f("angle", "Angle", 0f, 360f, 90f, TrackHint.ANGLE, "%.0f°"),
+                f("scale", "Size", 0.1f, 2f, 1f, TrackHint.WIDTH),
+                ch("tile", "Beyond the ends", 0, "End colors", "Repeat", "Mirror"),
+                n("speed", "Shift", -4, 4, 0),
+                ch("area", "Fits", 0, "Element", "Whole frame"),
+            ) + gradientStops().first,
+            gradientStops().second,
+            blend = ModBlend.OVER, clip = true, anchorLabel = "Center",
+            description = "A color gradient with your own color stops: tap the bar to add a stop, drag stops to move them. " +
+                "Blend Color / Multiply / Overlay tints the element; Shift scrolls it over the loop (Repeat / Mirror loop seamlessly).",
+        ),
+        // ---- filters -----------------------------------------------------------------------
+        ModSpec(
+            ModType.CURVES, "Curves", ModGroup.FILTER,
+            listOf(f("amount", "Strength", 0f, 1f, 1f, TrackHint.OPACITY)) + curvePoints(),
+            description = "Gradation curve: brightness in → out, for all channels or red / green / blue alone. " +
+                "Tap the curve to add a point, drag points, double-tap one to remove it.",
+        ),
+        ModSpec(
+            ModType.PHOTO_FILTER, "Photo filter", ModGroup.FILTER,
+            listOf(
+                ch("look", "Look", 1, *Filters.LOOKS.toTypedArray()),
+                f("amount", "Strength", 0f, 1f, 1f, TrackHint.OPACITY),
+            ),
+            description = "Ready-made looks: black & white, sepia, warm, cool, vintage, noir, night vision, thermal and more.",
+        ),
+        ModSpec(
+            ModType.NOISE, "Noise / grain", ModGroup.FILTER,
+            listOf(
+                f("amount", "Amount", 0f, 1f, 0.35f, TrackHint.NOISE),
+                f("size", "Grain size", 0f, 1f, 0.2f, TrackHint.WIDTH),
+                b("mono", "Gray grain (off = colored)", true),
+                n("speed", "Changes / loop", 0, 24, 12),
+                n("seed", "Seed", 0, 99, 1, TrackHint.PLAIN),
+            ),
+            blend = ModBlend.OVERLAY, clip = true,
+            description = "Film grain. Changes / loop: how often the grain changes (0 = still). Blend Overlay = grain, Add / Screen = sparkly dust.",
+        ),
+        ModSpec(
+            ModType.THRESHOLD, "Threshold", ModGroup.FILTER,
+            listOf(f("level", "Level", 0f, 1f, 0.5f, TrackHint.EXPOSURE), f("soft", "Softness", 0f, 1f, 0.05f, TrackHint.SOFTNESS)),
+            listOf(col("dark", "Dark", 0xFF000000), col("light", "Light", 0xFFFFFFFF)),
+            description = "Two colors only: everything darker than the level becomes Dark, the rest Light (ink / stamp look).",
+        ),
+        // ---- light & shape -----------------------------------------------------------------
+        ModSpec(
+            ModType.GLARE, "Glare", ModGroup.LIGHT,
+            listOf(
+                ch("mode", "Kind", 2, "Bloom", "Streak", "Cross", "Star"),
+                f("threshold", "Brightest only", 0f, 0.95f, 0.6f, TrackHint.EXPOSURE),
+                f("length", "Length", 0f, 1f, 0.4f, TrackHint.WIDTH),
+                f("strength", "Strength", 0f, 2f, 1f, TrackHint.OPACITY),
+                f("rot", "Rotation", -90f, 90f, 0f, TrackHint.ANGLE, "%.0f°"),
+                n("speed", "Twinkles", 0, 8, 0),
+            ),
+            listOf(col("tint", "Tint (alpha = how much)", 0x00FFFFFF)),
+            blend = ModBlend.ADD,
+            description = "Light bleeding out of the bright parts: a soft bloom or streaks (cross / star filter).",
+        ),
+        ModSpec(
+            ModType.LENS_FLARE, "Lens flare", ModGroup.LIGHT,
+            listOf(
+                f("size", "Size", 0f, 1f, 0.5f, TrackHint.WIDTH),
+                f("strength", "Strength", 0f, 1f, 0.8f, TrackHint.OPACITY),
+                n("ghosts", "Reflections", 0, 8, 4, TrackHint.PLAIN),
+                f("streak", "Streak", 0f, 1f, 0.4f, TrackHint.WIDTH),
+                n("speed", "Shimmer", 0, 8, 0),
+            ),
+            listOf(col("color", "Light", 0xFFFFE2B0), col("ghost", "Reflections", 0xFF7FD8FF)),
+            blend = ModBlend.ADD, anchorLabel = "Light source",
+            description = "A light source with a glow, a streak and reflections along the line through the element's center. " +
+                "Move the light with the anchor (e.g. an anchor that moves).",
         ),
         // ---- light & shape -----------------------------------------------------------------
         ModSpec(
@@ -464,11 +575,46 @@ object ModSpecs {
             listOf(f("amount", "Blockiness", 0f, 1f, 0.6f, TrackHint.NOISE), n("levels", "Color levels", 2, 16, 5, TrackHint.PLAIN)),
             description = "Blocky low-quality look.",
         ),
+        // ---- text ----------------------------------------------------------------------------
+        ModSpec(
+            ModType.TEXT_WAVE, "Letter wave", ModGroup.TEXT,
+            listOf(f("amount", "Height", 0f, 1f, 0.4f, TrackHint.HEIGHT), f("length", "Wave length", 0f, 1f, 0.4f, TrackHint.WIDTH), n("speed", "Waves", -6, 6, 1)),
+            description = "The letters ride a wave.",
+        ),
+        ModSpec(
+            ModType.TEXT_JUMP, "Letter jump", ModGroup.TEXT,
+            listOf(
+                f("amount", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT), f("spread", "Letter delay", 0f, 1f, 0.5f, TrackHint.WIDTH),
+                n("speed", "Rounds", 1, 8, 1), f("squash", "Squash", 0f, 1f, 0.4f, TrackHint.WIDTH),
+            ),
+            description = "Letters jump one after another.",
+        ),
+        ModSpec(
+            ModType.TEXT_TYPE, "Typewriter", ModGroup.TEXT,
+            listOf(n("speed", "Repeats", 1, 4, 1), f("hold", "Hold full text", 0f, 0.9f, 0.3f, TrackHint.WIDTH), b("erase", "Erase again", true), b("cursor", "Cursor", true)),
+            description = "Letters appear one by one (and are erased again, so it loops).",
+        ),
+        ModSpec(
+            ModType.TEXT_SHAKE, "Shaky letters", ModGroup.TEXT,
+            listOf(f("amount", "Shake", 0f, 1f, 0.3f, TrackHint.NOISE), n("speed", "Rate", 1, 24, 8), f("twist", "Twist", 0f, 1f, 0.4f, TrackHint.ANGLE)),
+            description = "Every letter trembles on its own (scared / angry text).",
+        ),
+        ModSpec(
+            ModType.TEXT_RAINBOW, "Rainbow letters", ModGroup.TEXT,
+            listOf(n("speed", "Color cycles", -4, 4, 1), f("spread", "Hue per letter", 0f, 1f, 0.3f, TrackHint.HUE), f("saturation", "Saturation", 0f, 1f, 0.85f, TrackHint.SATURATION)),
+            description = "Each letter in its own color, cycling through the rainbow (the outline stays).",
+        ),
+        ModSpec(
+            ModType.TEXT_POP, "Letter pop", ModGroup.TEXT,
+            listOf(f("amount", "Pop", 0f, 1f, 0.5f, TrackHint.WIDTH), f("spread", "Letter delay", 0f, 1f, 0.5f, TrackHint.WIDTH), n("speed", "Rounds", 1, 8, 1)),
+            description = "Letters grow and shrink one after another.",
+        ),
     ).associateBy { it.type }
 
     fun spec(type: ModType): ModSpec = all.getValue(type)
     val types: List<ModType> get() = ModType.entries
-    fun byGroup(): Map<ModGroup, List<ModSpec>> = ModType.entries.map { spec(it) }.groupBy { it.group }
+    /** Effects by group, in the order of [ModGroup]. */
+    fun byGroup(): Map<ModGroup, List<ModSpec>> = ModType.entries.map { spec(it) }.groupBy { it.group }.toSortedMap(compareBy { it.ordinal })
 }
 
 /** Settings of a particle system (values by key in [Element.particles]). */

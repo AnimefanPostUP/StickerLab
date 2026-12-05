@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        com.subspace.stickerlab.anim.Fonts.init(this)
         if (savedInstanceState == null) takeShare(intent)
         setContent {
             StickerTheme {

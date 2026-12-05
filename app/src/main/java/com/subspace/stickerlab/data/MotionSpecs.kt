@@ -39,6 +39,11 @@ object MotionSpecs {
             listOf(ParamSpec("extra", "Turn offset", -180f, 180f, 0f, track = TrackHint.ANGLE, format = "%.0f°")),
             "nothing: pick an anchor to look at",
         ),
+        MotionSpec("swing", "Swing", amount("Swing", TrackHint.ANGLE), listOf(speed("Swings", 1, 8), extra("Snappy")), "Top center (where it hangs)"),
+        MotionSpec("jelly", "Jelly", amount("Lean", TrackHint.ANGLE), listOf(speed("Wobbles", 1, 8), extra("Squash", TrackHint.WIDTH)), "Bottom center"),
+        MotionSpec("figure8", "Figure 8", amount("Size", TrackHint.WIDTH), listOf(speed("Loops", -4, 4), extra("Lean into turns", TrackHint.ANGLE)), "–"),
+        MotionSpec("pop", "Pop in / out", amount("Overshoot", TrackHint.WIDTH), listOf(speed("Pops", 1, 4), extra("Time shown")), "Center"),
+        MotionSpec("teleport", "Teleport", amount("Distance", TrackHint.WIDTH), listOf(speed("Jumps", 1, 16), extra("Glitch stretch", TrackHint.NOISE)), "–"),
     )
 
     fun spec(name: String): MotionSpec? = all.firstOrNull { it.name == name }

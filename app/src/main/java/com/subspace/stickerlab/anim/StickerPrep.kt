@@ -10,7 +10,7 @@ import kotlin.math.sqrt
  * The sticker ready for drawing: [sticker] with the color key applied, and [keyMask] (alpha =
  * what the key removed) for patterns shown in the keyed-out area. Both have the same size.
  */
-class PreparedSticker(val sticker: Bitmap, val keyMask: Bitmap?)
+class PreparedSticker(val sticker: Bitmap, val keyMask: Bitmap?, /** Text pictures: the long edge they were drawn for ([TextPictures.layout]). */ val edge: Int = 0)
 
 object StickerPrep {
     /**

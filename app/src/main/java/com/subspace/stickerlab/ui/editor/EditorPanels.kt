@@ -1,6 +1,14 @@
 package com.subspace.stickerlab.ui.editor
 
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Waves
+import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.BubbleChart
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.NorthEast
@@ -212,6 +220,11 @@ fun motionIcon(name: String): ImageVector = when (name) {
     "dash" -> Icons.Filled.FastForward
     "orbit" -> Icons.Filled.Autorenew
     "lookAt" -> Icons.Filled.Visibility
+    "swing" -> Icons.Filled.Notifications
+    "jelly" -> Icons.Filled.Waves
+    "figure8" -> Icons.Filled.AllInclusive
+    "pop" -> Icons.Filled.BubbleChart
+    "teleport" -> Icons.Filled.FlashOn
     else -> Icons.Filled.Animation
 }
 
@@ -616,6 +629,9 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
     if (el.kind == ElementKind.TEXT) {
         Foldout("text", "Text", Icons.Filled.TextFields) { TextSection(el, doc, vm, onColor) }
     }
+    if (el.kind == ElementKind.SHAPE) {
+        Foldout("shape", "Shape: " + com.subspace.stickerlab.data.ShapeSpecs.SHAPES.getOrElse(Math.round(el.shapeValue("shape"))) { "" }, Icons.Filled.Category) { ShapeSection(el, doc, vm, onColor) }
+    }
     if (el.kind == ElementKind.PARTICLES) {
         SectionDivider()
         ParticlesSection(el, doc, vm, imageThumbs, onColor)
@@ -653,12 +669,7 @@ private fun TextSection(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor:
         )
         if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link / input field") { host.open(textPath) }
     }
-    Text("Font", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        com.subspace.stickerlab.data.TextFont.entries.forEach { f ->
-            FilterChip(t.font == f, { set { it.copy(font = f) } }, label = { Text(f.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-        }
-    }
+    FontPicker(t) { font, file -> set { it.copy(font = font, fontFile = file) } }
     if (t.text.contains('\n')) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             com.subspace.stickerlab.data.TextAlign.entries.forEach { a ->
@@ -676,6 +687,127 @@ private fun TextSection(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor:
         ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
     }
     Hint("Size sets the long edge of the text in the frame. Effects, motion and anchors work as on a sticker.")
+}
+
+/** Settings of a Shape: which shape (tiles drawing each), its values and colors. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShapeSection(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor: ColorOpener) {
+    val S = com.subspace.stickerlab.data.ShapeSpecs
+    val kind = Math.round(el.shapeValue("shape"))
+    val accent = MaterialTheme.colorScheme.primary
+    val ink = MaterialTheme.colorScheme.onSurface
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        S.SHAPES.forEachIndexed { i, name ->
+            val path = remember(i) {
+                val p = com.subspace.stickerlab.anim.ShapePictures.path(Element(id = "", name = "", kind = ElementKind.SHAPE, shape = mapOf("shape" to i.toFloat())))
+                val b = android.graphics.RectF(); p.computeBounds(b, true)
+                p.transform(android.graphics.Matrix().apply { setRectToRect(b, android.graphics.RectF(0f, 0f, 1f, 1f), android.graphics.Matrix.ScaleToFit.CENTER) })
+                p
+            }
+            val sel = i == kind
+            Column(
+                Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                    .background(if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { vm.editSel { it.copy(shape = it.shape + ("shape" to i.toFloat())) } }
+                    .padding(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                androidx.compose.foundation.Canvas(Modifier.size(30.dp)) {
+                    val cp = android.graphics.Path(path).apply { transform(android.graphics.Matrix().apply { setScale(size.width, size.height) }) }.asComposePath()
+                    drawPath(cp, if (sel) accent else ink)
+                }
+                Text(name, fontSize = 9.sp, maxLines = 1)
+            }
+        }
+    }
+    S.params.forEach { spec ->
+        if (spec.visible?.invoke { k -> el.shapeValue(k) } == false) return@forEach
+        val path = Props.shape(el.id, spec.key)
+        ParamControl(spec, el.shapeValue(spec.key), { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
+    }
+    S.colors.forEach { cs ->
+        val path = Props.shapeColor(el.id, cs.key)
+        ColorRow(
+            cs.label, el.shapeColor(cs.key), PATTERN_COLORS,
+            onPick = { v -> vm.editSel { it.copy(shapeColors = it.shapeColors + (cs.key to v)) } },
+            onCustom = { onColor("Shape ${cs.label.lowercase()}", path, PATTERN_COLORS) }, propPath = path,
+        )
+    }
+    Hint("Size sets the long edge of the shape in the frame. Effects (gradient, glow, outline…), motion and anchors work as on a sticker.")
+}
+
+/** A font shown in itself (Compose font family of the typeface the renderer uses). */
+private fun previewFamily(t: com.subspace.stickerlab.data.TextSettings) =
+    runCatching { androidx.compose.ui.text.font.FontFamily(com.subspace.stickerlab.anim.Fonts.typeface(t)) }.getOrNull()
+
+/**
+ * The font of a text: the built-in fonts, then under "More fonts" the fonts of the device and
+ * fonts imported into the app (.ttf / .otf files, kept for all projects), each shown in itself.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FontPicker(t: com.subspace.stickerlab.data.TextSettings, onPick: (com.subspace.stickerlab.data.TextFont, String) -> Unit) {
+    val Fonts = com.subspace.stickerlab.anim.Fonts
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var imported by remember { mutableStateOf(Fonts.imported()) }
+    var importNote by remember { mutableStateOf<String?>(null) }
+    val importer = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ref = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val name = runCatching {
+                    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                }.getOrNull()
+                runCatching { Fonts.import(context, uri, name) }.getOrNull()
+            }
+            if (ref == null) importNote = "That file is not a font this device can read (.ttf / .otf)."
+            else { importNote = null; imported = Fonts.imported(); onPick(t.font, ref) }
+        }
+    }
+    Text("Font", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        com.subspace.stickerlab.data.TextFont.entries.forEach { f ->
+            val fam = remember(f) { previewFamily(com.subspace.stickerlab.data.TextSettings(font = f)) }
+            FilterChip(
+                t.fontFile.isEmpty() && t.font == f, { onPick(f, "") },
+                label = { Text(f.label, fontSize = 12.sp, fontFamily = fam) }, modifier = Modifier.height(28.dp),
+            )
+        }
+    }
+    val more = t.fontFile.isNotEmpty()
+    Foldout("morefonts", "More fonts" + if (more) ": ${Fonts.label(t.fontFile)}" else "", Icons.Filled.TextFields, defaultOpen = false) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            androidx.compose.material3.FilledTonalButton(onClick = { importer.launch(arrayOf("font/*", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream", "*/*")) }, modifier = Modifier.height(32.dp)) {
+                Text("Import font file…", fontSize = 12.sp)
+            }
+            if (more && t.fontFile.startsWith("app:")) {
+                androidx.compose.material3.TextButton(onClick = { Fonts.delete(t.fontFile); imported = Fonts.imported(); onPick(t.font, "") }) { Text("Delete this font", fontSize = 12.sp) }
+            }
+        }
+        importNote?.let { Hint(it) }
+        Hint("Free fonts: e.g. fonts.google.com or fontsquirrel.com, download a .ttf / .otf and import it here. Imported fonts are kept for all projects.")
+        var query by remember { mutableStateOf("") }
+        val system = remember { Fonts.system }
+        OutlinedTextField(query, { query = it }, label = { Text("Search fonts") }, singleLine = true, modifier = Modifier.fillMaxWidth(), textStyle = MaterialTheme.typography.bodySmall)
+        @Composable
+        fun list(title: String, refs: List<String>) {
+            val shown = refs.filter { query.isBlank() || Fonts.label(it).contains(query, ignoreCase = true) }
+            if (shown.isEmpty()) return
+            Text(title, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                shown.take(80).forEach { ref ->
+                    val fam = remember(ref) { previewFamily(com.subspace.stickerlab.data.TextSettings(fontFile = ref)) }
+                    FilterChip(t.fontFile == ref, { onPick(t.font, ref) }, label = { Text(Fonts.label(ref), fontSize = 12.sp, fontFamily = fam, maxLines = 1) }, modifier = Modifier.height(28.dp))
+                }
+            }
+            if (shown.size > 80) Hint("${shown.size - 80} more: search to find them.")
+        }
+        list("Imported", imported)
+        list("On this device", system)
+        if (imported.isEmpty() && system.isEmpty()) Hint("No extra fonts found on this device: import one.")
+    }
 }
 
 /** Settings of an FX Bundle: what it reaches, and a list of what it reaches right now. */

@@ -137,6 +137,16 @@ data class MotionSettings(
     val orbit: Fx = Fx(amount = 0.4f, speed = 1, extra = 1f),
     /** Look at: turns to face its target (the anchor), amount = how much (0..1), extra = turn offset (degrees). */
     val lookAt: Fx = Fx(amount = 1f, speed = 1, extra = 0f),
+    /** Swing: hangs from its top and swings like a pendulum, amount = angle, speed = swings, extra = snappy. */
+    val swing: Fx = Fx(amount = 0.5f, speed = 1, extra = 0f),
+    /** Jelly: wobbles by leaning (skew) over its base, amount = lean, speed = wobbles, extra = squash. */
+    val jelly: Fx = Fx(amount = 0.4f, speed = 2, extra = 0.3f),
+    /** Figure 8: loops along a figure eight, amount = size, speed = loops (±), extra = leans into the turns. */
+    val figure8: Fx = Fx(amount = 0.4f, speed = 1, extra = 0.3f),
+    /** Pop: pops in (overshooting), stays, shrinks away; amount = overshoot, speed = pops, extra = time shown. */
+    val pop: Fx = Fx(amount = 0.5f, speed = 1, extra = 0.6f),
+    /** Teleport: jumps to random places, amount = distance, speed = jumps, extra = glitch stretch on each jump. */
+    val teleport: Fx = Fx(amount = 0.4f, speed = 4, extra = 0.5f),
     /** Who this motion moves; null = [MotionTarget.WITH_CHILDREN]. */
     val target: MotionTarget? = null,
     /** [MotionTarget.OTHER]: the element moved instead. */
@@ -218,6 +228,7 @@ data class MotionSettings(
         "spin" -> spin; "roll" -> roll; "wobble" -> wobble; "bounce" -> bounce; "squeeze" -> squeeze
         "pulse" -> pulse; "shake" -> shake; "hover" -> hover; "flip" -> flip; "punch" -> punch
         "dash" -> dash; "orbit" -> orbit; "lookAt" -> lookAt
+        "swing" -> swing; "jelly" -> jelly; "figure8" -> figure8; "pop" -> pop; "teleport" -> teleport
         else -> Fx()
     }
 
@@ -226,6 +237,7 @@ data class MotionSettings(
         "squeeze" -> copy(squeeze = f); "pulse" -> copy(pulse = f); "shake" -> copy(shake = f); "hover" -> copy(hover = f)
         "flip" -> copy(flip = f); "punch" -> copy(punch = f); "dash" -> copy(dash = f); "orbit" -> copy(orbit = f)
         "lookAt" -> copy(lookAt = f)
+        "swing" -> copy(swing = f); "jelly" -> copy(jelly = f); "figure8" -> copy(figure8 = f); "pop" -> copy(pop = f); "teleport" -> copy(teleport = f)
         else -> this
     }
 
@@ -233,9 +245,15 @@ data class MotionSettings(
     val anyOn: Boolean get() = on && (FX_NAMES.any { fx(it).on } || path.active || recorded.active)
 
     companion object {
-        val FX_NAMES = listOf("bounce", "squeeze", "wobble", "spin", "roll", "pulse", "shake", "hover", "flip", "punch", "dash", "orbit", "lookAt")
+        val FX_NAMES = listOf(
+            "bounce", "squeeze", "wobble", "spin", "roll", "pulse", "shake", "hover", "flip", "punch", "dash", "orbit", "lookAt",
+            "swing", "jelly", "figure8", "pop", "teleport",
+        )
         /** The order motions were applied in before they became components (scale, then turns, then moves). */
-        val DEFAULT_ORDER = listOf("bounce", "squeeze", "pulse", "flip", "wobble", "spin", "shake", "roll", "hover", "punch", "dash", "orbit", "lookAt", "path", "recorded")
+        val DEFAULT_ORDER = listOf(
+            "bounce", "squeeze", "pulse", "flip", "wobble", "spin", "shake", "roll", "hover", "punch", "dash", "orbit", "lookAt",
+            "pop", "jelly", "swing", "figure8", "teleport", "path", "recorded",
+        )
         val ALL_NAMES = DEFAULT_ORDER.toSet()
     }
 }

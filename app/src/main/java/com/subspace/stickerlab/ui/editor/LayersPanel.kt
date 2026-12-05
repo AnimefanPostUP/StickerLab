@@ -1,6 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
 import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.filled.Videocam
@@ -120,6 +121,7 @@ private fun kindIcon(k: ElementKind, open: Boolean = true) = when (k) {
     ElementKind.STICKER -> Icons.Filled.Image
     ElementKind.CAMERA -> Icons.Filled.Videocam
     ElementKind.TEXT -> Icons.Filled.TextFields
+    ElementKind.SHAPE -> Icons.Filled.Category
 }
 
 /** A row being dragged: the finger in root coordinates where it started and where it is now. */
@@ -155,6 +157,7 @@ fun LayersPanel(
             DropdownMenuItem(text = { Text("Sticker from Gallery") }, leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null) }, onClick = { addMenu = false; onAddFromGallery() })
             DropdownMenuItem(text = { Text("Sticker from Files (PNG / WebP)") }, leadingIcon = { Icon(Icons.Filled.FileOpen, null) }, onClick = { addMenu = false; onAddFromFiles() })
             DropdownMenuItem(text = { Text("Text") }, leadingIcon = { Icon(Icons.Filled.TextFields, null) }, onClick = { addMenu = false; vm.addText() })
+            DropdownMenuItem(text = { Text("Shape") }, leadingIcon = { Icon(Icons.Filled.Category, null) }, onClick = { addMenu = false; vm.addShape() })
             DropdownMenuItem(text = { Text("Particles…") }, leadingIcon = { Icon(Icons.Filled.Grain, null) }, onClick = { addMenu = false; addParticles = true })
             DropdownMenuItem(text = { Text("Background") }, leadingIcon = { Icon(Icons.Filled.Wallpaper, null) }, onClick = { addMenu = false; vm.addBackground() })
             HorizontalDivider()

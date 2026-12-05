@@ -569,7 +569,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             ) {
                 val fxPreviews by vm.effectThumbs.collectAsStateWithLifecycle()
                 LaunchedEffect(addEffectOpen, ui.selected?.id) { if (addEffectOpen) vm.requestEffectThumbs() }
-                AddEffectGrid(fxPreviews) { type -> vm.addMod(type); addEffectOpen = false }
+                AddEffectGrid(fxPreviews, ui.selected?.kind) { type -> vm.addMod(type); addEffectOpen = false }
             }
             HoverPanel(
                 visible = addMotionOpen,

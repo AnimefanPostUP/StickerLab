@@ -18,7 +18,10 @@ import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.graphics.Typeface
+import com.subspace.stickerlab.data.Curves
+import com.subspace.stickerlab.data.Gradients
 import com.subspace.stickerlab.data.AnchorMode
 import com.subspace.stickerlab.data.AnchorRef
 import com.subspace.stickerlab.data.BackdropSettings
@@ -227,6 +230,12 @@ abstract class Effects(val w: Int, val h: Int) {
 
     /** Every pixel's color replaced by [lut] at its luminance (gradient map); alpha kept. */
     protected abstract fun lutMap(ctx: ModContext, c: Canvas, lut: IntArray): Out
+
+    /** Curves: every channel through its table ([0] red, [1] green, [2] blue; 256 values 0..255); alpha kept. */
+    protected abstract fun curvesMap(ctx: ModContext, c: Canvas, tables: Array<IntArray>): Out
+
+    /** A new cleared surface of the layer's size (several at once: glare streaks). */
+    protected abstract fun tempSurface(): Surface
 
     protected abstract fun rgbSplit(ctx: ModContext, c: Canvas, dx: Int, dy: Int): Out
     protected abstract fun deepFry(m: VisualMod, ctx: ModContext, c: Canvas): Out
@@ -495,7 +504,213 @@ abstract class Effects(val w: Int, val h: Int) {
             ModType.VAPORWAVE -> vaporwave(m, ctx, c)
             ModType.TRIGGERED -> triggered(m, ctx, c)
             ModType.JPEG -> jpeg(m, ctx, c)
+            ModType.GRADIENT -> gradient(m, ctx, c)
+            ModType.CURVES -> {
+                val tables = Curves.tables(m)
+                if (tables.withIndex().all { (_, tb) -> tb.withIndex().all { (i, v) -> v == i } }) Out.NONE else curvesMap(ctx, c, tables)
+            }
+            ModType.NOISE -> noise(m, ctx, c)
+            ModType.GLARE -> glare(m, ctx, c)
+            ModType.LENS_FLARE -> lensFlare(m, ctx, c)
+            ModType.PHOTO_FILTER -> photoFilter(m, ctx, c)
+            ModType.THRESHOLD -> {
+                val lv = m.p("level"); val soft = m.p("soft").coerceAtLeast(0.002f) * 0.5f
+                val d = m.c("dark"); val l = m.c("light")
+                lutMap(ctx, c, IntArray(256) { i ->
+                    val x = ((i / 255f - (lv - soft)) / (2 * soft)).coerceIn(0f, 1f)
+                    Gradients.lerpArgb(d, l, x * x * (3 - 2 * x))
+                })
+            }
+            // text effects move the letters themselves (TextFx), not the picture
+            ModType.TEXT_WAVE, ModType.TEXT_JUMP, ModType.TEXT_TYPE, ModType.TEXT_SHAKE, ModType.TEXT_RAINBOW, ModType.TEXT_POP -> Out.NONE
         }
+    }
+
+    // ---- gradient, filters, light ------------------------------------------------------------------
+
+    private fun gradient(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val sorted = Gradients.sorted(m)
+        if (sorted.size < 2) return Out.NONE
+        val rect = if (m.i("area") == 1) ctx.frame else ctx.bounds
+        val ctr = anchorOr(ctx, m, PointF(rect.centerX(), rect.centerY()))
+        val sp = m.i("speed")
+        val colors: IntArray
+        val pos: FloatArray?
+        if (sp == 0) {
+            colors = IntArray(sorted.size) { sorted[it].color }
+            pos = FloatArray(sorted.size) { sorted[it].pos }
+        } else {
+            // scrolls through the colors: sampled along, shifted by the loop time (wraps around)
+            val shift = frac(sp * ctx.t)
+            colors = IntArray(64) { Gradients.colorAt(sorted, frac(it / 63f - shift)) }
+            pos = null
+        }
+        val scale = m.p("scale").coerceAtLeast(0.05f)
+        val deg = m.p("angle")
+        val a = Math.toRadians(deg.toDouble())
+        val dx = cos(a).toFloat(); val dy = sin(a).toFloat()
+        val ext = max(2f, abs(dx) * rect.width() / 2 + abs(dy) * rect.height() / 2) * scale
+        val tile = when (m.i("tile")) { 1 -> Shader.TileMode.REPEAT; 2 -> Shader.TileMode.MIRROR; else -> Shader.TileMode.CLAMP }
+        val sh: Shader = when (m.i("kind")) {
+            1 -> RadialGradient(ctr.x, ctr.y, max(2f, hypot(rect.width(), rect.height()) / 2 * scale), colors, pos, tile)
+            2 -> SweepGradient(ctr.x, ctr.y, colors, pos).apply { setLocalMatrix(Matrix().apply { setRotate(deg, ctr.x, ctr.y) }) }
+            3 -> LinearGradient(ctr.x, ctr.y, ctr.x + dx * ext, ctr.y + dy * ext, colors, pos, Shader.TileMode.MIRROR)
+            else -> LinearGradient(ctr.x - dx * ext, ctr.y - dy * ext, ctr.x + dx * ext, ctr.y + dy * ext, colors, pos, tile)
+        }
+        paint.reset(); paint.isAntiAlias = true; paint.isDither = true
+        paint.shader = sh
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = null
+        return Out.DRAWN
+    }
+
+    private fun noise(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val amt = m.p("amount")
+        if (amt <= 0f) return Out.NONE
+        val seed = m.i("seed") + ctx.seed * 31
+        val tile = Noise.tile(seed, m.p("mono") > 0.5f)
+        val sp = m.i("speed")
+        val step = if (sp == 0) 0 else floor(ctx.t * sp).toInt().mod(sp)
+        val sc = max(1f, (0.6f + m.p("size") * 5f) * ctx.unit / 400f)
+        val lm = Matrix()
+        lm.setScale(sc, sc)
+        // another part of the tile, turned, for every change
+        lm.postRotate(90f * (step % 4))
+        lm.postTranslate(hash01(step, seed, 1) * Noise.TILE * sc, hash01(step, seed, 2) * Noise.TILE * sc)
+        val shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        shader.setLocalMatrix(lm)
+        paint.reset(); paint.isFilterBitmap = sc > 2.5f
+        paint.shader = shader
+        paint.alpha = (amt.coerceIn(0f, 1f) * 255).roundToInt()
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = null
+        return Out.DRAWN
+    }
+
+    private fun glare(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val sp = m.i("speed")
+        val s = m.p("strength") * (if (sp == 0) 1f else 0.55f + 0.45f * cos(TAU * sp * ctx.t))
+        if (s <= 0f) return Out.NONE
+        // the bright parts only: everything darker than the threshold black (adds nothing)
+        val thr = m.p("threshold").coerceIn(0f, 0.95f)
+        val k = 1f / (1f - thr)
+        val o = -thr * 255f * k
+        val cm = ColorMatrix(floatArrayOf(k, 0f, 0f, 0f, o, 0f, k, 0f, 0f, o, 0f, 0f, k, 0f, o, 0f, 0f, 0f, 1f, 0f))
+        val tint = m.c("tint")
+        val ta = Color.alpha(tint) / 255f
+        if (ta > 0f) {
+            fun ch(v: Int) = 1f + (v / 255f - 1f) * ta
+            cm.postConcat(ColorMatrix().apply { setScale(ch(Color.red(tint)), ch(Color.green(tint)), ch(Color.blue(tint)), 1f) })
+        }
+        val bs = tempSurface()
+        paint.reset(); paint.isFilterBitmap = true
+        paint.colorFilter = ColorMatrixColorFilter(cm)
+        ctx.layer.draw(bs.canvas, 0f, 0f, paint)
+        paint.colorFilter = null
+        val bright = bs.finish()
+        val len = (0.02f + m.p("length") * 0.3f) * ctx.unit
+        val add = Paint(Paint.FILTER_BITMAP_FLAG).apply { blendMode = BlendMode.PLUS }
+        fun addTimes(l: Layer, strength: Float) {
+            var left = strength
+            while (left > 0f) {
+                add.alpha = (min(1f, left) * 255).roundToInt()
+                l.draw(c, 0f, 0f, add)
+                left -= 1f
+            }
+        }
+        val mode = m.i("mode")
+        if (mode == 0) {
+            addTimes(blurred(bright, len * 0.5f, true, true), s * 1.5f)
+            addTimes(blurred(bright, len * 0.12f, true, true), s * 0.6f)
+            return Out.DRAWN_NO_CLIP
+        }
+        val rot = m.p("rot")
+        val angles = when (mode) {
+            1 -> listOf(rot)
+            2 -> listOf(rot, rot + 90f)
+            else -> listOf(rot, rot + 45f, rot + 90f, rot + 135f)
+        }
+        val cx = ctx.center.x; val cy = ctx.center.y
+        val rp = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        for (deg in angles) {
+            // turned so the streak runs along x, blurred along x only, turned back
+            val ts = tempSurface()
+            ts.canvas.save(); ts.canvas.rotate(-deg, cx, cy)
+            bright.draw(ts.canvas, 0f, 0f, rp)
+            ts.canvas.restore()
+            val streak = blurred(ts.finish(), len, true, false)
+            val ss = tempSurface()
+            ss.canvas.save(); ss.canvas.rotate(deg, cx, cy)
+            streak.draw(ss.canvas, 0f, 0f, rp)
+            ss.canvas.restore()
+            addTimes(ss.finish(), s * 2.5f)
+        }
+        // a small soft core where the light is
+        addTimes(blurred(bright, len * 0.08f, true, true), s * 0.5f)
+        return Out.DRAWN_NO_CLIP
+    }
+
+    private fun lensFlare(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val b = ctx.bounds
+        val light = anchorOr(ctx, m, PointF(b.left + b.width() * 0.25f, b.top + b.height() * 0.2f))
+        val center = PointF(ctx.frame.centerX(), ctx.frame.centerY())
+        val sp = m.i("speed")
+        val shimmer = if (sp == 0) 1f else 0.8f + 0.2f * sin(TAU * sp * ctx.t) + 0.08f * jitter(ctx.t, sp * 3, 2.3f)
+        val str = (m.p("strength") * shimmer).coerceIn(0f, 1.2f)
+        if (str <= 0f) return Out.NONE
+        val size = (0.05f + m.p("size") * 0.4f) * ctx.unit
+        val col = m.c("color")
+        fun withA(cc: Int, f: Float) = Color.argb((Color.alpha(cc) * f).roundToInt().coerceIn(0, 255), Color.red(cc), Color.green(cc), Color.blue(cc))
+        paint.reset(); paint.isAntiAlias = true; paint.isDither = true
+        // the glow around the light: a hot core and a wide halo
+        paint.shader = RadialGradient(light.x, light.y, size, intArrayOf(withA(Color.WHITE, str), withA(col, str * 0.7f), withA(col, str * 0.15f), 0), floatArrayOf(0f, 0.12f, 0.45f, 1f), Shader.TileMode.CLAMP)
+        c.drawCircle(light.x, light.y, size, paint)
+        // the streak: a thin, wide glow through the light
+        val st = m.p("streak")
+        if (st > 0f) {
+            val len = size * (1f + st * 5f)
+            val g = RadialGradient(0f, 0f, 1f, intArrayOf(withA(col, str * 0.9f), withA(col, str * 0.25f), 0), floatArrayOf(0f, 0.3f, 1f), Shader.TileMode.CLAMP)
+            g.setLocalMatrix(Matrix().apply { setScale(len, size * 0.06f); postTranslate(light.x, light.y) })
+            paint.shader = g
+            c.drawRect(light.x - len, light.y - size * 0.06f, light.x + len, light.y + size * 0.06f, paint)
+        }
+        // the reflections: circles along the line from the light through the center
+        val n = m.i("ghosts")
+        val gc = m.c("ghost")
+        val hsv = FloatArray(3)
+        for (i in 0 until n) {
+            val f = 0.4f + 1.9f * hash01(i, 7, ctx.seed)
+            val x = light.x + (center.x - light.x) * f
+            val y = light.y + (center.y - light.y) * f
+            val r = size * (0.08f + 0.35f * hash01(i, 13, ctx.seed))
+            Color.colorToHSV(gc, hsv)
+            hsv[0] = (hsv[0] + 50f * (hash01(i, 19, ctx.seed) - 0.5f) + 360f) % 360f
+            val gcol = Color.HSVToColor(Color.alpha(gc), hsv)
+            val ring = hash01(i, 23, ctx.seed) > 0.6f
+            val a = str * (0.18f + 0.25f * hash01(i, 29, ctx.seed))
+            paint.shader = if (ring) RadialGradient(x, y, r, intArrayOf(0, withA(gcol, a * 0.3f), withA(gcol, a), 0), floatArrayOf(0f, 0.7f, 0.9f, 1f), Shader.TileMode.CLAMP)
+            else RadialGradient(x, y, r, intArrayOf(withA(gcol, a), withA(gcol, a * 0.8f), 0), floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
+            c.drawCircle(x, y, r, paint)
+        }
+        paint.shader = null
+        return Out.DRAWN_NO_CLIP
+    }
+
+    private fun photoFilter(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val amt = m.p("amount").coerceIn(0f, 1f)
+        if (amt <= 0f) return Out.NONE
+        val look = m.i("look")
+        val lut = FilterLooks.lut(look)
+        if (lut != null) {
+            // a color map by brightness; the original over it for less than full strength
+            val o = lutMap(ctx, c, lut)
+            if (amt < 1f) {
+                paint.reset(); paint.isFilterBitmap = true; paint.alpha = ((1f - amt) * 255).roundToInt()
+                ctx.layer.draw(c, 0f, 0f, paint)
+            }
+            return o
+        }
+        return filtered(c, ctx, ColorMatrices.lerp(ColorMatrix(), FilterLooks.matrix(look), amt))
     }
 
     private fun pattern(m: VisualMod, ctx: ModContext, c: Canvas): Out {
@@ -1179,6 +1394,13 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
         val v = lut[(lum(r, g, b) * 255).roundToInt().coerceIn(0, 255)]
         (a shl 24) or (v and 0xFFFFFF)
     }
+
+    override fun curvesMap(ctx: ModContext, c: Canvas, tables: Array<IntArray>): Out {
+        val tr = tables[0]; val tg = tables[1]; val tb = tables[2]
+        return pixels(ctx, c) { a, r, g, b -> argb(a, tr[r], tg[g], tb[b]) }
+    }
+
+    override fun tempSurface(): Surface = BitmapSurface(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
 
     override fun rgbSplit(ctx: ModContext, c: Canvas, dx: Int, dy: Int): Out {
         if (dx == 0 && dy == 0) return Out.NONE

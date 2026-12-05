@@ -147,6 +147,13 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         return Out.DRAWN
     }
 
+    override fun curvesMap(ctx: ModContext, c: Canvas, tables: Array<IntArray>): Out {
+        shaded(ctx.layer, GpuShaders.curves(tables)).draw(c, 0f, 0f, null)
+        return Out.DRAWN
+    }
+
+    override fun tempSurface(): Surface = surface()
+
     override fun rgbSplit(ctx: ModContext, c: Canvas, dx: Int, dy: Int): Out {
         if (dx == 0 && dy == 0) return Out.NONE
         shaded(ctx.layer, GpuShaders.rgbSplit(w, h, dx.toFloat(), dy.toFloat())).draw(c, 0f, 0f, null)
@@ -274,6 +281,27 @@ half4 main(float2 p) {
             setFloatUniform("period", period.toFloat())
             setFloatUniform("dark", dark)
         }
+    }
+
+    /** Curves: each channel looked up in its own row of a 256 × 1 table (red, green, blue in the table's channels). */
+    private const val CURVES = """
+uniform shader content;
+uniform shader lut;
+half4 main(float2 p) {
+    half4 c = content.eval(p);
+    if (c.a <= 0.0) return half4(0.0);
+    half3 s = clamp(c.rgb / c.a, 0.0, 1.0);
+    half r = lut.eval(float2(floor(float(s.r) * 255.0 + 0.5) + 0.5, 0.5)).r;
+    half g = lut.eval(float2(floor(float(s.g) * 255.0 + 0.5) + 0.5, 0.5)).g;
+    half b = lut.eval(float2(floor(float(s.b) * 255.0 + 0.5) + 0.5, 0.5)).b;
+    return half4(half3(r, g, b) * c.a, c.a);
+}"""
+
+    fun curves(tables: Array<IntArray>): RuntimeShader {
+        val px = IntArray(256) { (0xFF shl 24) or (tables[0][it].coerceIn(0, 255) shl 16) or (tables[1][it].coerceIn(0, 255) shl 8) or tables[2][it].coerceIn(0, 255) }
+        val bmp = Bitmap.createBitmap(px, 256, 1, Bitmap.Config.ARGB_8888)
+        val lutShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_NEAREST }
+        return RuntimeShader(CURVES).apply { setInputShader("lut", lutShader) }
     }
 
     /** Red from one side, blue from the other (premultiplied channels, the most alpha of the three). */

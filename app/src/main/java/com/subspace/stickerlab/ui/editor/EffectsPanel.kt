@@ -90,7 +90,8 @@ fun EffectsPanel(
     onTiming: (String) -> Unit = {},
 ) {
     val el = ui.selected ?: return NoElement()
-    if (!el.kind.draws && el.kind != ElementKind.FX_BUNDLE) { Hint("${el.kind.label}s hold no picture: add effects to the elements inside, or put an FX Bundle in it."); return }
+    if (!el.kind.draws && el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) { Hint("${el.kind.label}s hold no picture: add effects to the elements inside, or put an FX Bundle in it."); return }
+    if (el.kind == ElementKind.CAMERA) Hint("Camera effects work on the finished picture (everything the camera sees, like a filter on the output), after every element's own effects. Shown with the camera view on and in the export.")
     if (el.kind == ElementKind.FX_BUNDLE) Hint("These effects are added to every element the bundle reaches (${el.bundle.target.label.lowercase()}, see Element tab).")
     val host = LocalPropHost.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -193,7 +194,10 @@ private fun ModCard(
             TimingRow(m.timing, onTiming)
             TimeOffsetRow(m.offset, { v -> set(m.copy(offset = v), true) }, vm::commit, Props.modParam(elId, m.id, "@offset"))
         }
+        if (m.type == ModType.GRADIENT) GradientEditor(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
+        if (m.type == ModType.CURVES) CurvesEditor(m, { nm, live -> set(nm, live) }, vm::commit)
         spec.colors.forEach { cs ->
+            if (cs.hidden) return@forEach
             val path = Props.modColor(elId, m.id, cs.key)
             ColorRow(
                 cs.label, m.c(cs.key), PATTERN_COLORS,
@@ -247,7 +251,7 @@ private fun ModCard(
 @Composable
 fun ColorAdjustSection(ui: EditorUi, vm: EditorViewModel) {
     val el = ui.selected ?: return
-    if (!el.kind.draws) return
+    if (!el.kind.draws && el.kind != ElementKind.CAMERA) return
     Foldout("coloradjust", "Color" + if (el.adjust.isDefault) "" else " (adjusted)", Icons.Filled.Palette) {
         Props.adjustSpecs.forEach { spec ->
             val path = Props.adjust(el.id, spec.key)
@@ -269,11 +273,24 @@ fun ColorAdjustSection(ui: EditorUi, vm: EditorViewModel) {
 fun AddEffectGrid(
     /** Live preview loops per effect type (rendered on the selected sticker); missing = still rendering. */
     previews: Map<ModType, List<androidx.compose.ui.graphics.ImageBitmap>> = emptyMap(),
+    /** The element the effect is for (text effects only for a Text; the camera gets no text effects). */
+    kind: ElementKind? = null,
     onPick: (ModType) -> Unit,
 ) {
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
-    ModSpecs.byGroup().forEach { (g: ModGroup, specs) ->
+    // tabs: the normal effects and the effects only a text has (more tabs may join)
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    com.subspace.stickerlab.ui.common.SegmentedBar(listOf("Effects", "Text"), tab, Modifier.padding(bottom = 4.dp)) { tab = it }
+    val textTab = tab == 1
+    if (textTab && kind != ElementKind.TEXT && kind != ElementKind.FX_BUNDLE) {
+        Hint(
+            if (kind == ElementKind.CAMERA) "Text effects move the letters of a Text element: they work on Text elements only, not on the camera."
+            else "Text effects move, color and type the single letters of a Text element. Select a Text (or an FX Bundle) to add them.",
+        )
+        return
+    }
+    ModSpecs.byGroup().filter { (g, _) -> (g == ModGroup.TEXT) == textTab }.forEach { (g: ModGroup, specs) ->
         Text(g.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             specs.forEach { s ->
