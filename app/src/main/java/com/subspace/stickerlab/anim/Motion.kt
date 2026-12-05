@@ -22,6 +22,9 @@ internal const val PIF = PI.toFloat()
 
 internal fun frac(x: Float) = x - floor(x)
 
+/** Loop time [t] of something shifted later in the loop by [offset] (share of the loop): wraps around. */
+internal fun shifted(t: Float, offset: Float) = if (offset == 0f) t else frac(t - offset)
+
 /** Eased progress within one cycle: 0 = linear, 1 = rests at the start/end of every cycle. */
 internal fun eased(p: Float, ease: Float): Float {
     val k = floor(p); val f = p - k
@@ -121,7 +124,7 @@ object Motion {
     ): Float {
         m.reset()
         // every motion runs on its own time, shaped by its speed curve (per cycle or per loop)
-        fun tw(fx: Fx) = fx.timing.warp(tIn, abs(fx.speed).coerceAtLeast(1))
+        fun tw(fx: Fx) = fx.timing.warp(shifted(tIn, fx.offset), abs(fx.speed).coerceAtLeast(1))
         if (!mo.on) return 0f
         val center = PointF(0f, 0f)
         val bottom = PointF(0f, hh)
@@ -255,8 +258,20 @@ object Motion {
                         }
                     }
                 }
+                "lookAt" -> if (mo.lookAt.on && mo.lookAt.anchor.mode != com.subspace.stickerlab.data.AnchorMode.DEFAULT) {
+                    // turns about its center so its top faces the target (+ the offset)
+                    val target = pv(mo.lookAt, center)
+                    val c = MatrixMath.map(m, 0f, 0f)
+                    val dx = target.x - c.x; val dy = target.y - c.y
+                    if (hypot(dx, dy) > 0.5f) {
+                        val want = Math.toDegrees(atan2(dy, dx).toDouble()).toFloat() + 90f + mo.lookAt.extra
+                        var d = want - MatrixMath.rotation(m)
+                        d -= 360f * kotlin.math.round(d / 360f)
+                        m.postRotate(d * mo.lookAt.amount, c.x, c.y)
+                    }
+                }
                 // Linear Path / Recorded: offsets in the parent's space (see [SpecialMotion])
-                "path", "recorded" -> if (tr != null) SpecialMotion.matrix(mo, name, tr, tIn, s)?.let { m.postConcat(it) }
+                "path", "recorded" -> if (tr != null) SpecialMotion.matrix(mo, name, tr, shifted(tIn, mo.offsetOf(name)), s)?.let { m.postConcat(it) }
             }
         }
         return wrap

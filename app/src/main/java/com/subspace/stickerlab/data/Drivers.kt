@@ -1,0 +1,123 @@
+package com.subspace.stickerlab.data
+
+import kotlinx.serialization.Serializable
+import kotlin.math.floor
+
+/** How a curve drives its value. */
+@Serializable
+enum class DriveMode(val label: String) {
+    /** The value set with the slider × the curve (× [ValueDriver.gain]). */
+    MULTIPLY("Multiply"),
+    /** The curve is the value: bottom = the slider's minimum, top = its maximum. */
+    INPUT("Input"),
+}
+
+/** How the joints of a value curve are joined. */
+@Serializable
+enum class CurveShape(val label: String) {
+    SMOOTH("Smooth"),
+    LINEAR("Linear"),
+    STEPS("Steps"),
+}
+
+/**
+ * A number (property [path], see [Props]) driven over the loop by a curve: [points] are joints
+ * (x = time in the loop, y = 0..1), joined by [shape]; the curve wraps around (the end runs into
+ * the start), so the loop stays seamless. It plays [repeats] times per loop. [MULTIPLY]: value ×
+ * curve × [gain]; [INPUT]: the curve across the value's range.
+ */
+@Serializable
+data class ValueDriver(
+    val id: String = Ids.new("dr"),
+    val path: String,
+    val on: Boolean = true,
+    val mode: DriveMode = DriveMode.MULTIPLY,
+    val points: List<CurvePoint> = DEFAULT_POINTS,
+    val shape: CurveShape = CurveShape.SMOOTH,
+    val repeats: Int = 1,
+    val gain: Float = 1f,
+    /** The curve shifted later in the loop by this share of it (0..1). */
+    val offset: Float = 0f,
+) {
+    /** The curve (0..1) at loop time [t]. */
+    fun curve(t: Float): Float = eval(points, shape, frac((t - offset) * repeats.coerceAtLeast(1)))
+
+    companion object {
+        /** Up and down once: 0 → 1 → 0. */
+        val DEFAULT_POINTS = listOf(CurvePoint(0f, 0f), CurvePoint(0.5f, 1f))
+
+        val PRESETS: List<Pair<String, List<CurvePoint>>> = listOf(
+            "Up & down" to DEFAULT_POINTS,
+            "Ramp up" to listOf(CurvePoint(0f, 0f), CurvePoint(0.97f, 1f)),
+            "Ramp down" to listOf(CurvePoint(0f, 1f), CurvePoint(0.97f, 0f)),
+            "Pulse" to listOf(CurvePoint(0f, 0f), CurvePoint(0.1f, 1f), CurvePoint(0.35f, 0f)),
+            "On / off" to listOf(CurvePoint(0f, 1f), CurvePoint(0.49f, 1f), CurvePoint(0.5f, 0f), CurvePoint(0.99f, 0f)),
+            "Fade in, hold" to listOf(CurvePoint(0f, 0f), CurvePoint(0.3f, 1f), CurvePoint(0.85f, 1f)),
+        )
+
+        private fun frac(x: Float) = x - floor(x)
+
+        /** The wrapping curve through [pts] at [u] (0..1). */
+        fun eval(pts: List<CurvePoint>, shape: CurveShape, u: Float): Float {
+            if (pts.isEmpty()) return 1f
+            val p = pts.sortedBy { it.x }
+            if (p.size == 1) return p[0].y.coerceIn(0f, 1f)
+            val n = p.size
+            // the segment u lies in: from joint i to joint i + 1 (the last one wraps to the first)
+            val before = u < p[0].x
+            var i = n - 1
+            if (!before) for (k in 0 until n) if (p[k].x <= u) i = k
+            val x0 = if (before) p[n - 1].x - 1f else p[i].x
+            val x1 = if (i + 1 < n) p[i + 1].x else p[0].x + (if (before) 0f else 1f)
+            val y0 = p[i].y; val y1 = p[(i + 1) % n].y
+            if (shape == CurveShape.STEPS) return y0.coerceIn(0f, 1f)
+            val span = (x1 - x0).takeIf { it > 1e-5f } ?: return y1
+            val s = ((u - x0) / span).coerceIn(0f, 1f)
+            if (shape == CurveShape.LINEAR) return (y0 + (y1 - y0) * s).coerceIn(0f, 1f)
+            // Catmull-Rom through the neighbors (wrapping), kept inside 0..1
+            val ym = p[(i - 1 + n) % n].y; val y2 = p[(i + 2) % n].y
+            val s2 = s * s; val s3 = s2 * s
+            val v = 0.5f * ((2 * y0) + (-ym + y1) * s + (2 * ym - 5 * y0 + 4 * y1 - y2) * s2 + (-ym + 3 * y0 - 3 * y1 + y2) * s3)
+            return v.coerceIn(0f, 1f)
+        }
+    }
+}
+
+object Drivers {
+    /**
+     * Values that can have a curve: numbers, except whole "speed" counts (repeats per loop: a
+     * value between two would break the loop).
+     */
+    fun drivable(doc: AnimDoc, path: String): Boolean {
+        if (Props.type(path) != Props.Type.NUMBER) return false
+        val spec = Props.spec(doc, path) ?: return true
+        return !(spec.kind == ParamKind.INT && spec.key == "speed") && spec.kind != ParamKind.BOOL && spec.kind != ParamKind.CHOICE
+    }
+
+    fun of(doc: AnimDoc, path: String): ValueDriver? = doc.drivers.firstOrNull { it.path == path }
+
+    /**
+     * [doc] at loop time [t]: every driven value set from its curve (the slider values are the
+     * base), then the links run again so values linked to a driven one follow it. The result has
+     * no drivers left (applying it again changes nothing).
+     */
+    fun apply(doc: AnimDoc, t: Float): AnimDoc {
+        if (doc.drivers.isEmpty()) return doc
+        var d = doc.copy(drivers = emptyList())
+        var any = false
+        for (dr in doc.drivers) {
+            if (!dr.on || !Props.exists(doc, dr.path)) continue
+            val base = Props.number(doc, dr.path) ?: continue
+            val spec = Props.spec(doc, dr.path)
+            val c = dr.curve(t)
+            val v = when (dr.mode) {
+                DriveMode.MULTIPLY -> base * c * dr.gain
+                DriveMode.INPUT -> if (spec != null) spec.min + c * (spec.max - spec.min) else c
+            }
+            d = Props.setNumber(d, dr.path, spec?.clamp(v) ?: v)
+            any = true
+        }
+        if (any && d.links.isNotEmpty()) d = Links.apply(d)
+        return d
+    }
+}

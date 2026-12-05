@@ -189,7 +189,10 @@ private fun ModCard(
             ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, path)
         }
         // animated effects: how the timing of each cycle runs
-        if (spec.timed && m.i("speed") != 0) TimingRow(m.timing, onTiming)
+        if (spec.timed && m.i("speed") != 0) {
+            TimingRow(m.timing, onTiming)
+            TimeOffsetRow(m.offset, { v -> set(m.copy(offset = v), true) }, vm::commit, Props.modParam(elId, m.id, "@offset"))
+        }
         spec.colors.forEach { cs ->
             val path = Props.modColor(elId, m.id, cs.key)
             ColorRow(

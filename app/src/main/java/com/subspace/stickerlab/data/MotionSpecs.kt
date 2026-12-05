@@ -34,6 +34,11 @@ object MotionSpecs {
         MotionSpec("punch", "Zoom punch", amount("Zoom", TrackHint.WIDTH), listOf(speed("Punches", 1, 8), extra("Shake after", TrackHint.NOISE)), "Center"),
         MotionSpec("dash", "Speed dash", amount("Stretch", TrackHint.WIDTH), listOf(speed("Dashes", -3, 3), extra("Pause in middle")), "–"),
         MotionSpec("orbit", "Orbit", amount("Radius", TrackHint.WIDTH), listOf(speed("Turns", -4, 4), extra("Keep upright (≥ 0.5)")), "Circle around the rest position (set an anchor to orbit around it)"),
+        MotionSpec(
+            "lookAt", "Look at", amount("Strength", TrackHint.ANGLE).copy(default = 1f),
+            listOf(ParamSpec("extra", "Turn offset", -180f, 180f, 0f, track = TrackHint.ANGLE, format = "%.0f°")),
+            "nothing: pick an anchor to look at",
+        ),
     )
 
     fun spec(name: String): MotionSpec? = all.firstOrNull { it.name == name }

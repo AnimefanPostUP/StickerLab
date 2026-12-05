@@ -249,7 +249,10 @@ abstract class Effects(val w: Int, val h: Int) {
             if (!m.on || m.opacity <= 0f) continue
             val rc = beginResult()
             // the effect's speed curve: its own time, per cycle (speed) or over the loop
-            val mc = if (m.spec.timed && !m.timing.isLinear) cur.withTime(m.timing.warp(cur.t, kotlin.math.abs(m.i("speed")).coerceAtLeast(1))) else cur
+            // and its time offset (later in the loop)
+            val mc = if (m.spec.timed && (!m.timing.isLinear || m.offset != 0f)) {
+                cur.withTime(m.timing.warp(shifted(cur.t, m.offset), kotlin.math.abs(m.i("speed")).coerceAtLeast(1)))
+            } else cur
             val o = runCatching { draw(m, mc, rc) }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
             if (o == Out.NONE) { dropResult(); continue }
             val next = endResult(cur.layer, m.clip && o == Out.DRAWN, m.blend, m.opacity)
@@ -485,6 +488,8 @@ abstract class Effects(val w: Int, val h: Int) {
             ModType.MOTION_BLUR -> motionBlur(m, ctx, c)
             ModType.AFTERIMAGE -> afterimage(m, ctx, c)
             ModType.BEND -> bend(m, ctx, c)
+            ModType.MIRROR -> mirror(m, ctx, c)
+            ModType.KALEIDOSCOPE -> kaleidoscope(m, ctx, c)
             ModType.CAPTION -> { Captions.draw(c, m, ctx, w, h, m.text, paint); Out.DRAWN_NO_CLIP }
             ModType.DEEP_FRY -> deepFry(m, ctx, c)
             ModType.VAPORWAVE -> vaporwave(m, ctx, c)
@@ -553,6 +558,75 @@ abstract class Effects(val w: Int, val h: Int) {
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         paint.shader = null
         return Out.DRAWN
+    }
+
+    /**
+     * Mirror: one half (or the top left quarter) of the layer kept, the rest drawn as its mirror
+     * image. The line runs through the anchor at "angle", turned "speed" whole turns per loop.
+     */
+    private fun mirror(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val ctr = anchorOr(ctx, m, ctx.center)
+        val side = m.i("side")
+        val big = 2f * (w + h)
+        // top / bottom halves: the left / right case turned a quarter
+        val ang = m.p("angle") + 360f * m.i("speed") * ctx.t + if (side == 2 || side == 3) 90f else 0f
+        // (scale x, scale y, clip in the turned frame); the kept part last, a hair wider (no seam)
+        val copies: List<Triple<Float, Float, RectF>> = when (side) {
+            0, 2 -> listOf(Triple(-1f, 1f, RectF(0f, -big, big, big)), Triple(1f, 1f, RectF(-big, -big, 0.5f, big)))
+            1, 3 -> listOf(Triple(-1f, 1f, RectF(-big, -big, 0f, big)), Triple(1f, 1f, RectF(-0.5f, -big, big, big)))
+            else -> listOf(
+                Triple(-1f, 1f, RectF(0f, -big, big, 0.5f)), Triple(1f, -1f, RectF(-big, 0f, 0.5f, big)),
+                Triple(-1f, -1f, RectF(0f, 0f, big, big)), Triple(1f, 1f, RectF(-big, -big, 0.5f, 0.5f)),
+            )
+        }
+        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
+        for ((sx, sy, r) in copies) {
+            c.save()
+            c.translate(ctr.x, ctr.y); c.rotate(ang)
+            c.clipRect(r)
+            c.scale(sx, sy)
+            c.rotate(-ang); c.translate(-ctr.x, -ctr.y)
+            ctx.layer.draw(c, 0f, 0f, paint)
+            c.restore()
+        }
+        return Out.DRAWN_NO_CLIP
+    }
+
+    /**
+     * Kaleidoscope: the wedge from "angle" (360° / segments wide) repeated around the anchor, every
+     * other copy mirrored so neighbors meet seamlessly. The picture turns "speed" whole turns per
+     * loop under the wedges and is scaled by "zoom".
+     */
+    private fun kaleidoscope(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val ctr = anchorOr(ctx, m, ctx.center)
+        val n = m.i("segments").coerceIn(2, 48)
+        val wedge = 360f / n
+        val base = m.p("angle")
+        val spin = 360f * m.i("speed") * ctx.t
+        val zoom = m.p("zoom").coerceAtLeast(0.05f)
+        val mirrored = m.p("mirror") > 0.5f
+        val r = 2f * (w + h)
+        val box = RectF(-r, -r, r, r)
+        // a little overlap between wedges, so their edges leave no hairline gap
+        val ov = 0.35f
+        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
+        for (k in 0 until n) {
+            c.save()
+            c.translate(ctr.x, ctr.y)
+            c.clipPath(Path().apply { moveTo(0f, 0f); arcTo(box, base + k * wedge - ov, wedge + 2 * ov, false); close() })
+            c.rotate(k * wedge)
+            if (mirrored && k % 2 == 1) {
+                // mirrored across the source wedge's middle line
+                val mid = base + wedge / 2
+                c.rotate(mid); c.scale(1f, -1f); c.rotate(-mid)
+            }
+            c.rotate(spin)
+            c.scale(zoom, zoom)
+            c.translate(-ctr.x, -ctr.y)
+            ctx.layer.draw(c, 0f, 0f, paint)
+            c.restore()
+        }
+        return Out.DRAWN_NO_CLIP
     }
 
     private fun glitch(m: VisualMod, ctx: ModContext, c: Canvas): Out {

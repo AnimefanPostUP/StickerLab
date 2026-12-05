@@ -247,7 +247,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     // preview rendering: one thread, so the renderer's bitmaps are never shared
     private val renderThread = Dispatchers.Default.limitedParallelism(1)
-    private val renderer = FrameRenderer(PREVIEW)
+    private val renderer = FrameRenderer(PREVIEW, keepLayers = true)
     private val previewCache = StickerCache({ previews }) { el -> previewEdge(el) }
     /** The preview frames of one document, as rendered so far (on demand and ahead of playback). */
     private class FrameCache(val doc: AnimDoc, val version: Int, val cam: Boolean, val gpu: Boolean, n: Int) {
@@ -261,15 +261,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // the GPU rendering switch (Settings); cached frames are redrawn with the new setting
         viewModelScope.launch {
-            appPrefs.settings.collect { s -> GpuFx.enabled = s.gpuEffects }
+            appPrefs.settings.collect { s -> GpuFx.enabled = s.gpuEffects; if (!s.gpuEffects) com.subspace.stickerlab.anim.LayerCache.clear() }
         }
+        // kept GPU layers: let go when Android runs short of memory
+        app.registerComponentCallbacks(com.subspace.stickerlab.anim.LayerCache.callbacks)
     }
     @Volatile private var frameCache: FrameCache? = null
     /** Renders the rest of the loop ahead of playback after a change (see [renderAhead]). */
     private var ahead: Job? = null
     /** One renderer per render-ahead worker (renderers are not shared between threads). */
     private val aheadRenderers by lazy {
-        List((Runtime.getRuntime().availableProcessors() - 2).coerceIn(1, AHEAD_WORKERS)) { FrameRenderer(PREVIEW) }
+        List((Runtime.getRuntime().availableProcessors() - 2).coerceIn(1, AHEAD_WORKERS)) { FrameRenderer(PREVIEW, keepLayers = true) }
     }
     private var loop: Job? = null
     private var saveJob: Job? = null
@@ -1421,6 +1423,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeLink(id: String) = edit { d -> d.copy(links = d.links.filter { it.id != id }) }
 
+    /** Adds ([on]) or removes the curve that drives the value at [path] over time. */
+    fun setDriver(path: String, on: Boolean) = edit { d ->
+        val rest = d.drivers.filter { it.path != path }
+        d.copy(drivers = if (on) rest + com.subspace.stickerlab.data.ValueDriver(path = path) else rest)
+    }
+
+    fun updateDriver(path: String, live: Boolean = false, f: (com.subspace.stickerlab.data.ValueDriver) -> com.subspace.stickerlab.data.ValueDriver) {
+        val g: (AnimDoc) -> AnimDoc = { d -> d.copy(drivers = d.drivers.map { if (it.path == path) f(it) else it }) }
+        if (live) update(g) else edit(g)
+    }
+
     // ---- playback -------------------------------------------------------------------------
 
     fun setPlaying(on: Boolean) { _playing.value = on }
@@ -1470,6 +1483,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun frameAt(doc: AnimDoc, i: Int, cameraView: Boolean): ImageBitmap? {
         if (previews.isEmpty() && doc.elements.any { it.isSticker }) return null
+        com.subspace.stickerlab.anim.LayerCache.updateBudget(ctx)
         var fc = frameCache
         val gpu = GpuFx.enabled
         if (fc == null || !fc.matches(doc, imagesVersion, cameraView, gpu)) {
@@ -1847,6 +1861,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        ctx.unregisterComponentCallbacks(com.subspace.stickerlab.anim.LayerCache.callbacks)
+        com.subspace.stickerlab.anim.LayerCache.clear()
         saveJob?.cancel()
         if (historyPos >= 0) {
             // last changes: written even though the screen is gone

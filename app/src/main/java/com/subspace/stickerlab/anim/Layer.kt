@@ -118,6 +118,8 @@ class NodePool {
     /** Nodes still recording (a frame that failed half way). */
     private val open = ArrayList<Boolean>()
     private var used = 0
+    /** Kept layers ([LayerCache]) the frame being recorded draws: freed only after it is drawn. */
+    val pins = ArrayList<LayerCache.Entry>()
 
     /** A new surface of [w] × [h] (a node of its own for this frame, recording). */
     fun surface(w: Int, h: Int): Surface {
@@ -152,5 +154,6 @@ class NodePool {
             nodes[i].discardDisplayList()
         }
         used = 0
+        if (pins.isNotEmpty()) LayerCache.release(pins)
     }
 }

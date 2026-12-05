@@ -261,6 +261,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             override fun linked(path: String) = Links.into(doc, path) != null
             override fun open(path: String) { propPath = path }
             override fun input(path: String) = doc.inputs.any { it.path == path }
+            override fun driven(path: String) = doc.drivers.any { it.path == path && it.on }
             override fun rotate(path: String) { rotatePath = path }
         }
     }

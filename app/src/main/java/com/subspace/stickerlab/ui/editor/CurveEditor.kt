@@ -283,6 +283,18 @@ fun CurveIcon(curve: TimeCurve, modifier: Modifier = Modifier, color: Color = Ma
     }
 }
 
+/**
+ * "Time offset": how much later in the loop something runs (share of the loop; it wraps around,
+ * so the loop stays seamless). [path] = its property path (copy / paste / link / curve), if any.
+ */
+@Composable
+fun TimeOffsetRow(value: Float, onChange: (Float) -> Unit, onCommit: () -> Unit, path: String? = null) {
+    com.subspace.stickerlab.ui.common.CompactSlider(
+        "Time offset", value, 0f..1f, 0f, onChange, onCommit, "%.2f loop",
+        icon = Icons.Filled.ShowChart, track = com.subspace.stickerlab.ui.common.Tracks.Plain, propPath = path,
+    )
+}
+
 /** Motion tab: a row that shows a motion's speed curve and opens the builder. */
 @Composable
 fun TimingRow(curve: TimeCurve, onOpen: () -> Unit) {

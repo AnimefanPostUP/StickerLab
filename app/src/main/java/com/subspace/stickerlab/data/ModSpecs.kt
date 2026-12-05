@@ -95,6 +95,7 @@ enum class ModType {
     DEEP_FRY, VAPORWAVE, TRIGGERED, JPEG,
     MOTION_BLUR, AFTERIMAGE,
     BEND,
+    MIRROR, KALEIDOSCOPE,
 }
 
 object ModSpecs {
@@ -378,6 +379,32 @@ object ModSpecs {
                 "Stiffness / springiness are painted per bone with the brush; these sliders shift all bones. Needs motion. " +
                 "Angle limits: every bone turns at most this share of the room to its neighbors (the bone it hangs on, the " +
                 "bones beside it), so bones never swing past each other; the Limits tool sets it per bone.",
+        ),
+        ModSpec(
+            ModType.MIRROR, "Mirror", ModGroup.DISTORT,
+            listOf(
+                ch("side", "Keep", 0, "Left half", "Right half", "Top half", "Bottom half", "Top left quarter"),
+                f("angle", "Line angle", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"),
+                n("speed", "Turns", -4, 4, 0),
+            ),
+            blend = ModBlend.REPLACE,
+            anchorLabel = "Mirror line through the element center",
+            description = "One half of the element mirrored onto the other (or one quarter onto all four). " +
+                "Line angle turns the mirror line; Turns spins it over the loop.",
+        ),
+        ModSpec(
+            ModType.KALEIDOSCOPE, "Kaleidoscope", ModGroup.DISTORT,
+            listOf(
+                n("segments", "Segments", 2, 24, 6, TrackHint.PLAIN),
+                f("angle", "Angle", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"),
+                n("speed", "Spin", -4, 4, 1),
+                f("zoom", "Zoom", 0.25f, 3f, 1f, TrackHint.WIDTH),
+                b("mirror", "Mirror every other segment", true),
+            ),
+            blend = ModBlend.REPLACE,
+            anchorLabel = "Element center",
+            description = "One wedge of the element repeated around its center like a kaleidoscope. " +
+                "Spin turns the picture under the wedges (whole turns per loop), Zoom scales it.",
         ),
         ModSpec(
             ModType.AFTERIMAGE, "Afterimage chain", ModGroup.OVERLAY,

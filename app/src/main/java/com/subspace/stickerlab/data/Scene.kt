@@ -98,6 +98,9 @@ data class Transform(
     val followMove: Boolean = true,
     val followScale: Boolean = true,
     val followRotate: Boolean = true,
+    /** The picture mirrored left / right and / or upside down (only the picture: children and motion are not). */
+    val flipX: Boolean = false,
+    val flipY: Boolean = false,
 )
 
 /**
@@ -327,6 +330,8 @@ data class VisualMod(
     val label: String = "",
     /** Speed curve of the animation (effects that repeat "speed" times per loop, see [ModSpec.timed]). */
     val timing: TimeCurve = TimeCurve(),
+    /** Timed effects: shifted later in the loop by this share of it (0..1). */
+    val offset: Float = 0f,
 ) {
     val spec get() = ModSpecs.spec(type)
     fun p(key: String): Float = params[key] ?: spec.param(key)?.default ?: 0f

@@ -76,6 +76,52 @@ object GpuFx {
         }
     }
 
+    /**
+     * [node] ([w] × [h]) drawn into a graphics buffer of its own that stays on the GPU (a hardware
+     * bitmap, see [LayerCache]); null = not done. Android 14+.
+     */
+    fun keep(node: RenderNode, w: Int, h: Int): Pair<HardwareBuffer, Bitmap>? {
+        if (!available || android.os.Build.VERSION.SDK_INT < 34) return null
+        return synchronized(this) { keepLocked(node, w, h) }
+    }
+
+    @androidx.annotation.RequiresApi(34)
+    private fun keepLocked(node: RenderNode, w: Int, h: Int): Pair<HardwareBuffer, Bitmap> {
+        val buffer = HardwareBuffer.create(w, h, HardwareBuffer.RGBA_8888, 1, HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT)
+        var ok = false
+        try {
+            val root = RenderNode("keep").apply { setPosition(0, 0, w, h) }
+            val c = root.beginRecording(w, h)
+            try {
+                c.drawColor(Color.TRANSPARENT, BlendMode.CLEAR)
+                c.drawRenderNode(node)
+            } finally {
+                root.endRecording()
+            }
+            val renderer = android.graphics.HardwareBufferRenderer(buffer)
+            try {
+                renderer.setContentRoot(root)
+                val done = java.util.concurrent.CountDownLatch(1)
+                var status = -1
+                var fence: android.hardware.SyncFence? = null
+                renderer.obtainRenderRequest()
+                    .setColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+                    .draw({ it.run() }) { r -> status = r.status; fence = r.fence; done.countDown() }
+                if (!done.await(2, java.util.concurrent.TimeUnit.SECONDS)) throw IllegalStateException("layer not drawn in time")
+                fence?.use { f -> if (f.isValid && !f.await(java.time.Duration.ofSeconds(2))) throw IllegalStateException("layer timed out") }
+                if (status != android.graphics.HardwareBufferRenderer.RenderResult.SUCCESS) throw IllegalStateException("layer render status $status")
+            } finally {
+                renderer.close()
+                root.discardDisplayList()
+            }
+            val bmp = Bitmap.wrapHardwareBuffer(buffer, ColorSpace.get(ColorSpace.Named.SRGB)) ?: throw IllegalStateException("wrap failed")
+            ok = true
+            return buffer to bmp
+        } finally {
+            if (!ok) buffer.close()
+        }
+    }
+
     /** True when frames can be drawn on the GPU (switched on, and it worked so far). */
     val available: Boolean get() = enabled && !broken
 

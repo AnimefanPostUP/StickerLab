@@ -316,6 +316,8 @@ interface PropHost {
     fun open(path: String)
     /** True when [path] is an input field (Inputs tab): marked with ✎. */
     fun input(path: String): Boolean = false
+    /** True when [path] is driven over time by a curve: marked with ∿. */
+    fun driven(path: String): Boolean = false
     /** Opens the rotation panel (dial, snapping, steps) for the angle at [path]. */
     fun rotate(path: String) {}
 }
@@ -351,6 +353,7 @@ fun CompactSlider(
     val host = LocalPropHost.current
     val linked = propPath != null && host?.linked(propPath) == true
     val isInput = propPath != null && host?.input(propPath) == true
+    val isDriven = propPath != null && host?.driven(propPath) == true
     val dim = if (enabled) 1f else 0.38f
     val reset = { onChange(default); onCommit() }
     Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -371,7 +374,7 @@ fun CompactSlider(
                 Spacer(Modifier.width(6.dp))
             }
             Text(
-                label + if (isInput) " ✎" else "", fontSize = 12.sp, maxLines = 1,
+                label + (if (isDriven) " ∿" else "") + if (isInput) " ✎" else "", fontSize = 12.sp, maxLines = 1,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
                 textDecoration = if (enabled) null else TextDecoration.LineThrough,
             )

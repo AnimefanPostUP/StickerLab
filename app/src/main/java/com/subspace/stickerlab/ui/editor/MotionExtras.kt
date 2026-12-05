@@ -115,6 +115,7 @@ fun LinearPathSection(el: Element, vm: EditorViewModel, placing: Placing?, onTim
     if (showToggle) CompactToggle("Linear Path on", path.on) { v -> set { it.copy(on = v) } }
     PlaybackRow(path.playback, path.repeats) { p, r -> set { it.copy(playback = p, repeats = r) } }
     TimingRow(path.timing) { onTiming("path") }
+    TimeOffsetRow(path.offset, { v -> set(live = true) { it.copy(offset = v) } }, vm::commit, com.subspace.stickerlab.data.Props.motion(el.id, "path", "offset"))
     Hint(
         "The element moves through the points (offsets from its place, in its parent's space). Ease out / in = " +
             "falloff of the movement leaving / reaching a point; Time = how long the way to the next point takes. " +
@@ -187,6 +188,7 @@ fun RecordedSection(el: Element, vm: EditorViewModel, placing: Placing?, onTimin
     }
     PlaybackRow(rec.playback, rec.repeats) { p, r -> set { it.copy(playback = p, repeats = r) } }
     TimingRow(rec.timing) { onTiming("recorded") }
+    TimeOffsetRow(rec.offset, { v -> vm.editMotion(true) { it.copy(recorded = it.recorded.copy(offset = v)) } }, vm::commit, com.subspace.stickerlab.data.Props.motion(el.id, "recorded", "offset"))
     Hint(
         (if (armed) "Recording: drag on the preview; the movement is saved when you lift the finger. "
         else "Tap Record, then drag on the preview: the element follows your finger and the movement is recorded. ") +

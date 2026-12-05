@@ -49,7 +49,15 @@ class ElementState(
  * anchors are. Anchors attached to an element follow its animation as their flags say.
  * Cycles (an element whose anchor depends on itself through others) fall back to rest positions.
  */
-class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: StickerSource) {
+class SceneEval(
+    /** The document as edited (other moments of the scene are evaluated from it). */
+    val base: AnimDoc,
+    val t: Float,
+    val size: Int,
+    private val src: StickerSource,
+) {
+    /** The document at this moment: values driven by curves set to their value now ([Drivers]). */
+    val doc: AnimDoc = com.subspace.stickerlab.data.Drivers.apply(base, t)
     /** Where the stickers come from (for evaluating other moments of the same scene). */
     val source: StickerSource get() = src
     val s = size.toFloat()
@@ -80,7 +88,9 @@ class SceneEval(val doc: AnimDoc, val t: Float, val size: Int, private val src: 
                         val w = p.sticker.width; val h = p.sticker.height
                         val base = s * el.transform.size / max(w, h).coerceAtLeast(1)
                         hw = w * base / 2; hh = h * base / 2
-                        content = Matrix().apply { setTranslate(-w / 2f, -h / 2f); postScale(base, base) }
+                        val fx = if (el.transform.flipX) -1f else 1f
+                        val fy = if (el.transform.flipY) -1f else 1f
+                        content = Matrix().apply { setTranslate(-w / 2f, -h / 2f); postScale(base * fx, base * fy) }
                     }
                 }
                 ElementKind.PARTICLES -> { hw = el.particle("emitW") * s / 2; hh = el.particle("emitH") * s / 2 }
@@ -275,6 +285,8 @@ class FrameRenderer(
     private val allowGpu: Boolean = true,
     /** The GPU nodes of the frame this renderer draws into (the camera's ghosts share their owner's). */
     shared: NodePool? = null,
+    /** Keep finished element layers on the GPU for later frames ([LayerCache]; the editor's preview). */
+    private val keepLayers: Boolean = false,
 ) {
     private val layer by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
     private val mods by lazy { ModRenderer(size, size) }
@@ -381,7 +393,7 @@ class FrameRenderer(
     /** The scene for the camera's effects: everything drawn, before the camera's effects. */
     private val scene by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
     /** Renders other loop times of the scene for the camera's copies (trail, motion blur…); on the GPU into the same frame. */
-    private val ghost by lazy { FrameRenderer(size, fixedPad, allowGpu, nodes) }
+    private val ghost by lazy { FrameRenderer(size, fixedPad, allowGpu, nodes, keepLayers) }
 
     /**
      * [cameraFx] = apply the camera's effects (off for the camera's own ghosts); [cameraView] =
@@ -403,7 +415,7 @@ class FrameRenderer(
     }
 
     /** The camera's effects, if they apply. */
-    private fun cameraFx(doc: AnimDoc, cameraFx: Boolean) = doc.camera.let { cam ->
+    private fun cameraFx(doc: AnimDoc, t: Float, cameraFx: Boolean) = (if (doc.drivers.isEmpty()) doc.camera else com.subspace.stickerlab.data.Drivers.apply(doc, t).camera).let { cam ->
         if (!cameraFx || !cam.visible) emptyList() else listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on }
     }
 
@@ -421,7 +433,7 @@ class FrameRenderer(
     }
 
     private fun renderCpu(src: StickerSource, doc: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean, cameraView: Boolean) {
-        val camFx = cameraFx(doc, cameraFx)
+        val camFx = cameraFx(doc, t, cameraFx)
         val into = if (camFx.isEmpty() || out.width != size || out.height != size) out else scene
         val oc = Canvas(into)
         oc.drawColor(0, PorterDuff.Mode.CLEAR)
@@ -444,7 +456,7 @@ class FrameRenderer(
 
     /** The whole frame recorded into render nodes, drawn on the GPU in one pass, read back into [out]. */
     private fun renderGpu(src: StickerSource, doc: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean, cameraView: Boolean) {
-        val camFx = cameraFx(doc, cameraFx)
+        val camFx = cameraFx(doc, t, cameraFx)
         val root = nodes.surface(size, size)
         if (camFx.isEmpty()) {
             drawScene(root.canvas, src, doc, t, cameraView, gpu = true)
@@ -470,11 +482,13 @@ class FrameRenderer(
     }
 
     /** The backdrop and every element, back to front, into [oc]. */
-    private fun drawScene(oc: Canvas, src: StickerSource, doc: AnimDoc, t: Float, cameraView: Boolean, gpu: Boolean): SceneEval {
+    private fun drawScene(oc: Canvas, src: StickerSource, doc0: AnimDoc, t: Float, cameraView: Boolean, gpu: Boolean): SceneEval {
         val s = size.toFloat()
+        val ev = SceneEval(doc0, t, size, src)
+        // values driven by curves: as they are at this moment
+        val doc = ev.doc
         val bd = doc.backdrop
         if (bd.on && bd.place == PatternPlace.BEHIND) Patterns.draw(oc, bd, size, t, patternPaint)
-        val ev = SceneEval(doc, t, size, src)
         val view = if (cameraView) ev.cameraView else null
         for (el in doc.drawOrder()) {
             if (!el.kind.draws || !doc.shown(el)) continue
@@ -506,11 +520,36 @@ class FrameRenderer(
         com.subspace.stickerlab.data.ElementBlend.LUMINOSITY -> android.graphics.BlendMode.LUMINOSITY
     }
 
+    /** What element layers depend on, for the document being drawn ([LayerCache]). */
+    private var keys: ElementKeys? = null
+    private var keysDoc: AnimDoc? = null
+
+    /**
+     * [st]'s finished layer and its room around the frame (see [drawElementNow]); on the GPU with
+     * [keepLayers], taken from the [LayerCache] when the element is unchanged, else drawn and kept.
+     */
+    private fun drawElement(ev: SceneEval, st: ElementState, t: Float, gpu: Boolean): Pair<Layer, Float>? {
+        if (!gpu || !keepLayers || !LayerCache.available) return drawElementNow(ev, st, t, gpu)
+        val doc = ev.doc
+        if (keysDoc != doc) { keys = ElementKeys(doc); keysDoc = doc }
+        val sprite = doc.element(st.el.particleSprite)?.let { ev.state(it.id)?.sticker }
+        val key = "${keys!!.key(st.el.id)}|$size|$fixedPad|${t.toRawBits()}|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}"
+        LayerCache.get(key, nodes.pins)?.let { return BitmapLayer(it.bitmap) to it.pad }
+        val (layer, pad) = drawElementNow(ev, st, t, gpu) ?: return null
+        val edge = size + 2 * pad.roundToInt()
+        val node = (layer as? NodeLayer)?.takeIf { it.w == edge && it.h == edge }?.node
+            ?: nodes.surface(edge, edge).let { sf -> layer.draw(sf.canvas, 0f, 0f, null); (sf.finish() as NodeLayer).node }
+        val kept = try { GpuFx.keep(node, edge, edge) } catch (e: Throwable) { LayerCache.failed(e); null } ?: return layer to pad
+        val e = LayerCache.Entry(key, kept.first, kept.second, pad)
+        LayerCache.put(e, nodes.pins)
+        return BitmapLayer(e.bitmap) to pad
+    }
+
     /**
      * Draws [st] onto a layer of its own with its effects: the finished layer and how much room it
      * has around the frame (its top left is that far outside the frame); null = nothing to draw.
      */
-    private fun drawElement(ev: SceneEval, st: ElementState, t: Float, gpu: Boolean): Pair<Layer, Float>? {
+    private fun drawElementNow(ev: SceneEval, st: ElementState, t: Float, gpu: Boolean): Pair<Layer, Float>? {
         val el = st.el
         when (el.kind) {
             ElementKind.STICKER -> if (st.sticker == null) return null
@@ -564,7 +603,7 @@ class FrameRenderer(
             edge, edge, t, s, base, pt(center), radius, lb,
             keyMask = st.sticker?.keyMask, keyMatrix = st.content?.let(::mx),
             anchor = { ref -> ev.refWorld(el, ref)?.let(::pt) },
-            drawBase = { tt, c, paint -> c.save(); c.translate(o, o); drawBase(ev.doc, el.id, tt, c, paint, ev); c.restore() },
+            drawBase = { tt, c, paint -> c.save(); c.translate(o, o); drawBase(ev.base, el.id, tt, c, paint, ev); c.restore() },
             seed = el.id.hashCode(),
             pivot = if (el.pivot.on) pt(MatrixMath.map(st.world, el.pivot.x * s, el.pivot.y * s)) else null,
             rig = if (el.rig.bones.isEmpty()) null else { amount, stiff, spring, limit ->
@@ -584,7 +623,7 @@ class FrameRenderer(
         val at = HashMap<Int, Matrix>()
         particles.draw(c, el, st.world, t, sprite) { tb ->
             val k = (tb * BIRTH_STEPS).roundToInt().mod(BIRTH_STEPS)
-            at.getOrPut(k) { SceneEval(ev.doc, k / BIRTH_STEPS.toFloat(), size, ev.source).state(el.id)?.world ?: st.world }
+            at.getOrPut(k) { SceneEval(ev.base, k / BIRTH_STEPS.toFloat(), size, ev.source).state(el.id)?.world ?: st.world }
         }
     }
 
@@ -597,12 +636,12 @@ class FrameRenderer(
         val el = st.el
         val tree = el.rig.tree()
         if (tree.isEmpty()) return null
-        if (jiggleDoc !== ev.doc) { jiggleDoc = ev.doc; jiggleCache.clear() }
+        if (jiggleDoc !== ev.base) { jiggleDoc = ev.base; jiggleCache.clear() }
         val key = "${el.id}/$amount/$stiff/$spring/$limit"
         val sol = jiggleCache.getOrPut(key) {
             val worlds = List(Jiggle.N) { k ->
                 if (k == 0 && ev.t == 0f) st.world
-                else SceneEval(ev.doc, k / Jiggle.N.toFloat(), size, ev.source).state(el.id)?.world ?: st.world
+                else SceneEval(ev.base, k / Jiggle.N.toFloat(), size, ev.source).state(el.id)?.world ?: st.world
             }
             Jiggle.solve(tree, worlds, size.toFloat(), amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit))
         }
@@ -611,7 +650,7 @@ class FrameRenderer(
 
     /** Layer → layer: where [st]'s pixels are at loop time [tt] (its motion since now, and its roll). */
     private fun moveTo(ev: SceneEval, st: ElementState, tt: Float): Matrix? {
-        val then = SceneEval(ev.doc, tt, size, { e -> ev.state(e.id)?.sticker }).state(st.el.id) ?: return null
+        val then = SceneEval(ev.base, tt, size, { e -> ev.state(e.id)?.sticker }).state(st.el.id) ?: return null
         val inv = Matrix()
         if (!st.world.invert(inv)) return null
         val s = size.toFloat()

@@ -156,6 +156,8 @@ fun PropertyPopupContent(
             }
         }
     }
+    // a curve over time
+    DriverSection(path, doc, vm)
     // links
     SectionDivider()
     val incoming = Links.into(doc, path)

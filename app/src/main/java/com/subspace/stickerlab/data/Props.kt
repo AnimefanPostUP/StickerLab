@@ -115,6 +115,9 @@ object Props {
         ParamSpec("opacity", "Opacity", 0f, 1f, 1f, track = TrackHint.OPACITY),
     )
     val OPACITY_SPEC = ParamSpec("@opacity", "Opacity", 0f, 1f, 1f, track = TrackHint.OPACITY)
+    /** Time offset of a motion / timed effect: share of the loop it runs later. */
+    val OFFSET_SPEC = ParamSpec("offset", "Time offset", 0f, 1f, 0f, track = TrackHint.PLAIN, format = "%.2f loop")
+    val EFFECT_OFFSET_SPEC = OFFSET_SPEC.copy(key = "@offset")
     private val ANCHOR_X = ParamSpec("x", "Anchor X", -1f, 1f, 0f, track = TrackHint.WIDTH)
     private val ANCHOR_Y = ParamSpec("y", "Anchor Y", -1f, 1f, 0f, track = TrackHint.HEIGHT)
 
@@ -130,9 +133,9 @@ object Props {
             "k" -> KEY_SPECS.firstOrNull { it.key == p[3] }
             "c" -> ADJUST_SPECS.firstOrNull { it.key == p[3] }
             "g" -> BACKDROP_SPECS.firstOrNull { it.key == p[3] }
-            "m" -> if (p.size >= 5) MotionSpecs.spec(p[3])?.param(p[4]) else null
+            "m" -> if (p.size >= 5) { if (p[4] == "offset") OFFSET_SPEC else MotionSpecs.spec(p[3])?.param(p[4]) } else null
             "x" -> if (p.size >= 5) {
-                if (p[4] == "@opacity") OPACITY_SPEC else el?.mod(p[3])?.spec?.param(p[4])
+                if (p[4] == "@opacity") OPACITY_SPEC else if (p[4] == "@offset") EFFECT_OFFSET_SPEC else el?.mod(p[3])?.spec?.param(p[4])
             } else null
             "p" -> ParticleSpecs.param(p[3])
             else -> null
@@ -160,11 +163,11 @@ object Props {
             "g" -> patternNumber(el.pattern, p[3])
             "m" -> if (p.size >= 5) {
                 val fx = el.motion.fx(p[3])
-                when (p[4]) { "amount" -> fx.amount; "speed" -> fx.speed.toFloat(); "extra" -> fx.extra; else -> null }
+                when (p[4]) { "amount" -> fx.amount; "speed" -> fx.speed.toFloat(); "extra" -> fx.extra; "offset" -> el.motion.offsetOf(p[3]); else -> null }
             } else null
             "x" -> if (p.size >= 5) {
                 val m = el.mod(p[3]) ?: return null
-                if (p[4] == "@opacity") m.opacity else m.p(p[4])
+                if (p[4] == "@opacity") m.opacity else if (p[4] == "@offset") m.offset else m.p(p[4])
             } else null
             "p" -> el.particle(p[3])
             else -> null
@@ -203,12 +206,16 @@ object Props {
                     },
                 )
                 "m" -> if (p.size >= 5) {
-                    val fx = el.motion.fx(p[3])
-                    val nf = when (p[4]) { "amount" -> fx.copy(amount = v); "speed" -> fx.copy(speed = Math.round(v)); "extra" -> fx.copy(extra = v); else -> fx }
-                    el.copy(motion = el.motion.withFx(p[3], nf))
+                    if (p[4] == "offset") el.copy(motion = el.motion.withOffset(p[3], v)) else {
+                        val fx = el.motion.fx(p[3])
+                        val nf = when (p[4]) { "amount" -> fx.copy(amount = v); "speed" -> fx.copy(speed = Math.round(v)); "extra" -> fx.copy(extra = v); else -> fx }
+                        el.copy(motion = el.motion.withFx(p[3], nf))
+                    }
                 } else el
                 "x" -> if (p.size >= 5) {
-                    el.updateMod(p[3]) { m -> if (p[4] == "@opacity") m.copy(opacity = v) else m.copy(params = m.params + (p[4] to v)) }
+                    el.updateMod(p[3]) { m ->
+                        when (p[4]) { "@opacity" -> m.copy(opacity = v); "@offset" -> m.copy(offset = v); else -> m.copy(params = m.params + (p[4] to v)) }
+                    }
                 } else el
                 "p" -> el.copy(particles = el.particles + (p[3] to v))
                 else -> el
@@ -327,6 +334,7 @@ object Props {
                     p.size == 3 -> "Motion (all)"
                     p.size == 4 -> "Motion › ${ms?.label ?: p[3]}"
                     p[4] == "anchor" -> "Motion › ${ms?.label ?: p[3]} › Anchor"
+                    p[4] == "offset" -> "Motion › ${ms?.label ?: p[3]} › Time offset"
                     else -> "Motion › ${ms?.label ?: p[3]} › ${ms?.param(p[4])?.label ?: p[4]}"
                 }
             }
@@ -339,6 +347,7 @@ object Props {
                     p.size == 4 -> mn
                     p[4] == "anchor" -> "$mn › Anchor"
                     p[4] == "@opacity" -> "$mn › Opacity"
+                    p[4] == "@offset" -> "$mn › Time offset"
                     else -> "$mn › " + (m?.spec?.param(p[4])?.label ?: p[4])
                 }
             }

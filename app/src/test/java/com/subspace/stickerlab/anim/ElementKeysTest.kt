@@ -1,0 +1,70 @@
+package com.subspace.stickerlab.anim
+
+import com.subspace.stickerlab.data.Anchor
+import com.subspace.stickerlab.data.AnchorMode
+import com.subspace.stickerlab.data.AnchorRef
+import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.Element
+import com.subspace.stickerlab.data.ElementBlend
+import com.subspace.stickerlab.data.Fx
+import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.MotionSettings
+import com.subspace.stickerlab.data.VisualMod
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Test
+
+/** Kept GPU layers ([LayerCache]) are redrawn exactly when what they show may have changed. */
+class ElementKeysTest {
+    private val base = AnimDoc(
+        elements = listOf(
+            Element(id = "a", image = "a.png"),
+            Element(id = "b", image = "b.png"),
+            // follows a named anchor on A with an effect
+            Element(id = "c", image = "c.png", mods = listOf(VisualMod("m1", ModType.GLOW, anchor = AnchorRef(AnchorMode.NAMED, "an_1")))),
+            // child of A
+            Element(id = "d", image = "d.png", parentId = "a"),
+        ),
+        anchors = listOf(Anchor("an_1", "Hand", elementId = "a", x = 0.2f)),
+    )
+
+    private fun keys(doc: AnimDoc) = ElementKeys(doc).let { k -> doc.elements.associate { it.id to k.key(it.id) } }
+
+    private fun AnimDoc.edit(id: String, f: (Element) -> Element) = updateElement(id, f)
+
+    @Test
+    fun editingAnElementRedrawsWhatDependsOnIt() {
+        val before = keys(base)
+        val after = keys(base.edit("a") { it.copy(motion = MotionSettings(spin = Fx(true, 0.3f, 2))) })
+        assertNotEquals(before["a"], after["a"])
+        assertNotEquals("child of A", before["d"], after["d"])
+        assertNotEquals("anchored to A", before["c"], after["c"])
+        assertEquals("unrelated", before["b"], after["b"])
+    }
+
+    @Test
+    fun editingAChildKeepsItsParent() {
+        val before = keys(base)
+        val after = keys(base.edit("d") { it.copy(mods = listOf(VisualMod("m2", ModType.OUTLINE))) })
+        assertNotEquals(before["d"], after["d"])
+        assertEquals(before["a"], after["a"])
+        assertEquals(before["b"], after["b"])
+        assertEquals(before["c"], after["c"])
+    }
+
+    @Test
+    fun movingAnAnchorRedrawsItsUsers() {
+        val before = keys(base)
+        val after = keys(base.updateAnchor("an_1") { it.copy(x = 0.5f) })
+        assertNotEquals(before["c"], after["c"])
+        assertEquals(before["b"], after["b"])
+        assertEquals(before["d"], after["d"])
+    }
+
+    @Test
+    fun opacityBlendAndNameOnlyChangeHowTheLayerIsPutIn() {
+        val before = keys(base)
+        val after = keys(base.edit("a") { it.copy(name = "x", blend = ElementBlend.SCREEN, transform = it.transform.copy(opacity = 0.4f), zOffset = 3) })
+        assertEquals(before, after)
+    }
+}

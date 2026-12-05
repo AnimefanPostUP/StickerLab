@@ -17,6 +17,8 @@ data class Fx(
     val anchor: AnchorRef = AnchorRef(),
     /** Motions: the speed curve (timing within each cycle or the loop). */
     val timing: TimeCurve = TimeCurve(),
+    /** Motions: shifted later in the loop by this share of it (0..1; the loop stays seamless). */
+    val offset: Float = 0f,
 )
 
 /** Who a motion moves. */
@@ -84,6 +86,8 @@ data class PathMotion(
     val repeats: Int = 1,
     /** Speed curve of every cycle (or the loop). */
     val timing: TimeCurve = TimeCurve(),
+    /** Shifted later in the loop by this share of it (0..1). */
+    val offset: Float = 0f,
 ) {
     val active get() = on && points.size >= 2
 }
@@ -97,6 +101,8 @@ data class RecordedMotion(
     val repeats: Int = 1,
     /** Speed curve of every cycle (or the loop). */
     val timing: TimeCurve = TimeCurve(),
+    /** Shifted later in the loop by this share of it (0..1). */
+    val offset: Float = 0f,
 ) {
     val active get() = on && xy.size >= 4
 }
@@ -129,6 +135,8 @@ data class MotionSettings(
     val dash: Fx = Fx(amount = 0.5f, speed = 1, extra = 0.5f),
     /** Orbit: circles around its anchor (or the rest position), amount = radius, speed = turns (±), extra = keep upright. */
     val orbit: Fx = Fx(amount = 0.4f, speed = 1, extra = 1f),
+    /** Look at: turns to face its target (the anchor), amount = how much (0..1), extra = turn offset (degrees). */
+    val lookAt: Fx = Fx(amount = 1f, speed = 1, extra = 0f),
     /** Who this motion moves; null = [MotionTarget.WITH_CHILDREN]. */
     val target: MotionTarget? = null,
     /** [MotionTarget.OTHER]: the element moved instead. */
@@ -168,6 +176,19 @@ data class MotionSettings(
 
     fun blendOf(name: String): MotionBlend = blends[name] ?: MotionBlend.ADD
 
+    /** The time offset of motion [name] (share of the loop). */
+    fun offsetOf(name: String): Float = when (name) {
+        "path" -> path.offset
+        "recorded" -> recorded.offset
+        else -> fx(name).offset
+    }
+
+    fun withOffset(name: String, v: Float): MotionSettings = when (name) {
+        "path" -> copy(path = path.copy(offset = v))
+        "recorded" -> copy(recorded = recorded.copy(offset = v))
+        else -> withFx(name, fx(name).copy(offset = v))
+    }
+
     /** Adds [name] as the last component (switched on). */
     fun added(name: String): MotionSettings = switched(name, true).copy(order = components().filter { it != name } + name)
 
@@ -196,7 +217,7 @@ data class MotionSettings(
     fun fx(name: String): Fx = when (name) {
         "spin" -> spin; "roll" -> roll; "wobble" -> wobble; "bounce" -> bounce; "squeeze" -> squeeze
         "pulse" -> pulse; "shake" -> shake; "hover" -> hover; "flip" -> flip; "punch" -> punch
-        "dash" -> dash; "orbit" -> orbit
+        "dash" -> dash; "orbit" -> orbit; "lookAt" -> lookAt
         else -> Fx()
     }
 
@@ -204,6 +225,7 @@ data class MotionSettings(
         "spin" -> copy(spin = f); "roll" -> copy(roll = f); "wobble" -> copy(wobble = f); "bounce" -> copy(bounce = f)
         "squeeze" -> copy(squeeze = f); "pulse" -> copy(pulse = f); "shake" -> copy(shake = f); "hover" -> copy(hover = f)
         "flip" -> copy(flip = f); "punch" -> copy(punch = f); "dash" -> copy(dash = f); "orbit" -> copy(orbit = f)
+        "lookAt" -> copy(lookAt = f)
         else -> this
     }
 
@@ -211,9 +233,9 @@ data class MotionSettings(
     val anyOn: Boolean get() = on && (FX_NAMES.any { fx(it).on } || path.active || recorded.active)
 
     companion object {
-        val FX_NAMES = listOf("bounce", "squeeze", "wobble", "spin", "roll", "pulse", "shake", "hover", "flip", "punch", "dash", "orbit")
+        val FX_NAMES = listOf("bounce", "squeeze", "wobble", "spin", "roll", "pulse", "shake", "hover", "flip", "punch", "dash", "orbit", "lookAt")
         /** The order motions were applied in before they became components (scale, then turns, then moves). */
-        val DEFAULT_ORDER = listOf("bounce", "squeeze", "pulse", "flip", "wobble", "spin", "shake", "roll", "hover", "punch", "dash", "orbit", "path", "recorded")
+        val DEFAULT_ORDER = listOf("bounce", "squeeze", "pulse", "flip", "wobble", "spin", "shake", "roll", "hover", "punch", "dash", "orbit", "lookAt", "path", "recorded")
         val ALL_NAMES = DEFAULT_ORDER.toSet()
     }
 }
@@ -344,6 +366,8 @@ data class AnimDoc(
     val inputs: List<InputField> = emptyList(),
     /** The fixed Camera: its motion moves the whole scene, its effects work on the finished picture. */
     val camera: Element = Element(id = CAMERA_ID, name = "Camera", kind = ElementKind.CAMERA),
+    /** Values driven over the loop by a curve (property paths, see [Drivers]). */
+    val drivers: List<ValueDriver> = emptyList(),
 ) {
     fun element(id: String?): Element? = when (id) {
         null -> null

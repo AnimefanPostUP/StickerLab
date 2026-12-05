@@ -202,6 +202,7 @@ fun motionIcon(name: String): ImageVector = when (name) {
     "punch" -> Icons.Filled.ZoomIn
     "dash" -> Icons.Filled.FastForward
     "orbit" -> Icons.Filled.Autorenew
+    "lookAt" -> Icons.Filled.Visibility
     else -> Icons.Filled.Animation
 }
 
@@ -359,13 +360,24 @@ private fun FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorVi
             propPath = Props.motion(el.id, spec.name, p.key),
         )
     }
-    TimingRow(fx.timing) { onTiming(spec.name) }
+    val lookAt = spec.name == "lookAt"
+    // Look at has no cycles: nothing for a speed curve to shape
+    if (!lookAt) {
+        TimingRow(fx.timing) { onTiming(spec.name) }
+        TimeOffsetRow(fx.offset, { v -> set(fx.copy(offset = v), true) }, vm::commit, Props.motion(el.id, spec.name, "offset"))
+    }
     val anchorPath = Props.motionAnchor(el.id, spec.name)
     val host = LocalPropHost.current
     val custom = fx.anchor.mode != com.subspace.stickerlab.data.AnchorMode.DEFAULT
-    Foldout("mpivot/${el.id}/${spec.name}", "Pivot" + if (custom) " (set)" else ": " + if (el.pivot.on) "element anchor" else spec.pivot, Icons.Filled.MyLocation, defaultOpen = false) {
+    val word = if (lookAt) "Target" else "Pivot"
+    if (lookAt && !custom) Hint("Pick the target below: a named anchor (e.g. on another element) or an own point. Its top faces the target; Turn offset turns it further.")
+    Foldout(
+        "mpivot/${el.id}/${spec.name}",
+        word + if (custom) " (set)" else ": " + if (el.pivot.on && !lookAt) "element anchor" else spec.pivot,
+        Icons.Filled.MyLocation, defaultOpen = lookAt,
+    ) {
         AnchorRow(
-            "Pivot", fx.anchor, if (el.pivot.on) "element anchor" else spec.pivot, doc.anchors, anchorPath,
+            word, fx.anchor, if (el.pivot.on && !lookAt) "element anchor" else spec.pivot, doc.anchors, anchorPath,
             onChange = { r -> set(fx.copy(anchor = r), false) },
             onPlace = { onPlace(Placing(Placing.Kind.EFFECT_ANCHOR, anchorPath, "${spec.label} pivot")) },
             onNewAnchor = {
@@ -552,6 +564,11 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
             if (spec.key == "size" && el.kind != ElementKind.STICKER) return@forEach
             val path = Props.transform(el.id, spec.key)
             ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
+        }
+        if (el.kind == ElementKind.STICKER) {
+            // the picture only: children, motion and anchors stay as they are
+            CompactToggle("Flip picture horizontally ⇆", el.transform.flipX) { v -> vm.editSel { it.copy(transform = it.transform.copy(flipX = v)) } }
+            CompactToggle("Flip picture vertically ⇅", el.transform.flipY) { v -> vm.editSel { it.copy(transform = it.transform.copy(flipY = v)) } }
         }
         if (el.kind.draws) {
             Foldout("blend", "Blend mode: ${el.blend.label}", Icons.Filled.Layers, defaultOpen = false) {
