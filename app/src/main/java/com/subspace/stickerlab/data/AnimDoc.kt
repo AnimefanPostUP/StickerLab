@@ -654,8 +654,8 @@ data class AnimDoc(
         /** Id of the fixed [camera]. */
         const val CAMERA_ID = "camera"
 
-        /** A new project: a gentle bounce, so the first preview moves. */
-        val NEW = AnimDoc(motion = MotionSettings(bounce = MotionSettings().bounce.copy(on = true)))
+        /** A new project: the sticker as it is, no motion yet (added in the Motion tab). */
+        val NEW = AnimDoc()
     }
 }
 
