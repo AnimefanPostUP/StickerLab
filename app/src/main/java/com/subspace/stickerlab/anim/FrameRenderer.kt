@@ -1018,9 +1018,16 @@ class FrameRenderer(
         }
     }
 
-    /** The effects drawn on [el]'s layer (the color adjustment first), as in [drawElementNow]. */
-    private fun activeMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> =
-        listOfNotNull(el.adjustMod()) + el.mods.filter { it.on && !it.type.isText && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
+    /**
+     * The effects drawn on [el]'s layer (the color adjustment first), as in [drawElementNow]. A
+     * Background's picture is its leading Background effects: the adjustment comes after them.
+     */
+    private fun activeMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> {
+        val mods = el.mods.filter { it.on && !it.type.isText && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
+        val adj = el.adjustMod() ?: return mods
+        val at = if (el.kind == ElementKind.BACKGROUND) mods.indexOfFirst { it.type != com.subspace.stickerlab.data.ModType.BACKGROUND }.let { if (it < 0) mods.size else it } else 0
+        return mods.subList(0, at) + adj + mods.subList(at, mods.size)
+    }
 
     /** The [LayerCache] key of [st]'s finished layer at loop time [t] of [ev]. */
     private fun elementKey(ev: SceneEval, st: ElementState): String =
@@ -1065,17 +1072,21 @@ class FrameRenderer(
         val active = activeMods(el)
         // stickers with copies get room around the frame (see [padded])
         // bones reaching past the frame (e.g. peeking in from an edge) need the picture there too: they swing it into view
-        val withCopies = el.kind.pictured && (active.any { it.type in COPIES } || bendsPastFrame(el, active, ev.bounds(st)))
+        // a background with effects that move or warp its picture: room around the frame too, so
+        // they pull in more background instead of the empty edge (it looked cut off)
+        val bgRoom = el.kind == ElementKind.BACKGROUND && active.any { it.type !in FLAT_FX && it.spec.group !in FLAT_GROUPS }
+        val withCopies = bgRoom || (el.kind.pictured && (active.any { it.type in COPIES } || bendsPastFrame(el, active, ev.bounds(st))))
+        val need = { if (bgRoom) ceil(size * BG_ROOM).toInt() else reach(active, ev.bounds(st)) }
         val surface: Surface
         val pad: Int
         val effects: () -> Effects
         if (gpu) {
-            pad = if (withCopies) gpuPad(reach(active, ev.bounds(st))) else 0
+            pad = if (withCopies) gpuPad(need()) else 0
             val edge = size + 2 * pad
             surface = nodes.surface(edge, edge)
             effects = { gpuEffects(edge) }
         } else {
-            val room = if (withCopies) padded(reach(active, ev.bounds(st))) else null
+            val room = if (withCopies) padded(need()) else null
             pad = room?.third ?: 0
             val target = room?.first ?: layer
             surface = BitmapSurface(target)
@@ -1089,7 +1100,8 @@ class FrameRenderer(
         when (el.kind) {
             ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> drawPicture(st, lc, stickerPaint, t)
             ElementKind.PARTICLES -> drawParticles(ev, st, t, lc)
-            ElementKind.BACKGROUND -> Patterns.draw(lc, el.pattern.copy(on = true), size, t, patternPaint)
+            // (old documents: its own pattern, now a Background effect, see Migration.patternsToEffects)
+            ElementKind.BACKGROUND -> if (el.pattern.on) lc.drawRect(-o, -o, s + o, s + o, Patterns.paint(el.pattern, size, t, patternPaint))
             ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.CAMERA -> {}
         }
         val base = surface.finish()
@@ -1304,6 +1316,13 @@ class FrameRenderer(
         }
 
         /** Effects that copy the element's layer to where it was (need room around the frame). */
+        /** Room around the frame for a background with effects that move it (share of the frame). */
+        private const val BG_ROOM = 0.25f
+
+        /** Effects that only recolor or fill a background: they need no room around the frame. */
+        private val FLAT_FX = setOf(com.subspace.stickerlab.data.ModType.BACKGROUND, com.subspace.stickerlab.data.ModType.PATTERN, com.subspace.stickerlab.data.ModType.GRADIENT)
+        private val FLAT_GROUPS = setOf(com.subspace.stickerlab.data.ModGroup.COLOR, com.subspace.stickerlab.data.ModGroup.FILTER)
+
         private val COPIES = setOf(com.subspace.stickerlab.data.ModType.AFTERIMAGE, com.subspace.stickerlab.data.ModType.TRAIL, com.subspace.stickerlab.data.ModType.MOTION_BLUR)
 
         /** Element bounds etc. for the editor overlay, at loop time [t]. */

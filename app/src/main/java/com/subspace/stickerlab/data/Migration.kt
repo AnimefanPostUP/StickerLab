@@ -6,8 +6,53 @@ object Migration {
     const val FIRST_ELEMENT = "sticker1"
 
     fun upgrade(doc: AnimDoc, image: String = LabStore.STICKER): AnimDoc {
-        if (doc.version >= VERSION) return backdropToElement(keysToEffects(doc))
-        return backdropToElement(keysToEffects(upgradeV1(doc, image)))
+        if (doc.version >= VERSION) return patternsToEffects(backdropToElement(keysToEffects(doc)))
+        return patternsToEffects(backdropToElement(keysToEffects(upgradeV1(doc, image))))
+    }
+
+    /**
+     * Background elements with a pattern of their own (before backgrounds were effects): it
+     * becomes their first effect, a Background effect of the matching basic variation (same id
+     * every time, as this also runs on every frame drawn). Links and input fields of its values move along.
+     */
+    fun patternsToEffects(doc: AnimDoc): AnimDoc {
+        if (doc.elements.none { it.kind == ElementKind.BACKGROUND && it.pattern.on }) return doc
+        val paths = HashMap<String, String>()
+        val elements = doc.elements.map { e ->
+            if (e.kind != ElementKind.BACKGROUND || !e.pattern.on) e else {
+                val m = backgroundMod(e.pattern, "fx_${e.id}_bg")
+                for ((old, new) in listOf("speed" to "speed", "scale" to "scale", "angle" to "angle", "opacity" to "@opacity")) {
+                    paths[Props.bg(e.id, old)] = Props.modParam(e.id, m.id, new)
+                }
+                paths[Props.bgColor(e.id, "a")] = Props.modColor(e.id, m.id, "c1")
+                paths[Props.bgColor(e.id, "b")] = Props.modColor(e.id, m.id, "c2")
+                e.copy(mods = listOf(m) + e.mods, pattern = BackdropSettings())
+            }
+        }
+        fun mv(p: String) = paths[p] ?: p
+        return doc.copy(
+            elements = elements,
+            links = doc.links.map { it.copy(source = mv(it.source), target = mv(it.target)) },
+            inputs = doc.inputs.map { it.copy(path = mv(it.path)) },
+        )
+    }
+
+    /** Pattern [b] as a Background effect (its basic variation, colors, speed, size, angle, opacity). */
+    fun backgroundMod(b: BackdropSettings, id: String = Ids.new("fx")) = VisualMod(
+        id = id, type = ModType.BACKGROUND, label = b.pattern.label, opacity = b.opacity,
+        params = mapOf(
+            "style" to (com.subspace.stickerlab.anim.BgStyles.BASICS + b.pattern.ordinal).toFloat(),
+            "speed" to b.speed.toFloat(), "scale" to b.scale, "angle" to b.angle,
+        ),
+        colors = mapOf("c1" to b.colorA, "c2" to b.colorB, "c3" to 0xFFFFFFFF.toInt()),
+    )
+
+    /** Background [e] restyled to pattern [b]: its first Background effect replaced (else one added first). */
+    fun withPattern(e: Element, b: BackdropSettings): Element {
+        val i = e.mods.indexOfFirst { it.type == ModType.BACKGROUND }
+        if (i < 0) return e.copy(mods = listOf(backgroundMod(b)) + e.mods, pattern = BackdropSettings())
+        val m = backgroundMod(b, e.mods[i].id)
+        return e.copy(mods = e.mods.toMutableList().also { it[i] = m }, pattern = BackdropSettings())
     }
 
     /**

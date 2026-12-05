@@ -522,7 +522,8 @@ private val ADD_GREEN = androidx.compose.ui.graphics.Color(0xFF2E7D32)
 
 /**
  * A small hierarchy beside the panel: tap a row to select its element, tap the selected one
- * again to show / hide it, hold a row to fold / unfold what is inside it; scrolls. The green +
+ * again to show / hide it, hold a row to fold / unfold what is inside it; scrolls. The Camera
+ * sits on top: tap it to select it, tap it again to preview through it (View) or not. The green +
  * at the bottom adds an element (the Layers tab's New menu). Nothing else (no dragging or
  * menus: that is the Layers tab).
  */
@@ -545,6 +546,32 @@ fun MiniHierarchy(
         modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)),
     ) {
+    // the camera (not in the element list): selected, then tapped again = camera view on / off
+    val camSel = selId == doc.camera.id
+    Row(
+        Modifier.fillMaxWidth().padding(top = 2.dp).height(24.dp)
+            .background(if (camSel) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable {
+                if (camSel) vm.setCameraView(!ui.cameraView)
+                else { vm.select(doc.camera.id); onPicked(doc.camera) }
+            }
+            .padding(start = 4.dp, end = 2.dp)
+            .alpha(if (doc.camera.visible) 1f else 0.45f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (ui.cameraView) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
+            if (ui.cameraView) "Camera view on" else "Camera view off", Modifier.size(12.dp),
+            tint = if (ui.cameraView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(3.dp))
+        Text(
+            "Camera", fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1, modifier = Modifier.weight(1f),
+            fontWeight = if (camSel) FontWeight.SemiBold else FontWeight.Normal,
+        )
+        if (ui.cameraView) Text("View", fontSize = 8.sp, color = MaterialTheme.colorScheme.primary)
+    }
+    androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
     androidx.compose.foundation.lazy.LazyColumn(
         Modifier.weight(1f).fillMaxWidth(),
         state = list,

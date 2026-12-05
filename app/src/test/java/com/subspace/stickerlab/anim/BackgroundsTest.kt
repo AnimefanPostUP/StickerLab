@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The Background effect's variations: 200, all named apart, each a real (not flat) pattern that loops. */
+/** The Background effect's variations: all named apart, each a real pattern (the flat basics aside) that loops. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
@@ -30,10 +30,17 @@ class BackgroundsTest {
     }
 
     @Test
-    fun twoHundredNamedVariationsInTenCategories() {
-        assertEquals(200, BgStyles.size)
-        assertEquals(200, BgStyles.styles.map { it.name }.toSet().size)
-        BgStyles.CATEGORIES.indices.forEach { c -> assertEquals(BgStyles.CATEGORIES[c], 20, BgStyles.styles.count { it.cat == c }) }
+    fun namedVariationsInTheirCategories() {
+        assertEquals(392, BgStyles.size)
+        assertEquals(BgStyles.size, BgStyles.styles.map { it.name }.toSet().size)
+        // the first 200 keep their place (documents store the index)
+        assertEquals("Candy stripes", BgStyles.get(0).name)
+        assertEquals("Sunrise", BgStyles.get(199).name)
+        // the Background element's former patterns, in Pattern's order
+        com.subspace.stickerlab.data.Pattern.entries.forEach { p -> assertEquals(p.label, BgStyles.get(BgStyles.BASICS + p.ordinal).name) }
+        BgStyles.CATEGORIES.indices.forEach { c -> assertTrue(BgStyles.CATEGORIES[c], BgStyles.styles.count { it.cat == c } >= 7) }
+        assertEquals(BgStyles.CATEGORIES.indices.toSet(), BgStyles.ORDER.toSet())
+        assertEquals(BgStyles.CATEGORIES.size, BgStyles.ORDER.size)
     }
 
     @Test
@@ -41,10 +48,14 @@ class BackgroundsTest {
         val flat = mutableListOf<String>()
         val jumps = mutableListOf<String>()
         for (i in 0 until BgStyles.size) {
-            val name = BgStyles.get(i).name
-            // somewhere in the loop it is more than one color
-            val distinct = listOf(0f, 0.25f, 0.5f).maxOf { t -> pixels(i, t).toSet().size }
+            val st = BgStyles.get(i)
+            val name = st.name
+            // somewhere in the loop it is more than one color (one color per frame: changes over the loop, or Solid)
+            val distinct = if (st.flat) listOf(0f, 0.25f, 0.5f).map { t -> pixels(i, t)[0] }.toSet().size.coerceAtLeast(if (name == "Solid") 2 else 1)
+            else listOf(0f, 0.25f, 0.5f).maxOf { t -> pixels(i, t).toSet().size }
             if (distinct < 2) flat += name
+            val nan = (0 until 64).any { k -> st.field.v((k % 8) - 4f + 0.37f, (k / 8) - 4f + 0.21f, k / 64f, 0.5f, 7).isNaN() }
+            if (nan) flat += "$name (NaN)"
             // the end of the loop is its start again
             val a = pixels(i, 0f); val b = pixels(i, 1f)
             val off = a.indices.count { k ->
@@ -55,6 +66,90 @@ class BackgroundsTest {
         }
         assertTrue("flat: $flat", flat.isEmpty())
         assertTrue("not looping: $jumps", jumps.isEmpty())
+    }
+
+    @Test
+    fun oldBackgroundPatternBecomesItsBackgroundEffect() {
+        val el = Element(
+            id = "bg", kind = ElementKind.BACKGROUND,
+            pattern = com.subspace.stickerlab.data.BackdropSettings(on = true, pattern = com.subspace.stickerlab.data.Pattern.RAYS, colorA = 0xFF112233.toInt(), speed = 2, opacity = 0.5f),
+        )
+        val doc = AnimDoc(
+            version = com.subspace.stickerlab.data.Migration.VERSION, elements = listOf(el),
+            links = listOf(com.subspace.stickerlab.data.PropLink(source = "e/bg/g/speed", target = "e/bg/g/angle")),
+        )
+        val up = com.subspace.stickerlab.data.Migration.upgrade(doc)
+        val bg = up.element("bg")!!
+        assertTrue(!bg.pattern.on)
+        val m = bg.mods.single()
+        assertEquals(ModType.BACKGROUND, m.type)
+        assertEquals(BgStyles.BASICS + com.subspace.stickerlab.data.Pattern.RAYS.ordinal, m.i("style"))
+        assertEquals(0xFF112233.toInt(), m.c("c1"))
+        assertEquals(2, m.i("speed"))
+        assertEquals(0.5f, m.opacity)
+        assertEquals("e/bg/x/${m.id}/speed", up.links.single().source)
+        // drawn again (every frame upgrades): the same effect
+        assertEquals(up, com.subspace.stickerlab.data.Migration.upgrade(doc))
+        assertEquals(up, com.subspace.stickerlab.data.Migration.upgrade(up))
+    }
+
+    @Test
+    fun savedBackgroundPrefabCarriesItsEffects() {
+        val Prefabs = com.subspace.stickerlab.data.Prefabs
+        val look = VisualMod.create(ModType.BACKGROUND).copy(params = mapOf("style" to 250f, "speed" to 2f), colors = mapOf("c1" to 0xFF112233.toInt()))
+        val wave = VisualMod.create(ModType.WAVE)
+        val src = Element(id = "bg1", kind = ElementKind.BACKGROUND, mods = listOf(look, wave), adjust = com.subspace.stickerlab.data.ColorAdjust(brightness = 0.3f))
+        val doc = AnimDoc(
+            version = com.subspace.stickerlab.data.Migration.VERSION, elements = listOf(src),
+            links = listOf(com.subspace.stickerlab.data.PropLink(source = "e/bg1/x/${look.id}/speed", target = "e/bg1/x/${wave.id}/speed")),
+        )
+        val saved = Prefabs.captureBackdrop(doc, "Mine", "bg1")
+        // stored and read back as the library does
+        val json = com.subspace.stickerlab.data.LabStore.json
+        val pf = json.decodeFromString(com.subspace.stickerlab.data.Prefab.serializer(), json.encodeToString(com.subspace.stickerlab.data.Prefab.serializer(), saved))
+        assertEquals(1, pf.links.size)
+
+        // restyles another project's Background (an old one with its own pattern included)
+        val old = Element(id = "bg2", kind = ElementKind.BACKGROUND, pattern = com.subspace.stickerlab.data.BackdropSettings(on = true))
+        val other = com.subspace.stickerlab.data.Migration.upgrade(AnimDoc(version = com.subspace.stickerlab.data.Migration.VERSION, elements = listOf(old)))
+        val (restyled, id) = Prefabs.instantiate(other, pf, null, null)
+        assertEquals("bg2", id)
+        val bg = restyled.element("bg2")!!
+        assertEquals(listOf(ModType.BACKGROUND, ModType.WAVE), bg.mods.map { it.type })
+        assertEquals(250, bg.mods[0].i("style"))
+        assertEquals(0xFF112233.toInt(), bg.mods[0].c("c1"))
+        assertEquals(0.3f, bg.adjust.brightness)
+        assertTrue(!bg.pattern.on)
+        val l = restyled.links.single()
+        assertEquals("e/bg2/x/${bg.mods[0].id}/speed", l.source)
+        assertEquals("e/bg2/x/${bg.mods[1].id}/speed", l.target)
+        // used twice: fresh ids, still one link
+        val (twice, _) = Prefabs.instantiate(restyled, pf, "bg2", null)
+        assertEquals(1, twice.links.size)
+        assertTrue(twice.element("bg2")!!.mods[0].id != bg.mods[0].id)
+
+        // no Background yet: added at the bottom
+        val (added, newId) = Prefabs.instantiate(AnimDoc(version = com.subspace.stickerlab.data.Migration.VERSION), pf, null, null)
+        assertEquals(newId, added.elements.first().id)
+        assertEquals(2, added.elements.first().mods.size)
+    }
+
+    @Test
+    fun movingEffectsOnABackgroundDoNotShowItsEdge() {
+        val solid = VisualMod.create(ModType.BACKGROUND).copy(params = mapOf("style" to BgStyles.BASICS.toFloat()), colors = mapOf("c1" to 0xFF3366FF.toInt()))
+        for (type in listOf(ModType.WAVE, ModType.TWIRL, ModType.RGB_SPLIT)) {
+            val doc = AnimDoc(
+                version = com.subspace.stickerlab.data.Migration.VERSION,
+                elements = listOf(Element(id = "bg", kind = ElementKind.BACKGROUND, mods = listOf(solid, VisualMod.create(type).copy(params = mapOf("amount" to 1f, "dir" to 2f))))),
+            )
+            val r = FrameRenderer(96, allowGpu = false)
+            for (f in listOf(0, 3, 7)) {
+                val b = r.render(StickerSource { null }, doc, f, 12, false)
+                for (k in 0 until 96 step 5) for ((x, y) in listOf(k to 0, k to 95, 0 to k, 95 to k)) {
+                    assertTrue("$type frame $f at $x,$y", (b.getPixel(x, y) ushr 24) > 240)
+                }
+            }
+        }
     }
 
     @Test

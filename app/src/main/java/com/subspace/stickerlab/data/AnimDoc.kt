@@ -646,9 +646,9 @@ data class AnimDoc(
         ))
     }
 
-    /** The pattern of the first Background element (else the legacy scene backdrop). */
+    /** The pattern of the first Background element if it still has one of its own (else the legacy scene backdrop). */
     fun backgroundPattern(): BackdropSettings =
-        elements.firstOrNull { it.kind == ElementKind.BACKGROUND }?.pattern?.copy(on = true) ?: backdrop
+        elements.firstOrNull { it.kind == ElementKind.BACKGROUND }?.pattern?.takeIf { it.on } ?: backdrop
 
     companion object {
         /** Id of the fixed [camera]. */

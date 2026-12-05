@@ -689,13 +689,20 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             val trying by vm.trying.collectAsStateWithLifecycle()
             val columnsSetter: (Int) -> Unit = { c -> vm.appPrefs.update { it.copy(pickerColumns = c) } }
             val fxNav = remember { PickerNav() }
+            // the add-effect menu's tab (icons in its title row); a Background opens on its backgrounds
+            val fxKind = ui.selected?.kind
+            var fxTab by androidx.compose.runtime.saveable.rememberSaveable(fxKind == com.subspace.stickerlab.data.ElementKind.BACKGROUND) {
+                androidx.compose.runtime.mutableIntStateOf(defaultFxTab(fxKind))
+            }
             val moNav = remember { PickerNav() }
             HoverPanel(
                 visible = addEffectOpen,
                 onClose = { vm.keepTry(); addEffectOpen = false },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 header = {
-                    Text("Add effect to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+                    Text("Add effect to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    FxTabIcons(fxKind, fxTab) { fxTab = it }
+                    Spacer(Modifier.width(6.dp))
                     ColumnsButton(prefs.pickerColumns, columnsSetter)
                 },
                 scroll = fxNav.scroll,
@@ -714,6 +721,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         addEffectOpen = false
                     },
                     onBackgrounds = vm::requestBgThumbs,
+                    tab = shownFxTab(fxTab, fxKind),
                 ) { type ->
                     if (type == tried) vm.keepTry() else { vm.discardTry(); vm.addMod(type) }
                     addEffectOpen = false
@@ -883,7 +891,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         FilterChip(saveBackdrop, { saveBackdrop = true; whole = true }, label = { Text("Background") })
                     }
                     Text(
-                        if (saveBackdrop) "Saved under Backgrounds: the pattern of the selected (or first) Background."
+                        if (saveBackdrop) "Saved under Backgrounds: the look of the selected (or first) Background, its effects and color."
                         else if (whole) "Saved under Scenes: all elements, anchors, links and the backdrop."
                         else "Saved under " + when (ui.selected?.kind) {
                             com.subspace.stickerlab.data.ElementKind.FX_BUNDLE -> "FX Bundles"

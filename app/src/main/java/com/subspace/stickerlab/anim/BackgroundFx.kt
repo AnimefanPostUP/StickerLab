@@ -5,6 +5,7 @@ import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.PointF
+import android.graphics.RectF
 import android.graphics.Shader
 import com.subspace.stickerlab.data.VisualMod
 import kotlin.math.ceil
@@ -21,15 +22,18 @@ internal fun Effects.backgroundFx(m: VisualMod, ctx: ModContext, c: Canvas): Eff
     val unit = min(fr.width(), fr.height()).coerceAtLeast(1f)
     val res = min(unit, BgStyles.MAX_RES.toFloat())
     val k = res / unit
-    val rw = ceil(fr.width() * k).toInt().coerceAtLeast(1)
-    val rh = ceil(fr.height() * k).toInt().coerceAtLeast(1)
+    // the whole layer, also the room around the frame (a Background's layer has some, so effects
+    // that move or warp it do not pull its edges into view); sized by the frame
+    val all = RectF(0f, 0f, w.toFloat(), h.toFloat())
+    val rw = ceil(all.width() * k).toInt().coerceAtLeast(1)
+    val rh = ceil(all.height() * k).toInt().coerceAtLeast(1)
     val ctr = anchorOr(ctx, m, PointF(fr.centerX(), fr.centerY()))
     val bmp = BgStyles.render(
-        st, rw, rh, (ctr.x - fr.left) * k, (ctr.y - fr.top) * k, res, ctx.t, m.i("speed"),
+        st, rw, rh, ctr.x * k, ctr.y * k, res, ctx.t, m.i("speed"),
         m.p("scale"), m.p("angle"), m.p("detail"), m.p("soft"), m.i("seed"), m.c("c1"), m.c("c2"), m.c("c3"),
     )
     paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
-    c.drawBitmap(bmp, null, fr, paint)
+    c.drawBitmap(bmp, null, all, paint)
     return when (m.i("area")) {
         1 -> Effects.Out.DRAWN
         2 -> {

@@ -529,7 +529,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             when (p.kind) {
                 PrefabKind.FX_BUNDLE -> "FX Bundle \"${p.name}\" added" + (sel?.let { " to ${it.name}" } ?: " to the scene")
                 PrefabKind.SCENE -> "Scene \"${p.name}\" set up (undo to go back)"
-                PrefabKind.BACKDROP -> "Background \"${p.name}\" (tune it in the Element tab, add FX to it)"
+                PrefabKind.BACKDROP -> "Background \"${p.name}\" (tune it in the Effects tab)"
                 else -> "\"${p.name}\" added"
             },
         )
@@ -936,14 +936,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         showMessage("Speed curve used for every motion of this element")
     }
 
-    /** A new Background at the bottom of the scene (top level), selected. */
+    /** A new Background at the bottom of the scene (top level), selected: a Solid Background effect to start with. */
     fun addBackground() {
         val el = Element(
             id = Ids.new("bg"), name = "Background", kind = ElementKind.BACKGROUND,
-            pattern = com.subspace.stickerlab.data.BackdropSettings(
-                on = true, pattern = com.subspace.stickerlab.data.Pattern.RAYS,
-                colorA = 0xFFFFD43B.toInt(), colorB = 0xFFFF922B.toInt(), scale = 0.4f,
-            ),
+            mods = listOf(backgroundMod(com.subspace.stickerlab.anim.BgStyles.BASICS)),
         )
         edit { d -> d.copy(elements = listOf(el) + d.elements) }
         select(el.id)
@@ -1113,7 +1110,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** Effects › Backgrounds: adds variation [style] to the selected element. */
+    /** Effects › Backgrounds: adds variation [style] to the selected element (also to a Background: effects stack). */
     fun addBackground(style: Int) {
         val el = _ui.value.selected ?: return
         val mod = backgroundMod(style)

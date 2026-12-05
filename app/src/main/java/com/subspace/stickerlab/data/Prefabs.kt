@@ -15,7 +15,7 @@ enum class PrefabKind(val label: String, val hint: String) {
     SCENE("Scenes", "A whole scene setup. Replaces the scene; your stickers fill its placeholders."),
     GROUP("Groups & Empties", "Elements with their content, added at the selection. Placeholders get the selected sticker."),
     PARTICLES("Particles", "Particle systems, added at the selection."),
-    BACKDROP("Backgrounds", "Restyles the selected Background (or the first one), or adds a Background at the bottom. Tune it in the Element tab."),
+    BACKDROP("Backgrounds", "Restyles the selected Background (or the first one), or adds a Background at the bottom. Tune it in the Effects tab."),
 }
 
 /**
@@ -31,7 +31,7 @@ data class Prefab(
     val elements: List<Element> = emptyList(),
     val anchors: List<Anchor> = emptyList(),
     val links: List<PropLink> = emptyList(),
-    /** SCENE / BACKDROP: the backdrop. */
+    /** SCENE: the backdrop. BACKDROP: the pattern of one saved before backgrounds were effects (now [elements] holds the Background). */
     val backdrop: BackdropSettings? = null,
     val builtIn: Boolean = false,
     val description: String = "",
@@ -82,11 +82,20 @@ object Prefabs {
         anchors = doc.anchors, links = doc.links, backdrop = doc.backdrop,
     )
 
-    /** A Background's pattern (the selected one, else the first) as a BACKDROP prefab. */
-    fun captureBackdrop(doc: AnimDoc, name: String, selectedId: String? = null): Prefab {
+    /**
+     * A Background (the selected one, else the first) as a BACKDROP prefab: the element with its
+     * look (its effects and color adjustment) and the links inside it. Without one: the old scene backdrop.
+     */
+    fun captureBackdrop(doc0: AnimDoc, name: String, selectedId: String? = null): Prefab {
+        val doc = Migration.upgrade(doc0)
         val el = doc.element(selectedId)?.takeIf { it.kind == ElementKind.BACKGROUND }
             ?: doc.elements.firstOrNull { it.kind == ElementKind.BACKGROUND }
-        return Prefab(name = name.trim(), kind = PrefabKind.BACKDROP, backdrop = (el?.pattern ?: doc.backdrop).copy(on = true))
+            ?: return Prefab(name = name.trim(), kind = PrefabKind.BACKDROP, backdrop = doc.backdrop.copy(on = true))
+        return Prefab(
+            name = name.trim(), kind = PrefabKind.BACKDROP,
+            elements = listOf(el.copy(parentId = null, visible = true)),
+            links = doc.links.filter { Props.elementOf(it.source) == el.id && Props.elementOf(it.target) == el.id },
+        )
     }
 
     /** Element [rootId] with everything inside it. */
@@ -119,16 +128,36 @@ object Prefabs {
      */
     fun instantiate(doc0: AnimDoc, prefab: Prefab, selectedId: String?, image: String?): Pair<AnimDoc, String?> {
         val doc = Migration.upgrade(doc0)
-        val p = fresh(prefab)
+        // Backgrounds saved with a pattern of their own: it becomes their Background effect
+        val p = fresh(prefab).let { f ->
+            f.copy(elements = f.elements.map { e ->
+                if (e.kind == ElementKind.BACKGROUND && e.pattern.on) e.copy(mods = listOf(Migration.backgroundMod(e.pattern)) + e.mods, pattern = BackdropSettings()) else e
+            })
+        }
         val sel = doc.element(selectedId)
         val roots = p.elements.filter { e -> p.elements.none { it.id == e.parentId } }
         return when (p.kind) {
             PrefabKind.BACKDROP -> {
-                val pat = (p.backdrop ?: BackdropSettings()).copy(on = true)
                 val bg = sel?.takeIf { it.kind == ElementKind.BACKGROUND } ?: doc.elements.firstOrNull { it.kind == ElementKind.BACKGROUND }
-                if (bg != null) doc.updateElement(bg.id) { it.copy(pattern = pat) } to bg.id
+                val src = p.elements.firstOrNull { it.kind == ElementKind.BACKGROUND }
+                if (src != null) {
+                    // the saved Background's look: on the selected (or first) Background, else it is added at the bottom
+                    if (bg == null) return doc.copy(elements = listOf(src) + doc.elements, links = doc.links + p.links) to src.id
+                    fun path(s: String) = s.split('/').joinToString("/") { if (it == src.id) bg.id else it }
+                    val links = p.links.map { it.copy(source = path(it.source), target = path(it.target)) }
+                    // the restyled Background's old effects go, and links to them
+                    val gone = bg.mods.map { it.id }.toSet()
+                    fun stale(l: PropLink) = listOf(l.source, l.target).any { pth -> pth.split('/').any { it in gone } }
+                    return doc.copy(
+                        elements = doc.elements.map { e -> if (e.id == bg.id) e.copy(mods = src.mods, adjust = src.adjust, pattern = BackdropSettings()) else e },
+                        links = doc.links.filterNot(::stale) + links,
+                        inputs = doc.inputs.filterNot { i -> i.path.split('/').any { it in gone } },
+                    ) to bg.id
+                }
+                val pat = (p.backdrop ?: BackdropSettings()).copy(on = true)
+                if (bg != null) doc.updateElement(bg.id) { Migration.withPattern(it, pat) } to bg.id
                 else {
-                    val el = Element(id = Ids.new("bg"), name = "Background", kind = ElementKind.BACKGROUND, pattern = pat)
+                    val el = Migration.withPattern(Element(id = Ids.new("bg"), name = "Background", kind = ElementKind.BACKGROUND), pat)
                     doc.copy(elements = listOf(el) + doc.elements) to el.id
                 }
             }

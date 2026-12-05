@@ -25,8 +25,11 @@ fun interface BgField {
     fun v(x: Float, y: Float, p: Float, d: Float, z: Int): Float
 }
 
-/** One of the Background effect's variations: name, category ([BgStyles.CATEGORIES]), palette, default colors. */
-class BgStyle(val name: String, val cat: Int, val pal: Int, val colors: IntArray, val field: BgField)
+/**
+ * One of the Background effect's variations: name, category ([BgStyles.CATEGORIES]), palette,
+ * default colors. [flat] = the same value everywhere (one color per frame: computed once, not per pixel).
+ */
+class BgStyle(val name: String, val cat: Int, val pal: Int, val colors: IntArray, val field: BgField, val flat: Boolean = false)
 
 /**
  * The Background effect's variations (Effects › Backgrounds): animated patterns drawn behind (or
@@ -42,17 +45,33 @@ object BgStyles {
     const val GLOW = 3
     const val CYCLE = 4
     const val STEPS = 5
+    /** Around the hue circle (the colors are not used). */
+    const val HUE = 6
+
+    /**
+     * The index of the first of the basic patterns (Solid, Rainbow, Stripes, Rays, Checker, Dots,
+     * Flash: in [com.subspace.stickerlab.data.Pattern]'s order), which were the Background
+     * element's own patterns. Documents store a variation by its index: new ones only ever go
+     * at the end of the list.
+     */
+    const val BASICS = 200
 
     /** The most pixels per frame side a background is computed at (then scaled up smoothly). */
     const val MAX_RES = 320
 
+    /** The categories (a variation keeps its category's index: new ones go at the end; [ORDER] sorts them for the menu). */
     val CATEGORIES = listOf(
         "Stripes & lines", "Dots & circles", "Grids & tiles", "Rays & spirals", "Waves & flow",
         "Clouds & noise", "Cells & organic", "Shapes", "Retro & pop", "Space & light",
+        "Basics", "Zigzags & chevrons", "Geometric", "Op art & illusions", "Funny & cute",
+        "Textiles & paper", "Nature & elements", "Tech & digital", "Psychedelic", "Party & holiday",
     )
 
-    private val list = ArrayList<BgStyle>(200)
-    private var cat = 0
+    /** The categories in the order of the menu (the basics first). */
+    val ORDER = listOf(10, 0, 11, 4, 1, 2, 12, 13, 3, 5, 6, 7, 14, 15, 16, 8, 17, 18, 19, 9)
+
+    private val list = ArrayList<BgStyle>(420)
+    internal var cat = 0
 
     val styles: List<BgStyle> get() = list
     val size: Int get() = list.size
@@ -61,9 +80,17 @@ object BgStyles {
 
     private const val W = 0xFFFFFFFF
 
-    private fun s(name: String, pal: Int, a: Long, b: Long, c: Long, f: BgField) {
+    internal fun s(name: String, pal: Int, a: Long, b: Long, c: Long, f: BgField) {
         list += BgStyle(name, cat, pal, intArrayOf(a.toInt(), b.toInt(), c.toInt()), f)
     }
+
+    /** A variation with one value for the whole frame (see [BgStyle.flat]). */
+    internal fun flat(name: String, pal: Int, a: Long, b: Long, c: Long, f: BgField) {
+        list += BgStyle(name, cat, pal, intArrayOf(a.toInt(), b.toInt(), c.toInt()), f, flat = true)
+    }
+
+    /** The index of the variation called [name] (-1 = none). */
+    fun indexOf(name: String): Int = list.indexOfFirst { it.name == name }
 
     // ---- helpers (cell units) --------------------------------------------------------------------
 
@@ -246,6 +273,7 @@ object BgStyles {
             val q = v * 4f; val i = floor(q)
             grad((i + ss(0.5f - e * 2f, 0.5f + e * 2f, q - i)) / 4f, c1, c2, c3)
         }
+        HUE -> android.graphics.Color.HSVToColor(floatArrayOf(fr(v) * 360f, 0.85f, 1f))
         else -> grad(v, c1, c2, c3)
     }
 
@@ -260,6 +288,12 @@ object BgStyles {
         // the same frame again (the loop plays on): kept, not computed again
         val key = "${st.name}|$w|$h|$cx|$cy|$unit|${if (speed == 0) 0f else t}|$speed|$scale|$angle|$detail|$soft|$seed|$c1|$c2|$c3"
         frames.get(key)?.let { return it }
+        // one color: one pixel, stretched over the frame
+        if (st.flat) {
+            val v = st.field.v(0f, 0f, t * speed, detail.coerceIn(0f, 1f), seed * 101 + 7)
+            val px = intArrayOf(color(st.pal, if (v.isNaN()) 0f else cl(v), 0.03f + soft.coerceIn(0f, 1f) * 0.3f, c1, c2, c3))
+            return Bitmap.createBitmap(px, 1, 1, Bitmap.Config.ARGB_8888).also { frames.put(key, it) }
+        }
         val px = IntArray(w * h)
         renderInto(px, st, w, h, cx, cy, unit, t, speed, scale, angle, detail, soft, seed, c1, c2, c3)
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).also { frames.put(key, it) }
@@ -305,6 +339,23 @@ object BgStyles {
         cat = 7; shapes()
         cat = 8; retro()
         cat = 9; space()
+        check(list.size == BASICS) { "Background variations moved: saved documents would change" }
+        cat = 10; basics()
+        // the later ones (BgStylesMore.kt)
+        moreStyles()
+    }
+
+    /** The Background element's former patterns (in [com.subspace.stickerlab.data.Pattern]'s order, from [BASICS]). */
+    private fun basics() {
+        flat("Solid", GRAD, 0xFFFFD43B, 0xFFFF4D8D, W) { _, _, _, _, _ -> 0f }
+        s("Rainbow", HUE, 0xFFFF595E, 0xFFFFCA3A, 0xFF1982C4) { x, y, p, d, z -> fr(x * 0.25f + p) }
+        s("Stripes", TWO, 0xFFFFD43B, 0xFFFF4D8D, W) { x, y, p, d, z -> sn(x * 0.5f + p + 0.25f) }
+        s("Rays", TWO, 0xFFFFD43B, 0xFFFF922B, W) { x, y, p, d, z -> sn(ang(x, y) * (4 + (d * 16f).roundToInt()) + p) }
+        s("Checker", TWO, 0xFFFFD43B, 0xFFFF4D8D, W) { x, y, p, d, z ->
+            cl(0.5f + 4f * sin(3.1415927f * (x + p)) * sin(3.1415927f * (y + p)))
+        }
+        s("Dots", TWO, 0xFFFFD43B, 0xFFFF4D8D, W) { x, y, p, d, z -> inside(dotD(x + p, y), 0.15f + 0.25f * d) }
+        flat("Flash", GRAD, 0xFFFFD43B, 0xFFFF4D8D, W) { _, _, p, _, _ -> 0.5f * ss(0f, 1f, 0.5f - 0.5f * cos(T * p)) }
     }
 
     // ---- the variations ----------------------------------------------------------------------------

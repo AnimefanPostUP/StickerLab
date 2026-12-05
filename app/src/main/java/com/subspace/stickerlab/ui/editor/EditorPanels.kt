@@ -115,7 +115,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.AnimDoc
-import com.subspace.stickerlab.data.BackdropSettings
 import com.subspace.stickerlab.data.BundleFilter
 import com.subspace.stickerlab.data.BundleSettings
 import com.subspace.stickerlab.data.BundleTarget
@@ -133,7 +132,6 @@ import com.subspace.stickerlab.data.TimingLock
 import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.ParticleSpecs
-import com.subspace.stickerlab.data.Pattern
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.ui.common.CategoryHeader
 import com.subspace.stickerlab.ui.common.ColorRow
@@ -147,7 +145,6 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 private val DEF_KEY = KeySettings()
-private val DEF_BACKDROP = BackdropSettings()
 private val DEF_OUTPUT = OutputSettings()
 private const val MIN_LENGTH_S = 0.2f
 private const val MAX_LENGTH_S = 10f
@@ -578,7 +575,7 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
     val parent = doc.element(el.parentId)
     val space = doc.spaceParent(el)
     if (el.kind == ElementKind.BACKGROUND) {
-        Hint("A background always fills the whole frame: it has no position. Its pattern is set below.")
+        Hint("A background always fills the whole frame: it has no position. Its look is its Background effect (Effects tab).")
     } else if (el.kind == ElementKind.FOLDER) {
         Hint(
             "A folder only organizes: it has no position of its own; its content keeps the coordinate system of " +
@@ -1052,41 +1049,22 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
 
 // ---- Background -----------------------------------------------------------------------------
 
-/** Element tab: a Background's pattern, colors and movement. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Element tab: a Background. Its look is its Background effect (Effects tab), changed from
+ * Effects › + Effect › Backgrounds; an old document's own pattern was turned into one.
+ */
 @Composable
 fun BackgroundPanel(el: Element, vm: EditorViewModel, onColor: ColorOpener) {
-    val b = el.pattern
-    val id = el.id
-    val set: (BackdropSettings.() -> BackdropSettings) -> Unit = { f -> vm.update { d -> d.updateElement(id) { it.copy(pattern = it.pattern.f()) } } }
-    val edit: (BackdropSettings.() -> BackdropSettings) -> Unit = { f -> vm.edit { d -> d.updateElement(id) { it.copy(pattern = it.pattern.f()) } } }
-    val commit = vm::commit
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 2.dp)) {
-        Pattern.entries.forEach { p ->
-            FilterChip(
-                selected = b.pattern == p, onClick = { edit { copy(pattern = p) } },
-                label = { Text(p.label, fontSize = 12.sp) }, modifier = Modifier.height(30.dp),
-            )
-        }
-    }
-    val twoColors = b.pattern !in listOf(Pattern.SOLID, Pattern.RAINBOW)
-    if (b.pattern != Pattern.RAINBOW) {
-        ColorRow(if (twoColors) "Color 1" else "Color", b.colorA, PATTERN_COLORS, onPick = { v -> edit { copy(colorA = v) } }, onCustom = { onColor("Background color 1", Props.bgColor(id, "a"), PATTERN_COLORS) }, propPath = Props.bgColor(id, "a"))
-    }
-    if (twoColors) {
-        ColorRow("Color 2", b.colorB, PATTERN_COLORS, onPick = { v -> edit { copy(colorB = v) } }, onCustom = { onColor("Background color 2", Props.bgColor(id, "b"), PATTERN_COLORS) }, propPath = Props.bgColor(id, "b"))
-    }
-    if (b.pattern != Pattern.SOLID) {
-        CompactSlider("Speed", b.speed.toFloat(), -4f..4f, DEF_BACKDROP.speed.toFloat(), { v -> set { copy(speed = v.roundToInt()) } }, commit, "%.0f×", icon = Icons.Filled.Speed, track = LabTracks.Speed, propPath = Props.bg(id, "speed"))
-    }
-    if (b.pattern !in listOf(Pattern.SOLID, Pattern.FLASH)) {
-        CompactSlider("Size", b.scale, 0f..1f, DEF_BACKDROP.scale, { v -> set { copy(scale = v) } }, commit, icon = Icons.Filled.PhotoSizeSelectLarge, track = Tracks.Width, propPath = Props.bg(id, "scale"))
-        CompactSlider("Angle", b.angle, 0f..180f, DEF_BACKDROP.angle, { v -> set { copy(angle = v) } }, commit, "%.0f°", icon = Icons.Filled.Straighten, track = LabTracks.Angle, propPath = Props.bg(id, "angle"))
-    }
-    CompactSlider("Pattern opacity", b.opacity, 0f..1f, DEF_BACKDROP.opacity, { v -> set { copy(opacity = v) } }, commit, icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.bg(id, "opacity"))
+    val bg = el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.ModType.BACKGROUND }
+    Text(
+        if (bg != null) "Look: ${bg.title}" else "No Background effect",
+        fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+    )
     Hint(
         "Fills the whole frame where it sits in Layers (new ones go to the bottom), so the GIF is no longer transparent. " +
-            "Add FX to it like to any element; more ready-made ones are in Prefabs › Backgrounds.",
+            "Its look is its Background effect: tune colors, speed and size in the Effects tab, or pick another in " +
+            "Effects › + Effect › Backgrounds (added on top of the stack; remove the old one if you want to swap). Other effects work on it like on any element; " +
+            "ready-made ones are in Prefabs › Backgrounds.",
     )
 }
 

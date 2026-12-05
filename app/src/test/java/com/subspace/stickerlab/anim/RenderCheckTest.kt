@@ -611,8 +611,10 @@ class RenderCheckTest {
         val bg = up.elements.first()
         assertEquals(ElementKind.BACKGROUND, bg.kind)
         assertTrue(!up.backdrop.on)
-        assertEquals(Props.bg(bg.id, "opacity"), up.links.single().target)
-        assertEquals(bd.colorA, Props.color(up, Props.bgColor(bg.id, "a")))
+        // its pattern is now its Background effect; links move along
+        val fx = bg.mods.single { it.type == com.subspace.stickerlab.data.ModType.BACKGROUND }
+        assertEquals(Props.modParam(bg.id, fx.id, "@opacity"), up.links.single().target)
+        assertEquals(bd.colorA, Props.color(up, Props.modColor(bg.id, fx.id, "c1")))
         // it renders like the old backdrop did, and its effects apply
         val r = FrameRenderer(32)
         val prep = StickerPrep.prepare(sticker(), 64, KeySettings())
@@ -624,7 +626,9 @@ class RenderCheckTest {
         val pf = Prefabs.BUILT_IN.first { it.kind == PrefabKind.BACKDROP }
         val (restyled, id) = Prefabs.instantiate(up, pf, null, null)
         assertEquals(bg.id, id)
-        assertEquals(pf.backdrop!!.pattern, restyled.element(bg.id)!!.pattern.pattern)
+        val restyledFx = restyled.element(bg.id)!!.mods.single { it.type == com.subspace.stickerlab.data.ModType.BACKGROUND }
+        assertEquals(BgStyles.BASICS + pf.backdrop!!.pattern.ordinal, restyledFx.i("style"))
+        assertEquals(fx.id, restyledFx.id)
         val (added, newId) = Prefabs.instantiate(AnimDoc(version = 2), pf, null, null)
         assertEquals(newId, added.elements.first().id)
     }

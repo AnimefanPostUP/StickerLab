@@ -23,6 +23,15 @@ import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.FormatColorFill
+import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.Park
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Cyclone
+import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Hive
@@ -403,30 +412,27 @@ fun AddEffectGrid(
     onPickBg: ((Int) -> Unit)? = null,
     /** The Backgrounds tab was opened (its previews are wanted). */
     onBackgrounds: () -> Unit = {},
+    /** The tab shown ([FX_TAB_EFFECTS] …), picked with [FxTabIcons] in the panel's title row. */
+    tab: Int = FX_TAB_EFFECTS,
     onPick: (ModType) -> Unit,
 ) {
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
-    // tabs: the normal effects, the backgrounds and the effects only a text has
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    // the Text tab only where text effects work: a Text (or an FX Bundle, which may hold texts)
-    val textAllowed = kind == ElementKind.TEXT || kind == ElementKind.FX_BUNDLE
-    val tabs = listOfNotNull("Effects", "Backgrounds", if (textAllowed) "Text" else null)
-    if (tab >= tabs.size) tab = 0
-    com.subspace.stickerlab.ui.common.SegmentedBar(tabs, tab, Modifier.padding(bottom = 4.dp)) { tab = it }
-    val bgTab = tab == 1
-    val textTab = tab == 2 && textAllowed
+    // tabs (icons in the title row): the normal effects, the backgrounds and the effects only a text has
+    val bgTab = tab == FX_TAB_BACKGROUNDS
+    val textTab = tab == FX_TAB_TEXT && textAllowed(kind)
     if (bgTab) LaunchedEffect(Unit) { onBackgrounds() }
     if (bgTab) {
         // Pattern (and later ready-made ones), then the variations by category
         val own = ModSpecs.byGroup()[ModGroup.BACKGROUND].orEmpty().filter { it.type != ModType.BACKGROUND }
         val bs = com.subspace.stickerlab.anim.BgStyles
         if (nav != null) androidx.compose.runtime.SideEffect {
-            nav.groups = listOf("Patterns" to Icons.Filled.Wallpaper) + bs.CATEGORIES.mapIndexed { i, c -> c to bgCategoryIcon(i) }
+            nav.groups = listOf("Patterns" to Icons.Filled.Wallpaper) + bs.ORDER.map { i -> bs.CATEGORIES[i] to bgCategoryIcon(i) }
         }
         PickerGroupTitle("Patterns", nav)
         EffectTiles(own, columns, previews, tick, tried, onTry, onPick)
-        bs.CATEGORIES.forEachIndexed { ci, name ->
+        bs.ORDER.forEach { ci ->
+            val name = bs.CATEGORIES[ci]
             PickerGroupTitle(name, nav)
             ColumnGrid(bs.styles.indices.filter { bs.styles[it].cat == ci }, columns) { i ->
                 val st = bs.styles[i]
@@ -455,6 +461,46 @@ fun AddEffectGrid(
         EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
     }
     Hint("Hold an effect to try it on the element (orange); tap it then to keep it, close with X to drop it.")
+}
+
+const val FX_TAB_EFFECTS = 0
+const val FX_TAB_BACKGROUNDS = 1
+const val FX_TAB_TEXT = 2
+
+/** The Text tab only where text effects work: a Text (or an FX Bundle, which may hold texts). */
+private fun textAllowed(kind: ElementKind?) = kind == ElementKind.TEXT || kind == ElementKind.FX_BUNDLE
+
+/** The tab the add-effect menu opens on for [kind]: a Background on the backgrounds. */
+fun defaultFxTab(kind: ElementKind?) = if (kind == ElementKind.BACKGROUND) FX_TAB_BACKGROUNDS else FX_TAB_EFFECTS
+
+/** [tab] as shown for [kind] (the Text tab falls back to Effects where texts have no effects). */
+fun shownFxTab(tab: Int, kind: ElementKind?) = if (tab == FX_TAB_TEXT && !textAllowed(kind)) FX_TAB_EFFECTS else tab
+
+/** The add-effect menu's tabs as icon buttons for its title row: Effects, Backgrounds, Text (where allowed). */
+@Composable
+fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
+    val tabs = listOfNotNull(
+        Triple(FX_TAB_EFFECTS, Icons.Filled.AutoAwesome, "Effects"),
+        Triple(FX_TAB_BACKGROUNDS, Icons.Filled.Wallpaper, "Backgrounds"),
+        if (textAllowed(kind)) Triple(FX_TAB_TEXT, Icons.Filled.TextFields, "Text effects") else null,
+    )
+    val shown = shownFxTab(tab, kind)
+    Row(
+        Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tabs.forEach { (i, icon, label) ->
+            val on = i == shown
+            Box(
+                Modifier.size(width = 36.dp, height = 30.dp).clip(RoundedCornerShape(15.dp))
+                    .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .clickable { onTab(i) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, label, Modifier.size(18.dp), tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }
 
 /** Effect types as tiles of the add menu, with their live previews (frame [tick]). */
@@ -490,7 +536,18 @@ private fun bgCategoryIcon(i: Int): androidx.compose.ui.graphics.vector.ImageVec
     6 -> Icons.Filled.Hive
     7 -> Icons.Filled.Favorite
     8 -> Icons.Filled.Album
-    else -> Icons.Filled.NightsStay
+    9 -> Icons.Filled.NightsStay
+    10 -> Icons.Filled.FormatColorFill
+    11 -> Icons.Filled.ShowChart
+    12 -> Icons.Filled.Category
+    13 -> Icons.Filled.Visibility
+    14 -> Icons.Filled.TagFaces
+    15 -> Icons.Filled.Checkroom
+    16 -> Icons.Filled.Park
+    17 -> Icons.Filled.Memory
+    18 -> Icons.Filled.Cyclone
+    19 -> Icons.Filled.Celebration
+    else -> Icons.Filled.Wallpaper
 }
 
 /** A light checkerboard so transparent previews read as transparent. */
