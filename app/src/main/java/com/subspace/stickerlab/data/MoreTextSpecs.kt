@@ -55,7 +55,7 @@ internal object MoreTextSpecs {
         ),
         ModSpec(
             ModType.TEXT_COUNTER, "Counter", ModGroup.TEXT,
-            listOf(f("from", "From", -9999f, 9999f, 0f, TrackHint.PLAIN, "%.0f"), f("to", "To", -9999f, 99999f, 100f, TrackHint.PLAIN, "%.0f"), repeats(), hold(0.3f), b("ease", "Slows down at the end", true)),
+            listOf(f("from", "From", -9999f, 9999f, 0f, TrackHint.PLAIN, "%.0f"), f("to", "To", -9999f, 99999f, 0f, TrackHint.PLAIN, "%.0f"), repeats(), hold(0.3f), b("ease", "Slows down at the end", true)),
             description = "Every number in the text counts from one value to another (the text's number is the end value if From = To).",
         ),
         ModSpec(
