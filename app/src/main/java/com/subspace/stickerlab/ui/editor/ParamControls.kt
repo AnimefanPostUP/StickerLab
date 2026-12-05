@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PushPin
@@ -79,18 +81,22 @@ private fun fmt(spec: ParamSpec) = spec.format ?: when (spec.kind) {
 /**
  * One value of an effect / particle system, edited the way its spec says: a slider (numbers),
  * chips (choices) or a switch. [path] = its property path (copy / paste / link popup).
+ * [ownRange] = the slider runs over the value's own range when one is set (property popup ›
+ * Range); off where the caller sets the range itself.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ParamControl(
-    spec: ParamSpec,
+    spec0: ParamSpec,
     value: Float,
     onChange: (Float) -> Unit,
     onCommit: () -> Unit,
     path: String?,
     icon: ImageVector? = null,
+    ownRange: Boolean = true,
 ) {
     val host = LocalPropHost.current
+    val spec = spec0OrRanged(spec0, path, host, ownRange)
     // angles: a button opens the rotation panel (dial, snapping, ±5 / ±20, 90°)
     if (spec.kind == ParamKind.FLOAT && spec.track == com.subspace.stickerlab.data.TrackHint.ANGLE && path != null && host != null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -132,11 +138,36 @@ fun ParamControl(
     }
 }
 
-/** Small round icon button. */
+/** [spec] with the slider range set for [path], if any (numbers only). */
+private fun spec0OrRanged(spec: ParamSpec, path: String?, host: com.subspace.stickerlab.ui.common.PropHost?, ownRange: Boolean): ParamSpec {
+    if (!ownRange || path == null || host == null) return spec
+    if (spec.kind != ParamKind.FLOAT && spec.kind != ParamKind.INT) return spec
+    val r = host.range(path) ?: return spec
+    return spec.copy(min = r.start, max = r.endInclusive, default = spec.default.coerceIn(r.start, r.endInclusive))
+}
+
+/** Red of every remove / delete button. */
+val DANGER = Color(0xFFE53935)
+
+/** Text button colors of a remove / delete button (red). */
+@Composable
+fun DangerText() = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = DANGER)
+
+/** True for a button that removes or deletes something (shown red). */
+fun isDanger(icon: ImageVector, label: String) =
+    icon == Icons.Filled.Delete || icon == Icons.Filled.DeleteForever ||
+        label.startsWith("Delete") || label.startsWith("Remove")
+
+/** Small round icon button; remove / delete buttons are red unless [tint] says otherwise. */
 @Composable
 fun MiniButton(icon: ImageVector, label: String, enabled: Boolean = true, tint: Color = Color.Unspecified, onClick: () -> Unit) {
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(30.dp)) {
-        Icon(icon, label, Modifier.size(18.dp), tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else tint)
+        val c = when {
+            tint != Color.Unspecified -> tint
+            isDanger(icon, label) -> DANGER
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        Icon(icon, label, Modifier.size(18.dp), tint = if (enabled) c else c.copy(alpha = 0.38f))
     }
 }
 

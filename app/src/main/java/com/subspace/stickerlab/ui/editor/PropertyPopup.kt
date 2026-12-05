@@ -19,6 +19,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.LibraryAdd
@@ -40,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.ClipEntry
 import com.subspace.stickerlab.data.ClipKind
+import com.subspace.stickerlab.data.Drivers
 import com.subspace.stickerlab.data.LinkCurve
 import com.subspace.stickerlab.data.LinkKind
 import com.subspace.stickerlab.data.Links
@@ -118,22 +122,66 @@ fun PropertyPopupContent(
         }
         if (cur.isNotEmpty()) Text("Now: $cur", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
     }
-    // copy
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+    // copy, and the switches of what else this value has: a curve over time, an input field, its own slider range
+    val drivable = Drivers.drivable(doc, path)
+    val driver = Drivers.of(doc, path)
+    val canInput = type in Props.INPUT_TYPES
+    val field = doc.inputs.firstOrNull { it.path == path }
+    val spec = Props.spec(doc, path)
+    val ranged = type == Props.Type.NUMBER && spec != null && (spec.kind == ParamKind.FLOAT || spec.kind == ParamKind.INT)
+    val range = doc.ranges.lastOrNull { it.path == path }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.padding(vertical = 4.dp),
+    ) {
         FilledTonalButton(onClick = { vm.copy(path) }, modifier = Modifier.height(34.dp)) {
             Icon(Icons.Filled.ContentCopy, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Copy", fontSize = 12.sp)
         }
+        if (drivable) FilterChip(
+            driver != null, {
+                vm.setDriver(path, driver == null)
+                if (driver == null) com.subspace.stickerlab.ui.common.Folds.set("pp/curve", true)
+            },
+            label = { Text("∿ Curve", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+        )
+        if (canInput) FilterChip(
+            field != null, {
+                vm.toggleInput(path)
+                if (field == null) com.subspace.stickerlab.ui.common.Folds.set("pp/input", true)
+            },
+            label = { Text("✎ Input", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+        )
+        if (ranged) FilterChip(
+            range != null, {
+                if (range != null) vm.setFieldRange(path, null, null)
+                else { vm.setFieldRange(path, spec!!.min, spec.max); com.subspace.stickerlab.ui.common.Folds.set("pp/range", true) }
+            },
+            label = { Text("↔ Range", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+        )
         if (type == Props.Type.EFFECT) {
             val elId = Props.elementOf(path) ?: ""
             val modId = path.substringAfterLast('/')
             TextButton(onClick = { vm.select(elId); vm.duplicateMod(modId) }) { Text("Duplicate", fontSize = 12.sp) }
-            TextButton(onClick = { vm.select(elId); vm.deleteMod(modId); onClose() }) {
+            TextButton(onClick = { vm.select(elId); vm.deleteMod(modId); onClose() }, colors = DangerText()) {
                 Icon(Icons.Filled.Delete, null, Modifier.size(16.dp)); Text(" Delete", fontSize = 12.sp)
             }
         }
     }
-    if (type in Props.INPUT_TYPES) {
+    // the input field: which variable it follows
+    if (field != null) Foldout("pp/input", "Input field ✎", Icons.Filled.Edit) {
         InputBindingSection(path, doc, vm)
+    }
+    // the slider's own range (wherever this value is shown as a slider)
+    if (range != null && spec != null) Foldout("pp/range", "Slider range ↔", Icons.Filled.SwapHoriz) {
+        RangeRow(range.min, range.max, spec.kind == ParamKind.INT) { mn, mx -> vm.setFieldRange(path, mn, mx) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Hint(
+                "Usual range: " + (spec.format ?: "%.2f").format(spec.min) + " … " + (spec.format ?: "%.2f").format(spec.max) +
+                    ". The slider runs over your range instead; the value itself is not cut to it.",
+            )
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { vm.setFieldRange(path, null, null) }, colors = DangerText()) { Text("Remove", fontSize = 12.sp) }
+        }
     }
     // paste / link from the slot
     val entries = slot?.let { slots[it] }.orEmpty()
@@ -156,7 +204,9 @@ fun PropertyPopupContent(
         }
     }
     // a curve over time
-    DriverSection(path, doc, vm)
+    if (driver != null) Foldout("pp/curve", "Curve over time ∿" + if (driver.on) "" else " (off)", Icons.Filled.Timeline) {
+        DriverSection(path, doc, vm)
+    }
     // links
     SectionDivider()
     val incoming = Links.into(doc, path)
@@ -171,7 +221,7 @@ fun PropertyPopupContent(
         outgoing.forEach { l ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("→ " + Props.label(doc, l.target), Modifier.weight(1f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                MiniButton(Icons.Filled.LinkOff, "Remove link") { vm.removeLink(l.id) }
+                MiniButton(Icons.Filled.LinkOff, "Remove link", tint = DANGER) { vm.removeLink(l.id) }
             }
         }
     }
@@ -206,7 +256,7 @@ private fun LinkEditor(l: PropLink, doc: AnimDoc, vm: EditorViewModel, direct: B
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         MiniButton(Icons.Filled.ContentCopy, "Copy link with its settings") { vm.copyLink(l) }
-        MiniButton(Icons.Filled.LinkOff, "Remove link") { vm.removeLink(l.id) }
+        MiniButton(Icons.Filled.LinkOff, "Remove link", tint = DANGER) { vm.removeLink(l.id) }
     }
     CompactToggle("Link active", l.enabled) { v -> vm.updateLink(l.id) { it.copy(enabled = v) } }
     when (l.kind) {

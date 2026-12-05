@@ -231,15 +231,29 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     }
     fun cancelColor() { colorReq?.let { it.apply(it.original, true) }; colorReq = null; eyedrop = null }
 
-    fun request(title: String, current: Int, swatches: List<Color>, set: (AnimDoc, Int) -> AnimDoc) =
-        ColorRequest(title, current, swatches.map { it.toArgb() }) { c, final ->
+    fun request(title: String, current: Int, swatches: List<Color>, path: String? = null, set: (AnimDoc, Int) -> AnimDoc) =
+        ColorRequest(title, current, swatches.map { it.toArgb() }, path) { c, final ->
             vm.update { set(it, c) }
             if (final) vm.commit()
         }
     val selId = ui.selected?.id
     /** The color picker for any color with a property path. */
     val openPathColor: ColorOpener = { title, path, swatches ->
-        openColor(request(title, Props.color(doc, path) ?: -1, swatches) { d, c -> Props.setColor(d, path, c) })
+        openColor(request(title, Props.color(doc, path) ?: -1, swatches, path) { d, c -> Props.setColor(d, path, c) })
+    }
+    /** The bubbles of the colors that go with [r]'s (live: in their colors now). */
+    fun siblingsOf(r: ColorRequest): List<com.subspace.stickerlab.ui.common.ColorSibling> {
+        val path = r.path ?: return emptyList()
+        val group = Props.colorGroup(doc, path)
+        if (group.size < 2) return emptyList()
+        val marks = Props.colorMarks(group.map { it.second })
+        // the owner's name in the title, then the color's
+        val owner = r.title.substringBeforeLast(" › ", "").ifEmpty { null }
+        return group.mapIndexed { i, (p, name) ->
+            com.subspace.stickerlab.ui.common.ColorSibling(marks[i], name, Props.color(doc, p) ?: -1, p == path) {
+                openPathColor(owner?.let { "$it › $name" } ?: name, p, r.swatches.map { Color(it) })
+            }
+        }
     }
     val matteRequest = { request("Edge / background color", doc.output.matteArgb, MATTE_COLORS) { d, c -> d.copy(output = d.output.copy(matteArgb = c)) } }
     val customBgRequest = {
@@ -299,6 +313,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             override fun input(path: String) = doc.inputs.any { it.path == path }
             override fun driven(path: String) = doc.drivers.any { it.path == path && it.on }
             override fun rotate(path: String) { rotatePath = path }
+            override fun range(path: String) = doc.ranges.lastOrNull { it.path == path }?.let { minOf(it.min, it.max)..maxOf(it.max, it.min + 1e-3f) }
         }
     }
 
@@ -427,19 +442,15 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 .size(20.dp).clip(CircleShape).background(Color.White).border(3.dp, Color(0xFFFFB300), CircleShape),
                         )
                     }
-                    if (ui.rigTool == null) ui.placing?.let { pl ->
+                    // the element transform tools show on the top bar's button only; the others say what to tap here
+                    if (ui.rigTool == null) ui.placing?.takeIf { !it.kind.isElement }?.let { pl ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.align(Alignment.BottomCenter).padding(10.dp),
                         ) {
-                            if (pl.kind.isElement) {
-                                Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(transformHint(pl.kind), fontSize = 12.sp, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
-                                    TextButton(onClick = { vm.startPlacing(null) }) { Text("Done") }
-                                }
-                            } else Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Filled.MyLocation, null, Modifier.size(18.dp))
                                 Text(if (pl.kind == Placing.Kind.RECORD) "  ${pl.label}" else "  Tap / drag: ${pl.label}", fontSize = 13.sp, maxLines = 1)
                                 TextButton(onClick = { vm.startPlacing(null) }) { Text("Done") }
@@ -506,7 +517,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 Row(Modifier.fillMaxWidth().height(panelHeight)) {
                 // a small hierarchy beside the panel: pick elements without going to Layers
                 if (tab != EditorTab.LAYERS && prefs.miniHierarchy) {
-                    MiniHierarchy(ui, vm, Modifier.width(96.dp).fillMaxHeight()) { el ->
+                    MiniHierarchy(
+                        ui, vm, Modifier.width(96.dp).fillMaxHeight(),
+                        onAddFromGallery = { addGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        onAddFromFiles = { addFiles.launch(arrayOf("image/*")) },
+                    ) { el ->
                         pickedName = el.name.ifBlank { el.kind.label }; pickedTick++
                     }
                 }
@@ -649,14 +664,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     )
                 }
             }
-            // the add menus: items per row, a jump strip of the categories; hold = try (dropped on X)
+            // the add menus: items per row, a jump strip of the categories; hold = try (closing the menu keeps it on the element)
             val trying by vm.trying.collectAsStateWithLifecycle()
             val columnsSetter: (Int) -> Unit = { c -> vm.appPrefs.update { it.copy(pickerColumns = c) } }
             val fxNav = remember { PickerNav() }
             val moNav = remember { PickerNav() }
             HoverPanel(
                 visible = addEffectOpen,
-                onClose = { vm.discardTry(); addEffectOpen = false },
+                onClose = { vm.keepTry(); addEffectOpen = false },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 header = {
                     Text("Add effect to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
@@ -677,7 +692,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             }
             HoverPanel(
                 visible = addMotionOpen,
-                onClose = { vm.discardTry(); addMotionOpen = false },
+                onClose = { vm.keepTry(); addMotionOpen = false },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 header = {
                     Text("Add motion to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
@@ -721,6 +736,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     // any color can be picked from the sticker (e.g. a Color key's key color)
                     eyedropper = eyedrop === r,
                     onEyedropper = { on -> eyedrop = if (on) r else null },
+                    siblings = siblingsOf(r),
                 )
             }
         }
@@ -861,7 +877,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         AlertDialog(
             onDismissRequest = { deletePreset = null },
             title = { Text("Delete prefab \"${p.name}\"?") },
-            confirmButton = { TextButton(onClick = { vm.deletePrefab(p); deletePreset = null }) { Text("Delete") } },
+            confirmButton = { TextButton(onClick = { vm.deletePrefab(p); deletePreset = null }, colors = DangerText()) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deletePreset = null }) { Text("Cancel") } },
         )
     }

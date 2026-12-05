@@ -172,30 +172,12 @@ fun LayersPanel(
 ) {
     val doc = ui.doc
     var addMenu by remember { mutableStateOf(false) }
-    var addParticles by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
     Box {
         FilledTonalButton(onClick = { addMenu = true }, modifier = Modifier.height(34.dp), enabled = !ui.importing) {
             Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("New", fontSize = 12.sp)
         }
-        DropdownMenu(addMenu, { addMenu = false }) {
-            DropdownMenuItem(text = { Text("Sticker from Gallery") }, leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null) }, onClick = { addMenu = false; onAddFromGallery() })
-            DropdownMenuItem(text = { Text("Sticker from Files (PNG / WebP)") }, leadingIcon = { Icon(Icons.Filled.FileOpen, null) }, onClick = { addMenu = false; onAddFromFiles() })
-            DropdownMenuItem(text = { Text("Text") }, leadingIcon = { Icon(Icons.Filled.TextFields, null) }, onClick = { addMenu = false; vm.addText() })
-            DropdownMenuItem(text = { Text("Shape") }, leadingIcon = { Icon(Icons.Filled.Category, null) }, onClick = { addMenu = false; vm.addShape() })
-            DropdownMenuItem(text = { Text("Particles…") }, leadingIcon = { Icon(Icons.Filled.Grain, null) }, onClick = { addMenu = false; addParticles = true })
-            DropdownMenuItem(text = { Text("Background") }, leadingIcon = { Icon(Icons.Filled.Wallpaper, null) }, onClick = { addMenu = false; vm.addBackground() })
-            HorizontalDivider()
-            DropdownMenuItem(text = { Text("Folder") }, leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) }, onClick = { addMenu = false; vm.addFolder() })
-            DropdownMenuItem(text = { Text("Empty") }, leadingIcon = { Icon(Icons.Filled.CenterFocusStrong, null) }, onClick = { addMenu = false; vm.addGroup() })
-            DropdownMenuItem(text = { Text("FX Bundle") }, leadingIcon = { Icon(Icons.Filled.AutoAwesome, null) }, onClick = { addMenu = false; vm.addBundle() })
-        }
-        DropdownMenu(addParticles, { addParticles = false }) {
-            DropdownMenuItem(text = { Text("Empty system") }, onClick = { addParticles = false; vm.addParticles(null) })
-            ParticleSpecs.PRESETS.forEach { (name, _) ->
-                DropdownMenuItem(text = { Text(name) }, onClick = { addParticles = false; vm.addParticles(name) })
-            }
-        }
+        AddElementMenu(addMenu, { addMenu = false }, vm, onAddFromGallery, onAddFromFiles)
     }
     // bones in the hierarchy (elements can be dropped onto a bone to hang on it)
     if (doc.elements.any { it.rig.bones.isNotEmpty() }) {
@@ -438,11 +420,11 @@ private fun LayerRow(
                 }
                 HorizontalDivider()
                 DropdownMenuItem(
-                    text = { Text(if (r.hasChildren) "Delete (keep content)" else "Delete") }, leadingIcon = { Icon(Icons.Filled.Delete, null) },
+                    text = { Text(if (r.hasChildren) "Delete (keep content)" else "Delete") }, leadingIcon = { Icon(Icons.Filled.Delete, null) }, colors = androidx.compose.material3.MenuDefaults.itemColors(textColor = DANGER, leadingIconColor = DANGER), 
                     onClick = { menu = false; vm.deleteElement(el.id) },
                 )
                 if (r.hasChildren) {
-                    DropdownMenuItem(text = { Text("Delete with content") }, leadingIcon = { Icon(Icons.Filled.Delete, null) }, onClick = { menu = false; vm.deleteElement(el.id, withContent = true) })
+                    DropdownMenuItem(text = { Text("Delete with content") }, leadingIcon = { Icon(Icons.Filled.Delete, null) }, colors = androidx.compose.material3.MenuDefaults.itemColors(textColor = DANGER, leadingIconColor = DANGER), onClick = { menu = false; vm.deleteElement(el.id, withContent = true) })
                 }
             }
         }
@@ -509,19 +491,62 @@ private fun CameraRow(ui: EditorUi, vm: EditorViewModel) {
 }
 
 /**
- * A small hierarchy beside the panel: tap a row to select its element, hold a row to fold /
- * unfold what is inside it; scrolls. Nothing else (no dragging or menus: that is the Layers tab).
+ * The menu of new elements (Layers › New, the small hierarchy's +): stickers, text, shapes,
+ * particles (then their presets), backgrounds, folders, empties and FX bundles.
+ */
+@Composable
+fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel, onAddFromGallery: () -> Unit, onAddFromFiles: () -> Unit) {
+    var addParticles by remember { mutableStateOf(false) }
+    DropdownMenu(expanded, onDismiss) {
+        DropdownMenuItem(text = { Text("Sticker from Gallery") }, leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null) }, onClick = { onDismiss(); onAddFromGallery() })
+        DropdownMenuItem(text = { Text("Sticker from Files (PNG / WebP)") }, leadingIcon = { Icon(Icons.Filled.FileOpen, null) }, onClick = { onDismiss(); onAddFromFiles() })
+        DropdownMenuItem(text = { Text("Text") }, leadingIcon = { Icon(Icons.Filled.TextFields, null) }, onClick = { onDismiss(); vm.addText() })
+        DropdownMenuItem(text = { Text("Shape") }, leadingIcon = { Icon(Icons.Filled.Category, null) }, onClick = { onDismiss(); vm.addShape() })
+        DropdownMenuItem(text = { Text("Particles…") }, leadingIcon = { Icon(Icons.Filled.Grain, null) }, onClick = { onDismiss(); addParticles = true })
+        DropdownMenuItem(text = { Text("Background") }, leadingIcon = { Icon(Icons.Filled.Wallpaper, null) }, onClick = { onDismiss(); vm.addBackground() })
+        HorizontalDivider()
+        DropdownMenuItem(text = { Text("Folder") }, leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) }, onClick = { onDismiss(); vm.addFolder() })
+        DropdownMenuItem(text = { Text("Empty") }, leadingIcon = { Icon(Icons.Filled.CenterFocusStrong, null) }, onClick = { onDismiss(); vm.addGroup() })
+        DropdownMenuItem(text = { Text("FX Bundle") }, leadingIcon = { Icon(Icons.Filled.AutoAwesome, null) }, onClick = { onDismiss(); vm.addBundle() })
+    }
+    DropdownMenu(addParticles, { addParticles = false }) {
+        DropdownMenuItem(text = { Text("Empty system") }, onClick = { addParticles = false; vm.addParticles(null) })
+        ParticleSpecs.PRESETS.forEach { (name, _) ->
+            DropdownMenuItem(text = { Text(name) }, onClick = { addParticles = false; vm.addParticles(name) })
+        }
+    }
+}
+
+/** Green of the small hierarchy's + (add an element). */
+private val ADD_GREEN = androidx.compose.ui.graphics.Color(0xFF2E7D32)
+
+/**
+ * A small hierarchy beside the panel: tap a row to select its element, tap the selected one
+ * again to show / hide it, hold a row to fold / unfold what is inside it; scrolls. The green +
+ * at the bottom adds an element (the Layers tab's New menu). Nothing else (no dragging or
+ * menus: that is the Layers tab).
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun MiniHierarchy(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Modifier, onPicked: (Element) -> Unit = {}) {
+fun MiniHierarchy(
+    ui: EditorUi,
+    vm: EditorViewModel,
+    modifier: Modifier = Modifier,
+    onAddFromGallery: () -> Unit = {},
+    onAddFromFiles: () -> Unit = {},
+    onPicked: (Element) -> Unit = {},
+) {
     val doc = ui.doc
     val rows = remember(doc) { tree(doc) }
     val selId = ui.selected?.id
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    androidx.compose.foundation.lazy.LazyColumn(
+    var addMenu by remember { mutableStateOf(false) }
+    Column(
         modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)),
+    ) {
+    androidx.compose.foundation.lazy.LazyColumn(
+        Modifier.weight(1f).fillMaxWidth(),
         state = list,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp),
     ) {
@@ -533,7 +558,11 @@ fun MiniHierarchy(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Modifi
                 Modifier.fillMaxWidth().height(22.dp)
                     .background(if (sel) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
                     .combinedClickable(
-                        onClick = { vm.select(el.id); onPicked(el) },
+                        onClick = {
+                            // the selected one again: on / off
+                            if (sel) vm.edit { it.updateElement(el.id) { e -> e.copy(visible = !e.visible) } }
+                            else { vm.select(el.id); onPicked(el) }
+                        },
                         onLongClick = { if (r.hasChildren) vm.edit { it.updateElement(el.id) { e -> e.copy(collapsed = !e.collapsed) } } },
                     )
                     .padding(start = (2 + r.depth * 7).dp, end = 2.dp)
@@ -546,8 +575,19 @@ fun MiniHierarchy(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Modifi
                 Text(
                     el.name.ifBlank { el.kind.label }, fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                    textDecoration = if (el.visible) null else androidx.compose.ui.text.style.TextDecoration.LineThrough,
                 )
             }
         }
+    }
+    // add an element
+    Box(Modifier.fillMaxWidth().padding(4.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(14.dp)).background(ADD_GREEN)
+                .clickable(enabled = !ui.importing) { addMenu = true },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.Add, "Add an element", Modifier.size(18.dp), tint = androidx.compose.ui.graphics.Color.White) }
+        AddElementMenu(addMenu, { addMenu = false }, vm, onAddFromGallery, onAddFromFiles)
+    }
     }
 }

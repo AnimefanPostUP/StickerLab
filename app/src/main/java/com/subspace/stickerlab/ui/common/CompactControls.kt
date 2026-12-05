@@ -321,6 +321,8 @@ interface PropHost {
     fun driven(path: String): Boolean = false
     /** Opens the rotation panel (dial, snapping, steps) for the angle at [path]. */
     fun rotate(path: String) {}
+    /** The slider's own range for [path] (property popup › Range); null = the value's usual range. */
+    fun range(path: String): ClosedFloatingPointRange<Float>? = null
 }
 
 val LocalPropHost = compositionLocalOf<PropHost?> { null }

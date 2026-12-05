@@ -131,6 +131,12 @@ fun BoneScreen(
     var jointGhost by remember { mutableStateOf<Offset?>(null) }
     var rootPos by remember { mutableStateOf(Offset.Zero) }
     val limit = vm.rigLimit(el)
+    // the brush size slider held: its circle over the middle of the rig view (a moment longer after letting go)
+    var sizeHeld by remember { mutableStateOf(false) }
+    var sizeShown by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(sizeHeld) {
+        if (sizeHeld) sizeShown = true else { kotlinx.coroutines.delay(700); sizeShown = false }
+    }
 
     Box(modifier.fillMaxSize().onGloballyPositioned { rootPos = it.positionInRoot() }) {
         Row(Modifier.fillMaxSize()) {
@@ -152,6 +158,7 @@ fun BoneScreen(
                         }
                     },
                     onTrashRect = { trashRoot = it },
+                    onSizePreview = { sizeHeld = it },
                 )
             }
             if (!prefs.boneToolsRight) rail()
@@ -183,6 +190,14 @@ fun BoneScreen(
                     EditViewButtons(tool, prefs, vm, editView, onFit = { editView = PreviewView(zoom = 0.8f) }, onSettings = { settingsOpen = !settingsOpen })
                     if (rendering) {
                         androidx.compose.material3.CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(10.dp).size(18.dp), strokeWidth = 2.dp)
+                    }
+                    if (sizeShown && frameRoot.width > 0f) {
+                        val rad = tool.radius * frameRoot.width
+                        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                            drawCircle(Color.White.copy(alpha = 0.18f), rad, center)
+                            drawCircle(Color.Black.copy(alpha = 0.45f), rad, center, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+                            drawCircle(Color.White, rad, center, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                        }
                     }
                     ModeHint(tool, el.rig, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp, end = 72.dp))
                     if (!tool.locked) PhysicsKnob(vm, frameRoot.width, Modifier.align(Alignment.BottomEnd).padding(10.dp))
@@ -377,6 +392,7 @@ private fun BoneRail(
     onJointDrop: (Offset) -> Unit,
     onJointTap: () -> Unit,
     onTrashRect: (Rect) -> Unit,
+    onSizePreview: (Boolean) -> Unit,
 ) {
     val onTool: ((RigTool) -> RigTool) -> Unit = vm::setRigTool
     val rig = el.rig
@@ -408,13 +424,14 @@ private fun BoneRail(
             when (tool.mode) {
                 RigMode.BONES -> BonesTools(tool, trashHot, vm, onJointDrag, onJointDrop, onJointTap, onTrashRect)
                 RigMode.CUT -> {
-                    RailChoice("Cut", Icons.Filled.ContentCut, !tool.connect) { onTool { it.copy(connect = false) } }
-                    RailChoice("Connect", Icons.Filled.Link, tool.connect) { onTool { it.copy(connect = true) } }
+                    RailChoice("Cut", Icons.Filled.ContentCut, !tool.connect, onPress = true) { onTool { it.copy(connect = false) } }
+                    RailChoice("Connect", Icons.Filled.Link, tool.connect, onPress = true) { onTool { it.copy(connect = true) } }
                 }
                 RigMode.BRUSH -> {
                     val channels = BrushChannel.entries.filter { it != BrushChannel.LIMIT || limit != null }
                     val channel = if (tool.channel == BrushChannel.LIMIT && limit == null) BrushChannel.STIFFNESS else tool.channel
-                    channels.forEach { c -> RailChoice(c.label, null, channel == c) { onTool { it.copy(channel = c) } } }
+                    // picked as soon as they are touched (also when held)
+                    channels.forEach { c -> RailChoice(c.label, null, channel == c, onPress = true) { onTool { it.copy(channel = c) } } }
                     OpRow(BrushOp.entries.map { it.label }, tool.op.ordinal) { i -> onTool { it.copy(op = BrushOp.entries[i]) } }
                     if (tool.op == BrushOp.RELATIVE) PlusMinus(tool.more, if (channel == BrushChannel.SPRING) PLUS_YELLOW else PLUS_GREEN) { v -> onTool { it.copy(more = v) } }
                 }
@@ -422,16 +439,42 @@ private fun BoneRail(
                 RigMode.WEIGHT -> WeightTools(tool, el, vm)
             }
         }
-        // the mode's sliders, upright
-        val sliders = sliderSet(tool, rig, limit, vm)
+        // the mode's sliders, upright: two per row, rows added as needed (see [railRows])
+        val sliders = sliderSet(tool, rig, limit, vm, onSizePreview)
         if (sliders.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().weight(1.3f).padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                sliders.forEach { sp ->
-                    VerticalSlider(sp.label, sp.value, sp.range, sp.color, sp.onChange, sp.onDone, Modifier.weight(1f).fillMaxHeight(), sp.text)
+            val rows = railRows(sliders.size)
+            val cols = rows.maxOf { it.size }.coerceAtLeast(2)
+            Column(
+                Modifier.fillMaxWidth().weight(if (rows.size > 1) 2f else 1.3f).padding(top = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                rows.forEach { row ->
+                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        row.forEach { i ->
+                            val sp = sliders[i]
+                            VerticalSlider(sp.label, sp.value, sp.range, sp.color, sp.onChange, sp.onDone, Modifier.weight(1f).fillMaxHeight(), sp.text)
+                        }
+                        // empty slots keep the columns where they are
+                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
         }
     }
+}
+
+/**
+ * Which sliders (by index) go in which row of the rail: two per row, a row added as needed; past
+ * two rows the rows take three each, the ones over four filling the third column (top first), so
+ * the first four stay where they were. Beyond six, further rows of three.
+ */
+internal fun railRows(n: Int): List<List<Int>> {
+    if (n <= 4) return (0 until n).chunked(2)
+    val rows = mutableListOf(mutableListOf(0, 1), mutableListOf(2, 3))
+    var i = 4
+    for (r in rows) if (i < n) r += i++
+    (i until n).chunked(3).forEach { rows += it.toMutableList() }
+    return rows
 }
 
 /** One upright slider of the rail. */
@@ -444,28 +487,54 @@ private fun pct(v: Float) = "%.0f%%".format(v * 100)
 
 /** The sliders of the mode: brush strength / size / target, or the picked bone's values. */
 @Composable
-private fun sliderSet(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewModel): List<RailSlider> {
+private fun sliderSet(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewModel, onSizePreview: (Boolean) -> Unit): List<RailSlider> {
     val onTool: ((RigTool) -> RigTool) -> Unit = vm::setRigTool
     val accent = MaterialTheme.colorScheme.primary
-    fun brush(target: Boolean, targetLo: Float) = listOfNotNull(
+    // Set: the value painted, named and colored as what it is
+    fun brush(target: Boolean, targetLo: Float, name: String, color: Color) = listOfNotNull(
         RailSlider("Str", tool.strength, 0.05f..1f, accent, { v -> onTool { it.copy(strength = v) } }, {}, ::pct),
-        RailSlider("Size", tool.radius, 0.02f..0.25f, Color(0xFF26A69A), { v -> onTool { it.copy(radius = v) } }, {}) { v -> "%.0f".format(v * 100) },
-        if (target) RailSlider("Tgt", tool.target, targetLo..1f, Color(0xFFFFB300), { v -> onTool { it.copy(target = v) } }, {}, ::pct) else null,
+        RailSlider(
+            "Size", tool.radius, 0.02f..0.25f, Color(0xFF26A69A),
+            { v -> onSizePreview(true); onTool { it.copy(radius = v) } }, { onSizePreview(false) },
+        ) { v -> "%.0f".format(v * 100) },
+        if (target) RailSlider(name, tool.target, targetLo..1f, color, { v -> onTool { it.copy(target = v) } }, {}, ::pct) else null,
     )
     return when (tool.mode) {
-        RigMode.BRUSH -> brush(tool.op == BrushOp.SET, if (tool.channel == BrushChannel.LIMIT) 0.05f else 0f)
-        RigMode.WEIGHT -> if (rig.weightsOn) brush(tool.weightOp == WeightOp.SET, 0f) else emptyList()
+        RigMode.BRUSH -> {
+            val ch = if (tool.channel == BrushChannel.LIMIT && limit == null) BrushChannel.STIFFNESS else tool.channel
+            brush(tool.op == BrushOp.SET, if (ch == BrushChannel.LIMIT) 0.05f else 0f, channelShort(ch), channelColor(ch))
+        }
+        RigMode.WEIGHT -> if (rig.weightsOn) {
+            val bone = tool.weightBone ?: rig.bones.firstOrNull()?.id ?: ""
+            brush(tool.weightOp == WeightOp.SET, 0f, "Weight", Color(rig.colorOf(bone)))
+        } else emptyList()
         RigMode.WIRE -> {
             val b = rig.bone(tool.selectedBone) ?: return emptyList()
             listOfNotNull(
-                RailSlider("Stiff", b.stiffness, 0f..1f, PLUS_GREEN, { v -> vm.rigEditBone { it.copy(stiffness = v) } }, vm::commit, ::pct),
-                RailSlider("Sprg", b.spring, 0f..1f, PLUS_YELLOW, { v -> vm.rigEditBone { it.copy(spring = v) } }, vm::commit, ::pct),
-                RailSlider("Strch", b.stretch, 0f..1f, Color(0xFF66BB6A), { v -> vm.rigEditBone { it.copy(stretch = v) } }, vm::commit, ::pct),
-                if (limit != null && b.limit != null) RailSlider("Lim", b.limit, 0.05f..1f, Color(0xFF26C6DA), { v -> vm.rigEditBone { it.copy(limit = v) } }, vm::commit, ::pct) else null,
+                RailSlider(channelShort(BrushChannel.STIFFNESS), b.stiffness, 0f..1f, channelColor(BrushChannel.STIFFNESS), { v -> vm.rigEditBone { it.copy(stiffness = v) } }, vm::commit, ::pct),
+                RailSlider(channelShort(BrushChannel.SPRING), b.spring, 0f..1f, channelColor(BrushChannel.SPRING), { v -> vm.rigEditBone { it.copy(spring = v) } }, vm::commit, ::pct),
+                RailSlider(channelShort(BrushChannel.STRETCH), b.stretch, 0f..1f, channelColor(BrushChannel.STRETCH), { v -> vm.rigEditBone { it.copy(stretch = v) } }, vm::commit, ::pct),
+                if (limit != null && b.limit != null) RailSlider(channelShort(BrushChannel.LIMIT), b.limit, 0.05f..1f, channelColor(BrushChannel.LIMIT), { v -> vm.rigEditBone { it.copy(limit = v) } }, vm::commit, ::pct) else null,
             )
         }
         else -> emptyList()
     }
+}
+
+/** Short name of a bone value, for the upright sliders. */
+private fun channelShort(c: BrushChannel) = when (c) {
+    BrushChannel.STIFFNESS -> "Stiff"
+    BrushChannel.SPRING -> "Spring"
+    BrushChannel.STRETCH -> "Stretch"
+    BrushChannel.LIMIT -> "Limit"
+}
+
+/** The color of a bone value (its slider, its brush target). */
+private fun channelColor(c: BrushChannel) = when (c) {
+    BrushChannel.STIFFNESS -> PLUS_GREEN
+    BrushChannel.SPRING -> PLUS_YELLOW
+    BrushChannel.STRETCH -> Color(0xFF66BB6A)
+    BrushChannel.LIMIT -> Color(0xFF26C6DA)
 }
 
 /** A mode switch: rounded, icon over a small label; filled while picked. */
@@ -482,13 +551,19 @@ private fun ModeButton(icon: ImageVector, label: String, selected: Boolean, onCl
     }
 }
 
-/** A choice in the rail (full width, rounded). */
+/**
+ * A choice in the rail (full width, rounded). [onPress] = picked as soon as it is touched (also
+ * when held, or when the finger then scrolls the rail) instead of on release.
+ */
 @Composable
-private fun RailChoice(label: String, icon: ImageVector?, selected: Boolean, onClick: () -> Unit) {
+private fun RailChoice(label: String, icon: ImageVector?, selected: Boolean, onPress: Boolean = false, onClick: () -> Unit) {
     val bg = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant
     val fg = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurfaceVariant
+    val click by rememberUpdatedState(onClick)
+    val touch = if (onPress) Modifier.pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false); click() } }
+    else Modifier.clickable(onClick = onClick)
     Row(
-        Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(15.dp)).background(bg).clickable(onClick = onClick).padding(horizontal = 6.dp),
+        Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(15.dp)).background(bg).then(touch).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(14.dp), tint = fg); Spacer(Modifier.width(4.dp)) }

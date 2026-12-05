@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.common
 
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -96,8 +97,16 @@ class ColorRequest(
     val title: String,
     val original: Int,
     val swatches: List<Int>,
+    /** The property path of the color (for its siblings, see [ColorSibling]); null = not a document color. */
+    val path: String? = null,
     val apply: (argb: Int, final: Boolean) -> Unit,
 )
+
+/**
+ * Another color of the same thing (an effect's other colors, fill / outline, color 1 / 2…):
+ * a bubble in the picker, marked [mark], in its [color] now; tapping it edits that color.
+ */
+class ColorSibling(val mark: String, val name: String, val color: Int, val selected: Boolean, val open: () -> Unit)
 
 private enum class PickerView(val label: String) { WHEEL("Wheel"), SLIDERS("Sliders") }
 private enum class ChannelSet(val label: String) { RGB("RGB"), HSL("HSL"), HSV("HSV") }
@@ -118,6 +127,8 @@ fun ColorPickerPanel(
     modifier: Modifier = Modifier,
     eyedropper: Boolean = false,
     onEyedropper: ((Boolean) -> Unit)? = null,
+    /** The other colors of the same thing, as bubbles (shown when there are two or more). */
+    siblings: List<ColorSibling> = emptyList(),
 ) {
     val init = remember(request, current) { FloatArray(3).also { android.graphics.Color.colorToHSV(current, it) } }
     var h by remember(request, current) { mutableStateOf(init[0]) }
@@ -167,6 +178,28 @@ fun ColorPickerPanel(
         Column(Modifier.padding(horizontal = 10.dp).padding(bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.fillMaxWidth().padding(top = 5.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.width(36.dp).height(4.dp).background(MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)))
+            }
+            // the other colors of the same thing: tap one to edit it instead (this one is kept)
+            if (siblings.size > 1) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    siblings.forEach { sb ->
+                        val fill = androidx.compose.ui.graphics.Color(sb.color)
+                        val ink = if (fill.luminance() > 0.5f) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
+                        Box(
+                            Modifier.size(32.dp).clip(CircleShape).background(fill)
+                                .border(
+                                    if (sb.selected) 3.dp else 1.dp,
+                                    if (sb.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape,
+                                )
+                                .clickable(enabled = !sb.selected) { sb.open() },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(sb.mark, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ink) }
+                    }
+                    Text(
+                        siblings.firstOrNull { it.selected }?.name.orEmpty(), fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    )
+                }
             }
             // title · old | new · wheel / sliders · channels · eyedropper
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

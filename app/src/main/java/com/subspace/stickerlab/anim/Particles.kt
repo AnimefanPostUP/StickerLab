@@ -172,7 +172,7 @@ class ParticleDrawer(private val frame: Float) {
         if (ps.isEmpty()) return
         val shape = el.particle("shape").roundToInt()
         val softness = el.particle("softness")
-        val additive = el.particle("additive") > 0.5f
+        val blend = com.subspace.stickerlab.data.PARTICLE_BLENDS[com.subspace.stickerlab.data.particleBlendIndex(el)].second
         val wrap = el.particle("clipToFrame") > 0.5f
         val perMotion = el.motionSpace == ModSpace.PER_PARTICLE && el.motion.anyOn
         val perMods = el.mods.filter { it.on && it.space == ModSpace.PER_PARTICLE }
@@ -199,7 +199,7 @@ class ParticleDrawer(private val frame: Float) {
                 c.translate(x, y)
                 c.rotate(p.rotation + sysRot)
                 if (perMotion) c.concat(local)
-                drawShape(c, shape, r, p, softness, additive, sprite)
+                drawShape(c, shape, r, p, softness, blend, sprite)
                 c.restore()
             } else {
                 // render the particle on its own, apply its effects, then place it
@@ -211,7 +211,7 @@ class ParticleDrawer(private val frame: Float) {
                 sc.translate(box / 2f, box / 2f)
                 sc.rotate(p.rotation + sysRot)
                 if (perMotion) sc.concat(local)
-                drawShape(sc, shape, r, p, softness, false, sprite)
+                drawShape(sc, shape, r, p, softness, null, sprite)
                 sc.restore()
                 mr.apply(
                     perMods,
@@ -221,7 +221,7 @@ class ParticleDrawer(private val frame: Float) {
                     ),
                 )
                 paint.reset(); paint.isFilterBitmap = true
-                if (additive) paint.blendMode = BlendMode.PLUS
+                if (blend != null) paint.blendMode = blend
                 mm.setTranslate(x - box / 2f, y - box / 2f)
                 // a GPU canvas reads the bitmap only when the frame is drawn: the next particle
                 // reuses it, so each one gets a copy of its own there
@@ -231,9 +231,9 @@ class ParticleDrawer(private val frame: Float) {
         paint.reset()
     }
 
-    private fun drawShape(c: Canvas, shape: Int, r: Float, p: ParticleSystem.P, softness: Float, additive: Boolean, sprite: Bitmap?) {
+    private fun drawShape(c: Canvas, shape: Int, r: Float, p: ParticleSystem.P, softness: Float, blend: BlendMode?, sprite: Bitmap?) {
         paint.reset(); paint.isAntiAlias = true; paint.isFilterBitmap = true
-        if (additive) paint.blendMode = BlendMode.PLUS
+        if (blend != null) paint.blendMode = blend
         paint.color = p.color
         paint.alpha = (Color.alpha(p.color) * p.alpha).roundToInt().coerceIn(0, 255)
         if (p.stretch != 1f) c.scale(p.stretch, 1f / sqrt(p.stretch))

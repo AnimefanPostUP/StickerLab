@@ -84,6 +84,24 @@ private fun f(key: String, label: String, min: Float, max: Float, def: Float, tr
 private fun n(key: String, label: String, min: Int, max: Int, def: Int, track: TrackHint = TrackHint.SPEED) =
     ParamSpec(key, label, min.toFloat(), max.toFloat(), def.toFloat(), ParamKind.INT, track = track, format = "%.0f")
 
+/** The particles' blend choices (label, mode), in the order of the "blend" value. */
+val PARTICLE_BLENDS: List<Pair<String, android.graphics.BlendMode?>> = listOf(
+    "Normal" to null,
+    "Add (light)" to android.graphics.BlendMode.PLUS,
+    "Screen" to android.graphics.BlendMode.SCREEN,
+    "Multiply" to android.graphics.BlendMode.MULTIPLY,
+    "Overlay" to android.graphics.BlendMode.OVERLAY,
+    "Lighten" to android.graphics.BlendMode.LIGHTEN,
+    "Darken" to android.graphics.BlendMode.DARKEN,
+    "Difference" to android.graphics.BlendMode.DIFFERENCE,
+)
+
+/** The particles' blend as chosen: the "blend" value, or Add when only the old "additive" switch is on. */
+fun particleBlendIndex(el: Element): Int {
+    val i = Math.round(el.particle("blend")).coerceIn(0, PARTICLE_BLENDS.size - 1)
+    return if (i == 0 && el.particle("additive") > 0.5f) 1 else i
+}
+
 private fun ch(key: String, label: String, def: Int, vararg options: String) =
     ParamSpec(key, label, 0f, (options.size - 1).toFloat(), def.toFloat(), ParamKind.CHOICE, options.toList())
 
@@ -817,6 +835,8 @@ object ParticleSpecs {
         f("hueVar", "Hue random", 0f, 1f, 0f, TrackHint.HUE),
         f("softness", "Edge glow", 0f, 1f, 0f, TrackHint.SOFTNESS),
         b("additive", "Add light (glow)", false),
+        // how the particles mix with each other ("Add" is the old "additive" switch, which still counts when this is Normal)
+        ch("blend", "Blending (particles over each other)", 0, *PARTICLE_BLENDS.map { it.first }.toTypedArray()),
         b("clipToFrame", "Wrap around the frame", false),
     )
     val colors: List<ColorSpec> = listOf(

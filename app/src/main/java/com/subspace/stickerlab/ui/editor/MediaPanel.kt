@@ -73,7 +73,7 @@ fun MediaPanel(
             Icon(Icons.Filled.AddPhotoAlternate, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Import picture", fontSize = 12.sp)
         }
         if (unused.isNotEmpty()) {
-            FilledTonalButton(onClick = { confirm = unused }, modifier = Modifier.height(34.dp)) {
+            FilledTonalButton(onClick = { confirm = unused }, colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(containerColor = DANGER.copy(alpha = 0.16f), contentColor = DANGER), modifier = Modifier.height(34.dp)) {
                 Icon(Icons.Filled.DeleteSweep, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Remove unused (${unused.size})", fontSize = 12.sp)
             }
         }
@@ -127,7 +127,7 @@ fun MediaPanel(
             onDismissRequest = { confirm = null },
             title = { Text(if (names.size == 1) "Remove picture?" else "Remove ${names.size} pictures?") },
             text = { Text("Deletes them from this project. This cannot be undone.") },
-            confirmButton = { TextButton(onClick = { vm.removeMedia(names); confirm = null }) { Text("Remove") } },
+            confirmButton = { TextButton(onClick = { vm.removeMedia(names); confirm = null }, colors = DangerText()) { Text("Remove") } },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
     }

@@ -289,7 +289,7 @@ fun PreviewCanvas(
             nc.translate(r.left, r.top)
             nc.scale(r.width, r.height)
             nc.concat(android.graphics.Matrix().apply { setValues(g.matrix) })
-            nc.drawBitmap(g.image.asAndroidBitmap(), 0f, 0f, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { alpha = 215 })
+            nc.drawBitmap(g.image.asAndroidBitmap(), 0f, 0f, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { alpha = 128 })
             nc.restore()
         }
         drawRect(

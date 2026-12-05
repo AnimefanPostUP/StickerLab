@@ -77,15 +77,13 @@ private val JOINT = Color(0xFFFFB300)
  * Property popup: a curve that drives the value at [path] over the loop ([ValueDriver]):
  * Multiply (slider value × curve) or Input (the curve across the slider's range). The curve is its
  * own or a global Curve variable (Inputs tab), shared by every value curve that uses it.
+ * Switched on / off by the popup's Curve toggle; shows nothing while there is no curve.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DriverSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     if (!Drivers.drivable(doc, path)) return
-    val dr0 = Drivers.of(doc, path)
-    SectionDivider()
-    CompactToggle("Curve over time ∿", dr0 != null) { v -> vm.setDriver(path, v) }
-    if (dr0 == null) return
+    val dr0 = Drivers.of(doc, path) ?: return
     val global = Variables.of(doc, dr0.variable)?.takeIf { it.type == VarType.CURVE }
     val dr = dr0.resolved(doc)
     val index by vm.index.collectAsState()
@@ -146,7 +144,7 @@ fun DriverSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
             "Now: curve %.2f".format(dr.curve(t)), fontSize = 11.sp, fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f).padding(start = 4.dp),
         )
-        TextButton(onClick = { vm.setDriver(path, false) }) {
+        TextButton(onClick = { vm.setDriver(path, false) }, colors = DangerText()) {
             Icon(Icons.Filled.Delete, null, Modifier.size(16.dp)); Text(" Remove curve", fontSize = 12.sp)
         }
     }

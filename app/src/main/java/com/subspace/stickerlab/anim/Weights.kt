@@ -19,6 +19,9 @@ object Weights {
     /** Grid cells per side of a new map. */
     const val RES = 64
 
+    /** Frame size in pixels the automatic weights are taken at (the blend is the same at any size). */
+    private const val AUTO_PX = 512f
+
     private val decoded = java.util.WeakHashMap<String, FloatArray>()
 
     /** The shares of [m] (cell by cell, [WeightMap.channels] per cell), 0..1. Cached per map. */
@@ -89,7 +92,9 @@ object Weights {
             val y = y0 + (y1 - y0) * (cy + 0.5f) / res
             val base = (cy * res + cx) * ch
             if (tree.isEmpty()) { f[base] = 1f; continue }
-            Jiggle.weights(tree, x, y, 1f, smooth, wt)
+            // in pixels, as the renderer blends (the blend keeps short bones at least 1 pixel², which
+            // in frame units would be every bone, and the weights would not match the automatic ones)
+            Jiggle.weights(tree, x * AUTO_PX, y * AUTO_PX, AUTO_PX, smooth, wt)
             for (i in wt.indices) f[base + chOf[i]] += wt[i]
         }
         return WeightMap(res, x0, y0, x1, y1, channels, encode(f))

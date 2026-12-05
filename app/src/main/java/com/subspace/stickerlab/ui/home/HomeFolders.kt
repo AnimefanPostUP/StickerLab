@@ -306,7 +306,7 @@ internal fun FolderStyleDialog(
                     }
                     if (icon != null) {
                         OutlinedButton(onClick = onAdjustIcon, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Adjust") }
-                        TextButton(onClick = onRemoveIcon, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Remove") }
+                        TextButton(onClick = onRemoveIcon, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Remove", color = MaterialTheme.colorScheme.error) }
                     }
                 }
                 Text("Color", style = MaterialTheme.typography.labelLarge)

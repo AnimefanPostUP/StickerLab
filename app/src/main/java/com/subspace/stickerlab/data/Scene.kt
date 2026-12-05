@@ -447,6 +447,13 @@ data class InputField(
     val max: Float? = null,
 )
 
+/**
+ * A slider's own range instead of its value's usual one (property popup › Range), wherever the
+ * value is shown as a slider. Only the slider changes: the value itself is not clamped to it.
+ */
+@Serializable
+data class FieldRange(val path: String, val min: Float, val max: Float)
+
 // ---- property links ----------------------------------------------------------------------------
 
 @Serializable

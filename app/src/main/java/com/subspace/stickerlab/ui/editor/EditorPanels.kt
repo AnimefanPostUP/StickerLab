@@ -931,7 +931,7 @@ private val SIZE = listOf("size", "sizeVar", "sizeStart", "sizeEnd")
 private val FADE = listOf("opacity", "fadeIn", "fadeOut", "falloff")
 private val SPIN = listOf("spin", "spinVar")
 private val COLOR = listOf("colorMode", "hueVar")
-private val RENDERING = listOf("softness", "additive", "clipToFrame")
+private val RENDERING = listOf("softness", "blend", "clipToFrame")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -951,6 +951,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
         }
     }
     }
+    Spacer(Modifier.height(10.dp))
     @Composable
     fun params(keys: List<String>) {
         keys.forEach { k ->
@@ -960,6 +961,13 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                 if (em == 0 || em == 5 || (k == "emitH" && em == 1)) return@forEach
             }
             val path = Props.particle(el.id, k)
+            if (k == "blend") {
+                // the old "additive" switch shows as Add; picking a blend replaces it
+                ParamControl(spec, com.subspace.stickerlab.data.particleBlendIndex(el).toFloat(), { v ->
+                    vm.editSel(live = true) { it.copy(particles = it.particles + ("blend" to v) + ("additive" to if (Math.round(v) == 1) 1f else 0f)) }
+                }, vm::commit, path)
+                return@forEach
+            }
             ParamControl(spec, el.particle(k), { v -> vm.editSel(live = true) { it.copy(particles = it.particles + (k to v)) } }, vm::commit, path)
         }
     }
@@ -1020,7 +1028,14 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             group("size", "Size", Icons.Filled.PhotoSizeSelectLarge, SIZE)
         }
         else -> {
-            group("render", "Rendering", Icons.Filled.Layers, RENDERING, defaultOpen = false)
+            group("render", "Rendering", Icons.Filled.Layers, RENDERING, defaultOpen = false) {
+                // the whole system over the scene (the same as Element › Blend mode)
+                Text(
+                    "Blending of the whole system over the scene: ${el.blend.label}", fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp),
+                )
+                BlendTiles(el.blend) { b -> vm.editSel { it.copy(blend = b) } }
+            }
             Foldout("ps/about", "How particles loop", Icons.Filled.Info, defaultOpen = false) {
             Hint(
                 "Loops exactly: every particle is born once per cycle at its own phase, and a system runs a whole number of " +

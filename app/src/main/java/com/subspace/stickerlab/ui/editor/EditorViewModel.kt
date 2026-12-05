@@ -560,7 +560,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // ---- hierarchy ------------------------------------------------------------------------
 
     fun select(id: String?) {
-        _ui.update { it.copy(selectedId = id) }
+        _ui.update { u ->
+            // the transform tool stays on and moves to the newly selected element (off when that one has no place)
+            val pl = u.placing
+            val placing = if (pl != null && pl.kind.isElement && pl.id != id) {
+                u.doc.element(id)?.takeIf { it.kind != ElementKind.FOLDER && it.kind != ElementKind.BACKGROUND && it.kind != ElementKind.CAMERA }
+                    ?.let { e -> pl.copy(id = e.id, label = e.name.ifBlank { e.kind.label }) }
+            } else pl
+            u.copy(selectedId = id, placing = placing)
+        }
+        turnStart = null
         updateSourceImage()
     }
 
@@ -642,6 +651,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** The Inputs tab slider of number field [id] runs over [min]..[max] (null = the value's usual range). */
     fun setInputRange(id: String, min: Float?, max: Float?, live: Boolean = false) {
         val g: (AnimDoc) -> AnimDoc = { d -> d.copy(inputs = d.inputs.map { if (it.id == id) it.copy(min = min, max = max) else it }) }
+        if (live) update(g) else edit(g)
+    }
+
+    // ---- slider ranges ----------------------------------------------------------------------
+
+    /** The slider of the value at [path] runs over [min]..[max] wherever it is shown; null = its usual range again. */
+    fun setFieldRange(path: String, min: Float?, max: Float?, live: Boolean = false) {
+        val g: (AnimDoc) -> AnimDoc = { d ->
+            val rest = d.ranges.filter { it.path != path }
+            d.copy(ranges = if (min == null || max == null) rest else rest + com.subspace.stickerlab.data.FieldRange(path, min, max))
+        }
         if (live) update(g) else edit(g)
     }
 
@@ -1496,6 +1516,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** The weights as a colored picture over the element (Weight mode), masked by its picture. */
     private var weightImg: Triple<Any, Any?, androidx.compose.ui.graphics.ImageBitmap>? = null
 
+    /** [r], [g], [b] at full saturation and brightness (grays, like the body's, stay as they are); 0xRRGGBB. */
+    private fun strong(r: Int, g: Int, b: Int): Int {
+        val hsv = FloatArray(3)
+        android.graphics.Color.RGBToHSV(r, g, b, hsv)
+        if (hsv[1] < 0.12f) return (r shl 16) or (g shl 8) or b
+        hsv[1] = 1f; hsv[2] = 1f
+        return android.graphics.Color.HSVToColor(hsv) and 0xFFFFFF
+    }
+
     private fun weightGhost(el: Element, st: com.subspace.stickerlab.anim.ElementState?): RigGhost? {
         val map = el.rig.weights ?: return null
         if (st == null) return null
@@ -1532,7 +1561,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val bot = v(ix, iy + 1) * (1 - fx) + v(ix + 1, iy + 1) * fx
                     return (top * (1 - fy) + bot * fy).roundToInt().coerceIn(0, 255)
                 }
-                out[y * n + x] = (a * 0.85f).toInt().shl(24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+                // strong colors (the body's gray stays gray); the preview lays them over at half opacity
+                val rgb = strong(ch(16), ch(8), ch(0))
+                out[y * n + x] = a.shl(24) or rgb
             }
             val bmp = android.graphics.Bitmap.createBitmap(out, n, n, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
             weightImg = Triple(map, pic, bmp)

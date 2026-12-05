@@ -489,6 +489,8 @@ data class AnimDoc(
     val drivers: List<ValueDriver> = emptyList(),
     /** Global input variables (Inputs tab): values bound to one follow it ([Variables]). */
     val variables: List<InputVariable> = emptyList(),
+    /** Sliders with their own range instead of the value's usual one (by property path). */
+    val ranges: List<FieldRange> = emptyList(),
     /**
      * Preview only (never saved): only these elements are drawn (the others still place their
      * children); null = all. See the editor's "show alone" and the bone screen.

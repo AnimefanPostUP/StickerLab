@@ -167,7 +167,7 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
             MiniButton(Icons.Filled.Edit, "Rename") { if (renaming) vm.commit(); renaming = !renaming }
             MiniButton(Icons.Filled.ArrowUpward, "Up", enabled = index > 0) { vm.moveVariable(v.id, -1) }
             MiniButton(Icons.Filled.ArrowDownward, "Down", enabled = index < count - 1) { vm.moveVariable(v.id, 1) }
-            MiniButton(Icons.Filled.Delete, "Delete the variable (bound values keep their value)") { vm.deleteVariable(v.id) }
+            MiniButton(Icons.Filled.Delete, "Delete the variable (bound values keep their value)", tint = DANGER) { vm.deleteVariable(v.id) }
         }
         if (!open) return@Column
         when (v.type) {
@@ -244,16 +244,16 @@ fun NumberBox(label: String, value: Float, int: Boolean, modifier: Modifier = Mo
 }
 
 /**
- * Property popup: the "Input field" switch and, for numbers and texts, the global variable the
- * value follows: its own value, an existing variable of its type, or a new named one.
+ * Property popup: for an input field (switched on by the popup's Input toggle) numbers and texts
+ * pick the global variable the value follows: its own value, an existing variable of its type,
+ * or a new named one.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InputBindingSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
-    val field = doc.inputs.firstOrNull { it.path == path }
-    CompactToggle("Input field (edit it in Resources › Inputs) ✎", field != null) { vm.toggleInput(path) }
+    val field = doc.inputs.firstOrNull { it.path == path } ?: return
+    Hint("Edited in Resources › Inputs, with the scene's other input fields.")
     val type = Variables.typeFor(doc, path) ?: return
-    if (field == null) return
     val bound = Variables.of(doc, field.variable)
     var naming by remember(path) { mutableStateOf(false) }
     Text("Input variable (${type.label})", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
@@ -307,7 +307,7 @@ private fun InputRow(
             MiniButton(Icons.Filled.Edit, "Rename") { if (renaming) vm.commit(); renaming = !renaming }
             MiniButton(Icons.Filled.ArrowUpward, "Up", enabled = index > 0) { vm.moveInput(f.id, -1) }
             MiniButton(Icons.Filled.ArrowDownward, "Down", enabled = index < count - 1) { vm.moveInput(f.id, 1) }
-            MiniButton(Icons.Filled.Close, "No longer an input field") { vm.toggleInput(path) }
+            MiniButton(Icons.Filled.Close, "No longer an input field", tint = DANGER) { vm.toggleInput(path) }
         }
         val link = Links.into(doc, path)
         if (link != null) Hint("Linked: follows " + Props.label(doc, link.source) + ".")
@@ -319,7 +319,7 @@ private fun InputRow(
                 val lo = bound?.min ?: f.min ?: spec0.min
                 val hi = (bound?.max ?: f.max ?: spec0.max).let { if (it <= lo) lo + 1f else it }
                 val spec = if (spec0.kind == ParamKind.FLOAT || spec0.kind == ParamKind.INT) spec0.copy(min = lo, max = hi, default = spec0.default.coerceIn(lo, hi)) else spec0
-                ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
+                ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path, ownRange = !custom && bound == null)
                 if (bound == null && (spec0.kind == ParamKind.FLOAT || spec0.kind == ParamKind.INT)) {
                     var open by remember(f.id) { mutableStateOf(custom) }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

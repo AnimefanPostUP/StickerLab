@@ -269,6 +269,48 @@ object Props {
 
     // ---- colors and text ----------------------------------------------------------------------
 
+    /**
+     * The colors that belong together with the one at [path] (the same effect, particle system,
+     * text, shape or background), with their names, [path] among them; empty = it stands alone.
+     */
+    fun colorGroup(doc: AnimDoc, path: String): List<Pair<String, String>> {
+        val p = parts(path)
+        fun twoColors(pt: Pattern) = pt != Pattern.SOLID && pt != Pattern.RAINBOW
+        if (p[0] == "bc") {
+            return if (twoColors(doc.backdrop.pattern)) listOf(backdropColor("a") to "Color 1", backdropColor("b") to "Color 2") else emptyList()
+        }
+        if (p[0] != "e" || p.size < 3) return emptyList()
+        val el = doc.element(p[1]) ?: return emptyList()
+        val id = el.id
+        return when (p[2]) {
+            "gc" -> if (twoColors(el.pattern.pattern)) listOf(bgColor(id, "a") to "Color 1", bgColor(id, "b") to "Color 2") else emptyList()
+            "txc" -> listOf(textColor(id, "fill") to "Fill", textColor(id, "outline") to "Outline")
+            "shc" -> ShapeSpecs.colors.map { shapeColor(id, it.key) to it.label }
+            "pc" -> ParticleSpecs.colors.map { particleColor(id, it.key) to it.label }
+            "xc" -> {
+                val m = el.mod(p.getOrNull(3).orEmpty()) ?: return emptyList()
+                val spec = m.spec ?: return emptyList()
+                // gradient stops go with stops, the effect's named colors with each other
+                val hidden = spec.color(p.getOrNull(4).orEmpty())?.hidden ?: false
+                spec.colors.filter { it.hidden == hidden }.map { modColor(id, m.id, it.key) to it.label }
+            }
+            else -> emptyList()
+        }.takeIf { it.size > 1 } ?: emptyList()
+    }
+
+    /**
+     * Short marks for color [names] (for the picker's bubbles): a trailing number when they are
+     * numbered ("Color 2" → 2), else their first letter (Fill / Outline → F / O, Primary /
+     * Secondary → P / S), else 1, 2, 3…
+     */
+    fun colorMarks(names: List<String>): List<String> {
+        val nums = names.map { Regex("(\\d+)\\s*$").find(it)?.groupValues?.get(1) }
+        if (nums.all { it != null } && nums.toSet().size == names.size) return nums.map { it!! }
+        val letters = names.map { it.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?" }
+        if (letters.toSet().size == names.size) return letters
+        return names.indices.map { (it + 1).toString() }
+    }
+
     fun color(doc: AnimDoc, path: String): Int? {
         val p = parts(path)
         if (p[0] == "bc" && p.size >= 2) return if (p[1] == "a") doc.backdrop.colorA else doc.backdrop.colorB

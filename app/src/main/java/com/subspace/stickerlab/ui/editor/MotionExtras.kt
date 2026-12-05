@@ -235,7 +235,7 @@ fun RecordedSection(el: Element, vm: EditorViewModel, placing: Placing?, onTimin
             Icon(Icons.Filled.FiberManualRecord, null, Modifier.size(16.dp), tint = Color(0xFFE53935)); Spacer(Modifier.width(4.dp))
             Text(if (armed) "Stop recording" else if (rec.xy.isEmpty()) "Record" else "Record again", fontSize = 12.sp)
         }
-        if (rec.xy.isNotEmpty()) FilledTonalButton(onClick = { set { it.copy(on = false, xy = emptyList()) } }, modifier = Modifier.height(34.dp)) {
+        if (rec.xy.isNotEmpty()) FilledTonalButton(onClick = { set { it.copy(on = false, xy = emptyList()) } }, colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(containerColor = DANGER.copy(alpha = 0.16f), contentColor = DANGER), modifier = Modifier.height(34.dp)) {
             Icon(Icons.Filled.Delete, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Clear", fontSize = 12.sp)
         }
     }
