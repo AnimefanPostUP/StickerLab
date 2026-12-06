@@ -31,7 +31,7 @@ class MenuCategoriesTest {
 
     @Test fun decalsHaveTheirOwnTab() {
         val decals = FxCategories.byCat.filterKeys { it.tab == FxTab.DECALS }.values.sumOf { it.size }
-        assertTrue("decals: $decals", decals >= 144)
+        assertTrue("decals: $decals", decals >= 344)
         listOf(ModType.CROWN, ModType.SPEECH_BUBBLE, ModType.HEALTH_BAR, ModType.TOP_HAT, ModType.KISS_MARK, ModType.DAMAGE_NUMBERS)
             .forEach { assertEquals(it.name, FxTab.DECALS, FxCategories.of(it).tab) }
         // frame-filling and look effects stay where they were

@@ -61,6 +61,10 @@ import androidx.compose.material.icons.filled.BubbleChart
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material.icons.filled.TagFaces
 import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.Cake
+import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Gesture
@@ -506,6 +510,10 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.DECAL_BADGE -> Icons.Filled.Verified
     FxCat.DECAL_GAME -> Icons.Filled.SportsEsports
     FxCat.DECAL_DOODLE -> Icons.Filled.Gesture
+    FxCat.DECAL_CRITTER -> Icons.Filled.Pets
+    FxCat.DECAL_OBJECT -> Icons.Filled.Cake
+    FxCat.DECAL_SYMBOL -> Icons.Filled.Tag
+    FxCat.DECAL_SEASON -> Icons.Filled.AcUnit
     FxCat.MEME -> Icons.Filled.TagFaces
     FxCat.PATTERNS -> Icons.Filled.Wallpaper
     FxCat.WEATHER -> Icons.Filled.Cloud

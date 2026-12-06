@@ -110,10 +110,10 @@ internal fun GenReg.decalFx() {
     faceDecals(); headDecals(); wearDecals(); aroundDecals()
 }
 
-private fun GenReg.hatParams(label: String = "Hat size", tilt: Float = 0f, def: Float = 0.4f): List<ParamSpec> =
+internal fun GenReg.hatParams(label: String = "Hat size", tilt: Float = 0f, def: Float = 0.4f): List<ParamSpec> =
     listOf(size(label, def), ang("tilt", "Tilt", tilt), speed("Wobbles", 0, 8, 1))
 
-private fun GenReg.gapParam(def: Float = 0.45f, label: String = "Eye distance") = f("gap", label, 0f, 1f, def, TrackHint.WIDTH)
+internal fun GenReg.gapParam(def: Float = 0.45f, label: String = "Eye distance") = f("gap", label, 0f, 1f, def, TrackHint.WIDTH)
 
 // ---- face & eyes ---------------------------------------------------------------------------------
 
