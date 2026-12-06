@@ -187,7 +187,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val imageThumbs by vm.imageThumbs.collectAsStateWithLifecycle()
     val slots by vm.clipboard.slots.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    var tab by remember { mutableStateOf(EditorTab.PRESETS) }
+    // starts on the hierarchy (Layers)
+    var tab by remember { mutableStateOf(EditorTab.LAYERS) }
     /** Resources tab: 0 = Media, 1 = Anchors. */
     var resourceTab by rememberSaveable { mutableStateOf(0) }
     var propPath by remember { mutableStateOf<String?>(null) }

@@ -41,7 +41,11 @@ enum class HoldHint(val label: String) { OFF("Off"), HAT("Hat"), DOT("Dot"), SQU
 @Serializable
 data class AppSettings(
     val doubleTapReset: Boolean = false,
-    /** The mark on things that can be held ([HoldHint]). */
+    /**
+     * The mark on things that can be held ([HoldHint]). Stored as "holdMark": the first version
+     * ("holdHint") saved Triangle as its default, the hat replaces it once.
+     */
+    @kotlinx.serialization.SerialName("holdMark")
     val holdHint: HoldHint = HoldHint.HAT,
     val panelHeightDp: Int = 236,
     val background: PreviewBackground = PreviewBackground.CHECKER_LIGHT,
