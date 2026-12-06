@@ -175,16 +175,17 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val ctx = LocalContext.current
     LaunchedEffect(projectId) { vm.load(projectId) }
     val ui by vm.ui.collectAsStateWithLifecycle()
-    val frame by vm.frame.collectAsStateWithLifecycle()
+    // changing every playback tick: read only where shown (see [LiveScope]), so a tick does not rebuild the whole editor
+    val frameState = vm.frame.collectAsStateWithLifecycle()
     val source by vm.sourceImage.collectAsStateWithLifecycle()
-    val index by vm.index.collectAsStateWithLifecycle()
+    val indexState = vm.index.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
-    val rendering by vm.rendering.collectAsStateWithLifecycle()
+    val renderingState = vm.rendering.collectAsStateWithLifecycle()
     val prefs by vm.appPrefs.settings.collectAsStateWithLifecycle()
-    val perf by vm.perf.collectAsStateWithLifecycle()
+    val perfState = vm.perf.collectAsStateWithLifecycle()
     val prefabs by vm.prefabRepo.prefabs.collectAsStateWithLifecycle()
     val thumbs by vm.thumbs.collectAsStateWithLifecycle()
-    val overlay by vm.overlay.collectAsStateWithLifecycle()
+    val overlayState = vm.overlay.collectAsStateWithLifecycle()
     val imageThumbs by vm.imageThumbs.collectAsStateWithLifecycle()
     val slots by vm.clipboard.slots.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -378,37 +379,41 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).onGloballyPositioned { screenBounds = it.boundsInRoot() }) {
-            if (ui.rigTool != null) BoneScreen(
-                ui, vm, prefs, frame, overlay, rendering,
-                background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
-            ) else Column(Modifier.fillMaxSize()) {
+            if (ui.rigTool != null) LiveScope {
+                BoneScreen(
+                    ui, vm, prefs, frameState.value, overlayState.value, renderingState.value,
+                    background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
+                )
+            } else Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }) {
-                    PreviewCanvas(
-                        frame = frame, source = source, eyedrop = eyedrop != null,
-                        background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
-                        overlay = shownOverlay(overlay, prefs, ui.placing != null), placing = ui.placing != null && ui.rigTool == null && ui.placing?.kind != Placing.Kind.ELEMENT_FREE,
-                        freeTransform = ui.rigTool == null && ui.placing?.kind == Placing.Kind.ELEMENT_FREE,
-                        onFree = { dx, dy, z, r, final -> vm.freeTransform(dx, dy, z, r, final) },
-                        rigActive = ui.rigTool != null,
-                        onRig = { ev, nx, ny ->
-                            val root = androidx.compose.ui.geometry.Offset(frameRoot.left + nx * frameRoot.width, frameRoot.top + ny * frameRoot.height)
-                            val overTrash = vm.rigDragging && trashRoot.contains(root)
-                            trashHot = overTrash && ev != RigEvent.UP
-                            if (ev == RigEvent.UP && overTrash) vm.rigDropOnTrash() else vm.rigGesture(ev, nx, ny)
-                        },
-                        onFrameRect = { frameRoot = it },
-                        showRig = !prefs.overlayOff && com.subspace.stickerlab.data.OverlayPart.BONES.name !in prefs.overlayHidden,
-                        unlocked = viewUnlocked || ui.rigTool != null, view = previewView, onView = { previewView = it },
-                        onPlace = { x, y, final -> vm.placeAt(x, y, final) },
-                        onTap = { vm.setPlaying(!playing) },
-                        onPick = { nx, ny ->
-                            val r = eyedrop ?: return@PreviewCanvas
-                            vm.sampleColor(nx, ny)?.let { c ->
-                                eyedrop = null
-                                if (colorReq === r) { r.apply(c, false); colorCur = c } else r.apply(c, true)
-                            }
-                        },
-                    )
+                    LiveScope {
+                        PreviewCanvas(
+                            frame = frameState.value, source = source, eyedrop = eyedrop != null,
+                            background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
+                            overlay = shownOverlay(overlayState.value, prefs, ui.placing != null), placing = ui.placing != null && ui.rigTool == null && ui.placing?.kind != Placing.Kind.ELEMENT_FREE,
+                            freeTransform = ui.rigTool == null && ui.placing?.kind == Placing.Kind.ELEMENT_FREE,
+                            onFree = { dx, dy, z, r, final -> vm.freeTransform(dx, dy, z, r, final) },
+                            rigActive = ui.rigTool != null,
+                            onRig = { ev, nx, ny ->
+                                val root = androidx.compose.ui.geometry.Offset(frameRoot.left + nx * frameRoot.width, frameRoot.top + ny * frameRoot.height)
+                                val overTrash = vm.rigDragging && trashRoot.contains(root)
+                                trashHot = overTrash && ev != RigEvent.UP
+                                if (ev == RigEvent.UP && overTrash) vm.rigDropOnTrash() else vm.rigGesture(ev, nx, ny)
+                            },
+                            onFrameRect = { frameRoot = it },
+                            showRig = !prefs.overlayOff && com.subspace.stickerlab.data.OverlayPart.BONES.name !in prefs.overlayHidden,
+                            unlocked = viewUnlocked || ui.rigTool != null, view = previewView, onView = { previewView = it },
+                            onPlace = { x, y, final -> vm.placeAt(x, y, final) },
+                            onTap = { vm.setPlaying(!vm.playing.value) },
+                            onPick = { nx, ny ->
+                                val r = eyedrop ?: return@PreviewCanvas
+                                vm.sampleColor(nx, ny)?.let { c ->
+                                    eyedrop = null
+                                    if (colorReq === r) { r.apply(c, false); colorCur = c } else r.apply(c, true)
+                                }
+                            },
+                        )
+                    }
                     Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (viewUnlocked && !previewView.isDefault) {
                             HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = { previewView = PreviewView() })
@@ -453,7 +458,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     }
                     // the transform tools as a bar at the top left, level with the buttons: tap one = on (tap again = off)
                     TransformToolBar(ui, vm, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 7.dp))
-                    if (prefs.showPerf) perf?.let { PerfOverlay(it, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 48.dp)) }
+                    if (prefs.showPerf) LiveScope { perfState.value?.let { PerfOverlay(it, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 48.dp)) } }
                     pickedName?.let { n ->
                         Surface(
                             shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.65f), contentColor = Color.White,
@@ -463,9 +468,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         }
                     }
                     // loading, or a newer frame still being drawn (the older one stays on screen meanwhile)
-                    if (!ui.loaded || frame == null || rendering) {
-                        // right of the transform bar
-                        CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(start = 172.dp, top = 14.dp).size(20.dp), strokeWidth = 2.dp)
+                    LiveScope {
+                        if (!ui.loaded || frameState.value == null || renderingState.value) {
+                            // right of the transform bar
+                            CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(start = 172.dp, top = 14.dp).size(20.dp), strokeWidth = 2.dp)
+                        }
                     }
                     jointGhost?.let { g ->
                         Box(
@@ -505,12 +512,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 }
 
                 // timeline: play / pause, scrub through the frames
-                Timeline(
-                    playing = playing, index = index, frames = doc.output.frames,
-                    onPlay = vm::setPlaying, onSeek = vm::seek,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(38.dp)
-                        .onGloballyPositioned { timelineBottom = it.boundsInRoot().bottom },
-                )
+                LiveScope {
+                    Timeline(
+                        playing = playing, index = indexState.value, frames = doc.output.frames,
+                        onPlay = vm::setPlaying, onSeek = vm::seek,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(38.dp)
+                            .onGloballyPositioned { timelineBottom = it.boundsInRoot().bottom },
+                    )
+                }
                 // icon tabs; tapping the open tab again switches its group off / on
                 PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0)) {
                     tabs.forEach { t ->
@@ -681,19 +690,21 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             ) {
                 val which = curveFor
                 if (which != null && curveEl != null) {
-                    CurveEditor(
-                        vm.curveOf(curveEl, which), vm.cyclesOf(curveEl, which), index / doc.output.frames.coerceAtLeast(1).toFloat(),
-                        onChange = { c, live -> vm.setCurve(curveEl.id, which, c, live) },
-                        onApplyAll = {
-                            if (which.startsWith("fx:")) vm.curveForAllEffects(curveEl.id, vm.curveOf(curveEl, which))
-                            else vm.curveForAll(curveEl.id, vm.curveOf(curveEl, which))
-                        },
-                        applyAllLabel = if (which.startsWith("fx:")) "Use for all effects" else "Use for all motions",
-                        onCopy = { vm.copyCurve(curveEl, which) },
-                        onPaste = if (slots[com.subspace.stickerlab.data.ClipKind.CURVE].isNullOrEmpty()) null else ({ vm.pasteCurve(curveEl.id, which) }),
-                        markers = if (which == "path") com.subspace.stickerlab.anim.SpecialMotion.pointTimes(curveEl.motion.path) else emptyList(),
-                        path = if (which == "path") curveEl.motion.path else null,
-                    )
+                    LiveScope {
+                        CurveEditor(
+                            vm.curveOf(curveEl, which), vm.cyclesOf(curveEl, which), indexState.value / doc.output.frames.coerceAtLeast(1).toFloat(),
+                            onChange = { c, live -> vm.setCurve(curveEl.id, which, c, live) },
+                            onApplyAll = {
+                                if (which.startsWith("fx:")) vm.curveForAllEffects(curveEl.id, vm.curveOf(curveEl, which))
+                                else vm.curveForAll(curveEl.id, vm.curveOf(curveEl, which))
+                            },
+                            applyAllLabel = if (which.startsWith("fx:")) "Use for all effects" else "Use for all motions",
+                            onCopy = { vm.copyCurve(curveEl, which) },
+                            onPaste = if (slots[com.subspace.stickerlab.data.ClipKind.CURVE].isNullOrEmpty()) null else ({ vm.pasteCurve(curveEl.id, which) }),
+                            markers = if (which == "path") com.subspace.stickerlab.anim.SpecialMotion.pointTimes(curveEl.motion.path) else emptyList(),
+                            path = if (which == "path") curveEl.motion.path else null,
+                        )
+                    }
                 }
             }
             // the add menus: items per row, a jump strip of the categories; hold = try (closing the menu keeps it on the element)
@@ -955,6 +966,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         )
     }
 }
+
+/**
+ * Its own recomposition scope: values read inside (the frame on screen, the frame number…, which
+ * change every playback tick) only redraw [content], not the whole editor around it.
+ */
+@Composable
+private fun LiveScope(content: @Composable () -> Unit) = content()
 
 /** Play / pause, a scrubber over the frames and the frame number. */
 @Composable

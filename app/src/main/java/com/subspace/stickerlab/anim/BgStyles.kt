@@ -301,8 +301,13 @@ object BgStyles {
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).also { frames.put(key, it) }
     }
 
-    /** Frames already computed (by their settings and time), up to about 32 MB. */
-    private val frames = object : android.util.LruCache<String, Bitmap>(32 * 1024 * 1024) {
+    /**
+     * Frames already computed (by their settings and time), up to about 256 MB: enough for a whole
+     * loop of a few animated backgrounds (about 1 MB a frame), so an edit to the element they are
+     * on does not compute them all again. Smaller, a loop played in order would always push out
+     * the frame needed next.
+     */
+    private val frames = object : android.util.LruCache<String, Bitmap>(256 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
 
@@ -319,13 +324,16 @@ object BgStyles {
         val d = detail.coerceIn(0f, 1f)
         val z = seed * 101 + 7
         val f = st.field
-        for (j in 0 until h) {
-            val dy = (j + 0.5f - cy) * k
-            val row = j * w
-            for (i in 0 until w) {
-                val dx = (i + 0.5f - cx) * k
-                val v = f.v(dx * ca + dy * sa, -dx * sa + dy * ca, p, d, z)
-                px[row + i] = color(st.pal, if (v.isNaN()) 0f else cl(v), e, c1, c2, c3)
+        // every row on its own: in strips on all cores (the fields keep their scratch per thread)
+        Strips.run(h) { j0, j1 ->
+            for (j in j0 until j1) {
+                val dy = (j + 0.5f - cy) * k
+                val row = j * w
+                for (i in 0 until w) {
+                    val dx = (i + 0.5f - cx) * k
+                    val v = f.v(dx * ca + dy * sa, -dx * sa + dy * ca, p, d, z)
+                    px[row + i] = color(st.pal, if (v.isNaN()) 0f else cl(v), e, c1, c2, c3)
+                }
             }
         }
     }

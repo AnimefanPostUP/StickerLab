@@ -413,6 +413,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 cachedMotionsOnly = s.cachedMotionPreviews
             }
         }
+        // no home screen previews while editing (made when the editor closes)
+        com.subspace.stickerlab.anim.PreviewGifs.pause(true)
         // kept GPU layers: let go when Android runs short of memory
         app.registerComponentCallbacks(com.subspace.stickerlab.anim.LayerCache.callbacks)
     }
@@ -583,18 +585,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun saveNow() {
+    /**
+     * Writes the document; [closing] = the editor closes: also the home screen's thumbnail and
+     * animated preview (not at every save while editing: they would take CPU from the preview).
+     */
+    private fun saveNow(closing: Boolean = false) {
         val d = dir ?: return
         val doc = _ui.value.doc
         runCatching { LabStore.saveDoc(d, doc) }
+        if (!closing) return
         // thumbnail for the home screen (own renderer: not on the preview thread)
         runCatching {
             val r = FrameRenderer(THUMB)
             val src = StickerCache({ previews }) { el -> ceil(THUMB * el.transform.size * 1.3f).toInt() }
             LabStore.saveThumb(d, r.render(src, doc, frameForThumb(doc), doc.output.frames))
         }
-        // the animated preview for the home screen: in the background, once the edits pause
-        com.subspace.stickerlab.anim.PreviewGifs.schedule(d, doc, previews)
+        // the animated preview for the home screen: in the background, once the editor is closed
+        com.subspace.stickerlab.anim.PreviewGifs.schedule(d, doc, previews, wait = 0L)
     }
 
     /** A frame that shows the effect (frame 0 is often the plain rest position). */
@@ -3190,8 +3197,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         saveJob?.cancel()
         if (historyPos >= 0) {
             // last changes: written even though the screen is gone
-            kotlinx.coroutines.runBlocking(NonCancellable + Dispatchers.IO) { saveNow() }
+            kotlinx.coroutines.runBlocking(NonCancellable + Dispatchers.IO) { saveNow(closing = true) }
         }
+        com.subspace.stickerlab.anim.PreviewGifs.pause(false)
     }
 
     companion object {
@@ -3202,7 +3210,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         /** Background variation previews: size (pixels) and frames per loop. */
         const val MAX_HISTORY = 100
         /** Most background workers rendering preview frames ahead of playback. */
-        const val AHEAD_WORKERS = 3
+        const val AHEAD_WORKERS = 5
         /** How long the document must stay unchanged before frames are rendered ahead (ms). */
         const val AHEAD_SETTLE_MS = 120L
         /** Size of the bone screen's animated split view (smaller than the preview: many frames are kept). */

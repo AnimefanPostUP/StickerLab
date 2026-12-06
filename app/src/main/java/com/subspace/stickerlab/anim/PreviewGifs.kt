@@ -17,6 +17,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.coroutines.coroutineContext
@@ -42,6 +43,17 @@ object PreviewGifs {
     /** Projects whose preview failed, with the document time it failed for: not tried again until it changes (guarded by `this`). */
     private val failed = HashMap<String, Long>()
 
+    private val _paused = MutableStateFlow(false)
+
+    /**
+     * While the editor is open no preview is made (it would compete with the editor's own
+     * rendering for the CPU at every save); waiting ones go on once it closes.
+     */
+    fun pause(on: Boolean) { _paused.value = on }
+
+    /** Waits while [pause]d. */
+    private suspend fun whilePaused() { if (_paused.value) _paused.first { !it } }
+
     private val _changed = MutableStateFlow(0)
     /** Counts previews written (the home screen shows the new ones). */
     val changed: StateFlow<Int> = _changed.asStateFlow()
@@ -62,6 +74,7 @@ object PreviewGifs {
         jobs.remove(key)?.cancel()
         val job = scope.launch {
             delay(wait)
+            whilePaused()
             val docTime = File(d, LabStore.DOC).lastModified()
             val ok = runCatching {
                 val dc = doc ?: LabStore.loadDoc(d)
@@ -102,6 +115,7 @@ object PreviewGifs {
                 val gif = GifEncoder(os, EDGE, EDGE)
                 for (i in 0 until n step step) {
                     coroutineContext.ensureActive()
+                    whilePaused()
                     renderer.render(src, doc, i / n.toFloat(), frame)
                     frame.getPixels(px, 0, EDGE, 0, 0, EDGE, EDGE)
                     // transparent, so the tile shows through like on the static thumbnail

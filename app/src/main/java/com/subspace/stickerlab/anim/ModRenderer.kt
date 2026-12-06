@@ -281,9 +281,11 @@ abstract class Effects(val w: Int, val h: Int) {
             val mc = if (m.spec.timed && (!m.timing.isLinear || m.offset != 0f)) {
                 cur.withTime(m.timing.warp(shifted(cur.t, m.offset), kotlin.math.abs(m.i("speed")).coerceAtLeast(1)))
             } else cur
+            val t0 = System.nanoTime()
             val o = runCatching { draw(m, mc, rc) }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
-            if (o == Out.NONE) { dropResult(); continue }
+            if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); continue }
             val next = endResult(cur.layer, m.clip && o == Out.DRAWN, m.blend, m.opacity)
+            FramePerf.add("fx ${m.type}", System.nanoTime() - t0)
             if (next !== cur.layer) cur = cur.withLayer(next)
         }
         return cur.layer

@@ -51,6 +51,19 @@ object GpuFx {
         }
     }
 
+    /**
+     * Where the time of GPU frames goes (wall clock, ns; logged as "StickerLabPerf" every
+     * [STATS_EVERY] frames): waiting for the lock, recording (without kept layers), drawing,
+     * waiting for the GPU, copying back, resetting the renderer, and the kept layers ([keep]).
+     */
+    private object Stats {
+        var frames = 0; var lockWait = 0L; var record = 0L; var sync = 0L; var fence = 0L; var copy = 0L; var reset = 0L
+        var keeps = 0; var keepLockWait = 0L; var keepTime = 0L
+        /** Kept-layer time inside the frame being recorded (taken off its recording time). */
+        var keepInFrame = 0L
+    }
+    private const val STATS_EVERY = 20
+
     /** A few sizes at a time (preview layer, padded layer, export), most recent last. Guarded by `this`. */
     private val targets = LinkedHashMap<Long, Target>()
 
@@ -69,7 +82,11 @@ object GpuFx {
     fun render(w: Int, h: Int, effect: RenderEffect? = null, draw: (Canvas) -> Unit): Bitmap? {
         if (!enabled || broken || w <= 0 || h <= 0) return null
         return try {
-            synchronized(this) { renderLocked(w, h, effect, draw) }
+            val asked = System.nanoTime()
+            synchronized(this) {
+                Stats.lockWait += System.nanoTime() - asked
+                renderLocked(w, h, effect, draw)
+            }
         } catch (t: Throwable) {
             fail(t)
             null
@@ -82,7 +99,15 @@ object GpuFx {
      */
     fun keep(node: RenderNode, w: Int, h: Int): Pair<HardwareBuffer, Bitmap>? {
         if (!available || android.os.Build.VERSION.SDK_INT < 34) return null
-        return synchronized(this) { keepLocked(node, w, h) }
+        val asked = System.nanoTime()
+        return synchronized(this) {
+            val got = System.nanoTime()
+            Stats.keepLockWait += got - asked
+            try { keepLocked(node, w, h) } finally {
+                val took = System.nanoTime() - got
+                Stats.keeps++; Stats.keepTime += took; Stats.keepInFrame += took
+            }
+        }
     }
 
     @androidx.annotation.RequiresApi(34)
@@ -136,6 +161,8 @@ object GpuFx {
     private fun renderLocked(w: Int, h: Int, effect: RenderEffect?, draw: (Canvas) -> Unit): Bitmap {
         val t = target(w, h)
         t.node.setRenderEffect(effect)
+        val r0 = System.nanoTime()
+        Stats.keepInFrame = 0L
         val c = t.node.beginRecording(w, h)
         try {
             c.drawColor(Color.TRANSPARENT, BlendMode.CLEAR)
@@ -143,9 +170,11 @@ object GpuFx {
         } finally {
             t.node.endRecording()
         }
+        Stats.record += System.nanoTime() - r0 - Stats.keepInFrame
         try {
             return drawAndRead(t)
         } finally {
+            val z0 = System.nanoTime()
             // the frame's layer textures (one per element, padded ones up to 4096²) would stay
             // allocated on the GPU between frames; the app's own window then runs short of
             // graphics memory and flashes white. Everything is redrawn per frame anyway.
@@ -153,10 +182,24 @@ object GpuFx {
             t.renderer.destroy()
             t.renderer.setContentRoot(t.node)
             t.renderer.setSurface(t.reader.surface)
+            Stats.reset += System.nanoTime() - z0
+            if (++Stats.frames == STATS_EVERY) logStats()
         }
     }
 
+    private fun logStats() = with(Stats) {
+        fun ms(ns: Long) = ns / 1e6 / frames
+        Log.d(
+            "StickerLabPerf",
+            "gpu frame avg ms: lock wait %.1f · record %.1f · draw %.1f · gpu wait %.1f · copy back %.1f · reset %.1f · kept layers %.1f/frame %.1f ms (lock wait %.1f)".format(
+                ms(lockWait), ms(record), ms(sync), ms(fence), ms(copy), ms(reset), keeps.toDouble() / frames, ms(keepTime), ms(keepLockWait),
+            ),
+        )
+        frames = 0; lockWait = 0; record = 0; sync = 0; fence = 0; copy = 0; reset = 0; keeps = 0; keepLockWait = 0; keepTime = 0
+    }
+
     private fun drawAndRead(t: Target): Bitmap {
+        val s0 = System.nanoTime()
         var result = t.renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
         if (result and HardwareRenderer.SYNC_FRAME_DROPPED != 0) {
             // not drawn this time (the reader would hand back an older picture): once more
@@ -166,15 +209,20 @@ object GpuFx {
             throw IllegalStateException("syncAndDraw: $result")
         }
         val image = t.reader.acquireLatestImage() ?: throw IllegalStateException("no image")
+        val f0 = System.nanoTime()
+        Stats.sync += f0 - s0
         try {
             // the buffer is handed over before the GPU has finished drawing into it: reading it
             // back right away gives a blank or half drawn frame (white flashes in the preview)
             image.fence.use { if (it.isValid && !it.await(java.time.Duration.ofSeconds(2))) throw IllegalStateException("GPU frame timed out") }
+            val c0 = System.nanoTime()
+            Stats.fence += c0 - f0
             val hb = image.hardwareBuffer ?: throw IllegalStateException("no hardware buffer")
             try {
                 val hw = Bitmap.wrapHardwareBuffer(hb, ColorSpace.get(ColorSpace.Named.SRGB)) ?: throw IllegalStateException("wrap failed")
                 val out = hw.copy(Bitmap.Config.ARGB_8888, true)
                 hw.recycle()
+                Stats.copy += System.nanoTime() - c0
                 return out
             } finally {
                 hb.close()

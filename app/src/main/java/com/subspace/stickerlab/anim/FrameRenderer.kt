@@ -809,19 +809,23 @@ class FrameRenderer(
     }
 
     /** The whole frame recorded into render nodes, drawn on the GPU in one pass, read back into a new bitmap. */
-    private fun renderGpu(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean): Bitmap {
-        val camFx = cameraFx(src, doc, t, cameraFx)
+    private fun renderGpu(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean): Bitmap = FramePerf.time("frame (gpu) $size") {
+        val camFx = FramePerf.time("camera fx list") { cameraFx(src, doc, t, cameraFx) }
         val root = nodes.surface(size, size)
         if (camFx.isEmpty()) {
-            drawScene(root.canvas, src, doc, t, cameraView, gpu = true)
+            FramePerf.time("scene") { drawScene(root.canvas, src, doc, t, cameraView, gpu = true) }
         } else {
             val sc = nodes.surface(size, size)
-            val ev = drawScene(sc.canvas, src, doc, t, cameraView, gpu = true)
-            val ctx = cameraContext(ev, sc.finish(), t) { tt, c, paint -> ghost.recordGhost(c, paint, src, doc, tt) }
-            gpuEffects(size).apply(camFx, ctx).draw(root.canvas, 0f, 0f, null)
+            val ev = FramePerf.time("scene") { drawScene(sc.canvas, src, doc, t, cameraView, gpu = true) }
+            FramePerf.time("camera fx") {
+                val ctx = cameraContext(ev, sc.finish(), t) { tt, c, paint -> ghost.recordGhost(c, paint, src, doc, tt) }
+                gpuEffects(size).apply(camFx, ctx).draw(root.canvas, 0f, 0f, null)
+            }
         }
         val frame = root.finish() as NodeLayer
-        return GpuFx.render(size, size) { c -> c.drawRenderNode(frame.node) } ?: throw IllegalStateException("GPU frame not drawn")
+        val out = FramePerf.time("gpu submit + read back") { GpuFx.render(size, size) { c -> c.drawRenderNode(frame.node) } } ?: throw IllegalStateException("GPU frame not drawn")
+        if (ownsNodes) FramePerf.frameDone()
+        out
     }
 
     /** GPU: the scene at loop time [tt] (no camera effects) drawn into [c] of the frame being recorded. */
@@ -833,7 +837,7 @@ class FrameRenderer(
 
     /** The backdrop and every element, back to front, into [oc]. */
     private fun drawScene(oc: Canvas, src: StickerSource, doc0: AnimDoc, t: Float, cameraView: Boolean, gpu: Boolean): SceneEval {
-        val ev = evalAt(doc0, src, t)
+        val ev = FramePerf.time("evaluate scene") { evalAt(doc0, src, t) }
         // values driven by curves: as they are at this moment
         val doc = ev.doc
         val bd = doc.backdrop
@@ -860,7 +864,7 @@ class FrameRenderer(
             items += DrawItem(
                 st, (doc.opacityOf(el) * 255).toInt(), el.blend,
                 view = view,
-                settled = bundling && settled(ev, el),
+                settled = bundling && FramePerf.time("bundle check") { settled(ev, el) },
             )
         }
         var i = 0
@@ -917,7 +921,9 @@ class FrameRenderer(
      * the bundle changes (an element joins or leaves it, one of them is edited, one is hidden),
      * the unchanged members are put together again from their kept layers instead of redrawn.
      */
-    private fun drawBundle(oc: Canvas, ev: SceneEval, run: List<DrawItem>, t: Float) {
+    private fun drawBundle(oc: Canvas, ev: SceneEval, run: List<DrawItem>, t: Float) = FramePerf.time("bundle") { drawBundleTimed(oc, ev, run, t) }
+
+    private fun drawBundleTimed(oc: Canvas, ev: SceneEval, run: List<DrawItem>, t: Float) {
         val key = buildString {
             // no time of its own: each member's key holds the time, or its place when it looks the same all loop long
             append("bundle|").append(size).append('|').append(fixedPad)
@@ -1066,15 +1072,18 @@ class FrameRenderer(
      * [keepLayers], taken from the [LayerCache] when the element is unchanged, else drawn and kept
      * ([keep]; false = drawn but not kept, for a bundle that is kept as a whole).
      */
-    private fun drawElement(ev: SceneEval, st: ElementState, t: Float, gpu: Boolean, keep: Boolean = true): Pair<Layer, Float>? {
+    private fun drawElement(ev: SceneEval, st: ElementState, t: Float, gpu: Boolean, keep: Boolean = true): Pair<Layer, Float>? =
+        FramePerf.time("element ${st.el.name}") { drawElementTimed(ev, st, t, gpu, keep) }
+
+    private fun drawElementTimed(ev: SceneEval, st: ElementState, t: Float, gpu: Boolean, keep: Boolean): Pair<Layer, Float>? {
         if (!gpu || !keepLayers || !LayerCache.available) return drawElementNow(ev, st, t, gpu)
-        val key = elementKey(ev, st)
+        val key = FramePerf.time("layer keys") { elementKey(ev, st) }
         LayerCache.get(key, nodes.pins)?.let { return BitmapLayer(it.bitmap) to it.pad }
         // being changed right now (a slider dragged): the next change makes it stale before any
         // later frame could use it, so waiting for the GPU to keep it is wasted
         if (!keep || LayerHistory.active(st.el.id)) return drawElementNow(ev, st, t, gpu)
         val (layer, pad) = drawElementNow(ev, st, t, gpu) ?: return null
-        val e = keep(key, layer, size + 2 * pad.roundToInt(), pad) ?: return layer to pad
+        val e = FramePerf.time("keep layer") { keep(key, layer, size + 2 * pad.roundToInt(), pad) } ?: return layer to pad
         return BitmapLayer(e.bitmap) to pad
     }
 
