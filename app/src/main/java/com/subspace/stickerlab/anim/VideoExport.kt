@@ -57,7 +57,13 @@ object VideoExport {
         return e
     }
 
-    suspend fun write(images: Map<String, Bitmap>, doc0: AnimDoc, file: File, loops: Int, progress: (Float) -> Unit) {
+    /**
+     * How far a video is: [drawn] of [toDraw] frames rendered (the loop once when its frames are
+     * kept, else every loop), [written] of [toWrite] frames put into the video.
+     */
+    data class Progress(val drawn: Int, val toDraw: Int, val written: Int, val toWrite: Int)
+
+    suspend fun write(images: Map<String, Bitmap>, doc0: AnimDoc, file: File, loops: Int, progress: (Progress) -> Unit) {
         val doc = Migration.upgrade(doc0)
         val o = doc.output
         val size = edge(o.size)
@@ -118,7 +124,10 @@ object VideoExport {
             val keep = loops > 1 && o.frames.toLong() * yuvSize <= cacheBudget()
             val kept = arrayOfNulls<ByteArray>(if (keep) o.frames else 0)
             val scratch = if (keep) null else ByteArray(yuvSize)
+            val toDraw = if (keep) o.frames else total
+            var drawn = 0
             var n = 0
+            progress(Progress(0, toDraw, 0, total))
             for (loop in 0 until loops) {
                 for (f in 0 until o.frames) {
                     coroutineContext.ensureActive()
@@ -130,6 +139,7 @@ object VideoExport {
                         flat.getPixels(px, 0, size, 0, 0, size, size)
                         val out = scratch ?: ByteArray(yuvSize).also { kept[f] = it }
                         toI420(px, size, size, out)
+                        drawn++
                         out
                     }
                     var idx: Int
@@ -139,7 +149,7 @@ object VideoExport {
                     codec.queueInputBuffer(idx, 0, yuvSize, n * frameUs, 0)
                     drain(false)
                     n++
-                    progress(n / total.toFloat())
+                    progress(Progress(drawn, toDraw, n, total))
                 }
             }
             var idx: Int

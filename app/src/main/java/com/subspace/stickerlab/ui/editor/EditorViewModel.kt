@@ -273,6 +273,8 @@ data class EditorUi(
     val canRedo: Boolean = false,
     val exporting: Boolean = false,
     val progress: Float = 0f,
+    /** A video being made: frames rendered and frames written so far (null = a GIF). */
+    val videoProgress: com.subspace.stickerlab.anim.VideoExport.Progress? = null,
     /** Last saved GIF (gallery), for the share button. */
     val exportedUri: Uri? = null,
     /** Preview through the camera (its motion and effects, as exported); off = the scene itself. */
@@ -3130,13 +3132,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = _ui.value.doc
         val imgs = images
         val name = if (video) com.subspace.stickerlab.anim.VideoExport.fileName(_ui.value.title) else GifExport.fileName(_ui.value.title)
-        _ui.update { it.copy(exporting = true, progress = 0f) }
+        _ui.update { it.copy(exporting = true, progress = 0f, videoProgress = null) }
         exportJob = viewModelScope.launch {
             val r = withContext(Dispatchers.Default) {
                 runCatching {
                     val f = GifExport.shareFile(ctx, name)
                     val prog: (Float) -> Unit = { p -> _ui.update { it.copy(progress = p) } }
-                    if (video) com.subspace.stickerlab.anim.VideoExport.write(imgs, doc, f, loops, prog) else GifExport.write(imgs, doc, f, prog)
+                    if (video) com.subspace.stickerlab.anim.VideoExport.write(imgs, doc, f, loops) { p ->
+                        _ui.update { it.copy(progress = p.written / p.toWrite.toFloat(), videoProgress = p) }
+                    } else GifExport.write(imgs, doc, f, prog)
                     when {
                         share -> GifExport.shareUri(ctx, f) to f
                         video -> com.subspace.stickerlab.anim.VideoExport.saveToGallery(ctx, f, name) to f

@@ -893,9 +893,18 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             title = { Text(if (exportVideo) "Making video…" else "Making GIF…") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LinearProgressIndicator(progress = { ui.progress }, modifier = Modifier.fillMaxWidth())
-                    val total = doc.output.frames * (if (exportVideo) videoLoops else 1)
-                    Text("Frame ${(ui.progress * total).toInt()} of $total", style = MaterialTheme.typography.bodySmall)
+                    val vp = ui.videoProgress
+                    if (vp != null) {
+                        // rendering (the slow part, the loop once) and writing the video (fast for repeated loops) apart
+                        Text("Rendering: frame ${vp.drawn} of ${vp.toDraw}", style = MaterialTheme.typography.bodySmall)
+                        LinearProgressIndicator(progress = { vp.drawn / vp.toDraw.coerceAtLeast(1).toFloat() }, modifier = Modifier.fillMaxWidth())
+                        Text("Writing video: frame ${vp.written} of ${vp.toWrite}", style = MaterialTheme.typography.bodySmall)
+                        LinearProgressIndicator(progress = { vp.written / vp.toWrite.coerceAtLeast(1).toFloat() }, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(progress = { ui.progress }, modifier = Modifier.fillMaxWidth())
+                        val total = doc.output.frames * (if (exportVideo) videoLoops else 1)
+                        Text("Frame ${(ui.progress * total).toInt()} of $total", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = vm::cancelExport) { Text("Cancel") } },
