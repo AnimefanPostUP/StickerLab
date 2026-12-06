@@ -61,6 +61,11 @@ import androidx.compose.material.icons.filled.BubbleChart
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material.icons.filled.TagFaces
 import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Gesture
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -493,7 +498,14 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.REPEAT -> Icons.Filled.AutoAwesomeMosaic
     FxCat.TRANSITION -> Icons.Filled.SwapHoriz
     FxCat.CAMERA -> Icons.Filled.PhotoCamera
-    FxCat.DECALS -> Icons.Filled.EmojiEmotions
+    FxCat.DECAL_FACE -> Icons.Filled.Face
+    FxCat.DECAL_HEAD -> Icons.Filled.EmojiEvents
+    FxCat.DECAL_WEAR -> Icons.Filled.Checkroom
+    FxCat.DECAL_AROUND -> Icons.Filled.AutoAwesome
+    FxCat.DECAL_BUBBLE -> Icons.Filled.ChatBubble
+    FxCat.DECAL_BADGE -> Icons.Filled.Verified
+    FxCat.DECAL_GAME -> Icons.Filled.SportsEsports
+    FxCat.DECAL_DOODLE -> Icons.Filled.Gesture
     FxCat.MEME -> Icons.Filled.TagFaces
     FxCat.PATTERNS -> Icons.Filled.Wallpaper
     FxCat.WEATHER -> Icons.Filled.Cloud
@@ -555,7 +567,7 @@ fun AddEffectGrid(
         // searching: the matches of all tabs, by name or by their group's / category's name
         LaunchedEffect(Unit) { onBackgrounds() }
         fun hit(vararg names: String) = names.any { q in it.lowercase() }
-        val tabNames = mapOf(FxTab.EFFECTS to "Effects", FxTab.BACKGROUNDS to "Backgrounds", FxTab.TEXT to "Text")
+        val tabNames = mapOf(FxTab.EFFECTS to "Effects", FxTab.BACKGROUNDS to "Backgrounds", FxTab.TEXT to "Text", FxTab.DECALS to "Decals")
         val fx = menuCats(kind).filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }
             .map { (c, l) -> c to l.filter { hit(it.label, c.label, tabNames[c.tab].orEmpty()) } }.filter { it.second.isNotEmpty() }
         val bgs = bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci && hit(bs.styles[it].name, bs.CATEGORIES[ci]) } }
@@ -596,19 +608,22 @@ fun AddEffectGrid(
         Hint("Backgrounds fill the frame behind the element (Blend: Over lays them on top). Hold one to try it; tap it then to keep it.")
         return
     }
-    // Bones are added from the Motion tab; backgrounds and text effects have their own tabs
-    val groups = menuCats(kind).filter { it.first.tab == if (textTab) FxTab.TEXT else FxTab.EFFECTS }
+    // Bones are added from the Motion tab; backgrounds, decals and text effects have their own tabs
+    val decalTab = tab == FX_TAB_DECALS
+    val groups = menuCats(kind).filter { it.first.tab == if (textTab) FxTab.TEXT else if (decalTab) FxTab.DECALS else FxTab.EFFECTS }
     if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { (c, _) -> c.label to catIcon(c) } }
     groups.forEach { (c, specs) ->
         PickerGroupTitle(c.label, nav)
         EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
     }
-    Hint("Hold an effect to try it on the element (orange); tap it then to keep it, close with X to drop it.")
+    if (decalTab) Hint("Decals are drawn on or around the element (move them with the anchor). Hold one to try it; tap it then to keep it.")
+    else Hint("Hold an effect to try it on the element (orange); tap it then to keep it, close with X to drop it.")
 }
 
 const val FX_TAB_EFFECTS = FxTab.EFFECTS
 const val FX_TAB_BACKGROUNDS = FxTab.BACKGROUNDS
 const val FX_TAB_TEXT = FxTab.TEXT
+const val FX_TAB_DECALS = FxTab.DECALS
 
 /**
  * The add menu's categories with their effects: without Bones (added from the Motion tab) and the
@@ -626,11 +641,12 @@ fun defaultFxTab(kind: ElementKind?) = if (kind == ElementKind.BACKGROUND) FX_TA
 /** [tab] as shown for [kind] (the Text tab falls back to Effects where texts have no effects). */
 fun shownFxTab(tab: Int, kind: ElementKind?) = if (tab == FX_TAB_TEXT && !textAllowed(kind)) FX_TAB_EFFECTS else tab
 
-/** The add-effect menu's tabs as icon buttons for its title row: Effects, Backgrounds, Text (where allowed). */
+/** The add-effect menu's tabs as icon buttons for its title row: Effects, Decals, Backgrounds, Text (where allowed). */
 @Composable
 fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
     val tabs = listOfNotNull(
         Triple(FX_TAB_EFFECTS, Icons.Filled.AutoAwesome, "Effects"),
+        Triple(FX_TAB_DECALS, Icons.Filled.EmojiEmotions, "Decals"),
         Triple(FX_TAB_BACKGROUNDS, Icons.Filled.Wallpaper, "Backgrounds"),
         if (textAllowed(kind)) Triple(FX_TAB_TEXT, Icons.Filled.TextFields, "Text effects") else null,
     )

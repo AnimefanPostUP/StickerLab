@@ -7,6 +7,8 @@ object FxTab {
     const val EFFECTS = 0
     const val BACKGROUNDS = 1
     const val TEXT = 2
+    /** Things drawn on or around the element (hats, glasses, bubbles, badges, doodles): not a filter of the picture. */
+    const val DECALS = 3
 }
 
 /**
@@ -29,9 +31,17 @@ enum class FxCat(val label: String, val tab: Int) {
     REPEAT("Mirror & repeat", FxTab.EFFECTS),
     TRANSITION("Transitions", FxTab.EFFECTS),
     CAMERA("Camera", FxTab.EFFECTS),
-    /** Things drawn on their own (props, marks, badges) that do not fill the frame. */
-    DECALS("Decals", FxTab.EFFECTS),
     MEME("Meme", FxTab.EFFECTS),
+
+    // Decals tab: things drawn on their own (props, marks, badges) that do not fill the frame
+    DECAL_FACE("Face & eyes", FxTab.DECALS),
+    DECAL_HEAD("Hats & headwear", FxTab.DECALS),
+    DECAL_WEAR("Accessories", FxTab.DECALS),
+    DECAL_AROUND("Around & floating", FxTab.DECALS),
+    DECAL_BUBBLE("Bubbles & signs", FxTab.DECALS),
+    DECAL_BADGE("Stamps & badges", FxTab.DECALS),
+    DECAL_GAME("Game & UI", FxTab.DECALS),
+    DECAL_DOODLE("Doodles & marks", FxTab.DECALS),
 
     // Backgrounds tab: things that fill the whole frame (then the Background variations)
     PATTERNS("Patterns", FxTab.BACKGROUNDS),
@@ -58,14 +68,61 @@ object FxCategories {
         put(FxCat.BLUR, BLUR, ZOOM_BLUR, MOTION_BLUR, TRAIL, AFTERIMAGE, FEEDBACK, SLIT_SCAN, SOFT_FOCUS, FOCUS_PULL)
         put(FxCat.GLITCH, GLITCH, RGB_SPLIT, BLOCK_GLITCH, DATAMOSH, PIXEL_SORT, ROLLING_SHUTTER, V_ROLL, SLICE_SHIFT, PIXELATE, ANAGLYPH)
         put(FxCat.REPEAT, MIRROR, KALEIDOSCOPE, TILE, INFINITE_ZOOM, POLAR, TILE_SHUFFLE, POP_QUAD, SELF_MOSAIC)
-        put(
-            FxCat.DECALS,
-            CAPTION, SPARKLES, HEARTS, BUTTERFLIES, RAINBOW_ARC, PULSE_RINGS, ATOM_ORBITS,
-            EMOTION_MARK, SYMBOL_POP, DIZZY, STEAM, ACTION_BURST, SUNGLASSES, LASER_EYES, ANGEL_HALO, DEVIL_HORNS, CROWN,
-            STINK_LINES, BUZZING_FLIES, TEAR_STREAMS, IDEA_BULB, RAIN_CLOUD, HEAD_FIRE, MIND_BLOWN, HYPNO_EYES, THOUGHT_BUBBLE, DUST_PUFFS,
-            CENSOR_BAR, PIXEL_CENSOR, STARBURST_BADGE, ERROR_POPUP, ACHIEVEMENT, CHART_UP, BREAKING_NEWS, LOADING_SPINNER,
-        )
         put(FxCat.MEME, IMPACT_FRAME)
+        // decals (Decals tab): the earlier sets, sorted
+        put(FxCat.DECAL_FACE, EMOTION_MARK, DIZZY, STEAM, TEAR_STREAMS, HYPNO_EYES, HEART_EYES, LASER_EYES, SLEEPY_ZZZ)
+        put(FxCat.DECAL_HEAD, ANGEL_HALO, DEVIL_HORNS, CROWN, PARTY_HAT, CAT_EARS, HEAD_FIRE, MIND_BLOWN, IDEA_BULB, RAIN_CLOUD)
+        put(FxCat.DECAL_WEAR, SUNGLASSES)
+        put(
+            FxCat.DECAL_AROUND,
+            SPARKLES, HEARTS, BUTTERFLIES, RAINBOW_ARC, PULSE_RINGS, ATOM_ORBITS, STINK_LINES, BUZZING_FLIES, DUST_PUFFS, MUSIC_NOTES,
+            LIKE_POPS, SYMBOL_POP, ACTION_BURST,
+        )
+        put(FxCat.DECAL_BUBBLE, CAPTION, SPEECH_BUBBLE, THOUGHT_BUBBLE, TYPING_DOTS)
+        put(FxCat.DECAL_BADGE, STARBURST_BADGE)
+        put(FxCat.DECAL_GAME, ERROR_POPUP, ACHIEVEMENT, CHART_UP, BREAKING_NEWS, LOADING_SPINNER, HEALTH_BAR)
+        put(FxCat.DECAL_DOODLE, CENSOR_BAR, PIXEL_CENSOR)
+        // decals of the sixth set (anim/GenFxDecals*.kt)
+        put(
+            FxCat.DECAL_FACE,
+            BLUSH, SWEAT_DROP, GOOGLY_EYES, STAR_EYES, DOLLAR_EYES, X_EYES, SINGLE_TEAR, DROOL, SNOT_BUBBLE, GLOOM_LINES, TONGUE_OUT,
+            VAMPIRE_FANGS, FRECKLES,
+        )
+        put(
+            FxCat.DECAL_HEAD,
+            TOP_HAT, COWBOY_HAT, WIZARD_HAT, SANTA_HAT, BASEBALL_CAP, BEANIE, CHEF_HAT, PROPELLER_CAP, BUNNY_EARS, BEAR_EARS,
+            FLOWER_CROWN, HEADPHONES, UNICORN_HORN, ANTENNAE, GRAD_CAP,
+        )
+        put(
+            FxCat.DECAL_WEAR,
+            MUSTACHE, MONOCLE, NERD_GLASSES, HEART_GLASSES, GLASSES_3D, BOW_TIE, CLOWN_NOSE, BUBBLE_PIPE, GOLD_CHAIN, EYE_PATCH,
+            FACE_MASK, PACIFIER,
+        )
+        put(
+            FxCat.DECAL_AROUND,
+            ORBIT_PLANETS, FAIRY_DUST, FLOWER_POPS, MOTION_LINES, IMPACT_STARS, SWEAT_SPLASH, QUESTION_MARKS, LOVE_LETTERS, LEAF_SWIRL,
+            SNOWFLAKE_RING, LIGHT_ORBS, LUCKY_CLOVERS, SPOOKY_BATS, MINI_GHOSTS,
+        )
+        put(
+            FxCat.DECAL_BUBBLE,
+            SHOUT_BUBBLE, WHISPER_BUBBLE, HEART_BUBBLE, NAME_TAG, PRICE_TAG, WARNING_SIGN, NEON_SIGN, RIBBON_BANNER, PLACARD,
+            CALLOUT_ARROW, BOUNCING_ARROW, STICKY_NOTE,
+        )
+        put(
+            FxCat.DECAL_BADGE,
+            STAMP_SLAM, VERIFIED_CHECK, WAX_SEAL, ROSETTE, STAR_RATING, TROPHY, GOLD_STAR, CORNER_RIBBON, HEART_STICKER, SMILEY_STICKER,
+            PIN_BUTTON, HUNDRED_POINTS,
+        )
+        put(
+            FxCat.DECAL_GAME,
+            XP_POPUP, LEVEL_UP, COMBO_COUNTER, MANA_BAR, TARGET_LOCK, COIN_POP, MOUSE_CLICK, NOTIF_BADGE, LOW_BATTERY, QUEST_MARKER,
+            DAMAGE_NUMBERS,
+        )
+        put(
+            FxCat.DECAL_DOODLE,
+            SCRIBBLE_CIRCLE, DOODLE_ARROW, UNDERLINE_SWOOSH, CHALK_STARS, DOODLE_CROWN, EMPHASIS_LINES, BANDAID, WASHI_TAPE, PAPER_CLIP,
+            PUSH_PIN, KISS_MARK,
+        )
         // fifth set
         put(FxCat.RETRO, POCKET_LCD, TELETEXT, CRT_CURVE)
         put(FxCat.OUTLINE, DOUBLE_OUTLINE, MARCHING_ANTS, OFFSET_OUTLINE)
@@ -73,7 +130,6 @@ object FxCategories {
         put(FxCat.BLUR, SPIN_BLUR, DOUBLE_VISION)
         put(FxCat.GLITCH, SIGNAL_LOSS, BIT_CRUSH, SCREEN_TEAR)
         put(FxCat.REPEAT, CLONE_RING, STACK_COPIES)
-        put(FxCat.DECALS, HEALTH_BAR)
         put(FxCat.WEATHER, AURORA_SKY)
         put(FxCat.PARTICLES, MONEY_RAIN, STREAMERS)
         put(FxCat.FRAME_OVERLAY, BINOCULARS, FILM_STRIP)
@@ -112,9 +168,9 @@ object FxCategories {
             ModGroup.LIGHT -> FxCat.LIGHT
             ModGroup.DISTORT -> FxCat.WARP
             ModGroup.TRANSITION -> FxCat.TRANSITION
-            ModGroup.OVERLAY -> FxCat.DECALS
+            ModGroup.OVERLAY -> FxCat.DECAL_AROUND
             ModGroup.CAMERA -> FxCat.CAMERA
-            ModGroup.REACTION -> FxCat.DECALS
+            ModGroup.REACTION -> FxCat.DECAL_AROUND
             ModGroup.MEME -> FxCat.MEME
             ModGroup.BACKGROUND -> FxCat.PATTERNS
             ModGroup.TEXT -> FxCat.TEXT_MOTION
