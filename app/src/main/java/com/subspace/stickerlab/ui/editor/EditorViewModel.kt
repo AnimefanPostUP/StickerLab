@@ -356,6 +356,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var motionThumbJob: kotlinx.coroutines.Job? = null
     private var effectThumbKey: String? = null
     private var effectThumbJob: Job? = null
+    /** The menu previews drawn on the selected sticker so far (the rest show the cached logo previews). */
+    private val effectLive = java.util.concurrent.ConcurrentHashMap.newKeySet<ModType>()
+    private val motionLive = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val _imageThumbs = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
     /** Small pictures of the project's stickers (hierarchy). */
     val imageThumbs: StateFlow<Map<String, ImageBitmap>> = _imageThumbs.asStateFlow()
@@ -1157,21 +1160,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (_bgThumbs.value.size >= bs.size || bgThumbJob?.isActive == true) return
         bgThumbJob = viewModelScope.launch(Dispatchers.Default) {
             val have = _bgThumbs.value.toMutableMap()
-            val n = BG_THUMB
             for (i in 0 until bs.size) {
                 if (i in have) continue
                 kotlinx.coroutines.yield()
-                val st = bs.get(i)
-                val spec = com.subspace.stickerlab.data.ModSpecs.spec(ModType.BACKGROUND)
-                fun p(k: String) = spec.param(k)?.default ?: 0f
-                val frames = runCatching {
-                    List(BG_THUMB_FRAMES) { f ->
-                        bs.render(
-                            st, n, n, n / 2f, n / 2f, n.toFloat(), f / BG_THUMB_FRAMES.toFloat(), 1,
-                            p("scale"), p("angle"), p("detail"), p("soft"), 0, st.colors[0], st.colors[1], st.colors[2],
-                        ).asImageBitmap()
-                    }
-                }.getOrNull() ?: continue
+                // kept on disk: drawn once per app version
+                val frames = com.subspace.stickerlab.anim.StylePreviews.background(ctx, i) ?: continue
                 have[i] = frames
                 // a few at a time: fewer updates of the menu
                 if (i % 4 == 3 || i == bs.size - 1) _bgThumbs.value = have.toMap()
@@ -2983,51 +2976,33 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val u = _ui.value
         val sel = u.selected?.takeIf { it.isSticker && !it.placeholder } ?: u.doc.elements.firstOrNull { it.isSticker && !it.placeholder }
         val key = "${sel?.image}/${sel?.id}"
-        if (key == effectThumbKey && _effectThumbs.value.size == ModType.entries.size) return
-        if (key != effectThumbKey) _effectThumbs.value = emptyMap()
+        if (key == effectThumbKey && effectLive.size == ModType.entries.size) return
+        val fresh = key != effectThumbKey
+        if (fresh) effectLive.clear()
         effectThumbKey = key
         effectThumbJob?.cancel()
         effectThumbJob = viewModelScope.launch(Dispatchers.Default) {
+            val sp = com.subspace.stickerlab.anim.StylePreviews
+            // at once: the cached previews on the logo, replaced one by one below
+            if (fresh) _effectThumbs.value = sp.cachedEffects(ctx)
             val r = FrameRenderer(THUMB)
             val have = _effectThumbs.value.toMutableMap()
-            val base = sel?.copy(
-                parentId = null, mods = emptyList(), motion = com.subspace.stickerlab.data.MotionSettings(),
-                transform = sel.transform.copy(x = 0.5f, y = 0.5f, size = 0.62f, scale = 1f, rotation = 0f, opacity = 1f),
-            )
+            val base = sel?.let { sp.effectBase(it) }
             val src = StickerCache({ previews }) { el -> ceil(THUMB * el.transform.size * 1.3f).toInt() }
-            val moving = setOf(ModType.TRAIL, ModType.MOTION_BLUR, ModType.AFTERIMAGE, ModType.BEND, ModType.SPEED_LINES)
-            val hover = com.subspace.stickerlab.data.MotionSettings(
-                on = true,
-                hover = com.subspace.stickerlab.data.Fx(on = true, amount = 0.5f, speed = 1, extra = 0.6f),
-            )
-            val sampleRig = com.subspace.stickerlab.data.Rig(
-                joints = listOf(
-                    com.subspace.stickerlab.data.Joint("j0", 0f, 0.22f),
-                    com.subspace.stickerlab.data.Joint("j1", 0f, 0f),
-                    com.subspace.stickerlab.data.Joint("j2", 0f, -0.22f),
-                ),
-                bones = listOf(
-                    com.subspace.stickerlab.data.Bone("b0", "j0", "j1", stiffness = 0.35f, spring = 0.6f),
-                    com.subspace.stickerlab.data.Bone("b1", "j1", "j2", stiffness = 0.2f, spring = 0.7f),
-                ),
-            )
-            // text effects: shown on a sample text
-            val sampleText = Element(
-                id = "fxthumbtext", name = "Text", kind = ElementKind.TEXT,
-                text = com.subspace.stickerlab.data.TextSettings(text = "Hey!"),
-                transform = com.subspace.stickerlab.data.Transform(x = 0.5f, y = 0.5f, size = 0.8f),
-            )
             for (type in ModType.entries) {
-                if (type in have) continue
+                if (type in effectLive) continue
                 kotlinx.coroutines.yield()
-                val el = if (type.isText) sampleText.copy(mods = listOf(VisualMod.create(type))) else base?.copy(
-                    mods = listOf(VisualMod.create(type)),
-                    motion = if (type in moving) hover else base.motion,
-                    rig = if (type == ModType.BEND) sampleRig else base.rig,
-                )
-                val doc = AnimDoc(version = 2, output = u.doc.output, elements = listOfNotNull(el))
-                val frames = runCatching { List(THUMB_FRAMES) { i -> r.render(src, doc, i, THUMB_FRAMES).asImageBitmap() } }.getOrNull() ?: continue
+                val frames = if (type.isText) {
+                    // the sample text does not depend on the sticker: kept on disk
+                    sp.text(ctx, r, type)
+                } else {
+                    // no sticker: the logo previews stay
+                    val el = base?.let { sp.effectElement(it, type) } ?: continue
+                    val doc = AnimDoc(version = 2, output = u.doc.output, elements = listOf(el))
+                    runCatching { List(THUMB_FRAMES) { i -> r.render(src, doc, i, THUMB_FRAMES).asImageBitmap() } }.getOrNull()
+                } ?: continue
                 have[type] = frames
+                effectLive += type
                 _effectThumbs.value = have.toMap()
             }
         }
@@ -3039,42 +3014,27 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val sel = u.selected?.takeIf { it.isSticker && !it.placeholder } ?: u.doc.elements.firstOrNull { it.isSticker && !it.placeholder }
         val key = "${sel?.image}/${sel?.id}"
         val names = com.subspace.stickerlab.data.MotionSettings.DEFAULT_ORDER
-        if (key == motionThumbKey && _motionThumbs.value.size == names.size) return
-        if (key != motionThumbKey) _motionThumbs.value = emptyMap()
+        if (key == motionThumbKey && motionLive.size == names.size) return
+        val fresh = key != motionThumbKey
+        if (fresh) motionLive.clear()
         motionThumbKey = key
         motionThumbJob?.cancel()
         motionThumbJob = viewModelScope.launch(Dispatchers.Default) {
+            val sp = com.subspace.stickerlab.anim.StylePreviews
+            // at once: the cached previews on the logo, replaced one by one below
+            if (fresh) _motionThumbs.value = sp.cachedMotions(ctx, names)
+            // no sticker: the logo previews stay
+            val base = sel?.let { sp.motionBase(it) } ?: return@launch
             val r = FrameRenderer(THUMB)
             val have = _motionThumbs.value.toMutableMap()
-            // smaller than for effects: room to move
-            val base = sel?.copy(
-                parentId = null, mods = emptyList(), motion = com.subspace.stickerlab.data.MotionSettings(),
-                transform = sel.transform.copy(x = 0.5f, y = 0.5f, size = 0.42f, scale = 1f, rotation = 0f, opacity = 1f),
-            )
             val src = StickerCache({ previews }) { el -> ceil(THUMB * el.transform.size * 1.3f).toInt() }
-            val samplePath = com.subspace.stickerlab.data.PathMotion(
-                on = true,
-                points = listOf(
-                    com.subspace.stickerlab.data.PathPoint(-0.22f, 0.12f), com.subspace.stickerlab.data.PathPoint(0f, -0.18f, rotation = 20f),
-                    com.subspace.stickerlab.data.PathPoint(0.22f, 0.12f),
-                ),
-            )
-            val sampleRec = com.subspace.stickerlab.data.RecordedMotion(
-                on = true,
-                xy = (0..24).flatMap { k -> val a = k / 24.0 * 2 * Math.PI; listOf(0.5f + 0.2f * kotlin.math.cos(a).toFloat(), 0.5f + 0.12f * kotlin.math.sin(2 * a).toFloat()) },
-            )
             for (n in names) {
-                if (n in have) continue
+                if (n in motionLive) continue
                 kotlinx.coroutines.yield()
-                val mo = when (n) {
-                    "path" -> com.subspace.stickerlab.data.MotionSettings(path = samplePath)
-                    "recorded" -> com.subspace.stickerlab.data.MotionSettings(recorded = sampleRec)
-                    else -> com.subspace.stickerlab.data.MotionSettings().added(n)
-                }
-                val el = base?.copy(motion = mo)
-                val doc = AnimDoc(version = 2, output = u.doc.output, elements = listOfNotNull(el))
+                val doc = AnimDoc(version = 2, output = u.doc.output, elements = listOf(sp.motionElement(base, n)))
                 val frames = runCatching { List(THUMB_FRAMES) { i -> r.render(src, doc, i, THUMB_FRAMES).asImageBitmap() } }.getOrNull() ?: continue
                 have[n] = frames
+                motionLive += n
                 _motionThumbs.value = have.toMap()
             }
         }
@@ -3182,8 +3142,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val THUMB = 128
         const val THUMB_FRAMES = 12
         /** Background variation previews: size (pixels) and frames per loop. */
-        const val BG_THUMB = 72
-        const val BG_THUMB_FRAMES = 12
         const val MAX_HISTORY = 100
         /** Most background workers rendering preview frames ahead of playback. */
         const val AHEAD_WORKERS = 3

@@ -1,0 +1,304 @@
+package com.subspace.stickerlab.anim
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.util.Log
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import com.subspace.stickerlab.R
+import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.Bone
+import com.subspace.stickerlab.data.Fx
+import com.subspace.stickerlab.data.Joint
+import com.subspace.stickerlab.data.MotionSettings
+import com.subspace.stickerlab.data.PathMotion
+import com.subspace.stickerlab.data.PathPoint
+import com.subspace.stickerlab.data.RecordedMotion
+import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.Element
+import com.subspace.stickerlab.data.ElementKind
+import com.subspace.stickerlab.data.ModSpecs
+import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.TextSettings
+import com.subspace.stickerlab.data.Transform
+import com.subspace.stickerlab.data.VisualMod
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
+import java.io.File
+import kotlin.math.ceil
+
+/**
+ * The menu previews kept in the app's cache folder (one PNG strip per preview): every background
+ * variation and text effect (on a sample text; the same in every project), and every other
+ * effect and motion on the app's logo as a stand-in sticker (shown in the add menus until the
+ * previews on the selected sticker are drawn). Settings can draw them all ahead
+ * ([precalculate]) and clear them ([clear]). A new app version starts a fresh cache (the
+ * drawing may have changed).
+ */
+object StylePreviews {
+    const val THUMB = 128
+    const val FRAMES = 12
+    const val BG_THUMB = 72
+    const val BG_FRAMES = 12
+    private const val TAG = "StickerLab"
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var precalcJob: Job? = null
+
+    /** Progress of [precalculate]: done / total; null = not running. */
+    private val _progress = MutableStateFlow<Pair<Int, Int>?>(null)
+    val progress: StateFlow<Pair<Int, Int>?> = _progress.asStateFlow()
+
+    /** Bytes in the cache (updated on writes and [clear]). */
+    private val _bytes = MutableStateFlow(-1L)
+    val bytes: StateFlow<Long> = _bytes.asStateFlow()
+
+    private fun root(ctx: Context) = File(ctx.cacheDir, "previews")
+
+    /** This app version's folder (older versions' folders are removed on first use). */
+    @Volatile private var dirCache: File? = null
+    @Synchronized
+    private fun dir(ctx: Context): File {
+        dirCache?.let { return it }
+        val stamp = runCatching {
+            val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+            "${pi.longVersionCode}-${pi.lastUpdateTime}"
+        }.getOrDefault("0")
+        val root = root(ctx)
+        root.listFiles()?.filter { it.name != stamp }?.forEach { it.deleteRecursively() }
+        return File(root, stamp).also { it.mkdirs(); dirCache = it }
+    }
+
+    private fun bgFile(ctx: Context, i: Int) = File(dir(ctx), "bg_$i.png")
+    private fun textFile(ctx: Context, t: ModType) = File(dir(ctx), "text_${t.name}.png")
+    private fun fxFile(ctx: Context, t: ModType) = File(dir(ctx), "fx_${t.name}.png")
+    private fun motionFile(ctx: Context, n: String) = File(dir(ctx), "mo_$n.png")
+
+    // ---- drawing ----------------------------------------------------------------------------
+
+    private fun renderBg(i: Int): List<Bitmap> {
+        val bs = BgStyles
+        val st = bs.get(i)
+        val spec = ModSpecs.spec(ModType.BACKGROUND)
+        fun p(k: String) = spec.param(k)?.default ?: 0f
+        val n = BG_THUMB
+        // into our own pixels, not through BgStyles.render: its frames sit in a shared cache
+        // the editor draws from (and they must never be recycled)
+        val px = IntArray(n * n)
+        return List(BG_FRAMES) { f ->
+            bs.renderInto(
+                px, st, n, n, n / 2f, n / 2f, n.toFloat(), f / BG_FRAMES.toFloat(), 1,
+                p("scale"), p("angle"), p("detail"), p("soft"), 0, st.colors[0], st.colors[1], st.colors[2],
+            )
+            Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
+        }
+    }
+
+    private val sampleText = Element(
+        id = "fxthumbtext", name = "Text", kind = ElementKind.TEXT,
+        text = TextSettings(text = "Hey!"),
+        transform = Transform(x = 0.5f, y = 0.5f, size = 0.8f),
+    )
+    private val noImages = StickerCache({ emptyMap() }) { 1 }
+
+    private fun renderText(r: FrameRenderer, type: ModType): List<Bitmap> {
+        val doc = AnimDoc(version = 2, elements = listOf(sampleText.copy(mods = listOf(VisualMod.create(type)))))
+        return List(FRAMES) { i -> r.render(noImages, doc, i, FRAMES) }
+    }
+
+
+    // ---- the sample elements of the add menus (shared with the editor) ---------------------
+
+    /** Effects that need movement to show (trails, blur, bones...): drawn with a gentle hover. */
+    private val moving = setOf(ModType.TRAIL, ModType.MOTION_BLUR, ModType.AFTERIMAGE, ModType.BEND, ModType.SPEED_LINES)
+    private val hover = MotionSettings(on = true, hover = Fx(on = true, amount = 0.5f, speed = 1, extra = 0.6f))
+    private val sampleRig = Rig(
+        joints = listOf(Joint("j0", 0f, 0.22f), Joint("j1", 0f, 0f), Joint("j2", 0f, -0.22f)),
+        bones = listOf(
+            Bone("b0", "j0", "j1", stiffness = 0.35f, spring = 0.6f),
+            Bone("b1", "j1", "j2", stiffness = 0.2f, spring = 0.7f),
+        ),
+    )
+    private val samplePath = PathMotion(
+        on = true,
+        points = listOf(PathPoint(-0.22f, 0.12f), PathPoint(0f, -0.18f, rotation = 20f), PathPoint(0.22f, 0.12f)),
+    )
+    private val sampleRec = RecordedMotion(
+        on = true,
+        xy = (0..24).flatMap { k -> val a = k / 24.0 * 2 * Math.PI; listOf(0.5f + 0.2f * kotlin.math.cos(a).toFloat(), 0.5f + 0.12f * kotlin.math.sin(2 * a).toFloat()) },
+    )
+
+    /** [el] alone and centered, at [size], without effects or motion. */
+    private fun centered(el: Element, size: Float) = el.copy(
+        parentId = null, mods = emptyList(), motion = MotionSettings(),
+        transform = el.transform.copy(x = 0.5f, y = 0.5f, size = size, scale = 1f, rotation = 0f, opacity = 1f),
+    )
+
+    /** The sticker of the add-effect menu: [el] alone and centered. */
+    fun effectBase(el: Element) = centered(el, 0.62f)
+    /** The sticker of the Add motion menu: smaller than for effects (room to move). */
+    fun motionBase(el: Element) = centered(el, 0.42f)
+
+    /** [base] with effect [type] (not a text effect). */
+    fun effectElement(base: Element, type: ModType) = base.copy(
+        mods = listOf(VisualMod.create(type)),
+        motion = if (type in moving) hover else base.motion,
+        rig = if (type == ModType.BEND) sampleRig else base.rig,
+    )
+
+    /** [base] with motion [name]. */
+    fun motionElement(base: Element, name: String) = base.copy(
+        motion = when (name) {
+            "path" -> MotionSettings(path = samplePath)
+            "recorded" -> MotionSettings(recorded = sampleRec)
+            else -> MotionSettings().added(name)
+        },
+    )
+
+    /** The picture name of the logo stand-in. */
+    private const val LOGO = "__stylepreview_logo"
+    @Volatile private var logoBmp: Bitmap? = null
+
+    /** The app's logo (launcher foreground, cropped to the sticker and its trail), 256 px. */
+    private fun logo(ctx: Context): Bitmap = logoBmp ?: synchronized(this) {
+        logoBmp ?: run {
+            val n = 256
+            val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+            // the drawing sits in 20..92 x 19.5..91.5 of the 108 viewport
+            val s = n / 72f
+            ctx.getDrawable(R.drawable.ic_launcher_foreground)?.apply {
+                setBounds((-20 * s).toInt(), (-19.5f * s).toInt(), ((108 - 20) * s).toInt(), ((108 - 19.5f) * s).toInt())
+                draw(Canvas(b))
+            }
+            b.also { logoBmp = it }
+        }
+    }
+
+    private val logoElement = Element(id = "stylepreviewlogo", name = "Logo", image = LOGO)
+    private fun logoSource(ctx: Context): StickerSource {
+        val img = mapOf(LOGO to logo(ctx))
+        return StickerCache({ img }) { el -> ceil(THUMB * el.transform.size * 1.3f).toInt() }
+    }
+
+    private fun renderEl(r: FrameRenderer, src: StickerSource, el: Element): List<Bitmap> {
+        val doc = AnimDoc(version = 2, elements = listOf(el))
+        return List(FRAMES) { i -> r.render(src, doc, i, FRAMES) }
+    }
+
+    // ---- disk -------------------------------------------------------------------------------
+
+    private fun save(file: File, frames: List<Bitmap>) = runCatching {
+        val w = frames[0].width
+        val h = frames[0].height
+        val strip = Bitmap.createBitmap(w * frames.size, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(strip)
+        frames.forEachIndexed { k, b -> c.drawBitmap(b, (k * w).toFloat(), 0f, null) }
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.outputStream().buffered().use { strip.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        strip.recycle()
+        if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+        _bytes.value = -1L
+    }.onFailure { Log.w(TAG, "saving preview ${file.name} failed", it) }
+
+    private fun load(file: File, count: Int): List<ImageBitmap>? {
+        if (!file.exists()) return null
+        return runCatching {
+            val strip = BitmapFactory.decodeFile(file.path) ?: return null
+            val w = strip.width / count
+            if (w <= 0 || strip.width != w * count) { file.delete(); return null }
+            val out = List(count) { k -> Bitmap.createBitmap(strip, k * w, 0, w, strip.height).asImageBitmap() }
+            strip.recycle()
+            out
+        }.getOrNull()
+    }
+
+    // ---- public -----------------------------------------------------------------------------
+
+    /** Background variation [i]'s preview: from the cache, or drawn now (and kept). */
+    fun background(ctx: Context, i: Int): List<ImageBitmap>? {
+        val f = bgFile(ctx, i)
+        load(f, BG_FRAMES)?.let { return it }
+        val frames = runCatching { renderBg(i) }.getOrNull() ?: return null
+        save(f, frames)
+        return frames.map { it.asImageBitmap() }
+    }
+
+    /** Text effect [type]'s preview on a sample text: from the cache, or drawn now with [r] (and kept). */
+    fun text(ctx: Context, r: FrameRenderer, type: ModType): List<ImageBitmap>? {
+        val f = textFile(ctx, type)
+        load(f, FRAMES)?.let { return it }
+        val frames = runCatching { renderText(r, type) }.getOrNull() ?: return null
+        save(f, frames)
+        return frames.map { it.asImageBitmap() }
+    }
+
+    /** The cached logo previews of the effects (no text effects), for the add-effect menu until its own are drawn. */
+    fun cachedEffects(ctx: Context): Map<ModType, List<ImageBitmap>> =
+        ModType.entries.filter { !it.isText }.mapNotNull { t -> load(fxFile(ctx, t), FRAMES)?.let { t to it } }.toMap()
+
+    /** The cached logo previews of the motions [names], for the Add motion menu until its own are drawn. */
+    fun cachedMotions(ctx: Context, names: List<String>): Map<String, List<ImageBitmap>> =
+        names.mapNotNull { n -> load(motionFile(ctx, n), FRAMES)?.let { n to it } }.toMap()
+
+    /** Draws every preview not in the cache yet, in the background ([progress] shows how far). */
+    @Synchronized
+    fun precalculate(ctx0: Context) {
+        if (precalcJob?.isActive == true) return
+        val ctx = ctx0.applicationContext
+        precalcJob = scope.launch {
+            val texts = ModType.entries.filter { it.isText }
+            val effects = ModType.entries.filter { !it.isText }
+            val motions = MotionSettings.DEFAULT_ORDER
+            val total = BgStyles.size + texts.size + effects.size + motions.size
+            var done = 0
+            _progress.value = 0 to total
+            /** Draws [f] with [draw] unless it is there already. */
+            suspend fun one(f: File, draw: () -> List<Bitmap>) {
+                yield()
+                if (!f.exists()) runCatching(draw).onFailure { Log.w(TAG, "preview ${f.name} failed", it) }
+                    .getOrNull()?.let { fr -> save(f, fr); fr.forEach { it.recycle() } }
+                _progress.value = ++done to total
+            }
+            try {
+                for (i in 0 until BgStyles.size) one(bgFile(ctx, i)) { renderBg(i) }
+                val r = FrameRenderer(THUMB, allowGpu = false)
+                for (t in texts) one(textFile(ctx, t)) { renderText(r, t) }
+                val src = logoSource(ctx)
+                val fxBase = effectBase(logoElement)
+                for (t in effects) one(fxFile(ctx, t)) { renderEl(r, src, effectElement(fxBase, t)) }
+                val moBase = motionBase(logoElement)
+                for (n in motions) one(motionFile(ctx, n)) { renderEl(r, src, motionElement(moBase, n)) }
+            } finally {
+                _progress.value = null
+                refreshSize(ctx)
+            }
+        }
+    }
+
+    /** Stops [precalculate] (what is drawn stays). */
+    fun cancel() { precalcJob?.cancel() }
+
+    /** Removes every cached preview. */
+    fun clear(ctx: Context) {
+        precalcJob?.cancel()
+        synchronized(this) {
+            root(ctx).deleteRecursively()
+            dirCache = null
+        }
+        _bytes.value = 0L
+    }
+
+    /** Recounts the cache's size into [bytes]. */
+    fun refreshSize(ctx: Context) {
+        _bytes.value = root(ctx).walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }
+}

@@ -646,6 +646,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                     fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(4.dp),
                 )
+                PreviewCacheSetting()
                 Text(
                     "GIFs are saved to Pictures/StickerLab. Output settings for new projects: Output tab → \"Use for new projects\".",
                     fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
