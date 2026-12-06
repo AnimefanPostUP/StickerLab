@@ -17,6 +17,29 @@ export JAVA_HOME="$LOCALAPPDATA/Programs/Temurin-21"
 The rendering test (Robolectric, native Skia) writes a contact sheet of every preset and some
 GIFs to `app/build/render-check/`.
 
+## Windows (desktop)
+
+`desktop/` is Sticker Lab for Windows (Compose for Desktop). It compiles the **same sources** as
+the Android app (`app/src/main/java`, unchanged), so projects, prefabs and project files are the
+same on both. What Android has and the desktop has not lives in `desktop/src/main`:
+
+- `android/…`, `androidx/…`: a compatibility layer: `android.graphics` on Skia (the engine Android
+  draws with), Context / Uri / SharedPreferences / ContentResolver on the file system, activity
+  result launchers as Windows file dialogs, `BackHandler` on Esc / the mouse back button.
+- `com/subspace/stickerlab/…`: desktop versions of the Android-only files (listed in
+  `desktop/build.gradle.kts`): GPU effects off (CPU rendering), MP4 export through `ffmpeg`
+  (if installed), animated thumbnails, and `desktop/Main.kt` (the window).
+
+```bash
+./gradlew :desktop:run                      # data in %APPDATA%\StickerLab
+./gradlew :desktop:run -PappHome=C:/tmp/sl  # try things in another data folder
+./gradlew :desktop:test                     # the Android unit tests, against the desktop graphics
+./gradlew :desktop:packageMsi               # installer (desktop/build/compose/binaries)
+```
+
+Exports go to Pictures\StickerLab (GIF) and Videos\StickerLab (MP4); "Share" shows the file in
+Explorer. Drop pictures or project files on the window to import them.
+
 ## Getting stickers in
 
 - **From StickerCreator**: the home screen lists Pictures/StickerCreator (asks for photo access).

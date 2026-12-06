@@ -1,0 +1,32 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.RenderEffect
+import android.graphics.RenderNode
+import android.hardware.HardwareBuffer
+
+/*
+ * Desktop versions of GpuFx.kt / GpuEffects.kt: the desktop build draws every frame on the CPU
+ * (Skia raster, the same code path Android uses without a GPU), so the GPU is never available and
+ * the GPU effect pipeline is the CPU one.
+ */
+
+object GpuFx {
+    /** The setting (kept, though the desktop always draws on the CPU). */
+    @Volatile var enabled = false
+
+    val available: Boolean get() = false
+
+    fun render(w: Int, h: Int, effect: RenderEffect? = null, draw: (Canvas) -> Unit): Bitmap? = null
+
+    fun keep(node: RenderNode, w: Int, h: Int): Pair<HardwareBuffer, Bitmap>? = null
+
+    fun fail(t: Throwable) {}
+}
+
+/** Never used on the desktop ([GpuFx.available] is false); the CPU effects stand in. */
+typealias GpuEffects = ModRenderer
+
+@Suppress("FunctionName", "UNUSED_PARAMETER")
+fun GpuEffects(w: Int, h: Int, nodes: NodePool): ModRenderer = ModRenderer(w, h)
