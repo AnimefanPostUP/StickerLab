@@ -26,6 +26,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.filled.Icecream
+import androidx.compose.material.icons.filled.Thunderstorm
+import androidx.compose.material.icons.filled.Diamond
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.Spa
+import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.FormatColorFill
 import androidx.compose.material.icons.filled.ShowChart
@@ -716,6 +724,16 @@ private fun bgCategoryIcon(i: Int): androidx.compose.ui.graphics.vector.ImageVec
     17 -> Icons.Filled.Memory
     18 -> Icons.Filled.Cyclone
     19 -> Icons.Filled.Celebration
+    20 -> Icons.Filled.AutoAwesome
+    21 -> Icons.Filled.Opacity
+    22 -> Icons.Filled.Icecream
+    23 -> Icons.Filled.Thunderstorm
+    24 -> Icons.Filled.Diamond
+    25 -> Icons.Filled.ChatBubble
+    26 -> Icons.Filled.Radar
+    27 -> Icons.Filled.Spa
+    28 -> Icons.Filled.BrokenImage
+    29 -> Icons.Filled.Contrast
     else -> Icons.Filled.Wallpaper
 }
 

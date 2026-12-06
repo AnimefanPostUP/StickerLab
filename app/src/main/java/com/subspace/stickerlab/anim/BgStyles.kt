@@ -65,12 +65,14 @@ object BgStyles {
         "Clouds & noise", "Cells & organic", "Shapes", "Retro & pop", "Space & light",
         "Basics", "Zigzags & chevrons", "Geometric", "Op art & illusions", "Funny & cute",
         "Textiles & paper", "Nature & elements", "Tech & digital", "Psychedelic", "Party & holiday",
+        "Kaleidoscope & mandala", "Fluid & marble", "Food & sweets", "Weather & sky", "Crystals & gems",
+        "Comic & manga", "Sci-fi & HUD", "Soft & pastel", "Glitch & noise art", "Bold & graphic",
     )
 
     /** The categories in the order of the menu (the basics first). */
-    val ORDER = listOf(10, 0, 11, 4, 1, 2, 12, 13, 3, 5, 6, 7, 14, 15, 16, 8, 17, 18, 19, 9)
+    val ORDER = listOf(10, 0, 11, 4, 1, 2, 12, 29, 13, 20, 3, 5, 21, 6, 24, 7, 14, 27, 15, 22, 16, 23, 8, 25, 17, 26, 28, 18, 19, 9)
 
-    private val list = ArrayList<BgStyle>(420)
+    private val list = ArrayList<BgStyle>(620)
     internal var cat = 0
 
     val styles: List<BgStyle> get() = list
@@ -341,8 +343,9 @@ object BgStyles {
         cat = 9; space()
         check(list.size == BASICS) { "Background variations moved: saved documents would change" }
         cat = 10; basics()
-        // the later ones (BgStylesMore.kt)
+        // the later ones (BgStylesMore.kt, BgStylesExtra.kt)
         moreStyles()
+        extraStyles()
     }
 
     /** The Background element's former patterns (in [com.subspace.stickerlab.data.Pattern]'s order, from [BASICS]). */

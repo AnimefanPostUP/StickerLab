@@ -31,7 +31,7 @@ class BackgroundsTest {
 
     @Test
     fun namedVariationsInTheirCategories() {
-        assertEquals(392, BgStyles.size)
+        assertEquals(592, BgStyles.size)
         assertEquals(BgStyles.size, BgStyles.styles.map { it.name }.toSet().size)
         // the first 200 keep their place (documents store the index)
         assertEquals("Candy stripes", BgStyles.get(0).name)

@@ -358,6 +358,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var effectThumbJob: Job? = null
     /** The menu previews drawn on the selected sticker so far (the rest show the cached logo previews). */
     private val effectLive = java.util.concurrent.ConcurrentHashMap.newKeySet<ModType>()
+    /** Settings: the add menus show only the cached (logo) previews, nothing drawn on the sticker. */
+    @Volatile private var cachedEffectsOnly = false
+    @Volatile private var cachedMotionsOnly = false
     private val motionLive = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val _imageThumbs = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
     /** Small pictures of the project's stickers (hierarchy). */
@@ -404,6 +407,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 frameBytes = max(MIN_CACHED_FRAMES * PREVIEW_FRAME_BYTES, s.cacheBytes / FRAME_SHARE)
                 com.subspace.stickerlab.anim.LayerCache.setLimit(s.cacheBytes - frameBytes)
                 showPerf(s.showPerf)
+                cachedEffectsOnly = s.cachedEffectPreviews
+                cachedMotionsOnly = s.cachedMotionPreviews
             }
         }
         // kept GPU layers: let go when Android runs short of memory
@@ -2975,26 +2980,32 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun requestEffectThumbs() {
         val u = _ui.value
         val sel = u.selected?.takeIf { it.isSticker && !it.placeholder } ?: u.doc.elements.firstOrNull { it.isSticker && !it.placeholder }
-        val key = "${sel?.image}/${sel?.id}"
+        val cachedOnly = cachedEffectsOnly
+        val key = if (cachedOnly) "cached" else "${sel?.image}/${sel?.id}"
         if (key == effectThumbKey && effectLive.size == ModType.entries.size) return
+        val sp = com.subspace.stickerlab.anim.StylePreviews
+        /** Shown from the cache (drawn once on the logo if missing), never on the sticker. */
+        fun fixed(t: ModType) = cachedOnly || sp.stickerFree(t)
         val fresh = key != effectThumbKey
-        if (fresh) effectLive.clear()
+        // text effects and backgrounds look the same on any sticker: their previews stay
+        if (fresh) effectLive.removeAll { !sp.stickerFree(it) }
         effectThumbKey = key
         effectThumbJob?.cancel()
         effectThumbJob = viewModelScope.launch(Dispatchers.Default) {
-            val sp = com.subspace.stickerlab.anim.StylePreviews
-            // at once: the cached previews on the logo, replaced one by one below
-            if (fresh) _effectThumbs.value = sp.cachedEffects(ctx)
+            // at once: the cached previews (on the logo), replaced one by one below
+            if (fresh) _effectThumbs.value = sp.cachedEffects(ctx) + _effectThumbs.value.filterKeys { it in effectLive }
             val r = FrameRenderer(THUMB)
             val have = _effectThumbs.value.toMutableMap()
+            // a cached sticker-free preview is final: never drawn again
+            for (type in ModType.entries) if (fixed(type) && type in have) effectLive += type
             val base = sel?.let { sp.effectBase(it) }
             val src = StickerCache({ previews }) { el -> ceil(THUMB * el.transform.size * 1.3f).toInt() }
-            for (type in ModType.entries) {
+            // the sticker-free ones first (from the cache, or drawn once and kept), then the rest on the sticker
+            for (type in ModType.entries.sortedBy { !fixed(it) }) {
                 if (type in effectLive) continue
                 kotlinx.coroutines.yield()
-                val frames = if (type.isText) {
-                    // the sample text does not depend on the sticker: kept on disk
-                    sp.text(ctx, r, type)
+                val frames = if (fixed(type)) {
+                    sp.fixedEffect(ctx, r, type)
                 } else {
                     // no sticker: the logo previews stay
                     val el = base?.let { sp.effectElement(it, type) } ?: continue
@@ -3012,7 +3023,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun requestMotionThumbs() {
         val u = _ui.value
         val sel = u.selected?.takeIf { it.isSticker && !it.placeholder } ?: u.doc.elements.firstOrNull { it.isSticker && !it.placeholder }
-        val key = "${sel?.image}/${sel?.id}"
+        val cachedOnly = cachedMotionsOnly
+        val key = if (cachedOnly) "cached" else "${sel?.image}/${sel?.id}"
         val names = com.subspace.stickerlab.data.MotionSettings.DEFAULT_ORDER
         if (key == motionThumbKey && motionLive.size == names.size) return
         val fresh = key != motionThumbKey
@@ -3023,6 +3035,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val sp = com.subspace.stickerlab.anim.StylePreviews
             // at once: the cached previews on the logo, replaced one by one below
             if (fresh) _motionThumbs.value = sp.cachedMotions(ctx, names)
+            if (cachedOnly) {
+                // the setting: the logo previews only (the missing ones drawn once and kept)
+                val r = FrameRenderer(THUMB)
+                val have = _motionThumbs.value.toMutableMap()
+                for (n in names) {
+                    if (n in have) { motionLive += n; continue }
+                    kotlinx.coroutines.yield()
+                    have[n] = sp.fixedMotion(ctx, r, n) ?: continue
+                    motionLive += n
+                    _motionThumbs.value = have.toMap()
+                }
+                return@launch
+            }
             // no sticker: the logo previews stay
             val base = sel?.let { sp.motionBase(it) } ?: return@launch
             val r = FrameRenderer(THUMB)

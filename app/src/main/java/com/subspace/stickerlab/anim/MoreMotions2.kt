@@ -392,7 +392,7 @@ internal object MoreMotions2 {
                 m.postRotate(a * 30f * k, p.x, p.y)
                 if (e > 0f && f in 0.38f..0.48f) m.postTranslate(e * 0.01f * s * sin(TAU * 40f * f), 0f)
             }
-            else -> return false
+            else -> return MoreMotions3.apply(name, fx, t, s, hw, hh, m, pv)
         }
         return true
     }

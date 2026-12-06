@@ -97,6 +97,10 @@ data class AppSettings(
      * the effect open in the Effects tab. Exports always draw everything.
      */
     val performanceMode: Boolean = false,
+    /** Add-effect menu: every effect shows its cached preview (on the logo), none is drawn on the sticker. */
+    val cachedEffectPreviews: Boolean = false,
+    /** Add-motion menu: every motion shows its cached preview (on the logo), none is drawn on the sticker. */
+    val cachedMotionPreviews: Boolean = false,
 ) {
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20

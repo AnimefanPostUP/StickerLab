@@ -19,6 +19,7 @@ import com.subspace.stickerlab.data.RecordedMotion
 import com.subspace.stickerlab.data.Rig
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
+import com.subspace.stickerlab.data.ModGroup
 import com.subspace.stickerlab.data.ModSpecs
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.TextSettings
@@ -241,9 +242,35 @@ object StylePreviews {
         return frames.map { it.asImageBitmap() }
     }
 
-    /** The cached logo previews of the effects (no text effects), for the add-effect menu until its own are drawn. */
+    /**
+     * Effects whose menu preview does not depend on the selected sticker: text effects (drawn on a
+     * sample text) and the backgrounds / patterns (they fill the frame). Their cached preview is
+     * shown as it is, never drawn again on the sticker.
+     */
+    fun stickerFree(t: ModType) = t.isText || ModSpecs.spec(t).group == ModGroup.BACKGROUND
+
+    /** The cached previews of the effects: text effects on the sample text, the others on the logo. */
     fun cachedEffects(ctx: Context): Map<ModType, List<ImageBitmap>> =
-        ModType.entries.filter { !it.isText }.mapNotNull { t -> load(fxFile(ctx, t), FRAMES)?.let { t to it } }.toMap()
+        ModType.entries.mapNotNull { t -> load(if (t.isText) textFile(ctx, t) else fxFile(ctx, t), FRAMES)?.let { t to it } }.toMap()
+
+    /** A [stickerFree] effect's preview: from the cache, or drawn now with [r] (and kept). */
+    fun fixedEffect(ctx: Context, r: FrameRenderer, type: ModType): List<ImageBitmap>? {
+        if (type.isText) return text(ctx, r, type)
+        val f = fxFile(ctx, type)
+        load(f, FRAMES)?.let { return it }
+        val frames = runCatching { renderEl(r, logoSource(ctx), effectElement(effectBase(logoElement), type)) }.getOrNull() ?: return null
+        save(f, frames)
+        return frames.map { it.asImageBitmap() }
+    }
+
+    /** Motion [name]'s preview on the logo: from the cache, or drawn now with [r] (and kept). */
+    fun fixedMotion(ctx: Context, r: FrameRenderer, name: String): List<ImageBitmap>? {
+        val f = motionFile(ctx, name)
+        load(f, FRAMES)?.let { return it }
+        val frames = runCatching { renderEl(r, logoSource(ctx), motionElement(motionBase(logoElement), name)) }.getOrNull() ?: return null
+        save(f, frames)
+        return frames.map { it.asImageBitmap() }
+    }
 
     /** The cached logo previews of the motions [names], for the Add motion menu until its own are drawn. */
     fun cachedMotions(ctx: Context, names: List<String>): Map<String, List<ImageBitmap>> =

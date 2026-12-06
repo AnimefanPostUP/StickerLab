@@ -95,8 +95,8 @@ internal fun Effects.drawMore(m: VisualMod, ctx: ModContext, c: Canvas): Effects
     ModType.BIG_EYES -> bigEyes(m, ctx, c)
     ModType.REC_FRAME -> recFrame(m, ctx, c)
     ModType.PHOTO_FRAME -> photoFrame(m, ctx, c)
-    // text effects work on the letters (TextFx), not here
-    else -> Effects.Out.NONE
+    // text effects work on the letters (TextFx), not here; the fourth set runs on its own engine (GenFxCore.kt)
+    else -> drawGen(m, ctx, c)
 }
 
 // ---- pixel passes ------------------------------------------------------------------------------

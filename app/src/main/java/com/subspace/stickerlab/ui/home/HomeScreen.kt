@@ -647,6 +647,12 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                     modifier = Modifier.padding(4.dp),
                 )
                 PreviewCacheSetting()
+                CompactToggle("Effect menu: cached previews only (on the app logo; nothing drawn on your sticker, faster)", prefs.cachedEffectPreviews) { v ->
+                    appPrefs.update { it.copy(cachedEffectPreviews = v) }
+                }
+                CompactToggle("Motion menu: cached previews only (on the app logo; nothing drawn on your sticker, faster)", prefs.cachedMotionPreviews) { v ->
+                    appPrefs.update { it.copy(cachedMotionPreviews = v) }
+                }
                 Text(
                     "GIFs are saved to Pictures/StickerLab. Output settings for new projects: Output tab → \"Use for new projects\".",
                     fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
