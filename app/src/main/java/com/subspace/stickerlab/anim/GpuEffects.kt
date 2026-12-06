@@ -139,8 +139,22 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
             ?: throw IllegalStateException("GPU: could not read the layer back")
         val out = IntArray(w * h)
         bmp.getPixels(out, 0, w, 0, 0, w, h)
-        bmp.recycle()
+        refill(layer, bmp, 0, 0)
         return out
+    }
+
+    /**
+     * Drawing a node on the GPU on its own ([GpuFx.render]) leaves it (and every node it draws)
+     * empty afterwards: the renderer is destroyed after each picture, and with it the display
+     * lists of the nodes it drew. The layer an effect read back is still needed (most effects draw
+     * their result over or behind it: without this the element vanished and only, say, its glow
+     * was left), so it is recorded again as the picture just read, which is what it showed.
+     */
+    private fun refill(layer: Layer, bmp: Bitmap, x: Int, y: Int) {
+        val node = (layer as? NodeLayer)?.node ?: return
+        node.setRenderEffect(null)
+        val c = node.beginRecording(layer.w, layer.h)
+        try { c.drawBitmap(bmp, x.toFloat(), y.toFloat(), null) } finally { node.endRecording() }
     }
 
     override fun blocks(src: Layer, c: Canvas, block: Float) {
@@ -217,14 +231,12 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
      * back (Bend / Jiggle only), then drawn through the mesh in the frame.
      */
     override fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray) {
-        // drawn at a size rounded up (one GPU target serves many crops), then cut to the crop
-        fun up(v: Int) = (v + 63) / 64 * 64
+        // the whole layer read back (it is recorded again from it, see [refill]), then cut to the crop
         val cw = x1 - x0; val ch = y1 - y0
-        val full = GpuFx.render(up(cw), up(ch)) { gc ->
-            gc.translate(-x0.toFloat(), -y0.toFloat())
-            layer.draw(gc, 0f, 0f, null)
-        } ?: throw IllegalStateException("GPU: could not draw the layer for the mesh")
-        val crop = if (full.width == cw && full.height == ch) full else Bitmap.createBitmap(full, 0, 0, cw, ch)
+        val full = GpuFx.render(w, h) { gc -> layer.draw(gc, 0f, 0f, null) }
+            ?: throw IllegalStateException("GPU: could not draw the layer for the mesh")
+        val crop = Bitmap.createBitmap(full, x0, y0, cw, ch)
+        refill(layer, full, 0, 0)
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
         // the bitmap stays untouched until the frame is drawn (the GPU reads it then)
         c.drawBitmapMesh(crop, g, g, verts, 0, null, 0, paint)

@@ -263,8 +263,10 @@ abstract class Effects(val w: Int, val h: Int) {
     /** [layer]'s pixels (straight ARGB, [w] × [h], row by row); the GPU backend reads it back first. */
     internal abstract fun readPixels(layer: Layer): IntArray
 
-    /** An effect failed (it is left out of the frame). */
-    protected open fun onError(m: VisualMod, e: Throwable) {}
+    /** An effect failed (it is left out of the frame): logged once per effect type. */
+    protected open fun onError(m: VisualMod, e: Throwable) {
+        if (failedTypes.add(m.type)) runCatching { android.util.Log.w("StickerLab", "effect ${m.type} failed", e) }
+    }
 
     // ---- the stack -----------------------------------------------------------------------------------
 
@@ -1903,3 +1905,6 @@ object Captions {
         c.restore()
     }
 }
+
+/** Effect types that failed this session (each logged once). */
+private val failedTypes: MutableSet<com.subspace.stickerlab.data.ModType> = java.util.Collections.synchronizedSet(HashSet())
