@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import com.subspace.stickerlab.data.squishNow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -148,7 +149,8 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
                     singleLine = true,
                     textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) vm.commit() },
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) vm.commit() }
+                        .typeAboveKeyboard("Bone name", b.name, { v -> vm.setBoneName(el.id, b.id, v, live = true) }, onDone = vm::commit),
                 )
             }
             Text("%.0f / %.0f / %.0f / %.0f".format(b.stiffness * 100, b.spring * 100, b.stretch * 100, b.squishNow * 100), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

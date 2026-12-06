@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Category
@@ -653,10 +654,11 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
     val doc = ui.doc
     Foldout("element", el.kind.label, Icons.Filled.Tune) {
         var name by remember(el.id) { mutableStateOf(el.name) }
+        val rename: (String) -> Unit = { name = it; vm.editSel(live = true) { e -> e.copy(name = it) } }
         OutlinedTextField(
-            name, { name = it; vm.editSel(live = true) { e -> e.copy(name = it) } },
+            name, rename,
             singleLine = true, label = { Text("Name (${el.kind.label})") },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().typeAboveKeyboard("Name (${el.kind.label})", name, rename, onDone = vm::commit),
             textStyle = MaterialTheme.typography.bodyMedium,
         )
         Props.transformSpecs.filter { it.key !in TRANSFORM_KEYS }.forEach { spec ->
@@ -740,10 +742,12 @@ private fun TextSection(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor:
     // undo / paste / links change the text from outside: show it
     androidx.compose.runtime.LaunchedEffect(t.text) { if (value != t.text) value = t.text }
     Row(verticalAlignment = Alignment.CenterVertically) {
+        val type: (String) -> Unit = { value = it; set(live = true) { s -> s.copy(text = it) } }
         OutlinedTextField(
-            value, { value = it; set(live = true) { s -> s.copy(text = it) } },
+            value, type,
             label = { Text("Text (new line = ↵)" + if (host?.input(textPath) == true) " ✎" else "") },
-            modifier = Modifier.weight(1f), textStyle = MaterialTheme.typography.bodyMedium, maxLines = 6,
+            modifier = Modifier.weight(1f).typeAboveKeyboard("Text of ${el.name.ifBlank { "the element" }}", value, type, singleLine = false, onDone = vm::commit),
+            textStyle = MaterialTheme.typography.bodyMedium, maxLines = 6,
         )
         if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link / input field") { host.open(textPath) }
     }
@@ -868,7 +872,10 @@ private fun FontPicker(t: com.subspace.stickerlab.data.TextSettings, onPick: (co
         Hint("Free fonts: e.g. fonts.google.com or fontsquirrel.com, download a .ttf / .otf and import it here. Imported fonts are kept for all projects.")
         var query by remember { mutableStateOf("") }
         val system = remember { Fonts.system }
-        OutlinedTextField(query, { query = it }, label = { Text("Search fonts") }, singleLine = true, modifier = Modifier.fillMaxWidth(), textStyle = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(
+            query, { query = it }, label = { Text("Search fonts") }, singleLine = true, textStyle = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.fillMaxWidth().typeAboveKeyboard("Search fonts", query, { query = it }),
+        )
         @Composable
         fun list(title: String, refs: List<String>) {
             val shown = refs.filter { query.isBlank() || Fonts.label(it).contains(query, ignoreCase = true) }

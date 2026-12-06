@@ -328,6 +328,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         }
     }
 
+    // typing into a panel's field happens in a box right above the keyboard (it covers the panels)
+    val typing = remember { com.subspace.stickerlab.ui.common.TypingHost() }
+    androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalTypingHost provides typing) {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -797,7 +800,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     siblings = siblingsOf(r),
                 )
             }
+            com.subspace.stickerlab.ui.common.TypingBar(typing, Modifier.align(Alignment.BottomCenter))
         }
+    }
     }
 
     if (saveDialog) {

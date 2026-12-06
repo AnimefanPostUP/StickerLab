@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -144,10 +145,12 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (renaming) {
                 var text by remember(v.id) { mutableStateOf(v.name) }
+                val rename: (String) -> Unit = { text = it; vm.updateVariable(v.id, live = true) { x -> x.copy(name = it) } }
                 OutlinedTextField(
-                    text, { text = it; vm.updateVariable(v.id, live = true) { x -> x.copy(name = it) } }, singleLine = true,
+                    text, rename, singleLine = true,
                     label = { Text("Name") }, textStyle = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) vm.commit() },
+                    modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) vm.commit() }
+                        .typeAboveKeyboard("Variable name", text, rename, onDone = vm::commit),
                 )
             } else {
                 Icon(
@@ -174,10 +177,12 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
             VarType.TEXT -> {
                 var value by remember(v.id) { mutableStateOf(v.text) }
                 androidx.compose.runtime.LaunchedEffect(v.text) { if (value != v.text) value = v.text }
+                val type: (String) -> Unit = { value = it; vm.updateVariable(v.id, live = true) { x -> x.copy(text = it) } }
                 OutlinedTextField(
-                    value, { value = it; vm.updateVariable(v.id, live = true) { x -> x.copy(text = it) } },
+                    value, type,
                     textStyle = MaterialTheme.typography.bodyMedium, maxLines = 6,
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) vm.commit() },
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) vm.commit() }
+                        .typeAboveKeyboard(v.name.ifBlank { "Text" }, value, type, singleLine = false, onDone = vm::commit),
                 )
             }
             VarType.INT, VarType.FLOAT -> {
@@ -249,11 +254,12 @@ fun NumberBox(label: String, value: Float, int: Boolean, modifier: Modifier = Mo
     fun show(x: Float) = if (int) Math.round(x).toString() else "%.3f".format(java.util.Locale.US, x).trimEnd('0').trimEnd('.')
     var text by remember { mutableStateOf(show(value)) }
     androidx.compose.runtime.LaunchedEffect(value) { if (text.toFloatOrNull() != value) text = show(value) }
+    val type: (String) -> Unit = { s -> text = s; s.replace(',', '.').toFloatOrNull()?.let { x -> onValue(if (int) Math.round(x).toFloat() else x) } }
     OutlinedTextField(
-        text,
-        { s -> text = s; s.replace(',', '.').toFloatOrNull()?.let { x -> onValue(if (int) Math.round(x).toFloat() else x) } },
+        text, type,
         singleLine = true, label = { Text(label, fontSize = 10.sp) }, textStyle = MaterialTheme.typography.bodySmall,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = modifier,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = modifier.typeAboveKeyboard(label, text, type, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)),
     )
 }
 
@@ -306,10 +312,12 @@ private fun InputRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (renaming) {
                 var text by remember(f.id) { mutableStateOf(f.label.ifBlank { title }) }
+                val rename: (String) -> Unit = { text = it; vm.renameInput(f.id, it) }
                 OutlinedTextField(
-                    text, { text = it; vm.renameInput(f.id, it) }, singleLine = true,
+                    text, rename, singleLine = true,
                     label = { Text("Name") }, textStyle = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) vm.commit() },
+                    modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) vm.commit() }
+                        .typeAboveKeyboard("Input field name", text, rename, onDone = vm::commit),
                 )
             } else {
                 Column(Modifier.weight(1f).clickable { renaming = true }) {
@@ -360,10 +368,12 @@ private fun InputRow(
                 }
             }
             Props.Type.TEXT -> {
+                val type: (String) -> Unit = { t -> vm.update { Props.setText(it, path, t) } }
                 OutlinedTextField(
-                    Props.text(doc, path).orEmpty(), { t -> vm.update { Props.setText(it, path, t) } },
+                    Props.text(doc, path).orEmpty(), type,
                     textStyle = MaterialTheme.typography.bodyMedium, enabled = link == null,
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) vm.commit() },
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) vm.commit() }
+                        .typeAboveKeyboard(title, Props.text(doc, path).orEmpty(), type, singleLine = false, onDone = vm::commit),
                 )
             }
             Props.Type.IMAGE -> PicturePicker(

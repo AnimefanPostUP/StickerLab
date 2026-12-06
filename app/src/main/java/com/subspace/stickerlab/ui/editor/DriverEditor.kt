@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
@@ -162,7 +163,8 @@ fun NameAndCreate(suggested: String, button: String, onCreate: (String) -> Unit)
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
             name, { name = it }, singleLine = true, label = { Text("Name") },
-            textStyle = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
+            textStyle = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.weight(1f).typeAboveKeyboard("Name", name, { name = it }),
         )
         TextButton(onClick = { onCreate(name.trim()) }) { Text(button, fontSize = 12.sp) }
     }

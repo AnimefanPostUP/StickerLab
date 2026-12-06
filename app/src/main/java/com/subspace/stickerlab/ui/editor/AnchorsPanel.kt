@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -131,9 +132,11 @@ private fun AnchorItem(a: Anchor, ui: EditorUi, vm: EditorViewModel, onPlace: (P
         }
         if (!sel) return@Column
         var name by remember(a.id) { mutableStateOf(a.name) }
+        val rename: (String) -> Unit = { name = it; vm.update { d -> d.updateAnchor(a.id) { an -> an.copy(name = it) } } }
         OutlinedTextField(
-            name, { name = it; vm.update { d -> d.updateAnchor(a.id) { an -> an.copy(name = it) } } },
-            singleLine = true, label = { Text("Name") }, modifier = Modifier.fillMaxWidth(), textStyle = MaterialTheme.typography.bodyMedium,
+            name, rename,
+            singleLine = true, label = { Text("Name") }, textStyle = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.fillMaxWidth().typeAboveKeyboard("Anchor name", name, rename, onDone = vm::commit),
         )
         Text("Attached to", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

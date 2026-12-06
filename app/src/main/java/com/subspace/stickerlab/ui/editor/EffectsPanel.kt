@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -307,7 +308,8 @@ private fun ModCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     m.text, { set(m.copy(text = it), true) }, label = { Text("Text (new line = ↵)") },
-                    modifier = Modifier.weight(1f), textStyle = MaterialTheme.typography.bodyMedium,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f).typeAboveKeyboard("Text of the effect", m.text, { set(m.copy(text = it), true) }, singleLine = false, onDone = vm::commit),
                 )
                 if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link the text") { host.open(textPath) }
             }
@@ -617,7 +619,7 @@ fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
 fun AddEffectToolbar(searching: Boolean, query: String, onQuery: (String) -> Unit) {
     if (!searching) return
     OutlinedTextField(
-        query, onQuery, Modifier.fillMaxWidth().padding(bottom = 4.dp), singleLine = true,
+        query, onQuery, Modifier.fillMaxWidth().padding(bottom = 4.dp).typeAboveKeyboard("Search effects & backgrounds", query, onQuery), singleLine = true,
         placeholder = { Text("Search effects & backgrounds", fontSize = 12.sp) },
         textStyle = MaterialTheme.typography.bodySmall,
         trailingIcon = if (query.isNotEmpty()) ({ MiniButton(Icons.Filled.Close, "Clear") { onQuery("") } }) else null,
