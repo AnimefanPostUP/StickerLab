@@ -26,6 +26,7 @@ import kotlin.math.roundToInt
  * MP4 (H.264) export: the loop rendered [loops] times in a row at the output size (rounded to a
  * multiple of 16, which every encoder takes) and frame rate. Video has no transparency: frames
  * are put on the output's edge color (or the scene's own background, if it fills the frame).
+ * The loop is rendered once; later loops encode its kept frames again (if they fit in memory).
  */
 object VideoExport {
     /** Loops so the video lasts at least [minSeconds] (short clips are easy to miss in a feed). */
@@ -112,20 +113,30 @@ object VideoExport {
                 }
             }
             val total = o.frames * loops
+            val yuvSize = size * size * 3 / 2
+            // later loops send the first loop's frames again (when they fit in memory)
+            val keep = loops > 1 && o.frames.toLong() * yuvSize <= cacheBudget()
+            val kept = arrayOfNulls<ByteArray>(if (keep) o.frames else 0)
+            val scratch = if (keep) null else ByteArray(yuvSize)
             var n = 0
             for (loop in 0 until loops) {
                 for (f in 0 until o.frames) {
                     coroutineContext.ensureActive()
-                    renderer.render(prepared, doc, f / o.frames.toFloat(), frame)
-                    // no alpha in video: on the edge color
-                    fc.drawColor(o.matteArgb or (0xFF shl 24))
-                    fc.drawBitmap(frame, 0f, 0f, null)
-                    flat.getPixels(px, 0, size, 0, 0, size, size)
+                    val yuv = if (keep && loop > 0) requireNotNull(kept[f]) else {
+                        renderer.render(prepared, doc, f / o.frames.toFloat(), frame)
+                        // no alpha in video: on the edge color
+                        fc.drawColor(o.matteArgb or (0xFF shl 24))
+                        fc.drawBitmap(frame, 0f, 0f, null)
+                        flat.getPixels(px, 0, size, 0, 0, size, size)
+                        val out = scratch ?: ByteArray(yuvSize).also { kept[f] = it }
+                        toI420(px, size, size, out)
+                        out
+                    }
                     var idx: Int
                     do { idx = codec.dequeueInputBuffer(10_000); if (idx < 0) drain(false) } while (idx < 0)
                     val img = requireNotNull(codec.getInputImage(idx)) { "The encoder gave no input image" }
-                    writeYuv(px, size, size, img)
-                    codec.queueInputBuffer(idx, 0, size * size * 3 / 2, n * frameUs, 0)
+                    putI420(yuv, size, size, img)
+                    codec.queueInputBuffer(idx, 0, yuvSize, n * frameUs, 0)
                     drain(false)
                     n++
                     progress(n / total.toFloat())
@@ -143,26 +154,24 @@ object VideoExport {
         }
     }
 
+    /** Bytes the kept frames may take: half the free heap, at most 192 MB. */
+    private fun cacheBudget(): Long {
+        val rt = Runtime.getRuntime()
+        val free = rt.maxMemory() - (rt.totalMemory() - rt.freeMemory())
+        return (free / 2).coerceAtMost(192L shl 20)
+    }
+
     /**
-     * ARGB → the encoder's YUV 4:2:0 image (BT.601, limited range), whatever its plane layout. Rows
-     * are built in arrays and written in one go (large videos have millions of pixels per frame).
+     * ARGB → planar YUV 4:2:0 (BT.601, limited range) in [out]: the Y plane, then U, then V.
      */
-    private fun writeYuv(px: IntArray, w: Int, h: Int, img: Image) {
-        val (yP, uP, vP) = img.planes
-        val y = yP.buffer; val u = uP.buffer; val v = vP.buffer
-        val yRow = ByteArray((w - 1) * yP.pixelStride + 1)
-        for (j in 0 until h) {
-            val o = j * w
-            var k = 0
-            for (i in 0 until w) { yRow[k] = luma(px[o + i]).toByte(); k += yP.pixelStride }
-            if (yP.pixelStride == 1) { y.position(j * yP.rowStride); y.put(yRow, 0, w) }
-            else for (i in 0 until w) y.put(j * yP.rowStride + i * yP.pixelStride, yRow[i * yP.pixelStride])
-        }
+    private fun toI420(px: IntArray, w: Int, h: Int, out: ByteArray) {
+        for (k in 0 until w * h) out[k] = luma(px[k]).toByte()
         val cw = w / 2
-        val uRow = ByteArray((cw - 1) * uP.pixelStride + 1)
-        val vRow = ByteArray((cw - 1) * vP.pixelStride + 1)
+        val uOff = w * h
+        val vOff = uOff + cw * (h / 2)
         for (j in 0 until h / 2) {
             val r0 = 2 * j * w; val r1 = r0 + w
+            val o = j * cw
             for (i in 0 until cw) {
                 // average of the 2 × 2 block
                 val a = px[r0 + 2 * i]; val b = px[r0 + 2 * i + 1]
@@ -170,14 +179,29 @@ object VideoExport {
                 val r = (ch(a, 16) + ch(b, 16) + ch(c, 16) + ch(d, 16)) / 4
                 val g = (ch(a, 8) + ch(b, 8) + ch(c, 8) + ch(d, 8)) / 4
                 val bl = (ch(a, 0) + ch(b, 0) + ch(c, 0) + ch(d, 0)) / 4
-                uRow[i * uP.pixelStride] = cb(r, g, bl).toByte()
-                vRow[i * vP.pixelStride] = cr(r, g, bl).toByte()
+                out[uOff + o + i] = cb(r, g, bl).toByte()
+                out[vOff + o + i] = cr(r, g, bl).toByte()
             }
+        }
+    }
+
+    /** Planar YUV 4:2:0 ([toI420]) → the encoder's image, whatever its plane layout. */
+    private fun putI420(src: ByteArray, w: Int, h: Int, img: Image) {
+        val (yP, uP, vP) = img.planes
+        putPlane(src, 0, w, h, yP)
+        val cw = w / 2; val chh = h / 2
+        putPlane(src, w * h, cw, chh, uP)
+        putPlane(src, w * h + cw * chh, cw, chh, vP)
+    }
+
+    private fun putPlane(src: ByteArray, off: Int, w: Int, h: Int, p: Image.Plane) {
+        val buf = p.buffer
+        val ps = p.pixelStride; val rs = p.rowStride
+        for (j in 0 until h) {
+            val s = off + j * w
             // planes may share memory (semi-planar): write only our own samples there
-            if (uP.pixelStride == 1) { u.position(j * uP.rowStride); u.put(uRow, 0, cw) }
-            else for (i in 0 until cw) u.put(j * uP.rowStride + i * uP.pixelStride, uRow[i * uP.pixelStride])
-            if (vP.pixelStride == 1) { v.position(j * vP.rowStride); v.put(vRow, 0, cw) }
-            else for (i in 0 until cw) v.put(j * vP.rowStride + i * vP.pixelStride, vRow[i * vP.pixelStride])
+            if (ps == 1) { buf.position(j * rs); buf.put(src, s, w) }
+            else for (i in 0 until w) buf.put(j * rs + i * ps, src[s + i])
         }
     }
 

@@ -17,6 +17,7 @@ data class PerfStats(
     val layersMb: Int,
     val layersBudgetMb: Int,
     val layers: Int,
+    /** Share of layer lookups found lately; -1 = none looked up (nothing drawn). */
     val layerHitPct: Int,
     /** Finished preview frames kept of the loop's [frames]; [framesMb] with those of earlier documents (undo). */
     val framesCached: Int,
@@ -87,7 +88,8 @@ internal class PerfMeter {
     private var memAt = 0L
     private var hits = 0L
     private var misses = 0L
-    private var hitPct = 0
+    private var hitPct = -1
+    private var hitIdle = 0
 
     /**
      * The numbers now (memory read at most once a second: reading it takes a few ms), with
@@ -106,7 +108,7 @@ internal class PerfMeter {
         val ls = LayerCache.stats()
         val dh = ls.hits - hits; val dm = ls.misses - misses
         hits = ls.hits; misses = ls.misses
-        if (dh + dm > 0) hitPct = (dh * 100 / (dh + dm)).toInt()
+        if (dh + dm > 0) { hitPct = (dh * 100 / (dh + dm)).toInt(); hitIdle = 0 } else if (++hitIdle > STALE) hitPct = -1
         val (d, _) = draw.take()
         val (a, _) = ahead.take()
         val (f, fMax) = interval.take()

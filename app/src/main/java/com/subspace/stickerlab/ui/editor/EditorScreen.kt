@@ -1016,7 +1016,7 @@ private fun PerfOverlay(p: PerfStats, modifier: Modifier = Modifier) {
     val slow = !p.frameMaxMs.isNaN() && p.frameMaxMs > p.targetMs * 1.5
     val lines = listOf(
         "RAM ${p.ramMb} MB · GPU ${p.graphicsMb} · Java ${p.javaMb}",
-        "Layers ${p.layersMb}/${p.layersBudgetMb} MB · ${p.layers} · hits ${p.layerHitPct}%",
+        "Layers ${p.layersMb}/${p.layersBudgetMb} MB · ${p.layers} · hits ${if (p.layerHitPct < 0) "–" else "${p.layerHitPct}%"}",
         "Frames ${p.framesCached}/${p.frames} · ${p.framesMb} MB",
         "Draw ${ms(p.drawMs)} ms · ahead ${ms(p.aheadMs)} ms",
         "Frametime ${ms(p.frameMs)} / max ${ms(p.frameMaxMs)} ms (${p.targetMs})",

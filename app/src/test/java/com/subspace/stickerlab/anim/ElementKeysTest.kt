@@ -53,6 +53,26 @@ class ElementKeysTest {
     }
 
     @Test
+    fun theLookOfAnElementOthersFollowOnlyRedrawsItself() {
+        // C follows an anchor on A, D is A's child: they depend on where A is, not on how it looks
+        val before = keys(base)
+        val after = keys(base.edit("a") { it.copy(mods = listOf(VisualMod("o", ModType.OUTLINE), VisualMod("g", ModType.GLOW, on = false))) })
+        assertNotEquals(before["a"], after["a"])
+        assertEquals(before["c"], after["c"])
+        assertEquals(before["d"], after["d"])
+        val adjusted = keys(base.edit("a") { it.copy(adjust = it.adjust.copy(hue = 40f)) })
+        assertEquals(before["c"], adjusted["c"])
+    }
+
+    @Test
+    fun effectsThatMovePixelsOfAnElementOthersFollowRedrawThem() {
+        // an anchor stuck onto A moves with A's warps
+        val before = keys(base)
+        val after = keys(base.edit("a") { it.copy(mods = listOf(VisualMod("w", ModType.WAVE))) })
+        assertNotEquals(before["c"], after["c"])
+    }
+
+    @Test
     fun movingAnAnchorRedrawsItsUsers() {
         val before = keys(base)
         val after = keys(base.updateAnchor("an_1") { it.copy(x = 0.5f) })

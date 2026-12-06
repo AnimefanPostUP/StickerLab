@@ -281,6 +281,11 @@ object LayerHistory {
  * it, and every element and anchor it refers to (its parents, named anchors, the particle sprite…),
  * with what those depend on, plus its sticker pictures. How the layer is put into the frame
  * (opacity, blend mode, the camera) is not part of it. Built once per document.
+ *
+ * Only the element itself and the FX Bundles whose effects it gets count with their whole look.
+ * The others only lend it where they are (a parent, an anchor's element, a motion source, the
+ * sprite's picture): they count without their effects ([placementOf]), so a change to the look
+ * of the sticker that particles follow leaves the particles' kept layers in place.
  */
 class ElementKeys(private val doc: AnimDoc) {
     private val bundles = Bundles(doc)
@@ -314,31 +319,39 @@ class ElementKeys(private val doc: AnimDoc) {
     /** [id]'s key, [own] in place of its own text (null = as it is). */
     private fun build(id: String, own: Text?): String {
         val els = sortedSetOf<String>()
+        /** Elements whose whole look counts (the element, the FX Bundles drawn onto it); the rest: where they are. */
+        val whole = HashSet<String>()
         val anchors = sortedSetOf<String>()
-        fun visit(eid: String) {
-            if (!els.add(eid)) return
+        fun text(eid: String, el: Element) = when {
+            eid == id && own != null -> own
+            eid in whole -> textOf(el)
+            else -> placementOf(el)
+        }
+        fun visit(eid: String, full: Boolean) {
+            if (full) { if (!whole.add(eid)) return; els.add(eid) } else if (!els.add(eid)) return
             val el = doc.element(eid) ?: return
-            val t = if (eid == id && own != null) own else textOf(el)
-            for (o in t.refs) if (o != eid && o in allIds) visit(o)
+            val t = text(eid, el)
+            for (o in t.refs) if (o != eid && o in allIds) visit(o, false)
             for (aid in t.refs) {
                 val at = anchorText[aid] ?: continue
                 if (!anchors.add(aid)) continue
-                doc.anchor(aid)?.elementId?.let { if (doc.element(it) != null) visit(it) }
-                for (o in at.refs) if (o in allIds) visit(o)
+                doc.anchor(aid)?.elementId?.let { if (doc.element(it) != null) visit(it, false) }
+                for (o in at.refs) if (o in allIds) visit(o, false)
             }
-            bundles.effects[eid]?.forEach { visit(it.id) }
-            bundles.motion[eid]?.forEach { visit(it.id) }
-            motionFrom[eid]?.forEach { visit(it.id) }
+            // FX Bundle effects drawn onto the element itself count whole; onto the others only as they move pixels
+            bundles.effects[eid]?.forEach { visit(it.id, eid == id) }
+            bundles.motion[eid]?.forEach { visit(it.id, false) }
+            motionFrom[eid]?.forEach { visit(it.id, false) }
         }
-        visit(id)
+        visit(id, true)
         return buildString {
             append(global).append('|').append(id).append('|')
             append(bundles.effects[id]?.joinToString(",") { it.id }).append('|')
             append(bundles.motion[id]?.joinToString(",") { it.id }).append('|')
             append(motionFrom[id]?.joinToString(",") { it.id }).append('|')
             for (e in els) {
-                val t = if (e == id && own != null) own else doc.element(e)?.let { textOf(it) }
-                t?.let { append(it.text).append('\n') }
+                val t = doc.element(e)?.let { text(e, it) }
+                t?.let { append(if (e in whole) 'W' else 'P').append(it.text).append('\n') }
             }
             for (a in anchors) append(anchorText[a]?.text).append('\n')
         }
@@ -386,6 +399,35 @@ class ElementKeys(private val doc: AnimDoc) {
             val t = json.encodeToString(Element.serializer(), plain)
             val text = Text(t, literals(t))
             if (cache) synchronized(texts) { texts[Same(el)] = text }
+            return text
+        }
+
+        /** Placement texts of elements seen lately, by object ([placementOf]). Guarded by itself. */
+        private val placements = object : LinkedHashMap<Same, Text>(256, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Same, Text>?) = size > 1024
+        }
+
+        /**
+         * Effects that move pixels, and so where an anchor stuck onto the element ends up
+         * ([SceneEval.stick]): the only effects of another element a layer can depend on.
+         */
+        private val MOVING = setOf(
+            com.subspace.stickerlab.data.ModType.BEND, com.subspace.stickerlab.data.ModType.FISHEYE,
+            com.subspace.stickerlab.data.ModType.TWIRL, com.subspace.stickerlab.data.ModType.RIPPLE,
+            com.subspace.stickerlab.data.ModType.WAVE,
+        )
+
+        /**
+         * [el] as another element's layer sees it: where it is and what its picture is, without
+         * its look (effects that do not move pixels, the color adjustment).
+         */
+        private fun placementOf(el: Element): Text {
+            synchronized(placements) { placements[Same(el)] }?.let { return it }
+            val text = textOf(
+                el.copy(mods = el.mods.filter { it.on && it.type in MOVING }, adjust = com.subspace.stickerlab.data.ColorAdjust()),
+                cache = false,
+            )
+            synchronized(placements) { placements[Same(el)] = text }
             return text
         }
 

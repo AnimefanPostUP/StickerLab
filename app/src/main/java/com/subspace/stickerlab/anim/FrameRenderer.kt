@@ -913,8 +913,9 @@ class FrameRenderer(
      * every member's own key and how it is put in (opacity, blend, roll offset, the camera's view);
      * members that look the same all loop long make it reusable across frames,
      * so the bundle is only reused when each of them would look the same. When it is drawn anew,
-     * members are taken from the cache if kept there, else drawn without keeping them on their own
-     * (one wait for the GPU for the bundle, not one per member).
+     * members are taken from the cache if kept there, else drawn and kept on their own too: when
+     * the bundle changes (an element joins or leaves it, one of them is edited, one is hidden),
+     * the unchanged members are put together again from their kept layers instead of redrawn.
      */
     private fun drawBundle(oc: Canvas, ev: SceneEval, run: List<DrawItem>, t: Float) {
         val key = buildString {
@@ -930,7 +931,7 @@ class FrameRenderer(
         }
         LayerCache.get(key, nodes.pins)?.let { oc.drawBitmap(it.bitmap, 0f, 0f, null); return }
         val sf = nodes.surface(size, size)
-        for (m in run) drawItem(sf.canvas, ev, m, t, gpu = true, keep = false)
+        for (m in run) drawItem(sf.canvas, ev, m, t, gpu = true, keep = true)
         val layer = sf.finish() as NodeLayer
         val kept = try { GpuFx.keep(layer.node, size, size) } catch (e: Throwable) { LayerCache.failed(e); null }
         if (kept == null) { layer.draw(oc, 0f, 0f, null); return }
@@ -1027,6 +1028,25 @@ class FrameRenderer(
         val adj = el.adjustMod() ?: return mods
         val at = if (el.kind == ElementKind.BACKGROUND) mods.indexOfFirst { it.type != com.subspace.stickerlab.data.ModType.BACKGROUND }.let { if (it < 0) mods.size else it } else 0
         return mods.subList(0, at) + adj + mods.subList(at, mods.size)
+    }
+
+    /**
+     * How many of the drawn effects [active] (see [activeMods]) come before effect [hot] of [el]
+     * (an effect id, "adjust" for the color adjustment): those are kept while it is edited. Also
+     * when [hot] was just switched off and so is not drawn: then the ones before where it sits.
+     * -1 = not known (the adjustment set back to none).
+     */
+    private fun splitAt(el: Element, active: List<com.subspace.stickerlab.data.VisualMod>, hot: String): Int {
+        active.indexOfFirst { it.id == hot }.let { if (it >= 0 || hot == "adjust") return it }
+        val h = el.mods.indexOfFirst { it.id == hot }
+        if (h < 0) return -1
+        // where the adjustment sits among the effects (see [activeMods])
+        val adjAt = if (el.kind != ElementKind.BACKGROUND) -1f else {
+            val firstOther = active.filter { it.id != "adjust" && it.type != com.subspace.stickerlab.data.ModType.BACKGROUND }
+                .minOfOrNull { a -> el.mods.indexOfFirst { it.id == a.id } }
+            firstOther?.let { it - 0.5f } ?: Float.MAX_VALUE
+        }
+        return active.count { a -> (if (a.id == "adjust") adjAt else el.mods.indexOfFirst { it.id == a.id }.toFloat()) < h }
     }
 
     /** The [LayerCache] key of [st]'s finished layer at loop time [t] of [ev]. */
@@ -1134,7 +1154,7 @@ class FrameRenderer(
         // an effect being edited: the effects before it are kept as they were (only it and those
         // after it are drawn again while its sliders move)
         val hot = if (gpu && keepLayers && LayerCache.available) LayerHistory.hotEffect(el.id) else null
-        val split = hot?.let { h -> active.indexOfFirst { it.id == h } } ?: -1
+        val split = hot?.let { splitAt(el, active, it) } ?: -1
         if (split >= 1) {
             val prefix = active.subList(0, split)
             val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly"
@@ -1142,6 +1162,7 @@ class FrameRenderer(
                 val l = effects().apply(prefix, ctx)
                 keep(key, l, edge, o, protectFor = el.id)?.let { BitmapLayer(it.bitmap) } ?: l
             }
+            if (split == active.size) return pre to o
             return effects().apply(active.subList(split, active.size), ctx.withLayer(pre)) to o
         }
         return effects().apply(active, ctx) to o
