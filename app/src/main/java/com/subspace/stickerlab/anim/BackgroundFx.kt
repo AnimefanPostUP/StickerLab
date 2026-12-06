@@ -28,12 +28,23 @@ internal fun Effects.backgroundFx(m: VisualMod, ctx: ModContext, c: Canvas): Eff
     val rw = ceil(all.width() * k).toInt().coerceAtLeast(1)
     val rh = ceil(all.height() * k).toInt().coerceAtLeast(1)
     val ctr = anchorOr(ctx, m, PointF(fr.centerX(), fr.centerY()))
-    val bmp = BgStyles.render(
-        st, rw, rh, ctr.x * k, ctr.y * k, res, ctx.t, m.i("speed"),
+    // ported to the GPU: computed there for every pixel at full size, no picture made on the CPU
+    val gpu = if (this is GpuEffects) GpuBgStyles.shader(
+        m.i("style").coerceIn(0, BgStyles.size - 1), ctr.x, ctr.y, unit, ctx.t, m.i("speed"),
         m.p("scale"), m.p("angle"), m.p("detail"), m.p("soft"), m.i("seed"), m.c("c1"), m.c("c2"), m.c("c3"),
-    )
-    paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
-    c.drawBitmap(bmp, null, all, paint)
+    ) else null
+    if (gpu != null) {
+        paint.reset(); paint.isAntiAlias = true; paint.shader = gpu
+        c.drawRect(all, paint)
+        paint.shader = null
+    } else {
+        val bmp = BgStyles.render(
+            st, rw, rh, ctr.x * k, ctr.y * k, res, ctx.t, m.i("speed"),
+            m.p("scale"), m.p("angle"), m.p("detail"), m.p("soft"), m.i("seed"), m.c("c1"), m.c("c2"), m.c("c3"),
+        )
+        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
+        c.drawBitmap(bmp, null, all, paint)
+    }
     return when (m.i("area")) {
         1 -> Effects.Out.DRAWN
         2 -> {

@@ -52,6 +52,9 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     private fun shaded(src: Layer, shader: RuntimeShader): Layer =
         withEffect(src, RenderEffect.createRuntimeShaderEffect(shader, "content"))
 
+    /** [src] through [shader] (its `content` = the layer) drawn into [c]: a CPU pixel effect ported to the GPU ([GpuPorts]). */
+    internal fun drawShader(src: Layer, shader: RuntimeShader, c: Canvas) = shaded(src, shader).draw(c, 0f, 0f, null)
+
     override fun beginResult(): Canvas = surface().also { result = it }.canvas
 
     override fun dropResult() {

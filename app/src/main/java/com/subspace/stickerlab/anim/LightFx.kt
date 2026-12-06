@@ -96,6 +96,7 @@ internal fun Effects.flameOutline(m: VisualMod, ctx: ModContext, c: Canvas): Eff
     val sp = m.i("speed").coerceAtLeast(1)
     val f = (3f + m.p("detail") * 12f) / ctx.unit
     val ph = TAU * sp * ctx.t
+    if (this is GpuEffects) GpuPorts.flame(hgt, f, ph, w, h, inner, outer)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         for (x in 0 until w) {
             // walking up the column: how close the shape is below, and how strongly it burns

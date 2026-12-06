@@ -1,0 +1,304 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.RuntimeShader
+import com.subspace.stickerlab.data.ModType
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Effects that are drawn pixel by pixel on the CPU, as AGSL shaders for the GPU renderer
+ * ([GpuEffects]): there they need no copy of the layer back from the GPU, no loop over every
+ * pixel in Kotlin and no upload of the result. The CPU renderer keeps the Kotlin versions.
+ *
+ * Shaders have no integer bit operations, so their noise uses a float hash instead of
+ * [hash01]: the same kind of pattern, not the same one (as with the other GPU effects).
+ *
+ * Ported so far: Background styles [GpuBgStyles.BODIES], the warps in [warp], Flame outline.
+ */
+internal object GpuPorts {
+    /** Shader sources the driver would not compile: drawn on the CPU from then on (guarded by itself). */
+    private val failed = HashSet<String>()
+
+    /**
+     * A shader of [src] ([name] for the log), uniforms set by [setup]; null = it does not compile
+     * here (logged once; the effect is then drawn on the CPU).
+     */
+    fun make(name: String, src: String, setup: RuntimeShader.() -> Unit): RuntimeShader? {
+        if (synchronized(failed) { src in failed }) return null
+        return try {
+            RuntimeShader(src).apply(setup)
+        } catch (e: RuntimeException) {
+            synchronized(failed) { failed += src }
+            android.util.Log.w("GpuPorts", "shader $name does not compile, drawn on the CPU", e)
+            null
+        }
+    }
+
+    /** A seed as a small float (shaders lose precision on large numbers). */
+    fun seedF(s: Int) = Math.floorMod(s, 9973).toFloat()
+
+    /** Hash and value noise shared by the shaders (cells by whole numbers, like [Px.noise] and [BgStyles.vn]). */
+    const val NOISE = """
+float hsh(float a, float b, float s) {
+    float3 p3 = fract(float3(a, b, s) * float3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+float vnoise(float x, float y, float s) {
+    float x0 = floor(x); float y0 = floor(y);
+    float fx = x - x0; float fy = y - y0;
+    float ux = fx * fx * (3.0 - 2.0 * fx); float uy = fy * fy * (3.0 - 2.0 * fy);
+    float a = hsh(x0, y0, s); float b = hsh(x0 + 1.0, y0, s);
+    float c = hsh(x0, y0 + 1.0, s); float e = hsh(x0 + 1.0, y0 + 1.0, s);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + e) * ux * uy;
+}
+"""
+
+    // ---- warps (generated effects of the kind "warp", see GenFxCore) --------------------------------
+
+    private const val LIQUID_WOBBLE = """
+uniform shader content;
+uniform float sc;
+uniform float a0;
+uniform float2 circle;
+uniform float seed;
+""" + NOISE + """
+half4 main(float2 p) {
+    float nx = p.x / sc + circle.x; float ny = p.y / sc + circle.y;
+    float2 s = float2(p.x + a0 * (vnoise(nx, ny, seed) - 0.5) * 2.0, p.y + a0 * (vnoise(nx, ny, seed + 7.0) - 0.5) * 2.0);
+    return content.eval(s);
+}"""
+
+    private const val STRETCH_SMEAR = """
+uniform shader content;
+uniform float dir;
+uniform float line;
+half4 main(float2 p) {
+    float2 s = p;
+    if (dir < 0.5) { if (p.y > line) s.y = line; }
+    else if (dir < 1.5) { if (p.y < line) s.y = line; }
+    else if (dir < 2.5) { if (p.x < line) s.x = line; }
+    else { if (p.x > line) s.x = line; }
+    return content.eval(s);
+}"""
+
+    /**
+     * [m]'s warp as a shader over the layer (its `content`), with [g]'s settings as the CPU
+     * version computes them (see GenFxWarp); null = not ported (drawn on the CPU).
+     */
+    fun warp(type: ModType, g: Gx): RuntimeShader? = when (type) {
+        ModType.LIQUID_WOBBLE -> {
+            // loopNoise(x / sc, y / sc, sp): noise on a circle of 1.5 cells, sp turns per loop
+            val a = TAU * g.sp * g.t
+            make("liquid wobble", LIQUID_WOBBLE) {
+                setFloatUniform("sc", (0.1f + g.p("size") * 0.5f) * g.u)
+                setFloatUniform("a0", g.amt * 0.05f * g.u)
+                setFloatUniform("circle", 1.5f * cos(a), 1.5f * sin(a))
+                setFloatUniform("seed", seedF(g.seed))
+            }
+        }
+        ModType.STRETCH_SMEAR -> {
+            val d = g.i("dir"); val k = 0.5f + 0.45f * g.amt * sin(TAU * g.sp * g.t)
+            val b = g.bounds
+            val line = if (d <= 1) b.top + b.height() * (if (d == 1) 1f - k else k) else b.left + b.width() * (if (d == 2) 1f - k else k)
+            make("stretch smear", STRETCH_SMEAR) {
+                setFloatUniform("dir", d.coerceIn(0, 3).toFloat())
+                setFloatUniform("line", line)
+            }
+        }
+        else -> null
+    }
+
+    // ---- Flame outline (LightFx) --------------------------------------------------------------------
+
+    /** The farthest a flame reaches on the GPU (pixels); taller ones are drawn on the CPU. */
+    const val MAX_FLAME = 128
+
+    private const val FLAME = """
+uniform shader content;
+uniform float hgt;
+uniform float f;
+uniform float ph;
+uniform float2 size;
+uniform float4 inner;
+uniform float4 outer;
+float shapeAt(float x, float y) {
+    if (y >= size.y) return 0.0;
+    float sway = floor(sin(y * f * 2.3 + ph) * 2.0 + 0.5);
+    float xs = clamp(x + sway, 0.0, size.x - 1.0);
+    return content.eval(float2(xs + 0.5, y + 0.5)).a > 100.0 / 255.0 ? 1.0 : 0.0;
+}
+half4 main(float2 p) {
+    float x = floor(p.x); float y = floor(p.y);
+    // walking down from the pixel: how far below the shape starts (inside it: no flame)
+    if (shapeAt(x, y) > 0.5) return half4(0);
+    float d = 0.0;
+    for (int i = 1; i <= 128; i++) {
+        float fi = float(i);
+        if (fi > hgt) break;
+        if (shapeAt(x, y + fi) > 0.5) { d = fi; break; }
+    }
+    if (d <= 0.0) return half4(0);
+    float k = d / hgt;
+    float n = 0.5 + 0.5 * sin(x * f * 5.0 + 2.0 * sin(y * f * 3.0 + ph) + ph * 2.0);
+    float v = clamp((1.0 - k) * (0.4 + 0.6 * n) - k * 0.3, 0.0, 1.0);
+    if (v <= 0.0) return half4(0);
+    float4 col = mix(inner, outer, k);
+    return half4(col.rgb * v, v);
+}"""
+
+    fun flame(hgt: Int, f: Float, ph: Float, w: Int, h: Int, inner: Int, outer: Int): RuntimeShader? {
+        if (hgt > MAX_FLAME) return null
+        return make("flame outline", FLAME) {
+            setFloatUniform("hgt", hgt.toFloat())
+            setFloatUniform("f", f)
+            setFloatUniform("ph", ph)
+            setFloatUniform("size", w.toFloat(), h.toFloat())
+            setColorUniform4("inner", inner)
+            setColorUniform4("outer", outer)
+        }
+    }
+
+    /** An ARGB color as a float4 uniform (straight, 0..1). */
+    fun RuntimeShader.setColorUniform4(name: String, c: Int) =
+        setFloatUniform(name, ((c shr 16) and 0xFF) / 255f, ((c shr 8) and 0xFF) / 255f, (c and 0xFF) / 255f, (c ushr 24) / 255f)
+}
+
+/**
+ * Background styles ([BgStyles]) as shaders: the style's field (the same formula, in the
+ * same cell units) and its palette, computed for every pixel of the layer at full size (the CPU
+ * computes at most [BgStyles.MAX_RES] pixels and scales up).
+ */
+internal object GpuBgStyles {
+    /** AGSL helpers named like those of [BgStyles] (cell units). */
+    private const val LIB = GpuPorts.NOISE + """
+const float T = 6.2831855;
+float fr(float v) { return v - floor(v); }
+float sn(float v) { return 0.5 + 0.5 * sin(T * v); }
+float cl(float v) { return clamp(v, 0.0, 1.0); }
+float ss(float a, float b, float v) { float k = cl((v - a) / (b - a)); return k * k * (3.0 - 2.0 * k); }
+float len(float x, float y) { return sqrt(x * x + y * y); }
+float h(float a, float b, float s) { return hsh(a, b, s); }
+float cellH(float x, float y, float s) { return hsh(floor(x), floor(y), s); }
+float dotD(float x, float y) { return len(fr(x) - 0.5, fr(y) - 0.5); }
+float fbm(float x, float y, float s, int oct) {
+    float sum = 0.0; float amp = 0.5; float f = 1.0; float tot = 0.0;
+    for (int i = 0; i < 8; i++) {
+        if (i >= oct) break;
+        float fi = float(i);
+        sum += amp * vnoise(x * f + fi * 17.3, y * f - fi * 9.1, s + fi);
+        tot += amp; amp *= 0.5; f *= 2.03;
+    }
+    return sum / tot;
+}
+float flow(float x, float y, float p, float dx, float dy, float s, int oct) {
+    float q = fr(p);
+    if (q == 0.0) return fbm(x, y, s, oct);
+    float a = fbm(x + q * dx, y + q * dy, s, oct);
+    float b = fbm(x + (q - 1.0) * dx, y + (q - 1.0) * dy, s, oct);
+    float v = (1.0 - q) * a + q * b;
+    return cl(0.5 + (v - 0.5) / sqrt((1.0 - q) * (1.0 - q) + q * q));
+}
+"""
+
+    /** The palettes of [BgStyles.color]: value 0..1 → straight color. */
+    private const val PALETTE = """
+uniform float pal;
+uniform float soft;
+uniform float4 c1;
+uniform float4 c2;
+uniform float4 c3;
+float4 grad(float v) { return v < 0.5 ? mix(c1, c2, cl(v * 2.0)) : mix(c2, c3, cl((v - 0.5) * 2.0)); }
+float3 hsv(float hh) { float3 k = clamp(abs(fract(hh + float3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); return mix(float3(1.0), k, 0.85); }
+float4 paint(float v) {
+    if (pal < 0.5) return grad(v);
+    if (pal < 1.5) return mix(c1, c2, ss(0.5 - soft, 0.5 + soft, v));
+    if (pal < 2.5) return mix(mix(c1, c2, ss(0.3333 - soft, 0.3333 + soft, v)), c3, ss(0.6667 - soft, 0.6667 + soft, v));
+    if (pal < 3.5) { float g = v * v; return g < 0.6 ? mix(c1, c2, cl(g / 0.6)) : mix(c2, c3, cl((g - 0.6) / 0.4)); }
+    if (pal < 4.5) {
+        float q = fr(v) * 3.0;
+        if (q < 1.0) return mix(c1, c2, q);
+        if (q < 2.0) return mix(c2, c3, q - 1.0);
+        return mix(c3, c1, q - 2.0);
+    }
+    if (pal < 5.5) { float q = v * 4.0; float i = floor(q); return grad((i + ss(0.5 - soft * 2.0, 0.5 + soft * 2.0, q - i)) / 4.0); }
+    return float4(hsv(fr(v)), 1.0);
+}
+"""
+
+    /** The frame: layer pixels → the style's cell units, as [BgStyles.renderInto] maps them. */
+    private const val MAIN = """
+uniform float2 center;
+uniform float kcell;
+uniform float2 rot;
+uniform float phase;
+uniform float detail;
+uniform float zseed;
+half4 main(float2 q) {
+    float dx = (q.x - center.x) * kcell; float dy = (q.y - center.y) * kcell;
+    float v = field(dx * rot.x + dy * rot.y, -dx * rot.y + dy * rot.x, phase, detail, zseed);
+    float4 c = paint(cl(v));
+    return half4(c.rgb * c.a, c.a);
+}"""
+
+    /** Ported styles by name: the body of `float field(float x, float y, float p, float d, float z)`. */
+    val BODIES = mapOf(
+        "Starfield" to """
+    float v = 0.0;
+    for (int l = 0; l <= 2; l++) {
+        float fl = float(l);
+        float sc = 2.0 + fl * 1.5; float xx = x * sc; float yy = y * sc;
+        float ix = floor(xx); float iy = floor(yy);
+        float hh = h(ix, iy, z + fl);
+        float ox = 0.2 + 0.6 * hh + 0.08 * sin(T * (p + hh)); float oy = 0.2 + 0.6 * h(ix, iy, z + 10.0 + fl) + 0.08 * cos(T * (p + hh));
+        v = max(v, exp(-len(fr(xx) - ox, fr(yy) - oy) * (25.0 + fl * 10.0)) * (0.5 + 0.5 * sn(p + hh * 3.0)));
+    }
+    return v;""",
+        "Milky way" to """
+    float band = exp(-abs(y * 0.7 + x * 0.35) * 0.8) * flow(x * 0.5, y * 0.5, p, 0.4, 0.0, z, 4);
+    float st = cellH(x * 8.0, y * 8.0, z + 3.0) > 0.95 ? exp(-dotD(x * 8.0, y * 8.0) * 10.0) : 0.0;
+    return max(band * 1.3, st);""",
+        "Moonlight" to """
+    float dd = len(x - 1.2, y + 1.0);
+    if (dd < 0.7) return 1.0;
+    return 0.45 * exp(-(dd - 0.7) * 0.6) + 0.1 * sn(p + fbm(x * 0.3, y * 0.3, z, 2));""",
+    )
+
+    /** Full shader sources by style index, made once. */
+    private val sources: Map<Int, String> by lazy {
+        BODIES.mapNotNull { (name, body) ->
+            val i = BgStyles.indexOf(name)
+            if (i < 0) null else i to (LIB + PALETTE + "float field(float x, float y, float p, float d, float z) {" + body + "\n}\n" + MAIN)
+        }.toMap()
+    }
+
+    fun has(style: Int) = style in sources
+
+    /**
+     * Style [style] as a shader in layer pixels (see [BgStyles.render] for the settings): the
+     * field centered on ([cx], [cy]) with [unit] pixels per frame side; null = not ported.
+     */
+    fun shader(
+        style: Int, cx: Float, cy: Float, unit: Float, t: Float, speed: Int,
+        scale: Float, angle: Float, detail: Float, soft: Float, seed: Int, c1: Int, c2: Int, c3: Int,
+    ): RuntimeShader? {
+        val src = sources[style] ?: return null
+        val st = BgStyles.get(style)
+        if (st.flat) return null
+        val rad = Math.toRadians(angle.toDouble())
+        return GpuPorts.make("background ${st.name}", src) {
+            setFloatUniform("center", cx, cy)
+            // cells across the frame's short side: 12 (small) … 1 (large), as in renderInto
+            setFloatUniform("kcell", 12f * kotlin.math.exp(-2.5f * scale.coerceIn(0f, 1f)) / unit.coerceAtLeast(1f))
+            setFloatUniform("rot", cos(rad).toFloat(), sin(rad).toFloat())
+            setFloatUniform("phase", t * speed)
+            setFloatUniform("detail", detail.coerceIn(0f, 1f))
+            setFloatUniform("zseed", GpuPorts.seedF(seed * 101 + 7))
+            setFloatUniform("pal", st.pal.toFloat())
+            setFloatUniform("soft", 0.03f + soft.coerceIn(0f, 1f) * 0.3f)
+            with(GpuPorts) {
+                setColorUniform4("c1", c1); setColorUniform4("c2", c2); setColorUniform4("c3", c3)
+            }
+        }
+    }
+}

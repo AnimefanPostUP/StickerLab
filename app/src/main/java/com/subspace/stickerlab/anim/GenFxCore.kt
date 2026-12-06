@@ -418,6 +418,8 @@ internal fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.
             }
         }
         is GenK.Warp -> {
+            // ported to the GPU: no copy of the layer back to the CPU
+            if (this is GpuEffects) GpuPorts.warp(m.type, g)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN }
             val f = k.make(g) ?: return Effects.Out.NONE
             pixelOp(ctx, c) { src, dst ->
                 val o = FloatArray(4)
