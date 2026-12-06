@@ -11,13 +11,20 @@ enum class VarType(val label: String) {
     FLOAT("Float"),
     /** A curve over the loop: used by value curves (∿) instead of their own curve. */
     CURVE("Curve"),
+    /** Color stops: used by Gradient effects and particle colors instead of their own. */
+    GRADIENT("Gradient"),
 }
+
+/** A stop of a GRADIENT [InputVariable]: [color] (ARGB) at [pos] (0..1). */
+@Serializable
+data class GradientStop(val pos: Float, val color: Int)
 
 /**
  * A global input variable (Inputs tab): one named value that drives every value bound to it (a
  * caption on several texts, one size for many stickers, one curve for many value curves…).
  * INT / FLOAT: [value] in [min]..[max] (the slider's range); TEXT: [text]; CURVE: [points] joined
- * by [shape], [repeats] times per loop (like [ValueDriver]'s own curve).
+ * by [shape], [repeats] times per loop (like [ValueDriver]'s own curve); GRADIENT: color [stops]
+ * (Gradient effects bound by [VisualMod.gradientVar], particles by [Element.particleGradient]).
  */
 @Serializable
 data class InputVariable(
@@ -31,7 +38,18 @@ data class InputVariable(
     val points: List<CurvePoint> = ValueDriver.DEFAULT_POINTS,
     val shape: CurveShape = CurveShape.SMOOTH,
     val repeats: Int = 1,
+    val stops: List<GradientStop> = DEFAULT_STOPS,
 ) {
+    /** GRADIENT: the stops as the renderer uses them (at least two). */
+    val gradient: List<Gradients.Stop>
+        get() = stops.take(Gradients.MAX_STOPS).map { Gradients.Stop(it.pos.coerceIn(0f, 1f), it.color) }
+            .let { if (it.size >= 2) it else Gradients.even(DEFAULT_STOPS.map { s -> s.color }) }
+
+    companion object {
+        val DEFAULT_STOPS = listOf(GradientStop(0f, 0xFFFF3D7F.toInt()), GradientStop(0.5f, 0xFFFFC23D.toInt()), GradientStop(1f, 0xFF3DD9FF.toInt()))
+        fun stopsOf(s: List<Gradients.Stop>) = s.map { GradientStop(it.pos, it.color) }
+    }
+
     /** The number as it is written into bound values (whole for INT). */
     val number: Float get() = if (type == VarType.INT) Math.round(value).toFloat() else value
 
@@ -58,10 +76,32 @@ object Variables {
     /** The variable the value at [path] is bound to (through its input field). */
     fun boundTo(doc: AnimDoc, path: String): InputVariable? = of(doc, doc.inputs.firstOrNull { it.path == path }?.variable)
 
-    /** What uses variable [id]: bound values and value curves (property paths). */
+    /** What uses variable [id]: bound values, value curves, Gradient effects and particle systems (property paths). */
     fun usages(doc: AnimDoc, id: String): List<String> =
         doc.inputs.filter { it.variable == id && Props.exists(doc, it.path) }.map { it.path } +
-            doc.drivers.filter { it.variable == id && Props.exists(doc, it.path) }.map { it.path }
+            doc.drivers.filter { it.variable == id && Props.exists(doc, it.path) }.map { it.path } +
+            allElements(doc).flatMap { el -> el.mods.filter { it.gradientVar == id }.map { Props.mod(el.id, it.id) } } +
+            allElements(doc).filter { it.particleGradient == id }.map { Props.particlesAll(it.id) }
+
+    /** Every element with the camera (it has effects too). */
+    private fun allElements(doc: AnimDoc) = doc.elements + doc.camera
+
+    /** The gradient of [id] (a GRADIENT variable), null = none / another type. */
+    fun gradient(doc: AnimDoc, id: String?): List<Gradients.Stop>? = of(doc, id)?.takeIf { it.type == VarType.GRADIENT }?.gradient
+
+    /** [doc] with every Gradient effect bound to a gradient variable holding its stops. */
+    private fun applyGradients(doc: AnimDoc): AnimDoc {
+        var d = doc
+        for (el in allElements(doc)) {
+            if (el.mods.none { it.gradientVar != null }) continue
+            val mods = el.mods.map { m ->
+                val g = gradient(doc, m.gradientVar) ?: return@map m
+                if (Gradients.stops(m) == g) m else Gradients.withStops(m, g)
+            }
+            if (mods != el.mods) d = d.updateElement(el.id) { it.copy(mods = mods) }
+        }
+        return d
+    }
 
     /** A new variable's name: "<type> n", the first n not taken. */
     fun freeName(doc: AnimDoc, type: VarType): String {
@@ -73,14 +113,14 @@ object Variables {
     /** Every variable's value written into the values bound to it. */
     fun apply(doc: AnimDoc): AnimDoc {
         if (doc.variables.isEmpty()) return doc
-        var d = doc
+        var d = applyGradients(doc)
         for (f in doc.inputs) {
             val v = of(doc, f.variable) ?: continue
             if (!Props.exists(d, f.path) || typeFor(d, f.path) != v.type) continue
             when (v.type) {
                 VarType.TEXT -> if (Props.text(d, f.path) != v.text) d = Props.setText(d, f.path, v.text)
                 VarType.INT, VarType.FLOAT -> if (Props.number(d, f.path) != v.number) d = Props.setNumber(d, f.path, v.number)
-                VarType.CURVE -> Unit
+                VarType.CURVE, VarType.GRADIENT -> Unit
             }
         }
         return d
@@ -109,16 +149,38 @@ object Variables {
                     val a = Props.number(after, f.path)
                     if (a != null && a != Props.number(before, f.path)) v.copy(value = a) else null
                 }
-                VarType.CURVE -> null
+                VarType.CURVE, VarType.GRADIENT -> null
             } ?: continue
             d = d.copy(variables = d.variables.map { if (it.id == id) nv else it })
+        }
+        // a bound Gradient effect's stops edited directly: its variable takes them
+        for (el in allElements(after)) for (m in el.mods) {
+            val id = m.gradientVar ?: continue
+            val v = of(d, id)?.takeIf { it.type == VarType.GRADIENT } ?: continue
+            if (of(before, id) != v) continue
+            val old = before.element(el.id)?.mod(m.id) ?: continue
+            if (old.gradientVar != id) continue
+            val now = Gradients.stops(m)
+            if (now == Gradients.stops(old) || now == v.gradient) continue
+            d = d.copy(variables = d.variables.map { if (it.id == id) v.copy(stops = InputVariable.stopsOf(now)) else it })
         }
         return apply(d)
     }
 
-    /** Variable [id] removed: what was bound to it keeps its value; value curves keep its curve as their own. */
+    /** Variable [id] removed: what was bound to it keeps its value; value curves keep its curve, Gradient effects their stops. */
     fun remove(doc: AnimDoc, id: String): AnimDoc {
         val v = of(doc, id) ?: return doc
+        var d0 = doc
+        for (el in allElements(doc)) {
+            if (el.mods.none { it.gradientVar == id } && el.particleGradient != id) continue
+            d0 = d0.updateElement(el.id) { e ->
+                e.copy(
+                    mods = e.mods.map { if (it.gradientVar == id) it.copy(gradientVar = null) else it },
+                    particleGradient = if (e.particleGradient == id) "" else e.particleGradient,
+                )
+            }
+        }
+        val doc = d0
         return doc.copy(
             variables = doc.variables.filter { it.id != id },
             inputs = doc.inputs.map { if (it.variable == id) it.copy(variable = null) else it },

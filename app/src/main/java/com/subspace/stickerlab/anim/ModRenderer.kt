@@ -717,21 +717,33 @@ abstract class Effects(val w: Int, val h: Int) {
         c.drawCircle(light.x, light.y, size, paint)
         // the streak: a thin, wide glow through the light
         val st = m.p("streak")
+        // the flare's direction (0° = across, clockwise): turns the streak, and the reflections when they follow it
+        val angle = m.p("angle")
         if (st > 0f) {
             val len = size * (1f + st * 5f)
             val g = RadialGradient(0f, 0f, 1f, intArrayOf(withA(col, str * 0.9f), withA(col, str * 0.25f), 0), floatArrayOf(0f, 0.3f, 1f), Shader.TileMode.CLAMP)
-            g.setLocalMatrix(Matrix().apply { setScale(len, size * 0.06f); postTranslate(light.x, light.y) })
+            g.setLocalMatrix(Matrix().apply { setScale(len, size * 0.06f) })
             paint.shader = g
-            c.drawRect(light.x - len, light.y - size * 0.06f, light.x + len, light.y + size * 0.06f, paint)
+            val k = c.save()
+            c.translate(light.x, light.y)
+            c.rotate(angle)
+            c.drawRect(-len, -size * 0.06f, len, size * 0.06f, paint)
+            c.restoreToCount(k)
         }
+        // where the reflections run to: through the center, or along the direction (as far away as the center is, at least half the frame)
+        val target = if (m.i("aim") == 1) {
+            val d = max(hypot(center.x - light.x, center.y - light.y), ctx.unit * 0.5f)
+            val r = Math.toRadians(angle.toDouble())
+            PointF(light.x + d * cos(r).toFloat(), light.y + d * sin(r).toFloat())
+        } else center
         // the reflections: circles along the line from the light through the center
         val n = m.i("ghosts")
         val gc = m.c("ghost")
         val hsv = FloatArray(3)
         for (i in 0 until n) {
             val f = 0.4f + 1.9f * hash01(i, 7, ctx.seed)
-            val x = light.x + (center.x - light.x) * f
-            val y = light.y + (center.y - light.y) * f
+            val x = light.x + (target.x - light.x) * f
+            val y = light.y + (target.y - light.y) * f
             val r = size * (0.08f + 0.35f * hash01(i, 13, ctx.seed))
             Color.colorToHSV(gc, hsv)
             hsv[0] = (hsv[0] + 50f * (hash01(i, 19, ctx.seed) - 0.5f) + 360f) % 360f

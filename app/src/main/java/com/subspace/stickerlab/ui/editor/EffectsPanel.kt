@@ -80,6 +80,18 @@ import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.BorderStyle
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.AutoAwesomeMosaic
+import androidx.compose.material.icons.filled.CropFree
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.filled.TextRotationAngleup
+import androidx.compose.material.icons.filled.FormatColorText
+import androidx.compose.material.icons.filled.Mood
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -88,6 +100,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -98,6 +111,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.font.FontWeight
@@ -108,6 +122,9 @@ import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.AnchorMode
 import com.subspace.stickerlab.data.ClipEntry
 import com.subspace.stickerlab.data.ElementKind
+import com.subspace.stickerlab.data.FxCat
+import com.subspace.stickerlab.data.FxCategories
+import com.subspace.stickerlab.data.FxTab
 import com.subspace.stickerlab.data.Links
 import com.subspace.stickerlab.data.ModBlend
 import com.subspace.stickerlab.data.ModGroup
@@ -326,6 +343,7 @@ private fun ModCard(
             SectionBox(boxKey("look"), if (hasColors || hasPlace || hasMotion) "Look" else "Settings", look.size) { params(look) }
         }
         if (m.type == ModType.GRADIENT) SectionBox(boxKey("gradient"), "Gradient") {
+            GradientVariableRow(m, elId, vm)
             GradientEditor(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
         }
         if (m.type == ModType.CURVES) SectionBox(boxKey("curves"), "Curves") {
@@ -459,21 +477,32 @@ fun ColorAdjustSection(ui: EditorUi, vm: EditorViewModel) {
     }
 }
 
-/** The icon of an effect group (the jump strip of the add menu). */
-fun groupIcon(g: ModGroup): androidx.compose.ui.graphics.vector.ImageVector = when (g) {
-    ModGroup.COLOR -> Icons.Filled.Palette
-    ModGroup.FILTER -> Icons.Filled.FilterVintage
-    ModGroup.STYLIZE -> Icons.Filled.Brush
-    ModGroup.MATERIAL -> Icons.Filled.Texture
-    ModGroup.LIGHT -> Icons.Filled.LightMode
-    ModGroup.DISTORT -> Icons.Filled.Waves
-    ModGroup.TRANSITION -> Icons.Filled.SwapHoriz
-    ModGroup.OVERLAY -> Icons.Filled.Layers
-    ModGroup.CAMERA -> Icons.Filled.PhotoCamera
-    ModGroup.REACTION -> Icons.Filled.EmojiEmotions
-    ModGroup.MEME -> Icons.Filled.TagFaces
-    ModGroup.TEXT -> Icons.Filled.TextFields
-    ModGroup.BACKGROUND -> Icons.Filled.Wallpaper
+/** The icon of an effect category (the jump strip of the add menu). */
+fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c) {
+    FxCat.COLOR -> Icons.Filled.Palette
+    FxCat.FILTER -> Icons.Filled.FilterVintage
+    FxCat.RETRO -> Icons.Filled.Tv
+    FxCat.STYLIZE -> Icons.Filled.Brush
+    FxCat.OUTLINE -> Icons.Filled.BorderStyle
+    FxCat.MATERIAL -> Icons.Filled.Texture
+    FxCat.LIGHT -> Icons.Filled.LightMode
+    FxCat.ELEMENTAL -> Icons.Filled.LocalFireDepartment
+    FxCat.BLUR -> Icons.Filled.BlurOn
+    FxCat.GLITCH -> Icons.Filled.BrokenImage
+    FxCat.WARP -> Icons.Filled.Waves
+    FxCat.REPEAT -> Icons.Filled.AutoAwesomeMosaic
+    FxCat.TRANSITION -> Icons.Filled.SwapHoriz
+    FxCat.CAMERA -> Icons.Filled.PhotoCamera
+    FxCat.DECALS -> Icons.Filled.EmojiEmotions
+    FxCat.MEME -> Icons.Filled.TagFaces
+    FxCat.PATTERNS -> Icons.Filled.Wallpaper
+    FxCat.WEATHER -> Icons.Filled.Cloud
+    FxCat.PARTICLES -> Icons.Filled.Celebration
+    FxCat.FRAME_OVERLAY -> Icons.Filled.CropFree
+    FxCat.TEXT_IN_OUT -> Icons.AutoMirrored.Filled.Login
+    FxCat.TEXT_MOTION -> Icons.Filled.TextRotationAngleup
+    FxCat.TEXT_LOOK -> Icons.Filled.FormatColorText
+    FxCat.TEXT_MOOD -> Icons.Filled.Mood
 }
 
 /**
@@ -526,29 +555,23 @@ fun AddEffectGrid(
         // searching: the matches of all tabs, by name or by their group's / category's name
         LaunchedEffect(Unit) { onBackgrounds() }
         fun hit(vararg names: String) = names.any { q in it.lowercase() }
-        val fx = ModSpecs.byGroup().filter { (g, _) -> g != ModGroup.BACKGROUND && (g != ModGroup.TEXT || textAllowed(kind)) }
-            .map { (g, l) -> g to l.filter { it.type != ModType.BEND && hit(it.label, g.label) } }.filter { it.second.isNotEmpty() }
-        val pats = ModSpecs.byGroup()[ModGroup.BACKGROUND].orEmpty().filter { it.type != ModType.BACKGROUND && hit(it.label, "Patterns", "Backgrounds") }
+        val tabNames = mapOf(FxTab.EFFECTS to "Effects", FxTab.BACKGROUNDS to "Backgrounds", FxTab.TEXT to "Text")
+        val fx = menuCats(kind).filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }
+            .map { (c, l) -> c to l.filter { hit(it.label, c.label, tabNames[c.tab].orEmpty()) } }.filter { it.second.isNotEmpty() }
         val bgs = bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci && hit(bs.styles[it].name, bs.CATEGORIES[ci]) } }
             .filter { it.second.isNotEmpty() }
         if (nav != null) androidx.compose.runtime.SideEffect {
-            nav.groups = fx.map { (g, _) -> g.label to groupIcon(g) } +
-                (if (pats.isNotEmpty()) listOf("Patterns" to Icons.Filled.Wallpaper) else emptyList()) +
-                bgs.map { (ci, _) -> bs.CATEGORIES[ci] to bgCategoryIcon(ci) }
+            nav.groups = fx.map { (c, _) -> c.label to catIcon(c) } + bgs.map { (ci, _) -> bs.CATEGORIES[ci] to bgCategoryIcon(ci) }
         }
-        fx.forEach { (g, specs) ->
-            PickerGroupTitle(g.label, nav)
+        fx.forEach { (c, specs) ->
+            PickerGroupTitle(c.label, nav)
             EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
-        }
-        if (pats.isNotEmpty()) {
-            PickerGroupTitle("Patterns", nav)
-            EffectTiles(pats, columns, previews, tick, tried, onTry, onPick)
         }
         bgs.forEach { (ci, list) ->
             PickerGroupTitle(bs.CATEGORIES[ci], nav)
             bgTiles(list)
         }
-        if (fx.isEmpty() && pats.isEmpty() && bgs.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
+        if (fx.isEmpty() && bgs.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
         return
     }
     // tabs (icons in the title row): the normal effects, the backgrounds and the effects only a text has
@@ -556,13 +579,15 @@ fun AddEffectGrid(
     val textTab = tab == FX_TAB_TEXT && textAllowed(kind)
     if (bgTab) LaunchedEffect(Unit) { onBackgrounds() }
     if (bgTab) {
-        // Pattern (and later ready-made ones), then the variations by category
-        val own = ModSpecs.byGroup()[ModGroup.BACKGROUND].orEmpty().filter { it.type != ModType.BACKGROUND }
+        // what fills the frame (pattern, weather, particles, frame overlays), then the variations by category
+        val own = menuCats(kind).filter { it.first.tab == FxTab.BACKGROUNDS }
         if (nav != null) androidx.compose.runtime.SideEffect {
-            nav.groups = listOf("Patterns" to Icons.Filled.Wallpaper) + bs.ORDER.map { i -> bs.CATEGORIES[i] to bgCategoryIcon(i) }
+            nav.groups = own.map { (c, _) -> c.label to catIcon(c) } + bs.ORDER.map { i -> bs.CATEGORIES[i] to bgCategoryIcon(i) }
         }
-        PickerGroupTitle("Patterns", nav)
-        EffectTiles(own, columns, previews, tick, tried, onTry, onPick)
+        own.forEach { (c, specs) ->
+            PickerGroupTitle(c.label, nav)
+            EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
+        }
         bs.ORDER.forEach { ci ->
             val name = bs.CATEGORIES[ci]
             PickerGroupTitle(name, nav)
@@ -571,20 +596,26 @@ fun AddEffectGrid(
         Hint("Backgrounds fill the frame behind the element (Blend: Over lays them on top). Hold one to try it; tap it then to keep it.")
         return
     }
-    // Bones are added from the Motion tab; backgrounds have their own tab
-    val groups = ModSpecs.byGroup().filter { (g, _) -> g != ModGroup.BACKGROUND && (g == ModGroup.TEXT) == textTab }
-        .map { (g, l) -> g to l.filter { it.type != ModType.BEND } }.filter { it.second.isNotEmpty() }
-    if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { (g, _) -> g.label to groupIcon(g) } }
-    groups.forEach { (g: ModGroup, specs) ->
-        PickerGroupTitle(g.label, nav)
+    // Bones are added from the Motion tab; backgrounds and text effects have their own tabs
+    val groups = menuCats(kind).filter { it.first.tab == if (textTab) FxTab.TEXT else FxTab.EFFECTS }
+    if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { (c, _) -> c.label to catIcon(c) } }
+    groups.forEach { (c, specs) ->
+        PickerGroupTitle(c.label, nav)
         EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
     }
     Hint("Hold an effect to try it on the element (orange); tap it then to keep it, close with X to drop it.")
 }
 
-const val FX_TAB_EFFECTS = 0
-const val FX_TAB_BACKGROUNDS = 1
-const val FX_TAB_TEXT = 2
+const val FX_TAB_EFFECTS = FxTab.EFFECTS
+const val FX_TAB_BACKGROUNDS = FxTab.BACKGROUNDS
+const val FX_TAB_TEXT = FxTab.TEXT
+
+/**
+ * The add menu's categories with their effects: without Bones (added from the Motion tab) and the
+ * Background effect (its variations are tiles of their own).
+ */
+private fun menuCats(kind: ElementKind?): List<Pair<FxCat, List<com.subspace.stickerlab.data.ModSpec>>> =
+    FxCategories.byCat.map { (c, l) -> c to l.filter { it.type != ModType.BEND && it.type != ModType.BACKGROUND } }.filter { it.second.isNotEmpty() }
 
 /** The Text tab only where text effects work: a Text (or an FX Bundle, which may hold texts). */
 private fun textAllowed(kind: ElementKind?) = kind == ElementKind.TEXT || kind == ElementKind.FX_BUNDLE
@@ -603,7 +634,12 @@ fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
         Triple(FX_TAB_BACKGROUNDS, Icons.Filled.Wallpaper, "Backgrounds"),
         if (textAllowed(kind)) Triple(FX_TAB_TEXT, Icons.Filled.TextFields, "Text effects") else null,
     )
-    val shown = shownFxTab(tab, kind)
+    MenuTabIcons(tabs, shownFxTab(tab, kind), onTab)
+}
+
+/** A menu's tabs as a pill of icon buttons ([tabs]: index, icon, label); [shown] is lit. */
+@Composable
+fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, onTab: (Int) -> Unit) {
     Row(
         Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
         verticalAlignment = Alignment.CenterVertically,
@@ -622,16 +658,39 @@ fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
     }
 }
 
-/** The add-effect menu's search field (shown while [searching]). */
+/**
+ * The add-effect menu's second row (under its title): a small search field (not blank = the
+ * matches of every tab) and the blend new effects get.
+ */
 @Composable
-fun AddEffectToolbar(searching: Boolean, query: String, onQuery: (String) -> Unit) {
-    if (!searching) return
-    OutlinedTextField(
-        query, onQuery, Modifier.fillMaxWidth().padding(bottom = 4.dp).typeAboveKeyboard("Search effects & backgrounds", query, onQuery), singleLine = true,
-        placeholder = { Text("Search effects & backgrounds", fontSize = 12.sp) },
-        textStyle = MaterialTheme.typography.bodySmall,
-        trailingIcon = if (query.isNotEmpty()) ({ MiniButton(Icons.Filled.Close, "Clear") { onQuery("") } }) else null,
-    )
+fun AddEffectToolbar(query: String, onQuery: (String) -> Unit, blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val ink = MaterialTheme.colorScheme.onSurfaceVariant
+        Row(
+            Modifier.weight(1f).height(28.dp).clip(RoundedCornerShape(8.dp))
+                .border(1.dp, if (query.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                .padding(start = 6.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Search, null, Modifier.size(14.dp), tint = ink)
+            Spacer(Modifier.width(4.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) Text("Search effects & backgrounds", fontSize = 11.sp, color = ink.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicTextField(
+                    query, onQuery, singleLine = true,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.fillMaxWidth().typeAboveKeyboard("Search effects & backgrounds", query, onQuery),
+                )
+            }
+            if (query.isNotEmpty()) {
+                Box(Modifier.size(22.dp).clip(RoundedCornerShape(11.dp)).clickable { onQuery("") }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Close, "Clear", Modifier.size(14.dp), tint = ink)
+                }
+            }
+        }
+        FxBlendButton(blend, onBlend)
+    }
 }
 
 /**
@@ -741,3 +800,34 @@ private fun bgCategoryIcon(i: Int): androidx.compose.ui.graphics.vector.ImageVec
 private val CheckerBrush = androidx.compose.ui.graphics.Brush.linearGradient(
     listOf(androidx.compose.ui.graphics.Color(0xFF3A3A44), androidx.compose.ui.graphics.Color(0xFF2A2A32)),
 )
+
+/**
+ * Which stops a Gradient effect uses: its own, or a global Gradient variable (Inputs tab; editing
+ * the stops here then changes it for everything that uses it), or a new one made from these.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GradientVariableRow(m: com.subspace.stickerlab.data.VisualMod, elId: String, vm: EditorViewModel) {
+    val doc = vm.ui.collectAsState().value.doc
+    val vars = doc.variables.filter { it.type == com.subspace.stickerlab.data.VarType.GRADIENT }
+    val global = vars.firstOrNull { it.id == m.gradientVar }
+    var naming by remember(m.id) { mutableStateOf(false) }
+    Text("Global", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        FilterChip(global == null, { vm.setModGradientVar(elId, m.id, null) }, label = { Text("Own", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        vars.forEach { v ->
+            FilterChip(
+                global?.id == v.id, { vm.setModGradientVar(elId, m.id, v.id) },
+                label = { Text("🌐 " + v.name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp),
+                leadingIcon = { GradientSwatch(v.gradient, Modifier.size(width = 18.dp, height = 10.dp)) },
+            )
+        }
+        FilterChip(naming, { naming = !naming }, label = { Text("+ New global", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+    }
+    if (naming) {
+        NameAndCreate(com.subspace.stickerlab.data.Variables.freeName(doc, com.subspace.stickerlab.data.VarType.GRADIENT), "Make global") { name ->
+            vm.modGradientToVariable(elId, m.id, name); naming = false
+        }
+    }
+    if (global != null) Hint("Global gradient \"${global.name}\": editing the stops here changes everything that uses it (also in Resources › Inputs).")
+}

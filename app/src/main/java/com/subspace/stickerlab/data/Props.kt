@@ -19,6 +19,7 @@ package com.subspace.stickerlab.data
  * - `e/<el>/ln/<key>` the Camera's lens value ([LensSpecs]); `e/<el>/t/depth` an element's depth for it
  * - `a/<anchor>/<x|y>` anchor position
  * - `b/<speed|scale|angle|opacity>` backdrop, `bc/<a|b>` backdrop colors
+ * - `vc/<variable>/<i>` the color of stop i of a Gradient variable
  */
 object Props {
     enum class Type { NUMBER, COLOR, TEXT, EFFECT, MOTION, PARTICLES, ANCHOR, IMAGE, OTHER }
@@ -75,6 +76,7 @@ object Props {
     fun anchor(id: String, field: String) = "a/$id/$field"
     fun backdrop(field: String) = "b/$field"
     fun backdropColor(which: String) = "bc/$which"
+    fun varStopColor(variable: String, i: Int) = "vc/$variable/$i"
 
     private fun parts(path: String) = path.split('/')
 
@@ -82,6 +84,7 @@ object Props {
         val p = parts(path)
         return when {
             p.size >= 2 && p[0] == "bc" -> Type.COLOR
+            p.size >= 3 && p[0] == "vc" -> Type.COLOR
             p.size >= 2 && p[0] == "b" -> Type.NUMBER
             p.size >= 3 && p[0] == "a" -> Type.NUMBER
             p.size < 3 || p[0] != "e" -> Type.OTHER
@@ -316,6 +319,7 @@ object Props {
     fun color(doc: AnimDoc, path: String): Int? {
         val p = parts(path)
         if (p[0] == "bc" && p.size >= 2) return if (p[1] == "a") doc.backdrop.colorA else doc.backdrop.colorB
+        if (p[0] == "vc" && p.size >= 3) return Variables.of(doc, p[1])?.stops?.getOrNull(p[2].toIntOrNull() ?: -1)?.color
         if (p[0] != "e" || p.size < 3) return null
         val el = doc.element(p[1]) ?: return null
         return when (p[2]) {
@@ -333,6 +337,12 @@ object Props {
         val p = parts(path)
         if (p[0] == "bc" && p.size >= 2) {
             return doc.copy(backdrop = if (p[1] == "a") doc.backdrop.copy(colorA = c) else doc.backdrop.copy(colorB = c))
+        }
+        if (p[0] == "vc" && p.size >= 3) {
+            val i = p[2].toIntOrNull() ?: return doc
+            return doc.copy(variables = doc.variables.map { v ->
+                if (v.id != p[1] || i !in v.stops.indices) v else v.copy(stops = v.stops.mapIndexed { k, s -> if (k == i) s.copy(color = c) else s })
+            })
         }
         if (p[0] != "e" || p.size < 3) return doc
         return doc.updateElement(p[1]) { el ->
@@ -409,6 +419,7 @@ object Props {
         val p = parts(path)
         if (p[0] == "b") return "Backdrop › " + (BACKDROP_SPECS.firstOrNull { it.key == p.getOrNull(1) }?.label ?: p.getOrNull(1).orEmpty())
         if (p[0] == "bc") return "Backdrop › Color " + if (p.getOrNull(1) == "a") "1" else "2"
+        if (p[0] == "vc") return "🌐 " + (Variables.of(doc, p.getOrNull(1))?.name ?: "?") + " › Stop " + ((p.getOrNull(2)?.toIntOrNull() ?: 0) + 1)
         if (p[0] == "a") return "Anchor " + (doc.anchor(p.getOrNull(1))?.name ?: "?") + " › " + p.getOrNull(2).orEmpty().uppercase()
         if (p[0] != "e" || p.size < 2) return path
         val el = doc.element(p[1])
@@ -464,6 +475,7 @@ object Props {
         return when (p[0]) {
             "b", "bc" -> true
             "a" -> doc.anchor(p.getOrNull(1)) != null
+            "vc" -> Variables.of(doc, p.getOrNull(1))?.stops?.indices?.contains(p.getOrNull(2)?.toIntOrNull() ?: -1) == true
             "e" -> {
                 val el = doc.element(p.getOrNull(1)) ?: return false
                 if (p.getOrNull(2) in listOf("x", "xc", "xt") && p.size >= 4) el.mod(p[3]) != null else true

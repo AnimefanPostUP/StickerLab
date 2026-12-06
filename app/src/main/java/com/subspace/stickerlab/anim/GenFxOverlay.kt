@@ -77,20 +77,24 @@ internal fun GenReg.overlayFx() {
         colors = listOf(col("color", "Glow", 0xFFD4FF4A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.EMBERS, "Embers", O, "Glowing embers rising and flickering out.",
+        ModType.EMBERS, "Embers", O, "Glowing embers rising and flickering out, from their hot color to their cooling one.",
         listOf(cnt(30, 100), size("Ember size", 0.3f), speed("Rises / loop", 1, 6, 1), seed()),
         draw { c, p ->
             val fr0 = frame; val s = (0.003f + p("size") * 0.01f) * u
+            val hot = col("hot"); val cool = col("cool")
             for (k in 0 until i("count")) {
                 val q = fr(sp * t + hash(k, 1))
                 val y = fr0.bottom - q * fr0.height()
                 val x = fr0.left + hash(k, 2) * fr0.width() + s * 6f * osc(2, hash(k, 3)) + q * s * 10f * (hash(k, 4) - 0.5f)
                 val life = sin(PIF * q)
-                fill(p, withA(mix(0xFFFFD050.toInt(), 0xFFFF3010.toInt(), q), (life * 255).toInt()))
+                // the color's own alpha counts too (a see-through color = fainter embers)
+                val cc = mix(hot, cool, q)
+                fill(p, withA(cc, (life * (cc ushr 24)).toInt()))
                 c.drawCircle(x, y, s * (0.6f + life), p)
             }
             true
         },
+        colors = listOf(col("hot", "Hot", 0xFFFFD050), col("cool", "Cooling", 0xFFFF3010)),
         blend = ModBlend.ADD, clip = false,
     )
     fx(

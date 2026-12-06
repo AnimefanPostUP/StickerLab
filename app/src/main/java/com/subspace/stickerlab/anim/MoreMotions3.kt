@@ -442,7 +442,7 @@ internal object MoreMotions3 {
                 m.postRotate(e * 6f * sin(2f * ph), p.x, p.y)
                 m.postTranslate(a * 0.08f * s * sin(ph), -0.03f * s * abs(sin(2f * ph)))
             }
-            else -> return false
+            else -> return MoreMotions4.apply(name, fx, t, s, hw, hh, m, pv)
         }
         return true
     }

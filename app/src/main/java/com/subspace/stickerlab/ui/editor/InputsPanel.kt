@@ -106,7 +106,7 @@ fun InputsPanel(
 
     // ---- global variables ----
     Foldout("inputs/vars", "Variables" + if (doc.variables.isEmpty()) "" else " (${doc.variables.size})", Icons.Filled.Public) {
-        doc.variables.forEachIndexed { i, v -> VariableRow(v, i, doc.variables.size, doc, vm, t) }
+        doc.variables.forEachIndexed { i, v -> VariableRow(v, i, doc.variables.size, doc, vm, t, onColor) }
         if (doc.variables.isEmpty()) Hint("No variables yet: add one below.")
     }
     Foldout("inputs/addvar", "Add a variable", Icons.Filled.Add, defaultOpen = false) {
@@ -123,7 +123,7 @@ fun InputsPanel(
         Hint(
             "Input fields: values you change often, collected here (tap a value › Input field). Variables are global inputs: " +
                 "bind any number or text to one (tap the value › Input field › pick the variable) and all of them follow it. " +
-                "A Curve variable can drive many value curves (∿) at once.",
+                "A Curve variable can drive many value curves (∿) at once; a Gradient variable colors many Gradient effects and particle systems.",
         )
         Hint("✎ marks input fields in the other tabs, 🌐 a value that follows a variable. A field driven by a link follows its source.")
     }
@@ -132,7 +132,7 @@ fun InputsPanel(
 /** A global variable: name, value editor (range for numbers, the curve for curves) and what uses it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, vm: EditorViewModel, t: Float) {
+private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, vm: EditorViewModel, t: Float, onColor: ColorOpener) {
     var renaming by remember(v.id) { mutableStateOf(false) }
     // each variable folds on its own (kept, like the sections)
     com.subspace.stickerlab.ui.common.Folds.Init()
@@ -164,6 +164,7 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
                         VarType.INT -> Math.round(v.value).toString()
                         VarType.FLOAT -> "%.2f".format(v.value)
                         VarType.CURVE -> v.shape.label
+                        VarType.GRADIENT -> "${v.stops.size} stops"
                     }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
             }
@@ -226,11 +227,19 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
                     }
                 }
             }
+            VarType.GRADIENT -> {
+                GradientStopsEditor(
+                    v.id, v.gradient, { st, live -> vm.updateVariable(v.id, live) { it.copy(stops = InputVariable.stopsOf(st)) } }, vm::commit,
+                    colorPath = { i -> com.subspace.stickerlab.data.Props.varStopColor(v.id, i) },
+                    title = { i -> "${v.name}: stop ${i + 1}" }, onColor = onColor,
+                )
+            }
         }
         val uses = Variables.usages(doc, v.id)
         Text(
             if (uses.isEmpty()) {
                 if (v.type == VarType.CURVE) "Not used yet: open a value's curve (∿) and pick it under Curve."
+                else if (v.type == VarType.GRADIENT) "Not used yet: pick it in a Gradient effect (Gradient › Global) or a particle system's Color (gradient modes)."
                 else "Not used yet: tap a value › Input field › pick \"${v.name}\"."
             } else "Used by: " + uses.joinToString(", ") { Props.label(doc, it) },
             fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp, top = 2.dp),

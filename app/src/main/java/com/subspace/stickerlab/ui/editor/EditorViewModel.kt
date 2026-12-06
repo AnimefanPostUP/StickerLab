@@ -778,6 +778,29 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** Gradient effect [modId] of [elId] uses gradient variable [varId] (null = its own stops, kept as they are). */
+    fun setModGradientVar(elId: String, modId: String, varId: String?) = edit { d ->
+        d.updateElement(elId) { e -> e.updateMod(modId) { it.copy(gradientVar = varId) } }
+    }
+
+    /** A new gradient variable named [name] from the stops of Gradient effect [modId] of [elId] (which then uses it). */
+    fun modGradientToVariable(elId: String, modId: String, name: String) {
+        val d0 = _ui.value.doc
+        val m = d0.element(elId)?.mod(modId) ?: return
+        val type = com.subspace.stickerlab.data.VarType.GRADIENT
+        val v = com.subspace.stickerlab.data.InputVariable(
+            name = name.ifBlank { com.subspace.stickerlab.data.Variables.freeName(d0, type) }, type = type,
+            stops = com.subspace.stickerlab.data.InputVariable.stopsOf(com.subspace.stickerlab.data.Gradients.stops(m)),
+        )
+        edit { d -> d.copy(variables = d.variables + v).updateElement(elId) { e -> e.updateMod(modId) { it.copy(gradientVar = v.id) } } }
+    }
+
+    /** Particle system [elId] colors from gradient variable [varId] (gradient color modes); a new one when [varId] is null and [create]. */
+    fun setParticleGradient(elId: String, varId: String?, create: Boolean = false) {
+        val id = if (varId == null && create) addVariable(com.subspace.stickerlab.data.VarType.GRADIENT) else varId
+        edit { d -> d.updateElement(elId) { it.copy(particleGradient = id.orEmpty()) } }
+    }
+
     /** A new global curve named [name] from the value curve of [path] (which then uses it). */
     fun driverToVariable(path: String, name: String) {
         val d0 = _ui.value.doc
@@ -944,12 +967,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         showMessage("Speed curve used for every motion of this element")
     }
 
-    /** A new Background at the bottom of the scene (top level), selected: a Solid Background effect to start with. */
+    /** A new Background at the bottom of the scene (top level), selected: empty (its look is added in the FX tab). */
     fun addBackground() {
-        val el = Element(
-            id = Ids.new("bg"), name = "Background", kind = ElementKind.BACKGROUND,
-            mods = listOf(backgroundMod(com.subspace.stickerlab.anim.BgStyles.BASICS)),
-        )
+        val el = Element(id = Ids.new("bg"), name = "Background", kind = ElementKind.BACKGROUND)
         edit { d -> d.copy(elements = listOf(el) + d.elements) }
         select(el.id)
     }
@@ -1307,6 +1327,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         d.updateElement(elId) { e -> e.copy(rig = e.rig.copy(bones = e.rig.bones.map { if (it.id == boneId) it.copy(showName = on) else it })) }
     }
 
+    /** Lists bone [boneId] of [elId] in the hierarchy (or not; one with elements on it stays listed anyway). */
+    fun setBoneInHierarchy(elId: String, boneId: String, on: Boolean) = edit { d ->
+        d.updateElement(elId) { e -> e.copy(rig = e.rig.copy(bones = e.rig.bones.map { if (it.id == boneId) it.copy(inHierarchy = on) else it })) }
+    }
+
     /**
      * Hangs [id] on bone [boneId] of [parentId]'s rig (it swings, moves and stretches with that
      * bone), keeping where it is on screen.
@@ -1464,7 +1489,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         val d2 = previewDoc(uNow).copy(livePose = pose)
                         drawingJob = launch {
                             val r = withContext(renderThread) {
-                                runCatching { renderer.render(previewCache, d2, i, frames, false).asImageBitmap() to overlayAt(d2, i, uNow, false) }.getOrNull()
+                                runCatching { synchronized(renderer) { renderer.render(previewCache, d2, i, frames, false) }.asImageBitmap() to overlayAt(d2, i, uNow, false) }.getOrNull()
                             }
                             if (r != null && physJob?.isActive == true) { _frame.value = r.first; _overlay.value = r.second }
                         }
@@ -2570,7 +2595,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 com.subspace.stickerlab.anim.LayerHistory.focus = u.selectedId
                 perfMeter.seen(doc)
                 val showAnchors = u.showAnchors || u.placing?.kind?.showsAnchors == true
-                val rigKey = listOf(u.rigTool, rigFinger, rigLinkFrom to rigPendingTap, u.selectedBone, appPrefs.settings.value.boneShowBones)
+                val rigKey = listOf(u.rigTool, rigFinger, rigLinkFrom to rigPendingTap, u.selectedBone, appPrefs.settings.value.boneShowBones, appPrefs.settings.value.boneAllNames)
                 val phys = physEpoch
                 if (doc !== shownView && doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || rigKey != shownRig || u.cameraView != shownCam || phys != shownPhys) {
                     fun shown() {
@@ -2660,7 +2685,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val t0 = System.nanoTime()
         liveRenders.incrementAndGet()
         val img = try {
-            renderer.render(previewCache, doc, i, doc.output.frames, cameraView).asImageBitmap()
+            synchronized(renderer) { renderer.render(previewCache, doc, i, doc.output.frames, cameraView) }.asImageBitmap()
         } finally {
             liveRenders.decrementAndGet()
         }
@@ -2684,8 +2709,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun renderAhead(fc: FrameCache) {
         val prev = ahead
         ahead = viewModelScope.launch(Dispatchers.Default) {
-            // the workers of the last document must be done before their renderers are used again
-            prev?.cancelAndJoin()
+            // the workers of the last document must be done before their renderers are used again;
+            // waited for even if this run is cancelled meanwhile (else the next run would only wait
+            // for this one, not for those still drawing, and two threads would share a renderer)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { prev?.cancelAndJoin() }
             val n = fc.frames.length()
             if (n == 0) return@launch
             delay(AHEAD_SETTLE_MS)
@@ -2703,7 +2730,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         if (fc.frames.get(i) != null) continue
                         yieldToLive()
                         val t0 = System.nanoTime()
-                        val img = runCatching { r.render(previewCache, fc.doc, i, n, fc.cam).asImageBitmap() }.getOrNull() ?: continue
+                        // one thread per renderer at a time, whatever happens to the jobs
+                        val img = runCatching { synchronized(r) { r.render(previewCache, fc.doc, i, n, fc.cam) }.asImageBitmap() }.getOrNull() ?: continue
                         perfMeter.drawnAhead(System.nanoTime() - t0)
                         fc.frames.compareAndSet(i, null, img)
                     }
@@ -2762,7 +2790,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     yieldToLive()
                     val t0 = System.nanoTime()
-                    val img = runCatching { r.render(previewCache, fc.doc, i, n, fc.cam).asImageBitmap() }.getOrNull()
+                    val img = runCatching { synchronized(r) { r.render(previewCache, fc.doc, i, n, fc.cam) }.asImageBitmap() }.getOrNull()
                     if (img != null) perfMeter.drawnAhead(System.nanoTime() - t0)
                     if (img != null && frameCache === fc && fc.keeps(i, _index.value)) fc.frames.compareAndSet(i, null, img)
                 } finally {
@@ -2826,7 +2854,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     stretch = b.stretch,
                     squish = b.squishNow,
                     color = if (weightMode) el.rig.colorOf(b.id) else null,
-                    label = if (b.showName && b.id == picked) el.rig.nameOf(b) else null,
+                    label = if (appPrefs.settings.value.boneAllNames || (b.showName && b.id == picked)) el.rig.nameOf(b) else null,
                 )
             },
             editing = tool != null,
@@ -2981,7 +3009,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val u = _ui.value
         val sel = u.selected?.takeIf { it.isSticker && !it.placeholder } ?: u.doc.elements.firstOrNull { it.isSticker && !it.placeholder }
         val cachedOnly = cachedEffectsOnly
-        val key = if (cachedOnly) "cached" else "${sel?.image}/${sel?.id}"
+        val px = appPrefs.settings.value.livePreview
+        val key = (if (cachedOnly) "cached" else "${sel?.image}/${sel?.id}") + "@$px"
         if (key == effectThumbKey && effectLive.size == ModType.entries.size) return
         val sp = com.subspace.stickerlab.anim.StylePreviews
         /** Shown from the cache (drawn once on the logo if missing), never on the sticker. */
@@ -2994,18 +3023,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         effectThumbJob = viewModelScope.launch(Dispatchers.Default) {
             // at once: the cached previews (on the logo), replaced one by one below
             if (fresh) _effectThumbs.value = sp.cachedEffects(ctx) + _effectThumbs.value.filterKeys { it in effectLive }
-            val r = FrameRenderer(THUMB)
+            val r = FrameRenderer(px)
             val have = _effectThumbs.value.toMutableMap()
             // a cached sticker-free preview is final: never drawn again
             for (type in ModType.entries) if (fixed(type) && type in have) effectLive += type
             val base = sel?.let { sp.effectBase(it) }
-            val src = StickerCache({ previews }) { el -> ceil(THUMB * el.transform.size * 1.3f).toInt() }
+            val src = StickerCache({ previews }) { el -> ceil(px * el.transform.size * 1.3f).toInt() }
             // the sticker-free ones first (from the cache, or drawn once and kept), then the rest on the sticker
             for (type in ModType.entries.sortedBy { !fixed(it) }) {
                 if (type in effectLive) continue
                 kotlinx.coroutines.yield()
                 val frames = if (fixed(type)) {
-                    sp.fixedEffect(ctx, r, type)
+                    sp.fixedEffect(ctx, type)
                 } else {
                     // no sticker: the logo previews stay
                     val el = base?.let { sp.effectElement(it, type) } ?: continue
@@ -3024,7 +3053,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val u = _ui.value
         val sel = u.selected?.takeIf { it.isSticker && !it.placeholder } ?: u.doc.elements.firstOrNull { it.isSticker && !it.placeholder }
         val cachedOnly = cachedMotionsOnly
-        val key = if (cachedOnly) "cached" else "${sel?.image}/${sel?.id}"
+        val px = appPrefs.settings.value.livePreview
+        val key = (if (cachedOnly) "cached" else "${sel?.image}/${sel?.id}") + "@$px"
         val names = com.subspace.stickerlab.data.MotionSettings.DEFAULT_ORDER
         if (key == motionThumbKey && motionLive.size == names.size) return
         val fresh = key != motionThumbKey
@@ -3037,12 +3067,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             if (fresh) _motionThumbs.value = sp.cachedMotions(ctx, names)
             if (cachedOnly) {
                 // the setting: the logo previews only (the missing ones drawn once and kept)
-                val r = FrameRenderer(THUMB)
                 val have = _motionThumbs.value.toMutableMap()
                 for (n in names) {
                     if (n in have) { motionLive += n; continue }
                     kotlinx.coroutines.yield()
-                    have[n] = sp.fixedMotion(ctx, r, n) ?: continue
+                    have[n] = sp.fixedMotion(ctx, n) ?: continue
                     motionLive += n
                     _motionThumbs.value = have.toMap()
                 }
@@ -3050,9 +3079,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
             // no sticker: the logo previews stay
             val base = sel?.let { sp.motionBase(it) } ?: return@launch
-            val r = FrameRenderer(THUMB)
+            val r = FrameRenderer(px)
             val have = _motionThumbs.value.toMutableMap()
-            val src = StickerCache({ previews }) { el -> ceil(THUMB * el.transform.size * 1.3f).toInt() }
+            val src = StickerCache({ previews }) { el -> ceil(px * el.transform.size * 1.3f).toInt() }
             for (n in names) {
                 if (n in motionLive) continue
                 kotlinx.coroutines.yield()

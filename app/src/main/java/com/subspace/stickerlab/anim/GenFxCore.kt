@@ -343,12 +343,12 @@ internal class Gx(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     }
 }
 
-/** The 200 generated effects: their specs and kernels, built once. */
+/** The generated effects (fourth and fifth set): their specs and kernels, built once. */
 internal object GenFx {
     private val defs: List<GenDef> by lazy {
         GenReg().apply {
             colorFx(); filterFx(); stylizeFx(); materialFx(); lightFx(); distortFx(); cameraFx(); transitionFx()
-            overlayFx(); reactionFx(); memeFx()
+            overlayFx(); reactionFx(); memeFx(); fifthFx()
         }.out
     }
     private val byType: Map<ModType, GenDef> by lazy { defs.associateBy { it.spec.type } }

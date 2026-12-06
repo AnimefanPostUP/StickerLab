@@ -2,6 +2,11 @@ package com.subspace.stickerlab.ui.editor
 
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.Gesture
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
+import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Link
@@ -61,6 +66,7 @@ import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Animation
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Compress
@@ -489,9 +495,20 @@ private fun FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorVi
     }
 }
 
+/** The add-motion menu's tabs for its title row: the motions, and the special ones (follow, aim, paths, bones). */
+@Composable
+fun MotionTabIcons(tab: Int, onTab: (Int) -> Unit) = MenuTabIcons(
+    listOf(
+        Triple(com.subspace.stickerlab.data.MotionTab.MOTIONS, Icons.Filled.Animation, "Motions"),
+        Triple(com.subspace.stickerlab.data.MotionTab.SPECIAL, Icons.Filled.Star, "Special: follow, aim, paths, bones"),
+    ),
+    tab, onTab,
+)
+
 /**
- * The motions to add, each with a live preview on the selected sticker (one of each kind), [columns]
- * per row. Tap = add; hold = try it on the element ([onTry], marked [tried]); tap the tried one = keep it.
+ * The motions to add (of menu tab [tab]), each with a live preview on the selected sticker (one of
+ * each kind), [columns] per row. Tap = add; hold = try it on the element ([onTry], marked [tried]);
+ * tap the tried one = keep it.
  */
 @Composable
 fun AddMotionGrid(
@@ -500,16 +517,13 @@ fun AddMotionGrid(
     columns: Int = 4,
     nav: PickerNav? = null,
     tried: String? = null,
+    tab: Int = com.subspace.stickerlab.data.MotionTab.MOTIONS,
     onTry: ((String) -> Unit)? = null,
     onPick: (String) -> Unit,
 ) {
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(90); tick++ } }
-    val groups = listOf(
-        Triple("Standard", Icons.Filled.Animation, MotionSpecs.all.map { it.name }),
-        Triple("Special", Icons.Filled.Timeline, listOf("path", "recorded")),
-        Triple("Rig", Icons.Filled.Accessibility, listOf("bones")),
-    )
+    val groups = com.subspace.stickerlab.data.MotionCategories.all.filter { it.tab == tab }.map { c -> Triple(c.label, motionCatIcon(c.label), c.names) }
     if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { it.first to it.second } }
     groups.forEach { (group, _, names) ->
         PickerGroupTitle(group, nav)
@@ -526,7 +540,25 @@ fun AddMotionGrid(
             }
         }
     }
+    if (tab == com.subspace.stickerlab.data.MotionTab.SPECIAL) {
+        Hint("Special: not motions of their own. Look at / Constrain follow a target (an anchor), Path and Recorded move along a drawn or recorded path, Bones make the element floppy.")
+    }
     Hint("Each kind can be added once; ✓ = already added. Hold one to try it on the element (orange); tap it then to keep it, close with X to drop it.")
+}
+
+/** The jump strip's icon of a motion category ([com.subspace.stickerlab.data.MotionCategories]). */
+private fun motionCatIcon(label: String): ImageVector = when (label) {
+    "Basics" -> Icons.Filled.Animation
+    "Paths & loops" -> Icons.Filled.Gesture
+    "Hops & falls" -> Icons.Filled.KeyboardDoubleArrowUp
+    "Swing & sway" -> Icons.Filled.Waves
+    "Float & fly" -> Icons.Filled.Air
+    "Moods & gestures" -> Icons.Filled.EmojiEmotions
+    "Dance & action" -> Icons.Filled.MusicNote
+    "Follow & aim" -> Icons.Filled.MyLocation
+    "Drawn paths" -> Icons.Filled.Timeline
+    "Rig" -> Icons.Filled.Accessibility
+    else -> Icons.Filled.MoreHoriz
 }
 
 // ---- Transform and Sticker tabs -------------------------------------------------------------
@@ -576,7 +608,7 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
     val parent = doc.element(el.parentId)
     val space = doc.spaceParent(el)
     if (el.kind == ElementKind.BACKGROUND) {
-        Hint("A background always fills the whole frame: it has no position. Its look is its Background effect (Effects tab).")
+        Hint("A background always fills the whole frame: it has no position. It starts empty: give it its look with effects (FX tab › Backgrounds).")
     } else if (el.kind == ElementKind.FOLDER) {
         Hint(
             "A folder only organizes: it has no position of its own; its content keeps the coordinate system of " +
@@ -585,7 +617,7 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
     } else {
         Foldout("transform", "Transform", Icons.Filled.OpenWith) {
             val active = ui.placing?.takeIf { it.id == el.id && it.kind.isElement }?.kind
-            Hint(if (active == null) "Transform on the preview: the tool button on the top bar (tap = on / off, hold = pick Free, Move, Rotate or Scale)." else transformHint(active))
+            Hint(if (active == null) "Transform on the preview: the tool bar at its top left (Free, Move, Rotate, Scale; tap the lit one again to stop)." else transformHint(active))
             Props.transformSpecs.filter { it.key in TRANSFORM_KEYS }.forEach { spec ->
                 val path = Props.transform(el.id, spec.key)
                 ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
@@ -928,16 +960,20 @@ private fun BundleSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
     Hint("Hide the bundle (Layers) to switch it off. Duplicate it or save it as a prefab to reuse it.")
 }
 
-/** The particle settings in groups (each a foldout; open / closed is remembered for all systems). */
+/**
+ * The particle settings in groups. The menu: four foldouts (Emission, Movement, Visual, Other),
+ * each with a bar of its groups on top; the group picked there shows below. The random values
+ * ("…Var") are randomizers now (range + distribution, [RandomizerControl]).
+ */
 private val EMISSION = listOf("count", "cycles", "life", "seed")
 private val EMITTER = listOf("emitter", "emitW", "emitH")
-private val DIRECTION = listOf("direction", "spread", "speed", "speedVar", "drag")
-private val FORCES = listOf("gravity", "gravityDir", "noise", "noiseFreq")
+private val DIRECTION = listOf("dirSpace", "direction", "spread", "speed", "drag")
+private val FORCES = listOf("gravitySpace", "gravity", "gravityDir", "noise", "noiseFreq")
 private val BEHAVIOR = listOf("alignToMotion", "leaveBehind", "stretch")
-private val SIZE = listOf("size", "sizeVar", "sizeStart", "sizeEnd")
+private val SIZE = listOf("size", "sizeStart", "sizeEnd")
 private val FADE = listOf("opacity", "fadeIn", "fadeOut", "falloff")
-private val SPIN = listOf("spin", "spinVar")
-private val COLOR = listOf("colorMode", "hueVar")
+private val SPIN = listOf("spin")
+private val COLOR = listOf("colorMode")
 private val RENDERING = listOf("softness", "blend", "clipToFrame")
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -979,27 +1015,64 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
         }
     }
     @Composable
-    fun group(key: String, title: String, icon: ImageVector, keys: List<String>, defaultOpen: Boolean = true, extra: @Composable ColumnScope.() -> Unit = {}) =
-        Foldout("ps/$key", title, icon, defaultOpen) { params(keys); extra() }
-    // the groups in four sub-tabs
-    val sub = com.subspace.stickerlab.ui.common.Folds.openIndex("ps/tab")
-    com.subspace.stickerlab.ui.common.SegmentedBar(
-        listOf("Emission", "Movement", "Visual", "Other"), sub.coerceIn(0, 3), Modifier.fillMaxWidth().padding(top = 4.dp),
-    ) { com.subspace.stickerlab.ui.common.Folds.setIndex("ps/tab", it) }
-    when (sub.coerceIn(0, 3)) {
-        0 -> {
-            group("emission", "Emission · ${el.particle("count").roundToInt()} particles", Icons.Filled.Timer, EMISSION)
-            group("emitter", "Emitter", Icons.Filled.CenterFocusStrong, EMITTER)
-            group("direction", "Direction & speed", Icons.Filled.NorthEast, DIRECTION)
+    fun random(key: String) = ParticleSpecs.randomizer(key)?.let { RandomizerControl(el, it, vm) }
+
+    /** A foldout of the menu with a bar of its [groups] (label → content); the picked one shows. */
+    @Composable
+    fun menu(key: String, title: String, icon: ImageVector, groups: List<Pair<String, @Composable ColumnScope.() -> Unit>>, defaultOpen: Boolean = true) =
+        Foldout("ps/f/$key", title, icon, defaultOpen) {
+            val navKey = "ps/nav/$key"
+            val i = com.subspace.stickerlab.ui.common.Folds.openIndex(navKey).coerceIn(0, groups.size - 1)
+            com.subspace.stickerlab.ui.common.SegmentedBar(
+                groups.map { it.first }, i, Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
+            ) { com.subspace.stickerlab.ui.common.Folds.setIndex(navKey, it) }
+            groups[i].second(this)
         }
-        1 -> {
-            group("forces", "Gravity & noise", Icons.Filled.Air, FORCES)
-            group("behavior", "Behavior", Icons.Filled.Route, BEHAVIOR, defaultOpen = false)
-            group("spin", "Spin", Icons.Filled.Rotate90DegreesCw, SPIN, defaultOpen = false)
+    /** What the space [key] means; in "Anchor" space the anchor to measure from. */
+    @Composable
+    fun spaceInfo(key: String, what: String) {
+        when (el.particle(key).roundToInt()) {
+            ParticleSpecs.SPACE_GLOBAL -> Hint("Global: $what is measured on the frame (90° = down), however the system turns.")
+            ParticleSpecs.SPACE_ANCHOR -> {
+                Hint("Anchor: $what is measured from the anchor: 90° = toward it, -90° = away from it.")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val cur = el.particleAnchor.takeIf { id -> doc.anchors.any { it.id == id } } ?: ""
+                    FilterChip(cur.isEmpty(), { vm.editSel { it.copy(particleAnchor = "") } }, label = { Text("Emitter center", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+                    doc.anchors.forEach { a ->
+                        FilterChip(
+                            cur == a.id, { vm.editSel { it.copy(particleAnchor = a.id) } },
+                            label = { Text(a.name.ifBlank { "Anchor" }, fontSize = 11.sp, maxLines = 1) }, modifier = Modifier.height(28.dp),
+                            leadingIcon = { Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(a.colorArgb))) },
+                        )
+                    }
+                }
+                if (doc.anchors.isEmpty()) Hint("No anchors yet: add one (Anchors tab) to point at a place of the scene; until then the emitter's center counts.")
+            }
+            else -> Hint("Local: $what turns with the system.")
         }
-        2 -> {
-            // the particle: a shape or a sticker of the scene
-            Foldout("ps/shape", "Particle shape", Icons.Filled.Category) {
+    }
+    // the menu: a foldout per part, its groups in a bar
+    val colorMode = el.particle("colorMode").roundToInt()
+    menu(
+        "emission", "Emission · ${el.particle("count").roundToInt()} particles", Icons.Filled.Timer,
+        listOf(
+            "Emission" to { params(EMISSION) },
+            "Emitter" to { params(EMITTER) },
+            "Direction" to { params(DIRECTION); random("distR"); spaceInfo("dirSpace", "Direction") },
+        ),
+    )
+    menu(
+        "movement", "Movement", Icons.Filled.Air,
+        listOf(
+            "Forces" to { params(FORCES); spaceInfo("gravitySpace", "Gravity direction") },
+            "Behavior" to { params(BEHAVIOR) },
+            "Spin" to { params(SPIN); random("spinR"); random("angleR") },
+        ),
+    )
+    menu(
+        "visual", "Visual", Icons.Filled.Palette,
+        listOf(
+            "Shape" to {
             val shape = ParticleSpecs.param("shape")!!
             ParamControl(shape, el.particle("shape"), { v -> vm.editSel { it.copy(particles = it.particles + ("shape" to v)) } }, {}, Props.particle(el.id, "shape"))
             if (el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_STICKER) {
@@ -1020,8 +1093,10 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                 }
                 Hint("Hide the sticker itself (eye in Layers) if only the particles should show it.")
             }
-            }
-            group("color", "Color", Icons.Filled.Palette, COLOR) {
+            },
+            "Color" to {
+                params(COLOR)
+                if (colorMode == ParticleSpecs.COLOR_GRADIENT_LIFE || colorMode == ParticleSpecs.COLOR_GRADIENT_RANDOM) ParticleGradientPicker(el, doc, vm, onColor)
                 ParticleSpecs.colors.forEach { cs ->
                     val path = Props.particleColor(el.id, cs.key)
                     ColorRow(
@@ -1030,28 +1105,60 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                         onCustom = { onColor(cs.label, path, PATTERN_COLORS) }, propPath = path,
                     )
                 }
-            }
-            group("fade", "Opacity & fade", Icons.Filled.Opacity, FADE)
-            group("size", "Size", Icons.Filled.PhotoSizeSelectLarge, SIZE)
-        }
-        else -> {
-            group("render", "Rendering", Icons.Filled.Layers, RENDERING, defaultOpen = false) {
+                if (colorMode == 2 || colorMode == ParticleSpecs.COLOR_GRADIENT_RANDOM) random("mixR")
+                random("hueR")
+            },
+            "Fade" to { params(FADE) },
+            "Size" to { params(SIZE); random("sizeR") },
+        ),
+    )
+    menu(
+        "other", "Other", Icons.Filled.Layers,
+        listOf(
+            "Rendering" to {
+                params(RENDERING)
                 // the whole system over the scene (the same as Element › Blend mode)
                 Text(
                     "Blending of the whole system over the scene: ${el.blend.label}", fontSize = 12.sp,
                     modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp),
                 )
                 BlendTiles(el.blend) { b -> vm.editSel { it.copy(blend = b) } }
-            }
-            Foldout("ps/about", "How particles loop", Icons.Filled.Info, defaultOpen = false) {
-            Hint(
-                "Loops exactly: every particle is born once per cycle at its own phase, and a system runs a whole number of " +
-                    "cycles (Repeats) per loop; random values only change with the cycle, so the last frame meets the first. " +
-                    "Effects of a particle system work on the whole frame (Global), relative to the system, or on every particle (Effects tab).",
+            },
+            "Looping" to {
+                Hint(
+                    "Loops exactly: every particle is born once per cycle at its own phase, and a system runs a whole number of " +
+                        "cycles (Repeats) per loop; random values only change with the cycle, so the last frame meets the first. " +
+                        "Effects of a particle system work on the whole frame (Global), relative to the system, or on every particle (Effects tab).",
+                )
+            },
+        ),
+        defaultOpen = false,
+    )
+}
+
+/** The gradient of a particle system's gradient color modes: a Gradient variable (Inputs tab), edited here too. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ParticleGradientPicker(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor: ColorOpener) {
+    val vars = doc.variables.filter { it.type == com.subspace.stickerlab.data.VarType.GRADIENT }
+    val cur = vars.firstOrNull { it.id == el.particleGradient }
+    Text("Gradient (global)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        vars.forEach { v ->
+            FilterChip(
+                cur?.id == v.id, { vm.setParticleGradient(el.id, v.id) },
+                label = { Text("🌐 " + v.name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp),
+                leadingIcon = { GradientSwatch(v.gradient, Modifier.size(width = 18.dp, height = 10.dp)) },
             )
-            }
         }
+        FilterChip(false, { vm.setParticleGradient(el.id, null, create = true) }, label = { Text("+ New gradient", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
     }
+    if (cur == null) Hint("Pick or make a Gradient variable; until then Color 1 → 2 is used.")
+    else GradientStopsEditor(
+        cur.id, cur.gradient,
+        { st, live -> vm.updateVariable(cur.id, live) { it.copy(stops = com.subspace.stickerlab.data.InputVariable.stopsOf(st)) } }, vm::commit,
+        colorPath = { i -> Props.varStopColor(cur.id, i) }, title = { i -> "${cur.name}: stop ${i + 1}" }, onColor = onColor,
+    )
 }
 
 // ---- Background -----------------------------------------------------------------------------
@@ -1064,7 +1171,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
 fun BackgroundPanel(el: Element, vm: EditorViewModel, onColor: ColorOpener) {
     val bg = el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.ModType.BACKGROUND }
     Text(
-        if (bg != null) "Look: ${bg.title}" else "No Background effect",
+        if (bg != null) "Look: ${bg.title}" else if (el.mods.isEmpty()) "Empty: add its look in Effects › + Effect › Backgrounds" else "No Background effect",
         fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp, top = 2.dp),
     )
     Hint(

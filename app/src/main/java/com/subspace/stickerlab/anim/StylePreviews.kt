@@ -79,19 +79,41 @@ object StylePreviews {
         return File(root, stamp).also { it.mkdirs(); dirCache = it }
     }
 
-    private fun bgFile(ctx: Context, i: Int) = File(dir(ctx), "bg_$i.png")
-    private fun textFile(ctx: Context, t: ModType) = File(dir(ctx), "text_${t.name}.png")
-    private fun fxFile(ctx: Context, t: ModType) = File(dir(ctx), "fx_${t.name}.png")
-    private fun motionFile(ctx: Context, n: String) = File(dir(ctx), "mo_$n.png")
+    /** The edge of the cached previews (Settings › Caching); backgrounds are drawn at [bgPx]. */
+    fun px(ctx: Context): Int = com.subspace.stickerlab.data.AppPrefs.get(ctx).settings.value.cachedPreview
+    private fun bgPx(ctx: Context) = (px(ctx) * BG_THUMB / THUMB).coerceAtLeast(32)
+
+    /** This resolution's folder: previews of another resolution are removed (drawn again when needed). */
+    @Volatile private var sizedCache: Pair<Int, File>? = null
+    @Synchronized
+    private fun sized(ctx: Context): File {
+        val n = px(ctx)
+        sizedCache?.takeIf { it.first == n && it.second.exists() }?.let { return it.second }
+        val d = dir(ctx)
+        d.listFiles()?.filter { it.name != "p$n" }?.forEach { it.deleteRecursively() }
+        return File(d, "p$n").also { it.mkdirs(); sizedCache = n to it }
+    }
+
+    private fun bgFile(ctx: Context, i: Int) = File(sized(ctx), "bg_$i.png")
+    private fun textFile(ctx: Context, t: ModType) = File(sized(ctx), "text_${t.name}.png")
+    private fun fxFile(ctx: Context, t: ModType) = File(sized(ctx), "fx_${t.name}.png")
+    private fun motionFile(ctx: Context, n: String) = File(sized(ctx), "mo_$n.png")
+
+    /** Renderers at the cache's resolution (one per thread: renderers keep state). */
+    private val renderers = ThreadLocal<FrameRenderer>()
+    private fun renderer(ctx: Context): FrameRenderer {
+        val n = px(ctx)
+        renderers.get()?.takeIf { it.size == n }?.let { return it }
+        return FrameRenderer(n, allowGpu = false).also { renderers.set(it) }
+    }
 
     // ---- drawing ----------------------------------------------------------------------------
 
-    private fun renderBg(i: Int): List<Bitmap> {
+    private fun renderBg(i: Int, n: Int): List<Bitmap> {
         val bs = BgStyles
         val st = bs.get(i)
         val spec = ModSpecs.spec(ModType.BACKGROUND)
         fun p(k: String) = spec.param(k)?.default ?: 0f
-        val n = BG_THUMB
         // into our own pixels, not through BgStyles.render: its frames sit in a shared cache
         // the editor draws from (and they must never be recycled)
         val px = IntArray(n * n)
@@ -187,7 +209,8 @@ object StylePreviews {
     private val logoElement = Element(id = "stylepreviewlogo", name = "Logo", image = LOGO)
     private fun logoSource(ctx: Context): StickerSource {
         val img = mapOf(LOGO to logo(ctx))
-        return StickerCache({ img }) { el -> ceil(THUMB * el.transform.size * 1.3f).toInt() }
+        val n = px(ctx)
+        return StickerCache({ img }) { el -> ceil(n * el.transform.size * 1.3f).toInt() }
     }
 
     private fun renderEl(r: FrameRenderer, src: StickerSource, el: Element): List<Bitmap> {
@@ -228,16 +251,16 @@ object StylePreviews {
     fun background(ctx: Context, i: Int): List<ImageBitmap>? {
         val f = bgFile(ctx, i)
         load(f, BG_FRAMES)?.let { return it }
-        val frames = runCatching { renderBg(i) }.getOrNull() ?: return null
+        val frames = runCatching { renderBg(i, bgPx(ctx)) }.getOrNull() ?: return null
         save(f, frames)
         return frames.map { it.asImageBitmap() }
     }
 
-    /** Text effect [type]'s preview on a sample text: from the cache, or drawn now with [r] (and kept). */
-    fun text(ctx: Context, r: FrameRenderer, type: ModType): List<ImageBitmap>? {
+    /** Text effect [type]'s preview on a sample text: from the cache, or drawn now (and kept). */
+    fun text(ctx: Context, type: ModType): List<ImageBitmap>? {
         val f = textFile(ctx, type)
         load(f, FRAMES)?.let { return it }
-        val frames = runCatching { renderText(r, type) }.getOrNull() ?: return null
+        val frames = runCatching { renderText(renderer(ctx), type) }.getOrNull() ?: return null
         save(f, frames)
         return frames.map { it.asImageBitmap() }
     }
@@ -253,21 +276,21 @@ object StylePreviews {
     fun cachedEffects(ctx: Context): Map<ModType, List<ImageBitmap>> =
         ModType.entries.mapNotNull { t -> load(if (t.isText) textFile(ctx, t) else fxFile(ctx, t), FRAMES)?.let { t to it } }.toMap()
 
-    /** A [stickerFree] effect's preview: from the cache, or drawn now with [r] (and kept). */
-    fun fixedEffect(ctx: Context, r: FrameRenderer, type: ModType): List<ImageBitmap>? {
-        if (type.isText) return text(ctx, r, type)
+    /** A [stickerFree] effect's preview: from the cache, or drawn now (and kept). */
+    fun fixedEffect(ctx: Context, type: ModType): List<ImageBitmap>? {
+        if (type.isText) return text(ctx, type)
         val f = fxFile(ctx, type)
         load(f, FRAMES)?.let { return it }
-        val frames = runCatching { renderEl(r, logoSource(ctx), effectElement(effectBase(logoElement), type)) }.getOrNull() ?: return null
+        val frames = runCatching { renderEl(renderer(ctx), logoSource(ctx), effectElement(effectBase(logoElement), type)) }.getOrNull() ?: return null
         save(f, frames)
         return frames.map { it.asImageBitmap() }
     }
 
-    /** Motion [name]'s preview on the logo: from the cache, or drawn now with [r] (and kept). */
-    fun fixedMotion(ctx: Context, r: FrameRenderer, name: String): List<ImageBitmap>? {
+    /** Motion [name]'s preview on the logo: from the cache, or drawn now (and kept). */
+    fun fixedMotion(ctx: Context, name: String): List<ImageBitmap>? {
         val f = motionFile(ctx, name)
         load(f, FRAMES)?.let { return it }
-        val frames = runCatching { renderEl(r, logoSource(ctx), motionElement(motionBase(logoElement), name)) }.getOrNull() ?: return null
+        val frames = runCatching { renderEl(renderer(ctx), logoSource(ctx), motionElement(motionBase(logoElement), name)) }.getOrNull() ?: return null
         save(f, frames)
         return frames.map { it.asImageBitmap() }
     }
@@ -296,8 +319,9 @@ object StylePreviews {
                 _progress.value = ++done to total
             }
             try {
-                for (i in 0 until BgStyles.size) one(bgFile(ctx, i)) { renderBg(i) }
-                val r = FrameRenderer(THUMB, allowGpu = false)
+                val bgN = bgPx(ctx)
+                for (i in 0 until BgStyles.size) one(bgFile(ctx, i)) { renderBg(i, bgN) }
+                val r = FrameRenderer(px(ctx), allowGpu = false)
                 for (t in texts) one(textFile(ctx, t)) { renderText(r, t) }
                 val src = logoSource(ctx)
                 val fxBase = effectBase(logoElement)
@@ -320,6 +344,7 @@ object StylePreviews {
         synchronized(this) {
             root(ctx).deleteRecursively()
             dirCache = null
+            sizedCache = null
         }
         _bytes.value = 0L
     }

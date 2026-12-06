@@ -107,10 +107,18 @@ private data class TreeRow(val el: Element, val depth: Int, val hasChildren: Boo
 }
 
 /**
- * The hierarchy front first (as drawn, see [AnimDoc.drawOrder]); children under their parent.
- * With [bones]: a rigged element's bones under it, the elements hanging on a bone under that bone.
+ * The bones of [el]'s rig listed in the hierarchy: those switched on there (Bones tab › Bone list)
+ * and every bone with elements hanging on it.
  */
-private fun tree(doc: AnimDoc, bones: Boolean = false): List<TreeRow> {
+internal fun hierarchyBones(doc: AnimDoc, el: Element): List<com.subspace.stickerlab.data.Bone> =
+    el.rig.bones.filter { b -> b.inHierarchy || doc.elements.any { it.parentId == el.id && it.parentBone == b.id } }
+
+/**
+ * The hierarchy front first (as drawn, see [AnimDoc.drawOrder]); children under their parent.
+ * With [bones]: a rigged element's listed bones ([hierarchyBones]) under it, the elements hanging on a bone
+ * under that bone (without: those elements under their parent, as any child).
+ */
+private fun tree(doc: AnimDoc, bones: Boolean = true): List<TreeRow> {
     val out = ArrayList<TreeRow>()
     val seen = HashSet<String>()
     fun add(parent: String?, depth: Int, onBone: String? = null, only: Boolean = false) {
@@ -122,7 +130,7 @@ private fun tree(doc: AnimDoc, bones: Boolean = false): List<TreeRow> {
             if (!only && bones && p != null && k.parentBone != null && p.rig.bone(k.parentBone) != null) continue
             seen += k.id
             val kids = doc.siblings(k.id)
-            val rigBones = if (bones) k.rig.bones else emptyList()
+            val rigBones = if (bones) hierarchyBones(doc, k) else emptyList()
             out += TreeRow(k, depth, kids.isNotEmpty() || rigBones.isNotEmpty())
             if (k.collapsed || depth >= 16) continue
             rigBones.forEach { b ->
@@ -180,21 +188,11 @@ fun LayersPanel(
         }
         AddElementMenu(addMenu, { addMenu = false }, vm, onAddFromGallery, onAddFromFiles)
     }
-    // bones in the hierarchy (elements can be dropped onto a bone to hang on it)
-    if (doc.elements.any { it.rig.bones.isNotEmpty() }) {
-        val prefs by vm.appPrefs.settings.collectAsState()
-        FilterChip(
-            prefs.bonesInHierarchy, { vm.appPrefs.update { it.copy(bonesInHierarchy = !it.bonesInHierarchy) } },
-            label = { Text("Bones", fontSize = 11.sp) }, modifier = Modifier.padding(start = 6.dp).height(30.dp),
-            leadingIcon = { Icon(Icons.Filled.Accessibility, null, Modifier.size(14.dp)) },
-        )
-    }
     headerEnd()
     }
     Spacer(Modifier.height(4.dp))
     CameraRow(ui, vm)
-    val showBones by vm.appPrefs.settings.collectAsState()
-    val rows = tree(doc, showBones.bonesInHierarchy)
+    val rows = tree(doc)
     // row bounds (top, bottom) in root coordinates, to find the row under the finger
     val bounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
     var drag by remember { mutableStateOf<RowDrag?>(null) }
@@ -242,7 +240,10 @@ fun LayersPanel(
     }
 }
 
-/** A bone in the hierarchy: its color and name; elements dropped onto it hang on it. Tap = select it. */
+/**
+ * A bone in the hierarchy: its color and name; elements dropped onto it hang on it. Tap = select it;
+ * the eye takes it out of the hierarchy again (not while elements hang on it).
+ */
 @Composable
 private fun BoneRow(r: TreeRow, ui: EditorUi, vm: EditorViewModel, drop: DropZone?, onBounds: (Float, Float) -> Unit) {
     val b = r.bone ?: return
@@ -267,6 +268,11 @@ private fun BoneRow(r: TreeRow, ui: EditorUi, vm: EditorViewModel, drop: DropZon
         Text(rig.nameOf(b), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         val on = ui.doc.elements.count { it.parentId == r.el.id && it.parentBone == b.id }
         if (on > 0) Text("$on", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else Icon(
+            Icons.Filled.VisibilityOff, "Take ${rig.nameOf(b)} out of the hierarchy",
+            Modifier.size(26.dp).clip(CircleShape).clickable { vm.setBoneInHierarchy(r.el.id, b.id, false) }.padding(5.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -543,7 +549,8 @@ fun MiniHierarchy(
     onPicked: (Element) -> Unit = {},
 ) {
     val doc = ui.doc
-    val rows = remember(doc) { tree(doc) }
+    // no bone rows here (their key would be their element's id twice)
+    val rows = remember(doc) { tree(doc, bones = false) }
     // only the first row that folds shows that rows can be held
     val firstFold = rows.firstOrNull { it.hasChildren }?.el?.id
     val selId = ui.selected?.id

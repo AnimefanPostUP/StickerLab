@@ -1,6 +1,5 @@
 package com.subspace.stickerlab.ui.editor
 
-import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import com.subspace.stickerlab.data.squishNow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,9 +16,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Accessibility
+import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import com.subspace.stickerlab.ui.common.CompactToggle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
@@ -40,10 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -126,40 +133,73 @@ fun ColumnScope.BonesPanel(ui: EditorUi, vm: EditorViewModel) {
 /** A switch of the Bones tab's row: the feature is [on]; [set] switches it. Its foldout shows while on. */
 private class BonePart(val label: String, val on: Boolean, val set: (Boolean) -> Unit)
 
-/** The rig's bones: color, name (editable), values, name shown on the preview; tap = select. */
+/**
+ * The rig's bones. On top: all names on the preview. Per bone: color, name, values; buttons for its
+ * name on the preview (while selected), its place in the hierarchy and renaming it. Tap = select (it
+ * is highlighted like in the hierarchy).
+ */
 @Composable
 private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subspace.stickerlab.data.Element) {
     val rig = el.rig
-    if (rig.bones.isEmpty()) Hint("Open Edit bones and tap the picture to place joints: each new joint is joined to the selected one by a bone.")
-    rig.bones.forEachIndexed { i, b ->
+    val prefs by vm.appPrefs.settings.collectAsState()
+    if (rig.bones.isEmpty()) {
+        Hint("Open Edit bones and tap the picture to place joints: each new joint is joined to the selected one by a bone.")
+        return
+    }
+    CompactToggle("Show all names on the bones", prefs.boneAllNames) { v -> vm.appPrefs.update { it.copy(boneAllNames = v) } }
+    var renaming by remember { mutableStateOf<String?>(null) }
+    rig.bones.forEach { b ->
         val sel = ui.selectedBone == b.id
+        val shape = RoundedCornerShape(10.dp)
+        val hung = ui.doc.elements.count { it.parentId == el.id && it.parentBone == b.id }
+        val listed = b.inHierarchy || hung > 0
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 2.dp).height(36.dp).clip(RoundedCornerShape(10.dp))
+            Modifier.fillMaxWidth().padding(vertical = 2.dp).height(36.dp).clip(shape)
                 .background(if (sel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                .border(if (sel) 2.dp else 0.dp, if (sel) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
                 .clickable { vm.selectBone(el.id, if (sel) null else b.id) }
-                .padding(horizontal = 8.dp),
+                .padding(start = 8.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(14.dp).clip(CircleShape).background(Color(rig.colorOf(b.id))).border(1.dp, Color.Black.copy(alpha = 0.3f), CircleShape))
             Spacer(Modifier.width(8.dp))
-            Box(Modifier.weight(1f)) {
-                if (b.name.isEmpty()) Text("Bone ${i + 1}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
-                BasicTextField(
-                    b.name, { v -> vm.setBoneName(el.id, b.id, v, live = true) },
-                    singleLine = true,
-                    textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) vm.commit() }
-                        .typeAboveKeyboard("Bone name", b.name, { v -> vm.setBoneName(el.id, b.id, v, live = true) }, onDone = vm::commit),
-                )
-            }
+            Text(
+                rig.nameOf(b), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (b.name.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurface,
+            )
             Text("%.0f / %.0f / %.0f / %.0f".format(b.stiffness * 100, b.spring * 100, b.stretch * 100, b.squishNow * 100), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             MiniButton(
                 if (b.showName) Icons.Filled.Label else Icons.Filled.LabelOff,
                 if (b.showName) "Name shown on the preview when selected" else "Show the name on the preview when selected",
                 tint = if (b.showName) MaterialTheme.colorScheme.primary else Color.Unspecified,
             ) { vm.setBoneShowName(el.id, b.id, !b.showName) }
+            MiniButton(
+                Icons.Filled.AccountTree,
+                when {
+                    hung > 0 -> "In the hierarchy: elements hang on it"
+                    listed -> "In the hierarchy (tap to take it out)"
+                    else -> "Show it in the hierarchy (to drop elements onto it)"
+                },
+                enabled = hung == 0,
+                tint = if (listed) MaterialTheme.colorScheme.primary else Color.Unspecified,
+            ) { vm.setBoneInHierarchy(el.id, b.id, !b.inHierarchy) }
+            MiniButton(Icons.Filled.Edit, "Rename ${rig.nameOf(b)}") {
+                vm.selectBone(el.id, b.id)
+                renaming = b.id
+            }
         }
     }
-    if (rig.bones.isNotEmpty()) Hint("Values: stiffness / springiness / stretch / squish (%). Tap a bone to select it; elements can hang on a bone (Layers › show bones, drop onto a bone).")
+    Hint("Values: stiffness / springiness / stretch / squish (%). Tap a bone to select it; elements can hang on a bone (tree button: shown in Layers, drop an element onto it).")
+    val bone = rig.bone(renaming)
+    if (bone != null) {
+        var name by remember(bone.id) { mutableStateOf(TextFieldValue(bone.name, TextRange(0, bone.name.length))) }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("Bone name") },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text(rig.nameOf(bone.copy(name = ""))) }) },
+            confirmButton = { TextButton(onClick = { renaming = null; vm.setBoneName(el.id, bone.id, name.text.trim()) }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
+        )
+    }
 }

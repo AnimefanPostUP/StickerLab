@@ -1153,10 +1153,13 @@ class FrameRenderer(
         val sprite = spriteEl?.let { ev.state(it.id)?.sticker?.sticker }
         // "Leave behind": where the system was when a particle was born (sampled, cached per frame)
         val at = HashMap<Int, Matrix>()
-        particles.draw(c, el, st.world, t, sprite) { tb ->
+        // "Anchor" space: the anchor in the system's own space
+        val anchor = el.particleAnchor.takeIf { it.isNotEmpty() }?.let { ev.anchorWorld(it) }
+            ?.let { w -> MatrixMath.map(MatrixMath.inverse(st.world), w.x, w.y) }
+        particles.draw(c, el, st.world, t, sprite, { tb ->
             val k = (tb * BIRTH_STEPS).roundToInt().mod(BIRTH_STEPS)
             at.getOrPut(k) { evalAt(ev.base, ev.source, k / BIRTH_STEPS.toFloat(), ev).state(el.id)?.world ?: st.world }
-        }
+        }, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient))
     }
 
     /**

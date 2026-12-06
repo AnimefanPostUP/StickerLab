@@ -103,7 +103,7 @@ private val FAQ = listOf(
         "(switch painted weights on first): Add, Set, Blur and Smear; weakening one bone strengthens its neighbors. " +
         "Unlock the rig and drag the handle at the bottom right to shake it live; the split view plays it with a test " +
         "motion. The Bones tab holds the general settings and the list of bones (names, shown on the preview when " +
-        "selected). Layers › Bones lists the bones: drop an element onto one to hang it on that bone.",
+        "selected). The tree button in the bone list shows a bone in Layers: drop an element onto it there to hang it on that bone.",
     "How do I add a background?" to
         "Layers › New › Background adds one at the bottom: an animated pattern filling the frame. Its pattern, colors " +
             "and speed are in its Element tab; FX, blend mode and opacity work on it like on any element. " +

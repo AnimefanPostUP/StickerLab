@@ -96,6 +96,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
@@ -412,7 +413,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         if (viewUnlocked && !previewView.isDefault) {
                             HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = { previewView = PreviewView() })
                         }
-                        TransformToolButton(ui, vm)
                         HoldIconButton(
                             Icons.Filled.CenterFocusWeak,
                             if (ui.solo) "Showing the selected element alone (tap for the whole scene)" else "Show the selected element alone",
@@ -451,18 +451,21 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             onClick = { backgroundOpen = !backgroundOpen }, onLongClick = { backgroundOpen = true },
                         )
                     }
-                    if (prefs.showPerf) perf?.let { PerfOverlay(it, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 36.dp)) }
+                    // the transform tools as a bar at the top left, level with the buttons: tap one = on (tap again = off)
+                    TransformToolBar(ui, vm, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 7.dp))
+                    if (prefs.showPerf) perf?.let { PerfOverlay(it, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 48.dp)) }
                     pickedName?.let { n ->
                         Surface(
                             shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.65f), contentColor = Color.White,
-                            modifier = Modifier.align(Alignment.TopStart).padding(start = 36.dp, top = 8.dp),
+                            modifier = Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 46.dp),
                         ) {
                             Text(n, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                         }
                     }
                     // loading, or a newer frame still being drawn (the older one stays on screen meanwhile)
                     if (!ui.loaded || frame == null || rendering) {
-                        CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(10.dp).size(20.dp), strokeWidth = 2.dp)
+                        // right of the transform bar
+                        CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(start = 172.dp, top = 14.dp).size(20.dp), strokeWidth = 2.dp)
                     }
                     jointGhost?.let { g ->
                         Box(
@@ -470,7 +473,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 .size(20.dp).clip(CircleShape).background(Color.White).border(3.dp, Color(0xFFFFB300), CircleShape),
                         )
                     }
-                    // the element transform tools show on the top bar's button only; the others say what to tap here
+                    // the element transform tools show on their bar only; the others say what to tap here
                     if (ui.rigTool == null) ui.placing?.takeIf { !it.kind.isElement }?.let { pl ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -703,8 +706,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 androidx.compose.runtime.mutableIntStateOf(defaultFxTab(fxKind))
             }
             val moNav = remember { PickerNav() }
-            // search in the add-effect menu (the magnifier in its title row), and the blend it adds effects with
-            var fxSearching by remember { mutableStateOf(false) }
+            // the add-motion menu's tab: the motions or the special ones (follow, aim, paths, bones)
+            var moTab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(com.subspace.stickerlab.data.MotionTab.MOTIONS) }
+            // search in the add-effect menu (the field under its title row), and the blend it adds effects with
             var fxQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
             val fxBlend by vm.newFxBlend.collectAsStateWithLifecycle()
             HoverPanel(
@@ -713,28 +717,21 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 modifier = Modifier.align(Alignment.BottomCenter),
                 header = {
                     Text("Fx → ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    FxBlendButton(fxBlend, vm::setNewFxBlend)
-                    androidx.compose.material3.IconButton(onClick = { fxSearching = !fxSearching; if (!fxSearching) fxQuery = "" }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            androidx.compose.material.icons.Icons.Filled.Search, "Search", Modifier.size(20.dp),
-                            tint = if (fxSearching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                     FxTabIcons(fxKind, fxTab) { fxTab = it }
                     Spacer(Modifier.width(6.dp))
                     ColumnsButton(prefs.pickerColumns, columnsSetter)
                 },
                 scroll = fxNav.scroll,
                 side = { PickerStrip(fxNav) },
+                subHeader = { AddEffectToolbar(fxQuery, { fxQuery = it }, fxBlend, vm::setNewFxBlend) },
             ) {
                 val fxPreviews by vm.effectThumbs.collectAsStateWithLifecycle()
                 LaunchedEffect(addEffectOpen, ui.selected?.id) { if (addEffectOpen) vm.requestEffectThumbs() }
                 val tried = trying?.let { vm.triedEffectType() }
                 val bgPreviews by vm.bgThumbs.collectAsStateWithLifecycle()
                 val triedBg = trying?.let { vm.triedBackground() }
-                AddEffectToolbar(fxSearching, fxQuery, { fxQuery = it })
                 androidx.compose.runtime.CompositionLocalProvider(
-                    LocalHoldMarks provides rememberHoldMarks(shownFxTab(fxTab, fxKind), fxSearching, fxQuery, fxKind),
+                    LocalHoldMarks provides rememberHoldMarks(shownFxTab(fxTab, fxKind), fxQuery.isNotBlank(), fxQuery, fxKind),
                 ) { AddEffectGrid(
                     fxPreviews, ui.selected?.kind, prefs.pickerColumns, fxNav, tried, onTry = vm::tryEffect,
                     bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = vm::tryBackground,
@@ -744,7 +741,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     },
                     onBackgrounds = vm::requestBgThumbs,
                     tab = shownFxTab(fxTab, fxKind),
-                    query = if (fxSearching) fxQuery else "",
+                    query = fxQuery,
                 ) { type ->
                     if (type == tried) vm.keepTry() else { vm.discardTry(); vm.addMod(type) }
                     addEffectOpen = false
@@ -756,6 +753,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 modifier = Modifier.align(Alignment.BottomCenter),
                 header = {
                     Text("Add motion to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+                    MotionTabIcons(moTab) { moTab = it }
+                    Spacer(Modifier.width(6.dp))
                     ColumnsButton(prefs.pickerColumns, columnsSetter)
                 },
                 scroll = moNav.scroll,
@@ -767,7 +766,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 val added = (ui.selected?.motion?.components()?.toSet() ?: emptySet()) - setOfNotNull(tried) +
                     (if (ui.selected?.mods?.any { it.type == com.subspace.stickerlab.data.ModType.BEND } == true) setOf("bones") else emptySet())
                 androidx.compose.runtime.CompositionLocalProvider(LocalHoldMarks provides rememberHoldMarks(added)) {
-                    AddMotionGrid(moPreviews, added, prefs.pickerColumns, moNav, tried, onTry = vm::tryMotion) { n ->
+                    LaunchedEffect(moTab) { moNav.scroll.scrollTo(0) }
+                    AddMotionGrid(moPreviews, added, prefs.pickerColumns, moNav, tried, moTab, onTry = vm::tryMotion) { n ->
                         when {
                             n == tried -> vm.keepTry()
                             n == "bones" -> { vm.discardTry(); vm.addBones() }
@@ -974,36 +974,35 @@ private fun Timeline(
 }
 
 /**
- * The transform tool on the top bar: tap = the chosen tool on / off for the selected element,
- * hold = pick the tool (Free, Move, Rotate, Scale). The last pick is remembered.
+ * The transform tools over the preview as one bar (Free, Move, Rotate, Scale): tap one to use it on
+ * the selected element, tap it again to stop.
  */
 @Composable
-private fun TransformToolButton(ui: EditorUi, vm: EditorViewModel) {
-    var tool by rememberSaveable { mutableStateOf(Placing.Kind.ELEMENT_FREE) }
-    var menu by remember { mutableStateOf(false) }
+private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Modifier) {
     val el = ui.selected?.takeIf { it.kind != ElementKind.FOLDER && it.kind != ElementKind.BACKGROUND && it.kind != ElementKind.CAMERA }
     val active = ui.placing?.takeIf { it.kind.isElement && it.id == el?.id }?.kind
-    val shown = active ?: tool
-    val icon = TRANSFORM_TOOLS.firstOrNull { it.first == shown }?.third ?: Icons.Filled.OpenWith
-    fun start(k: Placing.Kind) {
-        val e = el ?: return
-        vm.commit()
-        vm.startPlacing(Placing(k, e.id, e.name.ifBlank { e.kind.label }))
-    }
-    Box {
-        Box(Modifier.padding(horizontal = 2.dp).alpha(if (el == null) 0.4f else 1f)) {
-            HoldIconButton(
-                icon, (TRANSFORM_TOOLS.firstOrNull { it.first == shown }?.second ?: "Move") + " tool (tap = on / off, hold = pick)", active != null,
-                onClick = { if (active != null) vm.startPlacing(null) else start(tool) },
-                onLongClick = { menu = true },
-            )
-        }
-        DropdownMenu(menu, { menu = false }) {
-            TRANSFORM_TOOLS.forEach { (k, label, ic) ->
-                DropdownMenuItem(
-                    text = { Text(label + if (k == tool) " ✓" else "") },
-                    leadingIcon = { Icon(ic, null) },
-                    onClick = { menu = false; tool = k; start(k) },
+    Row(
+        modifier.alpha(if (el == null) 0.4f else 1f).height(34.dp).clip(RoundedCornerShape(17.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer).padding(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TRANSFORM_TOOLS.forEach { (k, label, icon) ->
+            val on = k == active
+            Box(
+                Modifier.size(width = 38.dp, height = 30.dp).clip(RoundedCornerShape(15.dp))
+                    .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .clickable(enabled = el != null, onClickLabel = if (on) "Stop $label" else label) {
+                        val e = el ?: return@clickable
+                        if (on) vm.startPlacing(null) else {
+                            vm.commit()
+                            vm.startPlacing(Placing(k, e.id, e.name.ifBlank { e.kind.label }))
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon, "$label tool", Modifier.size(18.dp),
+                    tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
                 )
             }
         }

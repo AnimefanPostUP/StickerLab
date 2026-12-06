@@ -58,6 +58,8 @@ fun HoverPanel(
     scroll: androidx.compose.foundation.ScrollState? = null,
     /** A narrow strip left of the content (e.g. jump buttons), not scrolled with it. */
     side: (@Composable ColumnScope.() -> Unit)? = null,
+    /** A row under the header that does not scroll with the content (e.g. a search field). */
+    subHeader: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val drag = remember { Animatable(0f) }
@@ -92,6 +94,7 @@ fun HoverPanel(
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = header)
                     IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
                 }
+                subHeader?.invoke()
                 val sc = scroll ?: rememberScrollState()
                 val area = if (height != null) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = maxContentHeight)
                 if (side == null) {

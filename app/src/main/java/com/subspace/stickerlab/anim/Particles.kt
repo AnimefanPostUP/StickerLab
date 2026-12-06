@@ -30,7 +30,9 @@ import kotlin.math.sqrt
  * Particle systems that loop: particle i is born at phase φᵢ and lives for [life] of a cycle; a
  * system runs a whole number of cycles per loop ("Repeats"), and every random value of a
  * particle depends only on (i, cycle mod repeats), so frame N equals frame 0 exactly.
- * Positions are in the system's local space (origin = emitter center, frame pixels).
+ * Positions are in the system's local space (origin = emitter center, frame pixels). Direction
+ * and gravity are measured in the system ("Local"), the frame ("Global": turned back by the
+ * system's rotation at the particle's birth) or from an anchor ("Anchor"), see [ParticleSpecs.SPACES].
  */
 class ParticleSystem(private val frame: Float) {
     /** One particle in one frame. */
@@ -52,7 +54,16 @@ class ParticleSystem(private val frame: Float) {
 
     private fun v(el: Element, k: String) = el.particle(k)
 
-    fun simulate(el: Element, t: Float): List<P> {
+    /**
+     * The particles of [el] at loop time [t]. [rotAt] = the system's rotation (degrees, on screen)
+     * at a loop time (for "Global"); [anchor] = the anchor in the system's local space (for
+     * "Anchor"; null = the emitter's center); [gradient] = the stops of its gradient variable (the
+     * gradient color modes; null = color 1 → 2).
+     */
+    fun simulate(
+        el: Element, t: Float, rotAt: (Float) -> Float = { 0f }, anchor: PointF? = null,
+        gradient: List<com.subspace.stickerlab.data.Gradients.Stop>? = null,
+    ): List<P> {
         val s = frame
         val n = v(el, "count").roundToInt().coerceIn(0, 1000)
         val cycles = v(el, "cycles").roundToInt().coerceAtLeast(1)
@@ -61,24 +72,37 @@ class ParticleSystem(private val frame: Float) {
         val emitter = v(el, "emitter").roundToInt()
         val ew = v(el, "emitW") * s; val eh = v(el, "emitH") * s
         val dirDeg = v(el, "direction"); val spread = v(el, "spread")
-        val dist = v(el, "speed") * s; val distVar = v(el, "speedVar")
+        val dist = v(el, "speed") * s
         val gravity = v(el, "gravity") * s * 0.8f
         // where gravity pulls (0° = right, 90° = down, clockwise)
         val gDir = Math.toRadians(v(el, "gravityDir").toDouble())
         val gx = gravity * cos(gDir).toFloat(); val gy = gravity * sin(gDir).toFloat()
+        val dirSpace = v(el, "dirSpace").roundToInt()
+        val gSpace = v(el, "gravitySpace").roundToInt()
+        val ax = anchor?.x ?: 0f; val ay = anchor?.y ?: 0f
         val drag = v(el, "drag")
         val noise = v(el, "noise") * s * 0.12f
         val noiseF = 1f + v(el, "noiseFreq") * 6f
         val align = v(el, "alignToMotion") > 0.5f
         val stretchK = v(el, "stretch")
-        val size = v(el, "size") * s; val sizeVar = v(el, "sizeVar")
+        val size = v(el, "size") * s
         val s0 = v(el, "sizeStart"); val s1 = v(el, "sizeEnd")
         val fadeIn = v(el, "fadeIn"); val fadeOut = v(el, "fadeOut")
         val falloff = v(el, "falloff").roundToInt()
         val opacity = v(el, "opacity")
-        val spin = v(el, "spin"); val spinVar = v(el, "spinVar")
+        val spin = v(el, "spin")
         val colorMode = v(el, "colorMode").roundToInt()
-        val hueVar = v(el, "hueVar")
+        // the randomizers: a value in each one's range, through its distribution curve
+        val rnd = ParticleSpecs.RANDOMIZERS.associate { rz ->
+            val (lo, hi) = rz.range(el)
+            val curve = el.particleDist[rz.key]?.takeIf { it.size >= 2 }
+                ?.let { pts -> com.subspace.stickerlab.data.Curves.spline(pts.map { com.subspace.stickerlab.data.Curves.Pt(it.x, it.y) }) }
+            rz.key to { u: Float -> lo + (hi - lo) * (curve?.invoke(u) ?: u) }
+        }
+        val sizeR = rnd.getValue("sizeR"); val distR = rnd.getValue("distR"); val spinR = rnd.getValue("spinR")
+        val angleR = rnd.getValue("angleR"); val hueR = rnd.getValue("hueR"); val mixR = rnd.getValue("mixR")
+        val hueOn = ParticleSpecs.randomizer("hueR")!!.range(el).let { (l, h) -> l != 0f || h != 0f }
+        val grad = gradient?.sortedBy { it.pos }
         val ca = el.particleColor("a"); val cb = el.particleColor("b")
         val out = ArrayList<P>(n)
         val dk = drag * 5f
@@ -107,12 +131,33 @@ class ParticleSystem(private val frame: Float) {
                 5 -> { ex = (r(2) - 0.5f) * s; ey = (r(3) - 0.5f) * s }
                 else -> {}
             }
-            val dir = Math.toRadians((dirDeg + (r(4) - 0.5f) * spread).toDouble()).toFloat()
-            val d = dist * (1f - distVar * r(5))
+            val born = frac(t - age / cycles)
+            // the frame's angles in the system: its rotation at the particle's birth turned back
+            val back = if (dirSpace == ParticleSpecs.SPACE_GLOBAL || gSpace == ParticleSpecs.SPACE_GLOBAL) {
+                Math.toRadians(-rotAt(born).toDouble()).toFloat()
+            } else 0f
+            // from the anchor to the birth point ("away"); a particle born on it: a random way
+            val dax = ex - ax; val day = ey - ay
+            val away = if (dax * dax + day * day > 1e-4f) atan2(day, dax) else r(13) * TAU
+            var dir = Math.toRadians((dirDeg + (r(4) - 0.5f) * spread).toDouble()).toFloat()
+            when (dirSpace) {
+                ParticleSpecs.SPACE_GLOBAL -> dir += back
+                // 0° of the anchor's angles = down = toward it: -90° (up) = straight away
+                ParticleSpecs.SPACE_ANCHOR -> dir += away + PIF / 2f
+            }
+            var pgx = gx; var pgy = gy
+            when (gSpace) {
+                ParticleSpecs.SPACE_GLOBAL -> { val c = cos(back); val sn = sin(back); pgx = gx * c - gy * sn; pgy = gx * sn + gy * c }
+                ParticleSpecs.SPACE_ANCHOR -> {
+                    val ga = gDir.toFloat() + away + PIF / 2f
+                    pgx = gravity * cos(ga); pgy = gravity * sin(ga)
+                }
+            }
+            val d = dist * distR(r(5))
             fun pos(aa: Float): PointF {
                 val tr = travel(aa)
-                var x = ex + cos(dir) * d * tr + gx * aa * aa
-                var y = ey + sin(dir) * d * tr + gy * aa * aa
+                var x = ex + cos(dir) * d * tr + pgx * aa * aa
+                var y = ey + sin(dir) * d * tr + pgy * aa * aa
                 if (noise > 0f) {
                     x += noise * sin(TAU * (noiseF * aa + r(6))) * aa.coerceAtMost(0.3f) / 0.3f
                     y += noise * cos(TAU * (noiseF * 0.8f * aa + r(7))) * aa.coerceAtMost(0.3f) / 0.3f
@@ -123,27 +168,31 @@ class ParticleSystem(private val frame: Float) {
             val q = pos((a + 0.02f).coerceAtMost(1.02f))
             val vx = q.x - p.x; val vy = q.y - p.y
             val speedNow = sqrt(vx * vx + vy * vy) / (0.02f * s).coerceAtLeast(1e-3f)
-            var rot = r(8) * 360f + spin * (1f - spinVar + 2f * spinVar * r(9)) * 360f * age * cycles
+            var rot = angleR(r(8)) + spin * spinR(r(9)) * 360f * age * cycles
             if (align) rot = Math.toDegrees(atan2(vy, vx).toDouble()).toFloat()
-            val sz = size * (1f - sizeVar * r(10)) * (s0 + (s1 - s0) * a)
+            val sz = size * sizeR(r(10)) * (s0 + (s1 - s0) * a)
             var al = opacity
             if (fadeIn > 0f) al *= shape((a / fadeIn).coerceIn(0f, 1f))
             if (fadeOut > 0f) al *= shape(((1f - a) / fadeOut).coerceIn(0f, 1f))
             var col = when (colorMode) {
                 1 -> Patterns.lerpColor(ca, cb, a)
-                2 -> Patterns.lerpColor(ca, cb, r(11))
+                2 -> Patterns.lerpColor(ca, cb, mixR(r(11)).coerceIn(0f, 1f))
+                ParticleSpecs.COLOR_GRADIENT_LIFE -> if (grad != null) com.subspace.stickerlab.data.Gradients.colorAt(grad, a) else Patterns.lerpColor(ca, cb, a)
+                ParticleSpecs.COLOR_GRADIENT_RANDOM -> mixR(r(11)).coerceIn(0f, 1f).let { u ->
+                    if (grad != null) com.subspace.stickerlab.data.Gradients.colorAt(grad, u) else Patterns.lerpColor(ca, cb, u)
+                }
                 3 -> Color.HSVToColor(floatArrayOf(r(11) * 360f, 0.8f, 1f))
                 4 -> Color.HSVToColor(floatArrayOf((a * 360f + r(11) * 40f) % 360f, 0.8f, 1f))
                 else -> ca
             }
-            if (hueVar > 0f) {
+            if (hueOn) {
                 val hsv = FloatArray(3); Color.colorToHSV(col, hsv)
-                hsv[0] = ((hsv[0] + (r(12) - 0.5f) * hueVar * 360f) % 360f + 360f) % 360f
+                hsv[0] = ((hsv[0] + hueR(r(12))) % 360f + 360f) % 360f
                 col = Color.HSVToColor(Color.alpha(col), hsv)
             }
             val st = if (stretchK > 0f) 1f + stretchK * 3f * speedNow.coerceAtMost(3f) else 1f
             if (sz <= 0.05f || al <= 0.003f) continue
-            out += P(i, p.x, p.y, sz, rot, al, col, st, a, phase, i * 7 + seed * 131 + k, born = frac(t - age / cycles))
+            out += P(i, p.x, p.y, sz, rot, al, col, st, a, phase, i * 7 + seed * 131 + k, born = born)
         }
         return out
     }
@@ -167,8 +216,14 @@ class ParticleDrawer(private val frame: Float) {
          * born instead of moving with the system); null = always [system].
          */
         systemAt: ((Float) -> Matrix)? = null,
+        /** The anchor of "Anchor" space in the system's local space (null = the emitter's center). */
+        anchor: PointF? = null,
+        /** The stops of the system's gradient variable (gradient color modes). */
+        gradient: List<com.subspace.stickerlab.data.Gradients.Stop>? = null,
     ) {
-        val ps = sim.simulate(el, t)
+        val behind0 = systemAt != null && el.particle("leaveBehind") > 0.5f
+        val rot0 = MatrixMath.rotation(system)
+        val ps = sim.simulate(el, t, { tb -> if (behind0) MatrixMath.rotation(systemAt!!(tb)) else rot0 }, anchor, gradient)
         if (ps.isEmpty()) return
         val shape = el.particle("shape").roundToInt()
         val softness = el.particle("softness")

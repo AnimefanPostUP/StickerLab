@@ -1,0 +1,144 @@
+package com.subspace.stickerlab.ui.home
+
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Cached
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.PanTool
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.ViewDay
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.data.AppPrefs
+import com.subspace.stickerlab.data.AppSettings
+import com.subspace.stickerlab.ui.common.CompactSlider
+import com.subspace.stickerlab.ui.common.CompactToggle
+import com.subspace.stickerlab.ui.common.HoldHintSetting
+import com.subspace.stickerlab.ui.common.SegmentedBar
+import com.subspace.stickerlab.ui.common.Tracks
+import com.subspace.stickerlab.ui.editor.Foldout
+import kotlin.math.roundToInt
+
+/** The tabs of the settings panel. */
+val SETTINGS_TABS = listOf("Visual", "Interaction", "Performance", "Caching")
+
+/** The settings panel's tab bar (fixed under its title). */
+@Composable
+fun SettingsTabs(tab: Int, onTab: (Int) -> Unit) {
+    SegmentedBar(SETTINGS_TABS, tab, Modifier.fillMaxWidth().padding(bottom = 6.dp), onTab)
+}
+
+/** The settings of tab [tab] ([SETTINGS_TABS]), each group a foldout. */
+@Composable
+fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs) {
+    fun set(f: (AppSettings) -> AppSettings) = appPrefs.update(f)
+    when (tab) {
+        0 -> {
+            Foldout("settings/layout", "Layout", Icons.Filled.ViewDay) {
+                CompactSlider(
+                    "Panel height", prefs.panelHeightDp.toFloat(),
+                    AppSettings.MIN_PANEL_HEIGHT.toFloat()..AppSettings.MAX_PANEL_HEIGHT.toFloat(), AppSettings().panelHeightDp.toFloat(),
+                    { v -> set { it.copy(panelHeightDp = v.roundToInt()) } }, {}, "%.0f", track = Tracks.Width,
+                )
+                CompactSlider(
+                    "Items per row (add menus)", prefs.pickerColumns.toFloat(),
+                    AppSettings.MIN_PICKER_COLUMNS.toFloat()..AppSettings.MAX_PICKER_COLUMNS.toFloat(), AppSettings().pickerColumns.toFloat(),
+                    { v -> v.roundToInt().let { n -> if (n != prefs.pickerColumns) set { it.copy(pickerColumns = n) } } }, {}, "%.0f",
+                    icon = Icons.Filled.GridView,
+                )
+            }
+            Foldout("settings/holdhints", "Hold hints", Icons.Filled.PanTool) {
+                HoldHintSetting(prefs.holdHint) { v -> set { it.copy(holdHint = v) } }
+            }
+        }
+        1 -> {
+            Foldout("settings/sliders", "Sliders", Icons.Filled.TouchApp) {
+                CompactToggle("Double-tap a slider to reset it (no reset buttons)", prefs.doubleTapReset) { v ->
+                    set { it.copy(doubleTapReset = v) }
+                }
+            }
+        }
+        2 -> {
+            Foldout("settings/rendering", "Rendering", Icons.Filled.Bolt) {
+                CompactToggle("GPU rendering: preview and exports drawn on the graphics chip (off = CPU, slower)", prefs.gpuEffects) { v ->
+                    set { it.copy(gpuEffects = v) }
+                }
+                CompactToggle(
+                    "Performance mode: skip blurs and other heavy effects in the editor's preview (unless open in the FX tab; exports draw everything)",
+                    prefs.performanceMode,
+                ) { v -> set { it.copy(performanceMode = v) } }
+                CompactToggle("Show performance: memory use and frame times over the editor's preview", prefs.showPerf) { v ->
+                    set { it.copy(showPerf = v) }
+                }
+            }
+            Foldout("settings/ram", "Memory (RAM)", Icons.Filled.Memory) {
+                CompactSlider(
+                    "Cache memory (MB)", prefs.cacheMemoryMb.toFloat(),
+                    AppSettings.MIN_CACHE_MB.toFloat()..AppSettings.MAX_CACHE_MB.toFloat(), AppSettings.DEFAULT_CACHE_MB.toFloat(),
+                    { v ->
+                        val mb = ((v / AppSettings.CACHE_STEP_MB).roundToInt() * AppSettings.CACHE_STEP_MB).coerceIn(AppSettings.MIN_CACHE_MB, AppSettings.MAX_CACHE_MB)
+                        if (mb != prefs.cacheMemoryMb) set { it.copy(cacheMemoryMb = mb) }
+                    },
+                    {}, "%.0f", track = Tracks.Width,
+                )
+                Note(
+                    "How much the editor may keep of drawn layers and frames, so edits and playback do not draw everything " +
+                        "again. More = smoother on big projects. The free memory of the device is respected.",
+                )
+            }
+            Foldout("settings/previewres", "Menu preview resolution", Icons.Filled.Image) {
+                PreviewPxSlider("Effect previews (px)", prefs.livePreview) { n -> set { it.copy(livePreviewPx = n) } }
+                Note("The live previews in the add-effect and add-motion menus, drawn on your sticker. Lower = drawn faster, less memory.")
+                PreviewPxSlider("Cached previews (px)", prefs.cachedPreview) { n -> set { it.copy(cachedPreviewPx = n) } }
+                Note("The previews kept on disk (on the app logo and a sample text). Changing it draws them again when needed.")
+            }
+        }
+        else -> {
+            Foldout("settings/precalc", "Preview cache", Icons.Filled.Cached) {
+                PreviewCacheSetting()
+            }
+            Foldout("settings/cachedonly", "Cached previews only", Icons.Filled.Speed) {
+                CompactToggle("Effect menu: cached previews only (on the app logo; nothing drawn on your sticker, faster)", prefs.cachedEffectPreviews) { v ->
+                    set { it.copy(cachedEffectPreviews = v) }
+                }
+                CompactToggle("Motion menu: cached previews only (on the app logo; nothing drawn on your sticker, faster)", prefs.cachedMotionPreviews) { v ->
+                    set { it.copy(cachedMotionPreviews = v) }
+                }
+            }
+        }
+    }
+    Note("GIFs are saved to Pictures/StickerLab. Output settings for new projects: Output tab → \"Use for new projects\".")
+}
+
+/** A preview resolution in steps of [AppSettings.PREVIEW_STEP_PX]. */
+@Composable
+private fun PreviewPxSlider(label: String, value: Int, onChange: (Int) -> Unit) {
+    CompactSlider(
+        label, value.toFloat(),
+        AppSettings.MIN_PREVIEW_PX.toFloat()..AppSettings.MAX_PREVIEW_PX.toFloat(), AppSettings.DEFAULT_PREVIEW_PX.toFloat(),
+        { v ->
+            val n = ((v / AppSettings.PREVIEW_STEP_PX).roundToInt() * AppSettings.PREVIEW_STEP_PX)
+                .coerceIn(AppSettings.MIN_PREVIEW_PX, AppSettings.MAX_PREVIEW_PX)
+            if (n != value) onChange(n)
+        },
+        {}, "%.0f", track = Tracks.Width,
+    )
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(
+        text, fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(4.dp),
+    )
+}

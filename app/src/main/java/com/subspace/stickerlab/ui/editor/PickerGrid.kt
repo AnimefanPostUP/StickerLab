@@ -45,6 +45,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import com.subspace.stickerlab.data.AppSettings
 import kotlinx.coroutines.launch
 
 /** Orange: the mark of an effect / motion only tried (held) in an add menu. */
@@ -58,56 +68,131 @@ class PickerNav {
     val scroll = ScrollState(0)
     val y = mutableStateMapOf<String, Float>()
     var groups by mutableStateOf<List<Pair<String, ImageVector>>>(emptyList())
+
+    /**
+     * Where the content is scrolled to, in categories: 2.5 = halfway through the third one. The
+     * line it is read at runs from the top of the view (scrolled to the start) to its bottom
+     * (scrolled to the end), so the last, short categories are reached too.
+     */
+    fun position(): Float {
+        val starts = groups.map { (n, _) -> y[n] ?: return 0f }
+        if (starts.isEmpty()) return 0f
+        val max = scroll.maxValue
+        val view = scroll.viewportSize
+        val at = scroll.value + if (max in 1 until Int.MAX_VALUE) view * (scroll.value / max.toFloat()) else 0f
+        val i = starts.indexOfLast { it <= at + 1f }.coerceAtLeast(0)
+        val from = starts[i]
+        val to = starts.getOrNull(i + 1) ?: (view + max.coerceIn(0, Int.MAX_VALUE / 2)).toFloat()
+        val part = if (to > from) ((at - from) / (to - from)).coerceIn(0f, 1f) else 0f
+        return i + part
+    }
 }
 
-/** A category title in an add menu (records its place for [PickerNav]). */
+/** A category title in an add menu (records its place for [PickerNav]), under a divider line. */
 @Composable
 fun PickerGroupTitle(text: String, nav: PickerNav?) {
-    Text(
-        text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 4.dp, top = 6.dp).onGloballyPositioned { c -> nav?.y?.set(text, c.positionInParent().y) },
-    )
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp).onGloballyPositioned { c -> nav?.y?.set(text, c.positionInParent().y) }) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Text(
+            text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+        )
+    }
 }
 
-/** The jump strip: one round icon per category (like the small hierarchy). */
+private val STRIP_BUTTON = 34.dp
+private val STRIP_GAP = 4.dp
+
+/**
+ * The jump strip: one round icon per category (like the small hierarchy). The category scrolled to
+ * is highlighted; a small dot beside the buttons follows the scrolling.
+ */
 @Composable
 fun ColumnScope.PickerStrip(nav: PickerNav) {
     val scope = rememberCoroutineScope()
-    nav.groups.forEach { (name, icon) ->
-        Box(
-            Modifier.size(34.dp).clip(RoundedCornerShape(17.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
-                .combinedClickable(onClick = {
-                    val y = nav.y[name] ?: return@combinedClickable
-                    scope.launch { nav.scroll.animateScrollTo((y - 4f).toInt().coerceAtLeast(0)) }
-                }),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, name, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer) }
+    val pos by remember(nav) { derivedStateOf { nav.position() } }
+    val active = pos.toInt()
+    Box(Modifier.padding(start = 4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(STRIP_GAP), horizontalAlignment = Alignment.CenterHorizontally) {
+            nav.groups.forEachIndexed { i, (name, icon) ->
+                val on = i == active
+                Box(
+                    Modifier.size(STRIP_BUTTON).clip(RoundedCornerShape(17.dp))
+                        .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer)
+                        .combinedClickable(onClick = {
+                            val y = nav.y[name] ?: return@combinedClickable
+                            scope.launch { nav.scroll.animateScrollTo((y - 4f).toInt().coerceAtLeast(0)) }
+                        }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        icon, name, Modifier.size(18.dp),
+                        tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+        }
+        if (nav.groups.isNotEmpty()) {
+            // the dot: at a button's top when its category starts, at the next button when it ends
+            val step = STRIP_BUTTON + STRIP_GAP
+            val y = step * pos.coerceIn(0f, nav.groups.size.toFloat()) + 1.dp
+            Box(
+                Modifier.align(Alignment.TopStart).offset(x = (-5).dp, y = y.coerceAtMost(step * nav.groups.size - STRIP_GAP - 4.dp))
+                    .size(4.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+            )
+        }
     }
 }
 
-/** The items-per-row button: cycles 3 → 4 → 5. */
+/** The items-per-row button: tap cycles [AppSettings.MIN_PICKER_COLUMNS]..[AppSettings.MAX_PICKER_COLUMNS], hold for a list of them. */
 @Composable
 fun ColumnsButton(columns: Int, onChange: (Int) -> Unit) {
-    Row(
-        Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-            .combinedClickable(onClick = { onChange(if (columns >= 5) 3 else columns + 1) }).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.GridView, "Items per row: $columns (tap for ${if (columns >= 5) 3 else columns + 1})", Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text("$columns", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    val min = AppSettings.MIN_PICKER_COLUMNS
+    val max = AppSettings.MAX_PICKER_COLUMNS
+    val next = if (columns >= max) min else columns + 1
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.height(30.dp).holdHint().clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                .combinedClickable(
+                    onClickLabel = "$next per row", onLongClickLabel = "Choose items per row",
+                    onClick = { onChange(next) }, onLongClick = { menu = true },
+                ).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.GridView, "Items per row: $columns (tap for $next, hold to choose)", Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("$columns", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+        DropdownMenu(menu, { menu = false }) {
+            Text("Items per row", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            for (n in min..max) {
+                DropdownMenuItem(
+                    text = { Text("$n", fontSize = 13.sp, fontWeight = if (n == columns) FontWeight.SemiBold else FontWeight.Normal) },
+                    onClick = { onChange(n); menu = false },
+                    modifier = Modifier.height(36.dp),
+                )
+            }
+        }
     }
 }
+
+/** Grids with this many cells per row or more: tiles get a smaller label. */
+private const val DENSE_COLUMNS = 6
+private val LocalDenseTiles = compositionLocalOf { false }
 
 /** [items] in rows of [columns], all cells the same width. */
 @Composable
 fun <T> ColumnGrid(items: List<T>, columns: Int, spacing: Dp = 6.dp, cell: @Composable (T) -> Unit) {
     val n = columns.coerceIn(1, 8)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing)) {
-        items.chunked(n).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing)) {
-                row.forEach { Box(Modifier.weight(1f)) { cell(it) } }
-                repeat(n - row.size) { Spacer(Modifier.weight(1f)) }
+    val gap = if (n >= DENSE_COLUMNS) spacing * 0.5f else spacing
+    CompositionLocalProvider(LocalDenseTiles provides (n >= DENSE_COLUMNS)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+            items.chunked(n).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    row.forEach { Box(Modifier.weight(1f)) { cell(it) } }
+                    repeat(n - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }
@@ -129,6 +214,7 @@ fun PickerTile(
     image: @Composable BoxScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(10.dp)
+    val dense = LocalDenseTiles.current
     Column(
         Modifier.fillMaxWidth().clip(shape)
             .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (dim) 0.4f else 1f))
@@ -136,7 +222,7 @@ fun PickerTile(
             .combinedClickable(enabled = onClick != null || onHold != null, onClick = { onClick?.invoke() }, onLongClick = onHold)
             // in a menu: only on the first tile that can be held
             .holdHint(onHold != null && LocalHoldMarks.current?.first(label) != false, inset = 3.5.dp)
-            .padding(4.dp),
+            .padding(if (dense) 2.dp else 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)).background(picture), contentAlignment = Alignment.Center) {
@@ -148,7 +234,8 @@ fun PickerTile(
             )
         }
         Text(
-            label, fontSize = 11.sp, lineHeight = 12.sp, maxLines = 2, textAlign = TextAlign.Center,
+            label, fontSize = if (dense) 8.sp else 11.sp, lineHeight = if (dense) 9.sp else 12.sp, maxLines = 2, textAlign = TextAlign.Center,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(top = 3.dp),
         )
     }

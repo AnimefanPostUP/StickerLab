@@ -5,6 +5,11 @@ import android.graphics.Bitmap
 import android.content.Context
 import android.content.Intent
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.ImportExport
 import androidx.compose.material.icons.filled.IosShare
@@ -152,6 +157,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
+/** The order of the projects on the home screen (kept between visits). */
+private enum class ProjectSort(val label: String, val icon: ImageVector, val comparator: Comparator<LabItem>) {
+    RECENT("Recently changed", Icons.Filled.History, compareByDescending { it.meta.changedAt }),
+    CREATED("Creation date", Icons.Filled.CalendarMonth, compareByDescending<LabItem> { it.meta.createdAt.takeIf { c -> c > 0 } ?: it.meta.changedAt }),
+    NAME(
+        "Name (A–Z)", Icons.Filled.SortByAlpha,
+        // untitled ones last, newest first
+        compareBy<LabItem> { it.meta.title.isBlank() }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.meta.title.trim() }.thenByDescending { it.meta.changedAt },
+    );
+
+    companion object {
+        fun from(name: String?) = entries.firstOrNull { it.name == name } ?: RECENT
+    }
+}
+
 /** [gif]: the animated preview, if written yet ([gifStamp]: its time, so a newer one is shown). */
 private class LabItem(val id: String, val meta: LabMeta, val thumb: Bitmap?, val gif: java.io.File? = null, val gifStamp: Long = 0L)
 
@@ -185,6 +205,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     var renaming by remember { mutableStateOf<LabItem?>(null) }
     var deleting by remember { mutableStateOf<LabItem?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var settingsTab by rememberSaveable { mutableIntStateOf(0) }
     var faqOpen by remember { mutableStateOf(false) }
     // folders: the one shown (null = top level), all that exist and their looks
     var folders by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -192,6 +213,9 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     var viewAll by remember { mutableStateOf(homePrefs.getBoolean("viewAll", false)) }
     fun setViewAll(v: Boolean) { viewAll = v; folder = null; homePrefs.edit().putBoolean("viewAll", v).apply() }
+    var sort by remember { mutableStateOf(ProjectSort.from(homePrefs.getString("sort", null))) }
+    fun setSort(v: ProjectSort) { sort = v; homePrefs.edit().putString("sort", v.name).apply() }
+    var sortMenu by remember { mutableStateOf(false) }
     var folderMenu by remember { mutableStateOf<String?>(null) }
     var folderInput by remember { mutableStateOf<FolderInput?>(null) }
     var confirmDeleteFolder by remember { mutableStateOf<String?>(null) }
@@ -365,7 +389,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     val barColor by animateColorAsState(
         if (newOpen) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface, label = "bar",
     )
-    val shown = if (viewAll) items else items.filter { it.meta.folder == folder }
+    val sorted = remember(items, sort) { items.sortedWith(sort.comparator) }
+    val shown = if (viewAll) sorted else sorted.filter { it.meta.folder == folder }
     val shownFolders = if (viewAll || folder != null) emptyList() else folders
     Scaffold(
         topBar = {
@@ -490,6 +515,20 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                                 ) { Text("All", maxLines = 1) }
                             }
                         }
+                        Box {
+                            IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort: ${sort.label}") }
+                            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                                Text("Sort by", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                                ProjectSort.entries.forEach { o ->
+                                    DropdownMenuItem(
+                                        text = { Text(o.label, fontWeight = if (o == sort) FontWeight.SemiBold else FontWeight.Normal) },
+                                        leadingIcon = { Icon(o.icon, null, tint = if (o == sort) MaterialTheme.colorScheme.primary else LocalContentColor.current) },
+                                        trailingIcon = if (o == sort) ({ Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }) else null,
+                                        onClick = { setSort(o); sortMenu = false },
+                                    )
+                                }
+                            }
+                        }
                         IconButton(onClick = { if (selecting) endSelect() else selecting = true }) {
                             Icon(Icons.Filled.Checklist, "Select animations", tint = if (selecting) MaterialTheme.colorScheme.primary else LocalContentColor.current)
                         }
@@ -612,52 +651,9 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                 onClose = { settingsOpen = false },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 header = { Text("Settings", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
+                subHeader = { SettingsTabs(settingsTab) { settingsTab = it } },
             ) {
-                CompactToggle("Double-tap a slider to reset it (no reset buttons)", prefs.doubleTapReset) { v ->
-                    appPrefs.update { it.copy(doubleTapReset = v) }
-                }
-                HoldHintSetting(prefs.holdHint) { v -> appPrefs.update { it.copy(holdHint = v) } }
-                CompactToggle("GPU rendering: preview and exports drawn on the graphics chip (off = CPU, slower)", prefs.gpuEffects) { v ->
-                    appPrefs.update { it.copy(gpuEffects = v) }
-                }
-                CompactToggle("Performance mode: skip blurs and other heavy effects in the editor's preview (unless open in the FX tab; exports draw everything)", prefs.performanceMode) { v ->
-                    appPrefs.update { it.copy(performanceMode = v) }
-                }
-                CompactToggle("Show performance: memory use and frame times over the editor's preview", prefs.showPerf) { v ->
-                    appPrefs.update { it.copy(showPerf = v) }
-                }
-                CompactSlider(
-                    "Panel height", prefs.panelHeightDp.toFloat(),
-                    AppSettings.MIN_PANEL_HEIGHT.toFloat()..AppSettings.MAX_PANEL_HEIGHT.toFloat(), AppSettings().panelHeightDp.toFloat(),
-                    { v -> appPrefs.update { it.copy(panelHeightDp = v.roundToInt()) } }, {}, "%.0f", track = Tracks.Width,
-                )
-                CompactSlider(
-                    "Cache memory (MB)", prefs.cacheMemoryMb.toFloat(),
-                    AppSettings.MIN_CACHE_MB.toFloat()..AppSettings.MAX_CACHE_MB.toFloat(), AppSettings.DEFAULT_CACHE_MB.toFloat(),
-                    { v ->
-                        val mb = ((v / AppSettings.CACHE_STEP_MB).roundToInt() * AppSettings.CACHE_STEP_MB).coerceIn(AppSettings.MIN_CACHE_MB, AppSettings.MAX_CACHE_MB)
-                        if (mb != prefs.cacheMemoryMb) appPrefs.update { it.copy(cacheMemoryMb = mb) }
-                    },
-                    {}, "%.0f", track = Tracks.Width,
-                )
-                Text(
-                    "Cache memory: how much the editor may keep of drawn layers and frames, so edits and playback " +
-                        "do not draw everything again. More = smoother on big projects. The free memory of the device is respected.",
-                    fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(4.dp),
-                )
-                PreviewCacheSetting()
-                CompactToggle("Effect menu: cached previews only (on the app logo; nothing drawn on your sticker, faster)", prefs.cachedEffectPreviews) { v ->
-                    appPrefs.update { it.copy(cachedEffectPreviews = v) }
-                }
-                CompactToggle("Motion menu: cached previews only (on the app logo; nothing drawn on your sticker, faster)", prefs.cachedMotionPreviews) { v ->
-                    appPrefs.update { it.copy(cachedMotionPreviews = v) }
-                }
-                Text(
-                    "GIFs are saved to Pictures/StickerLab. Output settings for new projects: Output tab → \"Use for new projects\".",
-                    fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(4.dp),
-                )
+                SettingsContent(settingsTab, prefs, appPrefs)
             }
             HoverPanel(
                 visible = faqOpen,

@@ -82,12 +82,16 @@ data class AppSettings(
     val boneFrames: Float = 1f,
     /** Bone screen: the test animation ("own" = the element's own motion, else a motion name). */
     val boneTestMotion: String = "own",
-    /** Layers: the bones of rigged elements listed in the hierarchy (elements can be dropped onto them). */
-    val bonesInHierarchy: Boolean = false,
+    /** Bones tab: the names of all bones shown on the preview (not only the selected one's). */
+    val boneAllNames: Boolean = false,
     /** Bone screen: a dragged joint moves by this share of the finger's way (fine placing). */
     val boneJointSpeed: Float = 0.25f,
-    /** Pictures per row in the add-effect / add-motion menus and the prefabs (3..5). */
+    /** Pictures per row in the add-effect / add-motion menus and the prefabs ([MIN_PICKER_COLUMNS]..[MAX_PICKER_COLUMNS]). */
     val pickerColumns: Int = 4,
+    /** Edge (px) of the live previews in the add-effect / add-motion menus (drawn on the selected sticker). */
+    val livePreviewPx: Int = DEFAULT_PREVIEW_PX,
+    /** Edge (px) of the cached menu previews (on the app logo / sample text; backgrounds a bit smaller). */
+    val cachedPreviewPx: Int = DEFAULT_PREVIEW_PX,
     /** Editor preview: the helper drawings (bones, anchors, selection…) all switched off by the eye button. */
     val overlayOff: Boolean = false,
     /** Editor preview: the helper drawings hidden one by one (see [OverlayPart], by name). */
@@ -104,8 +108,17 @@ data class AppSettings(
 ) {
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20
+    val livePreview: Int get() = livePreviewPx.coerceIn(MIN_PREVIEW_PX, MAX_PREVIEW_PX)
+    val cachedPreview: Int get() = cachedPreviewPx.coerceIn(MIN_PREVIEW_PX, MAX_PREVIEW_PX)
 
     companion object {
+        const val MIN_PICKER_COLUMNS = 3
+        const val MAX_PICKER_COLUMNS = 8
+        const val MIN_PREVIEW_PX = 64
+        const val MAX_PREVIEW_PX = 256
+        const val DEFAULT_PREVIEW_PX = 128
+        /** The preview resolution sliders move in steps of this many px. */
+        const val PREVIEW_STEP_PX = 16
         const val MIN_PANEL_HEIGHT = 160
         const val MAX_PANEL_HEIGHT = 380
         const val MIN_CACHE_MB = 256

@@ -182,6 +182,13 @@ enum class ModType {
     CONFETTI, BUBBLES, FIREFLIES, EMBERS, DUST_MOTES, LENS_DROPS, BOKEH_LIGHTS, LETTERBOX, GLITTER_RAIN, BALLOONS, FIREWORKS, THUNDER_FLASH, DRIFTING_CLOUDS, PAPER_PLANES, BUTTERFLIES, CODE_RAIN, RAINBOW_ARC, PULSE_RINGS, ATOM_ORBITS, SHOOTING_STARS,
     ANGEL_HALO, DEVIL_HORNS, CROWN, STINK_LINES, BUZZING_FLIES, TEAR_STREAMS, IDEA_BULB, RAIN_CLOUD, HEAD_FIRE, MIND_BLOWN, HYPNO_EYES, THOUGHT_BUBBLE, ELECTROCUTED, DUST_PUFFS,
     WANTED, BREAKING_NEWS, LOADING_SPINNER, CENSOR_BAR, PIXEL_CENSOR, STARBURST_BADGE, SECURITY_CAM, SAD_MODE, PARTY_MODE, NUKED, ERROR_POPUP, ACHIEVEMENT, CHART_UP,
+    // ---- fifth set (anim/GenFx5.kt) ----
+    INFRARED, GRADIENT_SWEEP, BLACKLIGHT, PHOTO_DEVELOP, CROSS_PROCESS, BLEACH_BYPASS, POCKET_LCD, TELETEXT, CRT_CURVE,
+    HEX_PIXELATE, PAPER_CUTOUT, DOT_MATRIX, DOUBLE_OUTLINE, MARCHING_ANTS, OFFSET_OUTLINE, SEARCHLIGHTS, SUNBURST,
+    ICE_CUBE, SMOKE_WISPS, SPARK_SHOWER, SPIN_BLUR, DOUBLE_VISION, SIGNAL_LOSS, BIT_CRUSH, SCREEN_TEAR,
+    TWIST_3D, BLACK_HOLE, PAPER_FOLD, CLONE_RING, STACK_COPIES, CLOCK_WIPE, BLINDS, CIRCLE_WIPE, PIXEL_SCATTER,
+    BEAT_ZOOM, BINOCULARS, SPEECH_BUBBLE, HEART_EYES, SLEEPY_ZZZ, MUSIC_NOTES, PARTY_HAT, CAT_EARS, TYPING_DOTS, LIKE_POPS,
+    SUBTITLES, HEALTH_BAR, AURORA_SKY, MONEY_RAIN, STREAMERS, FILM_STRIP,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([ModGroup.TEXT]). */
@@ -422,11 +429,14 @@ object ModSpecs {
                 f("strength", "Strength", 0f, 1f, 0.8f, TrackHint.OPACITY),
                 n("ghosts", "Reflections", 0, 8, 4, TrackHint.PLAIN),
                 f("streak", "Streak", 0f, 1f, 0.4f, TrackHint.WIDTH),
+                f("angle", "Direction", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"),
+                ch("aim", "Reflections", 0, "Through the center", "Along the direction"),
                 n("speed", "Shimmer", 0, 8, 0),
             ),
             listOf(col("color", "Light", 0xFFFFE2B0), col("ghost", "Reflections", 0xFF7FD8FF)),
             blend = ModBlend.ADD, anchorLabel = "Light source",
             description = "A light source with a glow, a streak and reflections along the line through the element's center. " +
+                "Direction turns the streak (0° = across); with Reflections \"Along the direction\" the reflections follow it too. " +
                 "Move the light with the anchor (e.g. an anchor that moves).",
         ),
         // ---- light & shape -----------------------------------------------------------------
@@ -851,7 +861,61 @@ object ParticleSpecs {
     val SHAPES = listOf("Circle", "Square", "Star", "Heart", "Drop", "Streak", "Sparkle", "Ring", "Triangle", "Confetti", "Snowflake", "Sticker")
     const val SHAPE_STICKER = 11
     val EMITTERS = listOf("Point", "Line", "Circle", "Area", "Ring", "Whole frame")
-    val COLOR_MODES = listOf("Color 1", "1 → 2 over life", "Random 1 – 2", "Rainbow", "Rainbow over life")
+    val COLOR_MODES = listOf("Color 1", "1 → 2 over life", "Random 1 – 2", "Rainbow", "Rainbow over life", "Gradient over life", "Random from gradient")
+    const val COLOR_GRADIENT_LIFE = 5
+    const val COLOR_GRADIENT_RANDOM = 6
+
+    /**
+     * A random value of every particle: drawn from [lo]..[hi] (keys "<key>Lo" / "<key>Hi", within
+     * [min]..[max]) through a distribution curve ([Element.particleDist]). [legacy]: the range the
+     * old single "random" value gave (projects from before; null = the defaults).
+     */
+    class Randomizer(
+        val key: String, val label: String, val min: Float, val max: Float, val lo: Float, val hi: Float,
+        val format: String, val legacy: ((Element) -> Pair<Float, Float>?)? = null,
+    ) {
+        val loKey get() = key + "Lo"
+        val hiKey get() = key + "Hi"
+
+        /** The range of [el] (low, high), low may be above high. */
+        fun range(el: Element): Pair<Float, Float> {
+            val l = el.particles[loKey]; val h = el.particles[hiKey]
+            if (l != null || h != null) return (l ?: lo) to (h ?: hi)
+            return legacy?.invoke(el) ?: (lo to hi)
+        }
+    }
+
+    private fun old(el: Element, k: String) = el.particles[k]
+
+    val RANDOMIZERS: List<Randomizer> = listOf(
+        Randomizer("sizeR", "Size (× size)", 0f, 2f, 0.6f, 1f, "×%.2f") { el -> old(el, "sizeVar")?.let { (1f - it) to 1f } },
+        Randomizer("distR", "Distance (× distance)", 0f, 2f, 0.7f, 1f, "×%.2f") { el -> old(el, "speedVar")?.let { (1f - it) to 1f } },
+        Randomizer("spinR", "Spin speed (× spin)", -2f, 2f, 0.5f, 1.5f, "×%.2f") { el -> old(el, "spinVar")?.let { (1f - it) to (1f + it) } },
+        Randomizer("angleR", "Start angle", 0f, 360f, 0f, 360f, "%.0f°"),
+        Randomizer("hueR", "Hue shift", -180f, 180f, 0f, 0f, "%+.0f°") { el -> old(el, "hueVar")?.let { (-it * 180f) to (it * 180f) } },
+        Randomizer("mixR", "Color pick (1 → 2 / along the gradient)", 0f, 1f, 0f, 1f, "%.2f"),
+    )
+
+    fun randomizer(key: String) = RANDOMIZERS.firstOrNull { it.key == key }
+
+    /** Ready-made distribution curves (x = uniform random, y = place in the range). */
+    val DISTRIBUTIONS: List<Pair<String, List<CurvePoint>>> = listOf(
+        "Even" to listOf(CurvePoint(0f, 0f), CurvePoint(1f, 1f)),
+        "Mostly low" to listOf(CurvePoint(0f, 0f), CurvePoint(0.6f, 0.2f), CurvePoint(1f, 1f)),
+        "Mostly high" to listOf(CurvePoint(0f, 0f), CurvePoint(0.4f, 0.8f), CurvePoint(1f, 1f)),
+        "Middle" to listOf(CurvePoint(0f, 0f), CurvePoint(0.3f, 0.45f), CurvePoint(0.7f, 0.55f), CurvePoint(1f, 1f)),
+        "Edges" to listOf(CurvePoint(0f, 0f), CurvePoint(0.35f, 0.06f), CurvePoint(0.65f, 0.94f), CurvePoint(1f, 1f)),
+    )
+
+    /**
+     * What the angles of direction and gravity are measured in: Local = the system (they turn with
+     * it), Global = the frame (they keep pointing the same way however the system turns), Anchor =
+     * from the chosen anchor (see [Element.particleAnchor]): 90° (down) points at it, -90° (up) away.
+     */
+    val SPACES = listOf("Local", "Global", "Anchor")
+    const val SPACE_LOCAL = 0
+    const val SPACE_GLOBAL = 1
+    const val SPACE_ANCHOR = 2
 
     val params: List<ParamSpec> = listOf(
         n("count", "Count", 1, 300, 40, TrackHint.PLAIN),
@@ -866,10 +930,12 @@ object ParticleSpecs {
         // movement
         f("direction", "Direction", -180f, 180f, -90f, TrackHint.ANGLE, "%.0f°"),
         f("spread", "Spread", 0f, 360f, 40f, TrackHint.ANGLE, "%.0f°"),
+        ch("dirSpace", "Direction space", 0, *SPACES.toTypedArray()),
         f("speed", "Distance", 0f, 1.5f, 0.45f, TrackHint.SPEED),
         f("speedVar", "Distance random", 0f, 1f, 0.3f, TrackHint.NOISE),
         f("gravity", "Gravity", -1f, 1f, 0f, TrackHint.HEIGHT),
         f("gravityDir", "Gravity direction", -180f, 180f, 90f, TrackHint.ANGLE, "%.0f°"),
+        ch("gravitySpace", "Gravity space", 0, *SPACES.toTypedArray()),
         f("drag", "Slow down", 0f, 1f, 0f),
         f("noise", "Noise", 0f, 1f, 0.1f, TrackHint.NOISE),
         f("noiseFreq", "Noise detail", 0f, 1f, 0.3f, TrackHint.NOISE),

@@ -65,8 +65,8 @@ fun MotionTargetDropdown(el: Element, doc: AnimDoc, vm: EditorViewModel, modifie
     fun nameOf(e: Element) = e.name.ifBlank { e.kind.label }
     val other = if (cur == MotionTarget.OTHER) doc.element(el.motion.targetId) else null
     val shown = when (cur) {
-        MotionTarget.SELF -> nameOf(el)
-        MotionTarget.WITH_CHILDREN -> nameOf(el) + " + children"
+        MotionTarget.SELF -> "Self"
+        MotionTarget.WITH_CHILDREN -> "Self + children"
         MotionTarget.OTHER -> other?.let { "→ " + nameOf(it) } ?: "→ (pick an element)"
     }
     // one dropdown, no label: what the motion moves
@@ -84,10 +84,10 @@ fun MotionTargetDropdown(el: Element, doc: AnimDoc, vm: EditorViewModel, modifie
         }
         androidx.compose.material3.DropdownMenu(open, { open = false }) {
             androidx.compose.material3.DropdownMenuItem(
-                text = { Text("This element") }, onClick = { open = false; vm.editMotion { it.copy(target = MotionTarget.SELF) } },
+                text = { Text("Self") }, onClick = { open = false; vm.editMotion { it.copy(target = MotionTarget.SELF) } },
             )
             androidx.compose.material3.DropdownMenuItem(
-                text = { Text("This + children") }, onClick = { open = false; vm.editMotion { it.copy(target = MotionTarget.WITH_CHILDREN) } },
+                text = { Text("Self + children") }, onClick = { open = false; vm.editMotion { it.copy(target = MotionTarget.WITH_CHILDREN) } },
             )
             if (options.isNotEmpty()) androidx.compose.material3.HorizontalDivider()
             options.forEach { o ->

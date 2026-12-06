@@ -231,6 +231,15 @@ data class Element(
     val particleColors: Map<String, Int> = emptyMap(),
     /** PARTICLES: a sticker element whose picture is used as the particle (empty = the shape). */
     val particleSprite: String = "",
+    /** PARTICLES: the anchor that direction / gravity in "Anchor" space point away from / toward (empty = the emitter's center). */
+    val particleAnchor: String = "",
+    /** PARTICLES: the GRADIENT [InputVariable] of the gradient color modes (empty = none: color 1 → 2). */
+    val particleGradient: String = "",
+    /**
+     * PARTICLES: the distribution curve of each randomizer ([ParticleSpecs.RANDOMIZERS] key → points,
+     * x = a uniform random 0..1, y = where in the range it lands); missing = even.
+     */
+    val particleDist: Map<String, List<CurvePoint>> = emptyMap(),
     /** Hierarchy list: children folded. */
     val collapsed: Boolean = false,
     /**
@@ -423,6 +432,8 @@ data class VisualMod(
     val timing: TimeCurve = TimeCurve(),
     /** Timed effects: shifted later in the loop by this share of it (0..1). */
     val offset: Float = 0f,
+    /** Gradient effect: a global GRADIENT [InputVariable] whose stops it uses (null = its own stops). */
+    val gradientVar: String? = null,
 ) {
     val spec get() = ModSpecs.spec(type)
     fun p(key: String): Float = params[key] ?: spec.param(key)?.default ?: 0f

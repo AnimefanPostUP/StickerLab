@@ -64,42 +64,66 @@ private fun gradientBrush(stops: List<Gradients.Stop>): Brush {
 }
 
 /**
- * The color stops of a Gradient effect: the gradient as a bar with a handle per stop. Tap the
- * bar to add a stop there (in the color it has there), drag handles to move them, tap a handle
- * to select it; the selected stop's color, delete, reverse, even spacing and presets below.
+ * The color stops of a Gradient effect (see [GradientStopsEditor]); the stop colors open the color
+ * picker on the effect's own color values.
+ */
+@Composable
+fun GradientEditor(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> Unit, commit: () -> Unit, onColor: ColorOpener) {
+    val cur by rememberUpdatedState(m)
+    GradientStopsEditor(
+        m.id, Gradients.stops(m), { st, live -> set(Gradients.withStops(cur, st), live) }, commit,
+        colorPath = { i -> Props.modColor(elId, m.id, "c$i") }, title = { i -> "${m.title}: stop ${i + 1}" }, onColor = onColor,
+        placePath = { i -> Props.modParam(elId, m.id, "s$i") },
+    )
+}
+
+/**
+ * Color stops as a bar with a handle per stop. Tap the bar to add a stop there (in the color it
+ * has there), drag handles to move them, tap a handle to select it; the selected stop's color
+ * ([colorPath] opens the picker on it), delete, reverse, even spacing and presets below.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun GradientEditor(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> Unit, commit: () -> Unit, onColor: ColorOpener) {
-    val stops = Gradients.stops(m)
-    var sel by rememberSaveable(m.id) { mutableIntStateOf(0) }
+fun GradientStopsEditor(
+    key: String,
+    stops: List<Gradients.Stop>,
+    onStops: (List<Gradients.Stop>, Boolean) -> Unit,
+    commit: () -> Unit,
+    colorPath: (Int) -> String,
+    title: (Int) -> String,
+    onColor: ColorOpener,
+    /** The property path of stop i's place (copy / link from the popup); null = none. */
+    placePath: ((Int) -> String)? = null,
+) {
+    var sel by rememberSaveable(key) { mutableIntStateOf(0) }
     if (sel >= stops.size) sel = stops.size - 1
-    val cur by rememberUpdatedState(m)
+    val cur by rememberUpdatedState(stops)
     val handleR = with(LocalDensity.current) { 9.dp.toPx() }
     val outline = MaterialTheme.colorScheme.outline
     val accent = MaterialTheme.colorScheme.primary
+    fun with(st: List<Gradients.Stop>) = st.take(Gradients.MAX_STOPS)
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text("Color stops", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
         Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(56.dp)) {
             Canvas(
                 Modifier.fillMaxWidth().height(56.dp)
-                    .pointerInput(m.id) {
+                    .pointerInput(key) {
                         detectTapGestures { o ->
-                            val st = Gradients.stops(cur)
+                            val st = cur
                             val x = (o.x / size.width).coerceIn(0f, 1f)
                             val near = st.indices.minByOrNull { abs(st[it].pos - x) }
                             if (near != null && abs(st[near].pos - x) * size.width < handleR * 1.6f) { sel = near; return@detectTapGestures }
                             if (st.size >= Gradients.MAX_STOPS) return@detectTapGestures
                             val col = Gradients.colorAt(st.sortedBy { it.pos }, x)
-                            set(Gradients.withStops(cur, st + Gradients.Stop(x, col)), false)
+                            onStops(with(st + Gradients.Stop(x, col)), false)
                             sel = st.size
                         }
                     }
-                    .pointerInput(m.id) {
+                    .pointerInput(key) {
                         var drag = -1
                         detectDragGestures(
                             onDragStart = { o ->
-                                val st = Gradients.stops(cur)
+                                val st = cur
                                 val x = o.x / size.width
                                 drag = st.indices.minByOrNull { abs(st[it].pos - x) }?.takeIf { abs(st[it].pos - x) * size.width < handleR * 2.5f } ?: -1
                                 if (drag >= 0) sel = drag
@@ -109,10 +133,11 @@ fun GradientEditor(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> Unit
                         ) { ch, _ ->
                             if (drag < 0) return@detectDragGestures
                             ch.consume()
-                            val st = Gradients.stops(cur).toMutableList()
+                            val st = cur.toMutableList()
+                            if (drag !in st.indices) return@detectDragGestures
                             val x = (ch.position.x / size.width).coerceIn(0f, 1f)
                             st[drag] = st[drag].copy(pos = x)
-                            set(Gradients.withStops(cur, st), true)
+                            onStops(st, true)
                         }
                     },
             ) {
@@ -145,21 +170,21 @@ fun GradientEditor(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> Unit
             if (s != null) {
                 Box(
                     Modifier.size(30.dp).clip(CircleShape).background(Color(s.color)).border(2.dp, accent, CircleShape)
-                        .clickable { onColor("${m.title}: stop ${sel + 1}", Props.modColor(elId, m.id, "c$sel"), PATTERN_COLORS) },
+                        .clickable { onColor(title(sel), colorPath(sel), PATTERN_COLORS) },
                 )
                 Text("Stop ${sel + 1} · ${Math.round(s.pos * 100)} %", fontSize = 12.sp)
                 // copy / paste / link / input field for the stop's color and place
                 com.subspace.stickerlab.ui.common.LocalPropHost.current?.let { host ->
-                    MiniButton(Icons.Filled.Palette, "Stop color: copy, link or input field") { host.open(Props.modColor(elId, m.id, "c$sel")) }
-                    MiniButton(Icons.Filled.MoreVert, "Stop place: copy, link or input field") { host.open(Props.modParam(elId, m.id, "s$sel")) }
+                    MiniButton(Icons.Filled.Palette, "Stop color: copy, link or input field") { host.open(colorPath(sel)) }
+                    if (placePath != null) MiniButton(Icons.Filled.MoreVert, "Stop place: copy, link or input field") { host.open(placePath(sel)) }
                 }
             }
             Spacer(Modifier.weight(1f))
             MiniButton(Icons.Filled.Delete, "Remove stop", enabled = stops.size > 2) {
-                set(Gradients.withStops(m, stops.filterIndexed { i, _ -> i != sel }), false); sel = (sel - 1).coerceAtLeast(0)
+                onStops(stops.filterIndexed { i, _ -> i != sel }, false); sel = (sel - 1).coerceAtLeast(0)
             }
-            MiniButton(Icons.Filled.SwapHoriz, "Reverse") { set(Gradients.withStops(m, stops.map { it.copy(pos = 1f - it.pos) }), false) }
-            MiniButton(Icons.Filled.ViewWeek, "Space evenly") { set(Gradients.withStops(m, Gradients.even(stops.sortedBy { it.pos }.map { it.color })), false) }
+            MiniButton(Icons.Filled.SwapHoriz, "Reverse") { onStops(stops.map { it.copy(pos = 1f - it.pos) }, false) }
+            MiniButton(Icons.Filled.ViewWeek, "Space evenly") { onStops(Gradients.even(stops.sortedBy { it.pos }.map { it.color }), false) }
         }
         // quick colors for the selected stop
         if (s != null) {
@@ -168,7 +193,7 @@ fun GradientEditor(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> Unit
                     Box(
                         Modifier.size(22.dp).clip(CircleShape).background(c).border(1.dp, outline, CircleShape).clickable {
                             val argb = c.toArgb()
-                            set(cur.copy(colors = cur.colors + ("c$sel" to argb)), false)
+                            onStops(cur.mapIndexed { i, st -> if (i == sel) st.copy(color = argb) else st }, false)
                         },
                     )
                 }
@@ -178,7 +203,7 @@ fun GradientEditor(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> Unit
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Gradients.PRESETS.forEach { (name, colors) ->
                 Column(
-                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { set(Gradients.withStops(m, Gradients.even(colors)), false); sel = 0 }.padding(2.dp),
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { onStops(Gradients.even(colors), false); sel = 0 }.padding(2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.widthIn(min = 52.dp).height(16.dp).clip(RoundedCornerShape(5.dp)).background(gradientBrush(Gradients.even(colors))))
@@ -187,6 +212,12 @@ fun GradientEditor(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> Unit
             }
         }
     }
+}
+
+/** A small strip of [stops] (lists, chips). */
+@Composable
+fun GradientSwatch(stops: List<Gradients.Stop>, modifier: Modifier = Modifier) {
+    Box(modifier.clip(RoundedCornerShape(4.dp)).background(gradientBrush(stops)))
 }
 
 /**

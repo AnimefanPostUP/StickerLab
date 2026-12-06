@@ -25,6 +25,8 @@ data class Bone(
     val name: String = "",
     /** The name is shown on the preview while the bone is selected. */
     val showName: Boolean = false,
+    /** Listed in the hierarchy (Layers), so elements can be dropped onto it; one with elements on it is listed anyway. */
+    val inHierarchy: Boolean = false,
 )
 
 /** How much [this] bone squishes (0..1): its own value, or its stretch when it has none. */
