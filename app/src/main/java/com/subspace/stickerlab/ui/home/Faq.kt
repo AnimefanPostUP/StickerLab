@@ -26,6 +26,11 @@ import androidx.compose.ui.unit.sp
 
 /** Questions and answers about the editor, shown in the help panel of the home screen. */
 private val FAQ = listOf(
+    "What is the little purple hat on some buttons?" to
+        "It marks buttons that do something else when you hold them: a menu with more choices, trying an effect " +
+            "before adding it, dragging, folding up menus… In a list of alike things (tiles, rows, tabs) only the first " +
+            "one has it, but holding works on all of them. Settings › Hold hints shows a dot, square or triangle " +
+            "instead, or turns it off once you know them.",
     "How do I sort animations into folders?" to
         "Create a folder with the folder button next to Folders / All. Long-press an animation for its menu " +
             "(Move to folder, Select…), or long-press and drag it onto a folder tile or onto a folder in the bar that " +

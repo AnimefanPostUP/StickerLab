@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -123,12 +124,14 @@ fun PrefabsPanel(
     }
     if (shown.isEmpty()) Hint("Nothing here yet. Save an element (with its content) or the whole scene as a prefab.")
     Spacer(Modifier.height(6.dp))
+    val firstOwn = shown.firstOrNull { !it.builtIn }
     ColumnGrid(shown, columns, 8.dp) { p ->
             val frames = thumbs[p.id]
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                     .combinedClickable(onClick = { onApply(p) }, onLongClick = { if (!p.builtIn) onDelete(p) })
+                    .holdHint(p === firstOwn, inset = 3.5.dp)
                     .padding(2.dp),
             ) {
                 Box(

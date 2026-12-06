@@ -34,10 +34,15 @@ enum class OverlayPart(val label: String) {
     PATH("Motion path"),
 }
 
+/** The mark on buttons and tiles that do something when held, so the hold actions can be found. */
+enum class HoldHint(val label: String) { OFF("Off"), HAT("Hat"), DOT("Dot"), SQUARE("Square"), TRIANGLE("Triangle") }
+
 /** App-wide settings (not per project). */
 @Serializable
 data class AppSettings(
     val doubleTapReset: Boolean = false,
+    /** The mark on things that can be held ([HoldHint]). */
+    val holdHint: HoldHint = HoldHint.HAT,
     val panelHeightDp: Int = 236,
     val background: PreviewBackground = PreviewBackground.CHECKER_LIGHT,
     val customBackgroundArgb: Int = 0xFF7E57C2.toInt(),

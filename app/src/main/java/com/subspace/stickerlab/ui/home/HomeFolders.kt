@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.home
 
+import com.subspace.stickerlab.ui.common.holdHint
 import android.graphics.Bitmap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -212,6 +213,8 @@ internal fun FolderEntry(
     hovered: Boolean,
     onOpen: () -> Unit,
     onMenu: () -> Unit,
+    /** The first folder: shows that folders can be held. */
+    holdMark: Boolean = true,
 ) {
     val glow = if (hovered) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp)) else Modifier
     val c = look?.color
@@ -228,7 +231,7 @@ internal fun FolderEntry(
         Box(
             Modifier.aspectRatio(1f).then(glow).clip(RoundedCornerShape(10.dp))
                 .background(if (hovered) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
-                .combinedClickable(onClick = onOpen, onLongClick = onMenu),
+                .combinedClickable(onClick = onOpen, onLongClick = onMenu).holdHint(holdMark, inset = 3.5.dp),
         ) {
             val folderColor = when {
                 hovered -> MaterialTheme.colorScheme.primary
@@ -255,7 +258,7 @@ internal fun FolderEntry(
         Card(
             Modifier.fillMaxWidth()
                 .then(if (hovered) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CardDefaults.shape) else Modifier)
-                .clip(CardDefaults.shape).combinedClickable(onClick = onOpen, onLongClick = onMenu),
+                .clip(CardDefaults.shape).combinedClickable(onClick = onOpen, onLongClick = onMenu).holdHint(holdMark, inset = 4.dp),
             colors = CardDefaults.cardColors(containerColor = container, contentColor = onContainer),
         ) {
             Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

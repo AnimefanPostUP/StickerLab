@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.home
 
+import com.subspace.stickerlab.ui.common.holdHint
 import android.graphics.Bitmap
 import android.content.Context
 import android.content.Intent
@@ -143,6 +144,7 @@ import com.subspace.stickerlab.data.LabMeta
 import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.CompactToggle
+import com.subspace.stickerlab.ui.common.HoldHintSetting
 import com.subspace.stickerlab.ui.common.HoverPanel
 import com.subspace.stickerlab.ui.common.Tracks
 import kotlinx.coroutines.Dispatchers
@@ -528,6 +530,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             FolderEntry(
                                 f, count, columns, folderLooks[f], hovered = drag.active && drag.hover == target,
                                 onOpen = { folder = f }, onMenu = { folderMenu = f },
+                                holdMark = f == shownFolders.first(),
                             )
                             DropdownMenu(expanded = folderMenu == f, onDismissRequest = { folderMenu = null }) {
                                 MenuItem(Icons.Filled.Edit, "Rename") { folderMenu = null; folderInput = FolderInput(rename = f) }
@@ -565,6 +568,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                         Box {
                             ProjectTile(
                                 p, folderLabel = p.meta.folder.takeIf { viewAll },
+                                holdMark = p === shown.first(),
                                 selected = p.id in selection, selecting = selecting,
                                 dragged = drag.active && p.id in drag.ids, gesture = gesture,
                                 onOpen = { if (selecting) toggle(p) else onOpen(p.id) },
@@ -612,6 +616,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                 CompactToggle("Double-tap a slider to reset it (no reset buttons)", prefs.doubleTapReset) { v ->
                     appPrefs.update { it.copy(doubleTapReset = v) }
                 }
+                HoldHintSetting(prefs.holdHint) { v -> appPrefs.update { it.copy(holdHint = v) } }
                 CompactToggle("GPU rendering: preview and exports drawn on the graphics chip (off = CPU, slower)", prefs.gpuEffects) { v ->
                     appPrefs.update { it.copy(gpuEffects = v) }
                 }
@@ -870,6 +875,8 @@ private fun ProjectTile(
     p: LabItem,
     /** The project's folder, shown in the "All" view. */
     folderLabel: String?,
+    /** The first project: shows that projects can be held. */
+    holdMark: Boolean,
     selected: Boolean,
     selecting: Boolean,
     /** Being dragged: shown faded. */
@@ -884,7 +891,8 @@ private fun ProjectTile(
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
             .then(if (selected) Modifier.border(3.dp, primary, RoundedCornerShape(12.dp)) else Modifier)
             .clickable(onClick = onOpen)
-            .then(gesture),
+            .then(gesture)
+            .holdHint(holdMark, inset = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         AnimatedThumb(p.gif, p.gifStamp, p.thumb, Modifier.fillMaxSize().padding(if (selected) 10.dp else 6.dp))

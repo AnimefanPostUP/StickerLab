@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -256,7 +257,7 @@ private fun ModCard(
             Box {
                 Text(
                     m.blend.label + " ▾", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                    modifier = Modifier.holdHint(index == 0).clip(RoundedCornerShape(6.dp))
                         .combinedClickable(
                             onClickLabel = "Next blend mode", onLongClickLabel = "All blend modes",
                             onClick = { set(m.copy(blend = ModBlend.entries[(m.blend.ordinal + 1) % ModBlend.entries.size]), false) },
@@ -640,7 +641,7 @@ fun FxBlendButton(blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
             fontSize = 11.sp, maxLines = 1,
             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
             color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.height(28.dp).clip(RoundedCornerShape(8.dp))
+            modifier = Modifier.height(28.dp).holdHint().clip(RoundedCornerShape(8.dp))
                 .then(
                     if (on) Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
                     else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),

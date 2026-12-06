@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.LocalHoldMarks
+import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -132,6 +134,8 @@ fun PickerTile(
             .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (dim) 0.4f else 1f))
             .then(if (preview) Modifier.border(2.dp, PreviewOrange, shape) else Modifier)
             .combinedClickable(enabled = onClick != null || onHold != null, onClick = { onClick?.invoke() }, onLongClick = onHold)
+            // in a menu: only on the first tile that can be held
+            .holdHint(onHold != null && LocalHoldMarks.current?.first(label) != false, inset = 3.5.dp)
             .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

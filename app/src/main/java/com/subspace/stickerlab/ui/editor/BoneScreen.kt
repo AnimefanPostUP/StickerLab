@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.holdHint
 import com.subspace.stickerlab.data.squishNow
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
@@ -232,21 +233,20 @@ fun BoneScreen(
 private fun BoxScope.EditViewButtons(tool: RigTool, prefs: AppSettings, vm: EditorViewModel, view: PreviewView, onFit: () -> Unit, onSettings: () -> Unit) {
     Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (view != PreviewView(zoom = 0.8f)) {
-            HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = onFit, onLongClick = onFit)
+            HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = onFit)
         }
         HoldIconButton(
             if (tool.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
             if (tool.locked) "Locked: rest pose (tap for the simulated pose)" else "Simulated pose: drag the handle (tap to lock in the rest pose)",
             tool.locked,
-            onClick = { vm.setRigLocked(!tool.locked) }, onLongClick = { vm.setRigLocked(!tool.locked) },
+            onClick = { vm.setRigLocked(!tool.locked) },
         )
         HoldIconButton(
             if (prefs.boneShowBones) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
             if (prefs.boneShowBones) "Hide the bones" else "Show the bones", prefs.boneShowBones,
             onClick = { vm.appPrefs.update { it.copy(boneShowBones = !it.boneShowBones) } },
-            onLongClick = { vm.appPrefs.update { it.copy(boneShowBones = !it.boneShowBones) } },
         )
-        HoldIconButton(Icons.Filled.Menu, "Bone screen settings", false, onClick = onSettings, onLongClick = onSettings)
+        HoldIconButton(Icons.Filled.Menu, "Bone screen settings", false, onClick = onSettings)
     }
 }
 
@@ -339,10 +339,10 @@ private fun TestView(
             }
         }
         Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (!view.isDefault) HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit", false, onClick = { onView(PreviewView()) }, onLongClick = { onView(PreviewView()) })
+            if (!view.isDefault) HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit", false, onClick = { onView(PreviewView()) })
             HoldIconButton(
                 if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", false,
-                onClick = { vm.setTestPlaying(!playing) }, onLongClick = { vm.setTestPlaying(!playing) },
+                onClick = { vm.setTestPlaying(!playing) },
             )
         }
         Surface(
@@ -441,7 +441,10 @@ private fun BoneRail(
                     val painted = tool.brushChannels(limit != null)
                     // tap = paint only this value; hold = paint it too (or not any more)
                     channels.forEach { c ->
-                        RailChoice(c.label, null, c in painted, color = channelColor(c), onLongClick = { onTool { it.toggleChannel(c, limit != null) } }) { onTool { it.pickChannel(c) } }
+                        RailChoice(
+                            c.label, null, c in painted, color = channelColor(c), holdMark = c == channels.first(),
+                            onLongClick = { onTool { it.toggleChannel(c, limit != null) } },
+                        ) { onTool { it.pickChannel(c) } }
                     }
                     if (painted.size > 1) Text("${painted.size} at once", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OpRow(BrushOp.entries.map { it.label }, tool.op.ordinal) { i -> onTool { it.copy(op = BrushOp.entries[i]) } }
@@ -581,7 +584,7 @@ private fun ModeButton(icon: ImageVector, label: String, selected: Boolean, onCl
 @Composable
 private fun RailChoice(
     label: String, icon: ImageVector?, selected: Boolean, onPress: Boolean = false,
-    color: Color? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
+    color: Color? = null, holdMark: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
 ) {
     // [color]: picked = filled with it, else a light tint of it
     val bg = when {
@@ -605,7 +608,8 @@ private fun RailChoice(
         else -> Modifier.clickable(onClick = onClick)
     }
     Row(
-        Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(15.dp)).background(bg).then(touch).padding(horizontal = 6.dp),
+        Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(15.dp)).background(bg).then(touch)
+            .holdHint(onLongClick != null && holdMark, inset = 5.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(14.dp), tint = fg); Spacer(Modifier.width(4.dp)) }

@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.VideocamOff
@@ -221,6 +222,7 @@ fun LayersPanel(
         val d = drag?.takeIf { it.id == r.el.id }
         LayerRow(
             r, ui, vm, imageThumbs, slots,
+            holdMark = r === rows.firstOrNull { it.bone == null },
             dragging = d != null,
             dragOffset = d?.let { it.y - it.startY } ?: 0f,
             drop = target?.takeIf { it.id == r.el.id }?.zone,
@@ -275,6 +277,8 @@ private fun LayerRow(
     vm: EditorViewModel,
     imageThumbs: Map<String, ImageBitmap>,
     slots: Map<ClipKind, List<ClipEntry>>,
+    /** The first row: shows that rows can be held (and dragged). */
+    holdMark: Boolean,
     dragging: Boolean,
     dragOffset: Float,
     drop: DropZone?,
@@ -312,6 +316,7 @@ private fun LayerRow(
                 translationY = dragOffset
                 if (dragging) { shadowElevation = 12f; alpha = 0.92f; scaleX = 1.02f; scaleY = 1.02f }
             }
+            .holdHint(holdMark)
             .pointerInput(el.id) {
                 detectDragGesturesAfterLongPress(
                     onDragStart = { o -> start(top + o.y) },
@@ -539,6 +544,8 @@ fun MiniHierarchy(
 ) {
     val doc = ui.doc
     val rows = remember(doc) { tree(doc) }
+    // only the first row that folds shows that rows can be held
+    val firstFold = rows.firstOrNull { it.hasChildren }?.el?.id
     val selId = ui.selected?.id
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     var addMenu by remember { mutableStateOf(false) }
@@ -584,6 +591,7 @@ fun MiniHierarchy(
             Row(
                 Modifier.fillMaxWidth().height(22.dp)
                     .background(if (sel) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                    .holdHint(el.id == firstFold)
                     .combinedClickable(
                         onClick = {
                             // the selected one again: on / off

@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -510,18 +511,21 @@ private fun DrawScope.checker(r: Rect, a: Color, b: Color) {
     }
 }
 
-/** Round tonal icon button with a tap and a long-press action (as in StickerCreator). */
+/**
+ * Round tonal icon button with a tap and a long-press action (as in StickerCreator); [onLongClick]
+ * null = holding is a tap (no hold mark).
+ */
 @Composable
-fun HoldIconButton(icon: ImageVector, label: String, checked: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+fun HoldIconButton(icon: ImageVector, label: String, checked: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     val haptic = LocalHapticFeedback.current
     val bg = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
     val fg = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
     Box(
-        Modifier.size(36.dp).clip(CircleShape).background(bg)
+        Modifier.holdHint(onLongClick != null).size(36.dp).clip(CircleShape).background(bg)
             .combinedClickable(
                 onClickLabel = label,
                 onClick = onClick,
-                onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() },
+                onLongClick = onLongClick?.let { l -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); l() } },
             ),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, Modifier.size(20.dp), tint = fg) }

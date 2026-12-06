@@ -1,5 +1,8 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.rememberHoldMarks
+import com.subspace.stickerlab.ui.common.LocalHoldMarks
+import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Add
@@ -403,13 +406,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     )
                     Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (viewUnlocked && !previewView.isDefault) {
-                            HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = { previewView = PreviewView() }, onLongClick = { previewView = PreviewView() })
+                            HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = { previewView = PreviewView() })
                         }
                         TransformToolButton(ui, vm)
                         HoldIconButton(
                             Icons.Filled.CenterFocusWeak,
                             if (ui.solo) "Showing the selected element alone (tap for the whole scene)" else "Show the selected element alone",
-                            ui.solo, onClick = { vm.setSolo(!ui.solo) }, onLongClick = { vm.setSolo(!ui.solo) },
+                            ui.solo, onClick = { vm.setSolo(!ui.solo) },
                         )
                         HoldIconButton(
                             if (viewUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
@@ -438,7 +441,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 vm.appPrefs.update { it.copy(performanceMode = on) }
                                 vm.showMessage(if (on) "Performance mode: blurs and other heavy effects are skipped in the preview (not in the export). Open one in the FX tab to see it." else "Performance mode off")
                             },
-                            onLongClick = { vm.appPrefs.update { it.copy(performanceMode = !it.performanceMode) } },
                         )
                         HoldIconButton(
                             AppIcons.Checker, "Preview background (hold for options)", backgroundOpen,
@@ -511,6 +513,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         // tap = open (again: on / off); hold = fold up every menu in it
                         Box(
                             Modifier.height(46.dp).fillMaxWidth().alpha(if (groupOn || t.toggle == null) 1f else 0.4f)
+                                .holdHint(t == tabs.first())
                                 .combinedClickable(
                                     onClick = {
                                         val tg = t.toggle
@@ -726,7 +729,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 val bgPreviews by vm.bgThumbs.collectAsStateWithLifecycle()
                 val triedBg = trying?.let { vm.triedBackground() }
                 AddEffectToolbar(fxSearching, fxQuery, { fxQuery = it })
-                AddEffectGrid(
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalHoldMarks provides rememberHoldMarks(shownFxTab(fxTab, fxKind), fxSearching, fxQuery, fxKind),
+                ) { AddEffectGrid(
                     fxPreviews, ui.selected?.kind, prefs.pickerColumns, fxNav, tried, onTry = vm::tryEffect,
                     bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = vm::tryBackground,
                     onPickBg = { i ->
@@ -739,7 +744,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 ) { type ->
                     if (type == tried) vm.keepTry() else { vm.discardTry(); vm.addMod(type) }
                     addEffectOpen = false
-                }
+                } }
             }
             HoverPanel(
                 visible = addMotionOpen,
@@ -757,13 +762,15 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 val tried = trying?.second?.takeIf { it.startsWith("mo:") }?.removePrefix("mo:")
                 val added = (ui.selected?.motion?.components()?.toSet() ?: emptySet()) - setOfNotNull(tried) +
                     (if (ui.selected?.mods?.any { it.type == com.subspace.stickerlab.data.ModType.BEND } == true) setOf("bones") else emptySet())
-                AddMotionGrid(moPreviews, added, prefs.pickerColumns, moNav, tried, onTry = vm::tryMotion) { n ->
-                    when {
-                        n == tried -> vm.keepTry()
-                        n == "bones" -> { vm.discardTry(); vm.addBones() }
-                        else -> { vm.discardTry(); vm.addMotion(n) }
+                androidx.compose.runtime.CompositionLocalProvider(LocalHoldMarks provides rememberHoldMarks(added)) {
+                    AddMotionGrid(moPreviews, added, prefs.pickerColumns, moNav, tried, onTry = vm::tryMotion) { n ->
+                        when {
+                            n == tried -> vm.keepTry()
+                            n == "bones" -> { vm.discardTry(); vm.addBones() }
+                            else -> { vm.discardTry(); vm.addMotion(n) }
+                        }
+                        addMotionOpen = false
                     }
-                    addMotionOpen = false
                 }
             }
             HoverPanel(

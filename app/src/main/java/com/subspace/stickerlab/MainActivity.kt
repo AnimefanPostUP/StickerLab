@@ -28,6 +28,7 @@ import com.subspace.stickerlab.data.AppPrefs
 import com.subspace.stickerlab.data.LabArchive
 import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.ui.common.LocalDoubleTapReset
+import com.subspace.stickerlab.ui.common.LocalHoldHint
 import com.subspace.stickerlab.ui.editor.EditorScreen
 import com.subspace.stickerlab.ui.home.HomeScreen
 import com.subspace.stickerlab.ui.theme.StickerTheme
@@ -47,7 +48,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             StickerTheme {
                 val prefs by AppPrefs.get(this).settings.collectAsState()
-                CompositionLocalProvider(LocalDoubleTapReset provides prefs.doubleTapReset) {
+                CompositionLocalProvider(LocalDoubleTapReset provides prefs.doubleTapReset, LocalHoldHint provides prefs.holdHint) {
                     AppNav(shared.value) { shared.value = null }
                 }
             }
