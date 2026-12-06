@@ -29,6 +29,16 @@ class MenuCategoriesTest {
         }
     }
 
+    @Test fun decalsHaveTheirOwnTab() {
+        val decals = FxCategories.byCat.filterKeys { it.tab == FxTab.DECALS }.values.sumOf { it.size }
+        assertTrue("decals: $decals", decals >= 344)
+        listOf(ModType.CROWN, ModType.SPEECH_BUBBLE, ModType.HEALTH_BAR, ModType.TOP_HAT, ModType.KISS_MARK, ModType.DAMAGE_NUMBERS)
+            .forEach { assertEquals(it.name, FxTab.DECALS, FxCategories.of(it).tab) }
+        // frame-filling and look effects stay where they were
+        assertEquals(FxTab.BACKGROUNDS, FxCategories.of(ModType.CONFETTI).tab)
+        assertEquals(FxTab.EFFECTS, FxCategories.of(ModType.IMPACT_FRAME).tab)
+    }
+
     @Test fun everyEffectHasOneCategory() {
         assertEquals(ModType.entries.size, FxCategories.byCat.values.sumOf { it.size })
     }
