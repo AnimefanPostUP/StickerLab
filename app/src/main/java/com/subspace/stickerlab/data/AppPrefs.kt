@@ -107,6 +107,12 @@ data class AppSettings(
     val cachedEffectPreviews: Boolean = false,
     /** Add-motion menu: every motion shows its cached preview (on the logo), none is drawn on the sticker. */
     val cachedMotionPreviews: Boolean = false,
+    /**
+     * Experimental: how many frames the editor's ahead workers and the exports draw at once
+     * (1..[MAX_WORKERS]); 0 = automatic (from the cores and the free memory). A fixed count skips
+     * the memory check: too many at a big size can run out of memory.
+     */
+    val workerCount: Int = 0,
 ) {
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20
@@ -126,6 +132,7 @@ data class AppSettings(
         val PREVIEW_FRAME_DIVISORS = listOf(1, 2, 3, 4, 6)
         const val MIN_PANEL_HEIGHT = 160
         const val MAX_PANEL_HEIGHT = 380
+        const val MAX_WORKERS = 8
         const val MIN_CACHE_MB = 256
         const val MAX_CACHE_MB = 10_240
         const val DEFAULT_CACHE_MB = 2_048

@@ -41,7 +41,7 @@ object GifExport {
             val gif = GifEncoder(os, o.size, o.size)
             // several frames drawn and quantized at once, written in order
             ParallelFrames.run(
-                o.frames, o.size, ParallelFrames.workers(o.size),
+                o.frames, o.size, ParallelFrames.workers(o.size, export = true),
                 draw = { r, i, out -> r.render(prepared, doc, i / o.frames.toFloat(), out) },
                 state = { IntArray(o.size * o.size) },
                 finish = { px, frame ->

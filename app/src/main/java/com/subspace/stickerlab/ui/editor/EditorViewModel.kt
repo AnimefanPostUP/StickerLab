@@ -415,6 +415,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 showPerf(s.showPerf)
                 cachedEffectsOnly = s.cachedEffectPreviews
                 cachedMotionsOnly = s.cachedMotionPreviews
+                val wc = s.workerCount.coerceIn(0, com.subspace.stickerlab.data.AppSettings.MAX_WORKERS)
+                if (wc != com.subspace.stickerlab.anim.ParallelFrames.custom) {
+                    com.subspace.stickerlab.anim.ParallelFrames.custom = wc
+                    // the ahead workers are made again with the new count
+                    synchronized(this@EditorViewModel) { aheadRendererList = emptyList() }
+                }
             }
         }
         // no home screen previews while editing (made when the editor closes)
@@ -441,7 +447,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (aheadRendererSize != size || aheadRendererList.isEmpty()) {
             aheadRendererSize = size
             // as many as the free Java heap holds at this size (each needs its own working memory)
-            aheadRendererList = List(com.subspace.stickerlab.anim.ParallelFrames.workers(size).coerceIn(1, AHEAD_WORKERS)) {
+            val pf = com.subspace.stickerlab.anim.ParallelFrames
+            aheadRendererList = List(if (pf.custom > 0) pf.custom else pf.workers(size).coerceIn(1, AHEAD_WORKERS)) {
                 FrameRenderer(size, keepLayers = true)
             }
         }

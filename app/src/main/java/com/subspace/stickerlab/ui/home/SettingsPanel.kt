@@ -80,6 +80,20 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 CompactToggle("Show performance: memory use and frame times over the editor's preview", prefs.showPerf) { v ->
                     set { it.copy(showPerf = v) }
                 }
+                CompactToggle("Experimental: set the number of render workers yourself", prefs.workerCount > 0) { v ->
+                    set { it.copy(workerCount = if (v) 3 else 0) }
+                }
+                if (prefs.workerCount > 0) {
+                    CompactSlider(
+                        "Render workers", prefs.workerCount.toFloat(), 1f..AppSettings.MAX_WORKERS.toFloat(), 3f,
+                        { v -> v.roundToInt().let { n -> if (n != prefs.workerCount) set { it.copy(workerCount = n) } } }, {}, "%.0f",
+                    )
+                    Note(
+                        "Frames drawn at once in the editor's preview and in exports. Off = chosen automatically from the cores and " +
+                            "the free memory. A fixed count skips that check: too many at a big export size can make saving fail " +
+                            "(out of memory). The phone may also get warm.",
+                    )
+                }
             }
             Foldout("settings/ram", "Memory (RAM)", Icons.Filled.Memory) {
                 CompactSlider(

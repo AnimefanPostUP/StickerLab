@@ -23,15 +23,22 @@ internal object ParallelFrames {
      * One worker keeps about [PER_WORKER] full-frame arrays (its effects' reused buffers, the
      * read-back, the quantizer) and briefly needs a few more.
      */
-    fun workers(size: Int, reserved: Long = 0L): Int {
+    fun workers(size: Int, reserved: Long = 0L, export: Boolean = false): Int {
+        custom.takeIf { it > 0 }?.let { return it }
         val rt = Runtime.getRuntime()
         val free = rt.maxMemory() - (rt.totalMemory() - rt.freeMemory()) - reserved
         val perWorker = size.toLong() * size * 4 * PER_WORKER
-        val fit = (free * 2 / 3 / perWorker).toInt()
-        return minOf((rt.availableProcessors() - 2).coerceIn(1, 5), fit).coerceAtLeast(1)
+        val fit = (free * 3 / 4 / perWorker).toInt()
+        // an export has the app to itself (the preview waits): one more core, up to 6
+        val cores = if (export) (rt.availableProcessors() - 1).coerceIn(1, 6) else (rt.availableProcessors() - 2).coerceIn(1, 5)
+        return minOf(cores, fit).coerceAtLeast(1)
     }
 
-    private const val PER_WORKER = 8
+    /** A fixed worker count from the settings (experimental; no memory check), 0 = automatic. */
+    @Volatile var custom = 0
+
+    /** Full-frame arrays one worker needs at its peak, since the effects borrow from the [ScratchPool]. */
+    private const val PER_WORKER = 6
 
     /** Logs the memory (Java heap, native, kept GPU layers) every [LOG_EVERY] frames to StickerLabPerf. */
     private const val LOG_EVERY = 10

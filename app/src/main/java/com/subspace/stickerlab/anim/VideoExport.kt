@@ -27,7 +27,9 @@ import kotlin.math.roundToInt
  * MP4 (H.264) export: the loop rendered [loops] times in a row at the output size (rounded to a
  * multiple of 16, which every encoder takes) and frame rate. Video has no transparency: frames
  * are put on the output's edge color (or the scene's own background, if it fills the frame).
- * The loop is rendered once; later loops encode its kept frames again (if they fit in memory).
+ * The loop is rendered and encoded once into a temporary file; for more loops its encoded frames
+ * are then copied that many times into the video ([stitch]): nothing is drawn or encoded twice and
+ * no frames wait in memory.
  */
 object VideoExport {
     /** Loops so the video lasts at least [minSeconds] (short clips are easy to miss in a feed). */
@@ -59,12 +61,30 @@ object VideoExport {
     }
 
     /**
-     * How far a video is: [drawn] of [toDraw] frames rendered (the loop once when its frames are
-     * kept, else every loop), [written] of [toWrite] frames put into the video.
+     * How far a video is: [drawn] of [toDraw] frames rendered (the loop, once), [written] of
+     * [toWrite] frames put into the video (the loop encoded, then its copies stitched on).
      */
     data class Progress(val drawn: Int, val toDraw: Int, val written: Int, val toWrite: Int)
 
     suspend fun write(images: Map<String, Bitmap>, doc0: AnimDoc, file: File, loops: Int, progress: (Progress) -> Unit) {
+        val frames = Migration.upgrade(doc0).output.frames
+        val total = frames * loops.coerceAtLeast(1)
+        if (loops <= 1) { encode(images, doc0, file) { d, w -> progress(Progress(d, frames, w, total)) }; return }
+        val loopFile = File(file.parentFile, file.name + ".loop.mp4")
+        try {
+            val loopUs = encode(images, doc0, loopFile) { d, w -> progress(Progress(d, frames, w, total)) }
+            // everything of the drawing is let go by now; the copies only move encoded data
+            stitch(loopFile, file, loops, loopUs) { w -> progress(Progress(frames, frames, w, total)) }
+        } finally {
+            loopFile.delete()
+        }
+    }
+
+    /**
+     * Renders and encodes the loop once into [file]; [progress] gets frames drawn and written.
+     * Returns the loop's length in µs (where the next copy starts).
+     */
+    private suspend fun encode(images: Map<String, Bitmap>, doc0: AnimDoc, file: File, progress: (Int, Int) -> Unit): Long {
         val doc = Migration.upgrade(doc0)
         val o = doc.output
         val size = edge(o.size)
@@ -114,15 +134,10 @@ object VideoExport {
                     }
                 }
             }
-            val total = o.frames * loops
             val yuvSize = size * size * 3 / 2
-            // later loops send the first loop's frames again (when they fit in memory)
-            val keep = loops > 1 && o.frames.toLong() * yuvSize <= cacheBudget()
-            val kept = arrayOfNulls<ByteBuffer>(if (keep) o.frames else 0)
-            val toDraw = if (keep) o.frames else total
             var drawn = 0
             var n = 0
-            progress(Progress(0, toDraw, 0, total))
+            progress(0, 0)
             fun feed(yuv: ByteBuffer) {
                 var idx: Int
                 do { idx = codec.dequeueInputBuffer(10_000); if (idx < 0) drain(false) } while (idx < 0)
@@ -131,16 +146,12 @@ object VideoExport {
                 codec.queueInputBuffer(idx, 0, yuvSize, n * frameUs, 0)
                 drain(false)
                 n++
-                progress(Progress(drawn, toDraw, n, total))
+                progress(drawn, n)
             }
-            for (loop in 0 until loops) {
-                if (keep && loop > 0) {
-                    for (f in 0 until o.frames) { coroutineContext.ensureActive(); feed(requireNotNull(kept[f])) }
-                    continue
-                }
+            run {
                 // several frames drawn and converted at once, encoded in order
                 ParallelFrames.run(
-                    o.frames, size, ParallelFrames.workers(size),
+                    o.frames, size, ParallelFrames.workers(size, export = true),
                     draw = { r, f, out -> r.render(prepared, doc, f / o.frames.toFloat(), out) },
                     state = { Scratch(size) },
                     finish = { sc, frame ->
@@ -153,7 +164,6 @@ object VideoExport {
                     },
                     use = { f, yuv ->
                         coroutineContext.ensureActive()
-                        if (keep) kept[f] = yuv
                         drawn++
                         feed(yuv)
                     },
@@ -163,6 +173,7 @@ object VideoExport {
             do { idx = codec.dequeueInputBuffer(10_000); if (idx < 0) drain(false) } while (idx < 0)
             codec.queueInputBuffer(idx, 0, 0, n * frameUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
             drain(true)
+            return o.frames * frameUs
         } finally {
             runCatching { codec.stop() }
             codec.release()
@@ -171,8 +182,48 @@ object VideoExport {
         }
     }
 
-    /** Bytes the kept frames may take: they are direct buffers (outside the Java heap's limit), at most 256 MB. */
-    private fun cacheBudget(): Long = 256L shl 20
+    /**
+     * Writes [loop] [loops] times in a row into [out]: its encoded samples copied with their times
+     * moved on by [loopUs] per copy (no decoding or encoding; every loop starts on a key frame).
+     * [progress] gets the frames written.
+     */
+    private suspend fun stitch(loop: File, out: File, loops: Int, loopUs: Long, progress: (Int) -> Unit) {
+        val ex = android.media.MediaExtractor()
+        out.delete()
+        val muxer = MediaMuxer(out.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        var started = false
+        try {
+            ex.setDataSource(loop.absolutePath)
+            val track = (0 until ex.trackCount).first { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+            val format = ex.getTrackFormat(track)
+            ex.selectTrack(track)
+            val dst = muxer.addTrack(format)
+            muxer.start(); started = true
+            val cap = if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 0
+            // one encoded frame at a time (a few hundred KB at most)
+            var buf = ByteBuffer.allocateDirect(max(cap, 1 shl 20))
+            val info = MediaCodec.BufferInfo()
+            var written = 0
+            for (l in 0 until loops) {
+                coroutineContext.ensureActive()
+                ex.seekTo(0, android.media.MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                while (true) {
+                    if (ex.sampleSize > buf.capacity()) buf = ByteBuffer.allocateDirect(ex.sampleSize.toInt() * 2)
+                    val n = ex.readSampleData(buf, 0)
+                    if (n < 0) break
+                    info.set(0, n, ex.sampleTime + l * loopUs, if (ex.sampleFlags and android.media.MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                    muxer.writeSampleData(dst, buf, info)
+                    written++
+                    progress(written)
+                    ex.advance()
+                }
+            }
+        } finally {
+            ex.release()
+            if (started) runCatching { muxer.stop() }
+            muxer.release()
+        }
+    }
 
     /** A worker's own buffers for turning frames into YUV, reused for all its frames. */
     private class Scratch(size: Int) {
