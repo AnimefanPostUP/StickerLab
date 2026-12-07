@@ -43,6 +43,13 @@ enum class ElementKind(val label: String) {
     TEXT("Text"),
     /** Shape: a rectangle, circle, star, heart… with fill and outline ([Element.shape], see [ShapeSpecs]), drawn like a sticker's picture. */
     SHAPE("Shape"),
+    /**
+     * Fake motion: a container like an Empty whose motion its content only *feels*. Everything
+     * inside stays where it is placed, but physics (Jiggle, floppy bones), motion blur, trails and
+     * particles left behind react as if the container moved it. Triggers motion effects without
+     * moving anything or camera tricks.
+     */
+    FAKE_MOTION("Fake motion"),
     ;
 
     /** Has a picture of its own. */
@@ -118,6 +125,18 @@ enum class BundleTarget(val label: String) {
 /** Which elements of the target an FX Bundle affects. */
 @Serializable
 enum class BundleFilter(val label: String) { ALL("All"), STICKERS("Stickers"), PARTICLES("Particles") }
+
+/** Settings of a Fake motion container ([ElementKind.FAKE_MOTION]). */
+@Serializable
+data class FakeMotionSettings(
+    /**
+     * A steady drift its content feels (on top of its motion): frame widths ([panX], + = right)
+     * and heights ([panY], + = down) per loop. Motion blur, trails and particles left behind
+     * stream out behind it; nothing moves.
+     */
+    val panX: Float = 0f,
+    val panY: Float = 0f,
+)
 
 /** Settings of an FX Bundle. */
 @Serializable
@@ -259,6 +278,8 @@ data class Element(
     val pattern: BackdropSettings = BackdropSettings(),
     /** FX_BUNDLE: what it applies to. */
     val bundle: BundleSettings = BundleSettings(),
+    /** FAKE_MOTION: the drift its content feels. */
+    val fake: FakeMotionSettings = FakeMotionSettings(),
     /** STICKER in a prefab: filled with your sticker when the prefab is used. */
     val placeholder: Boolean = false,
     /** TEXT: what it says and how it looks. */

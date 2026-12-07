@@ -263,12 +263,14 @@ fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, o
     // the tab itself switches the motion on / off; here: the count, Add motion and the all-motion menu
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // what the motion moves sits where the "Motions" label was (the camera and bundles have no target)
-        if (el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) MotionTargetDropdown(el, doc, vm, Modifier.weight(1f))
+        if (el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA && el.kind != ElementKind.FAKE_MOTION) MotionTargetDropdown(el, doc, vm, Modifier.weight(1f))
         else Spacer(Modifier.weight(1f))
         // what this tab's motion does, behind "?"
         com.subspace.stickerlab.ui.common.InfoButton(
             when (el.kind) {
                 ElementKind.FX_BUNDLE -> "This motion is added to what the bundle reaches (see Sticker tab)."
+                ElementKind.FAKE_MOTION -> "Felt, not shown: everything inside stays in place, but Jiggle, floppy bones, motion blur, " +
+                    "trails and particles react as if this motion moved it."
                 ElementKind.CAMERA -> "Camera motion moves the camera, not the elements: the export (and the preview in Camera view, Layers) " +
                     "looks through it, so the scene moves the other way. Backgrounds stay, they fill the frame."
                 else -> motionTargetText(el)
@@ -754,6 +756,15 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
     }
     if (el.kind == ElementKind.BACKGROUND) {
         Foldout("background", "Background", Icons.Filled.Wallpaper) { BackgroundPanel(el, vm, onColor) }
+    }
+    if (el.kind == ElementKind.FAKE_MOTION) {
+        val fk = el.fake
+        fun setFake(f: (com.subspace.stickerlab.data.FakeMotionSettings) -> com.subspace.stickerlab.data.FakeMotionSettings) =
+            vm.editSel(live = true) { it.copy(fake = f(it.fake)) }
+        CompactSlider("Panning X", fk.panX, -3f..3f, 0f, { v -> setFake { it.copy(panX = v) } }, vm::commit, "%+.2f", propPath = com.subspace.stickerlab.data.Props.fake(el.id, "panX"))
+        CompactSlider("Panning Y", fk.panY, -3f..3f, 0f, { v -> setFake { it.copy(panY = v) } }, vm::commit, "%+.2f", propPath = com.subspace.stickerlab.data.Props.fake(el.id, "panY"))
+        Hint("Panning: a steady drift the content feels, in frame widths per loop (+X right, +Y down). Motion blur, trails and particles left behind stream out behind it; nothing moves.")
+        Hint("Fake motion: give it a motion (Motion tab). Everything inside stays where it is, but feels that motion: Jiggle and floppy bones swing, motion blur and trails smear, particles are left behind as if it moved. The cross on the preview shows the motion felt.")
     }
     if (el.kind == ElementKind.GROUP) {
         Hint("An Empty is an invisible placeholder: everything inside it moves, turns, scales and fades with it, its motion included. Shown as a cross on the preview while selected.")

@@ -3,6 +3,7 @@ package com.subspace.stickerlab.ui.editor
 import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.filled.Videocam
@@ -154,6 +155,7 @@ private fun kindIcon(k: ElementKind, open: Boolean = true) = when (k) {
     ElementKind.CAMERA -> Icons.Filled.Videocam
     ElementKind.TEXT -> Icons.Filled.TextFields
     ElementKind.SHAPE -> Icons.Filled.Category
+    ElementKind.FAKE_MOTION -> Icons.Filled.Vibration
 }
 
 /** A row being dragged: the finger in root coordinates where it started and where it is now. */
@@ -519,6 +521,7 @@ fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel
         DropdownMenuItem(text = { Text("Folder") }, leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) }, onClick = { onDismiss(); vm.addFolder() })
         DropdownMenuItem(text = { Text("Empty") }, leadingIcon = { Icon(Icons.Filled.CenterFocusStrong, null) }, onClick = { onDismiss(); vm.addGroup() })
         DropdownMenuItem(text = { Text("FX Bundle") }, leadingIcon = { Icon(Icons.Filled.AutoAwesome, null) }, onClick = { onDismiss(); vm.addBundle() })
+        DropdownMenuItem(text = { Text("Fake motion") }, leadingIcon = { Icon(Icons.Filled.Vibration, null) }, onClick = { onDismiss(); vm.addFakeMotion() })
     }
     DropdownMenu(addParticles, { addParticles = false }) {
         DropdownMenuItem(text = { Text("Empty system") }, onClick = { addParticles = false; vm.addParticles(null) })

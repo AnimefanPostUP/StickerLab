@@ -277,10 +277,15 @@ internal object MoreModSpecs {
         ),
         ModSpec(
             ModType.FLAME_OUTLINE, "Flame outline", ModGroup.LIGHT,
-            listOf(f("height", "Flame height", 0f, 1f, 0.4f, TrackHint.HEIGHT), n("speed", "Flicker / loop", 1, 12, 4), f("detail", "Detail", 0f, 1f, 0.5f)),
+            listOf(
+                f("height", "Flame height", 0f, 1f, 0.4f, TrackHint.HEIGHT), n("speed", "Flicker / loop", 1, 12, 4), f("detail", "Detail", 0f, 1f, 0.5f),
+                ch("dir", "Direction", 0, "Up", "Down", "Left", "Right", "Free"),
+                ParamSpec("rot", "Rotation", -180f, 180f, 0f, ParamKind.FLOAT, track = TrackHint.ANGLE, format = "%.0f°", visible = { k -> Math.round(k("dir")) == 4 }),
+            ),
             listOf(col("inner", "Core", 0xFFFFE070), col("outer", "Tips", 0xFFFF3000)),
             blend = ModBlend.BEHIND,
-            description = "Fire licking up from the element's edges.",
+            description = "Fire licking off the element's edges (up by default; Direction turns it, Free = up turned by the rotation).",
+            direction = FLAME_DIR,
         ),
         ModSpec(
             ModType.FROST, "Frost / freeze", ModGroup.LIGHT,

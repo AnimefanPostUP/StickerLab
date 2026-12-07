@@ -47,6 +47,12 @@ enum class ModGroup(val label: String) {
  */
 data class DirSpec(val key: String, val native: Int, val free: Int, val fixed: Map<Int, Float> = emptyMap())
 
+/**
+ * The direction of the fire, glow and smear effects: a "dir" choice of Up, Down, Left, Right, Free
+ * (+ "rot"). They are drawn going up; the others are that turned (Free: up turned by "rot").
+ */
+val FLAME_DIR = DirSpec("dir", native = 0, free = 4, fixed = mapOf(1 to 180f, 2 to -90f, 3 to 90f))
+
 /** Everything the editor and the renderer need to know about one effect type. */
 data class ModSpec(
     val type: ModType,
@@ -225,6 +231,9 @@ enum class ModType {
     ANCHOR_ICON, LOCK_ICON, BROKEN_HEART, HAZARD_SIGN, EYE_ICON, BULLSEYE,
     JACK_O_LANTERN, WITCH_HAT, SPIDER_WEB, REINDEER_ANTLERS, XMAS_LIGHTS, HOLLY, ORNAMENT, EASTER_EGG, HEART_GARLAND,
     BIRTHDAY_CAKE, PARTY_BLOWER, FLAG_BUNTING, FIREWORK_POP, LEPRECHAUN_HAT, NEW_YEAR_GLASSES, SNOW_CAP, PAPER_LANTERN,
+    // ---- eighth set: fire & glow, smears (anim/GenFxFire.kt, anim/GenFxSmear.kt; GPU: anim/GpuFireSmear.kt) ----
+    BLAZE, SPIRIT_FLAME, CARTOON_FIRE, PIXEL_FIRE, BURNING_UP, RED_HOT, RISING_GLOW, LIGHT_BEAMS, FIRE_SPARKS, SMOKY_FLAME,
+    PIXEL_SMEAR, DRIFT_AWAY, WIND_STREAKS, MELT_SMEAR, ECHO_SMEAR, CHROMA_SMEAR, DITHER_SMEAR, SAND_BLOW, GLITCH_DRAG, INK_BLEED,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([ModGroup.TEXT]). */

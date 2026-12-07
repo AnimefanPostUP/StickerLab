@@ -18,6 +18,7 @@ import com.subspace.stickerlab.data.ModSpace
 import com.subspace.stickerlab.data.MotionTarget
 import com.subspace.stickerlab.data.PatternPlace
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -50,7 +51,7 @@ object RigSolver {
         val sol = try {
             val worlds = List(Jiggle.N) { k ->
                 val tt = k / Jiggle.N.toFloat()
-                (if (tt == ev.t) ev else SceneEval(ev.base, tt, ev.size, ev.source, ev)).state(el.id)?.world ?: Matrix()
+                (if (tt == ev.t) ev else SceneEval(ev.base, tt, ev.size, ev.source, ev)).state(el.id)?.felt ?: Matrix()
             }
             Jiggle.solveFull(tree, worlds, ev.s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit))
         } finally {
@@ -118,6 +119,14 @@ class ElementState(
     /** STICKER: bitmap → frame. */
     val content: Matrix?,
     val sticker: PreparedSticker?,
+    /**
+     * Where the element *feels* it is (local → frame): [world], plus the motion of the Fake motion
+     * containers it is in. Physics and motion effects (Jiggle, motion blur, trails, particles
+     * left behind) work with this; the picture is drawn at [world].
+     */
+    val felt: Matrix = world,
+    /** The steady drift (frame pixels per loop) of the Fake motion containers it is in; null = none. */
+    val pan: PointF? = null,
 )
 
 /**
@@ -178,7 +187,7 @@ class SceneEval(
                 }
                 ElementKind.PARTICLES -> { hw = el.particle("emitW") * s / 2; hh = el.particle("emitH") * s / 2 }
                 ElementKind.BACKGROUND, ElementKind.CAMERA -> { hw = s / 2; hh = s / 2 }
-                ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE -> {}
+                ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION -> {}
             }
             val rest = rest(el)
             val restInv = MatrixMath.inverse(rest)
@@ -199,14 +208,36 @@ class SceneEval(
                 wrap += Motion.compute(b.motion, t, s, hw, hh, pivots, bm, el.transform)
                 mo.postConcat(bm)
             }
-            val world = Matrix(mo).apply { postConcat(rest) }
+            val moved = Matrix(mo).apply { postConcat(rest) }
+            // what the Fake motion containers above it add to where it feels it is (frame → frame)
+            val shift = doc.spaceParent(el)?.let { feltShift(it) }
+            val parentPan = doc.spaceParent(el)?.let { state(it.id)?.pan }
+            if (el.kind == ElementKind.FAKE_MOTION) {
+                // stays at its placement; its motion is only felt (by itself and its content)
+                val felt = moved.apply { shift?.let { postConcat(it) } }
+                val px = el.fake.panX * s + (parentPan?.x ?: 0f); val py = el.fake.panY * s + (parentPan?.y ?: 0f)
+                val pan = if (px == 0f && py == 0f) null else PointF(px, py)
+                return ElementState(el, rest, Matrix(), Matrix(rest), 0f, hw, hh, null, null, felt, pan).also { states[id] = it }
+            }
+            val world = moved
             content?.postConcat(world)
             // a parent's roll across the frame (drawn as a wrap offset) carries its children along
             doc.spaceParent(el)?.takeIf { it.passesMotion && el.transform.followMove && passed(it, el).move }?.let { p -> wrap += state(p.id)?.wrapX ?: 0f }
-            return ElementState(el, rest, mo, world, wrap, hw, hh, content, sticker).also { states[id] = it }
+            val felt = shift?.let { Matrix(world).apply { postConcat(it) } } ?: world
+            return ElementState(el, rest, mo, world, wrap, hw, hh, content, sticker, felt, parentPan).also { states[id] = it }
         } finally {
             busy.remove(id)
         }
+    }
+
+    /**
+     * Frame → frame: where the content of [parent] feels it is against where it is drawn (the
+     * motion of Fake motion containers, [parent] and those above it); null = the same.
+     */
+    private fun feltShift(parent: Element): Matrix? {
+        val st = state(parent.id) ?: return null
+        if (st.felt === st.world) return null
+        return MatrixMath.inverse(st.world).apply { postConcat(st.felt) }
     }
 
     /**
@@ -1018,9 +1049,12 @@ class FrameRenderer(
         if (!still(st.el, mods)) return "t${ev.t.toRawBits()}"
         val v = FloatArray(9)
         st.world.getValues(v)
+        val f = FloatArray(9).also { if (st.felt !== st.world) st.felt.getValues(it) }
         return buildString {
             append('w')
             for (x in v) append(x.toRawBits()).append(',')
+            if (st.felt !== st.world) { append('f'); for (x in f) append(x.toRawBits()).append(',') }
+            st.pan?.let { append('p').append(it.x.toRawBits()).append(',').append(it.y.toRawBits()) }
             append(st.hw.toRawBits()).append(',').append(st.hh.toRawBits())
         }
     }
@@ -1095,7 +1129,7 @@ class FrameRenderer(
         val el = st.el
         when (el.kind) {
             ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> if (st.sticker == null) return null
-            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.CAMERA -> return null
+            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.CAMERA -> return null
             ElementKind.PARTICLES, ElementKind.BACKGROUND -> {}
         }
         val active = activeMods(el)
@@ -1131,7 +1165,7 @@ class FrameRenderer(
             ElementKind.PARTICLES -> drawParticles(ev, st, t, lc)
             // (old documents: its own pattern, now a Background effect, see Migration.patternsToEffects)
             ElementKind.BACKGROUND -> if (el.pattern.on) lc.drawRect(-o, -o, s + o, s + o, Patterns.paint(el.pattern, size, t, patternPaint))
-            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.CAMERA -> {}
+            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.CAMERA -> {}
         }
         val base = surface.finish()
         if (active.isEmpty()) return base to o
@@ -1186,10 +1220,19 @@ class FrameRenderer(
         // "Anchor" space: the anchor in the system's own space
         val anchor = el.particleAnchor.takeIf { it.isNotEmpty() }?.let { ev.anchorWorld(it) }
             ?.let { w -> MatrixMath.map(MatrixMath.inverse(st.world), w.x, w.y) }
-        particles.draw(c, el, st.world, t, sprite, { tb ->
+        // in a Fake motion container: simulated where the system feels it is, then shown where it is
+        val n = c.save()
+        if (st.felt !== st.world) c.concat(MatrixMath.inverse(st.felt).apply { postConcat(st.world) })
+        particles.draw(c, el, st.felt, t, sprite, { tb ->
             val k = (tb * BIRTH_STEPS).roundToInt().mod(BIRTH_STEPS)
-            at.getOrPut(k) { evalAt(ev.base, ev.source, k / BIRTH_STEPS.toFloat(), ev).state(el.id)?.world ?: st.world }
+            at.getOrPut(k) {
+                val tk = k / BIRTH_STEPS.toFloat()
+                val m = evalAt(ev.base, ev.source, tk, ev).state(el.id)?.felt ?: st.felt
+                // a felt drift: where it was then, the short way round the loop
+                drift(ev, el.id, tk)?.let { p -> Matrix(m).apply { postTranslate(p.x, p.y) } } ?: m
+            }
         }, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient))
+        c.restoreToCount(n)
     }
 
     /**
@@ -1233,12 +1276,49 @@ class FrameRenderer(
         val key = "${el.id}/$amount/$stiff/$spring/$limit"
         val sol = jiggleCache.getOrPut(key) {
             val worlds = List(Jiggle.N) { k ->
-                if (k == 0 && ev.t == 0f) st.world
-                else evalAt(ev.base, ev.source, k / Jiggle.N.toFloat(), ev).state(el.id)?.world ?: st.world
+                if (k == 0 && ev.t == 0f) st.felt
+                else evalAt(ev.base, ev.source, k / Jiggle.N.toFloat(), ev).state(el.id)?.felt ?: st.felt
             }
             Jiggle.solveFull(tree, worlds, s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit))
         }
         return RigPose(tree, st.world, Jiggle.pose(tree, Jiggle.at(sol.angles, ev.t), s, Jiggle.at(sol.stretch, ev.t)), s, skin)
+    }
+
+    /** Loop time [tt] − [t], the short way round the loop (−0.5 … 0.5). */
+    private fun loopDiff(tt: Float, t: Float): Float { val d = tt - t; return d - kotlin.math.round(d) }
+
+    /** Fake motion panning per element over the loop ([PAN_STEPS] samples; curves on it), for the current document. */
+    private var panDoc: AnimDoc? = null
+    private val panTables = HashMap<String, Array<PointF?>?>()
+
+    /**
+     * How far element [id] feels it drifted (frame pixels) from now ([ev]'s time) to loop time
+     * [tt], the short way round the loop: the panning of its Fake motion containers added up
+     * over that time (it can change, driven by curves). Null = no drift.
+     */
+    private fun drift(ev: SceneEval, id: String, tt: Float): PointF? {
+        val d = loopDiff(tt, ev.t)
+        if (d == 0f) return null
+        if (ev.base.drivers.isEmpty()) return ev.state(id)?.pan?.let { PointF(it.x * d, it.y * d) }
+        val table = synchronized(panTables) {
+            if (panDoc !== ev.base) { panDoc = ev.base; panTables.clear() }
+            panTables.getOrPut(id) {
+                val tb = Array(PAN_STEPS) { k -> evalAt(ev.base, ev.source, k / PAN_STEPS.toFloat(), ev).state(id)?.pan }
+                if (tb.all { it == null }) null else tb
+            }
+        } ?: return null
+        // the panning between the samples is linear: added up in steps of at most half a sample
+        val n = kotlin.math.ceil(kotlin.math.abs(d) * PAN_STEPS * 2f).toInt().coerceAtLeast(1)
+        var x = 0f; var y = 0f
+        for (k in 0 until n) {
+            val tk = ev.t + d * (k + 0.5f) / n
+            val q = (tk - floor(tk)) * PAN_STEPS
+            val i = floor(q).toInt() % PAN_STEPS; val f = q - floor(q)
+            val a = table[i]; val b = table[(i + 1) % PAN_STEPS]
+            x += (a?.x ?: 0f) * (1f - f) + (b?.x ?: 0f) * f
+            y += (a?.y ?: 0f) * (1f - f) + (b?.y ?: 0f) * f
+        }
+        return if (x == 0f && y == 0f) null else PointF(x * d / n, y * d / n)
     }
 
     /** Layer → layer: where [st]'s pixels are at loop time [tt] (its motion since now, and its roll). */
@@ -1249,7 +1329,13 @@ class FrameRenderer(
         val s = size.toFloat()
         var dx = then.wrapX - st.wrapX
         dx -= s * kotlin.math.round(dx / s)
-        return inv.apply { postConcat(then.world); postTranslate(dx, 0f) }
+        val dr = drift(ev, st.el.id, tt)
+        if (st.felt === st.world && then.felt === then.world && dr == null) return inv.apply { postConcat(then.world); postTranslate(dx, 0f) }
+        // in a Fake motion container: moved as it feels it moves (and drifts), seen from where it is drawn now
+        return inv.apply {
+            postConcat(then.felt); postConcat(MatrixMath.inverse(st.felt)); postConcat(st.world)
+            postTranslate(dx + (dr?.x ?: 0f), dr?.y ?: 0f)
+        }
     }
 
     /** The element without effects at loop time [tt] (for the motion trail). */
@@ -1274,11 +1360,20 @@ class FrameRenderer(
         // the layer is drawn shifted by the current roll (wrap) offset, so a ghost only moves by the
         // difference, the short way round the seam (else it lands outside the layer and is cut off)
         val s = size.toFloat()
-        var dx = st.wrapX - (ev.state(id)?.wrapX ?: 0f)
+        val now = ev.state(id)
+        var dx = st.wrapX - (now?.wrapX ?: 0f)
         dx -= s * kotlin.math.round(dx / s)
+        // in a Fake motion container: where it felt it was then, seen from where it is drawn now
+        val dr = drift(ev, id, tt)
+        val fake = now?.takeIf { it.felt !== it.world || st.felt !== st.world || dr != null }?.let { n ->
+            MatrixMath.inverse(st.world).apply {
+                postConcat(st.felt); postConcat(MatrixMath.inverse(n.felt)); postConcat(n.world)
+                dr?.let { postTranslate(it.x, it.y) }
+            }
+        }
         when (st.el.kind) {
             ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> if (st.sticker != null) {
-                c.save(); c.translate(dx, 0f)
+                c.save(); c.translate(dx, 0f); fake?.let { c.concat(it) }
                 drawPicture(st, c, paint, tt)
                 c.restore()
             }
@@ -1286,10 +1381,11 @@ class FrameRenderer(
                 // ghosts of a particle system: draw into a scratch layer, then with the paint
                 val tmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
                 drawParticles(e2, st, tt, Canvas(tmp))
-                c.drawBitmap(tmp, dx, 0f, paint)
+                if (fake == null) c.drawBitmap(tmp, dx, 0f, paint)
+                else c.drawBitmap(tmp, Matrix(fake).apply { postTranslate(dx, 0f) }, paint)
             }
             // ghosts of a background: it is the same everywhere, nothing to trail
-            ElementKind.BACKGROUND, ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.CAMERA -> {}
+            ElementKind.BACKGROUND, ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.CAMERA -> {}
         }
     }
 
@@ -1302,6 +1398,8 @@ class FrameRenderer(
 
         /** Moments of the scene kept per renderer ([evalAt]). */
         private const val MAX_EVALS = 256
+        /** Samples of Fake motion panning over the loop (see drift). */
+        private const val PAN_STEPS = 32
 
         /** Smaller frames (thumbnails) are drawn on the CPU: the GPU round trip costs more than it saves there. */
         const val MIN_GPU = 200

@@ -1,0 +1,272 @@
+package com.subspace.stickerlab.anim
+
+import com.subspace.stickerlab.data.FLAME_DIR
+import com.subspace.stickerlab.data.ModGroup
+import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.TrackHint
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+
+/*
+ * Smears (eighth set): the element's pixels dragged out and fading away. Drawn going up (each
+ * pixel's trail is above it), turned by the Direction setting ([FLAME_DIR]); the element stays on
+ * top of its trail. GPU ports with the same formulas: [GpuFireSmear].
+ */
+
+/** The farthest grains travel (px): the GPU looks for them pixel by pixel, so this caps its loop. */
+internal const val MAX_DRIFT = 160
+
+/** Smear length in px from "length"; [pulse] 0..1 of it when "speed" pulses it. */
+internal fun Gx.smearLen(lo: Float = 0.03f, span: Float = 0.4f) = max(2f, (lo + p("length") * span) * u)
+
+/** A smear length that breathes with "speed" (steady at 0). */
+internal fun Gx.pulsedLen() = smearLen() * (if (sp == 0) 1f else 0.35f + 0.65f * pulse())
+
+/** Drift / sand blow: how far grains go (px, capped for the GPU). */
+internal fun Gx.driftLen() = min(MAX_DRIFT.toFloat(), smearLen(0.03f, 0.35f))
+
+/** The melt's noise circle: offsets that go round once per drip cycle (0, 0 when it stands still). */
+internal fun Gx.meltCircle(): FloatArray {
+    if (sp == 0) return floatArrayOf(0f, 0f)
+    val a = TAU * n * t
+    return floatArrayOf(1.5f * cos(a), 1.5f * sin(a))
+}
+
+internal fun Gx.meltCell() = max(2f, (0.01f + p("size") * 0.08f) * u)
+internal fun Gx.ditherPx() = max(1, ((0.002f + p("size") * 0.02f) * u + 0.5f).toInt())
+internal fun Gx.sandCell() = max(2f, (0.02f + p("size") * 0.12f) * u)
+internal fun Gx.glitchBand() = max(2f, (0.01f + p("size") * 0.08f) * u)
+internal fun Gx.inkSway() = floatArrayOf(p("wobble") * 0.03f * u, TAU * 1.2f / u, if (sp == 0) 0f else TAU * n * t)
+
+/** Sand blow: how far the element has eroded (0..1.08 and back once per cycle). */
+internal fun Gx.erosion() = 1.08f * (0.5f - 0.5f * cos(TAU * fr(n * t)))
+
+/** Bayer 4 × 4 threshold (0..1) of cell ([x], [y]) (the GPU's `bayer4`). */
+internal fun bayer4(x: Int, y: Int): Float {
+    fun b2(a: Int, b: Int) = (2 * a + 3 * b) % 4
+    return (4 * b2(x and 1, y and 1) + b2((x shr 1) and 1, (y shr 1) and 1) + 0.5f) / 16f
+}
+
+/** Smear effects of the eighth set. */
+internal fun GenReg.smearFx() {
+    val D = ModGroup.DISTORT
+    fun length(def: Float = 0.5f) = f("length", "Length", 0f, 1f, def, TrackHint.WIDTH)
+
+    fx(
+        ModType.PIXEL_SMEAR, "Pixel smear", D, "Every edge pixel dragged out into a trail that fades away.",
+        listOf(length(0.4f), f("fade", "Fade", 0f, 1f, 0.5f), speed("Pulses", 0, 8, 0)) + dir(3),
+        pass {
+            val len = pulsedLen(); val fp = 0.4f + p("fade") * 2.6f
+            PassFn { src, dst ->
+                val b = below(src)
+                for (i in src.indices) {
+                    val s = src[i]; val d = b.d[i]
+                    if (d <= 0f || d > len) { dst[i] = s; continue }
+                    val c = src[b.at[i]]
+                    val a = (c ushr 24) / 255f * (1f - d / len).pow(fp)
+                    dst[i] = overPx(s, withA(c, (a * 255f + 0.5f).toInt()))
+                }
+            }
+        },
+        clip = false, direction = FLAME_DIR,
+    )
+    fx(
+        ModType.DRIFT_AWAY, "Drift away", D, "Grains break off the element and drift away, fading out.",
+        listOf(amount("Grains", 0.5f), length(0.5f), speed("Drifts / loop", 1, 8, 1), b("holes", "Leaves holes", true), seed()) + dir(3),
+        pass {
+            val len = driftLen(); val dens = amt * 0.6f; val holes = p("holes") > 0.5f; val tq = n * t
+            PassFn { src, dst ->
+                System.arraycopy(src, 0, dst, 0, src.size)
+                if (holes) for (y in 0 until h) for (x in 0 until w) {
+                    val i = y * w + x; val s = src[i]
+                    if (s ushr 24 == 0 || hash(x, y, 1) >= dens) continue
+                    dst[i] = fade(s, 0.1f + 0.9f * fr(tq + hash(x, y, 2)))
+                }
+                for (y in 0 until h) for (x in 0 until w) {
+                    val s = src[y * w + x]
+                    if ((s ushr 24) <= 100 || hash(x, y, 1) >= dens) continue
+                    val q = fr(tq + hash(x, y, 2))
+                    val off = floor(q * len * (0.3f + 0.7f * hash(x, y, 3)) + 0.5f).toInt()
+                    val ty = y - off; if (ty < 0) continue
+                    val ti = ty * w + x
+                    dst[ti] = overPx(fade(s, (1f - q).pow(1.5f)), dst[ti])
+                }
+            }
+        },
+        clip = false, direction = FLAME_DIR,
+    )
+    fx(
+        ModType.WIND_STREAKS, "Wind streaks", D, "Streaks of the element torn off by the wind in dashes, of every length.",
+        listOf(length(0.6f), f("streaks", "Streakiness", 0f, 1f, 0.6f), speed("Gusts / loop", 1, 8, 2), seed()) + dir(3),
+        pass {
+            val len = smearLen(0.05f, 0.5f); val st = p("streaks"); val dl = max(3f, 0.05f * u)
+            PassFn { src, dst ->
+                val b = below(src)
+                for (y in 0 until h) for (x in 0 until w) {
+                    val i = y * w + x; val s = src[i]; val d = b.d[i]
+                    val hx = hash(x, 0, 1)
+                    val lx = len * (1f - st * (1f - hx * hx))
+                    if (d <= 0f || d > lx) { dst[i] = s; continue }
+                    val dash = fr(y / dl + n * t + hash(x, 0, 3))
+                    val da = 1f - st * 0.8f * sm(0.45f, 0.75f, dash)
+                    val c = src[b.at[i]]
+                    val a = (c ushr 24) / 255f * (1f - d / lx).pow(1.5f) * da
+                    dst[i] = overPx(s, withA(c, (a * 255f + 0.5f).toInt()))
+                }
+            }
+        },
+        clip = false, direction = FLAME_DIR,
+    )
+    fx(
+        ModType.MELT_SMEAR, "Melt smear", D, "The element runs in drips of every length that fade at their ends.",
+        listOf(length(0.5f), size("Drip width", 0.4f), speed("Drips / loop", 0, 8, 1), seed()) + dir(1),
+        pass {
+            val len = smearLen(0.04f, 0.4f); val sc = meltCell(); val oc = meltCircle()
+            PassFn { src, dst ->
+                val b = below(src)
+                for (y in 0 until h) for (x in 0 until w) {
+                    val i = y * w + x; val s = src[i]; val d = b.d[i]
+                    val lx = len * (0.15f + 0.85f * noise(x / sc + oc[0], 0.5f + oc[1], 1).pow(1.6f))
+                    if (d <= 0f || d > lx) { dst[i] = s; continue }
+                    val k = d / lx
+                    val c = src[b.at[i]]
+                    val a = (c ushr 24) / 255f * (1f - sm(0.75f, 1f, k))
+                    dst[i] = overPx(s, withA(mixRgb(c, 0xFF000000.toInt(), k * 0.25f), (a * 255f + 0.5f).toInt()))
+                }
+            }
+        },
+        clip = false, direction = FLAME_DIR,
+    )
+    fx(
+        ModType.ECHO_SMEAR, "Echo smear", D, "Copies of the element stepping away behind it, each fainter.",
+        listOf(n("count", "Copies", 1, 8, 4, TrackHint.PLAIN), length(0.5f), f("fade", "Fade", 0f, 1f, 0.5f), speed("Breaths / loop", 0, 8, 1)) + dir(3),
+        pass {
+            val nc = i("count").coerceIn(1, 8); val gap = smearLen() / nc * (if (sp == 0) 1f else 0.55f + 0.45f * pulse())
+            val fp = 0.5f + p("fade") * 2f
+            PassFn { src, dst ->
+                for (y in 0 until h) for (x in 0 until w) {
+                    var out = src[y * w + x]
+                    for (k in 1..nc) {
+                        if (out ushr 24 == 255) break
+                        val c = at(src, x, y + floor(k * gap + 0.5f).toInt())
+                        if (c ushr 24 == 0) continue
+                        out = overPx(out, fade(c, (1f - k / (nc + 1f)).pow(fp)))
+                    }
+                    dst[y * w + x] = out
+                }
+            }
+        },
+        clip = false, direction = FLAME_DIR,
+    )
+    fx(
+        ModType.CHROMA_SMEAR, "Chroma smear", D, "A trail whose red, green and blue fade out at different lengths: rainbow fringes.",
+        listOf(length(0.5f), f("spread", "Spread", 0f, 1f, 0.6f), speed("Pulses", 0, 8, 0)) + dir(3),
+        pass {
+            val lr = pulsedLen(); val spr = p("spread"); val lg = lr * (1f - spr * 0.4f); val lb = lr * (1f - spr * 0.7f)
+            PassFn { src, dst ->
+                val b = below(src)
+                for (i in src.indices) {
+                    val s = src[i]; val d = b.d[i]
+                    if (d <= 0f || d > lr) { dst[i] = s; continue }
+                    val c = src[b.at[i]]
+                    val fR = cl(1f - d / lr).pow(1.2f); val fG = cl(1f - d / lg).pow(1.2f); val fB = cl(1f - d / lb).pow(1.2f)
+                    val fm = max(fR, max(fG, fB))
+                    if (fm <= 0f) { dst[i] = s; continue }
+                    val tr = rgb(((c ushr 24) * fm + 0.5f).toInt(), rf(c) * fR / fm, gf(c) * fG / fm, bf(c) * fB / fm)
+                    dst[i] = overPx(s, tr)
+                }
+            }
+        },
+        clip = false, direction = FLAME_DIR,
+    )
+    fx(
+        ModType.DITHER_SMEAR, "Dither smear", D, "A trail that breaks up into a crawling dither pattern as it fades.",
+        listOf(length(0.5f), size("Pixel size", 0.2f), speed("Crawls / loop", 0, 8, 2)) + dir(0),
+        pass {
+            val len = smearLen(); val ps = ditherPx(); val sh = if (sp == 0) 0f else fr(n * t)
+            PassFn { src, dst ->
+                val b = below(src)
+                for (y in 0 until h) for (x in 0 until w) {
+                    val i = y * w + x; val s = src[i]; val d = b.d[i]
+                    if (d <= 0f || d > len) { dst[i] = s; continue }
+                    val thr = fr(bayer4(x / ps, y / ps) + sh)
+                    dst[i] = if (1f - d / len > thr) overPx(s, src[b.at[i]]) else s
+                }
+            }
+        },
+        clip = false, direction = FLAME_DIR,
+    )
+    fx(
+        ModType.SAND_BLOW, "Sand blow", D, "The element crumbles to sand that blows away, then gathers back.",
+        listOf(length(0.6f), size("Clumps", 0.4f), speed("Times / loop", 1, 4, 1), seed()) + dir(3),
+        pass {
+            val len = driftLen(); val sc = sandCell(); val e = erosion()
+            PassFn { src, dst ->
+                for (y in 0 until h) for (x in 0 until w) {
+                    val i = y * w + x; val s = src[i]
+                    if (s ushr 24 == 0) continue
+                    val th = 0.75f * noise(x / sc, y / sc, 4) + 0.25f * hash(x, y, 5)
+                    if (th >= e) dst[i] = overPx(s, dst[i])
+                }
+                for (y in 0 until h) for (x in 0 until w) {
+                    val s = src[y * w + x]
+                    if ((s ushr 24) <= 100) continue
+                    val th = 0.75f * noise(x / sc, y / sc, 4) + 0.25f * hash(x, y, 5)
+                    val g = (e - th) / 0.35f
+                    if (g < 0f || g > 1f) continue
+                    val off = floor(g * len * (0.5f + 0.5f * hash(x, y, 6)) + 0.5f).toInt()
+                    val ty = y - off; if (ty < 0) continue
+                    val ti = ty * w + x
+                    dst[ti] = overPx(dst[ti], fade(s, 1f - g))
+                }
+            }
+        },
+        clip = false, direction = FLAME_DIR,
+    )
+    fx(
+        ModType.GLITCH_DRAG, "Glitch drag", D, "Random bands of the element dragged out in steps, jumping glitch by glitch.",
+        listOf(length(0.6f), f("density", "Bands", 0f, 1f, 0.5f), size("Band width", 0.3f), speed("Glitches / loop", 1, 16, 6), seed()) + dir(3),
+        pass {
+            val len = smearLen(0.05f, 0.5f); val bw = glitchBand(); val dens = p("density"); val stp = step(n)
+            PassFn { src, dst ->
+                val b = below(src)
+                for (y in 0 until h) for (x in 0 until w) {
+                    val i = y * w + x; val s = src[i]; val d = b.d[i]
+                    val j = floor(x / bw).toInt()
+                    if (d <= 0f || hash(j, stp, 1) >= dens) { dst[i] = s; continue }
+                    val lj = len * (0.25f + 0.75f * hash(j, stp, 2))
+                    if (d > lj) { dst[i] = s; continue }
+                    val c = src[b.at[i]]
+                    dst[i] = overPx(s, fade(c, 1f - floor(d / lj * 4f) / 4f))
+                }
+            }
+        },
+        clip = false, direction = FLAME_DIR,
+    )
+    fx(
+        ModType.INK_BLEED, "Ink bleed", D, "Wavering watery runs of color that pale and fade like wet ink.",
+        listOf(length(0.5f), f("wobble", "Wobble", 0f, 1f, 0.5f), speed("Flows / loop", 0, 8, 1), seed()) + dir(1),
+        pass {
+            val len = smearLen(); val sc = 0.06f * u; val sw = inkSway(); val sway = swayRows(sw[0], sw[1], sw[2])
+            PassFn { src, dst ->
+                val b = below(src, sway)
+                for (y in 0 until h) for (x in 0 until w) {
+                    val i = y * w + x; val s = src[i]; val d = b.d[i]
+                    val lx = len * (0.45f + 0.55f * noise(x / sc, 0.5f, 3))
+                    if (d <= 0f || d > lx || b.at[i] < 0) { dst[i] = s; continue }
+                    val k = d / lx
+                    val c = src[b.at[i]]
+                    val grain = 0.7f + 0.3f * noise(x / (sc * 0.3f), y / (sc * 0.3f), 8)
+                    val a = (c ushr 24) / 255f * (1f - k) * (1f - k) * grain
+                    val col = mixRgb(sat(c, 1f - 0.7f * k), 0xFFFFFFFF.toInt(), 0.25f * k)
+                    dst[i] = overPx(s, withA(col, (a * 255f + 0.5f).toInt()))
+                }
+            }
+        },
+        clip = false, direction = FLAME_DIR,
+    )
+}

@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import com.subspace.stickerlab.data.AnchorMode
 import com.subspace.stickerlab.data.ColorSpec
+import com.subspace.stickerlab.data.DirSpec
 import com.subspace.stickerlab.data.ModBlend
 import com.subspace.stickerlab.data.ModGroup
 import com.subspace.stickerlab.data.ModSpec
@@ -349,6 +350,7 @@ internal object GenFx {
         GenReg().apply {
             colorFx(); filterFx(); stylizeFx(); materialFx(); lightFx(); distortFx(); cameraFx(); transitionFx()
             overlayFx(); reactionFx(); memeFx(); fifthFx(); decalFx(); decalFx2(); decalFx3(); decalFx4(); decalFx5(); decalFx6()
+            fireFx(); smearFx()
         }.out
     }
     private val byType: Map<ModType, GenDef> by lazy { defs.associateBy { it.spec.type } }
@@ -380,15 +382,20 @@ internal class GenReg {
     fun seed() = n("seed", "Seed", 0, 99, 1, TrackHint.PLAIN)
     fun hold(def: Float = 0.4f) = f("hold", "Hold", 0f, 0.9f, def, TrackHint.WIDTH)
     fun soft(def: Float = 0.2f) = f("soft", "Soft edge", 0f, 1f, def, TrackHint.SOFTNESS)
+    /** The direction choice of the fire, glow and smear effects ([com.subspace.stickerlab.data.FLAME_DIR]); [def] = the option at first. */
+    fun dir(def: Int = 0) = listOf(
+        ch("dir", "Direction", def, "Up", "Down", "Left", "Right", "Free"),
+        ParamSpec("rot", "Rotation", -180f, 180f, 0f, ParamKind.FLOAT, track = TrackHint.ANGLE, format = "%.0f°", visible = { k -> Math.round(k("dir")) == 4 }),
+    )
     /** The parameters every transition has. */
     fun reveal(vararg more: ParamSpec) = listOf(speed("Times / loop", 1, 4, 1), hold()) + more.toList()
 
     fun fx(
         type: ModType, label: String, group: ModGroup, description: String, params: List<ParamSpec>, k: GenK,
         colors: List<ColorSpec> = emptyList(), blend: ModBlend = ModBlend.REPLACE, clip: Boolean = true,
-        anchor: String? = null, text: String? = null,
+        anchor: String? = null, text: String? = null, direction: DirSpec? = null,
     ) {
-        out += GenDef(ModSpec(type, label, group, params, colors, text, blend, clip, anchor, description), k)
+        out += GenDef(ModSpec(type, label, group, params, colors, text, blend, clip, anchor, description, direction), k)
     }
 
     fun recolor(make: Gx.() -> PixFn?) = GenK.Recolor(make)

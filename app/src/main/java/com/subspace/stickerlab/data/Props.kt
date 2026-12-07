@@ -51,6 +51,8 @@ object Props {
     fun shape(el: String, key: String) = "e/$el/sh/$key"
     fun shapeColor(el: String, key: String) = "e/$el/shc/$key"
     fun lens(el: String, key: String) = "e/$el/ln/$key"
+    /** A Fake motion container's setting ("panX", "panY"). */
+    fun fake(el: String, key: String) = "e/$el/fk/$key"
 
     private val TEXT_SPECS = listOf(
         ParamSpec("outline", "Outline", 0f, 1f, 0.35f, track = TrackHint.WIDTH),
@@ -95,7 +97,7 @@ object Props {
             p[2] == "tn" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
             p[2] == "g" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
             p[2] == "gc" -> Type.COLOR
-            p[2] == "sh" || p[2] == "ln" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
+            p[2] == "sh" || p[2] == "ln" || p[2] == "fk" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
             p[2] == "shc" -> Type.COLOR
             p[2] == "kc" || p[2] == "xc" || p[2] == "pc" -> Type.COLOR
             p[2] == "xt" -> Type.TEXT
@@ -146,6 +148,11 @@ object Props {
         ParamSpec("angle", "Angle", 0f, 180f, 30f, track = TrackHint.ANGLE, format = "%.0f°"),
         ParamSpec("opacity", "Opacity", 0f, 1f, 1f, track = TrackHint.OPACITY),
     )
+    private val FAKE_SPECS = listOf(
+        ParamSpec("panX", "Panning X", -3f, 3f, 0f, track = TrackHint.WIDTH, format = "%+.2f"),
+        ParamSpec("panY", "Panning Y", -3f, 3f, 0f, track = TrackHint.HEIGHT, format = "%+.2f"),
+    )
+    fun fakeSpec(key: String) = FAKE_SPECS.first { it.key == key }
     val OPACITY_SPEC = ParamSpec("@opacity", "Opacity", 0f, 1f, 1f, track = TrackHint.OPACITY)
     /** Time offset of a motion / timed effect: share of the loop it runs later. */
     val OFFSET_SPEC = ParamSpec("offset", "Time offset", 0f, 1f, 0f, track = TrackHint.PLAIN, format = "%.2f loop")
@@ -163,6 +170,7 @@ object Props {
         return when (p[2]) {
             "t" -> TRANSFORM_SPECS.firstOrNull { it.key == p[3] } ?: LensSpecs.DEPTH.takeIf { p[3] == "depth" }
             "ln" -> LensSpecs.param(p[3])
+            "fk" -> FAKE_SPECS.firstOrNull { it.key == p[3] }
             "k" -> KEY_SPECS.firstOrNull { it.key == p[3] }
             "c" -> ADJUST_SPECS.firstOrNull { it.key == p[3] }
             "g" -> BACKDROP_SPECS.firstOrNull { it.key == p[3] }
@@ -199,6 +207,7 @@ object Props {
             "tn" -> textNumberOf(el.text, p[3])
             "sh" -> el.shapeValue(p[3])
             "ln" -> if (LensSpecs.param(p[3]) != null) el.lensValue(p[3]) else null
+            "fk" -> when (p[3]) { "panX" -> el.fake.panX; "panY" -> el.fake.panY; else -> null }
             "m" -> if (p.size >= 5) {
                 val fx = el.motion.fx(p[3])
                 when (p[4]) {
@@ -245,6 +254,7 @@ object Props {
                 "tn" -> el.copy(text = textNumberSet(el.text, p[3], v))
                 "sh" -> el.copy(shape = el.shape + (p[3] to v))
                 "ln" -> if (LensSpecs.param(p[3]) != null) el.copy(lens = el.lens + (p[3] to v)) else el
+                "fk" -> when (p[3]) { "panX" -> el.copy(fake = el.fake.copy(panX = v)); "panY" -> el.copy(fake = el.fake.copy(panY = v)); else -> el }
                 "c" -> el.copy(
                     adjust = with(el.adjust) {
                         when (p[3]) { "brightness" -> copy(brightness = v); "contrast" -> copy(contrast = v); "saturation" -> copy(saturation = v); "hue" -> copy(hue = v); else -> this }
@@ -439,6 +449,7 @@ object Props {
             "gc" -> "Background › Color " + if (p.getOrNull(3) == "b") "2" else "1"
             "sh" -> "Shape › " + (ShapeSpecs.param(p.getOrNull(3).orEmpty())?.label ?: p.getOrNull(3).orEmpty())
             "shc" -> "Shape › " + (ShapeSpecs.color(p.getOrNull(3).orEmpty())?.label ?: "Color")
+            "fk" -> "Fake motion › " + (FAKE_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: p.getOrNull(3).orEmpty())
             "m" -> {
                 val ms = p.getOrNull(3)?.let { MotionSpecs.spec(it) }
                 when {

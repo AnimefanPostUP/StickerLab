@@ -879,6 +879,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Empty placeholder: position / rotation / scale / motion for its children, no picture. */
     fun addGroup() = insertElement(Element(id = Ids.new("gr"), name = "Empty", kind = ElementKind.GROUP))
 
+    /** A Fake motion container ([ElementKind.FAKE_MOTION]): its motion is felt by its content, which stays in place. */
+    fun addFakeMotion() = insertElement(Element(id = Ids.new("fm"), name = "Fake motion", kind = ElementKind.FAKE_MOTION))
+
     /** A Text element ("Text", heavy white letters with a black outline). */
     fun addText() {
         val n = _ui.value.doc.elements.count { it.kind == ElementKind.TEXT } + 1
@@ -2919,7 +2922,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val s = PREVIEW.toFloat()
         val sel = u.selected
         val corners = sel?.let { el ->
-            if (el.kind == ElementKind.GROUP || el.kind == ElementKind.FX_BUNDLE) return@let emptyList<Pair<Float, Float>>()
+            if (el.kind == ElementKind.GROUP || el.kind == ElementKind.FX_BUNDLE || el.kind == ElementKind.FAKE_MOTION) return@let emptyList<Pair<Float, Float>>()
             if (el.kind == ElementKind.FOLDER) {
                 // a folder: the box around everything inside it
                 val r = android.graphics.RectF()
@@ -2933,10 +2936,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }.orEmpty()
         val center = sel?.takeIf { it.kind.hasSpace }?.let { ev.center(it.id) }?.let { it.x / s to it.y / s }
         val axis = s * 0.06f
-        val empties = doc.elements.filter { (it.kind == ElementKind.GROUP || it.kind == ElementKind.FX_BUNDLE) && doc.shown(it) }.mapNotNull { e ->
+        val empties = doc.elements.filter { (it.kind == ElementKind.GROUP || it.kind == ElementKind.FX_BUNDLE || it.kind == ElementKind.FAKE_MOTION) && doc.shown(it) }.mapNotNull { e ->
             val st = ev.state(e.id) ?: return@mapNotNull null
-            val o = MatrixMath.map(st.world, 0f, 0f)
-            val a = MatrixMath.map(st.world, axis, 0f); val b = MatrixMath.map(st.world, 0f, axis)
+            // a Fake motion container's cross shows the motion its content feels
+            val wm = if (e.kind == ElementKind.FAKE_MOTION) st.felt else st.world
+            val o = MatrixMath.map(wm, 0f, 0f)
+            val a = MatrixMath.map(wm, axis, 0f); val b = MatrixMath.map(wm, 0f, axis)
             EmptyMark(o.x / s, o.y / s, a.x / s, a.y / s, b.x / s, b.y / s, e.id == sel?.id)
         }
         val parentLine = sel?.takeIf { it.kind.hasSpace }?.let { el ->
