@@ -24,11 +24,12 @@ internal object GpuPorts {
      * here (logged once; the effect is then drawn on the CPU).
      */
     fun make(name: String, src: String, setup: RuntimeShader.() -> Unit): RuntimeShader? {
-        if (synchronized(failed) { src in failed }) return null
+        val full = EdgeClamp.source(src)
+        if (synchronized(failed) { full in failed }) return null
         return try {
-            RuntimeShader(src).apply(setup)
+            RuntimeShader(full).apply(setup).also { if (full !== src) EdgeClamp.setEdge(it) }
         } catch (e: RuntimeException) {
-            synchronized(failed) { failed += src }
+            synchronized(failed) { failed += full }
             android.util.Log.w("GpuPorts", "shader $name does not compile, drawn on the CPU", e)
             null
         }

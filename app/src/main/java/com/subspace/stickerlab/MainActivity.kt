@@ -83,6 +83,17 @@ private fun AppNav(shared: Uri?, onSharedTaken: () -> Unit) {
             // pictures become new animations; anything else is taken for a project file
             val type = ctx.contentResolver.getType(uri).orEmpty()
             val archive = !type.startsWith("image/") && (type.isNotEmpty() || uri.path.orEmpty().endsWith(".zip", ignoreCase = true))
+            if (archive && withContext(Dispatchers.IO) { LabArchive.isBundle(ctx, uri) }) {
+                // several projects in one file: all imported, the home screen shows them
+                val b = withContext(Dispatchers.IO) { runCatching { LabArchive.importBundle(ctx, uri, folder) } }
+                importing = false
+                b.onSuccess { r ->
+                    val msg = "${r.ids.size} projects imported" + if (r.failures.isNotEmpty()) ", ${r.failures.size} failed: ${r.failures.first()}" else ""
+                    Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                    nav.navigate("home") { popUpTo("home") { inclusive = true } }
+                }.onFailure { Toast.makeText(ctx, "Could not load the file: ${it.message}", Toast.LENGTH_LONG).show() }
+                return@launch
+            }
             val r = withContext(Dispatchers.IO) {
                 runCatching {
                     if (archive) LabArchive.import(ctx, uri, folder)

@@ -18,7 +18,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -31,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +46,9 @@ import com.subspace.stickerlab.data.LabStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.coroutines.coroutineContext
 
 /** What a batch export writes: the rendered GIFs or project files (.stickerlab.zip). */
@@ -124,9 +131,31 @@ internal suspend fun runBatch(
     kind: BatchKind,
     entries: List<BatchEntry>,
     tree: Uri,
+    oneFile: Boolean = false,
     onProgress: (done: Int, current: String, part: Float, failures: List<String>) -> Unit,
 ): List<String> {
     val failures = ArrayList<String>()
+    if (kind == BatchKind.PROJECTS && oneFile) {
+        // all projects in one bundle file; a project that fails is left out of it
+        val name = "stickerlab-projects-" + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + LabArchive.EXT
+        writeInTree(ctx, tree, name, LabArchive.MIME) { uri ->
+            val out = requireNotNull(runCatching { ctx.contentResolver.openOutputStream(uri, "wt") }.getOrNull() ?: ctx.contentResolver.openOutputStream(uri)) {
+                "Cannot write the file"
+            }
+            out.use { o ->
+                val w = LabArchive.BundleWriter(ctx, o)
+                entries.forEachIndexed { i, e ->
+                    coroutineContext.ensureActive()
+                    val title = e.title.ifEmpty { "Untitled" }
+                    onProgress(i, title, 0f, failures.toList())
+                    runCatching { w.add(e.dir) }.onFailure { t -> failures += "$title: ${t.message ?: t.javaClass.simpleName}" }
+                }
+                w.finish()
+            }
+        }
+        onProgress(entries.size, "", 0f, failures.toList())
+        return failures
+    }
     entries.forEachIndexed { i, e ->
         coroutineContext.ensureActive()
         val name = e.title.ifEmpty { "Untitled" }
@@ -174,9 +203,10 @@ internal fun BatchExportDialog(
     treeLabel: String?,
     onPickTree: () -> Unit,
     onCancel: () -> Unit,
-    onStart: (BatchScope) -> Unit,
+    onStart: (BatchScope, oneFile: Boolean) -> Unit,
 ) {
     var key by remember { mutableStateOf(initial) }
+    var oneFile by remember { mutableStateOf(false) }
     val scope = scopes.find { it.key == key } ?: scopes.first()
     val n = scope.entries.size
     AlertDialog(
@@ -202,6 +232,13 @@ internal fun BatchExportDialog(
                     Text(treeLabel ?: "Choose a folder…", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     if (treeLabel != null) Text("Change", fontSize = 12.sp)
                 }
+                if (kind == BatchKind.PROJECTS) Row(
+                    Modifier.fillMaxWidth().clickable { oneFile = !oneFile },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(oneFile, { oneFile = it })
+                    Text("Save as one file", fontSize = 14.sp)
+                }
                 if (treeLabel == null) Text(
                     "Choose where the files go first. All of them are saved into that folder.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -210,7 +247,9 @@ internal fun BatchExportDialog(
                     when (kind) {
                         BatchKind.GIFS -> "Each animation is drawn with its own output settings (size, frames, colors), " +
                             "as Save in the editor does. Big projects take a while."
-                        BatchKind.PROJECTS -> "Each animation is saved as its own project file (${LabArchive.EXT}) with everything " +
+                        BatchKind.PROJECTS -> if (oneFile) "All animations are saved together in one file (${LabArchive.EXT}) with " +
+                            "everything they need. Import project files opens it again: each becomes its own project."
+                        else "Each animation is saved as its own project file (${LabArchive.EXT}) with everything " +
                             "it needs: pictures, animation, title and the fonts its texts use. Open them again (also on " +
                             "another phone) with Import project files."
                     },
@@ -219,8 +258,11 @@ internal fun BatchExportDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onStart(scope) }, enabled = treeLabel != null && n > 0) {
-                Text(if (n == 1) "Export 1 ${kind.noun}" else "Export $n ${kind.noun}s")
+            TextButton(onClick = { onStart(scope, oneFile) }, enabled = treeLabel != null && n > 0) {
+                Text(
+                    if (kind == BatchKind.PROJECTS && oneFile) "Export $n in one file"
+                    else if (n == 1) "Export 1 ${kind.noun}" else "Export $n ${kind.noun}s",
+                )
             }
         },
         dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },

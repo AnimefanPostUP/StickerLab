@@ -255,7 +255,7 @@ object GpuShaders {
     fun blurRadius(sigma: Float) = if (sigma <= 0f) 0f else ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.01f)
 
     fun blur(rx: Float, ry: Float): RenderEffect =
-        RenderEffect.createBlurEffect(rx.coerceAtLeast(0.01f), ry.coerceAtLeast(0.01f), Shader.TileMode.DECAL)
+        RenderEffect.createBlurEffect(rx.coerceAtLeast(0.01f), ry.coerceAtLeast(0.01f), EdgeClamp.blurTile)
 
     /** Blocks of [block] pixels (0 = none, averaged 4 × 4 samples each) and [levels] per channel (0 = all). */
     private const val BLOCKS = """
@@ -285,7 +285,7 @@ half4 main(float2 p) {
 
     fun blocks(w: Int, h: Int, block: Float, levels: Int): RuntimeShader {
         val sw = max(1, (w / block).roundToInt()); val sh = max(1, (h / block).roundToInt())
-        return RuntimeShader(BLOCKS).apply {
+        return EdgeClamp.shader(BLOCKS).apply {
             setFloatUniform("size", w.toFloat(), h.toFloat())
             if (block > 0f) setFloatUniform("cell", w / sw.toFloat(), h / sh.toFloat()) else setFloatUniform("cell", 0f, 0f)
             setFloatUniform("levels", levels.toFloat())
@@ -313,7 +313,7 @@ half4 main(float2 p) {
     fun lut(colors: IntArray, amount: Float, period: Int, dark: Float): RuntimeShader {
         val bmp = Bitmap.createBitmap(IntArray(256) { colors[it] or (0xFF shl 24) }, 256, 1, Bitmap.Config.ARGB_8888)
         val lutShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_NEAREST }
-        return RuntimeShader(LUT).apply {
+        return EdgeClamp.shader(LUT).apply {
             setInputShader("lut", lutShader)
             setFloatUniform("amount", amount)
             setFloatUniform("period", period.toFloat())
@@ -339,7 +339,7 @@ half4 main(float2 p) {
         val px = IntArray(256) { (0xFF shl 24) or (tables[0][it].coerceIn(0, 255) shl 16) or (tables[1][it].coerceIn(0, 255) shl 8) or tables[2][it].coerceIn(0, 255) }
         val bmp = Bitmap.createBitmap(px, 256, 1, Bitmap.Config.ARGB_8888)
         val lutShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_NEAREST }
-        return RuntimeShader(CURVES).apply { setInputShader("lut", lutShader) }
+        return EdgeClamp.shader(CURVES).apply { setInputShader("lut", lutShader) }
     }
 
     /** Distortions (see [Warp.source]): fisheye / bulge, twirl, ripple within a radius. */
@@ -369,7 +369,7 @@ half4 main(float2 p) {
     return content.eval(s);
 }"""
 
-    fun warp(kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, c: Float) = RuntimeShader(WARP).apply {
+    fun warp(kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, c: Float) = EdgeClamp.shader(WARP).apply {
         setFloatUniform("kind", kind.toFloat())
         setFloatUniform("center", cx, cy)
         setFloatUniform("radius", radius)
@@ -396,7 +396,7 @@ half4 main(float2 p) {
     return content.eval(p + float2(cos(ang), sin(ang)) * len);
 }"""
 
-    fun scatter(radius: Float, seed: Int, strands: Boolean) = RuntimeShader(SCATTER).apply {
+    fun scatter(radius: Float, seed: Int, strands: Boolean) = EdgeClamp.shader(SCATTER).apply {
         setFloatUniform("radius", radius)
         setFloatUniform("seed", (seed % 10007).toFloat())
         setFloatUniform("strands", if (strands) 1f else 0f)
@@ -418,7 +418,7 @@ half4 main(float2 p) {
     return half4(r.r, g.g, b.b, max(r.a, max(g.a, b.a)));
 }"""
 
-    fun rgbSplit(w: Int, h: Int, dx: Float, dy: Float) = RuntimeShader(RGB_SPLIT).apply {
+    fun rgbSplit(w: Int, h: Int, dx: Float, dy: Float) = EdgeClamp.shader(RGB_SPLIT).apply {
         setFloatUniform("size", w.toFloat(), h.toFloat())
         setFloatUniform("d", dx, dy)
     }
@@ -447,7 +447,7 @@ half4 main(float2 p) {
         val a = cm.array
         // Android: rows of (r, g, b, a, offset 0..255); AGSL matrices are column-major
         val m = FloatArray(16) { i -> val col = i / 4; val row = i % 4; a[row * 5 + col] }
-        return RuntimeShader(DEEP_FRY).apply {
+        return EdgeClamp.shader(DEEP_FRY).apply {
             setFloatUniform("cm", m)
             setFloatUniform("co", a[4] / 255f, a[9] / 255f, a[14] / 255f, a[19] / 255f)
             setFloatUniform("crunch", crunch)
@@ -477,7 +477,7 @@ half4 main(float2 q) {
     return content.eval(p);
 }"""
 
-    fun wave(w: Int, h: Int, amp: Float, len: Float, ph: Float, dir: Int) = RuntimeShader(WAVE).apply {
+    fun wave(w: Int, h: Int, amp: Float, len: Float, ph: Float, dir: Int) = EdgeClamp.shader(WAVE).apply {
         setFloatUniform("size", w.toFloat(), h.toFloat())
         setFloatUniform("amp", amp)
         setFloatUniform("len", len)

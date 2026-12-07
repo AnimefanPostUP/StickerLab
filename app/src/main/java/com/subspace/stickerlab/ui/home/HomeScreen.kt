@@ -340,7 +340,16 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     val archivePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             working = if (uris.size == 1) "Importing project…" else "Importing ${uris.size} projects…"
-            val results = withContext(Dispatchers.IO) { uris.map { runCatching { LabArchive.import(ctx, it, importTo) } } }
+            // a bundle (several projects in one file) counts each project inside it
+            val results = withContext(Dispatchers.IO) {
+                uris.flatMap { u ->
+                    if (LabArchive.isBundle(ctx, u)) runCatching { LabArchive.importBundle(ctx, u, importTo) }.fold(
+                        { r -> r.ids.map { Result.success(it) } + r.failures.map { Result.failure<String>(Exception(it)) } },
+                        { listOf(Result.failure(it)) },
+                    )
+                    else listOf(runCatching { LabArchive.import(ctx, u, importTo) })
+                }
+            }
             working = null
             reload++
             val ok = results.count { it.isSuccess }
@@ -368,14 +377,14 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
         }
         batchKind = kind
     }
-    fun startBatch(kind: BatchKind, chosen: BatchScope) {
+    fun startBatch(kind: BatchKind, chosen: BatchScope, oneFile: Boolean) {
         val tree = exportTree ?: return
         batchKind = null
         batch = BatchProgress(kind, chosen.entries.size, location = treeLabel ?: "the chosen folder")
         batchJob = scope.launch {
             val failed = runCatching {
                 withContext(Dispatchers.Default) {
-                    runBatch(ctx, kind, chosen.entries, tree) { d, c, part, f ->
+                    runBatch(ctx, kind, chosen.entries, tree, oneFile) { d, c, part, f ->
                         batch = batch?.copy(done = d, current = c, part = part, failures = f)
                     }
                 }
@@ -427,7 +436,16 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                 )
             } else TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor, scrolledContainerColor = barColor),
-                title = { Text("Sticker Lab", maxLines = 1) },
+                title = {
+                    val debuggable = LocalContext.current.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text("Sticker Lab", maxLines = 1)
+                        if (debuggable) {
+                            Spacer(Modifier.width(8.dp))
+                            Text("DEBUG", color = Color(0xFFFF9800), fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                        }
+                    }
+                },
                 actions = {
                     // the folded "new" panel: its button lives here, so the list gets the room
                     AnimatedVisibility(visible = !newOpen, enter = fadeIn(), exit = fadeOut()) {
@@ -724,7 +742,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
             kind, scopes, batchInitial, treeLabel,
             onPickTree = { treePicker.launch(exportTree) },
             onCancel = { batchKind = null },
-            onStart = { startBatch(kind, it) },
+            onStart = { sc, one -> startBatch(kind, sc, one) },
         )
     }
     batch?.let { b ->

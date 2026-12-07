@@ -8,4 +8,4 @@ cd /d "%~dp0"
 "%ADB%" get-state >nul 2>&1 || (echo No device connected - plug in the phone and allow USB debugging. & pause & exit /b 1)
 
 call gradlew.bat :app:installDebug || (echo Build/install failed. & pause & exit /b 1)
-"%ADB%" shell am start -n com.subspace.stickerlab/.MainActivity
+"%ADB%" shell am start -n com.subspace.stickerlab.debug/com.subspace.stickerlab.MainActivity

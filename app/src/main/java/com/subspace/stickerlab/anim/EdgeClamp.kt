@@ -1,0 +1,48 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.RuntimeShader
+import android.graphics.Shader
+
+/**
+ * Edges for layers that fill the whole frame (a Background, the camera's picture of a scene with
+ * one): while [around] runs, the AGSL shaders made on this thread read their `content` clamped to
+ * the layer instead of transparent past its edge, and blurs clamp too. A distortion pulling
+ * pixels in from outside the layer then repeats the edge instead of leaving blank spots.
+ */
+internal object EdgeClamp {
+    private val size = ThreadLocal<FloatArray?>()
+
+    fun <T> around(w: Int, h: Int, on: Boolean, block: () -> T): T {
+        if (!on) return block()
+        val before = size.get()
+        size.set(floatArrayOf(w.toFloat(), h.toFloat()))
+        try { return block() } finally { size.set(before) }
+    }
+
+    val on: Boolean get() = size.get() != null
+
+    /** Blur tiling now: clamped while [on], else transparent past the edge. */
+    val blurTile: Shader.TileMode get() = if (on) Shader.TileMode.CLAMP else Shader.TileMode.DECAL
+
+    private const val DECL = "uniform shader content;"
+
+    /** [src] reading its content clamped to the layer while [on] (same source otherwise). */
+    fun source(src: String): String {
+        if (!on || !src.contains(DECL)) return src
+        return src.replace("content.eval(", "edgeEval_(").replace(
+            DECL,
+            "$DECL\nuniform float2 edgeMax_;\nhalf4 edgeEval_(float2 p) { return content.eval(clamp(p, float2(0.5), edgeMax_)); }\n",
+        )
+    }
+
+    /** A shader of [src] (see [source]), its edge set. */
+    fun shader(src: String): RuntimeShader {
+        val s = source(src)
+        return RuntimeShader(s).also { if (s !== src) setEdge(it) }
+    }
+
+    fun setEdge(sh: RuntimeShader) {
+        val sz = size.get() ?: return
+        sh.setFloatUniform("edgeMax_", sz[0] - 0.5f, sz[1] - 0.5f)
+    }
+}

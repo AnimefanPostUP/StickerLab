@@ -9,9 +9,11 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -26,6 +28,10 @@ data class ArchiveManifest(
     /** The color of the project's folder, so it looks the same where it is imported. */
     val folderColor: Int? = null,
 )
+
+/** The first entry of a bundle: several project files (and maybe a backup) in one file. */
+@Serializable
+data class BundleManifest(val format: String = LabArchive.BUNDLE_FORMAT, val version: Int = 1)
 
 /**
  * Project files: one project as a .zip to keep or hand to someone else. Everything it needs is
@@ -44,6 +50,105 @@ object LabArchive {
     private const val FONTS = "fonts/"
     /** Safety limit for one project file (unpacked). */
     private const val MAX_BYTES = 1L shl 30
+
+    const val BUNDLE_FORMAT = "stickerlab-bundle"
+    const val BUNDLE_MANIFEST = "stickerlab-bundle.json"
+    /** A backup's presets and settings ([LabBackup]), when the bundle is a backup with projects. */
+    const val BUNDLE_BACKUP = "backup.json"
+    private const val BUNDLE_PROJECTS = "projects/"
+    /** Safety limit for the backup text in a bundle. */
+    private const val MAX_BACKUP_BYTES = 64L shl 20
+
+    /**
+     * Several projects in one file: a zip with the manifest first, then (for a backup) the
+     * backup's text, then each project as its own project file. Call [add] per project, then
+     * [finish]; [out] is left open.
+     */
+    class BundleWriter(private val ctx: Context, out: OutputStream, backupJson: String? = null) {
+        // the project files inside are zips already: packing them again gains nothing
+        private val zip = ZipOutputStream(out.buffered()).apply { setLevel(Deflater.NO_COMPRESSION) }
+        private var n = 0
+
+        init {
+            put(BUNDLE_MANIFEST, LabStore.json.encodeToString(BundleManifest()).toByteArray())
+            backupJson?.let { put(BUNDLE_BACKUP, it.toByteArray()) }
+        }
+
+        private fun put(name: String, bytes: ByteArray) {
+            zip.putNextEntry(ZipEntry(name))
+            zip.write(bytes)
+            zip.closeEntry()
+        }
+
+        /** Adds project [d]; if packing it fails, nothing of it is in the bundle. */
+        fun add(d: File) {
+            val tmp = File.createTempFile("bundle", ".zip", ctx.cacheDir)
+            try {
+                tmp.outputStream().use { write(ctx, d, it) }
+                n++
+                zip.putNextEntry(ZipEntry(BUNDLE_PROJECTS + "%04d_".format(n) + fileName(LabStore.meta(d).title, d.name)))
+                tmp.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            } finally {
+                tmp.delete()
+            }
+        }
+
+        fun finish() {
+            zip.finish()
+            zip.flush()
+        }
+    }
+
+    /** What a bundle held: the new projects, the ones that failed ("name: reason"), the backup text. */
+    class BundleResult(val ids: List<String>, val failures: List<String>, val backup: String?)
+
+    /** Whether the file at [uri] is a bundle (not a single project file). */
+    fun isBundle(ctx: Context, uri: Uri): Boolean = runCatching {
+        ctx.contentResolver.openInputStream(uri)?.use { ZipInputStream(it).nextEntry?.name == BUNDLE_MANIFEST } ?: false
+    }.getOrDefault(false)
+
+    /**
+     * Imports every project of the bundle at [uri] ([folder]: as in [import]). A project that
+     * fails is skipped and listed. [withProjects] false: only the backup text is read.
+     */
+    fun importBundle(ctx: Context, uri: Uri, folder: String?, withProjects: Boolean = true): BundleResult {
+        val input = requireNotNull(ctx.contentResolver.openInputStream(uri)) { "Cannot open the file" }
+        val ids = ArrayList<String>()
+        val failures = ArrayList<String>()
+        var backup: String? = null
+        ZipInputStream(input.buffered()).use { zip ->
+            require(zip.nextEntry?.name == BUNDLE_MANIFEST) { "This is not a Sticker Lab bundle" }
+            // each project file is read straight from the bundle; it must not close the bundle
+            val entry = object : FilterInputStream(zip) { override fun close() {} }
+            while (true) {
+                val e = zip.nextEntry ?: break
+                when {
+                    e.name == BUNDLE_BACKUP -> {
+                        val bytes = zip.readNBytesCompat(MAX_BACKUP_BYTES)
+                        backup = bytes.decodeToString()
+                        if (!withProjects) break
+                    }
+                    withProjects && e.name.startsWith(BUNDLE_PROJECTS) && !e.isDirectory -> runCatching { read(ctx, entry, folder) }
+                        .onSuccess { ids += it }
+                        .onFailure { failures += e.name.removePrefix(BUNDLE_PROJECTS).substringAfter('_') + ": " + (it.message ?: it.javaClass.simpleName) }
+                }
+            }
+        }
+        return BundleResult(ids, failures, backup)
+    }
+
+    private fun InputStream.readNBytesCompat(max: Long): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(1 shl 16)
+        while (true) {
+            val n = read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            check(out.size() <= max) { "The backup is too large" }
+        }
+        return out.toByteArray()
+    }
 
     /** A file name for project [id] titled [title]. */
     fun fileName(title: String, id: String): String {

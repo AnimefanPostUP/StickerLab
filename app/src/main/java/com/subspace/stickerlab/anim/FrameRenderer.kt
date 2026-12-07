@@ -850,7 +850,8 @@ class FrameRenderer(
             val ev = FramePerf.time("scene") { drawScene(sc.canvas, src, doc, t, cameraView, gpu = true) }
             FramePerf.time("camera fx") {
                 val ctx = cameraContext(ev, sc.finish(), t) { tt, c, paint -> ghost.recordGhost(c, paint, src, doc, tt) }
-                gpuEffects(size).apply(camFx, ctx).draw(root.canvas, 0f, 0f, null)
+                // a scene with a background fills the frame: distortions repeat its edge instead of leaving it blank
+                EdgeClamp.around(size, size, fillsFrame(ev)) { gpuEffects(size).apply(camFx, ctx) }.draw(root.canvas, 0f, 0f, null)
             }
         }
         val frame = root.finish() as NodeLayer
@@ -883,15 +884,19 @@ class FrameRenderer(
             if (solo != null && el.id !in solo) continue
             drawn += ev.state(el.id) ?: continue
         }
-        // through the camera: every element but backgrounds (they fill the frame), each at its depth
+        // through the camera: every element at its depth; backgrounds at the very back, drawn
+        // with room around the frame so they still fill it as the camera moves
         val filmed = if (cameraView) drawn.count { it.el.kind != ElementKind.BACKGROUND } else 0
         var place = 0
         val items = ArrayList<DrawItem>(drawn.size)
         for (st in drawn) {
             val el = st.el
-            val view = if (filmed > 0 && el.kind != ElementKind.BACKGROUND) {
-                ev.cameraViewFor(el, if (filmed > 1) place++ / (filmed - 1f) else 0.5f)
-            } else null
+            val view = when {
+                !cameraView -> null
+                el.kind == ElementKind.BACKGROUND -> ev.cameraViewFor(el, 0f)
+                filmed > 0 -> ev.cameraViewFor(el, if (filmed > 1) place++ / (filmed - 1f) else 0.5f)
+                else -> null
+            }
             items += DrawItem(
                 st, (doc.opacityOf(el) * 255).toInt(), el.blend,
                 view = view,
@@ -917,6 +922,23 @@ class FrameRenderer(
         return ev
     }
 
+    /** The camera's view of the background being drawn ([drawItem]), for its room around the frame ([camRoom]). */
+    private var bgView: Matrix? = null
+
+    /** Room (pixels) a background needs around the frame so [bgView] still finds it everywhere in the frame (at most a frame). */
+    private fun camRoom(): Int {
+        val v = bgView ?: return 0
+        val s = size.toFloat()
+        val pts = floatArrayOf(0f, 0f, s, 0f, 0f, s, s, s)
+        MatrixMath.inverse(v).mapPoints(pts)
+        var r = 0f
+        for (p in pts) r = max(r, max(-p, p - s))
+        return ceil(r + 1f).toInt().coerceIn(0, size)
+    }
+
+    /** True when [ev] shows a background (its picture fills the frame). */
+    private fun fillsFrame(ev: SceneEval) = ev.doc.drawOrder().any { it.kind == ElementKind.BACKGROUND && ev.doc.shown(it) }
+
     /** An element to put into the frame, and how. [settled] = may be bundled ([LayerHistory]). */
     private class DrawItem(
         val st: ElementState,
@@ -931,7 +953,9 @@ class FrameRenderer(
     private fun drawItem(oc: Canvas, ev: SceneEval, item: DrawItem, t: Float, gpu: Boolean, keep: Boolean) {
         val st = item.st
         val s = size.toFloat()
-        val (drawn, drawnPad) = drawElement(ev, st, t, gpu, keep) ?: return
+        bgView = if (st.el.kind == ElementKind.BACKGROUND) item.view else null
+        val got = try { drawElement(ev, st, t, gpu, keep) } finally { bgView = null }
+        val (drawn, drawnPad) = got ?: return
         layerPaint.alpha = item.alpha
         layerPaint.blendMode = blendOf(item.blend)
         val view = item.view
@@ -1092,7 +1116,7 @@ class FrameRenderer(
 
     /** The [LayerCache] key of [st]'s finished layer at loop time [t] of [ev]. */
     private fun elementKey(ev: SceneEval, st: ElementState): String =
-        "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}" + (ev.base.livePose?.let { "|live${System.identityHashCode(it)}" } ?: "")
+        "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}" + (if (st.el.kind == ElementKind.BACKGROUND) "|cam${camRoom()}" else "") + (ev.base.livePose?.let { "|live${System.identityHashCode(it)}" } ?: "")
 
     /** [layer] ([edge]² with [pad] room) kept in the [LayerCache] as [key] ([protectFor]: see [LayerCache.Entry]); null = could not be kept. */
     /**
@@ -1149,9 +1173,13 @@ class FrameRenderer(
         // bones reaching past the frame (e.g. peeking in from an edge) need the picture there too: they swing it into view
         // a background with effects that move or warp its picture: room around the frame too, so
         // they pull in more background instead of the empty edge (it looked cut off)
-        val bgRoom = el.kind == ElementKind.BACKGROUND && active.any { it.type !in FLAT_FX && it.spec.group !in FLAT_GROUPS }
+        val isBg = el.kind == ElementKind.BACKGROUND
+        val bgMoves = isBg && active.any { it.type !in FLAT_FX && it.spec.group !in FLAT_GROUPS }
+        // seen through a moving / zoomed camera: room for what the camera's view brings into the frame
+        val camRoom = if (isBg) camRoom() else 0
+        val bgRoom = bgMoves || camRoom > 0
         val withCopies = bgRoom || (el.kind.pictured && (active.any { it.type in COPIES } || bendsPastFrame(el, active, ev.bounds(st))))
-        val need = { if (bgRoom) ceil(size * BG_ROOM).toInt() else reach(active, ev.bounds(st)) }
+        val need = { if (bgRoom) camRoom + (if (bgMoves) ceil(size * BG_ROOM).toInt() else 0) else reach(active, ev.bounds(st)) }
         val surface: Surface
         val pad: Int
         val effects: () -> Effects
@@ -1215,13 +1243,13 @@ class FrameRenderer(
             val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly"
             val pre = LayerCache.get(key, nodes.pins)?.let { BitmapLayer(it.bitmap) } ?: run {
                 val t0 = System.nanoTime()
-                val l = effects().apply(prefix, ctx)
+                val l = EdgeClamp.around(edge, edge, isBg) { effects().apply(prefix, ctx) }
                 keep(key, l, edge, o, protectFor = el.id, t0 = t0)?.let { BitmapLayer(it.bitmap) } ?: l
             }
             if (split == active.size) return pre to o
-            return effects().apply(active.subList(split, active.size), ctx.withLayer(pre)) to o
+            return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(split, active.size), ctx.withLayer(pre)) } to o
         }
-        return effects().apply(active, ctx) to o
+        return EdgeClamp.around(edge, edge, isBg) { effects().apply(active, ctx) } to o
     }
 
     private fun drawParticles(ev: SceneEval, st: ElementState, t: Float, c: Canvas) {
