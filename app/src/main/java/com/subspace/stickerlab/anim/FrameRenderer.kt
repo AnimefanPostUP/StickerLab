@@ -307,13 +307,29 @@ class SceneEval(
      * applied when the picture is put together ([FrameRenderer.render] with cameraView).
      */
     val cameraView: Matrix? by lazy {
-        val m = motionView
-        val l = lensView
-        when {
-            m == null -> l
-            l == null -> m
-            else -> Matrix(m).apply { postConcat(l) }
+        var out: Matrix? = null
+        for (v in listOf(motionView, lensView, movesView)) if (v != null) out = out?.apply { postConcat(v) } ?: Matrix(v)
+        out
+    }
+
+    /**
+     * The camera's move effects (Handheld, Crash zoom…, see [CameraMoves]) as part of its view:
+     * they move what it films, so what they bring into the frame is drawn instead of empty.
+     */
+    private val movesView: Matrix? by lazy {
+        val cam = doc.camera
+        if (!cam.visible) return@lazy null
+        var out: Matrix? = null
+        for (m in cam.mods) {
+            if (!CameraMoves.folds(m)) continue
+            val def = PointF(s / 2, s / 2)
+            val c = if (m.anchor.mode == com.subspace.stickerlab.data.AnchorMode.DEFAULT) {
+                if (cam.pivot.on) PointF(cam.pivot.x * s, cam.pivot.y * s) else def
+            } else refWorld(cam, m.anchor) ?: def
+            val mm = CameraMoves.matrix(m, CameraMoves.timeOf(m, t), c.x, c.y, s) ?: continue
+            out = out?.apply { postConcat(mm) } ?: mm
         }
+        out
     }
 
     /** The camera's fake field of view (0 = depth changes nothing). */
@@ -651,14 +667,16 @@ class FrameRenderer(
 
     /**
      * [el] is drawn as a [ShaderChain] first (on the GPU): a Background (no old pattern of its
-     * own), or a sticker / text / shape without moving letters, with effects; not when its effects
+     * own) always, a sticker / text / shape without moving letters in [chainMode], with effects; not when its effects
      * as they are now already failed to chain ([chainFailed]).
      */
     private fun chainable(el: Element): Boolean {
-        if (!chainMode) return false
         val ok = when (el.kind) {
+            // always: a background's layer changes every frame anyway, and as a shader it needs
+            // no room around the frame however the camera moves or zooms
             ElementKind.BACKGROUND -> !el.pattern.on
-            ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> textMods(el).isEmpty()
+            // the preview keeps sticker layers (cheaper) unless set otherwise
+            ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> chainMode && textMods(el).isEmpty()
             else -> false
         }
         if (!ok) return false
@@ -700,9 +718,9 @@ class FrameRenderer(
     private var smallFrames = 0
 
     /** [need] pixels rounded up to eighth frames (fewer reallocations while values change). */
-    private fun roomFor(need: Int): Int {
+    private fun roomFor(need: Int, most: Int = size): Int {
         val q = max(1, size / 8)
-        return (((need + q - 1) / q) * q).coerceIn(q, size)
+        return (((need + q - 1) / q) * q).coerceIn(q, max(q, most))
     }
 
     /** The padded layer and its effects, with at least [need] pixels of room on each side. */
@@ -718,7 +736,7 @@ class FrameRenderer(
     }
 
     /** GPU: the room for [need] pixels; layers stay within [MAX_GPU_LAYER] (textures have a size limit). */
-    private fun gpuPad(need: Int): Int = (fixedPad ?: roomFor(need)).coerceAtMost(max(0, (MAX_GPU_LAYER - size) / 2))
+    private fun gpuPad(need: Int): Int = (fixedPad ?: roomFor(need, max(size, need))).coerceAtMost(max(0, (MAX_GPU_LAYER - size) / 2))
 
     /**
      * Gives back room nobody needs any more: every effect of an element with copies runs on the
@@ -825,7 +843,7 @@ class FrameRenderer(
 
     /** The camera's effects, if they apply (as at [t]: the scene's evaluation there, which drawing it uses again). */
     private fun cameraFx(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean) = (if (doc.drivers.isEmpty()) doc.camera else evalAt(doc, src, t).doc.camera).let { cam ->
-        if (!cameraFx || !cam.visible) emptyList() else listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on }
+        if (!cameraFx || !cam.visible) emptyList() else listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on && !CameraMoves.folds(it) }
     }
 
     /** The camera's effects context on the finished scene [layer]. */
@@ -957,7 +975,7 @@ class FrameRenderer(
         MatrixMath.inverse(v).mapPoints(pts)
         var r = 0f
         for (p in pts) r = max(r, max(-p, p - s))
-        return ceil(r + 1f).toInt().coerceIn(0, size)
+        return ceil(r + 1f).toInt().coerceIn(0, max(size, (MAX_GPU_LAYER - size) / 2))
     }
 
     /** True when [ev] shows a background (its picture fills the frame). */

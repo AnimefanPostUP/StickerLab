@@ -432,12 +432,8 @@ internal fun GenReg.cameraFx() {
     fx(
         ModType.HANDHELD, "Handheld", K, "The gentle drift and sway of a camera held by hand.",
         listOf(amount(def = 0.5f), speed("Detail", 1, 4, 1)),
-        draw { c, p ->
-            val m = Matrix()
-            m.postRotate(amt * 1.5f * tnoise(n, 0.71f), cx, cy)
-            m.postTranslate(amt * 0.015f * u * tnoise(n, 0.1f), amt * 0.012f * u * tnoise(n, 0.37f))
-            moved(c, p, m); true
-        },
+        // the same move the camera's view folds in (CameraMoves)
+        draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Turn center", clip = false,
     )
     fx(
@@ -477,56 +473,36 @@ internal fun GenReg.cameraFx() {
     fx(
         ModType.CRASH_ZOOM, "Crash zoom", K, "Zooms in with sudden jolts, step by step, then starts over.",
         listOf(amount(def = 0.5f), n("steps", "Steps", 2, 5, 3, TrackHint.PLAIN), speed("Times / loop", 1, 4, 1)),
-        draw { c, p ->
-            val st = i("steps").coerceAtLeast(2); val f0 = fr(n * t) * st
-            val k = floor(f0); val q = f0 - k
-            val s = 1f + amt * 0.5f * k / (st - 1)
-            val m = Matrix(); m.postScale(s, s, cx, cy)
-            if (q < 0.15f) m.postTranslate(amt * 0.012f * u * sin(TAU * q * 20f), amt * 0.008f * u * cos(TAU * q * 17f))
-            moved(c, p, m); true
-        },
+        // the same move the camera's view folds in (CameraMoves)
+        draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Zoom center", clip = false,
     )
     fx(
         ModType.BARREL_ROLL, "Barrel roll", K, "A full roll of the camera with a little dip, then a rest.",
         listOf(amount("Dip", 0.4f), speed("Rolls (±)", -4, 4, 1), f("hold", "Rest", 0f, 0.9f, 0.4f, TrackHint.WIDTH)),
-        draw { c, p ->
-            val q = fr(n * t); val hd = p("hold").coerceIn(0f, 0.9f)
-            val e = if (q < hd) 0f else sm(hd, 1f, q)
-            val m = Matrix()
-            m.postRotate(360f * e * (if (sp < 0) -1f else 1f), cx, cy)
-            val s = 1f - amt * 0.25f * sin(PIF * e); m.postScale(s, s, cx, cy)
-            moved(c, p, m); true
-        },
+        // the same move the camera's view folds in (CameraMoves)
+        draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Turn center", clip = false,
     )
     fx(
         ModType.SURVEILLANCE_PAN, "Surveillance pan", K, "Pans slowly side to side, pausing at each end like a security camera.",
         listOf(amount("Pan", 0.5f), speed("Pans", 1, 4, 1), f("hold", "Pause", 0f, 0.8f, 0.3f, TrackHint.WIDTH)),
-        draw { c, p ->
-            val q = fr(n * t) * 2f; val half = floor(q); val k = q - half; val hd = p("hold") * 0.5f
-            val e = sm(hd, 1f - hd, k)
-            val pos = if (half < 1f) -1f + 2f * e else 1f - 2f * e
-            val m = Matrix(); m.postTranslate(amt * 0.15f * u * pos, 0f)
-            moved(c, p, m); true
-        },
+        // the same move the camera's view folds in (CameraMoves)
+        draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         clip = false,
     )
     fx(
         ModType.DUTCH_SWING, "Dutch tilt swing", K, "The camera tilts one way and the other.",
         listOf(f("amount", "Tilt", 0f, 30f, 12f, TrackHint.ANGLE, "%.0f°"), speed("Swings", 1, 8, 1)),
-        draw { c, p -> val m = Matrix(); m.postRotate(amt * sin(TAU * sp * t), cx, cy); moved(c, p, m); true },
+        // the same move the camera's view folds in (CameraMoves)
+        draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Turn center", clip = false,
     )
     fx(
         ModType.SPIN_ZOOM, "Spin zoom", K, "Spins around while zooming in and back out.",
         listOf(amount("Zoom", 0.5f), speed("Spins (±)", -4, 4, 1)),
-        draw { c, p ->
-            val m = Matrix()
-            m.postRotate(360f * sp * t, cx, cy)
-            val s = 1f + amt * 0.6f * sin(PIF * fr(n * t)); m.postScale(s, s, cx, cy)
-            moved(c, p, m); true
-        },
+        // the same move the camera's view folds in (CameraMoves)
+        draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Center", clip = false,
     )
     fx(
@@ -543,12 +519,8 @@ internal fun GenReg.cameraFx() {
     fx(
         ModType.WALKING_CAM, "Walking cam", K, "The bob and sway of a camera carried while walking.",
         listOf(amount(def = 0.5f), speed("Steps (pairs)", 1, 8, 2)),
-        draw { c, p ->
-            val m = Matrix()
-            m.postRotate(amt * 1.5f * sin(TAU * sp * t), cx, cy)
-            m.postTranslate(amt * 0.006f * u * sin(TAU * sp * t), -amt * 0.02f * u * abs(sin(TAU * sp * t)))
-            moved(c, p, m); true
-        },
+        // the same move the camera's view folds in (CameraMoves)
+        draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Turn center", clip = false,
     )
 }
