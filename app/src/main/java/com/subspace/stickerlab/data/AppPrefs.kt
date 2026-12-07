@@ -118,6 +118,11 @@ data class AppSettings(
      * the cheapest per byte go first ([com.subspace.stickerlab.anim.LayerCache.ramSaver]).
      */
     val ramSaver: Boolean = false,
+    /**
+     * The editor's preview draws distortions exactly, as exports do ([com.subspace.stickerlab.anim.ShaderChain]):
+     * backgrounds without edges under warps and the camera, but redrawn every frame instead of kept.
+     */
+    val exactPreview: Boolean = false,
     /** Stepped rendering: after a change every second frame is drawn first, so playback runs (choppy) sooner. */
     val steppedRendering: Boolean = true,
 ) {

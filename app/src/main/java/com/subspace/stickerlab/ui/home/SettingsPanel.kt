@@ -78,6 +78,10 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "Performance mode: skip blurs and other heavy effects in the editor's preview (unless open in the FX tab; exports draw everything)",
                     prefs.performanceMode,
                 ) { v -> set { it.copy(performanceMode = v) } }
+                CompactToggle(
+                    "Exact distortions in the preview: backgrounds under warps and the camera drawn as exports draw them (slower; exports always do)",
+                    prefs.exactPreview,
+                ) { v -> set { it.copy(exactPreview = v) } }
                 CompactToggle("Show performance: memory use and frame times over the editor's preview", prefs.showPerf) { v ->
                     set { it.copy(showPerf = v) }
                 }

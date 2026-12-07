@@ -33,6 +33,8 @@ internal fun Effects.backgroundFx(m: VisualMod, ctx: ModContext, c: Canvas): Eff
         m.i("style").coerceIn(0, BgStyles.size - 1), ctr.x, ctr.y, unit, ctx.t, m.i("speed"),
         m.p("scale"), m.p("angle"), m.p("detail"), m.p("soft"), m.i("seed"), m.c("c1"), m.c("c2"), m.c("c3"),
     ) else null
+    // exact distortions: the pattern itself is the result, computed wherever later effects look
+    if (gpu != null && m.i("area") == 0 && (this as GpuEffects).startChain(ctx.layer, gpu, c)) return Effects.Out.DRAWN_NO_CLIP
     if (gpu != null) {
         paint.reset(); paint.isAntiAlias = true; paint.shader = gpu
         c.drawRect(all, paint)

@@ -75,7 +75,7 @@ internal object ParallelFrames {
         val ahead = Semaphore(workers + 1)
         val jobs = List(workers.coerceAtMost(n.coerceAtLeast(1))) {
             launch(Dispatchers.Default) {
-                val r = FrameRenderer(size, keepLayers = true)
+                val r = FrameRenderer(size, keepLayers = true, exact = true)
                 val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
                 val st = state()
                 while (true) {

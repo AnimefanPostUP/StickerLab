@@ -58,16 +58,64 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     /** [src] through [shader] (its `content` = the layer) drawn into [c]: a CPU pixel effect ported to the GPU ([GpuPorts]). */
     internal fun drawShader(src: Layer, shader: RuntimeShader, c: Canvas) = shaded(src, shader).draw(c, 0f, 0f, null)
 
-    override fun beginResult(): Canvas = surface().also { result = it }.canvas
+    /**
+     * [src] through [shader] into [c], or, while [ShaderChain.active] and [src] is a
+     * [ShaderLayer], [shader] plugged onto it as this effect's result (no picture drawn). Only
+     * for shaders that read `content` by position and nothing else (no layer size inside).
+     */
+    internal fun drawLinked(src: Layer, shader: RuntimeShader, c: Canvas) {
+        val from = (src as? ShaderLayer)?.shader
+        if (ShaderChain.active && from != null && c === result?.canvas && chained == null) {
+            shader.setInputShader("content", from)
+            chained = shader
+            return
+        }
+        shaded(src, shader).draw(c, 0f, 0f, null)
+    }
+
+    /** This effect's result is [shader] (layer pixels, no edge) when chaining; false = draw it as usual. */
+    internal fun startChain(src: Layer, shader: Shader, c: Canvas): Boolean {
+        if (!ShaderChain.active || src !is ShaderLayer || c !== result?.canvas || chained != null) return false
+        chained = shader
+        return true
+    }
+
+    /** The current effect's result as a shader ([drawLinked], [startChain]); null = drawn into [result]. */
+    private var chained: Shader? = null
+
+    override fun beginResult(): Canvas = surface().also { result = it; chained = null }.canvas
 
     override fun dropResult() {
         result?.finish()
         result = null
+        chained = null
+    }
+
+    /** A chained result put onto [layer] as [endResult] would; null = it has to be drawn as a picture. */
+    private fun endChained(res: Shader, layer: Layer, clip: Boolean, blend: ModBlend, opacity: Float): Layer? {
+        val base = (layer as? ShaderLayer) ?: return null
+        val under = base.shader
+        val a = opacity.coerceIn(0f, 1f)
+        var top = res
+        if (clip) top = if (under == null) return ShaderLayer(null) else ShaderChain.composed(top, under, BlendMode.DST_IN)
+        if (blend == ModBlend.REPLACE) {
+            if (a >= 1f) return ShaderLayer(top)
+            return ShaderLayer(ShaderChain.mixed(under ?: ShaderChain.clear, top, a))
+        }
+        if (a < 1f) top = ShaderChain.scaled(top, a)
+        // every blend mode onto nothing leaves the result as it is
+        if (under == null) return ShaderLayer(top)
+        return ShaderLayer(ShaderChain.composed(under, top, blendModeOf(blend)))
     }
 
     override fun endResult(layer: Layer, clip: Boolean, blend: ModBlend, opacity: Float): Layer {
         val r = result!!
         result = null
+        chained?.let { sh ->
+            chained = null
+            endChained(sh, layer, clip, blend, opacity)?.let { r.finish(); return it }
+            ShaderLayer(sh).draw(r.canvas, 0f, 0f, null)
+        }
         if (clip) {
             p2.reset(); p2.blendMode = BlendMode.DST_IN
             layer.draw(r.canvas, 0f, 0f, p2)
@@ -168,29 +216,29 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     }
 
     override fun posterize(ctx: ModContext, c: Canvas, n: Int): Out {
-        shaded(ctx.layer, GpuShaders.blocks(w, h, 0f, n)).draw(c, 0f, 0f, null)
+        drawLinked(ctx.layer, GpuShaders.blocks(w, h, 0f, n), c)
         return Out.DRAWN
     }
 
     override fun lutMap(ctx: ModContext, c: Canvas, lut: IntArray): Out {
-        shaded(ctx.layer, GpuShaders.lut(lut, 1f, 0, 1f)).draw(c, 0f, 0f, null)
+        drawLinked(ctx.layer, GpuShaders.lut(lut, 1f, 0, 1f), c)
         return Out.DRAWN
     }
 
     override fun curvesMap(ctx: ModContext, c: Canvas, tables: Array<IntArray>): Out {
-        shaded(ctx.layer, GpuShaders.curves(tables)).draw(c, 0f, 0f, null)
+        drawLinked(ctx.layer, GpuShaders.curves(tables), c)
         return Out.DRAWN
     }
 
     override fun tempSurface(): Surface = surface()
 
     override fun remap(ctx: ModContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float): Out {
-        shaded(ctx.layer, GpuShaders.warp(kind, cx, cy, radius, a, b, cc)).draw(c, 0f, 0f, null)
+        drawLinked(ctx.layer, GpuShaders.warp(kind, cx, cy, radius, a, b, cc), c)
         return Out.DRAWN_NO_CLIP
     }
 
     override fun scatter(ctx: ModContext, c: Canvas, radius: Float, seed: Int, strands: Boolean): Out {
-        shaded(ctx.layer, GpuShaders.scatter(radius, seed, strands)).draw(c, 0f, 0f, null)
+        drawLinked(ctx.layer, GpuShaders.scatter(radius, seed, strands), c)
         return Out.DRAWN_NO_CLIP
     }
 
@@ -205,7 +253,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         val n = m.i("speed")
         val step = if (n == 0) 0 else floor(ctx.t * n).toInt().mod(n)
         val levels = (12 - (a * 7).toInt()).coerceAtLeast(3)
-        shaded(ctx.layer, GpuShaders.deepFry(deepFryMatrix(a), m.p("noise") * 70f, levels, step)).draw(c, 0f, 0f, null)
+        drawLinked(ctx.layer, GpuShaders.deepFry(deepFryMatrix(a), m.p("noise") * 70f, levels, step), c)
         return Out.DRAWN
     }
 

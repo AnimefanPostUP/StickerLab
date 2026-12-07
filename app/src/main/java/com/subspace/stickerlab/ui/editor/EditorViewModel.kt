@@ -416,6 +416,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 cachedEffectsOnly = s.cachedEffectPreviews
                 cachedMotionsOnly = s.cachedMotionPreviews
                 com.subspace.stickerlab.anim.LayerCache.ramSaver = s.ramSaver
+                if (s.exactPreview != com.subspace.stickerlab.anim.ShaderChain.preview) {
+                    com.subspace.stickerlab.anim.ShaderChain.preview = s.exactPreview
+                    // frames and layers drawn the other way are drawn again
+                    previewCache.clear()
+                    com.subspace.stickerlab.anim.LayerCache.clear()
+                    imagesVersion++
+                }
                 stepped = s.steppedRendering
                 val wc = s.workerCount.coerceIn(0, com.subspace.stickerlab.data.AppSettings.MAX_WORKERS)
                 if (wc != com.subspace.stickerlab.anim.ParallelFrames.custom) {

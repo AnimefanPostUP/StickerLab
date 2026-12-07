@@ -644,7 +644,15 @@ class FrameRenderer(
     shared: NodePool? = null,
     /** Keep finished element layers on the GPU for later frames ([LayerCache]; the editor's preview). */
     private val keepLayers: Boolean = false,
+    /** Exact distortions ([ShaderChain]): exports; the preview only when set in Settings. */
+    private val exact: Boolean = false,
 ) {
+    private val chainMode: Boolean get() = exact || ShaderChain.preview
+
+    /** [el] is drawn as a [ShaderChain] first: a Background (no old pattern of its own) with effects, on the GPU. */
+    private fun chainable(el: Element): Boolean =
+        chainMode && el.kind == ElementKind.BACKGROUND && !el.pattern.on && activeMods(el).isNotEmpty()
+
     private val layer by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
     private val mods by lazy { ModRenderer(size, size) }
     private val particles by lazy { ParticleDrawer(size.toFloat()) }
@@ -779,7 +787,7 @@ class FrameRenderer(
     /** The scene for the camera's effects: everything drawn, before the camera's effects. */
     private val scene by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
     /** Renders other loop times of the scene for the camera's copies (trail, motion blur…); on the GPU into the same frame. */
-    private val ghost by lazy { FrameRenderer(size, fixedPad, allowGpu, nodes, keepLayers) }
+    private val ghost by lazy { FrameRenderer(size, fixedPad, allowGpu, nodes, keepLayers, exact) }
 
     /**
      * [cameraFx] = apply the camera's effects (off for the camera's own ghosts); [cameraView] =
@@ -1142,7 +1150,8 @@ class FrameRenderer(
         FramePerf.time("element ${st.el.name}") { drawElementTimed(ev, st, t, gpu, keep) }
 
     private fun drawElementTimed(ev: SceneEval, st: ElementState, t: Float, gpu: Boolean, keep: Boolean): Pair<Layer, Float>? {
-        if (!gpu || !keepLayers || !LayerCache.available) return drawElementNow(ev, st, t, gpu)
+        // a chained background is only a shader: nothing worth keeping
+        if (!gpu || !keepLayers || !LayerCache.available || chainable(st.el)) return drawElementNow(ev, st, t, gpu)
         val key = FramePerf.time("layer keys") { elementKey(ev, st) }
         LayerCache.get(key, nodes.pins)?.let { return BitmapLayer(it.bitmap) to it.pad }
         // being changed right now (a slider dragged): the next change makes it stale before any
@@ -1161,8 +1170,13 @@ class FrameRenderer(
      * Draws [st] onto a layer of its own with its effects: the finished layer and how much room it
      * has around the frame (its top left is that far outside the frame); null = nothing to draw.
      */
-    private fun drawElementNow(ev: SceneEval, st: ElementState, t: Float, gpu: Boolean): Pair<Layer, Float>? {
+    private fun drawElementNow(ev: SceneEval, st: ElementState, t: Float, gpu: Boolean, chainTry: Boolean = false): Pair<Layer, Float>? {
         val el = st.el
+        // exact distortions: its effects as one shader without edges; when one of them cannot
+        // join the chain, drawn again as a picture with room around the frame
+        if (!chainTry && gpu && chainable(el)) {
+            drawElementNow(ev, st, t, gpu, chainTry = true)?.let { if (it.first is ShaderLayer) return it }
+        }
         when (el.kind) {
             ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> if (st.sticker == null) return null
             ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.CAMERA -> return null
@@ -1177,7 +1191,7 @@ class FrameRenderer(
         val bgMoves = isBg && active.any { it.type !in FLAT_FX && it.spec.group !in FLAT_GROUPS }
         // seen through a moving / zoomed camera: room for what the camera's view brings into the frame
         val camRoom = if (isBg) camRoom() else 0
-        val bgRoom = bgMoves || camRoom > 0
+        val bgRoom = !chainTry && (bgMoves || camRoom > 0)
         val withCopies = bgRoom || (el.kind.pictured && (active.any { it.type in COPIES } || bendsPastFrame(el, active, ev.bounds(st))))
         val need = { if (bgRoom) camRoom + (if (bgMoves) ceil(size * BG_ROOM).toInt() else 0) else reach(active, ev.bounds(st)) }
         val surface: Surface
@@ -1207,7 +1221,8 @@ class FrameRenderer(
             ElementKind.BACKGROUND -> if (el.pattern.on) lc.drawRect(-o, -o, s + o, s + o, Patterns.paint(el.pattern, size, t, patternPaint))
             ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.CAMERA -> {}
         }
-        val base = surface.finish()
+        val drawnBase = surface.finish()
+        val base = if (chainTry) ShaderLayer(null) else drawnBase
         if (active.isEmpty()) return base to o
         val global = el.kind == ElementKind.PARTICLES
         val sysCenter = MatrixMath.map(st.world, 0f, 0f)
@@ -1237,7 +1252,7 @@ class FrameRenderer(
         // an effect being edited: the effects before it are kept as they were (only it and those
         // after it are drawn again while its sliders move)
         val hot = if (gpu && keepLayers && LayerCache.available) LayerHistory.hotEffect(el.id) else null
-        val split = hot?.let { splitAt(el, active, it) } ?: -1
+        val split = if (chainTry) -1 else hot?.let { splitAt(el, active, it) } ?: -1
         if (split >= 1) {
             val prefix = active.subList(0, split)
             val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly"
@@ -1249,7 +1264,7 @@ class FrameRenderer(
             if (split == active.size) return pre to o
             return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(split, active.size), ctx.withLayer(pre)) } to o
         }
-        return EdgeClamp.around(edge, edge, isBg) { effects().apply(active, ctx) } to o
+        return ShaderChain.around(chainTry) { EdgeClamp.around(edge, edge, isBg && !chainTry) { effects().apply(active, ctx) } } to o
     }
 
     private fun drawParticles(ev: SceneEval, st: ElementState, t: Float, c: Canvas) {
