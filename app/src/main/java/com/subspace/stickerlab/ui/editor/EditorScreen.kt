@@ -61,6 +61,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Settings
+import com.subspace.stickerlab.ui.home.SettingsContent
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -306,6 +308,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     // under the timeline (the rig panel leaves the timeline free, so play / scrub still work while drawing bones)
     var timelineBottom by remember { mutableStateOf(0f) }
     val belowTimeline = with(density) { (screenBounds.bottom - timelineBottom).coerceAtLeast(0f).toDp() }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var settingsTab by rememberSaveable { mutableIntStateOf(0) }
+    BackHandler(enabled = settingsOpen) { settingsOpen = false }
     BackHandler(enabled = ui.rigTool != null) { vm.stopRig() }
     // the Bones tab only while the selected element has Bones
     val hasBones = ui.selected?.mods?.any { it.type == com.subspace.stickerlab.data.ModType.BEND } == true
@@ -377,6 +382,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     } else {
                         IconButton(onClick = { saveDialog = true }, enabled = ui.loaded) { Icon(Icons.Filled.Save, "Save GIF / video") }
                     }
+                    IconButton(onClick = { settingsOpen = !settingsOpen }) { Icon(Icons.Filled.Settings, "Settings") }
                 },
             )
         },
@@ -654,6 +660,15 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     }
                 }
                 }
+            }
+            HoverPanel(
+                visible = settingsOpen,
+                onClose = { settingsOpen = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                header = { Text("Settings", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
+                subHeader = { com.subspace.stickerlab.ui.home.SettingsTabs(settingsTab) { settingsTab = it } },
+            ) {
+                SettingsContent(settingsTab, prefs, vm.appPrefs)
             }
             HoverPanel(
                 visible = backgroundOpen,

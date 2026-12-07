@@ -18,11 +18,11 @@ object Quantizer {
      * [argb]: non-premultiplied pixels. [transparent]: alpha below 50 % becomes the transparent
      * index; the rest is blended over [matte] (the color the GIF will usually be seen on).
      */
-    fun quantize(argb: IntArray, width: Int, maxColors: Int, transparent: Boolean, matte: Int, dither: Boolean): IndexedFrame {
+    fun quantize(argb: IntArray, width: Int, maxColors: Int, transparent: Boolean, matte: Int, dither: Boolean, inPlace: Boolean = false): IndexedFrame {
         val n = argb.size
         val mr = (matte shr 16) and 0xFF; val mg = (matte shr 8) and 0xFF; val mb = matte and 0xFF
-        // flatten: RGB over the matte, or -1 = transparent
-        val rgb = IntArray(n)
+        // flatten: RGB over the matte, or -1 = transparent ([inPlace]: into [argb] itself)
+        val rgb = if (inPlace) argb else IntArray(n)
         var anyTransparent = false
         for (i in 0 until n) {
             val c = argb[i]

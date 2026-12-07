@@ -36,20 +36,25 @@ object GifExport {
         val o = doc.output
         // a little more than each sticker's size in the frame (it is scaled up by pulse / bounce)
         val prepared = StickerCache({ images }) { el -> ceil(o.size * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
-        val renderer = FrameRenderer(o.size)
-        val frame = Bitmap.createBitmap(o.size, o.size, Bitmap.Config.ARGB_8888)
-        val px = IntArray(o.size * o.size)
         file.parentFile?.mkdirs()
         file.outputStream().buffered(1 shl 16).use { os ->
             val gif = GifEncoder(os, o.size, o.size)
-            for (i in 0 until o.frames) {
-                coroutineContext.ensureActive()
-                renderer.render(prepared, doc, i / o.frames.toFloat(), frame)
-                frame.getPixels(px, 0, o.size, 0, 0, o.size, o.size)
-                val indexed = Quantizer.quantize(px, o.size, o.colors, o.transparent, o.matteArgb, o.dither)
-                gif.addFrame(indexed, o.delayCs)
-                progress((i + 1f) / o.frames)
-            }
+            // several frames drawn and quantized at once, written in order
+            ParallelFrames.run(
+                o.frames, o.size, ParallelFrames.workers(o.size),
+                draw = { r, i, out -> r.render(prepared, doc, i / o.frames.toFloat(), out) },
+                state = { IntArray(o.size * o.size) },
+                finish = { px, frame ->
+                    frame.getPixels(px, 0, o.size, 0, 0, o.size, o.size)
+                    // px is this worker's own: flattened in place, no second copy
+                    Quantizer.quantize(px, o.size, o.colors, o.transparent, o.matteArgb, o.dither, inPlace = true)
+                },
+                use = { i, indexed ->
+                    coroutineContext.ensureActive()
+                    gif.addFrame(indexed, o.delayCs)
+                    progress((i + 1f) / o.frames)
+                },
+            )
             gif.finish()
         }
     }

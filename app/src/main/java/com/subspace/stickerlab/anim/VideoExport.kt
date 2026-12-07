@@ -17,6 +17,7 @@ import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Migration
 import kotlinx.coroutines.ensureActive
 import java.io.File
+import java.nio.ByteBuffer
 import kotlin.coroutines.coroutineContext
 import kotlin.math.ceil
 import kotlin.math.max
@@ -70,11 +71,6 @@ object VideoExport {
         val fps = o.fps.roundToInt().coerceIn(1, 60)
         val frameUs = 1_000_000L * o.delayCs / 100
         val prepared = StickerCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
-        val renderer = FrameRenderer(size)
-        val frame = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val flat = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val fc = Canvas(flat)
-        val px = IntArray(size * size)
 
         // the bitrate grows with the picture; within what the encoder takes
         val want = max(1_500_000L, (size.toLong() * size * fps * 0.35).toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -122,35 +118,46 @@ object VideoExport {
             val yuvSize = size * size * 3 / 2
             // later loops send the first loop's frames again (when they fit in memory)
             val keep = loops > 1 && o.frames.toLong() * yuvSize <= cacheBudget()
-            val kept = arrayOfNulls<ByteArray>(if (keep) o.frames else 0)
-            val scratch = if (keep) null else ByteArray(yuvSize)
+            val kept = arrayOfNulls<ByteBuffer>(if (keep) o.frames else 0)
             val toDraw = if (keep) o.frames else total
             var drawn = 0
             var n = 0
             progress(Progress(0, toDraw, 0, total))
+            fun feed(yuv: ByteBuffer) {
+                var idx: Int
+                do { idx = codec.dequeueInputBuffer(10_000); if (idx < 0) drain(false) } while (idx < 0)
+                val img = requireNotNull(codec.getInputImage(idx)) { "The encoder gave no input image" }
+                putI420(yuv, size, size, img)
+                codec.queueInputBuffer(idx, 0, yuvSize, n * frameUs, 0)
+                drain(false)
+                n++
+                progress(Progress(drawn, toDraw, n, total))
+            }
             for (loop in 0 until loops) {
-                for (f in 0 until o.frames) {
-                    coroutineContext.ensureActive()
-                    val yuv = if (keep && loop > 0) requireNotNull(kept[f]) else {
-                        renderer.render(prepared, doc, f / o.frames.toFloat(), frame)
-                        // no alpha in video: on the edge color
-                        fc.drawColor(o.matteArgb or (0xFF shl 24))
-                        fc.drawBitmap(frame, 0f, 0f, null)
-                        flat.getPixels(px, 0, size, 0, 0, size, size)
-                        val out = scratch ?: ByteArray(yuvSize).also { kept[f] = it }
-                        toI420(px, size, size, out)
-                        drawn++
-                        out
-                    }
-                    var idx: Int
-                    do { idx = codec.dequeueInputBuffer(10_000); if (idx < 0) drain(false) } while (idx < 0)
-                    val img = requireNotNull(codec.getInputImage(idx)) { "The encoder gave no input image" }
-                    putI420(yuv, size, size, img)
-                    codec.queueInputBuffer(idx, 0, yuvSize, n * frameUs, 0)
-                    drain(false)
-                    n++
-                    progress(Progress(drawn, toDraw, n, total))
+                if (keep && loop > 0) {
+                    for (f in 0 until o.frames) { coroutineContext.ensureActive(); feed(requireNotNull(kept[f])) }
+                    continue
                 }
+                // several frames drawn and converted at once, encoded in order
+                ParallelFrames.run(
+                    o.frames, size, ParallelFrames.workers(size),
+                    draw = { r, f, out -> r.render(prepared, doc, f / o.frames.toFloat(), out) },
+                    state = { Scratch(size) },
+                    finish = { sc, frame ->
+                        // no alpha in video: on the edge color
+                        sc.canvas.drawColor(o.matteArgb or (0xFF shl 24))
+                        sc.canvas.drawBitmap(frame, 0f, 0f, null)
+                        sc.flat.getPixels(sc.px, 0, size, 0, 0, size, size)
+                        // the frame waits outside the Java heap (direct buffer)
+                        ByteBuffer.allocateDirect(yuvSize).also { toI420(sc.px, size, size, it) }
+                    },
+                    use = { f, yuv ->
+                        coroutineContext.ensureActive()
+                        if (keep) kept[f] = yuv
+                        drawn++
+                        feed(yuv)
+                    },
+                )
             }
             var idx: Int
             do { idx = codec.dequeueInputBuffer(10_000); if (idx < 0) drain(false) } while (idx < 0)
@@ -164,18 +171,21 @@ object VideoExport {
         }
     }
 
-    /** Bytes the kept frames may take: half the free heap, at most 192 MB. */
-    private fun cacheBudget(): Long {
-        val rt = Runtime.getRuntime()
-        val free = rt.maxMemory() - (rt.totalMemory() - rt.freeMemory())
-        return (free / 2).coerceAtMost(192L shl 20)
+    /** Bytes the kept frames may take: they are direct buffers (outside the Java heap's limit), at most 256 MB. */
+    private fun cacheBudget(): Long = 256L shl 20
+
+    /** A worker's own buffers for turning frames into YUV, reused for all its frames. */
+    private class Scratch(size: Int) {
+        val flat: Bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(flat)
+        val px = IntArray(size * size)
     }
 
     /**
      * ARGB → planar YUV 4:2:0 (BT.601, limited range) in [out]: the Y plane, then U, then V.
      */
-    private fun toI420(px: IntArray, w: Int, h: Int, out: ByteArray) {
-        for (k in 0 until w * h) out[k] = luma(px[k]).toByte()
+    private fun toI420(px: IntArray, w: Int, h: Int, out: ByteBuffer) {
+        for (k in 0 until w * h) out.put(k, luma(px[k]).toByte())
         val cw = w / 2
         val uOff = w * h
         val vOff = uOff + cw * (h / 2)
@@ -189,14 +199,14 @@ object VideoExport {
                 val r = (ch(a, 16) + ch(b, 16) + ch(c, 16) + ch(d, 16)) / 4
                 val g = (ch(a, 8) + ch(b, 8) + ch(c, 8) + ch(d, 8)) / 4
                 val bl = (ch(a, 0) + ch(b, 0) + ch(c, 0) + ch(d, 0)) / 4
-                out[uOff + o + i] = cb(r, g, bl).toByte()
-                out[vOff + o + i] = cr(r, g, bl).toByte()
+                out.put(uOff + o + i, cb(r, g, bl).toByte())
+                out.put(vOff + o + i, cr(r, g, bl).toByte())
             }
         }
     }
 
     /** Planar YUV 4:2:0 ([toI420]) → the encoder's image, whatever its plane layout. */
-    private fun putI420(src: ByteArray, w: Int, h: Int, img: Image) {
+    private fun putI420(src: ByteBuffer, w: Int, h: Int, img: Image) {
         val (yP, uP, vP) = img.planes
         putPlane(src, 0, w, h, yP)
         val cw = w / 2; val chh = h / 2
@@ -204,14 +214,15 @@ object VideoExport {
         putPlane(src, w * h + cw * chh, cw, chh, vP)
     }
 
-    private fun putPlane(src: ByteArray, off: Int, w: Int, h: Int, p: Image.Plane) {
+    private fun putPlane(src: ByteBuffer, off: Int, w: Int, h: Int, p: Image.Plane) {
         val buf = p.buffer
         val ps = p.pixelStride; val rs = p.rowStride
+        val row = src.duplicate()
         for (j in 0 until h) {
             val s = off + j * w
             // planes may share memory (semi-planar): write only our own samples there
-            if (ps == 1) { buf.position(j * rs); buf.put(src, s, w) }
-            else for (i in 0 until w) buf.put(j * rs + i * ps, src[s + i])
+            if (ps == 1) { buf.position(j * rs); row.limit(s + w).position(s); buf.put(row) }
+            else for (i in 0 until w) buf.put(j * rs + i * ps, src.get(s + i))
         }
     }
 

@@ -35,15 +35,20 @@ private const val SOLID = 100
  * column (the GPU walks down from each pixel: `hitBelow`).
  */
 internal fun Gx.below(src: IntArray, sway: IntArray? = null, solid: Boolean = true): Below {
-    val d = FloatArray(w * h); d.fill(FAR)
-    val at = IntArray(w * h); at.fill(-1)
+    // borrowed from the [ScratchPool], given back when the pass is done ([Gx.giveBack])
+    val d = ScratchPool.floats(w * h).also { lent += it }
+    val at = ScratchPool.ints(w * h).also { lent += it }
+    d.fill(FAR); at.fill(-1)
     for (x in 0 until w) {
         var last = if (solid) -1 else h
         var lastI = -1
         for (y in h - 1 downTo 0) {
+            // the unswayed pixel counts too, so the base stays on the shape (only the tips sway)
+            val i0 = y * w + x
             val xs = if (sway == null) x else (x + sway[y]).coerceIn(0, w - 1)
             val i = y * w + xs
-            if (((src[i] ushr 24) > SOLID) == solid) { last = y; lastI = i }
+            if (((src[i0] ushr 24) > SOLID) == solid) { last = y; lastI = i0 }
+            else if (i != i0 && ((src[i] ushr 24) > SOLID) == solid) { last = y; lastI = i }
             if (last >= 0) { d[y * w + x] = (last - y).toFloat(); at[y * w + x] = lastI }
         }
     }
@@ -112,8 +117,8 @@ private fun Gx.sw(a: FloatArray) = swayRows(a[0], a[1], a[2])
 
 /** The big flames' shape and heat at [k] (0 at the edge .. 1 at the reach) with noise [nz] (Blaze, Burning up, Smoky flame). */
 private fun Gx.blazeAt(k: Float, nz: Float, fierce: Float, c1: Int, c2: Int, c3: Int): Int {
-    val v = (1f - k) * (0.45f + 0.5f * fierce + 0.9f * nz) - 0.3f
-    val a = sm(0f, 0.3f, v)
+    val v = (1f - k) * (0.6f + 0.5f * fierce + 0.9f * nz) - 0.15f
+    val a = sm(0f, 0.25f, v)
     if (a <= 0.004f) return 0
     val heat = cl(1.1f - k * 1.2f + (nz - 0.5f) * 0.5f)
     return withA(grad3(1f - heat, c1, c2, c3), (a * 255f + 0.5f).toInt())

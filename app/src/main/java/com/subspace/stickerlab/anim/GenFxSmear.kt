@@ -60,7 +60,7 @@ internal fun GenReg.smearFx() {
         ModType.PIXEL_SMEAR, "Pixel smear", D, "Every edge pixel dragged out into a trail that fades away.",
         listOf(length(0.4f), f("fade", "Fade", 0f, 1f, 0.5f), speed("Pulses", 0, 8, 0)) + dir(3),
         pass {
-            val len = pulsedLen(); val fp = 0.4f + p("fade") * 2.6f
+            val len = pulsedLen(); val fp = 0.3f + p("fade") * 1.7f
             PassFn { src, dst ->
                 val b = below(src)
                 for (i in src.indices) {
@@ -114,7 +114,7 @@ internal fun GenReg.smearFx() {
                     val dash = fr(y / dl + n * t + hash(x, 0, 3))
                     val da = 1f - st * 0.8f * sm(0.45f, 0.75f, dash)
                     val c = src[b.at[i]]
-                    val a = (c ushr 24) / 255f * (1f - d / lx).pow(1.5f) * da
+                    val a = (c ushr 24) / 255f * (1f - d / lx).pow(1.1f) * da
                     dst[i] = overPx(s, withA(c, (a * 255f + 0.5f).toInt()))
                 }
             }

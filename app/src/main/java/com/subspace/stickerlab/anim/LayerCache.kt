@@ -73,6 +73,19 @@ object LayerCache {
     @Synchronized
     fun stats() = Stats(used, budget, allHits, allMisses, map.size)
 
+    /**
+     * While an export renders: the preview's layers are let go (the export needs the memory) and
+     * at most [EXPORT_BYTES] are kept, for the export's own layers (elements that look the same in
+     * many frames are drawn once).
+     */
+    @Volatile var paused = false
+        set(v) { field = v; if (v) clear() }
+
+    private const val EXPORT_BYTES = 192L shl 20
+
+    /** What may be held now: [budget], or less while an export renders ([paused]). */
+    private val cap: Long get() = if (paused) minOf(budget, EXPORT_BYTES) else budget
+
     val available: Boolean get() = !broken && GpuFx.available
 
     /** The layer kept for [key], pinned for the frame being drawn ([pins]); null = not kept. */
@@ -94,7 +107,7 @@ object LayerCache {
         used += e.bytes
         e.pins++
         pins += e
-        trimTo(budget)
+        trimTo(cap)
     }
 
     /** A frame is drawn: its layers may be freed again. */
@@ -163,13 +176,14 @@ object LayerCache {
             Log.d(TAG, "layer cache %d / %d MB (free %d MB), hits %d misses %d".format(held shr 20, b shr 20, mi.availMem shr 20, h, m))
         }
         budget = b
-        if (mi.lowMemory) trimTo(held / 2) else trimTo(b)
+        if (mi.lowMemory) trimTo(held / 2) else trimTo(cap)
     }
 
     /** Lets go when Android runs short of memory (register on the application context). */
     val callbacks = object : ComponentCallbacks2 {
         @Suppress("DEPRECATION")
         override fun onTrimMemory(level: Int) {
+            if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) ScratchPool.clear()
             when {
                 level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> clear()
                 level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> clear()
@@ -180,7 +194,7 @@ object LayerCache {
         }
         override fun onConfigurationChanged(newConfig: Configuration) {}
         @Deprecated("Deprecated in Java")
-        override fun onLowMemory() = clear()
+        override fun onLowMemory() { ScratchPool.clear(); clear() }
     }
 
     fun failed(t: Throwable) {

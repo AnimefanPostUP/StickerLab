@@ -440,7 +440,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     @Synchronized private fun aheadRenderers(size: Int): List<FrameRenderer> {
         if (aheadRendererSize != size || aheadRendererList.isEmpty()) {
             aheadRendererSize = size
-            aheadRendererList = List((Runtime.getRuntime().availableProcessors() - 2).coerceIn(1, AHEAD_WORKERS)) {
+            // as many as the free Java heap holds at this size (each needs its own working memory)
+            aheadRendererList = List(com.subspace.stickerlab.anim.ParallelFrames.workers(size).coerceIn(1, AHEAD_WORKERS)) {
                 FrameRenderer(size, keepLayers = true)
             }
         }
@@ -2785,6 +2786,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { prev?.cancelAndJoin() }
             val n = fc.frames.length()
             if (n == 0) return@launch
+            // no filling ahead while an export renders: it needs the memory
+            _ui.first { !it.exporting }
             delay(AHEAD_SETTLE_MS)
             if (frameCache !== fc) return@launch
             if (fc.windowed) { fillWindow(fc); return@launch }
@@ -3208,6 +3211,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val imgs = images
         val name = if (video) com.subspace.stickerlab.anim.VideoExport.fileName(_ui.value.title) else GifExport.fileName(_ui.value.title)
         _ui.update { it.copy(exporting = true, progress = 0f, videoProgress = null) }
+        dropPreviewCaches()
         exportJob = viewModelScope.launch {
             val r = withContext(Dispatchers.Default) {
                 runCatching {
@@ -3237,6 +3241,25 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(exporting = false, message = msg) }
             }
         }
+        // done, failed or cancelled: the preview keeps layers again
+        exportJob?.invokeOnCompletion { com.subspace.stickerlab.anim.LayerCache.paused = false }
+    }
+
+    /**
+     * Lets go of everything kept for the editor's preview (rendered frames, earlier documents'
+     * frames, prepared stickers, GPU layers) so an export has the memory. Main thread. The preview
+     * builds them again when it is next drawn; filling ahead waits until the export is done.
+     */
+    private fun dropPreviewCaches() {
+        ahead?.cancel()
+        frameCache = null
+        recentCaches.clear()
+        publishCachedFrames()
+        previewCache.clear()
+        // the ahead workers' renderers and their buffers: made again when the preview needs them
+        synchronized(this) { aheadRendererList = emptyList() }
+        com.subspace.stickerlab.anim.ScratchPool.clear()
+        com.subspace.stickerlab.anim.LayerCache.paused = true
     }
 
     fun cancelExport() {

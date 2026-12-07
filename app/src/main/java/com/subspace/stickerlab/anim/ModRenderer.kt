@@ -260,8 +260,11 @@ abstract class Effects(val w: Int, val h: Int) {
     /** The part [x0]..[x1] × [y0]..[y1] of [layer] drawn on a [g] × [g] mesh through [verts] (Bend). */
     internal abstract fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray)
 
-    /** [layer]'s pixels (straight ARGB, [w] × [h], row by row); the GPU backend reads it back first. */
-    internal abstract fun readPixels(layer: Layer): IntArray
+    /**
+     * [layer]'s pixels (straight ARGB, [w] × [h], row by row); the GPU backend reads it back first.
+     * [out] = an array of w × h to fill instead of a new one.
+     */
+    internal abstract fun readPixels(layer: Layer, out: IntArray? = null): IntArray
 
     /** An effect failed (it is left out of the frame): logged once per effect type. */
     protected open fun onError(m: VisualMod, e: Throwable) {
@@ -1650,9 +1653,9 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
         return Out.DRAWN
     }
 
-    override fun readPixels(layer: Layer): IntArray {
+    override fun readPixels(layer: Layer, out0: IntArray?): IntArray {
         val b = layer.bitmap
-        val out = IntArray(w * h)
+        val out = out0 ?: IntArray(w * h)
         if (b.width == w && b.height == h) b.getPixels(out, 0, w, 0, 0, w, h)
         else Bitmap.createScaledBitmap(b, w, h, true).getPixels(out, 0, w, 0, 0, w, h)
         return out

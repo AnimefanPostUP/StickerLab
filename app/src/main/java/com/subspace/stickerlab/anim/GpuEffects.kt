@@ -140,10 +140,10 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     }
 
     /** The layer drawn on the GPU on its own and read back (CPU pixel effects; like [drawMesh]). */
-    override fun readPixels(layer: Layer): IntArray {
+    override fun readPixels(layer: Layer, out0: IntArray?): IntArray {
         val bmp = GpuFx.render(w, h) { gc -> layer.draw(gc, 0f, 0f, null) }
             ?: throw IllegalStateException("GPU: could not read the layer back")
-        val out = IntArray(w * h)
+        val out = out0 ?: IntArray(w * h)
         bmp.getPixels(out, 0, w, 0, 0, w, h)
         refill(layer, bmp, 0, 0)
         return out

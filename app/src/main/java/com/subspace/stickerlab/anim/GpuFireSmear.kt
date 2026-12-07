@@ -29,13 +29,16 @@ bool solidAt(float x, float y) {
 // the nearest row at or below (x, y), within len, whose (swayed) pixel is solid (want) or clear:
 // (d, that pixel's x, y, 1); (1e9, 0, 0, 0) = none
 float4 hitBelow(float x, float y, float len, bool want) {
-    float st = max(1.0, ceil(len / 96.0));
+    // every row for the first 16 (so the base meets the shape), then every st-th
+    float st = max(1.0, ceil((len - 16.0) / 80.0));
     for (int i = 0; i <= 96; i++) {
-        float d = float(i) * st;
+        float d = i <= 16 ? float(i) : 16.0 + float(i - 16) * st;
         if (d > len) break;
         float yy = y + d;
+        // the unswayed pixel counts too, so the base stays on the shape (only the tips sway)
+        if (solidAt(x, yy) == want) return float4(d, x, yy, 1.0);
         float xs = clamp(x + swayOf(yy), 0.0, wh.x - 1.0);
-        if (solidAt(xs, yy) == want) return float4(d, xs, yy, 1.0);
+        if (xs != x && solidAt(xs, yy) == want) return float4(d, xs, yy, 1.0);
     }
     return float4(1e9, 0.0, 0.0, 0.0);
 }
@@ -51,8 +54,8 @@ float4 pm(float3 c, float a) { float k = clamp(a, 0.0, 1.0); return float4(clamp
 // premultiplied top over bottom
 float4 ovr(float4 top, float4 bot) { return top + bot * (1.0 - top.a); }
 float4 blazeAt(float k, float nz, float fierce) {
-    float v = (1.0 - k) * (0.45 + 0.5 * fierce + 0.9 * nz) - 0.3;
-    float a = sm(0.0, 0.3, v);
+    float v = (1.0 - k) * (0.6 + 0.5 * fierce + 0.9 * nz) - 0.15;
+    float a = sm(0.0, 0.25, v);
     if (a <= 0.004) return float4(0.0);
     float heat = clamp(1.1 - k * 1.2 + (nz - 0.5) * 0.5, 0.0, 1.0);
     return pm(grad3(1.0 - heat, c1.rgb, c2.rgb, c3.rgb), a);
@@ -211,7 +214,7 @@ float bayer4(float x, float y) {
     if (hb.x <= 0.0 || hb.x > A.x) return half4(s);
     float4 c = at(hb.y, hb.z);
     return half4(ovr(s, pm(c.rgb, c.a * pow(1.0 - hb.x / A.x, A.y))));""") { g ->
-            f4("A", g.pulsedLen(), 0.4f + g.p("fade") * 2.6f)
+            f4("A", g.pulsedLen(), 0.3f + g.p("fade") * 1.7f)
         },
         ModType.DRIFT_AWAY to fp("""
     float4 e = at(x, y);
@@ -243,7 +246,7 @@ float bayer4(float x, float y) {
     float dash = fract(y / A.z + A.w + ghash(x, 0.0, 3.0));
     float da = 1.0 - A.y * 0.8 * sm(0.45, 0.75, dash);
     float4 c = at(hb.y, hb.z);
-    return half4(ovr(s, pm(c.rgb, c.a * pow(1.0 - d / lx, 1.5) * da)));""") { g ->
+    return half4(ovr(s, pm(c.rgb, c.a * pow(1.0 - d / lx, 1.1) * da)));""") { g ->
             f4("A", g.smearLen(0.05f, 0.5f), g.p("streaks"), max(3f, 0.05f * g.u), g.n * g.t)
         },
         ModType.MELT_SMEAR to fp("""

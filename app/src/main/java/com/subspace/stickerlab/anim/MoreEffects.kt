@@ -106,10 +106,15 @@ internal fun Effects.drawMore(m: VisualMod, ctx: ModContext, c: Canvas): Effects
  * the second array (starts transparent), which is drawn as the effect's result.
  */
 internal inline fun Effects.pixelOp(ctx: ModContext, c: Canvas, out: Effects.Out = Effects.Out.DRAWN, op: (src: IntArray, dst: IntArray) -> Unit): Effects.Out {
-    val src = readPixels(ctx.layer)
-    val dst = IntArray(w * h)
-    op(src, dst)
-    c.drawBitmap(Bitmap.createBitmap(dst, w, h, Bitmap.Config.ARGB_8888), 0f, 0f, null)
+    // borrowed from the [ScratchPool] and given back: the op must not keep them
+    val src = readPixels(ctx.layer, ScratchPool.ints(w * h))
+    val dst = ScratchPool.ints(w * h).also { it.fill(0) }
+    try {
+        op(src, dst)
+        c.drawBitmap(Bitmap.createBitmap(dst, w, h, Bitmap.Config.ARGB_8888), 0f, 0f, null)
+    } finally {
+        ScratchPool.give(src); ScratchPool.give(dst)
+    }
     return out
 }
 

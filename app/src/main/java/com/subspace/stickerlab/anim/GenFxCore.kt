@@ -64,6 +64,14 @@ internal class GenDef(val spec: ModSpec, val k: GenK)
 
 /** What a generated effect sees while it runs, with the helpers kernels share. */
 internal class Gx(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
+    /** Arrays borrowed from the [ScratchPool] during a pass; given back by [giveBack] after it. */
+    internal val lent = ArrayList<Any>(2)
+
+    internal fun giveBack() {
+        for (a in lent) when (a) { is IntArray -> ScratchPool.give(a); is FloatArray -> ScratchPool.give(a) }
+        lent.clear()
+    }
+
     val w = fx.w
     val h = fx.h
     val t = ctx.t
@@ -475,7 +483,7 @@ internal fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.
         is GenK.Pass -> {
             val f = k.make(g) ?: return Effects.Out.NONE
             if (this is GpuEffects) GpuPasses.draw(this, m.type, g, c)?.let { return it }
-            pixelOp(ctx, c) { src, dst -> f.run(src, dst) }
+            try { pixelOp(ctx, c) { src, dst -> f.run(src, dst) } } finally { g.giveBack() }
         }
         is GenK.Draw -> {
             val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
