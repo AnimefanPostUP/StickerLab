@@ -39,6 +39,9 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
 
     private fun surface() = nodes.surface(w, h)
 
+    /** A node of this frame of any size (the wide packs of [GpuDistance]). */
+    internal fun nodeSurface(w: Int, h: Int) = nodes.surface(w, h)
+
     /** [src] drawn into a node of its own with [effect] on it (blur, shader…). */
     private fun withEffect(src: Layer, effect: RenderEffect?, paint: Paint? = null): Layer {
         val s = surface()

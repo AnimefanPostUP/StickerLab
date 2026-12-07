@@ -14,6 +14,7 @@ import androidx.compose.material3.DropdownMenu
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -109,6 +110,8 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -179,6 +182,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val frameState = vm.frame.collectAsStateWithLifecycle()
     val source by vm.sourceImage.collectAsStateWithLifecycle()
     val indexState = vm.index.collectAsStateWithLifecycle()
+    val cachedState = vm.cachedFrames.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
     val renderingState = vm.rendering.collectAsStateWithLifecycle()
     val prefs by vm.appPrefs.settings.collectAsStateWithLifecycle()
@@ -514,7 +518,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 // timeline: play / pause, scrub through the frames
                 LiveScope {
                     Timeline(
-                        playing = playing, index = indexState.value, frames = doc.output.frames,
+                        playing = playing, index = indexState.value, frames = doc.output.frames, cached = cachedState.value,
                         onPlay = vm::setPlaying, onSeek = vm::seek,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(38.dp)
                             .onGloballyPositioned { timelineBottom = it.boundsInRoot().bottom },
@@ -974,12 +978,16 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
 @Composable
 private fun LiveScope(content: @Composable () -> Unit) = content()
 
-/** Play / pause, a scrubber over the frames and the frame number. */
+/**
+ * Play / pause, a scrubber over the frames and the frame number; a thin yellow bar under the
+ * scrubber marks the frames rendered already ([cached], one flag per frame).
+ */
 @Composable
 private fun Timeline(
     playing: Boolean,
     index: Int,
     frames: Int,
+    cached: BooleanArray,
     onPlay: (Boolean) -> Unit,
     onSeek: (Int) -> Unit,
     modifier: Modifier,
@@ -988,11 +996,28 @@ private fun Timeline(
         IconButton(onClick = { onPlay(!playing) }, modifier = Modifier.size(36.dp)) {
             Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play")
         }
-        FillSlider(
-            index.toFloat(), 0f..(frames - 1).coerceAtLeast(1).toFloat(),
-            onChange = { v -> onSeek(Math.round(v)) }, onCommit = {},
-            track = Tracks.Plain, modifier = Modifier.weight(1f).height(38.dp).padding(horizontal = 6.dp),
-        )
+        Box(Modifier.weight(1f).height(38.dp).padding(horizontal = 6.dp)) {
+            FillSlider(
+                index.toFloat(), 0f..(frames - 1).coerceAtLeast(1).toFloat(),
+                onChange = { v -> onSeek(Math.round(v)) }, onCommit = {},
+                track = Tracks.Plain, modifier = Modifier.fillMaxSize(),
+            )
+            // the rendered frames: runs of cached frames as segments, just under the track
+            if (cached.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
+                val n = cached.size
+                val seg = size.width / n
+                val top = (size.height + 20f * density) / 2 + 2f * density
+                val h = 3f * density
+                val color = Color(0xFFFFD600).copy(alpha = 0.5f)
+                var j = 0
+                while (j < n) {
+                    if (!cached[j]) { j++; continue }
+                    val start = j
+                    while (j < n && cached[j]) j++
+                    drawRect(color, Offset(start * seg, top), Size((j - start) * seg, h))
+                }
+            }
+        }
         Text(
             "${index + 1}/$frames", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.width(48.dp),

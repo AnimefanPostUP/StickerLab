@@ -326,6 +326,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val overlay: StateFlow<Overlay> = _overlay.asStateFlow()
     private val _index = MutableStateFlow(0)
     val index: StateFlow<Int> = _index.asStateFlow()
+    private val _cachedFrames = MutableStateFlow(BooleanArray(0))
+    /** Which preview frames are rendered (cached) already, one flag per frame (shown on the timeline). */
+    val cachedFrames: StateFlow<BooleanArray> = _cachedFrames.asStateFlow()
     private val _playing = MutableStateFlow(true)
     val playing: StateFlow<Boolean> = _playing.asStateFlow()
     private val _rendering = MutableStateFlow(false)
@@ -2636,6 +2639,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 }
+                publishCachedFrames()
                 // the spinner only for waits that can be seen
                 _rendering.value = drawing?.isActive == true && System.nanoTime() - drawingSince > SPINNER_DELAY_MS * 1_000_000
                 val frameMs = if (_playing.value) doc.output.delayCs * 10L else 30L
@@ -2676,6 +2680,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             for (j in 0 until fc.n) if (!fc.keeps(j, i)) fc.frames.set(j, null)
         }
         return fc
+    }
+
+    /** Updates [cachedFrames] from the current [FrameCache] (only when a frame came or went). */
+    private fun publishCachedFrames() {
+        val fc = frameCache
+        val n = fc?.frames?.length() ?: 0
+        val old = _cachedFrames.value
+        var same = old.size == n
+        if (same) for (j in 0 until n) if (old[j] != (fc!!.frames.get(j) != null)) { same = false; break }
+        if (!same) _cachedFrames.value = BooleanArray(n) { fc!!.frames.get(it) != null }
     }
 
     /** Frame [i] if it is rendered already (no waiting); null = it has to be drawn ([frameAt]). */

@@ -82,13 +82,19 @@ float blurLum(float x, float y, float r, float wtd) {
     private fun src(port: Port): String = GpuGen.UNIFORMS + "uniform float2 wh;\n" + GpuGen.LIB + PLIB + port.decl + "\n" +
         "half4 main(float2 p) {\n    float x = floor(p.x); float y = floor(p.y);\n" + port.body + "\n}\n"
 
+    /** A pass reading a [GpuDistance] pack: nothing on the pack's right half (the field). */
+    private fun distSrc(port: Port): String = GpuGen.UNIFORMS + "uniform float2 wh;\n" + GpuGen.LIB + PLIB + GpuDistance.LIB + port.decl + "\n" +
+        "half4 main(float2 p) {\n    if (p.x >= wh.x) return half4(0);\n    float x = floor(p.x); float y = floor(p.y);\n" + port.body + "\n}\n"
+
     private val cache = HashMap<ModType, String>()
 
     /** Every pass shader source by name (for [GpuGen.selfCheck]). */
-    fun sources(): Map<String, String> = GpuPassesPorts.PORTS.entries.associate { (k, v) -> "pass $k" to src(v) }
+    fun sources(): Map<String, String> = GpuPassesPorts.PORTS.entries.associate { (k, v) -> "pass $k" to src(v) } +
+        GpuPassesDist.PORTS.entries.associate { (k, v) -> "pass $k" to distSrc(v.port) } + GpuDistance.sources()
 
     /** Draws [type]'s pass of the layer into [c] on the GPU; null = not ported (drawn on the CPU). */
     fun draw(fx: GpuEffects, type: ModType, g: Gx, c: Canvas): Effects.Out? {
+        GpuPassesDist.PORTS[type]?.let { return drawDist(fx, type, it, g, c) }
         val port = GpuPassesPorts.PORTS[type] ?: return null
         val src = synchronized(cache) { cache.getOrPut(type) { src(port) } }
         val sh = GpuPorts.make("pass ${type.name.lowercase()}", src) {
@@ -96,6 +102,20 @@ float blurLum(float x, float y, float r, float wtd) {
             setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
         } ?: return null
         fx.drawShader(g.ctx.layer, sh, c)
+        return Effects.Out.DRAWN
+    }
+
+    private fun drawDist(fx: GpuEffects, type: ModType, d: GpuPassesDist.DistPort, g: Gx, c: Canvas): Effects.Out? {
+        val src = synchronized(cache) { cache.getOrPut(type) { distSrc(d.port) } }
+        val cap = d.cap(g)
+        val sh = GpuPorts.make("pass ${type.name.lowercase()}", src) {
+            common(g, d.port)
+            setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
+            setFloatUniform("dfCap", cap)
+            setFloatUniform("dfIn", if (d.outside) 0f else 1f)
+        } ?: return null
+        val pack = GpuDistance.pack(fx, g.ctx.layer, d.outside, cap) ?: return null
+        GpuDistance.pass(fx, pack, sh).draw(c, 0f, 0f, null)
         return Effects.Out.DRAWN
     }
 }

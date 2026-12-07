@@ -127,5 +127,6 @@ float hueDist(float a, float b) { float d = mod(abs(a - b), 1.0); return min(d, 
             catch (e: RuntimeException) { android.util.Log.w("GpuPorts", "$name does not compile: ${e.message}"); true }
         }.keys
         android.util.Log.i("GpuPorts", "self check: ${all.size - bad.size} of ${all.size} shaders compile" + if (bad.isEmpty()) "" else ", not: $bad")
+        runCatching { GpuDistance.selfTest() }.onFailure { android.util.Log.w("GpuPorts", "distance self test failed", it) }
     }
 }
