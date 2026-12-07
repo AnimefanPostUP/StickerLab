@@ -967,12 +967,13 @@ class FrameRenderer(
             }
         }
         LayerCache.get(key, nodes.pins)?.let { oc.drawBitmap(it.bitmap, 0f, 0f, null); return }
+        val t0 = System.nanoTime()
         val sf = nodes.surface(size, size)
         for (m in run) drawItem(sf.canvas, ev, m, t, gpu = true, keep = true)
         val layer = sf.finish() as NodeLayer
         val kept = try { GpuFx.keep(layer.node, size, size) } catch (e: Throwable) { LayerCache.failed(e); null }
         if (kept == null) { layer.draw(oc, 0f, 0f, null); return }
-        val e = LayerCache.Entry(key, kept.first, kept.second, 0f)
+        val e = LayerCache.Entry(key, kept.first, kept.second, 0f, costNs = System.nanoTime() - t0)
         LayerCache.put(e, nodes.pins)
         oc.drawBitmap(e.bitmap, 0f, 0f, null)
     }
@@ -1094,11 +1095,18 @@ class FrameRenderer(
         "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}" + (ev.base.livePose?.let { "|live${System.identityHashCode(it)}" } ?: "")
 
     /** [layer] ([edge]² with [pad] room) kept in the [LayerCache] as [key] ([protectFor]: see [LayerCache.Entry]); null = could not be kept. */
-    private fun keep(key: String, layer: Layer, edge: Int, pad: Float, protectFor: String? = null): LayerCache.Entry? {
+    /**
+     * [t0] = when drawing the layer started: the time until it is kept is its cost
+     * ([LayerCache.Entry.costNs]); [sig] = the element as it is now, to note that cost under
+     * ([LayerCache.noteCost]).
+     */
+    private fun keep(key: String, layer: Layer, edge: Int, pad: Float, protectFor: String? = null, t0: Long = System.nanoTime(), sig: String? = null): LayerCache.Entry? {
         val node = (layer as? NodeLayer)?.takeIf { it.w == edge && it.h == edge }?.node
             ?: nodes.surface(edge, edge).let { sf -> layer.draw(sf.canvas, 0f, 0f, null); (sf.finish() as NodeLayer).node }
         val kept = try { GpuFx.keep(node, edge, edge) } catch (e: Throwable) { LayerCache.failed(e); null } ?: return null
-        return LayerCache.Entry(key, kept.first, kept.second, pad, protectFor).also { LayerCache.put(it, nodes.pins) }
+        val cost = System.nanoTime() - t0
+        sig?.let { LayerCache.noteCost(it, cost) }
+        return LayerCache.Entry(key, kept.first, kept.second, pad, protectFor, cost).also { LayerCache.put(it, nodes.pins) }
     }
 
     /**
@@ -1116,8 +1124,12 @@ class FrameRenderer(
         // being changed right now (a slider dragged): the next change makes it stale before any
         // later frame could use it, so waiting for the GPU to keep it is wasted
         if (!keep || LayerHistory.active(st.el.id)) return drawElementNow(ev, st, t, gpu)
+        // RAM saver: an element that was quick to draw is drawn every frame instead of kept
+        val sig = keysOf(ev.doc).key(st.el.id)
+        if (LayerCache.isCheap(sig)) return drawElementNow(ev, st, t, gpu)
+        val t0 = System.nanoTime()
         val (layer, pad) = drawElementNow(ev, st, t, gpu) ?: return null
-        val e = FramePerf.time("keep layer") { keep(key, layer, size + 2 * pad.roundToInt(), pad) } ?: return layer to pad
+        val e = FramePerf.time("keep layer") { keep(key, layer, size + 2 * pad.roundToInt(), pad, t0 = t0, sig = sig) } ?: return layer to pad
         return BitmapLayer(e.bitmap) to pad
     }
 
@@ -1202,8 +1214,9 @@ class FrameRenderer(
             val prefix = active.subList(0, split)
             val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly"
             val pre = LayerCache.get(key, nodes.pins)?.let { BitmapLayer(it.bitmap) } ?: run {
+                val t0 = System.nanoTime()
                 val l = effects().apply(prefix, ctx)
-                keep(key, l, edge, o, protectFor = el.id)?.let { BitmapLayer(it.bitmap) } ?: l
+                keep(key, l, edge, o, protectFor = el.id, t0 = t0)?.let { BitmapLayer(it.bitmap) } ?: l
             }
             if (split == active.size) return pre to o
             return effects().apply(active.subList(split, active.size), ctx.withLayer(pre)) to o

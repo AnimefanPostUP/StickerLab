@@ -109,6 +109,18 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "How much the editor may keep of drawn layers and frames, so edits and playback do not draw everything " +
                         "again. More = smoother on big projects. The free memory of the device is respected.",
                 )
+                CompactToggle("RAM saver: keep only layers that are slow to draw", prefs.ramSaver) { v ->
+                    set { it.copy(ramSaver = v) }
+                }
+                Note(
+                    "Every kept layer remembers how long it took to draw on this phone. Quick ones (under 2 ms) are drawn again " +
+                        "each frame instead of kept, and when memory runs short the layers that save the least time go first. " +
+                        "Less memory, a bit more drawing.",
+                )
+                CompactToggle("Stepped rendering: every second frame first", prefs.steppedRendering) { v ->
+                    set { it.copy(steppedRendering = v) }
+                }
+                Note("After a change, playback runs choppy at once and fills in the frames between while it plays.")
             }
             Foldout("settings/previewres", "Menu preview resolution", Icons.Filled.Image) {
                 PreviewPxSlider("Effect previews (px)", prefs.livePreview) { n -> set { it.copy(livePreviewPx = n) } }

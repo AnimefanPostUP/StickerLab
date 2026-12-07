@@ -113,6 +113,13 @@ data class AppSettings(
      * the memory check: too many at a big size can run out of memory.
      */
     val workerCount: Int = 0,
+    /**
+     * RAM saver: layers that were quick to draw (under 2 ms) are not kept, and when room is needed
+     * the cheapest per byte go first ([com.subspace.stickerlab.anim.LayerCache.ramSaver]).
+     */
+    val ramSaver: Boolean = false,
+    /** Stepped rendering: after a change every second frame is drawn first, so playback runs (choppy) sooner. */
+    val steppedRendering: Boolean = true,
 ) {
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20

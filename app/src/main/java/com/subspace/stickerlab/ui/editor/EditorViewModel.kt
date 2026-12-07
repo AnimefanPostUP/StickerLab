@@ -415,6 +415,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 showPerf(s.showPerf)
                 cachedEffectsOnly = s.cachedEffectPreviews
                 cachedMotionsOnly = s.cachedMotionPreviews
+                com.subspace.stickerlab.anim.LayerCache.ramSaver = s.ramSaver
+                stepped = s.steppedRendering
                 val wc = s.workerCount.coerceIn(0, com.subspace.stickerlab.data.AppSettings.MAX_WORKERS)
                 if (wc != com.subspace.stickerlab.anim.ParallelFrames.custom) {
                     com.subspace.stickerlab.anim.ParallelFrames.custom = wc
@@ -440,6 +442,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val liveRenders = AtomicInteger(0)
     /** Renders the rest of the loop ahead of playback after a change (see [renderAhead]). */
     private var ahead: Job? = null
+    /** Stepped rendering (Settings): the ahead workers draw every second frame first. */
+    @Volatile private var stepped = false
     /** One renderer per render-ahead worker (renderers are not shared between threads). */
     @Volatile private var aheadRendererSize = 0
     @Volatile private var aheadRendererList = emptyList<FrameRenderer>()
@@ -2663,7 +2667,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     // through the camera: the edit marks would sit in the wrong place, none are shown
                     fun overlay() = if (u.cameraView) Overlay() else overlayAt(doc, i, u, showAnchors)
+                    // stepped rendering: while playing, a frame not drawn yet shows the one before it
+                    // (drawn first, every second one) instead of waiting; the workers fill the gaps
                     val ready = cachedFrame(doc, i, u.cameraView)
+                        ?: if (stepped && _playing.value && frames > 1) cachedFrame(doc, (i - 1 + frames) % frames, u.cameraView) else null
                     if (ready != null) {
                         // rendered already (ahead of playback): shown right away, even while a frame is still being drawn
                         _overlay.value = withContext(Dispatchers.Default) { overlay() }
@@ -2806,8 +2813,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     while (isActive && frameCache === fc) {
                         val k = next.getAndIncrement()
                         if (k >= n) break
-                        // from the frame after the playhead on, round the loop
-                        val i = (from + 1 + k) % n
+                        // from the frame after the playhead on, round the loop; stepped: every
+                        // second frame first (playback can run, choppy), then those in between
+                        val half = (n + 1) / 2
+                        val step = if (stepped) (if (k < half) 2 * k else 2 * (k - half) + 1) else k
+                        val i = (from + 1 + step) % n
                         if (fc.frames.get(i) != null) continue
                         yieldToLive()
                         val t0 = System.nanoTime()

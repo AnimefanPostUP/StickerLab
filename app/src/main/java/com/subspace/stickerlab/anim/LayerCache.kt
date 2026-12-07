@@ -47,11 +47,41 @@ object LayerCache {
      * effects before the one being edited); while it is the element being edited
      * ([LayerHistory.focus]) the layer goes last when room is needed.
      */
-    class Entry(val key: String, val buffer: HardwareBuffer, val bitmap: Bitmap, val pad: Float, val protectFor: String? = null) {
+    class Entry(
+        val key: String, val buffer: HardwareBuffer, val bitmap: Bitmap, val pad: Float, val protectFor: String? = null,
+        /** How long the layer took to draw and keep (ns): what keeping it saves each time it is used. */
+        val costNs: Long = 0L,
+    ) {
         val bytes = bitmap.width.toLong() * bitmap.height * 4
         /** Frames being drawn with this layer (guarded by [LayerCache]). */
         internal var pins = 0
         internal var dropped = false
+    }
+
+    /**
+     * RAM saver (Settings): layers that were quick to draw are not kept (an element found cheap is
+     * drawn every frame instead, see [isCheap]), and when room is needed the layers that save the
+     * least drawing time per byte go first instead of the least recently used.
+     */
+    @Volatile var ramSaver = false
+        set(v) { if (field != v) { field = v; synchronized(this) { cheap.clear() } } }
+
+    /** A layer drawn and kept faster than this is not worth its memory (RAM saver). */
+    const val CHEAP_NS = 2_000_000L
+
+    /** Elements (their key without the time) found [CHEAP_NS] to draw. Guarded by `this`. */
+    private val cheap = object : LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > 512
+    }
+
+    /** RAM saver: [sig] (an element as it is now) was cheap to draw last time: draw it, do not keep it. */
+    @Synchronized
+    fun isCheap(sig: String): Boolean = ramSaver && cheap[sig] == true
+
+    /** Notes how long [sig] took to draw and keep; a cheap one is not kept again (RAM saver). */
+    @Synchronized
+    fun noteCost(sig: String, costNs: Long) {
+        if (ramSaver) cheap[sig] = costNs < CHEAP_NS
     }
 
     /** Most recently used last. Guarded by `this`. */
@@ -127,6 +157,7 @@ object LayerCache {
     @Synchronized
     fun trimTo(bytes: Long) {
         if (used <= bytes) return
+        if (ramSaver) { trimCheapest(bytes); return }
         val focus = LayerHistory.focus
         if (focus != null) {
             val it = map.values.iterator()
@@ -146,6 +177,22 @@ object LayerCache {
     }
 
     fun clear() = trimTo(0)
+
+    /**
+     * RAM saver: drops the layers that save the least drawing time per byte first (those protected
+     * for the element being edited last), until at most [bytes] are held.
+     */
+    private fun trimCheapest(bytes: Long) {
+        val focus = LayerHistory.focus
+        val order = map.values.sortedWith(
+            compareBy<Entry>({ focus != null && it.protectFor == focus }, { it.costNs.toDouble() / it.bytes }),
+        )
+        for (e in order) {
+            if (used <= bytes) break
+            map.remove(e.key)
+            drop(e)
+        }
+    }
 
     private fun drop(e: Entry) {
         used -= e.bytes
