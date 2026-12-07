@@ -382,8 +382,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     // preview rendering: one thread, so the renderer's bitmaps are never shared
     private val renderThread = Dispatchers.Default.limitedParallelism(1)
-    private val renderer = FrameRenderer(PREVIEW, keepLayers = true)
-    private val previewCache = StickerCache({ previews }) { el -> previewEdge(el) }
+    private var rendererSize = PREVIEW
+    private var renderer = FrameRenderer(rendererSize, keepLayers = true)
+    private val previewCache = StickerCache({ images }) { el -> previewEdge(el) }
     /**
      * The preview frames of one document, as rendered so far (on demand and ahead of playback).
      * All [n] frames are kept when they fit ([window] = [n]); for longer loops only the [window]
@@ -408,8 +409,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             appPrefs.settings.collect { s ->
                 GpuFx.enabled = s.gpuEffects
                 if (!s.gpuEffects) com.subspace.stickerlab.anim.LayerCache.clear()
-                // frames get a share of the cache memory (at least [MIN_CACHED_FRAMES] of them), layers the rest
-                frameBytes = max(MIN_CACHED_FRAMES * PREVIEW_FRAME_BYTES, s.cacheBytes / FRAME_SHARE)
+                // Finished preview frames get a fixed share; each cache is then bounded by its actual resolution.
+                frameBytes = s.cacheBytes / FRAME_SHARE
                 com.subspace.stickerlab.anim.LayerCache.setLimit(s.cacheBytes - frameBytes)
                 showPerf(s.showPerf)
                 cachedEffectsOnly = s.cachedEffectPreviews
@@ -423,7 +424,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
     @Volatile private var frameCache: FrameCache? = null
     /** Memory for finished preview frames (from the cache memory setting). */
-    @Volatile private var frameBytes = MIN_CACHED_FRAMES * PREVIEW_FRAME_BYTES
+    @Volatile private var frameBytes = 0L
     /**
      * Frame caches of the last documents shown before the current one, most recent last (main
      * thread): undo, redo or a value set back finds its frames still there. Only whole loops.
@@ -434,15 +435,37 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Renders the rest of the loop ahead of playback after a change (see [renderAhead]). */
     private var ahead: Job? = null
     /** One renderer per render-ahead worker (renderers are not shared between threads). */
-    private val aheadRenderers by lazy {
-        List((Runtime.getRuntime().availableProcessors() - 2).coerceIn(1, AHEAD_WORKERS)) { FrameRenderer(PREVIEW, keepLayers = true) }
+    @Volatile private var aheadRendererSize = 0
+    @Volatile private var aheadRendererList = emptyList<FrameRenderer>()
+    @Synchronized private fun aheadRenderers(size: Int): List<FrameRenderer> {
+        if (aheadRendererSize != size || aheadRendererList.isEmpty()) {
+            aheadRendererSize = size
+            aheadRendererList = List((Runtime.getRuntime().availableProcessors() - 2).coerceIn(1, AHEAD_WORKERS)) {
+                FrameRenderer(size, keepLayers = true)
+            }
+        }
+        return aheadRendererList
     }
     private var loop: Job? = null
     private var saveJob: Job? = null
     private var exportJob: Job? = null
     private var thumbJob: Job? = null
 
-    private fun previewEdge(el: Element) = ceil(PREVIEW * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt()
+    private fun previewEdge(el: Element) = ceil(previewSize() * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt()
+
+    private fun previewSize(doc: AnimDoc): Int = doc.editorSize.coerceIn(EDITOR_MIN_SIZE, EDITOR_MAX_SIZE)
+    private fun previewSize(): Int = previewSize(_ui.value.doc)
+
+    private fun previewFrameBytes(size: Int): Long = size.toLong() * size * 4
+
+    /** Only called on [renderThread], which serializes editor and physics rendering. */
+    private fun editorRenderer(size: Int): FrameRenderer {
+        if (rendererSize != size) {
+            rendererSize = size
+            renderer = FrameRenderer(size, keepLayers = true)
+        }
+        return renderer
+    }
 
     fun load(id: String) {
         if (dir != null) return
@@ -1025,6 +1048,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val el = d.element(id) ?: return
         val gone = if (withContent) d.elements.filter { d.isInside(it.id, id) }.map { it.id }.toSet() else setOf(id)
         val ev = currentEval(d)
+        val size = previewSize(d).toFloat()
         edit { doc ->
             val kept = doc.elements.filter { it.id !in gone }.map { e ->
                 if (e.parentId == id) e.copy(parentId = el.parentId, transform = keepPlace(doc, e, el.parentId, ev)) else e
@@ -1034,7 +1058,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 anchors = doc.anchors.map { a ->
                     if (a.elementId !in gone) a else {
                         val w = ev.anchorWorld(a.id)
-                        a.copy(elementId = null, x = (w?.x ?: (PREVIEW / 2f)) / PREVIEW, y = (w?.y ?: (PREVIEW / 2f)) / PREVIEW)
+                        a.copy(elementId = null, x = (w?.x ?: (size / 2f)) / size, y = (w?.y ?: (size / 2f)) / size)
                     }
                 },
             ).let { Links.prune(it) }
@@ -1095,6 +1119,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val tr = el.transform
         if (el.kind == ElementKind.FOLDER) return tr
         val ev = ev0 ?: currentEval(doc)
+        val size = previewSize(doc).toFloat()
         val rest = ev.state(el.id)?.rest ?: return tr
         val target = doc.element(newParentId)
         val space = target?.let { if (it.kind.hasSpace) it else doc.spaceParent(it) }
@@ -1103,12 +1128,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             local.postConcat(MatrixMath.inverse(ev.childSpace(space.id, tr.followMove, tr.followScale, tr.followRotate, el)))
         }
         // the position is where the anchor would be without rotation / scale (see [SceneEval.rest])
-        val px = if (el.pivot.on) el.pivot.x * PREVIEW else 0f
-        val py = if (el.pivot.on) el.pivot.y * PREVIEW else 0f
+        val px = if (el.pivot.on) el.pivot.x * size else 0f
+        val py = if (el.pivot.on) el.pivot.y * size else 0f
         val c = MatrixMath.map(local, px, py).let { PointF(it.x - px, it.y - py) }
         val off = if (space != null) 0.5f else 0f
         return tr.copy(
-            x = c.x / PREVIEW + off, y = c.y / PREVIEW + off,
+            x = c.x / size + off, y = c.y / size + off,
             rotation = MatrixMath.rotation(local), scale = MatrixMath.scale(local).coerceAtLeast(0.01f),
         )
     }
@@ -1472,7 +1497,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val tree = el.rig.tree()
         if (tree.isEmpty()) { showMessage("Add some bones first"); return }
         val world = currentEval(doc).state(el.id)?.world ?: return
-        val live = com.subspace.stickerlab.anim.Jiggle.Live(tree, PREVIEW.toFloat()).apply { setWorld(world) }
+        val size = previewSize(doc).toFloat()
+        val live = com.subspace.stickerlab.anim.Jiggle.Live(tree, size).apply { setWorld(world) }
         val limits = rigLimit(el)?.let { com.subspace.stickerlab.anim.Jiggle.limits(tree, it) }
         val st = appPrefs.settings.value
         // the springs count in loops: one loop of the test animation in seconds
@@ -1489,7 +1515,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val dt = ((now - last) / 1e9).coerceIn(0.001, 0.05)
                     last = now
                     val tgt = physTarget
-                    val tx = (tgt?.first ?: 0f) * PREVIEW.toDouble(); val ty = (tgt?.second ?: 0f) * PREVIEW.toDouble()
+                    val tx = (tgt?.first ?: 0f) * size.toDouble(); val ty = (tgt?.second ?: 0f) * size.toDouble()
                     // the element follows the finger on a stiff spring (smooth accelerations), springs back when let go
                     val (w, z) = if (tgt != null) 30.0 to 0.9 else 13.0 to 0.8
                     val ax = w * w * (tx - px) - 2 * z * w * vx
@@ -1497,14 +1523,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     vx += ax * dt; vy += ay * dt
                     px += vx * dt; py += vy * dt
                     live.step(dt / loopSec, ax * loopSec * loopSec, ay * loopSec * loopSec, m.p("stiffness"), m.p("spring"))
-                    _physShift.value = (px / PREVIEW).toFloat() to (py / PREVIEW).toFloat()
+                    _physShift.value = (px / size).toFloat() to (py / size).toFloat()
                     if (drawingJob?.isActive != true) {
                         val pose = com.subspace.stickerlab.data.LivePose(el.id, live.angles(m.p("amount"), limits), live.stretches(m.p("amount")))
                         val uNow = _ui.value
                         val d2 = previewDoc(uNow).copy(livePose = pose)
                         drawingJob = launch {
                             val r = withContext(renderThread) {
-                                runCatching { synchronized(renderer) { renderer.render(previewCache, d2, i, frames, false) }.asImageBitmap() to overlayAt(d2, i, uNow, false) }.getOrNull()
+                                val r = editorRenderer(previewSize(d2))
+                                runCatching { synchronized(r) { r.render(previewCache, d2, i, frames, false) }.asImageBitmap() to overlayAt(d2, i, uNow, false) }.getOrNull()
                             }
                             if (r != null && physJob?.isActive == true) { _frame.value = r.first; _overlay.value = r.second }
                         }
@@ -1596,7 +1623,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (on && (rig.weights == null || reset)) {
             if (rig.bones.isEmpty()) { showMessage("Add some bones first"); return }
             val st = currentEval(previewDoc(_ui.value)).state(elId)
-            val s = PREVIEW.toFloat()
+            val s = previewSize(d).toFloat()
             // the picture's box and every joint, with some room
             var x0 = -(st?.hw ?: s * 0.3f) / s; var x1 = -x0
             var y0 = -(st?.hh ?: s * 0.3f) / s; var y1 = -y0
@@ -1707,7 +1734,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun weightGhost(el: Element, st: com.subspace.stickerlab.anim.ElementState?): RigGhost? {
         val map = el.rig.weights ?: return null
         if (st == null) return null
-        val s = PREVIEW.toFloat()
+        val s = previewSize().toFloat()
         val pic = st.sticker?.sticker?.takeIf { !it.isRecycled }
         val img = weightImg?.takeIf { it.first === map && it.second === pic }?.third ?: run {
             val n = WEIGHT_IMG
@@ -1752,7 +1779,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             setScale((map.x1 - map.x0) * s / WEIGHT_IMG, (map.y1 - map.y0) * s / WEIGHT_IMG)
             postTranslate(map.x0 * s, map.y0 * s)
             postConcat(st.world)
-            postScale(1f / PREVIEW, 1f / PREVIEW)
+            postScale(1f / s, 1f / s)
         }
         return RigGhost(img, FloatArray(9).also { m.getValues(it) })
     }
@@ -1799,10 +1826,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Frame point (0..1) in the rig element's local space (frame units) at the shown frame. */
     private fun rigLocal(nx: Float, ny: Float): Pair<Float, Float>? {
         val d = previewDoc(_ui.value)
+        val size = previewSize(d).toFloat()
         val id = _ui.value.rigTool?.elementId ?: return null
         val w = currentEval(d).state(id)?.world ?: return null
-        val l = MatrixMath.map(MatrixMath.inverse(w), nx * PREVIEW, ny * PREVIEW)
-        return l.x / PREVIEW to l.y / PREVIEW
+        val l = MatrixMath.map(MatrixMath.inverse(w), nx * size, ny * size)
+        return l.x / size to l.y / size
     }
 
     /** Joints of the rig element in the frame (0..1) at the shown frame, and its rig. */
@@ -1810,12 +1838,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val d = previewDoc(_ui.value)
         val el = d.element(_ui.value.rigTool?.elementId) ?: return null
         val ev = currentEval(d)
+        val size = previewSize(d).toFloat()
         val w = ev.state(el.id)?.world ?: return null
         // where they are drawn: swung by the Bend / Jiggle as at this frame
         val pose = ev.rigNow(el.id)
         val pts = el.rig.joints.associate { j ->
-            val p = pose?.joint(j.id, j.x * PREVIEW, j.y * PREVIEW) ?: android.graphics.PointF(j.x * PREVIEW, j.y * PREVIEW)
-            j.id to MatrixMath.map(w, p.x, p.y).let { it.x / PREVIEW to it.y / PREVIEW }
+            val p = pose?.joint(j.id, j.x * size, j.y * size) ?: android.graphics.PointF(j.x * size, j.y * size)
+            j.id to MatrixMath.map(w, p.x, p.y).let { it.x / size to it.y / size }
         }
         return pts to el.rig
     }
@@ -1827,8 +1856,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Local point (frame units, rest pose) under frame point ([nx], [ny]) for a joint drag. */
     private fun rigDragLocal(nx: Float, ny: Float): Pair<Float, Float>? {
+        val size = previewSize().toFloat()
         val (x0, y0) = rigLocal(nx, ny) ?: return null
-        return rigDragUnpose?.let { MatrixMath.map(it, x0 * PREVIEW, y0 * PREVIEW).let { p -> p.x / PREVIEW to p.y / PREVIEW } } ?: (x0 to y0)
+        return rigDragUnpose?.let { MatrixMath.map(it, x0 * size, y0 * size).let { p -> p.x / size to p.y / size } } ?: (x0 to y0)
     }
 
     /** A joint dropped from the joint box at frame point ([nx], [ny]): joined to the selected joint by a bone, then selected. */
@@ -2056,13 +2086,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Re-attaches an anchor to another element (or the frame), keeping its position on screen. */
     fun attachAnchor(id: String, elementId: String?) {
         val d = _ui.value.doc
+        val size = previewSize(d).toFloat()
         val a = d.anchor(id) ?: return
         val ev = currentEval(d)
         val w = ev.anchorWorld(id) ?: return
-        val na = if (elementId == null) a.copy(elementId = null, x = w.x / PREVIEW, y = w.y / PREVIEW) else {
+        val na = if (elementId == null) a.copy(elementId = null, x = w.x / size, y = w.y / size) else {
             val inv = MatrixMath.inverse(ev.anchorMatrix(elementId, a.followMove, a.followScale, a.followRotate))
             val l = ev.unstickAnchor(a, elementId, w).let { MatrixMath.map(inv, it.x, it.y) }
-            a.copy(elementId = elementId, x = l.x / PREVIEW, y = l.y / PREVIEW)
+            a.copy(elementId = elementId, x = l.x / size, y = l.y / size)
         }
         edit { it.updateAnchor(id) { na } }
     }
@@ -2073,6 +2104,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun setAnchorStuck(id: String, stick: Boolean, bone: Boolean) {
         val d = _ui.value.doc
+        val size = previewSize(d).toFloat()
         val a = d.anchor(id) ?: return
         val elementId = a.elementId ?: return
         val ev = currentEval(d)
@@ -2081,7 +2113,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         // stays where it is on screen: un-carried with the new settings first
         val f = ev.unstickAnchor(na, elementId, w)
         val l = MatrixMath.map(MatrixMath.inverse(ev.anchorMatrix(elementId, a.followMove, a.followScale, a.followRotate)), f.x, f.y)
-        edit { it.updateAnchor(id) { na.copy(x = l.x / PREVIEW, y = l.y / PREVIEW) } }
+        edit { it.updateAnchor(id) { na.copy(x = l.x / size, y = l.y / size) } }
     }
 
     /** Uses anchor [anchorId] as the pivot of every motion effect of [elementId] (or stops using it). */
@@ -2113,10 +2145,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** The anchor at a point of the selected element's box: [fx] / [fy] = -1..1 (0 / 0 = center, 0 / 1 = bottom). */
     fun setPivotAt(id: String, fx: Float, fy: Float) {
         val d = _ui.value.doc
+        val size = previewSize(d).toFloat()
         val st = currentEval(d).state(id) ?: return
-        val hw = if (st.hw > 0f) st.hw else PREVIEW * 0.1f
-        val hh = if (st.hh > 0f) st.hh else PREVIEW * 0.1f
-        setPivot(id, true, fx * hw / PREVIEW, fy * hh / PREVIEW)
+        val hw = if (st.hw > 0f) st.hw else size * 0.1f
+        val hh = if (st.hh > 0f) st.hh else size * 0.1f
+        setPivot(id, true, fx * hw / size, fy * hh / size)
     }
 
     /**
@@ -2133,7 +2166,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val st = ev.state(elId) ?: return
         val target = ev.refWorld(el, fx.anchor) ?: return
         val local = com.subspace.stickerlab.anim.MatrixMath.map(com.subspace.stickerlab.anim.MatrixMath.inverse(st.rest), target.x, target.y)
-        val s = PREVIEW.toFloat()
+        val s = previewSize(d).toFloat()
         edit { doc -> doc.updateElement(elId) { it.copy(motion = it.motion.withFx("constrain", it.motion.constrain.copy(refX = local.x / s, refY = local.y / s, refSet = true))) } }
     }
 
@@ -2246,7 +2279,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun currentEval(d: AnimDoc): SceneEval =
-        FrameRenderer.eval(d, _index.value / d.output.frames.coerceAtLeast(1).toFloat(), PREVIEW, previewCache)
+        FrameRenderer.eval(d, _index.value / d.output.frames.coerceAtLeast(1).toFloat(), previewSize(d), previewCache)
 
     /** Rotate / scale gesture: the element's center (frame pixels), the finger and the transform where it started. */
     private var turnStart: Triple<PointF, PointF, Transform>? = null
@@ -2254,11 +2287,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Rotate / scale by dragging: angle and distance of the finger around the element's center, relative to the start. */
     private fun turnAt(p: Placing, fx: Float, fy: Float, final: Boolean) {
         val d = _ui.value.doc
+        val size = previewSize(d).toFloat()
         val el = d.element(p.id) ?: return
         val st = turnStart ?: run {
             val rest = currentEval(d).state(el.id)?.rest ?: return
             val pv = el.pivot.takeIf { it.on }
-            Triple(MatrixMath.map(rest, (pv?.x ?: 0f) * PREVIEW, (pv?.y ?: 0f) * PREVIEW), PointF(fx, fy), el.transform).also { turnStart = it }
+            Triple(MatrixMath.map(rest, (pv?.x ?: 0f) * size, (pv?.y ?: 0f) * size), PointF(fx, fy), el.transform).also { turnStart = it }
         }
         val (c, s0, tr) = st
         val tr2 = if (p.kind == Placing.Kind.ELEMENT_ROTATE) {
@@ -2269,7 +2303,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             while (r < -180f) r += 360f
             tr.copy(rotation = r)
         } else {
-            val d0 = hypot(s0.x - c.x, s0.y - c.y).coerceAtLeast(PREVIEW * 0.03f)
+            val d0 = hypot(s0.x - c.x, s0.y - c.y).coerceAtLeast(size * 0.03f)
             val d1 = hypot(fx - c.x, fy - c.y)
             val spec = Props.transformSpec("scale")
             tr.copy(scale = (tr.scale * d1 / d0).coerceIn(spec.min, spec.max))
@@ -2286,12 +2320,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val p = _ui.value.placing?.takeIf { it.kind == Placing.Kind.ELEMENT_FREE }
         if (p != null && (dx != 0f || dy != 0f || zoom != 1f || degrees != 0f)) {
             val d = _ui.value.doc
+            val size = previewSize(d).toFloat()
             val el = d.element(p.id) ?: return
             if (el.kind == ElementKind.FOLDER || el.kind == ElementKind.BACKGROUND || el.kind == ElementKind.CAMERA) return
             val ev = currentEval(d)
             val tr = el.transform
             val at = ev.parentToFrame(el, tr.x, tr.y)
-            val to = ev.frameToParent(el, at.x + dx * PREVIEW, at.y + dy * PREVIEW)
+            val to = ev.frameToParent(el, at.x + dx * size, at.y + dy * size)
             val spec = Props.transformSpec("scale")
             var r = tr.rotation + degrees
             while (r > 180f) r -= 360f
@@ -2343,29 +2378,29 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun placeAbsolute(p: Placing, nx: Float, ny: Float, final: Boolean) {
+        val d = _ui.value.doc
+        val size = previewSize(d).toFloat()
         when (p.kind) {
-            Placing.Kind.ELEMENT_ROTATE, Placing.Kind.ELEMENT_SCALE -> { turnAt(p, nx * PREVIEW, ny * PREVIEW, final); return }
-            Placing.Kind.PATH_POINT -> { placePathPoint(p, nx * PREVIEW, ny * PREVIEW, final); return }
-            Placing.Kind.PATH_HANDLE -> { placePathHandle(p, nx * PREVIEW, ny * PREVIEW, final); return }
-            Placing.Kind.RECORD -> { record(p, nx * PREVIEW, ny * PREVIEW, final); return }
+            Placing.Kind.ELEMENT_ROTATE, Placing.Kind.ELEMENT_SCALE -> { turnAt(p, nx * size, ny * size, final); return }
+            Placing.Kind.PATH_POINT -> { placePathPoint(p, nx * size, ny * size, final); return }
+            Placing.Kind.PATH_HANDLE -> { placePathHandle(p, nx * size, ny * size, final); return }
+            Placing.Kind.RECORD -> { record(p, nx * size, ny * size, final); return }
             Placing.Kind.PIVOT -> {
-                val d = _ui.value.doc
                 val el = d.element(p.id) ?: return
                 val rest = currentEval(d).state(el.id)?.rest ?: return
-                val l = MatrixMath.map(MatrixMath.inverse(rest), nx * PREVIEW, ny * PREVIEW)
-                setPivot(el.id, true, l.x / PREVIEW, l.y / PREVIEW, live = !final)
+                val l = MatrixMath.map(MatrixMath.inverse(rest), nx * size, ny * size)
+                setPivot(el.id, true, l.x / size, l.y / size, live = !final)
                 return
             }
             else -> {}
         }
-        val d = _ui.value.doc
         val ev = currentEval(d)
-        val fx = nx * PREVIEW; val fy = ny * PREVIEW
+        val fx = nx * size; val fy = ny * size
         fun local(elementId: String?, move: Boolean, scale: Boolean, rot: Boolean): Pair<Float, Float> {
             if (elementId == null || d.element(elementId) == null) return nx to ny
             val inv = MatrixMath.inverse(ev.anchorMatrix(elementId, move, scale, rot))
             val l = MatrixMath.map(inv, fx, fy)
-            return l.x / PREVIEW to l.y / PREVIEW
+            return l.x / size to l.y / size
         }
         update { doc ->
             when (p.kind) {
@@ -2375,7 +2410,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val (bx, by) = if (a.stuck && a.elementId != null && d.element(a.elementId) != null) {
                         val f = ev.unstickAnchor(a, a.elementId, android.graphics.PointF(fx, fy))
                         MatrixMath.map(MatrixMath.inverse(ev.anchorMatrix(a.elementId, a.followMove, a.followScale, a.followRotate)), f.x, f.y)
-                            .let { it.x / PREVIEW to it.y / PREVIEW }
+                            .let { it.x / size to it.y / size }
                     } else local(a.elementId, a.followMove, a.followScale, a.followRotate)
                     doc.updateAnchor(a.id) { it.copy(x = bx, y = by) }
                 }
@@ -2661,20 +2696,28 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val gpu = GpuFx.enabled
         if (fc == null || !fc.matches(doc, imagesVersion, cameraView, gpu)) {
             val n = doc.output.frames.coerceAtLeast(0)
-            val fit = (frameBytes / PREVIEW_FRAME_BYTES).toInt().coerceAtLeast(1)
+            if (fc != null && previewSize(fc.doc) != previewSize(doc)) {
+                previewCache.clear()
+                com.subspace.stickerlab.anim.LayerCache.clear()
+            }
+            val bytesPerFrame = previewFrameBytes(previewSize(doc))
+            val fit = (frameBytes / bytesPerFrame).toInt().coerceAtLeast(1)
             // the one shown so far stays at hand (undo, a value set back), as far as memory allows
             if (fc != null && !fc.windowed && fc.n > 0) recentCaches.addLast(fc)
             val again = recentCaches.lastOrNull { it.matches(doc, imagesVersion, cameraView, gpu) }
             if (again != null) recentCaches.remove(again)
-            var keep = fit - n
+            var keepBytes = (frameBytes - min(n, fit).toLong() * bytesPerFrame).coerceAtLeast(0)
             val it = recentCaches.descendingIterator()
             var kept = 0
             while (it.hasNext()) {
                 val r = it.next()
-                if (r.version != imagesVersion || kept >= RECENT_CACHES || r.n > keep) it.remove() else { keep -= r.n; kept++ }
+                val cacheBytes = r.n.toLong() * previewFrameBytes(previewSize(r.doc))
+                if (r.version != imagesVersion || kept >= RECENT_CACHES || cacheBytes > keepBytes) it.remove()
+                else { keepBytes -= cacheBytes; kept++ }
             }
             // the whole loop when it fits, else a window ahead of the playhead
-            fc = again ?: FrameCache(doc, imagesVersion, cameraView, gpu, n, window = min(n, fit))
+            val window = if (n <= fit) n else fit - 1
+            fc = again ?: FrameCache(doc, imagesVersion, cameraView, gpu, n, window)
             frameCache = fc
             renderAhead(fc)
         }
@@ -2711,7 +2754,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val t0 = System.nanoTime()
         liveRenders.incrementAndGet()
         val img = try {
-            synchronized(renderer) { renderer.render(previewCache, doc, i, doc.output.frames, cameraView) }.asImageBitmap()
+            val r = editorRenderer(previewSize(doc))
+            synchronized(r) { r.render(previewCache, doc, i, doc.output.frames, cameraView) }.asImageBitmap()
         } finally {
             liveRenders.decrementAndGet()
         }
@@ -2746,8 +2790,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             if (fc.windowed) { fillWindow(fc); return@launch }
             val from = _index.value
             val next = AtomicInteger(0)
+            val workers = aheadRenderers(previewSize(fc.doc))
             coroutineScope {
-                for (r in aheadRenderers) launch {
+                for (r in workers) launch {
                     while (isActive && frameCache === fc) {
                         val k = next.getAndIncrement()
                         if (k >= n) break
@@ -2779,7 +2824,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val earlier = runCatching { recentCaches.toList() }.getOrDefault(emptyList())
                     .sumOf { r -> (0 until r.frames.length()).count { r.frames.get(it) != null } }
                 val doc = _ui.value.doc
-                _perf.value = perfMeter.take(cached, doc.output.frames, cached + earlier, PREVIEW_FRAME_BYTES, doc.output.delayCs * 10)
+                _perf.value = perfMeter.take(cached, doc.output.frames, cached + earlier, previewFrameBytes(previewSize(doc)), doc.output.delayCs * 10)
                 delay(500)
             }
         }
@@ -2801,7 +2846,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun fillWindow(fc: FrameCache) = coroutineScope {
         val n = fc.n
-        for (r in aheadRenderers) launch {
+        for (r in aheadRenderers(previewSize(fc.doc))) launch {
             while (isActive && frameCache === fc) {
                 val at = _index.value
                 var i = -1
@@ -2838,9 +2883,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val tool = u.rigTool
         val el = doc.element(tool?.elementId ?: u.selectedId) ?: return null
         if (el.rig.joints.isEmpty() && tool == null) return null
-        val ev = FrameRenderer.eval(doc, i / doc.output.frames.coerceAtLeast(1).toFloat(), PREVIEW, previewCache)
+        val size = previewSize(doc)
+        val ev = FrameRenderer.eval(doc, i / doc.output.frames.coerceAtLeast(1).toFloat(), size, previewCache)
         val w = ev.state(el.id)?.world ?: return null
-        val s = PREVIEW.toFloat()
+        val s = size.toFloat()
         // the bones as the Bend / Jiggle swings them at this frame (so they move with the picture)
         val pose = ev.rigNow(el.id)
         fun at(j: Joint) = (pose?.joint(j.id, j.x * s, j.y * s) ?: android.graphics.PointF(j.x * s, j.y * s))
@@ -2893,13 +2939,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val to = rigFinger ?: from
                 if (from != null && to != null) from to to else null
             } else null,
-            ghost = if (tool != null) ghost(ev.state(el.id)) else null,
+            ghost = if (tool != null) ghost(ev.state(el.id), size) else null,
             weights = if (weightMode && el.rig.weightsOn) weightGhost(el, ev.state(el.id)) else null,
         )
     }
 
     /** The rig element's picture and where it is in the frame, for drawing it outside the frame. */
-    private fun ghost(st: com.subspace.stickerlab.anim.ElementState?): RigGhost? {
+    private fun ghost(st: com.subspace.stickerlab.anim.ElementState?, size: Int): RigGhost? {
         val p = st?.sticker?.sticker ?: return null
         val content = st.content ?: return null
         if (p.isRecycled) return null
@@ -2913,13 +2959,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             ghostOf = p; ghostImage = copy.asImageBitmap() to k
         }
         val (img, k) = ghostImage ?: return null
-        val m = android.graphics.Matrix().apply { setScale(1f / k, 1f / k); postConcat(content); postScale(1f / PREVIEW, 1f / PREVIEW) }
+        val m = android.graphics.Matrix().apply { setScale(1f / k, 1f / k); postConcat(content); postScale(1f / size, 1f / size) }
         return RigGhost(img, FloatArray(9).also { m.getValues(it) })
     }
 
     private fun overlayBase(doc: AnimDoc, i: Int, u: EditorUi, showAnchors: Boolean): Overlay {
-        val ev = FrameRenderer.eval(doc, i / doc.output.frames.coerceAtLeast(1).toFloat(), PREVIEW, previewCache)
-        val s = PREVIEW.toFloat()
+        val size = previewSize(doc)
+        val ev = FrameRenderer.eval(doc, i / doc.output.frames.coerceAtLeast(1).toFloat(), size, previewCache)
+        val s = size.toFloat()
         val sel = u.selected
         val corners = sel?.let { el ->
             if (el.kind == ElementKind.GROUP || el.kind == ElementKind.FX_BUNDLE || el.kind == ElementKind.FAKE_MOTION) return@let emptyList<Pair<Float, Float>>()
@@ -3038,7 +3085,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val sel = u.selected?.takeIf { it.isSticker && !it.placeholder } ?: u.doc.elements.firstOrNull { it.isSticker && !it.placeholder }
         val cachedOnly = cachedEffectsOnly
         val px = appPrefs.settings.value.livePreview
-        val key = (if (cachedOnly) "cached" else "${sel?.image}/${sel?.id}") + "@$px"
+        val nf = THUMB_FRAMES / appPrefs.settings.value.previewDivisor
+        val key = (if (cachedOnly) "cached" else "${sel?.image}/${sel?.id}") + "@$px/$nf"
         if (key == effectThumbKey && effectLive.size == ModType.entries.size) return
         val sp = com.subspace.stickerlab.anim.StylePreviews
         /** Shown from the cache (drawn once on the logo if missing), never on the sticker. */
@@ -3067,7 +3115,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     // no sticker: the logo previews stay
                     val el = base?.let { sp.effectElement(it, type) } ?: continue
                     val doc = AnimDoc(version = 2, output = u.doc.output, elements = listOf(el))
-                    runCatching { List(THUMB_FRAMES) { i -> r.render(src, doc, i, THUMB_FRAMES).asImageBitmap() } }.getOrNull()
+                    runCatching { List(nf) { i -> r.render(src, doc, i, nf).asImageBitmap() } }.getOrNull()
                 } ?: continue
                 have[type] = frames
                 effectLive += type
@@ -3082,7 +3130,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val sel = u.selected?.takeIf { it.isSticker && !it.placeholder } ?: u.doc.elements.firstOrNull { it.isSticker && !it.placeholder }
         val cachedOnly = cachedMotionsOnly
         val px = appPrefs.settings.value.livePreview
-        val key = (if (cachedOnly) "cached" else "${sel?.image}/${sel?.id}") + "@$px"
+        val nf = THUMB_FRAMES / appPrefs.settings.value.previewDivisor
+        val key = (if (cachedOnly) "cached" else "${sel?.image}/${sel?.id}") + "@$px/$nf"
         val names = com.subspace.stickerlab.data.MotionSettings.DEFAULT_ORDER
         if (key == motionThumbKey && motionLive.size == names.size) return
         val fresh = key != motionThumbKey
@@ -3114,7 +3163,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 if (n in motionLive) continue
                 kotlinx.coroutines.yield()
                 val doc = AnimDoc(version = 2, output = u.doc.output, elements = listOf(sp.motionElement(base, n)))
-                val frames = runCatching { List(THUMB_FRAMES) { i -> r.render(src, doc, i, THUMB_FRAMES).asImageBitmap() } }.getOrNull() ?: continue
+                val frames = runCatching { List(nf) { i -> r.render(src, doc, i, nf).asImageBitmap() } }.getOrNull() ?: continue
                 have[n] = frames
                 motionLive += n
                 _motionThumbs.value = have.toMap()
@@ -3224,6 +3273,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         /** Preview frame edge (px). */
         const val PREVIEW = 400
+        const val EDITOR_MIN_SIZE = 128
+        const val EDITOR_MAX_SIZE = 2048
         const val THUMB = 128
         const val THUMB_FRAMES = 12
         /** Background variation previews: size (pixels) and frames per loop. */
@@ -3240,10 +3291,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val WEIGHT_IMG = 160
         /** A frame drawn for longer than this shows the spinner (ms). */
         const val SPINNER_DELAY_MS = 150L
-        /** Frames always kept (when the loop has as many): the whole loop of most stickers. */
-        const val MIN_CACHED_FRAMES = 128
-        /** One finished preview frame (ARGB). */
-        const val PREVIEW_FRAME_BYTES = PREVIEW.toLong() * PREVIEW * 4
         /** Share of the cache memory setting for finished preview frames (the rest: element layers). */
         const val FRAME_SHARE = 4
         /** Frame caches of earlier documents kept (undo / redo / a value set back show at once). */

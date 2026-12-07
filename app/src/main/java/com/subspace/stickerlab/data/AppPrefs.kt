@@ -92,6 +92,8 @@ data class AppSettings(
     val livePreviewPx: Int = DEFAULT_PREVIEW_PX,
     /** Edge (px) of the cached menu previews (on the app logo / sample text; backgrounds a bit smaller). */
     val cachedPreviewPx: Int = DEFAULT_PREVIEW_PX,
+    /** The live menu previews draw only every n-th of their frames (one of [PREVIEW_FRAME_DIVISORS]): faster, choppier. */
+    val previewFrameDivisor: Int = 1,
     /** Editor preview: the helper drawings (bones, anchors, selection…) all switched off by the eye button. */
     val overlayOff: Boolean = false,
     /** Editor preview: the helper drawings hidden one by one (see [OverlayPart], by name). */
@@ -110,6 +112,7 @@ data class AppSettings(
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20
     val livePreview: Int get() = livePreviewPx.coerceIn(MIN_PREVIEW_PX, MAX_PREVIEW_PX)
     val cachedPreview: Int get() = cachedPreviewPx.coerceIn(MIN_PREVIEW_PX, MAX_PREVIEW_PX)
+    val previewDivisor: Int get() = previewFrameDivisor.takeIf { it in PREVIEW_FRAME_DIVISORS } ?: 1
 
     companion object {
         const val MIN_PICKER_COLUMNS = 3
@@ -119,6 +122,8 @@ data class AppSettings(
         const val DEFAULT_PREVIEW_PX = 128
         /** The preview resolution sliders move in steps of this many px. */
         const val PREVIEW_STEP_PX = 16
+        /** Divisors of the menu previews' 12 frames (12, 6, 4, 3, 2 frames drawn). */
+        val PREVIEW_FRAME_DIVISORS = listOf(1, 2, 3, 4, 6)
         const val MIN_PANEL_HEIGHT = 160
         const val MAX_PANEL_HEIGHT = 380
         const val MIN_CACHE_MB = 256

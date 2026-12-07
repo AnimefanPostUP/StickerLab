@@ -7,6 +7,7 @@ import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.LabArchive
 import com.subspace.stickerlab.data.LabFolders
 import com.subspace.stickerlab.data.LabStore
+import com.subspace.stickerlab.data.OutputSettings
 import com.subspace.stickerlab.data.TextSettings
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -34,6 +35,20 @@ import java.util.zip.ZipOutputStream
 @Config(sdk = [35])
 class LabArchiveTest {
     private val ctx get() = RuntimeEnvironment.getApplication()
+
+    @Test
+    fun editorResolutionPersistsIndependentlyAndDefaultsForOldDocuments() {
+        val doc = AnimDoc(output = OutputSettings(size = 1024), editorSize = 256)
+        val json = LabStore.json.encodeToString(AnimDoc.serializer(), doc)
+        val restored = LabStore.json.decodeFromString(AnimDoc.serializer(), json)
+
+        assertEquals(1024, restored.output.size)
+        assertEquals(256, restored.editorSize)
+
+        val old = LabStore.json.decodeFromString(AnimDoc.serializer(), """{"output":{"size":768}}""")
+        assertEquals(768, old.output.size)
+        assertEquals(400, old.editorSize)
+    }
 
     @Test
     fun roundTripKeepsEverything() {

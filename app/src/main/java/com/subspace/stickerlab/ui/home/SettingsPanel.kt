@@ -99,6 +99,12 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
             Foldout("settings/previewres", "Menu preview resolution", Icons.Filled.Image) {
                 PreviewPxSlider("Effect previews (px)", prefs.livePreview) { n -> set { it.copy(livePreviewPx = n) } }
                 Note("The live previews in the add-effect and add-motion menus, drawn on your sticker. Lower = drawn faster, less memory.")
+                Text("Preview frames", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+                SegmentedBar(
+                    AppSettings.PREVIEW_FRAME_DIVISORS.map { d -> if (d == 1) "All" else "÷$d" },
+                    AppSettings.PREVIEW_FRAME_DIVISORS.indexOf(prefs.previewDivisor), Modifier.fillMaxWidth(),
+                ) { i -> set { it.copy(previewFrameDivisor = AppSettings.PREVIEW_FRAME_DIVISORS[i]) } }
+                Note("The live previews draw only every n-th frame (of 12). Higher = drawn faster, less memory, choppier.")
                 PreviewPxSlider("Cached previews (px)", prefs.cachedPreview) { n -> set { it.copy(cachedPreviewPx = n) } }
                 Note("The previews kept on disk (on the app logo and a sample text). Changing it draws them again when needed.")
             }

@@ -781,7 +781,7 @@ private fun EffectTiles(
             if (frames.isNullOrEmpty()) {
                 Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
             } else {
-                androidx.compose.foundation.Image(frames[tick % frames.size], s.label, Modifier.fillMaxSize())
+                androidx.compose.foundation.Image(frames[tick % 12 * frames.size / 12], s.label, Modifier.fillMaxSize())
             }
         }
     }

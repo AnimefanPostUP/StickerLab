@@ -477,6 +477,8 @@ data class AnimDoc(
     val backdrop: BackdropSettings = BackdropSettings(),
     val output: OutputSettings = OutputSettings(),
     val version: Int = 1,
+    /** Square render edge for the editor preview (independent of [output]'s export size). */
+    val editorSize: Int = 400,
     /** Drawing order: first = bottom. */
     val elements: List<Element> = emptyList(),
     val anchors: List<Anchor> = emptyList(),
@@ -663,3 +665,4 @@ data class AnimDoc(
 val GIF_DELAYS = listOf(2, 3, 4, 5, 6, 8, 10, 12, 15, 20)
 /** Output edges; the large ones are for video (and drawn on the GPU). */
 val OUTPUT_SIZES = listOf(128, 256, 320, 384, 512, 640, 768, 1024, 1280, 1536, 2048)
+val EDITOR_SIZES = listOf(128, 256, 320, 400, 512, 640, 768, 1024, 1280, 1536, 2048)

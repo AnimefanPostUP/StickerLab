@@ -134,6 +134,7 @@ import com.subspace.stickerlab.data.ModSpace
 import com.subspace.stickerlab.data.MotionSpec
 import com.subspace.stickerlab.data.MotionSpecs
 import com.subspace.stickerlab.data.OUTPUT_SIZES
+import com.subspace.stickerlab.data.EDITOR_SIZES
 import com.subspace.stickerlab.data.OutputSettings
 import com.subspace.stickerlab.data.TimingLock
 import com.subspace.stickerlab.data.ParamKind
@@ -538,7 +539,7 @@ fun AddMotionGrid(
             ) {
                 val frames = previews[n]
                 if (frames.isNullOrEmpty()) Icon(motionIcon(n), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
-                else androidx.compose.foundation.Image(frames[tick % frames.size], motionLabel(n), Modifier.fillMaxSize().alpha(if (have) 0.4f else 1f))
+                else androidx.compose.foundation.Image(frames[tick % 12 * frames.size / 12], motionLabel(n), Modifier.fillMaxSize().alpha(if (have) 0.4f else 1f))
             }
         }
     }
@@ -1202,18 +1203,25 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
     val commit = vm::commit
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            "${o.size} × ${o.size} px · ${o.frames} frames · %.2f s · %.1f fps".format(o.seconds, o.fps),
+            "${o.size} × ${o.size} px export · ${doc.editorSize}px editor · ${o.frames} frames · %.2f s · %.1f fps".format(o.seconds, o.fps),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f).padding(start = 4.dp),
         )
         com.subspace.stickerlab.ui.common.InfoButton("Timing: tap a value's name to lock it: changing one of the other two then changes the third.")
     }
-    Foldout("out/size", "Picture size", Icons.Filled.AspectRatio) {
-    val sizeIdx = OUTPUT_SIZES.indexOf(o.size).takeIf { it >= 0 } ?: OUTPUT_SIZES.indexOf(512)
+    Foldout("out/size", "Resolution", Icons.Filled.AspectRatio) {
+    val exportSizeIdx = OUTPUT_SIZES.indexOf(o.size).takeIf { it >= 0 } ?: OUTPUT_SIZES.indexOf(512)
     CompactSlider(
-        "Size", sizeIdx.toFloat(), 0f..(OUTPUT_SIZES.size - 1f), OUTPUT_SIZES.indexOf(DEF_OUTPUT.size).toFloat(),
+        "Export resolution", exportSizeIdx.toFloat(), 0f..(OUTPUT_SIZES.size - 1f), OUTPUT_SIZES.indexOf(DEF_OUTPUT.size).toFloat(),
         { v -> set { copy(size = OUTPUT_SIZES[v.roundToInt()]) } }, commit,
         icon = Icons.Filled.AspectRatio, track = Tracks.Width,
         valueText = { v -> "${OUTPUT_SIZES[v.roundToInt().coerceIn(0, OUTPUT_SIZES.lastIndex)]}" },
+    )
+    val editorSizeIdx = EDITOR_SIZES.indexOf(doc.editorSize).takeIf { it >= 0 } ?: EDITOR_SIZES.indexOf(400)
+    CompactSlider(
+        "Editor", editorSizeIdx.toFloat(), 0f..(EDITOR_SIZES.size - 1f), EDITOR_SIZES.indexOf(400).toFloat(),
+        { v -> vm.update { it.copy(editorSize = EDITOR_SIZES[v.roundToInt().coerceIn(0, EDITOR_SIZES.lastIndex)]) } }, commit,
+        icon = Icons.Filled.AspectRatio, track = Tracks.Width,
+        valueText = { v -> "${EDITOR_SIZES[v.roundToInt().coerceIn(0, EDITOR_SIZES.lastIndex)]}" },
     )
     }
     Foldout("out/timing", "Timing", Icons.Filled.Timer) {
