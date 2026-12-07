@@ -13,7 +13,7 @@ import kotlin.math.sin
  * Shaders have no integer bit operations, so their noise uses a float hash instead of
  * [hash01]: the same kind of pattern, not the same one (as with the other GPU effects).
  *
- * Ported so far: Background styles [GpuBgStyles.BODIES], the warps in [warp], Flame outline.
+ * Ported so far: Background styles [GpuBgStyles.BODIES], the generated warps ([warp], [GpuWarps]), Flame outline.
  */
 internal object GpuPorts {
     /** Shader sources the driver would not compile: drawn on the CPU from then on (guarded by itself). */
@@ -106,7 +106,7 @@ half4 main(float2 p) {
                 setFloatUniform("line", line)
             }
         }
-        else -> null
+        else -> GpuWarps.shader(type, g)
     }
 
     // ---- Flame outline (LightFx) --------------------------------------------------------------------
@@ -264,13 +264,27 @@ half4 main(float2 q) {
     return 0.45 * exp(-(dd - 0.7) * 0.6) + 0.1 * sn(p + fbm(x * 0.3, y * 0.3, z, 2));""",
     )
 
+    /** Ported bodies with the extra helpers they need: these and those of GpuBgBasics, GpuBgMore, GpuBgExtra. */
+    private val SETS: List<Pair<String, Map<String, String>>> by lazy {
+        listOf("" to BODIES, GpuBgBasics.EXTRA to GpuBgBasics.BODIES, GpuBgMore.EXTRA to GpuBgMore.BODIES, GpuBgExtra.EXTRA to GpuBgExtra.BODIES)
+    }
+
+    private fun source(extra: String, body: String) =
+        LIB + extra + "\n" + PALETTE + "float field(float x, float y, float p, float d, float z) {" + body + "\n}\n" + MAIN
+
     /** Full shader sources by style index, made once. */
     private val sources: Map<Int, String> by lazy {
-        BODIES.mapNotNull { (name, body) ->
-            val i = BgStyles.indexOf(name)
-            if (i < 0) null else i to (LIB + PALETTE + "float field(float x, float y, float p, float d, float z) {" + body + "\n}\n" + MAIN)
+        SETS.flatMap { (extra, bodies) ->
+            bodies.mapNotNull { (name, body) ->
+                val i = BgStyles.indexOf(name)
+                if (i < 0) { android.util.Log.w("GpuPorts", "no background style named $name"); null } else i to source(extra, body)
+            }
         }.toMap()
     }
+
+    /** Every ported style's shader source by name (for [GpuGen.selfCheck]). */
+    fun sources(): Map<String, String> =
+        SETS.flatMap { (extra, bodies) -> bodies.map { (name, body) -> "background $name" to source(extra, body) } }.toMap()
 
     fun has(style: Int) = style in sources
 

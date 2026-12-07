@@ -1,0 +1,101 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.Canvas
+import com.subspace.stickerlab.anim.GpuGen.Port
+import com.subspace.stickerlab.anim.GpuGen.common
+import com.subspace.stickerlab.data.ModType
+
+/**
+ * The generated passes ([GenK.Pass]) on the GPU: shaders over the layer (see [GpuGen] for the
+ * shared uniforms and helpers, [GpuEffects.drawShader] to draw one). The ports live in [GpuPassesPorts].
+ *
+ * A pass body is the body of `half4 main(float2 p)` with `x`, `y` = the pixel's whole-number position
+ * (as the CPU loop's x, y) already declared; it returns the premultiplied result (use `o4(rgb, a)` for
+ * a straight color). [PLIB] has the pixel readers: `here(p)`, `at(x, y)` (0 outside, as [Gx.at]),
+ * `smp(x, y)` (bilinear, as [Gx.sample]), `blockAvg` (as [Gx.blockAvg]), `sobel` (as [Px.edges] of the
+ * alpha-weighted lums) and `blurLum` (a sparse-tap stand-in for [Px.blur] of the lums). `wh` = layer size.
+ */
+internal object GpuPasses {
+    const val PLIB = """
+float sm(float e0, float e1, float v) { float k = clamp((v - e0) / (e1 - e0), 0.0, 1.0); return k * k * (3.0 - 2.0 * k); }
+float a8(float4 c) { return floor(c.a * 255.0 + 0.5); }
+bool none(float4 c) { return c.a < 0.5 / 255.0; }
+float tr(float v) { return v < 0.0 ? ceil(v) : floor(v); }
+float4 unp(float4 c) { return c.a > 0.0 ? float4(clamp(c.rgb / c.a, 0.0, 1.0), c.a) : float4(0.0); }
+float4 here(float2 p) { return unp(float4(content.eval(p))); }
+float4 at(float x, float y) {
+    if (x < 0.0 || y < 0.0 || x >= wh.x || y >= wh.y) return float4(0.0);
+    return unp(float4(content.eval(float2(x + 0.5, y + 0.5))));
+}
+float4 atc(float x, float y) { return at(clamp(x, 0.0, wh.x - 1.0), clamp(y, 0.0, wh.y - 1.0)); }
+float4 smp(float x, float y) { return unp(float4(content.eval(float2(x, y)))); }
+half4 o4(float3 c, float a) { float k = clamp(a, 0.0, 1.0); return half4(clamp(c, 0.0, 1.0) * k, k); }
+float pfbm(float x, float y, float s) {
+    return gnoise(x, y, s) * 0.57 + gnoise(x * 2.03, y * 2.03, s + 7.0) * 0.29 + gnoise(x * 4.1, y * 4.1, s + 13.0) * 0.14;
+}
+// average color (alpha weighted, straight) of the s x s block at (x0, y0); alpha = coverage
+float4 blockAvg(float x0, float y0, float s) {
+    float st = max(1.0, floor(s / 6.0));
+    float xe = min(wh.x, x0 + s); float ye = min(wh.y, y0 + s);
+    float sa = 0.0; float3 sc = float3(0.0); float cnt = 0.0;
+    for (int j = 0; j < 12; j++) {
+        float yy = y0 + float(j) * st;
+        if (yy >= ye) break;
+        for (int i = 0; i < 12; i++) {
+            float xx = x0 + float(i) * st;
+            if (xx >= xe) break;
+            float4 v = float4(content.eval(float2(xx + 0.5, yy + 0.5)));
+            if (xx >= 0.0 && yy >= 0.0) { sa += v.a; sc += v.rgb; }
+            cnt += 1.0;
+        }
+    }
+    if (sa * 255.0 <= 0.5 || cnt < 0.5) return float4(0.0);
+    return float4(clamp(sc / sa, 0.0, 1.0), sa / cnt);
+}
+float lw(float x, float y) { float4 v = atc(x, y); return lum(v.rgb) * v.a; }
+float sobel(float x, float y) {
+    float gx = lw(x + 1.0, y - 1.0) + 2.0 * lw(x + 1.0, y) + lw(x + 1.0, y + 1.0) - lw(x - 1.0, y - 1.0) - 2.0 * lw(x - 1.0, y) - lw(x - 1.0, y + 1.0);
+    float gy = lw(x - 1.0, y + 1.0) + 2.0 * lw(x, y + 1.0) + lw(x + 1.0, y + 1.0) - lw(x - 1.0, y - 1.0) - 2.0 * lw(x, y - 1.0) - lw(x + 1.0, y - 1.0);
+    return sqrt(gx * gx + gy * gy);
+}
+// Px.blur (box radius r, twice = a triangle over -2r..2r) of the lums, with at most 9 x 9 taps
+float blurLum(float x, float y, float r, float wtd) {
+    float stp = max(1.0, r * 0.5); float n = floor(2.0 * r / stp + 1e-3); float rw = 2.0 * r + 1.0;
+    float sum = 0.0; float ws = 0.0;
+    for (int j = -4; j <= 4; j++) {
+        float oy = float(j) * stp;
+        if (abs(float(j)) <= n) {
+            for (int i = -4; i <= 4; i++) {
+                float ox = float(i) * stp;
+                if (abs(float(i)) <= n) {
+                    float wt = max(0.0, rw - abs(ox)) * max(0.0, rw - abs(oy));
+                    float4 v = atc(x + ox, y + oy);
+                    sum += wt * lum(v.rgb) * (wtd > 0.5 ? v.a : 1.0); ws += wt;
+                }
+            }
+        }
+    }
+    return sum / max(ws, 1e-6);
+}
+"""
+
+    private fun src(port: Port): String = GpuGen.UNIFORMS + "uniform float2 wh;\n" + GpuGen.LIB + PLIB + port.decl + "\n" +
+        "half4 main(float2 p) {\n    float x = floor(p.x); float y = floor(p.y);\n" + port.body + "\n}\n"
+
+    private val cache = HashMap<ModType, String>()
+
+    /** Every pass shader source by name (for [GpuGen.selfCheck]). */
+    fun sources(): Map<String, String> = GpuPassesPorts.PORTS.entries.associate { (k, v) -> "pass $k" to src(v) }
+
+    /** Draws [type]'s pass of the layer into [c] on the GPU; null = not ported (drawn on the CPU). */
+    fun draw(fx: GpuEffects, type: ModType, g: Gx, c: Canvas): Effects.Out? {
+        val port = GpuPassesPorts.PORTS[type] ?: return null
+        val src = synchronized(cache) { cache.getOrPut(type) { src(port) } }
+        val sh = GpuPorts.make("pass ${type.name.lowercase()}", src) {
+            common(g, port)
+            setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
+        } ?: return null
+        fx.drawShader(g.ctx.layer, sh, c)
+        return Effects.Out.DRAWN
+    }
+}

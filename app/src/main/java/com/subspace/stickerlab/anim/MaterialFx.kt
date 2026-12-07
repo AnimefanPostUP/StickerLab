@@ -63,6 +63,7 @@ internal fun Effects.glitter(m: VisualMod, ctx: ModContext, c: Canvas): Effects.
     val col = m.c("color")
     val amt = m.p("amount")
     val seed = m.i("seed")
+    if (this is GpuEffects) GpuPixelOps.glitter(g, density, sp, ctx.t, col, amt, seed, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val i = y * w + x
@@ -86,6 +87,7 @@ internal fun Effects.chrome(m: VisualMod, ctx: ModContext, c: Canvas): Effects.O
     val amt = m.p("amount")
     // sky above, dark horizon, warm ground: a classic chrome reflection
     val lut = intArrayOf(0xFF1C2230.toInt(), 0xFF5A6A88.toInt(), 0xFFE8F0FF.toInt(), 0xFF303030.toInt(), 0xFF8A7058.toInt(), 0xFFF4E8D8.toInt())
+    if (this is GpuEffects) GpuPixelOps.chrome(bands, shift, tint, amt, lut, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         val d = Px.distance(src, w, h, cap = 12f)
         for (i in src.indices) {

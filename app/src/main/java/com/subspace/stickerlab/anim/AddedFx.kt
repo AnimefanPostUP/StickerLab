@@ -71,6 +71,7 @@ private fun Effects.adjustMore(m: VisualMod, ctx: ModContext, c: Canvas): Effect
     )))
     val vib = m.p("vibrance"); val gam = m.p("gamma")
     if (vib == 0f && gam == 0f) return filtered(c, ctx, cm)
+    if (this is GpuEffects) GpuPixelOps.adjust(cm, 2f.pow(-gam), vib, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN }
     val s = tempSurface()
     paint.reset(); paint.isFilterBitmap = true; paint.colorFilter = ColorMatrixColorFilter(cm)
     ctx.layer.draw(s.canvas, 0f, 0f, paint)
@@ -112,6 +113,7 @@ private val BAYER4 = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 1
 private fun Effects.thresholdDither(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val lv = m.p("level"); val d = m.c("dark"); val l = m.c("light")
     val spread = 0.25f + m.p("soft")
+    if (this is GpuEffects) GpuPixelOps.thresholdDither(lv, spread, d, l, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val v = src[y * w + x]
@@ -148,6 +150,7 @@ private fun Effects.outlineStyled(m: VisualMod, ctx: ModContext, c: Canvas): Eff
     val ctr = ctx.center
     val period = max(4f, wd * 3f)
     val step = floor(ctx.t * max(1, abs(sp)) * 6f).toInt()
+    if (this is GpuEffects) GpuPixelOps.outlineStyled(wd, style, col, sp, ctx.t, ctr.x, ctr.y, period, step, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         val dist = Px.distance(src, w, h, outside = true, cap = wd * 2f + 2f)
         for (y in 0 until h) for (x in 0 until w) {
@@ -217,6 +220,7 @@ private fun Effects.pixelCells(m: VisualMod, ctx: ModContext, c: Canvas): Effect
     val shape = m.i("shape")
     val gap = m.p("gap") * 0.45f
     val sq3 = sqrt(3f)
+    if (this is GpuEffects) GpuPixelOps.pixelCells(cell, shape, gap, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val px = x + 0.5f; val py = y + 0.5f
@@ -258,6 +262,7 @@ private fun Effects.radialSplit(m: VisualMod, ctx: ModContext, c: Canvas): Effec
     if (m.i("speed") > 0) d *= 0.6f + 0.6f * abs(jitter(ctx.t, m.i("speed"), 1.7f))
     val ctr = anchorOr(ctx, m, ctx.center)
     val rad = max(1f, ctx.radius)
+    if (this is GpuEffects) GpuPixelOps.radialSplit(d, ctr.x, ctr.y, rad, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             // pulled apart more toward the edge, outward from the center

@@ -442,6 +442,7 @@ internal fun Effects.bigEyes(m: VisualMod, ctx: ModContext, c: Canvas): Effects.
     if (e <= 1.001f) { ctx.layer.draw(c, 0f, 0f, null); return Effects.Out.DRAWN_NO_CLIP }
     val lx = eyes.x - gap; val rx = eyes.x + gap
     val o = FloatArray(2)
+    if (this is GpuEffects) GpuPixelOps.bigEyes(eyes.x, eyes.y, lx, rx, r, e, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val fx = x + 0.5f; val fy = y + 0.5f

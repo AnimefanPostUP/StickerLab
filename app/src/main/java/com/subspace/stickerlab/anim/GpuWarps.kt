@@ -1,0 +1,352 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.RuntimeShader
+import com.subspace.stickerlab.anim.GpuGen.Port
+import com.subspace.stickerlab.anim.GpuGen.b
+import com.subspace.stickerlab.anim.GpuGen.common
+import com.subspace.stickerlab.anim.GpuGen.f4
+import com.subspace.stickerlab.data.ModType
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * The generated warps (GenFxWarp, GenFx5) as shaders: one template, a body per effect.
+ *
+ * A body is `float4 warp(float x, float y)` and gives what the CPU's [WarpFn] writes into
+ * `o`: where to take the pixel from (xy), how much of it shows (z, ≤ 0 = nothing) and how much
+ * brighter it gets (w, added to the straight color). Settings that are the same for every pixel
+ * are computed once in Kotlin, as the CPU version computes them, and passed in A, B and C.
+ */
+internal object GpuWarps {
+    private const val MAIN = """
+half4 main(float2 p) {
+    float4 o = warp(p.x, p.y);
+    if (o.z <= 0.0) return half4(0);
+    float4 s = float4(content.eval(o.xy));
+    if (s.a < 0.5 / 255.0) return half4(0);
+    if (o.w != 0.0) s.rgb = clamp(s.rgb / s.a + o.w, 0.0, 1.0) * s.a;
+    return half4(o.z < 1.0 ? s * o.z : s);
+}"""
+
+    private fun src(type: ModType, port: Port): String {
+        val arrays = if (type == ModType.BLOCK_GLITCH) "uniform float4 rects[16];\nuniform float4 offs[16];\n" else ""
+        return GpuGen.UNIFORMS + arrays + GpuGen.LIB +
+            "float4 warp(float x, float y) {\n    float4 o = float4(x, y, 1.0, 0.0);\n" + port.body + "\n    return o;\n}\n" + MAIN
+    }
+
+    private val PORTS: Map<ModType, Port> = mapOf(
+        // ---- GenFxWarp: distort ----
+        ModType.PINCH_PULSE to Port("""
+    float dx = x - ctr.x; float dy = y - ctr.y; float r = length(float2(dx, dy));
+    if (r < A.x && r > 0.01) { float sr = A.x * pow(r / A.x, 1.0 + A.y); o.xy = ctr + float2(dx, dy) * sr / r; }""") { g ->
+            f4("A", max(2f, g.p("radius") * g.rad), g.amt * (if (g.sp == 0) 1f else sin(TAU * g.sp * g.t)) * 0.85f)
+        },
+        ModType.VORTEX_RINGS to Port("""
+    float dx = x - ctr.x; float dy = y - ctr.y; float r = length(float2(dx, dy));
+    if (r < A.y) o.xy = turn(dx, dy, -A.z * sin(T * r / A.x) * (1.0 - r / A.y));""") { g ->
+            f4("A", g.p("rings") * g.rad, g.rad * 1.3f, Math.toRadians(g.amt.toDouble()).toFloat() * (if (g.sp == 0) 1f else sin(TAU * g.sp * g.t)))
+        },
+        ModType.JELLO to Port("""
+    float k = clamp((A.x - y) / A.y, 0.0, 1.5);
+    o.x = x - A.z * k * sin(A.w - k * 2.0);
+    o.y = A.x - (A.x - y) / B.x;""") { g ->
+            f4("A", g.bounds.bottom, g.bounds.height().coerceAtLeast(1f), g.amt * 0.12f * g.u, TAU * g.sp * g.t)
+            f4("B", 1f + g.amt * 0.05f * sin(TAU * 2 * g.sp * g.t))
+        },
+        ModType.SQUASH_WAVE to Port("""
+    float sx = 1.0 + B.x * sin(T * ((y - A.x) / A.y * A.z + A.w));
+    o.x = ctr.x + (x - ctr.x) / sx;""") { g ->
+            f4("A", g.bounds.top, g.bounds.height().coerceAtLeast(1f), g.i("waves").toFloat(), g.sp * g.t)
+            f4("B", g.amt * 0.35f)
+        },
+        ModType.SHOCKWAVE to Port("""
+    float dx = x - ctr.x; float dy = y - ctr.y; float r = length(float2(dx, dy));
+    if (r > 0.01) {
+        float q = (r - A.x) / A.y; float e = exp(-q * q);
+        float d = A.z * e;
+        o.xy = ctr + float2(dx, dy) * (r - d) / r; o.w = A.w * e;
+    }""") { g ->
+            val q = g.fr(g.sp * g.t)
+            f4("A", q * g.rad * 2.2f, (0.02f + g.p("width") * 0.15f) * g.u, g.amt * 0.06f * g.u * (1f - q), 0.25f * (1f - q) * g.amt)
+        },
+        ModType.TAFFY to Port("""
+    float q = (x - ctr.x) / A.z;
+    o.x = ctr.x + (x - ctr.x) / A.x;
+    o.y = ctr.y + (y - ctr.y) * (1.0 + A.y * exp(-q * q));""") { g ->
+            val k = g.amt * g.pulse()
+            f4("A", 1f + k * 0.6f, k * 0.6f, (g.bounds.width() * 0.35f).coerceAtLeast(1f))
+        },
+        ModType.MAGNIFIER to Port("""
+    float dx = x - A.x; float dy = y - A.y; float r = length(float2(dx, dy));
+    if (r < A.z * 1.06) {
+        if (r < A.z) { o.xy = A.xy + float2(dx, dy) / A.w; o.w = dx + dy < -A.z * 0.9 ? 0.25 : 0.0; } else o.w = -0.6;
+    }""") { g ->
+            f4("A", g.cx + g.bounds.width() * 0.3f * sin(TAU * g.sp * g.t), g.cy + g.bounds.height() * 0.25f * sin(TAU * 2 * g.sp * g.t),
+                (0.1f + g.p("size") * 0.8f) * g.rad, g.p("zoom"))
+        },
+        ModType.GLASS_BLOCKS to Port("""
+    float s = A.x;
+    float ix = floor(x / s); float iy = floor(y / s);
+    float lx = x / s - ix - 0.5; float ly = y / s - iy - 0.5;
+    float wob = A.z * sin(T * (A.w + ghash(ix, iy, 0.0)));
+    o.x = (ix + 0.5) * s + lx * s * (1.0 - amt * 0.6) + wob;
+    o.y = (iy + 0.5) * s + ly * s * (1.0 - amt * 0.6) - wob;
+    o.w = -0.18 * amt * (abs(lx) + abs(ly)) + 0.1 * amt * (-lx - ly);""") { g ->
+            val s = (0.03f + g.p("size") * 0.2f) * g.u
+            f4("A", s, 0f, if (g.sp == 0) 0f else 0.08f * s, g.sp * g.t)
+        },
+        ModType.RIBBED_GLASS to Port("""
+    float v = A.y > 0.5 ? x : y;
+    float ph = T * (v / A.x - A.z);
+    float d = amt * A.x * 0.6 * sin(ph);
+    if (A.y > 0.5) o.x = x + d; else o.y = y + d;
+    o.w = 0.12 * amt * cos(ph);""") { g ->
+            f4("A", (0.01f + g.p("rib") * 0.08f) * g.u, b(g.i("dir") == 0), g.sp * g.t)
+        },
+        ModType.FUNHOUSE to Port("""
+    float rel = (y - A.x) / A.y;
+    float sx = 1.0 + amt * 0.6 * (0.5 - clamp(rel, 0.0, 1.0)) * A.z;
+    o.x = ctr.x + (x - ctr.x) / sx;
+    if (rel >= 0.0 && rel <= 1.0) o.y = A.x + A.y * pow(rel, A.w);""") { g ->
+            val k = if (g.sp == 0) 1f else sin(TAU * g.sp * g.t)
+            f4("A", g.bounds.top, g.bounds.height().coerceAtLeast(1f), k, max(0.2f, 1f + g.amt * 0.8f * k))
+        },
+        ModType.SPHERE_SPIN to Port("""
+    float rr = A.x;
+    float dx = x - ctr.x; float dy = y - ctr.y; float r2 = dx * dx + dy * dy;
+    if (r2 >= rr * rr) { o.z = 0.0; return o; }
+    float zz = sqrt(rr * rr - r2);
+    float lon = frontAngle(atan(dx, zz) + A.y);
+    float lat = asin(clamp(dy / rr, -1.0, 1.0));
+    o.xy = ctr + rr * float2(lon, lat) / (PI / 2.0);
+    o.w = -(1.0 - zz / rr) * 0.6 * amt + (dx + dy < -rr * 0.6 && r2 > rr * rr * 0.2 ? 0.15 * amt : 0.0);""") { g ->
+            f4("A", min(g.bounds.width(), g.bounds.height()) * 0.5f * (0.6f + g.p("size") * 0.8f), TAU * g.sp * g.t)
+        },
+        ModType.CYLINDER_SPIN to Port("""
+    float rr = A.x; float dx = x - ctr.x;
+    if (abs(dx) >= rr) { o.z = 0.0; return o; }
+    float a = asin(dx / rr);
+    o.x = ctr.x + rr * frontAngle(a + A.y) / (PI / 2.0);
+    o.w = -(1.0 - cos(a)) * 0.6 * amt;""") { g ->
+            f4("A", g.bounds.width() * 0.5f * (0.7f + g.p("size") * 0.6f), TAU * g.sp * g.t)
+        },
+        ModType.WAVING_FLAG to Port("""
+    float k = clamp((x - A.x) / A.y, 0.0, 1.2);
+    float ph = T * (k * A.z - A.w);
+    o.y = y - B.x * sin(ph) * k;
+    o.x = x - B.y * cos(ph) * k;
+    o.w = 0.2 * amt * cos(ph) * k;""") { g ->
+            f4("A", g.bounds.left, g.bounds.width().coerceAtLeast(1f), g.i("waves").toFloat(), g.sp * g.t)
+            f4("B", g.amt * 0.06f * g.u, g.amt * 0.01f * g.u)
+        },
+        ModType.SLICE_SHIFT to Port("""
+    float k = floor((y - A.y) / A.x);
+    o.x = x - A.z * sin(T * (A.w + k * 0.37)) * (mod(k, 2.0) < 0.5 ? 1.0 : -1.0);""") { g ->
+            f4("A", (g.bounds.height() / g.i("slices").coerceAtLeast(1)).coerceAtLeast(0.01f), g.bounds.top, g.amt * 0.12f * g.u, g.sp * g.t)
+        },
+        ModType.BUBBLE_LENSES to Port("""
+    float s = A.x;
+    float ix = floor(x / s); float iy = floor(y / s);
+    float2 cc = (float2(ix, iy) + 0.5) * s;
+    float dx = x - cc.x; float dy = y - cc.y; float r = length(float2(dx, dy)); float rr = s * 0.48;
+    if (r < rr && r > 0.01) {
+        float k = amt * (A.y < 0.5 ? 1.0 : 0.5 + 0.5 * sin(T * (A.z + ghash(ix, iy, 0.0))));
+        float sr = rr * pow(r / rr, 1.0 + k);
+        o.xy = cc + float2(dx, dy) * sr / r;
+        o.w = r > rr * 0.9 ? -0.25 * k : 0.1 * k * (1.0 - r / rr);
+    }""") { g ->
+            f4("A", (0.04f + g.p("size") * 0.2f) * g.u, b(g.sp != 0), g.sp * g.t)
+        },
+        ModType.SPIRAL_WARP to Port("""
+    float dx = x - ctr.x; float dy = y - ctr.y; float r = max(length(float2(dx, dy)), rad * 0.05);
+    o.xy = turn(dx, dy, -(A.x * log(r / rad) + A.y));""") { g ->
+            f4("A", g.amt * PIF, TAU * g.sp * g.t)
+        },
+        ModType.WIND_BLOW to Port("""
+    float k = pow(clamp((A.x - y) / A.y, 0.0, 1.3), 1.5);
+    float flutter = 0.15 * sin(T * (y / B.y + A.w));
+    o.x = x - B.x * k * (A.z + flutter * k);""") { g ->
+            f4("A", g.bounds.bottom, g.bounds.height().coerceAtLeast(1f), 0.6f + 0.4f * sin(TAU * g.sp * g.t), 3 * g.sp * g.t)
+            f4("B", g.amt * 0.12f * g.u, 0.05f * g.u)
+        },
+        ModType.QUAKE_SPLIT to Port("""
+    float crack = ctr.x + A.x * (gnoise(y / A.z, 0.5, 0.0) - 0.5) * 2.0;
+    float side = x < crack ? -1.0 : 1.0;
+    o.x = x - side * A.y; o.y = y + side * A.y * 0.6;
+    if (abs(x - crack) < A.y * 1.2) o.w = -0.7;""") { g ->
+            val off = g.amt * 0.035f * g.u * Math.pow(abs(sin(PIF * g.fr(g.sp * g.t))).toDouble(), 0.5).toFloat()
+            f4("A", g.bounds.width() * 0.12f * g.p("jag"), off, 0.06f * g.u)
+        },
+        ModType.CRACKED_GLASS to Port("""
+    float3 v = vor(x, y, A.x, 0.0);
+    float id = floor(v.z * 4096.0);
+    float wob = A.z < 0.5 ? 1.0 : 0.6 + 0.4 * sin(T * (A.w + v.z));
+    float k = A.y * wob;
+    o.x = x + (ghash(id, 1.0, 0.0) - 0.5) * k; o.y = y + (ghash(id, 2.0, 0.0) - 0.5) * k;
+    o.w = (ghash(id, 3.0, 0.0) - 0.5) * 0.2 * amt + (v.y < 0.025 ? 0.5 * amt : 0.0);""") { g ->
+            f4("A", (0.05f + g.p("size") * 0.3f) * g.u, g.amt * 0.025f * g.u, b(g.sp != 0), g.sp * g.t)
+        },
+        ModType.LINE_BOIL to Port("""
+    o.x = x + A.y * (gnoise(x / A.x, y / A.x, A.z) - 0.5) * 2.0;
+    o.y = y + A.y * (gnoise(x / A.x, y / A.x, A.z + 7.0) - 0.5) * 2.0;""") { g ->
+            f4("A", (0.01f + g.p("size") * 0.06f) * g.u, g.amt * 0.006f * g.u, (g.step(g.n) * 31 % 9973).toFloat())
+        },
+        ModType.TILE_SHUFFLE to Port("""
+    float nt = A.x;
+    float ix = floor((x - B.x) / A.y); float iy = floor((y - B.y) / A.z);
+    if (ix < 0.0 || ix >= nt || iy < 0.0 || iy >= nt) return o;
+    float k = iy * nt + ix;
+    if (ghash(k, A.w, 0.0) < amt) {
+        float j = clamp(floor(ghash(k, A.w, 2.0) * nt * nt), 0.0, nt * nt - 1.0);
+        o.x = x - ix * A.y + mod(j, nt) * A.y; o.y = y - iy * A.z + floor(j / nt) * A.z;
+    }""") { g ->
+            val nt = g.i("tiles").coerceAtLeast(2)
+            f4("A", nt.toFloat(), g.bounds.width() / nt, g.bounds.height() / nt, g.step(g.n).toFloat())
+            f4("B", g.bounds.left, g.bounds.top)
+        },
+        ModType.RING_ROTATE to Port("""
+    float dx = x - ctr.x; float dy = y - ctr.y; float r = length(float2(dx, dy));
+    if (r < A.x) {
+        float k = floor(r / A.x * A.y);
+        o.xy = turn(dx, dy, A.w * (A.z > 0.5 && mod(k, 2.0) > 0.5 ? -1.0 : 1.0));
+    }""") { g ->
+            f4("A", g.p("radius") * g.rad, g.i("rings").coerceAtLeast(2).toFloat(), b(g.p("alt") > 0.5f), -TAU * g.sp * g.t)
+        },
+        ModType.BLOCK_GLITCH to Port("""
+    for (int k = 0; k < 16; k++) {
+        if (float(k) >= A.x) break;
+        float4 rc = rects[k];
+        if (x >= rc.x && x < rc.x + rc.z && y >= rc.y && y < rc.y + rc.w) {
+            o.xy = float2(x, y) + offs[k].xy; o.w = mod(float(k), 2.0) < 0.5 ? 0.1 : -0.1;
+            break;
+        }
+    }""") { g ->
+            val st = g.step(g.n); val nb = g.i("blocks").coerceIn(1, 16)
+            val bw = g.bounds.width(); val bh = g.bounds.height()
+            val rects = FloatArray(64); val offs = FloatArray(64)
+            for (k in 0 until nb) {
+                rects[k * 4] = g.bounds.left + g.hash(st, k, 1) * bw
+                rects[k * 4 + 1] = g.bounds.top + g.hash(st, k, 2) * bh
+                rects[k * 4 + 2] = (0.1f + 0.4f * g.hash(st, k, 3)) * bw
+                rects[k * 4 + 3] = (0.03f + 0.15f * g.hash(st, k, 4)) * bh
+                offs[k * 4] = (g.hash(st, k, 5) - 0.5f) * g.amt * 0.4f * bw
+                offs[k * 4 + 1] = (g.hash(st, k, 6) - 0.5f) * g.amt * 0.05f * bh
+            }
+            f4("A", nb.toFloat())
+            setFloatUniform("rects", rects)
+            setFloatUniform("offs", offs)
+        },
+        ModType.V_ROLL to Port("""
+    if (y < A.x || y > B.x) return o;
+    float q = fract((y - A.x) / A.y + A.w);
+    o.y = A.x + q * A.y;
+    if (q < A.z || q > 1.0 - A.z * 0.3) o.w = -1.0;""") { g ->
+            f4("A", g.bounds.top, g.bounds.height().coerceAtLeast(1f), g.amt * 0.06f, g.sp * g.t)
+            f4("B", g.bounds.bottom)
+        },
+        // ---- GenFxWarp: camera ----
+        ModType.DOLLY_ZOOM to Port("""
+    float2 d = float2(x, y) - ctr;
+    float s = 1.0 + A.x * pow(length(d) / rad, 1.5);
+    o.xy = ctr + d / s;""") { g ->
+            f4("A", g.amt * 0.5f * sin(TAU * g.sp * g.t))
+        },
+        // ---- GenFx5 ----
+        ModType.CRT_CURVE to Port("""
+    float nx = (x - A.x) / A.z; float ny = (y - A.y) / A.w;
+    float r2 = nx * nx + ny * ny;
+    float f = 1.0 + B.x * r2;
+    o.xy = A.xy + float2(nx * A.z, ny * A.w) / f;
+    float q = (fract((y - C.x) / C.y - B.w + 1.0) - 0.5) * 8.0;
+    float bar = C.z < 0.5 ? 0.0 : 0.12 * exp(-q * q);
+    o.w = -B.y * (0.5 + 0.5 * sin(PI * y / B.z)) - B.x * r2 * 0.6 + bar;""") { g ->
+            val fr0 = g.frame
+            f4("A", fr0.centerX(), fr0.centerY(), (fr0.width() / 2f).coerceAtLeast(1f), (fr0.height() / 2f).coerceAtLeast(1f))
+            f4("B", g.amt * 0.25f, g.p("lines") * 0.3f, max(2f, g.u * 0.008f), g.fr(g.sp * g.t))
+            f4("C", fr0.top, fr0.height().coerceAtLeast(1f), b(g.sp != 0))
+        },
+        ModType.HEX_PIXELATE to Port("""
+    float dx = A.x; float dy = A.y;
+    float2 a = float2(floor(x / dx) * dx + dx / 2.0, floor(y / dy) * dy + dy / 2.0);
+    float2 bb = float2(floor((x - dx / 2.0) / dx) * dx + dx, floor((y - dy / 2.0) / dy) * dy + dy);
+    float2 q = float2(x, y);
+    o.xy = dot(q - a, q - a) < dot(q - bb, q - bb) ? a : bb;""") { g ->
+            val r = (1.5f + g.p("size") * 0.05f * g.u) * (if (g.sp == 0) 1f else 1f + 0.3f * g.osc(g.sp))
+            f4("A", r * 1.7320508f, r * 3f)
+        },
+        ModType.SCREEN_TEAR to Port("""
+    float s = 0.0;
+    if (y > A.x) s += B.x;
+    if (y > A.y) s += B.y;
+    if (y > A.z) s += B.z;
+    if (y > A.w) s += B.w;
+    o.x = x - s;
+    if (abs(y - A.x) < 1.0 || abs(y - A.y) < 1.0 || abs(y - A.z) < 1.0 || abs(y - A.w) < 1.0) o.w = 0.25;""") { g ->
+            val st = g.step(g.n); val nt = g.i("tears").coerceIn(1, 4)
+            val ty = FloatArray(4) { if (it < nt) g.bounds.top + g.hash(st, it, 1) * g.bounds.height() else 1e9f }
+            ty.sort(0, nt)
+            val off = FloatArray(4) { if (it < nt) (g.hash(st, it, 2) - 0.5f) * 0.25f * g.u * g.amt else 0f }
+            f4("A", ty[0], ty[1], ty[2], ty[3])
+            f4("B", off[0], off[1], off[2], off[3])
+        },
+        ModType.TWIST_3D to Port("""
+    float ca = cos(A.y * (y - ctr.y) / A.x);
+    if (abs(ca) < 0.06) { o.z = 0.0; return o; }
+    o.x = ctr.x + (x - ctr.x) / ca;
+    o.w = -(1.0 - abs(ca)) * 0.45;""") { g ->
+            f4("A", g.bounds.height().coerceAtLeast(1f), g.amt * PIF * sin(TAU * g.sp * g.t))
+        },
+        ModType.BLACK_HOLE to Port("""
+    float dx = x - ctr.x; float dy = y - ctr.y; float r = length(float2(dx, dy));
+    if (r < A.x && r > 0.01) {
+        float k = 1.0 - r / A.x;
+        float sc = 1.0 + A.y * 2.0 * k;
+        o.xy = ctr + (turn(dx, dy, A.y * 4.0 * k * k) - ctr) * sc;
+        float e = r / (A.x * 0.18);
+        o.w = -A.y * exp(-e * e);
+    }""") { g ->
+            f4("A", g.p("radius") * g.rad * 1.3f, g.amt * g.pulse())
+        },
+        ModType.PAPER_FOLD to Port("""
+    float lc = (x - A.y) / A.z;
+    if (lc < 0.0 || lc >= A.x) { o.z = 0.0; return o; }
+    float k = floor(lc);
+    o.x = B.x + lc * B.y;
+    o.w = (mod(k, 2.0) < 0.5 ? 0.2 : -0.3) * A.w;""") { g ->
+            val np = g.i("folds").coerceAtLeast(1); val a = g.amt * g.pulse() * 1.35f; val ca = cos(a)
+            val bw = g.bounds.width().coerceAtLeast(1f); val pw = bw / np
+            f4("A", np.toFloat(), g.cx - bw * ca / 2f, pw * ca, sin(a))
+            f4("B", g.bounds.left, pw)
+        },
+        ModType.PIXEL_SCATTER to Port("""
+    float ix = floor(x / A.y); float iy = floor(y / A.y);
+    float a = T * ghash(ix, iy, 1.0); float h2 = ghash(ix, iy, 2.0);
+    o.xy += float2(cos(a), sin(a)) * A.z * h2;
+    o.z = smoothstep(0.0, 0.6, A.x + ghash(ix, iy, 3.0) * 0.3);""") { g ->
+            val f = g.rev.first
+            f4("A", f, 1f + g.p("size") * 0.05f * g.u, (1f - f) * (1f - f) * g.rad * (0.3f + g.p("spread") * 2f))
+        },
+        ModType.BEAT_ZOOM to Port("""
+    o.xy = ctr + (float2(x, y) - ctr) / A.x;""") { g ->
+            f4("A", 1f + g.amt * 0.3f * exp(-g.fr(g.n * g.t) * 7f))
+        },
+    )
+
+    private val sources = HashMap<ModType, String>()
+
+    fun has(type: ModType) = type in PORTS
+
+    /** Every warp's shader source by name (for [GpuGen.selfCheck]). */
+    fun sources(): Map<String, String> = PORTS.entries.associate { (k, v) -> "warp $k" to src(k, v) }
+
+    /** [type]'s warp as a shader over the layer with [g]'s settings; null = not ported or does not compile. */
+    fun shader(type: ModType, g: Gx): RuntimeShader? {
+        val port = PORTS[type] ?: return null
+        val src = synchronized(sources) { sources.getOrPut(type) { src(type, port) } }
+        return GpuPorts.make(type.name.lowercase(), src) { common(g, port) }
+    }
+}

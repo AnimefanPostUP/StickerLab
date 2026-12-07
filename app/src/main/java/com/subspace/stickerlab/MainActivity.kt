@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         com.subspace.stickerlab.anim.Fonts.init(this)
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 && savedInstanceState == null)
+            Thread({ com.subspace.stickerlab.anim.GpuGen.selfCheck() }, "gpu self check").start()
         if (savedInstanceState == null) takeShare(intent)
         setContent {
             StickerTheme {

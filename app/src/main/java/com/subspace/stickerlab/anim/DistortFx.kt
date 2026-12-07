@@ -51,6 +51,7 @@ internal fun Effects.heatHaze(m: VisualMod, ctx: ModContext, c: Canvas): Effects
     if (amp < 0.1f) return Effects.Out.NONE
     val f = (2f + m.p("detail") * 18f) / ctx.unit * TAU
     val ph = TAU * m.i("speed") * ctx.t
+    if (this is GpuEffects) GpuPixelOps.heatHaze(amp, f, ph, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val dx = amp * sin(y * f + ph + 1.7f * sin(x * f * 0.37f - ph))
@@ -170,6 +171,7 @@ internal fun Effects.polar(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Ou
     val rot = TAU * m.i("speed") * ctx.t
     val cx = ctx.center.x; val cy = ctx.center.y
     val bw = max(1f, b.width()); val bh = max(1f, b.height())
+    if (this is GpuEffects) GpuPixelOps.polar(inverse, b, rad, rot, cx, cy, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val sx: Float; val sy: Float
@@ -220,6 +222,7 @@ internal fun Effects.rollingShutter(m: VisualMod, ctx: ModContext, c: Canvas): E
     val ph = TAU * m.i("speed") * ctx.t
     val jello = m.p("jello") > 0.5f
     val cy = ctx.center.y
+    if (this is GpuEffects) GpuPixelOps.rollingShutter(a, ph, jello, cy, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         for (y in 0 until h) {
             val rel = (y - cy) / h
@@ -262,6 +265,7 @@ internal fun Effects.displace(m: VisualMod, ctx: ModContext, c: Canvas): Effects
     val ph = TAU * sp * ctx.t
     val kind = m.i("pattern")
     val cx = ctx.center.x; val cy = ctx.center.y
+    if (this is GpuEffects) GpuPixelOps.displace(amp, sc, ph, kind, cx, cy, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val u = x / sc; val v = y / sc

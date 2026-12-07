@@ -28,6 +28,7 @@ internal fun Effects.dissolve(m: VisualMod, ctx: ModContext, c: Canvas): Effects
     val seed = m.i("seed")
     // the threshold runs a bit past both ends so the edge also clears
     val th = v * (1f + edge) - edge * 0.5f
+    if (this is GpuEffects) GpuPixelOps.dissolve(burn, g, edge, col, seed, th, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val i = y * w + x

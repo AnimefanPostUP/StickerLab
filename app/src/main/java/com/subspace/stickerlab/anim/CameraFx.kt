@@ -106,6 +106,7 @@ internal fun Effects.vhs(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     val barY = frac(ctx.t * sp) * h
     val barH = 0.06f * h
     val step = floor(ctx.t * 24f).toInt()
+    if (this !is GpuEffects || GpuPixelOps.vhs(bleed, noise, track, barY, barH, step, w, h)?.also { drawShader(ctx.layer, it, c) } == null)
     pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         for (y in 0 until h) {
             val inBar = track > 0f && y >= barY && y < barY + barH
