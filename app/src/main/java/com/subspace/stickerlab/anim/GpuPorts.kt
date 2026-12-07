@@ -122,23 +122,30 @@ uniform float ph;
 uniform float2 size;
 uniform float4 inner;
 uniform float4 outer;
-float shapeAt(float x, float y) {
-    if (y >= size.y) return 0.0;
+bool solidAt(float x, float y) {
+    return content.eval(float2(x + 0.5, y + 0.5)).a > 100.0 / 255.0;
+}
+// the distance to (x, y) counts from this row: the unswayed pixel at it (0), only the swayed one
+// (1: from one row lower, so a clear pixel beside the shape still gets flame), or neither (-1)
+float hitAt(float x, float y) {
+    if (y >= size.y) return -1.0;
+    if (solidAt(x, y)) return 0.0;
     float sway = floor(sin(y * f * 2.3 + ph) * 2.0 + 0.5);
     float xs = clamp(x + sway, 0.0, size.x - 1.0);
-    return content.eval(float2(xs + 0.5, y + 0.5)).a > 100.0 / 255.0 ? 1.0 : 0.0;
+    return xs != x && solidAt(xs, y) ? 1.0 : -1.0;
 }
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
     // walking down from the pixel: how far below the shape starts (inside it: no flame)
-    if (shapeAt(x, y) > 0.5) return half4(0);
+    if (solidAt(x, y)) return half4(0);
     float d = 0.0;
-    for (int i = 1; i <= 128; i++) {
+    for (int i = 0; i <= 128; i++) {
         float fi = float(i);
         if (fi > hgt) break;
-        if (shapeAt(x, y + fi) > 0.5) { d = fi; break; }
+        float hb = hitAt(x, y + fi);
+        if (hb >= 0.0) { d = fi + hb; break; }
     }
-    if (d <= 0.0) return half4(0);
+    if (d <= 0.0 || d > hgt) return half4(0);
     float k = d / hgt;
     float n = 0.5 + 0.5 * sin(x * f * 5.0 + 2.0 * sin(y * f * 3.0 + ph) + ph * 2.0);
     float v = clamp((1.0 - k) * (0.4 + 0.6 * n) - k * 0.3, 0.0, 1.0);

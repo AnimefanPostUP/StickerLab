@@ -1,0 +1,87 @@
+package com.subspace.stickerlab.ui.home
+
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.data.LabBackup
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Presets to / from a file, and a backup of the presets with the settings. */
+@Composable
+fun PresetTransferSetting() {
+    val ctx = LocalContext.current
+    fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_LONG).show()
+    fun run(what: String, f: () -> String) = runCatching(f).fold({ toast(it) }, { toast("$what failed: ${it.message}") })
+    fun stamp() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let { run("Export") { "Exported ${LabBackup.exportPrefabs(ctx, it)} presets" } }
+    }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { run("Import") { "Imported ${LabBackup.importPrefabs(ctx, it)} presets" } }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ export.launch("stickerlab-presets-${stamp()}.json") }, Modifier.weight(1f)) { Text("Export presets") }
+        OutlinedButton({ import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }, Modifier.weight(1f)) {
+            Text("Import presets")
+        }
+    }
+    BackupNote("Your own presets (FX bundles, scenes, groups, particles, backgrounds) in one file, to share or move. Importing adds them; one with the same name and kind is replaced. A backup file can be imported here too (only its presets are taken).")
+
+    var restoreUri by remember { mutableStateOf<Uri?>(null) }
+    val backup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let { run("Backup") { "Backed up ${LabBackup.exportBackup(ctx, it)} presets and the settings" } }
+    }
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreUri = uri }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ backup.launch("stickerlab-backup-${stamp()}.json") }, Modifier.weight(1f)) { Text("Backup") }
+        OutlinedButton({ restore.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }, Modifier.weight(1f)) {
+            Text("Restore")
+        }
+    }
+    BackupNote("A backup holds your presets and all settings (not projects). Restoring replaces both.")
+
+    restoreUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { restoreUri = null },
+            title = { Text("Restore backup?") },
+            text = { Text("Your current presets are replaced by the backup's, and its settings replace the current ones.") },
+            confirmButton = {
+                TextButton({
+                    restoreUri = null
+                    run("Restore") {
+                        val (n, s) = LabBackup.restoreBackup(ctx, uri)
+                        "Restored $n presets" + if (s) " and the settings" else " (the file had no settings)"
+                    }
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton({ restoreUri = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun BackupNote(text: String) {
+    Text(text, fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
+}

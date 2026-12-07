@@ -48,7 +48,9 @@ internal fun Gx.below(src: IntArray, sway: IntArray? = null, solid: Boolean = tr
             val xs = if (sway == null) x else (x + sway[y]).coerceIn(0, w - 1)
             val i = y * w + xs
             if (((src[i0] ushr 24) > SOLID) == solid) { last = y; lastI = i0 }
-            else if (i != i0 && ((src[i] ushr 24) > SOLID) == solid) { last = y; lastI = i }
+            // a hit only through the swayed pixel counts from one row lower, so the pixel itself (clear,
+            // beside the shape) still gets a distance > 0 and the flame meets the shape with no gap
+            else if (i != i0 && ((src[i] ushr 24) > SOLID) == solid) { last = if (solid) y + 1 else y; lastI = i }
             if (last >= 0) { d[y * w + x] = (last - y).toFloat(); at[y * w + x] = lastI }
         }
     }

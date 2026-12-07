@@ -364,7 +364,7 @@ object Prefabs {
 }
 
 /** Built-in prefabs plus the user's own (prefabs.json; old looks from presets.json are taken over once). */
-class PrefabRepository(context: Context) {
+class PrefabRepository private constructor(context: Context) {
     private val file = File(context.filesDir, "prefabs.json")
     private val legacy = File(context.filesDir, "presets.json")
     private val serializer = ListSerializer(Prefab.serializer())
@@ -392,4 +392,32 @@ class PrefabRepository(context: Context) {
     fun save(p: Prefab) = store(user().filter { !(it.name == p.name && it.kind == p.kind) } + p.copy(builtIn = false))
 
     fun delete(p: Prefab) = store(user().filter { it.id != p.id })
+
+    /** The user's own prefabs (what an export or a backup holds). */
+    fun userPrefabs(): List<Prefab> = user()
+
+    /**
+     * Takes [incoming] over: one of the same kind and name is replaced, the rest are added (with
+     * new ids where an id is taken). [replaceAll] = the user's prefabs become exactly [incoming]
+     * (a restore). Returns how many were taken over.
+     */
+    @Synchronized
+    fun import(incoming: List<Prefab>, replaceAll: Boolean = false): Int {
+        val mine = incoming.filter { !it.builtIn }
+        var kept = if (replaceAll) emptyList() else user().filter { u -> mine.none { it.name == u.name && it.kind == u.kind } }
+        val ids = kept.mapTo(HashSet()) { it.id }
+        for (p in mine) {
+            val q = if (p.id in ids) p.copy(id = Ids.new("pf")) else p
+            ids += q.id; kept = kept + q
+        }
+        store(kept)
+        return mine.size
+    }
+
+    companion object {
+        @Volatile private var instance: PrefabRepository? = null
+
+        fun get(context: Context): PrefabRepository =
+            instance ?: synchronized(this) { instance ?: PrefabRepository(context.applicationContext).also { instance = it } }
+    }
 }

@@ -105,7 +105,10 @@ internal fun Effects.flameOutline(m: VisualMod, ctx: ModContext, c: Canvas): Eff
                 val i = y * w + x
                 val sway = (sin(y * f * 2.3f + ph) * 2f).roundToInt()
                 val xs = (x + sway).coerceIn(0, w - 1)
-                if (Px.a(src[y * w + xs]) > 100) lastShape = y
+                // the unswayed pixel counts too, so the base stays on the shape; a swayed-only hit counts
+                // from one row lower, so a clear pixel beside the shape still gets flame (no gap)
+                if (Px.a(src[i]) > 100) lastShape = y
+                else if (xs != x && Px.a(src[y * w + xs]) > 100) lastShape = y + 1
                 val d = lastShape - y
                 if (d <= 0 || d > hgt) continue
                 val k = d / hgt.toFloat()

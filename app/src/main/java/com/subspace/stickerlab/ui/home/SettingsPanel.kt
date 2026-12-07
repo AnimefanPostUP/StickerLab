@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Cached
 import androidx.compose.material.icons.filled.GridView
@@ -30,7 +31,7 @@ import com.subspace.stickerlab.ui.editor.Foldout
 import kotlin.math.roundToInt
 
 /** The tabs of the settings panel. */
-val SETTINGS_TABS = listOf("Visual", "Interaction", "Performance", "Caching")
+val SETTINGS_TABS = listOf("Visual", "Interaction", "Performance", "Caching", "Backup")
 
 /** The settings panel's tab bar (fixed under its title). */
 @Composable
@@ -133,6 +134,11 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 Note("The live previews draw only every n-th frame (of 12). Higher = drawn faster, less memory, choppier.")
                 PreviewPxSlider("Cached previews (px)", prefs.cachedPreview) { n -> set { it.copy(cachedPreviewPx = n) } }
                 Note("The previews kept on disk (on the app logo and a sample text). Changing it draws them again when needed.")
+            }
+        }
+        4 -> {
+            Foldout("settings/backup", "Presets & backup", Icons.Filled.Backup) {
+                PresetTransferSetting()
             }
         }
         else -> {

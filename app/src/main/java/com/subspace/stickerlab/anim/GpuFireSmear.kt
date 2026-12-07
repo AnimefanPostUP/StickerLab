@@ -38,7 +38,8 @@ float4 hitBelow(float x, float y, float len, bool want) {
         // the unswayed pixel counts too, so the base stays on the shape (only the tips sway)
         if (solidAt(x, yy) == want) return float4(d, x, yy, 1.0);
         float xs = clamp(x + swayOf(yy), 0.0, wh.x - 1.0);
-        if (xs != x && solidAt(xs, yy) == want) return float4(d, xs, yy, 1.0);
+        // a swayed-only hit counts from one row lower (as the CPU's below), so no gap beside the shape
+        if (xs != x && solidAt(xs, yy) == want) return float4(want ? d + 1.0 : d, xs, yy, 1.0);
     }
     return float4(1e9, 0.0, 0.0, 0.0);
 }

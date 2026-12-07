@@ -313,7 +313,7 @@ data class EditorUi(
 class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx get() = getApplication<Application>()
     val appPrefs = AppPrefs.get(app)
-    val prefabRepo = PrefabRepository(app)
+    val prefabRepo = PrefabRepository.get(app)
     val clipboard = LabClipboard.get(app)
 
     private val _ui = MutableStateFlow(EditorUi())

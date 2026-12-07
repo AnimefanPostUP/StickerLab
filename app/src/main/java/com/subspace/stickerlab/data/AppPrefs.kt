@@ -169,6 +169,9 @@ class AppPrefs private constructor(context: Context) {
         }
     }
 
+    /** Puts [s] in place of all settings (a restored backup). */
+    fun replace(s: AppSettings) = update { s }
+
     companion object {
         @Volatile private var instance: AppPrefs? = null
 
