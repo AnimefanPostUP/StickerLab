@@ -649,9 +649,25 @@ class FrameRenderer(
 ) {
     private val chainMode: Boolean get() = exact || ShaderChain.preview
 
-    /** [el] is drawn as a [ShaderChain] first: a Background (no old pattern of its own) with effects, on the GPU. */
-    private fun chainable(el: Element): Boolean =
-        chainMode && el.kind == ElementKind.BACKGROUND && !el.pattern.on && activeMods(el).isNotEmpty()
+    /**
+     * [el] is drawn as a [ShaderChain] first (on the GPU): a Background (no old pattern of its
+     * own), or a sticker / text / shape without moving letters, with effects; not when its effects
+     * as they are now already failed to chain ([chainFailed]).
+     */
+    private fun chainable(el: Element): Boolean {
+        if (!chainMode) return false
+        val ok = when (el.kind) {
+            ElementKind.BACKGROUND -> !el.pattern.on
+            ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> textMods(el).isEmpty()
+            else -> false
+        }
+        if (!ok) return false
+        val active = activeMods(el)
+        return active.isNotEmpty() && chainFailed[el.id] != active.hashCode()
+    }
+
+    /** Elements whose effects (by their hash) did not chain: drawn (and kept) as pictures without trying again. */
+    private val chainFailed = HashMap<String, Int>()
 
     private val layer by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
     private val mods by lazy { ModRenderer(size, size) }
@@ -1176,6 +1192,7 @@ class FrameRenderer(
         // join the chain, drawn again as a picture with room around the frame
         if (!chainTry && gpu && chainable(el)) {
             drawElementNow(ev, st, t, gpu, chainTry = true)?.let { if (it.first is ShaderLayer) return it }
+            chainFailed[el.id] = activeMods(el).hashCode()
         }
         when (el.kind) {
             ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> if (st.sticker == null) return null
@@ -1192,7 +1209,7 @@ class FrameRenderer(
         // seen through a moving / zoomed camera: room for what the camera's view brings into the frame
         val camRoom = if (isBg) camRoom() else 0
         val bgRoom = !chainTry && (bgMoves || camRoom > 0)
-        val withCopies = bgRoom || (el.kind.pictured && (active.any { it.type in COPIES } || bendsPastFrame(el, active, ev.bounds(st))))
+        val withCopies = bgRoom || (!chainTry && el.kind.pictured && (active.any { it.type in COPIES } || bendsPastFrame(el, active, ev.bounds(st))))
         val need = { if (bgRoom) camRoom + (if (bgMoves) ceil(size * BG_ROOM).toInt() else 0) else reach(active, ev.bounds(st)) }
         val surface: Surface
         val pad: Int
@@ -1214,7 +1231,8 @@ class FrameRenderer(
         val lc = surface.canvas
         lc.translate(o, o)
         val s = size.toFloat()
-        when (el.kind) {
+        // chaining: the base is a shader (below), nothing drawn
+        if (!chainTry) when (el.kind) {
             ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> drawPicture(st, lc, stickerPaint, t)
             ElementKind.PARTICLES -> drawParticles(ev, st, t, lc)
             // (old documents: its own pattern, now a Background effect, see Migration.patternsToEffects)
@@ -1222,7 +1240,17 @@ class FrameRenderer(
             ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.CAMERA -> {}
         }
         val drawnBase = surface.finish()
-        val base = if (chainTry) ShaderLayer(null) else drawnBase
+        val base = if (!chainTry) drawnBase else when (el.kind) {
+            // the picture itself, placed in the frame: later effects read it straight from the image
+            ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> {
+                val p = st.sticker ?: return null
+                ShaderLayer(android.graphics.BitmapShader(p.sticker, android.graphics.Shader.TileMode.DECAL, android.graphics.Shader.TileMode.DECAL).apply {
+                    setLocalMatrix(st.content!!)
+                    filterMode = android.graphics.BitmapShader.FILTER_MODE_LINEAR
+                })
+            }
+            else -> ShaderLayer(null)
+        }
         if (active.isEmpty()) return base to o
         val global = el.kind == ElementKind.PARTICLES
         val sysCenter = MatrixMath.map(st.world, 0f, 0f)
