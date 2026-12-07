@@ -84,7 +84,7 @@ internal fun GenReg.smearFx() {
                 if (holes) for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]
                     if (s ushr 24 == 0 || hash(x, y, 1) >= dens) continue
-                    dst[i] = fade(s, 0.1f + 0.9f * fr(tq + hash(x, y, 2)))
+                    dst[i] = fade(s, 0.4f + 0.6f * fr(tq + hash(x, y, 2)))
                 }
                 for (y in 0 until h) for (x in 0 until w) {
                     val s = src[y * w + x]

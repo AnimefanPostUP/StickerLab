@@ -90,12 +90,13 @@ float blurLum(float x, float y, float r, float wtd) {
 
     /** Every pass shader source by name (for [GpuGen.selfCheck]). */
     fun sources(): Map<String, String> = GpuPassesPorts.PORTS.entries.associate { (k, v) -> "pass $k" to src(v) } +
+        GpuFireSmear.PORTS.entries.associate { (k, v) -> "pass $k" to src(v) } +
         GpuPassesDist.PORTS.entries.associate { (k, v) -> "pass $k" to distSrc(v.port) } + GpuDistance.sources()
 
     /** Draws [type]'s pass of the layer into [c] on the GPU; null = not ported (drawn on the CPU). */
     fun draw(fx: GpuEffects, type: ModType, g: Gx, c: Canvas): Effects.Out? {
         GpuPassesDist.PORTS[type]?.let { return drawDist(fx, type, it, g, c) }
-        val port = GpuPassesPorts.PORTS[type] ?: return null
+        val port = GpuPassesPorts.PORTS[type] ?: GpuFireSmear.PORTS[type] ?: return null
         val src = synchronized(cache) { cache.getOrPut(type) { src(port) } }
         val sh = GpuPorts.make("pass ${type.name.lowercase()}", src) {
             common(g, port)

@@ -6,7 +6,6 @@ import com.subspace.stickerlab.data.ModGroup
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
@@ -157,7 +156,7 @@ internal fun GenReg.fireFx() {
                     if (d <= 0f || d > len) continue
                     val k = d / len
                     val wv = 0.5f + 0.5f * sin(x / u * TAU * 7f + 3f * sin(y / u * TAU * 2.5f - ph) + ph)
-                    val v = (1f - k).pow(1.5f) * (0.25f + 0.75f * wv * wv) * amt
+                    val v = (1f - k) * (0.4f + 0.6f * wv) * amt
                     if (v < 0.004f) continue
                     dst[i] = withA(mix(c1, c2, sqrt(k)), (cl(v) * 255f + 0.5f).toInt())
                 }
@@ -263,7 +262,7 @@ internal fun GenReg.fireFx() {
                     if (d <= 0f || d > len) continue
                     val k = d / len
                     val wave = if (sp == 0) 1f else 0.75f + 0.25f * sin(TAU * (y / wl + sp * t))
-                    val a = amt * exp(-k * 3f) * (1f - k) * wave
+                    val a = amt * exp(-k * 2f) * (1f - k) * wave
                     if (a < 0.004f) continue
                     val c = if (own && b.at[i] >= 0) src[b.at[i]] else cc
                     dst[i] = withA(c, (cl(a) * 255f + 0.5f).toInt())
@@ -286,7 +285,7 @@ internal fun GenReg.fireFx() {
                     if (hash(j, 0, 1) >= dens) continue
                     val lj = len * (0.35f + 0.65f * hash(j, 0, 2))
                     if (d > lj) continue
-                    val tri = 1f - abs(2f * (x / bw - jf) - 1f); val prof = tri * tri
+                    val prof = 1f - abs(2f * (x / bw - jf) - 1f)
                     val fl = 0.6f + 0.4f * sin(TAU * (n * t + hash(j, 0, 3)))
                     val a = amt * prof * (1f - d / lj).pow(1.3f) * fl
                     if (a < 0.004f) continue
@@ -301,7 +300,7 @@ internal fun GenReg.fireFx() {
         listOf(amount(def = 0.9f), height(0.6f), size("Spark size", 0.35f), f("density", "Sparks", 0f, 1f, 0.4f), speed("Rises / loop", 1, 8, 1), seed()) + dir(),
         pass {
             val len = flameLen(); val cs = sparkCell(); val nc = max(2, (len * 1.2f / cs).toInt() + 1)
-            val shift = n * t * nc * cs; val dens = p("density"); val r = cs * 0.16f + 0.6f
+            val shift = n * t * nc * cs; val dens = p("density"); val r = cs * 0.22f + 0.8f
             val c1 = col("c1"); val c2 = col("c2"); val c3 = col("c3")
             PassFn { src, dst ->
                 val b = below(src)

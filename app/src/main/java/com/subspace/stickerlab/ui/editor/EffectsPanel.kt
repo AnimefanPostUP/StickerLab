@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.FilterVintage
+import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Icecream
@@ -497,6 +498,7 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.LIGHT -> Icons.Filled.LightMode
     FxCat.ELEMENTAL -> Icons.Filled.LocalFireDepartment
     FxCat.BLUR -> Icons.Filled.BlurOn
+    FxCat.SMEAR -> Icons.Filled.Air
     FxCat.GLITCH -> Icons.Filled.BrokenImage
     FxCat.WARP -> Icons.Filled.Waves
     FxCat.REPEAT -> Icons.Filled.AutoAwesomeMosaic
