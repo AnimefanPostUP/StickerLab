@@ -280,6 +280,8 @@ data class EditorUi(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val exporting: Boolean = false,
+    /** The current frame is being rendered to a PNG (the camera button). */
+    val snapping: Boolean = false,
     val progress: Float = 0f,
     /** A video being made: frames rendered and frames written so far (null = a GIF). */
     val videoProgress: com.subspace.stickerlab.anim.VideoExport.Progress? = null,
@@ -480,6 +482,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var loop: Job? = null
     private var saveJob: Job? = null
     private var exportJob: Job? = null
+    private var snapJob: Job? = null
     private var thumbJob: Job? = null
 
     private fun previewEdge(el: Element) = ceil(previewSize() * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt()
@@ -3487,6 +3490,32 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         synchronized(this) { aheadRendererList = emptyList() }
         com.subspace.stickerlab.anim.ScratchPool.clear()
         com.subspace.stickerlab.anim.LayerCache.paused = true
+    }
+
+    /** Renders the frame on screen at the output size and saves it as a PNG in Pictures/StickerLab/Frames. */
+    fun snapshotFrame() {
+        if (images.isEmpty() && _ui.value.doc.elements.any { it.isSticker }) return
+        if (_ui.value.exporting || snapJob?.isActive == true) return
+        val doc = _ui.value.doc
+        val imgs = images
+        val i = _index.value.coerceIn(0, doc.output.frames - 1)
+        val name = GifExport.frameName(_ui.value.title, i)
+        _ui.update { it.copy(snapping = true) }
+        snapJob = viewModelScope.launch {
+            val r = withContext(Dispatchers.Default) {
+                runCatching {
+                    val f = GifExport.shareFile(ctx, name)
+                    GifExport.writeFramePng(imgs, doc, i, f)
+                    GifExport.saveToGallery(ctx, f, name, "image/png", GifExport.FRAMES_FOLDER)
+                }
+            }
+            _ui.update { u ->
+                r.fold(
+                    { uri -> u.copy(snapping = false, exportedUri = uri, message = "Frame ${i + 1} saved to Pictures/${GifExport.FRAMES_FOLDER}") },
+                    { e -> u.copy(snapping = false, message = if (e is CancellationException) "Cancelled" else "Saving the frame failed: ${e.message}") },
+                )
+            }
+        }
     }
 
     fun cancelExport() {

@@ -129,12 +129,39 @@ object GifExport {
 
     fun webpName(title: String): String = fileName(title).removeSuffix(".gif") + ".webp"
 
-    /** Copies [gif] (or a WebP: [mime]) to Pictures/StickerLab (shows up in the gallery) and returns its Uri. */
-    fun saveToGallery(ctx: Context, gif: File, name: String, mime: String = "image/gif"): Uri {
+    /** Single frames (the editor's camera button) go to their own folder: Pictures/[FRAMES_FOLDER]. */
+    const val FRAMES_FOLDER = "StickerLab/Frames"
+
+    /**
+     * Renders frame [index] of [doc0] at the output size (as the exports do) and writes it as a PNG
+     * to [file]: soft transparency kept; not transparent = flattened onto the edge color.
+     */
+    fun writeFramePng(images: Map<String, Bitmap>, doc0: AnimDoc, index: Int, file: File) {
+        val doc = Migration.upgrade(doc0)
+        val o = doc.output
+        val n = o.size
+        val prepared = StickerCache({ images }) { el -> ceil(n * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
+        val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+        FrameRenderer(n, exact = true).render(prepared, doc, index.coerceIn(0, o.frames - 1) / o.frames.toFloat(), out)
+        if (!o.transparent) {
+            val px = IntArray(n * n)
+            out.getPixels(px, 0, n, 0, 0, n, n)
+            flatten(px, o.matteArgb)
+            out.setPixels(px, 0, n, 0, 0, n, n)
+        }
+        file.parentFile?.mkdirs()
+        file.outputStream().buffered(1 shl 16).use { require(out.compress(Bitmap.CompressFormat.PNG, 100, it)) { "Could not write the PNG" } }
+        out.recycle()
+    }
+
+    fun frameName(title: String, index: Int): String = fileName(title).removeSuffix(".gif") + "_frame" + (index + 1) + ".png"
+
+    /** Copies [gif] (or a WebP / PNG: [mime]) to Pictures/[folder] (shows up in the gallery) and returns its Uri. */
+    fun saveToGallery(ctx: Context, gif: File, name: String, mime: String = "image/gif", folder: String = "StickerLab"): Uri {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
             put(MediaStore.Images.Media.MIME_TYPE, mime)
-            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/StickerLab")
+            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + folder)
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val r = ctx.contentResolver

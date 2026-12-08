@@ -5,6 +5,7 @@ import com.subspace.stickerlab.ui.common.LocalHoldMarks
 import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import com.subspace.stickerlab.data.ElementKind
@@ -378,6 +379,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             }
                             ctx.startActivity(Intent.createChooser(send, "Share"))
                         }) { Icon(Icons.Filled.Share, "Share the last saved file") }
+                    }
+                    if (ui.snapping) {
+                        CircularProgressIndicator(Modifier.size(24.dp).padding(horizontal = 2.dp))
+                    } else {
+                        IconButton(onClick = vm::snapshotFrame, enabled = ui.loaded && !ui.exporting) { Icon(Icons.Filled.PhotoCamera, "Save this frame as a picture") }
                     }
                     if (ui.exporting) {
                         CircularProgressIndicator(Modifier.size(24.dp).padding(end = 4.dp))
