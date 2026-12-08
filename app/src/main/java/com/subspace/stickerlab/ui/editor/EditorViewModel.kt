@@ -348,15 +348,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** The selected sticker as imported (shown while picking a key color). */
     val sourceImage: StateFlow<ImageBitmap?> = _sourceImage.asStateFlow()
     /** Animated prefab thumbnails by prefab id. */
-    private val _thumbs = MutableStateFlow<Map<String, List<ImageBitmap>>>(emptyMap())
-    val thumbs: StateFlow<Map<String, List<ImageBitmap>>> = _thumbs.asStateFlow()
+    private val _thumbs = MutableStateFlow<Map<String, com.subspace.stickerlab.anim.FrameStrip>>(emptyMap())
+    val thumbs: StateFlow<Map<String, com.subspace.stickerlab.anim.FrameStrip>> = _thumbs.asStateFlow()
 
     /** Live previews of every effect type on the selected sticker (the add-effect menu). */
-    private val _effectThumbs = MutableStateFlow<Map<ModType, List<ImageBitmap>>>(emptyMap())
-    val effectThumbs: StateFlow<Map<ModType, List<ImageBitmap>>> = _effectThumbs.asStateFlow()
+    private val _effectThumbs = MutableStateFlow<Map<ModType, com.subspace.stickerlab.anim.FrameStrip>>(emptyMap())
+    val effectThumbs: StateFlow<Map<ModType, com.subspace.stickerlab.anim.FrameStrip>> = _effectThumbs.asStateFlow()
     /** Live previews of the motions to add (Add motion menu), by motion name. */
-    private val _motionThumbs = MutableStateFlow<Map<String, List<ImageBitmap>>>(emptyMap())
-    val motionThumbs: StateFlow<Map<String, List<ImageBitmap>>> = _motionThumbs.asStateFlow()
+    private val _motionThumbs = MutableStateFlow<Map<String, com.subspace.stickerlab.anim.FrameStrip>>(emptyMap())
+    val motionThumbs: StateFlow<Map<String, com.subspace.stickerlab.anim.FrameStrip>> = _motionThumbs.asStateFlow()
     private var motionThumbKey: String? = null
     private var motionThumbJob: kotlinx.coroutines.Job? = null
     private var effectThumbKey: String? = null
@@ -416,6 +416,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 cachedEffectsOnly = s.cachedEffectPreviews
                 cachedMotionsOnly = s.cachedMotionPreviews
                 com.subspace.stickerlab.anim.LayerCache.ramSaver = s.ramSaver
+                com.subspace.stickerlab.anim.LayerHistory.combineAround = s.combineAround
                 if (s.exactPreview != com.subspace.stickerlab.anim.ShaderChain.preview) {
                     com.subspace.stickerlab.anim.ShaderChain.preview = s.exactPreview
                     // frames and layers drawn the other way are drawn again
@@ -1234,8 +1235,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Live previews of the background variations (Effects › Backgrounds), by variation. */
-    private val _bgThumbs = MutableStateFlow<Map<Int, List<ImageBitmap>>>(emptyMap())
-    val bgThumbs: StateFlow<Map<Int, List<ImageBitmap>>> = _bgThumbs.asStateFlow()
+    private val _bgThumbs = MutableStateFlow<Map<Int, com.subspace.stickerlab.anim.FrameStrip>>(emptyMap())
+    val bgThumbs: StateFlow<Map<Int, com.subspace.stickerlab.anim.FrameStrip>> = _bgThumbs.asStateFlow()
     private var bgThumbJob: kotlinx.coroutines.Job? = null
 
     /** Renders a short loop of every background variation (once; they do not depend on the element). */
@@ -2713,8 +2714,28 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      * The [FrameCache] of [doc] as shown now (made, and filled ahead of playback, when the document
      * changed). Main thread: so the cache and its workers are only ever replaced from one place.
      */
+    /** Each element's effect ids as last shown ([dropRemoved]). */
+    private var shownFx: Map<String, Set<String>> = emptyMap()
+
+    /**
+     * Frees the kept layers of what was removed since [doc] was last shown: deleted elements, and
+     * elements that lost an effect (their layers were drawn with it). Hiding keeps them.
+     */
+    private fun dropRemoved(doc: AnimDoc) {
+        val now = doc.elements.associate { e -> e.id to e.mods.mapTo(HashSet()) { it.id } }
+        val before = shownFx
+        shownFx = now
+        if (before.isEmpty()) return
+        if (before.keys.any { it !in now }) com.subspace.stickerlab.anim.LayerCache.dropMissing(now.keys + doc.camera.id)
+        for ((id, fx) in now) {
+            val old = before[id] ?: continue
+            if (old.any { it !in fx }) com.subspace.stickerlab.anim.LayerCache.dropOwner(id)
+        }
+    }
+
     private fun frameCacheFor(doc: AnimDoc, i: Int, cameraView: Boolean): FrameCache {
         var fc = frameCache
+        if (fc?.doc !== doc) dropRemoved(doc)
         val gpu = GpuFx.enabled
         if (fc == null || !fc.matches(doc, imagesVersion, cameraView, gpu)) {
             val n = doc.output.frames.coerceAtLeast(0)
@@ -2723,12 +2744,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 com.subspace.stickerlab.anim.LayerCache.clear()
             }
             val bytesPerFrame = previewFrameBytes(previewSize(doc))
-            val fit = (frameBytes / bytesPerFrame).toInt().coerceAtLeast(1)
+            // at most MAX_FRAMES frames however small: each is a bitmap of its own (a memory mapping
+            // of the process, which has only about 65 000 of them)
+            val fit = (frameBytes / bytesPerFrame).toInt().coerceIn(1, MAX_FRAMES)
             // the one shown so far stays at hand (undo, a value set back), as far as memory allows
             if (fc != null && !fc.windowed && fc.n > 0) recentCaches.addLast(fc)
             val again = recentCaches.lastOrNull { it.matches(doc, imagesVersion, cameraView, gpu) }
             if (again != null) recentCaches.remove(again)
-            var keepBytes = (frameBytes - min(n, fit).toLong() * bytesPerFrame).coerceAtLeast(0)
+            var keepBytes = min(frameBytes, MAX_FRAMES.toLong() * bytesPerFrame) - min(n, fit).toLong() * bytesPerFrame
+            keepBytes = keepBytes.coerceAtLeast(0)
             val it = recentCaches.descendingIterator()
             var kept = 0
             while (it.hasNext()) {
@@ -3097,7 +3121,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         else -> Prefabs.instantiate(AnimDoc(version = 2, output = u.doc.output), p, null, sel?.image).first
                     }
                 }.getOrNull() ?: continue
-                have[p.id] = List(THUMB_FRAMES) { i -> r.render(src, doc, i, THUMB_FRAMES).asImageBitmap() }
+                have[p.id] = com.subspace.stickerlab.anim.FrameStrip.of(List(THUMB_FRAMES) { i -> r.render(src, doc, i, THUMB_FRAMES) }) ?: continue
                 _thumbs.value = have.toMap()
             }
         }
@@ -3142,7 +3166,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     // no sticker: the logo previews stay
                     val el = base?.let { sp.effectElement(it, type) } ?: continue
                     val doc = AnimDoc(version = 2, output = u.doc.output, elements = listOf(el))
-                    runCatching { List(nf) { i -> r.render(src, doc, i, nf).asImageBitmap() } }.getOrNull()
+                    runCatching { com.subspace.stickerlab.anim.FrameStrip.of(List(nf) { i -> r.render(src, doc, i, nf) }) }.getOrNull()
                 } ?: continue
                 have[type] = frames
                 effectLive += type
@@ -3190,7 +3214,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 if (n in motionLive) continue
                 kotlinx.coroutines.yield()
                 val doc = AnimDoc(version = 2, output = u.doc.output, elements = listOf(sp.motionElement(base, n)))
-                val frames = runCatching { List(nf) { i -> r.render(src, doc, i, nf).asImageBitmap() } }.getOrNull() ?: continue
+                val frames = runCatching { com.subspace.stickerlab.anim.FrameStrip.of(List(nf) { i -> r.render(src, doc, i, nf) }) }.getOrNull() ?: continue
                 have[n] = frames
                 motionLive += n
                 _motionThumbs.value = have.toMap()
@@ -3340,6 +3364,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val SPINNER_DELAY_MS = 150L
         /** Share of the cache memory setting for finished preview frames (the rest: element layers). */
         const val FRAME_SHARE = 4
+        /** The most preview frames kept at once, the recent versions' included (see frameCacheFor). */
+        const val MAX_FRAMES = 1000
         /** Frame caches of earlier documents kept (undo / redo / a value set back show at once). */
         const val RECENT_CACHES = 4
         val ANCHOR_COLORS = listOf(0xFFFF4081.toInt(), 0xFF00E676.toInt(), 0xFFFFC400.toInt(), 0xFF2979FF.toInt(), 0xFFD500F9.toInt(), 0xFFFF6D00.toInt())

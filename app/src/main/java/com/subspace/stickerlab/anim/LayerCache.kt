@@ -51,6 +51,8 @@ object LayerCache {
         val key: String, val buffer: HardwareBuffer, val bitmap: Bitmap, val pad: Float, val protectFor: String? = null,
         /** How long the layer took to draw and keep (ns): what keeping it saves each time it is used. */
         val costNs: Long = 0L,
+        /** The elements drawn in it: it is freed as soon as one of them is deleted ([dropMissing]). */
+        val owners: Set<String> = emptySet(),
     ) {
         val bytes = bitmap.width.toLong() * bitmap.height * 4
         /** Frames being drawn with this layer (guarded by [LayerCache]). */
@@ -129,6 +131,25 @@ object LayerCache {
         return e
     }
 
+    /**
+     * Layer keys asked for once and not kept (most recent last). Guarded by `this`. A layer is
+     * only kept when it is asked for again ([admit]): many are drawn once (a moment of an animated
+     * element whose finished frame the preview keeps anyway) and keeping them cost a read back
+     * every frame and filled the GPU's memory, which slowed every frame down the longer the editor
+     * ran.
+     */
+    private val seen = object : LinkedHashMap<String, Unit>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Unit>?) = size > 4096
+    }
+
+    /** True = keep the layer of [key] now (asked for before); false = noted, draw it without keeping it. */
+    @Synchronized
+    fun admit(key: String): Boolean {
+        if (seen.remove(key) != null) return true
+        seen[key] = Unit
+        return false
+    }
+
     /** Keeps [e] (pinned for the frame being drawn), dropping old layers beyond the budget. */
     @Synchronized
     fun put(e: Entry, pins: MutableList<Entry>) {
@@ -138,7 +159,31 @@ object LayerCache {
         e.pins++
         pins += e
         trimTo(cap)
+        trimCount()
     }
+
+    /**
+     * At most [MAX_LAYERS] layers, however small: each is a GPU buffer the process maps (several
+     * mappings each), and a process has only about 65 000 mappings; thousands of small kept layers
+     * (well within the memory budget) used them up and the app crashed. Least recently used first,
+     * those protected for the element being edited last.
+     */
+    private fun trimCount() {
+        if (map.size <= MAX_LAYERS) return
+        val focus = LayerHistory.focus
+        for (pass in 0..1) {
+            val it = map.values.iterator()
+            while (map.size > MAX_LAYERS && it.hasNext()) {
+                val e = it.next()
+                if (pass == 0 && focus != null && e.protectFor == focus) continue
+                it.remove()
+                drop(e)
+            }
+        }
+    }
+
+    /** The most layers kept at once (see [trimCount]). */
+    const val MAX_LAYERS = 600
 
     /** A frame is drawn: its layers may be freed again. */
     @Synchronized
@@ -176,7 +221,31 @@ object LayerCache {
         }
     }
 
-    fun clear() = trimTo(0)
+    fun clear() { trimTo(0); seen.clear() }
+
+    /**
+     * Frees at once every kept layer drawn from an element that is no longer in the document
+     * ([ids]: the elements there are now): a deleted element's layers are never used again.
+     * (Hidden elements stay in the document and keep theirs.)
+     */
+    @Synchronized
+    fun dropOwner(id: String) {
+        val it = map.values.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            if (id in e.owners) { it.remove(); drop(e) }
+        }
+    }
+
+    /** See [dropOwner]; [ids] = the elements in the document now. */
+    @Synchronized
+    fun dropMissing(ids: Set<String>) {
+        val it = map.values.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            if (e.owners.isNotEmpty() && !ids.containsAll(e.owners)) { it.remove(); drop(e) }
+        }
+    }
 
     /**
      * RAM saver: drops the layers that save the least drawing time per byte first (those protected
@@ -220,7 +289,7 @@ object LayerCache {
         val b = (headroom / 4 * 3).coerceIn(MIN_BYTES, limit.coerceAtLeast(MIN_BYTES))
         val (h, m) = synchronized(this) { (hits to misses).also { hits = 0; misses = 0 } }
         if (b != budget || h + m > 0) {
-            Log.d(TAG, "layer cache %d / %d MB (free %d MB), hits %d misses %d".format(held shr 20, b shr 20, mi.availMem shr 20, h, m))
+            Log.d(TAG, "layer cache %d / %d MB, %d layers (free %d MB), hits %d misses %d".format(held shr 20, b shr 20, map.size, mi.availMem shr 20, h, m))
         }
         budget = b
         if (mi.lowMemory) trimTo(held / 2) else trimTo(cap)
@@ -281,6 +350,12 @@ object LayerHistory {
      * when the [LayerCache] needs room.
      */
     @Volatile var focus: String? = null
+
+    /**
+     * Settings: while an element is edited, all the others are combined into kept runs below and
+     * above it, so a change redraws only it and puts the runs back together.
+     */
+    @Volatile var combineAround: Boolean = true
 
     private fun now() = System.nanoTime() / 1_000_000
 

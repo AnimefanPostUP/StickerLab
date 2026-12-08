@@ -47,10 +47,27 @@ internal fun Effects.screenShake(m: VisualMod, ctx: ModContext, c: Canvas): Effe
     val bursts = m.p("bursts")
     val env = if (bursts <= 0f) 1f else 1f - bursts * (1f - max(0f, cos(TAU * t * max(1, n / 4))).let { it * it })
     val amp = m.p("amount") * 0.05f * ctx.unit * env
+    val fr = ctx.frame
+    val cx = fr.centerX(); val cy = fr.centerY()
     val mat = Matrix()
-    mat.postRotate(m.p("twist") * 6f * env * jitter(t, n, 5.3f), ctx.frame.centerX(), ctx.frame.centerY())
+    mat.postRotate(m.p("twist") * 6f * env * jitter(t, n, 5.3f), cx, cy)
     mat.postTranslate(amp * jitter(t, n, 0.7f), amp * jitter(t, n, 2.9f))
+    // how far the picture has to be enlarged so the strongest shake (|jitter| ≤ 1) leaves no gap:
+    // the turn needs cos + sin, the move twice the shake across the frame
+    val ampMax = m.p("amount") * 0.05f * ctx.unit
+    val turn = Math.toRadians(m.p("twist") * 6.0)
+    val cover = (cos(turn) + kotlin.math.abs(sin(turn))).toFloat() *
+        (1f + 2f * ampMax / kotlin.math.min(fr.width(), fr.height()).coerceAtLeast(1f))
+    val border = m.p("border")
     paint.reset(); paint.isFilterBitmap = true
+    if (border > 0f) {
+        // the gaps: a blurred copy, enlarged to cover the frame, behind the shaking picture
+        val soft = EdgeClamp.around(w, h, true) { blurred(ctx.layer, (0.01f + border * 0.08f) * ctx.unit, true, true) }
+        soft.draw(c, Matrix().apply { postScale(cover, cover, cx, cy) }, paint)
+    } else {
+        // no border: zoomed in just enough (the same all loop long)
+        mat.preScale(cover, cover, cx, cy)
+    }
     ctx.layer.draw(c, mat, paint)
     return Effects.Out.DRAWN_NO_CLIP
 }

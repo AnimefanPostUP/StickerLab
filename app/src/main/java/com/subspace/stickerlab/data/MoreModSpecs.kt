@@ -345,8 +345,8 @@ internal object MoreModSpecs {
         ),
         ModSpec(
             ModType.SCREEN_SHAKE, "Screen shake", ModGroup.CAMERA,
-            listOf(f("amount", "Shake", 0f, 1f, 0.4f, TrackHint.NOISE), n("speed", "Rate", 1, 24, 8), f("twist", "Twist", 0f, 1f, 0.3f, TrackHint.ANGLE), f("bursts", "In bursts", 0f, 1f, 0f, TrackHint.STROBE)),
-            description = "Shakes everything it is on (an FX Bundle at the top: the whole frame).",
+            listOf(f("amount", "Shake", 0f, 1f, 0.4f, TrackHint.NOISE), n("speed", "Rate", 1, 24, 8), f("twist", "Twist", 0f, 1f, 0.3f, TrackHint.ANGLE), f("bursts", "In bursts", 0f, 1f, 0f, TrackHint.STROBE), f("border", "Blurred border", 0f, 1f, 0f)),
+            description = "Shakes everything it is on (an FX Bundle at the top: the whole frame). Blurred border 0: zoomed in just enough that no gap shows; above 0: the gaps filled with a blurred copy instead.",
         ),
         ModSpec(
             ModType.FILM_DAMAGE, "Old film", ModGroup.CAMERA,

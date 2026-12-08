@@ -97,3 +97,37 @@ class ShaderLayer(val shader: Shader?) : Layer {
         const val BIG = 1e5f
     }
 }
+
+/**
+ * Where an effect is drawn by default: on the screen ([com.subspace.stickerlab.data.ScreenSpace]:
+ * after the camera, never moved, zoomed or cut by it) or in the scene. A Background fills the
+ * frame, so its effects go on the screen unless they are procedural (computed at any place: its
+ * pattern, warps, masks), which zoom with the scene and have no edge. Other elements: the
+ * Screen space types and effects that fill the frame anyway ([fillsFrame]: snow, confetti…). [VisualMod.screen] set on the effect overrides both.
+ */
+internal object ScreenDefault {
+    /** Effects computed for any place of the scene: they follow the camera without an edge. */
+    fun procedural(t: com.subspace.stickerlab.data.ModType): Boolean {
+        val g = com.subspace.stickerlab.data.ModSpecs.spec(t).group
+        if (g == com.subspace.stickerlab.data.ModGroup.BACKGROUND || g == com.subspace.stickerlab.data.ModGroup.DISTORT) return true
+        val k = GenFx.kernel(t)
+        return k is GenK.Warp || k is GenK.Mask
+    }
+
+    /**
+     * Effects that fill the frame whatever they are on (the Backgrounds tab's weather, particles
+     * and frame overlays: snow, confetti…), not the patterns themselves.
+     */
+    fun fillsFrame(t: com.subspace.stickerlab.data.ModType): Boolean {
+        if (procedural(t)) return false
+        return com.subspace.stickerlab.data.FxCategories.of(t).tab == com.subspace.stickerlab.data.FxTab.BACKGROUNDS
+    }
+
+    /** [m] on an element of [kind] is drawn on the screen by default. */
+    fun byDefault(m: com.subspace.stickerlab.data.VisualMod, kind: com.subspace.stickerlab.data.ElementKind): Boolean =
+        com.subspace.stickerlab.data.ScreenSpace.has(m.type) || fillsFrame(m.type) ||
+            (kind == com.subspace.stickerlab.data.ElementKind.BACKGROUND && !procedural(m.type))
+
+    /** [m] on an element of [kind] is drawn on the screen (as set on it, else [byDefault]). */
+    fun on(m: com.subspace.stickerlab.data.VisualMod, kind: com.subspace.stickerlab.data.ElementKind): Boolean = m.screen ?: byDefault(m, kind)
+}

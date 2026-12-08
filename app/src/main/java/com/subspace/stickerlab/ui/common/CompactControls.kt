@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -536,16 +537,19 @@ fun FillSlider(
 }
 
 @Composable
-fun CompactToggle(label: String, value: Boolean, icon: ImageVector? = null, onChange: (Boolean) -> Unit) {
+fun CompactToggle(label: String, value: Boolean, icon: ImageVector? = null, title: String? = null, onChange: (Boolean) -> Unit) {
     // the whole row is a button (tap anywhere), the switch on the right shows the state
     val shape = RoundedCornerShape(10.dp)
+    // with a title: a bold name, the description below it (the row grows to fit)
+    val size = if (title == null) Modifier.height(38.dp) else Modifier.heightIn(min = 38.dp).padding(vertical = 5.dp)
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).height(38.dp).clip(shape)
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(shape)
             .background(
                 if (value) MaterialTheme.colorScheme.secondaryContainer
                 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
             )
             .toggleable(value = value, role = Role.Switch, onValueChange = onChange)
+            .then(size)
             .padding(start = 10.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -553,10 +557,15 @@ fun CompactToggle(label: String, value: Boolean, icon: ImageVector? = null, onCh
             Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(6.dp))
         }
-        Text(
-            label, Modifier.weight(1f), fontSize = 12.sp, lineHeight = 13.sp, maxLines = 2,
-            color = if (value) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-        )
+        val fg = if (value) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+        if (title == null) {
+            Text(label, Modifier.weight(1f), fontSize = 12.sp, lineHeight = 13.sp, maxLines = 2, color = fg)
+        } else {
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = fg)
+                if (label.isNotEmpty()) Text(label, fontSize = 11.sp, lineHeight = 13.sp, color = fg.copy(alpha = 0.8f))
+            }
+        }
         // state only: the row handles the tap
         Switch(value, null, Modifier.scale(0.7f))
     }

@@ -942,7 +942,8 @@ class FrameRenderer(
             items += DrawItem(
                 st, (doc.opacityOf(el) * 255).toInt(), el.blend,
                 view = view,
-                settled = bundling && FramePerf.time("bundle check") { settled(ev, el) },
+                // screen space effects are drawn per element after the camera: not in a bundle
+                settled = bundling && screenMods(el).isEmpty() && FramePerf.time("bundle check") { settled(ev, el) },
             )
         }
         var i = 0
@@ -981,6 +982,48 @@ class FrameRenderer(
     /** True when [ev] shows a background (its picture fills the frame). */
     private fun fillsFrame(ev: SceneEval) = ev.doc.drawOrder().any { it.kind == ElementKind.BACKGROUND && ev.doc.shown(it) }
 
+    /** [el]'s screen space effects ([com.subspace.stickerlab.data.ScreenSpace]), in their order. */
+    private fun screenMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> =
+        el.mods.filter { it.on && ScreenDefault.on(it, el.kind) }
+
+    /** CPU: the element as the camera shows it, for its screen space effects. */
+    private val screenBitmap by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
+
+    /**
+     * [item]'s finished layer [drawn] put through the camera's view into a frame-sized picture,
+     * then its screen space effects [screen] on that (frame pixels: the camera does not move,
+     * zoom or cut them), then put into [oc].
+     */
+    private fun drawOnScreen(oc: Canvas, ev: SceneEval, item: DrawItem, drawn: Layer, pad: Float, screen: List<com.subspace.stickerlab.data.VisualMod>, t: Float, gpu: Boolean) {
+        val st = item.st
+        val el = st.el
+        val s = size.toFloat()
+        val surface: Surface = if (gpu) nodes.surface(size, size) else BitmapSurface(screenBitmap.also { it.eraseColor(0) })
+        val sc = surface.canvas
+        item.view?.let { sc.concat(it) }
+        drawn.draw(sc, st.wrapX - pad, -pad, null)
+        if (st.wrapX != 0f) drawn.draw(sc, st.wrapX - sign(st.wrapX) * s - pad, -pad, null)
+        val base = surface.finish()
+        // where the element is on the screen
+        val b = RectF(if (el.kind == ElementKind.BACKGROUND || el.kind == ElementKind.PARTICLES) RectF(0f, 0f, s, s) else ev.bounds(st))
+        item.view?.mapRect(b)
+        val ctr = floatArrayOf(b.centerX(), b.centerY())
+        if (el.kind.pictured) {
+            val c0 = MatrixMath.map(st.world, 0f, 0f)
+            ctr[0] = c0.x; ctr[1] = c0.y
+            item.view?.mapPoints(ctr)
+        }
+        val ctx = ModContext(
+            size, size, t, s, base, PointF(ctr[0], ctr[1]), max(b.width(), b.height()) / 2, b,
+            anchor = { ref -> ev.refWorld(el, ref)?.let { p -> floatArrayOf(p.x, p.y).also { a -> item.view?.mapPoints(a) }.let { a -> PointF(a[0], a[1]) } } },
+            seed = el.id.hashCode(),
+        )
+        val out = if (gpu) gpuEffects(size).apply(screen, ctx) else mods.apply(screen, ctx)
+        layerPaint.alpha = item.alpha
+        layerPaint.blendMode = blendOf(item.blend)
+        out.draw(oc, 0f, 0f, layerPaint)
+    }
+
     /** An element to put into the frame, and how. [settled] = may be bundled ([LayerHistory]). */
     private class DrawItem(
         val st: ElementState,
@@ -998,6 +1041,8 @@ class FrameRenderer(
         bgView = if (st.el.kind == ElementKind.BACKGROUND) item.view else null
         val got = try { drawElement(ev, st, t, gpu, keep) } finally { bgView = null }
         val (drawn, drawnPad) = got ?: return
+        val screen = screenMods(st.el)
+        if (screen.isNotEmpty()) { drawOnScreen(oc, ev, item, drawn, drawnPad, screen, t, gpu); return }
         layerPaint.alpha = item.alpha
         layerPaint.blendMode = blendOf(item.blend)
         val view = item.view
@@ -1037,9 +1082,11 @@ class FrameRenderer(
         val sf = nodes.surface(size, size)
         for (m in run) drawItem(sf.canvas, ev, m, t, gpu = true, keep = true)
         val layer = sf.finish() as NodeLayer
+        // kept only when asked for again (see LayerCache.admit)
+        if (!LayerCache.admit(key)) { layer.draw(oc, 0f, 0f, null); return }
         val kept = try { GpuFx.keep(layer.node, size, size) } catch (e: Throwable) { LayerCache.failed(e); null }
         if (kept == null) { layer.draw(oc, 0f, 0f, null); return }
-        val e = LayerCache.Entry(key, kept.first, kept.second, 0f, costNs = System.nanoTime() - t0)
+        val e = LayerCache.Entry(key, kept.first, kept.second, 0f, costNs = System.nanoTime() - t0, owners = run.mapTo(HashSet()) { it.st.el.id })
         LayerCache.put(e, nodes.pins)
         oc.drawBitmap(e.bitmap, 0f, 0f, null)
     }
@@ -1064,7 +1111,19 @@ class FrameRenderer(
         sig = sig * 31 + k.length
         sig = sig * 31 + be.blend.ordinal
         sig = sig * 31 + base.opacityOf(be).toRawBits()
-        return LayerHistory.settled(el.id, sig, el = be)
+        val unchanged = LayerHistory.settled(el.id, sig, el = be)
+        // combining around the element being edited: all others may join the kept runs below and
+        // above it (each run's key holds every member's look at this moment, so a run is only
+        // reused when none of them changed); not when a group or bundle is edited (it changes others)
+        if (LayerHistory.combineAround) {
+            val f = LayerHistory.focus?.let { base.element(it) }
+            if (f != null && f.kind.draws && f.kind != com.subspace.stickerlab.data.ElementKind.FX_BUNDLE) {
+                var p: com.subspace.stickerlab.data.Element? = be
+                while (p != null) { if (p.id == f.id) return false; p = p.parentId?.let { base.element(it) } }
+                return true
+            }
+        }
+        return unchanged
     }
 
     private fun blendOf(b: com.subspace.stickerlab.data.ElementBlend): android.graphics.BlendMode = when (b) {
@@ -1131,7 +1190,11 @@ class FrameRenderer(
      * Background's picture is its leading Background effects: the adjustment comes after them.
      */
     private fun activeMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> {
-        val mods = el.mods.filter { it.on && !it.type.isText && (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE) }
+        // screen space effects come after the camera ([drawOnScreen])
+        val mods = el.mods.filter {
+            it.on && !it.type.isText && !ScreenDefault.on(it, el.kind) &&
+                (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE)
+        }
         val adj = el.adjustMod() ?: return mods
         val at = if (el.kind == ElementKind.BACKGROUND) mods.indexOfFirst { it.type != com.subspace.stickerlab.data.ModType.BACKGROUND }.let { if (it < 0) mods.size else it } else 0
         return mods.subList(0, at) + adj + mods.subList(at, mods.size)
@@ -1166,13 +1229,13 @@ class FrameRenderer(
      * ([LayerCache.Entry.costNs]); [sig] = the element as it is now, to note that cost under
      * ([LayerCache.noteCost]).
      */
-    private fun keep(key: String, layer: Layer, edge: Int, pad: Float, protectFor: String? = null, t0: Long = System.nanoTime(), sig: String? = null): LayerCache.Entry? {
+    private fun keep(key: String, layer: Layer, edge: Int, pad: Float, protectFor: String? = null, t0: Long = System.nanoTime(), sig: String? = null, owners: Set<String> = emptySet()): LayerCache.Entry? {
         val node = (layer as? NodeLayer)?.takeIf { it.w == edge && it.h == edge }?.node
             ?: nodes.surface(edge, edge).let { sf -> layer.draw(sf.canvas, 0f, 0f, null); (sf.finish() as NodeLayer).node }
         val kept = try { GpuFx.keep(node, edge, edge) } catch (e: Throwable) { LayerCache.failed(e); null } ?: return null
         val cost = System.nanoTime() - t0
         sig?.let { LayerCache.noteCost(it, cost) }
-        return LayerCache.Entry(key, kept.first, kept.second, pad, protectFor, cost).also { LayerCache.put(it, nodes.pins) }
+        return LayerCache.Entry(key, kept.first, kept.second, pad, protectFor, cost, owners).also { LayerCache.put(it, nodes.pins) }
     }
 
     /**
@@ -1196,7 +1259,8 @@ class FrameRenderer(
         if (LayerCache.isCheap(sig)) return drawElementNow(ev, st, t, gpu)
         val t0 = System.nanoTime()
         val (layer, pad) = drawElementNow(ev, st, t, gpu) ?: return null
-        val e = FramePerf.time("keep layer") { keep(key, layer, size + 2 * pad.roundToInt(), pad, t0 = t0, sig = sig) } ?: return layer to pad
+        if (!LayerCache.admit(key)) return layer to pad
+        val e = FramePerf.time("keep layer") { keep(key, layer, size + 2 * pad.roundToInt(), pad, t0 = t0, sig = sig, owners = setOf(st.el.id)) } ?: return layer to pad
         return BitmapLayer(e.bitmap) to pad
     }
 
@@ -1294,6 +1358,8 @@ class FrameRenderer(
             },
             moveTo = if (el.kind.pictured) { tt -> moveTo(ev, st, tt)?.apply { preTranslate(-o, -o); postTranslate(o, o) } } else null,
             frame = RectF(o, o, o + s, o + s),
+            // a background seen through a moving / zooming camera: what it sees (layer pixels)
+            view = if (isBg) bgView?.let { v -> RectF(0f, 0f, s, s).also { MatrixMath.inverse(v).mapRect(it); it.offset(o, o) } } else null,
         )
         // an effect being edited: the effects before it are kept as they were (only it and those
         // after it are drawn again while its sliders move)
@@ -1305,7 +1371,7 @@ class FrameRenderer(
             val pre = LayerCache.get(key, nodes.pins)?.let { BitmapLayer(it.bitmap) } ?: run {
                 val t0 = System.nanoTime()
                 val l = EdgeClamp.around(edge, edge, isBg) { effects().apply(prefix, ctx) }
-                keep(key, l, edge, o, protectFor = el.id, t0 = t0)?.let { BitmapLayer(it.bitmap) } ?: l
+                if (!LayerCache.admit(key)) l else keep(key, l, edge, o, protectFor = el.id, t0 = t0, owners = setOf(el.id))?.let { BitmapLayer(it.bitmap) } ?: l
             }
             if (split == active.size) return pre to o
             return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(split, active.size), ctx.withLayer(pre)) } to o

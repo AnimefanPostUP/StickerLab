@@ -9,6 +9,27 @@ object FxTab {
     const val TEXT = 2
     /** Things drawn on or around the element (hats, glasses, bubbles, badges, doodles): not a filter of the picture. */
     const val DECALS = 3
+    /** Effects on the screen itself (lens, film, bars): drawn after the camera, they never move or zoom with it ([ScreenSpace]). */
+    const val SCREEN = 4
+}
+
+/**
+ * The screen space effects: drawn on the element's picture as the camera shows it (frame pixels),
+ * after its other effects, so camera moves and zooms do not move, scale or cut them.
+ */
+object ScreenSpace {
+    /** Types on the screen by default (and listed in the Screen space tab). */
+    val TYPES: Set<ModType> = setOf(
+        ModType.LIGHT_LEAK, ModType.FILM_DAMAGE, ModType.VHS, ModType.CRT_CURVE, ModType.LENS_DROPS, ModType.THUNDER_FLASH,
+        ModType.LENS_FLARE, ModType.CAMERA_FLASH, ModType.INVERT_FLASH,
+        ModType.PARTY_MODE, ModType.SEARCHLIGHTS, ModType.UNDERLIGHT, ModType.POLICE_LIGHTS, ModType.FIRELIGHT, ModType.WINDOW_LIGHT,
+        ModType.BINOCULARS, ModType.LETTERBOX, ModType.REC_FRAME, ModType.FILM_STRIP, ModType.CURTAINS, ModType.CAMERA_SHUTTER,
+    )
+
+    fun has(t: ModType) = t in TYPES
+
+    /** [m] is drawn on the screen: as set on it, else by its type. */
+    fun on(m: VisualMod) = m.screen ?: has(m.type)
 }
 
 /**
@@ -53,6 +74,11 @@ enum class FxCat(val label: String, val tab: Int) {
     WEATHER("Weather & sky", FxTab.BACKGROUNDS),
     PARTICLES("Floating & party", FxTab.BACKGROUNDS),
     FRAME_OVERLAY("Frame overlays", FxTab.BACKGROUNDS),
+
+    // Screen space tab ([ScreenSpace]): on the screen, not in the scene
+    SCREEN_LENS("Lens & film", FxTab.SCREEN),
+    SCREEN_LIGHT("Screen lights", FxTab.SCREEN),
+    SCREEN_FRAME("Screen bars & frames", FxTab.SCREEN),
 
     // Text tab (only effects of ModGroup.TEXT)
     TEXT_IN_OUT("Text in & out", FxTab.TEXT),
@@ -224,6 +250,10 @@ object FxCategories {
             TEXT_NEON_RAINBOW, TEXT_RAINBOW_WAVE,
         )
         put(FxCat.TEXT_MOOD, TEXT_MOCKING, TEXT_LEET, TEXT_ANGRY, TEXT_LOVE, TEXT_SPOOKY, TEXT_SLEEPY)
+        // screen space (last: moves them out of the categories above)
+        put(FxCat.SCREEN_LENS, LIGHT_LEAK, FILM_DAMAGE, VHS, CRT_CURVE, LENS_DROPS, THUNDER_FLASH, LENS_FLARE, CAMERA_FLASH, INVERT_FLASH)
+        put(FxCat.SCREEN_LIGHT, PARTY_MODE, SEARCHLIGHTS, UNDERLIGHT, POLICE_LIGHTS, FIRELIGHT, WINDOW_LIGHT)
+        put(FxCat.SCREEN_FRAME, BINOCULARS, LETTERBOX, REC_FRAME, FILM_STRIP, CURTAINS, CAMERA_SHUTTER)
     }
 
     /** The menu category of effect [t]: an explicit pick, else from its render group. */

@@ -123,6 +123,8 @@ data class AppSettings(
      * backgrounds without edges under warps and the camera, but redrawn every frame instead of kept.
      */
     val exactPreview: Boolean = false,
+    /** The editor combines the elements below and above the one being edited ([com.subspace.stickerlab.anim.LayerHistory.combineAround]). */
+    val combineAround: Boolean = true,
     /** Stepped rendering: after a change every second frame is drawn first, so playback runs (choppy) sooner. */
     val steppedRendering: Boolean = true,
 ) {

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Icecream
 import androidx.compose.material.icons.filled.Thunderstorm
@@ -395,12 +396,17 @@ private fun ModCard(
         }
         // how it is combined with the picture
         // (the blend mode: on the effect's bar)
+        val elKind = ui.doc.element(elId)?.kind ?: com.subspace.stickerlab.data.ElementKind.STICKER
         SectionBox(boxKey("mix"), "Mixing", if (particles) 3 else 2) {
             CompactSlider(
                 "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
                 icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(elId, m.id, "@opacity"),
             )
             CompactToggle("Only on the element's shape", m.clip) { v -> set(m.copy(clip = v), false) }
+            CompactToggle(
+                "On the screen: the camera does not move, zoom or cut it",
+                com.subspace.stickerlab.anim.ScreenDefault.on(m, elKind),
+            ) { v -> set(m.copy(screen = if (v == com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, elKind)) null else v), false) }
             if (particles) {
                 Text("Works on", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -521,6 +527,9 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.WEATHER -> Icons.Filled.Cloud
     FxCat.PARTICLES -> Icons.Filled.Celebration
     FxCat.FRAME_OVERLAY -> Icons.Filled.CropFree
+    FxCat.SCREEN_LENS -> Icons.Filled.Videocam
+    FxCat.SCREEN_LIGHT -> Icons.Filled.LightMode
+    FxCat.SCREEN_FRAME -> Icons.Filled.CropFree
     FxCat.TEXT_IN_OUT -> Icons.AutoMirrored.Filled.Login
     FxCat.TEXT_MOTION -> Icons.Filled.TextRotationAngleup
     FxCat.TEXT_LOOK -> Icons.Filled.FormatColorText
@@ -534,7 +543,7 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
 @Composable
 fun AddEffectGrid(
     /** Live preview loops per effect type (rendered on the selected sticker); missing = still rendering. */
-    previews: Map<ModType, List<androidx.compose.ui.graphics.ImageBitmap>> = emptyMap(),
+    previews: Map<ModType, com.subspace.stickerlab.anim.FrameStrip> = emptyMap(),
     /** The element the effect is for (text effects only for a Text; the camera gets no text effects). */
     kind: ElementKind? = null,
     columns: Int = 4,
@@ -542,7 +551,7 @@ fun AddEffectGrid(
     tried: ModType? = null,
     onTry: ((ModType) -> Unit)? = null,
     /** Effects › Backgrounds: previews of the variations, the one tried, try / add one (by variation). */
-    bgPreviews: Map<Int, List<androidx.compose.ui.graphics.ImageBitmap>> = emptyMap(),
+    bgPreviews: Map<Int, com.subspace.stickerlab.anim.FrameStrip> = emptyMap(),
     triedBg: Int? = null,
     onTryBg: ((Int) -> Unit)? = null,
     onPickBg: ((Int) -> Unit)? = null,
@@ -565,10 +574,10 @@ fun AddEffectGrid(
             onClick = { onPickBg?.invoke(i) }, onHold = onTryBg?.let { t -> { t(i) } },
         ) {
             val frames = bgPreviews[i]
-            if (frames.isNullOrEmpty()) {
+            if (frames == null) {
                 Icon(Icons.Filled.Wallpaper, null, Modifier.size(18.dp), tint = Color(st.colors[1]).copy(alpha = 0.7f))
             } else {
-                androidx.compose.foundation.Image(frames[tick % frames.size], st.name, Modifier.fillMaxSize())
+                androidx.compose.foundation.Image(frames[tick], st.name, Modifier.fillMaxSize())
             }
         }
     }
@@ -577,7 +586,7 @@ fun AddEffectGrid(
         // searching: the matches of all tabs, by name or by their group's / category's name
         LaunchedEffect(Unit) { onBackgrounds() }
         fun hit(vararg names: String) = names.any { q in it.lowercase() }
-        val tabNames = mapOf(FxTab.EFFECTS to "Effects", FxTab.BACKGROUNDS to "Backgrounds", FxTab.TEXT to "Text", FxTab.DECALS to "Decals")
+        val tabNames = mapOf(FxTab.EFFECTS to "Effects", FxTab.BACKGROUNDS to "Backgrounds", FxTab.TEXT to "Text", FxTab.DECALS to "Decals", FxTab.SCREEN to "Screen space")
         val fx = menuCats(kind).filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }
             .map { (c, l) -> c to l.filter { hit(it.label, c.label, tabNames[c.tab].orEmpty()) } }.filter { it.second.isNotEmpty() }
         val bgs = bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci && hit(bs.styles[it].name, bs.CATEGORIES[ci]) } }
@@ -620,13 +629,17 @@ fun AddEffectGrid(
     }
     // Bones are added from the Motion tab; backgrounds, decals and text effects have their own tabs
     val decalTab = tab == FX_TAB_DECALS
-    val groups = menuCats(kind).filter { it.first.tab == if (textTab) FxTab.TEXT else if (decalTab) FxTab.DECALS else FxTab.EFFECTS }
+    val screenTab = tab == FX_TAB_SCREEN
+    val groups = menuCats(kind).filter {
+        it.first.tab == when { textTab -> FxTab.TEXT; decalTab -> FxTab.DECALS; screenTab -> FxTab.SCREEN; else -> FxTab.EFFECTS }
+    }
     if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { (c, _) -> c.label to catIcon(c) } }
     groups.forEach { (c, specs) ->
         PickerGroupTitle(c.label, nav)
         EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
     }
-    if (decalTab) Hint("Decals are drawn on or around the element (move them with the anchor). Hold one to try it; tap it then to keep it.")
+    if (screenTab) Hint("Screen space effects sit on the screen, not in the scene: camera moves and zooms do not move or cut them. Hold one to try it; tap it then to keep it.")
+    else if (decalTab) Hint("Decals are drawn on or around the element (move them with the anchor). Hold one to try it; tap it then to keep it.")
     else Hint("Hold an effect to try it on the element (orange); tap it then to keep it, close with X to drop it.")
 }
 
@@ -634,6 +647,7 @@ const val FX_TAB_EFFECTS = FxTab.EFFECTS
 const val FX_TAB_BACKGROUNDS = FxTab.BACKGROUNDS
 const val FX_TAB_TEXT = FxTab.TEXT
 const val FX_TAB_DECALS = FxTab.DECALS
+const val FX_TAB_SCREEN = FxTab.SCREEN
 
 /**
  * The add menu's categories with their effects: without Bones (added from the Motion tab) and the
@@ -658,6 +672,7 @@ fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
         Triple(FX_TAB_EFFECTS, Icons.Filled.AutoAwesome, "Effects"),
         Triple(FX_TAB_DECALS, Icons.Filled.EmojiEmotions, "Decals"),
         Triple(FX_TAB_BACKGROUNDS, Icons.Filled.Wallpaper, "Backgrounds"),
+        Triple(FX_TAB_SCREEN, Icons.Filled.Videocam, "Screen space"),
         if (textAllowed(kind)) Triple(FX_TAB_TEXT, Icons.Filled.TextFields, "Text effects") else null,
     )
     MenuTabIcons(tabs, shownFxTab(tab, kind), onTab)
@@ -769,7 +784,7 @@ fun FxBlendButton(blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
 @Composable
 private fun EffectTiles(
     specs: List<com.subspace.stickerlab.data.ModSpec>, columns: Int,
-    previews: Map<ModType, List<androidx.compose.ui.graphics.ImageBitmap>>, tick: Int,
+    previews: Map<ModType, com.subspace.stickerlab.anim.FrameStrip>, tick: Int,
     tried: ModType?, onTry: ((ModType) -> Unit)?, onPick: (ModType) -> Unit,
 ) = ColumnGrid(specs, columns) { s ->
     PickerTile(
@@ -778,7 +793,7 @@ private fun EffectTiles(
     ) {
         Box(Modifier.fillMaxSize().background(CheckerBrush), contentAlignment = Alignment.Center) {
             val frames = previews[s.type]
-            if (frames.isNullOrEmpty()) {
+            if (frames == null) {
                 Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
             } else {
                 androidx.compose.foundation.Image(frames[tick % 12 * frames.size / 12], s.label, Modifier.fillMaxSize())

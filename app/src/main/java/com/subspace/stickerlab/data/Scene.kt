@@ -455,6 +455,8 @@ data class VisualMod(
     val offset: Float = 0f,
     /** Gradient effect: a global GRADIENT [InputVariable] whose stops it uses (null = its own stops). */
     val gradientVar: String? = null,
+    /** On the screen: drawn after the camera, not moved or zoomed by it ([ScreenSpace]); null = as its type is by default. */
+    val screen: Boolean? = null,
 ) {
     val spec get() = ModSpecs.spec(type)
     fun p(key: String): Float = params[key] ?: spec.param(key)?.default ?: 0f

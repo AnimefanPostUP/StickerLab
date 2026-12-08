@@ -64,28 +64,37 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
         }
         1 -> {
             Foldout("settings/sliders", "Sliders", Icons.Filled.TouchApp) {
-                CompactToggle("Double-tap a slider to reset it (no reset buttons)", prefs.doubleTapReset) { v ->
+                CompactToggle(
+                    "Double-tap a slider to reset it (no reset buttons)", prefs.doubleTapReset, title = "Double-tap reset",
+                ) { v ->
                     set { it.copy(doubleTapReset = v) }
                 }
             }
         }
         2 -> {
             Foldout("settings/rendering", "Rendering", Icons.Filled.Bolt) {
-                CompactToggle("GPU rendering: preview and exports drawn on the graphics chip (off = CPU, slower)", prefs.gpuEffects) { v ->
+                CompactToggle(
+                    "Preview and exports drawn on the graphics chip (off = CPU, slower)", prefs.gpuEffects, title = "GPU rendering",
+                ) { v ->
                     set { it.copy(gpuEffects = v) }
                 }
                 CompactToggle(
-                    "Performance mode: skip blurs and other heavy effects in the editor's preview (unless open in the FX tab; exports draw everything)",
-                    prefs.performanceMode,
+                    "Skip blurs and other heavy effects in the editor's preview (unless open in the FX tab; exports draw everything)", prefs.performanceMode, title = "Performance mode",
                 ) { v -> set { it.copy(performanceMode = v) } }
                 CompactToggle(
-                    "Exact distortions in the preview: backgrounds under warps and the camera drawn as exports draw them (slower; exports always do)",
-                    prefs.exactPreview,
+                    "Stickers under warps drawn in the preview as exports draw them: sharper, no cut edges (slower; exports always do)", prefs.exactPreview, title = "Exact distortions",
                 ) { v -> set { it.copy(exactPreview = v) } }
-                CompactToggle("Show performance: memory use and frame times over the editor's preview", prefs.showPerf) { v ->
+                CompactToggle(
+                    "While you edit an element, the elements below and above it are kept merged into one picture each, so a change redraws only it (Normal blend only; uses some GPU memory)", prefs.combineAround, title = "Layer Pre Merging",
+                ) { v -> set { it.copy(combineAround = v) } }
+                CompactToggle(
+                    "Memory use and frame times over the editor's preview", prefs.showPerf, title = "Performance overlay",
+                ) { v ->
                     set { it.copy(showPerf = v) }
                 }
-                CompactToggle("Experimental: set the number of render workers yourself", prefs.workerCount > 0) { v ->
+                CompactToggle(
+                    "Experimental: set the number of render workers yourself", prefs.workerCount > 0, title = "Custom render workers",
+                ) { v ->
                     set { it.copy(workerCount = if (v) 3 else 0) }
                 }
                 if (prefs.workerCount > 0) {
@@ -114,7 +123,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "How much the editor may keep of drawn layers and frames, so edits and playback do not draw everything " +
                         "again. More = smoother on big projects. The free memory of the device is respected.",
                 )
-                CompactToggle("RAM saver: keep only layers that are slow to draw", prefs.ramSaver) { v ->
+                CompactToggle(
+                    "Keep only layers that are slow to draw", prefs.ramSaver, title = "RAM saver",
+                ) { v ->
                     set { it.copy(ramSaver = v) }
                 }
                 Note(
@@ -122,7 +133,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                         "each frame instead of kept, and when memory runs short the layers that save the least time go first. " +
                         "Less memory, a bit more drawing.",
                 )
-                CompactToggle("Stepped rendering: every second frame first", prefs.steppedRendering) { v ->
+                CompactToggle(
+                    "Every second frame first", prefs.steppedRendering, title = "Stepped rendering",
+                ) { v ->
                     set { it.copy(steppedRendering = v) }
                 }
                 Note("After a change, playback runs choppy at once and fills in the frames between while it plays.")
@@ -150,10 +163,14 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 PreviewCacheSetting()
             }
             Foldout("settings/cachedonly", "Cached previews only", Icons.Filled.Speed) {
-                CompactToggle("Effect menu: cached previews only (on the app logo; nothing drawn on your sticker, faster)", prefs.cachedEffectPreviews) { v ->
+                CompactToggle(
+                    "Effect menu: previews on the app logo only (nothing drawn on your sticker, faster)", prefs.cachedEffectPreviews, title = "Cached effect previews",
+                ) { v ->
                     set { it.copy(cachedEffectPreviews = v) }
                 }
-                CompactToggle("Motion menu: cached previews only (on the app logo; nothing drawn on your sticker, faster)", prefs.cachedMotionPreviews) { v ->
+                CompactToggle(
+                    "Motion menu: previews on the app logo only (nothing drawn on your sticker, faster)", prefs.cachedMotionPreviews, title = "Cached motion previews",
+                ) { v ->
                     set { it.copy(cachedMotionPreviews = v) }
                 }
             }

@@ -26,6 +26,7 @@ import com.subspace.stickerlab.data.AnchorMode
 import com.subspace.stickerlab.data.AnchorRef
 import com.subspace.stickerlab.data.BackdropSettings
 import com.subspace.stickerlab.data.ModBlend
+import com.subspace.stickerlab.data.ModGroup
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.Pattern
 import com.subspace.stickerlab.data.VisualMod
@@ -77,12 +78,20 @@ class ModContext(
     val moveTo: ((tt: Float) -> Matrix?)? = null,
     /** Where the frame is in the layer (the layer can be larger: room for copies from outside the frame). */
     val frame: RectF = RectF(0f, 0f, w.toFloat(), h.toFloat()),
+    /**
+     * What the camera sees of the layer (layer pixels), when it moves or zooms; null = the frame.
+     * Lens effects are placed in it and overlays repeat across it ([Effects.apply]).
+     */
+    val view: RectF? = null,
 ) {
     /** The same context at loop time [tt] (an effect's speed curve). */
-    fun withTime(tt: Float) = ModContext(w, h, tt, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame)
+    fun withTime(tt: Float) = ModContext(w, h, tt, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view)
 
     /** The same context working on another [l]ayer (an effect turned to a free direction). */
-    fun withLayer(l: Layer) = ModContext(w, h, t, unit, l, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame)
+    fun withLayer(l: Layer) = ModContext(w, h, t, unit, l, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view)
+
+    /** The same context with [f] as its frame (a lens effect placed in what the camera sees). */
+    fun withFrame(f: RectF) = ModContext(w, h, t, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, f, view)
 }
 
 /** Color matrices shared by the effects. */
@@ -285,13 +294,38 @@ abstract class Effects(val w: Int, val h: Int) {
                 cur.withTime(m.timing.warp(shifted(cur.t, m.offset), kotlin.math.abs(m.i("speed")).coerceAtLeast(1)))
             } else cur
             val t0 = System.nanoTime()
-            val o = runCatching { draw(m, mc, rc) }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
+            val o = runCatching { drawInView(m, mc, rc) }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
             if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); continue }
             val next = endResult(cur.layer, m.clip && o == Out.DRAWN, m.blend, m.opacity)
             FramePerf.add("fx ${m.type}", System.nanoTime() - t0)
             if (next !== cur.layer) cur = cur.withLayer(next)
         }
         return cur.layer
+    }
+
+    /**
+     * [m] drawn for what the camera sees ([ModContext.view]) (lens effects are screen space,
+     * [com.subspace.stickerlab.data.ScreenSpace], drawn after the camera): an overlay
+     * that adds to the layer (not Replace) repeated in frame-sized tiles across the view, so it
+     * covers all of it (its things already wrap around the frame); anything else as it is.
+     */
+    private fun drawInView(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val v = ctx.view ?: return draw(m, ctx, c)
+        if (m.spec.group != ModGroup.OVERLAY || m.spec.blend == ModBlend.REPLACE) return draw(m, ctx, c)
+        val f = ctx.frame
+        val fw = f.width().coerceAtLeast(1f); val fh = f.height().coerceAtLeast(1f)
+        val x0 = kotlin.math.floor((v.left - f.left) / fw).toInt(); val x1 = kotlin.math.floor((v.right - f.left - 0.01f) / fw).toInt()
+        val y0 = kotlin.math.floor((v.top - f.top) / fh).toInt(); val y1 = kotlin.math.floor((v.bottom - f.top - 0.01f) / fh).toInt()
+        // at most 7 × 7 tiles (a very far zoom shows the middle ones)
+        val out = draw(m, ctx, c)
+        if (out == Out.NONE) return out
+        for (j in y0.coerceAtLeast(-3)..y1.coerceAtMost(3)) for (i in x0.coerceAtLeast(-3)..x1.coerceAtMost(3)) {
+            if (i == 0 && j == 0) continue
+            c.save(); c.translate(i * fw, j * fh)
+            runCatching { draw(m, ctx, c) }.onFailure { onError(m, it) }
+            c.restore()
+        }
+        return out
     }
 
     // ---- helpers ---------------------------------------------------------------------------------
