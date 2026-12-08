@@ -1,6 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -160,13 +161,29 @@ fun isDanger(icon: ImageVector, label: String) =
 
 /** Small round icon button; remove / delete buttons are red unless [tint] says otherwise. */
 @Composable
-fun MiniButton(icon: ImageVector, label: String, enabled: Boolean = true, tint: Color = Color.Unspecified, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(30.dp)) {
-        val c = when {
-            tint != Color.Unspecified -> tint
-            isDanger(icon, label) -> DANGER
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun MiniButton(
+    icon: ImageVector, label: String, enabled: Boolean = true, tint: Color = Color.Unspecified,
+    /** Held: this instead of [onClick] (null = an ordinary button). */
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val c = when {
+        tint != Color.Unspecified -> tint
+        isDanger(icon, label) -> DANGER
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    if (onLongClick == null) {
+        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(30.dp)) {
+            Icon(icon, label, Modifier.size(18.dp), tint = if (enabled) c else c.copy(alpha = 0.38f))
         }
+        return
+    }
+    Box(
+        Modifier.size(30.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .then(Modifier.combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick)),
+        contentAlignment = Alignment.Center,
+    ) {
         Icon(icon, label, Modifier.size(18.dp), tint = if (enabled) c else c.copy(alpha = 0.38f))
     }
 }

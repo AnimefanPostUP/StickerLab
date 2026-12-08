@@ -407,7 +407,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         // the GPU rendering switch (Settings); cached frames are redrawn with the new setting
         viewModelScope.launch {
             appPrefs.settings.collect { s ->
+                // switched on (again): a GPU that failed earlier this session gets another try
+                if (s.gpuEffects && !GpuFx.enabled) { GpuFx.rearm(); com.subspace.stickerlab.anim.LayerCache.rearm() }
                 GpuFx.enabled = s.gpuEffects
+                com.subspace.stickerlab.anim.CpuTry.enabled = s.cpuTriedEffects
                 if (!s.gpuEffects) com.subspace.stickerlab.anim.LayerCache.clear()
                 // Finished preview frames get a fixed share; each cache is then bounded by its actual resolution.
                 frameBytes = s.cacheBytes / FRAME_SHARE
@@ -529,7 +532,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Live change (while dragging): no undo step yet. Links are applied after every change. */
     fun update(f: (AnimDoc) -> AnimDoc) {
-        _ui.update { it.copy(doc = Links.apply(com.subspace.stickerlab.data.Variables.sync(it.doc, f(it.doc)))) }
+        _ui.update { it.copy(doc = Links.apply(com.subspace.stickerlab.data.LinkedElements.adopt(it.doc, com.subspace.stickerlab.data.Variables.sync(it.doc, f(it.doc))))) }
     }
 
     /** Ends a change: one undo step (if anything changed) and an autosave. */
@@ -621,6 +624,37 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         )
         edit { d -> d.copy(elements = d.elements + b) }
         select(b.id)
+    }
+
+    /**
+     * Pack: moves effects [modIds] of element [elId] (null = all but its Bones) into an FX Bundle
+     * right under it (its first one that applies to it, else a new one), in the same order.
+     */
+    fun packMods(elId: String, modIds: List<String>? = null) {
+        val d0 = _ui.value.doc
+        val el = d0.element(elId) ?: return
+        if (el.kind == ElementKind.FX_BUNDLE || el.id == AnimDoc.CAMERA_ID) return
+        val moving = el.mods.filter { it.type != ModType.BEND && (modIds == null || it.id in modIds) }
+        if (moving.isEmpty()) { showMessage("No effects to pack"); return }
+        val ids = moving.map { it.id }.toSet()
+        val existing = d0.elements.firstOrNull { it.parentId == el.id && it.kind == ElementKind.FX_BUNDLE && it.bundle.target == BundleTarget.PARENT }
+        val bundleId = existing?.id ?: Ids.new("fb")
+        edit { d ->
+            val d1 = d.updateElement(el.id) { e -> e.copy(mods = e.mods.filter { it.id !in ids }) }
+            if (existing != null) d1.updateElement(bundleId) { b -> b.copy(mods = b.mods + moving) }
+            else d1.copy(
+                elements = d1.elements + Element(
+                    id = bundleId, name = "${el.name.ifBlank { el.kind.label }} FX", kind = ElementKind.FX_BUNDLE, parentId = el.id,
+                    bundle = BundleSettings(target = BundleTarget.PARENT), mods = moving,
+                ),
+            )
+        }
+        // links to the moved effects pointed at the element: they go
+        edit { Links.prune(it) }
+        showMessage(
+            (if (moving.size == 1) "\"${moving[0].title}\" packed" else "${moving.size} effects packed") +
+                " into ${existing?.name ?: "a new FX Bundle"}",
+        )
     }
 
     private fun scheduleSave() {
@@ -1047,7 +1081,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 name = if (e.id == id) e.name + " copy" else e.name,
                 parentId = if (e.id == id) e.parentId else ids[e.parentId] ?: e.parentId,
                 particleSprite = ids[e.particleSprite] ?: e.particleSprite,
-                mods = e.mods.map { it.copy(id = Ids.new("fx")) },
+                // a linked element keeps the source's effect ids (its own settings are kept by them); it stays linked,
+                // with the same settings unlinked
+                mods = if (e.linkedTo != null) e.mods else e.mods.map { it.copy(id = Ids.new("fx")) },
             )
         }
         edit { doc ->
@@ -1127,6 +1163,49 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun rename(id: String, name: String) = edit { it.updateElement(id) { e -> e.copy(name = name.trim()) } }
+
+    // ---- linked elements ----------------------------------------------------------------------
+
+    /**
+     * A linked copy of [id] right above it: takes everything from it live except its transform (its
+     * own place). Single settings can be unlinked later ([unlinkSetting]).
+     */
+    fun createLinkedElement(id: String) {
+        if (id == AnimDoc.CAMERA_ID) return
+        val src = _ui.value.doc.element(id) ?: return
+        val copy = src.copy(
+            id = Ids.new(src.kind.name.take(2).lowercase()),
+            name = src.name.ifBlank { src.kind.label } + " (linked)",
+            linkedTo = src.id, unlinked = emptySet(), collapsed = false,
+        )
+        edit { doc ->
+            val list = doc.elements.toMutableList()
+            list.add(list.indexOfFirst { it.id == id } + 1, copy)
+            doc.copy(elements = list)
+        }
+        select(copy.id)
+        showMessage("Linked to ${src.name.ifBlank { src.kind.label }}: all but the transform follows it")
+    }
+
+    /** The linked element's setting at [path] is kept its own from now on. */
+    fun unlinkSetting(path: String) {
+        val elId = Props.elementOf(path) ?: return
+        val rel = com.subspace.stickerlab.data.LinkedElements.rel(path) ?: return
+        edit { it.updateElement(elId) { e -> e.copy(unlinked = e.unlinked + rel) } }
+    }
+
+    /** The linked element's setting at [path] (and everything in it) follows the source again. */
+    fun relinkSetting(path: String) {
+        val elId = Props.elementOf(path) ?: return
+        val rel = com.subspace.stickerlab.data.LinkedElements.rel(path) ?: return
+        edit { it.updateElement(elId) { e -> e.copy(unlinked = e.unlinked.filter { k -> k != rel && !k.startsWith("$rel/") }.toSet()) } }
+    }
+
+    /** [id] is no longer a linked element: it keeps what it shows now as its own. */
+    fun unlinkElement(id: String) {
+        edit { it.updateElement(id) { e -> e.copy(linkedTo = null, unlinked = emptySet()) } }
+        showMessage("Unlinked: everything is its own now")
+    }
 
     /** Z offset from the parent; 0 is skipped (the step jumps over it). */
     fun setZ(id: String, z: Int) = edit { it.updateElement(id) { e -> e.withZ(z) } }
@@ -1225,6 +1304,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         discardTry()
         val el = _ui.value.selected ?: return
         val mod = withNewBlend(backgroundMod(style))
+        com.subspace.stickerlab.anim.CpuTry.target = el.id to mod.id
         update { d -> d.updateElement(el.id) { it.copy(mods = it.mods + mod) } }
         _trying.value = el.id to "fx:${mod.id}"
     }
@@ -1270,6 +1350,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         discardTry()
         val el = _ui.value.selected ?: return
         val mod = withNewBlend(VisualMod.create(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m })
+        com.subspace.stickerlab.anim.CpuTry.target = el.id to mod.id
         update { d -> d.updateElement(el.id) { it.copy(mods = it.mods + mod) } }
         _trying.value = el.id to "fx:${mod.id}"
     }
@@ -1289,6 +1370,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun keepTry() {
         val t = _trying.value ?: return
         _trying.value = null
+        com.subspace.stickerlab.anim.CpuTry.target = null
         commit()
         if (t.second.startsWith("fx:")) com.subspace.stickerlab.ui.common.Folds.set("fx/${t.first}/${t.second.removePrefix("fx:")}", true)
         else com.subspace.stickerlab.ui.common.Folds.set("mo/${t.first}/${t.second.removePrefix("mo:")}", true)
@@ -1298,6 +1380,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun discardTry() {
         val (elId, what) = _trying.value ?: return
         _trying.value = null
+        com.subspace.stickerlab.anim.CpuTry.target = null
         update { d ->
             d.updateElement(elId) { e ->
                 if (what.startsWith("fx:")) e.copy(mods = e.mods.filter { it.id != what.removePrefix("fx:") })
@@ -1734,13 +1817,52 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         rigLast = p
+        // while dragging, the shares are painted at every move but shown about 8 times a second
+        // (each update redraws the bent element and the overlay); the end of the stroke always shows
+        val now = android.os.SystemClock.uptimeMillis()
+        if (ev == RigEvent.MOVE && now - weightShown < WEIGHT_SHOW_MS) return
+        weightShown = now
         val m2 = map.copy(channels = channels).let { com.subspace.stickerlab.anim.Weights.with(it, f, channels) }
         editRig(live = ev == RigEvent.MOVE) { it.copy(weights = m2) }
         if (ev != RigEvent.MOVE) { weightWork = null; commit() }
     }
 
+    /** When a weight stroke was last shown (uptime ms), for [WEIGHT_SHOW_MS]. */
+    private var weightShown = 0L
+
     /** The weights as a colored picture over the element (Weight mode), masked by its picture. */
     private var weightImg: Triple<Any, Any?, androidx.compose.ui.graphics.ImageBitmap>? = null
+
+    /**
+     * The picture's alpha over the weights overlay's pixels ([WEIGHT_IMG]²), null = no picture. Kept
+     * while the picture, its placement and the map's bounds stay (painting changes only the shares).
+     */
+    private var weightMaskCache: Pair<List<Any?>, ByteArray?>? = null
+
+    private fun weightMask(map: com.subspace.stickerlab.data.WeightMap, st: com.subspace.stickerlab.anim.ElementState, pic: android.graphics.Bitmap?, s: Float): ByteArray? {
+        // local frame units -> picture pixels (the picture's own placement, without motion)
+        val toPic = st.content?.let { c ->
+            android.graphics.Matrix().apply { setScale(s, s); postConcat(st.world); postConcat(MatrixMath.inverse(c)) }
+        }
+        if (pic == null || toPic == null) return null
+        val mv = FloatArray(9).also { toPic.getValues(it) }
+        val key = listOf(pic, mv.toList(), map.x0, map.y0, map.x1, map.y1)
+        weightMaskCache?.takeIf { it.first == key }?.let { return it.second }
+        val n = WEIGHT_IMG
+        val w = pic.width; val h = pic.height
+        // all the picture's pixels at once (not one call per pixel)
+        val px = IntArray(w * h).also { pic.getPixels(it, 0, w, 0, 0, w, h) }
+        val out = ByteArray(n * n)
+        for (y in 0 until n) for (x in 0 until n) {
+            val lx = map.x0 + (map.x1 - map.x0) * (x + 0.5f) / n
+            val ly = map.y0 + (map.y1 - map.y0) * (y + 0.5f) / n
+            // affine: the picture placement has no perspective
+            val qx = (mv[0] * lx + mv[1] * ly + mv[2]).toInt(); val qy = (mv[3] * lx + mv[4] * ly + mv[5]).toInt()
+            if (qx in 0 until w && qy in 0 until h) out[y * n + x] = (px[qy * w + qx] ushr 24).toByte()
+        }
+        weightMaskCache = key to out
+        return out
+    }
 
     /** [r], [g], [b] at full saturation and brightness (grays, like the body's, stay as they are); 0xRRGGBB. */
     private fun strong(r: Int, g: Int, b: Int): Int {
@@ -1758,23 +1880,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val pic = st.sticker?.sticker?.takeIf { !it.isRecycled }
         val img = weightImg?.takeIf { it.first === map && it.second === pic }?.third ?: run {
             val n = WEIGHT_IMG
-            val cols = com.subspace.stickerlab.anim.Weights.colors(map, el.rig)
-            val res = map.res
-            // local frame units -> picture pixels (the picture's own placement, without motion)
-            val toPic = st.content?.let { c ->
-                android.graphics.Matrix().apply { setScale(s, s); postConcat(st.world); postConcat(MatrixMath.inverse(c)) }
+            // strong colors per cell (the body's gray stays gray), blended between cells below
+            val cols = com.subspace.stickerlab.anim.Weights.colors(map, el.rig).let { c ->
+                IntArray(c.size) { i -> strong((c[i] shr 16) and 255, (c[i] shr 8) and 255, c[i] and 255) }
             }
+            val res = map.res
+            val mask = weightMask(map, st, pic, s)
             val out = IntArray(n * n)
-            val pt = FloatArray(2)
             for (y in 0 until n) for (x in 0 until n) {
-                val lx = map.x0 + (map.x1 - map.x0) * (x + 0.5f) / n
-                val ly = map.y0 + (map.y1 - map.y0) * (y + 0.5f) / n
-                var a = 255
-                if (pic != null && toPic != null) {
-                    pt[0] = lx; pt[1] = ly; toPic.mapPoints(pt)
-                    val px = pt[0].toInt(); val py = pt[1].toInt()
-                    a = if (px in 0 until pic.width && py in 0 until pic.height) (pic.getPixel(px, py) ushr 24) else 0
-                }
+                val a = mask?.let { it[y * n + x].toInt() and 255 } ?: 255
                 if (a < 8) continue
                 // the cell's color, blended with its neighbors (smooth over the coarser grid)
                 val gx = ((x + 0.5f) * res / n - 0.5f).coerceIn(0f, res - 1f)
@@ -1787,9 +1901,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val bot = v(ix, iy + 1) * (1 - fx) + v(ix + 1, iy + 1) * fx
                     return (top * (1 - fy) + bot * fy).roundToInt().coerceIn(0, 255)
                 }
-                // strong colors (the body's gray stays gray); the preview lays them over at half opacity
-                val rgb = strong(ch(16), ch(8), ch(0))
-                out[y * n + x] = a.shl(24) or rgb
+                // the preview lays them over at half opacity
+                out[y * n + x] = a.shl(24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
             }
             val bmp = android.graphics.Bitmap.createBitmap(out, n, n, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
             weightImg = Triple(map, pic, bmp)
@@ -2054,6 +2167,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         var j = if (up) i - 1 else i + 1
         while (j in list.indices && list[j].type == ModType.BEND) j += if (up) -1 else 1
         if (i < 0 || j !in list.indices) el else { val m = list.removeAt(i); list.add(j, m); el.copy(mods = list) }
+    }
+
+    /** [modId] all the way to the start ([up], applied first) or the end of the stack (Bones keep their places). */
+    fun moveModToEnd(modId: String, up: Boolean) = editSel { el ->
+        val list = el.mods.toMutableList()
+        val i = list.indexOfFirst { it.id == modId }
+        if (i < 0) return@editSel el
+        val m = list.removeAt(i)
+        // the first / last place that is not taken by Bones (they are not listed with the effects)
+        val j = if (up) list.indexOfFirst { it.type != ModType.BEND }.let { if (it < 0) 0 else it }
+            else list.indexOfLast { it.type != ModType.BEND }.let { if (it < 0) list.size else it + 1 }
+        list.add(j, m)
+        el.copy(mods = list)
     }
 
     fun deleteMod(modId: String) {
@@ -2370,6 +2496,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val p = _ui.value.placing ?: return
         val relative = p.kind == Placing.Kind.ANCHOR || p.kind == Placing.Kind.EFFECT_ANCHOR || p.kind == Placing.Kind.PIVOT ||
             p.kind == Placing.Kind.PATH_POINT || p.kind == Placing.Kind.PATH_HANDLE
+        // Move tool, relative (setting): the element follows the finger's way from where it is, a tap does nothing
+        if (p.kind == Placing.Kind.ELEMENT && appPrefs.settings.value.relativeTransform) {
+            val start = placeDrag
+            if (start == null) {
+                if (final) return
+                val d = _ui.value.doc
+                val el = d.element(p.id) ?: return
+                val size = previewSize(d).toFloat()
+                val at = currentEval(d).parentToFrame(el, el.transform.x, el.transform.y)
+                placeDrag = (nx to ny) to (at.x / size to at.y / size)
+                return
+            }
+            val (f0, m0) = start
+            if (final) placeDrag = null
+            placeAbsolute(p, m0.first + nx - f0.first, m0.second + ny - f0.second, final)
+            return
+        }
         if (relative) {
             val start = placeDrag
             if (start == null) {
@@ -2469,8 +2612,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ClipEntry(ClipKind.ANCHOR, label(path), path, projectId, anchorRef = r, anchor = if (r.mode == AnchorMode.NAMED) d.anchor(r.anchorId) else null)
             }
             Props.Type.EFFECT -> {
-                val el = d.element(Props.elementOf(path)); val m = el?.mod(path.substringAfterLast('/'))
-                m?.let { ClipEntry(ClipKind.EFFECT, label(path), path, projectId, mods = listOf(it)) }
+                val el = d.element(Props.elementOf(path))
+                if (path.split('/').size == 3) {
+                    // all effects (not the Bones: they belong to the rig)
+                    val all = el?.mods?.filter { it.type != ModType.BEND }.orEmpty()
+                    if (all.isEmpty()) null else ClipEntry(ClipKind.EFFECT, "${el!!.name} › all effects (${all.size})", path, projectId, mods = all)
+                } else {
+                    val m = el?.mod(path.substringAfterLast('/'))
+                    m?.let { ClipEntry(ClipKind.EFFECT, label(path), path, projectId, mods = listOf(it)) }
+                }
             }
             Props.Type.MOTION -> {
                 val el = d.element(Props.elementOf(path)) ?: return
@@ -2527,6 +2677,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val m = e.mods.firstOrNull() ?: return
                 if (Props.type(path) == Props.Type.EFFECT && modId != null && e.mods.size == 1) {
                     edit { it.updateElement(elId) { el -> el.updateMod(modId) { old -> m.copy(id = old.id) } } }
+                } else if (modId == null && Props.type(path) == Props.Type.EFFECT) {
+                    // all effects: replaced by the copied ones (the Bones stay)
+                    edit { it.updateElement(elId) { el -> el.copy(mods = el.mods.filter { x -> x.type == ModType.BEND } + e.mods.map { x -> x.copy(id = Ids.new("fx")) }) } }
+                    edit { Links.prune(it) }
                 } else pasteEffectsAsNew(e, elId)
             }
             ClipKind.MOTION -> {
@@ -2612,7 +2766,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (live) update(g) else edit(g)
     }
 
-    fun removeLink(id: String) = edit { d -> d.copy(links = d.links.filter { it.id != id }) }
+    fun removeLink(id: String) {
+        // a linked element's setting: kept its own from now on
+        if (id.startsWith(Links.ELEMENT_LINK)) { unlinkSetting(id.removePrefix(Links.ELEMENT_LINK)); return }
+        edit { d -> d.copy(links = d.links.filter { it.id != id }) }
+    }
 
     /** Adds ([on]) or removes the curve that drives the value at [path] over time. */
     fun setDriver(path: String, on: Boolean) = edit { d ->
@@ -3235,6 +3393,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun moveMotion(name: String, up: Boolean) = editSel { it.copy(motion = it.motion.moved(name, up)) }
 
+    /** [name] all the way to the start ([up]) or the end of the motions. */
+    fun moveMotionToEnd(name: String, up: Boolean) = editSel { it.copy(motion = it.motion.movedToEnd(name, up)) }
+
     /** Switches a component on / off without removing it (keeps its place in the order). */
     fun switchMotion(name: String, on: Boolean) = editSel { e ->
         val mo = e.motion
@@ -3360,6 +3521,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val MAX_TEST_FRAMES = 120
         /** Side of the painted weights picture (Weight mode). */
         const val WEIGHT_IMG = 160
+        /** A weight stroke is shown at most every this many ms while dragging. */
+        const val WEIGHT_SHOW_MS = 125L
         /** A frame drawn for longer than this shows the spinner (ms). */
         const val SPINNER_DELAY_MS = 150L
         /** Share of the cache memory setting for finished preview frames (the rest: element layers). */

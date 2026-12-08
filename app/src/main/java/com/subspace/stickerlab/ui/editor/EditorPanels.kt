@@ -391,8 +391,8 @@ private fun MotionCard(
             ) {
                 Text(if (over) "= Overwrite" else "+ Additive", fontSize = 10.sp, fontWeight = FontWeight.Medium)
             }
-            MiniButton(Icons.Filled.ArrowUpward, "Earlier", enabled = index > 0) { vm.moveMotion(name, up = true) }
-            MiniButton(Icons.Filled.ArrowDownward, "Later", enabled = index < count - 1) { vm.moveMotion(name, up = false) }
+            MiniButton(Icons.Filled.ArrowUpward, "Earlier (hold: first)", enabled = index > 0, onLongClick = { vm.moveMotionToEnd(name, up = true) }) { vm.moveMotion(name, up = true) }
+            MiniButton(Icons.Filled.ArrowDownward, "Later (hold: last)", enabled = index < count - 1, onLongClick = { vm.moveMotionToEnd(name, up = false) }) { vm.moveMotion(name, up = false) }
             MiniButton(if (on) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (on) "Switch off" else "Switch on") { vm.switchMotion(name, !on) }
             MiniButton(Icons.Filled.Delete, "Remove") { vm.removeMotion(name) }
             LocalPropHost.current?.let { h -> MiniButton(Icons.Filled.MoreVert, "Copy / paste this motion") { h.open(Props.motionFx(el.id, name)) } }
@@ -521,12 +521,22 @@ fun AddMotionGrid(
     nav: PickerNav? = null,
     tried: String? = null,
     tab: Int = com.subspace.stickerlab.data.MotionTab.MOTIONS,
+    /** Search text: not blank = the matches of both tabs (by name or category). */
+    query: String = "",
     onTry: ((String) -> Unit)? = null,
     onPick: (String) -> Unit,
 ) {
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(90); tick++ } }
-    val groups = com.subspace.stickerlab.data.MotionCategories.all.filter { it.tab == tab }.map { c -> Triple(c.label, motionCatIcon(c.label), c.names) }
+    val q = query.trim().lowercase()
+    val groups = if (q.isEmpty()) {
+        com.subspace.stickerlab.data.MotionCategories.all.filter { it.tab == tab }.map { c -> Triple(c.label, motionCatIcon(c.label), c.names) }
+    } else {
+        com.subspace.stickerlab.data.MotionCategories.all.map { c ->
+            Triple(c.label, motionCatIcon(c.label), c.names.filter { n -> q in motionLabel(n).lowercase() || q in n.lowercase() || q in c.label.lowercase() })
+        }.filter { it.third.isNotEmpty() }
+    }
+    if (q.isNotEmpty() && groups.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
     if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { it.first to it.second } }
     groups.forEach { (group, _, names) ->
         PickerGroupTitle(group, nav)
@@ -534,8 +544,9 @@ fun AddMotionGrid(
             val have = n in added
             PickerTile(
                 motionLabel(n) + if (have) " ✓" else "", preview = n == tried, dim = have, picture = Color(0xFF2E2E38),
-                onClick = if (have) null else ({ onPick(n) }),
-                onHold = if (have || n == "bones" || onTry == null) null else ({ onTry(n) }),
+                // tap = try it (tap it again = keep it); Bones can't be tried; holding does nothing
+                onClick = when { have -> null; n == tried || n == "bones" || onTry == null -> ({ onPick(n) }); else -> ({ onTry(n) }) },
+                onHold = null,
             ) {
                 val frames = previews[n]
                 if (frames == null) Icon(motionIcon(n), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
@@ -543,10 +554,10 @@ fun AddMotionGrid(
             }
         }
     }
-    if (tab == com.subspace.stickerlab.data.MotionTab.SPECIAL) {
+    if (q.isEmpty() && tab == com.subspace.stickerlab.data.MotionTab.SPECIAL) {
         Hint("Special: not motions of their own. Look at / Constrain follow a target (an anchor), Path and Recorded move along a drawn or recorded path, Bones make the element floppy.")
     }
-    Hint("Each kind can be added once; ✓ = already added. Hold one to try it on the element (orange); tap it then to keep it, close with X to drop it.")
+    Hint("Each kind can be added once; ✓ = already added. Tap one to try it on the element (orange); tap it again or ✓ to keep it, X to drop it.")
 }
 
 /** The jump strip's icon of a motion category ([com.subspace.stickerlab.data.MotionCategories]). */

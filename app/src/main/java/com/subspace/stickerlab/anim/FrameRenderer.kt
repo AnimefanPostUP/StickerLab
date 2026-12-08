@@ -1272,7 +1272,8 @@ class FrameRenderer(
         val el = st.el
         // exact distortions: its effects as one shader without edges; when one of them cannot
         // join the chain, drawn again as a picture with room around the frame
-        if (!chainTry && gpu && chainable(el)) {
+        // (not while one of its effects is tried on the CPU: see [CpuTry])
+        if (!chainTry && gpu && chainable(el) && !(keepLayers && CpuTry.modFor(el.id) != null)) {
             drawElementNow(ev, st, t, gpu, chainTry = true)?.let { if (it.first is ShaderLayer) return it }
             chainFailed[el.id] = activeMods(el).hashCode()
         }
@@ -1361,22 +1362,56 @@ class FrameRenderer(
             // a background seen through a moving / zooming camera: what it sees (layer pixels)
             view = if (isBg) bgView?.let { v -> RectF(0f, 0f, s, s).also { MatrixMath.inverse(v).mapRect(it); it.offset(o, o) } } else null,
         )
+        // the effects before [at] drawn on the GPU, kept in the [LayerCache] when it can
+        fun prefixLayer(at: Int): Layer {
+            val prefix = active.subList(0, at)
+            if (!LayerCache.available) return EdgeClamp.around(edge, edge, isBg) { effects().apply(prefix, ctx) }
+            val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly"
+            return LayerCache.get(key, nodes.pins)?.let { BitmapLayer(it.bitmap) } ?: run {
+                val t0 = System.nanoTime()
+                val l = EdgeClamp.around(edge, edge, isBg) { effects().apply(prefix, ctx) }
+                if (!LayerCache.admit(key)) l else keep(key, l, edge, o, protectFor = el.id, t0 = t0, owners = setOf(el.id))?.let { BitmapLayer(it.bitmap) } ?: l
+            }
+        }
+        // an effect tried from the add menu: the effects below it from the GPU, only it (and any
+        // after it) on the CPU over them, so its shader is not compiled while the menu is held
+        val tryId = if (gpu && keepLayers && !chainTry) CpuTry.modFor(el.id) else null
+        if (tryId != null) {
+            val at = splitAt(el, active, tryId)
+            if (at >= 0) cpuTail(if (at == 0) ctx.layer else prefixLayer(at), active.subList(at, active.size), ctx, edge, isBg)?.let { return it to o }
+        }
         // an effect being edited: the effects before it are kept as they were (only it and those
         // after it are drawn again while its sliders move)
         val hot = if (gpu && keepLayers && LayerCache.available) LayerHistory.hotEffect(el.id) else null
         val split = if (chainTry) -1 else hot?.let { splitAt(el, active, it) } ?: -1
         if (split >= 1) {
-            val prefix = active.subList(0, split)
-            val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly"
-            val pre = LayerCache.get(key, nodes.pins)?.let { BitmapLayer(it.bitmap) } ?: run {
-                val t0 = System.nanoTime()
-                val l = EdgeClamp.around(edge, edge, isBg) { effects().apply(prefix, ctx) }
-                if (!LayerCache.admit(key)) l else keep(key, l, edge, o, protectFor = el.id, t0 = t0, owners = setOf(el.id))?.let { BitmapLayer(it.bitmap) } ?: l
-            }
+            val pre = prefixLayer(split)
             if (split == active.size) return pre to o
             return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(split, active.size), ctx.withLayer(pre)) } to o
         }
         return ShaderChain.around(chainTry) { EdgeClamp.around(edge, edge, isBg && !chainTry) { effects().apply(active, ctx) } } to o
+    }
+
+    /** CPU effects per layer edge, for [cpuTail]. */
+    private val cpuTryMods = HashMap<Int, ModRenderer>()
+
+    /**
+     * [tail] drawn on the CPU over [pre] (a GPU layer, read back once): the effect being tried
+     * ([CpuTry]). A new software bitmap: the frame being recorded draws it later, so nothing may
+     * reuse it. Null = could not read back (drawn on the GPU as usual).
+     */
+    private fun cpuTail(pre: Layer, tail: List<com.subspace.stickerlab.data.VisualMod>, ctx: ModContext, edge: Int, isBg: Boolean): Layer? = FramePerf.time("cpu tried effect") {
+        val soft = when (pre) {
+            // a kept layer (hardware bitmap): copied back from the GPU
+            is BitmapLayer -> pre.bitmap.copy(Bitmap.Config.ARGB_8888, true)
+            // drawn this frame: drawn on its own and read back (it is not used afterwards)
+            else -> GpuFx.render(edge, edge) { c -> pre.draw(c, 0f, 0f, null) }
+        }
+        if (soft == null || soft.width != edge || soft.height != edge) return@time null
+        val cpu = cpuTryMods.getOrPut(edge) { if (cpuTryMods.size >= 3) cpuTryMods.clear(); ModRenderer(edge, edge) }
+        val out = EdgeClamp.around(edge, edge, isBg) { cpu.apply(tail, ctx.withLayer(BitmapLayer(soft))) }
+        val bmp = (out as? BitmapLayer)?.bitmap ?: return@time null
+        BitmapLayer(if (bmp === soft) soft else bmp.copy(Bitmap.Config.ARGB_8888, false))
     }
 
     private fun drawParticles(ev: SceneEval, st: ElementState, t: Float, c: Canvas) {

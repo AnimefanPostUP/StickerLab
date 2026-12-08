@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +59,11 @@ fun HoverPanel(
     scroll: androidx.compose.foundation.ScrollState? = null,
     /** A narrow strip left of the content (e.g. jump buttons), not scrolled with it. */
     side: (@Composable ColumnScope.() -> Unit)? = null,
+    /**
+     * Set = the panel confirms: ✓ in place of the ✕ closes with [onClose] (keep), an ✕ left of it
+     * with this (throw away).
+     */
+    onCancel: (() -> Unit)? = null,
     /** A row under the header that does not scroll with the content (e.g. a search field). */
     subHeader: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -92,7 +98,10 @@ fun HoverPanel(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = header)
-                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
+                    if (onCancel != null) {
+                        IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, "Close without keeping") }
+                        IconButton(onClick = onClose) { Icon(Icons.Filled.Check, "Keep and close", tint = MaterialTheme.colorScheme.primary) }
+                    } else IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
                 }
                 subHeader?.invoke()
                 val sc = scroll ?: rememberScrollState()

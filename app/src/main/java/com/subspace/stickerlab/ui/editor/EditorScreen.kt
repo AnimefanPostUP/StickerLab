@@ -83,6 +83,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.Edit
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -386,7 +387,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 },
             )
         },
-        snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).onGloballyPositioned { screenBounds = it.boundsInRoot() }) {
             if (ui.rigTool != null) LiveScope {
@@ -450,17 +450,36 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             )
                             VisibilityMenu(eyeMenu, { eyeMenu = false }, ui, vm, prefs)
                         }
-                        // performance mode: heavy effects skipped in the preview (except the ones open in the Effects tab)
-                        HoldIconButton(
-                            Icons.Filled.Bolt,
-                            if (prefs.performanceMode) "Performance mode on: heavy effects skipped in the preview" else "Performance mode: skip heavy effects in the preview",
-                            prefs.performanceMode,
-                            onClick = {
-                                val on = !prefs.performanceMode
-                                vm.appPrefs.update { it.copy(performanceMode = on) }
-                                vm.showMessage(if (on) "Performance mode: blurs and other heavy effects are skipped in the preview (not in the export). Open one in the FX tab to see it." else "Performance mode off")
-                            },
-                        )
+                        // performance mode: heavy effects skipped in the preview (except the ones open in the Effects tab);
+                        // hold: the other preview speed switches
+                        Box {
+                            var perfMenu by remember { mutableStateOf(false) }
+                            HoldIconButton(
+                                Icons.Filled.Bolt,
+                                if (prefs.performanceMode) "Performance mode on: heavy effects skipped in the preview (hold for more)" else "Performance mode: skip heavy effects in the preview (hold for more)",
+                                prefs.performanceMode,
+                                onClick = {
+                                    val on = !prefs.performanceMode
+                                    vm.appPrefs.update { it.copy(performanceMode = on) }
+                                    vm.showMessage(if (on) "Performance mode: blurs and other heavy effects are skipped in the preview (not in the export). Open one in the FX tab to see it." else "Performance mode off")
+                                },
+                                onLongClick = { perfMenu = true },
+                            )
+                            androidx.compose.material3.DropdownMenu(perfMenu, { perfMenu = false }) {
+                                @Composable
+                                fun item(label: String, on: Boolean, flip: (com.subspace.stickerlab.data.AppSettings) -> com.subspace.stickerlab.data.AppSettings) =
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(label, fontSize = 13.sp) },
+                                        trailingIcon = { androidx.compose.material3.Switch(on, null, Modifier.scale(0.7f)) },
+                                        // stays open: several can be switched in a row
+                                        onClick = { vm.appPrefs.update(flip) },
+                                    )
+                                item("Performance mode", prefs.performanceMode) { it.copy(performanceMode = !it.performanceMode) }
+                                item("Performance overlay", prefs.showPerf) { it.copy(showPerf = !it.showPerf) }
+                                item("Layer Pre Merging", prefs.combineAround) { it.copy(combineAround = !it.combineAround) }
+                                item("Exact distortions", prefs.exactPreview) { it.copy(exactPreview = !it.exactPreview) }
+                            }
+                        }
                         HoldIconButton(
                             AppIcons.Checker, "Preview background (hold for options)", backgroundOpen,
                             onClick = { backgroundOpen = !backgroundOpen }, onLongClick = { backgroundOpen = true },
@@ -586,10 +605,34 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         // which element the tabs edit
                         if (tab in listOf(EditorTab.ELEMENT, EditorTab.MOTION, EditorTab.BONES, EditorTab.EFFECTS)) {
                             ui.selected?.let { sel ->
-                                Text(
-                                    "Editing: ${sel.name.ifBlank { sel.kind.label }} (${sel.kind.label})",
-                                    fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp),
-                                )
+                                // the Effects tab: how many effects are on, of all (Bones not counted: own tab)
+                                val fx = if (tab == EditorTab.EFFECTS) sel.mods.filter { it.type != com.subspace.stickerlab.data.ModType.BEND } else null
+                                var renaming by remember(sel.id) { mutableStateOf(false) }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "Editing: ${sel.name.ifBlank { sel.kind.label }} (${sel.kind.label})" + (fx?.let { l -> "  (${l.count { it.on }}/${l.size})" } ?: "") +
+                                            (doc.element(sel.linkedTo)?.let { s -> "  ⛓ ${s.name.ifBlank { s.kind.label }}" } ?: ""),
+                                        fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(start = 4.dp).weight(1f, fill = false),
+                                    )
+                                    if (sel.id != com.subspace.stickerlab.data.AnimDoc.CAMERA_ID) {
+                                        Box(
+                                            Modifier.padding(start = 2.dp).size(24.dp).clip(RoundedCornerShape(12.dp)).clickable { renaming = true },
+                                            contentAlignment = Alignment.Center,
+                                        ) { Icon(Icons.Filled.Edit, "Rename", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary) }
+                                    }
+                                }
+                                if (renaming) {
+                                    var name by remember { mutableStateOf(sel.name) }
+                                    androidx.compose.material3.AlertDialog(
+                                        onDismissRequest = { renaming = false },
+                                        title = { Text("Name") },
+                                        text = { androidx.compose.material3.OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text(sel.kind.label) }) },
+                                        confirmButton = { TextButton(onClick = { renaming = false; vm.rename(sel.id, name) }) { Text("OK") } },
+                                        dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
+                                    )
+                                }
                             }
                         }
                         com.subspace.stickerlab.ui.common.Folds.scope = tab.name
@@ -740,10 +783,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             var moTab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(com.subspace.stickerlab.data.MotionTab.MOTIONS) }
             // search in the add-effect menu (the field under its title row), and the blend it adds effects with
             var fxQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+            var moQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
             val fxBlend by vm.newFxBlend.collectAsStateWithLifecycle()
             HoverPanel(
                 visible = addEffectOpen,
                 onClose = { vm.keepTry(); addEffectOpen = false },
+                onCancel = { vm.discardTry(); addEffectOpen = false },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 header = {
                     Text("Fx → ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -780,6 +825,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             HoverPanel(
                 visible = addMotionOpen,
                 onClose = { vm.keepTry(); addMotionOpen = false },
+                onCancel = { vm.discardTry(); addMotionOpen = false },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 header = {
                     Text("Add motion to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
@@ -789,6 +835,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 },
                 scroll = moNav.scroll,
                 side = { PickerStrip(moNav) },
+                subHeader = { MenuSearchField(moQuery, { moQuery = it }, "Search motions", Modifier.fillMaxWidth().padding(bottom = 4.dp)) },
             ) {
                 val moPreviews by vm.motionThumbs.collectAsStateWithLifecycle()
                 LaunchedEffect(addMotionOpen, ui.selected?.id) { if (addMotionOpen) vm.requestMotionThumbs() }
@@ -796,8 +843,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 val added = (ui.selected?.motion?.components()?.toSet() ?: emptySet()) - setOfNotNull(tried) +
                     (if (ui.selected?.mods?.any { it.type == com.subspace.stickerlab.data.ModType.BEND } == true) setOf("bones") else emptySet())
                 androidx.compose.runtime.CompositionLocalProvider(LocalHoldMarks provides rememberHoldMarks(added)) {
-                    LaunchedEffect(moTab) { moNav.scroll.scrollTo(0) }
-                    AddMotionGrid(moPreviews, added, prefs.pickerColumns, moNav, tried, moTab, onTry = vm::tryMotion) { n ->
+                    LaunchedEffect(moTab, moQuery.isBlank()) { moNav.scroll.scrollTo(0) }
+                    AddMotionGrid(moPreviews, added, prefs.pickerColumns, moNav, tried, moTab, moQuery, onTry = vm::tryMotion) { n ->
                         when {
                             n == tried -> vm.keepTry()
                             n == "bones" -> { vm.discardTry(); vm.addBones() }
@@ -832,6 +879,18 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 )
             }
             com.subspace.stickerlab.ui.common.TypingBar(typing, Modifier.align(Alignment.BottomCenter))
+            // messages at the top of the screen in a see-through box (nothing to tap: touches pass through)
+            SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 6.dp)) { data ->
+                Box(
+                    Modifier.clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.3f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        data.visuals.message, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp,
+                        style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 3f)),
+                    )
+                }
+            }
         }
     }
     }
@@ -1076,6 +1135,22 @@ private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, modifier: Modifi
     }
 }
 
+/**
+ * What actually draws the preview: the Settings switch only asks for the GPU; a failure turns it
+ * (or the kept layers) off for the session without the switch showing it.
+ */
+private fun renderModeLine(): String {
+    val gpu = com.subspace.stickerlab.anim.GpuFx
+    val lc = com.subspace.stickerlab.anim.LayerCache
+    return when {
+        !gpu.enabled -> "Render CPU (switched off)"
+        gpu.failReason != null -> "Render CPU · GPU failed: ${gpu.failReason}"
+        lc.failReason != null -> "Render GPU · layer cache failed: ${lc.failReason}"
+        !lc.available -> "Render GPU · no layer cache (Android < 14)"
+        else -> "Render GPU · layer cache on"
+    }
+}
+
 /** Memory and frame times over the preview (Settings → "Show performance"). */
 @Composable
 private fun PerfOverlay(p: PerfStats, modifier: Modifier = Modifier) {
@@ -1088,6 +1163,7 @@ private fun PerfOverlay(p: PerfStats, modifier: Modifier = Modifier) {
         "Draw ${ms(p.drawMs)} ms · ahead ${ms(p.aheadMs)} ms",
         "Frametime ${ms(p.frameMs)} / max ${ms(p.frameMaxMs)} ms (${p.targetMs})",
         "Edit → screen ${ms(p.editMs)} ms",
+        renderModeLine(),
     )
     Surface(shape = RoundedCornerShape(6.dp), color = Color.Black.copy(alpha = 0.6f), contentColor = Color.White, modifier = modifier) {
         Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
@@ -1095,7 +1171,7 @@ private fun PerfOverlay(p: PerfStats, modifier: Modifier = Modifier) {
                 Text(
                     l, fontSize = 10.sp, lineHeight = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                     // the time between frames turns orange when frames come late (stutter)
-                    color = if (i == 4 && slow) Color(0xFFFFB74D) else Color.White,
+                    color = if ((i == 4 && slow) || (i == 6 && !l.startsWith("Render GPU ·"))) Color(0xFFFFB74D) else Color.White,
                 )
             }
         }

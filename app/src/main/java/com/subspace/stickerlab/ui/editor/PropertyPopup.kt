@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Timeline
@@ -160,9 +161,18 @@ fun PropertyPopupContent(
         )
         if (type == Props.Type.EFFECT) {
             val elId = Props.elementOf(path) ?: ""
+            // the whole list (`e/<id>/x`) or one effect
+            val all = path.split('/').size == 3
             val modId = path.substringAfterLast('/')
-            TextButton(onClick = { vm.select(elId); vm.duplicateMod(modId) }) { Text("Duplicate", fontSize = 12.sp) }
-            TextButton(onClick = { vm.select(elId); vm.deleteMod(modId); onClose() }, colors = DangerText()) {
+            if (!all) TextButton(onClick = { vm.select(elId); vm.duplicateMod(modId) }) { Text("Duplicate", fontSize = 12.sp) }
+            // into an FX Bundle under the element (not for a bundle's own effects or the camera's)
+            val owner = doc.element(elId)
+            if (owner != null && owner.kind != com.subspace.stickerlab.data.ElementKind.FX_BUNDLE && owner.id != com.subspace.stickerlab.data.AnimDoc.CAMERA_ID) {
+                TextButton(onClick = { vm.packMods(elId, if (all) null else listOf(modId)); onClose() }) {
+                    Icon(Icons.Filled.Inventory2, null, Modifier.size(16.dp)); Text(if (all) " Pack all" else " Pack", fontSize = 12.sp)
+                }
+            }
+            if (!all) TextButton(onClick = { vm.select(elId); vm.deleteMod(modId); onClose() }, colors = DangerText()) {
                 Icon(Icons.Filled.Delete, null, Modifier.size(16.dp)); Text(" Delete", fontSize = 12.sp)
             }
         }
@@ -198,7 +208,12 @@ fun PropertyPopupContent(
                 if (type == Props.Type.EFFECT) {
                     MiniButton(Icons.Filled.LibraryAdd, "Add as new effect") { vm.pasteEffectsAsNew(e, Props.elementOf(path) ?: return@MiniButton) }
                 }
-                MiniButton(Icons.Filled.ContentPaste, if (type == Props.Type.EFFECT) "Overwrite this effect" else "Paste") { vm.paste(e, path) }
+                val pasteLabel = when {
+                    type != Props.Type.EFFECT -> "Paste"
+                    path.split('/').size == 3 -> "Replace all effects"
+                    else -> "Overwrite this effect"
+                }
+                MiniButton(Icons.Filled.ContentPaste, pasteLabel) { vm.paste(e, path) }
                 MiniButton(Icons.Filled.Link, "Link to it (live)", enabled = canLink) { vm.linkFrom(e, path) }
             }
         }
@@ -210,8 +225,36 @@ fun PropertyPopupContent(
     // links
     SectionDivider()
     val incoming = Links.into(doc, path)
-    if (incoming != null) {
+    // a linked element's setting kept its own: can follow the source again
+    val linkedOwner = doc.element(Props.elementOf(path))?.takeIf { e -> e.linkedTo != null && doc.element(e.linkedTo) != null }
+    val keptOwn = incoming == null && linkedOwner != null && com.subspace.stickerlab.data.LinkedElements.rel(path)?.let {
+        it.substringBefore('/') != "t" && com.subspace.stickerlab.data.LinkedElements.isUnlinked(linkedOwner, it)
+    } == true
+    if (incoming != null && incoming.id.startsWith(Links.ELEMENT_LINK)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Link, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "Linked element: follows " + Props.label(doc, incoming.source), Modifier.weight(1f), fontSize = 12.sp,
+                fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.tertiary, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            TextButton(onClick = { vm.unlinkSetting(path) }, colors = DangerText()) {
+                Icon(Icons.Filled.LinkOff, null, Modifier.size(16.dp)); Text(" Unlink", fontSize = 12.sp)
+            }
+        }
+        Hint("Unlink keeps this setting its own; everything else still follows the source.")
+    } else if (incoming != null) {
         LinkEditor(incoming, doc, vm, direct = incoming.target == path)
+    } else if (keptOwn) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Own value (linked element: not following ${linkedOwner!!.let { doc.element(it.linkedTo) }?.name ?: "its source"})",
+                Modifier.weight(1f), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = { vm.relinkSetting(path) }) {
+                Icon(Icons.Filled.Link, null, Modifier.size(16.dp)); Text(" Relink", fontSize = 12.sp)
+            }
+        }
     } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Not linked", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

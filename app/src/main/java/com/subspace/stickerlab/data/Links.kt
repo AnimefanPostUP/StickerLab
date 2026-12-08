@@ -7,8 +7,10 @@ object Links {
      * Links whose source or target no longer exists are skipped (and can be cleaned up with [prune]).
      */
     fun apply(doc: AnimDoc): AnimDoc {
-        if (doc.links.isEmpty()) return doc
-        var d = doc
+        // linked elements first: links may read from or write into them
+        val synced = LinkedElements.sync(doc)
+        if (synced.links.isEmpty()) return synced
+        var d = synced
         for (l in doc.links) {
             if (!l.enabled || l.source == l.target) continue
             if (!Props.exists(d, l.source) || !Props.exists(d, l.target)) continue
@@ -26,7 +28,14 @@ object Links {
         LinkKind.TEXT -> Props.text(d, l.source)?.let { Props.setText(d, l.target, it) } ?: d
         LinkKind.ANCHOR -> Props.anchorRef(d, l.source)?.let { Props.setAnchorRef(d, l.target, it) } ?: d
         LinkKind.IMAGE -> Props.image(d, l.source)?.let { Props.setImage(d, l.target, it) } ?: d
-        LinkKind.EFFECT -> {
+        LinkKind.EFFECT -> if (l.source.split('/').size == 3) {
+            // all effects (`e/x/x`): the target gets the source's list (its own Bones stay)
+            val s = d.element(Props.elementOf(l.source)); val te = Props.elementOf(l.target)
+            if (s == null || te == null) d
+            else d.updateElement(te) { el ->
+                el.copy(mods = el.mods.filter { it.type == ModType.BEND } + s.mods.filter { it.type != ModType.BEND })
+            }
+        } else {
             val se = Props.elementOf(l.source); val te = Props.elementOf(l.target)
             val sm = d.element(se)?.mod(l.source.substringAfterLast('/'))
             if (sm == null || te == null) d
@@ -76,6 +85,13 @@ object Links {
 
     /** The link driving [path] (null = not linked). */
     fun into(doc: AnimDoc, path: String): PropLink? = doc.links.lastOrNull { it.target == path || covers(it, path) }
+        ?: LinkedElements.sourceOf(doc, path)?.let { src ->
+            // a linked element's setting: shown as a link from the source (id "le:" = not in the list, unlinked instead of removed)
+            PropLink(id = ELEMENT_LINK + path, kind = kindFor(path), source = LinkedElements.sourcePath(path, src), target = path)
+        }
+
+    /** Id prefix of the links [into] reports for linked elements' settings. */
+    const val ELEMENT_LINK = "le:"
 
     /** True when [l] (a whole-group link) writes [path]. */
     private fun covers(l: PropLink, path: String): Boolean = when (l.kind) {
@@ -114,8 +130,8 @@ object Links {
         if (source == target) return false
         val a = Props.type(source); val b = Props.type(target)
         if (a != b) return false
-        // one motion effect ↔ one, all ↔ all
-        if (a == Props.Type.MOTION) return source.split('/').size == target.split('/').size
+        // one motion effect / effect ↔ one, all ↔ all
+        if (a == Props.Type.MOTION || a == Props.Type.EFFECT) return source.split('/').size == target.split('/').size
         return true
     }
 }

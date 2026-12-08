@@ -313,9 +313,20 @@ object LayerCache {
         override fun onLowMemory() { ScratchPool.clear(); clear() }
     }
 
+    /** Why keeping layers was switched off this session ([failed]); null = it was not. */
+    @Volatile var failReason: String? = null
+        private set
+
+    /** Try keeping layers again after a failure (not on Android < 14, which cannot). */
+    fun rearm() {
+        if (failReason == null) return
+        failReason = null; broken = android.os.Build.VERSION.SDK_INT < 34
+    }
+
     fun failed(t: Throwable) {
         if (broken) return
         broken = true
+        failReason = "${t.javaClass.simpleName}: ${t.message}".take(80)
         Log.w(TAG, "keeping layers on the GPU failed, every layer is drawn every frame", t)
         clear()
     }

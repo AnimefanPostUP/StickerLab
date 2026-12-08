@@ -70,6 +70,14 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     set { it.copy(doubleTapReset = v) }
                 }
             }
+            Foldout("settings/touch", "Touch", Icons.Filled.PanTool) {
+                CompactToggle(
+                    "An effect's drag handle has to be held a moment before it moves the effect, so scrolling over it doesn't reorder", prefs.holdToDrag, title = "Hold to drag",
+                ) { v -> set { it.copy(holdToDrag = v) } }
+                CompactToggle(
+                    "Move tool: dragging moves the element by the finger's way from where it is (off = absolute: it jumps under the finger)", prefs.relativeTransform, title = "Relative move",
+                ) { v -> set { it.copy(relativeTransform = v) } }
+            }
         }
         2 -> {
             Foldout("settings/rendering", "Rendering", Icons.Filled.Bolt) {
@@ -78,6 +86,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 ) { v ->
                     set { it.copy(gpuEffects = v) }
                 }
+                CompactToggle(
+                    "While you hold an effect in the add menu, only it is drawn on the CPU over the GPU layers below, so it shows at once instead of waiting for the GPU to prepare its shader", prefs.cpuTriedEffects, title = "Tried effects on the CPU",
+                ) { v -> set { it.copy(cpuTriedEffects = v) } }
                 CompactToggle(
                     "Skip blurs and other heavy effects in the editor's preview (unless open in the FX tab; exports draw everything)", prefs.performanceMode, title = "Performance mode",
                 ) { v -> set { it.copy(performanceMode = v) } }

@@ -289,6 +289,13 @@ data class Element(
     val shapeColors: Map<String, Int> = emptyMap(),
     /** CAMERA: its lens values by key (see [LensSpecs]); missing = default. */
     val lens: Map<String, Float> = emptyMap(),
+    /**
+     * Linked element: everything but its own place (transform, hierarchy, name, visibility) is
+     * taken from this element live ([LinkedElements]); null = not linked.
+     */
+    val linkedTo: String? = null,
+    /** Linked element: the settings it keeps its own (paths relative to it, e.g. "x/<fx>/amount", "m", "img"). */
+    val unlinked: Set<String> = emptySet(),
 ) {
     /** CAMERA: lens value [key] (or its default). */
     fun lensValue(key: String): Float = lens[key] ?: LensSpecs.param(key)?.default ?: 0f

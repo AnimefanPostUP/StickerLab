@@ -30,6 +30,15 @@ object GpuFx {
     @Volatile var enabled = true
     /** Unit tests (Robolectric) have no GPU: there it is never tried. */
     @Volatile private var broken = android.os.Build.FINGERPRINT == "robolectric"
+    /** Why the GPU was switched off this session ([fail]); null = it was not. Shown in the perf overlay. */
+    @Volatile var failReason: String? = null
+        private set
+
+    /** Try the GPU again after a failure (the Settings switch turned on again). */
+    fun rearm() {
+        if (android.os.Build.FINGERPRINT == "robolectric") return
+        broken = false; failReason = null
+    }
 
     /** Off-screen target of one size. */
     private class Target(w: Int, h: Int) {
@@ -61,6 +70,7 @@ object GpuFx {
         var keeps = 0; var keepTime = 0L
     }
     private const val STATS_EVERY = 20
+    private const val SLOW_DRAW_NS = 40_000_000L
 
     /** A few sizes at a time (preview layer, padded layer, export), most recent last. Guarded by `this`. */
     private val targets = LinkedHashMap<Long, Target>()
@@ -153,6 +163,7 @@ object GpuFx {
     fun fail(t: Throwable) {
         if (broken) return
         broken = true
+        failReason = "${t.javaClass.simpleName}: ${t.message}".take(80)
         Log.w(TAG, "GPU rendering failed, using the CPU", t)
         synchronized(this) { targets.values.forEach { it.close() }; targets.clear() }
     }
@@ -210,6 +221,9 @@ object GpuFx {
         val image = t.reader.acquireLatestImage() ?: throw IllegalStateException("no image")
         val f0 = System.nanoTime()
         synchronized(Stats) { Stats.sync += f0 - s0 }
+        // a single slow draw (the averages hide it): the GPU compiling a shader it has not seen
+        // before shows up here, the first frame after an effect is added or a chain changes
+        if (f0 - s0 > SLOW_DRAW_NS) Log.d("StickerLabPerf", "slow gpu frame %dx%d: draw %.1f ms (shader compile on first use?)".format(t.node.width, t.node.height, (f0 - s0) / 1e6))
         try {
             // the buffer is handed over before the GPU has finished drawing into it: reading it
             // back right away gives a blank or half drawn frame (white flashes in the preview)

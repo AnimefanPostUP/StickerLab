@@ -58,6 +58,8 @@ data class AppSettings(
     val newOpen: Boolean = true,
     /** Frames drawn on the GPU (preview and exports; off = always the CPU). */
     val gpuEffects: Boolean = true,
+    /** An effect tried from the add menu is drawn on the CPU over the GPU layers ([com.subspace.stickerlab.anim.CpuTry]). */
+    val cpuTriedEffects: Boolean = true,
     /**
      * The most memory the editor's preview caches may use (MB): finished element layers on the GPU
      * and rendered frames. The device's free memory can still allow less.
@@ -127,6 +129,10 @@ data class AppSettings(
     val combineAround: Boolean = true,
     /** Stepped rendering: after a change every second frame is drawn first, so playback runs (choppy) sooner. */
     val steppedRendering: Boolean = true,
+    /** Effects list: the drag handle has to be held a moment before it drags (a quick swipe over it scrolls). */
+    val holdToDrag: Boolean = true,
+    /** Move tool: a drag moves the element by the finger's way (relative), instead of putting it under the finger. */
+    val relativeTransform: Boolean = true,
 ) {
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20

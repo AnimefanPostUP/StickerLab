@@ -31,6 +31,8 @@ object Props {
     fun motion(el: String, fx: String, which: String) = "e/$el/m/$fx/$which"
     fun motionFx(el: String, fx: String) = "e/$el/m/$fx"
     fun motionAll(el: String) = "e/$el/m"
+    /** All of an element's effects (copy / paste / link them as one). */
+    fun effectsAll(el: String) = "e/$el/x"
     fun motionAnchor(el: String, fx: String) = "e/$el/m/$fx/anchor"
     fun mod(el: String, mod: String) = "e/$el/x/$mod"
     fun modParam(el: String, mod: String, key: String) = "e/$el/x/$mod/$key"
@@ -107,7 +109,7 @@ object Props {
                 else -> if (p[4] == "anchor") Type.ANCHOR else Type.NUMBER
             }
             p[2] == "x" -> when (p.size) {
-                4 -> Type.EFFECT
+                3, 4 -> Type.EFFECT
                 else -> if (p[4] == "anchor") Type.ANCHOR else Type.NUMBER
             }
             p[2] == "p" -> if (p.size == 3) Type.PARTICLES else Type.NUMBER
@@ -466,6 +468,7 @@ object Props {
                 when {
                     p[2] == "xt" -> "$mn › Text"
                     p[2] == "xc" -> "$mn › " + (m?.spec?.color(p.getOrNull(4).orEmpty())?.label ?: "Color")
+                    p.size == 3 -> "Effects (all)"
                     p.size == 4 -> mn
                     p[4] == "anchor" -> "$mn › Anchor"
                     p[4] == "@opacity" -> "$mn › Opacity"

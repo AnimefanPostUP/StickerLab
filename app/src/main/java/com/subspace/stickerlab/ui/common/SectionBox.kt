@@ -1,6 +1,7 @@
 package com.subspace.stickerlab.ui.common
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -31,18 +33,31 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
+ * The [SectionBox] keys of the card around (an effect's boxes): holding one box's title folds or
+ * unfolds all of them. Null = no group (holding folds only the box itself).
+ */
+val LocalFoldGroup = compositionLocalOf<List<String>?> { null }
+
+/** Every fold of [keys] opened ([open]) or closed. */
+fun setFolds(keys: List<String>, open: Boolean) = keys.forEach { Folds.set(it, open) }
+
+/**
  * A group of settings inside a card: a thin outlined box whose small [title] sits in a gap of the
  * top line, on the left (like a form's fieldset). Tapping the title folds it; folded, the box
  * shrinks to a dashed outline with the title and [count] of settings. Deliberately unlike
  * the panel foldouts (a filled bar with an icon), so the two are not mixed up while scrolling.
- * Open / closed is kept in [Folds] under [key].
+ * Open / closed is kept in [Folds] under [key]. Holding the title: every box of the card's
+ * [LocalFoldGroup] folded (this one open) or unfolded (this one folded).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SectionBox(
     key: String,
@@ -56,6 +71,8 @@ fun SectionBox(
     val line = if (open) MaterialTheme.colorScheme.outline.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant
     val ink = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     var labelWidth by remember { mutableIntStateOf(0) }
+    val group = LocalFoldGroup.current
+    val haptic = LocalHapticFeedback.current
     val labelStart = 10.dp
     val half = 8.dp // the label's middle: where the top line runs
     Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp)) {
@@ -97,7 +114,11 @@ fun SectionBox(
             Modifier.padding(start = labelStart).height(half * 2)
                 .onSizeChanged { labelWidth = it.width }
                 .clip(RoundedCornerShape(4.dp))
-                .clickable { Folds.set(key, !open) }
+                .combinedClickable(
+                    onClickLabel = if (open) "Fold" else "Unfold",
+                    onLongClickLabel = if (open) "Fold all" else "Unfold all",
+                    onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); setFolds(group ?: listOf(key), !open) },
+                ) { Folds.set(key, !open) }
                 .padding(end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

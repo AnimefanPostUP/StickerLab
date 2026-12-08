@@ -125,7 +125,7 @@ object Drivers {
             d = Props.setNumber(d, dr.path, spec?.clamp(v) ?: v)
             any = true
         }
-        if (any && d.links.isNotEmpty()) d = Links.apply(d)
+        if (any && (d.links.isNotEmpty() || d.elements.any { it.linkedTo != null })) d = Links.apply(d)
         return d
     }
 }

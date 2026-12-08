@@ -256,6 +256,14 @@ data class MotionSettings(
         return copy(order = list)
     }
 
+    /** [name] to the start ([up]) or the end of the order. */
+    fun movedToEnd(name: String, up: Boolean): MotionSettings {
+        val list = components().toMutableList()
+        if (!list.remove(name)) return this
+        if (up) list.add(0, name) else list.add(name)
+        return copy(order = list)
+    }
+
     fun switched(name: String, on: Boolean): MotionSettings = when (name) {
         "path" -> copy(path = path.copy(on = on))
         "recorded" -> copy(recorded = recorded.copy(on = on))

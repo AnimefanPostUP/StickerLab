@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.SubdirectoryArrowRight
@@ -403,12 +404,14 @@ private fun LayerRow(
                 if (el.kind == ElementKind.FX_BUNDLE) add("→ " + el.bundle.target.label.lowercase())
                 if (el.placeholder) add("placeholder")
                 if (doc.element(el.parentId) != null) add("z " + if (el.z > 0) "+${el.z}" else "${el.z}")
+                doc.element(el.linkedTo)?.let { s -> add("⛓ " + s.name.ifBlank { s.kind.label } + if (el.unlinked.isEmpty()) "" else " (${el.unlinked.size} own)") }
                 if (el.mods.isNotEmpty()) add("${el.mods.count { it.on }} fx")
                 if (el.motion.anyOn) add("moves")
                 if (doc.anchors.any { it.elementId == el.id }) add("${doc.anchors.count { it.elementId == el.id }} ⚓")
             }.joinToString(" · ")
             Text(info, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
+        MiniButton(Icons.Filled.Edit, "Rename") { renaming = true }
         MiniButton(if (el.visible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (el.visible) "Hide" else "Show") {
             vm.edit { it.updateElement(el.id) { e -> e.copy(visible = !e.visible) } }
         }
@@ -419,6 +422,11 @@ private fun LayerRow(
             DropdownMenu(menu, { menu = false }) {
                 DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menu = false; renaming = true })
                 DropdownMenuItem(text = { Text(if (r.hasChildren) "Duplicate with content" else "Duplicate") }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null) }, onClick = { menu = false; vm.duplicateElement(el.id) })
+                // a copy that follows this one live (all but the transform)
+                DropdownMenuItem(text = { Text("Create linked element") }, leadingIcon = { Icon(Icons.Filled.Link, null) }, onClick = { menu = false; vm.createLinkedElement(el.id) })
+                if (el.linkedTo != null) {
+                    DropdownMenuItem(text = { Text("Unlink (make it its own)") }, leadingIcon = { Icon(Icons.Filled.LinkOff, null) }, onClick = { menu = false; vm.unlinkElement(el.id) })
+                }
                 if (el.parentId != null) {
                     DropdownMenuItem(text = { Text("Detach (top level)") }, leadingIcon = { Icon(Icons.Filled.LinkOff, null) }, onClick = { menu = false; vm.setParent(el.id, null) })
                 }
@@ -555,7 +563,7 @@ fun MiniHierarchy(
     // no bone rows here (their key would be their element's id twice)
     val rows = remember(doc) { tree(doc, bones = false) }
     // only the first row that folds shows that rows can be held
-    val firstFold = rows.firstOrNull { it.hasChildren }?.el?.id
+    val firstFold = rows.firstOrNull()?.el?.id
     val selId = ui.selected?.id
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     var addMenu by remember { mutableStateOf(false) }
@@ -598,6 +606,9 @@ fun MiniHierarchy(
             val r = rows[i]
             val el = r.el
             val sel = el.id == selId
+            var rowMenu by remember { mutableStateOf(false) }
+            var renaming by remember { mutableStateOf(false) }
+            Box {
             Row(
                 Modifier.fillMaxWidth().height(22.dp)
                     .background(if (sel) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
@@ -608,7 +619,8 @@ fun MiniHierarchy(
                             if (sel) vm.edit { it.updateElement(el.id) { e -> e.copy(visible = !e.visible) } }
                             else { vm.select(el.id); onPicked(el) }
                         },
-                        onLongClick = { if (r.hasChildren) vm.edit { it.updateElement(el.id) { e -> e.copy(collapsed = !e.collapsed) } } },
+                        // hold: rename, fold / unfold
+                        onLongClick = { rowMenu = true },
                     )
                     .padding(start = (2 + r.depth * 7).dp, end = 2.dp)
                     .alpha(if (doc.shown(el)) 1f else 0.45f),
@@ -621,6 +633,26 @@ fun MiniHierarchy(
                     el.name.ifBlank { el.kind.label }, fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                     textDecoration = if (el.visible) null else androidx.compose.ui.text.style.TextDecoration.LineThrough,
+                )
+            }
+            DropdownMenu(rowMenu, { rowMenu = false }) {
+                if (el.id != AnimDoc.CAMERA_ID) {
+                    DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { rowMenu = false; renaming = true })
+                }
+                if (r.hasChildren) DropdownMenuItem(
+                    text = { Text(if (el.collapsed) "Unfold" else "Fold") },
+                    onClick = { rowMenu = false; vm.edit { it.updateElement(el.id) { e -> e.copy(collapsed = !e.collapsed) } } },
+                )
+            }
+            }
+            if (renaming) {
+                var name by remember { mutableStateOf(el.name) }
+                AlertDialog(
+                    onDismissRequest = { renaming = false },
+                    title = { Text("Name") },
+                    text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text(el.kind.label) }) },
+                    confirmButton = { TextButton(onClick = { renaming = false; vm.rename(el.id, name) }) { Text("OK") } },
+                    dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
                 )
             }
         }

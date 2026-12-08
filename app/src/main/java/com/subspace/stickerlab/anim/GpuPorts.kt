@@ -27,7 +27,12 @@ internal object GpuPorts {
         val full = EdgeClamp.source(src)
         if (synchronized(failed) { full in failed }) return null
         return try {
-            RuntimeShader(full).apply(setup).also { if (full !== src) EdgeClamp.setEdge(it) }
+            val t0 = System.nanoTime()
+            val sh = RuntimeShader(full)
+            val took = System.nanoTime() - t0
+            // the AGSL source is parsed again for every new shader (each frame, each effect)
+            if (took > 3_000_000L) android.util.Log.d("StickerLabPerf", "shader $name parsed in %.1f ms (%d chars)".format(took / 1e6, full.length))
+            sh.apply(setup).also { if (full !== src) EdgeClamp.setEdge(it) }
         } catch (e: RuntimeException) {
             synchronized(failed) { failed += full }
             android.util.Log.w("GpuPorts", "shader $name does not compile, drawn on the CPU", e)

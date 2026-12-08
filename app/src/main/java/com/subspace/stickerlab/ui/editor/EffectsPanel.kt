@@ -48,6 +48,9 @@ import androidx.compose.material.icons.filled.Cyclone
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.zIndex
@@ -92,6 +95,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.BorderStyle
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -173,7 +177,6 @@ fun EffectsPanel(
     val host = LocalPropHost.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Text("${el.name}: ${el.mods.size} effects", Modifier.weight(1f, fill = false).padding(start = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             com.subspace.stickerlab.ui.common.InfoButton(
                 when (el.kind) {
                     ElementKind.CAMERA -> "Camera effects work on the finished picture (everything the camera sees, like a filter on the output), after every element's own effects. Shown with the camera view on and in the export.\n\n"
@@ -183,7 +186,8 @@ fun EffectsPanel(
                     "The list reads like Layers: the bottom effect is applied first, right on the element, and each one above " +
                     "works on the result below it, so the top one is applied last (on top of all the others).\n\n" +
                     "Change the order with the arrows or drag an effect by its handle (⠿). Tap the blend mode on an effect's bar " +
-                    "to switch to the next way it is mixed in, hold it for the list of all of them. Copy effects to other elements with ⋮ or the copy button.",
+                    "to switch to the next way it is mixed in, hold it for the list of all of them. Copy effects to other elements with ⋮ or the copy button.\n\n" +
+                    "Pack (in ⋮ beside + Effect, or an effect's own ⋮) moves the effects into an FX Bundle under the element.",
             )
         }
         MiniButton(Icons.Filled.ContentCopy, "Copy all effects", enabled = el.mods.isNotEmpty()) { vm.copyAllEffects(el.id) }
@@ -191,6 +195,10 @@ fun EffectsPanel(
         MiniButton(Icons.Filled.ContentPaste, "Paste effects as new", enabled = latest != null) { latest?.let { vm.pasteEffectsAsNew(it, el.id) } }
         FilledTonalButton(onClick = onAdd, modifier = Modifier.height(32.dp)) {
             Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Effect", fontSize = 12.sp)
+        }
+        // all effects as one: copy / paste / link, Pack (as the Motion tab's ⋮)
+        if (host != null) MiniButton(Icons.Filled.MoreVert, "${el.name.ifBlank { el.kind.label }}: all effects (copy / paste / link / pack)") {
+            host.open(Props.effectsAll(el.id))
         }
     }
     if (el.mods.isEmpty()) {
@@ -204,12 +212,16 @@ fun EffectsPanel(
     var dragId by remember { mutableStateOf<String?>(null) }
     var dragY by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val heights = remember { androidx.compose.runtime.snapshots.SnapshotStateMap<String, Int>() }
+    // setting: the handle has to be held a moment first, so a swipe over it scrolls the list instead
+    val holdToDrag = vm.appPrefs.settings.collectAsState().value.holdToDrag
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     shown.forEachIndexed { i, m ->
         androidx.compose.runtime.key(m.id) {
             val dragging = dragId == m.id
-            val handle = Modifier.pointerInput(m.id) {
-                detectDragGestures(
-                    onDragStart = { dragId = m.id; dragY = 0f },
+            val handle = Modifier.pointerInput(m.id, holdToDrag) {
+                detectHandleDrag(
+                    holdMs = if (holdToDrag) HANDLE_HOLD_MS else 0L,
+                    onDragStart = { dragId = m.id; dragY = 0f; if (holdToDrag) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) },
                     onDragEnd = { dragId = null; dragY = 0f; vm.commit() },
                     onDragCancel = { dragId = null; dragY = 0f; vm.commit() },
                 ) { change, amount ->
@@ -241,6 +253,46 @@ fun EffectsPanel(
     if (shown.size != el.mods.size) Hint("This element has Bones: they are set in the Bones tab.")
 }
 
+/** How long an effect's drag handle has to be held before it drags (with the Hold to drag setting). */
+private const val HANDLE_HOLD_MS = 150L
+
+/**
+ * A drag that starts once the finger was held still for [holdMs] (0 = right away, like
+ * detectDragGestures). Moving past the touch slop before then leaves the gesture to the scrolling list.
+ */
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectHandleDrag(
+    holdMs: Long,
+    onDragStart: () -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
+    onDrag: (androidx.compose.ui.input.pointer.PointerInputChange, androidx.compose.ui.geometry.Offset) -> Unit,
+) {
+    if (holdMs <= 0L) {
+        detectDragGestures(onDragStart = { onDragStart() }, onDragEnd = onDragEnd, onDragCancel = onDragCancel, onDrag = onDrag)
+        return
+    }
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        // null = the time ran out with the finger still down and still: the drag starts
+        val gaveUp = withTimeoutOrNull(holdMs) {
+            var lost = false
+            while (!lost) {
+                val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                lost = c == null || !c.pressed || c.isConsumed || (c.position - down.position).getDistance() > viewConfiguration.touchSlop
+            }
+            true
+        }
+        if (gaveUp == true) return@awaitEachGesture
+        onDragStart()
+        val done = drag(down.id) { c ->
+            val d = c.position - c.previousPosition
+            onDrag(c, d)
+            c.consume()
+        }
+        if (done) onDragEnd() else onDragCancel()
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ModCard(
@@ -263,6 +315,18 @@ private fun ModCard(
     val foldKey = "fx/$elId/${m.id}"
     val open = com.subspace.stickerlab.ui.common.Folds.isOpen(foldKey, default = false)
     val toggle = { com.subspace.stickerlab.ui.common.Folds.set(foldKey, !open) }
+    // every box an effect can have (open / closed per effect type): holding a box's title or the
+    // effect's title folds / unfolds all of them
+    val boxKey = { s: String -> "fxbox/${m.type.name}/$s" }
+    val boxKeys = remember(m.type) { listOf("text", "look", "gradient", "curves", "colors", "place", "motion", "mix").map(boxKey) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // closed: opened with all its boxes; open: all boxes folded, or all unfolded when all are folded
+    val toggleAll = {
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        val anyOpen = boxKeys.any { com.subspace.stickerlab.ui.common.Folds.isOpen(it) }
+        if (!open) { com.subspace.stickerlab.ui.common.Folds.set(foldKey, true); com.subspace.stickerlab.ui.common.setFolds(boxKeys, true) }
+        else com.subspace.stickerlab.ui.common.setFolds(boxKeys, !anyOpen)
+    }
     val spec = m.spec
     val set: (VisualMod, Boolean) -> Unit = { nm, live -> vm.editSel(live) { it.updateMod(m.id) { nm } } }
     val linked = Links.into(ui.doc, Props.mod(elId, m.id)) != null
@@ -284,7 +348,7 @@ private fun ModCard(
             )
             Text(
                 "${count - index}. ${m.title}" + if (linked) " ⛓" else "",
-                Modifier.weight(1f).clickable { toggle() }, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                Modifier.weight(1f).combinedClickable(onLongClickLabel = "Fold / unfold all settings", onLongClick = toggleAll) { toggle() }, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textDecoration = if (m.on) null else TextDecoration.LineThrough,
                 color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
@@ -314,12 +378,20 @@ private fun ModCard(
                 }
             }
             // up the list = later in the stack (on top), like Layers
-            MiniButton(Icons.Filled.ArrowUpward, "Up (applied later)", enabled = index > 0) { vm.moveMod(m.id, up = false) }
-            MiniButton(Icons.Filled.ArrowDownward, "Down (applied earlier)", enabled = index < count - 1) { vm.moveMod(m.id, up = true) }
+            // held: all the way to the top / bottom of the list
+            MiniButton(
+                Icons.Filled.ArrowUpward, "Up (applied later; hold: to the top)", enabled = index > 0,
+                onLongClick = { vm.moveModToEnd(m.id, up = false) },
+            ) { vm.moveMod(m.id, up = false) }
+            MiniButton(
+                Icons.Filled.ArrowDownward, "Down (applied earlier; hold: to the bottom)", enabled = index < count - 1,
+                onLongClick = { vm.moveModToEnd(m.id, up = true) },
+            ) { vm.moveMod(m.id, up = true) }
             MiniButton(Icons.Filled.MoreVert, "Copy / paste / link / delete", onClick = onMenu)
             Switch(m.on, { set(m.copy(on = it), false) }, Modifier.scale(0.65f))
         }
         if (!open) return@Column
+        androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalFoldGroup provides boxKeys) {
         if (spec.description.isNotEmpty()) Hint(spec.description)
         // the settings in boxes by what they change (open / closed remembered per effect type)
         val shownParams = spec.params.filter { p -> p.visible?.invoke { k -> m.p(k) } != false }
@@ -333,7 +405,6 @@ private fun ModCard(
         val hasColors = colorParams.isNotEmpty() || colorRows.isNotEmpty()
         val hasPlace = place.isNotEmpty() || spec.anchorLabel != null
         val hasMotion = motion.isNotEmpty() || timing
-        val boxKey = { s: String -> "fxbox/${m.type.name}/$s" }
         @Composable
         fun params(list: List<com.subspace.stickerlab.data.ParamSpec>) = list.forEach { p ->
             ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, Props.modParam(elId, m.id, p.key))
@@ -430,6 +501,7 @@ private fun ModCard(
             if (rig != null && rig.bones.isNotEmpty() && ui.doc.element(elId)?.motion?.anyOn != true) {
                 Hint("Floppiness reacts to motion: give the element (or its parent) some motion to see it jiggle.")
             }
+        }
         }
         Spacer(Modifier.height(4.dp))
     }
@@ -571,7 +643,8 @@ fun AddEffectGrid(
         val st = bs.styles[i]
         PickerTile(
             st.name, preview = i == triedBg, dim = false, picture = Color(st.colors[0]),
-            onClick = { onPickBg?.invoke(i) }, onHold = onTryBg?.let { t -> { t(i) } },
+            onClick = { if (onTryBg == null || i == triedBg) onPickBg?.invoke(i) else onTryBg(i) },
+            onHold = null,
         ) {
             val frames = bgPreviews[i]
             if (frames == null) {
@@ -624,7 +697,7 @@ fun AddEffectGrid(
             PickerGroupTitle(name, nav)
             bgTiles(bs.styles.indices.filter { bs.styles[it].cat == ci })
         }
-        Hint("Backgrounds fill the frame behind the element (Blend: Over lays them on top). Hold one to try it; tap it then to keep it.")
+        Hint("Backgrounds fill the frame behind the element (Blend: Over lays them on top). Tap one to try it; tap it again or ✓ to keep it.")
         return
     }
     // Bones are added from the Motion tab; backgrounds, decals and text effects have their own tabs
@@ -638,9 +711,9 @@ fun AddEffectGrid(
         PickerGroupTitle(c.label, nav)
         EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
     }
-    if (screenTab) Hint("Screen space effects sit on the screen, not in the scene: camera moves and zooms do not move or cut them. Hold one to try it; tap it then to keep it.")
-    else if (decalTab) Hint("Decals are drawn on or around the element (move them with the anchor). Hold one to try it; tap it then to keep it.")
-    else Hint("Hold an effect to try it on the element (orange); tap it then to keep it, close with X to drop it.")
+    if (screenTab) Hint("Screen space effects sit on the screen, not in the scene: camera moves and zooms do not move or cut them. Tap one to try it; tap it again or ✓ to keep it.")
+    else if (decalTab) Hint("Decals are drawn on or around the element (move them with the anchor). Tap one to try it; tap it again or ✓ to keep it.")
+    else Hint("Tap an effect to try it on the element (orange); tap it again or ✓ to keep it, X to drop it.")
 }
 
 const val FX_TAB_EFFECTS = FxTab.EFFECTS
@@ -706,31 +779,37 @@ fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, onTab
 @Composable
 fun AddEffectToolbar(query: String, onQuery: (String) -> Unit, blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        val ink = MaterialTheme.colorScheme.onSurfaceVariant
-        Row(
-            Modifier.weight(1f).height(28.dp).clip(RoundedCornerShape(8.dp))
-                .border(1.dp, if (query.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                .padding(start = 6.dp, end = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.Search, null, Modifier.size(14.dp), tint = ink)
-            Spacer(Modifier.width(4.dp))
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (query.isEmpty()) Text("Search effects & backgrounds", fontSize = 11.sp, color = ink.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                BasicTextField(
-                    query, onQuery, singleLine = true,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.fillMaxWidth().typeAboveKeyboard("Search effects & backgrounds", query, onQuery),
-                )
-            }
-            if (query.isNotEmpty()) {
-                Box(Modifier.size(22.dp).clip(RoundedCornerShape(11.dp)).clickable { onQuery("") }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Close, "Clear", Modifier.size(14.dp), tint = ink)
-                }
+        MenuSearchField(query, onQuery, "Search effects & backgrounds", Modifier.weight(1f))
+        FxBlendButton(blend, onBlend)
+    }
+}
+
+/** A small search field for the add menus' second row; [placeholder] shows while it is empty. */
+@Composable
+fun MenuSearchField(query: String, onQuery: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier.height(28.dp).clip(RoundedCornerShape(8.dp))
+            .border(1.dp, if (query.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+            .padding(start = 6.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Search, null, Modifier.size(14.dp), tint = ink)
+        Spacer(Modifier.width(4.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) Text(placeholder, fontSize = 11.sp, color = ink.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicTextField(
+                query, onQuery, singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth().typeAboveKeyboard(placeholder, query, onQuery),
+            )
+        }
+        if (query.isNotEmpty()) {
+            Box(Modifier.size(22.dp).clip(RoundedCornerShape(11.dp)).clickable { onQuery("") }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Close, "Clear", Modifier.size(14.dp), tint = ink)
             }
         }
-        FxBlendButton(blend, onBlend)
     }
 }
 
@@ -789,7 +868,9 @@ private fun EffectTiles(
 ) = ColumnGrid(specs, columns) { s ->
     PickerTile(
         s.label, preview = s.type == tried, dim = false, picture = Color.Transparent,
-        onClick = { onPick(s.type) }, onHold = onTry?.let { t -> { t(s.type) } },
+        // tap = try it (tap it again = keep it); holding does nothing
+        onClick = { if (onTry == null || s.type == tried) onPick(s.type) else onTry(s.type) },
+        onHold = null,
     ) {
         Box(Modifier.fillMaxSize().background(CheckerBrush), contentAlignment = Alignment.Center) {
             val frames = previews[s.type]
