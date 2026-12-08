@@ -1471,6 +1471,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Lists bone [boneId] of [elId] in the hierarchy (or not; one with elements on it stays listed anyway). */
+    /** Bone [boneId] of [elId]'s rig made the source bone (again: flipped), see [com.subspace.stickerlab.data.Rig.withSourceBone]. */
+    fun setSourceBone(elId: String, boneId: String) = edit { d ->
+        d.updateElement(elId) { e -> e.copy(rig = e.rig.withSourceBone(boneId)) }
+    }
+
     fun setBoneInHierarchy(elId: String, boneId: String, on: Boolean) = edit { d ->
         d.updateElement(elId) { e -> e.copy(rig = e.rig.copy(bones = e.rig.bones.map { if (it.id == boneId) it.copy(inHierarchy = on) else it })) }
     }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.Anchor
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.getValue
@@ -148,6 +149,7 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
     }
     CompactToggle("Show all names on the bones", prefs.boneAllNames) { v -> vm.appPrefs.update { it.copy(boneAllNames = v) } }
     var renaming by remember { mutableStateOf<String?>(null) }
+    val sources = remember(rig) { rig.sourceBones() }
     rig.bones.forEach { b ->
         val sel = ui.selectedBone == b.id
         val shape = RoundedCornerShape(10.dp)
@@ -174,6 +176,12 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
                 if (b.showName) "Name shown on the preview when selected" else "Show the name on the preview when selected",
                 tint = if (b.showName) MaterialTheme.colorScheme.primary else Color.Unspecified,
             ) { vm.setBoneShowName(el.id, b.id, !b.showName) }
+            val source = b.id in sources
+            MiniButton(
+                Icons.Filled.Anchor,
+                if (source) "Source bone: hangs on the body (tap to flip which end)" else "Make it the source bone (the others hang on it)",
+                tint = if (source) MaterialTheme.colorScheme.primary else Color.Unspecified,
+            ) { vm.setSourceBone(el.id, b.id) }
             MiniButton(
                 Icons.Filled.AccountTree,
                 when {
@@ -190,7 +198,7 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
             }
         }
     }
-    Hint("Values: stiffness / springiness / stretch / squish (%). Tap a bone to select it; elements can hang on a bone (tree button: shown in Layers, drop an element onto it).")
+    Hint("Values: stiffness / springiness / stretch / squish (%). Tap a bone to select it; elements can hang on a bone (tree button: shown in Layers, drop an element onto it). Anchor: the source bone, which hangs on the body; the others hang on it (tap again to flip its ends).")
     val bone = rig.bone(renaming)
     if (bone != null) {
         var name by remember(bone.id) { mutableStateOf(TextFieldValue(bone.name, TextRange(0, bone.name.length))) }

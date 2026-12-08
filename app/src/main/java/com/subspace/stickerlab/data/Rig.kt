@@ -103,6 +103,27 @@ data class Rig(
         return out
     }
 
+    /** Ids of the source bones: those hanging on the body (a tree's root joint, see [tree]). */
+    fun sourceBones(): Set<String> = tree().filter { it.parent < 0 }.map { it.bone.id }.toSet()
+
+    /**
+     * Bone [id] made a source bone (it hangs on the body, the rest of its tree hangs on it): one of
+     * its ends becomes its tree's root joint (first in [joints], see [tree]), the end where fewer
+     * other bones meet (there it is the only source: a chain's last bone keeps the others hanging
+     * on it); when it already is one, its other end (flipped). Bones, their colors and weights
+     * stay as they are.
+     */
+    fun withSourceBone(id: String): Rig {
+        val tb = tree().firstOrNull { it.bone.id == id } ?: return this
+        fun meet(j: String) = bones.count { it.a == j || it.b == j }
+        val root = when {
+            tb.parent < 0 -> tb.to
+            meet(tb.to.id) < meet(tb.from.id) -> tb.to
+            else -> tb.from
+        }
+        return copy(joints = listOf(root) + joints.filter { it.id != root.id })
+    }
+
     /** Without joint [id] and its bones. */
     fun withoutJoint(id: String) = copy(joints = joints.filter { it.id != id }, bones = bones.filter { it.a != id && it.b != id })
 
