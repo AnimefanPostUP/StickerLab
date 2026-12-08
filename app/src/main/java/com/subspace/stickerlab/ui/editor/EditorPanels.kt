@@ -515,7 +515,7 @@ fun MotionTabIcons(tab: Int, onTab: (Int) -> Unit) = MenuTabIcons(
  */
 @Composable
 fun AddMotionGrid(
-    previews: Map<String, List<ImageBitmap>>,
+    previews: Map<String, com.subspace.stickerlab.anim.FrameStrip>,
     added: Set<String>,
     columns: Int = 4,
     nav: PickerNav? = null,
@@ -538,7 +538,7 @@ fun AddMotionGrid(
                 onHold = if (have || n == "bones" || onTry == null) null else ({ onTry(n) }),
             ) {
                 val frames = previews[n]
-                if (frames.isNullOrEmpty()) Icon(motionIcon(n), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
+                if (frames == null) Icon(motionIcon(n), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
                 else androidx.compose.foundation.Image(frames[tick % 12 * frames.size / 12], motionLabel(n), Modifier.fillMaxSize().alpha(if (have) 0.4f else 1f))
             }
         }

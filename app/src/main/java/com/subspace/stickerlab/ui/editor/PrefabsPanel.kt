@@ -72,7 +72,7 @@ fun prefabIcon(k: PrefabKind): ImageVector = when (k) {
 @Composable
 fun PrefabsPanel(
     prefabs: List<Prefab>,
-    thumbs: Map<String, List<ImageBitmap>>,
+    thumbs: Map<String, com.subspace.stickerlab.anim.FrameStrip>,
     selectedName: String?,
     onNeedThumbs: (List<Prefab>) -> Unit,
     onApply: (Prefab) -> Unit,
@@ -140,8 +140,8 @@ fun PrefabsPanel(
                         .then(if (!p.builtIn) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp)) else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (!frames.isNullOrEmpty()) {
-                        Image(frames[tick % frames.size], p.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.Medium)
+                    if (frames != null) {
+                        Image(frames.get(tick, FilterQuality.Medium), p.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                     } else {
                         Icon(prefabIcon(p.kind), null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
                     }

@@ -233,36 +233,35 @@ object StylePreviews {
         _bytes.value = -1L
     }.onFailure { Log.w(TAG, "saving preview ${file.name} failed", it) }
 
-    private fun load(file: File, count: Int): List<ImageBitmap>? {
+    private fun load(file: File, count: Int): FrameStrip? {
         if (!file.exists()) return null
         return runCatching {
             val strip = BitmapFactory.decodeFile(file.path) ?: return null
             val w = strip.width / count
             if (w <= 0 || strip.width != w * count) { file.delete(); return null }
-            val out = List(count) { k -> Bitmap.createBitmap(strip, k * w, 0, w, strip.height).asImageBitmap() }
-            strip.recycle()
-            out
+            // kept as the one strip it is on disk (see FrameStrip)
+            FrameStrip(strip.asImageBitmap(), count)
         }.getOrNull()
     }
 
     // ---- public -----------------------------------------------------------------------------
 
     /** Background variation [i]'s preview: from the cache, or drawn now (and kept). */
-    fun background(ctx: Context, i: Int): List<ImageBitmap>? {
+    fun background(ctx: Context, i: Int): FrameStrip? {
         val f = bgFile(ctx, i)
         load(f, BG_FRAMES)?.let { return it }
         val frames = runCatching { renderBg(i, bgPx(ctx)) }.getOrNull() ?: return null
         save(f, frames)
-        return frames.map { it.asImageBitmap() }
+        return FrameStrip.of(frames)
     }
 
     /** Text effect [type]'s preview on a sample text: from the cache, or drawn now (and kept). */
-    fun text(ctx: Context, type: ModType): List<ImageBitmap>? {
+    fun text(ctx: Context, type: ModType): FrameStrip? {
         val f = textFile(ctx, type)
         load(f, FRAMES)?.let { return it }
         val frames = runCatching { renderText(renderer(ctx), type) }.getOrNull() ?: return null
         save(f, frames)
-        return frames.map { it.asImageBitmap() }
+        return FrameStrip.of(frames)
     }
 
     /**
@@ -273,30 +272,30 @@ object StylePreviews {
     fun stickerFree(t: ModType) = t.isText || ModSpecs.spec(t).group == ModGroup.BACKGROUND
 
     /** The cached previews of the effects: text effects on the sample text, the others on the logo. */
-    fun cachedEffects(ctx: Context): Map<ModType, List<ImageBitmap>> =
+    fun cachedEffects(ctx: Context): Map<ModType, FrameStrip> =
         ModType.entries.mapNotNull { t -> load(if (t.isText) textFile(ctx, t) else fxFile(ctx, t), FRAMES)?.let { t to it } }.toMap()
 
     /** A [stickerFree] effect's preview: from the cache, or drawn now (and kept). */
-    fun fixedEffect(ctx: Context, type: ModType): List<ImageBitmap>? {
+    fun fixedEffect(ctx: Context, type: ModType): FrameStrip? {
         if (type.isText) return text(ctx, type)
         val f = fxFile(ctx, type)
         load(f, FRAMES)?.let { return it }
         val frames = runCatching { renderEl(renderer(ctx), logoSource(ctx), effectElement(effectBase(logoElement), type)) }.getOrNull() ?: return null
         save(f, frames)
-        return frames.map { it.asImageBitmap() }
+        return FrameStrip.of(frames)
     }
 
     /** Motion [name]'s preview on the logo: from the cache, or drawn now (and kept). */
-    fun fixedMotion(ctx: Context, name: String): List<ImageBitmap>? {
+    fun fixedMotion(ctx: Context, name: String): FrameStrip? {
         val f = motionFile(ctx, name)
         load(f, FRAMES)?.let { return it }
         val frames = runCatching { renderEl(renderer(ctx), logoSource(ctx), motionElement(motionBase(logoElement), name)) }.getOrNull() ?: return null
         save(f, frames)
-        return frames.map { it.asImageBitmap() }
+        return FrameStrip.of(frames)
     }
 
     /** The cached logo previews of the motions [names], for the Add motion menu until its own are drawn. */
-    fun cachedMotions(ctx: Context, names: List<String>): Map<String, List<ImageBitmap>> =
+    fun cachedMotions(ctx: Context, names: List<String>): Map<String, FrameStrip> =
         names.mapNotNull { n -> load(motionFile(ctx, n), FRAMES)?.let { n to it } }.toMap()
 
     /** Draws every preview not in the cache yet, in the background ([progress] shows how far). */
