@@ -234,8 +234,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
     var saveDialog by remember { mutableStateOf(false) }
-    /** Save dialog: MP4 instead of GIF, and how many loops the video plays. */
-    var exportVideo by rememberSaveable { mutableStateOf(false) }
+    /** Save dialog: GIF, animated WebP or MP4, and how many loops the video plays. */
+    var exportFormat by rememberSaveable { mutableStateOf(ExportFormat.GIF) }
+    val exportVideo = exportFormat.video
     var videoLoops by remember(ui.doc.output.frames, ui.doc.output.delayCs) { mutableStateOf(com.subspace.stickerlab.anim.VideoExport.autoLoops(ui.doc)) }
     var savePresetDialog by remember { mutableStateOf(false) }
     var deletePreset by remember { mutableStateOf<Prefab?>(null) }
@@ -291,7 +292,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            ctx.startActivity(Intent.createChooser(send, "Share GIF"))
+            ctx.startActivity(Intent.createChooser(send, "Share"))
             vm.clearShare()
         }
     }
@@ -901,10 +902,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         val stickers = doc.elements.count { it.isSticker }; val systems = doc.elements.count { it.kind == com.subspace.stickerlab.data.ElementKind.PARTICLES }
         AlertDialog(
             onDismissRequest = { saveDialog = false },
-            title = { Text(if (exportVideo) "Save video (MP4)" else "Save GIF") },
+            title = { Text(when (exportFormat) { ExportFormat.VIDEO -> "Save video (MP4)"; ExportFormat.WEBP -> "Save animated WebP"; ExportFormat.GIF -> "Save GIF" }) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    com.subspace.stickerlab.ui.common.SegmentedBar(listOf("GIF", "Video (MP4)"), if (exportVideo) 1 else 0) { exportVideo = it == 1 }
+                    com.subspace.stickerlab.ui.common.SegmentedBar(ExportFormat.entries.map { it.label }, exportFormat.ordinal) { exportFormat = ExportFormat.entries[it] }
                     if (exportVideo) {
                         val edge = com.subspace.stickerlab.anim.VideoExport.edge(o.size)
                         Text("$edge × $edge px · %.0f fps · %d × the loop = %.1f s".format(o.fps, videoLoops, o.seconds * videoLoops))
@@ -920,12 +921,32 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         )
                     } else
                     Text("${o.size} × ${o.size} px · ${o.frames} frames · %.2f s · %.1f fps".format(o.seconds, o.fps))
+                    if (exportFormat == ExportFormat.WEBP) {
+                        val q = o.webpQuality
+                        Text(if (q >= 100) "Quality: lossless" else "Quality: $q")
+                        Box(Modifier.fillMaxWidth().height(38.dp)) {
+                            FillSlider(
+                                q.toFloat(), 10f..100f,
+                                onChange = { v -> vm.update { d -> d.copy(output = d.output.copy(webpQuality = Math.round(v))) } },
+                                onCommit = vm::commit, track = Tracks.Plain, modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Text(
+                            "Full colors and soft transparency (no edge color needed). 100 = lossless (larger). " +
+                                "Plays in browsers, Telegram, WhatsApp and most chat apps; some galleries show only the first frame.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Text(
                         "$stickers sticker(s)" + (if (systems > 0) " · $systems particle system(s)" else ""),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        if (opaque) "Background: filled" else "Background: transparent (edges blended with the edge color)",
+                        when {
+                            opaque -> "Background: filled"
+                            exportFormat == ExportFormat.WEBP -> "Background: transparent"
+                            else -> "Background: transparent (edges blended with the edge color)"
+                        },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
@@ -935,23 +956,23 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 }
             },
             confirmButton = {
-                FilledTonalButton(onClick = { saveDialog = false; vm.export(share = false, video = exportVideo, loops = videoLoops) }) {
+                FilledTonalButton(onClick = { saveDialog = false; vm.export(share = false, format = exportFormat, loops = videoLoops) }) {
                     Icon(Icons.Filled.Save, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Save")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { saveDialog = false; vm.export(share = true, video = exportVideo, loops = videoLoops) }) {
+                TextButton(onClick = { saveDialog = false; vm.export(share = true, format = exportFormat, loops = videoLoops) }) {
                     Icon(Icons.Filled.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Share")
                 }
             },
         )
     }
     ui.exportDone?.let { done ->
-        val mime = ctx.contentResolver.getType(done.uri) ?: if (done.video) "video/mp4" else "image/gif"
+        val mime = ctx.contentResolver.getType(done.uri) ?: done.format.mime
         AlertDialog(
             onDismissRequest = vm::clearExportDone,
             icon = { Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text(if (done.video) "Video saved" else "GIF saved") },
+            title = { Text(when (done.format) { ExportFormat.VIDEO -> "Video saved"; ExportFormat.WEBP -> "WebP saved"; ExportFormat.GIF -> "GIF saved" }) },
             text = { Text("In ${done.folder} (${done.kb} KB).") },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -961,7 +982,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         runCatching { ctx.startActivity(view) }
-                            .onFailure { vm.showMessage("No app to open ${if (done.video) "videos" else "GIFs"}") }
+                            .onFailure { vm.showMessage("No app to open ${if (done.video) "videos" else "this image"}") }
                     }) { Text("Open") }
                     TextButton(onClick = {
                         val send = Intent(Intent.ACTION_SEND).apply {
@@ -979,7 +1000,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     if (ui.exporting) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text(if (exportVideo) "Making video…" else "Making GIF…") },
+            title = { Text(when (exportFormat) { ExportFormat.VIDEO -> "Making video…"; ExportFormat.WEBP -> "Making WebP…"; ExportFormat.GIF -> "Making GIF…" }) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val vp = ui.videoProgress

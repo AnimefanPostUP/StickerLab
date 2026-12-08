@@ -12,6 +12,7 @@ import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.data.Migration
 import com.subspace.stickerlab.gif.GifEncoder
 import com.subspace.stickerlab.gif.Quantizer
+import com.subspace.stickerlab.gif.WebpAnimWriter
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.text.SimpleDateFormat
@@ -59,17 +60,80 @@ object GifExport {
         }
     }
 
+    /** A frame worker's buffers for the WebP export. */
+    private class WebpWork(size: Int, opaque: Boolean) {
+        val buf = java.io.ByteArrayOutputStream(1 shl 16)
+        val px = if (opaque) IntArray(size * size) else null
+        val flat: Bitmap? = if (opaque) Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) else null
+    }
+
+    /**
+     * Renders every frame of [doc] and writes an animated WebP to [file]: full colors and soft
+     * (8-bit) transparency; not transparent = flattened onto the edge color. [progress] gets 0..1.
+     */
+    suspend fun writeWebp(images: Map<String, Bitmap>, doc0: AnimDoc, file: File, progress: (Float) -> Unit) {
+        val doc = Migration.upgrade(doc0)
+        val o = doc.output
+        val n = o.size
+        val prepared = StickerCache({ images }) { el -> ceil(n * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
+        val webp = WebpAnimWriter(file, n, n)
+        var done = false
+        try {
+            // frames drawn and compressed in parallel, written in order
+            ParallelFrames.run(
+                o.frames, n, ParallelFrames.workers(n, export = true),
+                draw = { r, i, out -> r.render(prepared, doc, i / o.frames.toFloat(), out) },
+                state = { WebpWork(n, !o.transparent) },
+                finish = { w, frame ->
+                    val src = if (w.px != null && w.flat != null) {
+                        frame.getPixels(w.px, 0, n, 0, 0, n, n)
+                        flatten(w.px, o.matteArgb)
+                        w.flat.setPixels(w.px, 0, n, 0, 0, n, n)
+                        w.flat
+                    } else frame
+                    WebpAnimWriter.encodeFrame(src, o.webpQuality, w.buf)
+                },
+                use = { i, f ->
+                    coroutineContext.ensureActive()
+                    webp.addFrame(f, o.delayCs * 10)
+                    progress((i + 1f) / o.frames)
+                },
+            )
+            webp.finish()
+            done = true
+        } finally {
+            if (!done) { webp.abort(); file.delete() }
+        }
+    }
+
+    /** [px] (unpremultiplied ARGB) blended over the opaque [matte], in place. */
+    private fun flatten(px: IntArray, matte: Int) {
+        val mr = (matte shr 16) and 0xFF; val mg = (matte shr 8) and 0xFF; val mb = matte and 0xFF
+        for (k in px.indices) {
+            val c = px[k]
+            val a = c ushr 24
+            if (a == 255) continue
+            val ia = 255 - a
+            val r = (((c shr 16) and 0xFF) * a + mr * ia + 127) / 255
+            val g = (((c shr 8) and 0xFF) * a + mg * ia + 127) / 255
+            val b = ((c and 0xFF) * a + mb * ia + 127) / 255
+            px[k] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        }
+    }
+
     fun fileName(title: String): String {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val clean = title.replace(Regex("[^A-Za-z0-9_\\- ]"), "").trim().replace(' ', '_').take(40)
         return (if (clean.isEmpty()) "sticker" else clean) + "_" + stamp + ".gif"
     }
 
-    /** Copies [gif] to Pictures/StickerLab (shows up in the gallery) and returns its Uri. */
-    fun saveToGallery(ctx: Context, gif: File, name: String): Uri {
+    fun webpName(title: String): String = fileName(title).removeSuffix(".gif") + ".webp"
+
+    /** Copies [gif] (or a WebP: [mime]) to Pictures/StickerLab (shows up in the gallery) and returns its Uri. */
+    fun saveToGallery(ctx: Context, gif: File, name: String, mime: String = "image/gif"): Uri {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/gif")
+            put(MediaStore.Images.Media.MIME_TYPE, mime)
             put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/StickerLab")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }

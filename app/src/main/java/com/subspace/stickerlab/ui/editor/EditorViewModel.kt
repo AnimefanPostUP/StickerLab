@@ -229,7 +229,15 @@ data class BoneMark(
 data class EmptyMark(val x: Float, val y: Float, val ax: Float, val ay: Float, val bx: Float, val by: Float, val selected: Boolean)
 
 /** A saved export: where it is ([uri], [folder]), whether it is a video, and its size. */
-data class ExportDone(val uri: Uri, val video: Boolean, val folder: String, val kb: Long)
+/** What the save dialog writes. */
+enum class ExportFormat(val label: String, val mime: String) {
+    GIF("GIF", "image/gif"), WEBP("WebP", "image/webp"), VIDEO("Video (MP4)", "video/mp4");
+    val video: Boolean get() = this == VIDEO
+}
+
+data class ExportDone(val uri: Uri, val format: ExportFormat, val folder: String, val kb: Long) {
+    val video: Boolean get() = format.video
+}
 
 data class AnchorMark(val id: String, val name: String, val x: Float, val y: Float, val color: Int, val selected: Boolean)
 
@@ -3413,17 +3421,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- export ---------------------------------------------------------------------------
 
-    /** Renders the GIF; [share] = hand it to the share sheet, else save it to the gallery. */
     /**
-     * Renders the GIF (or, with [video], an MP4 of [loops] loops); [share] = hand it to the share
-     * sheet, else save it to the gallery.
+     * Renders the GIF, animated WebP or an MP4 of [loops] loops ([format]); [share] = hand it to
+     * the share sheet, else save it to the gallery.
      */
-    fun export(share: Boolean, video: Boolean = false, loops: Int = 1) {
+    fun export(share: Boolean, format: ExportFormat = ExportFormat.GIF, loops: Int = 1) {
+        val video = format.video
         if (images.isEmpty() && _ui.value.doc.elements.any { it.isSticker }) return
         if (_ui.value.exporting) return
         val doc = _ui.value.doc
         val imgs = images
-        val name = if (video) com.subspace.stickerlab.anim.VideoExport.fileName(_ui.value.title) else GifExport.fileName(_ui.value.title)
+        val name = when (format) {
+            ExportFormat.VIDEO -> com.subspace.stickerlab.anim.VideoExport.fileName(_ui.value.title)
+            ExportFormat.WEBP -> GifExport.webpName(_ui.value.title)
+            ExportFormat.GIF -> GifExport.fileName(_ui.value.title)
+        }
         _ui.update { it.copy(exporting = true, progress = 0f, videoProgress = null) }
         dropPreviewCaches()
         exportJob = viewModelScope.launch {
@@ -3433,11 +3445,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val prog: (Float) -> Unit = { p -> _ui.update { it.copy(progress = p) } }
                     if (video) com.subspace.stickerlab.anim.VideoExport.write(imgs, doc, f, loops) { p ->
                         _ui.update { it.copy(progress = p.written / p.toWrite.toFloat(), videoProgress = p) }
-                    } else GifExport.write(imgs, doc, f, prog)
+                    } else if (format == ExportFormat.WEBP) GifExport.writeWebp(imgs, doc, f, prog)
+                    else GifExport.write(imgs, doc, f, prog)
                     when {
                         share -> GifExport.shareUri(ctx, f) to f
                         video -> com.subspace.stickerlab.anim.VideoExport.saveToGallery(ctx, f, name) to f
-                        else -> GifExport.saveToGallery(ctx, f, name) to f
+                        else -> GifExport.saveToGallery(ctx, f, name, format.mime) to f
                     }
                 }
             }
@@ -3447,7 +3460,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     if (share) it.copy(exporting = false, shareUri = uri)
                     else it.copy(
                         exporting = false, exportedUri = uri,
-                        exportDone = ExportDone(uri, video, if (video) "Movies/StickerLab" else "Pictures/StickerLab", kb),
+                        exportDone = ExportDone(uri, format, if (video) "Movies/StickerLab" else "Pictures/StickerLab", kb),
                     )
                 }
             }.onFailure { e ->

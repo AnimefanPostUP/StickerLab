@@ -410,6 +410,8 @@ data class OutputSettings(
     val lock: TimingLock = TimingLock.RATE,
     /** The length kept while it is [lock]ed (1/100 s; 0 = [frames] × [delayCs]). */
     val lengthCs: Int = 0,
+    /** Animated WebP quality: 0..99 lossy, 100 lossless. */
+    val webpQuality: Int = 85,
 ) {
     val fps: Float get() = 100f / delayCs
     val seconds: Float get() = frames * delayCs / 100f
