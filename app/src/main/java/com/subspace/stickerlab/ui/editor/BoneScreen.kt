@@ -756,6 +756,8 @@ private fun WeightTools(tool: RigTool, el: Element, vm: EditorViewModel) {
     }
     OpRow(WeightOp.entries.map { it.label }, tool.weightOp.ordinal) { i -> vm.setRigTool { it.copy(weightOp = WeightOp.entries[i]) } }
     if (tool.weightOp == WeightOp.ADD) PlusMinus(tool.more, PLUS_GREEN) { v -> vm.setRigTool { it.copy(more = v) } }
+    RailChoice("Bone colors", null, tool.boneColors) { vm.setRigTool { it.copy(boneColors = !it.boneColors) } }
+    RailChoice("Visible only", null, tool.visibleOnly) { vm.setRigTool { it.copy(visibleOnly = !it.visibleOnly) } }
     // the bone painted: the body first, then every bone in its color
     val picked = tool.weightBone ?: rig.bones.firstOrNull()?.id
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

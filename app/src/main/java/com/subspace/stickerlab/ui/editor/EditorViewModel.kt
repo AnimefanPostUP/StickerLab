@@ -186,6 +186,10 @@ data class RigTool(
     /** Weight mode: how a stroke changes the weights, and the bone painted ("" = the body). */
     val weightOp: com.subspace.stickerlab.anim.WeightOp = com.subspace.stickerlab.anim.WeightOp.ADD,
     val weightBone: String? = null,
+    /** Weight mode: paint only where the picture is visible (not over transparent gaps). */
+    val visibleOnly: Boolean = true,
+    /** Weight mode: every bone in its own color (else the painted bone as a heat map, blue little, red high). */
+    val boneColors: Boolean = true,
 )
 
 /** [CANCEL]: a second finger came (pinch to zoom): the stroke ends, a tap does nothing. */
@@ -1817,6 +1821,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val bone = tool.weightBone ?: rig.bones.firstOrNull()?.id ?: return
         val c = channels.indexOf(bone).takeIf { it >= 0 } ?: return
         val last = rigLast ?: p
+        val visible = if (tool.visibleOnly) weightVisible(map, rig) else null
         val (lx, ly) = rigLocal(p.first, p.second) ?: return
         val (ox, oy) = rigLocal(last.first, last.second) ?: (lx to ly)
         // the brush radius in the element's own units (it may be scaled)
@@ -1829,7 +1834,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val x = ox + (lx - ox) * t; val y = oy + (ly - oy) * t
             com.subspace.stickerlab.anim.Weights.dab(
                 map, f, channels, rig, c, tool.weightOp, x, y, r, tool.strength,
-                tool.more, tool.target, (lx - ox) / steps, (ly - oy) / steps,
+                tool.more, tool.target, (lx - ox) / steps, (ly - oy) / steps, visible,
             )
         }
         rigLast = p
@@ -1843,11 +1848,26 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (ev != RigEvent.MOVE) { weightWork = null; commit() }
     }
 
+    /** Whether the picture is visible at a local point (frame units); null = no picture to look at (all visible). */
+    private fun weightVisible(map: com.subspace.stickerlab.data.WeightMap, rig: Rig): ((Float, Float) -> Boolean)? {
+        val id = _ui.value.rigTool?.elementId ?: return null
+        val st = currentEval(previewDoc(_ui.value)).state(id) ?: return null
+        val pic = st.sticker?.sticker?.takeIf { !it.isRecycled }
+        val mask = weightMask(map, st, pic, previewSize().toFloat()) ?: return null
+        val n = WEIGHT_IMG
+        return { x, y ->
+            val ix = ((x - map.x0) / (map.x1 - map.x0) * n).toInt()
+            val iy = ((y - map.y0) / (map.y1 - map.y0) * n).toInt()
+            ix !in 0 until n || iy !in 0 until n || (mask[iy * n + ix].toInt() and 255) >= 8
+        }
+    }
+
     /** When a weight stroke was last shown (uptime ms), for [WEIGHT_SHOW_MS]. */
     private var weightShown = 0L
 
     /** The weights as a colored picture over the element (Weight mode), masked by its picture. */
     private var weightImg: Triple<Any, Any?, androidx.compose.ui.graphics.ImageBitmap>? = null
+    private var weightImgKey: Any? = null
 
     /**
      * The picture's alpha over the weights overlay's pixels ([WEIGHT_IMG]²), null = no picture. Kept
@@ -1894,12 +1914,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (st == null) return null
         val s = previewSize().toFloat()
         val pic = st.sticker?.sticker?.takeIf { !it.isRecycled }
-        val img = weightImg?.takeIf { it.first === map && it.second === pic }?.third ?: run {
+        val tool = _ui.value.rigTool
+        val boneColors = tool?.boneColors != false
+        val heatBone = tool?.weightBone ?: el.rig.bones.firstOrNull()?.id ?: ""
+        val key = if (boneColors) true else heatBone
+        val img = weightImg?.takeIf { it.first === map && it.second === pic && weightImgKey == key }?.third ?: run {
             val n = WEIGHT_IMG
             // strong colors per cell (the body's gray stays gray), blended between cells below
-            val cols = com.subspace.stickerlab.anim.Weights.colors(map, el.rig).let { c ->
+            val cols = if (boneColors) com.subspace.stickerlab.anim.Weights.colors(map, el.rig).let { c ->
                 IntArray(c.size) { i -> strong((c[i] shr 16) and 255, (c[i] shr 8) and 255, c[i] and 255) }
-            }
+            } else com.subspace.stickerlab.anim.Weights.heat(map, map.channels.indexOf(heatBone))
             val res = map.res
             val mask = weightMask(map, st, pic, s)
             val out = IntArray(n * n)
@@ -1921,7 +1945,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 out[y * n + x] = a.shl(24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
             }
             val bmp = android.graphics.Bitmap.createBitmap(out, n, n, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
-            weightImg = Triple(map, pic, bmp)
+            weightImg = Triple(map, pic, bmp); weightImgKey = key
             bmp
         }
         val m = android.graphics.Matrix().apply {

@@ -161,6 +161,7 @@ object Weights {
     fun dab(
         m: WeightMap, f: FloatArray, channels: List<String>, rig: Rig, c: Int, op: WeightOp,
         px: Float, py: Float, r: Float, strength: Float, more: Boolean, target: Float, dx: Float, dy: Float,
+        visible: ((Float, Float) -> Boolean)? = null,
     ) {
         val res = m.res
         val ch = channels.size
@@ -175,6 +176,8 @@ object Weights {
             val x = m.x0 + (cx + 0.5f) * cw; val y = m.y0 + (cy + 0.5f) * chh
             val d = sqrt((x - px) * (x - px) + (y - py) * (y - py))
             if (d > r) continue
+            // only where the picture is visible (not over its gaps)
+            if (visible != null && !visible(x, y)) continue
             val fall = (1f - d / r).let { it * it * (3 - 2 * it) }
             val k = (strength * fall).coerceIn(0f, 1f)
             if (k <= 0f) continue
@@ -254,6 +257,17 @@ object Weights {
             if (d < bestD) { bestD = d; best = j }
         }
         return if (best == c) channels.indexOf("").takeIf { it >= 0 && it != c } ?: -1 else best
+    }
+
+    /** Heat color of every cell for channel [c]: gray = none (< 0.00001), else blue (little) to red (high). */
+    fun heat(m: WeightMap, c: Int): IntArray {
+        val f = decode(m)
+        val ch = m.channels.size
+        return IntArray(m.res * m.res) { cell ->
+            val w = if (c in 0 until ch) f[cell * ch + c] else 0f
+            if (w < 0.00001f) 0xFF808080.toInt()
+            else android.graphics.Color.HSVToColor(floatArrayOf(240f * (1f - w.coerceIn(0f, 1f)), 1f, 1f))
+        }
     }
 
     /** The color of every cell: the bones' colors mixed by their shares (ARGB, alpha = 255). */
