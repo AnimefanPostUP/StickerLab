@@ -133,22 +133,17 @@ internal object ScreenDefault {
 
     /**
      * [byDefault] for [m] on [el]. Effects run in their list order, and screen effects run after
-     * all the others, so the camera stage follows the order:
-     * - a border goes on the screen too when an effect below it is drawn there (snow, confetti…),
-     *   so it still comes after that effect and cuts it off;
-     * - an effect above a border that is on the screen goes there too, so it still changes the
-     *   border (a glow, a color filter over it).
+     * all the others, so the screen stage has to be the top of the list: an effect goes on the
+     * screen too when any effect below it is drawn there (a border over snow still cuts it off, a
+     * glow over a screen border still changes it, a filter over confetti still colors it…).
+     * One that is on the screen because of another below it has that one below [m] too, so only
+     * the effects' own placement ([on] for the kind) needs checking here.
      */
     fun byDefault(m: com.subspace.stickerlab.data.VisualMod, el: com.subspace.stickerlab.data.Element): Boolean {
         if (byDefault(m, el.kind)) return true
         val i = el.mods.indexOfFirst { it.id == m.id }
         if (i < 0) return false
-        val below = el.mods.subList(0, i)
-        return if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) {
-            below.any { it.on && !com.subspace.stickerlab.data.BorderSets.isBorder(it.type) && on(it, el.kind) }
-        } else {
-            below.any { it.on && com.subspace.stickerlab.data.BorderSets.isBorder(it.type) && on(it, el) }
-        }
+        return el.mods.subList(0, i).any { it.on && on(it, el.kind) }
     }
 
     /** [m] on [el] is drawn on the screen (as set on it, else [byDefault] for [el]). */
