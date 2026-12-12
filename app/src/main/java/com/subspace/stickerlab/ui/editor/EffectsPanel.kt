@@ -400,7 +400,9 @@ private fun ModCard(
         if (spec.description.isNotEmpty()) Hint(spec.description)
         // the settings in boxes by what they change (open / closed remembered per effect type)
         val shownParams = spec.params.filter { p -> p.visible?.invoke { k -> m.p(k) } != false }
-        val bySection = shownParams.groupBy { fxSection(it.key, it.label) }
+        // a border's "Cut off outside": with the mixing options (how it is combined with the frame)
+        val cutParam = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) shownParams.firstOrNull { it.key == "cut" } else null
+        val bySection = shownParams.filter { it !== cutParam }.groupBy { fxSection(it.key, it.label) }
         val colorRows = spec.colors.filter { !it.hidden }
         val timing = spec.timed && m.i("speed") != 0
         val look = bySection[FxSection.LOOK].orEmpty()
@@ -471,7 +473,8 @@ private fun ModCard(
         // how it is combined with the picture
         // (the blend mode: on the effect's bar)
         val elKind = ui.doc.element(elId)?.kind ?: com.subspace.stickerlab.data.ElementKind.STICKER
-        val mixPart = SettingPart(boxKey("mix"), "Mixing", if (particles) 3 else 2) {
+        val mixPart = SettingPart(boxKey("mix"), "Mixing", (if (particles) 3 else 2) + (if (cutParam != null) 1 else 0)) {
+            cutParam?.let { params(listOf(it)) }
             CompactSlider(
                 "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
                 icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(elId, m.id, "@opacity"),
