@@ -57,6 +57,14 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     { v -> v.roundToInt().let { n -> if (n != prefs.pickerColumns) set { it.copy(pickerColumns = n) } } }, {}, "%.0f",
                     icon = Icons.Filled.GridView,
                 )
+                Text("Effect & motion settings", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+                SegmentedBar(listOf("Containers", "Foldouts"), if (prefs.bundleTabs) 0 else 1, Modifier.fillMaxWidth()) { i ->
+                    set { it.copy(bundleTabs = i == 0) }
+                }
+                Note(
+                    "Containers: an effect's or motion's settings sit in bundles (Look, Mix · Color, Motion · Place) behind one row " +
+                        "of buttons; the picked one shows. Foldouts: every group is its own box that folds, all below each other.",
+                )
             }
             Foldout("settings/holdhints", "Hold hints", Icons.Filled.PanTool) {
                 HoldHintSetting(prefs.holdHint) { v -> set { it.copy(holdHint = v) } }

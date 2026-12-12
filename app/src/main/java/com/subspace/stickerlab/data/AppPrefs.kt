@@ -135,6 +135,11 @@ data class AppSettings(
     val relativeTransform: Boolean = true,
     /** Effects tab: number sliders sit two per row (saves space, shows more at once). */
     val packSliders: Boolean = true,
+    /**
+     * Effect and motion cards: their settings bundled behind one row of category buttons, the
+     * picked bundle in a container (false = every group a foldout box, all below each other).
+     */
+    val bundleTabs: Boolean = true,
 ) {
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20

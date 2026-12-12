@@ -60,6 +60,27 @@ class BorderCutTest {
         assertTrue(fails.joinToString("\n"), fails.isEmpty())
     }
 
+    /** A sticker's border cuts off the Background element below it too (and nothing when Cut off outside is off). */
+    @Test fun stickerBorderCutsTheBackgroundBelow() {
+        val solid = VisualMod.create(ModType.BACKGROUND).copy(params = mapOf("style" to BgStyles.BASICS.toFloat()), colors = mapOf("c1" to 0xFF3366FF.toInt()))
+        fun render(cut: Boolean): Bitmap {
+            val border = VisualMod.create(ModType.BORDER_LINE).copy(params = mapOf("inset" to 1f, "cut" to if (cut) 1f else 0f))
+            val doc = com.subspace.stickerlab.data.AnimDoc(
+                version = com.subspace.stickerlab.data.Migration.VERSION,
+                elements = listOf(
+                    com.subspace.stickerlab.data.Element(id = "bg", kind = com.subspace.stickerlab.data.ElementKind.BACKGROUND, mods = listOf(solid)),
+                    com.subspace.stickerlab.data.Element(id = "s", mods = listOf(border)),
+                ),
+            )
+            return FrameRenderer(96, allowGpu = false).render(StickerSource { null }, doc, 0, 12, false)
+        }
+        val b = render(true)
+        assertEquals("corner", 0, Color.alpha(b.getPixel(1, 1)))
+        assertEquals("edge", 0, Color.alpha(b.getPixel(1, 48)))
+        assertTrue("middle kept", Color.alpha(b.getPixel(48, 48)) >= 250)
+        assertEquals("not cut when off", 255, Color.alpha(render(false).getPixel(1, 1)))
+    }
+
     /** Effects after the border, and frame-filling ones drawn on the screen (letterbox, snow…), are cut off too. */
     @Test fun laterAndScreenEffectsAreCutOff() {
         val solid = VisualMod.create(ModType.BACKGROUND).copy(params = mapOf("style" to BgStyles.BASICS.toFloat()), colors = mapOf("c1" to 0xFF3366FF.toInt()))

@@ -40,6 +40,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ColumnScope
+import com.subspace.stickerlab.ui.common.SettingBundle
+import com.subspace.stickerlab.ui.common.SettingBundles
+import com.subspace.stickerlab.ui.common.SettingPart
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -410,34 +413,36 @@ private fun MotionCard(
 
 /** Settings of a standard motion: its sliders, speed curve and pivot. */
 @Composable
-private fun FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit) {
+private fun ColumnScope.FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit) {
     val fx = el.motion.fx(spec.name)
     val set: (Fx, Boolean) -> Unit = { f, live -> vm.editSel(live) { it.copy(motion = it.motion.withFx(spec.name, f)) } }
-    (listOf(spec.main) + spec.subs + com.subspace.stickerlab.data.MoreMotionSpecs.ADDED[spec.name].orEmpty()).forEach { p ->
-        if (p.kind == ParamKind.CHOICE || p.kind == ParamKind.BOOL || p.track == com.subspace.stickerlab.data.TrackHint.ANGLE && p.key != "amount") {
-            ParamControl(p, fxGet(fx, p.key, p.default), { v -> set(fxSet(fx, p.key, v), true) }, vm::commit, Props.motion(el.id, spec.name, p.key))
-        } else CompactSlider(
-            p.label, fxGet(fx, p.key, p.default), p.min..p.max, p.default,
-            { v -> set(fxSet(fx, p.key, v), true) }, vm::commit, p.format ?: "%.2f",
-            icon = if (p.key == "speed") Icons.Filled.Speed else null, track = trackOf(p.track),
-            propPath = Props.motion(el.id, spec.name, p.key),
-        )
-    }
-    // quick settings: change amount / speed in one tap
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Quick:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        com.subspace.stickerlab.data.MoreMotionSpecs.PRESETS.forEach { (label, change) ->
-            androidx.compose.material3.TextButton(onClick = { set(change(fx), false) }, modifier = Modifier.height(30.dp)) { Text(label, fontSize = 11.sp) }
-        }
-    }
     val constrain = spec.name == "constrain"
     val lookAt = spec.name == "lookAt" || constrain
+    val sliders: @Composable ColumnScope.() -> Unit = {
+        (listOf(spec.main) + spec.subs + com.subspace.stickerlab.data.MoreMotionSpecs.ADDED[spec.name].orEmpty()).forEach { p ->
+            if (p.kind == ParamKind.CHOICE || p.kind == ParamKind.BOOL || p.track == com.subspace.stickerlab.data.TrackHint.ANGLE && p.key != "amount") {
+                ParamControl(p, fxGet(fx, p.key, p.default), { v -> set(fxSet(fx, p.key, v), true) }, vm::commit, Props.motion(el.id, spec.name, p.key))
+            } else CompactSlider(
+                p.label, fxGet(fx, p.key, p.default), p.min..p.max, p.default,
+                { v -> set(fxSet(fx, p.key, v), true) }, vm::commit, p.format ?: "%.2f",
+                icon = if (p.key == "speed") Icons.Filled.Speed else null, track = trackOf(p.track),
+                propPath = Props.motion(el.id, spec.name, p.key),
+            )
+        }
+        // quick settings: change amount / speed in one tap
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Quick:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            com.subspace.stickerlab.data.MoreMotionSpecs.PRESETS.forEach { (label, change) ->
+                androidx.compose.material3.TextButton(onClick = { set(change(fx), false) }, modifier = Modifier.height(30.dp)) { Text(label, fontSize = 11.sp) }
+            }
+        }
+    }
     // Look at / Constrain have no cycles: nothing for a speed curve to shape
-    if (!lookAt) {
+    val timingRows: @Composable ColumnScope.() -> Unit = {
         TimingRow(fx.timing) { onTiming(spec.name) }
         TimeOffsetRow(fx.offset, { v -> set(fx.copy(offset = v), true) }, vm::commit, Props.motion(el.id, spec.name, "offset"))
     }
-    if (constrain) {
+    val constrainRows: @Composable ColumnScope.() -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilledTonalButton(onClick = { vm.setConstrainOffset(el.id) }, enabled = fx.anchor.mode != com.subspace.stickerlab.data.AnchorMode.DEFAULT, modifier = Modifier.height(32.dp)) {
                 Icon(Icons.Filled.MyLocation, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Keep offset from this frame", fontSize = 12.sp)
@@ -450,21 +455,13 @@ private fun FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorVi
         )
     }
     // time window, stop-motion, fade over the loop
-    if (!lookAt) {
-        val gen = com.subspace.stickerlab.data.MoreMotionSpecs.GENERIC
-        val changed = gen.any { g -> fx.v(g.key, g.default) != g.default }
-        Foldout("mtime", "Time: " + if (changed) "changed" else "whole loop, smooth", Icons.Filled.Speed, defaultOpen = false) {
-            gen.forEach { p -> ParamControl(p, fx.v(p.key, p.default), { v -> set(fx.withP(p.key, v), true) }, vm::commit, Props.motion(el.id, spec.name, p.key)) }
-            Hint("Starts at / Ends at: the motion runs only in that part of the loop and rests outside it. Stop-motion holds each pose (choppy, hand-made look). Fade: the motion fades out toward the loop's ends.")
-        }
+    val gen = com.subspace.stickerlab.data.MoreMotionSpecs.GENERIC
+    val timeWindow: @Composable ColumnScope.() -> Unit = {
+        gen.forEach { p -> ParamControl(p, fx.v(p.key, p.default), { v -> set(fx.withP(p.key, v), true) }, vm::commit, Props.motion(el.id, spec.name, p.key)) }
+        Hint("Starts at / Ends at: the motion runs only in that part of the loop and rests outside it. Stop-motion holds each pose (choppy, hand-made look). Fade: the motion fades out toward the loop's ends.")
     }
     // how much of the motion's move / turn / scale is used
-    val weighted = !fx.fullWeights
-    Foldout(
-        "mweights",
-        "Applied: " + if (weighted) "move %.0f%% · turn %.0f%% · scale %.0f%%".format(fx.wMove * 100, fx.wRotate * 100, fx.wScale * 100) else "all",
-        Icons.Filled.Tune, defaultOpen = false,
-    ) {
+    val weights: @Composable ColumnScope.() -> Unit = {
         MotionSpecs.WEIGHTS.forEach { p ->
             val v = when (p.key) { "wMove" -> fx.wMove; "wRotate" -> fx.wRotate; else -> fx.wScale }
             CompactSlider(
@@ -479,13 +476,11 @@ private fun FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorVi
     val host = LocalPropHost.current
     val custom = fx.anchor.mode != com.subspace.stickerlab.data.AnchorMode.DEFAULT
     val word = if (lookAt) "Target" else "Pivot"
-    if (constrain && !custom) Hint("Pick the target below: a named anchor (e.g. on another element) or an own point. The element follows it.")
-    if (spec.name == "lookAt" && !custom) Hint("Pick the target below: a named anchor (e.g. on another element) or an own point. Its top faces the target; Turn offset turns it further.")
-    Foldout(
-        "mpivot/${el.id}/${spec.name}",
-        word + if (custom) " (set)" else ": " + if (el.pivot.on && !lookAt) "element anchor" else spec.pivot,
-        Icons.Filled.MyLocation, defaultOpen = lookAt,
-    ) {
+    val pivotHints: @Composable ColumnScope.() -> Unit = {
+        if (constrain && !custom) Hint("Pick the target below: a named anchor (e.g. on another element) or an own point. The element follows it.")
+        if (spec.name == "lookAt" && !custom) Hint("Pick the target below: a named anchor (e.g. on another element) or an own point. Its top faces the target; Turn offset turns it further.")
+    }
+    val pivot: @Composable ColumnScope.() -> Unit = {
         AnchorRow(
             word, fx.anchor, if (el.pivot.on && !lookAt) "element anchor" else spec.pivot, doc.anchors, anchorPath,
             onChange = { r -> set(fx.copy(anchor = r), false) },
@@ -497,6 +492,47 @@ private fun FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorVi
             onEffectMenu = host?.let { h -> { h.open(Props.motionFx(el.id, spec.name)) } },
         )
     }
+    if (com.subspace.stickerlab.ui.common.LocalBundleTabs.current) {
+        // container layout: the settings in bundles behind one row of category buttons
+        SettingBundles(
+            "motab/${spec.name}",
+            listOf(
+                SettingBundle("Settings", listOf(SettingPart("mbox/settings", "Settings", 0, sliders))),
+                SettingBundle(
+                    "Timing",
+                    if (lookAt) emptyList() else listOf(SettingPart("mbox/timing", "Timing", 0, timingRows), SettingPart("mbox/time", "Time window", 0, timeWindow)),
+                ),
+                SettingBundle(
+                    "$word · Mix",
+                    listOf(
+                        SettingPart("mbox/pivot", word, 0) { pivotHints(); pivot(); if (constrain) constrainRows() },
+                        SettingPart("mbox/weights", "Applied", 0, weights),
+                    ),
+                ),
+            ),
+        )
+        return
+    }
+    // foldout layout
+    sliders()
+    if (!lookAt) timingRows()
+    if (constrain) constrainRows()
+    if (!lookAt) {
+        val changed = gen.any { g -> fx.v(g.key, g.default) != g.default }
+        Foldout("mtime", "Time: " + if (changed) "changed" else "whole loop, smooth", Icons.Filled.Speed, defaultOpen = false, content = timeWindow)
+    }
+    val weighted = !fx.fullWeights
+    Foldout(
+        "mweights",
+        "Applied: " + if (weighted) "move %.0f%% · turn %.0f%% · scale %.0f%%".format(fx.wMove * 100, fx.wRotate * 100, fx.wScale * 100) else "all",
+        Icons.Filled.Tune, defaultOpen = false, content = weights,
+    )
+    pivotHints()
+    Foldout(
+        "mpivot/${el.id}/${spec.name}",
+        word + if (custom) " (set)" else ": " + if (el.pivot.on && !lookAt) "element anchor" else spec.pivot,
+        Icons.Filled.MyLocation, defaultOpen = lookAt, content = pivot,
+    )
 }
 
 /** The add-motion menu's tabs for its title row: the motions, and the special ones (follow, aim, paths, bones). */

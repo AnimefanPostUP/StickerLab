@@ -145,6 +145,9 @@ import com.subspace.stickerlab.data.FxTab
 import com.subspace.stickerlab.data.Links
 import com.subspace.stickerlab.data.ModBlend
 import com.subspace.stickerlab.data.ModGroup
+import com.subspace.stickerlab.ui.common.SettingBundle
+import com.subspace.stickerlab.ui.common.SettingBundles
+import com.subspace.stickerlab.ui.common.SettingPart
 import com.subspace.stickerlab.data.ModSpace
 import com.subspace.stickerlab.data.ModSpecs
 import com.subspace.stickerlab.data.ModType
@@ -411,7 +414,7 @@ private fun ModCard(
         fun params(list: List<com.subspace.stickerlab.data.ParamSpec>) = list.forEach { p ->
             ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, Props.modParam(elId, m.id, p.key))
         }
-        if (spec.text != null) SectionBox(boxKey("text"), "Text") {
+        val textPart = if (spec.text == null) null else SettingPart(boxKey("text"), "Text") {
             val host = LocalPropHost.current
             val textPath = Props.modText(elId, m.id)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -423,17 +426,15 @@ private fun ModCard(
                 if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link the text") { host.open(textPath) }
             }
         }
-        if (look.isNotEmpty()) {
-            SectionBox(boxKey("look"), if (hasColors || hasPlace || hasMotion) "Look" else "Settings", look.size) { params(look) }
-        }
-        if (m.type == ModType.GRADIENT) SectionBox(boxKey("gradient"), "Gradient") {
+        val lookPart = if (look.isEmpty()) null else SettingPart(boxKey("look"), if (hasColors || hasPlace || hasMotion) "Look" else "Settings", look.size) { params(look) }
+        val gradientPart = if (m.type != ModType.GRADIENT) null else SettingPart(boxKey("gradient"), "Gradient") {
             GradientVariableRow(m, elId, vm)
             GradientEditor(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
         }
-        if (m.type == ModType.CURVES) SectionBox(boxKey("curves"), "Curves") {
+        val curvesPart = if (m.type != ModType.CURVES) null else SettingPart(boxKey("curves"), "Curves") {
             CurvesEditor(m, { nm, live -> set(nm, live) }, vm::commit)
         }
-        if (hasColors) SectionBox(boxKey("colors"), "Colors", colorParams.size + colorRows.size) {
+        val colorsPart = if (!hasColors) null else SettingPart(boxKey("colors"), "Colors", colorParams.size + colorRows.size) {
             params(colorParams)
             colorRows.forEach { cs ->
                 val path = Props.modColor(elId, m.id, cs.key)
@@ -444,7 +445,7 @@ private fun ModCard(
                 )
             }
         }
-        if (hasPlace) SectionBox(boxKey("place"), "Placement", place.size + if (spec.anchorLabel != null) 1 else 0) {
+        val placePart = if (!hasPlace) null else SettingPart(boxKey("place"), "Placement", place.size + if (spec.anchorLabel != null) 1 else 0) {
             params(place)
             if (spec.anchorLabel != null) {
                 val path = Props.modAnchor(elId, m.id)
@@ -459,7 +460,7 @@ private fun ModCard(
                 )
             }
         }
-        if (hasMotion) SectionBox(boxKey("motion"), "Motion", motion.size + if (timing) 2 else 0) {
+        val motionPart = if (!hasMotion) null else SettingPart(boxKey("motion"), "Motion", motion.size + if (timing) 2 else 0) {
             params(motion)
             // animated effects: how the timing of each cycle runs
             if (timing) {
@@ -470,7 +471,7 @@ private fun ModCard(
         // how it is combined with the picture
         // (the blend mode: on the effect's bar)
         val elKind = ui.doc.element(elId)?.kind ?: com.subspace.stickerlab.data.ElementKind.STICKER
-        SectionBox(boxKey("mix"), "Mixing", if (particles) 3 else 2) {
+        val mixPart = SettingPart(boxKey("mix"), "Mixing", if (particles) 3 else 2) {
             CompactSlider(
                 "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
                 icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(elId, m.id, "@opacity"),
@@ -503,6 +504,15 @@ private fun ModCard(
                 com.subspace.stickerlab.ui.common.ChoiceBar(ModSpace.entries.toList(), { it == m.space }, { it.label }) { sp -> set(m.copy(space = sp), false) }
             }
         }
+        // the boxes in bundles behind one row of category buttons (or all as foldouts: app setting)
+        SettingBundles(
+            "fxtab/${m.type.name}",
+            listOf(
+                SettingBundle("Look", listOfNotNull(textPart, lookPart, gradientPart, curvesPart)),
+                SettingBundle("Mix · Color", listOfNotNull(mixPart, colorsPart)),
+                SettingBundle("Motion · Place", listOfNotNull(motionPart, placePart)),
+            ),
+        )
         if (m.type == com.subspace.stickerlab.data.ModType.BEND) {
             val rig = ui.doc.element(elId)?.rig
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

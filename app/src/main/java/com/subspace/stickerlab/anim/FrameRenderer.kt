@@ -942,8 +942,9 @@ class FrameRenderer(
             items += DrawItem(
                 st, (doc.opacityOf(el) * 255).toInt(), el.blend,
                 view = view,
-                // screen space effects are drawn per element after the camera: not in a bundle
-                settled = bundling && screenMods(el).isEmpty() && FramePerf.time("bundle check") { settled(ev, el) },
+                // screen space effects are drawn per element after the camera: not in a bundle;
+                // nor a border that cuts off what is below it ([cutBelow]: inside a bundle it could not)
+                settled = bundling && screenMods(el).isEmpty() && !cutsBelow(el) && FramePerf.time("bundle check") { settled(ev, el) },
             )
         }
         var i = 0
@@ -958,7 +959,7 @@ class FrameRenderer(
                 drawBundle(oc, ev, items.subList(i, j), t)
                 i = j
             } else {
-                drawItem(oc, ev, items[i], t, gpu, keep = true)
+                drawItem(oc, ev, items[i], t, gpu, keep = true, below = i > 0 || behind)
                 i++
             }
         }
@@ -1024,6 +1025,48 @@ class FrameRenderer(
         out.draw(oc, 0f, 0f, layerPaint)
     }
 
+    /** [mods]' borders with "Cut off outside" on. */
+    private fun cuttingBorders(mods: List<com.subspace.stickerlab.data.VisualMod>) =
+        mods.filter { it.on && it.opacity > 0f && com.subspace.stickerlab.data.BorderSets.isBorder(it.type) && it.p("cut") >= 0.5f }
+
+    /** True when [el] has a border that cuts off the frame outside it ([cutBelow]). */
+    private fun cutsBelow(el: Element) = cuttingBorders(el.mods).isNotEmpty()
+
+    /** CPU: the opaque picture a border mask is made from ([cutBelow]). */
+    private val maskBase by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
+    private val cutPaint = Paint().apply { blendMode = android.graphics.BlendMode.DST_IN }
+
+    /**
+     * A border with "Cut off outside" cuts off the whole frame outside it, not only its own element:
+     * what is already drawn below [item] (a Background, other stickers) is cut to the border's
+     * mask: its borders drawn over an opaque frame, the same way they cut the element itself.
+     */
+    private fun cutBelow(oc: Canvas, ev: SceneEval, item: DrawItem, t: Float, gpu: Boolean) {
+        val el = item.st.el
+        if (!cutsBelow(el)) return
+        val screen = screenMods(el)
+        val onLayer = cuttingBorders(activeMods(el))
+        val onScreen = cuttingBorders(screen)
+        // borders on the layer go through the camera's view with it; those on the screen do not
+        if (onLayer.isNotEmpty()) cutBy(oc, ev, item.st, onLayer, t, gpu, item.view)
+        if (onScreen.isNotEmpty()) cutBy(oc, ev, item.st, onScreen, t, gpu, null)
+    }
+
+    private fun cutBy(oc: Canvas, ev: SceneEval, st: ElementState, borders: List<com.subspace.stickerlab.data.VisualMod>, t: Float, gpu: Boolean, view: Matrix?) {
+        val s = size.toFloat()
+        val base: Layer = if (gpu) {
+            nodes.surface(size, size).let { sf -> sf.canvas.drawColor(android.graphics.Color.WHITE); sf.finish() }
+        } else BitmapLayer(maskBase.also { it.eraseColor(android.graphics.Color.WHITE) })
+        val ctx = ModContext(size, size, t, s, base, PointF(s / 2, s / 2), s / 2, RectF(0f, 0f, s, s), seed = st.el.id.hashCode())
+        val mask = if (gpu) gpuEffects(size).apply(borders, ctx) else mods.apply(borders, ctx)
+        val n = oc.save()
+        view?.let { oc.concat(it) }
+        // seen through the camera the mask may not cover the whole frame: clear what is outside it
+        if (view != null) { oc.save(); oc.clipOutRect(0f, 0f, s, s); oc.drawColor(0, PorterDuff.Mode.CLEAR); oc.restore() }
+        mask.draw(oc, 0f, 0f, cutPaint)
+        oc.restoreToCount(n)
+    }
+
     /** An element to put into the frame, and how. [settled] = may be bundled ([LayerHistory]). */
     private class DrawItem(
         val st: ElementState,
@@ -1035,9 +1078,11 @@ class FrameRenderer(
     )
 
     /** [item]'s finished layer put into [oc] (through the camera's view when it has one). */
-    private fun drawItem(oc: Canvas, ev: SceneEval, item: DrawItem, t: Float, gpu: Boolean, keep: Boolean) {
+    private fun drawItem(oc: Canvas, ev: SceneEval, item: DrawItem, t: Float, gpu: Boolean, keep: Boolean, below: Boolean = false) {
         val st = item.st
         val s = size.toFloat()
+        // before the element is drawn: its mask uses the same effect renderer as its layer
+        if (below) cutBelow(oc, ev, item, t, gpu)
         bgView = if (st.el.kind == ElementKind.BACKGROUND) item.view else null
         val got = try { drawElement(ev, st, t, gpu, keep) } finally { bgView = null }
         val (drawn, drawnPad) = got ?: return
