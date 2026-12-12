@@ -115,11 +115,7 @@ fun motionTargetText(el: Element): String =
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlaybackRow(playback: Playback, repeats: Int, onChange: (Playback, Int) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp)) {
-        Playback.entries.forEach { p ->
-            FilterChip(playback == p, { onChange(p, repeats) }, label = { Text(p.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-        }
-    }
+    com.subspace.stickerlab.ui.common.ChoiceBar(Playback.entries.toList(), { playback == it }, { it.label }) { p -> onChange(p, repeats) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Cycles per loop", fontSize = 12.sp, modifier = Modifier.weight(1f))
         MiniButton(Icons.Filled.Remove, "Fewer", enabled = repeats > 1) { onChange(playback, repeats - 1) }

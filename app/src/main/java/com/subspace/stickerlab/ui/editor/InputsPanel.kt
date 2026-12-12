@@ -211,21 +211,13 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
                 RangeRow(v.min, v.max, int) { mn, mx -> vm.updateVariable(v.id) { it.copy(min = mn, max = mx) } }
             }
             VarType.CURVE -> {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    CurveShape.entries.forEach { sh ->
-                        FilterChip(v.shape == sh, { vm.updateVariable(v.id) { it.copy(shape = sh) } }, label = { Text(sh.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-                    }
-                }
+                com.subspace.stickerlab.ui.common.ChoiceBar(CurveShape.entries.toList(), { v.shape == it }, { it.label }) { sh -> vm.updateVariable(v.id) { it.copy(shape = sh) } }
                 CompactSlider(
                     "Repeats", v.repeats.toFloat(), 1f..8f, 1f,
                     { x -> vm.updateVariable(v.id, live = true) { it.copy(repeats = Math.round(x)) } }, vm::commit, "%.0f× / loop",
                 )
                 ValueCurveGraph(v.points, v.shape, v.repeats, t, "1", "0") { pts, live -> vm.updateVariable(v.id, live) { it.copy(points = pts) } }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    ValueDriver.PRESETS.forEach { (name, pts) ->
-                        FilterChip(v.points == pts, { vm.updateVariable(v.id) { it.copy(points = pts) } }, label = { Text(name, fontSize = 10.sp) }, modifier = Modifier.height(28.dp))
-                    }
-                }
+                com.subspace.stickerlab.ui.common.ChoiceBar(ValueDriver.PRESETS, { v.points == it.second }, { it.first }) { (_, pts) -> vm.updateVariable(v.id) { it.copy(points = pts) } }
             }
             VarType.GRADIENT -> {
                 GradientStopsEditor(

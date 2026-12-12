@@ -3,7 +3,10 @@ package com.subspace.stickerlab.ui.common
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -364,73 +367,75 @@ fun CompactSlider(
     val isDriven = propPath != null && host?.driven(propPath) == true
     val dim = if (enabled) 1f else 0.38f
     val reset = { onChange(default); onCommit() }
-    Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
-        val labelMod = when {
-            onToggle != null -> Modifier.clip(RoundedCornerShape(8.dp)).clickable { onToggle(!enabled) }
-            onMark != null -> Modifier.clip(RoundedCornerShape(8.dp)).clickable { onMark() }
-            else -> Modifier
-        }
-        Row(
-            Modifier.width(112.dp).height(34.dp).then(labelMod).padding(start = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (icon != null) {
-                val tint = when {
-                    marked -> MaterialTheme.colorScheme.primary
-                    onToggle == null -> MaterialTheme.colorScheme.onSurfaceVariant
-                    enabled -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+    val shape = RoundedCornerShape(10.dp)
+    val changed = value != default
+    // one rounded box: [title + icons ... value] over the slider, full width
+    androidx.compose.foundation.layout.Column(
+        Modifier.packable().fillMaxWidth().padding(vertical = 2.dp).clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape),
+    ) {
+        run {
+            val labelMod = when {
+                onToggle != null -> Modifier.clip(RoundedCornerShape(6.dp)).clickable { onToggle(!enabled) }
+                onMark != null -> Modifier.clip(RoundedCornerShape(6.dp)).clickable { onMark() }
+                else -> Modifier
+            }
+            // title row: icon + label on the left, state icons right after the title
+            Row(Modifier.fillMaxWidth().height(16.dp).padding(start = 6.dp, end = 6.dp, top = 3.dp).then(labelMod), verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) {
+                    val tint = when {
+                        marked -> MaterialTheme.colorScheme.primary
+                        onToggle == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                        enabled -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    }
+                    Icon(icon, null, Modifier.size(11.dp), tint = tint)
+                    Spacer(Modifier.width(4.dp))
                 }
-                Icon(icon, null, Modifier.size(16.dp), tint = tint)
-                Spacer(Modifier.width(6.dp))
+                Text(
+                    label + (if (isDriven) " ∿" else "") + if (isInput) " ✎" else "", fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1,
+                    color = if (marked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
+                    textDecoration = if (enabled) null else TextDecoration.LineThrough,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (marked) {
+                    Spacer(Modifier.width(3.dp))
+                    Icon(Icons.Filled.Lock, "Stays put", Modifier.size(10.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+                if (linked) {
+                    Spacer(Modifier.width(3.dp))
+                    Icon(Icons.Filled.Link, "Linked", Modifier.size(11.dp), tint = MaterialTheme.colorScheme.tertiary)
+                }
+                if (!doubleTap && changed) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        Icons.Filled.RestartAlt, "Reset $label",
+                        Modifier.size(12.dp).clip(RoundedCornerShape(6.dp)).clickable { reset() },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // the value: far right of the title row
+                Spacer(Modifier.weight(1f))
+                val valueMod = if (propPath != null && host != null) Modifier.clip(RoundedCornerShape(4.dp)).clickable { host.open(propPath) } else Modifier
+                Text(
+                    valueText?.invoke(value) ?: format.format(value), fontSize = 11.sp, lineHeight = 12.sp, textAlign = TextAlign.End, maxLines = 1,
+                    modifier = valueMod.alpha(dim).padding(start = 6.dp),
+                    color = when {
+                        linked -> MaterialTheme.colorScheme.tertiary
+                        changed -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    textDecoration = if (propPath != null && host != null) TextDecoration.Underline else null,
+                )
             }
-            Text(
-                label + (if (isDriven) " ∿" else "") + if (isInput) " ✎" else "", fontSize = 12.sp, maxLines = 1,
-                color = if (marked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
-                textDecoration = if (enabled) null else TextDecoration.LineThrough,
+            FillSlider(
+                value, range,
+                { v -> if (!enabled) onToggle?.invoke(true); onChange(v) },
+                onCommit, track, Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 3.dp, bottom = 1.dp).height(28.dp).alpha(dim),
+                onDoubleTap = if (doubleTap) reset else null,
+                trackDp = 14f,
             )
-            if (marked) {
-                Spacer(Modifier.width(3.dp))
-                Icon(Icons.Filled.Lock, "Stays put", Modifier.size(11.dp), tint = MaterialTheme.colorScheme.primary)
-            }
-        }
-        FillSlider(
-            value, range,
-            { v -> if (!enabled) onToggle?.invoke(true); onChange(v) },
-            onCommit, track, Modifier.weight(1f).height(38.dp).alpha(dim),
-            onDoubleTap = if (doubleTap) reset else null,
-        )
-        val changed = value != default
-        val valueMod = if (propPath != null && host != null) {
-            Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(propPath) }
-        } else Modifier
-        Row(
-            Modifier.width(if (doubleTap) 52.dp else 44.dp).height(30.dp).then(valueMod).alpha(dim),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
-        ) {
-            if (linked) {
-                Icon(Icons.Filled.Link, "Linked", Modifier.size(12.dp), tint = MaterialTheme.colorScheme.tertiary)
-                Spacer(Modifier.width(2.dp))
-            }
-            Text(
-                valueText?.invoke(value) ?: format.format(value), fontSize = 11.sp, textAlign = TextAlign.End, maxLines = 1,
-                color = when {
-                    linked -> MaterialTheme.colorScheme.tertiary
-                    changed -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                textDecoration = if (propPath != null && host != null) TextDecoration.Underline else null,
-            )
-        }
-        if (!doubleTap) {
-            IconButton(
-                onClick = reset,
-                enabled = changed,
-                modifier = Modifier.size(26.dp).alpha(if (changed) 1f else 0.3f),
-            ) { Icon(Icons.Filled.RestartAlt, "Reset $label", Modifier.size(16.dp)) }
-        } else {
-            Spacer(Modifier.width(4.dp))
         }
     }
 }
@@ -467,6 +472,8 @@ fun FillSlider(
     track: SliderTrack,
     modifier: Modifier = Modifier,
     onDoubleTap: (() -> Unit)? = null,
+    /** Height of the illustrated track (dp); the handle bar sticks out a little above and below. */
+    trackDp: Float = 20f,
 ) {
     val doubleTap by rememberUpdatedState(onDoubleTap)
     var widthPx by remember { mutableIntStateOf(1) }
@@ -502,7 +509,7 @@ fun FillSlider(
             },
     ) {
         Canvas(Modifier.matchParentSize()) {
-            val h = 20f * density
+            val h = trackDp * density
             val top = (size.height - h) / 2
             val w = size.width
             val r = CornerRadius(6f * density)

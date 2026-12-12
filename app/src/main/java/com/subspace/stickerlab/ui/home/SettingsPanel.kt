@@ -69,6 +69,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 ) { v ->
                     set { it.copy(doubleTapReset = v) }
                 }
+                CompactToggle(
+                    "Put two sliders side by side in all menus to save space (angle sliders, choices and switches keep the full width)", prefs.packSliders, title = "Pack sliders",
+                ) { v -> set { it.copy(packSliders = v) } }
             }
             Foldout("settings/touch", "Touch", Icons.Filled.PanTool) {
                 CompactToggle(

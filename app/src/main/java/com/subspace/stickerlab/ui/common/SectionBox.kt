@@ -76,7 +76,7 @@ fun SectionBox(
     val labelStart = 10.dp
     val half = 8.dp // the label's middle: where the top line runs
     Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp)) {
-        Column(
+        PackedColumn(
             Modifier.fillMaxWidth().padding(top = half)
                 .drawBehind {
                     val sw = 1.dp.toPx()
@@ -105,7 +105,6 @@ fun SectionBox(
                     )
                 }
                 .padding(start = 6.dp, end = 6.dp, top = if (open) 10.dp else 0.dp, bottom = if (open) 4.dp else 0.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (open) content() else Spacer(Modifier.height(half))
         }

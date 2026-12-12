@@ -107,13 +107,13 @@ fun HoverPanel(
                 val sc = scroll ?: rememberScrollState()
                 val area = if (height != null) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = maxContentHeight)
                 if (side == null) {
-                    Column(area.verticalScroll(sc), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
+                    PackedColumn(area.verticalScroll(sc), content = content)
                 } else androidx.compose.foundation.layout.Row(area) {
                     Column(
                         Modifier.width(40.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, content = side,
                     )
-                    Column(Modifier.weight(1f).verticalScroll(sc).padding(start = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
+                    PackedColumn(Modifier.weight(1f).verticalScroll(sc).padding(start = 6.dp), content = content)
                 }
             }
         }

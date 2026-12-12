@@ -98,11 +98,13 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.BorderStyle
+import androidx.compose.material.icons.filled.BorderOuter
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.AutoAwesomeMosaic
 import androidx.compose.material.icons.filled.CropFree
 import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.TextRotationAngleup
 import androidx.compose.material.icons.filled.FormatColorText
 import androidx.compose.material.icons.filled.Mood
@@ -473,18 +475,32 @@ private fun ModCard(
                 "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
                 icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(elId, m.id, "@opacity"),
             )
-            CompactToggle("Only on the element's shape", m.clip) { v -> set(m.copy(clip = v), false) }
-            CompactToggle(
-                "On the screen: the camera does not move, zoom or cut it",
-                com.subspace.stickerlab.anim.ScreenDefault.on(m, elKind),
-            ) { v -> set(m.copy(screen = if (v == com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, elKind)) null else v), false) }
-            if (particles) {
-                Text("Works on", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ModSpace.entries.forEach { sp ->
-                        FilterChip(sp == m.space, { set(m.copy(space = sp), false) }, label = { Text(sp.label, fontSize = 11.sp) }, modifier = Modifier.height(26.dp))
+            var mixInfo by remember { mutableStateOf(false) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.weight(1f)) { CompactToggle("Shape only", m.clip) { v -> set(m.copy(clip = v), false) } }
+                Box(Modifier.weight(1f)) {
+                    val el = ui.doc.element(elId)
+                    CompactToggle("Camera static", if (el != null) com.subspace.stickerlab.anim.ScreenDefault.on(m, el) else com.subspace.stickerlab.anim.ScreenDefault.on(m, elKind)) { v ->
+                        val def = if (el != null) com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, el) else com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, elKind)
+                        set(m.copy(screen = if (v == def) null else v), false)
                     }
                 }
+                MiniButton(Icons.AutoMirrored.Filled.HelpOutline, "What do these mean?") { mixInfo = true }
+            }
+            if (mixInfo) androidx.compose.material3.AlertDialog(
+                onDismissRequest = { mixInfo = false },
+                title = { Text("Mixing options") },
+                text = {
+                    Text(
+                        "Shape only: the effect shows only on the element's own shape and does not spill past its edges.\n\n" +
+                            "Camera static: the effect sits on the screen. The camera does not move, zoom or cut it.",
+                    )
+                },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = { mixInfo = false }) { Text("OK") } },
+            )
+            if (particles) {
+                Text("Works on", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+                com.subspace.stickerlab.ui.common.ChoiceBar(ModSpace.entries.toList(), { it == m.space }, { it.label }) { sp -> set(m.copy(space = sp), false) }
             }
         }
         if (m.type == com.subspace.stickerlab.data.ModType.BEND) {
@@ -602,6 +618,19 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.SCREEN_LENS -> Icons.Filled.Videocam
     FxCat.SCREEN_LIGHT -> Icons.Filled.LightMode
     FxCat.SCREEN_FRAME -> Icons.Filled.CropFree
+    FxCat.BORDER_LINES -> Icons.Filled.BorderStyle
+    FxCat.BORDER_WAVES -> Icons.Filled.Waves
+    FxCat.BORDER_SHAPES -> Icons.Filled.Category
+    FxCat.BORDER_EDGES -> Icons.Filled.ViewWeek
+    FxCat.BORDER_CUTE -> Icons.Filled.Favorite
+    FxCat.BORDER_NATURE -> Icons.Filled.LocalFireDepartment
+    FxCat.BORDER_BANDS -> Icons.Filled.GridOn
+    FxCat.BORDER_VIGNETTE -> Icons.Filled.Contrast
+    FxCat.BORDER_GLOWS -> Icons.Filled.LightMode
+    FxCat.BORDER_GRUNGE -> Icons.Filled.Texture
+    FxCat.BORDER_PATTERNS -> Icons.Filled.AutoAwesomeMosaic
+    FxCat.BORDER_FRAMES -> Icons.Filled.CropFree
+    FxCat.BORDER_PLAYFUL -> Icons.Filled.EmojiEmotions
     FxCat.TEXT_IN_OUT -> Icons.AutoMirrored.Filled.Login
     FxCat.TEXT_MOTION -> Icons.Filled.TextRotationAngleup
     FxCat.TEXT_LOOK -> Icons.Filled.FormatColorText
@@ -659,7 +688,7 @@ fun AddEffectGrid(
         // searching: the matches of all tabs, by name or by their group's / category's name
         LaunchedEffect(Unit) { onBackgrounds() }
         fun hit(vararg names: String) = names.any { q in it.lowercase() }
-        val tabNames = mapOf(FxTab.EFFECTS to "Effects", FxTab.BACKGROUNDS to "Backgrounds", FxTab.TEXT to "Text", FxTab.DECALS to "Decals", FxTab.SCREEN to "Screen space")
+        val tabNames = mapOf(FxTab.EFFECTS to "Effects", FxTab.BACKGROUNDS to "Backgrounds", FxTab.TEXT to "Text", FxTab.DECALS to "Decals", FxTab.SCREEN to "Screen space", FxTab.BORDERS to "Borders")
         val fx = menuCats(kind).filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }
             .map { (c, l) -> c to l.filter { hit(it.label, c.label, tabNames[c.tab].orEmpty()) } }.filter { it.second.isNotEmpty() }
         val bgs = bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci && hit(bs.styles[it].name, bs.CATEGORIES[ci]) } }
@@ -703,15 +732,17 @@ fun AddEffectGrid(
     // Bones are added from the Motion tab; backgrounds, decals and text effects have their own tabs
     val decalTab = tab == FX_TAB_DECALS
     val screenTab = tab == FX_TAB_SCREEN
+    val borderTab = tab == FX_TAB_BORDERS
     val groups = menuCats(kind).filter {
-        it.first.tab == when { textTab -> FxTab.TEXT; decalTab -> FxTab.DECALS; screenTab -> FxTab.SCREEN; else -> FxTab.EFFECTS }
+        it.first.tab == when { textTab -> FxTab.TEXT; decalTab -> FxTab.DECALS; screenTab -> FxTab.SCREEN; borderTab -> FxTab.BORDERS; else -> FxTab.EFFECTS }
     }
     if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { (c, _) -> c.label to catIcon(c) } }
     groups.forEach { (c, specs) ->
         PickerGroupTitle(c.label, nav)
         EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
     }
-    if (screenTab) Hint("Screen space effects sit on the screen, not in the scene: camera moves and zooms do not move or cut them. Tap one to try it; tap it again or ✓ to keep it.")
+    if (borderTab) Hint("Borders are drawn around the frame and cut off the element outside them (turn off Cut off outside to keep it). Their blend mode applies to the border itself. Tap one to try it; tap it again or ✓ to keep it.")
+    else if (screenTab) Hint("Screen space effects sit on the screen, not in the scene: camera moves and zooms do not move or cut them. Tap one to try it; tap it again or ✓ to keep it.")
     else if (decalTab) Hint("Decals are drawn on or around the element (move them with the anchor). Tap one to try it; tap it again or ✓ to keep it.")
     else Hint("Tap an effect to try it on the element (orange); tap it again or ✓ to keep it, X to drop it.")
 }
@@ -721,6 +752,7 @@ const val FX_TAB_BACKGROUNDS = FxTab.BACKGROUNDS
 const val FX_TAB_TEXT = FxTab.TEXT
 const val FX_TAB_DECALS = FxTab.DECALS
 const val FX_TAB_SCREEN = FxTab.SCREEN
+const val FX_TAB_BORDERS = FxTab.BORDERS
 
 /**
  * The add menu's categories with their effects: without Bones (added from the Motion tab) and the
@@ -746,6 +778,7 @@ fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
         Triple(FX_TAB_DECALS, Icons.Filled.EmojiEmotions, "Decals"),
         Triple(FX_TAB_BACKGROUNDS, Icons.Filled.Wallpaper, "Backgrounds"),
         Triple(FX_TAB_SCREEN, Icons.Filled.Videocam, "Screen space"),
+        Triple(FX_TAB_BORDERS, Icons.Filled.BorderOuter, "Borders"),
         if (textAllowed(kind)) Triple(FX_TAB_TEXT, Icons.Filled.TextFields, "Text effects") else null,
     )
     MenuTabIcons(tabs, shownFxTab(tab, kind), onTab)

@@ -296,7 +296,9 @@ abstract class Effects(val w: Int, val h: Int) {
             val t0 = System.nanoTime()
             val o = runCatching { drawInView(m, mc, rc) }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
             if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); continue }
-            val next = endResult(cur.layer, m.clip && o == Out.DRAWN, m.blend, m.opacity)
+            // a border draws the element itself (cut to its edge) and applies its blend to the border alone
+            val blend = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) ModBlend.REPLACE else m.blend
+            val next = endResult(cur.layer, m.clip && o == Out.DRAWN, blend, m.opacity)
             FramePerf.add("fx ${m.type}", System.nanoTime() - t0)
             if (next !== cur.layer) cur = cur.withLayer(next)
         }
@@ -312,6 +314,8 @@ abstract class Effects(val w: Int, val h: Int) {
     private fun drawInView(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val v = ctx.view ?: return draw(m, ctx, c)
         if (m.spec.group != ModGroup.OVERLAY || m.spec.blend == ModBlend.REPLACE) return draw(m, ctx, c)
+        // borders frame the frame once (they also draw the element: repeating them would repeat it)
+        if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) return draw(m, ctx, c)
         val f = ctx.frame
         val fw = f.width().coerceAtLeast(1f); val fh = f.height().coerceAtLeast(1f)
         val x0 = kotlin.math.floor((v.left - f.left) / fw).toInt(); val x1 = kotlin.math.floor((v.right - f.left - 0.01f) / fw).toInt()

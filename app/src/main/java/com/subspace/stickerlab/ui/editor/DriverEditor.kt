@@ -115,15 +115,8 @@ fun DriverSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     }
     if (global != null) Hint("Global curve \"${global.name}\": editing it here changes every value curve that uses it (also in Resources › Inputs).")
 
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        DriveMode.entries.forEach { m ->
-            FilterChip(dr.mode == m, { set(false) { it.copy(mode = m) } }, label = { Text(m.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-        }
-        Spacer(Modifier.size(6.dp))
-        CurveShape.entries.forEach { s ->
-            FilterChip(dr.shape == s, { setCurve(false) { it.copy(shape = s) } }, label = { Text(s.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-        }
-    }
+    com.subspace.stickerlab.ui.common.ChoiceBar(DriveMode.entries.toList(), { dr.mode == it }, { it.label }) { m -> set(false) { it.copy(mode = m) } }
+    com.subspace.stickerlab.ui.common.ChoiceBar(CurveShape.entries.toList(), { dr.shape == it }, { it.label }) { s -> setCurve(false) { it.copy(shape = s) } }
     if (dr.mode == DriveMode.MULTIPLY) {
         CompactSlider("Gain", dr.gain, 0f..4f, 1f, { v -> set(true) { it.copy(gain = v) } }, vm::commit, "×%.2f", track = LabTracks.Speed)
     }
@@ -135,11 +128,7 @@ fun DriverSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     val bottom = if (dr.mode == DriveMode.MULTIPLY) "×0" else spec?.let { (it.format ?: "%.2f").format(it.min) } ?: "0"
     ValueCurveGraph(dr.points, dr.shape, dr.repeats, t - dr.offset, top, bottom) { pts, live -> setCurve(live) { it.copy(points = pts) } }
 
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        ValueDriver.PRESETS.forEach { (name, pts) ->
-            FilterChip(dr.points == pts, { setCurve(false) { it.copy(points = pts) } }, label = { Text(name, fontSize = 10.sp) }, modifier = Modifier.height(28.dp))
-        }
-    }
+    com.subspace.stickerlab.ui.common.ChoiceBar(ValueDriver.PRESETS, { dr.points == it.second }, { it.first }) { (_, pts) -> setCurve(false) { it.copy(points = pts) } }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             "Now: curve %.2f".format(dr.curve(t)), fontSize = 11.sp, fontWeight = FontWeight.Medium,

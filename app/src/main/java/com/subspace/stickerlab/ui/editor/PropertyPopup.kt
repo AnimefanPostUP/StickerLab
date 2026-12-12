@@ -311,11 +311,7 @@ private fun LinkEditor(l: PropLink, doc: AnimDoc, vm: EditorViewModel, direct: B
     when (l.kind) {
         LinkKind.VALUE -> {
             Text("Curve", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                LinkCurve.entries.forEach { c ->
-                    FilterChip(c == l.curve, { vm.updateLink(l.id) { it.copy(curve = c) } }, label = { Text(c.label, fontSize = 10.sp) }, modifier = Modifier.height(26.dp))
-                }
-            }
+            com.subspace.stickerlab.ui.common.ChoiceBar(LinkCurve.entries.toList(), { it == l.curve }, { it.label }) { c -> vm.updateLink(l.id) { it.copy(curve = c) } }
             CompactToggle("Map to this value's range", l.remap) { v -> vm.updateLink(l.id) { it.copy(remap = v) } }
             val span = Props.spec(doc, l.target)?.span ?: 1f
             CompactSlider("Factor", l.factor, -4f..4f, 1f, { v -> vm.updateLink(l.id, live = true) { it.copy(factor = v) } }, vm::commit, track = LabTracks.Speed)

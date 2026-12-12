@@ -39,6 +39,13 @@ class MenuCategoriesTest {
         assertEquals(FxTab.EFFECTS, FxCategories.of(ModType.IMPACT_FRAME).tab)
     }
 
+    @Test fun bordersHaveTheirOwnTab() {
+        val borders = FxCategories.byCat.filterKeys { it.tab == FxTab.BORDERS }.values.flatten()
+        assertEquals(140, borders.size)
+        assertTrue(borders.all { it.type.name.startsWith("BORDER_") })
+        assertEquals(140, ModType.entries.count { it.name.startsWith("BORDER_") })
+    }
+
     @Test fun everyEffectHasOneCategory() {
         assertEquals(ModType.entries.size, FxCategories.byCat.values.sumOf { it.size })
     }

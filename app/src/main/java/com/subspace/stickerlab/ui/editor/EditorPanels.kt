@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Transform
 import com.subspace.stickerlab.ui.common.SegmentedToggles
 import com.subspace.stickerlab.ui.common.SegmentedBar
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Timeline
@@ -582,8 +583,14 @@ private fun motionCatIcon(label: String): ImageVector = when (label) {
 fun Foldout(key: String, title: String, icon: ImageVector, defaultOpen: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     com.subspace.stickerlab.ui.common.Folds.Init()
     val open = com.subspace.stickerlab.ui.common.Folds.isOpen(key, defaultOpen)
+    // header and content share one outlined box, so what belongs to the button is clear
+    val frame = RoundedCornerShape(8.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(top = 4.dp).clip(frame)
+            .border(1.dp, if (open) MaterialTheme.colorScheme.outline.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant, frame),
+    ) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 4.dp).height(36.dp).clip(RoundedCornerShape(8.dp))
+        Modifier.fillMaxWidth().height(36.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
             .clickable { com.subspace.stickerlab.ui.common.Folds.set(key, !open) }
             .padding(horizontal = 8.dp),
@@ -594,7 +601,8 @@ fun Foldout(key: String, title: String, icon: ImageVector, defaultOpen: Boolean 
         Text(title, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, if (open) "Close" else "Open", Modifier.size(20.dp))
     }
-    if (open) Column(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
+    if (open) com.subspace.stickerlab.ui.common.PackedColumn(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 4.dp), content = content)
+    }
 }
 
 /** What a transform tool does on the preview. */
@@ -632,7 +640,8 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
         Foldout("transform", "Transform", Icons.Filled.OpenWith) {
             val active = ui.placing?.takeIf { it.id == el.id && it.kind.isElement }?.kind
             Hint(if (active == null) "Transform on the preview: the tool bar at its top left (Free, Move, Rotate, Scale; tap the lit one again to stop)." else transformHint(active))
-            Props.transformSpecs.filter { it.key in TRANSFORM_KEYS }.forEach { spec ->
+            // packed pairs: X/Y, Scale X/Y, Scale/Rotation
+            TRANSFORM_ORDER.mapNotNull { k -> Props.transformSpecs.firstOrNull { it.key == k } }.forEach { spec ->
                 val path = Props.transform(el.id, spec.key)
                 ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
             }
@@ -663,6 +672,7 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
     }
 }
 
+private val TRANSFORM_ORDER = listOf("x", "y", "scaleX", "scaleY", "scale", "rotation")
 private val TRANSFORM_KEYS = setOf("x", "y", "scale", "scaleX", "scaleY", "rotation")
 
 /** The element's own anchor: where it turns and scales, and the default point of its effects. */
@@ -715,8 +725,20 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
         ElementDepthControl(el, doc, vm)
         if (el.kind.pictured) {
             // the picture only: children, motion and anchors stay as they are
-            CompactToggle("Flip picture horizontally ⇆", el.transform.flipX) { v -> vm.editSel { it.copy(transform = it.transform.copy(flipX = v)) } }
-            CompactToggle("Flip picture vertically ⇅", el.transform.flipY) { v -> vm.editSel { it.copy(transform = it.transform.copy(flipY = v)) } }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(
+                    el.transform.flipX, { vm.editSel { it.copy(transform = it.transform.copy(flipX = !it.transform.flipX)) } },
+                    label = { Text("Flip", fontSize = 11.sp) },
+                    leadingIcon = { Icon(Icons.Filled.Flip, "Flip horizontally", Modifier.size(16.dp)) },
+                    modifier = Modifier.weight(1f).height(32.dp),
+                )
+                FilterChip(
+                    el.transform.flipY, { vm.editSel { it.copy(transform = it.transform.copy(flipY = !it.transform.flipY)) } },
+                    label = { Text("Flip", fontSize = 11.sp) },
+                    leadingIcon = { Icon(Icons.Filled.Flip, "Flip vertically", Modifier.size(16.dp).rotate(90f)) },
+                    modifier = Modifier.weight(1f).height(32.dp),
+                )
+            }
         }
         if (el.kind.draws) {
             Foldout("blend", "Blend mode: ${el.blend.label}", Icons.Filled.Layers, defaultOpen = false) {
@@ -808,11 +830,7 @@ private fun TextSection(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor:
     }
     FontPicker(t) { font, file -> set { it.copy(font = font, fontFile = file) } }
     if (t.text.contains('\n')) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            com.subspace.stickerlab.data.TextAlign.entries.forEach { a ->
-                FilterChip(t.align == a, { set { it.copy(align = a) } }, label = { Text(a.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-            }
-        }
+        com.subspace.stickerlab.ui.common.ChoiceBar(com.subspace.stickerlab.data.TextAlign.entries.toList(), { t.align == it }, { it.label }) { a -> set { it.copy(align = a) } }
     }
     val fillPath = Props.textColor(el.id, "fill")
     val outlinePath = Props.textColor(el.id, "outline")
@@ -957,17 +975,9 @@ private fun BundleSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
     val b = el.bundle
     fun set(f: (BundleSettings) -> BundleSettings) = vm.editSel { it.copy(bundle = f(it.bundle)) }
     Text("FX Bundle applies to", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp)) {
-        BundleTarget.entries.forEach { t ->
-            FilterChip(b.target == t, { set { it.copy(target = t) } }, label = { Text(t.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-        }
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp)) {
-        Text("Only", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
-        BundleFilter.entries.forEach { f ->
-            FilterChip(b.only == f, { set { it.copy(only = f) } }, label = { Text(f.label, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-        }
-    }
+    com.subspace.stickerlab.ui.common.ChoiceBar(BundleTarget.entries.toList(), { b.target == it }, { it.label }) { t -> set { it.copy(target = t) } }
+    Text("Only", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+    com.subspace.stickerlab.ui.common.ChoiceBar(BundleFilter.entries.toList(), { b.only == it }, { it.label }) { f -> set { it.copy(only = f) } }
     CompactToggle("Effects (Effects tab of this bundle)", b.effects) { v -> set { it.copy(effects = v) } }
     CompactToggle("Motion (Motion tab of this bundle)", b.motion) { v -> set { it.copy(motion = v) } }
     if (b.target == BundleTarget.CHILDREN) {

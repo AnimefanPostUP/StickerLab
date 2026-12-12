@@ -133,6 +133,8 @@ data class AppSettings(
     val holdToDrag: Boolean = true,
     /** Move tool: a drag moves the element by the finger's way (relative), instead of putting it under the finger. */
     val relativeTransform: Boolean = true,
+    /** Effects tab: number sliders sit two per row (saves space, shows more at once). */
+    val packSliders: Boolean = true,
 ) {
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20

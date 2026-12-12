@@ -602,11 +602,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         pickedName = el.name.ifBlank { el.kind.label }; pickedTick++
                     }
                 }
-                Column(
+                com.subspace.stickerlab.ui.common.PackedColumn(
                     // fixed height: switching tabs never resizes the preview; longer tabs scroll
                     Modifier.weight(1f).fillMaxHeight().verticalScroll(key(tab) { rememberScrollState() })
                         .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     CompositionLocalProvider(LocalPropHost provides propHost) {
                         // which element the tabs edit

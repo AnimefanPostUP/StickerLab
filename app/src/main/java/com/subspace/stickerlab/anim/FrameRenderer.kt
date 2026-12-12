@@ -984,7 +984,7 @@ class FrameRenderer(
 
     /** [el]'s screen space effects ([com.subspace.stickerlab.data.ScreenSpace]), in their order. */
     private fun screenMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> =
-        el.mods.filter { it.on && ScreenDefault.on(it, el.kind) }
+        ScreenDefault.bordersLast(el.mods.filter { it.on && ScreenDefault.on(it, el) })
 
     /** CPU: the element as the camera shows it, for its screen space effects. */
     private val screenBitmap by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
@@ -1191,10 +1191,10 @@ class FrameRenderer(
      */
     private fun activeMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> {
         // screen space effects come after the camera ([drawOnScreen])
-        val mods = el.mods.filter {
-            it.on && !it.type.isText && !ScreenDefault.on(it, el.kind) &&
+        val mods = ScreenDefault.bordersLast(el.mods.filter {
+            it.on && !it.type.isText && !ScreenDefault.on(it, el) &&
                 (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE)
-        }
+        })
         val adj = el.adjustMod() ?: return mods
         val at = if (el.kind == ElementKind.BACKGROUND) mods.indexOfFirst { it.type != com.subspace.stickerlab.data.ModType.BACKGROUND }.let { if (it < 0) mods.size else it } else 0
         return mods.subList(0, at) + adj + mods.subList(at, mods.size)
@@ -1208,15 +1208,20 @@ class FrameRenderer(
      */
     private fun splitAt(el: Element, active: List<com.subspace.stickerlab.data.VisualMod>, hot: String): Int {
         active.indexOfFirst { it.id == hot }.let { if (it >= 0 || hot == "adjust") return it }
-        val h = el.mods.indexOfFirst { it.id == hot }
+        // where an effect sits among the drawn ones: borders come last ([ScreenDefault.bordersLast])
+        fun at(id: String): Int {
+            val i = el.mods.indexOfFirst { it.id == id }
+            return if (i >= 0 && com.subspace.stickerlab.data.BorderSets.isBorder(el.mods[i].type)) i + el.mods.size else i
+        }
+        val h = at(hot)
         if (h < 0) return -1
         // where the adjustment sits among the effects (see [activeMods])
         val adjAt = if (el.kind != ElementKind.BACKGROUND) -1f else {
             val firstOther = active.filter { it.id != "adjust" && it.type != com.subspace.stickerlab.data.ModType.BACKGROUND }
-                .minOfOrNull { a -> el.mods.indexOfFirst { it.id == a.id } }
+                .minOfOrNull { a -> at(a.id) }
             firstOther?.let { it - 0.5f } ?: Float.MAX_VALUE
         }
-        return active.count { a -> (if (a.id == "adjust") adjAt else el.mods.indexOfFirst { it.id == a.id }.toFloat()) < h }
+        return active.count { a -> (if (a.id == "adjust") adjAt else at(a.id).toFloat()) < h }
     }
 
     /** The [LayerCache] key of [st]'s finished layer at loop time [t] of [ev]. */

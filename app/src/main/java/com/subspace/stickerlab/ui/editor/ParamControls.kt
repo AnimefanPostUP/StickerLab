@@ -16,6 +16,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddLocationAlt
+import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.Grain
+import androidx.compose.material.icons.filled.Height
+import androidx.compose.material.icons.filled.Numbers
+import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.Opacity
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
@@ -97,6 +113,7 @@ fun ParamControl(
     ownRange: Boolean = true,
 ) {
     val host = LocalPropHost.current
+    val icon = icon ?: paramIcon(spec0.key, spec0.label)
     val spec = spec0OrRanged(spec0, path, host, ownRange)
     // angles: a button opens the rotation panel (dial, snapping, ±5 / ±20, 90°)
     if (spec.kind == ParamKind.FLOAT && spec.track == com.subspace.stickerlab.data.TrackHint.ANGLE && path != null && host != null) {
@@ -127,14 +144,9 @@ fun ParamControl(
                         .then(if (path != null && host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(path) } else Modifier),
                 )
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp)) {
-                spec.options.forEachIndexed { i, o ->
-                    FilterChip(
-                        selected = Math.round(value) == i, onClick = { onChange(i.toFloat()); onCommit() },
-                        label = { Text(o, fontSize = 11.sp) }, modifier = Modifier.height(28.dp),
-                    )
-                }
-            }
+            com.subspace.stickerlab.ui.common.ChoiceBar(
+                spec.options.indices.toList(), { Math.round(value) == it }, { spec.options[it] },
+            ) { onChange(it.toFloat()); onCommit() }
         }
     }
 }
@@ -267,5 +279,31 @@ fun FollowRow(move: Boolean, scale: Boolean, rotate: Boolean, title: String = "F
         FilterChip(move, { onChange(!move, scale, rotate) }, label = { Text("Move", fontSize = 11.sp) }, modifier = Modifier.height(26.dp))
         FilterChip(scale, { onChange(move, !scale, rotate) }, label = { Text("Scale", fontSize = 11.sp) }, modifier = Modifier.height(26.dp))
         FilterChip(rotate, { onChange(move, scale, !rotate) }, label = { Text("Rotate", fontSize = 11.sp) }, modifier = Modifier.height(26.dp))
+    }
+}
+
+
+/** A fitting icon for a slider from its key / label (first match wins), so the labels are easy to scan. */
+fun paramIcon(key: String, label: String): ImageVector {
+    val k = (key + " " + label).lowercase()
+    fun has(vararg w: String) = w.any { it in k }
+    return when {
+        has("opacity", "alpha", "transparen", "strength", "intensity", "amount", "mix") -> Icons.Filled.Opacity
+        has("speed", "rate", "fps", "tempo") -> Icons.Filled.Speed
+        has("angle", "rotat", "turn", "spin", "twist", "dir") -> Icons.Filled.RotateRight
+        has("hue", "rainbow", "color", "colour", "tint", "palette", "saturat", "vibran") -> Icons.Filled.Palette
+        has("bright", "exposure", "light", "glow", "shine", "gamma") -> Icons.Filled.Brightness6
+        has("contrast") -> Icons.Filled.Contrast
+        has("blur", "soft", "smooth", "feather", "smear") -> Icons.Filled.BlurOn
+        has("size", "scale", "zoom", "radius", "width", "thick", "length") -> Icons.Filled.Straighten
+        has("height") -> Icons.Filled.Height
+        has("count", "number", "amount", "copies", "density", "bursts", "layers") -> Icons.Filled.Numbers
+        has("wave", "wobble", "ripple", "jello", "spring", "bounce", "swing", "shake", "float", "wind", "drift", "jitter", "flicker") -> Icons.Filled.Waves
+        has("noise", "grain", "random", "var", "scatter", "spread") -> Icons.Filled.Grain
+        has("time", "delay", "hold", "pause", "life", "cycle", "loop", "fade", "duration") -> Icons.Filled.Timer
+        has("gravity", "drop", "fall", "drag") -> Icons.Filled.SwapVert
+        has("x", "y", "pos", "offset", "shift", "move", "pan", "distance", "margin", "gap", "spacing") -> Icons.Filled.OpenWith
+        has("round", "corner", "edge", "outline", "border", "shadow") -> Icons.Filled.Circle
+        else -> Icons.Filled.Tune
     }
 }

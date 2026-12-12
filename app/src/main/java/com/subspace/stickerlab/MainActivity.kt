@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             StickerTheme {
                 val prefs by AppPrefs.get(this).settings.collectAsState()
-                CompositionLocalProvider(LocalDoubleTapReset provides prefs.doubleTapReset, LocalHoldHint provides prefs.holdHint) {
+                CompositionLocalProvider(LocalDoubleTapReset provides prefs.doubleTapReset, com.subspace.stickerlab.ui.common.LocalPackSliders provides prefs.packSliders,LocalHoldHint provides prefs.holdHint) {
                     AppNav(shared.value) { shared.value = null }
                 }
             }

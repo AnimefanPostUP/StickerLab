@@ -184,20 +184,18 @@ fun CurveEditor(
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp),
             )
 
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                TimeCurve.PRESETS.forEach { (name, p) ->
-                    FilterChip(
-                        curve.points == p.points, { change(curve.copy(points = p.points), false) },
-                        label = { Text(name, fontSize = 10.sp) },
-                        leadingIcon = { CurveIcon(p, Modifier.size(16.dp)) },
-                        modifier = Modifier.height(28.dp),
-                    )
-                }
+            // the presets as their curves, in one bar
+            com.subspace.stickerlab.ui.common.SegmentedCells(
+                TimeCurve.PRESETS.size, { curve.points == TimeCurve.PRESETS[it].second.points }, height = 34.dp,
+                onClick = { change(curve.copy(points = TimeCurve.PRESETS[it].second.points), false) },
+            ) { i, sel ->
+                CurveIcon(
+                    TimeCurve.PRESETS[i].second, Modifier.fillMaxWidth().height(22.dp).padding(horizontal = 2.dp),
+                    color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                )
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(curve.perCycle, { change(curve.copy(perCycle = true), false) }, label = { Text("Each cycle", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-                FilterChip(!curve.perCycle, { change(curve.copy(perCycle = false), false) }, label = { Text("Whole loop", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-                Spacer(Modifier.weight(1f))
+                com.subspace.stickerlab.ui.common.ChoiceBar(listOf(true, false), { it == curve.perCycle }, { if (it) "Each cycle" else "Whole loop" }, Modifier.weight(1f)) { change(curve.copy(perCycle = it), false) }
                 onCopy?.let { MiniButton(androidx.compose.material.icons.Icons.Filled.ContentCopy, "Copy this curve") { it() } }
                 onPaste?.let { MiniButton(androidx.compose.material.icons.Icons.Filled.ContentPaste, "Paste the copied curve") { it() } }
                 TextButton(onClick = onApplyAll) { Text(applyAllLabel, fontSize = 11.sp) }

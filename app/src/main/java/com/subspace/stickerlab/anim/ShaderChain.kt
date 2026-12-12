@@ -130,4 +130,24 @@ internal object ScreenDefault {
 
     /** [m] on an element of [kind] is drawn on the screen (as set on it, else [byDefault]). */
     fun on(m: com.subspace.stickerlab.data.VisualMod, kind: com.subspace.stickerlab.data.ElementKind): Boolean = m.screen ?: byDefault(m, kind)
+
+    /**
+     * [byDefault] for [m] on [el]: a border goes on the screen too when another effect of [el]
+     * is drawn there (snow, confetti…), so it comes after it and cuts it off ([bordersLast]).
+     */
+    fun byDefault(m: com.subspace.stickerlab.data.VisualMod, el: com.subspace.stickerlab.data.Element): Boolean {
+        if (byDefault(m, el.kind)) return true
+        if (!com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) return false
+        return el.mods.any { it.on && !com.subspace.stickerlab.data.BorderSets.isBorder(it.type) && on(it, el.kind) }
+    }
+
+    /** [m] on [el] is drawn on the screen (as set on it, else [byDefault] for [el]). */
+    fun on(m: com.subspace.stickerlab.data.VisualMod, el: com.subspace.stickerlab.data.Element): Boolean = m.screen ?: byDefault(m, el)
+
+    /** [mods] with the borders moved to the end (in their order): a border cuts off everything else of its element. */
+    fun bordersLast(mods: List<com.subspace.stickerlab.data.VisualMod>): List<com.subspace.stickerlab.data.VisualMod> {
+        if (mods.none { com.subspace.stickerlab.data.BorderSets.isBorder(it.type) }) return mods
+        val (b, rest) = mods.partition { com.subspace.stickerlab.data.BorderSets.isBorder(it.type) }
+        return rest + b
+    }
 }

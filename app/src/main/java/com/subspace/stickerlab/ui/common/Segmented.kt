@@ -40,28 +40,54 @@ fun SegmentedToggles(options: List<String>, values: List<Boolean>, modifier: Mod
 
 @Composable
 private fun Segments(options: List<String>, on: (Int) -> Boolean, modifier: Modifier, equal: Boolean, onClick: (Int) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    SegmentedCells(options.size, on, modifier, equal, onClick = onClick) { i, sel ->
+        Text(
+            options[i], fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (sel) c.onPrimary else c.onSurfaceVariant,
+        )
+    }
+}
+
+/** A connected bar of [count] cells with dividers (the chosen ones filled); [cell] draws one (index, chosen). */
+@Composable
+fun SegmentedCells(
+    count: Int, on: (Int) -> Boolean, modifier: Modifier = Modifier.fillMaxWidth(), equal: Boolean = true,
+    height: androidx.compose.ui.unit.Dp = 32.dp, onClick: (Int) -> Unit, cell: @Composable (Int, Boolean) -> Unit,
+) {
     val shape = RoundedCornerShape(10.dp)
     val c = MaterialTheme.colorScheme
     Row(
-        modifier.padding(horizontal = 4.dp, vertical = 2.dp).height(32.dp).clip(shape)
+        modifier.padding(horizontal = 4.dp, vertical = 2.dp).height(height).clip(shape)
             .background(c.surfaceVariant.copy(alpha = 0.6f)).border(1.dp, c.outlineVariant, shape),
     ) {
-        options.forEachIndexed { i, label ->
+        for (i in 0 until count) {
             val sel = on(i)
             if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(c.outlineVariant))
             Box(
                 (if (equal) Modifier.weight(1f) else Modifier).fillMaxHeight()
                     .background(if (sel) c.primary else c.surfaceVariant.copy(alpha = 0f))
                     .clickable { onClick(i) }
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (sel) c.onPrimary else c.onSurfaceVariant,
-                )
-            }
+            ) { cell(i, sel) }
+        }
+    }
+}
+
+/**
+ * One choice of [items] as rounded bar(s) with dividers: short labels share one row, longer ones
+ * wrap into several bars below each other.
+ */
+@Composable
+fun <T> ChoiceBar(items: List<T>, selected: (T) -> Boolean, label: (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
+    val longest = items.maxOfOrNull { label(it).length } ?: 0
+    val perRow = when { longest <= 6 -> 5; longest <= 10 -> 3; else -> 2 }
+    androidx.compose.foundation.layout.Column(modifier) {
+        items.chunked(perRow).forEach { row ->
+            val labels = row.map(label)
+            Segments(labels, { selected(row[it]) }, Modifier.fillMaxWidth().height(30.dp).let { m -> if (row.size < perRow && items.size > perRow) Modifier.fillMaxWidth(row.size / perRow.toFloat()) else m }, equal = true) { onSelect(row[it]) }
         }
     }
 }

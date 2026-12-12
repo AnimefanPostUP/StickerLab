@@ -11,6 +11,8 @@ object FxTab {
     const val DECALS = 3
     /** Effects on the screen itself (lens, film, bars): drawn after the camera, they never move or zoom with it ([ScreenSpace]). */
     const val SCREEN = 4
+    /** Frames and edges around the picture: 40 patterns in 10 looks ([BorderSets]). */
+    const val BORDERS = 5
 }
 
 /**
@@ -79,6 +81,21 @@ enum class FxCat(val label: String, val tab: Int) {
     SCREEN_LENS("Lens & film", FxTab.SCREEN),
     SCREEN_LIGHT("Screen lights", FxTab.SCREEN),
     SCREEN_FRAME("Screen bars & frames", FxTab.SCREEN),
+
+    // Borders tab ([BorderSets]: 40 patterns x 10 looks)
+    BORDER_LINES("Lines & glow", FxTab.BORDERS),
+    BORDER_WAVES("Waves & ropes", FxTab.BORDERS),
+    BORDER_SHAPES("Shapes", FxTab.BORDERS),
+    BORDER_EDGES("Edges & arrows", FxTab.BORDERS),
+    BORDER_CUTE("Hearts, stars & more", FxTab.BORDERS),
+    BORDER_NATURE("Fire, leaves & gems", FxTab.BORDERS),
+    BORDER_BANDS("Bands & corners", FxTab.BORDERS),
+    BORDER_VIGNETTE("Vignettes & shades", FxTab.BORDERS),
+    BORDER_GLOWS("Glows & light", FxTab.BORDERS),
+    BORDER_GRUNGE("Hatching & dirt", FxTab.BORDERS),
+    BORDER_PATTERNS("Border patterns", FxTab.BORDERS),
+    BORDER_FRAMES("Simple frames", FxTab.BORDERS),
+    BORDER_PLAYFUL("Playful frames", FxTab.BORDERS),
 
     // Text tab (only effects of ModGroup.TEXT)
     TEXT_IN_OUT("Text in & out", FxTab.TEXT),
@@ -258,6 +275,7 @@ object FxCategories {
 
     /** The menu category of effect [t]: an explicit pick, else from its render group. */
     fun of(t: ModType): FxCat {
+        if (BorderSets.isBorder(t)) return BorderSets.catOf(t)
         val g = ModSpecs.spec(t).group
         // text effects always stay in the Text tab (only Texts can have them)
         if (g == ModGroup.TEXT) return explicit[t]?.takeIf { it.tab == FxTab.TEXT } ?: FxCat.TEXT_MOTION
