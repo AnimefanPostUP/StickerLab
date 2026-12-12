@@ -426,6 +426,20 @@ enum class ModBlend(val label: String) {
     COLOR("Color"),
     HUE("Hue"),
     LUMINOSITY("Luminosity"),
+    /**
+     * Borders only ([choices]): drawn over like [OVER], and the result's alpha (with the effects
+     * above it) masks the layers below the element: outside the border they are erased.
+     */
+    MASK("Mask");
+
+    /** False for modes only borders offer ([MASK]). */
+    val general: Boolean get() = this != MASK
+
+    companion object {
+        /** The modes offered for an effect of [type] (borders also get [MASK]). */
+        fun choices(type: ModType): List<ModBlend> =
+            if (BorderSets.isBorder(type)) entries else entries.filter { it.general }
+    }
 }
 
 /** Particle systems: where an effect works. */

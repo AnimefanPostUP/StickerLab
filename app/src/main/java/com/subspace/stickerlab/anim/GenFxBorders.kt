@@ -39,7 +39,7 @@ internal fun GenReg.borderFx() {
             ModType.valueOf(BorderSets.typeName(pat)), pat.label, ModGroup.OVERLAY,
             "${pat.label} border around the frame. Motion: Still, March (it runs around), Pulse, Twinkle or Chase " +
                 "(a bright spot circles). Distance moves it in from the edge, Corners rounds it; Cut off outside hides the " +
-                "element beyond the border's outer edge.",
+                "element beyond the border's outer edge. In the Mask blend mode it also erases the layers below outside it.",
             listOf(
                 size("Size", 0.4f),
                 f("spacing", "Spacing", 0f, 1f, pat.spacing, TrackHint.WIDTH),
@@ -59,18 +59,41 @@ internal fun GenReg.borderFx() {
 }
 
 /**
- * The element itself under the border, cut to the rounded rectangle [cut] (corner [rad]) when
- * "Cut off outside" is on (null = whole); then a layer for the border in the effect's blend mode,
- * to close with [endBlend].
+ * The element itself under the border, then a layer for the border in the effect's blend mode,
+ * to close with [endBlend]. With "Cut off outside" on, the rounded rectangle [cut] (corner [rad])
+ * masks the result after the border is blended in (null = no cut).
  */
-internal fun Gx.content(c: Canvas, cut: RectF?, rad: Float): Int {
-    drawElement(c, cut, rad)
+internal fun Gx.content(c: Canvas, cut: RectF?, rad: Float): Int =
+    blendContent(c, cut?.let { r -> Path().apply { if (r.width() > 0f && r.height() > 0f) addRoundRect(r, rad, rad, Path.Direction.CW) } })
+
+/**
+ * The element whole, then a layer for the border in the effect's blend mode (-1 = none needed).
+ * With "Cut off outside" on and a [cut] shape, everything goes into a layer that [endBlend]
+ * masks to [cut] once the border is blended in, so the cut comes last.
+ */
+internal fun Gx.blendContent(c: Canvas, cut: Path?): Int {
+    if (cut != null && p("cut") >= 0.5f) {
+        cutLayer = c.saveLayer(null, null)
+        cutMask = cut
+    }
+    ctx.layer.draw(c, 0f, 0f, null)
     val mode = m.blend
-    if (mode == ModBlend.OVER || mode == ModBlend.REPLACE) return -1
+    if (mode == ModBlend.OVER || mode == ModBlend.REPLACE || mode == ModBlend.MASK) return -1
     return c.saveLayer(null, Paint().apply { blendMode = Effects.blendModeOf(mode) })
 }
 
-internal fun endBlend(c: Canvas, n: Int) { if (n >= 0) c.restoreToCount(n) }
+/** Closes [content] / [blendContent]: the border's blend layer [n], then the cut mask over it all. */
+internal fun Gx.endBlend(c: Canvas, n: Int) {
+    if (n >= 0) c.restoreToCount(n)
+    val mask = cutMask ?: return
+    // clear everything outside the shape (a path drawn in DST_IN would only touch the pixels inside it)
+    c.save()
+    c.clipOutPath(mask)
+    c.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR)
+    c.restore()
+    c.restoreToCount(cutLayer)
+    cutMask = null; cutLayer = -1
+}
 
 internal fun Gx.drawElement(c: Canvas, cut: RectF?, rad: Float) {
     if (cut == null || p("cut") < 0.5f) { ctx.layer.draw(c, 0f, 0f, null); return }

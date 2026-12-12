@@ -188,7 +188,7 @@ abstract class Effects(val w: Int, val h: Int) {
             ModBlend.COLOR -> BlendMode.COLOR
             ModBlend.HUE -> BlendMode.HUE
             ModBlend.LUMINOSITY -> BlendMode.LUMINOSITY
-            ModBlend.REPLACE -> BlendMode.SRC_OVER
+            ModBlend.REPLACE, ModBlend.MASK -> BlendMode.SRC_OVER
         }
     }
 

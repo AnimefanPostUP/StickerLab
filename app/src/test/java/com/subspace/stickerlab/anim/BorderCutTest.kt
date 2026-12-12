@@ -60,29 +60,43 @@ class BorderCutTest {
         assertTrue(fails.joinToString("\n"), fails.isEmpty())
     }
 
-    /** A sticker's border cuts off the Background element below it too (and nothing when Cut off outside is off). */
-    @Test fun stickerBorderCutsTheBackgroundBelow() {
+    /**
+     * A sticker's border in the Mask blend mode erases the Background element below it outside its
+     * edge (other blend modes do not), at its opacity, and the effects above it change the mask.
+     */
+    @Test fun maskBorderErasesTheBackgroundBelow() {
         val solid = VisualMod.create(ModType.BACKGROUND).copy(params = mapOf("style" to BgStyles.BASICS.toFloat()), colors = mapOf("c1" to 0xFF3366FF.toInt()))
-        fun render(cut: Boolean): Bitmap {
-            val border = VisualMod.create(ModType.BORDER_LINE).copy(params = mapOf("inset" to 1f, "cut" to if (cut) 1f else 0f))
+        fun render(blend: ModBlend, opacity: Float = 1f, cut: Boolean = true, above: List<VisualMod> = emptyList()): Bitmap {
+            val border = VisualMod.create(ModType.BORDER_LINE).copy(
+                params = mapOf("inset" to 1f, "cut" to if (cut) 1f else 0f), blend = blend, opacity = opacity,
+            )
             val doc = com.subspace.stickerlab.data.AnimDoc(
                 version = com.subspace.stickerlab.data.Migration.VERSION,
                 elements = listOf(
                     com.subspace.stickerlab.data.Element(id = "bg", kind = com.subspace.stickerlab.data.ElementKind.BACKGROUND, mods = listOf(solid)),
-                    com.subspace.stickerlab.data.Element(id = "s", mods = listOf(border)),
+                    com.subspace.stickerlab.data.Element(id = "s", mods = listOf(border) + above),
                 ),
             )
             return FrameRenderer(96, allowGpu = false).render(StickerSource { null }, doc, 0, 12, false)
         }
-        val b = render(true)
+        val b = render(ModBlend.MASK)
         assertEquals("corner", 0, Color.alpha(b.getPixel(1, 1)))
         assertEquals("edge", 0, Color.alpha(b.getPixel(1, 48)))
         assertTrue("middle kept", Color.alpha(b.getPixel(48, 48)) >= 250)
-        assertEquals("not cut when off", 255, Color.alpha(render(false).getPixel(1, 1)))
+        // the mask always cuts at the border's edge ("Cut off outside" is for the element itself)
+        assertEquals("masks with Cut off outside off", 0, Color.alpha(render(ModBlend.MASK, cut = false).getPixel(1, 1)))
+        assertEquals("Over does not erase below", 255, Color.alpha(render(ModBlend.OVER).getPixel(1, 1)))
+        assertTrue("half opacity erases half", Color.alpha(render(ModBlend.MASK, opacity = 0.5f).getPixel(1, 1)) in 100..156)
+        // cinema bars above the border are part of the mask: the top stays, the sides are erased
+        val bars = VisualMod.create(ModType.LETTERBOX).copy(screen = true)
+        val withBars = render(ModBlend.MASK, above = listOf(bars))
+        assertEquals("bars above keep the top below unerased", 255, Color.alpha(withBars.getPixel(48, 1)))
+        assertEquals("erased there without them", 0, Color.alpha(b.getPixel(48, 1)))
+        assertEquals("sides still erased", 0, Color.alpha(withBars.getPixel(1, 48)))
     }
 
     /** Effects after the border, and frame-filling ones drawn on the screen (letterbox, snow…), are cut off too. */
-    @Test fun laterAndScreenEffectsAreCutOff() {
+    @Test fun effectsRunInListOrderAroundABorder() {
         val solid = VisualMod.create(ModType.BACKGROUND).copy(params = mapOf("style" to BgStyles.BASICS.toFloat()), colors = mapOf("c1" to 0xFF3366FF.toInt()))
         val border = VisualMod.create(ModType.BORDER_LINE).copy(params = mapOf("inset" to 1f))
         // cinema bars after the border, drawn on the screen ("Camera static")
@@ -97,13 +111,17 @@ class BorderCutTest {
             return b.getPixel(48, 1)
         }
         assertEquals("bars cover the top without a border", 0xFF000000.toInt(), top(solid, bars))
-        assertEquals("cut off with the border before them", 0, Color.alpha(top(solid, border, bars)))
-        assertEquals(0, Color.alpha(top(solid, bars, border)))
-        // on a sticker the border follows a screen effect onto the screen, so it comes after it
-        val sticker = com.subspace.stickerlab.data.Element(id = "s", mods = listOf(border, bars))
+        assertEquals("bars above the border cover it", 0xFF000000.toInt(), top(solid, border, bars))
+        assertEquals("bars below the border are cut off", 0, Color.alpha(top(solid, bars, border)))
+        // on a sticker a border goes on the screen when a screen effect is below it, so it comes after it
+        val sticker = com.subspace.stickerlab.data.Element(id = "s", mods = listOf(bars, border))
         assertTrue(ScreenDefault.on(border, sticker))
+        assertTrue(!ScreenDefault.on(border, sticker.copy(mods = listOf(border, bars))))
         assertTrue(!ScreenDefault.on(border, sticker.copy(mods = listOf(border))))
-        assertEquals(listOf(bars, border), ScreenDefault.bordersLast(listOf(border, bars)))
+        // and an effect above a border on the screen goes there too, so it still changes the border
+        val tintFx = VisualMod.create(ModType.POSTERIZE)
+        assertTrue(ScreenDefault.on(tintFx, sticker.copy(mods = listOf(bars, border, tintFx))))
+        assertTrue(!ScreenDefault.on(tintFx, sticker.copy(mods = listOf(tintFx, bars, border))))
     }
 
     @Test fun cutOffSwitchKeepsTheElement() {

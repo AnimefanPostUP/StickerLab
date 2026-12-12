@@ -80,6 +80,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 CompactToggle(
                     "Put two sliders side by side in all menus to save space (angle sliders, choices and switches keep the full width)", prefs.packSliders, title = "Pack sliders",
                 ) { v -> set { it.copy(packSliders = v) } }
+                CompactToggle(
+                    "Hide the explanation text at the top of an effect's settings", prefs.hideFxDescriptions, title = "Hide effect descriptions",
+                ) { v -> set { it.copy(hideFxDescriptions = v) } }
             }
             Foldout("settings/touch", "Touch", Icons.Filled.PanTool) {
                 CompactToggle(

@@ -85,6 +85,7 @@ import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Opacity
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
 import androidx.compose.material.icons.filled.Rotate90DegreesCw
@@ -1304,7 +1305,7 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
     CompactSlider(
         "Length", lengthShown.coerceIn(MIN_LENGTH_S, MAX_LENGTH_S), MIN_LENGTH_S..MAX_LENGTH_S, DEF_OUTPUT.seconds,
         { v -> set { withLength((v * 20f).roundToInt() * 5) } }, commit,
-        icon = Icons.Filled.Timer, track = LabTracks.Speed,
+        icon = Icons.Filled.Timer, track = LabTracks.Speed, kind = com.subspace.stickerlab.ui.common.SliderKind.TIME,
         valueText = { v -> "%.2f s".format(v) },
         marked = o.lock == TimingLock.LENGTH, onMark = { mark(TimingLock.LENGTH) },
     )
@@ -1318,6 +1319,29 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
         if (o.transparent) "Edge color (chat background)" else "Background color", o.matteArgb, MATTE_COLORS,
         onPick = { v -> vm.edit { it.copy(output = it.output.copy(matteArgb = v)) } },
         onCustom = onMatte,
+    )
+    }
+    Foldout("out/clip", "Alpha clip", Icons.Filled.ContentCut) {
+    // per format: semi-transparent pixels cut to fully on / off at "Cut at"
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.weight(1f)) { CompactToggle("GIF", o.clipGif) { v -> vm.edit { it.copy(output = it.output.copy(clipGif = v)) } } }
+        Box(Modifier.weight(1f)) { CompactToggle("WebP", o.clipWebp) { v -> vm.edit { it.copy(output = it.output.copy(clipWebp = v)) } } }
+        Box(Modifier.weight(1f)) { CompactToggle("PNG frame", o.clipPng) { v -> vm.edit { it.copy(output = it.output.copy(clipPng = v)) } } }
+    }
+    if (o.clipGif || o.clipWebp || o.clipPng) {
+        CompactSlider(
+            "Cut at", o.clipAt, 0.02f..1f, DEF_OUTPUT.clipAt, { v -> set { copy(clipAt = v) } }, commit,
+            icon = Icons.Filled.ContentCut, track = Tracks.Overlay, valueText = { v -> "%.0f%% alpha".format(v * 100) },
+        )
+        CompactSlider(
+            "Hardness", o.clipHardness, 0f..1f, DEF_OUTPUT.clipHardness, { v -> set { copy(clipHardness = v) } }, commit,
+            valueText = { v -> if (v >= 0.995f) "hard" else "%.0f%%".format(v * 100) },
+        )
+    }
+    if (!o.transparent) Hint("Alpha clip works on transparent exports only (Background › Transparent background).")
+    else Hint(
+        "Pixels less opaque than Cut at become fully transparent, the others fully opaque (Hardness lower = a soft edge). " +
+            "Video has no transparency. GIF without it cuts at 50 %.",
     )
     }
     Foldout("out/colors", "Colors & file size", Icons.Filled.Palette) {

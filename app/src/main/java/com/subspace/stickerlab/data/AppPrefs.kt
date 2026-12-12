@@ -140,6 +140,8 @@ data class AppSettings(
      * picked bundle in a container (false = every group a foldout box, all below each other).
      */
     val bundleTabs: Boolean = true,
+    /** Effect cards: the effect's description at the top of its settings is hidden. */
+    val hideFxDescriptions: Boolean = true,
 ) {
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20

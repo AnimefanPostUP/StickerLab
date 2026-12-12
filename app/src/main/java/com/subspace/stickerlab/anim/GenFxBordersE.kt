@@ -74,19 +74,8 @@ private fun Gx.frRect(): RectF? {
 
 private fun Gx.frPlain(c: Canvas): Boolean { ctx.layer.draw(c, 0f, 0f, null); return true }
 
-/** The element, cut to [cut] when "Cut off outside" is on, then a layer for the frame in the effect's blend mode (close with [endBlend]). */
-private fun Gx.frContent(c: Canvas, cut: Path?): Int {
-    if (cut == null || p("cut") < 0.5f) ctx.layer.draw(c, 0f, 0f, null)
-    else {
-        val s = c.save()
-        c.clipPath(cut)
-        ctx.layer.draw(c, 0f, 0f, null)
-        c.restoreToCount(s)
-    }
-    val mode = m.blend
-    if (mode == ModBlend.OVER || mode == ModBlend.REPLACE) return -1
-    return c.saveLayer(null, Paint().apply { blendMode = Effects.blendModeOf(mode) })
-}
+/** The element, then a layer for the frame in the effect's blend mode; cut to [cut] after the blend when "Cut off outside" is on (close with [endBlend]). */
+private fun Gx.frContent(c: Canvas, cut: Path?): Int = blendContent(c, cut)
 
 /** A shadow of [shape] (moved by dx, dy, blurred by [blur]) drawn only outside the shape. */
 private fun Gx.frShadowOut(c: Canvas, pt: Paint, shape: Path, color: Int, blur: Float, dx: Float, dy: Float) {

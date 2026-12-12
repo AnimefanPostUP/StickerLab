@@ -412,7 +412,40 @@ data class OutputSettings(
     val lengthCs: Int = 0,
     /** Animated WebP quality: 0..99 lossy, 100 lossless. */
     val webpQuality: Int = 85,
+    /**
+     * Alpha clip per export format (transparent exports only): pixels below [clipAt] alpha become
+     * fully transparent, the others opaque ([clipHardness] 1 = hard; less = a soft ramp around it).
+     * GIF: off = its own fixed cut at 50 %.
+     */
+    val clipGif: Boolean = true,
+    val clipWebp: Boolean = false,
+    val clipPng: Boolean = false,
+    /** Alpha where the clip cuts (0..1). */
+    val clipAt: Float = 0.5f,
+    /** 1 = hard (each pixel on or off); 0 = the softest ramp around [clipAt]. */
+    val clipHardness: Float = 1f,
 ) {
+    /**
+     * Applies the alpha clip to [px] (unpremultiplied ARGB) in place: below [clipAt] transparent,
+     * above it opaque, with a ramp as wide as [clipHardness] leaves.
+     */
+    fun alphaClip(px: IntArray) {
+        val t = clipAt.coerceIn(0.002f, 1f) * 255f
+        val half = (1f - clipHardness.coerceIn(0f, 1f)) * 0.5f * 255f / 2f
+        val lo = t - half; val hi = t + half
+        for (k in px.indices) {
+            val c = px[k]
+            val a = (c ushr 24).toFloat()
+            val na = when {
+                hi - lo < 1f -> if (a >= t) 255 else 0
+                a <= lo -> 0
+                a >= hi -> 255
+                else -> { val f = (a - lo) / (hi - lo); (f * f * (3f - 2f * f) * 255f + 0.5f).toInt() }
+            }
+            px[k] = if (na == 0) 0 else (na shl 24) or (c and 0xFFFFFF)
+        }
+    }
+
     val fps: Float get() = 100f / delayCs
     val seconds: Float get() = frames * delayCs / 100f
     /** The length aimed at (1/100 s): the locked one, else the actual one. */

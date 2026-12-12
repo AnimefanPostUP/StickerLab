@@ -309,6 +309,53 @@ object Tracks {
     }
 }
 
+/**
+ * What a slider controls, shown as a light tint of its row (and of the fill of plain tracks):
+ * [tint] = the hue, [bg] = its strength on the row background, [mix] = how far a plain track's
+ * fill moves from the theme accent toward the hue.
+ */
+enum class SliderKind(val tint: Color?, val bg: Float, val mix: Float) {
+    /** Strength-like values: amount, intensity, gain. */
+    STRENGTH(Color(0xFFE5534B), 0.07f, 0.45f),
+    /** Position, rotation and scale: a stronger blue. */
+    TRANSFORM(Color(0xFF3D7BF5), 0.12f, 0.7f),
+    /** Blending: opacity, mix. */
+    BLEND(Color(0xFFA463F2), 0.08f, 0.5f),
+    /** Time: speed, durations, delays, offsets in the loop. */
+    TIME(Color(0xFFE0B21F), 0.08f, 0.5f),
+    /** Everything else: the theme's own colors. */
+    GENERAL(null, 0f, 0f),
+}
+
+private fun kw(vararg w: String) = Regex("\\b(" + w.joinToString("|") + ")", RegexOption.IGNORE_CASE)
+private val TIME_WORDS = kw(
+    "speed", "time", "timing", "delay", "hold", "pause", "frames?(?! [xy]\b)", "frame rate", "fps", "duration", "tempo",
+    "repeats", "cycles?", "loop", "ease", "fade in", "fade out", "fade length", "flash length", "life",
+    "slow", "still time", "starts at", "ends at", "letter delay", "playback",
+)
+private val BLEND_WORDS = kw("opacity", "blend", "mix", "see-through", "alpha", "transparen", "fade$")
+private val TRANSFORM_WORDS = kw(
+    "x$", "y$", "anchor", "pan", "panning", "position", "offset", "shift", "distance", "drift", "reach",
+    "rotation", "rotate", "angle", "turn", "tilt", "spin", "roll", "skew", "direction", "twist", "orbit",
+    "scale", "zoom", "size", "grow", "squash", "squeeze", "stretch", "handle", "move", "frame [xy]",
+)
+private val STRENGTH_WORDS = kw(
+    "strength", "str$", "intensity", "amount", "gain", "factor", "power", "boost", "force", "stiffness",
+    "spring", "weight", "influence", "darkness", "strong", "shake", "wobble", "jitter",
+)
+
+/** Guesses a slider's [SliderKind] from its label (and value format: ° = rotation, "loop"/s = time). */
+fun sliderKindOf(label: String, format: String = ""): SliderKind {
+    val l = label.trim()
+    return when {
+        TIME_WORDS.containsMatchIn(l) || format.contains("loop") || Regex("%[.0-9]*f ?s$").containsMatchIn(format) -> SliderKind.TIME
+        BLEND_WORDS.containsMatchIn(l) -> SliderKind.BLEND
+        format.contains("°") || TRANSFORM_WORDS.containsMatchIn(l) -> SliderKind.TRANSFORM
+        STRENGTH_WORDS.containsMatchIn(l) -> SliderKind.STRENGTH
+        else -> SliderKind.GENERAL
+    }
+}
+
 /** Sliders reset with a double tap on the track instead of a reset button (app setting). */
 val LocalDoubleTapReset = compositionLocalOf { false }
 
@@ -359,7 +406,10 @@ fun CompactSlider(
     propPath: String? = null,
     marked: Boolean = false,
     onMark: (() -> Unit)? = null,
+    /** Tint category; null = guessed from [label] and [format] ([sliderKindOf]). */
+    kind: SliderKind? = null,
 ) {
+    val sk = kind ?: remember(label, format) { sliderKindOf(label, format) }
     val doubleTap = LocalDoubleTapReset.current
     val host = LocalPropHost.current
     val linked = propPath != null && host?.linked(propPath) == true
@@ -373,7 +423,13 @@ fun CompactSlider(
     androidx.compose.foundation.layout.Column(
         Modifier.packable().fillMaxWidth().padding(vertical = 2.dp).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape),
+            .then(if (sk.tint != null) Modifier.background(sk.tint.copy(alpha = sk.bg)) else Modifier)
+            .border(
+                1.dp,
+                sk.tint?.let { androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.outlineVariant, it, 0.35f) }
+                    ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                shape,
+            ),
     ) {
         run {
             val labelMod = when {
@@ -435,6 +491,7 @@ fun CompactSlider(
                 onCommit, track, Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 3.dp, bottom = 1.dp).height(28.dp).alpha(dim),
                 onDoubleTap = if (doubleTap) reset else null,
                 trackDp = 14f,
+                fillColor = sk.tint?.let { androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, it, sk.mix) },
             )
         }
     }
@@ -474,6 +531,8 @@ fun FillSlider(
     onDoubleTap: (() -> Unit)? = null,
     /** Height of the illustrated track (dp); the handle bar sticks out a little above and below. */
     trackDp: Float = 20f,
+    /** Fill color of plain tracks; null = the theme accent. */
+    fillColor: Color? = null,
 ) {
     val doubleTap by rememberUpdatedState(onDoubleTap)
     var widthPx by remember { mutableIntStateOf(1) }
@@ -484,7 +543,7 @@ fun FillSlider(
         val t = (x / widthPx).coerceIn(0f, 1f)
         return range.start + t * span
     }
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = fillColor ?: MaterialTheme.colorScheme.primary
     val outline = MaterialTheme.colorScheme.outline
     val dimColor = MaterialTheme.colorScheme.surface
     Box(

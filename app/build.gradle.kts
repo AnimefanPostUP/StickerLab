@@ -17,8 +17,8 @@ android {
         // same baseline as StickerCreator (Android 13+, targets Android 16)
         minSdk = 33
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.9.0"
+        versionCode = 10
+        versionName = "0.10.0"
     }
 
     // release signing: from keystore.properties (git-ignored; the key itself lives outside the repo).

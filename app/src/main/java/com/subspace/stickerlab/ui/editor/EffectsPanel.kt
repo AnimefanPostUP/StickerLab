@@ -366,14 +366,14 @@ private fun ModCard(
                     modifier = Modifier.holdHint(index == 0).clip(RoundedCornerShape(6.dp))
                         .combinedClickable(
                             onClickLabel = "Next blend mode", onLongClickLabel = "All blend modes",
-                            onClick = { set(m.copy(blend = ModBlend.entries[(m.blend.ordinal + 1) % ModBlend.entries.size]), false) },
+                            onClick = { val bs = ModBlend.choices(m.type); set(m.copy(blend = bs[(bs.indexOf(m.blend) + 1) % bs.size]), false) },
                             onLongClick = { blendMenu = true },
                         )
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)).padding(horizontal = 5.dp, vertical = 3.dp),
                 )
                 androidx.compose.material3.DropdownMenu(blendMenu, { blendMenu = false }) {
                     Text("Blend", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                    ModBlend.entries.forEach { b ->
+                    ModBlend.choices(m.type).forEach { b ->
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text(b.label, fontSize = 13.sp, fontWeight = if (b == m.blend) FontWeight.SemiBold else FontWeight.Normal) },
                             onClick = { set(m.copy(blend = b), false); blendMenu = false },
@@ -397,7 +397,8 @@ private fun ModCard(
         }
         if (!open) return@Column
         androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalFoldGroup provides boxKeys) {
-        if (spec.description.isNotEmpty()) Hint(spec.description)
+        val hideDescription = vm.appPrefs.settings.collectAsState().value.hideFxDescriptions
+        if (spec.description.isNotEmpty() && !hideDescription) Hint(spec.description)
         // the settings in boxes by what they change (open / closed remembered per effect type)
         val shownParams = spec.params.filter { p -> p.visible?.invoke { k -> m.p(k) } != false }
         // a border's "Cut off outside": with the mixing options (how it is combined with the frame)
@@ -574,11 +575,15 @@ private fun fxSection(key: String, label: String): FxSection {
     }
 }
 
-/** FX tab: the element's basic color adjustments (before its effects). */
+/**
+ * FX tab: the element's legacy basic color adjustments (before its effects). New work uses the color
+ * effects instead, so this only shows for an element that still carries an adjustment, to edit or reset it.
+ */
 @Composable
 fun ColorAdjustSection(ui: EditorUi, vm: EditorViewModel) {
     val el = ui.selected ?: return
     if (!el.kind.draws && el.kind != ElementKind.CAMERA) return
+    if (el.adjust.isDefault) return
     Foldout("coloradjust", "Color" + if (el.adjust.isDefault) "" else " (adjusted)", Icons.Filled.Palette) {
         Props.adjustSpecs.forEach { spec ->
             val path = Props.adjust(el.id, spec.key)
@@ -868,7 +873,7 @@ fun MenuSearchField(query: String, onQuery: (String) -> Unit, placeholder: Strin
 fun FxBlendButton(blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     // Default, then every mode in order, then Default again
-    val cycle = listOf<ModBlend?>(null) + ModBlend.entries
+    val cycle = listOf<ModBlend?>(null) + ModBlend.entries.filter { it.general }
     val on = blend != null
     Box {
         Text(
@@ -895,7 +900,7 @@ fun FxBlendButton(blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
                 text = { Text("Default (each effect's own)", fontSize = 13.sp, fontWeight = if (blend == null) FontWeight.SemiBold else FontWeight.Normal) },
                 onClick = { onBlend(null); open = false },
             )
-            ModBlend.entries.forEach { b ->
+            ModBlend.entries.filter { it.general }.forEach { b ->
                 androidx.compose.material3.DropdownMenuItem(
                     text = { Text(b.label, fontSize = 13.sp, fontWeight = if (b == blend) FontWeight.SemiBold else FontWeight.Normal) },
                     onClick = { onBlend(b); open = false },

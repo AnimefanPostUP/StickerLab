@@ -47,6 +47,7 @@ object GifExport {
                 state = { IntArray(o.size * o.size) },
                 finish = { px, frame ->
                     frame.getPixels(px, 0, o.size, 0, 0, o.size, o.size)
+                    if (o.transparent && o.clipGif) o.alphaClip(px)
                     // px is this worker's own: flattened in place, no second copy
                     Quantizer.quantize(px, o.size, o.colors, o.transparent, o.matteArgb, o.dither, inPlace = true)
                 },
@@ -61,10 +62,10 @@ object GifExport {
     }
 
     /** A frame worker's buffers for the WebP export. */
-    private class WebpWork(size: Int, opaque: Boolean) {
+    private class WebpWork(size: Int, edit: Boolean) {
         val buf = java.io.ByteArrayOutputStream(1 shl 16)
-        val px = if (opaque) IntArray(size * size) else null
-        val flat: Bitmap? = if (opaque) Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) else null
+        val px = if (edit) IntArray(size * size) else null
+        val flat: Bitmap? = if (edit) Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) else null
     }
 
     /**
@@ -83,11 +84,11 @@ object GifExport {
             ParallelFrames.run(
                 o.frames, n, ParallelFrames.workers(n, export = true),
                 draw = { r, i, out -> r.render(prepared, doc, i / o.frames.toFloat(), out) },
-                state = { WebpWork(n, !o.transparent) },
+                state = { WebpWork(n, !o.transparent || o.clipWebp) },
                 finish = { w, frame ->
                     val src = if (w.px != null && w.flat != null) {
                         frame.getPixels(w.px, 0, n, 0, 0, n, n)
-                        flatten(w.px, o.matteArgb)
+                        if (o.transparent) o.alphaClip(w.px) else flatten(w.px, o.matteArgb)
                         w.flat.setPixels(w.px, 0, n, 0, 0, n, n)
                         w.flat
                     } else frame
@@ -143,10 +144,10 @@ object GifExport {
         val prepared = StickerCache({ images }) { el -> ceil(n * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
         val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         FrameRenderer(n, exact = true).render(prepared, doc, index.coerceIn(0, o.frames - 1) / o.frames.toFloat(), out)
-        if (!o.transparent) {
+        if (!o.transparent || o.clipPng) {
             val px = IntArray(n * n)
             out.getPixels(px, 0, n, 0, 0, n, n)
-            flatten(px, o.matteArgb)
+            if (o.transparent) o.alphaClip(px) else flatten(px, o.matteArgb)
             out.setPixels(px, 0, n, 0, 0, n, n)
         }
         file.parentFile?.mkdirs()

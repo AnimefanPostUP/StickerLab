@@ -67,6 +67,10 @@ internal class Gx(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     /** Arrays borrowed from the [ScratchPool] during a pass; given back by [giveBack] after it. */
     internal val lent = ArrayList<Any>(2)
 
+    /** Borders: the "Cut off outside" shape [endBlend] masks with, and the layer it closes. */
+    internal var cutMask: android.graphics.Path? = null
+    internal var cutLayer = -1
+
     internal fun giveBack() {
         for (a in lent) when (a) { is IntArray -> ScratchPool.give(a); is FloatArray -> ScratchPool.give(a) }
         lent.clear()

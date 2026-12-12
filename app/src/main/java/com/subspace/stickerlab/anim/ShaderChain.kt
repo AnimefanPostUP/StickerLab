@@ -132,22 +132,25 @@ internal object ScreenDefault {
     fun on(m: com.subspace.stickerlab.data.VisualMod, kind: com.subspace.stickerlab.data.ElementKind): Boolean = m.screen ?: byDefault(m, kind)
 
     /**
-     * [byDefault] for [m] on [el]: a border goes on the screen too when another effect of [el]
-     * is drawn there (snow, confetti…), so it comes after it and cuts it off ([bordersLast]).
+     * [byDefault] for [m] on [el]. Effects run in their list order, and screen effects run after
+     * all the others, so the camera stage follows the order:
+     * - a border goes on the screen too when an effect below it is drawn there (snow, confetti…),
+     *   so it still comes after that effect and cuts it off;
+     * - an effect above a border that is on the screen goes there too, so it still changes the
+     *   border (a glow, a color filter over it).
      */
     fun byDefault(m: com.subspace.stickerlab.data.VisualMod, el: com.subspace.stickerlab.data.Element): Boolean {
         if (byDefault(m, el.kind)) return true
-        if (!com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) return false
-        return el.mods.any { it.on && !com.subspace.stickerlab.data.BorderSets.isBorder(it.type) && on(it, el.kind) }
+        val i = el.mods.indexOfFirst { it.id == m.id }
+        if (i < 0) return false
+        val below = el.mods.subList(0, i)
+        return if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) {
+            below.any { it.on && !com.subspace.stickerlab.data.BorderSets.isBorder(it.type) && on(it, el.kind) }
+        } else {
+            below.any { it.on && com.subspace.stickerlab.data.BorderSets.isBorder(it.type) && on(it, el) }
+        }
     }
 
     /** [m] on [el] is drawn on the screen (as set on it, else [byDefault] for [el]). */
     fun on(m: com.subspace.stickerlab.data.VisualMod, el: com.subspace.stickerlab.data.Element): Boolean = m.screen ?: byDefault(m, el)
-
-    /** [mods] with the borders moved to the end (in their order): a border cuts off everything else of its element. */
-    fun bordersLast(mods: List<com.subspace.stickerlab.data.VisualMod>): List<com.subspace.stickerlab.data.VisualMod> {
-        if (mods.none { com.subspace.stickerlab.data.BorderSets.isBorder(it.type) }) return mods
-        val (b, rest) = mods.partition { com.subspace.stickerlab.data.BorderSets.isBorder(it.type) }
-        return rest + b
-    }
 }

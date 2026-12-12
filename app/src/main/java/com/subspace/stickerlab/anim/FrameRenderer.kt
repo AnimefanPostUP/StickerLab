@@ -985,7 +985,7 @@ class FrameRenderer(
 
     /** [el]'s screen space effects ([com.subspace.stickerlab.data.ScreenSpace]), in their order. */
     private fun screenMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> =
-        ScreenDefault.bordersLast(el.mods.filter { it.on && ScreenDefault.on(it, el) })
+        el.mods.filter { it.on && ScreenDefault.on(it, el) }
 
     /** CPU: the element as the camera shows it, for its screen space effects. */
     private val screenBitmap by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
@@ -1025,34 +1025,52 @@ class FrameRenderer(
         out.draw(oc, 0f, 0f, layerPaint)
     }
 
-    /** [mods]' borders with "Cut off outside" on. */
-    private fun cuttingBorders(mods: List<com.subspace.stickerlab.data.VisualMod>) =
-        mods.filter { it.on && it.opacity > 0f && com.subspace.stickerlab.data.BorderSets.isBorder(it.type) && it.p("cut") >= 0.5f }
+    /** [m] is a border in the Mask blend mode: it erases the layers below outside it ([cutBelow]). */
+    private fun masks(m: com.subspace.stickerlab.data.VisualMod) =
+        m.on && m.opacity > 0f && m.blend == com.subspace.stickerlab.data.ModBlend.MASK &&
+            com.subspace.stickerlab.data.BorderSets.isBorder(m.type)
 
-    /** True when [el] has a border that cuts off the frame outside it ([cutBelow]). */
-    private fun cutsBelow(el: Element) = cuttingBorders(el.mods).isNotEmpty()
+    /**
+     * The effects that make the mask from the drawn ones [mods] (in order): the first masking border
+     * and everything above it, so effects over the border change the mask as they change the border.
+     * Masking borders always cut to their outer edge here ("Cut off outside" is for the element itself).
+     * Empty = nothing masks.
+     */
+    private fun maskChain(mods: List<com.subspace.stickerlab.data.VisualMod>): List<com.subspace.stickerlab.data.VisualMod> {
+        val i = mods.indexOfFirst { masks(it) }
+        if (i < 0) return emptyList()
+        return mods.subList(i, mods.size).map { if (masks(it)) it.copy(params = it.params + ("cut" to 1f)) else it }
+    }
+
+    /** True when [el] has a border that erases the frame outside it ([cutBelow]). */
+    private fun cutsBelow(el: Element) = el.mods.any { masks(it) }
 
     /** CPU: the opaque picture a border mask is made from ([cutBelow]). */
     private val maskBase by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
     private val cutPaint = Paint().apply { blendMode = android.graphics.BlendMode.DST_IN }
+    private val maskAddPaint = Paint().apply { blendMode = android.graphics.BlendMode.PLUS }
 
     /**
-     * A border with "Cut off outside" cuts off the whole frame outside it, not only its own element:
-     * what is already drawn below [item] (a Background, other stickers) is cut to the border's
-     * mask: its borders drawn over an opaque frame, the same way they cut the element itself.
+     * A border in the Mask blend mode erases the whole frame outside it, not only its own element:
+     * what is already drawn below [item] (a Background, other stickers) is cut by the alpha of the
+     * border drawn over an opaque frame, followed by the effects above it, at their opacities and
+     * the element's.
      */
     private fun cutBelow(oc: Canvas, ev: SceneEval, item: DrawItem, t: Float, gpu: Boolean) {
         val el = item.st.el
-        if (!cutsBelow(el)) return
+        if (!cutsBelow(el) || item.alpha <= 0) return
         val screen = screenMods(el)
-        val onLayer = cuttingBorders(activeMods(el))
-        val onScreen = cuttingBorders(screen)
+        val active = activeMods(el)
+        // screen effects run after the layer's, so they are above a masking border on the layer too
+        val layerMasks = active.any { masks(it) }
+        val onLayer = if (layerMasks) maskChain(active + screen) else emptyList()
+        val onScreen = if (layerMasks) emptyList() else maskChain(screen)
         // borders on the layer go through the camera's view with it; those on the screen do not
-        if (onLayer.isNotEmpty()) cutBy(oc, ev, item.st, onLayer, t, gpu, item.view)
-        if (onScreen.isNotEmpty()) cutBy(oc, ev, item.st, onScreen, t, gpu, null)
+        if (onLayer.isNotEmpty()) cutBy(oc, ev, item.st, onLayer, t, gpu, item.view, item.alpha)
+        if (onScreen.isNotEmpty()) cutBy(oc, ev, item.st, onScreen, t, gpu, null, item.alpha)
     }
 
-    private fun cutBy(oc: Canvas, ev: SceneEval, st: ElementState, borders: List<com.subspace.stickerlab.data.VisualMod>, t: Float, gpu: Boolean, view: Matrix?) {
+    private fun cutBy(oc: Canvas, ev: SceneEval, st: ElementState, borders: List<com.subspace.stickerlab.data.VisualMod>, t: Float, gpu: Boolean, view: Matrix?, alpha: Int = 255) {
         val s = size.toFloat()
         val base: Layer = if (gpu) {
             nodes.surface(size, size).let { sf -> sf.canvas.drawColor(android.graphics.Color.WHITE); sf.finish() }
@@ -1063,7 +1081,16 @@ class FrameRenderer(
         view?.let { oc.concat(it) }
         // seen through the camera the mask may not cover the whole frame: clear what is outside it
         if (view != null) { oc.save(); oc.clipOutRect(0f, 0f, s, s); oc.drawColor(0, PorterDuff.Mode.CLEAR); oc.restore() }
-        mask.draw(oc, 0f, 0f, cutPaint)
+        if (alpha >= 255) mask.draw(oc, 0f, 0f, cutPaint)
+        else {
+            // a see-through element erases less: keep = 1 − a·(1 − mask)
+            val a = alpha.coerceIn(0, 255)
+            oc.saveLayer(0f, 0f, s, s, cutPaint)
+            oc.drawColor(android.graphics.Color.argb(255 - a, 255, 255, 255), PorterDuff.Mode.SRC)
+            maskAddPaint.alpha = a
+            mask.draw(oc, 0f, 0f, maskAddPaint)
+            oc.restore()
+        }
         oc.restoreToCount(n)
     }
 
@@ -1236,10 +1263,10 @@ class FrameRenderer(
      */
     private fun activeMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> {
         // screen space effects come after the camera ([drawOnScreen])
-        val mods = ScreenDefault.bordersLast(el.mods.filter {
+        val mods = el.mods.filter {
             it.on && !it.type.isText && !ScreenDefault.on(it, el) &&
                 (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE)
-        })
+        }
         val adj = el.adjustMod() ?: return mods
         val at = if (el.kind == ElementKind.BACKGROUND) mods.indexOfFirst { it.type != com.subspace.stickerlab.data.ModType.BACKGROUND }.let { if (it < 0) mods.size else it } else 0
         return mods.subList(0, at) + adj + mods.subList(at, mods.size)
@@ -1253,11 +1280,8 @@ class FrameRenderer(
      */
     private fun splitAt(el: Element, active: List<com.subspace.stickerlab.data.VisualMod>, hot: String): Int {
         active.indexOfFirst { it.id == hot }.let { if (it >= 0 || hot == "adjust") return it }
-        // where an effect sits among the drawn ones: borders come last ([ScreenDefault.bordersLast])
-        fun at(id: String): Int {
-            val i = el.mods.indexOfFirst { it.id == id }
-            return if (i >= 0 && com.subspace.stickerlab.data.BorderSets.isBorder(el.mods[i].type)) i + el.mods.size else i
-        }
+        // where an effect sits among the drawn ones (they run in the list's order)
+        fun at(id: String): Int = el.mods.indexOfFirst { it.id == id }
         val h = at(hot)
         if (h < 0) return -1
         // where the adjustment sits among the effects (see [activeMods])
