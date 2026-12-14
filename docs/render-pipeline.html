@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StickerLab render pipeline</title>
+<meta name="claude:search" content="An interactive diagram of how StickerLab draws one animation frame: scene evaluation, draw order and layering, each element's effect stack, blend modes, merging of layers into cached bundles, and the camera stage. Click a stage of the flow chart to read what it does; try every blend mode in a live preview. A render pipeline explainer, like a graphics engine architecture chart.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e6eef7);--mute:light-dark(#4a5d75,#9fb2c8);
+--sky:#4fb3e8;--band:light-dark(#4fb3e8,#123352);--bandink:light-dark(#10223a,#e6eef7);
+--card:light-dark(#f2f8fc,#11223a);--line:light-dark(#c9dbe8,#24405f);--acc:#ff7a1a;
+--l1:light-dark(#d8eefa,#1b3b5c);--l2:light-dark(#fde3cf,#4a2a12);--l3:light-dark(#e4e8ee,#22324a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(26px,3.4vw,36px);margin-bottom:12px}h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:70ch}
+code{font:13.5px/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;background:var(--card);padding:1px 5px;border-radius:4px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:var(--band);color:var(--bandink);padding:28px 0 32px}
+header p{font-size:17px;margin-top:12px}
+nav.scroll{display:flex;gap:18px;overflow-x:auto;padding:12px 20px;max-width:1240px;margin:0 auto;font-size:15px;white-space:nowrap}
+nav a{color:var(--ink);text-decoration:none;border-bottom:2px solid transparent}nav a:hover,nav a:focus-visible{border-color:var(--acc)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2}.navbar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}}
+html{scroll-padding-top:72px}
+.hero{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:24px;padding:24px 0 8px;align-items:start}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+svg{display:block;width:100%;height:auto;color:var(--ink)}
+figure{margin:0}figcaption{font-size:14px;color:var(--mute);margin-top:8px}
+.panel{background:var(--card);border-radius:12px;padding:20px;border-left:5px solid var(--acc)}
+.panel .refs{font-size:14px;color:var(--mute);margin-top:10px}
+.panel ul{margin:0;padding-left:20px}.panel li{margin-bottom:6px}
+.node{cursor:pointer}.node rect{fill:var(--bg);stroke:currentColor;stroke-width:1.4}
+.node:hover rect,.node:focus-visible rect{stroke:var(--acc);stroke-width:2.4}.node:focus{outline:none}
+.node.on rect{fill:var(--acc);stroke:var(--acc)}.node.on text{fill:#10223a}
+.node .t{font:600 14px Outfit,Inter,sans-serif;fill:currentColor}.node .s{font:12px Inter,sans-serif;fill:currentColor;opacity:.8}
+.lab{font:12px Inter,sans-serif;fill:currentColor;opacity:.85}
+.band{font:600 13px Inter,sans-serif;fill:currentColor}
+.ln{fill:none;stroke:currentColor;stroke-width:1.4}.dash{stroke-dasharray:5 4}
+.box{fill:var(--l1);stroke:none}
+section{padding:40px 0;border-top:1px solid var(--line)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
+@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+.rules{list-style:none;padding:0;margin:0}.rules li{padding:10px 0;border-bottom:1px solid var(--line)}.rules b{display:block}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:20px}
+.card{background:var(--card);border-radius:12px;padding:18px}
+.card p{font-size:15px;margin:0}.card .when{font-size:14px;color:var(--mute);margin-top:8px}
+.demo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px;align-items:start}
+@media(max-width:800px){.demo{grid-template-columns:minmax(0,1fr)}}
+canvas{width:100%;max-width:420px;aspect-ratio:1;border-radius:12px;display:block}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px}
+.seg button,.modes button{font:15px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.modes{display:flex;flex-wrap:wrap;gap:6px}
+.seg button[aria-pressed=true],.modes button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#10223a;font-weight:600}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+label{font-size:15px;display:flex;gap:12px;align-items:center;margin:14px 0 6px}
+input[type=range]{flex:1;accent-color:var(--acc);min-height:44px}
+.out{background:var(--card);border-radius:12px;padding:14px 16px;margin-top:12px;font-size:15px}
+.out b{font-family:Outfit,Inter,sans-serif;font-size:20px;display:block}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:16px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600}
+.be{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+@media(max-width:700px){.be{grid-template-columns:minmax(0,1fr)}}
+.be .card h3 span{color:var(--acc)}
+footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>How StickerLab draws one frame</h1>
+    <p>Every element is drawn onto its own layer, runs its effects there in list order, then goes into the frame through the camera, with its blend mode and opacity. The camera's effects run on the finished frame last. Preview, thumbnails, GIF, WebP and video exports all use this same path, on the GPU or the CPU.</p>
+  </div>
+</header>
+<div class="navbar"><nav class="scroll" aria-label="Sections">
+  <a href="#flow">Flow</a><a href="#layering">Layering</a><a href="#effects">Effects</a><a href="#blending">Blending</a><a href="#merging">Merging</a><a href="#backends">GPU and CPU</a>
+</nav></div>
+
+<main class="wrap">
+<div class="hero" id="flow">
+  <figure>
+    <svg id="flowsvg" viewBox="0 0 840 580" role="img" aria-label="Render pipeline: the scene is evaluated and ordered, each element is drawn on its own layer with its effects, put through the camera and blended into the frame, then the camera's effects run on the whole frame before read-back and export."></svg>
+    <figcaption>The render pipeline (<code>FrameRenderer.render</code>). Click a stage to read what it does. Dashed lines are optional paths.</figcaption>
+  </figure>
+  <aside class="panel" id="panel" aria-live="polite"></aside>
+</div>
+
+<section id="layering">
+  <h2>Layering: back to front, through the hierarchy</h2>
+  <div class="two">
+    <figure>
+      <svg viewBox="0 0 540 340" role="img" aria-label="An example scene stacked as layers: backdrop at the back, then Sky, Shadow, Hero, Hat, Sparkles and Hello in front.">
+        <g id="stack"></g>
+      </svg>
+      <figcaption>An example scene as drawn, back (bottom) to front (top). Hero has two children: Shadow with z −1 goes behind it, Hat with z +1 in front.</figcaption>
+    </figure>
+    <ul class="rules">
+      <li><b>Order comes from the hierarchy</b><code>AnimDoc.drawOrder()</code> walks the top level in list order. Each element brings its children with it: children with z &lt; 0 go behind their parent, z &gt; 0 in front, the same z keeps list order.</li>
+      <li><b>Opacity and visibility come down from parents</b><code>opacityOf</code> multiplies the element's opacity by every parent's. A hidden parent hides its children. With Solo on, only the soloed elements draw; the others still place their children.</li>
+      <li><b>Not everything draws</b>Groups, folders, FX Bundles, Fake motion containers and the camera only move or change other elements. Stickers, text, shapes, particles and backgrounds get a layer.</li>
+      <li><b>The backdrop goes first</b>A backdrop pattern set to Behind is painted straight into the frame before any element.</li>
+      <li><b>Depth, when the camera has a field of view</b>Each element gets a place in the order from 0 (back) to 1 (front). <code>cameraViewFor</code> scales it about the frame center by its depth, so far elements look smaller and move less (parallax). Backgrounds sit at the very back.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="effects">
+  <h2>Effects: a stack that runs on the element's own layer</h2>
+  <p>Effects never touch the frame directly. Each one draws into an empty result of the layer's size. That result is combined with the layer, and the combined layer is what the next effect sees.</p>
+  <figure>
+    <svg viewBox="0 0 840 190" role="img" aria-label="One effect step: the layer so far, the effect drawn into a cleared result, the result optionally clipped to the layer's shape, then combined with the layer by blend mode and opacity, giving the layer for the next effect.">
+      <g id="step"></g>
+    </svg>
+    <figcaption>One effect step (<code>Effects.apply</code> → <code>endResult</code>). An effect that draws nothing, is off, or has 0% opacity is skipped. A failing effect is left out and logged once.</figcaption>
+  </figure>
+  <h3 style="margin-top:28px">Which effects run, in which order</h3>
+  <figure>
+    <svg viewBox="0 0 840 200" role="img" aria-label="The effect list of one element: Color adjust first, then FX Bundle effects set to come first, the element's own effects, then the remaining FX Bundle effects. Everything from the first screen-space effect upwards runs after the camera.">
+      <g id="order"></g>
+    </svg>
+    <figcaption>The effect list of one example element (<code>activeMods</code>, <code>Bundles.modsOf</code>, <code>ScreenDefault</code>).</figcaption>
+  </figure>
+  <div class="cards">
+    <div class="card"><h3>Color adjust comes first</h3><p>Brightness, contrast, saturation and hue become an <code>ADJUST</code> effect at the start of the list. On a Background it goes after the leading Background effects, which make its picture.</p></div>
+    <div class="card"><h3>FX Bundles join the list</h3><p>A bundle's effects are added to every element it reaches: bundles set to come first go before the element's own effects, the rest after.</p></div>
+    <div class="card"><h3>Screen stage is always the top</h3><p>Screen-space effects (lens types, snow and confetti, most effects on a Background) run after the camera, in frame pixels. Every effect above one of them goes to the screen too, so the list order holds.</p></div>
+    <div class="card"><h3>Some effects run elsewhere</h3><p>Text effects animate letters one by one while the base picture is drawn. Per-particle effects on a particle system run on each particle, not on the layer.</p></div>
+  </div>
+</section>
+
+<section id="blending">
+  <h2>Blending: two levels, one mapping</h2>
+  <p>An <b>effect blend</b> says how an effect's result goes onto its element's layer. An <b>element blend</b> says how the finished layer goes onto the frame. Both map to Android <code>BlendMode</code>s, and the browser's composite modes do the same maths, so the preview below matches.</p>
+  <div class="demo">
+    <div>
+      <canvas id="cv" width="420" height="420" aria-label="Blend preview: a striped backdrop with an orange and blue shape blended on top"></canvas>
+    </div>
+    <div>
+      <div class="seg" role="group" aria-label="Blend level">
+        <button id="lvEl" aria-pressed="true">Element onto frame</button>
+        <button id="lvFx" aria-pressed="false">Effect onto layer</button>
+      </div>
+      <div class="modes" id="modes" role="group" aria-label="Blend mode"></div>
+      <label for="op">Opacity <input type="range" id="op" min="0" max="100" value="100"><span id="opv">100%</span></label>
+      <div class="out" id="out"></div>
+    </div>
+  </div>
+  <table class="stack">
+    <thead><tr><th>Stage</th><th>Where it is set</th><th>Modes</th><th>Alpha used</th></tr></thead>
+    <tbody>
+      <tr><td>Effect onto layer</td><td><code>VisualMod.blend</code></td><td>Replace, Over, Behind, Multiply, Screen, Overlay, Add, Soft light, Difference, Color, Hue, Luminosity, Mask (borders)</td><td>Effect opacity</td></tr>
+      <tr><td>Element onto frame</td><td><code>Element.blend</code></td><td>Normal, Multiply, Screen, Overlay, Add, Soft light, Darken, Lighten, Difference, Color, Hue, Luminosity</td><td>Opacity × all parents</td></tr>
+      <tr><td>Camera effects</td><td><code>camera.mods</code></td><td>As for effects, on the whole frame</td><td>Effect opacity</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="merging">
+  <h2>Merging: where layers become one</h2>
+  <p>Unchanged layers are merged and kept on the GPU so the next frame does not redraw them. Inside an element, effect results merge into the layer, and exact distortions merge into one shader.</p>
+  <figure>
+    <svg viewBox="0 0 840 260" role="img" aria-label="Seven elements in draw order grouped into runs: Sky and Hills form a bundle at the bottom, Hero is being edited and drawn alone, Cloud A and Cloud B form a bundle, Glow with Screen blend and Title are drawn alone.">
+      <g id="runs"></g>
+    </svg>
+    <figcaption>Bundling in <code>drawScene</code>: settled elements that follow each other merge into one kept layer, as long as the run has at least 2 (<code>MIN_BUNDLE</code>).</figcaption>
+  </figure>
+  <div class="cards">
+    <div class="card"><h3>Bundles of settled elements</h3><p>An element is settled once it has not been edited for a while (<code>LayerHistory</code>). A run of settled elements is drawn into one layer and kept in the <code>LayerCache</code> under a key built from every member's key, opacity, blend, roll offset and camera view.</p><p class="when">Only Normal blend can join, except at the very bottom where nothing lies below. Never with screen effects or a Mask border.</p></div>
+    <div class="card"><h3>Kept element layers</h3><p>Each finished layer is kept under its element key plus the time. If all its effects look the same at every moment (<code>STILL</code>, speed 0), the key holds its position instead of the time, so every frame where it stands still shares one layer.</p><p class="when">Elements that were quick to draw are drawn again each frame instead, to save memory.</p></div>
+    <div class="card"><h3>Prefix while editing</h3><p>While you drag the slider of one effect, the effects before it are kept as one layer (<code>prefixLayer</code>). Only that effect and the ones after it are drawn again.</p><p class="when">An effect previewed from the add menu runs on the CPU over the GPU prefix (<code>CpuTry</code>), so its shader is not compiled while you browse.</p></div>
+    <div class="card"><h3>Shader chain</h3><p>For exact distortions, effects that only read pixels by position (warps, recolors) are plugged into each other as shaders instead of each drawing a picture. A Background pattern at the bottom is computed wherever the warps look, so there are no edges and nothing is resampled.</p><p class="when">Always for exports and Backgrounds. In the preview only if turned on in Settings. If one effect cannot chain, the element is drawn the normal way.</p></div>
+    <div class="card"><h3>Mask borders cut what is below</h3><p>A border set to Mask is drawn over a white frame, followed by the effects above it. Its alpha erases the frame drawn so far outside the border (<code>DST_IN</code>), before the element itself goes in.</p><p class="when">A see-through element erases less: keep = 1 − a·(1 − mask).</p></div>
+    <div class="card"><h3>Room around the frame</h3><p>Afterimage, trail and motion blur copy the finished layer to where it was. Their elements get a padded layer, so content outside the frame can move into it. Backgrounds that move or warp, and Bend reaching past the edge, get padding too.</p><p class="when">The padding grows in steps and is freed after about a dozen frames that need less. On the GPU a layer is at most 4096 px.</p></div>
+  </div>
+</section>
+
+<section id="backends">
+  <h2>Two backends, one scene code</h2>
+  <div class="be">
+    <div class="card"><h3><span>GPU</span>, the default</h3><p>Each layer is a <code>RenderNode</code> with its own compositing layer. Effects are AGSL shaders and GPU blurs. The whole frame is recorded as one display list, rendered off screen in one pass, then read back into a bitmap (<code>GpuFx.render</code>). Kept layers are hardware bitmaps in the <code>LayerCache</code>.</p></div>
+    <div class="card"><h3><span>CPU</span>, the reference</h3><p>Software bitmaps and <code>ModRenderer</code>. Used for frames under 200 px (thumbnails), when the GPU is off in Settings, and for the rest of the session after a GPU failure. The unit tests check this path.</p></div>
+  </div>
+  <p style="margin-top:16px">Both backends implement the same <code>Effects</code> base: they share the drawing code of every effect and differ only in pixel operations (blur, masks, remaps, read-back). Layers that fill the frame (a Background, the camera's view of a scene that has one) use <code>EdgeClamp</code>: distortions repeat the edge pixels instead of pulling in empty space.</p>
+</section>
+</main>
+<footer><div class="wrap">Based on <code>FrameRenderer.kt</code>, <code>ModRenderer.kt</code>, <code>GpuEffects.kt</code>, <code>ShaderChain.kt</code>, <code>LayerCache.kt</code>, <code>Layer.kt</code>, <code>Bundles.kt</code> and <code>Scene.kt</code> at commit aace6e3.</div></footer>
+
+<script>
+{
+const NS='http://www.w3.org/2000/svg';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const W=180,H=58;
+const defs=id=>`<defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>`;
+const ln=(d,m,dash)=>`<path class="ln${dash?' dash':''}" d="${d}" marker-end="url(#${m})"/>`;
+const tx=(x,y,s,a='start',c='lab')=>`<text class="${c}" x="${x}" y="${y}" text-anchor="${a}">${esc(s)}</text>`;
+
+/* ---------- flow chart ---------- */
+const N=[
+ {id:'doc',x:20,y:44,t:'Document',s:'AnimDoc, upgraded'},
+ {id:'eval',x:230,y:44,t:'Evaluate at time t',s:'motion, parents, curves'},
+ {id:'order',x:440,y:44,t:'Draw order',s:'hierarchy + z, back → front'},
+ {id:'runs',x:650,y:44,t:'Runs and bundles',s:'settled runs → one layer'},
+ {id:'base',x:20,y:180,t:'Base picture',s:'sticker, text, particles…'},
+ {id:'adjust',x:230,y:180,t:'Color adjust',s:'always the first effect'},
+ {id:'fx',x:440,y:180,t:'Layer effects',s:'list order, own layer'},
+ {id:'layer',x:650,y:180,t:'Finished layer',s:'+ room, kept in cache'},
+ {id:'mask',x:20,y:300,t:'Mask cut',s:'erases the frame below'},
+ {id:'view',x:230,y:300,t:'Camera view',s:'motion, lens, depth'},
+ {id:'screen',x:440,y:300,t:'Screen effects',s:'after the camera'},
+ {id:'blend',x:650,y:300,t:'Blend + opacity',s:'element onto the frame'},
+ {id:'frame',x:650,y:490,t:'Frame',s:'backdrop + all elements'},
+ {id:'cam',x:440,y:490,t:'Camera effects',s:'whole frame, ghost frames'},
+ {id:'read',x:230,y:490,t:'Read back',s:'GPU → bitmap, or CPU'},
+ {id:'out',x:20,y:490,t:'Preview and export',s:'GIF, WebP, video'},
+];
+const D={
+ doc:['Document',['The edited <code>AnimDoc</code> is brought up to the current format (<code>Migration.upgrade</code>).','One <code>FrameRenderer</code> per thread draws frames of one size; exports render frames in parallel.'],'FrameRenderer.render'],
+ eval:['Evaluate at time t',['<code>SceneEval</code> works out every element at loop time t (0..1): curve-driven values, its placement inside its parent, its motion, motion from FX Bundles and from elements that target it, Fake motion drift.','Rig poses (Bend, Jiggle) are solved here too. Evaluations of other moments are kept (up to 256) for trails, motion blur and particles left behind.'],'SceneEval, evalAt'],
+ order:['Draw order',['Elements in <code>drawOrder()</code>: the hierarchy walked back to front, children placed behind or in front of their parent by z.','Hidden elements, those outside Solo, and kinds that draw nothing (groups, folders, FX Bundles, Fake motion, camera) are dropped.','Each element gets its alpha (opacity × parents) and its blend mode.'],'drawScene, AnimDoc.drawOrder'],
+ runs:['Runs and bundles',['GPU preview only: elements that have not changed lately are settled. Two or more settled elements in a row with Normal blend are drawn into one layer and kept in the <code>LayerCache</code>.','Everything else is drawn one by one through the steps below.'],'drawScene, drawBundle, LayerHistory'],
+ base:['Base picture',['A new empty layer the size of the frame, larger when copies or warps need room around it.','The element\'s picture is drawn at its world matrix: a sticker, text (letter by letter when it has text effects), a shape, the particle system, or a Background\'s pattern.','In a shader chain the base is a shader instead of a drawn picture.'],'drawElementNow, drawPicture, drawParticles'],
+ adjust:['Color adjust',['Brightness, contrast, saturation and hue from the FX tab become an <code>ADJUST</code> effect at the start of the list.','A Background makes its picture from its leading Background effects first; the adjust goes after them.'],'activeMods, Element.adjustMod'],
+ fx:['Layer effects',['The element\'s effects in list order, with FX Bundle effects placed first or last. Each effect draws into an empty result, which may be clipped to the layer\'s shape, then combined with the layer by the effect\'s blend mode and opacity.','The effect being edited reuses a kept layer of the effects before it.'],'Effects.apply, endResult'],
+ layer:['Finished layer',['The element with all its scene-stage effects, plus the room around the frame (pad).','On the GPU it is kept in the <code>LayerCache</code> under a key of the element, its effects and the time, or its position when it looks the same at every moment.'],'drawElement, keep, elementKey'],
+ mask:['Mask cut',['Only when the element has a border set to Mask. Before the element goes in, the border and the effects above it are drawn over a white frame.','That mask erases the frame drawn so far outside the border (DST_IN), at the element\'s opacity. Inside a bundle this could not happen, so such elements are never bundled.'],'cutBelow, cutBy, maskChain'],
+ view:['Camera view',['The layer is put through the camera\'s view: its motion, lens (pan, roll, zoom, stretch) and move effects such as Handheld.','With a field of view each element is scaled by its depth (parallax). The element itself never moves with the camera; the view is applied here.'],'drawItem, SceneEval.cameraViewFor'],
+ screen:['Screen effects',['Effects that run in frame pixels after the camera, so the camera does not move, zoom or cut them: lens types, snow and confetti, most Background effects.','The first screen effect and everything above it in the list. Without any, this step is skipped (dashed line).'],'drawOnScreen, ScreenDefault'],
+ blend:['Blend + opacity',['The layer is drawn into the frame with its element blend (Normal = SRC_OVER, Add = PLUS, …) and alpha = opacity × parents\' opacity.','A rolling element (wrap) is drawn a second time one frame width over, so it comes back in on the other side.'],'drawItem, blendOf'],
+ frame:['Frame',['The backdrop pattern (if set to Behind) and every element, back to front, merged into one picture of the frame size.'],'drawScene'],
+ cam:['Camera effects',['The camera\'s color adjust and its effects run on the whole finished frame, like an element\'s effects on its layer.','Trails and motion blur on the camera draw ghost frames: the full scene at other loop times. With a Background in the scene, distortions repeat the edge (EdgeClamp).'],'cameraFx, cameraContext, recordGhost'],
+ read:['Read back',['GPU: the whole frame\'s display list is rendered off screen in one pass and copied into a bitmap (<code>GpuFx.render</code>). Used node textures are freed after the frame.','CPU: the frame already is a bitmap. The CPU path is used for frames under 200 px and after a GPU failure.'],'renderGpu, renderCpu, GpuFx'],
+ out:['Preview and export',['The editor preview, thumbnails and strips, the GIF encoder, the animated WebP writer and the video encoder all take frames from this one path.'],'GifExport, WebpAnimWriter, VideoExport'],
+};
+const svg=document.getElementById('flowsvg');
+let f=defs('a1');
+f+=`<rect class="box" x="6" y="140" width="828" height="270" rx="14"/>`;
+f+=tx(20,30,'Evaluate the scene','start','band')+tx(20,166,'For each element or run, back to front','start','band')+tx(20,476,'Finish the frame','start','band');
+f+=tx(20,272,'Into the frame','start','band');
+const R=[['doc','eval'],['eval','order'],['order','runs'],['base','adjust'],['adjust','fx'],['fx','layer'],['view','screen'],['screen','blend']];
+const P=Object.fromEntries(N.map(n=>[n.id,n]));
+for(const [a,b] of R){const A=P[a],B=P[b];f+=ln(`M${A.x+W} ${A.y+H/2}H${B.x-2}`,'a1')}
+f+=ln(`M740 ${44+H}V138`,'a1')+tx(748,126,'each item');
+f+=ln(`M740 238V269H320V298`,'a1');
+f+=ln(`M320 358V384H720V360`,'a1',1)+tx(520,400,'no screen effects','middle');
+f+=ln(`M760 358V488`,'a1')+tx(768,450,'merged');
+f+=ln(`M110 358V440H700V488`,'a1',1)+tx(130,434,'erases what is already there (DST_IN)');
+for(const [a,b] of [['frame','cam'],['cam','read'],['read','out']]){const A=P[a],B=P[b];f+=ln(`M${A.x} ${A.y+H/2}H${B.x+W+2}`,'a1')}
+for(const n of N)f+=`<g class="node" data-id="${n.id}" tabindex="0" role="button" aria-label="${esc(n.t)}"><rect x="${n.x}" y="${n.y}" width="${W}" height="${H}" rx="9"/><text class="t" x="${n.x+12}" y="${n.y+24}">${esc(n.t)}</text><text class="s" x="${n.x+12}" y="${n.y+43}">${esc(n.s)}</text></g>`;
+svg.innerHTML=f;
+const panel=document.getElementById('panel');
+const show=id=>{const d=D[id];
+ panel.innerHTML=`<h3>${d[0]}</h3><ul>${d[1].map(x=>`<li>${x}</li>`).join('')}</ul><div class="refs">In code: <code>${d[2]}</code></div>`;
+ svg.querySelectorAll('.node').forEach(g=>g.classList.toggle('on',g.dataset.id===id));
+ try{localStorage.setItem('rp-node',id)}catch(e){}};
+svg.addEventListener('click',e=>{const g=e.target.closest('.node');if(g)show(g.dataset.id)});
+svg.addEventListener('keydown',e=>{const g=e.target.closest('.node');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();show(g.dataset.id)}});
+let start='fx';try{const s=localStorage.getItem('rp-node');if(s&&D[s])start=s}catch(e){}
+show(start);
+
+/* ---------- layer stack ---------- */
+const L=[
+ ['Backdrop','pattern, Behind','var(--l3)'],
+ ['Sky','Background','var(--l1)'],
+ ['Shadow','child of Hero, z −1 · opacity × 0.8','var(--l3)'],
+ ['Hero','Sticker · opacity 0.8','var(--l2)'],
+ ['Hat','child of Hero, z +1 · opacity × 0.8','var(--l2)'],
+ ['Sparkles','Particles','var(--l1)'],
+ ['Hello','Text · blend Screen','var(--l2)'],
+];
+let st='';
+L.forEach((l,i)=>{const y=270-i*38;
+ st+=`<polygon points="70,${y} 270,${y} 210,${y+40} 10,${y+40}" fill="${l[2]}" stroke="currentColor" stroke-width="1.2"/>`;
+ st+=`<line x1="250" y1="${y+20}" x2="296" y2="${y+20}" stroke="currentColor" stroke-dasharray="2 3"/>`;
+ st+=tx(304,y+18,l[0],'start','band')+tx(304,y+34,l[1]);
+});
+st+=tx(140,330,'back','middle')+tx(140,14,'front','middle');
+document.getElementById('stack').innerHTML=st;
+
+/* ---------- effect step ---------- */
+const S=[['Layer so far','what the last effect left'],['Effect draws','into an empty result'],['Clip (optional)','result × layer alpha'],['Combine','blend mode + opacity']];
+let sp=defs('a2');
+S.forEach((s,i)=>{const x=20+i*205;
+ sp+=`<rect x="${x}" y="40" width="180" height="62" rx="9" fill="${i==3?'var(--l2)':'var(--card)'}" stroke="currentColor" stroke-width="1.3"/>`;
+ sp+=tx(x+12,66,s[0],'start','band')+tx(x+12,86,s[1]);
+ if(i<3)sp+=ln(`M${x+180} 71H${x+203}`,'a2');
+});
+sp+=ln('M725 102V150H110V104','a2')+tx(418,172,'the combined layer is the next effect’s input','middle');
+sp+=tx(20,24,'Repeated for every effect in the list','start','band');
+document.getElementById('step').innerHTML=sp;
+
+/* ---------- effect order ---------- */
+const O=[['Color adjust','added first',0],['Glow','bundle, first',0],['Outline','own',0],['Wave','own',0],['Snow','own · screen type',1],['Vignette','own · above Snow',1],['Hue cycle','bundle, after',1]];
+let od='';
+const cw=112,gap=6;
+O.forEach((o,i)=>{const x=10+i*(cw+gap);
+ od+=`<rect x="${x}" y="30" width="${cw}" height="58" rx="8" fill="${o[2]?'var(--l2)':'var(--l1)'}" stroke="currentColor" stroke-width="1.1"/>`;
+ od+=tx(x+10,54,o[0],'start','band')+tx(x+10,73,o[1]);
+});
+const split=10+4*(cw+gap)-gap/2;
+od+=`<line x1="${split}" y1="14" x2="${split}" y2="150" stroke="var(--acc)" stroke-width="3"/>`;
+od+=tx(split,10,'camera view','middle','band');
+od+=`<path class="ln" d="M10 104v8H${split-6}v-8"/>`+tx((10+split)/2,132,'Layer stage: own layer, moves with the element','middle');
+od+=`<path class="ln" d="M${split+6} 104v8H${10+7*(cw+gap)-gap}v-8"/>`+tx((split+10+7*(cw+gap))/2,132,'Screen stage: frame pixels','middle');
+od+=tx(10,180,'runs first →');od+=tx(830,180,'→ runs last','end');
+document.getElementById('order').innerHTML=od;
+
+/* ---------- bundling ---------- */
+const B=[['Sky','settled','Normal'],['Hills','settled','Normal'],['Hero','editing','Normal'],['Cloud A','settled','Normal'],['Cloud B','settled','Normal'],['Glow','settled','Screen'],['Title','settled','Normal']];
+const G=[[0,1,'bundle (bottom run)'],[2,2,'alone: being edited'],[3,4,'bundle'],[5,5,'alone: not Normal'],[6,6,'alone: run of 1']];
+let bd=defs('a3');const bw=108,bg=10;
+B.forEach((b,i)=>{const x=10+i*(bw+bg);
+ bd+=`<rect x="${x}" y="30" width="${bw}" height="66" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.1"/>`;
+ bd+=tx(x+10,54,b[0],'start','band')+tx(x+10,72,b[1])+tx(x+10,88,b[2]);
+});
+G.forEach(g=>{const x0=10+g[0]*(bw+bg),x1=10+g[1]*(bw+bg)+bw,m=(x0+x1)/2,isB=g[2].startsWith('bundle');
+ bd+=`<path class="ln" d="M${x0} 106v10H${x1}v-10"/>`+ln(`M${m} 116V160`,'a3');
+ bd+=`<rect x="${m-56}" y="162" width="112" height="40" rx="8" fill="${isB?'var(--acc)':'var(--bg)'}" stroke="${isB?'var(--acc)':'currentColor'}"/>`;
+ bd+=`<text class="band" x="${m}" y="187" text-anchor="middle"${isB?' fill="#10223a" style="fill:#10223a"':''}>${isB?'1 kept layer':'own layer'}</text>`;
+ bd+=tx(m,226,g[2],'middle');
+});
+bd+=tx(10,18,'Draw order, back → front','start','band');
+document.getElementById('runs').innerHTML=bd;
+
+/* ---------- blend demo ---------- */
+const EL=[['Normal','source-over','SRC_OVER'],['Multiply','multiply','MULTIPLY'],['Screen','screen','SCREEN'],['Overlay','overlay','OVERLAY'],['Add','lighter','PLUS'],['Soft light','soft-light','SOFT_LIGHT'],['Darken','darken','DARKEN'],['Lighten','lighten','LIGHTEN'],['Difference','difference','DIFFERENCE'],['Color','color','COLOR'],['Hue','hue','HUE'],['Luminosity','luminosity','LUMINOSITY']];
+const FX=[['Replace','replace','crossfade'],['Over','source-over','SRC_OVER'],['Behind','destination-over','DST_OVER'],['Multiply','multiply','MULTIPLY'],['Screen','screen','SCREEN'],['Overlay','overlay','OVERLAY'],['Add','lighter','PLUS'],['Soft light','soft-light','SOFT_LIGHT'],['Difference','difference','DIFFERENCE'],['Color','color','COLOR'],['Hue','hue','HUE'],['Luminosity','luminosity','LUMINOSITY'],['Mask','mask','SRC_OVER + cut below']];
+const NOTE={
+ replace:'Crossfade: layer × (1 − o) + result × o. Where the result is empty, the layer fades out. Filters use this, and borders always do (a border draws the element itself).',
+ 'destination-over':'The result goes under the layer: only shows where the layer is see-through (drop shadows, backing glows).',
+ mask:'Borders only. Drawn like Over on the layer, and its alpha (with the effects above it) erases every layer already in the frame outside the border.',
+ 'source-over':'Plain painting over: where the top is opaque, it covers.',
+ lighter:'Colors are added and clip at white: glows and light.',
+};
+const cv=document.getElementById('cv'),cx=cv.getContext('2d');
+const lower=document.createElement('canvas');lower.width=lower.height=420;
+const lc=lower.getContext('2d');
+const gr=lc.createLinearGradient(0,0,420,420);gr.addColorStop(0,'#4fb3e8');gr.addColorStop(1,'#10223a');
+lc.fillStyle=gr;lc.fillRect(0,0,420,420);
+lc.fillStyle='rgba(255,255,255,.85)';for(let i=0;i<7;i++)lc.fillRect(0,20+i*60,420,24);
+lc.clearRect(300,300,120,120);
+const upper=document.createElement('canvas');upper.width=upper.height=420;
+const uc=upper.getContext('2d');
+let rg=uc.createRadialGradient(170,180,10,170,180,140);rg.addColorStop(0,'#ffd23f');rg.addColorStop(.6,'#ff7a1a');rg.addColorStop(1,'rgba(255,122,26,0)');
+uc.fillStyle=rg;uc.fillRect(0,0,420,420);
+uc.fillStyle='#7b3fe4';uc.beginPath();uc.arc(270,270,90,0,7);uc.fill();
+let level='el',mode=0;
+const op=document.getElementById('op'),opv=document.getElementById('opv'),out=document.getElementById('out'),modes=document.getElementById('modes');
+const checker=()=>{for(let y=0;y<420;y+=20)for(let x=0;x<420;x+=20){cx.fillStyle=((x+y)/20)%2?'#d6dde6':'#f4f7fa';cx.fillRect(x,y,20,20)}};
+const draw=()=>{
+ const list=level==='el'?EL:FX,m=list[mode],o=op.value/100;
+ opv.textContent=op.value+'%';
+ const tmp=document.createElement('canvas');tmp.width=tmp.height=420;const t=tmp.getContext('2d');
+ t.drawImage(lower,0,0);
+ if(m[1]==='replace'){t.globalCompositeOperation='destination-in';t.fillStyle=`rgba(0,0,0,${1-o})`;t.fillRect(0,0,420,420);t.globalCompositeOperation='lighter';t.globalAlpha=o;t.drawImage(upper,0,0)}
+ else{t.globalAlpha=o;t.globalCompositeOperation=m[1]==='mask'?'source-over':m[1];t.drawImage(upper,0,0)}
+ cx.clearRect(0,0,420,420);checker();cx.drawImage(tmp,0,0);
+ const lab=level==='el'?'Element blend':'Effect blend';
+ out.innerHTML=`<b>${lab}: ${m[0]}</b>Android <code>${m[2]}</code>, alpha ${op.value}%. ${NOTE[m[1]]||'Bottom: '+(level==='el'?'the frame so far':'the element layer')+'. Top: '+(level==='el'?'the finished element layer':'the effect result')+'.'}`;
+};
+const build=()=>{const list=level==='el'?EL:FX;
+ modes.innerHTML=list.map((m,i)=>`<button data-i="${i}" aria-pressed="${i===mode}">${m[0]}</button>`).join('');draw()};
+modes.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=+b.dataset.i;modes.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()});
+const lvEl=document.getElementById('lvEl'),lvFx=document.getElementById('lvFx');
+const setLv=v=>{level=v;mode=0;lvEl.setAttribute('aria-pressed',v==='el');lvFx.setAttribute('aria-pressed',v==='fx');build()};
+lvEl.addEventListener('click',()=>setLv('el'));lvFx.addEventListener('click',()=>setLv('fx'));
+op.addEventListener('input',draw);
+build();
+}
+</script>
+</body>
+</html>
