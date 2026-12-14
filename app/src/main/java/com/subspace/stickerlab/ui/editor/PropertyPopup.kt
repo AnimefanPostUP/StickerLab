@@ -79,6 +79,7 @@ private fun preview(e: ClipEntry): String = when (e.kind) {
     ClipKind.EFFECT -> e.mods.joinToString { it.title }
     ClipKind.MOTION -> if (e.motion != null) "all motion" else e.fxName
     ClipKind.CURVE -> e.curve?.let { (it.presetName ?: "${it.points.size} joints") + if (it.perCycle) " · each cycle" else " · whole loop" } ?: ""
+    ClipKind.VALUE_CURVE -> e.driver?.let { "${it.points.size} joints · ${it.shape.label} · ${it.repeats}×" } ?: ""
     ClipKind.PARTICLES -> "${e.particles.size} values"
     ClipKind.LINK -> e.link?.let { "${it.kind.label} · ${it.curve.label} · ×%.2f %+.2f".format(it.factor, it.offset) } ?: ""
 }

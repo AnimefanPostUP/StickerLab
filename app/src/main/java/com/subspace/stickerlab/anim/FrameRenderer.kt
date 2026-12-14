@@ -345,22 +345,10 @@ class SceneEval(
         val fov = cameraFov
         if (fov <= 0f) return base
         val cam = doc.camera
-        val depth = cam.lensValue("spread") * (1f - 2f * order) + depthOf(el)
+        val depth = com.subspace.stickerlab.data.LensSpecs.layerDepth(cam.lensValue("spread"), order) + com.subspace.stickerlab.data.SceneDepth.own(doc, el)
         val k = com.subspace.stickerlab.data.LensSpecs.depthScale(fov, depth, cam.lensValue("focus"))
         if (k == 1f) return base
         return Matrix(base ?: Matrix()).apply { postScale(k, k, s / 2, s / 2) }
-    }
-
-    /** [el]'s own depth plus its parents' (a group's depth carries its content). */
-    private fun depthOf(el: Element): Float {
-        var d = 0f
-        var cur: Element? = el
-        var guard = 0
-        while (cur != null && guard++ < 64) {
-            d += cur.transform.depth
-            cur = doc.element(cur.parentId)
-        }
-        return d
     }
 
     private fun resolver(el: Element, restInv: Matrix) = PivotResolver { ref, def0, cur ->

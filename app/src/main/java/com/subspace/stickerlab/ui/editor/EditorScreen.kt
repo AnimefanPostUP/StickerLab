@@ -170,10 +170,9 @@ private enum class EditorTab(
         "FX", Icons.Filled.AutoAwesome, { u -> u.selected?.mods?.let { m -> m.isEmpty() || m.any { it.on } } ?: true },
         { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(mods = e.mods.map { it.copy(on = v) }) } },
     ),
-    /** Media, Anchors and Inputs (input fields and variables), as sub tabs. */
+    /** Media, Anchors, Inputs (input fields and variables) and Prefabs, as sub tabs. */
     RESOURCES("Resources", Icons.Filled.PhotoLibrary),
     OUTPUT("Output", Icons.Filled.Gif),
-    PRESETS("Prefabs", Icons.Filled.Bookmarks),
 }
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -199,8 +198,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val snackbar = remember { SnackbarHostState() }
     // starts on the hierarchy (Layers)
     var tab by remember { mutableStateOf(EditorTab.LAYERS) }
-    /** Resources tab: 0 = Media, 1 = Anchors. */
+    /** Resources tab: 0 = Media, 1 = Anchors, 2 = Inputs, 3 = Prefabs. */
     var resourceTab by rememberSaveable { mutableStateOf(0) }
+    /** Layers tab's view: 0 = Hierarchy, 1 = Depth, 2 = Timeline. */
+    var layersMode by rememberSaveable { mutableIntStateOf(0) }
+    // the Depth view previews through the camera (depth only shows there)
+    LaunchedEffect(layersMode, tab) { if (tab == EditorTab.LAYERS && layersMode == 1) vm.setCameraView(true) }
     var propPath by remember { mutableStateOf<String?>(null) }
     var addEffectOpen by remember { mutableStateOf(false) }
     var addMotionOpen by remember { mutableStateOf(false) }
@@ -643,20 +646,29 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         }
                         com.subspace.stickerlab.ui.common.Folds.scope = tab.name
                         when (tab) {
-                            EditorTab.LAYERS -> LayersPanel(
-                                ui, vm, imageThumbs, slots,
-                                onAddFromGallery = { addGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                                onAddFromFiles = { addFiles.launch(arrayOf("image/*")) },
-                            ) {
-                                // the small hierarchy beside the other tabs: on / off
-                                Text(
-                                    "Small hierarchy", fontSize = 12.sp, textAlign = TextAlign.End,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 2.dp),
-                                )
-                                androidx.compose.material3.Switch(
-                                    prefs.miniHierarchy, { on -> vm.appPrefs.update { it.copy(miniHierarchy = on) } },
-                                    Modifier.scale(0.8f),
-                                )
+                            EditorTab.LAYERS -> {
+                                com.subspace.stickerlab.ui.common.SegmentedBar(
+                                    listOf("Hierarchy", "Depth", "Timeline"), layersMode, Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                                ) { layersMode = it }
+                                when (layersMode) {
+                                    1 -> DepthPanel(ui, vm)
+                                    2 -> TimelinePanel(ui, vm, indexState, slots, onTiming = { curveFor = it })
+                                    else -> LayersPanel(
+                                        ui, vm, imageThumbs, slots,
+                                        onAddFromGallery = { addGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                        onAddFromFiles = { addFiles.launch(arrayOf("image/*")) },
+                                    ) {
+                                        // the small hierarchy beside the other tabs: on / off
+                                        Text(
+                                            "Small hierarchy", fontSize = 12.sp, textAlign = TextAlign.End,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 2.dp),
+                                        )
+                                        androidx.compose.material3.Switch(
+                                            prefs.miniHierarchy, { on -> vm.appPrefs.update { it.copy(miniHierarchy = on) } },
+                                            Modifier.scale(0.8f),
+                                        )
+                                    }
+                                }
                             }
                             EditorTab.ELEMENT -> if (ui.selected?.kind == ElementKind.CAMERA) {
                                 Hint(
@@ -680,12 +692,21 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             }
                             EditorTab.RESOURCES -> {
                                 com.subspace.stickerlab.ui.common.SegmentedBar(
-                                    listOf("Media", "Anchors", "Inputs"), resourceTab, Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                                    listOf("Media", "Anchors", "Inputs", "Prefabs"), resourceTab, Modifier.fillMaxWidth().padding(bottom = 4.dp),
                                 ) { resourceTab = it }
                                 when (resourceTab) {
                                     0 -> MediaPanel(ui, vm, imageThumbs, importMedia)
                                     1 -> AnchorsPanel(ui, vm, slots[ClipKind.ANCHOR].orEmpty(), onPlace = vm::startPlacing)
-                                    else -> InputsPanel(ui, vm, imageThumbs, openPathColor, importMedia)
+                                    2 -> InputsPanel(ui, vm, imageThumbs, openPathColor, importMedia)
+                                    else -> PrefabsPanel(
+                                        prefabs, thumbs, ui.selected?.name,
+                                        onNeedThumbs = { if (ui.loaded) vm.requestThumbs(it) },
+                                        onApply = vm::applyPrefab,
+                                        onDelete = { deletePreset = it },
+                                        columns = prefs.pickerColumns,
+                                        onColumns = { c -> vm.appPrefs.update { it.copy(pickerColumns = c) } },
+                                        onSave = { savePresetDialog = true },
+                                    )
                                 }
                             }
                             EditorTab.OUTPUT -> OutputPanel(
@@ -694,15 +715,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                     vm.appPrefs.update { it.copy(defaultOutput = doc.output) }
                                     vm.showMessage("New projects start with these output settings")
                                 },
-                            )
-                            EditorTab.PRESETS -> PrefabsPanel(
-                                prefabs, thumbs, ui.selected?.name,
-                                onNeedThumbs = { if (ui.loaded) vm.requestThumbs(it) },
-                                onApply = vm::applyPrefab,
-                                onDelete = { deletePreset = it },
-                                columns = prefs.pickerColumns,
-                                onColumns = { c -> vm.appPrefs.update { it.copy(pickerColumns = c) } },
-                                onSave = { savePresetDialog = true },
                             )
                         }
                         com.subspace.stickerlab.ui.common.Folds.scope = null

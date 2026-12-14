@@ -2748,6 +2748,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
             ClipKind.LINK -> pasteLink(e, path)
             ClipKind.CURVE -> {}
+            ClipKind.VALUE_CURVE -> pasteDriver(e, path, linked = false)
         }
         if (d != _ui.value.doc) showMessage("Pasted ${e.label}")
     }
@@ -2816,6 +2817,46 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setDriver(path: String, on: Boolean) = edit { d ->
         val rest = d.drivers.filter { it.path != path }
         d.copy(drivers = if (on) rest + com.subspace.stickerlab.data.ValueDriver(path = path) else rest)
+    }
+
+    /** Copies the curve over time of [path] (Layers › Timeline). */
+    fun copyDriver(path: String) {
+        val d = _ui.value.doc
+        val dr = com.subspace.stickerlab.data.Drivers.of(d, path)?.resolved(d) ?: return
+        clipboard.put(ClipEntry(ClipKind.VALUE_CURVE, "${label(path)} curve", path, projectId, driver = dr))
+        showMessage("Value curve copied")
+    }
+
+    /**
+     * Pastes a copied value curve onto [path] (added when it has none). [linked]: both values
+     * then share one global curve (the copied one's, or a new one made from it), so editing
+     * either changes both.
+     */
+    fun pasteDriver(e: ClipEntry, path: String, linked: Boolean) {
+        val src = e.driver ?: return
+        val d0 = _ui.value.doc
+        if (!com.subspace.stickerlab.data.Drivers.drivable(d0, path)) return
+        val sameProject = e.projectId == projectId
+        var varId = src.variable?.takeIf { sameProject && com.subspace.stickerlab.data.Variables.of(d0, it) != null }
+        var vars = d0.variables
+        var drivers = d0.drivers
+        if (linked && varId == null) {
+            val type = com.subspace.stickerlab.data.VarType.CURVE
+            val v = com.subspace.stickerlab.data.InputVariable(
+                name = com.subspace.stickerlab.data.Variables.freeName(d0, type), type = type,
+                points = src.points, shape = src.shape, repeats = src.repeats,
+            )
+            vars = vars + v
+            varId = v.id
+            // the source uses it too (when it is still here)
+            if (sameProject) drivers = drivers.map { if (it.path == e.sourcePath) it.copy(variable = v.id) else it }
+        }
+        val pasted = src.copy(
+            id = com.subspace.stickerlab.data.Ids.new("dr"), path = path,
+            variable = if (linked || (sameProject && src.variable != null)) varId else null,
+        ).let { if (it.variable == null) it.copy(points = src.points, shape = src.shape, repeats = src.repeats) else it }
+        edit { d -> d.copy(variables = vars, drivers = drivers.filter { it.path != path } + pasted) }
+        showMessage(if (linked) "Value curve pasted, linked (one global curve)" else "Value curve pasted")
     }
 
     fun updateDriver(path: String, live: Boolean = false, f: (com.subspace.stickerlab.data.ValueDriver) -> com.subspace.stickerlab.data.ValueDriver) {

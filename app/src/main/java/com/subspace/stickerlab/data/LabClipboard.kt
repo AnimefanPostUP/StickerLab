@@ -20,6 +20,8 @@ enum class ClipKind(val label: String) {
     PARTICLES("Particles"),
     LINK("Links"),
     CURVE("Speed curves"),
+    /** A value's curve over time ([ValueDriver]). */
+    VALUE_CURVE("Value curves"),
 }
 
 /**
@@ -50,6 +52,8 @@ data class ClipEntry(
     val motionSpace: ModSpace? = null,
     /** CURVE: a speed curve (of a motion or an effect). */
     val curve: TimeCurve? = null,
+    /** VALUE_CURVE: a value's curve over time (its global curve kept in [driver]'s variable, same project only). */
+    val driver: ValueDriver? = null,
     /** PARTICLES */
     val particles: Map<String, Float> = emptyMap(),
     val particleColors: Map<String, Int> = emptyMap(),

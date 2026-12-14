@@ -103,7 +103,7 @@ import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.data.Props
 
 /** One row of the hierarchy: an element at its depth; or ([bone] set) a bone of [el]'s rig. */
-private data class TreeRow(val el: Element, val depth: Int, val hasChildren: Boolean, val bone: com.subspace.stickerlab.data.Bone? = null) {
+internal data class TreeRow(val el: Element, val depth: Int, val hasChildren: Boolean, val bone: com.subspace.stickerlab.data.Bone? = null) {
     /** Unique per row (a bone row's element is its owner). */
     val key: String get() = if (bone != null) "bone:${el.id}/${bone.id}" else el.id
 }
@@ -120,7 +120,7 @@ internal fun hierarchyBones(doc: AnimDoc, el: Element): List<com.subspace.sticke
  * With [bones]: a rigged element's listed bones ([hierarchyBones]) under it, the elements hanging on a bone
  * under that bone (without: those elements under their parent, as any child).
  */
-private fun tree(doc: AnimDoc, bones: Boolean = true): List<TreeRow> {
+internal fun tree(doc: AnimDoc, bones: Boolean = true): List<TreeRow> {
     val out = ArrayList<TreeRow>()
     val seen = HashSet<String>()
     fun add(parent: String?, depth: Int, onBone: String? = null, only: Boolean = false) {
@@ -146,7 +146,7 @@ private fun tree(doc: AnimDoc, bones: Boolean = true): List<TreeRow> {
     return out
 }
 
-private fun kindIcon(k: ElementKind, open: Boolean = true) = when (k) {
+internal fun kindIcon(k: ElementKind, open: Boolean = true) = when (k) {
     ElementKind.PARTICLES -> Icons.Filled.Grain
     ElementKind.GROUP -> Icons.Filled.CenterFocusStrong
     ElementKind.FOLDER -> if (open) Icons.Filled.FolderOpen else Icons.Filled.Folder

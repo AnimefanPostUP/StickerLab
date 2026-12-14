@@ -1,0 +1,392 @@
+package com.subspace.stickerlab.ui.editor
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.ClipEntry
+import com.subspace.stickerlab.data.ClipKind
+import com.subspace.stickerlab.data.Element
+import com.subspace.stickerlab.data.ElementKind
+import com.subspace.stickerlab.data.MotionSpecs
+import com.subspace.stickerlab.data.Props
+import com.subspace.stickerlab.data.TimeCurve
+import com.subspace.stickerlab.data.ValueDriver
+import com.subspace.stickerlab.data.VarType
+import com.subspace.stickerlab.data.Variables
+import com.subspace.stickerlab.ui.common.Folds
+import com.subspace.stickerlab.ui.common.LocalPropHost
+import kotlin.math.floor
+
+/** One curve over time in the timeline. */
+private sealed interface TlTrack {
+    val key: String
+    val label: String
+    val on: Boolean
+}
+
+/** A speed curve: of a motion ([which] = its name, "path", "recorded") or a timed effect ("fx:<id>"). */
+private data class SpeedTrack(
+    val which: String, override val label: String, val curve: TimeCurve, val cycles: Int, override val on: Boolean,
+) : TlTrack {
+    override val key get() = "s:$which"
+    val isEffect get() = which.startsWith("fx:")
+}
+
+/** A value's curve over time ([ValueDriver], resolved: a global curve's joints filled in). */
+private data class ValueTrack(
+    val path: String, override val label: String, val driver: ValueDriver, val global: String?, override val on: Boolean,
+) : TlTrack {
+    override val key get() = "v:$path"
+}
+
+private fun motionLabel(which: String) = when (which) {
+    "path" -> "Linear Path"
+    "recorded" -> "Recorded"
+    else -> MotionSpecs.spec(which)?.label ?: which
+}
+
+/** [path]'s label without its element's name in front. */
+private fun valueLabel(doc: AnimDoc, el: Element?, path: String): String {
+    val l = Props.label(doc, path)
+    val n = el?.name?.ifBlank { el.kind.label } ?: return l
+    return l.removePrefix("$n › ")
+}
+
+/** Everything of [el] that runs on a curve over the loop: motions, timed effects, value curves. */
+private fun tracksOf(doc: AnimDoc, el: Element, vm: EditorViewModel): List<TlTrack> = buildList {
+    val mo = el.motion
+    mo.components().forEach { n ->
+        add(SpeedTrack(n, "Motion › " + motionLabel(n), vm.curveOf(el, n), vm.cyclesOf(el, n), mo.on && mo.isOn(n)))
+    }
+    el.mods.filter { it.spec.timed }.forEach { m ->
+        val w = "fx:${m.id}"
+        add(SpeedTrack(w, "FX › " + m.title, vm.curveOf(el, w), vm.cyclesOf(el, w), m.on))
+    }
+    doc.drivers.filter { Props.elementOf(it.path) == el.id && Props.exists(doc, it.path) }.forEach { dr ->
+        add(ValueTrack(dr.path, valueLabel(doc, el, dr.path), dr.resolved(doc), Variables.of(doc, dr.variable)?.name, dr.on))
+    }
+}
+
+/** The value curves that belong to no element (backdrop, anchors…). */
+private fun sceneTracks(doc: AnimDoc): List<TlTrack> = doc.drivers
+    .filter { Props.elementOf(it.path) == null && Props.exists(doc, it.path) }
+    .map { dr -> ValueTrack(dr.path, Props.label(doc, dr.path), dr.resolved(doc), Variables.of(doc, dr.variable)?.name, dr.on) }
+
+private val LABEL_W = 112.dp
+private val ACTIONS_W = 60.dp
+
+/**
+ * Layers › Timeline: one row per element (as in the hierarchy, the Camera on top); fold one out
+ * for its curves over the loop: the speed curve of each motion and animated effect, and every
+ * value curve (∿). All share one time axis with the playhead; tap or drag the ruler to scrub.
+ * Tap a curve to edit it (speed curves in the speed curve editor, value curves in the value's
+ * popup: curve, links, copy); copy / paste from the row, and link value curves through a global
+ * curve (⋮).
+ */
+@Composable
+fun TimelinePanel(
+    ui: EditorUi,
+    vm: EditorViewModel,
+    index: State<Int>,
+    slots: Map<ClipKind, List<ClipEntry>>,
+    /** Opens the speed curve editor for [which] of the selected element. */
+    onTiming: (String) -> Unit,
+) {
+    val doc = ui.doc
+    val frames = doc.output.frames.coerceAtLeast(1)
+    val c = MaterialTheme.colorScheme
+    Ruler(index, frames, vm)
+    val rows = remember(doc) { tree(doc, bones = false) }
+    val cam = doc.camera
+    TimelineElement(cam, 0, false, -1, ui, vm, index, frames, slots, onTiming)
+    rows.forEachIndexed { i, r -> TimelineElement(r.el, r.depth, r.hasChildren, i, ui, vm, index, frames, slots, onTiming) }
+    val scene = remember(doc) { sceneTracks(doc) }
+    if (scene.isNotEmpty()) {
+        val key = "tl/scene"
+        val open = Folds.isOpen(key, true)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 4.dp).height(28.dp).clickable { Folds.toggle(key, true) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp))
+            Text("Scene (${scene.size})", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.onSurface)
+        }
+        if (open) scene.forEach { t -> TrackRow(null, t, c.tertiary, ui, vm, index, frames, slots, onTiming) }
+    }
+    Hint(
+        "Fold an element out for its curves. Tap a curve to edit it; ⧉ copies it, ⋮ pastes, links (value curves share " +
+            "one global curve) or uses it for all. Value curves are added from a value's popup (tap its label › ∿ Curve).",
+    )
+}
+
+/** The time axis: frame ticks and the playhead; tap / drag to go to a frame. */
+@Composable
+private fun Ruler(index: State<Int>, frames: Int, vm: EditorViewModel) {
+    val c = MaterialTheme.colorScheme
+    val framesNow by rememberUpdatedState(frames)
+    fun seekAt(x: Float, w: Int) = vm.seek(Math.round(x / w.coerceAtLeast(1) * framesNow - 0.5f).coerceIn(0, framesNow - 1))
+    Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "frame", fontSize = 9.sp, color = c.onSurfaceVariant, modifier = Modifier.width(LABEL_W).padding(start = 4.dp),
+        )
+        Canvas(
+            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(c.surfaceVariant.copy(alpha = 0.5f))
+                .pointerInput(Unit) { detectTapGestures { o -> seekAt(o.x, size.width) } }
+                .pointerInput(Unit) { detectHorizontalDragGestures { ch, _ -> ch.consume(); seekAt(ch.position.x, size.width) } },
+        ) {
+            val step = when { frames <= 24 -> 1; frames <= 60 -> 5; else -> 10 }
+            for (f in 0..frames) {
+                val x = f / frames.toFloat() * size.width
+                val major = f % (step * 2) == 0 || step == 1 && f % 5 == 0
+                if (f % step != 0 && f != frames) continue
+                val h = if (major) size.height * 0.55f else size.height * 0.3f
+                drawLine(c.onSurfaceVariant.copy(alpha = 0.6f), Offset(x, size.height - h), Offset(x, size.height), 1.dp.toPx())
+            }
+            playhead(index.value, frames, c.error)
+        }
+        Text(
+            "${index.value + 1}/$frames", fontSize = 9.sp, color = c.onSurfaceVariant, maxLines = 1,
+            modifier = Modifier.width(ACTIONS_W).padding(start = 4.dp),
+        )
+    }
+}
+
+/** The playhead at frame [i] of [frames] (time = i / frames, as the renderer and the curve editors). */
+private fun DrawScope.playhead(i: Int, frames: Int, color: Color) {
+    val x = (i + 0.5f) / frames * size.width
+    drawLine(color, Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
+}
+
+/** An element's row (tap = select and fold out / in) and, folded out, its curves. */
+@Composable
+private fun TimelineElement(
+    el: Element, depth: Int, hasChildren: Boolean, colorIndex: Int,
+    ui: EditorUi, vm: EditorViewModel, index: State<Int>, frames: Int,
+    slots: Map<ClipKind, List<ClipEntry>>, onTiming: (String) -> Unit,
+) {
+    val doc = ui.doc
+    val c = MaterialTheme.colorScheme
+    val tracks = remember(doc, el) { tracksOf(doc, el, vm) }
+    val selected = ui.selected?.id == el.id
+    val key = "tl/${el.id}"
+    val open = tracks.isNotEmpty() && Folds.isOpen(key, false)
+    val color = if (colorIndex < 0) c.primary else rowColor(colorIndex)
+    Row(
+        Modifier.fillMaxWidth().padding(top = 2.dp).height(28.dp).clip(RoundedCornerShape(6.dp))
+            .background(if (selected) c.secondaryContainer else c.surfaceVariant.copy(alpha = 0.25f))
+            .alpha(if (el.kind == ElementKind.CAMERA || doc.shown(el)) 1f else 0.5f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.width(LABEL_W).fillMaxHeight().clickable {
+                if (selected && tracks.isNotEmpty()) Folds.toggle(key, false)
+                else { vm.select(el.id); if (tracks.isNotEmpty() && !open) Folds.set(key, true) }
+            }.padding(start = (2 + depth * 8).dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (tracks.isNotEmpty()) Icon(
+                if (open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, if (open) "Fold" else "Unfold",
+                Modifier.size(14.dp),
+            ) else Spacer(Modifier.width(14.dp))
+            Box(Modifier.size(7.dp).clip(RoundedCornerShape(4.dp)).background(color))
+            Spacer(Modifier.width(3.dp))
+            Icon(if (el.kind == ElementKind.CAMERA) Icons.Filled.Videocam else kindIcon(el.kind, !el.collapsed), null, Modifier.size(12.dp), tint = c.onSurfaceVariant)
+            Spacer(Modifier.width(2.dp))
+            Text(
+                el.name.ifBlank { el.kind.label }, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            )
+        }
+        // folded: every curve of it faint over each other, so it shows when something happens
+        Canvas(Modifier.weight(1f).fillMaxHeight().padding(vertical = 4.dp)) {
+            tracks.forEach { t -> drawTrack(t, color.copy(alpha = if (t.on) 0.45f else 0.15f), 1.dp.toPx()) }
+            playhead(index.value, frames, c.error.copy(alpha = 0.7f))
+        }
+        Row(Modifier.width(ACTIONS_W), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (tracks.isEmpty()) "–" else "${tracks.size} ∿", fontSize = 10.sp, color = c.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp).weight(1f),
+            )
+            if (hasChildren) Text(
+                if (el.collapsed) "▸" else "▾", fontSize = 12.sp, color = c.onSurfaceVariant,
+                modifier = Modifier.clickable { vm.edit { d -> d.updateElement(el.id) { e -> e.copy(collapsed = !e.collapsed) } } }.padding(horizontal = 6.dp),
+            )
+        }
+    }
+    if (open) tracks.forEach { t -> TrackRow(el, t, color, ui, vm, index, frames, slots, onTiming) }
+}
+
+/** Draws [t]'s curve over the whole loop (x = time, y = progress / value, up = 1). */
+private fun DrawScope.drawTrack(t: TlTrack, color: Color, width: Float) {
+    val n = 96
+    val p = Path()
+    for (i in 0..n) {
+        val u = i / n.toFloat()
+        val y = when (t) {
+            is SpeedTrack -> {
+                val k = if (t.curve.perCycle) t.cycles.coerceAtLeast(1) else 1
+                val v = u * k
+                // the end of each cycle reaches 1 (not the 0 of the next)
+                val f = if (i == n) 1f else v - floor(v)
+                t.curve.eval(f)
+            }
+            is ValueTrack -> t.driver.curve(u)
+        }
+        val px = u * size.width
+        val py = (1f - y) * size.height
+        if (i == 0) p.moveTo(px, py) else p.lineTo(px, py)
+    }
+    drawPath(p, color, style = Stroke(width))
+}
+
+/** One curve: its name, the curve over the loop (tap = edit), copy and more (⋮). */
+@Composable
+private fun TrackRow(
+    el: Element?, t: TlTrack, color: Color,
+    ui: EditorUi, vm: EditorViewModel, index: State<Int>, frames: Int,
+    slots: Map<ClipKind, List<ClipEntry>>, onTiming: (String) -> Unit,
+) {
+    val doc = ui.doc
+    val c = MaterialTheme.colorScheme
+    val host = LocalPropHost.current
+    var menu by remember { mutableStateOf(false) }
+    val edit: () -> Unit = {
+        when (t) {
+            is SpeedTrack -> if (el != null) { vm.select(el.id); onTiming(t.which) }
+            is ValueTrack -> {
+                el?.let { vm.select(it.id) }
+                Folds.set("pp/curve", true)
+                host?.open(t.path)
+            }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().height(40.dp).padding(vertical = 1.dp).alpha(if (t.on) 1f else 0.5f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.width(LABEL_W).padding(start = 18.dp, end = 4.dp).clickable(onClick = edit)) {
+            Text(t.label, fontSize = 10.sp, lineHeight = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = c.onSurface)
+            val sub = when (t) {
+                is SpeedTrack -> "speed · " + (t.curve.presetName ?: "own") + if (t.curve.perCycle && t.cycles > 1) " · ${t.cycles}×" else ""
+                is ValueTrack -> (t.global?.let { "🌐 $it" } ?: "value ∿") + if (t.driver.repeats > 1) " · ${t.driver.repeats}×" else ""
+            }
+            Text(sub, fontSize = 8.sp, lineHeight = 9.sp, maxLines = 1, color = if (t is ValueTrack && t.global != null) c.tertiary else c.onSurfaceVariant)
+        }
+        Canvas(
+            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp))
+                .background(c.surfaceVariant.copy(alpha = 0.4f)).clickable(onClick = edit).padding(vertical = 3.dp),
+        ) {
+            // the cycles of a per-cycle speed curve
+            if (t is SpeedTrack && t.curve.perCycle && t.cycles > 1) for (k in 1 until t.cycles) {
+                val x = k / t.cycles.toFloat() * size.width
+                drawLine(c.outlineVariant, Offset(x, 0f), Offset(x, size.height), 1f)
+            }
+            drawTrack(t, color, 2.dp.toPx())
+            playhead(index.value, frames, c.error)
+        }
+        Row(Modifier.width(ACTIONS_W), verticalAlignment = Alignment.CenterVertically) {
+            MiniButton(Icons.Filled.ContentCopy, "Copy the curve") {
+                when (t) {
+                    is SpeedTrack -> if (el != null) vm.copyCurve(el, t.which)
+                    is ValueTrack -> vm.copyDriver(t.path)
+                }
+            }
+            Box {
+                MiniButton(Icons.Filled.MoreVert, "More") { menu = true }
+                DropdownMenu(menu, { menu = false }) {
+                    @Composable
+                    fun item(label: String, icon: ImageVector? = null, danger: Boolean = false, action: () -> Unit) = DropdownMenuItem(
+                        text = { Text(label, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = icon?.let { { Icon(it, null, Modifier.size(18.dp)) } },
+                        colors = if (danger) androidx.compose.material3.MenuDefaults.itemColors(textColor = DANGER, leadingIconColor = DANGER)
+                        else androidx.compose.material3.MenuDefaults.itemColors(),
+                        onClick = { menu = false; action() },
+                    )
+                    item("Edit curve", Icons.Filled.Edit, action = edit)
+                    when (t) {
+                        is SpeedTrack -> if (el != null) {
+                            slots[ClipKind.CURVE]?.firstOrNull()?.let { e ->
+                                item("Paste: ${e.label}", Icons.Filled.ContentPaste) { vm.pasteCurve(el.id, t.which) }
+                            }
+                            HorizontalDivider()
+                            item(if (t.isEffect) "Use for all effects of it" else "Use for all motions of it") {
+                                if (t.isEffect) vm.curveForAllEffects(el.id, t.curve) else vm.curveForAll(el.id, t.curve)
+                            }
+                            if (!t.curve.isLinear) item("Reset to linear") { vm.setCurve(el.id, t.which, TimeCurve(perCycle = t.curve.perCycle), live = false) }
+                        }
+                        is ValueTrack -> {
+                            slots[ClipKind.VALUE_CURVE]?.firstOrNull()?.takeIf { it.sourcePath != t.path }?.let { e ->
+                                item("Paste: ${e.label}", Icons.Filled.ContentPaste) { vm.pasteDriver(e, t.path, linked = false) }
+                                item("Paste linked (shared curve)", Icons.Filled.Link) { vm.pasteDriver(e, t.path, linked = true) }
+                            }
+                            HorizontalDivider()
+                            val dr = doc.drivers.firstOrNull { it.path == t.path }
+                            doc.variables.filter { it.type == VarType.CURVE && it.id != dr?.variable }.forEach { v ->
+                                item("Link to 🌐 ${v.name}", Icons.Filled.Link) { vm.setDriverVariable(t.path, v.id) }
+                            }
+                            if (dr?.variable != null) item("Unlink (own copy of the curve)", Icons.Filled.LinkOff) { vm.setDriverVariable(t.path, null) }
+                            else item("Make global (to link others)", Icons.Filled.Link) {
+                                vm.driverToVariable(t.path, Variables.freeName(doc, VarType.CURVE))
+                            }
+                            item(if (t.on) "Switch off" else "Switch on") { vm.updateDriver(t.path) { it.copy(on = !t.on) } }
+                            item("Remove curve", Icons.Filled.Delete, danger = true) { vm.setDriver(t.path, false) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
