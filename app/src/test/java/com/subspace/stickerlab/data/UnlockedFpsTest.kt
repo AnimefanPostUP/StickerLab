@@ -20,6 +20,15 @@ class UnlockedFpsTest {
     }
 
     @Test
+    fun unlockedAllowsMoreFramesAndFps() {
+        val o = OutputSettings().withUnlocked(true).withFps(500).withFrames(5000)
+        assertEquals(120f, o.fps)
+        assertEquals(1200, o.frames)
+        assertEquals(128, o.withUnlocked(false).frames)
+        assertEquals(128, OutputSettings().withFrames(5000).frames)
+    }
+
+    @Test
     fun lockingAgainGoesBackToGifDelays() {
         val o = OutputSettings().withUnlocked(true).withFps(25).withUnlocked(false)
         assertEquals(false, o.fpsUnlocked)

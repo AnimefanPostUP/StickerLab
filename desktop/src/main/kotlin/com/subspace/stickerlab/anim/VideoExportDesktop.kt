@@ -55,7 +55,7 @@ object VideoExport {
         val fc = Canvas(flat)
         val px = IntArray(size * size)
         val bytes = ByteBuffer.allocate(size * size * 4).order(ByteOrder.LITTLE_ENDIAN)
-        val bitrate = max(1_500_000L, (size.toLong() * size * fps.roundToInt().coerceIn(1, 60) * 0.35).toLong())
+        val bitrate = max(1_500_000L, (size.toLong() * size * fps.roundToInt().coerceIn(1, 120) * 0.35).toLong())
         file.parentFile?.mkdirs()
         file.delete()
         val proc = ProcessBuilder(

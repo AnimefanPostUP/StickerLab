@@ -164,6 +164,8 @@ private val DEF_KEY = KeySettings()
 private val DEF_OUTPUT = OutputSettings()
 private const val MIN_LENGTH_S = 0.2f
 private const val MAX_LENGTH_S = 10f
+/** Longest loop while the frame rate is unlocked (1200 frames at 10 fps). */
+private const val MAX_FREE_LENGTH_S = 120f
 
 /** Frames per second of a GIF frame delay of [delayCs] (1/100 s): "20 fps", "16.7 fps". */
 private fun fpsText(delayCs: Int): String {
@@ -1289,7 +1291,7 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
     // tap a label to lock that value: changing one of the other two then changes the third
     val mark: (TimingLock) -> Unit = { l -> vm.edit { it.copy(output = it.output.locked(l)) } }
     CompactSlider(
-        "Frames", o.frames.toFloat(), OutputSettings.MIN_FRAMES.toFloat()..OutputSettings.MAX_FRAMES.toFloat(), DEF_OUTPUT.frames.toFloat(),
+        "Frames", o.frames.toFloat(), OutputSettings.MIN_FRAMES.toFloat()..o.maxFrames.toFloat(), DEF_OUTPUT.frames.toFloat(),
         { v -> set { withFrames(v.roundToInt()) } }, commit, "%.0f", icon = Icons.Filled.Layers, track = LabTracks.Speed,
         marked = o.lock == TimingLock.FRAMES, onMark = { mark(TimingLock.FRAMES) },
     )
@@ -1299,7 +1301,7 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
                 // unlocked: whole frames per second up to 60
                 CompactSlider(
                     "Frame rate", o.freeFps.toFloat(), OutputSettings.MIN_FREE_FPS.toFloat()..OutputSettings.MAX_FREE_FPS.toFloat(),
-                    OutputSettings.MAX_FREE_FPS.toFloat(),
+                    60f,
                     { v -> set { withFps(v.roundToInt()) } }, commit,
                     icon = Icons.Filled.ShutterSpeed, track = LabTracks.Speed,
                     valueText = { v -> "%d fps".format(v.roundToInt()) },
@@ -1318,14 +1320,14 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
                 )
             }
         }
-        // unlock past GIF's 50 fps (WebP and video only)
+        // unlock past GIF's 50 fps and 128 frames (WebP and video only)
         Box(
             Modifier.size(32.dp).clickable { vm.edit { it.copy(output = it.output.withUnlocked(!it.output.fpsUnlocked)) } },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 if (o.fpsUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
-                if (o.fpsUnlocked) "Back to GIF frame rates" else "Unlock up to 60 fps",
+                if (o.fpsUnlocked) "Back to GIF frame rates" else "Unlock up to 120 fps and 1200 frames",
                 Modifier.size(18.dp),
                 tint = if (o.fpsUnlocked) PreviewOrange else MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1335,15 +1337,16 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
             Icon(Icons.Filled.Warning, null, Modifier.size(14.dp), tint = PreviewOrange)
             Text(
-                "Only WebP and video export support this frame rate. GIF uses %s, the nearest it can do.".format(fpsText(o.delayCs)),
+                "Only WebP and video export support more than 50 fps. GIF uses %s, the nearest it can do. More than 128 frames make large, slow exports.".format(fpsText(o.delayCs)),
                 fontSize = 11.sp, lineHeight = 14.sp, color = PreviewOrange, modifier = Modifier.padding(start = 6.dp),
             )
         }
     }
     // in 0.05 s steps
     val lengthShown = (if (o.lock == TimingLock.LENGTH) o.targetCs else o.actualCs) / 100f
+    val maxLength = if (o.fpsUnlocked) MAX_FREE_LENGTH_S else MAX_LENGTH_S
     CompactSlider(
-        "Length", lengthShown.coerceIn(MIN_LENGTH_S, MAX_LENGTH_S), MIN_LENGTH_S..MAX_LENGTH_S, DEF_OUTPUT.seconds,
+        "Length", lengthShown.coerceIn(MIN_LENGTH_S, maxLength), MIN_LENGTH_S..maxLength, DEF_OUTPUT.seconds,
         { v -> set { withLength((v * 20f).roundToInt() * 5) } }, commit,
         icon = Icons.Filled.Timer, track = LabTracks.Speed, kind = com.subspace.stickerlab.ui.common.SliderKind.TIME,
         valueText = { v -> "%.2f s".format(v) },

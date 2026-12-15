@@ -88,7 +88,7 @@ object VideoExport {
         val doc = Migration.upgrade(doc0)
         val o = doc.output
         val size = edge(o.size)
-        val fps = o.fps.roundToInt().coerceIn(1, 60)
+        val fps = o.fps.roundToInt().coerceIn(1, com.subspace.stickerlab.data.OutputSettings.MAX_FREE_FPS)
         val frameUs = Math.round(1_000_000.0 / o.fps)
         val prepared = StickerCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
 
@@ -158,9 +158,14 @@ object VideoExport {
                         // no alpha in video: on the edge color
                         sc.canvas.drawColor(o.matteArgb or (0xFF shl 24))
                         sc.canvas.drawBitmap(frame, 0f, 0f, null)
-                        sc.flat.getPixels(sc.px, 0, size, 0, 0, size, size)
-                        // the frame waits outside the Java heap (direct buffer)
-                        ByteBuffer.allocateDirect(yuvSize).also { toI420(sc.px, size, size, it) }
+                        // the frame waits outside the Java heap (direct buffer); converted by the
+                        // native core from the bitmap's own pixels, else through a Java array
+                        ByteBuffer.allocateDirect(yuvSize).also { yuv ->
+                            if (!NativeCore.available || !NativeCore.toI420(sc.flat, yuv)) {
+                                sc.flat.getPixels(sc.px, 0, size, 0, 0, size, size)
+                                toI420(sc.px, size, size, yuv)
+                            }
+                        }
                     },
                     use = { f, yuv ->
                         coroutineContext.ensureActive()
@@ -229,13 +234,14 @@ object VideoExport {
     private class Scratch(size: Int) {
         val flat: Bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(flat)
-        val px = IntArray(size * size)
+        /** Only without the native core ([NativeCore.toI420]): the frame's pixels on the Java heap. */
+        val px by lazy { IntArray(size * size) }
     }
 
     /**
      * ARGB → planar YUV 4:2:0 (BT.601, limited range) in [out]: the Y plane, then U, then V.
      */
-    private fun toI420(px: IntArray, w: Int, h: Int, out: ByteBuffer) {
+    internal fun toI420(px: IntArray, w: Int, h: Int, out: ByteBuffer) {
         for (k in 0 until w * h) out.put(k, luma(px[k]).toByte())
         val cw = w / 2
         val uOff = w * h

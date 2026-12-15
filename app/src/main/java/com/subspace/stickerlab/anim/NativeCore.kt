@@ -10,7 +10,7 @@ import android.util.Log
  * ABIs, the JVM unit tests) or switched off, [available] is false and callers use the Kotlin paths.
  */
 internal object NativeCore {
-    private const val VERSION = 3
+    private const val VERSION = 5
 
     /** Loaded and of the expected version. */
     val loaded: Boolean = try {
@@ -32,6 +32,13 @@ internal object NativeCore {
      * [out] (ARGB_8888, same size): one memcpy into the bitmap's native pixels. False = not done.
      */
     @JvmStatic external fun copyBuffer(hb: HardwareBuffer, out: Bitmap): Boolean
+
+    /**
+     * The opaque ARGB_8888 [frame] (even width and height) as planar YUV 4:2:0 into the direct
+     * buffer [out], as VideoExport.toI420 makes it, read from the bitmap's own pixels (no copy on
+     * the Java heap). False = not done.
+     */
+    @JvmStatic external fun toI420(frame: Bitmap, out: java.nio.ByteBuffer): Boolean
 
     /**
      * Unpremultiplying as Bitmap.getPixels does it, measured once on this device: every
@@ -100,6 +107,16 @@ internal object NativeCore {
     @Volatile var passes = true
 
     @JvmStatic private external fun setPremul(lut: ByteArray)
+
+    /** WebP frames can be flattened / alpha clipped natively ([webpFrame]). */
+    val webpAvailable: Boolean get() = available && unpremulReady && premulReady
+
+    /**
+     * [frame] into [out] (both ARGB_8888, same size) as the WebP export's Kotlin path makes it:
+     * [flatten] = blended over the opaque [matte], else its alpha clipped by [alphaMap] (256),
+     * read from and written to the bitmaps' own pixels (nothing on the Java heap). False = not done.
+     */
+    @JvmStatic external fun webpFrame(frame: Bitmap, out: Bitmap, alphaMap: IntArray?, flatten: Boolean, matte: Int): Boolean
 
     /**
      * Runs the ported pass [id] (see NativePass) with the values [ints] and [floats] on [layer]

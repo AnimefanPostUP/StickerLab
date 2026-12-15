@@ -86,7 +86,8 @@ object GifExport {
     /** A frame worker's buffers for the WebP export. */
     private class WebpWork(size: Int, edit: Boolean) {
         val buf = java.io.ByteArrayOutputStream(1 shl 16)
-        val px = if (edit) IntArray(size * size) else null
+        /** Only without the native core ([NativeCore.webpFrame]): the frame's pixels on the Java heap. */
+        val px: IntArray? by lazy { if (edit) IntArray(size * size) else null }
         val flat: Bitmap? = if (edit) Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) else null
     }
 
@@ -100,6 +101,8 @@ object GifExport {
         val n = o.size
         val prepared = StickerCache({ images }) { el -> ceil(n * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
         val webp = WebpAnimWriter(file, n, n)
+        // transparent with Clip edges: the new alpha per alpha value (the native core takes it as a table)
+        val clip = if (o.transparent && o.clipWebp) o.alphaClipMap() else null
         var done = false
         try {
             // frames drawn and compressed in parallel, written in order
@@ -108,12 +111,16 @@ object GifExport {
                 draw = { r, i, out -> r.render(prepared, doc, i / o.frames.toFloat(), out) },
                 state = { WebpWork(n, !o.transparent || o.clipWebp) },
                 finish = { w, frame ->
-                    val src = if (w.px != null && w.flat != null) {
-                        frame.getPixels(w.px, 0, n, 0, 0, n, n)
-                        if (o.transparent) o.alphaClip(w.px) else flatten(w.px, o.matteArgb)
-                        w.flat.setPixels(w.px, 0, n, 0, 0, n, n)
-                        w.flat
-                    } else frame
+                    val flat = w.flat
+                    val src = if (flat == null) frame
+                    else if (NativeCore.webpAvailable && NativeCore.webpFrame(frame, flat, clip, !o.transparent, o.matteArgb)) flat
+                    else {
+                        val px = w.px!!
+                        frame.getPixels(px, 0, n, 0, 0, n, n)
+                        if (o.transparent) o.alphaClip(px) else flatten(px, o.matteArgb)
+                        flat.setPixels(px, 0, n, 0, 0, n, n)
+                        flat
+                    }
                     WebpAnimWriter.encodeFrame(src, o.webpQuality, w.buf)
                 },
                 use = { i, f ->
@@ -130,7 +137,7 @@ object GifExport {
     }
 
     /** [px] (unpremultiplied ARGB) blended over the opaque [matte], in place. */
-    private fun flatten(px: IntArray, matte: Int) {
+    internal fun flatten(px: IntArray, matte: Int) {
         val mr = (matte shr 16) and 0xFF; val mg = (matte shr 8) and 0xFF; val mb = matte and 0xFF
         for (k in px.indices) {
             val c = px[k]

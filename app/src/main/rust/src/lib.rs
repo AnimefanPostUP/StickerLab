@@ -20,7 +20,57 @@ use std::sync::RwLock;
 /// Version of the native core; the Kotlin side checks it matches what it expects.
 #[no_mangle]
 pub extern "C" fn Java_com_subspace_stickerlab_anim_NativeCore_version(_env: *mut JNIEnv, _class: jclass) -> jint {
-    3
+    5
+}
+
+/// The opaque RGBA_8888 bitmap `bitmap` (w × h, both even) as planar YUV 4:2:0 (BT.601, limited
+/// range: the Y plane, then U, then V) into the direct buffer `out` (at least w·h·3/2 bytes), as
+/// VideoExport.toI420 does it. True when done.
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_subspace_stickerlab_anim_NativeCore_toI420(
+    env: *mut JNIEnv,
+    _class: jclass,
+    bitmap: jobject,
+    out: jobject,
+) -> jboolean {
+    let Some(src) = LockedBitmap::lock(env, bitmap) else { return 0 };
+    let Some(dst) = direct_buffer(env, out) else { return 0 };
+    let (w, h) = (src.info.width as usize, src.info.height as usize);
+    let stride = src.info.stride as usize;
+    if w % 2 != 0 || h % 2 != 0 || dst.len() < w * h * 3 / 2 {
+        return 0;
+    }
+    let px = std::slice::from_raw_parts(src.pixels as *const u8, stride * (h - 1) + w * 4);
+    i420(px, w, h, stride, dst);
+    1
+}
+
+/// RGBA bytes (rows `stride` bytes apart) → I420 in `out` (see toI420).
+fn i420(px: &[u8], w: usize, h: usize, stride: usize, out: &mut [u8]) {
+    let (y_plane, uv) = out.split_at_mut(w * h);
+    let cw = w / 2;
+    let (u_plane, v_plane) = uv.split_at_mut(cw * (h / 2));
+    for (j, yrow) in y_plane.chunks_exact_mut(w).enumerate() {
+        let row = &px[j * stride..j * stride + w * 4];
+        for (y, p) in yrow.iter_mut().zip(row.chunks_exact(4)) {
+            let (r, g, b) = (p[0] as i32, p[1] as i32, p[2] as i32);
+            *y = (((66 * r + 129 * g + 25 * b + 128) >> 8) + 16) as u8;
+        }
+    }
+    for j in 0..h / 2 {
+        let r0 = &px[2 * j * stride..2 * j * stride + w * 4];
+        let r1 = &px[(2 * j + 1) * stride..(2 * j + 1) * stride + w * 4];
+        let (ur, vr) = (&mut u_plane[j * cw..(j + 1) * cw], &mut v_plane[j * cw..(j + 1) * cw]);
+        for i in 0..cw {
+            let (a, b, c, d) = (&r0[8 * i..8 * i + 4], &r0[8 * i + 4..8 * i + 8], &r1[8 * i..8 * i + 4], &r1[8 * i + 4..8 * i + 8]);
+            // average of the 2 × 2 block
+            let r = (a[0] as i32 + b[0] as i32 + c[0] as i32 + d[0] as i32) / 4;
+            let g = (a[1] as i32 + b[1] as i32 + c[1] as i32 + d[1] as i32) / 4;
+            let bl = (a[2] as i32 + b[2] as i32 + c[2] as i32 + d[2] as i32) / 4;
+            ur[i] = (((-38 * r - 74 * g + 112 * bl + 128) >> 8) + 128) as u8;
+            vr[i] = (((112 * r - 94 * g - 18 * bl + 128) >> 8) + 128) as u8;
+        }
+    }
 }
 
 /// Copies the RGBA_8888 graphics buffer `hb` (made with CPU_READ_OFTEN, already drawn: the caller
@@ -165,6 +215,65 @@ pub unsafe extern "C" fn Java_com_subspace_stickerlab_anim_NativeCore_setPremul(
     let mut v = vec![0u8; 65536];
     get_bytes(env, lut, &mut v);
     *PREMUL.write().unwrap() = v;
+}
+
+/// `frame` (ARGB_8888) into `out` (ARGB_8888, same size) as the WebP export's Kotlin path makes it
+/// (getPixels, then the alpha clip or flattening onto the opaque `matte`, then setPixels): with
+/// `flatten` each pixel blended over `matte`, else, with `alpha_map` (256 ints), its alpha clipped.
+/// Pixel by pixel, no frame-sized buffer. True when done.
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_subspace_stickerlab_anim_NativeCore_webpFrame(
+    env: *mut JNIEnv,
+    _class: jclass,
+    frame: jobject,
+    out: jobject,
+    alpha_map: jobject,
+    flatten: jboolean,
+    matte: jint,
+) -> jboolean {
+    let mut clip = [0i32; 256];
+    let has_clip = !alpha_map.is_null() && array_length(env, alpha_map) == 256;
+    if has_clip {
+        get_ints(env, alpha_map, &mut clip);
+    }
+    let unpremul = UNPREMUL.read().unwrap();
+    let premul = PREMUL.read().unwrap();
+    if unpremul.len() != 65536 || premul.len() != 65536 || (flatten == 0 && !has_clip) {
+        return 0;
+    }
+    let Some(src) = LockedBitmap::lock(env, frame) else { return 0 };
+    let Some(dst) = LockedBitmap::lock(env, out) else { return 0 };
+    let (w, h) = (src.info.width as usize, src.info.height as usize);
+    if dst.info.width as usize != w || dst.info.height as usize != h {
+        return 0;
+    }
+    let (mr, mg, mb) = (((matte >> 16) & 0xFF) as u32, ((matte >> 8) & 0xFF) as u32, (matte & 0xFF) as u32);
+    for y in 0..h {
+        let s = std::slice::from_raw_parts(src.pixels.add(y * src.info.stride as usize), w * 4);
+        let d = std::slice::from_raw_parts_mut(dst.pixels.add(y * dst.info.stride as usize), w * 4);
+        for (p, q) in s.chunks_exact(4).zip(d.chunks_exact_mut(4)) {
+            let a = p[3] as u32;
+            let base = (a as usize) << 8;
+            // straight color, as getPixels reads it
+            let (r, g, b) = (unpremul[base | p[0] as usize] as u32, unpremul[base | p[1] as usize] as u32, unpremul[base | p[2] as usize] as u32);
+            let (na, r, g, b) = if flatten != 0 {
+                if a == 255 { (255, r, g, b) } else {
+                    let ia = 255 - a;
+                    (255, (r * a + mr * ia + 127) / 255, (g * a + mg * ia + 127) / 255, (b * a + mb * ia + 127) / 255)
+                }
+            } else {
+                let na = clip[a as usize] as u32;
+                if na == 0 { (0, 0, 0, 0) } else { (na & 0xFF, r, g, b) }
+            };
+            // stored premultiplied, as setPixels stores it
+            let nb = (na as usize) << 8;
+            q[0] = premul[nb | r as usize];
+            q[1] = premul[nb | g as usize];
+            q[2] = premul[nb | b as usize];
+            q[3] = na as u8;
+        }
+    }
+    1
 }
 
 thread_local! {

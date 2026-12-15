@@ -97,11 +97,25 @@ mod idx {
     pub const GET_FLOAT_ARRAY_REGION: usize = 205;
     pub const SET_BYTE_ARRAY_REGION: usize = 208;
     pub const EXCEPTION_CHECK: usize = 228;
+    pub const GET_DIRECT_BUFFER_ADDRESS: usize = 230;
+    pub const GET_DIRECT_BUFFER_CAPACITY: usize = 231;
 }
 
 unsafe fn jni_fn(env: *mut JNIEnv, i: usize) -> *const c_void {
     let table = *(env as *const *const *const c_void);
     *table.add(i)
+}
+
+/// A direct java.nio buffer's memory; None when `buf` is not a direct buffer.
+pub unsafe fn direct_buffer(env: *mut JNIEnv, buf: jobject) -> Option<&'static mut [u8]> {
+    let af: extern "C" fn(*mut JNIEnv, jobject) -> *mut c_void = std::mem::transmute(jni_fn(env, idx::GET_DIRECT_BUFFER_ADDRESS));
+    let cf: extern "C" fn(*mut JNIEnv, jobject) -> jlong = std::mem::transmute(jni_fn(env, idx::GET_DIRECT_BUFFER_CAPACITY));
+    let a = af(env, buf);
+    let n = cf(env, buf);
+    if a.is_null() || n < 0 {
+        return None;
+    }
+    Some(std::slice::from_raw_parts_mut(a as *mut u8, n as usize))
 }
 
 pub unsafe fn array_length(env: *mut JNIEnv, a: jobject) -> jint {

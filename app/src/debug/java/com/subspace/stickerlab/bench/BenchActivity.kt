@@ -98,6 +98,7 @@ class BenchActivity : Activity() {
             // --es off f1,f2: features switched off for the whole run (see setFeatures)
             if (intent.hasExtra("gpuslots")) GpuFx.gpuSlots = intent.getIntExtra("gpuslots", 2)
             intent.getStringExtra("off")?.let { setFeatures(it.split(','), false) }
+            intent.getStringExtra("on")?.let { setFeatures(it.split(','), true) }
             line("device ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (${android.os.Build.SOC_MODEL}), Android ${android.os.Build.VERSION.RELEASE}, cores ${Runtime.getRuntime().availableProcessors()}")
             line("cpuRead ${GpuFx.cpuRead}, shader pool ${com.subspace.stickerlab.anim.ShaderPool.enabled}, mesh on gpu ${com.subspace.stickerlab.anim.GpuEffects.meshOnGpu}, native ${com.subspace.stickerlab.anim.NativeCore.available}, parallel gpu ${GpuFx.parallel} (${GpuFx.gpuSlots} slots)")
             line("size $size, frames $frames, gpu ${GpuFx.available}, layer cache ${LayerCache.available} budget ${LayerCache.budget shr 20} MB, thermal ${thermal()}")
@@ -109,6 +110,10 @@ class BenchActivity : Activity() {
             if (mode == "export" || mode == "all") export(src, frames)
             if (mode == "hash") hashes(src, size, frames, filter)
             if (mode == "keys") keyCosts(frames)
+            if (mode == "camview") camView(size, frames, filter)
+            if (mode == "exportcmp") exportCmp(size, frames, filter)
+            if (mode == "i420") i420Check(size, frames, filter)
+            if (mode == "webpframe") webpFrameCheck(size, frames, filter)
             if (mode == "workers") workerSweep(size, frames, filter, intent.getStringExtra("counts") ?: "1,2,3,4,5,6,8")
             if (mode == "gif") gifRun(size, frames, filter, (intent.getStringExtra("ab") ?: "none").split(','), intent.getIntExtra("reps", 1))
             if (mode == "toggle") toggleRun(filter, intent.getIntExtra("ahead", -1))
@@ -379,13 +384,13 @@ class BenchActivity : Activity() {
     // ---- measuring -------------------------------------------------------------------------------
 
     /** ms per frame of one loop ([drag] = that element changed every frame); also the slowest frame. */
-    private fun loop(r: FrameRenderer, src: StickerSource, d: AnimDoc, frames: Int, drag: String? = null, times: MutableList<Double>? = null): Pair<Double, Double> {
+    private fun loop(r: FrameRenderer, src: StickerSource, d: AnimDoc, frames: Int, drag: String? = null, times: MutableList<Double>? = null, cam: Boolean = true): Pair<Double, Double> {
         var worst = 0L
         val t0 = System.nanoTime()
         for (i in 0 until frames) {
             val cur = if (drag != null) edit(d, drag, 100 + i) else d
             val f0 = System.nanoTime()
-            r.render(src, cur, i, frames).recycle()
+            r.render(src, cur, i, frames, cam).recycle()
             val took = System.nanoTime() - f0
             worst = maxOf(worst, took)
             times?.add(took / 1e6)
@@ -394,6 +399,184 @@ class BenchActivity : Activity() {
     }
 
     private fun reset() { LayerCache.clear(); LayerHistory.clear() }
+
+    /**
+     * The saved projects with the camera's view off (the scene as it is) and on (the frame as
+     * exported): raw GPU and the editor's renderer (kept layers, second loop). ms per frame;
+     * the per-label breakdown of each goes to logcat (StickerLabPerf).
+     */
+    /**
+     * Export against the editor, per project at [size] (one loop of [frames], nothing kept before):
+     * the editor's renderer alone; one export renderer (exact) alone; then the exports' parallel
+     * workers (ParallelFrames.run, exact as exports and not). ms per frame (wall clock for the
+     * parallel ones); breakdowns per label to logcat (StickerLabPerf).
+     */
+    private fun exportCmp(size: Int, frames: Int, filter: String?) {
+        val w = com.subspace.stickerlab.anim.ParallelFrames.workers(size, export = true)
+        line("")
+        line("== export vs editor at $size, $frames frames, $w workers")
+        line("%-24s %7s %7s %7s %7s %7s %2s".format("project", "editor", "exact1", "noKeep1", "parExct", "parEdtr", "th"))
+        for ((name, doc0, src) in projectList(size)) {
+            if (filter != null && filter.split(',').none { name.contains(it, true) }) continue
+            val doc = Migration.upgrade(doc0)
+            try {
+                fun one(label: String, r: FrameRenderer, into: Boolean): Double {
+                    reset(); FramePerf.reset()
+                    val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                    val t0 = System.nanoTime()
+                    for (i in 0 until frames) {
+                        if (into) r.render(src, doc, i / frames.toFloat(), out) else r.render(src, doc, i, frames).recycle()
+                    }
+                    val ms = (System.nanoTime() - t0) / 1e6 / frames
+                    FramePerf.flush("[$name $label]")
+                    out.recycle()
+                    return ms
+                }
+                fun par(exact: Boolean): Double {
+                    reset(); FramePerf.reset()
+                    val t0 = System.nanoTime()
+                    kotlinx.coroutines.runBlocking {
+                        com.subspace.stickerlab.anim.ParallelFrames.run(
+                            frames, size, w,
+                            draw = { r, i, out -> if (exact) r.render(src, doc, i / frames.toFloat(), out) else editorR(size).render(src, doc, i / frames.toFloat(), out) },
+                            state = { }, finish = { _, _ -> }, use = { _, _ -> },
+                        )
+                    }
+                    val ms = (System.nanoTime() - t0) / 1e6 / frames
+                    FramePerf.flush("[$name par ${if (exact) "exact" else "editor"}]")
+                    editors.remove()
+                    return ms
+                }
+                // warm the shaders once
+                FrameRenderer(size, exact = true).render(src, doc, 0, frames).recycle()
+                FrameRenderer(size).render(src, doc, 0, frames).recycle()
+                val ed = one("editor", FrameRenderer(size, keepLayers = true), into = false)
+                val ex = one("exact1", FrameRenderer(size, keepLayers = true, exact = true), into = true)
+                val nk = one("noKeep1", FrameRenderer(size, keepLayers = false, exact = true), into = true)
+                val pe = par(true)
+                val pd = par(false)
+                line("%-24s %7.2f %7.2f %7.2f %7.2f %7.2f %2d".format(name.take(24), ed, ex, nk, pe, pd, thermal()))
+            } catch (t: Throwable) {
+                line("%-30s FAILED %s: %s".format(name.take(30), t.javaClass.simpleName, t.message))
+            }
+        }
+        reset()
+    }
+
+    /**
+     * The video frame conversion: the native core's I420 against the Kotlin one, byte for byte, on
+     * the projects' frames put on an opaque matte as VideoExport does; and the time of each.
+     */
+    private fun i420Check(size: Int, frames: Int, filter: String?) {
+        line("")
+        line("== I420 native vs Kotlin at $size")
+        line("%-24s %6s %9s %9s".format("project", "diff", "nativeMs", "kotlinMs"))
+        val flat = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(flat)
+        val px = IntArray(size * size)
+        val n = size * size * 3 / 2
+        val a = java.nio.ByteBuffer.allocateDirect(n)
+        val b = java.nio.ByteBuffer.allocateDirect(n)
+        for ((name, doc, src) in projectList(size)) {
+            if (filter != null && filter.split(',').none { name.contains(it, true) }) continue
+            val r = FrameRenderer(size, exact = true)
+            var diff = 0; var tn = 0L; var tk = 0L
+            for (i in 0 until frames step 4) {
+                val f = r.render(src, doc, i, frames)
+                canvas.drawColor(doc.output.matteArgb or (0xFF shl 24))
+                canvas.drawBitmap(f, 0f, 0f, null)
+                f.recycle()
+                val t0 = System.nanoTime()
+                check(com.subspace.stickerlab.anim.NativeCore.toI420(flat, a)) { "native toI420 failed" }
+                val t1 = System.nanoTime()
+                flat.getPixels(px, 0, size, 0, 0, size, size)
+                com.subspace.stickerlab.anim.VideoExport.toI420(px, size, size, b)
+                val t2 = System.nanoTime()
+                tn += t1 - t0; tk += t2 - t1
+                for (k in 0 until n) if (a.get(k) != b.get(k)) diff++
+            }
+            val m = ((frames + 3) / 4).coerceAtLeast(1)
+            line("%-24s %6d %9.2f %9.2f".format(name.take(24), diff, tn / 1e6 / m, tk / 1e6 / m))
+        }
+        flat.recycle()
+    }
+
+    /**
+     * The WebP frame step: the native core's flattening / alpha clip against the Kotlin one
+     * (getPixels, alphaClip or flatten, setPixels), stored bytes compared; and the time of each.
+     */
+    private fun webpFrameCheck(size: Int, frames: Int, filter: String?) {
+        line("")
+        line("== WebP frame native vs Kotlin at $size")
+        line("%-24s %5s %7s %8s %8s".format("project", "mode", "diff", "nativeMs", "kotlinMs"))
+        val a = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val px = IntArray(size * size)
+        val ba = java.nio.ByteBuffer.allocateDirect(size * size * 4)
+        val bb = java.nio.ByteBuffer.allocateDirect(size * size * 4)
+        for ((name, doc, src) in projectList(size)) {
+            if (filter != null && filter.split(',').none { name.contains(it, true) }) continue
+            val o = doc.output.copy(clipAt = 0.4f, clipHardness = 0.5f)
+            val r = FrameRenderer(size, exact = true)
+            val fs = (0 until frames step 4).map { r.render(src, doc, it, frames) }
+            for (flat in listOf(true, false)) {
+                var diff = 0; var tn = 0L; var tk = 0L
+                val clip = if (flat) null else o.alphaClipMap()
+                for (f in fs) {
+                    val t0 = System.nanoTime()
+                    check(com.subspace.stickerlab.anim.NativeCore.webpFrame(f, a, clip, flat, o.matteArgb)) { "native webpFrame failed" }
+                    val t1 = System.nanoTime()
+                    f.getPixels(px, 0, size, 0, 0, size, size)
+                    if (flat) com.subspace.stickerlab.anim.GifExport.flatten(px, o.matteArgb) else o.alphaClip(px)
+                    b.setPixels(px, 0, size, 0, 0, size, size)
+                    val t2 = System.nanoTime()
+                    tn += t1 - t0; tk += t2 - t1
+                    ba.rewind(); bb.rewind(); a.copyPixelsToBuffer(ba); b.copyPixelsToBuffer(bb)
+                    for (k in 0 until size * size * 4) if (ba.get(k) != bb.get(k)) diff++
+                }
+                val m = fs.size.coerceAtLeast(1)
+                line("%-24s %5s %7d %8.2f %8.2f".format(name.take(24), if (flat) "flat" else "clip", diff, tn / 1e6 / m, tk / 1e6 / m))
+            }
+            fs.forEach { it.recycle() }
+        }
+        a.recycle(); b.recycle()
+    }
+
+    /** One editor-like renderer per worker thread (exportCmp's non-exact parallel run). */
+    private val editors = ThreadLocal<FrameRenderer>()
+    private fun editorR(size: Int): FrameRenderer = editors.get() ?: FrameRenderer(size, keepLayers = true).also { editors.set(it) }
+
+    private fun camView(size: Int, frames: Int, filter: String?) {
+        line("")
+        line("== camera view, projects at $size")
+        line("%-24s %7s %7s %7s %7s %2s".format("project", "rawScn", "rawFrm", "keptScn", "keptFrm", "th"))
+        for ((name, doc, src) in projectList(size)) {
+            if (filter != null && filter.split(',').none { name.contains(it, true) }) continue
+            try {
+                val r = DoubleArray(4)
+                for ((k, cam) in listOf(false, true).withIndex()) {
+                    reset()
+                    val raw = FrameRenderer(size)
+                    loop(raw, src, doc, frames / 2, cam = cam)
+                    FramePerf.reset()
+                    r[k] = loop(raw, src, doc, frames, cam = cam).first
+                    FramePerf.flush("[$name raw ${if (cam) "frame" else "scene"}]")
+                    reset()
+                    val ed = FrameRenderer(size, keepLayers = true)
+                    loop(ed, src, doc, frames, cam = cam)
+                    Thread.sleep(1200)
+                    loop(ed, src, doc, frames, cam = cam)
+                    FramePerf.reset()
+                    r[2 + k] = loop(ed, src, doc, frames, cam = cam).first
+                    FramePerf.flush("[$name kept ${if (cam) "frame" else "scene"}]")
+                }
+                line("%-24s %7.2f %7.2f %7.2f %7.2f %2d".format(name.take(24), r[0], r[1], r[2], r[3], thermal()))
+            } catch (t: Throwable) {
+                line("%-30s FAILED %s: %s".format(name.take(30), t.javaClass.simpleName, t.message))
+            }
+        }
+        reset()
+    }
 
     /** [d] with element [id] turned a little ([n]-th change): a new element, the others as they were. */
     private fun edit(d: AnimDoc, id: String, n: Int) = d.updateElement(id) { it.copy(transform = it.transform.copy(rotation = it.transform.rotation + 0.25f * n)) }
