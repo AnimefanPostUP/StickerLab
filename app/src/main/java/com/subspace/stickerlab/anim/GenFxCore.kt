@@ -363,6 +363,7 @@ internal object GenFx {
             colorFx(); filterFx(); stylizeFx(); materialFx(); lightFx(); distortFx(); cameraFx(); transitionFx()
             overlayFx(); reactionFx(); memeFx(); fifthFx(); decalFx(); decalFx2(); decalFx3(); decalFx4(); decalFx5(); decalFx6()
             fireFx(); smearFx(); borderFx(); eleventhFxA(); eleventhFxB(); twelfthFxA(); twelfthFxB()
+            thirteenthFxA(); thirteenthFxB(); thirteenthFxC(); thirteenthFxD()
         }.out
     }
     private val byType: Map<ModType, GenDef> by lazy { defs.associateBy { it.spec.type } }
