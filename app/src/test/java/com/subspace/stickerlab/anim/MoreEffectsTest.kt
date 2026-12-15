@@ -10,6 +10,7 @@ import com.subspace.stickerlab.data.ModGroup
 import com.subspace.stickerlab.data.ModSpecs
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.VisualMod
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -111,6 +112,78 @@ class MoreEffectsTest {
         }
         File("build/render-check/added-options.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
         assertTrue("no change: " + same.joinToString(), same.isEmpty())
+    }
+
+    /** The eleventh set on a sheet of its own, named, at two loop times each (transitions while they come in). */
+    @Test
+    fun eleventhSetSheet() {
+        val src = sticker()
+        val types = ModType.entries.filter { it.ordinal >= ModType.RISOGRAPH.ordinal && it.ordinal < ModType.LASER_SHOW.ordinal }
+        val cols = 5; val cw = size * 2
+        val sheet = Bitmap.createBitmap(cols * cw, ((types.size + cols - 1) / cols) * (size + 14), Bitmap.Config.ARGB_8888)
+        val sc = Canvas(sheet); sc.drawColor(Color.WHITE)
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; color = Color.BLACK }
+        for ((k, type) in types.withIndex()) {
+            val m = VisualMod.create(type)
+            val x = (k % cols) * cw.toFloat(); val y = (k / cols) * (size + 14f)
+            val spec = ModSpecs.spec(type)
+            val times = when {
+                spec.group == ModGroup.TRANSITION -> floatArrayOf(0.12f, 0.22f)
+                type == ModType.EYE_BLINK -> floatArrayOf(0.02f, 0.04f)
+                else -> floatArrayOf(0.3f, 0.6f)
+            }
+            for ((j, t) in times.withIndex()) {
+                val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                val ctx = ModContext(
+                    size, size, t, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 85f), 50f, RectF(30f, 40f, 130f, 130f),
+                    drawBase = { _, c, p -> c.drawBitmap(src, 0f, 0f, p) },
+                )
+                ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+                val bg = Paint(); bg.color = Color.rgb(200, 200, 210)
+                sc.drawRect(x + j * size, y + 14f, x + (j + 1) * size, y + 14f + size, bg)
+                sc.drawBitmap(out, x + j * size, y + 14f, null)
+            }
+            sc.drawText(ModSpecs.spec(type).label, x + 3f, y + 11f, tp)
+        }
+        File("build/render-check").mkdirs()
+        File("build/render-check/eleventh-set.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** The twelfth set (screen space) on a sheet of its own, at two loop times each, and all on the screen by default. */
+    @Test
+    fun twelfthSetSheet() {
+        val src = sticker()
+        val types = ModType.entries.filter { it.ordinal >= ModType.LASER_SHOW.ordinal && it.ordinal <= ModType.PEEPHOLE.ordinal }
+        assertEquals(50, types.size)
+        assertTrue(types.all { com.subspace.stickerlab.data.ScreenSpace.has(it) })
+        assertTrue(types.all { com.subspace.stickerlab.data.FxCategories.of(it).tab == com.subspace.stickerlab.data.FxTab.SCREEN })
+        val cols = 5; val cw = size * 2
+        val sheet = Bitmap.createBitmap(cols * cw, ((types.size + cols - 1) / cols) * (size + 14), Bitmap.Config.ARGB_8888)
+        val sc = Canvas(sheet); sc.drawColor(Color.WHITE)
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; color = Color.BLACK }
+        val blank = mutableListOf<String>()
+        for ((k, type) in types.withIndex()) {
+            val m = VisualMod.create(type)
+            val x = (k % cols) * cw.toFloat(); val y = (k / cols) * (size + 14f)
+            var changed = false
+            for ((j, t) in floatArrayOf(0.1f, 0.42f).withIndex()) {
+                val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                val ctx = ModContext(
+                    size, size, t, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 85f), 50f, RectF(30f, 40f, 130f, 130f),
+                    drawBase = { _, c, p -> c.drawBitmap(src, 0f, 0f, p) },
+                )
+                ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+                if (!out.sameAs(src)) changed = true
+                val bg = Paint(); bg.color = Color.rgb(200, 200, 210)
+                sc.drawRect(x + j * size, y + 14f, x + (j + 1) * size, y + 14f + size, bg)
+                sc.drawBitmap(out, x + j * size, y + 14f, null)
+            }
+            if (!changed) blank += type.name
+            sc.drawText(ModSpecs.spec(type).label, x + 3f, y + 11f, tp)
+        }
+        File("build/render-check").mkdirs()
+        File("build/render-check/twelfth-set.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue("draws nothing: $blank", blank.isEmpty())
     }
 
     @Test

@@ -362,7 +362,7 @@ internal object GenFx {
         GenReg().apply {
             colorFx(); filterFx(); stylizeFx(); materialFx(); lightFx(); distortFx(); cameraFx(); transitionFx()
             overlayFx(); reactionFx(); memeFx(); fifthFx(); decalFx(); decalFx2(); decalFx3(); decalFx4(); decalFx5(); decalFx6()
-            fireFx(); smearFx(); borderFx()
+            fireFx(); smearFx(); borderFx(); eleventhFxA(); eleventhFxB(); twelfthFxA(); twelfthFxB()
         }.out
     }
     private val byType: Map<ModType, GenDef> by lazy { defs.associateBy { it.spec.type } }
