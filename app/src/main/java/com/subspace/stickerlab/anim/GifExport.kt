@@ -118,7 +118,7 @@ object GifExport {
                 },
                 use = { i, f ->
                     coroutineContext.ensureActive()
-                    webp.addFrame(f, o.delayCs * 10)
+                    webp.addFrame(f, o.frameMsAt(i))
                     progress((i + 1f) / o.frames)
                 },
             )

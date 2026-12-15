@@ -47,7 +47,7 @@ object VideoExport {
         val doc = Migration.upgrade(doc0)
         val o = doc.output
         val size = edge(o.size)
-        val fps = 100f / o.delayCs.coerceAtLeast(1)
+        val fps = o.fps
         val prepared = StickerCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
         val renderer = FrameRenderer(size)
         val frame = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)

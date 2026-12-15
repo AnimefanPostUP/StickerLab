@@ -73,7 +73,7 @@ Old projects are upgraded automatically (one sticker element, its color effects 
 | Key | Color key per sticker element. |
 | Anchors | Named points on an element or in the frame (follow its move / scale / rotation, default on); place them by tapping the preview; use as pivot of all motion of chosen elements or pick them in any effect. |
 | Backdrop | Scene background (solid / patterns). |
-| Output | Size, frames, frame rate, transparency, colors, dither. |
+| Output | Size, frames, frame rate (the lock button next to it unlocks up to 60 fps: WebP and video only, GIF keeps its nearest rate), transparency, colors, dither. |
 | Resources › Prefabs | Library split into **FX Bundles**, **Scenes**, **Groups & Empties** and **Particles**, with animated thumbnails of your sticker. FX Bundles go into the selected element; scenes replace the scene (your stickers fill its placeholders); groups and particles are added at the selection. Save the selected element with its content, or the whole scene; stickers become placeholders. Old saved looks are taken over as FX Bundles / scenes. |
 
 **Copy / paste / link:** tap a value's label (underlined) for its popup: copy, paste, add as new,

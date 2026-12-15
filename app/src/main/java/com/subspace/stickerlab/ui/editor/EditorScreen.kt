@@ -241,7 +241,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     /** Save dialog: GIF, animated WebP or MP4, and how many loops the video plays. */
     var exportFormat by rememberSaveable { mutableStateOf(ExportFormat.GIF) }
     val exportVideo = exportFormat.video
-    var videoLoops by remember(ui.doc.output.frames, ui.doc.output.delayCs) { mutableStateOf(com.subspace.stickerlab.anim.VideoExport.autoLoops(ui.doc)) }
+    var videoLoops by remember(ui.doc.output.frames, ui.doc.output.fps) { mutableStateOf(com.subspace.stickerlab.anim.VideoExport.autoLoops(ui.doc)) }
     var savePresetDialog by remember { mutableStateOf(false) }
     var deletePreset by remember { mutableStateOf<Prefab?>(null) }
     var backgroundOpen by remember { mutableStateOf(false) }

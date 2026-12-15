@@ -89,7 +89,7 @@ object VideoExport {
         val o = doc.output
         val size = edge(o.size)
         val fps = o.fps.roundToInt().coerceIn(1, 60)
-        val frameUs = 1_000_000L * o.delayCs / 100
+        val frameUs = Math.round(1_000_000.0 / o.fps)
         val prepared = StickerCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
 
         // the bitrate grows with the picture; within what the encoder takes

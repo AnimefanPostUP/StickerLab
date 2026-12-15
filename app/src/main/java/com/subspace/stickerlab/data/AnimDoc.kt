@@ -424,6 +424,13 @@ data class OutputSettings(
     val clipAt: Float = 0.5f,
     /** 1 = hard (each pixel on or off); 0 = the softest ramp around [clipAt]. */
     val clipHardness: Float = 1f,
+    /**
+     * Frame rate unlocked from GIF's 1/100 s delays: [freeFps] (up to [MAX_FREE_FPS]) is used by the
+     * preview, WebP and video; GIF keeps [delayCs], the nearest delay it can do.
+     */
+    val fpsUnlocked: Boolean = false,
+    /** Frames per second while [fpsUnlocked]. */
+    val freeFps: Int = MAX_FREE_FPS,
 ) {
     /**
      * Applies the alpha clip to [px] (unpremultiplied ARGB) in place: below [clipAt] transparent,
@@ -454,13 +461,36 @@ data class OutputSettings(
         }
     }
 
-    val fps: Float get() = 100f / delayCs
-    val seconds: Float get() = frames * delayCs / 100f
+    val fps: Float get() = if (fpsUnlocked) freeFps.coerceIn(MIN_FREE_FPS, MAX_FREE_FPS).toFloat() else 100f / delayCs
+    /** How long one frame is shown (ms). */
+    val frameMs: Float get() = 1000f / fps
+    val seconds: Float get() = frames / fps
+    /** The actual length (1/100 s). */
+    val actualCs: Int get() = if (fpsUnlocked) Math.round(seconds * 100f) else frames * delayCs
     /** The length aimed at (1/100 s): the locked one, else the actual one. */
-    val targetCs: Int get() = if (lock == TimingLock.LENGTH && lengthCs > 0) lengthCs else frames * delayCs
+    val targetCs: Int get() = if (lock == TimingLock.LENGTH && lengthCs > 0) lengthCs else actualCs
+
+    /** The delay of frame [i] in whole ms, spread so the loop keeps its exact length (WebP). */
+    fun frameMsAt(i: Int): Int = (Math.round((i + 1) * frameMs) - Math.round(i * frameMs)).coerceAtLeast(1)
 
     /** [l] locked (the length as it is now, when it is the length). */
-    fun locked(l: TimingLock) = copy(lock = l, lengthCs = if (l == TimingLock.LENGTH) frames * delayCs else 0)
+    fun locked(l: TimingLock) = copy(lock = l, lengthCs = if (l == TimingLock.LENGTH) actualCs else 0)
+
+    /** The frame rate unlocked ([on]) or back on GIF delays, keeping it as close as each allows. */
+    fun withUnlocked(on: Boolean): OutputSettings {
+        if (on == fpsUnlocked) return this
+        val keep = targetCs
+        val next = if (on) copy(fpsUnlocked = true, freeFps = Math.round(100f / delayCs).coerceIn(MIN_FREE_FPS, MAX_FREE_FPS))
+        else copy(fpsUnlocked = false, delayCs = delayForFps(fps))
+        return if (lock == TimingLock.LENGTH) next.withLength(keep) else next
+    }
+
+    /** [p] frames per second (unlocked rate): with the length locked the frame count follows. */
+    fun withFps(p: Int): OutputSettings {
+        val fp = p.coerceIn(MIN_FREE_FPS, MAX_FREE_FPS)
+        val next = copy(freeFps = fp, delayCs = delayForFps(fp.toFloat()))
+        return if (lock == TimingLock.LENGTH) next.copy(frames = framesForFps(targetCs, fp)) else next
+    }
 
     /**
      * [n] frames: with the length locked the frame rate follows (as close as whole 1/100 s
@@ -468,7 +498,11 @@ data class OutputSettings(
      */
     fun withFrames(n: Int): OutputSettings {
         val f = n.coerceIn(MIN_FRAMES, MAX_FRAMES)
-        return if (lock == TimingLock.LENGTH) copy(frames = f, delayCs = delayFor(targetCs, f)) else copy(frames = f)
+        return when {
+            lock != TimingLock.LENGTH -> copy(frames = f)
+            fpsUnlocked -> fpsFor(targetCs, f).let { fp -> copy(frames = f, freeFps = fp, delayCs = delayForFps(fp.toFloat())) }
+            else -> copy(frames = f, delayCs = delayFor(targetCs, f))
+        }
     }
 
     /** A delay of [d] (1/100 s): with the length locked the frame count follows, else the frames stay. */
@@ -481,10 +515,13 @@ data class OutputSettings(
      * A length of [cs] (1/100 s): with the frame rate locked the frame count follows, else (frames
      * locked, or the length itself) the frames stay and the frame rate follows.
      */
-    fun withLength(cs: Int): OutputSettings = when (lock) {
-        TimingLock.RATE -> copy(frames = framesFor(cs, delayCs))
-        TimingLock.FRAMES -> copy(delayCs = delayFor(cs, frames))
-        TimingLock.LENGTH -> copy(delayCs = delayFor(cs, frames), lengthCs = cs.coerceAtLeast(1))
+    fun withLength(cs: Int): OutputSettings = when {
+        lock == TimingLock.RATE -> copy(frames = if (fpsUnlocked) framesForFps(cs, freeFps) else framesFor(cs, delayCs))
+        fpsUnlocked -> fpsFor(cs, frames).let { fp ->
+            copy(freeFps = fp, delayCs = delayForFps(fp.toFloat()), lengthCs = if (lock == TimingLock.LENGTH) cs.coerceAtLeast(1) else lengthCs)
+        }
+        lock == TimingLock.FRAMES -> copy(delayCs = delayFor(cs, frames))
+        else -> copy(delayCs = delayFor(cs, frames), lengthCs = cs.coerceAtLeast(1))
     }
 
     companion object {
@@ -493,6 +530,18 @@ data class OutputSettings(
         /** Shortest delay GIF players show reliably (1 cs is often clamped to 10). */
         const val MIN_DELAY_CS = 2
         const val MAX_DELAY_CS = 20
+        /** Unlocked frame rate range (fps): WebP and video only. */
+        const val MIN_FREE_FPS = 5
+        const val MAX_FREE_FPS = 60
+
+        /** The GIF delay nearest to [fps] frames per second. */
+        fun delayForFps(fps: Float): Int = Math.round(100f / fps.coerceAtLeast(1f)).coerceIn(MIN_DELAY_CS, MAX_DELAY_CS)
+
+        fun fpsFor(lengthCs: Int, frames: Int): Int =
+            Math.round(frames * 100f / lengthCs.coerceAtLeast(1)).coerceIn(MIN_FREE_FPS, MAX_FREE_FPS)
+
+        fun framesForFps(lengthCs: Int, fps: Int): Int =
+            Math.round(lengthCs * fps / 100f).coerceIn(MIN_FRAMES, MAX_FRAMES)
 
         fun delayFor(lengthCs: Int, frames: Int): Int =
             Math.round(lengthCs / frames.coerceAtLeast(1).toFloat()).coerceIn(MIN_DELAY_CS, MAX_DELAY_CS)

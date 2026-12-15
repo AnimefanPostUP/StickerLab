@@ -91,6 +91,9 @@ import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
 import androidx.compose.material.icons.filled.Rotate90DegreesCw
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.ShutterSpeed
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SportsBasketball
 import androidx.compose.material.icons.filled.Straighten
@@ -1290,18 +1293,55 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
         { v -> set { withFrames(v.roundToInt()) } }, commit, "%.0f", icon = Icons.Filled.Layers, track = LabTracks.Speed,
         marked = o.lock == TimingLock.FRAMES, onMark = { mark(TimingLock.FRAMES) },
     )
-    // faster (shorter delay) to the right: the slider runs over the delays, longest first
-    fun delayAt(v: Float) = OutputSettings.MAX_DELAY_CS - v.roundToInt()
-    CompactSlider(
-        "Frame rate", (OutputSettings.MAX_DELAY_CS - o.delayCs).toFloat(), 0f..(OutputSettings.MAX_DELAY_CS - OutputSettings.MIN_DELAY_CS).toFloat(),
-        (OutputSettings.MAX_DELAY_CS - DEF_OUTPUT.delayCs).toFloat(),
-        { v -> set { withDelay(delayAt(v)) } }, commit,
-        icon = Icons.Filled.ShutterSpeed, track = LabTracks.Speed,
-        valueText = { v -> fpsText(delayAt(v).coerceIn(OutputSettings.MIN_DELAY_CS, OutputSettings.MAX_DELAY_CS)) },
-        marked = o.lock == TimingLock.RATE, onMark = { mark(TimingLock.RATE) },
-    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            if (o.fpsUnlocked) {
+                // unlocked: whole frames per second up to 60
+                CompactSlider(
+                    "Frame rate", o.freeFps.toFloat(), OutputSettings.MIN_FREE_FPS.toFloat()..OutputSettings.MAX_FREE_FPS.toFloat(),
+                    OutputSettings.MAX_FREE_FPS.toFloat(),
+                    { v -> set { withFps(v.roundToInt()) } }, commit,
+                    icon = Icons.Filled.ShutterSpeed, track = LabTracks.Speed,
+                    valueText = { v -> "%d fps".format(v.roundToInt()) },
+                    marked = o.lock == TimingLock.RATE, onMark = { mark(TimingLock.RATE) },
+                )
+            } else {
+                // faster (shorter delay) to the right: the slider runs over the delays, longest first
+                fun delayAt(v: Float) = OutputSettings.MAX_DELAY_CS - v.roundToInt()
+                CompactSlider(
+                    "Frame rate", (OutputSettings.MAX_DELAY_CS - o.delayCs).toFloat(), 0f..(OutputSettings.MAX_DELAY_CS - OutputSettings.MIN_DELAY_CS).toFloat(),
+                    (OutputSettings.MAX_DELAY_CS - DEF_OUTPUT.delayCs).toFloat(),
+                    { v -> set { withDelay(delayAt(v)) } }, commit,
+                    icon = Icons.Filled.ShutterSpeed, track = LabTracks.Speed,
+                    valueText = { v -> fpsText(delayAt(v).coerceIn(OutputSettings.MIN_DELAY_CS, OutputSettings.MAX_DELAY_CS)) },
+                    marked = o.lock == TimingLock.RATE, onMark = { mark(TimingLock.RATE) },
+                )
+            }
+        }
+        // unlock past GIF's 50 fps (WebP and video only)
+        Box(
+            Modifier.size(32.dp).clickable { vm.edit { it.copy(output = it.output.withUnlocked(!it.output.fpsUnlocked)) } },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (o.fpsUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                if (o.fpsUnlocked) "Back to GIF frame rates" else "Unlock up to 60 fps",
+                Modifier.size(18.dp),
+                tint = if (o.fpsUnlocked) PreviewOrange else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    if (o.fpsUnlocked) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+            Icon(Icons.Filled.Warning, null, Modifier.size(14.dp), tint = PreviewOrange)
+            Text(
+                "Only WebP and video export support this frame rate. GIF uses %s, the nearest it can do.".format(fpsText(o.delayCs)),
+                fontSize = 11.sp, lineHeight = 14.sp, color = PreviewOrange, modifier = Modifier.padding(start = 6.dp),
+            )
+        }
+    }
     // in 0.05 s steps
-    val lengthShown = (if (o.lock == TimingLock.LENGTH) o.targetCs else o.frames * o.delayCs) / 100f
+    val lengthShown = (if (o.lock == TimingLock.LENGTH) o.targetCs else o.actualCs) / 100f
     CompactSlider(
         "Length", lengthShown.coerceIn(MIN_LENGTH_S, MAX_LENGTH_S), MIN_LENGTH_S..MAX_LENGTH_S, DEF_OUTPUT.seconds,
         { v -> set { withLength((v * 20f).roundToInt() * 5) } }, commit,
@@ -1309,8 +1349,10 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
         valueText = { v -> "%.2f s".format(v) },
         marked = o.lock == TimingLock.LENGTH, onMark = { mark(TimingLock.LENGTH) },
     )
-    if (o.lock == TimingLock.LENGTH && o.frames * o.delayCs != o.targetCs) {
-        Hint("Length set to %.2f s: %.2f s with %d frames at %s (GIF timing is in 1/100 s).".format(o.targetCs / 100f, o.seconds, o.frames, fpsText(o.delayCs)))
+    if (o.lock == TimingLock.LENGTH && o.actualCs != o.targetCs) {
+        val rate = if (o.fpsUnlocked) "%d fps".format(o.freeFps) else fpsText(o.delayCs)
+        val why = if (o.fpsUnlocked) "whole frames per second" else "GIF timing is in 1/100 s"
+        Hint("Length set to %.2f s: %.2f s with %d frames at %s (%s).".format(o.targetCs / 100f, o.seconds, o.frames, rate, why))
     }
     }
     Foldout("out/background", "Background", Icons.Filled.Wallpaper) {

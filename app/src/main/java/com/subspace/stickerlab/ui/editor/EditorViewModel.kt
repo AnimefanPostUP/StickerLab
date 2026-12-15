@@ -1639,7 +1639,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val limits = rigLimit(el)?.let { com.subspace.stickerlab.anim.Jiggle.limits(tree, it) }
         val st = appPrefs.settings.value
         // the springs count in loops: one loop of the test animation in seconds
-        val loopSec = (doc.output.frames * doc.output.delayCs / 100.0 * st.boneFrames / st.boneSpeed.coerceAtLeast(0.05f)).coerceIn(0.2, 30.0)
+        val loopSec = (doc.output.seconds.toDouble() * st.boneFrames / st.boneSpeed.coerceAtLeast(0.05f)).coerceIn(0.2, 30.0)
         val frames = doc.output.frames.coerceAtLeast(1)
         val i = _index.value.coerceIn(0, frames - 1)
         physJob = viewModelScope.launch {
@@ -1744,7 +1744,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 }?.also { if (n <= MAX_TEST_FRAMES) cache[i] = it }
                 if (img != null && shown === d) _testFrame.value = img
                 if (_testPlaying.value) i = (i + 1) % n
-                val ms = (d.output.delayCs * 10 / st.boneSpeed.coerceAtLeast(0.05f)).toLong().coerceIn(8, 2000)
+                val ms = (d.output.frameMs / st.boneSpeed.coerceAtLeast(0.05f)).toLong().coerceIn(8, 2000)
                 delay(max(4L, ms - (System.nanoTime() - t0) / 1_000_000))
             }
         }
@@ -2964,7 +2964,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 publishCachedFrames()
                 // the spinner only for waits that can be seen
                 _rendering.value = drawing?.isActive == true && System.nanoTime() - drawingSince > SPINNER_DELAY_MS * 1_000_000
-                val frameMs = if (_playing.value) doc.output.delayCs * 10L else 30L
+                val frameMs = if (_playing.value) Math.round(doc.output.frameMs).toLong() else 30L
                 val spent = (System.nanoTime() - start) / 1_000_000
                 delay(max(4L, frameMs - spent))
             }
@@ -3144,7 +3144,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val earlier = runCatching { recentCaches.toList() }.getOrDefault(emptyList())
                     .sumOf { r -> (0 until r.frames.length()).count { r.frames.get(it) != null } }
                 val doc = _ui.value.doc
-                _perf.value = perfMeter.take(cached, doc.output.frames, cached + earlier, previewFrameBytes(previewSize(doc)), doc.output.delayCs * 10)
+                _perf.value = perfMeter.take(cached, doc.output.frames, cached + earlier, previewFrameBytes(previewSize(doc)), Math.round(doc.output.frameMs))
                 delay(500)
             }
         }
