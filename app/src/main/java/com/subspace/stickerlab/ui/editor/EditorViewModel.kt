@@ -394,8 +394,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val history = ArrayList<AnimDoc>()
     private var historyPos = -1
 
-    // preview rendering: one thread, so the renderer's bitmaps are never shared
-    private val renderThread = Dispatchers.Default.limitedParallelism(1)
+    // preview rendering: one thread, so the renderer's bitmaps are never shared; its own (a view
+    // of IO), so it never waits behind work on Dispatchers.Default
+    private val renderThread = Dispatchers.IO.limitedParallelism(1)
+    /** Where the ahead workers draw (see [com.subspace.stickerlab.anim.ParallelFrames.workerThreads]). */
+    private val aheadThreads = com.subspace.stickerlab.anim.ParallelFrames.workerThreads(com.subspace.stickerlab.data.AppSettings.MAX_WORKERS)
     private var rendererSize = PREVIEW
     private var renderer = FrameRenderer(rendererSize, keepLayers = true)
     private val previewCache = StickerCache({ images }) { el -> previewEdge(el) }
@@ -562,7 +565,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         scheduleSave()
     }
 
-    fun edit(f: (AnimDoc) -> AnimDoc) { update(f); commit() }
+    fun edit(f: (AnimDoc) -> AnimDoc) {
+        val t0 = System.nanoTime()
+        update(f); commit()
+        lastEditAt = System.nanoTime()
+        if (perfLog) android.util.Log.d("StickerLabPerf", "edit on the main thread: %.1f ms".format((lastEditAt - t0) / 1e6))
+    }
+
+    /** Debug timing of edits and playback pauses (adb shell setprop log.tag.StickerLabPerf D). */
+    private val perfLog: Boolean get() = android.util.Log.isLoggable("StickerLabPerf", android.util.Log.DEBUG)
+    @Volatile private var lastEditAt = 0L
+    private var lastShownAt = 0L
+    @Volatile private var lastLiveMs = 0.0
 
     /** Edits the selected element. */
     fun editSel(live: Boolean = false, f: (Element) -> Element) {
@@ -2909,6 +2923,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 if (doc !== shownView && doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || rigKey != shownRig || u.cameraView != shownCam || phys != shownPhys) {
                     fun shown() {
                         perfMeter.shown(doc, _playing.value)
+                        val now = System.nanoTime()
+                        if (perfLog && _playing.value && lastShownAt != 0L && now - lastShownAt > 100_000_000L) android.util.Log.d(
+                            "StickerLabPerf", "playback paused %.0f ms before frame %d (%s, last live draw %.0f ms, %.0f ms after the last edit)".format(
+                                (now - lastShownAt) / 1e6, i, if (cachedFrame(doc, i, u.cameraView) != null) "cached" else "drawn live", lastLiveMs,
+                                if (lastEditAt == 0L) -1.0 else (now - lastEditAt) / 1e6,
+                            ),
+                        )
+                        lastShownAt = now
                         shownCam = u.cameraView; shownPhys = phys; shownView = doc
                         shownDoc = doc; shownIndex = i; shownSel = u.selectedId; shownAnchors = showAnchors; shownAnchor = u.selectedAnchorId; shownRig = rigKey
                     }
@@ -3020,7 +3042,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val old = _cachedFrames.value
         var same = old.size == n
         if (same) for (j in 0 until n) if (old[j] != (fc!!.frames.get(j) != null)) { same = false; break }
-        if (!same) _cachedFrames.value = BooleanArray(n) { fc!!.frames.get(it) != null }
+        if (!same) {
+            val now = BooleanArray(n) { fc!!.frames.get(it) != null }
+            _cachedFrames.value = now
+            if (perfLog && n > 0 && lastEditAt != 0L && now.all { it } && !old.all { it }) android.util.Log.d(
+                "StickerLabPerf", "all %d frames cached %.0f ms after the last edit".format(n, (System.nanoTime() - lastEditAt) / 1e6),
+            )
+        }
     }
 
     /** Frame [i] if it is rendered already (no waiting); null = it has to be drawn ([frameAt]). */
@@ -3040,11 +3068,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         liveRenders.incrementAndGet()
         val img = try {
             val r = editorRenderer(previewSize(doc))
-            synchronized(r) { r.render(previewCache, doc, i, doc.output.frames, cameraView) }.asImageBitmap()
+            // its GPU work goes before the look-ahead workers' (GpuFx.live)
+            synchronized(r) { GpuFx.live { r.render(previewCache, doc, i, doc.output.frames, cameraView) } }.asImageBitmap()
         } finally {
             liveRenders.decrementAndGet()
         }
         val took = System.nanoTime() - t0
+        lastLiveMs = took / 1e6
         perfMeter.drawn(took)
         perfNanos += took
         if (++perfCount == 30) {
@@ -3063,7 +3093,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun renderAhead(fc: FrameCache) {
         val prev = ahead
-        ahead = viewModelScope.launch(Dispatchers.Default) {
+        ahead = viewModelScope.launch(aheadThreads) {
             // the workers of the last document must be done before their renderers are used again;
             // waited for even if this run is cancelled meanwhile (else the next run would only wait
             // for this one, not for those still drawing, and two threads would share a renderer)
@@ -3092,7 +3122,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         yieldToLive()
                         val t0 = System.nanoTime()
                         // one thread per renderer at a time, whatever happens to the jobs
-                        val img = runCatching { synchronized(r) { r.render(previewCache, fc.doc, i, n, fc.cam) }.asImageBitmap() }.getOrNull() ?: continue
+                        val img = runCatching { behindLive { synchronized(r) { r.render(previewCache, fc.doc, i, n, fc.cam) } }.asImageBitmap() }.getOrNull() ?: continue
                         perfMeter.drawnAhead(System.nanoTime() - t0)
                         fc.frames.compareAndSet(i, null, img)
                     }
@@ -3118,6 +3148,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 delay(500)
             }
         }
+    }
+
+    /**
+     * Runs an ahead worker's [block] at a lower thread priority: with more workers than cores they
+     * took the cores from the frame on screen (drawn on [renderThread]) and the screen itself.
+     */
+    private inline fun <T> behindLive(block: () -> T): T {
+        val tid = android.os.Process.myTid()
+        val was = android.os.Process.getThreadPriority(tid)
+        runCatching { android.os.Process.setThreadPriority(AHEAD_PRIORITY) }
+        try { return block() } finally { runCatching { android.os.Process.setThreadPriority(was) } }
     }
 
     /**
@@ -3151,7 +3192,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     yieldToLive()
                     val t0 = System.nanoTime()
-                    val img = runCatching { synchronized(r) { r.render(previewCache, fc.doc, i, n, fc.cam) }.asImageBitmap() }.getOrNull()
+                    val img = runCatching { behindLive { synchronized(r) { r.render(previewCache, fc.doc, i, n, fc.cam) } }.asImageBitmap() }.getOrNull()
                     if (img != null) perfMeter.drawnAhead(System.nanoTime() - t0)
                     if (img != null && frameCache === fc && fc.keeps(i, _index.value)) fc.frames.compareAndSet(i, null, img)
                 } finally {
@@ -3625,6 +3666,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val MAX_HISTORY = 100
         /** Most background workers rendering preview frames ahead of playback. */
         const val AHEAD_WORKERS = 5
+        /** Thread priority (nice) of the ahead workers while they draw ([behindLive]). */
+        const val AHEAD_PRIORITY = 4
         /** How long the document must stay unchanged before frames are rendered ahead (ms). */
         const val AHEAD_SETTLE_MS = 120L
         /** Size of the bone screen's animated split view (smaller than the preview: many frames are kept). */

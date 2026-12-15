@@ -111,6 +111,8 @@ class BenchActivity : Activity() {
             if (mode == "keys") keyCosts(frames)
             if (mode == "workers") workerSweep(size, frames, filter, intent.getStringExtra("counts") ?: "1,2,3,4,5,6,8")
             if (mode == "gif") gifRun(size, frames, filter, (intent.getStringExtra("ab") ?: "none").split(','), intent.getIntExtra("reps", 1))
+            if (mode == "toggle") toggleRun(filter, intent.getIntExtra("ahead", -1))
+            if (mode == "togglesim") toggleSim(filter, intent.getStringExtra("layers") ?: "Sticker,Fountain,Text", intent.getIntExtra("reps", 2))
             if (mode == "keptcheck") keptCheck(src, size, frames, filter, intent.getStringExtra("set") ?: "scenes")
             if (mode == "pixdiff") pixDiff(src, size, frames, filter, (intent.getStringExtra("ab") ?: "none").split(','), intent.getStringExtra("set") ?: "scenes")
             if (mode == "ab") abRun(src, size, frames, filter, intent.getStringExtra("ab") ?: "pool", intent.getStringExtra("set") ?: "scenes", intent.getIntExtra("step", 1), intent.getBooleanExtra("editor", false))
@@ -268,6 +270,7 @@ class BenchActivity : Activity() {
         if (f == "meshgpu") { com.subspace.stickerlab.anim.GpuEffects.meshOnGpu = on; return }
         if (f == "parallel") { GpuFx.parallel = on; return }
         if (f == "gated") { ParallelFrames.gated = on; return }
+        if (f == "livefirst") { GpuFx.livePriority = on; return }
         if (f == "gpu") { GpuFx.enabled = on; return }
         if (f == "passes") { com.subspace.stickerlab.anim.NativeCore.passes = on; return }
         if (f == "nativegif") { com.subspace.stickerlab.anim.NativeCore.gif = on; return }
@@ -594,6 +597,188 @@ class BenchActivity : Activity() {
         setFeatures(ab, true)
         out.delete()
         line("TOTAL ms/frame A %.1f  B %.1f  B/A %.3f, outputs different: %d".format(sumA, sumB, if (sumA > 0) sumB / sumA else 0.0, differ))
+        reset()
+    }
+
+    /**
+     * The editor's hitch when a layer is switched off and on: the most recently changed project (or
+     * [filter]) in the editor renderer at its preview size, played as the editor plays it; then each
+     * layer switched off for 12 frames and on again, with [ahead] look-ahead workers rendering the
+     * changed loop alongside (as the editor starts them after a change; -1 = as many as the editor
+     * makes). Logs the frame right after the switch, the next ones, and the GPU's breakdown.
+     */
+    private fun toggleRun(filter: String?, ahead0: Int) {
+        val dirs = LabStore.list(this)
+        val dir = if (filter != null) dirs.first { runCatching { LabStore.meta(it).title }.getOrDefault("").contains(filter, true) || it.name.contains(filter) }
+        else dirs.maxBy { java.io.File(it, "doc.json").lastModified() }
+        val doc = Migration.upgrade(LabStore.loadDoc(dir))
+        val size = doc.editorSize.coerceIn(128, 2048)
+        val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
+        val imgs = names.mapNotNull { n -> runCatching { n to StickerPrep.scaleTo(LabStore.loadImage(dir, n), 800) }.getOrNull() }.toMap()
+        val src = StickerCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+        val n = doc.output.frames
+        val ahead = if (ahead0 >= 0) ahead0 else ParallelFrames.workers(size).coerceIn(1, 5)
+        line("")
+        line("== toggle: ${LabStore.meta(dir).title} (${dir.name}), $size px, $n frames, ${doc.elements.size} layers, $ahead ahead workers")
+        reset()
+        val ed = FrameRenderer(size, keepLayers = true)
+        val workers = List(ahead) { FrameRenderer(size, keepLayers = true) }
+        var f = 0
+        val live = AtomicInteger(0)
+        fun frame(d: AnimDoc): Double {
+            val t0 = System.nanoTime()
+            live.incrementAndGet()
+            try { GpuFx.live { ed.render(src, d, f % n, n) }.recycle() } finally { live.decrementAndGet() }
+            f++
+            return (System.nanoTime() - t0) / 1e6
+        }
+        // as the editor plays: two loops, then a pause so the kept layers settle
+        repeat(2) { repeat(n) { frame(doc) } }
+        Thread.sleep(1200)
+        val seq = (0 until 3 * n).map { k -> val i = f % n; FramePerf.reset(); val ms = frame(doc); if (ms > 120) FramePerf.flush("[spike frame $i loop ${k / n}: %.0f ms]".format(ms)); i to ms }
+        val base = seq.map { it.second }.sorted()
+        line("steady playback (3 loops): median %.1f ms, p90 %.1f, max %.1f".format(base[base.size / 2], base[base.size * 9 / 10], base.last()))
+        line("frames over 100 ms: " + seq.withIndex().filter { it.value.second > 100 }.joinToString { "loop ${it.index / n} frame ${it.value.first}: %.0f".format(it.value.second) })
+        FramePerf.flush("[toggle steady]")
+        line("%-22s %-10s %8s %8s %8s %8s %8s".format("layer", "kind", "off 1st", "off 2-12", "off max", "on 1st", "on 2-12"))
+        for (el in doc.elements) {
+            val off = doc.updateElement(el.id) { it.copy(visible = !it.visible) }
+            fun burst(d: AnimDoc, tag: String): Triple<Double, Double, Double> {
+                // the look-ahead workers start on the changed loop, as in the editor
+                val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+                val next = AtomicInteger(f % n + 1)
+                val th = workers.map { r ->
+                    Thread {
+                        while (!stop.get()) {
+                            // as the editor's workers (yieldToLive): no new frame while one for the screen is drawn
+                            while (live.get() > 0 && !stop.get()) Thread.sleep(2)
+                            val i = next.getAndIncrement()
+                            r.render(src, d, i % n, n).recycle()
+                        }
+                    }.apply { start() }
+                }
+                val first = frame(d)
+                FramePerf.flush("[toggle ${el.name} $tag 1st]")
+                val t0 = System.nanoTime()
+                val rest = (1 until 12).map { frame(d) }
+                stop.set(true); th.forEach { it.join() }
+                FramePerf.flush("[toggle ${el.name} $tag rest]")
+                // then playback goes on: when the layers settle, kept bundles are made again
+                val spikes = ArrayList<String>()
+                while (System.nanoTime() - t0 < 7_000_000_000L) {
+                    FramePerf.reset()
+                    val ms = frame(d)
+                    if (ms > 90) {
+                        spikes += "%.0f ms at %.1f s".format(ms, (System.nanoTime() - t0) / 1e9)
+                        FramePerf.flush("[toggle ${el.name} $tag spike %.0f ms]".format(ms))
+                    }
+                }
+                line("   ${el.name.take(20)} $tag: later spikes ${spikes.ifEmpty { listOf("none") }.joinToString()}")
+                return Triple(first, rest.average(), rest.max())
+            }
+            repeat(6) { frame(doc) }
+            val (o1, oRest, oMax) = burst(off, "off")
+            val (n1, nRest, _) = burst(doc, "on")
+            line("%-22s %-10s %8.1f %8.1f %8.1f %8.1f %8.1f".format(el.name.take(22), el.kind.name.take(10), o1, oRest, maxOf(o1, oMax), n1, nRest))
+        }
+        reset()
+    }
+
+    /**
+     * The editor's playback right after a layer is switched off, simulated as EditorViewModel does it:
+     * a ticker at the frame delay, cached frames shown at once, a missing one drawn live (one at a
+     * time; the screen keeps the old one meanwhile), and the look-ahead workers redrawing the loop
+     * (after 120 ms, from the playhead on), each waiting while a live frame is drawn (yieldToLive)
+     * or not. Reports per variant: time until the loop is cached again, frames shown in the first
+     * seconds, and the longest time the picture stood still.
+     */
+    private fun toggleSim(filter: String?, layers: String, reps: Int) {
+        val dirs = LabStore.list(this)
+        val dir = if (filter != null) dirs.first { it.name.contains(filter) || runCatching { LabStore.meta(it).title }.getOrDefault("").contains(filter, true) }
+        else dirs.maxBy { java.io.File(it, "doc.json").lastModified() }
+        val doc = Migration.upgrade(LabStore.loadDoc(dir))
+        val size = doc.editorSize.coerceIn(128, 2048)
+        val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
+        val imgs = names.mapNotNull { n -> runCatching { n to StickerPrep.scaleTo(LabStore.loadImage(dir, n), 800) }.getOrNull() }.toMap()
+        val src = StickerCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+        val n = doc.output.frames
+        val tick = doc.output.delayCs * 10L
+        val nWorkers = ParallelFrames.workers(size).coerceIn(1, 5)
+        line("")
+        line("== toggle simulation: ${LabStore.meta(dir).title}, $size px, $n frames at $tick ms, $nWorkers workers")
+        line("%-12s %-22s %8s %8s %8s %9s".format("layer", "variant", "refill s", "shown 1s", "shown 2s", "freeze ms"))
+        val live = FrameRenderer(size, keepLayers = true)
+        val workers = List(nWorkers) { FrameRenderer(size, keepLayers = true) }
+        reset()
+        repeat(2) { for (i in 0 until n) live.render(src, doc, i, n).recycle() }
+        data class V(val name: String, val yieldToLive: Boolean, val prio: Boolean)
+        val variants = listOf(V("now (yield, no prio)", true, false), V("yield + gpu prio", true, true), V("no yield + gpu prio", false, true))
+        for (layer in layers.split(',')) {
+            val el = doc.elements.firstOrNull { it.name.equals(layer, true) } ?: continue
+            val off = doc.updateElement(el.id) { it.copy(visible = !it.visible) }
+            repeat(reps) { rep ->
+                for (v in variants) {
+                    GpuFx.livePriority = v.prio
+                    // the loop as before the switch, so the kept layers are as in the editor
+                    for (i in 0 until n) live.render(src, doc, i, n).recycle()
+                    Thread.sleep(300)
+                    val cached = java.util.concurrent.atomic.AtomicIntegerArray(n)
+                    val claimed = java.util.concurrent.atomic.AtomicIntegerArray(n)
+                    val liveBusy = AtomicInteger(0)
+                    val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val t0 = System.nanoTime()
+                    var playhead = 0
+                    val shownAt = java.util.Collections.synchronizedList(ArrayList<Long>())
+                    var drawing: Thread? = null
+                    val aheadStart = playhead
+                    val next = AtomicInteger(0)
+                    val ws = workers.map { r ->
+                        Thread {
+                            Thread.sleep(120)
+                            while (!stop.get()) {
+                                val k = next.getAndIncrement()
+                                if (k >= n) break
+                                val i = (aheadStart + 1 + k) % n
+                                if (cached.get(i) == 1 || !claimed.compareAndSet(i, 0, 1)) continue
+                                if (v.yieldToLive) while (liveBusy.get() > 0 && !stop.get()) Thread.sleep(2)
+                                r.render(src, off, i, n).recycle()
+                                cached.set(i, 1)
+                            }
+                        }.apply { start() }
+                    }
+                    var refill = -1.0
+                    while (true) {
+                        val s0 = System.nanoTime()
+                        playhead = (playhead + 1) % n
+                        val i = playhead
+                        if (cached.get(i) == 1) shownAt += System.nanoTime()
+                        else if (drawing?.isAlive != true) {
+                            liveBusy.incrementAndGet()
+                            drawing = Thread {
+                                try { GpuFx.live { live.render(src, off, i, n) }.recycle() } finally { liveBusy.decrementAndGet() }
+                                cached.set(i, 1); shownAt += System.nanoTime()
+                            }.apply { start() }
+                        }
+                        var all = true
+                        for (k in 0 until n) if (cached.get(k) == 0) { all = false; break }
+                        if (all && refill < 0) refill = (System.nanoTime() - t0) / 1e9
+                        if (refill >= 0 && System.nanoTime() - t0 > 3_000_000_000L || System.nanoTime() - t0 > 20_000_000_000L) break
+                        val spent = (System.nanoTime() - s0) / 1_000_000
+                        Thread.sleep(maxOf(4L, tick - spent))
+                    }
+                    stop.set(true); ws.forEach { it.join() }; drawing?.join()
+                    val times = synchronized(shownAt) { shownAt.toList() }.sorted()
+                    val s1 = times.count { it - t0 < 1_000_000_000L }
+                    val s2 = times.count { it - t0 < 2_000_000_000L }
+                    var freeze = 0L; var last = t0
+                    for (t in times) { freeze = maxOf(freeze, t - last); last = t }
+                    line("%-12s %-22s %8s %8d %8d %9.0f".format(if (rep == 0 && v == variants[0]) el.name.take(12) else "", v.name,
+                        if (refill < 0) ">20" else "%.2f".format(refill), s1, s2, freeze / 1e6))
+                }
+            }
+        }
+        GpuFx.livePriority = true
+        line("(at $tick ms per frame a smooth second shows ${1000 / tick} frames)")
         reset()
     }
 

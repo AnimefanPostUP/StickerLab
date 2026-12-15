@@ -174,8 +174,53 @@ object GpuFx {
      * own layer textures); 1 with the others recording and copying alongside: -6 %.
      */
     @Volatile var gpuSlots = 1
-        set(v) { field = v.coerceIn(1, 8); slots = java.util.concurrent.Semaphore(field, true) }
-    @Volatile private var slots = java.util.concurrent.Semaphore(1, true)
+        set(v) { field = v.coerceIn(1, 8); gate.slots = field }
+
+    /**
+     * The frame on screen goes first: while a [live] frame waits for the GPU, no look-ahead or
+     * export frame gets in before it (they otherwise queue up to 5 frames' GPU work in front of
+     * it, e.g. right after an edit, when the editor's workers redraw the loop). Debug switch.
+     */
+    @Volatile var livePriority = true
+
+    /** Marks the GPU work [block] does on this thread as the frame on screen (see [livePriority]). */
+    fun <T> live(block: () -> T): T {
+        val prev = liveThread.get()
+        liveThread.set(true)
+        try { return block() } finally { liveThread.set(prev) }
+    }
+    private val liveThread = ThreadLocal<Boolean?>()
+
+    /** [gpuSlots] frames on the GPU at once, the [live] ones first. */
+    private class Gate(@Volatile var slots: Int) {
+        private val lock = java.util.concurrent.locks.ReentrantLock(true)
+        private val free = lock.newCondition()
+        private var used = 0
+        private var liveWaiting = 0
+
+        fun acquire(live: Boolean) {
+            lock.lock()
+            try {
+                if (live) liveWaiting++
+                try {
+                    while (used >= slots || (!live && liveWaiting > 0)) free.await()
+                } finally {
+                    if (live) liveWaiting--
+                }
+                used++
+            } finally {
+                lock.unlock()
+            }
+        }
+
+        fun release() {
+            lock.lock()
+            try { used--; free.signalAll() } finally { lock.unlock() }
+        }
+    }
+    private val gate = Gate(1)
+
+    private fun isLive() = livePriority && liveThread.get() == true
 
     /** CPU-readable frame buffers by size, reused over frames (allocating 16 MB per 2048² frame is slow). */
     private val frameBuffers = HashMap<Long, ArrayDeque<HardwareBuffer>>()
@@ -215,8 +260,7 @@ object GpuFx {
         val buffer = frameBuffer(w, h)
         var back = false
         try {
-            val gate = slots
-            gate.acquire()
+            gate.acquire(isLive())
             try { drawInto(buffer, root) } finally { gate.release(); root.discardDisplayList() }
             val c0 = System.nanoTime()
             val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

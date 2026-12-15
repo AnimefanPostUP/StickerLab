@@ -18,6 +18,16 @@ import kotlin.coroutines.coroutineContext
  */
 internal object ParallelFrames {
     /**
+     * Threads for frame workers (exports, the editor's frames ahead of playback): their renders
+     * block for the whole frame, so they are kept off [Dispatchers.Default] (one thread per core).
+     * There they filled every thread, and whatever else waited for one (the editor's live frame,
+     * its marks) waited until they ran out of frames: playback stood still for a second or two
+     * after every edit. A view of [Dispatchers.IO] (threads made as needed) that each caller limits
+     * to its own count; it also lets more workers than cores run at once.
+     */
+    fun workerThreads(n: Int) = Dispatchers.IO.limitedParallelism(n.coerceIn(1, com.subspace.stickerlab.data.AppSettings.MAX_WORKERS))
+
+    /**
      * How many frames are drawn at once: cores − 2, 1..5 (as the editor's ahead workers), but only
      * as many as the free Java heap holds at [size]² ([reserved] bytes already promised elsewhere).
      * One worker keeps about [PER_WORKER] full-frame arrays (its effects' reused buffers, the
@@ -123,8 +133,10 @@ internal object ParallelFrames {
         // frames ahead of the one being written: bounds the memory
         val ahead = Semaphore(workers + 1)
         val gate = HeapGate()
-        val jobs = List(workers.coerceAtMost(n.coerceAtLeast(1))) {
-            launch(Dispatchers.Default) {
+        val count = workers.coerceAtMost(n.coerceAtLeast(1))
+        val threads = workerThreads(count)
+        val jobs = List(count) {
+            launch(threads) {
                 val r = FrameRenderer(size, keepLayers = true, exact = true)
                 val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
                 val st = state()

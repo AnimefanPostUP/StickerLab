@@ -35,6 +35,13 @@ object FramePerf {
         flush("")
     }
 
+    /** Forgets the sums so far (the benchmark: the next [flush] covers one frame). */
+    fun reset() {
+        frames.set(0)
+        sums.values.forEach { it.set(0) }
+        counts.values.forEach { it.set(0) }
+    }
+
     /** Logs the sums per frame since the last log ([title] first) and starts again. */
     fun flush(title: String) {
         val n = frames.getAndSet(0).coerceAtLeast(1)
