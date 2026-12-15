@@ -14,6 +14,38 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+// native pass ids (keep in step with rust/src/passes_style.rs)
+private const val NP_NEON_EDGES = 102
+private const val NP_NEON_TUBE = 103
+private const val NP_GOLD = 104
+private const val NP_BRUSHED_METAL = 105
+private const val NP_PLASTIC = 106
+private const val NP_CLAY = 107
+private const val NP_HARD_CANDY = 108
+private const val NP_GUMMY = 109
+private const val NP_WOOD = 110
+private const val NP_MARBLE = 111
+private const val NP_FELT = 112
+private const val NP_LEATHER = 113
+private const val NP_PUFFY = 114
+private const val NP_WET_GLOSS = 115
+private const val NP_SOAP_BUBBLE = 116
+private const val NP_CROSS_STITCH = 117
+private const val NP_TOY_BRICKS = 118
+private const val NP_KNIT = 119
+private const val NP_POINTILLISM = 120
+private const val NP_BRUSH_STROKES = 121
+private const val NP_CMYK_HALFTONE = 122
+private const val NP_STIPPLE = 123
+private const val NP_PIXEL_ART = 124
+private const val NP_POP_QUAD = 125
+private const val NP_LOW_POLY = 126
+private const val NP_RUBBER_STAMP = 127
+private const val NP_BLUEPRINT = 128
+private const val NP_CHALK = 129
+private const val NP_CONTOUR_LINES = 130
+private const val NP_INK_WASH = 131
+
 /** The average color of every [s] × [s] block (row by row, [cellsW] blocks across). */
 private fun Gx.cellsOf(src: IntArray, s: Int): IntArray {
     val gw = (w + s - 1) / s; val gh = (h + s - 1) / s
@@ -34,7 +66,7 @@ internal fun GenReg.stylizeFx() {
         pass {
             val s = cellPx(0.008f, 0.05f, 4); val fab = col("fabric")
             val shown = if (sp == 0) 2f else rev.first * 1.05f
-            PassFn { src, dst ->
+            NativePass(NP_CROSS_STITCH, intArrayOf(s, fab, seed), floatArrayOf(shown)) { src, dst ->
                 val cells = cellsOf(src, s); val gw = cellsW(s)
                 for (y in 0 until h) for (x in 0 until w) {
                     val ix = x / s; val iy = y / s
@@ -57,7 +89,7 @@ internal fun GenReg.stylizeFx() {
         listOf(size("Brick size", 0.3f), f("amount", "Color boost", 0f, 1f, 0.4f, TrackHint.SATURATION)),
         pass {
             val s = cellPx(0.015f, 0.08f, 6)
-            PassFn { src, dst ->
+            NativePass(NP_TOY_BRICKS, intArrayOf(s), floatArrayOf(amt)) { src, dst ->
                 val cells = cellsOf(src, s); val gw = cellsW(s)
                 for (y in 0 until h) for (x in 0 until w) {
                     val ix = x / s; val iy = y / s
@@ -81,7 +113,7 @@ internal fun GenReg.stylizeFx() {
         pass {
             val s = cellPx(0.01f, 0.05f, 5)
             val sh = max(4, (s * 0.8f).roundToInt())
-            PassFn { src, dst ->
+            NativePass(NP_KNIT, intArrayOf(s, sh), floatArrayOf(amt)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
                     if (A(c) == 0) continue
@@ -104,7 +136,7 @@ internal fun GenReg.stylizeFx() {
         listOf(size("Dot size", 0.25f), f("amount", "Color boost", 0f, 1f, 0.5f, TrackHint.SATURATION), speed("Re-dots / loop", 0, 12, 0)),
         pass {
             val s = cellPx(0.006f, 0.035f, 3).toFloat(); val paper = col("paper"); val st = if (sp == 0) 0 else step(n)
-            PassFn { src, dst ->
+            NativePass(NP_POINTILLISM, intArrayOf(paper, st, seed), floatArrayOf(s, amt)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
                     if (A(c) == 0) continue
@@ -130,7 +162,7 @@ internal fun GenReg.stylizeFx() {
             val len = (0.005f + p("length") * 0.04f) * u
             val sc = (0.05f + p("size") * 0.4f) * u
             val st = if (sp == 0) 0 else step(n)
-            PassFn { src, dst ->
+            NativePass(NP_BRUSH_STROKES, intArrayOf(st, seed), floatArrayOf(len, sc)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
                     if (A(c) == 0) continue
@@ -170,7 +202,7 @@ internal fun GenReg.stylizeFx() {
         listOf(f("width", "Glow", 0f, 1f, 0.4f, TrackHint.WIDTH), f("dark", "Body darkness", 0f, 1f, 0.85f, TrackHint.OPACITY), speed("Turns", -4, 4, 1)),
         pass {
             val r = max(1, (p("width") * 0.012f * u).roundToInt()); val dk = p("dark")
-            PassFn { src, dst ->
+            NativePass(NP_NEON_EDGES, intArrayOf(r, sp), floatArrayOf(dk, u, t)) { src, dst ->
                 val e = Px.edges(Px.lums(src, alphaWeighted = true), w, h)
                 val gl = Px.blur(e, w, h, r)
                 for (y in 0 until h) for (x in 0 until w) {
@@ -221,7 +253,7 @@ internal fun GenReg.stylizeFx() {
             val ca = FloatArray(4) { cos(Math.toRadians(angs[it].toDouble()).toFloat()) }
             val sa = FloatArray(4) { sin(Math.toRadians(angs[it].toDouble()).toFloat()) }
             val off = sp * t * s
-            PassFn { src, dst ->
+            NativePass(NP_CMYK_HALFTONE, intArrayOf(), floatArrayOf(s, off, ca[0], ca[1], ca[2], ca[3], sa[0], sa[1], sa[2], sa[3])) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c0 = src[i]
                     if (A(c0) == 0) continue
@@ -256,7 +288,7 @@ internal fun GenReg.stylizeFx() {
         listOf(size("Dot size", 0.2f), f("amount", "Density", 0f, 1f, 0.7f), speed("Re-dot / loop", 0, 12, 0)),
         pass {
             val s = cellPx(0.004f, 0.025f, 3); val ink = col("ink"); val paper = col("paper"); val st = if (sp == 0) 0 else step(n)
-            PassFn { src, dst ->
+            NativePass(NP_STIPPLE, intArrayOf(s, ink, paper, st, seed), floatArrayOf(amt)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
                     if (A(c) == 0) continue
@@ -277,7 +309,7 @@ internal fun GenReg.stylizeFx() {
         pass {
             val s = cellPx(0.008f, 0.05f, 3); val lv = i("levels").coerceAtLeast(2); val ol = p("outline") > 0.5f; val olc = col("outline")
             fun q(v: Int) = ((v / 255f * (lv - 1)).roundToInt() * 255 / (lv - 1)).coerceIn(0, 255)
-            PassFn { src, dst ->
+            NativePass(NP_PIXEL_ART, intArrayOf(s, lv, if (ol) 1 else 0, olc), floatArrayOf()) { src, dst ->
                 val cells = cellsOf(src, s); val gw = cellsW(s); val gh = (h + s - 1) / s
                 fun opaque(ix: Int, iy: Int) = ix in 0 until gw && iy in 0 until gh && A(cells[iy * gw + ix]) >= 128
                 for (y in 0 until h) for (x in 0 until w) {
@@ -301,7 +333,7 @@ internal fun GenReg.stylizeFx() {
             )
             val shift = if (sp == 0) 0 else step(n * 4)
             val bl = bounds.left; val bt = bounds.top; val hw = bounds.width() / 2f; val hh = bounds.height() / 2f
-            PassFn { src, dst ->
+            NativePass(NP_POP_QUAD, intArrayOf(shift), floatArrayOf(bl, bt, hw, hh, amt)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val qx = floor((x + 0.5f - bl) / hw).toInt(); val qy = floor((y + 0.5f - bt) / hh).toInt()
                     if (qx !in 0..1 || qy !in 0..1) continue
@@ -319,7 +351,7 @@ internal fun GenReg.stylizeFx() {
         listOf(size("Triangle size", 0.35f), f("amount", "Facet shading", 0f, 1f, 0.3f)),
         pass {
             val s = cellPx(0.015f, 0.1f, 6).toFloat()
-            PassFn { src, dst ->
+            NativePass(NP_LOW_POLY, intArrayOf(seed), floatArrayOf(s, amt)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
                     if (A(c) == 0) continue
@@ -341,7 +373,7 @@ internal fun GenReg.stylizeFx() {
         listOf(f("threshold", "Ink", 0f, 1f, 0.8f, TrackHint.EXPOSURE), f("amount", "Wear", 0f, 1f, 0.5f, TrackHint.NOISE), speed("Stamps / loop", 0, 8, 0)),
         pass {
             val th = p("threshold"); val ink = col("ink"); val st = if (sp == 0) 0 else step(n); val sc = u / 60f
-            PassFn { src, dst ->
+            NativePass(NP_RUBBER_STAMP, intArrayOf(ink, st, seed), floatArrayOf(th, sc, amt)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
                     if (A(c) == 0) continue
@@ -359,7 +391,7 @@ internal fun GenReg.stylizeFx() {
         listOf(f("grid", "Grid size", 0f, 1f, 0.3f, TrackHint.WIDTH), amount("Line strength", 0.8f)),
         pass {
             val gs = (0.02f + p("grid") * 0.1f) * u; val paper = col("paper")
-            PassFn { src, dst ->
+            NativePass(NP_BLUEPRINT, intArrayOf(paper), floatArrayOf(gs, amt)) { src, dst ->
                 val e = Px.edges(Px.lums(src, alphaWeighted = true), w, h)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
@@ -377,7 +409,7 @@ internal fun GenReg.stylizeFx() {
         listOf(amount("Chalk", 0.8f), f("color", "Chalk color", 0f, 1f, 0.4f, TrackHint.SATURATION)),
         pass {
             val board = col("board"); val sc = u / 300f; val cs = p("color")
-            PassFn { src, dst ->
+            NativePass(NP_CHALK, intArrayOf(board, seed), floatArrayOf(sc, cs, amt)) { src, dst ->
                 val e = Px.edges(Px.lums(src, alphaWeighted = true), w, h)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
@@ -395,7 +427,7 @@ internal fun GenReg.stylizeFx() {
         listOf(n("levels", "Lines", 2, 24, 8, TrackHint.PLAIN), f("width", "Line width", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Flow", -4, 4, 0)),
         pass {
             val lv = i("levels").toFloat(); val wd = 0.08f + p("width") * 0.3f
-            PassFn { src, dst ->
+            NativePass(NP_CONTOUR_LINES, intArrayOf(max(1, (u / 250f).roundToInt()), sp), floatArrayOf(lv, wd, t)) { src, dst ->
                 val l = Px.blur(Px.lums(src), w, h, max(1, (u / 250f).roundToInt()))
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
@@ -412,7 +444,7 @@ internal fun GenReg.stylizeFx() {
         listOf(amount("Ink", 0.8f), f("bleed", "Bleed", 0f, 1f, 0.4f, TrackHint.SOFTNESS)),
         pass {
             val ink = col("ink"); val paper = col("paper"); val br = max(1, (p("bleed") * 0.01f * u).roundToInt())
-            PassFn { src, dst ->
+            NativePass(NP_INK_WASH, intArrayOf(ink, paper, br, seed), floatArrayOf(u, amt)) { src, dst ->
                 val l = Px.blur(Px.lums(src), w, h, br)
                 val e = Px.edges(Px.lums(src, alphaWeighted = true), w, h)
                 for (y in 0 until h) for (x in 0 until w) {
@@ -469,7 +501,7 @@ internal fun GenReg.materialFx() {
         listOf(bevel(), light(), amount(def = 1f), speed("Turns", -4, 4, 0)),
         pass {
             val bv = bevelPx(); val ld = lightDeg()
-            PassFn { src, dst ->
+            NativePass(NP_GOLD, intArrayOf(), floatArrayOf(bv, ld, amt)) { src, dst ->
                 val hg = heightOf(src, bv)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
@@ -489,7 +521,7 @@ internal fun GenReg.materialFx() {
         pass {
             val bv = bevelPx(); val tint = col("tint")
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
-            PassFn { src, dst ->
+            NativePass(NP_BRUSHED_METAL, intArrayOf(tint, sp, seed), floatArrayOf(bv, ca, sa, u, t, bounds.height() + 1f, amt)) { src, dst ->
                 val hg = heightOf(src, bv)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
@@ -511,7 +543,7 @@ internal fun GenReg.materialFx() {
         listOf(bevel(0.5f), light(), amount(def = 1f), speed("Turns", -4, 4, 0)),
         pass {
             val bv = bevelPx(0.1f); val ld = lightDeg()
-            PassFn { src, dst ->
+            NativePass(NP_PLASTIC, intArrayOf(), floatArrayOf(bv, ld, amt)) { src, dst ->
                 val hg = heightOf(src, bv)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
@@ -530,7 +562,7 @@ internal fun GenReg.materialFx() {
         pass {
             val bv = bevelPx(0.1f); val ld = lightDeg(); val bump = p("bumps") * 0.6f
             val f1x = bounds.left + bounds.width() * (0.25f + 0.5f * hash(1)); val f1y = bounds.top + bounds.height() * (0.25f + 0.5f * hash(2))
-            PassFn { src, dst ->
+            NativePass(NP_CLAY, intArrayOf(seed), floatArrayOf(bv, ld, bump, f1x, f1y, u, amt)) { src, dst ->
                 val hg = heightOf(src, bv)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
@@ -553,7 +585,7 @@ internal fun GenReg.materialFx() {
         listOf(bevel(0.6f), f("stripes", "Stripes", 0f, 1f, 0.5f, TrackHint.OPACITY), n("count", "Stripe count", 2, 16, 6, TrackHint.PLAIN), speed("Swirls", -4, 4, 1)),
         pass {
             val bv = bevelPx(0.12f); val str = p("stripes"); val cnt = i("count")
-            PassFn { src, dst ->
+            NativePass(NP_HARD_CANDY, intArrayOf(cnt, sp), floatArrayOf(bv, str, cx, cy, u, t)) { src, dst ->
                 val hg = heightOf(src, bv)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
@@ -575,7 +607,7 @@ internal fun GenReg.materialFx() {
         listOf(bevel(0.6f), f("clear", "See-through", 0f, 1f, 0.35f, TrackHint.OPACITY), f("sugar", "Sugar", 0f, 1f, 0.3f, TrackHint.NOISE)),
         pass {
             val bv = bevelPx(0.12f); val clr = p("clear"); val sug = p("sugar")
-            PassFn { src, dst ->
+            NativePass(NP_GUMMY, intArrayOf(seed), floatArrayOf(bv, clr, sug)) { src, dst ->
                 val hg = heightOf(src, bv)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
@@ -597,7 +629,7 @@ internal fun GenReg.materialFx() {
             val tw = 1.5f + p("width") * 0.02f * u; val gp = 2f + p("glow") * 0.05f * u; val dk = p("dark"); val tube = col("color")
             val st = step(max(1, n * 4))
             val on = if (sp == 0) 1f else if (hash(st, 1) < 0.18f) 0.15f else 0.85f + 0.15f * hash(st, 2)
-            PassFn { src, dst ->
+            NativePass(NP_NEON_TUBE, intArrayOf(tube), floatArrayOf(tw, gp, dk, on)) { src, dst ->
                 val dIn = Px.distance(src, w, h, cap = tw * 4f)
                 val dOut = Px.distance(src, w, h, outside = true, cap = gp * 4f)
                 for (y in 0 until h) for (x in 0 until w) {
@@ -622,7 +654,7 @@ internal fun GenReg.materialFx() {
         pass {
             val rp = (0.01f + p("size") * 0.06f) * u; val bv = bevelPx()
             val ox = bounds.left - bounds.width() * (0.3f + hash(3) * 0.5f); val oy = bounds.top + bounds.height() * hash(4)
-            PassFn { src, dst ->
+            NativePass(NP_WOOD, intArrayOf(seed), floatArrayOf(rp, bv, ox, oy, u, amt)) { src, dst ->
                 val hg = heightOf(src, bv)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
@@ -642,7 +674,7 @@ internal fun GenReg.materialFx() {
         listOf(size("Vein size", 0.4f), amount(def = 0.85f), bevel(0.3f)),
         pass {
             val vs = (0.08f + p("size") * 0.4f) * u; val bv = bevelPx(); val tint = col("tint")
-            PassFn { src, dst ->
+            NativePass(NP_MARBLE, intArrayOf(tint, seed), floatArrayOf(vs, bv, amt)) { src, dst ->
                 val hg = heightOf(src, bv)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
@@ -677,7 +709,7 @@ internal fun GenReg.materialFx() {
         listOf(f("fuzz", "Fuzz", 0f, 1f, 0.5f, TrackHint.NOISE), amount(def = 0.9f)),
         pass {
             val fz = p("fuzz"); val edge = 1f + fz * 0.01f * u
-            PassFn { src, dst ->
+            NativePass(NP_FELT, intArrayOf(seed), floatArrayOf(edge, u, amt)) { src, dst ->
                 val dIn = Px.distance(src, w, h, cap = edge * 2f)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
@@ -696,7 +728,7 @@ internal fun GenReg.materialFx() {
         listOf(size("Grain", 0.3f), b("stitch", "Stitches", true), amount(def = 0.85f)),
         pass {
             val gs = (0.006f + p("size") * 0.03f) * u; val stitch = p("stitch") > 0.5f; val sd = 0.025f * u; val thread = col("thread")
-            PassFn { src, dst ->
+            NativePass(NP_LEATHER, intArrayOf(if (stitch) 1 else 0, thread, seed), floatArrayOf(gs, sd, u, amt)) { src, dst ->
                 val dIn = Px.distance(src, w, h, cap = sd * 2f)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
@@ -716,7 +748,7 @@ internal fun GenReg.materialFx() {
         pass {
             val lv = i("levels").coerceAtLeast(2); val bw = 1.5f + p("border") * 0.025f * u; val metal = col("metal")
             fun q(v: Float) = (v * (lv - 1)).roundToInt() / (lv - 1f)
-            PassFn { src, dst ->
+            NativePass(NativePass.ENAMEL_PIN, intArrayOf(lv, sp, metal), floatArrayOf(bw, t, bounds.width() + bounds.height())) { src, dst ->
                 val dIn = Px.distance(src, w, h, cap = bw * 2f)
                 val post = IntArray(w * h) { k -> val c = src[k]; rgb(A(c), q(rf(c)), q(gf(c)), q(bf(c))) }
                 val e = Px.edges(Px.lums(post), w, h)
@@ -738,7 +770,7 @@ internal fun GenReg.materialFx() {
         listOf(f("bevel", "Puff", 0f, 1f, 0.6f, TrackHint.WIDTH), light(), amount(def = 1f), speed("Turns", -4, 4, 0)),
         pass {
             val bv = 3f + p("bevel") * 0.4f * rad; val ld = lightDeg()
-            PassFn { src, dst ->
+            NativePass(NP_PUFFY, intArrayOf(), floatArrayOf(bv, ld, amt)) { src, dst ->
                 val hg = heightOf(src, bv)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
@@ -755,7 +787,7 @@ internal fun GenReg.materialFx() {
         listOf(f("drops", "Drops", 0f, 1f, 0.5f), size("Drop size", 0.3f), speed("Slides / loop", 0, 4, 1), seed()),
         pass {
             val s = (0.03f + p("size") * 0.1f) * u; val dens = p("drops"); val bv = 2f + 0.03f * u
-            PassFn { src, dst ->
+            NativePass(NP_WET_GLOSS, intArrayOf(sp, seed), floatArrayOf(s, dens, bv, t)) { src, dst ->
                 val hg = heightOf(src, bv)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
@@ -817,7 +849,7 @@ internal fun GenReg.materialFx() {
         listOf(f("clear", "See-through", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Swirls", -4, 4, 1)),
         pass {
             val bv = 2f + 0.5f * rad; val clr = p("clear")
-            PassFn { src, dst ->
+            NativePass(NP_SOAP_BUBBLE, intArrayOf(sp, seed), floatArrayOf(bv, clr, u, t)) { src, dst ->
                 val hg = heightOf(src, bv)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]

@@ -40,6 +40,28 @@ object GifExport {
         file.parentFile?.mkdirs()
         file.outputStream().buffered(1 shl 16).use { os ->
             val gif = GifEncoder(os, o.size, o.size)
+            if (NativeCore.gifAvailable) {
+                // the native core quantizes and compresses each frame on its worker, from the
+                // bitmap's own pixels: no frame-sized arrays on the Java heap, only the finished
+                // (compressed) frames wait to be written
+                val clip = if (o.transparent && o.clipGif) o.alphaClipMap() else null
+                ParallelFrames.run(
+                    o.frames, o.size, ParallelFrames.workers(o.size, export = true),
+                    draw = { r, i, out -> r.render(prepared, doc, i / o.frames.toFloat(), out) },
+                    state = { },
+                    finish = { _, frame ->
+                        NativeCore.encodeGifFrame(frame, clip, o.colors, o.transparent, o.matteArgb, o.dither, o.delayCs)
+                            ?: throw IllegalStateException("native GIF frame failed")
+                    },
+                    use = { i, bytes ->
+                        coroutineContext.ensureActive()
+                        gif.addEncoded(bytes)
+                        progress((i + 1f) / o.frames)
+                    },
+                )
+                gif.finish()
+                return@use
+            }
             // several frames drawn and quantized at once, written in order
             ParallelFrames.run(
                 o.frames, o.size, ParallelFrames.workers(o.size, export = true),

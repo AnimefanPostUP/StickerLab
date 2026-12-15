@@ -1,0 +1,19 @@
+[package]
+name = "stickerlab_native"
+version = "0.1.0"
+edition = "2021"
+
+# Native render core for Sticker Lab (Android, arm64): pixel memory that stays off the Java heap.
+# No dependencies: the JNI and NDK calls used are few and declared by hand in src/ffi.rs.
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = true

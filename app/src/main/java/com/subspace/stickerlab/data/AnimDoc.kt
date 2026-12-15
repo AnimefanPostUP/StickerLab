@@ -430,19 +430,27 @@ data class OutputSettings(
      * above it opaque, with a ramp as wide as [clipHardness] leaves.
      */
     fun alphaClip(px: IntArray) {
+        val map = alphaClipMap()
+        for (k in px.indices) {
+            val c = px[k]
+            val na = map[c ushr 24]
+            px[k] = if (na == 0) 0 else (na shl 24) or (c and 0xFFFFFF)
+        }
+    }
+
+    /** The new alpha per alpha value (0..255) of [alphaClip]. */
+    fun alphaClipMap(): IntArray {
         val t = clipAt.coerceIn(0.002f, 1f) * 255f
         val half = (1f - clipHardness.coerceIn(0f, 1f)) * 0.5f * 255f / 2f
         val lo = t - half; val hi = t + half
-        for (k in px.indices) {
-            val c = px[k]
-            val a = (c ushr 24).toFloat()
-            val na = when {
+        return IntArray(256) { ai ->
+            val a = ai.toFloat()
+            when {
                 hi - lo < 1f -> if (a >= t) 255 else 0
                 a <= lo -> 0
                 a >= hi -> 255
                 else -> { val f = (a - lo) / (hi - lo); (f * f * (3f - 2f * f) * 255f + 0.5f).toInt() }
             }
-            px[k] = if (na == 0) 0 else (na shl 24) or (c and 0xFFFFFF)
         }
     }
 

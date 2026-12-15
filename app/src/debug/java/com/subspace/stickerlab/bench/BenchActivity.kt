@@ -18,6 +18,7 @@ import com.subspace.stickerlab.anim.GpuFx
 import com.subspace.stickerlab.anim.LayerCache
 import com.subspace.stickerlab.anim.LayerHistory
 import com.subspace.stickerlab.anim.ParallelFrames
+import com.subspace.stickerlab.anim.ScratchPool
 import com.subspace.stickerlab.anim.StickerCache
 import com.subspace.stickerlab.anim.StickerPrep
 import com.subspace.stickerlab.anim.StickerSource
@@ -95,9 +96,10 @@ class BenchActivity : Activity() {
             LayerCache.updateBudget(this)
             FramePerf.auto = false
             // --es off f1,f2: features switched off for the whole run (see setFeatures)
+            if (intent.hasExtra("gpuslots")) GpuFx.gpuSlots = intent.getIntExtra("gpuslots", 2)
             intent.getStringExtra("off")?.let { setFeatures(it.split(','), false) }
             line("device ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (${android.os.Build.SOC_MODEL}), Android ${android.os.Build.VERSION.RELEASE}, cores ${Runtime.getRuntime().availableProcessors()}")
-            line("cpuRead ${GpuFx.cpuRead}, shader pool ${com.subspace.stickerlab.anim.ShaderPool.enabled}, mesh on gpu ${com.subspace.stickerlab.anim.GpuEffects.meshOnGpu}")
+            line("cpuRead ${GpuFx.cpuRead}, shader pool ${com.subspace.stickerlab.anim.ShaderPool.enabled}, mesh on gpu ${com.subspace.stickerlab.anim.GpuEffects.meshOnGpu}, native ${com.subspace.stickerlab.anim.NativeCore.available}, parallel gpu ${GpuFx.parallel} (${GpuFx.gpuSlots} slots)")
             line("size $size, frames $frames, gpu ${GpuFx.available}, layer cache ${LayerCache.available} budget ${LayerCache.budget shr 20} MB, thermal ${thermal()}")
             val prep = StickerPrep.prepare(sticker(), (size * 0.9f).toInt(), KeySettings())
             val src = StickerSource { prep }
@@ -107,6 +109,8 @@ class BenchActivity : Activity() {
             if (mode == "export" || mode == "all") export(src, frames)
             if (mode == "hash") hashes(src, size, frames, filter)
             if (mode == "keys") keyCosts(frames)
+            if (mode == "workers") workerSweep(size, frames, filter, intent.getStringExtra("counts") ?: "1,2,3,4,5,6,8")
+            if (mode == "gif") gifRun(size, frames, filter, (intent.getStringExtra("ab") ?: "none").split(','), intent.getIntExtra("reps", 1))
             if (mode == "keptcheck") keptCheck(src, size, frames, filter, intent.getStringExtra("set") ?: "scenes")
             if (mode == "pixdiff") pixDiff(src, size, frames, filter, (intent.getStringExtra("ab") ?: "none").split(','), intent.getStringExtra("set") ?: "scenes")
             if (mode == "ab") abRun(src, size, frames, filter, intent.getStringExtra("ab") ?: "pool", intent.getStringExtra("set") ?: "scenes", intent.getIntExtra("step", 1), intent.getBooleanExtra("editor", false))
@@ -122,20 +126,35 @@ class BenchActivity : Activity() {
 
     // ---- pixel differences between features off and on ---------------------------------------
 
+    /** The projects on the device as (title, doc, their images prepared for [size]). */
+    private fun projectList(size: Int): List<Triple<String, AnimDoc, StickerSource>> = LabStore.list(this).mapNotNull { dir ->
+        runCatching {
+            val doc = LabStore.loadDoc(dir)
+            val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
+            val imgs = names.mapNotNull { n -> runCatching { n to StickerPrep.scaleTo(LabStore.loadImage(dir, n), size * 2) }.getOrNull() }.toMap()
+            val src: StickerSource = StickerCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+            Triple(LabStore.meta(dir).title.ifBlank { dir.name }, doc, src)
+        }.getOrNull()
+    }
+
     private fun pixDiff(src: StickerSource, size: Int, frames: Int, filter: String?, features: List<String>, set: String) {
         line("")
         line("== pixel diff $features ($set): max channel diff, pixels differing (>2 levels) per frame avg")
-        val list = if (set == "effects") effectScenes(frames) else scenes(frames)
+        val list: List<Triple<String, AnimDoc, StickerSource>> = when (set) {
+            "projects" -> projectList(size)
+            "effects" -> effectScenes(frames).map { Triple(it.first, it.second, src) }
+            else -> scenes(frames).map { Triple(it.first, it.second, src) }
+        }
         val a = IntArray(size * size); val b = IntArray(size * size)
-        for ((name, d0) in list) {
-            if (filter != null && !name.contains(filter, true)) continue
+        for ((name, d0, src) in list) {
+            if (filter != null && filter.split(',').none { name.contains(it, true) }) continue
             val d = Migration.upgrade(d0)
             var maxD = 0; var cnt = 0L
             for (i in listOf(0, 7, 13, 22)) {
                 setFeatures(features, false); reset()
-                FrameRenderer(size).render(src, d, i, frames).also { it.getPixels(a, 0, size, 0, 0, size, size); it.recycle() }
+                FrameRenderer(size, exact = set == "projects").render(src, d, i, frames).also { it.getPixels(a, 0, size, 0, 0, size, size); it.recycle() }
                 setFeatures(features, true); reset()
-                FrameRenderer(size).render(src, d, i, frames).also { it.getPixels(b, 0, size, 0, 0, size, size); it.recycle() }
+                FrameRenderer(size, exact = set == "projects").render(src, d, i, frames).also { it.getPixels(b, 0, size, 0, 0, size, size); it.recycle() }
                 if (i == 7) for ((tag, px) in listOf("a" to a, "b" to b)) {
                     val bmp = Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888)
                     File(getExternalFilesDir(null), "pd_${name.lowercase().replace(Regex("[^a-z0-9]+"), "_")}_$tag.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -149,6 +168,8 @@ class BenchActivity : Activity() {
                 }
             }
             setFeatures(features, false)
+            val nr = com.subspace.stickerlab.anim.NativeCore.passRuns.getAndSet(0); val nm = com.subspace.stickerlab.anim.NativeCore.passMisses.getAndSet(0)
+            line("N %-28s native runs %d, handed back %d".format(name, nr, nm))
             line("D %-28s max %3d  differing %7.0f px/frame (%.2f %%)".format(name, maxD, cnt / 4.0, cnt / 4.0 * 100 / (size * size)))
         }
     }
@@ -245,6 +266,12 @@ class BenchActivity : Activity() {
     /** Hook for further experiments (see [setFeatures]). */
     private fun extraFeature(f: String, on: Boolean) {
         if (f == "meshgpu") { com.subspace.stickerlab.anim.GpuEffects.meshOnGpu = on; return }
+        if (f == "parallel") { GpuFx.parallel = on; return }
+        if (f == "gated") { ParallelFrames.gated = on; return }
+        if (f == "gpu") { GpuFx.enabled = on; return }
+        if (f == "passes") { com.subspace.stickerlab.anim.NativeCore.passes = on; return }
+        if (f == "nativegif") { com.subspace.stickerlab.anim.NativeCore.gif = on; return }
+        if (f == "native") { com.subspace.stickerlab.anim.NativeCore.enabled = on; return }
         throw IllegalArgumentException("unknown feature $f")
     }
 
@@ -275,7 +302,7 @@ class BenchActivity : Activity() {
         var sumA = 0.0; var sumB = 0.0; var n = 0
         val ratios = ArrayList<Double>()
         for ((name, d0, src) in list) {
-            if (filter != null && !name.contains(filter, true)) continue
+            if (filter != null && filter.split(',').none { name.contains(it, true) }) continue
             val d = Migration.upgrade(d0)
             try {
                 val all = Array(2) { ArrayList<Double>() }
@@ -327,7 +354,7 @@ class BenchActivity : Activity() {
         }
         val at = listOf(0, 7, 13, 22)
         for ((name, d0) in scenes(frames) + effectScenes(frames)) {
-            if (filter != null && !name.contains(filter, true)) continue
+            if (filter != null && filter.split(',').none { name.contains(it, true) }) continue
             val d = Migration.upgrade(d0)
             try {
                 reset()
@@ -401,7 +428,7 @@ class BenchActivity : Activity() {
         line(if (full) "%-26s %6s %6s %6s %6s %6s %6s %6s %6s %6s %2s".format("scene", "cold", "gpu", "gpuMax", "first", "edit1", "edit2", "edit3", "drag", "cpu", "th")
         else "%-30s %7s %7s %7s %3s".format("effect", "cold", "gpu", "gpuMax", "th"))
         for ((name, d0) in list) {
-            if (filter != null && !name.contains(filter, true)) continue
+            if (filter != null && filter.split(',').none { name.contains(it, true) }) continue
             val d = Migration.upgrade(d0)
             try {
                 reset()
@@ -438,7 +465,7 @@ class BenchActivity : Activity() {
         line("%-24s %3s %6s %6s %6s %6s %6s %6s %6s %6s %6s %2s".format("project", "els", "cold", "gpu", "gpuMax", "first", "edit1", "edit2", "edit3", "drag", "cpu", "th"))
         for (dir in dirs) {
             val name = runCatching { LabStore.meta(dir).title }.getOrNull()?.ifBlank { null } ?: dir.name
-            if (filter != null && !name.contains(filter, true)) continue
+            if (filter != null && filter.split(',').none { name.contains(it, true) }) continue
             try {
                 val doc = LabStore.loadDoc(dir)
                 val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
@@ -461,6 +488,112 @@ class BenchActivity : Activity() {
                 line("%-30s FAILED %s: %s".format(name.take(30), t.javaClass.simpleName, t.message))
             }
         }
+        reset()
+    }
+
+    /**
+     * Export throughput and peak Java heap per worker count, on the projects ([filter]: comma list of
+     * name parts) at [size]: each worker its own exact renderer with kept layers, as ParallelFrames.
+     */
+    private fun workerSweep(size: Int, frames: Int, filter: String?, counts: String) {
+        val rt = Runtime.getRuntime()
+        line("")
+        line("== workers at ${size}px, $frames frames; heap max ${rt.maxMemory() shr 20} MB, auto = ${ParallelFrames.workers(size, export = true)}")
+        line("%-24s %2s %9s %9s %8s %s".format("project", "w", "ms/frame", "speedup", "peakMB", "th"))
+        val ns = counts.split(',').map { it.trim().toInt() }
+        for (dir in LabStore.list(this)) {
+            val name = runCatching { LabStore.meta(dir).title }.getOrNull()?.ifBlank { null } ?: dir.name
+            if (filter != null && filter.split(',').none { name.contains(it, true) }) continue
+            try {
+                val doc = Migration.upgrade(LabStore.loadDoc(dir))
+                val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
+                val imgs = names.mapNotNull { n -> runCatching { n to StickerPrep.scaleTo(LabStore.loadImage(dir, n), size * 2) }.getOrNull() }.toMap()
+                val src = StickerCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+                var one = 0.0
+                for (w in ns) {
+                    reset(); ScratchPool.clear(); System.gc(); Thread.sleep(300)
+                    val base = rt.totalMemory() - rt.freeMemory()
+                    var peak = base
+                    val run = java.util.concurrent.atomic.AtomicBoolean(true)
+                    val sampler = Thread { while (run.get()) { peak = maxOf(peak, rt.totalMemory() - rt.freeMemory()); Thread.sleep(5) } }.apply { start() }
+                    val next = AtomicInteger(0)
+                    var err: Throwable? = null
+                    val t0 = System.nanoTime()
+                    List(w) {
+                        Thread {
+                            try {
+                                val r = FrameRenderer(size, keepLayers = true, exact = true)
+                                while (true) {
+                                    val i = next.getAndIncrement()
+                                    if (i >= frames) break
+                                    r.render(src, doc, i, frames).recycle()
+                                }
+                            } catch (t: Throwable) { err = t }
+                        }.apply { start() }
+                    }.forEach { it.join() }
+                    val ms = (System.nanoTime() - t0) / 1e6 / frames
+                    run.set(false); sampler.join()
+                    if (one == 0.0) one = ms
+                    line("%-24s %2d %9.2f %8.2fx %8d %d%s".format(name.take(24), w, ms, one / ms, (peak - base) shr 20, thermal(), err?.let { "  FAILED ${it.javaClass.simpleName}" } ?: ""))
+                }
+            } catch (t: Throwable) {
+                line("%-24s FAILED %s: %s".format(name.take(24), t.javaClass.simpleName, t.message))
+            }
+        }
+        reset()
+    }
+
+    /**
+     * The real GIF export (GifExport.write: ParallelFrames, quantizer, encoder) of the projects
+     * ([filter]) at [size] with [frames], once with the [ab] features off (A) and once on (B),
+     * alternating [reps] times: wall time, peak Java heap, frames drawn again after running out
+     * of memory, failures.
+     */
+    private fun gifRun(size: Int, frames: Int, filter: String?, ab: List<String>, reps: Int) {
+        val rt = Runtime.getRuntime()
+        line("")
+        line("== gif export at ${size}px, $frames frames, A = $ab off, B = on; heap max ${rt.maxMemory() shr 20} MB, cores ${rt.availableProcessors()}")
+        line("%-24s %s %9s %8s %6s %s".format("project", "v", "ms/frame", "peakMB", "retry", "workers crc"))
+        val out = java.io.File(cacheDir, "bench.gif")
+        var sumA = 0.0; var sumB = 0.0
+        var crcA = 0L; var differ = 0
+        for (dir in LabStore.list(this)) {
+            val name = runCatching { LabStore.meta(dir).title }.getOrNull()?.ifBlank { null } ?: dir.name
+            if (filter != null && filter.split(',').none { name.contains(it, true) }) continue
+            try {
+                val d0 = LabStore.loadDoc(dir)
+                val doc = d0.copy(output = d0.output.copy(size = size, frames = frames))
+                val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
+                val imgs = names.mapNotNull { n -> runCatching { n to LabStore.loadImage(dir, n) }.getOrNull() }.toMap()
+                repeat(reps) {
+                    for (on in listOf(false, true)) {
+                        setFeatures(ab, on)
+                        reset(); ScratchPool.clear(); System.gc(); Thread.sleep(300)
+                        val base = rt.totalMemory() - rt.freeMemory()
+                        var peak = base
+                        val run = java.util.concurrent.atomic.AtomicBoolean(true)
+                        val sampler = Thread { while (run.get()) { peak = maxOf(peak, rt.totalMemory() - rt.freeMemory()); Thread.sleep(5) } }.apply { start() }
+                        val retry0 = ParallelFrames.throttled.get()
+                        val w = ParallelFrames.workers(size, export = true)
+                        val t0 = System.nanoTime()
+                        val err = runCatching { kotlinx.coroutines.runBlocking { com.subspace.stickerlab.anim.GifExport.write(imgs, doc, out) {} } }.exceptionOrNull()
+                        val ms = (System.nanoTime() - t0) / 1e6 / frames
+                        run.set(false); sampler.join()
+                        if (err == null) { if (on) sumB += ms else sumA += ms }
+                        val crc = if (err == null) java.util.zip.CRC32().also { c -> c.update(out.readBytes()) }.value else -1L
+                        val same = if (!on) { crcA = crc; "" } else if (crc == crcA) " same" else " DIFFERENT"
+                        if (on && crc != crcA) differ++
+                        line("%-24s %s %9.1f %8d %6d %d %08x%s%s".format(name.take(24), if (on) "B" else "A", ms, (peak - base) shr 20,
+                            ParallelFrames.throttled.get() - retry0, w, crc, same, err?.let { "  FAILED ${it.javaClass.simpleName}: ${it.message?.take(60)}" } ?: ""))
+                    }
+                }
+            } catch (t: Throwable) {
+                line("%-24s FAILED %s: %s".format(name.take(24), t.javaClass.simpleName, t.message))
+            }
+        }
+        setFeatures(ab, true)
+        out.delete()
+        line("TOTAL ms/frame A %.1f  B %.1f  B/A %.3f, outputs different: %d".format(sumA, sumB, if (sumA > 0) sumB / sumA else 0.0, differ))
         reset()
     }
 

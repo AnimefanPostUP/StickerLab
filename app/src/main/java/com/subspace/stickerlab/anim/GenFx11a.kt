@@ -25,6 +25,23 @@ import kotlin.math.sqrt
  * and runs them). Part two: GenFx11b.kt. The helpers below are shared by both parts.
  */
 
+// native (Rust) pass ids: keep in step with app/src/main/rust/src/passes_11a.rs
+private const val NP_RISOGRAPH = 301
+private const val NP_PHOTOCOPY = 302
+private const val NP_RECEIPT_PRINT = 303
+private const val NP_E_INK = 304
+private const val NP_OSCILLOSCOPE = 305
+private const val NP_CIRCLE_PACK = 306
+private const val NP_RIDGELINES = 307
+private const val NP_FLOW_LINES = 308
+private const val NP_FUSE_BEADS = 309
+private const val NP_EMBROIDERY = 310
+private const val NP_STENCIL_SPRAY = 311
+private const val NP_PAPER_LAYERS = 312
+private const val NP_SHRINK_WRAP = 313
+private const val NP_RELIGHT = 314
+private const val NP_SILHOUETTE = 315
+
 // ---- helpers shared by the eleventh set ---------------------------------------------------------------
 
 /** The straight ARGB pixels (w × h) of a picture drawn by [draw]; allocated once per frame, in a maker. */
@@ -125,7 +142,7 @@ internal fun GenReg.eleventhFxA() {
             val dx1 = cos(a1) * off; val dy1 = sin(a1) * off; val dx2 = cos(a2) * off; val dy2 = sin(a2) * off
             val gr = p("grain"); val c1 = col("ink1"); val c2 = col("ink2"); val pap = col("paper")
             val gs = max(1f, u * 0.004f)
-            PassFn { src, dst ->
+            NativePass(NP_RISOGRAPH, intArrayOf(k, seed, c1, c2, pap), floatArrayOf(dx1, dy1, dx2, dy2, gr, gs)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val s1 = sample(src, x + 0.5f - dx1, y + 0.5f - dy1); val s2 = sample(src, x + 0.5f - dx2, y + 0.5f - dy2)
                     val al = max(A(s1), A(s2)); if (al == 0) continue
@@ -159,7 +176,7 @@ internal fun GenReg.eleventhFxA() {
             val e = 1.6f + amt * 6f; val ton = p("toner"); val gs = max(1f, u * 0.003f)
             val bx0 = bounds.left; val by0 = bounds.top; val bx1 = bounds.right; val by1 = bounds.bottom
             val edge = max(1f, min(bounds.width(), bounds.height()) * 0.18f)
-            PassFn { src, dst ->
+            NativePass(NP_PHOTOCOPY, intArrayOf(k, seed), floatArrayOf(ca, sa, shx, shy, e, ton, gs, bx0, by0, bx1, by1, edge, cx, cy)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val dx = x + 0.5f - cx; val dy = y + 0.5f - cy
                     val s = sample(src, cx + dx * ca - dy * sa - shx, cy + dx * sa + dy * ca - shy)
@@ -184,7 +201,7 @@ internal fun GenReg.eleventhFxA() {
             val fd = p("fade"); val ink = col("ink"); val pap = col("paper")
             val yp = if (sp == 0) Float.MAX_VALUE else bounds.top + cl(fr(n * t) * 1.35f) * bounds.height()
             val hw = max(1f, bounds.width() / 2f)
-            PassFn { src, dst ->
+            NativePass(NP_RECEIPT_PRINT, intArrayOf(cs, ink, pap, seed), floatArrayOf(fd, yp, hw, cx)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val s = src[y * w + x]; if (A(s) == 0) continue
                     val i = x / cs; val j = y / cs
@@ -212,7 +229,7 @@ internal fun GenReg.eleventhFxA() {
             val ghost = if (sp != 0 && amt > 0f) picture { c, p -> p.isFilterBitmap = true; drawAt(c, p, floor(n * t) / n) } else null
             val ink = col("ink"); val pap = col("paper")
             val black = sp != 0 && q < 0.05f; val inv = sp != 0 && q >= 0.05f && q < 0.1f
-            PassFn { src, dst ->
+            val body = PassFn { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val idx = y * w + x
                     val s = src[idx]; val g = if (ghost != null) ghost[idx] else 0
@@ -224,6 +241,9 @@ internal fun GenReg.eleventhFxA() {
                     dst[idx] = withA(if (black) ink else mix(ink, pap, cl(v)), al)
                 }
             }
+            // native only without the ghost picture (a frame-sized array it cannot be handed)
+            if (ghost != null) body
+            else NativePass(NP_E_INK, intArrayOf(ink, pap, if (black) 1 else 0, if (inv) 1 else 0), floatArrayOf(lv), body)
         },
         colors = listOf(col("ink", "Ink", 0xFF262624), col("paper", "Screen", 0xFFDCDAD2)),
     )
@@ -234,7 +254,10 @@ internal fun GenReg.eleventhFxA() {
         pass {
             val gr = max(1, ((0.004f + p("width") * 0.02f) * u).toInt()); val cc = col("color"); val scr = p("screen") > 0.5f
             val sweep = n * t
-            PassFn { src, dst ->
+            NativePass(
+                NP_OSCILLOSCOPE, intArrayOf(gr, cc, if (scr) 1 else 0, sp),
+                floatArrayOf(sweep, amt, cx, cy, bounds.left - gr * 3, bounds.right + gr * 3, bounds.top - gr * 3, bounds.bottom + gr * 3),
+            ) { src, dst ->
                 val al = alphas(src)
                 val la = FloatArray(src.size) { i -> al[i] * lum(src[i]) }
                 val e1 = Px.edges(al, w, h); val e2 = Px.edges(la, w, h)
@@ -336,7 +359,7 @@ internal fun GenReg.eleventhFxA() {
         pass {
             val s0 = max(4, ((0.03f + p("size") * 0.12f) * u).toInt())
             val lv = i("levels").coerceIn(1, 4); val gap = p("gap")
-            PassFn { src, dst ->
+            NativePass(NP_CIRCLE_PACK, intArrayOf(s0, lv, sp, seed), floatArrayOf(gap, t)) { src, dst ->
                 val sizes = IntArray(lv) { l -> max(2, s0 shr l) }
                 val grids = Array(lv) { l -> cellGrid(src, sizes[l]) }
                 // a cell is one circle when it is covered and its four quarters look alike (the smallest: when covered)
@@ -449,7 +472,10 @@ internal fun GenReg.eleventhFxA() {
             val lc = col("line"); val pc = col("panel"); val panel = p("panel") > 0.5f
             val x0 = max(0, bounds.left.toInt()); val x1 = min(w, bounds.right.toInt() + 1)
             val top = max(0, (bounds.top - hh).toInt()); val bot = min(h, bounds.bottom.toInt() + 1)
-            PassFn { src, dst ->
+            NativePass(
+                NP_RIDGELINES, intArrayOf(nl, lc, pc, if (panel) 1 else 0, x0, x1, top, bot),
+                floatArrayOf(sp0, hh, lw, off, bounds.top, bounds.bottom),
+            ) { src, dst ->
                 fun v(x: Float, yb: Float): Float {
                     var s = 0f
                     for (k in -1..1) { val c = sample(src, x + k * lw * 2f, yb); s += A(c) / 255f * (0.3f + 0.7f * lum(c)) }
@@ -510,7 +536,7 @@ internal fun GenReg.eleventhFxA() {
             val ws = max(1f, (0.002f + p("size") * 0.008f) * u)
             val a0 = Math.toRadians(p("angle").toDouble()).toFloat(); val ca = cos(a0); val sa = sin(a0)
             val ph = sp * t; val con = 1f + amt * 4f
-            PassFn { src, dst ->
+            NativePass(NP_FLOW_LINES, intArrayOf(steps, sp, seed, max(1, (u * 0.01f).toInt())), floatArrayOf(ltot, ds, ws, ca, sa, ph, con)) { src, dst ->
                 val lm = FloatArray(src.size) { i -> lum(src[i]) * 0.7f + (src[i] ushr 24) / 255f * 0.3f }
                 val bl = Px.blur(lm, w, h, max(1, (u * 0.01f).toInt()))
                 val tx = FloatArray(src.size); val ty = FloatArray(src.size)
@@ -609,7 +635,7 @@ internal fun GenReg.eleventhFxA() {
         pass {
             val s = max(3, ((0.015f + p("size") * 0.05f) * u).toInt()); val pal = p("palette") > 0.5f
             val pw = 2f + amt * 5f; val ro = 0.47f + amt * 0.06f; val ri = 0.18f * (1f - amt * 0.7f)
-            PassFn { src, dst ->
+            NativePass(NP_FUSE_BEADS, intArrayOf(s, if (pal) 1 else 0), floatArrayOf(pw, ro, ri)) { src, dst ->
                 val g = cellGrid(src, s)
                 val snapped = IntArray(g.c.size) { k ->
                     val v = g.c[k]
@@ -648,7 +674,7 @@ internal fun GenReg.eleventhFxA() {
             val sw = max(1.2f, u * 0.006f); val sl = max(2f, (0.01f + p("size") * 0.04f) * u)
             val bw = (0.005f + p("border") * 0.03f) * u; val a0 = Math.toRadians(p("angle").toDouble()).toFloat()
             val bc = col("border"); val shp = sp * t
-            PassFn { src, dst ->
+            NativePass(NP_EMBROIDERY, intArrayOf(sp, seed, bc), floatArrayOf(sw, sl, bw, a0, shp, rad)) { src, dst ->
                 val d = Px.distance(src, w, h, cap = bw + 3f)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]; if (A(s) == 0) continue
@@ -684,7 +710,7 @@ internal fun GenReg.eleventhFxA() {
             val c1 = col("paint"); val c2 = col("paint2"); val two = p("two") > 0.5f
             val dw = max(2, (u * 0.012f).toInt()); val dmax = (0.05f + dr * 0.25f) * u
             val grow = if (sp == 0) 1f else 0.25f + 0.75f * (0.5f - 0.5f * cos(TAU * n * t))
-            PassFn { src, dst ->
+            NativePass(NP_STENCIL_SPRAY, intArrayOf(c1, c2, if (two) 1 else 0, dw, seed), floatArrayOf(lv, sr, dr, dmax, grow)) { src, dst ->
                 val ink = IntArray(src.size) { i ->
                     val s = src[i]
                     if (A(s) < 128) 0 else { val l = lum(s); if (l < lv) 1 else if (two && l < lv + 0.25f) 2 else 0 }
@@ -728,7 +754,7 @@ internal fun GenReg.eleventhFxA() {
             val a = Math.toRadians((p("angle") + (if (sp == 0) 0f else 25f * osc(sp))).toDouble()).toFloat()
             val dp = (0.003f + p("depth") * 0.012f) * u
             val sx = -cos(a) * dp; val sy = -sin(a) * dp
-            PassFn { src, dst ->
+            NativePass(NP_PAPER_LAYERS, intArrayOf(nl, max(1, (u * 0.005f).toInt()), seed), floatArrayOf(sx, sy)) { src, dst ->
                 val lm = Px.blur(FloatArray(src.size) { i -> lum(src[i]) }, w, h, max(1, (u * 0.005f).toInt()))
                 val lvl = IntArray(src.size) { i -> if (A(src[i]) < 100) -1 else (lm[i] * nl).toInt().coerceIn(0, nl - 1) }
                 val sr = FloatArray(nl); val sg = FloatArray(nl); val sb = FloatArray(nl); val cnt = FloatArray(nl)
@@ -801,7 +827,7 @@ internal fun GenReg.eleventhFxA() {
         pass {
             val mg = (0.005f + p("margin") * 0.04f) * u; val sc = max(3f, (0.03f + p("size") * 0.12f) * u)
             val la = TAU * (if (sp == 0) 0.125f else sp * t); val lx = cos(la); val ly = sin(la)
-            PassFn { src, dst ->
+            NativePass(NP_SHRINK_WRAP, intArrayOf(seed), floatArrayOf(mg, sc, lx, ly, amt)) { src, dst ->
                 val dOut = Px.distance(src, w, h, outside = true, cap = mg + 2f)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]
@@ -851,7 +877,7 @@ internal fun GenReg.eleventhFxA() {
         pass {
             val bv = (0.02f + p("bevel") * 0.12f) * u; val deg = p("angle") + 360f * sp * t
             val amb = p("ambient"); val sh = p("shine"); val lc = col("color")
-            PassFn { src, dst ->
+            NativePass(NP_RELIGHT, intArrayOf(lc), floatArrayOf(bv, deg, amb, sh, amt)) { src, dst ->
                 val hg = heightOf(src, bv)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]; if (A(s) == 0) continue
@@ -879,7 +905,7 @@ internal fun GenReg.eleventhFxA() {
             val lx = cos(a); val ly = sin(a)
             val shc = col("shadow"); val rc = col("rim"); val s1 = col("sky"); val sun = p("sun") > 0.5f
             val scx = cx + lx * rad * 0.25f; val scy = cy + ly * rad * 0.25f; val sr = rad * 1.2f
-            PassFn { src, dst ->
+            NativePass(NP_SILHOUETTE, intArrayOf(shc, rc, s1, if (sun) 1 else 0), floatArrayOf(rw, lx, ly, scx, scy, sr)) { src, dst ->
                 val al = alphas(src)
                 val d = Px.distance(src, w, h, cap = rw + 2f)
                 val b = Px.blur(al, w, h, 2)

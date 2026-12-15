@@ -275,6 +275,9 @@ abstract class Effects(val w: Int, val h: Int) {
      */
     internal abstract fun readPixels(layer: Layer, out: IntArray? = null): IntArray
 
+    /** The layer as a w × h ARGB_8888 bitmap, as [readPixels] reads it (not to be recycled); null = not possible. */
+    internal open fun readBitmap(layer: Layer): Bitmap? = null
+
     /** An effect failed (it is left out of the frame): logged once per effect type. */
     protected open fun onError(m: VisualMod, e: Throwable) {
         if (failedTypes.add(m.type)) runCatching { android.util.Log.w("StickerLab", "effect ${m.type} failed", e) }
@@ -1715,6 +1718,11 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
         }
         result.setPixels(px, 0, w, 0, 0, w, h)
         return Out.DRAWN
+    }
+
+    override fun readBitmap(layer: Layer): Bitmap? {
+        val b = layer.bitmap
+        return if (b.width == w && b.height == h && b.config == Bitmap.Config.ARGB_8888) b else null
     }
 
     override fun readPixels(layer: Layer, out0: IntArray?): IntArray {

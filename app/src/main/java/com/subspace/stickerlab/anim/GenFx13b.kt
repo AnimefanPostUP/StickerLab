@@ -24,6 +24,25 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+// NativePass ids (keep in step with passes_13b.rs)
+private const val NP_WATERLINE = 501
+private const val NP_FLY_EYE = 502
+private const val NP_ZEBRA_STRIPES = 503
+private const val NP_SPLIT_PRISM = 504
+private const val NP_HIGH_ISO = 505
+private const val NP_FILMED_SCREEN = 506
+private const val NP_TEARY_EYES = 507
+private const val NP_MIGRAINE_AURA = 508
+private const val NP_VR_VIEW = 509
+private const val NP_CRYSTAL_BALL = 510
+private const val NP_FLY_SCREEN = 511
+private const val NP_SPLIT_DIOPTER = 512
+private const val NP_POLARIZER = 513
+private const val NP_SCREEN_GLARE = 514
+private const val NP_SMUDGED_SCREEN = 515
+
+private fun b13Int(b: Boolean) = if (b) 1 else 0
+
 /*
  * The thirteenth set, part b (25): lens & film (the Screen space tab): what the lens, the eye or the
  * screen in between does to the view. Helpers in GenFx12a.kt. CPU only.
@@ -116,7 +135,7 @@ internal fun GenReg.thirteenthFxB() {
             val r = scr(); val wc = col("color"); val tn = p("tint"); val ph = TAU * n * t
             val y0 = r.top + p("level") * r.height(); val amp = u * 0.02f; val wl = u * 0.25f; val ampW = amt * u * 0.01f
             val drops = p("drops") > 0.5f; val dsz = u * 0.05f; val men = max(1f, u * 0.006f); val rim = mix(wc, black, 0.4f)
-            PassFn { src, dst ->
+            NativePass(NP_WATERLINE, intArrayOf(wc, rim, b13Int(drops), seed), floatArrayOf(tn, ph, y0, amp, wl, ampW, dsz, men, r.bottom, r.height())) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val qi = y * w + x
                     val yl = y0 + sin(x / wl * TAU + ph) * amp + sin(x / wl * TAU * 2.3f - ph * 2f) * amp * 0.3f
@@ -240,7 +259,7 @@ internal fun GenReg.thirteenthFxB() {
             val r = scr(); val cs = max(6f, (0.04f + p("size") * 0.12f) * u); val rowH = cs * 0.866f
             val k = r.width() / cs * 0.8f; val sh = if (sp == 0) 0f else osc(n) * r.width() * 0.1f; val amb = p("amber") > 0.5f
             val vx = r.centerX(); val vy = r.centerY()
-            PassFn { src, dst ->
+            NativePass(NP_FLY_EYE, intArrayOf(b13Int(amb)), floatArrayOf(cs, rowH, k, sh, vx, vy, amt)) { src, dst ->
                 for (y in 0 until h) {
                     val jr = Math.round(y / rowH)
                     for (x in 0 until w) {
@@ -270,7 +289,7 @@ internal fun GenReg.thirteenthFxB() {
         pass {
             if (amt <= 0f) return@pass null
             val th = p("threshold"); val per = max(4f, (0.01f + p("size") * 0.04f) * u); val mv = sp * t
-            PassFn { src, dst ->
+            NativePass(NP_ZEBRA_STRIPES, intArrayOf(), floatArrayOf(th, per, mv, amt)) { src, dst ->
                 for (qi in src.indices) {
                     val s = src[qi]
                     if (A(s) == 0 || lum(s) < th) { dst[qi] = s; continue }
@@ -291,7 +310,7 @@ internal fun GenReg.thirteenthFxB() {
             val focus = sm(0.3f, 0.45f, q) * (1f - sm(0.75f, 0.9f, q))
             val off = amt * rad * 0.5f * (1f - focus); val ring = p("ring") > 0.5f; val r2 = rad * 1.45f; val mp = max(2f, u * 0.008f)
             val veil = 0xFFE8E4DA.toInt()
-            PassFn { src, dst ->
+            NativePass(NP_SPLIT_PRISM, intArrayOf(b13Int(ring), seed), floatArrayOf(rad, ox, oy, off, r2, mp)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val qi = y * w + x; val dx = x + 0.5f - ox; val dy = y + 0.5f - oy; val d = sqrt(dx * dx + dy * dy)
                     var s = when {
@@ -318,7 +337,7 @@ internal fun GenReg.thirteenthFxB() {
         pass {
             if (amt <= 0f) return@pass null
             val fk = step(n) * 7919; val gs = max(1, ((0.002f + p("size") * 0.01f) * u).toInt()); val bd = p("banding")
-            PassFn { src, dst ->
+            NativePass(NP_HIGH_ISO, intArrayOf(fk, gs, seed), floatArrayOf(bd, amt)) { src, dst ->
                 for (y in 0 until h) {
                     val band = (hash(y / (gs * 2), fk, 9) - 0.5f) * 0.12f * bd
                     for (x in 0 until w) {
@@ -345,7 +364,7 @@ internal fun GenReg.thirteenthFxB() {
             val bandY = r.top + fr(n * t) * r.height() * 1.3f - r.height() * 0.15f; val band = p("band") > 0.5f
             val f1 = 1f / max(1.5f, u * 0.0125f); val f2 = f1 * 0.93f
             val c1 = cos(0.21f); val s1 = sin(0.21f); val c2 = cos(-0.17f); val s2 = sin(-0.17f); val ph = TAU * t
-            PassFn { src, dst ->
+            NativePass(NP_FILMED_SCREEN, intArrayOf(b13Int(band)), floatArrayOf(ks, ox, oy, ps, bh, bandY, f1, f2, c1, s1, c2, s2, ph, amt, r.height())) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val qi = y * w + x; val v = (y - oy) / r.height()
                     val s = sample(src, ox + (x + 0.5f - ox) * (1f + ks * v * 2f), oy + (y + 0.5f - oy) * (1f + ks * 0.3f))
@@ -418,7 +437,7 @@ internal fun GenReg.thirteenthFxB() {
             val top = r.bottom - well * p("height") * r.height() * 0.45f; val amp = u * 0.008f; val men = max(1f, u * 0.008f)
             val lid = if (p("blink") > 0.5f && q > 0.84f && q < 0.97f) sin(PIF * (q - 0.84f) / 0.13f) else 0f
             val wc = col("color")
-            PassFn { src, dst ->
+            NativePass(NP_TEARY_EYES, intArrayOf(wc), floatArrayOf(r.top, r.bottom, r.height(), top, amp, men, lid, ph, u, amt)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val qi = y * w + x
                     if (lid > 0f && (y < r.top + lid * r.height() * 0.5f || y > r.bottom - lid * r.height() * 0.5f)) { dst[qi] = black; continue }
@@ -471,7 +490,7 @@ internal fun GenReg.thirteenthFxB() {
             val rad = lerp(0.08f, 0.75f, q) * mn
             val ox = r.centerX() + r.width() * 0.08f; val oy = r.centerY() - r.height() * 0.05f
             val zz = i("zigs").toFloat(); val bw = u * (0.012f + 0.03f * q); val lw = max(1.2f, u * 0.005f); val wash = p("wash")
-            PassFn { src, dst ->
+            NativePass(NP_MIGRAINE_AURA, intArrayOf(seed), floatArrayOf(fade, rad, ox, oy, zz, bw, lw, wash, amt, t)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val qi = y * w + x; val dx = x + 0.5f - ox; val dy = y + 0.5f - oy; val d = sqrt(dx * dx + dy * dy)
                     var s = src[qi]
@@ -550,7 +569,7 @@ internal fun GenReg.thirteenthFxB() {
             val lx = r.left + r.width() * 0.25f; val rx = r.left + r.width() * 0.75f; val oy = r.centerY()
             val kb = amt * 0.6f; val fg = p("fringe") * 0.04f; val sway = if (sp == 0) 0f else osc(n) * r.width() * 0.04f
             val ff = min(r.width(), r.height()) * 0.5f; val vx = r.centerX() + sway
-            PassFn { src, dst ->
+            NativePass(NP_VR_VIEW, intArrayOf(), floatArrayOf(r.centerX(), lx, rx, oy, rad, kb, fg, ff, vx, u)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val qi = y * w + x; val left = x < r.centerX(); val lcx = if (left) lx else rx
                     val nx = (x + 0.5f - lcx) / rad; val ny = (y + 0.5f - oy) / rad
@@ -577,7 +596,7 @@ internal fun GenReg.thirteenthFxB() {
             val r = scr(); val mn = min(r.width(), r.height()); val rad = (0.2f + 0.25f * p("size")) * mn
             val ox = r.centerX(); val oy = r.centerY(); val cs = max(2, ((0.008f + amt * 0.04f) * u).toInt()); val dim = if (p("dim") > 0.5f) 0.3f else 0f
             val sw = if (sp == 0) 0f else osc(n) * rad * 0.25f; val glass = 0xFFDDEEFF.toInt(); val rim = 0xFF203040.toInt()
-            PassFn { src, dst ->
+            NativePass(NP_CRYSTAL_BALL, intArrayOf(cs), floatArrayOf(rad, ox, oy, dim, sw)) { src, dst ->
                 val bl = b13Blur(src, cs)
                 for (y in 0 until h) for (x in 0 until w) {
                     val qi = y * w + x; val dx = x + 0.5f - ox; val dy = y + 0.5f - oy; val d = sqrt(dx * dx + dy * dy) / rad
@@ -603,7 +622,7 @@ internal fun GenReg.thirteenthFxB() {
             val sx = FloatArray(ns) { r.left + hash(it, 1) * r.width() }; val sy = FloatArray(ns) { r.top + hash(it, 2) * r.height() }
             val sr = FloatArray(ns) { u * (0.015f + 0.025f * hash(it, 3)) }
             val wire = 0xFF2A2A2A.toInt(); val speck = 0xFF1A1410.toInt()
-            PassFn { src, dst ->
+            NativePass(NP_FLY_SCREEN, intArrayOf(ns), floatArrayOf(per, wt, amt) + sx + sy + sr) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val qi = y * w + x
                     val fx0 = fr((x + 0.5f + sin(y / per * 0.7f) * per * 0.06f) / per); val fy0 = fr((y + 0.5f) / per)
@@ -628,7 +647,7 @@ internal fun GenReg.thirteenthFxB() {
             val r = scr(); val a = p("angle") * PIF / 180f; val ca = cos(a); val sa = sin(a); val sw = max(1f, p("seam") * u * 0.12f)
             val cs = max(2, ((0.01f + amt * 0.04f) * u).toInt()); val sgn = if (p("swap") > 0.5f) -1f else 1f
             val ox = r.centerX() + (if (sp == 0) 0f else osc(n) * r.width() * 0.12f); val oy = r.centerY()
-            PassFn { src, dst ->
+            NativePass(NP_SPLIT_DIOPTER, intArrayOf(cs), floatArrayOf(ca, sa, sw, sgn, ox, oy)) { src, dst ->
                 val bl = b13Blur(src, cs)
                 for (qi in src.indices) {
                     val x = qi % w; val y = qi / w
@@ -646,7 +665,7 @@ internal fun GenReg.thirteenthFxB() {
         pass {
             val r = scr(); val th = PIF * n * t; val ca = cos(th); val sa = sin(th)
             val bw = (0.15f + 0.5f * p("size")) * min(r.width(), r.height()); val ox = r.centerX(); val oy = r.centerY()
-            PassFn { src, dst ->
+            NativePass(NP_POLARIZER, intArrayOf(), floatArrayOf(ca, sa, bw, ox, oy, amt)) { src, dst ->
                 for (qi in src.indices) {
                     val s = src[qi]
                     if (A(s) == 0) { dst[qi] = s; continue }
@@ -667,7 +686,7 @@ internal fun GenReg.thirteenthFxB() {
             val r = scr(); val ww = (0.25f + 0.4f * p("size")) * r.width(); val wh = ww * 1.1f; val q = fr(n * t)
             val wx = lerp(r.left - ww * 0.6f, r.right + ww * 0.6f, q) - ww / 2f; val wy = r.top + r.height() * 0.15f + sin(TAU * q) * r.height() * 0.05f
             val gl = p("glare"); val soft = max(2f, ww * 0.06f); val bar = max(1.5f, ww * 0.035f); val sky = 0xFFEAF4FF.toInt(); val k = amt * 0.6f
-            PassFn { src, dst ->
+            NativePass(NP_SCREEN_GLARE, intArrayOf(), floatArrayOf(ww, wh, wx, wy, gl, soft, bar, k)) { src, dst ->
                 for (qi in src.indices) {
                     var o = src[qi]
                     if (A(o) > 0) { val l = lum(o); o = rgb(A(o), lerp(rf(o), 0.55f + l * 0.45f, k), lerp(gf(o), 0.55f + l * 0.45f, k), lerp(bf(o), 0.58f + l * 0.45f, k)) }
@@ -697,7 +716,7 @@ internal fun GenReg.thirteenthFxB() {
             val sww = mn * 0.06f; val ridge = max(2f, u * 0.006f)
             val lp = if (sp == 0) 0.5f else fr(n * t); val lx0 = lerp(r.left - r.width() * 0.3f, r.right + r.width() * 0.3f, lp); val lw0 = r.width() * 0.2f
             val smudge = 0xFFF2F6FF.toInt()
-            PassFn { src, dst ->
+            NativePass(NP_SMUDGED_SCREEN, intArrayOf(np, nw, seed), floatArrayOf(amt, sww, ridge, lx0, lw0) + px + py + pr + pc + ps + wx + wy + wr + wa) { src, dst ->
                 val cs0 = max(4, w / 24); val g = cellGrid(src, cs0)
                 for (y in 0 until h) for (x in 0 until w) {
                     val qi = y * w + x; val s = src[qi]

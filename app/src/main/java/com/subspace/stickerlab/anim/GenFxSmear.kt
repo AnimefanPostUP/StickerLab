@@ -20,6 +20,18 @@ import kotlin.math.sin
 /** The farthest grains travel (px): the GPU looks for them pixel by pixel, so this caps its loop. */
 internal const val MAX_DRIFT = 160
 
+// native (Rust) ports of the passes below: app/src/main/rust/src/passes_fire.rs
+private const val NP_PIXEL_SMEAR = 213
+private const val NP_DRIFT_AWAY = 214
+private const val NP_WIND_STREAKS = 215
+private const val NP_MELT_SMEAR = 216
+private const val NP_ECHO_SMEAR = 217
+private const val NP_CHROMA_SMEAR = 218
+private const val NP_DITHER_SMEAR = 219
+private const val NP_SAND_BLOW = 220
+private const val NP_GLITCH_DRAG = 221
+private const val NP_INK_BLEED = 222
+
 /** Smear length in px from "length"; [pulse] 0..1 of it when "speed" pulses it. */
 internal fun Gx.smearLen(lo: Float = 0.03f, span: Float = 0.4f) = max(2f, (lo + p("length") * span) * u)
 
@@ -61,7 +73,7 @@ internal fun GenReg.smearFx() {
         listOf(length(0.4f), f("fade", "Fade", 0f, 1f, 0.5f), speed("Pulses", 0, 8, 0)) + dir(3),
         pass {
             val len = pulsedLen(); val fp = 0.3f + p("fade") * 1.7f
-            PassFn { src, dst ->
+            NativePass(NP_PIXEL_SMEAR, intArrayOf(), floatArrayOf(len, fp)) { src, dst ->
                 val b = below(src)
                 for (i in src.indices) {
                     val s = src[i]; val d = b.d[i]
@@ -79,7 +91,7 @@ internal fun GenReg.smearFx() {
         listOf(amount("Grains", 0.5f), length(0.5f), speed("Drifts / loop", 1, 8, 1), b("holes", "Leaves holes", true), seed()) + dir(3),
         pass {
             val len = driftLen(); val dens = amt * 0.6f; val holes = p("holes") > 0.5f; val tq = n * t
-            PassFn { src, dst ->
+            NativePass(NP_DRIFT_AWAY, intArrayOf(seed, if (holes) 1 else 0), floatArrayOf(len, dens, tq)) { src, dst ->
                 System.arraycopy(src, 0, dst, 0, src.size)
                 if (holes) for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]
@@ -104,7 +116,7 @@ internal fun GenReg.smearFx() {
         listOf(length(0.6f), f("streaks", "Streakiness", 0f, 1f, 0.6f), speed("Gusts / loop", 1, 8, 2), seed()) + dir(3),
         pass {
             val len = smearLen(0.05f, 0.5f); val st = p("streaks"); val dl = max(3f, 0.05f * u)
-            PassFn { src, dst ->
+            NativePass(NP_WIND_STREAKS, intArrayOf(seed, n), floatArrayOf(len, st, dl, t)) { src, dst ->
                 val b = below(src)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]; val d = b.d[i]
@@ -126,7 +138,7 @@ internal fun GenReg.smearFx() {
         listOf(length(0.5f), size("Drip width", 0.4f), speed("Drips / loop", 0, 8, 1), seed()) + dir(1),
         pass {
             val len = smearLen(0.04f, 0.4f); val sc = meltCell(); val oc = meltCircle()
-            PassFn { src, dst ->
+            NativePass(NP_MELT_SMEAR, intArrayOf(seed), floatArrayOf(len, sc, oc[0], oc[1])) { src, dst ->
                 val b = below(src)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]; val d = b.d[i]
@@ -147,7 +159,7 @@ internal fun GenReg.smearFx() {
         pass {
             val nc = i("count").coerceIn(1, 8); val gap = smearLen() / nc * (if (sp == 0) 1f else 0.55f + 0.45f * pulse())
             val fp = 0.5f + p("fade") * 2f
-            PassFn { src, dst ->
+            NativePass(NP_ECHO_SMEAR, intArrayOf(nc), floatArrayOf(gap, fp)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     var out = src[y * w + x]
                     for (k in 1..nc) {
@@ -167,7 +179,7 @@ internal fun GenReg.smearFx() {
         listOf(length(0.5f), f("spread", "Spread", 0f, 1f, 0.6f), speed("Pulses", 0, 8, 0)) + dir(3),
         pass {
             val lr = pulsedLen(); val spr = p("spread"); val lg = lr * (1f - spr * 0.4f); val lb = lr * (1f - spr * 0.7f)
-            PassFn { src, dst ->
+            NativePass(NP_CHROMA_SMEAR, intArrayOf(), floatArrayOf(lr, lg, lb)) { src, dst ->
                 val b = below(src)
                 for (i in src.indices) {
                     val s = src[i]; val d = b.d[i]
@@ -188,7 +200,7 @@ internal fun GenReg.smearFx() {
         listOf(length(0.5f), size("Pixel size", 0.2f), speed("Crawls / loop", 0, 8, 2)) + dir(0),
         pass {
             val len = smearLen(); val ps = ditherPx(); val sh = if (sp == 0) 0f else fr(n * t)
-            PassFn { src, dst ->
+            NativePass(NP_DITHER_SMEAR, intArrayOf(ps), floatArrayOf(len, sh)) { src, dst ->
                 val b = below(src)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]; val d = b.d[i]
@@ -205,7 +217,7 @@ internal fun GenReg.smearFx() {
         listOf(length(0.6f), size("Clumps", 0.4f), speed("Times / loop", 1, 4, 1), seed()) + dir(3),
         pass {
             val len = driftLen(); val sc = sandCell(); val e = erosion()
-            PassFn { src, dst ->
+            NativePass(NP_SAND_BLOW, intArrayOf(seed), floatArrayOf(len, sc, e)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]
                     if (s ushr 24 == 0) continue
@@ -232,7 +244,7 @@ internal fun GenReg.smearFx() {
         listOf(length(0.6f), f("density", "Bands", 0f, 1f, 0.5f), size("Band width", 0.3f), speed("Glitches / loop", 1, 16, 6), seed()) + dir(3),
         pass {
             val len = smearLen(0.05f, 0.5f); val bw = glitchBand(); val dens = p("density"); val stp = step(n)
-            PassFn { src, dst ->
+            NativePass(NP_GLITCH_DRAG, intArrayOf(seed, stp), floatArrayOf(len, bw, dens)) { src, dst ->
                 val b = below(src)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]; val d = b.d[i]
@@ -252,7 +264,7 @@ internal fun GenReg.smearFx() {
         listOf(length(0.5f), f("wobble", "Wobble", 0f, 1f, 0.5f), speed("Flows / loop", 0, 8, 1), seed()) + dir(1),
         pass {
             val len = smearLen(); val sc = 0.06f * u; val sw = inkSway(); val sway = swayRows(sw[0], sw[1], sw[2])
-            PassFn { src, dst ->
+            NativePass(NP_INK_BLEED, intArrayOf(seed), floatArrayOf(len, sc) + sw) { src, dst ->
                 val b = below(src, sway)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]; val d = b.d[i]

@@ -31,14 +31,63 @@ internal object ParallelFrames {
         val fit = (free * 3 / 4 / perWorker).toInt()
         // an export has the app to itself (the preview waits): one more core, up to 6
         val cores = if (export) (rt.availableProcessors() - 1).coerceIn(1, 6) else (rt.availableProcessors() - 2).coerceIn(1, 5)
+        // exports run through the HeapGate of [run], which thins out heavy frames as they come:
+        // the up-front guess only for the editor's ahead workers (no gate there)
+        if (export && gated) return cores
         return minOf(cores, fit).coerceAtLeast(1)
     }
+
+    /** Exports size their workers by the cores and let the [HeapGate] watch the heap (debug switch for A/B runs). */
+    @Volatile var gated = true
 
     /** A fixed worker count from the settings (experimental; no memory check), 0 = automatic. */
     @Volatile var custom = 0
 
     /** Full-frame arrays one worker needs at its peak, since the effects borrow from the [ScratchPool]. */
     private const val PER_WORKER = 6
+
+    /**
+     * Lets as many frames be drawn at once as the Java heap holds, measured while drawing instead
+     * of guessed up front: a frame only starts while the heap is below [HIGH] of its maximum (or
+     * when nothing else is drawn), and a frame that runs out of memory is drawn again once the
+     * others are done (alone, with the scratch arrays let go). So exports can start with many
+     * workers: light frames (mostly GPU, native read-back) all run at once, heavy CPU effects
+     * thin out on their own.
+     */
+    private class HeapGate {
+        private val active = AtomicInteger(0)
+        private val rt = Runtime.getRuntime()
+
+        private fun used() = rt.totalMemory() - rt.freeMemory()
+
+        /** Enters when nothing else is drawn, or (unless [alone]) while the heap has room. */
+        private fun tryEnter(alone: Boolean): Boolean = synchronized(this) {
+            val n = active.get()
+            if (n == 0 || (!alone && used() < rt.maxMemory() * HIGH)) { active.incrementAndGet(); true } else false
+        }
+
+        suspend fun <T> run(frame: () -> Result<T>): Result<T> {
+            while (!tryEnter(alone = false)) kotlinx.coroutines.delay(4)
+            try {
+                val r = frame()
+                if (r.exceptionOrNull() !is OutOfMemoryError) return r
+            } finally {
+                active.decrementAndGet()
+            }
+            // out of memory: once the others are done, again alone
+            throttled.incrementAndGet()
+            ScratchPool.clear()
+            System.gc()
+            while (!tryEnter(alone = true)) kotlinx.coroutines.delay(4)
+            try { return frame() } finally { active.decrementAndGet() }
+        }
+    }
+
+    /** Frames drawn again after running out of memory (since the app started; for the bench). */
+    val throttled = AtomicInteger(0)
+
+    /** Share of the maximum Java heap above which no further frame starts. */
+    private const val HIGH = 0.7
 
     /** Logs the memory (Java heap, native, kept GPU layers) every [LOG_EVERY] frames to StickerLabPerf. */
     private const val LOG_EVERY = 10
@@ -73,6 +122,7 @@ internal object ParallelFrames {
         val next = AtomicInteger(0)
         // frames ahead of the one being written: bounds the memory
         val ahead = Semaphore(workers + 1)
+        val gate = HeapGate()
         val jobs = List(workers.coerceAtMost(n.coerceAtLeast(1))) {
             launch(Dispatchers.Default) {
                 val r = FrameRenderer(size, keepLayers = true, exact = true)
@@ -83,7 +133,7 @@ internal object ParallelFrames {
                     val i = next.getAndIncrement()
                     if (i >= n) { ahead.release(); break }
                     coroutineContext.ensureActive()
-                    val res = runCatching { draw(r, i, out); finish(st, out) }
+                    val res = gate.run { runCatching { draw(r, i, out); finish(st, out) } }
                     val d = results[i] ?: break
                     res.fold({ d.complete(it) }, { d.completeExceptionally(it) })
                 }

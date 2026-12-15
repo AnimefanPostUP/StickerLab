@@ -49,6 +49,12 @@ class GifEncoder(private val out: OutputStream, private val width: Int, private 
         out.write(0) // block terminator
     }
 
+    /** Adds a frame already encoded as [addFrame] would write it (the native core's GIF frames). */
+    fun addEncoded(frame: ByteArray) {
+        if (!started) header()
+        out.write(frame)
+    }
+
     fun finish() {
         if (!started) header()
         out.write(0x3B)

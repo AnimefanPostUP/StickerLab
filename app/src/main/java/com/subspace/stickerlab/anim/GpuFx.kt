@@ -104,6 +104,9 @@ object GpuFx {
      */
     fun render(w: Int, h: Int, effect: RenderEffect? = null, draw: (Canvas) -> Unit): Bitmap? {
         if (!enabled || broken || w <= 0 || h <= 0) return null
+        if (parallel && NativeCore.available && android.os.Build.VERSION.SDK_INT >= 34) {
+            return try { renderOwn(w, h, effect, draw) } catch (t: Throwable) { fail(t); null }
+        }
         return try {
             val asked = System.nanoTime()
             synchronized(this) {
@@ -147,27 +150,109 @@ object GpuFx {
             } finally {
                 root.endRecording()
             }
-            val renderer = android.graphics.HardwareBufferRenderer(buffer)
-            try {
-                renderer.setContentRoot(root)
-                val done = java.util.concurrent.CountDownLatch(1)
-                var status = -1
-                var fence: android.hardware.SyncFence? = null
-                renderer.obtainRenderRequest()
-                    .setColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
-                    .draw({ it.run() }) { r -> status = r.status; fence = r.fence; done.countDown() }
-                if (!done.await(2, java.util.concurrent.TimeUnit.SECONDS)) throw IllegalStateException("layer not drawn in time")
-                fence?.use { f -> if (f.isValid && !f.await(java.time.Duration.ofSeconds(2))) throw IllegalStateException("layer timed out") }
-                if (status != android.graphics.HardwareBufferRenderer.RenderResult.SUCCESS) throw IllegalStateException("layer render status $status")
-            } finally {
-                renderer.close()
-                root.discardDisplayList()
-            }
+            try { drawInto(buffer, root) } finally { root.discardDisplayList() }
             val bmp = Bitmap.wrapHardwareBuffer(buffer, ColorSpace.get(ColorSpace.Named.SRGB)) ?: throw IllegalStateException("wrap failed")
             ok = true
             return buffer to bmp
         } finally {
             if (!ok) buffer.close()
+        }
+    }
+
+    /**
+     * Draw frames without the shared lock ([render]): each call records its own node, draws it
+     * with a renderer of its own into a graphics buffer of its own, waits only for its own fence
+     * and copies the pixels back natively ([NativeCore.copyBuffer]). The workers then overlap:
+     * one records or copies while another's frame is on the GPU. Needs Android 14 and the
+     * native core; else the locked path. Debug switch for A/B runs.
+     */
+    @Volatile var parallel = true
+
+    /**
+     * Frames on the GPU at once in the [parallel] path; recording and copying back overlap freely.
+     * More at once was slower on an Adreno 750 (2: +18 %, 3: +20 % per export frame; each holds its
+     * own layer textures); 1 with the others recording and copying alongside: -6 %.
+     */
+    @Volatile var gpuSlots = 1
+        set(v) { field = v.coerceIn(1, 8); slots = java.util.concurrent.Semaphore(field, true) }
+    @Volatile private var slots = java.util.concurrent.Semaphore(1, true)
+
+    /** CPU-readable frame buffers by size, reused over frames (allocating 16 MB per 2048² frame is slow). */
+    private val frameBuffers = HashMap<Long, ArrayDeque<HardwareBuffer>>()
+    private const val KEEP_FRAME_BUFFERS = 8
+
+    private fun frameBuffer(w: Int, h: Int): HardwareBuffer {
+        val key = (w.toLong() shl 32) or h.toLong()
+        synchronized(frameBuffers) { frameBuffers[key]?.removeLastOrNull()?.let { if (!it.isClosed) return it } }
+        return HardwareBuffer.create(
+            w, h, HardwareBuffer.RGBA_8888, 1,
+            HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_CPU_READ_OFTEN,
+        )
+    }
+
+    private fun giveBack(b: HardwareBuffer) {
+        val key = (b.width.toLong() shl 32) or b.height.toLong()
+        synchronized(frameBuffers) {
+            // the pool follows the current sizes: other sizes go when a new one comes in
+            if (frameBuffers.keys.any { it != key }) frameBuffers.keys.filter { it != key }.forEach { k -> frameBuffers.remove(k)?.forEach { it.close() } }
+            val q = frameBuffers.getOrPut(key) { ArrayDeque() }
+            if (q.size < KEEP_FRAME_BUFFERS) q.addLast(b) else b.close()
+        }
+    }
+
+    @androidx.annotation.RequiresApi(34)
+    private fun renderOwn(w: Int, h: Int, effect: RenderEffect?, draw: (Canvas) -> Unit): Bitmap {
+        val r0 = System.nanoTime()
+        val root = RenderNode("frame").apply { setPosition(0, 0, w, h); setRenderEffect(effect) }
+        val c = root.beginRecording(w, h)
+        try {
+            c.drawColor(Color.TRANSPARENT, BlendMode.CLEAR)
+            draw(c)
+        } finally {
+            root.endRecording()
+        }
+        val s0 = System.nanoTime()
+        val buffer = frameBuffer(w, h)
+        var back = false
+        try {
+            val gate = slots
+            gate.acquire()
+            try { drawInto(buffer, root) } finally { gate.release(); root.discardDisplayList() }
+            val c0 = System.nanoTime()
+            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            if (!NativeCore.copyBuffer(buffer, out)) {
+                out.recycle()
+                throw IllegalStateException("native copy failed")
+            }
+            back = true
+            val e0 = System.nanoTime()
+            synchronized(Stats) {
+                Stats.record += s0 - r0; Stats.sync += c0 - s0; Stats.copy += e0 - c0
+                if (++Stats.frames == STATS_EVERY) logStats()
+            }
+            return out
+        } finally {
+            if (back) giveBack(buffer) else buffer.close()
+        }
+    }
+
+    /** Draws [root] into [buffer] with a renderer of its own (closed after: no layer textures stay) and waits for the GPU. */
+    @androidx.annotation.RequiresApi(34)
+    private fun drawInto(buffer: HardwareBuffer, root: RenderNode) {
+        val renderer = android.graphics.HardwareBufferRenderer(buffer)
+        try {
+            renderer.setContentRoot(root)
+            val done = java.util.concurrent.CountDownLatch(1)
+            var status = -1
+            var fence: android.hardware.SyncFence? = null
+            renderer.obtainRenderRequest()
+                .setColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+                .draw({ it.run() }) { r -> status = r.status; fence = r.fence; done.countDown() }
+            if (!done.await(5, java.util.concurrent.TimeUnit.SECONDS)) throw IllegalStateException("not drawn in time")
+            fence?.use { f -> if (f.isValid && !f.await(java.time.Duration.ofSeconds(5))) throw IllegalStateException("GPU timed out") }
+            if (status != android.graphics.HardwareBufferRenderer.RenderResult.SUCCESS) throw IllegalStateException("render status $status")
+        } finally {
+            renderer.close()
         }
     }
 
@@ -181,6 +266,7 @@ object GpuFx {
         failReason = "${t.javaClass.simpleName}: ${t.message}".take(80)
         Log.w(TAG, "GPU rendering failed, using the CPU", t)
         synchronized(this) { targets.values.forEach { it.close() }; targets.clear() }
+        synchronized(frameBuffers) { frameBuffers.values.forEach { q -> q.forEach { it.close() } }; frameBuffers.clear() }
     }
 
     private fun renderLocked(w: Int, h: Int, effect: RenderEffect?, draw: (Canvas) -> Unit): Bitmap {

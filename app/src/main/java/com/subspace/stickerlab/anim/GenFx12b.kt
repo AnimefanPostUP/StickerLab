@@ -54,6 +54,9 @@ private fun tri(x: Float, y: Float, s: Float, dir: Float = 1f) = Path().apply {
 
 private fun roundPath(r: RectF, rad: Float) = Path().apply { addRoundRect(r, rad, rad, Path.Direction.CW) }
 
+// Native (Rust) port of PEEPHOLE: passes_11b.rs (keep the id in step).
+private const val NP_PEEPHOLE = 413
+
 internal fun GenReg.twelfthFxB() {
     val K = ModGroup.CAMERA
 
@@ -760,7 +763,7 @@ internal fun GenReg.twelfthFxB() {
             val ox = r.centerX() + (if (sp == 0) 0f else osc(n) * rr * 0.03f); val oy = r.centerY() + (if (sp == 0) 0f else osc(n, 0.25f) * rr * 0.02f)
             val ex = 1f + amt * 1.5f; val dc = withA(col("color"), 255); val rim = 0xFF6B5A3A.toInt(); val reach = 1.7f
             val blk = 0xFF000000.toInt()
-            PassFn { src, dst ->
+            NativePass(NP_PEEPHOLE, intArrayOf(dc), floatArrayOf(rr, ox, oy, ex)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val dx = x + 0.5f - ox; val dy = y + 0.5f - oy; val d = sqrt(dx * dx + dy * dy) / rr
                     if (d >= 1f) { dst[i] = if (d < 1.07f) mix(rim, dc, sm(1f, 1.07f, d)) else dc; continue }

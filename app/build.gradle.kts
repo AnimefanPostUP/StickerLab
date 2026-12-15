@@ -11,6 +11,8 @@ plugins {
 android {
     namespace = "com.subspace.stickerlab"
     compileSdk = 36
+    // for the native render core (src/main/rust, built by cargoBuild below)
+    ndkVersion = "26.1.10909125"
 
     defaultConfig {
         applicationId = "com.subspace.stickerlab"
@@ -58,6 +60,26 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 }
+
+// The native render core (Rust, src/main/rust): built with cargo-ndk for arm64 into
+// build/rustJniLibs and packed as libstickerlab_native.so. Without it (other ABIs, unit tests)
+// NativeCore reports itself unavailable and the Kotlin paths are used.
+val rustDir = file("src/main/rust")
+val rustOut = layout.buildDirectory.dir("rustJniLibs")
+val cargoBuild by tasks.registering(Exec::class) {
+    description = "Builds the native render core (Rust) for arm64-v8a with cargo-ndk"
+    workingDir = rustDir
+    inputs.dir(rustDir.resolve("src"))
+    inputs.file(rustDir.resolve("Cargo.toml"))
+    outputs.dir(rustOut)
+    val home = System.getProperty("user.home")
+    val cargo = listOf("$home/.cargo/bin/cargo.exe", "$home/.cargo/bin/cargo").firstOrNull { file(it).exists() } ?: "cargo"
+    environment("ANDROID_NDK_HOME", android.ndkDirectory.absolutePath)
+    environment("CARGO_TARGET_DIR", layout.buildDirectory.dir("rust").get().asFile.absolutePath)
+    commandLine(cargo, "ndk", "-t", "arm64-v8a", "--platform", "33", "-o", rustOut.get().asFile.absolutePath, "build", "--release")
+}
+android.sourceSets["main"].jniLibs.srcDir(rustOut)
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(cargoBuild) }
 
 kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }

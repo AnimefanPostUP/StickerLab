@@ -28,6 +28,12 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+// Native (Rust) ports of the passes below: passes_11b.rs (keep the ids in step).
+private const val NP_LENS_FRINGE = 409
+private const val NP_UNDERWATER_VIEW = 410
+private const val NP_ANAMORPHIC = 411
+private const val NP_LCD_PRESS = 412
+
 /*
  * The twelfth set, part one (29): screen space lights and lens & film effects (the Screen space
  * tab, [com.subspace.stickerlab.data.ScreenSpace]). Placed in what the camera shows ([scr]).
@@ -522,7 +528,7 @@ internal fun GenReg.twelfthFxA() {
             if (amt <= 0f) return@pass null
             val r = scr(); val ox = r.centerX(); val oy = r.centerY(); val rr = hypot(r.width(), r.height()) * 0.5f
             val k0 = amt * 0.045f * (if (sp == 0) 1f else 0.6f + 0.4f * pulse()); val cz = p("center")
-            PassFn { src, dst ->
+            NativePass(NP_LENS_FRINGE, intArrayOf(), floatArrayOf(ox, oy, rr, k0, cz)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val dx = x + 0.5f - ox; val dy = y + 0.5f - oy
                     val k = k0 * sm(cz * 0.8f, 1f, sqrt(dx * dx + dy * dy) / rr)
@@ -663,7 +669,10 @@ internal fun GenReg.twelfthFxA() {
         pass {
             val r = scr(); val wc = col("color"); val tn = p("tint"); val rays = p("rays") > 0.5f
             val ampl = amt * u * 0.012f; val wl = u * 0.18f; val ph = TAU * n * t; val sway = sin(ph) * 1.2f
-            PassFn { src, dst ->
+            NativePass(
+                NP_UNDERWATER_VIEW, intArrayOf(wc, if (rays) 1 else 0),
+                floatArrayOf(tn, ampl, wl, ph, sway, r.top, r.height(), r.centerX(), r.width()),
+            ) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x
                     val sx = x + 0.5f + sin(y / wl * TAU + ph) * ampl + sin((x + y) / wl * TAU * 0.6f - ph) * ampl * 0.5f
@@ -719,7 +728,7 @@ internal fun GenReg.twelfthFxA() {
             if (amt <= 0f) return@pass null
             val th = p("threshold"); val lc = col("color"); val len = max(2f, (0.03f + p("length") * 0.5f) * w)
             val kk = amt * (if (sp == 0) 1f else 0.5f + 0.5f * pulse()); val dec = exp(-1f / len); val g = 0.08f
-            PassFn { src, dst ->
+            NativePass(NP_ANAMORPHIC, intArrayOf(lc), floatArrayOf(th, kk, dec, g)) { src, dst ->
                 val e = FloatArray(w * h); val o = FloatArray(w * h)
                 val inv = 1f / max(0.02f, 1f - th)
                 for (i in src.indices) { val s = src[i]; e[i] = max(0f, lum(s) - th) * inv * A(s) / 255f }
@@ -890,7 +899,7 @@ internal fun GenReg.twelfthFxA() {
             val press = if (q < 0.6f) sin(PIF * q / 0.6f) else 0f
             val rad = (0.05f + p("size") * 0.25f) * min(r.width(), r.height())
             val ring = rad * (0.4f + 1.6f * cl(q / 0.8f)); val ringFade = 1f - sm(0.5f, 0.95f, q)
-            PassFn { src, dst ->
+            NativePass(NP_LCD_PRESS, intArrayOf(), floatArrayOf(amt, px, py, press, rad, ring, ringFade)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val dx = x + 0.5f - px; val dy = y + 0.5f - py; val d = sqrt(dx * dx + dy * dy)
                     val cr = d / (rad * 0.45f); val core = if (cr > 3f) 0f else exp(-cr * cr) * press

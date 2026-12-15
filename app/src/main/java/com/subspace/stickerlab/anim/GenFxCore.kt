@@ -51,6 +51,20 @@ internal fun interface FieldFn { fun at(x: Float, y: Float): Int }
 
 internal fun interface PassFn { fun run(src: IntArray, dst: IntArray) }
 
+/**
+ * A pass that also has a native (Rust) version (app/src/main/rust/src/passes.rs, pass [id]): run
+ * there with the per-frame values [ints] and [floats] when the native core is available, on the
+ * layer's own pixels (no frame arrays on the Java heap); else [kotlin], which stays the reference.
+ */
+internal class NativePass(val id: Int, val ints: IntArray, val floats: FloatArray, private val kotlin: PassFn) : PassFn {
+    override fun run(src: IntArray, dst: IntArray) = kotlin.run(src, dst)
+
+    companion object {
+        // keep in step with passes.rs
+        const val ENAMEL_PIN = 101
+    }
+}
+
 internal sealed class GenK {
     class Recolor(val make: Gx.() -> PixFn?) : GenK()
     class Warp(val make: Gx.() -> WarpFn?) : GenK()
@@ -488,7 +502,10 @@ internal fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.
         is GenK.Pass -> {
             val f = k.make(g) ?: return Effects.Out.NONE
             if (this is GpuEffects) GpuPasses.draw(this, m.type, g, c)?.let { return it }
-            try { pixelOp(ctx, c) { src, dst -> f.run(src, dst) } } finally { g.giveBack() }
+            try {
+                if (f is NativePass && NativeCore.passesAvailable) nativePass(ctx, c, f)?.let { return it }
+                pixelOp(ctx, c) { src, dst -> f.run(src, dst) }
+            } finally { g.giveBack() }
         }
         is GenK.Draw -> {
             val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)

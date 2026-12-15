@@ -23,6 +23,15 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+// Native (Rust) ports of the passes below: passes_11b.rs (keep the ids in step).
+private const val NP_INFLATE = 401
+private const val NP_GOOEY = 402
+private const val NP_WIGGLEGRAM = 404
+private const val NP_LENTICULAR = 405
+private const val NP_CRUMBLE_PILE = 406
+private const val NP_LENS_DIRT = 407
+private const val NP_STEAMY_GLASS = 408
+
 /*
  * The eleventh set, part two (25): fills, shape warps, time effects, staging (the element in a scene
  * prop), transitions and lens overlays. Helpers in GenFx11a.kt. CPU only.
@@ -121,7 +130,7 @@ internal fun GenReg.eleventhFxB() {
         pass {
             val k = amt * pulse(sp); if (k <= 0.001f) return@pass null
             val rb = max(2f, (0.03f + p("round") * 0.1f) * u); val shine = p("shine") > 0.5f
-            PassFn { src, dst ->
+            NativePass(NP_INFLATE, intArrayOf(if (shine) 1 else 0), floatArrayOf(k, rb)) { src, dst ->
                 val b = Px.blur(alphas(src), w, h, max(1, (rb * 0.5f).toInt()))
                 val push = k * rb * rb * 1.2f
                 for (y in 0 until h) for (x in 0 until w) {
@@ -146,7 +155,7 @@ internal fun GenReg.eleventhFxB() {
         pass {
             val nb = i("count"); val br0 = rad * (0.05f + p("size") * 0.12f); val reach = p("reach") * rad * 0.7f
             val gloss = p("gloss") > 0.5f; val sr = max(1, (u * 0.012f).toInt())
-            PassFn { src, dst ->
+            NativePass(NP_GOOEY, intArrayOf(nb, if (gloss) 1 else 0, sr, seed, n), floatArrayOf(br0, reach, rad, cx, cy, t)) { src, dst ->
                 val al = alphas(src)
                 val ex = FloatArray(nb); val ey = FloatArray(nb); val ec = IntArray(nb); val ux = FloatArray(nb); val uy = FloatArray(nb)
                 var ar = 0f; var ag = 0f; var ab = 0f; var an = 0f
@@ -256,7 +265,7 @@ internal fun GenReg.eleventhFxB() {
             val v = if (p("choppy") > 0.5f) intArrayOf(-1, 0, 1, 0)[(fr(n * t) * 4f).toInt().coerceIn(0, 3)].toFloat() else sin(TAU * n * t)
             val sh = amt * 0.07f * u * v; if (abs(sh) < 0.01f) return@pass null
             val byLum = i("depth") == 1
-            PassFn { src, dst ->
+            NativePass(NP_WIGGLEGRAM, intArrayOf(if (byLum) 1 else 0), floatArrayOf(sh, rad)) { src, dst ->
                 val dep = if (byLum) FloatArray(src.size) { i -> lum(src[i]) } else heightOf(src, rad * 0.5f)
                 for (y in 0 until h) for (x in 0 until w) {
                     val x1 = x + 0.5f - sh * (dep[y * w + x] - 0.5f) * 2f
@@ -274,7 +283,7 @@ internal fun GenReg.eleventhFxB() {
         pass {
             val s = max(2f, (0.004f + p("size") * 0.02f) * u); val ot = i("other"); val oc = col("color")
             val f = 0.5f + 0.5f * sin(TAU * sp * t)
-            PassFn { src, dst ->
+            NativePass(NP_LENTICULAR, intArrayOf(ot, oc), floatArrayOf(s, f, cx, bounds.left)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val a = src[y * w + x]
                     val bimg = when (ot) {
@@ -682,7 +691,7 @@ internal fun GenReg.eleventhFxB() {
             val f = shown() ?: return@pass null
             val g = 1f - f; val s = max(1, ((0.004f + p("size") * 0.03f) * u).toInt())
             val floorY = bounds.bottom.toInt()
-            PassFn { src, dst ->
+            NativePass(NP_CRUMBLE_PILE, intArrayOf(s, floorY, seed), floatArrayOf(g)) { src, dst ->
                 val gw = (w + s - 1) / s; val gh = (h + s - 1) / s
                 val solid = BooleanArray(gw * gh) { k -> A(src[min(h - 1, (k / gw) * s + s / 2) * w + min(w - 1, (k % gw) * s + s / 2)]) > 128 }
                 for (i in 0 until gw) {
@@ -800,7 +809,7 @@ internal fun GenReg.eleventhFxB() {
             if (amt <= 0f) return@pass null
             val sc = max(4f, (0.05f + p("size") * 0.25f) * u); val th = p("threshold"); val tc = col("color")
             val cs = max(4, w / 24)
-            PassFn { src, dst ->
+            NativePass(NP_LENS_DIRT, intArrayOf(cs, tc, seed), floatArrayOf(sc, th, amt)) { src, dst ->
                 val g = cellGrid(src, cs)
                 val gl = FloatArray(g.c.size) { k -> lum(g.c[k]) * A(g.c[k]) / 255f }
                 for (y in 0 until h) for (x in 0 until w) {
@@ -832,7 +841,7 @@ internal fun GenReg.eleventhFxB() {
             val r = view(); val q = if (sp == 0) -1f else fr(n * t)
             val xw = r.left + sm(0f, 0.15f, q) * r.width() * 1.1f; val clearK = 1f - sm(0.3f, 0.95f, q)
             val bh = r.height() * 0.22f
-            PassFn { src, dst ->
+            NativePass(NP_STEAMY_GLASS, intArrayOf(cs, fc, seed), floatArrayOf(amt, dr, q, xw, clearK, bh, r.left, r.width(), r.centerY(), u)) { src, dst ->
                 val g = cellGrid(src, cs)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]

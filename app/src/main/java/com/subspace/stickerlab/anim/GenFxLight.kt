@@ -20,6 +20,10 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+// native (Rust) ports of passes below: app/src/main/rust/src/passes_fire.rs
+private const val NP_POWER_AURA = 211
+private const val NP_RAINBOW_GLOW = 212
+
 /** The layer, then its bright parts (above [th]) tinted by [tr]/[tg]/[tb], blurred by [r] px and added [a] strong. */
 private fun Gx.glowBright(c: Canvas, p: Paint, th: Float, r: Float, a: Float, tr: Float = 1f, tg: Float = 1f, tb: Float = 1f) {
     ctx.layer.draw(c, 0f, 0f, null)
@@ -195,7 +199,7 @@ internal fun GenReg.lightFx() {
         listOf(amount(def = 0.9f), size("Reach", 0.5f), speed("Rises", 1, 8, 2), seed()),
         k = pass {
             val reach = 2f + p("size") * 0.12f * u; val cc = col("color"); val colW = 0.012f * u; val sl = 0.12f * u
-            PassFn { src, dst ->
+            NativePass(NP_POWER_AURA, intArrayOf(seed, cc, sp), floatArrayOf(reach, colW, sl, t, amt)) { src, dst ->
                 val dOut = Px.distance(src, w, h, outside = true, cap = reach * 3f)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x
@@ -216,7 +220,7 @@ internal fun GenReg.lightFx() {
         listOf(amount(def = 0.9f), size("Glow size", 0.4f), speed("Turns", -4, 4, 1)),
         k = pass {
             val gs = 1f + p("size") * 0.08f * u
-            PassFn { src, dst ->
+            NativePass(NP_RAINBOW_GLOW, intArrayOf(sp), floatArrayOf(gs, amt, cx, cy, t)) { src, dst ->
                 val dOut = Px.distance(src, w, h, outside = true, cap = gs * 4f)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x

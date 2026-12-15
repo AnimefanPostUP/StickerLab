@@ -118,6 +118,24 @@ internal inline fun Effects.pixelOp(ctx: ModContext, c: Canvas, out: Effects.Out
     return out
 }
 
+/**
+ * [pixelOp] with a native pass: the layer's bitmap goes to the native core as it is and the result
+ * comes back in a bitmap of its own (no frame arrays on the Java heap). Null = not done (run the
+ * Kotlin pass instead).
+ */
+internal fun Effects.nativePass(ctx: ModContext, c: Canvas, f: NativePass): Effects.Out? {
+    val layer = readBitmap(ctx.layer) ?: return null.also { NativeCore.passMisses.incrementAndGet() }
+    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    if (!NativeCore.runPass(f.id, f.ints, f.floats, layer, out)) {
+        out.recycle()
+        NativeCore.passMisses.incrementAndGet()
+        return null
+    }
+    NativeCore.passRuns.incrementAndGet()
+    c.drawBitmap(out, 0f, 0f, null)
+    return Effects.Out.DRAWN
+}
+
 internal object Px {
     fun a(v: Int) = v ushr 24
     fun r(v: Int) = (v shr 16) and 0xFF
