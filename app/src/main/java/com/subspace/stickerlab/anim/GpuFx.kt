@@ -40,12 +40,27 @@ object GpuFx {
         broken = false; failReason = null
     }
 
+    /**
+     * Read frames back by mapping the frame's buffer and copying its bytes (one memcpy) instead of
+     * a GPU copy into a new bitmap (about 5 % faster per preview frame on an Adreno 750, same
+     * pixels). Targets made from then on; switched off for the session if mapping fails.
+     */
+    @Volatile var cpuRead = true
+
     /** Off-screen target of one size. */
-    private class Target(w: Int, h: Int) {
+    private class Target(w: Int, h: Int, val cpu: Boolean = cpuRead) {
         val reader: ImageReader = ImageReader.newInstance(
             w, h, PixelFormat.RGBA_8888, 2,
-            HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT,
+            // sampled too: the GPU copy still works if mapping fails
+            HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or
+                (if (cpu) HardwareBuffer.USAGE_CPU_READ_OFTEN else 0L),
         )
+        /** A fresh renderer: the layer textures of the frame drawn are freed. */
+        fun reset() {
+            renderer.destroy()
+            renderer.setContentRoot(node)
+            renderer.setSurface(reader.surface)
+        }
         val node = RenderNode("fx").apply { setPosition(0, 0, w, h) }
         val renderer = HardwareRenderer().apply {
             isOpaque = false
@@ -67,7 +82,7 @@ object GpuFx {
      */
     private object Stats {
         var frames = 0; var lockWait = 0L; var record = 0L; var sync = 0L; var fence = 0L; var copy = 0L; var reset = 0L
-        var keeps = 0; var keepTime = 0L
+        var keeps = 0; var keepTime = 0L; var drops = 0
     }
     private const val STATS_EVERY = 20
     private const val SLOW_DRAW_NS = 40_000_000L
@@ -77,7 +92,7 @@ object GpuFx {
 
     private fun target(w: Int, h: Int): Target {
         val key = (w.toLong() shl 32) or h.toLong()
-        targets.remove(key)?.let { targets[key] = it; return it }
+        targets.remove(key)?.let { if (it.cpu == cpuRead) { targets[key] = it; return it } else it.close() }
         if (targets.size >= 4) targets.remove(targets.keys.first())?.close()
         return Target(w, h).also { targets[key] = it }
     }
@@ -187,11 +202,11 @@ object GpuFx {
             val z0 = System.nanoTime()
             // the frame's layer textures (one per element, padded ones up to 4096²) would stay
             // allocated on the GPU between frames; the app's own window then runs short of
-            // graphics memory and flashes white. Everything is redrawn per frame anyway.
+            // graphics memory and flashes white. Everything is redrawn per frame anyway. (Keeping the
+            // renderer over a few frames was ~8 % faster, but with kept layers some frames of real
+            // projects then showed stale layer contents.)
             t.node.discardDisplayList()
-            t.renderer.destroy()
-            t.renderer.setContentRoot(t.node)
-            t.renderer.setSurface(t.reader.surface)
+            t.reset()
             val rs = System.nanoTime() - z0
             synchronized(Stats) { Stats.reset += rs; if (++Stats.frames == STATS_EVERY) logStats() }
         }
@@ -201,18 +216,51 @@ object GpuFx {
         fun ms(ns: Long) = ns / 1e6 / frames
         Log.d(
             "StickerLabPerf",
-            "gpu frame avg ms: lock wait %.1f · record %.1f · draw %.1f · gpu wait %.1f · copy back %.1f · reset %.1f · kept layers %.1f/frame %.1f ms".format(
-                ms(lockWait), ms(record), ms(sync), ms(fence), ms(copy), ms(reset), keeps.toDouble() / frames, ms(keepTime),
+            "gpu frame avg ms: lock wait %.1f · record %.1f · draw %.1f · gpu wait %.1f · copy back %.1f · reset %.1f · kept layers %.1f/frame %.1f ms · dropped %d".format(
+                ms(lockWait), ms(record), ms(sync), ms(fence), ms(copy), ms(reset), keeps.toDouble() / frames, ms(keepTime), drops,
             ),
         )
+        drops = 0
         frames = 0; lockWait = 0; record = 0; sync = 0; fence = 0; copy = 0; reset = 0; keeps = 0; keepTime = 0
+    }
+
+    /** Row buffer for [readPlanes] when rows are padded. Guarded by `this` (as [render]). */
+    private var rows: java.nio.ByteBuffer? = null
+
+    /** The frame [image] (RGBA_8888, CPU-readable) copied into a new bitmap (same byte order, premultiplied). */
+    private fun readPlanes(image: android.media.Image): Bitmap {
+        val w = image.width; val h = image.height
+        val plane = image.planes[0]
+        val src = plane.buffer
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val row = w * 4
+        if (plane.rowStride == row && plane.pixelStride == 4) {
+            src.rewind()
+            src.limit(row * h)
+            out.copyPixelsFromBuffer(src)
+            return out
+        }
+        val dst = rows?.takeIf { it.capacity() >= row * h } ?: java.nio.ByteBuffer.allocateDirect(row * h).also { rows = it }
+        dst.clear()
+        for (y in 0 until h) {
+            src.limit(y * plane.rowStride + row)
+            src.position(y * plane.rowStride)
+            dst.put(src)
+        }
+        dst.flip()
+        out.copyPixelsFromBuffer(dst)
+        return out
     }
 
     private fun drawAndRead(t: Target): Bitmap {
         val s0 = System.nanoTime()
         var result = t.renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
         if (result and HardwareRenderer.SYNC_FRAME_DROPPED != 0) {
-            // not drawn this time (the reader would hand back an older picture): once more
+            // not drawn this time (the reader would hand back an older picture): a renderer kept
+            // over several frames ([resetEvery]) can find its swap chain "stuffed" and skip one;
+            // a fresh renderer draws
+            synchronized(Stats) { Stats.drops++ }
+            t.reset()
             result = t.renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
         }
         if (result and (HardwareRenderer.SYNC_LOST_SURFACE_REWARD_IF_FOUND or HardwareRenderer.SYNC_CONTEXT_IS_STOPPED or HardwareRenderer.SYNC_FRAME_DROPPED) != 0) {
@@ -230,6 +278,18 @@ object GpuFx {
             image.fence.use { if (it.isValid && !it.await(java.time.Duration.ofSeconds(2))) throw IllegalStateException("GPU frame timed out") }
             val c0 = System.nanoTime()
             synchronized(Stats) { Stats.fence += c0 - f0 }
+            if (t.cpu && cpuRead) {
+                val out = try { readPlanes(image) } catch (e: RuntimeException) {
+                    Log.w(TAG, "mapping the frame failed, reading back on the GPU from now on", e)
+                    cpuRead = false
+                    null
+                }
+                if (out != null) {
+                    val cp = System.nanoTime() - c0
+                    synchronized(Stats) { Stats.copy += cp }
+                    return out
+                }
+            }
             val hb = image.hardwareBuffer ?: throw IllegalStateException("no hardware buffer")
             try {
                 val hw = Bitmap.wrapHardwareBuffer(hb, ColorSpace.get(ColorSpace.Named.SRGB)) ?: throw IllegalStateException("wrap failed")

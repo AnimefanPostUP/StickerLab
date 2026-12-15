@@ -38,7 +38,7 @@ internal object EdgeClamp {
     /** A shader of [src] (see [source]), its edge set. */
     fun shader(src: String): RuntimeShader {
         val s = source(src)
-        return RuntimeShader(s).also { if (s !== src) setEdge(it) }
+        return ShaderPool.get(s).also { if (s !== src) setEdge(it) }
     }
 
     fun setEdge(sh: RuntimeShader) {

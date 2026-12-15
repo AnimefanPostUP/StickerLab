@@ -48,11 +48,11 @@ uniform float k;
 half4 main(float2 p) { return mix(a.eval(p), b.eval(p), k); }"""
 
     /** [s] with its alpha (premultiplied) times [k]. */
-    fun scaled(s: Shader, k: Float): Shader = RuntimeShader(SCALE).apply { setInputShader("a", s); setFloatUniform("k", k) }
+    fun scaled(s: Shader, k: Float): Shader = ShaderPool.get(SCALE).apply { setInputShader("a", s); setFloatUniform("k", k) }
 
     /** [a] × (1 − [k]) + [b] × [k]. */
     fun mixed(a: Shader, b: Shader, k: Float): Shader =
-        RuntimeShader(MIX).apply { setInputShader("a", a); setInputShader("b", b); setFloatUniform("k", k) }
+        ShaderPool.get(MIX).apply { setInputShader("a", a); setInputShader("b", b); setFloatUniform("k", k) }
 
     /** [src] put onto [dst] with [mode]. */
     fun composed(dst: Shader, src: Shader, mode: BlendMode): Shader = ComposeShader(dst, src, mode)

@@ -1447,6 +1447,32 @@ abstract class Effects(val w: Int, val h: Int) {
         val wt = FloatArray(pose.tree.size + 1)
         val p = FloatArray(2); val q = FloatArray(2)
         val smooth = m.p("smooth")
+        // affine matrices (always, unless a lens bends the view): mapped here instead of one JNI
+        // call per point and bone (thousands a frame)
+        val iv = FloatArray(9).also { inv.getValues(it) }
+        val wv = FloatArray(9).also { pose.world.getValues(it) }
+        val bv = Array(pose.tree.size) { FloatArray(9).also { v -> pose.bones[it].getValues(v) } }
+        fun affine(v: FloatArray) = v[6] == 0f && v[7] == 0f && v[8] == 1f
+        if (affine(iv) && affine(wv) && bv.all { affine(it) }) {
+            var k = 0
+            for (yy in 0..g) for (xx in 0..g) {
+                val gx = x0 + (x1 - x0) * xx / g.toFloat(); val gy = y0 + (y1 - y0) * yy / g.toFloat()
+                val px = iv[0] * gx + iv[1] * gy + iv[2]; val py = iv[3] * gx + iv[4] * gy + iv[5]
+                if (pose.skin != null) pose.skin.weights(px, py, wt) else Jiggle.weights(pose.tree, px, py, pose.s, smooth, wt)
+                var dx = 0f; var dy = 0f
+                for (b in bv.indices) {
+                    val wb = wt[b]
+                    if (wb <= 0f) continue
+                    val v = bv[b]
+                    dx += (v[0] * px + v[1] * py + v[2] - px) * wb
+                    dy += (v[3] * px + v[4] * py + v[5] - py) * wb
+                }
+                val qx = px + dx; val qy = py + dy
+                verts[k++] = wv[0] * qx + wv[1] * qy + wv[2]; verts[k++] = wv[3] * qx + wv[4] * qy + wv[5]
+            }
+            drawMesh(c, ctx.layer, x0, y0, x1, y1, g, verts)
+            return Out.DRAWN_NO_CLIP
+        }
         var i = 0
         for (yy in 0..g) for (xx in 0..g) {
             p[0] = x0 + (x1 - x0) * xx / g.toFloat(); p[1] = y0 + (y1 - y0) * yy / g.toFloat()

@@ -26,6 +26,13 @@ import kotlin.math.roundToInt
  * instead of box passes, noise patterns).
  */
 class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
+    companion object {
+        /** Bones / Jiggle meshes from a picture kept on the GPU (Android 14+), else read back. */
+        @Volatile var meshOnGpu = true
+
+        private val logged: MutableSet<com.subspace.stickerlab.data.ModType> = java.util.Collections.synchronizedSet(HashSet())
+    }
+
     private var result: Surface? = null
 
     /** A failing effect on the GPU (e.g. a shader the driver will not compile) is logged once per type. */
@@ -33,9 +40,6 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         if (logged.add(m.type)) android.util.Log.w("GpuEffects", "effect ${m.type} failed on the GPU", e)
     }
 
-    private companion object {
-        val logged: MutableSet<com.subspace.stickerlab.data.ModType> = java.util.Collections.synchronizedSet(HashSet())
-    }
 
     private fun surface() = nodes.surface(w, h)
 
@@ -280,11 +284,58 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         return Out.DRAWN_NO_CLIP
     }
 
+    /** [g]² cells of [verts] textured with [bmp]'s area [x0], [y0] – [x1], [y1] (as drawBitmapMesh of that crop). */
+    private fun meshFrom(c: Canvas, bmp: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray) {
+        val n = (g + 1) * (g + 1)
+        val texs = FloatArray(n * 2)
+        var k = 0
+        for (yy in 0..g) for (xx in 0..g) {
+            texs[k++] = x0 + (x1 - x0) * xx / g.toFloat()
+            texs[k++] = y0 + (y1 - y0) * yy / g.toFloat()
+        }
+        val idx = meshIndices(g)
+        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
+        paint.shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        c.drawVertices(Canvas.VertexMode.TRIANGLES, n * 2, verts, 0, texs, 0, null, 0, idx, 0, idx.size, paint)
+        paint.shader = null
+    }
+
+    private var meshIdx: ShortArray? = null
+    private var meshIdxG = -1
+
+    /** Two triangles per cell of a [g]² grid of (g + 1)² points, split like drawBitmapMesh (top left to bottom right). */
+    private fun meshIndices(g: Int): ShortArray {
+        meshIdx?.takeIf { meshIdxG == g }?.let { return it }
+        val idx = ShortArray(g * g * 6)
+        var k = 0
+        for (y in 0 until g) for (x in 0 until g) {
+            val a = y * (g + 1) + x; val b = a + 1; val cc = a + g + 1; val d = cc + 1
+            idx[k++] = a.toShort(); idx[k++] = cc.toShort(); idx[k++] = d.toShort()
+            idx[k++] = a.toShort(); idx[k++] = d.toShort(); idx[k++] = b.toShort()
+        }
+        meshIdx = idx; meshIdxG = g
+        return idx
+    }
+
     /**
      * A mesh needs a bitmap: the part of the layer is drawn on the GPU on its own first and read
      * back (Bend / Jiggle only), then drawn through the mesh in the frame.
      */
     override fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray) {
+        // the layer drawn into a picture that stays on the GPU (no read back, not under the GPU
+        // lock), the mesh drawn from it: the read back below cost Bones ~30 ms a frame
+        if (meshOnGpu) {
+            val nl = layer as? NodeLayer
+            val kept = nl?.let { runCatching { GpuFx.keep(it.node, it.w, it.h) }.getOrNull() }
+            if (kept != null) {
+                val (buffer, hw) = kept
+                nodes.hold(hw, buffer)
+                // the layer is recorded again from the picture (its effects are not drawn twice)
+                refill(layer, hw, 0, 0)
+                meshFrom(c, hw, x0, y0, x1, y1, g, verts)
+                return
+            }
+        }
         // the whole layer read back (it is recorded again from it, see [refill]), then cut to the crop
         val cw = x1 - x0; val ch = y1 - y0
         val full = GpuFx.render(w, h) { gc -> layer.draw(gc, 0f, 0f, null) }

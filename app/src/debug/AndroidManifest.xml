@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug only: render benchmark on the device (adb shell am start -n com.subspace.stickerlab.debug/com.subspace.stickerlab.bench.BenchActivity) -->
+        <activity
+            android:name="com.subspace.stickerlab.bench.BenchActivity"
+            android:exported="true"
+            android:screenOrientation="portrait" />
+    </application>
+</manifest>

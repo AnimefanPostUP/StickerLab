@@ -784,13 +784,15 @@ class FrameRenderer(
     }
 
     /** The frame drawn on the GPU into a new bitmap; null = the GPU failed (now off: draw on the CPU). */
-    private fun gpuFrame(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean): Bitmap? = try {
-        renderGpu(src, doc, t, cameraFx, cameraView)
-    } catch (e: Throwable) {
-        GpuFx.fail(e)
-        null
-    } finally {
-        if (ownsNodes) nodes.reset()
+    private fun gpuFrame(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean): Bitmap? = ShaderPool.frame {
+        try {
+            renderGpu(src, doc, t, cameraFx, cameraView)
+        } catch (e: Throwable) {
+            GpuFx.fail(e)
+            null
+        } finally {
+            if (ownsNodes) nodes.reset()
+        }
     }
 
     /** One picture for every sticker (tests, single-sticker previews). */

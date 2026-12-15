@@ -26,13 +26,21 @@ object FramePerf {
         counts.getOrPut(label) { AtomicLong() }.incrementAndGet()
     }
 
+    /** Off: frames are only counted, the sums logged by [flush] (the debug benchmark, one log per phase). */
+    @Volatile var auto = true
+
     /** A frame is done: every [EVERY] frames the sums per frame are logged and start again. */
     fun frameDone() {
-        if (frames.incrementAndGet() < EVERY) return
+        if (frames.incrementAndGet() < EVERY || !auto) return
+        flush("")
+    }
+
+    /** Logs the sums per frame since the last log ([title] first) and starts again. */
+    fun flush(title: String) {
         val n = frames.getAndSet(0).coerceAtLeast(1)
         val rows = sums.entries.map { (k, v) -> Triple(k, v.getAndSet(0), counts[k]?.getAndSet(0) ?: 0L) }
             .filter { it.second > 0 }.sortedByDescending { it.second }
         val text = rows.take(30).joinToString("\n") { (k, ns, c) -> "  %-28s %8.1f ms/frame  (%d calls)".format(k, ns / 1e6 / n, c) }
-        Log.d("StickerLabPerf", "frame time per label, $n frames:\n$text")
+        Log.d("StickerLabPerf", "$title frame time per label, $n frames:\n$text")
     }
 }

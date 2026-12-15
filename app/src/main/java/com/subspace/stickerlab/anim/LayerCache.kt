@@ -578,9 +578,24 @@ class ElementKeys(private val doc: AnimDoc) {
             return text
         }
 
-        private val STRING = Regex("\"((?:[^\"\\\\]|\\\\.)*)\"")
-
-        /** Every string in the JSON text [t] (ids are found among them, as `"id"` in the text). */
-        internal fun literals(t: String): Set<String> = STRING.findAll(t).mapTo(HashSet()) { it.groupValues[1] }
+        /**
+         * Every string in the JSON text [t] (ids are found among them, as `"id"` in the text), as
+         * written (escapes kept). A plain scan: the regex it replaces took ~6 ms per element on a
+         * phone, paid for every changed element on every frame of a drag.
+         */
+        internal fun literals(t: String): Set<String> {
+            val out = HashSet<String>()
+            val n = t.length
+            var i = 0
+            while (i < n) {
+                if (t[i] != '"') { i++; continue }
+                var j = i + 1
+                while (j < n && t[j] != '"') { if (t[j] == '\\') j++; j++ }
+                if (j >= n) break
+                out += t.substring(i + 1, j)
+                i = j + 1
+            }
+            return out
+        }
     }
 }
