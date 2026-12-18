@@ -446,12 +446,14 @@ object MotionCategories {
             ),
         ),
         // not motions of their own: they follow or aim at a target (Special tab)
-        MotionCat("Follow & aim", listOf("lookAt", "constrain"), MotionTab.SPECIAL),
+        MotionCat("Follow & aim", listOf("lookAt", "constrain", "eyeFollow", "leanTo", "stretchTo", "leash"), MotionTab.SPECIAL),
+        MotionCat("React to a target", listOf("avoid", "attract", "proximity"), MotionTab.SPECIAL),
+        MotionCat("Around a target", listOf("orbitTarget", "hangFrom"), MotionTab.SPECIAL),
     )
 
     /**
      * Every category of the menu: the standard ones (only motions that exist), More; on the
-     * Special tab Follow & aim, Drawn paths (a drawn path, a recorded move) and Rig (bones).
+     * Special tab Follow & aim, React to a target, Around a target, Drawn paths (a drawn path, a recorded move) and Rig (bones).
      */
     val all: List<MotionCat> by lazy {
         val known = MotionSpecs.all.map { it.name }
