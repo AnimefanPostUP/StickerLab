@@ -37,7 +37,8 @@ object ScreenSpace {
         ModType.FILM_LEADER, ModType.VIEWFINDER, ModType.VIDEO_CALL, ModType.STORY_BARS, ModType.LIVE_STREAM, ModType.GAME_HUD,
         ModType.TELESCOPE, ModType.OLD_TV, ModType.PHONE_FRAME, ModType.APP_WINDOW, ModType.SLIDE_PROJECTOR, ModType.PILLARBOX_BLUR,
         ModType.PICTURE_IN_PICTURE, ModType.INSTANT_REPLAY, ModType.VCR_OSD, ModType.VIDEO_PLAYER, ModType.ARCADE_SCREEN,
-        ModType.AUDIENCE, ModType.PLANE_WINDOW, ModType.REARVIEW_MIRROR, ModType.PEEPHOLE,        // thirteenth set (anim/GenFx13a.kt .. GenFx13d.kt)
+        ModType.AUDIENCE, ModType.PLANE_WINDOW, ModType.REARVIEW_MIRROR, ModType.PEEPHOLE,
+        // thirteenth set (anim/GenFx13a.kt .. GenFx13d.kt)
         ModType.SHADOW_PUPPET, ModType.COPIER_SCAN, ModType.TRAFFIC_LIGHT, ModType.TRAIN_SHADOWS, ModType.CLOUD_SHADOWS,
         ModType.RAINY_WINDOW, ModType.LOW_HEALTH, ModType.LAVA_LAMP, ModType.DANCE_FLOOR, ModType.CROWD_LIGHTS,
         ModType.LIGHT_PAINTING, ModType.LASER_GRID, ModType.ECLIPSE, ModType.MATCH_LIGHT, ModType.STREETLAMP,
@@ -57,6 +58,9 @@ object ScreenSpace {
         ModType.SILENT_CARD, ModType.INCOMING_CALL, ModType.NAVIGATION, ModType.RETRO_COMPUTER, ModType.TAPE_LOADING,
         ModType.PHOTO_CAROUSEL, ModType.FEED_POST, ModType.SHORT_VIDEO, ModType.SWIPE_CARD, ModType.KISS_CAM, ModType.TRAIL_CAMERA,
         ModType.DOORBELL_CAM, ModType.BABY_MONITOR,
+        // fourteenth set (anim/GenFx14c.kt, GenFx14d.kt)
+        ModType.TIPSY, ModType.HYPNOTIZED, ModType.FAINTING, ModType.SEEING_STARS, ModType.ROSE_GLASSES, ModType.ASTIGMATISM,
+        ModType.DAMAGE_FLASH, ModType.DIP_TO_BLACK, ModType.PAPARAZZI, ModType.MAGIC_BURST, ModType.HAZARD_ALERT, ModType.SPOTTED,
     )
 
     fun has(t: ModType) = t in TYPES
@@ -173,7 +177,7 @@ enum class FxCat(val label: String, val page: FxPage) {
     DECAL_SYMBOL("Symbols & icons", FxPage.DC_DOODLE),
 
     // Backgrounds tab: effects that fill the whole frame (the Background variations are on [BgPages])
-    PATTERNS("Pattern & frames", FxPage.BG_BASICS),
+    PATTERNS("Patterns & backdrops", FxPage.BG_BASICS),
     WEATHER("Weather & sky", FxPage.BG_OVERLAYS),
     PARTICLES("Floating & party", FxPage.BG_OVERLAYS),
 
@@ -281,15 +285,18 @@ object FxCategories {
             FxCat.STYLE_PRINT,
             HALFTONE, CMYK_HALFTONE, WOODCUT, ENGRAVING, GUILLOCHE, RUBBER_STAMP, RISOGRAPH, MOIRE, PHOTOCOPY, RECEIPT_PRINT,
             ANTIQUE_PHOTO, PAPER_CUTOUT, PAPER_LAYERS, STENCIL_SPRAY,
+            MIMEOGRAPH, FAX_PRINT, LETTERPRESS, COLORING_BOOK, TORN_PAPER,
         )
         put(
             FxCat.STYLE_CRAFT,
             CROSS_STITCH, KNIT, EMBROIDERY, TOY_BRICKS, FUSE_BEADS, STAINED_GLASS, LOW_POLY, HEX_PIXELATE, CIRCLE_PACK,
             JIGSAW, STRING_ART, WORD_FILL, TURING_PATTERN,
+            QUILT, TILE_MOSAIC, BASKET_WEAVE, PEG_LIGHTS, BUTTON_ART, PIN_ART,
         )
         put(
             FxCat.OUTLINE,
             OUTLINE, DOUBLE_OUTLINE, OFFSET_OUTLINE, MARCHING_ANTS, PAPER_STICKER, DRAW_ON, NEON_EDGES, PRISM_EDGES, EXTRUDE,
+            PEARL_OUTLINE, ZIGZAG_OUTLINE, STITCH_OUTLINE, BRUSH_OUTLINE, RAINBOW_OUTLINE, PIXEL_OUTLINE, BULB_OUTLINE, OUTLINE_RIPPLE,
         )
         put(
             FxCat.OUTLINE_GLOW,
@@ -300,10 +307,12 @@ object FxCategories {
             FxCat.FIRE,
             FLAME_OUTLINE, BLAZE, SPIRIT_FLAME, CARTOON_FIRE, PIXEL_FIRE, BURNING_UP, RED_HOT, FIRE_SPARKS, SMOKY_FLAME,
             SMOKE_WISPS, SPARK_SHOWER,
+            SMOLDER, COMET_TAIL, SMOKE_RINGS, SPARKLER,
         )
         put(
             FxCat.ELEMENTAL,
             LIGHTNING, ELECTROCUTED, POWER_AURA, FROST, ICE_CUBE, SLIME,
+            ICICLES, SNOW_PILE, CRYSTAL_SPIKES, PETRIFY, GOO_BUBBLES, PUDDLE_RIPPLES, PLASMA_SKIN, CHARGE_UP, MAGNET_FIELD, SHADOW_TENDRILS,
         )
         put(
             FxCat.LIGHT,
@@ -318,6 +327,7 @@ object FxCategories {
         put(
             FxCat.MATERIAL_NATURAL,
             CLAY, WOOD, MARBLE, FABRIC, FELT, LEATHER, CRUMPLED, PEEL_CORNER, RUST, LAVA_ROCK, CRAQUELURE,
+            MOSS, TREE_BARK, GRANITE, CONCRETE, CARDBOARD, DENIM, FUR, SCALES,
         )
         put(
             FxCat.WARP,
@@ -334,21 +344,25 @@ object FxCategories {
             FxCat.REPEAT,
             MIRROR, KALEIDOSCOPE, TILE, TILE_SHUFFLE, INFINITE_ZOOM, POLAR, SELF_MOSAIC, POP_QUAD, CLONE_RING, STACK_COPIES,
             LENTICULAR, ZOETROPE,
+            CARD_FAN, SPIRAL_CLONES, PARADE, MIRROR_GRID, NESTED_COPIES, MANDALA_COPIES, STICKER_BOMB,
         )
         put(
             FxCat.SMEAR,
             PIXEL_SMEAR, DRIFT_AWAY, WIND_STREAKS, MELT_SMEAR, ECHO_SMEAR, CHROMA_SMEAR, DITHER_SMEAR, SAND_BLOW,
             GLITCH_DRAG, INK_BLEED,
+            SMUDGE, BURST_SMEAR, SWIRL_SMEAR, SQUEEGEE, RAIN_WASH, FRAYED_EDGES, FEATHER_EDGES,
         )
         put(
             FxCat.GLITCH,
             GLITCH, RGB_SPLIT, BLOCK_GLITCH, SLICE_SHIFT, SCREEN_TEAR, SIGNAL_LOSS, V_ROLL, DATAMOSH, PIXEL_SORT, PIXELATE,
             BIT_CRUSH, ROLLING_SHUTTER, ANAGLYPH, FUZZ,
+            ZIPPER_GLITCH, SCAN_GLITCH, MIRROR_GLITCH, STUCK_BLOCKS, XOR_GLITCH, PALETTE_GLITCH,
         )
         put(
             FxCat.BLUR,
             BLUR, ZOOM_BLUR, SPIN_BLUR, MOTION_BLUR, SOFT_FOCUS, FOCUS_PULL, DOUBLE_VISION, TRAIL, AFTERIMAGE, ONION_SKIN,
             FEEDBACK, SLIT_SCAN,
+            JITTER_BLUR, BOKEH_BLUR, BLUR_WAVE, FOCUS_SPOT, SCATTER_BLUR, CHROMA_BLUR,
         )
         put(
             FxCat.TRANSITION,
@@ -375,15 +389,18 @@ object FxCategories {
         put(
             FxCat.PATTERNS,
             PATTERN, BACKGROUND, SPEED_LINES, PHOTO_FRAME,
+            SILHOUETTE_WALLPAPER, WORD_WALLPAPER, SHAPE_RIPPLES, BLOB_BACKDROP, COLOR_BACKDROP, STUDIO_BACKDROP,
         )
         put(
             FxCat.WEATHER,
             RAIN, FOG, WEATHER, STARFIELD, DRIFTING_CLOUDS, SHOOTING_STARS, AURORA_SKY,
+            SANDSTORM, DOWNPOUR, RAIN_SOAKED, SUN_SHOWER, ASH_FALL, WINDY_DAY, TUMBLEWEED, METEOR_STRIKE,
         )
         put(
             FxCat.PARTICLES,
             CONFETTI, BUBBLES, FIREFLIES, EMBERS, DUST_MOTES, BOKEH_LIGHTS, GLITTER_RAIN, BALLOONS, FIREWORKS, PAPER_PLANES,
             CODE_RAIN, MONEY_RAIN, STREAMERS,
+            DANDELION_SEEDS, PARTY_POPPERS, CANDY_RAIN, POPCORN, JELLYFISH, BIRDS_FLYING, FISH_SCHOOL,
         )
         // ---- Screen space tab ([ScreenSpace]) ----------------------------------------------------
         put(
@@ -400,6 +417,7 @@ object FxCategories {
         put(
             FxCat.SCREEN_EYES,
             NEARSIGHTED, TEARY_EYES, COLOR_BLIND, MIGRAINE_AURA, EYE_FLOATERS, SUN_SPOT,
+            TIPSY, HYPNOTIZED, FAINTING, SEEING_STARS, ROSE_GLASSES, ASTIGMATISM,
         )
         put(
             FxCat.SCREEN_LIGHT,
@@ -419,6 +437,7 @@ object FxCategories {
         put(
             FxCat.SCREEN_FLASH,
             CAMERA_FLASH, INVERT_FLASH, THUNDER_FLASH, WHITEOUT, POLICE_LIGHTS, RED_ALERT, LOW_HEALTH,
+            DAMAGE_FLASH, DIP_TO_BLACK, PAPARAZZI, MAGIC_BURST, HAZARD_ALERT, SPOTTED,
         )
         put(
             FxCat.SCREEN_FRAME,
