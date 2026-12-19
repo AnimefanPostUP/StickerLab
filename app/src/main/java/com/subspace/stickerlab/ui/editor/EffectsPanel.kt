@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -108,6 +110,19 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.TextRotationAngleup
 import androidx.compose.material.icons.filled.FormatColorText
 import androidx.compose.material.icons.filled.Mood
+import androidx.compose.material.icons.filled.Gradient
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Flare
+import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Compress
+import androidx.compose.material.icons.filled.Grain
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -140,6 +155,8 @@ import com.subspace.stickerlab.data.AnchorMode
 import com.subspace.stickerlab.data.ClipEntry
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.FxCat
+import com.subspace.stickerlab.data.FxPage
+import com.subspace.stickerlab.data.BgPages
 import com.subspace.stickerlab.data.FxCategories
 import com.subspace.stickerlab.data.FxTab
 import com.subspace.stickerlab.data.Links
@@ -601,14 +618,22 @@ fun ColorAdjustSection(ui: EditorUi, vm: EditorViewModel) {
 
 /** The icon of an effect category (the jump strip of the add menu). */
 fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c) {
+    FxCat.COLOR_SHIFT -> Icons.Filled.Gradient
     FxCat.COLOR -> Icons.Filled.Palette
     FxCat.FILTER -> Icons.Filled.FilterVintage
     FxCat.RETRO -> Icons.Filled.Tv
     FxCat.STYLIZE -> Icons.Filled.Brush
+    FxCat.STYLE_PRINT -> Icons.Filled.Print
+    FxCat.STYLE_CRAFT -> Icons.Filled.Extension
+    FxCat.OUTLINE_GLOW -> Icons.Filled.Flare
+    FxCat.FIRE -> Icons.Filled.Whatshot
+    FxCat.MATERIAL_NATURAL -> Icons.Filled.Park
+    FxCat.WARP_SQUISH -> Icons.Filled.Compress
+    FxCat.TRANSITION_BREAK -> Icons.Filled.Grain
     FxCat.OUTLINE -> Icons.Filled.BorderStyle
     FxCat.MATERIAL -> Icons.Filled.Texture
     FxCat.LIGHT -> Icons.Filled.LightMode
-    FxCat.ELEMENTAL -> Icons.Filled.LocalFireDepartment
+    FxCat.ELEMENTAL -> Icons.Filled.Bolt
     FxCat.BLUR -> Icons.Filled.BlurOn
     FxCat.SMEAR -> Icons.Filled.Air
     FxCat.GLITCH -> Icons.Filled.BrokenImage
@@ -632,10 +657,17 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.PATTERNS -> Icons.Filled.Wallpaper
     FxCat.WEATHER -> Icons.Filled.Cloud
     FxCat.PARTICLES -> Icons.Filled.Celebration
-    FxCat.FRAME_OVERLAY -> Icons.Filled.CropFree
     FxCat.SCREEN_LENS -> Icons.Filled.Videocam
-    FxCat.SCREEN_LIGHT -> Icons.Filled.LightMode
+    FxCat.SCREEN_FILM -> Icons.Filled.Movie
+    FxCat.SCREEN_EYES -> Icons.Filled.Visibility
+    FxCat.SCREEN_LIGHT -> Icons.Filled.Celebration
+    FxCat.SCREEN_LAMP -> Icons.Filled.Lightbulb
+    FxCat.SCREEN_OUTSIDE -> Icons.Filled.WbSunny
+    FxCat.SCREEN_FLASH -> Icons.Filled.FlashOn
     FxCat.SCREEN_FRAME -> Icons.Filled.CropFree
+    FxCat.SCREEN_LOOK -> Icons.Filled.CenterFocusStrong
+    FxCat.SCREEN_DEVICE -> Icons.Filled.Smartphone
+    FxCat.SCREEN_TV -> Icons.Filled.Tv
     FxCat.BORDER_LINES -> Icons.Filled.BorderStyle
     FxCat.BORDER_WAVES -> Icons.Filled.Waves
     FxCat.BORDER_SHAPES -> Icons.Filled.Category
@@ -653,6 +685,78 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.TEXT_MOTION -> Icons.Filled.TextRotationAngleup
     FxCat.TEXT_LOOK -> Icons.Filled.FormatColorText
     FxCat.TEXT_MOOD -> Icons.Filled.Mood
+}
+
+/** The icon of an add-effect menu page (its sub navbar). */
+fun pageIcon(p: FxPage): ImageVector = when (p) {
+    FxPage.FX_COLOR -> Icons.Filled.Palette
+    FxPage.FX_STYLE -> Icons.Filled.Brush
+    FxPage.FX_OUTLINE -> Icons.Filled.BorderStyle
+    FxPage.FX_LIGHT -> Icons.Filled.LightMode
+    FxPage.FX_DEFORM -> Icons.Filled.Waves
+    FxPage.FX_GLITCH -> Icons.Filled.BrokenImage
+    FxPage.FX_MOMENTS -> Icons.Filled.SwapHoriz
+    FxPage.DC_WEAR -> Icons.Filled.Face
+    FxPage.DC_AROUND -> Icons.Filled.AutoAwesome
+    FxPage.DC_SIGNS -> Icons.Filled.ChatBubble
+    FxPage.DC_DOODLE -> Icons.Filled.Gesture
+    FxPage.BG_BASICS -> Icons.Filled.FormatColorFill
+    FxPage.BG_STRIPES -> Icons.Filled.ViewWeek
+    FxPage.BG_PATTERNS -> Icons.Filled.GridOn
+    FxPage.BG_CIRCLES -> Icons.Filled.Cyclone
+    FxPage.BG_NOISE -> Icons.Filled.Cloud
+    FxPage.BG_CUTE -> Icons.Filled.Favorite
+    FxPage.BG_THEMES -> Icons.Filled.Park
+    FxPage.BG_OVERLAYS -> Icons.Filled.Celebration
+    FxPage.SC_LENS -> Icons.Filled.Videocam
+    FxPage.SC_LIGHTS -> Icons.Filled.LightMode
+    FxPage.SC_VIEWS -> Icons.Filled.CropFree
+    FxPage.SC_SCREENS -> Icons.Filled.Smartphone
+    FxPage.BD_LINES -> Icons.Filled.BorderStyle
+    FxPage.BD_SHAPES -> Icons.Filled.Category
+    FxPage.BD_SHADES -> Icons.Filled.Contrast
+    FxPage.BD_BANDS -> Icons.Filled.GridOn
+    FxPage.TX_IN_OUT -> Icons.AutoMirrored.Filled.Login
+    FxPage.TX_MOTION -> Icons.Filled.TextRotationAngleup
+    FxPage.TX_LOOK -> Icons.Filled.FormatColorText
+}
+
+/** The page of the add-effect menu shown for [tab]: [picked] if it is one of that tab's, else its first. */
+fun shownFxPage(tab: Int, picked: FxPage?): FxPage = picked?.takeIf { it.tab == tab } ?: FxPage.of(tab).first()
+
+/**
+ * The add-effect menu's sub navbar: the pages of [tab] (its kinds of effects) as a row of small
+ * chips that scrolls sideways; [shown] is lit. The jump strip beside the grid then lists only the
+ * categories of that page.
+ */
+@Composable
+fun FxPageBar(tab: Int, shown: FxPage, onPage: (FxPage) -> Unit) {
+    val pages = FxPage.of(tab)
+    if (pages.size < 2) return
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        pages.forEach { p ->
+            val on = p == shown
+            Row(
+                Modifier.height(28.dp).clip(RoundedCornerShape(14.dp))
+                    .then(
+                        if (on) Modifier.background(MaterialTheme.colorScheme.primary)
+                        else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
+                    )
+                    .clickable { onPage(p) }
+                    .padding(horizontal = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val ink = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                Icon(pageIcon(p), null, Modifier.size(14.dp), tint = ink)
+                Spacer(Modifier.width(4.dp))
+                Text(p.label, fontSize = 12.sp, maxLines = 1, color = ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+            }
+        }
+    }
 }
 
 /**
@@ -678,6 +782,8 @@ fun AddEffectGrid(
     onBackgrounds: () -> Unit = {},
     /** The tab shown ([FX_TAB_EFFECTS] …), picked with [FxTabIcons] in the panel's title row. */
     tab: Int = FX_TAB_EFFECTS,
+    /** The page of that tab shown ([FxPageBar]; null = its first): only its categories are listed. */
+    page: FxPage? = null,
     /** Search text: not blank = the matches of every tab (by name or category). */
     query: String = "",
     onPick: (ModType) -> Unit,
@@ -706,16 +812,18 @@ fun AddEffectGrid(
         // searching: the matches of all tabs, by name or by their group's / category's name
         LaunchedEffect(Unit) { onBackgrounds() }
         fun hit(vararg names: String) = names.any { q in it.lowercase() }
+        // a match's category with its page, so it can be found again without searching
+        fun found(c: FxCat) = if (FxPage.of(c.tab).size > 1) "${c.page.label} › ${c.label}" else c.label
         val tabNames = mapOf(FxTab.EFFECTS to "Effects", FxTab.BACKGROUNDS to "Backgrounds", FxTab.TEXT to "Text", FxTab.DECALS to "Decals", FxTab.SCREEN to "Screen space", FxTab.BORDERS to "Borders")
         val fx = menuCats(kind).filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }
-            .map { (c, l) -> c to l.filter { hit(it.label, c.label, tabNames[c.tab].orEmpty()) } }.filter { it.second.isNotEmpty() }
+            .map { (c, l) -> c to l.filter { hit(it.label, c.label, c.page.label, tabNames[c.tab].orEmpty()) } }.filter { it.second.isNotEmpty() }
         val bgs = bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci && hit(bs.styles[it].name, bs.CATEGORIES[ci]) } }
             .filter { it.second.isNotEmpty() }
         if (nav != null) androidx.compose.runtime.SideEffect {
-            nav.groups = fx.map { (c, _) -> c.label to catIcon(c) } + bgs.map { (ci, _) -> bs.CATEGORIES[ci] to bgCategoryIcon(ci) }
+            nav.groups = fx.map { (c, _) -> found(c) to catIcon(c) } + bgs.map { (ci, _) -> bs.CATEGORIES[ci] to bgCategoryIcon(ci) }
         }
         fx.forEach { (c, specs) ->
-            PickerGroupTitle(c.label, nav)
+            PickerGroupTitle(found(c), nav)
             EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
         }
         bgs.forEach { (ci, list) ->
@@ -730,19 +838,20 @@ fun AddEffectGrid(
     val textTab = tab == FX_TAB_TEXT && textAllowed(kind)
     if (bgTab) LaunchedEffect(Unit) { onBackgrounds() }
     if (bgTab) {
-        // what fills the frame (pattern, weather, particles, frame overlays), then the variations by category
-        val own = menuCats(kind).filter { it.first.tab == FxTab.BACKGROUNDS }
+        // the page's Background variations by category, then what fills the frame (pattern, weather, particles, frames)
+        val pg = shownFxPage(FxTab.BACKGROUNDS, page)
+        val variations = BgPages.of(pg)
+        val own = menuCats(kind).filter { it.first.page == pg }
         if (nav != null) androidx.compose.runtime.SideEffect {
-            nav.groups = own.map { (c, _) -> c.label to catIcon(c) } + bs.ORDER.map { i -> bs.CATEGORIES[i] to bgCategoryIcon(i) }
+            nav.groups = variations.map { i -> bs.CATEGORIES[i] to bgCategoryIcon(i) } + own.map { (c, _) -> c.label to catIcon(c) }
+        }
+        variations.forEach { ci ->
+            PickerGroupTitle(bs.CATEGORIES[ci], nav)
+            bgTiles(bs.styles.indices.filter { bs.styles[it].cat == ci })
         }
         own.forEach { (c, specs) ->
             PickerGroupTitle(c.label, nav)
             EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
-        }
-        bs.ORDER.forEach { ci ->
-            val name = bs.CATEGORIES[ci]
-            PickerGroupTitle(name, nav)
-            bgTiles(bs.styles.indices.filter { bs.styles[it].cat == ci })
         }
         Hint("Backgrounds fill the frame behind the element (Blend: Over lays them on top). Tap one to try it; tap it again or ✓ to keep it.")
         return
@@ -751,9 +860,10 @@ fun AddEffectGrid(
     val decalTab = tab == FX_TAB_DECALS
     val screenTab = tab == FX_TAB_SCREEN
     val borderTab = tab == FX_TAB_BORDERS
-    val groups = menuCats(kind).filter {
-        it.first.tab == when { textTab -> FxTab.TEXT; decalTab -> FxTab.DECALS; screenTab -> FxTab.SCREEN; borderTab -> FxTab.BORDERS; else -> FxTab.EFFECTS }
-    }
+    val shownTab = when { textTab -> FxTab.TEXT; decalTab -> FxTab.DECALS; screenTab -> FxTab.SCREEN; borderTab -> FxTab.BORDERS; else -> FxTab.EFFECTS }
+    // only the categories of the page picked in the sub navbar
+    val pg = shownFxPage(shownTab, page)
+    val groups = menuCats(kind).filter { it.first.page == pg }
     if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { (c, _) -> c.label to catIcon(c) } }
     groups.forEach { (c, specs) ->
         PickerGroupTitle(c.label, nav)

@@ -168,4 +168,13 @@ class BackgroundsTest {
         // the corners (far from the small star) are covered
         for ((x, y) in listOf(2 to 2, 93 to 2, 2 to 93, 93 to 93)) assertTrue("corner $x,$y", (b.getPixel(x, y) ushr 24) > 200)
     }
+
+    /** The add menu's Backgrounds pages list every variation category exactly once. */
+    @Test
+    fun everyVariationCategoryOnOnePage() {
+        val listed = com.subspace.stickerlab.data.BgPages.PAGES.values.flatten()
+        org.junit.Assert.assertEquals(listed.size, listed.toSet().size)
+        org.junit.Assert.assertEquals(BgStyles.CATEGORIES.indices.toSet(), listed.toSet())
+        org.junit.Assert.assertTrue(com.subspace.stickerlab.data.BgPages.PAGES.keys.all { it.tab == com.subspace.stickerlab.data.FxTab.BACKGROUNDS })
+    }
 }

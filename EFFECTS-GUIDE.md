@@ -74,8 +74,10 @@ New effects are **kernels** run by the shared engine in `GenFxCore.kt`, not new 
    (or start a new commented block: `// ---- ninth set: … (anim/GenFxXxx.kt) ----`).
 3. **Register it** with `fx(...)` inside a `GenReg.xxxFx()` extension function in the matching
    `anim/GenFx*.kt` file. A new file needs its function called in `GenFx.defs` (`GenFxCore.kt`).
-4. **Pick its menu category** in `FxCategories` (`data/MenuCategories.kt`) if the default from its
-   `ModGroup` is wrong. If it belongs on the screen by default (lens / frame overlays), add it to
+4. **Pick its menu category** in `FxCategories` (`data/MenuCategories.kt`): add it to the list of the
+   section (`FxCat`) it belongs with, next to similar effects (the list order is the menu order).
+   Each `FxCat` sits on a page (`FxPage`: the add menu's sub navbar, e.g. Effects › Outline) of a
+   tab. Unlisted effects fall back to a section picked by their `ModGroup`. If it belongs on the screen by default (lens / frame overlays), add it to
    `ScreenSpace.TYPES`.
 5. **Optionally port it to the GPU** (§5). Unported kernels still work on the GPU renderer (it reads
    the layer back and runs the CPU kernel), just slower.
