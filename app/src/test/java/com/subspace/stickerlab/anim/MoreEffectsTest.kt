@@ -260,6 +260,44 @@ class MoreEffectsTest {
         assertTrue("draws nothing: $blank", blank.isEmpty())
     }
 
+    /** The fifteenth set (30 screen space lights, GPU-ported passes): on the Lights page of the Screen tab, each draws something. */
+    @Test
+    fun fifteenthSetSheet() {
+        val src = sticker()
+        val types = ModType.entries.filter { it.ordinal >= ModType.FOLLOW_SPOTS.ordinal && it.ordinal <= ModType.OVERHEAT.ordinal }
+        assertEquals(30, types.size)
+        assertTrue(types.all { com.subspace.stickerlab.data.ScreenSpace.has(it) })
+        assertTrue(types.all { com.subspace.stickerlab.data.FxCategories.of(it).page == com.subspace.stickerlab.data.FxPage.SC_LIGHTS })
+        assertTrue(types.all { GenFx.kernel(it) is GenK.Pass && GpuPasses15.PORTS.containsKey(it) })
+        val cols = 5; val cw = size * 2
+        val sheet = Bitmap.createBitmap(cols * cw, ((types.size + cols - 1) / cols) * (size + 14), Bitmap.Config.ARGB_8888)
+        val sc = Canvas(sheet); sc.drawColor(Color.WHITE)
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; color = Color.BLACK }
+        val blank = mutableListOf<String>()
+        for ((k, type) in types.withIndex()) {
+            val m = VisualMod.create(type)
+            val x = (k % cols) * cw.toFloat(); val y = (k / cols) * (size + 14f)
+            var changed = false
+            for ((j, t) in floatArrayOf(0.1f, 0.42f).withIndex()) {
+                val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                val ctx = ModContext(
+                    size, size, t, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 85f), 50f, RectF(30f, 40f, 130f, 130f),
+                    drawBase = { _, c, p -> c.drawBitmap(src, 0f, 0f, p) },
+                )
+                ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+                if (!out.sameAs(src)) changed = true
+                val bg = Paint(); bg.color = Color.rgb(200, 200, 210)
+                sc.drawRect(x + j * size, y + 14f, x + (j + 1) * size, y + 14f + size, bg)
+                sc.drawBitmap(out, x + j * size, y + 14f, null)
+            }
+            if (!changed) blank += type.name
+            sc.drawText(ModSpecs.spec(type).label, x + 3f, y + 11f, tp)
+        }
+        File("build/render-check").mkdirs()
+        File("build/render-check/fifteenth-set.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue("draws nothing: $blank", blank.isEmpty())
+    }
+
     @Test
     fun newEffectsHaveSpecs() {
         for (t in newTypes) assertTrue("$t has no spec", ModSpecs.spec(t).label.isNotBlank())
