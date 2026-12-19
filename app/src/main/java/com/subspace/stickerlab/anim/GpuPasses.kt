@@ -93,7 +93,7 @@ float blurLum(float x, float y, float r, float wtd) {
     private val EXTRA: Map<ModType, Port> by lazy {
         GpuPasses11.PORTS + GpuPasses12.PORTS + GpuPasses13.PORTS + GpuPasses14a.PORTS + GpuPasses14bc.PORTS
     }
-    private val EXTRA_DIST: Map<ModType, GpuPassesDist.DistPort> by lazy { GpuPassesStyle.PORTS }
+    private val EXTRA_DIST: Map<ModType, GpuPassesDist.DistPort> by lazy { GpuPassesStyle.PORTS + GpuPassesDist2a.PORTS + GpuPassesDist2b.PORTS + GpuPassesDist2c.PORTS }
 
     fun sources(): Map<String, String> = GpuPassesPorts.PORTS.entries.associate { (k, v) -> "pass $k" to src(v) } +
         EXTRA.entries.associate { (k, v) -> "pass $k" to src(v) } +
