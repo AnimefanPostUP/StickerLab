@@ -798,6 +798,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             }
             // the page picked in each tab's sub navbar (its kinds of effects); none = the tab's first
             val fxPages = remember { androidx.compose.runtime.mutableStateMapOf<Int, com.subspace.stickerlab.data.FxPage>() }
+            // the tabs whose sub navbar has All picked (every page's categories at once)
+            val fxAll = remember { androidx.compose.runtime.mutableStateMapOf<Int, Boolean>() }
             val moNav = remember { PickerNav() }
             // the add-motion menu's tab: the motions or the special ones (follow, aim, paths, bones)
             var moTab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(com.subspace.stickerlab.data.MotionTab.MOTIONS) }
@@ -818,20 +820,30 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 },
                 scroll = fxNav.scroll,
                 side = { PickerStrip(fxNav) },
+                // swipe sideways: the next / previous page of the sub navbar (not while searching)
+                onSwipe = { dir ->
+                    if (fxQuery.isBlank()) {
+                        val t = shownFxTab(fxTab, fxKind)
+                        if (com.subspace.stickerlab.data.FxPage.of(t).size > 1) {
+                            val (all, pg) = swipeFxPage(t, shownFxPage(t, fxPages[t]), fxAll[t] == true, dir)
+                            fxAll[t] = all; fxPages[t] = pg
+                        }
+                    }
+                },
                 subHeader = {
                     Column {
                         AddEffectToolbar(fxQuery, { fxQuery = it }, fxBlend, vm::setNewFxBlend)
                         // the sub navbar: the kinds of effects of this tab (hidden while searching every tab)
                         if (fxQuery.isBlank()) {
                             val t = shownFxTab(fxTab, fxKind)
-                            FxPageBar(t, shownFxPage(t, fxPages[t])) { fxPages[t] = it }
+                            FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }) { fxAll[t] = false; fxPages[t] = it }
                         }
                     }
                 },
             ) {
                 val fxPreviews by vm.effectThumbs.collectAsStateWithLifecycle()
                 // a new tab or page starts at its top
-                LaunchedEffect(fxTab, fxPages[shownFxTab(fxTab, fxKind)]) { fxNav.scroll.scrollTo(0) }
+                LaunchedEffect(fxTab, fxPages[shownFxTab(fxTab, fxKind)], fxAll[shownFxTab(fxTab, fxKind)]) { fxNav.scroll.scrollTo(0) }
                 LaunchedEffect(addEffectOpen, ui.selected?.id) { if (addEffectOpen) vm.requestEffectThumbs() }
                 val tried = trying?.let { vm.triedEffectType() }
                 val bgPreviews by vm.bgThumbs.collectAsStateWithLifecycle()
@@ -848,6 +860,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     onBackgrounds = vm::requestBgThumbs,
                     tab = shownFxTab(fxTab, fxKind),
                     page = fxPages[shownFxTab(fxTab, fxKind)],
+                    allPages = fxAll[shownFxTab(fxTab, fxKind)] == true,
                     query = fxQuery,
                 ) { type ->
                     if (type == tried) vm.keepTry() else { vm.discardTry(); vm.addMod(type) }

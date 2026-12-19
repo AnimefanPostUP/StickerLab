@@ -68,50 +68,51 @@ object ScreenSpace {
 /**
  * The pages of the add-effect menu: the sub navbar under a tab ([tab]), in menu order. A page
  * holds a few categories ([FxCat]: the jump strip beside the grid) of effects that belong
- * together, so no tab shows dozens of categories at once.
+ * together, so no tab shows dozens of categories at once. [label]: its full name (search, titles);
+ * [short]: the one-word name on its sub navbar chip (all of a tab's fit one row).
  */
-enum class FxPage(val label: String, val tab: Int) {
+enum class FxPage(val label: String, val tab: Int, val short: String = label) {
     // Effects tab
     FX_COLOR("Color", FxTab.EFFECTS),
     FX_STYLE("Style", FxTab.EFFECTS),
-    FX_OUTLINE("Outline", FxTab.EFFECTS),
+    FX_OUTLINE("Outline", FxTab.EFFECTS, "Edge"),
     FX_LIGHT("Light", FxTab.EFFECTS),
-    FX_DEFORM("Deform", FxTab.EFFECTS),
+    FX_DEFORM("Deform", FxTab.EFFECTS, "Warp"),
     FX_GLITCH("Glitch", FxTab.EFFECTS),
-    FX_MOMENTS("Transitions", FxTab.EFFECTS),
+    FX_MOMENTS("Transitions", FxTab.EFFECTS, "In/Out"),
 
     // Decals tab
-    DC_WEAR("Face & wear", FxTab.DECALS),
+    DC_WEAR("Face & wear", FxTab.DECALS, "Face"),
     DC_AROUND("Around", FxTab.DECALS),
-    DC_SIGNS("Signs & UI", FxTab.DECALS),
-    DC_DOODLE("Doodles & props", FxTab.DECALS),
+    DC_SIGNS("Signs & UI", FxTab.DECALS, "Signs"),
+    DC_DOODLE("Doodles & props", FxTab.DECALS, "Doodle"),
 
     // Backgrounds tab: the Background variations by kind ([BgPages]), then what is laid over the frame
-    BG_BASICS("Basics", FxTab.BACKGROUNDS),
-    BG_STRIPES("Stripes", FxTab.BACKGROUNDS),
-    BG_PATTERNS("Patterns", FxTab.BACKGROUNDS),
-    BG_CIRCLES("Circles", FxTab.BACKGROUNDS),
+    BG_BASICS("Basics", FxTab.BACKGROUNDS, "Plain"),
+    BG_STRIPES("Stripes", FxTab.BACKGROUNDS, "Lines"),
+    BG_PATTERNS("Patterns", FxTab.BACKGROUNDS, "Tiles"),
+    BG_CIRCLES("Circles", FxTab.BACKGROUNDS, "Rings"),
     BG_NOISE("Noise", FxTab.BACKGROUNDS),
     BG_CUTE("Cute", FxTab.BACKGROUNDS),
-    BG_THEMES("Themes", FxTab.BACKGROUNDS),
-    BG_OVERLAYS("Overlays", FxTab.BACKGROUNDS),
+    BG_THEMES("Themes", FxTab.BACKGROUNDS, "Theme"),
+    BG_OVERLAYS("Overlays", FxTab.BACKGROUNDS, "Layer"),
 
     // Screen space tab
-    SC_LENS("Lens & film", FxTab.SCREEN),
+    SC_LENS("Lens & film", FxTab.SCREEN, "Lens"),
     SC_LIGHTS("Lights", FxTab.SCREEN),
     SC_VIEWS("Views", FxTab.SCREEN),
-    SC_SCREENS("Screens & HUDs", FxTab.SCREEN),
+    SC_SCREENS("Screens & HUDs", FxTab.SCREEN, "HUD"),
 
     // Borders tab
     BD_LINES("Lines", FxTab.BORDERS),
     BD_SHAPES("Shapes", FxTab.BORDERS),
-    BD_SHADES("Shades & glow", FxTab.BORDERS),
-    BD_BANDS("Bands & patterns", FxTab.BORDERS),
+    BD_SHADES("Shades & glow", FxTab.BORDERS, "Glow"),
+    BD_BANDS("Bands & patterns", FxTab.BORDERS, "Bands"),
 
     // Text tab
-    TX_IN_OUT("In & out", FxTab.TEXT),
+    TX_IN_OUT("In & out", FxTab.TEXT, "In/Out"),
     TX_MOTION("Motion", FxTab.TEXT),
-    TX_LOOK("Look & mood", FxTab.TEXT),
+    TX_LOOK("Look & mood", FxTab.TEXT, "Look"),
     ;
 
     companion object {

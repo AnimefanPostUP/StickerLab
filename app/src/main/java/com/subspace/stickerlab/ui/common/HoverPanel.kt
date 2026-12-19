@@ -6,6 +6,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -66,8 +68,20 @@ fun HoverPanel(
     onCancel: (() -> Unit)? = null,
     /** A row under the header that does not scroll with the content (e.g. a search field). */
     subHeader: (@Composable () -> Unit)? = null,
+    /** Set = a sideways swipe on the content calls this: +1 = to the next (swiped left), -1 = back. */
+    onSwipe: ((Int) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val swipeNow = androidx.compose.runtime.rememberUpdatedState(onSwipe)
+    val swipeDistance = with(LocalDensity.current) { 56.dp.toPx() }
+    val swipe = if (onSwipe == null) Modifier else Modifier.pointerInput(Unit) {
+        var total = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { total = 0f },
+            onDragEnd = { if (kotlin.math.abs(total) > swipeDistance) swipeNow.value?.invoke(if (total < 0f) 1 else -1) },
+            onHorizontalDrag = { change, dx -> total += dx; change.consume() },
+        )
+    }
     val drag = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val closeDistance = with(LocalDensity.current) { 80.dp.toPx() }
@@ -105,7 +119,7 @@ fun HoverPanel(
                 }
                 subHeader?.invoke()
                 val sc = scroll ?: rememberScrollState()
-                val area = if (height != null) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = maxContentHeight)
+                val area = (if (height != null) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = maxContentHeight)).then(swipe)
                 if (side == null) {
                     PackedColumn(area.verticalScroll(sc), content = content)
                 } else androidx.compose.foundation.layout.Row(area) {

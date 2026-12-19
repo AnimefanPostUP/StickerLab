@@ -86,6 +86,7 @@ import androidx.compose.material.icons.filled.Texture
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -725,38 +726,65 @@ fun pageIcon(p: FxPage): ImageVector = when (p) {
 fun shownFxPage(tab: Int, picked: FxPage?): FxPage = picked?.takeIf { it.tab == tab } ?: FxPage.of(tab).first()
 
 /**
- * The add-effect menu's sub navbar: the pages of [tab] (its kinds of effects) as a row of small
- * chips that scrolls sideways; [shown] is lit. The jump strip beside the grid then lists only the
- * categories of that page.
+ * The add-effect menu's sub navbar: a small All chip, then the pages of [tab] (its kinds of
+ * effects) by their short names; [shown] is lit ([all]: All, every page's categories). The jump
+ * strip beside the grid then lists only the categories of that page. One row, the spare room
+ * spread over the chips; scrolls sideways only if the names do not fit.
  */
 @Composable
-fun FxPageBar(tab: Int, shown: FxPage, onPage: (FxPage) -> Unit) {
+fun FxPageBar(tab: Int, shown: FxPage, all: Boolean = false, onAll: () -> Unit = {}, onPage: (FxPage) -> Unit) {
     val pages = FxPage.of(tab)
     if (pages.size < 2) return
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        pages.forEach { p ->
-            val on = p == shown
-            Row(
-                Modifier.height(28.dp).clip(RoundedCornerShape(14.dp))
-                    .then(
-                        if (on) Modifier.background(MaterialTheme.colorScheme.primary)
-                        else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
-                    )
-                    .clickable { onPage(p) }
-                    .padding(horizontal = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val ink = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                Icon(pageIcon(p), null, Modifier.size(14.dp), tint = ink)
-                Spacer(Modifier.width(4.dp))
-                Text(p.label, fontSize = 12.sp, maxLines = 1, color = ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-            }
+    // the chips: name, lit, tap
+    val chips = listOf(Chip("All", all, onAll)) + pages.map { p -> Chip(p.short, !all && p == shown) { onPage(p) } }
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+        val textStyle = androidx.compose.ui.text.TextStyle(fontSize = PAGE_CHIP_TEXT, fontWeight = FontWeight.SemiBold)
+        val widths = chips.map { c -> PAGE_CHIP_PAD * 2 + with(density) { measurer.measure(c.label, textStyle, maxLines = 1).size.width.toDp() } }
+        val fits = widths.fold(PAGE_CHIP_SPACING * (chips.size - 1)) { a, b -> a + b } <= maxWidth
+        Row(
+            if (fits) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(PAGE_CHIP_SPACING),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            chips.forEachIndexed { i, c -> PageChip(c, if (fits) Modifier.weight(widths[i].value) else Modifier) }
         }
     }
+}
+
+private class Chip(val label: String, val on: Boolean, val onClick: () -> Unit)
+
+private val PAGE_CHIP_TEXT = 10.5.sp
+private val PAGE_CHIP_PAD = 5.dp
+private val PAGE_CHIP_SPACING = 3.dp
+
+@Composable
+private fun PageChip(c: Chip, modifier: Modifier) {
+    Box(
+        modifier.height(26.dp).clip(RoundedCornerShape(13.dp))
+            .then(
+                if (c.on) Modifier.background(MaterialTheme.colorScheme.primary)
+                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(13.dp)),
+            )
+            .clickable(onClick = c.onClick)
+            .padding(horizontal = PAGE_CHIP_PAD),
+        contentAlignment = Alignment.Center,
+    ) {
+        val ink = if (c.on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+        Text(c.label, fontSize = PAGE_CHIP_TEXT, maxLines = 1, softWrap = false, color = ink, fontWeight = if (c.on) FontWeight.SemiBold else FontWeight.Normal)
+    }
+}
+
+/**
+ * The sub navbar's choice one step on from where it is ([dir]: +1 = next, -1 = back), All first:
+ * the new page, or null for All; [all] / [shown] as in [FxPageBar]. Stops at the ends (unchanged).
+ */
+fun swipeFxPage(tab: Int, shown: FxPage, all: Boolean, dir: Int): Pair<Boolean, FxPage> {
+    val pages = FxPage.of(tab)
+    val at = if (all) 0 else pages.indexOf(shown) + 1
+    val to = (at + dir).coerceIn(0, pages.size)
+    return if (to == 0) true to shown else false to pages[to - 1]
 }
 
 /**
@@ -784,6 +812,8 @@ fun AddEffectGrid(
     tab: Int = FX_TAB_EFFECTS,
     /** The page of that tab shown ([FxPageBar]; null = its first): only its categories are listed. */
     page: FxPage? = null,
+    /** The All chip of the sub navbar is on: every page's categories of the tab, in page order. */
+    allPages: Boolean = false,
     /** Search text: not blank = the matches of every tab (by name or category). */
     query: String = "",
     onPick: (ModType) -> Unit,
@@ -840,8 +870,8 @@ fun AddEffectGrid(
     if (bgTab) {
         // the page's Background variations by category, then what fills the frame (pattern, weather, particles, frames)
         val pg = shownFxPage(FxTab.BACKGROUNDS, page)
-        val variations = BgPages.of(pg)
-        val own = menuCats(kind).filter { it.first.page == pg }
+        val variations = if (allPages) FxPage.of(FxTab.BACKGROUNDS).flatMap { BgPages.of(it) } else BgPages.of(pg)
+        val own = menuCats(kind).filter { if (allPages) it.first.tab == FxTab.BACKGROUNDS else it.first.page == pg }
         if (nav != null) androidx.compose.runtime.SideEffect {
             nav.groups = variations.map { i -> bs.CATEGORIES[i] to bgCategoryIcon(i) } + own.map { (c, _) -> c.label to catIcon(c) }
         }
@@ -863,7 +893,10 @@ fun AddEffectGrid(
     val shownTab = when { textTab -> FxTab.TEXT; decalTab -> FxTab.DECALS; screenTab -> FxTab.SCREEN; borderTab -> FxTab.BORDERS; else -> FxTab.EFFECTS }
     // only the categories of the page picked in the sub navbar
     val pg = shownFxPage(shownTab, page)
-    val groups = menuCats(kind).filter { it.first.page == pg }
+    val groups = if (allPages) {
+        val order = FxPage.of(shownTab)
+        menuCats(kind).filter { it.first.page in order }.sortedBy { order.indexOf(it.first.page) }
+    } else menuCats(kind).filter { it.first.page == pg }
     if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { (c, _) -> c.label to catIcon(c) } }
     groups.forEach { (c, specs) ->
         PickerGroupTitle(c.label, nav)
