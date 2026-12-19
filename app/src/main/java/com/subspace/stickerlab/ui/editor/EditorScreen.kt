@@ -48,6 +48,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.MyLocation
@@ -597,7 +599,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 val panelHeight = prefs.panelHeightDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.MAX_PANEL_HEIGHT).dp
                 Row(Modifier.fillMaxWidth().height(panelHeight)) {
                 // a small hierarchy beside the panel: pick elements without going to Layers
-                if (tab != EditorTab.LAYERS && prefs.miniHierarchy) {
+                // tall: drawn over everything instead (below), its room kept free here
+                if (tab != EditorTab.LAYERS && prefs.miniHierarchy && prefs.miniHierarchyTall) Spacer(Modifier.width(100.dp))
+                if (tab != EditorTab.LAYERS && prefs.miniHierarchy && !prefs.miniHierarchyTall) {
                     MiniHierarchy(
                         ui, vm, Modifier.width(96.dp).fillMaxHeight(),
                         onAddFromGallery = { addGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -649,25 +653,28 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         when (tab) {
                             EditorTab.LAYERS -> {
                                 com.subspace.stickerlab.ui.common.SegmentedBar(
-                                    listOf("Hierarchy", "Depth", "Timeline"), layersMode, Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                                    listOf("Hierarchy", "Depth", "Timeline", "Debug"), layersMode, Modifier.fillMaxWidth().padding(bottom = 4.dp),
                                 ) { layersMode = it }
                                 when (layersMode) {
                                     1 -> DepthPanel(ui, vm)
+                                    3 -> FrameDebugPanel(ui, vm, indexState)
                                     2 -> TimelinePanel(ui, vm, indexState, slots, onTiming = { curveFor = it })
                                     else -> LayersPanel(
                                         ui, vm, imageThumbs, slots,
                                         onAddFromGallery = { addGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                         onAddFromFiles = { addFiles.launch(arrayOf("image/*")) },
                                     ) {
-                                        // the small hierarchy beside the other tabs: on / off
-                                        Text(
-                                            "Small hierarchy", fontSize = 12.sp, textAlign = TextAlign.End,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 2.dp),
-                                        )
-                                        androidx.compose.material3.Switch(
+                                        // the small hierarchy beside the other tabs: on / off (an icon)
+                                        Spacer(Modifier.weight(1f))
+                                        androidx.compose.material3.FilledTonalIconToggleButton(
                                             prefs.miniHierarchy, { on -> vm.appPrefs.update { it.copy(miniHierarchy = on) } },
-                                            Modifier.scale(0.8f),
-                                        )
+                                            Modifier.size(34.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.AccountTree, if (prefs.miniHierarchy) "Small hierarchy on" else "Small hierarchy off", Modifier.size(18.dp),
+                                                tint = if (prefs.miniHierarchy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -723,6 +730,27 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 }
                 }
             }
+            // the tall small hierarchy (Settings): from the bottom up to the top, see-through and
+            // fading out toward the top over the preview, timeline and tabs
+            if (ui.rigTool == null && tab != EditorTab.LAYERS && prefs.miniHierarchy && prefs.miniHierarchyTall) {
+                MiniHierarchy(
+                    ui, vm,
+                    Modifier.align(Alignment.BottomStart).width(96.dp).fillMaxHeight()
+                        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            // faded toward the top: the part over the panel stays clear
+                            drawRect(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.35f), 0.55f to Color.Black.copy(alpha = 0.7f), 0.75f to Color.Black,
+                                ),
+                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                            )
+                        },
+                    onAddFromGallery = { addGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    onAddFromFiles = { addFiles.launch(arrayOf("image/*")) },
+                ) { el -> pickedName = el.name.ifBlank { el.kind.label }; pickedTick++ }
+            }
             HoverPanel(
                 visible = settingsOpen,
                 onClose = { settingsOpen = false },
@@ -762,6 +790,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     val which = curveFor.orEmpty()
                     val name = when {
                         which.startsWith("fx:") -> curveEl?.mod(which.removePrefix("fx:"))?.title ?: "Effect"
+                        which == "time" -> "Fake time"
                         which == "path" -> "Linear Path"
                         which == "recorded" -> "Recorded"
                         else -> com.subspace.stickerlab.data.MotionSpecs.spec(which)?.label ?: which
@@ -775,15 +804,17 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         CurveEditor(
                             vm.curveOf(curveEl, which), vm.cyclesOf(curveEl, which), indexState.value / doc.output.frames.coerceAtLeast(1).toFloat(),
                             onChange = { c, live -> vm.setCurve(curveEl.id, which, c, live) },
-                            onApplyAll = {
+                            onApplyAll = if (which == "time") null else ({
                                 if (which.startsWith("fx:")) vm.curveForAllEffects(curveEl.id, vm.curveOf(curveEl, which))
                                 else vm.curveForAll(curveEl.id, vm.curveOf(curveEl, which))
-                            },
+                            }),
                             applyAllLabel = if (which.startsWith("fx:")) "Use for all effects" else "Use for all motions",
                             onCopy = { vm.copyCurve(curveEl, which) },
                             onPaste = if (slots[com.subspace.stickerlab.data.ClipKind.CURVE].isNullOrEmpty()) null else ({ vm.pasteCurve(curveEl.id, which) }),
                             markers = if (which == "path") com.subspace.stickerlab.anim.SpecialMotion.pointTimes(curveEl.motion.path) else emptyList(),
                             path = if (which == "path") curveEl.motion.path else null,
+                            keys = doc.keyframes,
+                            onAddKey = { vm.addKey() }, onKey = { id, on -> vm.updateKey(id) { it.copy(on = on) } },
                         )
                     }
                 }
@@ -1197,7 +1228,7 @@ private fun Timeline(
  */
 @Composable
 private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Modifier) {
-    val el = ui.selected?.takeIf { it.kind != ElementKind.FOLDER && it.kind != ElementKind.BACKGROUND && it.kind != ElementKind.CAMERA }
+    val el = ui.selected?.takeIf { !it.kind.folderLike && it.kind != ElementKind.BACKGROUND && it.kind != ElementKind.CAMERA }
     val active = ui.placing?.takeIf { it.kind.isElement && it.id == el?.id }?.kind
     Row(
         modifier.alpha(if (el == null) 0.4f else 1f).height(34.dp).clip(RoundedCornerShape(17.dp))

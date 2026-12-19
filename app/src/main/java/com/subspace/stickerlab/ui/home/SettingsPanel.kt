@@ -66,6 +66,24 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                         "of buttons; the picked one shows. Foldouts: every group is its own box that folds, all below each other.",
                 )
             }
+            Foldout("settings/hierarchy", "Hierarchy", Icons.Filled.ViewDay) {
+                CompactToggle(
+                    "The small hierarchy beside the other tabs", prefs.miniHierarchy, title = "Small hierarchy",
+                ) { v -> set { it.copy(miniHierarchy = v) } }
+                CompactToggle(
+                    "The small hierarchy reaches up past the bottom menu to the top, see-through and faded over the preview, so more of it fits",
+                    prefs.miniHierarchyTall, title = "Tall small hierarchy",
+                ) { v -> set { it.copy(miniHierarchyTall = v) } }
+                CompactToggle(
+                    "Anchors listed under the element they are on (also in Resources › Anchors)", prefs.anchorsInHierarchy, title = "Anchors in the hierarchy",
+                ) { v -> set { it.copy(anchorsInHierarchy = v) } }
+                CompactToggle(
+                    "The forward / backward arrows on each row (dragging still reorders)", prefs.layerArrows, title = "Arrow buttons",
+                ) { v -> set { it.copy(layerArrows = v) } }
+                CompactToggle(
+                    "The rename button on each row (rename stays in ⋮)", prefs.layerRename, title = "Rename button",
+                ) { v -> set { it.copy(layerRename = v) } }
+            }
             Foldout("settings/holdhints", "Hold hints", Icons.Filled.PanTool) {
                 HoldHintSetting(prefs.holdHint) { v -> set { it.copy(holdHint = v) } }
             }

@@ -69,6 +69,14 @@ data class AppSettings(
     val showPerf: Boolean = false,
     /** The small hierarchy beside the bottom panel (pick elements from any tab). */
     val miniHierarchy: Boolean = true,
+    /** The small hierarchy reaches up past the bottom menu to the top, see-through and faded (over the preview). */
+    val miniHierarchyTall: Boolean = false,
+    /** Anchors listed in the hierarchy under the element they are on (Anchors menu). */
+    val anchorsInHierarchy: Boolean = true,
+    /** Hierarchy rows: the forward / backward arrow buttons. */
+    val layerArrows: Boolean = true,
+    /** Hierarchy rows: the rename button (rename stays in ⋮). */
+    val layerRename: Boolean = true,
     /** Bone screen: its tools on the right side (else the left). */
     val boneToolsRight: Boolean = true,
     /** Bone screen: split view (the element animated on top, the rig below). */

@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -91,6 +92,8 @@ fun AnchorsPanel(ui: EditorUi, vm: EditorViewModel, anchorSlot: List<ClipEntry>,
         )
     }
     CompactToggle("Show anchors on the preview", ui.showAnchors || ui.placing != null) { vm.setShowAnchors(it) }
+    val prefs by vm.appPrefs.settings.collectAsState()
+    CompactToggle("Show anchors in the hierarchy (under their element)", prefs.anchorsInHierarchy) { v -> vm.appPrefs.update { it.copy(anchorsInHierarchy = v) } }
     if (doc.anchors.isEmpty()) {
         Hint("No anchors yet.")
     }

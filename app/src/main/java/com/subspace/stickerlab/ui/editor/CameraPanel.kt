@@ -54,7 +54,7 @@ fun CameraLensPanel(ui: EditorUi, vm: EditorViewModel) {
 /** An element's own depth for the camera's field of view (shown while the camera has one). */
 @Composable
 fun ElementDepthControl(el: Element, doc: AnimDoc, vm: EditorViewModel) {
-    if (el.kind == ElementKind.BACKGROUND || el.kind == ElementKind.CAMERA || el.kind == ElementKind.FOLDER) return
+    if (el.kind == ElementKind.BACKGROUND || el.kind == ElementKind.CAMERA || el.kind.folderLike) return
     val cam = doc.camera
     if (!cam.visible || cam.lensValue("fov") <= 0f) return
     val path = Props.transform(el.id, "depth")

@@ -96,6 +96,9 @@ data class Placing(
 }
 
 /** Marks drawn over the preview (frame coordinates 0..1). */
+/** A frame debugger picture ([EditorViewModel.runFrameDebug]): frame [index] up to [upTo]; [times] = ns per element drawn, in order. */
+class FrameDebug(val image: androidx.compose.ui.graphics.ImageBitmap, val times: Map<String, Long>, val upTo: String?, val index: Int, val totalNs: Long)
+
 data class Overlay(
     val anchors: List<AnchorMark> = emptyList(),
     /** Selected element: its four corners (closed outline) and its center. */
@@ -351,6 +354,35 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Memory and frame times for the performance overlay (null = off, Settings → "Show performance"). */
     private val _perf = MutableStateFlow<PerfStats?>(null)
     val perf: StateFlow<PerfStats?> = _perf.asStateFlow()
+
+    /** The frame debugger's last picture: drawn up to [FrameDebug.upTo], and each element's draw time. */
+    private val _frameDebug = MutableStateFlow<FrameDebug?>(null)
+    val frameDebug: StateFlow<FrameDebug?> = _frameDebug.asStateFlow()
+    private var debugRenderer: FrameRenderer? = null
+    private var debugJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Frame debugger: draws the frame shown up to element [upTo] (null = all, with the camera's
+     * effects) on its own CPU renderer (nothing kept, so every element's time is its own).
+     */
+    fun runFrameDebug(upTo: String?) {
+        debugJob?.cancel()
+        debugJob = viewModelScope.launch {
+            val u = _ui.value
+            val doc = u.doc
+            val i = _index.value
+            val size = previewSize(doc)
+            val r = withContext(renderThread) {
+                runCatching {
+                    val rr = debugRenderer?.takeIf { it.size == size } ?: FrameRenderer(size, allowGpu = false).also { debugRenderer = it }
+                    val t0 = System.nanoTime()
+                    val (bmp, times) = rr.debugRender(previewCache, doc, i, doc.output.frames, upTo, u.cameraView)
+                    FrameDebug(bmp.asImageBitmap(), times, upTo, i, System.nanoTime() - t0)
+                }.getOrNull()
+            }
+            if (r != null) _frameDebug.value = r
+        }
+    }
     private val perfMeter = PerfMeter()
     private var perfJob: Job? = null
     /** The preview frame being drawn in the background (the loop does not wait for it). */
@@ -723,7 +755,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             // the transform tool stays on and moves to the newly selected element (off when that one has no place)
             val pl = u.placing
             val placing = if (pl != null && pl.kind.isElement && pl.id != id) {
-                u.doc.element(id)?.takeIf { it.kind != ElementKind.FOLDER && it.kind != ElementKind.BACKGROUND && it.kind != ElementKind.CAMERA }
+                u.doc.element(id)?.takeIf { !it.kind.folderLike && it.kind != ElementKind.BACKGROUND && it.kind != ElementKind.CAMERA }
                     ?.let { e -> pl.copy(id = e.id, label = e.name.ifBlank { e.kind.label }) }
             } else pl
             u.copy(selectedId = id, placing = placing)
@@ -988,6 +1020,46 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** A Fake motion container ([ElementKind.FAKE_MOTION]): its motion is felt by its content, which stays in place. */
     fun addFakeMotion() = insertElement(Element(id = Ids.new("fm"), name = "Fake motion", kind = ElementKind.FAKE_MOTION))
 
+    /** A Fake time container ([ElementKind.FAKE_TIME]): its content (or, [global], the whole scene) runs on its time curve. */
+    fun addFakeTime(global: Boolean = false) = insertElement(
+        Element(
+            id = Ids.new("ft"), name = if (global) "Global time" else "Fake time", kind = ElementKind.FAKE_TIME,
+            fakeTime = com.subspace.stickerlab.data.FakeTimeSettings(global = global),
+        ),
+    )
+
+    // ---- keys (named moments of the loop) ------------------------------------------------
+
+    /** A new key at loop time [time] (default: the frame shown), named [name] or "Key n"; returns its id. */
+    fun addKey(time: Float? = null, name: String? = null): String {
+        val d = _ui.value.doc
+        val t = time ?: (_index.value / d.output.frames.coerceAtLeast(1).toFloat())
+        val colors = com.subspace.stickerlab.data.TimeKey.KEY_COLORS
+        var n = d.keyframes.size + 1
+        while (d.keyframes.any { it.name == "Key $n" }) n++
+        val k = com.subspace.stickerlab.data.TimeKey(
+            name = name?.takeIf { it.isNotBlank() } ?: "Key $n", time = t.coerceIn(0f, 0.9999f), color = colors[d.keyframes.size % colors.size],
+        )
+        edit { it.copy(keyframes = it.keyframes + k) }
+        return k.id
+    }
+
+    /** Changes key [id] ([live] = while dragging, no undo step yet). */
+    fun updateKey(id: String, live: Boolean = false, f: (com.subspace.stickerlab.data.TimeKey) -> com.subspace.stickerlab.data.TimeKey) {
+        val g: (AnimDoc) -> AnimDoc = { d -> d.copy(keyframes = d.keyframes.map { if (it.id == id) f(it) else it }) }
+        if (live) update(g) else edit(g)
+    }
+
+    fun deleteKey(id: String) = edit { d -> d.copy(keyframes = d.keyframes.filter { it.id != id }) }
+
+    /** Goes to the frame of key [id]. */
+    fun seekKey(id: String) {
+        val d = _ui.value.doc
+        val k = d.keyframes.firstOrNull { it.id == id } ?: return
+        val frames = d.output.frames.coerceAtLeast(1)
+        seek(Math.round(k.time * frames - 0.5f).coerceIn(0, frames - 1))
+    }
+
     /** A Text element ("Text", heavy white letters with a black outline). */
     fun addText() {
         val n = _ui.value.doc.elements.count { it.kind == ElementKind.TEXT } + 1
@@ -1015,6 +1087,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Speed curve of motion [which] ("path", "recorded" or a motion name like "bounce") of [el]. */
     fun curveOf(el: Element, which: String): com.subspace.stickerlab.data.TimeCurve = when {
+        which == "time" -> el.fakeTime.curve
         which.startsWith("fx:") -> el.mod(which.removePrefix("fx:"))?.timing ?: com.subspace.stickerlab.data.TimeCurve()
         else -> motionCurve(el, which)
     }
@@ -1026,7 +1099,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Cycles per loop of motion [which] (what a per-cycle curve repeats with). */
-    fun cyclesOf(el: Element, which: String): Int = if (which.startsWith("fx:")) {
+    fun cyclesOf(el: Element, which: String): Int = if (which == "time") el.fakeTime.repeats.coerceAtLeast(1) else if (which.startsWith("fx:")) {
         kotlin.math.abs(el.mod(which.removePrefix("fx:"))?.i("speed") ?: 1).coerceAtLeast(1)
     } else when (which) {
         "path" -> el.motion.path.repeats
@@ -1044,7 +1117,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setCurve(elId: String, which: String, c: com.subspace.stickerlab.data.TimeCurve, live: Boolean) {
         val f: (AnimDoc) -> AnimDoc = { d ->
             d.updateElement(elId) { e ->
-                if (which.startsWith("fx:")) e.updateMod(which.removePrefix("fx:")) { it.copy(timing = c) }
+                if (which == "time") e.copy(fakeTime = e.fakeTime.copy(curve = c))
+                else if (which.startsWith("fx:")) e.updateMod(which.removePrefix("fx:")) { it.copy(timing = c) }
                 else e.copy(motion = withCurve(e.motion, which, c))
             }
         }
@@ -1055,7 +1129,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun copyCurve(el: Element, which: String) {
         val c = curveOf(el, which)
         val what = if (which.startsWith("fx:")) el.mod(which.removePrefix("fx:"))?.title ?: "Effect"
-        else when (which) { "path" -> "Linear Path"; "recorded" -> "Recorded"; else -> com.subspace.stickerlab.data.MotionSpecs.spec(which)?.label ?: which }
+        else when (which) { "time" -> "Fake time"; "path" -> "Linear Path"; "recorded" -> "Recorded"; else -> com.subspace.stickerlab.data.MotionSpecs.spec(which)?.label ?: which }
         clipboard.put(ClipEntry(ClipKind.CURVE, "${el.name.ifBlank { el.kind.label }} › $what speed curve", "", projectId, curve = c))
         showMessage("Speed curve copied")
     }
@@ -1245,7 +1319,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun keepPlace(doc: AnimDoc, el: Element, newParentId: String?, ev0: SceneEval? = null): Transform {
         val tr = el.transform
-        if (el.kind == ElementKind.FOLDER) return tr
+        if (el.kind.folderLike) return tr
         val ev = ev0 ?: currentEval(doc)
         val size = previewSize(doc).toFloat()
         val rest = ev.state(el.id)?.rest ?: return tr
@@ -2524,7 +2598,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val d = _ui.value.doc
             val size = previewSize(d).toFloat()
             val el = d.element(p.id) ?: return
-            if (el.kind == ElementKind.FOLDER || el.kind == ElementKind.BACKGROUND || el.kind == ElementKind.CAMERA) return
+            if (el.kind.folderLike || el.kind == ElementKind.BACKGROUND || el.kind == ElementKind.CAMERA) return
             val ev = currentEval(d)
             val tr = el.transform
             val at = ev.parentToFrame(el, tr.x, tr.y)
@@ -2644,7 +2718,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val el = doc.element(p.id) ?: return@update doc
                     val tr = el.transform
                     val space = doc.spaceParent(el)
-                    if (el.kind == ElementKind.FOLDER) return@update doc
+                    if (el.kind.folderLike) return@update doc
                     val (x, y) = ev.frameToParent(el, fx, fy).let { it.x to it.y }
                     doc.updateElement(el.id) { it.copy(transform = tr.copy(x = x, y = y)) }
                 }
@@ -3366,7 +3440,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val sel = u.selected
         val corners = sel?.let { el ->
             if (el.kind == ElementKind.GROUP || el.kind == ElementKind.FX_BUNDLE || el.kind == ElementKind.FAKE_MOTION) return@let emptyList<Pair<Float, Float>>()
-            if (el.kind == ElementKind.FOLDER) {
+            if (el.kind.folderLike) {
                 // a folder: the box around everything inside it
                 val r = android.graphics.RectF()
                 doc.elements.filter { it.id != el.id && it.kind.draws && doc.isInside(it.id, el.id) && doc.shown(it) }

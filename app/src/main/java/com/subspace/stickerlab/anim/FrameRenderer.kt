@@ -142,6 +142,11 @@ class SceneEval(
     private val src: StickerSource,
     /** Another moment of the same scene: what depends on the document alone is taken from it when the document is the same. */
     like: SceneEval? = null,
+    /**
+     * Already the time of the elements inside Fake time containers ([sub]): every element is
+     * evaluated at [t] as it is (no Fake time applied again).
+     */
+    val warped: Boolean = false,
 ) {
     /** The document at this moment: values driven by curves set to their value now ([Drivers]). */
     val doc: AnimDoc = com.subspace.stickerlab.data.FxSwitch.apply(com.subspace.stickerlab.data.Drivers.apply(base, t))
@@ -159,9 +164,24 @@ class SceneEval(
         .filter { it.motionTarget == MotionTarget.OTHER && it.motion.anyOn && it.motion.targetId != it.id && doc.element(it.motion.targetId) != null && doc.shown(it) }
         .groupBy { it.motion.targetId }
 
+    /** Fake time containers that turn their content's time (not whole-scene ones, see [FrameRenderer.render]). */
+    private val localTimes: Boolean = !warped && doc.elements.any { it.kind == ElementKind.FAKE_TIME && !it.fakeTime.global && doc.shown(it) }
+    private val subs = HashMap<Int, SceneEval>()
+
+    /** The scene at loop time [tl] as seen by elements inside Fake time containers ([warped]). */
+    fun sub(tl: Float): SceneEval = subs.getOrPut(tl.toRawBits()) { SceneEval(base, tl, size, src, this, warped = true) }
+
+    /** The loop time [el] is drawn at: [t] turned by the Fake time containers it is in ([com.subspace.stickerlab.data.FakeTime.local]). */
+    fun localTime(el: Element): Float = if (!localTimes) t else com.subspace.stickerlab.data.FakeTime.local(doc, el, t)
+
     fun state(id: String): ElementState? {
         states[id]?.let { return it }
         val el0 = doc.element(id) ?: return null
+        // inside a Fake time container: as it is at its own time
+        if (localTimes) {
+            val tl = com.subspace.stickerlab.data.FakeTime.local(doc, el0, t)
+            if (tl != t) return sub(tl).state(id)?.also { states[id] = it }
+        }
         // effects of FX Bundles join the element's own
         val el = if (bundles.effects.containsKey(id)) el0.copy(mods = bundles.modsOf(el0)) else el0
         if (!busy.add(id)) return null
@@ -187,13 +207,13 @@ class SceneEval(
                 }
                 ElementKind.PARTICLES -> { hw = el.particle("emitW") * s / 2; hh = el.particle("emitH") * s / 2 }
                 ElementKind.BACKGROUND, ElementKind.CAMERA -> { hw = s / 2; hh = s / 2 }
-                ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION -> {}
+                ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME -> {}
             }
             val rest = rest(el)
             val restInv = MatrixMath.inverse(rest)
             val mo = Matrix()
             val pivots = resolver(el, restInv)
-            val ownMotion = !((el.kind == ElementKind.PARTICLES && el.motionSpace == ModSpace.PER_PARTICLE) || el.kind == ElementKind.FOLDER ||
+            val ownMotion = !((el.kind == ElementKind.PARTICLES && el.motionSpace == ModSpace.PER_PARTICLE) || el.kind.folderLike ||
                 !bundles.movesItself(el) || el.motionTarget == MotionTarget.OTHER)
             var wrap = if (!ownMotion) 0f else Motion.compute(el.motion, t, s, hw, hh, pivots, mo, el.transform)
             // motion of other elements that target this one
@@ -247,7 +267,7 @@ class SceneEval(
      */
     fun rest(el: Element): Matrix {
         restCache[el.id]?.let { return it }
-        if (el.kind == ElementKind.FOLDER) {
+        if (el.kind.folderLike) {
             val m = doc.spaceParent(el)?.let { p -> (if (p.passesMotion) state(p.id)?.world else null) ?: rest(p) }?.let { Matrix(it) } ?: Matrix()
             restCache[el.id] = m
             return m
@@ -821,7 +841,8 @@ class FrameRenderer(
     /** The frame drawn on the GPU into a new bitmap; null = the GPU failed (now off: draw on the CPU). */
     private fun gpuFrame(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean): Bitmap? = ShaderPool.frame {
         try {
-            renderGpu(src, doc, t, cameraFx, cameraView)
+            // whole-scene Fake time: the frame's own time turned
+            renderGpu(src, doc, com.subspace.stickerlab.data.FakeTime.global(doc, t), cameraFx, cameraView)
         } catch (e: Throwable) {
             GpuFx.fail(e)
             null
@@ -863,7 +884,7 @@ class FrameRenderer(
                 return
             }
         }
-        renderCpu(src, doc, t, out, cameraFx, cameraView)
+        renderCpu(src, doc, com.subspace.stickerlab.data.FakeTime.global(doc, t), out, cameraFx, cameraView)
     }
 
     /** The camera's effects, if they apply (as at [t]: the scene's evaluation there, which drawing it uses again). */
@@ -957,9 +978,13 @@ class FrameRenderer(
         for (st in drawn) {
             val el = st.el
             val view = if (cameraView) ev.filmedView(el.id) else null
+            // inside a Fake time container: drawn at its own time
+            val tl = ev.localTime(el)
             items += DrawItem(
                 st, (doc.opacityOf(el) * 255).toInt(), el.blend,
                 view = view,
+                ev = if (tl != t) ev.sub(tl) else null,
+                t = if (tl != t) tl else null,
                 // screen space effects are drawn per element after the camera: not in a bundle;
                 // nor a border that cuts off what is below it ([cutBelow]: inside a bundle it could not)
                 settled = bundling && screenMods(el).isEmpty() && !cutsBelow(el) && FramePerf.time("bundle check") { settled(ev, el) },
@@ -977,11 +1002,39 @@ class FrameRenderer(
                 drawBundle(oc, ev, items.subList(i, j), t)
                 i = j
             } else {
+                val dbg = debugTimes
+                val t0 = if (dbg != null) System.nanoTime() else 0L
                 drawItem(oc, ev, items[i], t, gpu, keep = true, below = i > 0 || behind)
+                val id = items[i].st.el.id
+                if (dbg != null) dbg[id] = System.nanoTime() - t0
+                // the frame debugger: drawn up to this element
+                if (debugUpTo == id) break
                 i++
             }
         }
         return ev
+    }
+
+    /** Frame debugger ([debugRender]): stop after this element; null = draw all. */
+    private var debugUpTo: String? = null
+    /** Frame debugger: the time each element took to draw (ns), when set. */
+    private var debugTimes: MutableMap<String, Long>? = null
+
+    /**
+     * The frame debugger: frame [index] of [frames] drawn up to and with element [upTo] (null = the
+     * whole frame, with the camera's effects), and the time each element drawn took (ns, in the
+     * order drawn). Rough: per element as this renderer draws it (on the CPU, no kept layers).
+     */
+    fun debugRender(src: StickerSource, doc: AnimDoc, index: Int, frames: Int, upTo: String?, cameraView: Boolean): Pair<Bitmap, LinkedHashMap<String, Long>> {
+        val times = LinkedHashMap<String, Long>()
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        debugUpTo = upTo; debugTimes = times
+        try {
+            render(src, doc, index / frames.coerceAtLeast(1).toFloat(), out, cameraFx = cameraView && upTo == null, cameraView = cameraView)
+        } finally {
+            debugUpTo = null; debugTimes = null
+        }
+        return out to times
     }
 
     /**
@@ -1144,10 +1197,16 @@ class FrameRenderer(
         /** The camera's view of it (frame -> picture); null = put in as it is. */
         val view: Matrix?,
         val settled: Boolean,
+        /** Its own evaluation and time (inside a Fake time container); null = the frame's. */
+        val ev: SceneEval? = null,
+        val t: Float? = null,
     )
 
     /** [item]'s finished layer put into [oc] (through the camera's view when it has one). */
-    private fun drawItem(oc: Canvas, ev: SceneEval, item: DrawItem, t: Float, gpu: Boolean, keep: Boolean, below: Boolean = false) {
+    private fun drawItem(oc: Canvas, ev0: SceneEval, item: DrawItem, t0: Float, gpu: Boolean, keep: Boolean, below: Boolean = false) {
+        // inside a Fake time container: its own evaluation and time
+        val ev = item.ev ?: ev0
+        val t = item.t ?: t0
         val st = item.st
         val s = size.toFloat()
         // before the element is drawn: its mask uses the same effect renderer as its layer
@@ -1159,7 +1218,7 @@ class FrameRenderer(
         val got = try { drawElement(ev, st, t, gpu, keep) } finally { bgView = null; particleView = null }
         val (drawn, drawnPad) = got ?: return
         // drawn through the camera already: put in as it is
-        if (direct) return drawItem(oc, ev, DrawItem(st, item.alpha, item.blend, null, item.settled), drawn, drawnPad, t, gpu)
+        if (direct) return drawItem(oc, ev, DrawItem(st, item.alpha, item.blend, null, item.settled, item.ev, item.t), drawn, drawnPad, t, gpu)
         drawItem(oc, ev, item, drawn, drawnPad, t, gpu)
     }
 
@@ -1197,7 +1256,7 @@ class FrameRenderer(
             append("bundle|").append(size).append('|').append(fixedPad)
             val v = FloatArray(9)
             for (m in run) {
-                append('\n').append(elementKey(ev, m.st)).append('|').append(m.alpha).append('|').append(m.blend.ordinal)
+                append('\n').append(elementKey(m.ev ?: ev, m.st)).append('|').append(m.alpha).append('|').append(m.blend.ordinal)
                     .append('|').append(m.st.wrapX.toRawBits())
                 // the camera's view of each member (with a field of view they differ)
                 m.view?.let { mv -> mv.getValues(v); append("|v"); for (x in v) append(',').append(x.toRawBits()) }
@@ -1407,7 +1466,7 @@ class FrameRenderer(
         }
         when (el.kind) {
             ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> if (st.sticker == null) return null
-            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.CAMERA -> return null
+            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.CAMERA -> return null
             ElementKind.PARTICLES, ElementKind.BACKGROUND -> {}
         }
         val active = activeMods(el)
@@ -1459,7 +1518,7 @@ class FrameRenderer(
             ElementKind.PARTICLES -> drawParticles(ev, st, t, lc)
             // (old documents: its own pattern, now a Background effect, see Migration.patternsToEffects)
             ElementKind.BACKGROUND -> if (el.pattern.on) lc.drawRect(-o, -o, s + o, s + o, Patterns.paint(el.pattern, size, t, patternPaint))
-            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.CAMERA -> {}
+            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.CAMERA -> {}
         }
         val drawnBase = surface.finish()
         val base = if (!chainTry) drawnBase else when (el.kind) {
@@ -1596,9 +1655,11 @@ class FrameRenderer(
         // the pictures were loaded again: evaluations hold the old ones
         val gen = (src as? StickerCache)?.generation ?: 0
         if (evalsBase !== base || evalsSrc !== src || evalsGen != gen) { evals.clear(); evalsBase = base; evalsSrc = src; evalsGen = gen }
-        val k = tt.toRawBits()
+        // other moments asked for an element inside a Fake time container are its own times
+        val warped = like?.warped == true
+        val k = if (warped) tt.toRawBits().inv() else tt.toRawBits()
         evals[k]?.let { return it }
-        return SceneEval(base, tt, size, src, like ?: evals.values.firstOrNull()).also { evals[k] = it }
+        return SceneEval(base, tt, size, src, like ?: evals.values.firstOrNull(), warped).also { evals[k] = it }
     }
 
     /** Bend / Jiggle solutions of the current document: (element, settings) → bend angles over the loop. */
@@ -1729,7 +1790,7 @@ class FrameRenderer(
                 else c.drawBitmap(tmp, Matrix(fake).apply { postTranslate(dx, 0f) }, paint)
             }
             // ghosts of a background: it is the same everywhere, nothing to trail
-            ElementKind.BACKGROUND, ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.CAMERA -> {}
+            ElementKind.BACKGROUND, ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.CAMERA -> {}
         }
     }
 
@@ -1801,6 +1862,7 @@ class FrameRenderer(
         private val COPIES = setOf(com.subspace.stickerlab.data.ModType.AFTERIMAGE, com.subspace.stickerlab.data.ModType.TRAIL, com.subspace.stickerlab.data.ModType.MOTION_BLUR)
 
         /** Element bounds etc. for the editor overlay, at loop time [t]. */
-        fun eval(doc: AnimDoc, t: Float, size: Int, src: StickerSource) = SceneEval(Migration.upgrade(doc), t, size, src)
+        fun eval(doc: AnimDoc, t: Float, size: Int, src: StickerSource) =
+            Migration.upgrade(doc).let { d -> SceneEval(d, com.subspace.stickerlab.data.FakeTime.global(d, t), size, src) }
     }
 }

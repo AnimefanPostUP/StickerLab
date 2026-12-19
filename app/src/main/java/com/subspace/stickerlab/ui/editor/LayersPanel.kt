@@ -4,6 +4,7 @@ import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.filled.Videocam
@@ -69,6 +70,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.filled.Anchor
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -157,6 +160,7 @@ internal fun kindIcon(k: ElementKind, open: Boolean = true) = when (k) {
     ElementKind.TEXT -> Icons.Filled.TextFields
     ElementKind.SHAPE -> Icons.Filled.Category
     ElementKind.FAKE_MOTION -> Icons.Filled.Vibration
+    ElementKind.FAKE_TIME -> Icons.Filled.HourglassEmpty
 }
 
 /** A row being dragged: the finger in root coordinates where it started and where it is now. */
@@ -215,6 +219,9 @@ fun LayersPanel(
         return DropTarget(r.key, zone)
     }
     val target = drag?.let { targetOf(it) }
+    val prefs by vm.appPrefs.settings.collectAsState()
+    // anchors under the element they are on (Anchors menu: shown in the hierarchy)
+    val anchorsOn = if (prefs.anchorsInHierarchy) doc.anchors.groupBy { it.elementId?.takeIf { id -> doc.element(id) != null } } else emptyMap()
     rows.forEach { r ->
         if (r.bone != null) {
             BoneRow(r, ui, vm, drop = target?.takeIf { it.id == r.key }?.zone) { top, bottom -> bounds[r.key] = top to bottom }
@@ -239,7 +246,34 @@ fun LayersPanel(
                     if (row != null && bone != null) vm.attachToBone(cur.id, row.el.id, bone.id) else vm.dropOn(cur.id, t.id, t.zone)
                 }
             },
+            arrows = prefs.layerArrows, renameButton = prefs.layerRename,
         )
+        if (!r.el.collapsed) anchorsOn[r.el.id]?.forEach { a -> AnchorRow(a, r.depth + 1, ui, vm) }
+    }
+    // anchors in the frame (on no element)
+    anchorsOn[null]?.forEach { a -> AnchorRow(a, 0, ui, vm) }
+}
+
+/** An anchor in the hierarchy, under the element it is on: tap = select it (and show the anchors); ⌖ = place it. */
+@Composable
+private fun AnchorRow(a: com.subspace.stickerlab.data.Anchor, depth: Int, ui: EditorUi, vm: EditorViewModel) {
+    val selected = ui.selectedAnchorId == a.id
+    val shape = RoundedCornerShape(15.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(start = (depth * 16).dp, top = 1.dp, bottom = 1.dp).height(28.dp).clip(shape)
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f))
+            .clickable { vm.selectAnchor(if (selected) null else a.id); if (!selected) vm.setShowAnchors(true) }
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Anchor, null, Modifier.size(14.dp), tint = Color(a.colorArgb))
+        Spacer(Modifier.width(6.dp))
+        Text(a.name.ifBlank { "Anchor" }, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(if (a.elementId == null) "in frame" else "anchor", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        MiniButton(Icons.Filled.MyLocation, "Place ${a.name}") {
+            vm.selectAnchor(a.id)
+            vm.startPlacing(Placing(Placing.Kind.ANCHOR, a.id, a.name))
+        }
     }
 }
 
@@ -295,6 +329,10 @@ private fun LayerRow(
     onDragStart: (Float) -> Unit,
     onDrag: (Float) -> Unit,
     onDragEnd: (cancel: Boolean) -> Unit,
+    /** The forward / backward buttons (Settings). */
+    arrows: Boolean = true,
+    /** The rename button (Settings; rename stays in ⋮). */
+    renameButton: Boolean = true,
 ) {
     val el = r.el
     val doc = ui.doc
@@ -411,12 +449,14 @@ private fun LayerRow(
             }.joinToString(" · ")
             Text(info, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        MiniButton(Icons.Filled.Edit, "Rename") { renaming = true }
+        if (renameButton) MiniButton(Icons.Filled.Edit, "Rename") { renaming = true }
         MiniButton(if (el.visible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (el.visible) "Hide" else "Show") {
             vm.edit { it.updateElement(el.id) { e -> e.copy(visible = !e.visible) } }
         }
-        MiniButton(Icons.Filled.ArrowUpward, "Forward") { vm.moveElement(el.id, up = true) }
-        MiniButton(Icons.Filled.ArrowDownward, "Backward") { vm.moveElement(el.id, up = false) }
+        if (arrows) {
+            MiniButton(Icons.Filled.ArrowUpward, "Forward") { vm.moveElement(el.id, up = true) }
+            MiniButton(Icons.Filled.ArrowDownward, "Backward") { vm.moveElement(el.id, up = false) }
+        }
         Box {
             MiniButton(Icons.Filled.MoreVert, "More") { menu = true }
             DropdownMenu(menu, { menu = false }) {
@@ -530,6 +570,8 @@ fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel
         DropdownMenuItem(text = { Text("Empty") }, leadingIcon = { Icon(Icons.Filled.CenterFocusStrong, null) }, onClick = { onDismiss(); vm.addGroup() })
         DropdownMenuItem(text = { Text("FX Bundle") }, leadingIcon = { Icon(Icons.Filled.AutoAwesome, null) }, onClick = { onDismiss(); vm.addBundle() })
         DropdownMenuItem(text = { Text("Fake motion") }, leadingIcon = { Icon(Icons.Filled.Vibration, null) }, onClick = { onDismiss(); vm.addFakeMotion() })
+        DropdownMenuItem(text = { Text("Fake time") }, leadingIcon = { Icon(Icons.Filled.HourglassEmpty, null) }, onClick = { onDismiss(); vm.addFakeTime() })
+        DropdownMenuItem(text = { Text("Global time (whole scene)") }, leadingIcon = { Icon(Icons.Filled.HourglassEmpty, null) }, onClick = { onDismiss(); vm.addFakeTime(global = true) })
     }
     DropdownMenu(addParticles, { addParticles = false }) {
         DropdownMenuItem(text = { Text("Empty system") }, onClick = { addParticles = false; vm.addParticles(null) })

@@ -86,7 +86,7 @@ fun DepthPanel(ui: EditorUi, vm: EditorViewModel) {
         val path = Props.lens(cam.id, key)
         ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
     }
-    val sel = ui.selected?.takeIf { it.kind != ElementKind.CAMERA && it.kind != ElementKind.BACKGROUND && it.kind != ElementKind.FOLDER }
+    val sel = ui.selected?.takeIf { it.kind != ElementKind.CAMERA && it.kind != ElementKind.BACKGROUND && !it.kind.folderLike }
     if (sel != null && fov > 0f) {
         val path = Props.transform(sel.id, "depth")
         ParamControl(

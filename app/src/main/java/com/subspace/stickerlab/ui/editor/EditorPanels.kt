@@ -112,6 +112,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -272,6 +274,7 @@ private fun fxSet(fx: Fx, which: String, v: Float) = when (which) {
 fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit = {}, onAdd: () -> Unit = {}, onBones: () -> Unit = {}) {
     val el = ui.selected ?: return NoElement()
     if (el.kind == ElementKind.FOLDER) { Hint("Folders don't move. Drag the elements into an Empty (Layers) to animate them together."); return }
+    if (el.kind == ElementKind.FAKE_TIME) { Hint("A Fake time container doesn't move: it turns the time of its content (Element tab › Fake time). Drag elements into an Empty to animate them together."); return }
     val m = el.motion
     val doc = ui.doc
     val comps = m.components()
@@ -720,7 +723,7 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
     val space = doc.spaceParent(el)
     if (el.kind == ElementKind.BACKGROUND) {
         Hint("A background always fills the whole frame: it has no position. It starts empty: give it its look with effects (FX tab › Backgrounds).")
-    } else if (el.kind == ElementKind.FOLDER) {
+    } else if (el.kind.folderLike) {
         Hint(
             "A folder only organizes: it has no position of its own; its content keeps the coordinate system of " +
                 (space?.let { "\"${it.name}\"" } ?: "the frame") + ". To move things together, use an Empty instead (drag the elements onto it in Layers).",
@@ -738,14 +741,14 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
     }
     // the Sticker foldout sits right under Transform
     middle()
-    if (el.kind != ElementKind.FOLDER && el.kind != ElementKind.BACKGROUND) {
+    if (!el.kind.folderLike && el.kind != ElementKind.BACKGROUND) {
         Foldout("pivot", "Anchor" + if (el.pivot.on) " (own)" else "", Icons.Filled.MyLocation) {
             PivotSection(el, ui, vm, onPlace)
         }
     }
     if (parent != null) {
         Foldout("parent", "Parent: ${parent.name.ifBlank { parent.kind.label }}", Icons.Filled.Layers) {
-            if (space != null && el.kind != ElementKind.FOLDER) {
+            if (space != null && !el.kind.folderLike) {
                 Hint(
                     "Lives in the coordinate system of \"${space.name}\"" + (if (parent.id != space.id) " (through folder \"${parent.name}\")" else "") +
                         ": X / Y are relative to it (0.5 / 0.5 = on its origin); it follows its position, rotation and scale as switched here. " +
@@ -889,6 +892,7 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
         Hint("Panning: a steady drift the content feels, in frame widths per loop (+X right, +Y down). Motion blur, trails and particles left behind stream out behind it; nothing moves.")
         Hint("Fake motion: give it a motion (Motion tab). Everything inside stays where it is, but feels that motion: Jiggle and floppy bones swing, motion blur and trails smear, particles are left behind as if it moved. The cross on the preview shows the motion felt.")
     }
+    if (el.kind == ElementKind.FAKE_TIME) FakeTimeSection(el, doc, vm)
     if (el.kind == ElementKind.GROUP) {
         Hint("An Empty is an invisible placeholder: everything inside it moves, turns, scales and fades with it, its motion included. Shown as a cross on the preview while selected.")
     }
@@ -1451,4 +1455,36 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
         "GIF transparency is on / off per pixel: soft edges are blended with the edge color. Pick the " +
             "background the GIF will be seen on (white or dark chat) for clean edges. Fewer colors and frames = smaller file.",
     )
+}
+
+/**
+ * A Fake time container's clock: the time curve its content (or, Whole scene, every element and the
+ * camera) is drawn at, how often per loop it runs, and the keys on it.
+ */
+@Composable
+private fun FakeTimeSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
+    val ft = el.fakeTime
+    fun set(live: Boolean = false, f: (com.subspace.stickerlab.data.FakeTimeSettings) -> com.subspace.stickerlab.data.FakeTimeSettings) =
+        vm.editSel(live = live) { it.copy(fakeTime = f(it.fakeTime)) }
+    Foldout("faketime", "Fake time", Icons.Filled.HourglassEmpty) {
+        CompactToggle(
+            "Turns the time of every element and the camera, not only what is inside it", ft.global, title = "Whole scene (global time)",
+        ) { v -> set { it.copy(global = v) } }
+        CompactSlider("Runs per loop", ft.repeats.toFloat(), 1f..8f, 1f, { v -> set(live = true) { it.copy(repeats = Math.round(v)) } }, vm::commit, "%.0f×")
+        val index by vm.index.collectAsState()
+        val t = index / doc.output.frames.coerceAtLeast(1).toFloat()
+        CurveEditor(
+            ft.curve.copy(perCycle = true), ft.repeats.coerceAtLeast(1), t,
+            onChange = { c, live -> set(live) { it.copy(curve = c.copy(perCycle = true)) } },
+            onApplyAll = null,
+            onCopy = { vm.copyCurve(el, "time") },
+            onPaste = vm.copiedCurve()?.let { { vm.pasteCurve(el.id, "time") } },
+            keys = doc.keyframes, keyTime = { k -> (k * ft.repeats.coerceAtLeast(1)).let { it - kotlin.math.floor(it) } },
+            onAddKey = { vm.addKey() }, onKey = { id, on -> vm.updateKey(id) { it.copy(on = on) } },
+        )
+        Hint(
+            "Time → right, the time its content is drawn at ↑. The ends stay put, so the loop stays seamless: steeper = faster, " +
+                "flat = frozen, falling = backwards. " + if (ft.global) "Whole scene: every element and the camera run on this clock." else "Drag elements into it (Layers) to put them on this clock.",
+        )
+    }
 }

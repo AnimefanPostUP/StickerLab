@@ -80,7 +80,8 @@ fun CurveEditor(
     cycles: Int,
     time: Float,
     onChange: (TimeCurve, live: Boolean) -> Unit,
-    onApplyAll: () -> Unit,
+    /** Null = no "use for all" button. */
+    onApplyAll: (() -> Unit)?,
     applyAllLabel: String = "Use for all motions",
     /** Copy this curve / paste the last copied one (null = no button). */
     onCopy: (() -> Unit)? = null,
@@ -89,6 +90,14 @@ fun CurveEditor(
     markers: List<Pair<String, Float>> = emptyList(),
     /** Linear Path: the path itself, drawn small with where the element is on it now. */
     path: com.subspace.stickerlab.data.PathMotion? = null,
+    /** The scene's keys, drawn on the graph (those switched on) and listed below it with a switch each. */
+    keys: List<com.subspace.stickerlab.data.TimeKey> = emptyList(),
+    /** Where on the graph's time axis (0..1) a key at loop time t is: per cycle or over the whole loop. */
+    keyTime: ((Float) -> Float)? = null,
+    /** A new key at the frame shown (null = no button). */
+    onAddKey: (() -> Unit)? = null,
+    /** A key switched on / off on the graphs. */
+    onKey: ((String, Boolean) -> Unit)? = null,
 ) {
     val cur by rememberUpdatedState(curve)
     val change by rememberUpdatedState(onChange)
@@ -157,9 +166,15 @@ fun CurveEditor(
                                     change(cur.copy(points = work.sortedBy { it.x }), false)
                                 }
                             },
-                    ) { drawCurve(curve, u, accent, grid, insetPx, markers) }
+                    ) {
+                        drawCurve(curve, u, accent, grid, insetPx, markers)
+                        // the keys: a line where each is, its name up it, the curve's value there
+                        val kx = keyTime ?: { k: Float -> if (curve.perCycle) (k * cycles).let { it - floor(it) } else k }
+                        drawKeys(GraphMap(size.width, size.height, insetPx), keys, kx, { x -> curve.eval(x) }) { x -> "%.0f%%".format(curve.eval(x) * 100f) }
+                    }
                 }
             }
+            if (onAddKey != null || keys.isNotEmpty()) KeyBar(keys, onAddKey, onKey)
             if (path != null && path.points.size >= 2) PathMiniMap(path, curve.eval(u), markers)
             Text(
                 "Drag joints from the box onto the graph; they join in order of time. Drag them to shape the timing, " +
@@ -198,7 +213,7 @@ fun CurveEditor(
                 com.subspace.stickerlab.ui.common.ChoiceBar(listOf(true, false), { it == curve.perCycle }, { if (it) "Each cycle" else "Whole loop" }, Modifier.weight(1f)) { change(curve.copy(perCycle = it), false) }
                 onCopy?.let { MiniButton(androidx.compose.material.icons.Icons.Filled.ContentCopy, "Copy this curve") { it() } }
                 onPaste?.let { MiniButton(androidx.compose.material.icons.Icons.Filled.ContentPaste, "Paste the copied curve") { it() } }
-                TextButton(onClick = onApplyAll) { Text(applyAllLabel, fontSize = 11.sp) }
+                onApplyAll?.let { TextButton(onClick = it) { Text(applyAllLabel, fontSize = 11.sp) } }
             }
         }
         ghost?.let { g ->
@@ -405,5 +420,70 @@ fun TimingRow(curve: TimeCurve, onOpen: () -> Unit) {
             curve, Modifier.size(width = 34.dp, height = 22.dp).clip(RoundedCornerShape(4.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(3.dp),
         )
+    }
+}
+
+/**
+ * The keys on a curve graph [m]: for each switched on, a line at its time ([keyX]: loop time → the
+ * graph's time axis), its name written up the line at the top, and at the curve ([valueY]: graph
+ * height 0..1 at a time) a dot with [valueText] of what the curve reaches there.
+ */
+internal fun DrawScope.drawKeys(
+    m: GraphMap,
+    keys: List<com.subspace.stickerlab.data.TimeKey>,
+    keyX: (Float) -> Float,
+    valueY: (Float) -> Float,
+    valueText: (Float) -> String,
+) {
+    if (keys.none { it.on }) return
+    val name = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 9.dp.toPx(); isFakeBoldText = true }
+    val value = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 9.dp.toPx(); color = android.graphics.Color.WHITE }
+    val shade = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xAA000000.toInt() }
+    val nc = drawContext.canvas.nativeCanvas
+    for (k in keys) {
+        if (!k.on) continue
+        val col = Color(k.color)
+        val x = keyX(k.time).coerceIn(0f, 1f)
+        val px = m.x(x)
+        drawLine(col.copy(alpha = 0.85f), Offset(px, m.y(1f)), Offset(px, m.y(0f)), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f)))
+        // the name, written upwards along the line at the top
+        name.color = k.color
+        nc.save()
+        nc.rotate(-90f, px - 2.dp.toPx(), m.y(1f))
+        nc.drawText(k.name, px - 2.dp.toPx() - name.measureText(k.name), m.y(1f), name)
+        nc.restore()
+        // the value the curve reaches there
+        val y = valueY(x)
+        val at = m.at(x, y)
+        drawCircle(Color.White, 4.dp.toPx(), at)
+        drawCircle(col, 3.dp.toPx(), at)
+        val txt = valueText(x)
+        val tw = value.measureText(txt)
+        val tx = (at.x + 5.dp.toPx()).coerceAtMost(size.width - tw - 2.dp.toPx())
+        val ty = at.y - 5.dp.toPx()
+        nc.drawRoundRect(tx - 2.dp.toPx(), ty - value.textSize, tx + tw + 2.dp.toPx(), ty + 3.dp.toPx(), 4.dp.toPx(), 4.dp.toPx(), shade)
+        nc.drawText(txt, tx, ty, value)
+    }
+}
+
+/** The scene's keys under a curve graph: each with its color, tap = shown on the graphs or not; + Key at the frame shown. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun KeyBar(
+    keys: List<com.subspace.stickerlab.data.TimeKey>,
+    onAddKey: (() -> Unit)?,
+    onKey: ((String, Boolean) -> Unit)?,
+) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
+        Text("Keys", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
+        keys.sortedBy { it.time }.forEach { k ->
+            FilterChip(
+                k.on, { onKey?.invoke(k.id, !k.on) },
+                label = { Text(k.name + "  " + "%.0f%%".format(k.time * 100f), fontSize = 11.sp, maxLines = 1) },
+                leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(Color(k.color).copy(alpha = if (k.on) 1f else 0.35f))) },
+                modifier = Modifier.height(28.dp),
+            )
+        }
+        onAddKey?.let { add -> TextButton(onClick = add, modifier = Modifier.height(30.dp)) { Text("+ Key here", fontSize = 11.sp) } }
     }
 }

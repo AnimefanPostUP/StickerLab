@@ -5,6 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -107,6 +112,8 @@ private fun valueLabel(doc: AnimDoc, el: Element?, path: String): String {
 
 /** Everything of [el] that runs on a curve over the loop: motions, timed effects, value curves. */
 private fun tracksOf(doc: AnimDoc, el: Element, vm: EditorViewModel): List<TlTrack> = buildList {
+    // a Fake time container's clock
+    if (el.kind == ElementKind.FAKE_TIME) add(SpeedTrack("time", "Time › " + if (el.fakeTime.global) "whole scene" else "content", el.fakeTime.curve, el.fakeTime.repeats.coerceAtLeast(1), el.visible))
     val mo = el.motion
     mo.components().forEach { n ->
         add(SpeedTrack(n, "Motion › " + motionLabel(n), vm.curveOf(el, n), vm.cyclesOf(el, n), mo.on && mo.isOn(n)))
@@ -148,7 +155,8 @@ fun TimelinePanel(
     val doc = ui.doc
     val frames = doc.output.frames.coerceAtLeast(1)
     val c = MaterialTheme.colorScheme
-    Ruler(index, frames, vm)
+    Ruler(index, frames, vm, doc.keyframes)
+    KeysRow(doc, index, frames, vm)
     val rows = remember(doc) { tree(doc, bones = false) }
     val cam = doc.camera
     TimelineElement(cam, 0, false, -1, ui, vm, index, frames, slots, onTiming)
@@ -174,7 +182,7 @@ fun TimelinePanel(
 
 /** The time axis: frame ticks and the playhead; tap / drag to go to a frame. */
 @Composable
-private fun Ruler(index: State<Int>, frames: Int, vm: EditorViewModel) {
+private fun Ruler(index: State<Int>, frames: Int, vm: EditorViewModel, keys: List<com.subspace.stickerlab.data.TimeKey>) {
     val c = MaterialTheme.colorScheme
     val framesNow by rememberUpdatedState(frames)
     fun seekAt(x: Float, w: Int) = vm.seek(Math.round(x / w.coerceAtLeast(1) * framesNow - 0.5f).coerceIn(0, framesNow - 1))
@@ -187,6 +195,7 @@ private fun Ruler(index: State<Int>, frames: Int, vm: EditorViewModel) {
                 .pointerInput(Unit) { detectTapGestures { o -> seekAt(o.x, size.width) } }
                 .pointerInput(Unit) { detectHorizontalDragGestures { ch, _ -> ch.consume(); seekAt(ch.position.x, size.width) } },
         ) {
+            keyRanges(keys, 0.4f)
             val step = when { frames <= 24 -> 1; frames <= 60 -> 5; else -> 10 }
             for (f in 0..frames) {
                 val x = f / frames.toFloat() * size.width
@@ -252,6 +261,7 @@ private fun TimelineElement(
         }
         // folded: every curve of it faint over each other, so it shows when something happens
         Canvas(Modifier.weight(1f).fillMaxHeight().padding(vertical = 4.dp)) {
+            keyRanges(doc.keyframes, 0.12f)
             tracks.forEach { t -> drawTrack(t, color.copy(alpha = if (t.on) 0.45f else 0.15f), 1.dp.toPx()) }
             playhead(index.value, frames, c.error.copy(alpha = 0.7f))
         }
@@ -329,6 +339,7 @@ private fun TrackRow(
             Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp))
                 .background(c.surfaceVariant.copy(alpha = 0.4f)).clickable(onClick = edit).padding(vertical = 3.dp),
         ) {
+            keyRanges(doc.keyframes, 0.15f)
             // the cycles of a per-cycle speed curve
             if (t is SpeedTrack && t.curve.perCycle && t.cycles > 1) for (k in 1 until t.cycles) {
                 val x = k / t.cycles.toFloat() * size.width
@@ -362,7 +373,7 @@ private fun TrackRow(
                                 item("Paste: ${e.label}", Icons.Filled.ContentPaste) { vm.pasteCurve(el.id, t.which) }
                             }
                             HorizontalDivider()
-                            item(if (t.isEffect) "Use for all effects of it" else "Use for all motions of it") {
+                            if (t.which != "time") item(if (t.isEffect) "Use for all effects of it" else "Use for all motions of it") {
                                 if (t.isEffect) vm.curveForAllEffects(el.id, t.curve) else vm.curveForAll(el.id, t.curve)
                             }
                             if (!t.curve.isLinear) item("Reset to linear") { vm.setCurve(el.id, t.which, TimeCurve(perCycle = t.curve.perCycle), live = false) }
@@ -390,3 +401,123 @@ private fun TrackRow(
         }
     }
 }
+
+/**
+ * The keys' ranges over the loop: from each key (switched on) to the next one, round into the
+ * start after the last, in its color at [alpha].
+ */
+private fun DrawScope.keyRanges(keys: List<com.subspace.stickerlab.data.TimeKey>, alpha: Float) {
+    val on = keys.filter { it.on }.sortedBy { it.time }
+    if (on.isEmpty()) return
+    val w = size.width
+    fun band(a: Float, b: Float, col: Color) { if (b > a) drawRect(col, Offset(a * w, 0f), androidx.compose.ui.geometry.Size((b - a) * w, size.height)) }
+    on.forEachIndexed { i, k ->
+        val col = Color(k.color).copy(alpha = alpha)
+        val next = on.getOrNull(i + 1)
+        if (next != null) band(k.time, next.time, col)
+        else { band(k.time, 1f, col); band(0f, on.first().time, col) }
+    }
+}
+
+/**
+ * The keys under the ruler: a flag per key (its color, its name); tap a flag for its menu (rename,
+ * show on the graphs, to the playhead, delete), drag it to move the key; + puts a key at the playhead.
+ */
+@Composable
+private fun KeysRow(doc: AnimDoc, index: State<Int>, frames: Int, vm: EditorViewModel) {
+    val c = MaterialTheme.colorScheme
+    val keys = doc.keyframes
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    var renaming by remember { mutableStateOf<String?>(null) }
+    val keysNow by rememberUpdatedState(keys)
+    Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.width(LABEL_W).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("keys", fontSize = 9.sp, color = c.onSurfaceVariant, modifier = Modifier.weight(1f))
+            MiniButton(Icons.Filled.Add, "Key at the playhead") { vm.addKey() }
+        }
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            var widthPx by remember { mutableStateOf(1) }
+            val label = c.onSurface
+            Canvas(
+                Modifier.matchParentSize().clip(RoundedCornerShape(4.dp)).background(c.surfaceVariant.copy(alpha = 0.3f))
+                    .onSizeChanged { widthPx = it.width.coerceAtLeast(1) }
+                    .pointerInput(Unit) {
+                        // tap a flag = its menu; drag a flag = move the key
+                        fun keyAt(x: Float) = keysNow.minByOrNull { kotlin.math.abs(it.time * size.width - x) }
+                            ?.takeIf { kotlin.math.abs(it.time * size.width - x) < 24.dp.toPx() }
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            val k = keyAt(down.position.x) ?: return@awaitEachGesture
+                            down.consume()
+                            var moved = false
+                            while (true) {
+                                val e = awaitPointerEvent()
+                                val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!ch.pressed) { ch.consume(); break }
+                                if ((ch.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                                if (moved) vm.updateKey(k.id, live = true) { it.copy(time = (ch.position.x / size.width).coerceIn(0f, 0.9999f)) }
+                                ch.consume()
+                            }
+                            if (moved) vm.commit() else menuFor = k.id
+                        }
+                    },
+            ) {
+                keyRanges(keys, 0.25f)
+                val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 9.dp.toPx(); color = label.toArgbCompat() }
+                for (k in keys.sortedBy { it.time }) {
+                    val x = k.time * size.width
+                    val col = Color(k.color).copy(alpha = if (k.on) 1f else 0.4f)
+                    drawLine(col, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+                    // the flag
+                    val flag = Path().apply { moveTo(x, 0f); lineTo(x + 8.dp.toPx(), 4.dp.toPx()); lineTo(x, 8.dp.toPx()); close() }
+                    drawPath(flag, col)
+                    drawContext.canvas.nativeCanvas.drawText(k.name, x + 3.dp.toPx(), size.height - 4.dp.toPx(), text)
+                }
+                playhead(index.value, frames, c.error)
+            }
+            val k = keys.firstOrNull { it.id == menuFor }
+            DropdownMenu(k != null, { menuFor = null }) {
+                if (k != null) {
+                    DropdownMenuItem(text = { Text("Go to ${k.name}", fontSize = 13.sp) }, onClick = { menuFor = null; vm.seekKey(k.id) })
+                    DropdownMenuItem(text = { Text("Rename", fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Filled.Edit, null, Modifier.size(18.dp)) }, onClick = { menuFor = null; renaming = k.id })
+                    DropdownMenuItem(
+                        text = { Text(if (k.on) "Hide on the curves" else "Show on the curves", fontSize = 13.sp) },
+                        onClick = { menuFor = null; vm.updateKey(k.id) { it.copy(on = !it.on) } },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Move to the playhead", fontSize = 13.sp) },
+                        onClick = { menuFor = null; vm.updateKey(k.id) { it.copy(time = index.value / frames.toFloat()) } },
+                    )
+                    // the next color
+                    DropdownMenuItem(
+                        text = { Text("Next color", fontSize = 13.sp) },
+                        leadingIcon = { Box(Modifier.size(14.dp).clip(RoundedCornerShape(7.dp)).background(Color(k.color))) },
+                        onClick = {
+                            val cs = com.subspace.stickerlab.data.TimeKey.KEY_COLORS
+                            vm.updateKey(k.id) { it.copy(color = cs[(cs.indexOf(it.color) + 1).mod(cs.size)]) }
+                        },
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Delete", fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Filled.Delete, null, Modifier.size(18.dp)) },
+                        colors = androidx.compose.material3.MenuDefaults.itemColors(textColor = DANGER, leadingIconColor = DANGER),
+                        onClick = { menuFor = null; vm.deleteKey(k.id) },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(ACTIONS_W))
+    }
+    keys.firstOrNull { it.id == renaming }?.let { k ->
+        var name by remember(k.id) { mutableStateOf(k.name) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("Key name") },
+            text = { androidx.compose.material3.OutlinedTextField(name, { name = it }, singleLine = true) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { renaming = null; vm.updateKey(k.id) { it.copy(name = name.ifBlank { k.name }) } }) { Text("OK") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { renaming = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun Color.toArgbCompat(): Int = android.graphics.Color.argb((alpha * 255).toInt(), (red * 255).toInt(), (green * 255).toInt(), (blue * 255).toInt())

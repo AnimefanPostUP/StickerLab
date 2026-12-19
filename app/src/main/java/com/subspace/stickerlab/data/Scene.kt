@@ -50,14 +50,24 @@ enum class ElementKind(val label: String) {
      * moving anything or camera tricks.
      */
     FAKE_MOTION("Fake motion"),
+    /**
+     * Fake time: a container like a Folder (no space of its own) whose content runs on its own
+     * clock: drawn at the loop time its time curve ([Element.fakeTime]) turns the frame's time into
+     * (motion, effects, particles, curves). With "Whole scene" it turns the time of every element
+     * and the camera instead (a global time curve).
+     */
+    FAKE_TIME("Fake time"),
     ;
+
+    /** Only groups elements (no space of its own: its content keeps its parent's coordinate system). */
+    val folderLike get() = this == FOLDER || this == FAKE_TIME
 
     /** Has a picture of its own. */
     val draws get() = this == STICKER || this == PARTICLES || this == BACKGROUND || this == TEXT || this == SHAPE
     /** Its picture is a bitmap placed by its transform: a sticker's image, the rendered text or shape. */
     val pictured get() = this == STICKER || this == TEXT || this == SHAPE
     /** Has a coordinate system for its children (position, rotation, scale). */
-    val hasSpace get() = this != FOLDER
+    val hasSpace get() = !folderLike
     /** Holds other elements without a picture of its own. */
     val isContainer get() = !draws && this != CAMERA
 }
@@ -125,6 +135,24 @@ enum class BundleTarget(val label: String) {
 /** Which elements of the target an FX Bundle affects. */
 @Serializable
 enum class BundleFilter(val label: String) { ALL("All"), STICKERS("Stickers"), PARTICLES("Particles") }
+
+/**
+ * Settings of a Fake time container ([ElementKind.FAKE_TIME]): its content (or, [global], the whole
+ * scene) is drawn at loop time [curve]`.warp(t, repeats)` instead of t. The curve keeps its ends
+ * (0 → 0, 1 → 1), so the loop stays seamless; joints shape how time runs (steeper = faster,
+ * falling = backwards).
+ */
+@Serializable
+data class FakeTimeSettings(
+    val curve: TimeCurve = TimeCurve(perCycle = true),
+    /** How many times per loop the curve runs. */
+    val repeats: Int = 1,
+    /** Turns the time of the whole scene (every element, the camera), not only its content. */
+    val global: Boolean = false,
+) {
+    /** Loop time [t] as its content sees it. */
+    fun warp(t: Float): Float = curve.warp(t, repeats.coerceAtLeast(1))
+}
 
 /** Settings of a Fake motion container ([ElementKind.FAKE_MOTION]). */
 @Serializable
@@ -285,6 +313,8 @@ data class Element(
     val bundle: BundleSettings = BundleSettings(),
     /** FAKE_MOTION: the drift its content feels. */
     val fake: FakeMotionSettings = FakeMotionSettings(),
+    /** FAKE_TIME: the clock its content (or the whole scene) runs on. */
+    val fakeTime: FakeTimeSettings = FakeTimeSettings(),
     /** STICKER in a prefab: filled with your sticker when the prefab is used. */
     val placeholder: Boolean = false,
     /** TEXT: what it says and how it looks. */
