@@ -2945,7 +2945,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         shownDoc = doc; shownIndex = i; shownSel = u.selectedId; shownAnchors = showAnchors; shownAnchor = u.selectedAnchorId; shownRig = rigKey
                     }
                     // through the camera: the edit marks are put where the camera shows what they mark
-                    fun overlay() = if (u.cameraView) filmed(overlayBase(doc, i, u, showAnchors), doc, i, u) else overlayAt(doc, i, u, showAnchors)
+                    fun overlay() = if (u.cameraView) evalFor(doc, i).let { ev -> filmed(overlayBase(doc, i, u, showAnchors, ev), doc, u, ev) } else overlayAt(doc, i, u, showAnchors)
                     // stepped rendering: while playing, a frame not drawn yet shows the one before it
                     // (drawn first, every second one) instead of waiting; the workers fill the gaps
                     val ready = cachedFrame(doc, i, u.cameraView)
@@ -3218,10 +3218,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      * The selected element's marks with its view, anchors with their element's, the rest (empties,
      * anchors on no element) with the camera's plain view.
      */
-    private fun filmed(o: Overlay, doc: AnimDoc, i: Int, u: EditorUi): Overlay {
-        val size = previewSize(doc)
-        val s = size.toFloat()
-        val ev = FrameRenderer.eval(doc, i / doc.output.frames.coerceAtLeast(1).toFloat(), size, previewCache)
+    private fun filmed(o: Overlay, doc: AnimDoc, u: EditorUi, ev: SceneEval): Overlay {
+        val s = previewSize(doc).toFloat()
         if (ev.cameraView == null && ev.cameraFov <= 0f) return o
         fun mapper(m: android.graphics.Matrix?): (Pair<Float, Float>) -> Pair<Float, Float> = { (x, y) ->
             if (m == null) x to y else floatArrayOf(x * s, y * s).also { m.mapPoints(it) }.let { it[0] / s to it[1] / s }
@@ -3358,9 +3356,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         return RigGhost(img, FloatArray(9).also { m.getValues(it) })
     }
 
-    private fun overlayBase(doc: AnimDoc, i: Int, u: EditorUi, showAnchors: Boolean): Overlay {
+    /** The scene at frame [i] of [doc], as the overlay measures it. */
+    private fun evalFor(doc: AnimDoc, i: Int): SceneEval =
+        FrameRenderer.eval(doc, i / doc.output.frames.coerceAtLeast(1).toFloat(), previewSize(doc), previewCache)
+
+    private fun overlayBase(doc: AnimDoc, i: Int, u: EditorUi, showAnchors: Boolean, ev: SceneEval = evalFor(doc, i)): Overlay {
         val size = previewSize(doc)
-        val ev = FrameRenderer.eval(doc, i / doc.output.frames.coerceAtLeast(1).toFloat(), size, previewCache)
         val s = size.toFloat()
         val sel = u.selected
         val corners = sel?.let { el ->

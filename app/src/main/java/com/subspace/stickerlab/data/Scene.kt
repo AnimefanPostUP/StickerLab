@@ -245,6 +245,11 @@ data class Element(
     val blend: ElementBlend = ElementBlend.NORMAL,
     /** Visual effects, applied in this order. */
     val mods: List<VisualMod> = emptyList(),
+    /**
+     * Master switch of [mods] (the FX tab's on / off): off = none of them is drawn, while each keeps
+     * its own on / off for when it is switched on again ([FxSwitch]). The Bones have their own switch.
+     */
+    val fxOn: Boolean = true,
     /** PARTICLES: values by key (see [ParticleSpecs]); missing = default. */
     val particles: Map<String, Float> = emptyMap(),
     val particleColors: Map<String, Int> = emptyMap(),

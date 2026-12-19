@@ -167,8 +167,9 @@ private enum class EditorTab(
         },
     ),
     EFFECTS(
-        "FX", Icons.Filled.AutoAwesome, { u -> u.selected?.mods?.let { m -> m.isEmpty() || m.any { it.on } } ?: true },
-        { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(mods = e.mods.map { it.copy(on = v) }) } },
+        // the master switch: each effect keeps its own on / off ([com.subspace.stickerlab.data.FxSwitch])
+        "FX", Icons.Filled.AutoAwesome, { u -> u.selected?.fxOn ?: true },
+        { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(fxOn = v) } },
     ),
     /** Media, Anchors, Inputs (input fields and variables) and Prefabs, as sub tabs. */
     RESOURCES("Resources", Icons.Filled.PhotoLibrary),

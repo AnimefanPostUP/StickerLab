@@ -198,6 +198,11 @@ fun EffectsPanel(
     val el = ui.selected ?: return NoElement()
     if (!el.kind.draws && el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) { Hint("${el.kind.label}s hold no picture: add effects to the elements inside, or put an FX Bundle in it."); return }
     val host = LocalPropHost.current
+    // the master switch (tap the FX tab again): each effect keeps its own on / off meanwhile
+    if (!el.fxOn) Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { Hint("All effects of this element are switched off (tap the FX tab to switch them on again). Each keeps its own on / off.") }
+        androidx.compose.material3.TextButton(onClick = { vm.editSel { it.copy(fxOn = true) } }) { Text("Switch on", fontSize = 12.sp) }
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             com.subspace.stickerlab.ui.common.InfoButton(

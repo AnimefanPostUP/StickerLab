@@ -144,7 +144,7 @@ class SceneEval(
     like: SceneEval? = null,
 ) {
     /** The document at this moment: values driven by curves set to their value now ([Drivers]). */
-    val doc: AnimDoc = com.subspace.stickerlab.data.Drivers.apply(base, t)
+    val doc: AnimDoc = com.subspace.stickerlab.data.FxSwitch.apply(com.subspace.stickerlab.data.Drivers.apply(base, t))
     /** Where the stickers come from (for evaluating other moments of the same scene). */
     val source: StickerSource get() = src
     val s = size.toFloat()
@@ -868,7 +868,7 @@ class FrameRenderer(
 
     /** The camera's effects, if they apply (as at [t]: the scene's evaluation there, which drawing it uses again). */
     private fun cameraFx(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean) = (if (doc.drivers.isEmpty()) doc.camera else evalAt(doc, src, t).doc.camera).let { cam ->
-        if (!cameraFx || !cam.visible) emptyList() else listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on && !CameraMoves.folds(it) }
+        if (!cameraFx || !cam.visible) emptyList() else listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on && cam.fxOn && !CameraMoves.folds(it) }
     }
 
     /** The camera's effects context on the finished scene [layer]. */
@@ -999,11 +999,28 @@ class FrameRenderer(
         MatrixMath.inverse(v).mapPoints(pts)
         var r = 0f
         for (p in pts) r = max(r, max(-p, p - s))
-        return ceil(r + 1f).toInt().coerceIn(0, max(size, (MAX_GPU_LAYER - size) / 2))
+        // a particle system (one with effects of its own, see [filmedDirect]) gets at most half a
+        // frame: a far layer seen through a field of view would ask for a huge layer every frame
+        val most = if (bgViewParticles) size / 2 else max(size, (MAX_GPU_LAYER - size) / 2)
+        return ceil(r + 1f).toInt().coerceIn(0, most)
     }
 
+    /** [bgView] is of a particle system ([camRoom]). */
+    private var bgViewParticles = false
+
     /** [el] is drawn with room around the frame for the camera's view of it ([camRoom]). */
-    private fun filmedWithRoom(el: Element) = el.kind == ElementKind.BACKGROUND || el.kind == ElementKind.PARTICLES
+    private fun filmedWithRoom(el: Element) = el.kind == ElementKind.BACKGROUND || (el.kind == ElementKind.PARTICLES && activeMods(el).isNotEmpty())
+
+    /**
+     * A particle system without effects of its own seen through the camera: its particles are drawn
+     * straight through the camera's view into a frame-sized layer ([particleView]), exact and with
+     * no room around the frame, and that layer is put in as it is.
+     */
+    private fun filmedDirect(st: ElementState, view: Matrix?) =
+        view != null && st.el.kind == ElementKind.PARTICLES && st.wrapX == 0f && activeMods(st.el).isEmpty()
+
+    /** The camera's view the particle system being drawn is drawn through ([filmedDirect]). */
+    private var particleView: Matrix? = null
 
     /** True when [ev] shows a background (its picture fills the frame). */
     private fun fillsFrame(ev: SceneEval) = ev.doc.drawOrder().any { it.kind == ElementKind.BACKGROUND && ev.doc.shown(it) }
@@ -1135,9 +1152,21 @@ class FrameRenderer(
         val s = size.toFloat()
         // before the element is drawn: its mask uses the same effect renderer as its layer
         if (below) cutBelow(oc, ev, item, t, gpu)
+        val direct = filmedDirect(st, item.view)
         bgView = if (filmedWithRoom(st.el)) item.view else null
-        val got = try { drawElement(ev, st, t, gpu, keep) } finally { bgView = null }
+        bgViewParticles = st.el.kind == ElementKind.PARTICLES
+        particleView = if (direct) item.view else null
+        val got = try { drawElement(ev, st, t, gpu, keep) } finally { bgView = null; particleView = null }
         val (drawn, drawnPad) = got ?: return
+        // drawn through the camera already: put in as it is
+        if (direct) return drawItem(oc, ev, DrawItem(st, item.alpha, item.blend, null, item.settled), drawn, drawnPad, t, gpu)
+        drawItem(oc, ev, item, drawn, drawnPad, t, gpu)
+    }
+
+    /** [item]'s finished layer [drawn] (with [drawnPad] room) put into [oc]. */
+    private fun drawItem(oc: Canvas, ev: SceneEval, item: DrawItem, drawn: Layer, drawnPad: Float, t: Float, gpu: Boolean) {
+        val st = item.st
+        val s = size.toFloat()
         val screen = screenMods(st.el)
         if (screen.isNotEmpty()) { drawOnScreen(oc, ev, item, drawn, drawnPad, screen, t, gpu); return }
         layerPaint.alpha = item.alpha
@@ -1320,7 +1349,7 @@ class FrameRenderer(
 
     /** The [LayerCache] key of [st]'s finished layer at loop time [t] of [ev]. */
     private fun elementKey(ev: SceneEval, st: ElementState): String =
-        "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}" + (if (filmedWithRoom(st.el)) "|cam${camRoom()}" else "") + (ev.base.livePose?.let { "|live${System.identityHashCode(it)}" } ?: "")
+        "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}" + (if (filmedWithRoom(st.el)) "|cam${camRoom()}" else "") + (particleView?.let { v -> FloatArray(9).also { v.getValues(it) }.joinToString(",", "|pv") { it.toRawBits().toString() } } ?: "") + (ev.base.livePose?.let { "|live${System.identityHashCode(it)}" } ?: "")
 
     /** [layer] ([edge]² with [pad] room) kept in the [LayerCache] as [key] ([protectFor]: see [LayerCache.Entry]); null = could not be kept. */
     /**
@@ -1535,6 +1564,8 @@ class FrameRenderer(
             ?.let { w -> MatrixMath.map(MatrixMath.inverse(st.world), w.x, w.y) }
         // in a Fake motion container: simulated where the system feels it is, then shown where it is
         val n = c.save()
+        // seen through the camera without effects of its own: drawn through its view ([filmedDirect])
+        particleView?.let { c.concat(it) }
         if (st.felt !== st.world) c.concat(MatrixMath.inverse(st.felt).apply { postConcat(st.world) })
         particles.draw(c, el, st.felt, t, sprite, { tb ->
             val k = (tb * BIRTH_STEPS).roundToInt().mod(BIRTH_STEPS)
