@@ -1,6 +1,9 @@
 package com.subspace.stickerlab.anim
 
+import com.subspace.stickerlab.data.BgPages
+import com.subspace.stickerlab.data.FxCat
 import com.subspace.stickerlab.data.FxCategories
+import com.subspace.stickerlab.data.FxPage
 import com.subspace.stickerlab.data.FxTab
 import com.subspace.stickerlab.data.ModGroup
 import com.subspace.stickerlab.data.ModSpecs
@@ -48,5 +51,32 @@ class MenuCategoriesTest {
 
     @Test fun everyEffectHasOneCategory() {
         assertEquals(ModType.entries.size, FxCategories.byCat.values.sumOf { it.size })
+    }
+
+    /** Every page of the sub navbar shows something, and no tab or page is crowded. */
+    @Test fun pagesAreFilledButNotCrowded() {
+        val fxTabs = listOf(FxTab.EFFECTS, FxTab.DECALS, FxTab.BACKGROUNDS, FxTab.SCREEN, FxTab.BORDERS, FxTab.TEXT)
+        for (tab in fxTabs) {
+            val pages = FxPage.of(tab)
+            assertTrue("tab $tab: ${pages.size} pages", pages.size in 2..8)
+            for (p in pages) {
+                val cats = FxCat.entries.filter { it.page == p && !FxCategories.byCat[it].isNullOrEmpty() }
+                val sections = cats.size + BgPages.of(p).size
+                assertTrue("$p: $sections sections", sections in 1..7)
+            }
+        }
+        // every category is on a page of its own tab and has effects
+        for (c in FxCat.entries) assertTrue("$c is empty", !FxCategories.byCat[c].isNullOrEmpty())
+    }
+
+    @Test fun similarEffectsSitTogether() {
+        // a few picks from the new sorting
+        assertEquals(FxCat.COLOR_SHIFT, FxCategories.of(ModType.HUE_CYCLE))
+        assertEquals(FxCat.RETRO, FxCategories.of(ModType.LED))
+        assertEquals(FxCat.FIRE, FxCategories.of(ModType.BLAZE))
+        assertEquals(FxCat.OUTLINE, FxCategories.of(ModType.OUTLINE))
+        assertEquals(FxCat.SCREEN_DEVICE, FxCategories.of(ModType.PHONE_FRAME))
+        // listed order: Outline comes first in its category
+        assertEquals(ModType.OUTLINE, FxCategories.byCat[FxCat.OUTLINE]!!.first().type)
     }
 }

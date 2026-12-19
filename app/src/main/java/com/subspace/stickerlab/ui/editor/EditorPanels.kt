@@ -244,7 +244,11 @@ fun motionIcon(name: String): ImageVector = when (name) {
     "figure8" -> Icons.Filled.AllInclusive
     "pop" -> Icons.Filled.BubbleChart
     "teleport" -> Icons.Filled.FlashOn
-    "constrain" -> Icons.Filled.Link
+    "constrain", "leash" -> Icons.Filled.Link
+    "eyeFollow" -> Icons.Filled.Visibility
+    "orbitTarget" -> Icons.Filled.Autorenew
+    "hangFrom" -> Icons.Filled.Notifications
+    "stretchTo", "leanTo", "avoid", "attract", "proximity" -> Icons.Filled.MyLocation
     else -> Icons.Filled.Animation
 }
 
@@ -423,7 +427,9 @@ private fun ColumnScope.FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, 
     val fx = el.motion.fx(spec.name)
     val set: (Fx, Boolean) -> Unit = { f, live -> vm.editSel(live) { it.copy(motion = it.motion.withFx(spec.name, f)) } }
     val constrain = spec.name == "constrain"
-    val lookAt = spec.name == "lookAt" || constrain
+    // motions that react to a target: "Target" instead of "Pivot"; those without cycles have no timing
+    val lookAt = spec.name in com.subspace.stickerlab.data.MoreMotionSpecs.TARGETED
+    val untimed = spec.name in com.subspace.stickerlab.data.MoreMotionSpecs.UNTIMED
     val sliders: @Composable ColumnScope.() -> Unit = {
         (listOf(spec.main) + spec.subs + com.subspace.stickerlab.data.MoreMotionSpecs.ADDED[spec.name].orEmpty()).forEach { p ->
             if (p.kind == ParamKind.CHOICE || p.kind == ParamKind.BOOL || p.track == com.subspace.stickerlab.data.TrackHint.ANGLE && p.key != "amount") {
@@ -485,6 +491,9 @@ private fun ColumnScope.FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, 
     val pivotHints: @Composable ColumnScope.() -> Unit = {
         if (constrain && !custom) Hint("Pick the target below: a named anchor (e.g. on another element) or an own point. The element follows it.")
         if (spec.name == "lookAt" && !custom) Hint("Pick the target below: a named anchor (e.g. on another element) or an own point. Its top faces the target; Turn offset turns it further.")
+        if (spec.name in com.subspace.stickerlab.data.MoreMotionSpecs.TARGET_NAMES && !custom) {
+            Hint("Pick the target below: a named anchor (e.g. on another element, or one that moves) or an own point. Without a target this motion does nothing.")
+        }
     }
     val pivot: @Composable ColumnScope.() -> Unit = {
         AnchorRow(
@@ -506,7 +515,7 @@ private fun ColumnScope.FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, 
                 SettingBundle("Settings", listOf(SettingPart("mbox/settings", "Settings", 0, sliders))),
                 SettingBundle(
                     "Timing",
-                    if (lookAt) emptyList() else listOf(SettingPart("mbox/timing", "Timing", 0, timingRows), SettingPart("mbox/time", "Time window", 0, timeWindow)),
+                    if (untimed) emptyList() else listOf(SettingPart("mbox/timing", "Timing", 0, timingRows), SettingPart("mbox/time", "Time window", 0, timeWindow)),
                 ),
                 SettingBundle(
                     "$word · Mix",
@@ -521,9 +530,9 @@ private fun ColumnScope.FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, 
     }
     // foldout layout
     sliders()
-    if (!lookAt) timingRows()
+    if (!untimed) timingRows()
     if (constrain) constrainRows()
-    if (!lookAt) {
+    if (!untimed) {
         val changed = gen.any { g -> fx.v(g.key, g.default) != g.default }
         Foldout("mtime", "Time: " + if (changed) "changed" else "whole loop, smooth", Icons.Filled.Speed, defaultOpen = false, content = timeWindow)
     }
@@ -598,7 +607,7 @@ fun AddMotionGrid(
         }
     }
     if (q.isEmpty() && tab == com.subspace.stickerlab.data.MotionTab.SPECIAL) {
-        Hint("Special: not motions of their own. Look at / Constrain follow a target (an anchor), Path and Recorded move along a drawn or recorded path, Bones make the element floppy.")
+        Hint("Special: not motions of their own. Look at, Constrain, Eyes follow, Shy away, Circle target and the others react to a target (an anchor), Path and Recorded move along a drawn or recorded path, Bones make the element floppy.")
     }
     Hint("Each kind can be added once; ✓ = already added. Tap one to try it on the element (orange); tap it again or ✓ to keep it, X to drop it.")
 }

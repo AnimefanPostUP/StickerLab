@@ -74,7 +74,7 @@ class ParticleSpaceTest {
     @Test
     fun specialMotionsHaveTheirOwnTab() {
         val special = MotionCategories.all.filter { it.tab == MotionTab.SPECIAL }.flatMap { it.names }.toSet()
-        assertEquals(setOf("lookAt", "constrain", "path", "recorded", "bones"), special)
+        assertEquals(setOf("lookAt", "constrain", "path", "recorded", "bones") + com.subspace.stickerlab.data.MoreMotionSpecs.TARGET_NAMES, special)
         val normal = MotionCategories.all.filter { it.tab == MotionTab.MOTIONS }.flatMap { it.names }.toSet()
         assertTrue(normal.intersect(special).isEmpty())
     }

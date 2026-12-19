@@ -66,110 +66,415 @@ object ScreenSpace {
 }
 
 /**
- * The categories of the add-effect menu, in menu order. Only for the menu (and its search):
- * the renderer goes by [ModSpec.group]. [tab]: the menu tab the category is listed in.
+ * The pages of the add-effect menu: the sub navbar under a tab ([tab]), in menu order. A page
+ * holds a few categories ([FxCat]: the jump strip beside the grid) of effects that belong
+ * together, so no tab shows dozens of categories at once.
  */
-enum class FxCat(val label: String, val tab: Int) {
+enum class FxPage(val label: String, val tab: Int) {
     // Effects tab
-    COLOR("Color", FxTab.EFFECTS),
-    FILTER("Filters", FxTab.EFFECTS),
-    RETRO("Retro & screens", FxTab.EFFECTS),
-    STYLIZE("Art styles", FxTab.EFFECTS),
-    OUTLINE("Outline, glow & shadow", FxTab.EFFECTS),
-    MATERIAL("Material", FxTab.EFFECTS),
-    LIGHT("Light", FxTab.EFFECTS),
-    ELEMENTAL("Fire, ice & energy", FxTab.EFFECTS),
-    BLUR("Blur & echoes", FxTab.EFFECTS),
-    SMEAR("Smear & fade", FxTab.EFFECTS),
-    GLITCH("Glitch", FxTab.EFFECTS),
-    WARP("Warp & bend", FxTab.EFFECTS),
-    REPEAT("Mirror & repeat", FxTab.EFFECTS),
-    TRANSITION("Transitions", FxTab.EFFECTS),
-    CAMERA("Camera", FxTab.EFFECTS),
-    MEME("Meme", FxTab.EFFECTS),
+    FX_COLOR("Color", FxTab.EFFECTS),
+    FX_STYLE("Style", FxTab.EFFECTS),
+    FX_OUTLINE("Outline", FxTab.EFFECTS),
+    FX_LIGHT("Light", FxTab.EFFECTS),
+    FX_DEFORM("Deform", FxTab.EFFECTS),
+    FX_GLITCH("Glitch", FxTab.EFFECTS),
+    FX_MOMENTS("Transitions", FxTab.EFFECTS),
+
+    // Decals tab
+    DC_WEAR("Face & wear", FxTab.DECALS),
+    DC_AROUND("Around", FxTab.DECALS),
+    DC_SIGNS("Signs & UI", FxTab.DECALS),
+    DC_DOODLE("Doodles & props", FxTab.DECALS),
+
+    // Backgrounds tab: the Background variations by kind ([BgPages]), then what is laid over the frame
+    BG_BASICS("Basics", FxTab.BACKGROUNDS),
+    BG_STRIPES("Stripes", FxTab.BACKGROUNDS),
+    BG_PATTERNS("Patterns", FxTab.BACKGROUNDS),
+    BG_CIRCLES("Circles", FxTab.BACKGROUNDS),
+    BG_NOISE("Noise", FxTab.BACKGROUNDS),
+    BG_CUTE("Cute", FxTab.BACKGROUNDS),
+    BG_THEMES("Themes", FxTab.BACKGROUNDS),
+    BG_OVERLAYS("Overlays", FxTab.BACKGROUNDS),
+
+    // Screen space tab
+    SC_LENS("Lens & film", FxTab.SCREEN),
+    SC_LIGHTS("Lights", FxTab.SCREEN),
+    SC_VIEWS("Views", FxTab.SCREEN),
+    SC_SCREENS("Screens & HUDs", FxTab.SCREEN),
+
+    // Borders tab
+    BD_LINES("Lines", FxTab.BORDERS),
+    BD_SHAPES("Shapes", FxTab.BORDERS),
+    BD_SHADES("Shades & glow", FxTab.BORDERS),
+    BD_BANDS("Bands & patterns", FxTab.BORDERS),
+
+    // Text tab
+    TX_IN_OUT("In & out", FxTab.TEXT),
+    TX_MOTION("Motion", FxTab.TEXT),
+    TX_LOOK("Look & mood", FxTab.TEXT),
+    ;
+
+    companion object {
+        /** The pages of menu tab [tab], in order. */
+        fun of(tab: Int): List<FxPage> = entries.filter { it.tab == tab }
+    }
+}
+
+/**
+ * The categories of the add-effect menu, in menu order (each on its [page]). Only for the menu (and
+ * its search): the renderer goes by [ModSpec.group]. [tab]: the menu tab the category is listed in.
+ */
+enum class FxCat(val label: String, val page: FxPage) {
+    // Effects › Color: colors that move, plain color changes, ready-made photo looks
+    COLOR_SHIFT("Color shifts", FxPage.FX_COLOR),
+    COLOR("Adjust & recolor", FxPage.FX_COLOR),
+    FILTER("Photo & film looks", FxPage.FX_COLOR),
+    // Effects › Style: the whole picture redrawn in another medium
+    RETRO("Retro & screens", FxPage.FX_STYLE),
+    STYLIZE("Drawn & painted", FxPage.FX_STYLE),
+    STYLE_PRINT("Print & paper", FxPage.FX_STYLE),
+    STYLE_CRAFT("Crafts & mosaics", FxPage.FX_STYLE),
+    // Effects › Outline: around the shape, on its border
+    OUTLINE("Outlines", FxPage.FX_OUTLINE),
+    OUTLINE_GLOW("Glow & shadow", FxPage.FX_OUTLINE),
+    FIRE("Fire & smoke", FxPage.FX_OUTLINE),
+    ELEMENTAL("Ice, goo & energy", FxPage.FX_OUTLINE),
+    // Effects › Light: light on the element and what it is made of
+    LIGHT("Light", FxPage.FX_LIGHT),
+    MATERIAL("Shiny & glossy", FxPage.FX_LIGHT),
+    MATERIAL_NATURAL("Natural & worn", FxPage.FX_LIGHT),
+    // Effects › Deform: the shape bent, squished, copied or smeared
+    WARP("Warp & lens", FxPage.FX_DEFORM),
+    WARP_SQUISH("Squish & stretch", FxPage.FX_DEFORM),
+    REPEAT("Mirror & repeat", FxPage.FX_DEFORM),
+    SMEAR("Smear & fade", FxPage.FX_DEFORM),
+    // Effects › Glitch
+    GLITCH("Glitch", FxPage.FX_GLITCH),
+    BLUR("Blur & echoes", FxPage.FX_GLITCH),
+    // Effects › Transitions: in and out, the camera, memes
+    TRANSITION("Wipes & reveals", FxPage.FX_MOMENTS),
+    TRANSITION_BREAK("Break apart & pop", FxPage.FX_MOMENTS),
+    CAMERA("Camera", FxPage.FX_MOMENTS),
+    MEME("Meme", FxPage.FX_MOMENTS),
 
     // Decals tab: things drawn on their own (props, marks, badges) that do not fill the frame
-    DECAL_FACE("Face & eyes", FxTab.DECALS),
-    DECAL_HEAD("Hats & headwear", FxTab.DECALS),
-    DECAL_WEAR("Accessories", FxTab.DECALS),
-    DECAL_AROUND("Around & floating", FxTab.DECALS),
-    DECAL_BUBBLE("Bubbles & signs", FxTab.DECALS),
-    DECAL_BADGE("Stamps & badges", FxTab.DECALS),
-    DECAL_GAME("Game & UI", FxTab.DECALS),
-    DECAL_DOODLE("Doodles & marks", FxTab.DECALS),
-    DECAL_CRITTER("Critters & nature", FxTab.DECALS),
-    DECAL_OBJECT("Props & objects", FxTab.DECALS),
-    DECAL_SYMBOL("Symbols & icons", FxTab.DECALS),
-    DECAL_SEASON("Holidays & seasons", FxTab.DECALS),
+    DECAL_FACE("Face & eyes", FxPage.DC_WEAR),
+    DECAL_HEAD("Hats & headwear", FxPage.DC_WEAR),
+    DECAL_WEAR("Accessories", FxPage.DC_WEAR),
+    DECAL_AROUND("Around & floating", FxPage.DC_AROUND),
+    DECAL_CRITTER("Critters & nature", FxPage.DC_AROUND),
+    DECAL_SEASON("Holidays & seasons", FxPage.DC_AROUND),
+    DECAL_BUBBLE("Bubbles & signs", FxPage.DC_SIGNS),
+    DECAL_BADGE("Stamps & badges", FxPage.DC_SIGNS),
+    DECAL_GAME("Game & UI", FxPage.DC_SIGNS),
+    DECAL_DOODLE("Doodles & marks", FxPage.DC_DOODLE),
+    DECAL_OBJECT("Props & objects", FxPage.DC_DOODLE),
+    DECAL_SYMBOL("Symbols & icons", FxPage.DC_DOODLE),
 
-    // Backgrounds tab: things that fill the whole frame (then the Background variations)
-    PATTERNS("Patterns", FxTab.BACKGROUNDS),
-    WEATHER("Weather & sky", FxTab.BACKGROUNDS),
-    PARTICLES("Floating & party", FxTab.BACKGROUNDS),
-    FRAME_OVERLAY("Frame overlays", FxTab.BACKGROUNDS),
+    // Backgrounds tab: effects that fill the whole frame (the Background variations are on [BgPages])
+    PATTERNS("Pattern & frames", FxPage.BG_BASICS),
+    WEATHER("Weather & sky", FxPage.BG_OVERLAYS),
+    PARTICLES("Floating & party", FxPage.BG_OVERLAYS),
 
     // Screen space tab ([ScreenSpace]): on the screen, not in the scene
-    SCREEN_LENS("Lens & film", FxTab.SCREEN),
-    SCREEN_LIGHT("Screen lights", FxTab.SCREEN),
-    SCREEN_FRAME("Screen bars & frames", FxTab.SCREEN),
+    SCREEN_LENS("On the lens", FxPage.SC_LENS),
+    SCREEN_FILM("Film, tape & pixels", FxPage.SC_LENS),
+    SCREEN_EYES("Eyes & vision", FxPage.SC_LENS),
+    SCREEN_LIGHT("Party & stage", FxPage.SC_LIGHTS),
+    SCREEN_LAMP("Lamps & glow", FxPage.SC_LIGHTS),
+    SCREEN_OUTSIDE("Sky & passing by", FxPage.SC_LIGHTS),
+    SCREEN_FLASH("Flashes & alerts", FxPage.SC_LIGHTS),
+    SCREEN_FRAME("Camera & film", FxPage.SC_VIEWS),
+    SCREEN_LOOK("Look through", FxPage.SC_VIEWS),
+    SCREEN_DEVICE("Phones & apps", FxPage.SC_SCREENS),
+    SCREEN_TV("TV & games", FxPage.SC_SCREENS),
 
     // Borders tab ([BorderSets]: 40 patterns x 10 looks)
-    BORDER_LINES("Lines & glow", FxTab.BORDERS),
-    BORDER_WAVES("Waves & ropes", FxTab.BORDERS),
-    BORDER_SHAPES("Shapes", FxTab.BORDERS),
-    BORDER_EDGES("Edges & arrows", FxTab.BORDERS),
-    BORDER_CUTE("Hearts, stars & more", FxTab.BORDERS),
-    BORDER_NATURE("Fire, leaves & gems", FxTab.BORDERS),
-    BORDER_BANDS("Bands & corners", FxTab.BORDERS),
-    BORDER_VIGNETTE("Vignettes & shades", FxTab.BORDERS),
-    BORDER_GLOWS("Glows & light", FxTab.BORDERS),
-    BORDER_GRUNGE("Hatching & dirt", FxTab.BORDERS),
-    BORDER_PATTERNS("Border patterns", FxTab.BORDERS),
-    BORDER_FRAMES("Simple frames", FxTab.BORDERS),
-    BORDER_PLAYFUL("Playful frames", FxTab.BORDERS),
+    BORDER_LINES("Lines & glow", FxPage.BD_LINES),
+    BORDER_WAVES("Waves & ropes", FxPage.BD_LINES),
+    BORDER_EDGES("Edges & arrows", FxPage.BD_LINES),
+    BORDER_FRAMES("Simple frames", FxPage.BD_LINES),
+    BORDER_SHAPES("Shapes", FxPage.BD_SHAPES),
+    BORDER_CUTE("Hearts, stars & more", FxPage.BD_SHAPES),
+    BORDER_NATURE("Fire, leaves & gems", FxPage.BD_SHAPES),
+    BORDER_PLAYFUL("Playful frames", FxPage.BD_SHAPES),
+    BORDER_VIGNETTE("Vignettes & shades", FxPage.BD_SHADES),
+    BORDER_GLOWS("Glows & light", FxPage.BD_SHADES),
+    BORDER_GRUNGE("Hatching & dirt", FxPage.BD_SHADES),
+    BORDER_BANDS("Bands & corners", FxPage.BD_BANDS),
+    BORDER_PATTERNS("Border patterns", FxPage.BD_BANDS),
 
     // Text tab (only effects of ModGroup.TEXT)
-    TEXT_IN_OUT("Text in & out", FxTab.TEXT),
-    TEXT_MOTION("Text motion", FxTab.TEXT),
-    TEXT_LOOK("Text look", FxTab.TEXT),
-    TEXT_MOOD("Text moods", FxTab.TEXT),
+    TEXT_IN_OUT("Text in & out", FxPage.TX_IN_OUT),
+    TEXT_MOTION("Text motion", FxPage.TX_MOTION),
+    TEXT_LOOK("Text look", FxPage.TX_LOOK),
+    TEXT_MOOD("Text moods", FxPage.TX_LOOK),
+    ;
+
+    val tab: Int get() = page.tab
+}
+
+/**
+ * The Background effect's variations ([com.subspace.stickerlab.anim.BgStyles.CATEGORIES], by index)
+ * on the Backgrounds tab's pages, in menu order. Every category is on exactly one page.
+ */
+object BgPages {
+    val PAGES: Map<FxPage, List<Int>> = linkedMapOf(
+        // plain colors and gradients
+        FxPage.BG_BASICS to listOf(10),
+        // stripes & lines, zigzags & chevrons, waves & flow
+        FxPage.BG_STRIPES to listOf(0, 11, 4),
+        // dots & circles, grids & tiles, geometric, bold & graphic, textiles & paper
+        FxPage.BG_PATTERNS to listOf(1, 2, 12, 29, 15),
+        // rays & spirals, kaleidoscope & mandala, op art & illusions, psychedelic
+        FxPage.BG_CIRCLES to listOf(3, 20, 13, 18),
+        // clouds & noise, fluid & marble, cells & organic, crystals & gems, glitch & noise art
+        FxPage.BG_NOISE to listOf(5, 21, 6, 24, 28),
+        // shapes, funny & cute, soft & pastel, food & sweets, party & holiday
+        FxPage.BG_CUTE to listOf(7, 14, 27, 22, 19),
+        // nature & elements, weather & sky, space & light, retro & pop, comic & manga, tech & digital, sci-fi & HUD
+        FxPage.BG_THEMES to listOf(16, 23, 9, 8, 25, 17, 26),
+    )
+
+    /** The variation categories on [page] (none on pages without variations). */
+    fun of(page: FxPage): List<Int> = PAGES[page].orEmpty()
 }
 
 object FxCategories {
+    /**
+     * Each effect's category and its place in it ([rank]: the order it is listed in below, so
+     * similar effects sit together). Effects not listed go by their render group, after these.
+     */
+    private val rank = HashMap<ModType, Int>()
     private val explicit: Map<ModType, FxCat> = buildMap {
-        fun put(cat: FxCat, vararg types: ModType) = types.forEach { put(it, cat) }
-        put(FxCat.RETRO, SCANLINES, VHS, FILM_DAMAGE, LED, SCREEN, TERMINAL_GREEN, RETRO_PALETTE, DITHER, PIXEL_ART, SECURITY_CAM, LOW_RES, JPEG)
+        fun put(cat: FxCat, vararg types: ModType) = types.forEach { put(it, cat); rank[it] = rank.size }
+        // ---- Effects tab -------------------------------------------------------------------------
         put(
-            FxCat.OUTLINE, OUTLINE, GLOW, RAINBOW_GLOW, SHADOW, LONG_SHADOW, HALFTONE_SHADOW, SWING_SHADOW, INNER_GLOW, RIM_LIGHT,
-            PRISM_EDGES, EXTRUDE, PAPER_STICKER, REFLECTION, NEON_EDGES, DRAW_ON,
+            FxCat.COLOR_SHIFT,
+            HUE_CYCLE, STROBE, TINT_PULSE, RAINBOW, HUE_WAVE, SAT_PULSE, TEMP_SWEEP, LUMA_RAINBOW, PALETTE_SHUFFLE,
+            DAY_NIGHT, HUE_AROUND, HUE_CHECKER, COLOR_FOCUS, HUE_CELLS, BRIGHT_WAVE, GRADIENT_SWEEP, LIGHT_INVERT,
+            CHANNEL_SWAP, COLOR_POP,
         )
-        put(FxCat.ELEMENTAL, FLAME_OUTLINE, FROST, SLIME, LIGHTNING, AURA, POWER_AURA, ELECTROCUTED)
-        // eighth set: fire & glow, smears
-        put(FxCat.ELEMENTAL, BLAZE, SPIRIT_FLAME, CARTOON_FIRE, PIXEL_FIRE, BURNING_UP, FIRE_SPARKS, SMOKY_FLAME, RED_HOT)
-        put(FxCat.OUTLINE, RISING_GLOW, LIGHT_BEAMS)
-        put(FxCat.SMEAR, PIXEL_SMEAR, DRIFT_AWAY, WIND_STREAKS, MELT_SMEAR, ECHO_SMEAR, CHROMA_SMEAR, DITHER_SMEAR, SAND_BLOW, GLITCH_DRAG, INK_BLEED)
-        put(FxCat.BLUR, BLUR, ZOOM_BLUR, MOTION_BLUR, TRAIL, AFTERIMAGE, FEEDBACK, SLIT_SCAN, SOFT_FOCUS, FOCUS_PULL)
-        put(FxCat.GLITCH, GLITCH, RGB_SPLIT, BLOCK_GLITCH, DATAMOSH, PIXEL_SORT, ROLLING_SHUTTER, V_ROLL, SLICE_SHIFT, PIXELATE, ANAGLYPH)
-        put(FxCat.REPEAT, MIRROR, KALEIDOSCOPE, TILE, INFINITE_ZOOM, POLAR, TILE_SHUFFLE, POP_QUAD, SELF_MOSAIC)
-        put(FxCat.MEME, IMPACT_FRAME)
-        // decals (Decals tab): the earlier sets, sorted
-        put(FxCat.DECAL_FACE, EMOTION_MARK, DIZZY, STEAM, TEAR_STREAMS, HYPNO_EYES, HEART_EYES, LASER_EYES, SLEEPY_ZZZ)
-        put(FxCat.DECAL_HEAD, ANGEL_HALO, DEVIL_HORNS, CROWN, PARTY_HAT, CAT_EARS, HEAD_FIRE, MIND_BLOWN, IDEA_BULB, RAIN_CLOUD)
-        put(FxCat.DECAL_WEAR, SUNGLASSES)
         put(
-            FxCat.DECAL_AROUND,
-            SPARKLES, HEARTS, BUTTERFLIES, RAINBOW_ARC, PULSE_RINGS, ATOM_ORBITS, STINK_LINES, BUZZING_FLIES, DUST_PUFFS, MUSIC_NOTES,
-            LIKE_POPS, SYMBOL_POP, ACTION_BURST,
+            FxCat.COLOR,
+            ADJUST, COLOR_KEY, CURVES, SHARPEN, POSTERIZE, HUE_STEPS, GRADIENT_MAP, GRADIENT, DUOTONE, THRESHOLD, SOLARIZE,
+            SPLIT_TONE, NEONIZE, PASTELIZE, CANDY_COLORS,
         )
-        put(FxCat.DECAL_BUBBLE, CAPTION, SPEECH_BUBBLE, THOUGHT_BUBBLE, TYPING_DOTS)
-        put(FxCat.DECAL_BADGE, STARBURST_BADGE)
-        put(FxCat.DECAL_GAME, ERROR_POPUP, ACHIEVEMENT, CHART_UP, BREAKING_NEWS, LOADING_SPINNER, HEALTH_BAR)
-        put(FxCat.DECAL_DOODLE, CENSOR_BAR, PIXEL_CENSOR)
-        // decals of the sixth set (anim/GenFxDecals*.kt)
+        put(
+            FxCat.FILTER,
+            PHOTO_FILTER, NOISE, CYANOTYPE, TWO_STRIP, EXPIRED_FILM, NIGHT_CITY, BW_FILM, MATTE_FADE, SUN_BLEACHED,
+            UNDERWATER_TINT, GOLDEN_HOUR, MOONLIGHT, LOFI, LOW_KEY, NEGATIVE_FILM, CROSS_PROCESS, BLEACH_BYPASS, INFRARED,
+            BLACKLIGHT, PHOTO_DEVELOP,
+        )
+        put(
+            FxCat.RETRO,
+            SCANLINES, JPEG, LED, SCREEN, DITHER, RETRO_PALETTE, LOW_RES, TERMINAL_GREEN, PIXEL_ART, SECURITY_CAM,
+            POCKET_LCD, TELETEXT, E_INK, OSCILLOSCOPE, INTERLACE, DOT_MATRIX, VISION, ASCII_ART,
+        )
+        put(
+            FxCat.STYLIZE,
+            SKETCH, TOON, OIL_PAINT, CROSSHATCH, POINTILLISM, BRUSH_STROKES, COLORED_PENCIL, STIPPLE, CHALK, INK_WASH,
+            CONTOUR_LINES, FLOW_LINES, BLUEPRINT, RIDGELINES,
+        )
+        put(
+            FxCat.STYLE_PRINT,
+            HALFTONE, CMYK_HALFTONE, WOODCUT, ENGRAVING, GUILLOCHE, RUBBER_STAMP, RISOGRAPH, MOIRE, PHOTOCOPY, RECEIPT_PRINT,
+            ANTIQUE_PHOTO, PAPER_CUTOUT, PAPER_LAYERS, STENCIL_SPRAY,
+        )
+        put(
+            FxCat.STYLE_CRAFT,
+            CROSS_STITCH, KNIT, EMBROIDERY, TOY_BRICKS, FUSE_BEADS, STAINED_GLASS, LOW_POLY, HEX_PIXELATE, CIRCLE_PACK,
+            JIGSAW, STRING_ART, WORD_FILL, TURING_PATTERN,
+        )
+        put(
+            FxCat.OUTLINE,
+            OUTLINE, DOUBLE_OUTLINE, OFFSET_OUTLINE, MARCHING_ANTS, PAPER_STICKER, DRAW_ON, NEON_EDGES, PRISM_EDGES, EXTRUDE,
+        )
+        put(
+            FxCat.OUTLINE_GLOW,
+            GLOW, RAINBOW_GLOW, INNER_GLOW, RIM_LIGHT, RISING_GLOW, LIGHT_BEAMS, AURA, SHADOW, LONG_SHADOW, HALFTONE_SHADOW,
+            SWING_SHADOW, REFLECTION,
+        )
+        put(
+            FxCat.FIRE,
+            FLAME_OUTLINE, BLAZE, SPIRIT_FLAME, CARTOON_FIRE, PIXEL_FIRE, BURNING_UP, RED_HOT, FIRE_SPARKS, SMOKY_FLAME,
+            SMOKE_WISPS, SPARK_SHOWER,
+        )
+        put(
+            FxCat.ELEMENTAL,
+            LIGHTNING, ELECTROCUTED, POWER_AURA, FROST, ICE_CUBE, SLIME,
+        )
+        put(
+            FxCat.LIGHT,
+            SHINE, VIGNETTE, GLARE, GOD_RAYS, CAUSTICS, BLOOM, HALATION, DISCO_LIGHTS, NEON_FLICKER, CANDLELIGHT, GLINTS,
+            DAPPLED_LIGHT, SUNBURST, GLOW_IN_DARK, RELIGHT, SILHOUETTE, HOLO_PROJECTOR,
+        )
+        put(
+            FxCat.MATERIAL,
+            HOLO_FOIL, GLITTER, SEQUIN_FLIP, CHROME, GOLD, BRUSHED_METAL, GLASS, CRYSTAL, PLASTIC, ENAMEL_PIN, NEON_TUBE,
+            PUFFY, EMBOSS, HARD_CANDY, GUMMY, SOAP_BUBBLE, WET_GLOSS, LIQUID_FILL, SHRINK_WRAP,
+        )
+        put(
+            FxCat.MATERIAL_NATURAL,
+            CLAY, WOOD, MARBLE, FABRIC, FELT, LEATHER, CRUMPLED, PEEL_CORNER, RUST, LAVA_ROCK, CRAQUELURE,
+        )
+        put(
+            FxCat.WARP,
+            WAVE, FISHEYE, TWIRL, RIPPLE, PINCH_PULSE, VORTEX_RINGS, SHOCKWAVE, SPIRAL_WARP, BLACK_HOLE, RING_ROTATE,
+            HEAT_HAZE, DISPLACE, PERSPECTIVE, MAGNIFIER, BUBBLE_LENSES, GLASS_BLOCKS, RIBBED_GLASS, CRACKED_GLASS, LINE_BOIL,
+            WIGGLEGRAM, QUAKE_SPLIT,
+        )
+        put(
+            FxCat.WARP_SQUISH,
+            BEND, JELLO, SQUASH_WAVE, TAFFY, FUNHOUSE, LIQUID_WOBBLE, WIND_BLOW, WAVING_FLAG, TWIST_3D, SPHERE_SPIN,
+            CYLINDER_SPIN, PAPER_FOLD, BOILING, INFLATE, GOOEY, MORPH_SHAPE, DRIP, STRETCH_SMEAR,
+        )
+        put(
+            FxCat.REPEAT,
+            MIRROR, KALEIDOSCOPE, TILE, TILE_SHUFFLE, INFINITE_ZOOM, POLAR, SELF_MOSAIC, POP_QUAD, CLONE_RING, STACK_COPIES,
+            LENTICULAR, ZOETROPE,
+        )
+        put(
+            FxCat.SMEAR,
+            PIXEL_SMEAR, DRIFT_AWAY, WIND_STREAKS, MELT_SMEAR, ECHO_SMEAR, CHROMA_SMEAR, DITHER_SMEAR, SAND_BLOW,
+            GLITCH_DRAG, INK_BLEED,
+        )
+        put(
+            FxCat.GLITCH,
+            GLITCH, RGB_SPLIT, BLOCK_GLITCH, SLICE_SHIFT, SCREEN_TEAR, SIGNAL_LOSS, V_ROLL, DATAMOSH, PIXEL_SORT, PIXELATE,
+            BIT_CRUSH, ROLLING_SHUTTER, ANAGLYPH, FUZZ,
+        )
+        put(
+            FxCat.BLUR,
+            BLUR, ZOOM_BLUR, SPIN_BLUR, MOTION_BLUR, SOFT_FOCUS, FOCUS_PULL, DOUBLE_VISION, TRAIL, AFTERIMAGE, ONION_SKIN,
+            FEEDBACK, SLIT_SCAN,
+        )
+        put(
+            FxCat.TRANSITION,
+            WIPE, CIRCLE_WIPE, HEART_WIPE, STAR_WIPE, DIAMOND_WIPE, CHECKER_WIPE, SPIRAL_WIPE, CLOCK_WIPE, PINWHEEL_WIPE,
+            BARN_DOORS, ZIGZAG_WIPE, WAVE_WIPE, BLINDS, RADAR_REVEAL, SCAN_REVEAL, INK_REVEAL, BRUSH_REVEAL, BUBBLE_REVEAL,
+            TILE_POP, FLIP_TILES,
+        )
+        put(
+            FxCat.TRANSITION_BREAK,
+            DISSOLVE, SHATTER, DISINTEGRATE, CRUMBLE_PILE, MELT_AWAY, PIXEL_RESOLVE, PIXEL_SCATTER, GLITCH_IN, TV_ON_OFF,
+            ZOOM_POP, SPIN_IN, UNFOLD, PORTAL, PUNCH_THROUGH, SHREDDER, FLOCK_AWAY, TORN_HALF,
+        )
+        put(
+            FxCat.CAMERA,
+            CAMERA_MOVE, SCREEN_SHAKE, KEN_BURNS, HANDHELD, WALKING_CAM, DOLLY_ZOOM, WHIP_PAN, CRASH_ZOOM, BEAT_ZOOM,
+            SPIN_ZOOM, BARREL_ROLL, DUTCH_SWING, SURVEILLANCE_PAN, STUTTER, SPEED_RAMP,
+        )
+        put(
+            FxCat.MEME,
+            DEEP_FRY, VAPORWAVE, TRIGGERED, IMPACT_FRAME, BASS_BOOST, THUMB_SHOCK, CURSED, BIG_EYES, WANTED, SAD_MODE, NUKED,
+            SUBTITLES, OUT_OF_BOUNDS, SNOW_GLOBE, TRACTOR_BEAM,
+        )
+        // ---- Backgrounds tab (effects that fill the frame) ------------------------------------
+        put(
+            FxCat.PATTERNS,
+            PATTERN, BACKGROUND, SPEED_LINES, PHOTO_FRAME,
+        )
+        put(
+            FxCat.WEATHER,
+            RAIN, FOG, WEATHER, STARFIELD, DRIFTING_CLOUDS, SHOOTING_STARS, AURORA_SKY,
+        )
+        put(
+            FxCat.PARTICLES,
+            CONFETTI, BUBBLES, FIREFLIES, EMBERS, DUST_MOTES, BOKEH_LIGHTS, GLITTER_RAIN, BALLOONS, FIREWORKS, PAPER_PLANES,
+            CODE_RAIN, MONEY_RAIN, STREAMERS,
+        )
+        // ---- Screen space tab ([ScreenSpace]) ----------------------------------------------------
+        put(
+            FxCat.SCREEN_LENS,
+            LENS_FLARE, ANAMORPHIC, SHAPED_BOKEH, LENS_FRINGE, LENS_DIRT, LENS_DROPS, SNOW_ON_LENS, STEAMY_GLASS,
+            FROSTY_LENS, WINDSHIELD_WIPER, FINGER_ON_LENS, LENS_BUG, LENS_SPLAT, UNDERWATER_VIEW, WATERLINE, SPLIT_DIOPTER,
+            SPLIT_PRISM, POLARIZER,
+        )
+        put(
+            FxCat.SCREEN_FILM,
+            FILM_DAMAGE, VHS, LIGHT_LEAK, FILM_BURN, CUE_MARKS, GATE_HAIR, FILM_SPLICE, CRT_CURVE, AUTO_EXPOSURE, HIGH_ISO,
+            ZEBRA_STRIPES, DIGITAL_ZOOM, FILMED_SCREEN, DEAD_PIXELS, LCD_PRESS, SCREEN_GLARE, SMUDGED_SCREEN, BURN_IN,
+        )
+        put(
+            FxCat.SCREEN_EYES,
+            NEARSIGHTED, TEARY_EYES, COLOR_BLIND, MIGRAINE_AURA, EYE_FLOATERS, SUN_SPOT,
+        )
+        put(
+            FxCat.SCREEN_LIGHT,
+            PARTY_MODE, SEARCHLIGHTS, LASER_SHOW, STAGE_WASH, MIRROR_BALL, GOBO_LIGHT, DANCE_FLOOR, CROWD_LIGHTS, LASER_GRID,
+            RGB_GLOW, STADIUM_LIGHTS, FIREWORK_GLOW, LIGHT_PAINTING, LAVA_LAMP, PROJECTOR_BEAM,
+        )
+        put(
+            FxCat.SCREEN_LAMP,
+            FIRELIGHT, UNDERLIGHT, TV_GLOW, SWINGING_LAMP, FLASHLIGHT, MATCH_LIGHT, STREETLAMP, WELDING, AMBIENT_GLOW,
+            DARKROOM, SONAR_PING, COPIER_SCAN, TRAFFIC_LIGHT, PRISM_LIGHT, CHURCH_WINDOW, POWER_CUT,
+        )
+        put(
+            FxCat.SCREEN_OUTSIDE,
+            WINDOW_LIGHT, SUNRISE, ECLIPSE, STAR_TRAILS, CLOUD_SHADOWS, RAINY_WINDOW, CAR_HEADLIGHTS, NIGHT_DRIVE,
+            TUNNEL_LIGHTS, TRAIN_SHADOWS, LIGHTHOUSE, SHADOW_PUPPET, PASSING_SHADOW,
+        )
+        put(
+            FxCat.SCREEN_FLASH,
+            CAMERA_FLASH, INVERT_FLASH, THUNDER_FLASH, WHITEOUT, POLICE_LIGHTS, RED_ALERT, LOW_HEALTH,
+        )
+        put(
+            FxCat.SCREEN_FRAME,
+            REC_FRAME, VIEWFINDER, CAMERA_SHUTTER, LETTERBOX, FILM_STRIP, FILM_LEADER, END_CREDITS, SILENT_CARD, STORYBOARD,
+            DASHCAM, DRONE_HUD, HISTOGRAM, GROUND_GLASS, TRAIL_CAMERA, DOORBELL_CAM, BABY_MONITOR, EDIT_TIMELINE, MULTICAM,
+        )
+        put(
+            FxCat.SCREEN_LOOK,
+            BINOCULARS, TELESCOPE, PEEPHOLE, CRYSTAL_BALL, FLY_EYE, VR_VIEW, THROUGH_GLASS, FLY_SCREEN, CHAIN_FENCE,
+            PLANE_WINDOW, REARVIEW_MIRROR, CAR_DASHBOARD, COCKPIT, HELMET_HUD, CURTAINS, EYE_BLINK, PEEK_FINGERS, AUDIENCE,
+        )
+        put(
+            FxCat.SCREEN_DEVICE,
+            PHONE_FRAME, LOCK_SCREEN, NOTIFICATION, INCOMING_CALL, NAVIGATION, SELFIE_CAMERA, CODE_SCANNER, CROP_TOOL,
+            SCREENSHOT, PHOTO_CAROUSEL, FEED_POST, SHORT_VIDEO, SWIPE_CARD, STORY_BARS, LIVE_STREAM, STREAM_ALERT,
+            VIDEO_CALL, NOW_PLAYING, VIDEO_PLAYER, PICTURE_IN_PICTURE, PILLARBOX_BLUR, APP_WINDOW, LAPTOP,
+        )
+        put(
+            FxCat.SCREEN_TV,
+            OLD_TV, SLIDE_PROJECTOR, VCR_OSD, TEST_CARD, CHANNEL_SURF, INSTANT_REPLAY, SCORE_BUG, KISS_CAM, SPLIT_SCREEN,
+            ARCADE_SCREEN, GAME_HUD, PAUSE_MENU, VERSUS_HUD, RACING_HUD, BATTLE_MENU, HANDHELD_CONSOLE, RETRO_COMPUTER,
+            TAPE_LOADING, HEART_MONITOR, TRADING_CARD, MAGAZINE_COVER, MOVIE_POSTER,
+        )
+        // ---- Decals tab ---------------------------------------------------------------------------
         put(
             FxCat.DECAL_FACE,
-            BLUSH, SWEAT_DROP, GOOGLY_EYES, STAR_EYES, DOLLAR_EYES, X_EYES, SINGLE_TEAR, DROOL, SNOT_BUBBLE, GLOOM_LINES, TONGUE_OUT,
-            VAMPIRE_FANGS, FRECKLES,
+            EMOTION_MARK, DIZZY, STEAM, TEAR_STREAMS, HYPNO_EYES, HEART_EYES, LASER_EYES, SLEEPY_ZZZ,
+        )
+        put(
+            FxCat.DECAL_HEAD,
+            ANGEL_HALO, DEVIL_HORNS, CROWN, PARTY_HAT, CAT_EARS, HEAD_FIRE, MIND_BLOWN, IDEA_BULB, RAIN_CLOUD,
+        )
+        put(
+            FxCat.DECAL_WEAR,
+            SUNGLASSES,
+        )
+        put(
+            FxCat.DECAL_AROUND,
+            SPARKLES, HEARTS, BUTTERFLIES, RAINBOW_ARC, PULSE_RINGS, ATOM_ORBITS, STINK_LINES, BUZZING_FLIES, DUST_PUFFS,
+            MUSIC_NOTES, LIKE_POPS, SYMBOL_POP, ACTION_BURST,
+        )
+        put(
+            FxCat.DECAL_BUBBLE,
+            CAPTION, SPEECH_BUBBLE, THOUGHT_BUBBLE, TYPING_DOTS,
+        )
+        put(
+            FxCat.DECAL_BADGE,
+            STARBURST_BADGE,
+        )
+        put(
+            FxCat.DECAL_GAME,
+            ERROR_POPUP, ACHIEVEMENT, CHART_UP, LOADING_SPINNER, HEALTH_BAR,
+        )
+        put(
+            FxCat.DECAL_FACE,
+            BLUSH, SWEAT_DROP, GOOGLY_EYES, STAR_EYES, DOLLAR_EYES, X_EYES, SINGLE_TEAR, DROOL, SNOT_BUBBLE, GLOOM_LINES,
+            TONGUE_OUT, VAMPIRE_FANGS, FRECKLES,
         )
         put(
             FxCat.DECAL_HEAD,
@@ -178,44 +483,42 @@ object FxCategories {
         )
         put(
             FxCat.DECAL_WEAR,
-            MUSTACHE, MONOCLE, NERD_GLASSES, HEART_GLASSES, GLASSES_3D, BOW_TIE, CLOWN_NOSE, BUBBLE_PIPE, GOLD_CHAIN, EYE_PATCH,
-            FACE_MASK, PACIFIER,
+            MUSTACHE, MONOCLE, NERD_GLASSES, HEART_GLASSES, GLASSES_3D, BOW_TIE, CLOWN_NOSE, BUBBLE_PIPE, GOLD_CHAIN,
+            EYE_PATCH, FACE_MASK, PACIFIER,
         )
         put(
             FxCat.DECAL_AROUND,
-            ORBIT_PLANETS, FAIRY_DUST, FLOWER_POPS, MOTION_LINES, IMPACT_STARS, SWEAT_SPLASH, QUESTION_MARKS, LOVE_LETTERS, LEAF_SWIRL,
-            SNOWFLAKE_RING, LIGHT_ORBS, LUCKY_CLOVERS, SPOOKY_BATS, MINI_GHOSTS,
+            ORBIT_PLANETS, FAIRY_DUST, FLOWER_POPS, MOTION_LINES, IMPACT_STARS, SWEAT_SPLASH, QUESTION_MARKS, LOVE_LETTERS,
+            LEAF_SWIRL, SNOWFLAKE_RING, LIGHT_ORBS, LUCKY_CLOVERS, SPOOKY_BATS, MINI_GHOSTS,
         )
         put(
             FxCat.DECAL_BUBBLE,
-            SHOUT_BUBBLE, WHISPER_BUBBLE, HEART_BUBBLE, NAME_TAG, PRICE_TAG, WARNING_SIGN, NEON_SIGN, RIBBON_BANNER, PLACARD,
-            CALLOUT_ARROW, BOUNCING_ARROW, STICKY_NOTE,
+            SHOUT_BUBBLE, WHISPER_BUBBLE, HEART_BUBBLE, NAME_TAG, PRICE_TAG, NEON_SIGN, RIBBON_BANNER, PLACARD,
+            CALLOUT_ARROW, BOUNCING_ARROW, STICKY_NOTE, BREAKING_NEWS,
         )
         put(
             FxCat.DECAL_BADGE,
-            STAMP_SLAM, VERIFIED_CHECK, WAX_SEAL, ROSETTE, STAR_RATING, TROPHY, GOLD_STAR, CORNER_RIBBON, HEART_STICKER, SMILEY_STICKER,
-            PIN_BUTTON, HUNDRED_POINTS,
+            STAMP_SLAM, VERIFIED_CHECK, WAX_SEAL, ROSETTE, STAR_RATING, GOLD_STAR, CORNER_RIBBON, HEART_STICKER,
+            SMILEY_STICKER, PIN_BUTTON, HUNDRED_POINTS, CENSOR_BAR, PIXEL_CENSOR,
         )
         put(
             FxCat.DECAL_GAME,
-            XP_POPUP, LEVEL_UP, COMBO_COUNTER, MANA_BAR, TARGET_LOCK, COIN_POP, MOUSE_CLICK, NOTIF_BADGE, LOW_BATTERY, QUEST_MARKER,
-            DAMAGE_NUMBERS,
+            XP_POPUP, LEVEL_UP, COMBO_COUNTER, MANA_BAR, TARGET_LOCK, COIN_POP, MOUSE_CLICK, NOTIF_BADGE, LOW_BATTERY,
+            QUEST_MARKER, DAMAGE_NUMBERS,
         )
         put(
             FxCat.DECAL_DOODLE,
-            SCRIBBLE_CIRCLE, DOODLE_ARROW, UNDERLINE_SWOOSH, CHALK_STARS, DOODLE_CROWN, EMPHASIS_LINES, BANDAID, WASHI_TAPE, PAPER_CLIP,
-            PUSH_PIN, KISS_MARK,
+            SCRIBBLE_CIRCLE, DOODLE_ARROW, UNDERLINE_SWOOSH, CHALK_STARS, DOODLE_CROWN, EMPHASIS_LINES, KISS_MARK,
         )
-        // decals of the seventh set (anim/GenFxDecals3..6.kt)
         put(
             FxCat.DECAL_FACE,
-            ANGRY_BROWS, WORRIED_BROWS, WHISKERS, ANIMAL_NOSE, SWIRL_CHEEKS, ANIME_SHINE, SHIFTY_EYES, SLEEPY_LIDS, EYELASHES,
-            FACE_GEMS, NOSEBLEED, BEARD, BUCK_TEETH, SHOCK_MOUTH, CAT_MOUTH,
+            ANGRY_BROWS, WORRIED_BROWS, WHISKERS, ANIMAL_NOSE, SWIRL_CHEEKS, ANIME_SHINE, SHIFTY_EYES, SLEEPY_LIDS,
+            EYELASHES, FACE_GEMS, NOSEBLEED, BEARD, BUCK_TEETH, SHOCK_MOUTH, CAT_MOUTH,
         )
         put(
             FxCat.DECAL_HEAD,
-            PIRATE_HAT, VIKING_HELMET, TIARA, HAIR_BOW, JESTER_HAT, BERET, FEZ, STRAW_HAT, HARD_HAT, NINJA_HEADBAND, SPACE_HELMET,
-            FOX_EARS, DINO_SPIKES, HEAD_SPROUT, ELF_EARS,
+            PIRATE_HAT, VIKING_HELMET, TIARA, HAIR_BOW, JESTER_HAT, BERET, FEZ, STRAW_HAT, HARD_HAT, NINJA_HEADBAND,
+            SPACE_HELMET, FOX_EARS, DINO_SPIKES, HEAD_SPROUT, ELF_EARS,
         )
         put(
             FxCat.DECAL_WEAR,
@@ -224,14 +527,14 @@ object FxCategories {
         )
         put(
             FxCat.DECAL_AROUND,
-            HEART_ORBIT, STAR_ORBIT, FIRE_RING, ELECTRIC_RING, RAINBOW_RING, COMET_ORBIT, SAKURA_PETALS, FEATHERS, RISING_BUBBLES,
-            CONFETTI_BURST, GEM_ORBIT, MAGIC_CIRCLE, GROUND_SHADOW, CUPID_ARROW, STAR_SHOWER, ZAP_SPARKS, FLOWER_RING,
-            WIND_SWIRLS, SOUND_WAVES, SPOTLIGHT_BEAM,
+            HEART_ORBIT, STAR_ORBIT, FIRE_RING, ELECTRIC_RING, RAINBOW_RING, COMET_ORBIT, SAKURA_PETALS, FEATHERS,
+            RISING_BUBBLES, CONFETTI_BURST, GEM_ORBIT, MAGIC_CIRCLE, GROUND_SHADOW, CUPID_ARROW, STAR_SHOWER, ZAP_SPARKS,
+            FLOWER_RING, WIND_SWIRLS, SOUND_WAVES, SPOTLIGHT_BEAM,
         )
         put(
             FxCat.DECAL_BUBBLE,
-            CHAT_MESSAGE, SCROLL_BANNER, WOODEN_SIGN, ROAD_SIGN, STOP_SIGN, DIRECTION_SIGN, CHALKBOARD, LOWER_THIRD, RPG_DIALOG,
-            REACTION_PILL, THOUGHT_DOTS, MARQUEE_TICKER, POP_BUBBLE, TAPE_LABEL, LETTER_TILES,
+            CHAT_MESSAGE, SCROLL_BANNER, WOODEN_SIGN, ROAD_SIGN, STOP_SIGN, DIRECTION_SIGN, CHALKBOARD, LOWER_THIRD,
+            RPG_DIALOG, THOUGHT_DOTS, MARQUEE_TICKER, POP_BUBBLE, TAPE_LABEL, LETTER_TILES,
         )
         put(
             FxCat.DECAL_BADGE,
@@ -242,7 +545,7 @@ object FxCategories {
             FxCat.DECAL_GAME,
             PIXEL_HEARTS, PROGRESS_RING, LOADING_BAR, CHECKPOINT_FLAG, POWER_ORB, TREASURE_CHEST, GAME_OVER, PAUSE_ICON,
             PLAY_ICON, EQUALIZER_BARS, WIFI_BARS, TYPING_CURSOR, COUNTDOWN, ROBOT_CHECK, DOWNLOAD_ICON, LIKE_COUNTER,
-            SUBSCRIBE_BUTTON, FORCE_FIELD, KEY_PICKUP, STAR_COLLECT,
+            SUBSCRIBE_BUTTON, FORCE_FIELD, KEY_PICKUP, STAR_COLLECT, REACTION_PILL,
         )
         put(
             FxCat.DECAL_DOODLE,
@@ -256,97 +559,39 @@ object FxCategories {
         )
         put(
             FxCat.DECAL_OBJECT,
-            BALLOON_STRING, COFFEE_CUP, ICE_CREAM, PIZZA_SLICE, DONUT, MICROPHONE, PHOTO_CAMERA, BOOK_STACK, MAGIC_WAND, GIFT_BOX,
-            UMBRELLA, BOBA_TEA, CARTOON_BOMB, DUMBBELL, MAGNIFIER_GLASS, BOUQUET, GLOW_STICKS, ALARM_CLOCK,
+            BALLOON_STRING, COFFEE_CUP, ICE_CREAM, PIZZA_SLICE, DONUT, MICROPHONE, PHOTO_CAMERA, BOOK_STACK, MAGIC_WAND,
+            GIFT_BOX, UMBRELLA, BOBA_TEA, CARTOON_BOMB, DUMBBELL, MAGNIFIER_GLASS, BOUQUET, GLOW_STICKS, ALARM_CLOCK,
+            BANDAID, WASHI_TAPE, PAPER_CLIP, PUSH_PIN, TROPHY,
         )
         put(
             FxCat.DECAL_SYMBOL,
             PEACE_SIGN, YIN_YANG, INFINITY_SIGN, MAP_PIN, HASHTAG, BIG_NOTE, BOLT_ICON, SKULL_ICON, DIAMOND_ICON, MOON_ICON,
-            FLAME_ICON, ANCHOR_ICON, LOCK_ICON, BROKEN_HEART, HAZARD_SIGN, EYE_ICON, BULLSEYE,
+            FLAME_ICON, ANCHOR_ICON, LOCK_ICON, BROKEN_HEART, WARNING_SIGN, HAZARD_SIGN, EYE_ICON, BULLSEYE,
         )
         put(
             FxCat.DECAL_SEASON,
             JACK_O_LANTERN, WITCH_HAT, SPIDER_WEB, REINDEER_ANTLERS, XMAS_LIGHTS, HOLLY, ORNAMENT, EASTER_EGG, HEART_GARLAND,
-            BIRTHDAY_CAKE, PARTY_BLOWER, FLAG_BUNTING, FIREWORK_POP, LEPRECHAUN_HAT, NEW_YEAR_GLASSES, SNOW_CAP, PAPER_LANTERN,
+            BIRTHDAY_CAKE, PARTY_BLOWER, FLAG_BUNTING, FIREWORK_POP, LEPRECHAUN_HAT, NEW_YEAR_GLASSES, SNOW_CAP,
+            PAPER_LANTERN,
         )
-        // fifth set
-        put(FxCat.RETRO, POCKET_LCD, TELETEXT, CRT_CURVE)
-        put(FxCat.OUTLINE, DOUBLE_OUTLINE, MARCHING_ANTS, OFFSET_OUTLINE)
-        put(FxCat.ELEMENTAL, ICE_CUBE, SMOKE_WISPS, SPARK_SHOWER)
-        put(FxCat.BLUR, SPIN_BLUR, DOUBLE_VISION)
-        put(FxCat.GLITCH, SIGNAL_LOSS, BIT_CRUSH, SCREEN_TEAR)
-        put(FxCat.REPEAT, CLONE_RING, STACK_COPIES)
-        put(FxCat.WEATHER, AURORA_SKY)
-        put(FxCat.PARTICLES, MONEY_RAIN, STREAMERS)
-        put(FxCat.FRAME_OVERLAY, BINOCULARS, FILM_STRIP)
-        put(FxCat.PATTERNS, PATTERN, BACKGROUND)
-        put(FxCat.WEATHER, RAIN, WEATHER, FOG, STARFIELD, DRIFTING_CLOUDS, THUNDER_FLASH, SHOOTING_STARS, LENS_DROPS)
-        put(FxCat.PARTICLES, CONFETTI, BUBBLES, FIREFLIES, EMBERS, DUST_MOTES, BOKEH_LIGHTS, GLITTER_RAIN, FIREWORKS, BALLOONS, PAPER_PLANES, CODE_RAIN)
-        put(FxCat.FRAME_OVERLAY, SPEED_LINES, LETTERBOX, REC_FRAME, PHOTO_FRAME)
-        // text
+        // ---- Text tab -----------------------------------------------------------------------------
         put(
             FxCat.TEXT_IN_OUT,
-            TEXT_TYPE, TEXT_FADE, TEXT_SCATTER, TEXT_DROP, TEXT_SCRAMBLE, TEXT_WORDS, TEXT_FLY_IN, TEXT_SLIDE_IN, TEXT_BLUR_IN, TEXT_WRITE,
-            TEXT_FLAP, TEXT_RAIN, TEXT_MATRIX, TEXT_SLOT, TEXT_SPIRAL_IN, TEXT_SWING_IN, TEXT_GROW_IN, TEXT_FLIP_IN, TEXT_ROLL_IN,
-            TEXT_BOUNCE_IN, TEXT_ELASTIC_IN, TEXT_STOMP_IN, TEXT_ORBIT, TEXT_FALL_APART, TEXT_FLOAT_AWAY, TEXT_EXPLODE, TEXT_TV_OFF,
-            TEXT_POPCORN, TEXT_COUNTER, TEXT_KARAOKE, TEXT_HIGHLIGHT,
+            TEXT_TYPE, TEXT_FADE, TEXT_SCATTER, TEXT_DROP, TEXT_SCRAMBLE, TEXT_WORDS, TEXT_FLY_IN, TEXT_SLIDE_IN,
+            TEXT_BLUR_IN, TEXT_WRITE, TEXT_FLAP, TEXT_RAIN, TEXT_MATRIX, TEXT_SLOT, TEXT_SPIRAL_IN, TEXT_SWING_IN,
+            TEXT_GROW_IN, TEXT_FLIP_IN, TEXT_ROLL_IN, TEXT_BOUNCE_IN, TEXT_ELASTIC_IN, TEXT_STOMP_IN, TEXT_ORBIT,
+            TEXT_FALL_APART, TEXT_FLOAT_AWAY, TEXT_EXPLODE, TEXT_TV_OFF, TEXT_POPCORN, TEXT_KARAOKE,
+            TEXT_HIGHLIGHT,
         )
         put(
             FxCat.TEXT_LOOK,
-            TEXT_RAINBOW, TEXT_FLICKER, TEXT_GRADIENT, TEXT_GLITCH, TEXT_NEON, TEXT_EXTRUDE, TEXT_CHASE, TEXT_RANSOM, TEXT_SPARKLE,
-            TEXT_SPOTLIGHT, TEXT_SCANLINE, TEXT_TILES, TEXT_BLOCKS, TEXT_DISCO, TEXT_FIRE, TEXT_ICE, TEXT_GOLD, TEXT_GLOW_PULSE,
-            TEXT_NEON_RAINBOW, TEXT_RAINBOW_WAVE,
-        )
-        put(FxCat.TEXT_MOOD, TEXT_MOCKING, TEXT_LEET, TEXT_ANGRY, TEXT_LOVE, TEXT_SPOOKY, TEXT_SLEEPY)
-        // eleventh set (anim/GenFx11a.kt, GenFx11b.kt)
-        put(FxCat.RETRO, PHOTOCOPY, RECEIPT_PRINT, E_INK, OSCILLOSCOPE, INTERLACE, ANTIQUE_PHOTO)
-        put(FxCat.BLUR, ONION_SKIN)
-        put(FxCat.REPEAT, ZOETROPE, LENTICULAR)
-        put(FxCat.TRANSITION, PORTAL, PUNCH_THROUGH)
-        // screen space (last: moves them out of the categories above)
-        put(FxCat.SCREEN_LENS, LIGHT_LEAK, FILM_DAMAGE, VHS, CRT_CURVE, LENS_DROPS, THUNDER_FLASH, LENS_FLARE, CAMERA_FLASH, INVERT_FLASH)
-        put(FxCat.SCREEN_LIGHT, PARTY_MODE, SEARCHLIGHTS, UNDERLIGHT, POLICE_LIGHTS, FIRELIGHT, WINDOW_LIGHT)
-        put(FxCat.SCREEN_FRAME, BINOCULARS, LETTERBOX, REC_FRAME, FILM_STRIP, CURTAINS, CAMERA_SHUTTER)
-        put(FxCat.SCREEN_LENS, LENS_DIRT, STEAMY_GLASS)
-        put(FxCat.SCREEN_FRAME, EYE_BLINK)
-        // twelfth set
-        put(
-            FxCat.SCREEN_LIGHT,
-            LASER_SHOW, TV_GLOW, CAR_HEADLIGHTS, LIGHTHOUSE, PRISM_LIGHT, STAGE_WASH, NIGHT_DRIVE, RED_ALERT, MIRROR_BALL,
-            FIREWORK_GLOW, SWINGING_LAMP, FLASHLIGHT, SUNRISE, GOBO_LIGHT, POWER_CUT,
+            TEXT_RAINBOW, TEXT_FLICKER, TEXT_GRADIENT, TEXT_GLITCH, TEXT_NEON, TEXT_EXTRUDE, TEXT_CHASE, TEXT_RANSOM,
+            TEXT_SPARKLE, TEXT_SPOTLIGHT, TEXT_SCANLINE, TEXT_TILES, TEXT_BLOCKS, TEXT_DISCO, TEXT_FIRE, TEXT_ICE, TEXT_GOLD,
+            TEXT_GLOW_PULSE, TEXT_NEON_RAINBOW, TEXT_RAINBOW_WAVE, TEXT_COUNTER,
         )
         put(
-            FxCat.SCREEN_LENS,
-            LENS_FRINGE, FILM_BURN, CUE_MARKS, WINDSHIELD_WIPER, FROSTY_LENS, UNDERWATER_VIEW, GATE_HAIR, ANAMORPHIC,
-            FINGER_ON_LENS, AUTO_EXPOSURE, LENS_BUG, LENS_SPLAT, DEAD_PIXELS, LCD_PRESS,
-        )
-        put(
-            FxCat.SCREEN_FRAME,
-            FILM_LEADER, VIEWFINDER, VIDEO_CALL, STORY_BARS, LIVE_STREAM, GAME_HUD, TELESCOPE, OLD_TV, PHONE_FRAME, APP_WINDOW,
-            SLIDE_PROJECTOR, PILLARBOX_BLUR, PICTURE_IN_PICTURE, INSTANT_REPLAY, VCR_OSD, VIDEO_PLAYER, ARCADE_SCREEN, AUDIENCE,
-            PLANE_WINDOW, REARVIEW_MIRROR, PEEPHOLE,
-        )
-        // thirteenth set
-        put(
-            FxCat.SCREEN_LIGHT,
-            SHADOW_PUPPET, COPIER_SCAN, TRAFFIC_LIGHT, TRAIN_SHADOWS, CLOUD_SHADOWS, RAINY_WINDOW, LOW_HEALTH, LAVA_LAMP, DANCE_FLOOR,
-            CROWD_LIGHTS, LIGHT_PAINTING, LASER_GRID, ECLIPSE, MATCH_LIGHT, STREETLAMP, PROJECTOR_BEAM, PASSING_SHADOW, RGB_GLOW,
-            SONAR_PING, WELDING, CHURCH_WINDOW, WHITEOUT, TUNNEL_LIGHTS, AMBIENT_GLOW, DARKROOM, STADIUM_LIGHTS, STAR_TRAILS,
-        )
-        put(
-            FxCat.SCREEN_LENS,
-            SHAPED_BOKEH, WATERLINE, SNOW_ON_LENS, FILM_SPLICE, THROUGH_GLASS, FLY_EYE, ZEBRA_STRIPES, SPLIT_PRISM, HIGH_ISO,
-            FILMED_SCREEN, DIGITAL_ZOOM, NEARSIGHTED, TEARY_EYES, COLOR_BLIND, MIGRAINE_AURA, EYE_FLOATERS, SUN_SPOT, VR_VIEW,
-            CRYSTAL_BALL, FLY_SCREEN, SPLIT_DIOPTER, POLARIZER, SCREEN_GLARE, SMUDGED_SCREEN, BURN_IN,
-        )
-        put(
-            FxCat.SCREEN_FRAME,
-            DASHCAM, DRONE_HUD, HISTOGRAM, PEEK_FINGERS, CHAIN_FENCE, SCORE_BUG, NOW_PLAYING, LOCK_SCREEN, NOTIFICATION, PAUSE_MENU,
-            VERSUS_HUD, RACING_HUD, BATTLE_MENU, HANDHELD_CONSOLE, LAPTOP, GROUND_GLASS, COCKPIT, CAR_DASHBOARD, STORYBOARD,
-            TRADING_CARD, MAGAZINE_COVER, MOVIE_POSTER, EDIT_TIMELINE, SPLIT_SCREEN, MULTICAM, TEST_CARD, CHANNEL_SURF, STREAM_ALERT,
-            SELFIE_CAMERA, CODE_SCANNER, CROP_TOOL, SCREENSHOT, HEART_MONITOR, HELMET_HUD, END_CREDITS, SILENT_CARD, INCOMING_CALL,
-            NAVIGATION, RETRO_COMPUTER, TAPE_LOADING, PHOTO_CAROUSEL, FEED_POST, SHORT_VIDEO, SWIPE_CARD, KISS_CAM, TRAIL_CAMERA,
-            DOORBELL_CAM, BABY_MONITOR,
+            FxCat.TEXT_MOOD,
+            TEXT_MOCKING, TEXT_LEET, TEXT_ANGRY, TEXT_LOVE, TEXT_SPOOKY, TEXT_SLEEPY,
         )
     }
 
@@ -374,9 +619,11 @@ object FxCategories {
         }
     }
 
-    /** Effects by menu category, in the order of [FxCat] (each category in the order of [ModType]). */
+    /** Effects by menu category, in the order of [FxCat] (each category in its listed order, then that of [ModType]). */
     val byCat: Map<FxCat, List<ModSpec>> by lazy {
-        ModType.entries.map { ModSpecs.spec(it) }.groupBy { of(it.type) }.toSortedMap(compareBy { it.ordinal })
+        ModType.entries.map { ModSpecs.spec(it) }.groupBy { of(it.type) }
+            .mapValues { (_, l) -> l.sortedBy { rank[it.type] ?: Int.MAX_VALUE } }
+            .toSortedMap(compareBy { it.ordinal })
     }
 }
 
@@ -446,12 +693,14 @@ object MotionCategories {
             ),
         ),
         // not motions of their own: they follow or aim at a target (Special tab)
-        MotionCat("Follow & aim", listOf("lookAt", "constrain"), MotionTab.SPECIAL),
+        MotionCat("Follow & aim", listOf("lookAt", "constrain", "eyeFollow", "leanTo", "stretchTo", "leash"), MotionTab.SPECIAL),
+        MotionCat("React to a target", listOf("avoid", "attract", "proximity"), MotionTab.SPECIAL),
+        MotionCat("Around a target", listOf("orbitTarget", "hangFrom"), MotionTab.SPECIAL),
     )
 
     /**
      * Every category of the menu: the standard ones (only motions that exist), More; on the
-     * Special tab Follow & aim, Drawn paths (a drawn path, a recorded move) and Rig (bones).
+     * Special tab Follow & aim, React to a target, Around a target, Drawn paths (a drawn path, a recorded move) and Rig (bones).
      */
     val all: List<MotionCat> by lazy {
         val known = MotionSpecs.all.map { it.name }
