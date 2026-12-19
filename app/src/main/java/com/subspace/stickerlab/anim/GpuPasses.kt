@@ -89,14 +89,22 @@ float blurLum(float x, float y, float r, float wtd) {
     private val cache = HashMap<ModType, String>()
 
     /** Every pass shader source by name (for [GpuGen.selfCheck]). */
+    /** Ports added per effect file (each object is one file's ports; see the files). */
+    private val EXTRA: Map<ModType, Port> by lazy {
+        GpuPasses11.PORTS + GpuPasses12.PORTS + GpuPasses13.PORTS + GpuPasses14a.PORTS + GpuPasses14bc.PORTS
+    }
+    private val EXTRA_DIST: Map<ModType, GpuPassesDist.DistPort> by lazy { GpuPassesStyle.PORTS }
+
     fun sources(): Map<String, String> = GpuPassesPorts.PORTS.entries.associate { (k, v) -> "pass $k" to src(v) } +
+        EXTRA.entries.associate { (k, v) -> "pass $k" to src(v) } +
+        EXTRA_DIST.entries.associate { (k, v) -> "pass $k" to distSrc(v.port) } +
         GpuFireSmear.PORTS.entries.associate { (k, v) -> "pass $k" to src(v) } +
         GpuPassesDist.PORTS.entries.associate { (k, v) -> "pass $k" to distSrc(v.port) } + GpuDistance.sources()
 
     /** Draws [type]'s pass of the layer into [c] on the GPU; null = not ported (drawn on the CPU). */
     fun draw(fx: GpuEffects, type: ModType, g: Gx, c: Canvas): Effects.Out? {
-        GpuPassesDist.PORTS[type]?.let { return drawDist(fx, type, it, g, c) }
-        val port = GpuPassesPorts.PORTS[type] ?: GpuFireSmear.PORTS[type] ?: return null
+        (GpuPassesDist.PORTS[type] ?: EXTRA_DIST[type])?.let { return drawDist(fx, type, it, g, c) }
+        val port = GpuPassesPorts.PORTS[type] ?: GpuFireSmear.PORTS[type] ?: EXTRA[type] ?: return null
         val src = synchronized(cache) { cache.getOrPut(type) { src(port) } }
         val sh = GpuPorts.make("pass ${type.name.lowercase()}", src) {
             common(g, port)

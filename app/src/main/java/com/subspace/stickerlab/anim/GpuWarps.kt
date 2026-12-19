@@ -38,7 +38,9 @@ half4 main(float2 p) {
             "float4 warp(float x, float y) {\n    float4 o = float4(x, y, 1.0, 0.0);\n" + port.body + "\n    return o;\n}\n" + MAIN
     }
 
-    private val PORTS: Map<ModType, Port> = mapOf(
+    private val PORTS: Map<ModType, Port> by lazy { BASE + GpuWarpsGen.PORTS }
+
+    private val BASE: Map<ModType, Port> = mapOf(
         // ---- GenFxWarp: distort ----
         ModType.PINCH_PULSE to Port("""
     float dx = x - ctr.x; float dy = y - ctr.y; float r = length(float2(dx, dy));
