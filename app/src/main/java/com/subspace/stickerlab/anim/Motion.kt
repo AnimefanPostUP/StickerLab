@@ -433,6 +433,11 @@ object Motion {
                 }
                 // Linear Path / Recorded: offsets in the parent's space (see [SpecialMotion])
                 "path", "recorded" -> if (tr != null) SpecialMotion.matrix(mo, name, tr, shifted(tIn, mo.offsetOf(name)), s)?.let { m.postConcat(it) }
+                // special motions that react to a target anchor (nothing without one)
+                in TargetMotions.NAMES -> {
+                    val fx = mo.fx(name)
+                    if (fx.on) TargetMotions.apply(name, fx, tw(fx), s, hw, hh, m, if (MoreMotions.anchored(fx)) pv(fx, center) else null)
+                }
                 else -> if (MoreMotions.handles(name)) {
                     val fx = mo.fx(name)
                     if (fx.on) MoreMotions.apply(name, fx, tw(fx), s, hw, hh, m, MoreMotions.anchored(fx)) { d -> pv(fx, d) }
