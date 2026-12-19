@@ -32,7 +32,7 @@ half4 main(float2 p) {
     return half4(s * clamp(mask(p.x, p.y), 0.0, 1.0));
 }"""
 
-    private val RECOLORS: Map<ModType, Port> by lazy { GpuRecolorsColor.RECOLORS + GpuRecolorsMore.RECOLORS }
+    private val RECOLORS: Map<ModType, Port> by lazy { GpuRecolorsColor.RECOLORS + GpuRecolorsMore.RECOLORS + GpuRecolorsGen.RECOLORS }
     private val MASKS: Map<ModType, Port> by lazy { GpuRecolorsColor.MASKS + GpuRecolorsMore.MASKS }
 
     private fun recolorSrc(p: Port) = GpuGen.UNIFORMS + p.decl + "\n" + GpuGen.LIB +

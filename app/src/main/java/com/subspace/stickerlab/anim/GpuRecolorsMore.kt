@@ -17,7 +17,7 @@ import kotlin.math.sin
  */
 internal object GpuRecolorsMore {
     /** Helpers the bodies share ([Gx.sm], [Gx.mixRgb], [Gx.grad3]); they come before GpuGen.LIB, so they use none of it. */
-    private const val HELP = """
+    internal const val HELP = """
 float sm(float a, float b, float v) { float k = clamp((v - a) / (b - a), 0.0, 1.0); return k * k * (3.0 - 2.0 * k); }
 float4 mixRgb(float4 c, float3 to, float f) { if (f <= 0.0) return c; return float4(mix(c.rgb, clamp(to, 0.0, 1.0), min(f, 1.0)), c.a); }
 float4 grad3(float v, float4 a, float4 b, float4 c) { return v < 0.5 ? mix(a, b, clamp(v * 2.0, 0.0, 1.0)) : mix(b, c, clamp(v * 2.0 - 1.0, 0.0, 1.0)); }

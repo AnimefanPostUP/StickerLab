@@ -220,6 +220,7 @@ fun LayersPanel(
     }
     val target = drag?.let { targetOf(it) }
     val prefs by vm.appPrefs.settings.collectAsState()
+    val previews by vm.layerPreviews.collectAsState()
     // anchors under the element they are on (Anchors menu: shown in the hierarchy)
     val anchorsOn = if (prefs.anchorsInHierarchy) doc.anchors.groupBy { it.elementId?.takeIf { id -> doc.element(id) != null } } else emptyMap()
     rows.forEach { r ->
@@ -230,6 +231,7 @@ fun LayersPanel(
         val d = drag?.takeIf { it.id == r.el.id }
         LayerRow(
             r, ui, vm, imageThumbs, slots,
+            preview = previews[r.el.id],
             holdMark = r === rows.firstOrNull { it.bone == null },
             dragging = d != null,
             dragOffset = d?.let { it.y - it.startY } ?: 0f,
@@ -320,6 +322,8 @@ private fun LayerRow(
     vm: EditorViewModel,
     imageThumbs: Map<String, ImageBitmap>,
     slots: Map<ClipKind, List<ClipEntry>>,
+    /** The element as it looks (with its effects; see [EditorViewModel.layerPreviews]). */
+    preview: ImageBitmap?,
     /** The first row: shows that rows can be held (and dragged). */
     holdMark: Boolean,
     dragging: Boolean,
@@ -420,22 +424,30 @@ private fun LayerRow(
                 Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { vm.edit { it.updateElement(el.id) { e -> e.copy(collapsed = !e.collapsed) } } },
             )
         }
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
-            val img = if (sticker) imageThumbs[el.image] else null
+        val fold = { vm.edit { it.updateElement(el.id) { e -> e.copy(collapsed = !e.collapsed) } } }
+        val kindTint = if (container) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+        // the preview: the element as it looks (effects, background style, a container's content)
+        Box(
+            Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surface)
+                .then(if (container) Modifier.clickable { fold() } else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            val img = preview ?: if (sticker) imageThumbs[el.image] else null
             if (img != null) Image(img, el.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-            else Icon(
-                kindIcon(el.kind, open = !el.collapsed), null,
-                Modifier.size(20.dp).then(if (container) Modifier.clickable { vm.edit { it.updateElement(el.id) { e -> e.copy(collapsed = !e.collapsed) } } } else Modifier),
-                tint = if (container) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-            )
+            else Icon(kindIcon(el.kind, open = !el.collapsed), null, Modifier.size(20.dp), tint = kindTint)
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                el.name.ifBlank { el.kind.label }, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                fontWeight = if (sticker) FontWeight.Bold else FontWeight.Normal,
-                color = if (sticker) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // the kind's icon beside the name
+                Icon(kindIcon(el.kind, open = !el.collapsed), el.kind.label, Modifier.size(14.dp), tint = kindTint)
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    el.name.ifBlank { el.kind.label }, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (sticker) FontWeight.Bold else FontWeight.Normal,
+                    color = if (sticker) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                )
+            }
             val info = buildList {
                 add(el.kind.label)
                 if (container) add("${doc.siblings(el.id).size} inside")

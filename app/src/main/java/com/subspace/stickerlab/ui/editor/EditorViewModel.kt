@@ -420,6 +420,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val _imageThumbs = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
     /** Small pictures of the project's stickers (hierarchy). */
     val imageThumbs: StateFlow<Map<String, ImageBitmap>> = _imageThumbs.asStateFlow()
+    private val _layerPreviews = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
+    /**
+     * A still of each element as it looks (hierarchy rows): drawn alone with its effects; a
+     * sticker, text or shape centered, a background filling the frame, a folder, Empty or FX
+     * bundle with what is inside it. Kinds that draw nothing (fake motion / time) have none.
+     */
+    val layerPreviews: StateFlow<Map<String, ImageBitmap>> = _layerPreviews.asStateFlow()
+    /** What each preview was drawn from (redrawn only when that changes). */
+    private val layerPreviewKeys = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private var layerPreviewJob: Job? = null
 
     private var dir: File? = null
     private var projectId = ""
@@ -476,6 +486,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var perfCount = 0
 
     init {
+        // the hierarchy previews follow the document (and the pictures)
+        viewModelScope.launch {
+            var last: AnimDoc? = null
+            var lastImages = -1
+            _ui.collect { u ->
+                if (!u.loaded || (u.doc === last && imagesVersion == lastImages)) return@collect
+                last = u.doc; lastImages = imagesVersion
+                requestLayerPreviews(u.doc)
+            }
+        }
         // the GPU rendering switch (Settings); cached frames are redrawn with the new setting
         viewModelScope.launch {
             appPrefs.settings.collect { s ->
@@ -770,6 +790,53 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A frame that shows the effect (frame 0 is often the plain rest position). */
     private fun frameForThumb(doc: AnimDoc) = doc.output.frames / 4
+
+    /** The document [el]'s hierarchy preview is drawn from, or null when it draws nothing. */
+    private fun layerPreviewDoc(doc: AnimDoc, el: Element): AnimDoc? {
+        val base = el.copy(parentId = null, parentBone = null, linkedTo = null, visible = true)
+        val elements = when {
+            el.kind.pictured -> listOf(
+                base.copy(
+                    motion = MotionSettings(),
+                    transform = el.transform.copy(x = 0.5f, y = 0.5f, size = 0.8f, scale = 1f, rotation = 0f, opacity = 1f),
+                ),
+            )
+            el.kind.draws -> listOf(base)
+            el.kind == ElementKind.FAKE_MOTION || el.kind == ElementKind.FAKE_TIME || el.kind == ElementKind.CAMERA -> return null
+            // containers: with everything inside them, where it sits in the frame
+            else -> {
+                val inside = doc.elements.filter { it.id != el.id && doc.isInside(it.id, el.id) }
+                if (inside.none { it.kind.draws }) return null
+                doc.drawOrder().filter { it.id == el.id || it in inside }.map { if (it.id == el.id) base else it }
+            }
+        }
+        return AnimDoc(version = 2, output = doc.output, elements = elements)
+    }
+
+    /** Redraws the hierarchy previews whose element changed (in the background, after edits settle). */
+    private fun requestLayerPreviews(doc: AnimDoc) {
+        val prev = layerPreviewJob
+        layerPreviewJob = viewModelScope.launch(Dispatchers.Default) {
+            // one at a time: an older pass never writes over a newer one
+            prev?.cancelAndJoin()
+            delay(250)
+            val version = imagesVersion
+            val wanted = doc.elements.mapNotNull { el -> layerPreviewDoc(doc, el)?.let { el.id to it } }
+            val have = _layerPreviews.value.filterKeys { id -> wanted.any { it.first == id } }.toMutableMap()
+            if (have.size != _layerPreviews.value.size) _layerPreviews.value = have.toMap()
+            val todo = wanted.filter { (id, d) -> layerPreviewKeys[id] != d.hashCode() * 31 + version || id !in have }
+            if (todo.isEmpty()) return@launch
+            val r = FrameRenderer(LAYER_PREVIEW, allowGpu = false)
+            val src = StickerCache({ previews }) { el -> ceil(LAYER_PREVIEW * el.transform.size * 1.3f).toInt() }
+            for ((id, d) in todo) {
+                kotlinx.coroutines.yield()
+                val bmp = runCatching { r.render(src, d, frameForThumb(d), d.output.frames) }.getOrNull() ?: continue
+                have[id] = bmp.asImageBitmap()
+                layerPreviewKeys[id] = d.hashCode() * 31 + version
+                _layerPreviews.value = have.toMap()
+            }
+        }
+    }
 
     // ---- hierarchy ------------------------------------------------------------------------
 
@@ -3836,6 +3903,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val EDITOR_MIN_SIZE = 128
         const val EDITOR_MAX_SIZE = 2048
         const val THUMB = 128
+        /** Edge of the hierarchy rows' previews. */
+        const val LAYER_PREVIEW = 96
         const val THUMB_FRAMES = 12
         /** The add menus show newly drawn previews at most this often (ns). */
         private const val THUMB_PUBLISH_NS = 150_000_000L
