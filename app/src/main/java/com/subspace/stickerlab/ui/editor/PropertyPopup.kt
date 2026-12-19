@@ -124,6 +124,8 @@ fun PropertyPopupContent(
         }
         if (cur.isNotEmpty()) Text("Now: $cur", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
     }
+    // a number typed in: any value, also past the slider's range
+    if (type == Props.Type.NUMBER) Props.number(doc, path)?.let { now -> ValueRow(path, now, Props.spec(doc, path), vm) }
     // copy, and the switches of what else this value has: a curve over time, an input field, its own slider range
     val drivable = Drivers.drivable(doc, path)
     val driver = Drivers.of(doc, path)
@@ -325,4 +327,31 @@ private fun LinkEditor(l: PropLink, doc: AnimDoc, vm: EditorViewModel, direct: B
         else -> {}
     }
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
+}
+
+/**
+ * The number at [path] typed in, not held to the slider: any value goes (past the usual range
+ * too, at your own risk). Below it the recommended range of [spec] and a reset to its default.
+ */
+@Composable
+private fun ValueRow(path: String, now: Float, spec: com.subspace.stickerlab.data.ParamSpec?, vm: EditorViewModel) {
+    val int = spec?.kind == ParamKind.INT
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+        NumberBox("Value", now, int, Modifier.weight(1f)) { vm.setNumber(path, it) }
+        if (spec != null) {
+            Spacer(Modifier.width(6.dp))
+            TextButton(onClick = { vm.setNumber(path, spec.default) }, enabled = now != spec.default) { Text("Reset", fontSize = 12.sp) }
+        }
+    }
+    if (spec != null) {
+        val f = spec.format ?: if (int) "%.0f" else "%.2f"
+        val out = now < spec.min || now > spec.max
+        Text(
+            "Recommended: " + f.format(spec.min) + " … " + f.format(spec.max) + " · default " + f.format(spec.default) +
+                if (out) " · past the recommended range" else "",
+            fontSize = 11.sp,
+            color = if (out) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
+        )
+    }
 }

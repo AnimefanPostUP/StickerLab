@@ -734,9 +734,18 @@ fun shownFxPage(tab: Int, picked: FxPage?): FxPage = picked?.takeIf { it.tab == 
 @Composable
 fun FxPageBar(tab: Int, shown: FxPage, all: Boolean = false, onAll: () -> Unit = {}, onPage: (FxPage) -> Unit) {
     val pages = FxPage.of(tab)
-    if (pages.size < 2) return
+    MenuPageBar(pages.map { it.short }, pages.indexOf(shown), all, onAll) { onPage(pages[it]) }
+}
+
+/**
+ * A menu's sub navbar ([FxPageBar], the motion menu's pages): a small All chip, then the pages by
+ * their short names [shorts]; page [shown] is lit ([all]: All). Nothing for fewer than two pages.
+ */
+@Composable
+fun MenuPageBar(shorts: List<String>, shown: Int, all: Boolean, onAll: () -> Unit, onPage: (Int) -> Unit) {
+    if (shorts.size < 2) return
     // the chips: name, lit, tap
-    val chips = listOf(Chip("All", all, onAll)) + pages.map { p -> Chip(p.short, !all && p == shown) { onPage(p) } }
+    val chips = listOf(Chip("All", all, onAll)) + shorts.mapIndexed { i, n -> Chip(n, !all && i == shown) { onPage(i) } }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
@@ -780,8 +789,10 @@ private fun PageChip(c: Chip, modifier: Modifier) {
  * The sub navbar's choice one step on from where it is ([dir]: +1 = next, -1 = back), All first:
  * the new page, or null for All; [all] / [shown] as in [FxPageBar]. Stops at the ends (unchanged).
  */
-fun swipeFxPage(tab: Int, shown: FxPage, all: Boolean, dir: Int): Pair<Boolean, FxPage> {
-    val pages = FxPage.of(tab)
+fun swipeFxPage(tab: Int, shown: FxPage, all: Boolean, dir: Int): Pair<Boolean, FxPage> = swipePage(FxPage.of(tab), shown, all, dir)
+
+/** [swipeFxPage] for any sub navbar's [pages] (the motion menu's too). */
+fun <P> swipePage(pages: List<P>, shown: P, all: Boolean, dir: Int): Pair<Boolean, P> {
     val at = if (all) 0 else pages.indexOf(shown) + 1
     val to = (at + dir).coerceIn(0, pages.size)
     return if (to == 0) true to shown else false to pages[to - 1]

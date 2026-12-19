@@ -332,6 +332,27 @@ class SceneEval(
         out
     }
 
+    /**
+     * Each drawn element's camera view as the frame films it: [cameraViewFor] at its place among
+     * the drawn elements (backgrounds at the very back). The same for the renderer and for the
+     * editor's marks drawn over the camera's picture ([filmedView]).
+     */
+    private val filmedViews: Map<String, Matrix?> by lazy {
+        val solo = base.solo
+        val drawn = doc.drawOrder().filter { it.kind.draws && doc.shown(it) && (solo == null || it.id in solo) && state(it.id) != null }
+        val filmed = drawn.count { it.kind != ElementKind.BACKGROUND }
+        var place = 0
+        drawn.associate { el ->
+            el.id to when {
+                el.kind == ElementKind.BACKGROUND -> cameraViewFor(el, 0f)
+                else -> cameraViewFor(el, if (filmed > 1) place++ / (filmed - 1f) else 0.5f)
+            }
+        }
+    }
+
+    /** The camera's view (frame -> picture) of element [id] as filmed; not drawn (groups, folders…): the plain [cameraView]. */
+    fun filmedView(id: String?): Matrix? = if (id != null && id in filmedViews) filmedViews[id] else cameraView
+
     /** The camera's fake field of view (0 = depth changes nothing). */
     val cameraFov: Float get() = doc.camera.let { if (it.visible) it.lensValue("fov") else 0f }
 
@@ -742,21 +763,35 @@ class FrameRenderer(
 
     /**
      * How far outside the frame an element with copies can have content the copies bring into
-     * the frame: what sticks out of the frame now, the spread of effects (glow, outline…), how far
-     * afterimage copies are offset / grown, and copies of copies (trail after afterimage…).
+     * the frame: what sticks out of the frame now, an eighth of the frame for the copies' own
+     * movement, the spread of effects (glow, outline, afterimage offsets… see [EffectReach]),
+     * and copies of copies (trail after afterimage…).
      */
     private fun reach(active: List<com.subspace.stickerlab.data.VisualMod>, b0: RectF): Int {
         val s = size.toFloat()
         // bones warp the element's box with room around it (see the Bones effect)
         val b = if (active.any { it.type == com.subspace.stickerlab.data.ModType.BEND }) bendArea(b0) else b0
-        var r = maxOf(0f, -b.left, -b.top, b.right - s, b.bottom - s) + 0.12f * s
         val half = max(b.width(), b.height()) / 2
-        active.filter { it.type == com.subspace.stickerlab.data.ModType.AFTERIMAGE }.forEach { m ->
-            val n = m.i("count")
-            r += m.p("drift") * 0.12f * s * n + kotlin.math.abs(m.p("grow")) * 0.08f * n * half
-        }
+        var r = stickOut(b) + 0.12f * s + EffectReach.of(active, s, half)
         if (active.count { it.type in COPIES } > 1) r += 0.5f * s
         return kotlin.math.ceil(r).toInt()
+    }
+
+    /** How far box [b] sticks out of the frame (0 = inside it). */
+    private fun stickOut(b: RectF): Float { val s = size.toFloat(); return maxOf(0f, -b.left, -b.top, b.right - s, b.bottom - s) }
+
+    /**
+     * Room an element with box [b] needs so its effects [active] find the picture sticking out of
+     * the frame that they spread or move into it ([EffectReach]): no further out than it sticks
+     * out, nor than they reach. 0 = they bring nothing in (inside the frame, or effects in place).
+     */
+    private fun spreadRoom(active: List<com.subspace.stickerlab.data.VisualMod>, b: RectF): Int {
+        val out = stickOut(b)
+        if (out <= 0f) return 0
+        val s = size.toFloat()
+        val r = kotlin.math.min(out, EffectReach.of(active, s, max(b.width(), b.height()) / 2))
+        // under a pixel: nothing to see
+        return if (r < 1f) 0 else ceil(r + 1f).toInt()
     }
 
     /** The area the Bones effect warps around an element with bounds [b] (as in its renderer). */
@@ -918,17 +953,10 @@ class FrameRenderer(
         }
         // through the camera: every element at its depth; backgrounds at the very back, drawn
         // with room around the frame so they still fill it as the camera moves
-        val filmed = if (cameraView) drawn.count { it.el.kind != ElementKind.BACKGROUND } else 0
-        var place = 0
         val items = ArrayList<DrawItem>(drawn.size)
         for (st in drawn) {
             val el = st.el
-            val view = when {
-                !cameraView -> null
-                el.kind == ElementKind.BACKGROUND -> ev.cameraViewFor(el, 0f)
-                filmed > 0 -> ev.cameraViewFor(el, if (filmed > 1) place++ / (filmed - 1f) else 0.5f)
-                else -> null
-            }
+            val view = if (cameraView) ev.filmedView(el.id) else null
             items += DrawItem(
                 st, (doc.opacityOf(el) * 255).toInt(), el.blend,
                 view = view,
@@ -956,10 +984,14 @@ class FrameRenderer(
         return ev
     }
 
-    /** The camera's view of the background being drawn ([drawItem]), for its room around the frame ([camRoom]). */
+    /**
+     * The camera's view of the background or particle system being drawn ([drawItem]), for its
+     * room around the frame ([camRoom]): particles flying past the frame edge are still filmed
+     * when the camera (or a moving parent) brings that part into view, instead of cut off there.
+     */
     private var bgView: Matrix? = null
 
-    /** Room (pixels) a background needs around the frame so [bgView] still finds it everywhere in the frame (at most a frame). */
+    /** Room (pixels) a background or particle system needs around the frame so [bgView] still finds it everywhere in the frame (at most a frame). */
     private fun camRoom(): Int {
         val v = bgView ?: return 0
         val s = size.toFloat()
@@ -969,6 +1001,9 @@ class FrameRenderer(
         for (p in pts) r = max(r, max(-p, p - s))
         return ceil(r + 1f).toInt().coerceIn(0, max(size, (MAX_GPU_LAYER - size) / 2))
     }
+
+    /** [el] is drawn with room around the frame for the camera's view of it ([camRoom]). */
+    private fun filmedWithRoom(el: Element) = el.kind == ElementKind.BACKGROUND || el.kind == ElementKind.PARTICLES
 
     /** True when [ev] shows a background (its picture fills the frame). */
     private fun fillsFrame(ev: SceneEval) = ev.doc.drawOrder().any { it.kind == ElementKind.BACKGROUND && ev.doc.shown(it) }
@@ -1100,7 +1135,7 @@ class FrameRenderer(
         val s = size.toFloat()
         // before the element is drawn: its mask uses the same effect renderer as its layer
         if (below) cutBelow(oc, ev, item, t, gpu)
-        bgView = if (st.el.kind == ElementKind.BACKGROUND) item.view else null
+        bgView = if (filmedWithRoom(st.el)) item.view else null
         val got = try { drawElement(ev, st, t, gpu, keep) } finally { bgView = null }
         val (drawn, drawnPad) = got ?: return
         val screen = screenMods(st.el)
@@ -1285,7 +1320,7 @@ class FrameRenderer(
 
     /** The [LayerCache] key of [st]'s finished layer at loop time [t] of [ev]. */
     private fun elementKey(ev: SceneEval, st: ElementState): String =
-        "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}" + (if (st.el.kind == ElementKind.BACKGROUND) "|cam${camRoom()}" else "") + (ev.base.livePose?.let { "|live${System.identityHashCode(it)}" } ?: "")
+        "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}" + (if (filmedWithRoom(st.el)) "|cam${camRoom()}" else "") + (ev.base.livePose?.let { "|live${System.identityHashCode(it)}" } ?: "")
 
     /** [layer] ([edge]² with [pad] room) kept in the [LayerCache] as [key] ([protectFor]: see [LayerCache.Entry]); null = could not be kept. */
     /**
@@ -1354,10 +1389,21 @@ class FrameRenderer(
         val isBg = el.kind == ElementKind.BACKGROUND
         val bgMoves = isBg && active.any { it.type !in FLAT_FX && it.spec.group !in FLAT_GROUPS }
         // seen through a moving / zoomed camera: room for what the camera's view brings into the frame
-        val camRoom = if (isBg) camRoom() else 0
+        val camRoom = if (filmedWithRoom(el)) camRoom() else 0
         val bgRoom = !chainTry && (bgMoves || camRoom > 0)
-        val withCopies = bgRoom || (!chainTry && el.kind.pictured && (active.any { it.type in COPIES } || bendsPastFrame(el, active, ev.bounds(st))))
-        val need = { if (bgRoom) camRoom + (if (bgMoves) ceil(size * BG_ROOM).toInt() else 0) else reach(active, ev.bounds(st)) }
+        val copies = !chainTry && el.kind.pictured && (active.any { it.type in COPIES } || bendsPastFrame(el, active, ev.bounds(st)))
+        // picture past the frame edge that a blur, glow, shadow… spreads into the frame
+        val spread = if (chainTry || isBg || !el.kind.pictured || copies) 0 else spreadRoom(active, ev.bounds(st))
+        // particles fly anywhere: what their effects pull in from past what the camera sees
+        val camSpread = if (bgRoom && !isBg) ceil(EffectReach.of(active, size.toFloat())).toInt() else 0
+        val withCopies = bgRoom || copies || spread > 0
+        val need = {
+            when {
+                bgRoom -> camRoom + camSpread + (if (bgMoves) ceil(size * BG_ROOM).toInt() else 0)
+                copies -> reach(active, ev.bounds(st))
+                else -> spread
+            }
+        }
         val surface: Surface
         val pad: Int
         val effects: () -> Effects

@@ -573,7 +573,11 @@ fun AddMotionGrid(
     nav: PickerNav? = null,
     tried: String? = null,
     tab: Int = com.subspace.stickerlab.data.MotionTab.MOTIONS,
-    /** Search text: not blank = the matches of both tabs (by name or category). */
+    /** The page of that tab shown ([MotionPageBar]; null = its first): only its categories are listed. */
+    page: com.subspace.stickerlab.data.MotionPage? = null,
+    /** The All chip of the sub navbar is on: every page's categories of the tab. */
+    allPages: Boolean = false,
+    /** Search text: not blank = the matches of both tabs (by name, category or page). */
     query: String = "",
     onTry: ((String) -> Unit)? = null,
     onPick: (String) -> Unit,
@@ -581,11 +585,15 @@ fun AddMotionGrid(
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(90); tick++ } }
     val q = query.trim().lowercase()
+    val cats = com.subspace.stickerlab.data.MotionCategories.all
     val groups = if (q.isEmpty()) {
-        com.subspace.stickerlab.data.MotionCategories.all.filter { it.tab == tab }.map { c -> Triple(c.label, motionCatIcon(c.label), c.names) }
+        val pg = shownMotionPage(tab, page)
+        cats.filter { if (allPages) it.tab == tab else it.page == pg }.map { c -> Triple(c.label, motionCatIcon(c.label), c.names) }
     } else {
-        com.subspace.stickerlab.data.MotionCategories.all.map { c ->
-            Triple(c.label, motionCatIcon(c.label), c.names.filter { n -> q in motionLabel(n).lowercase() || q in n.lowercase() || q in c.label.lowercase() })
+        // a match's category with its page, so it can be found again without searching
+        cats.map { c ->
+            val hitCat = q in c.label.lowercase() || q in c.page.label.lowercase()
+            Triple("${c.page.label} › ${c.label}", motionCatIcon(c.label), c.names.filter { n -> hitCat || q in motionLabel(n).lowercase() || q in n.lowercase() })
         }.filter { it.third.isNotEmpty() }
     }
     if (q.isNotEmpty() && groups.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
@@ -612,16 +620,46 @@ fun AddMotionGrid(
     Hint("Each kind can be added once; ✓ = already added. Tap one to try it on the element (orange); tap it again or ✓ to keep it, X to drop it.")
 }
 
+/** The page of the motion menu's tab [tab] shown: [picked] if it is on that tab, else its first. */
+fun shownMotionPage(tab: Int, picked: com.subspace.stickerlab.data.MotionPage?): com.subspace.stickerlab.data.MotionPage =
+    picked?.takeIf { it.tab == tab } ?: com.subspace.stickerlab.data.MotionPage.of(tab).first()
+
+/** The add-motion menu's sub navbar (as [FxPageBar]): All, then the pages of [tab]. */
+@Composable
+fun MotionPageBar(
+    tab: Int, shown: com.subspace.stickerlab.data.MotionPage, all: Boolean, onAll: () -> Unit,
+    onPage: (com.subspace.stickerlab.data.MotionPage) -> Unit,
+) {
+    val pages = com.subspace.stickerlab.data.MotionPage.of(tab)
+    MenuPageBar(pages.map { it.short }, pages.indexOf(shown), all, onAll) { onPage(pages[it]) }
+}
+
 /** The jump strip's icon of a motion category ([com.subspace.stickerlab.data.MotionCategories]). */
 private fun motionCatIcon(label: String): ImageVector = when (label) {
-    "Basics" -> Icons.Filled.Animation
-    "Paths & loops" -> Icons.Filled.Gesture
-    "Hops & falls" -> Icons.Filled.KeyboardDoubleArrowUp
-    "Swing & sway" -> Icons.Filled.Waves
-    "Float & fly" -> Icons.Filled.Air
-    "Moods & gestures" -> Icons.Filled.EmojiEmotions
-    "Dance & action" -> Icons.Filled.MusicNote
+    "Bounce & squash" -> Icons.Filled.Compress
+    "Pulse & pop" -> Icons.Filled.Favorite
+    "Shake & jitter" -> Icons.Filled.Vibration
+    "Spin & flip" -> Icons.Filled.Autorenew
+    "Swing & rock" -> Icons.Filled.Notifications
+    "Sway & lean" -> Icons.Filled.Waves
+    "Hops & jumps" -> Icons.Filled.KeyboardDoubleArrowUp
+    "Launch & throw" -> Icons.Filled.NorthEast
+    "Drops & falls" -> Icons.Filled.ArrowDownward
+    "Loops & orbits" -> Icons.Filled.AllInclusive
+    "Wander & bounce off" -> Icons.Filled.Gesture
+    "Enter & exit" -> Icons.Filled.FastForward
+    "Float & hover" -> Icons.Filled.BubbleChart
+    "Fly & flutter" -> Icons.Filled.Air
+    "Nods & greetings" -> Icons.Filled.EmojiEmotions
+    "Happy & silly" -> Icons.Filled.Star
+    "Tired & sad" -> Icons.Filled.FilterDrama
+    "Scared & angry" -> Icons.Filled.FlashOn
+    "Dance" -> Icons.Filled.MusicNote
+    "Walk & sneak" -> Icons.Filled.Route
+    "Fight & sport" -> Icons.Filled.SportsBasketball
     "Follow & aim" -> Icons.Filled.MyLocation
+    "React to a target" -> Icons.Filled.CenterFocusStrong
+    "Around a target" -> Icons.Filled.Autorenew
     "Drawn paths" -> Icons.Filled.Timeline
     "Rig" -> Icons.Filled.Accessibility
     else -> Icons.Filled.MoreHoriz

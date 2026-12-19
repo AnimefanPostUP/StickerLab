@@ -79,8 +79,8 @@ object Links {
             val r = if (l.remap && ts != null) ts else ss
             v = r.min + c * r.span
         }
-        v = v * l.factor + l.offset
-        return ts?.let { v.coerceIn(it.min, it.max) } ?: v
+        // not cut to the target's usual range: values past it are allowed
+        return v * l.factor + l.offset
     }
 
     /** The link driving [path] (null = not linked). */

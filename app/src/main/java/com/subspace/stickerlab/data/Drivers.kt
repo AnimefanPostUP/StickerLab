@@ -122,7 +122,7 @@ object Drivers {
                 DriveMode.MULTIPLY -> base * c * dr.gain
                 DriveMode.INPUT -> if (spec != null) spec.min + c * (spec.max - spec.min) else c
             }
-            d = Props.setNumber(d, dr.path, spec?.clamp(v) ?: v)
+            d = Props.setNumber(d, dr.path, v)
             any = true
         }
         if (any && (d.links.isNotEmpty() || d.elements.any { it.linkedTo != null })) d = Links.apply(d)

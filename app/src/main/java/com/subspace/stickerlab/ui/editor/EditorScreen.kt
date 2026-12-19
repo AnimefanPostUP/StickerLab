@@ -803,6 +803,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             val moNav = remember { PickerNav() }
             // the add-motion menu's tab: the motions or the special ones (follow, aim, paths, bones)
             var moTab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(com.subspace.stickerlab.data.MotionTab.MOTIONS) }
+            // the page picked in each motion tab's sub navbar, and the tabs with All picked
+            val moPages = remember { androidx.compose.runtime.mutableStateMapOf<Int, com.subspace.stickerlab.data.MotionPage>() }
+            val moAll = remember { androidx.compose.runtime.mutableStateMapOf<Int, Boolean>() }
             // search in the add-effect menu (the field under its title row), and the blend it adds effects with
             var fxQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
             var moQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
@@ -880,7 +883,27 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 },
                 scroll = moNav.scroll,
                 side = { PickerStrip(moNav) },
-                subHeader = { MenuSearchField(moQuery, { moQuery = it }, "Search motions", Modifier.fillMaxWidth().padding(bottom = 4.dp)) },
+                // swipe sideways: the next / previous page of the sub navbar (not while searching)
+                onSwipe = { dir ->
+                    if (moQuery.isBlank()) {
+                        val pages = com.subspace.stickerlab.data.MotionPage.of(moTab)
+                        if (pages.size > 1) {
+                            val (all, pg) = swipePage(pages, shownMotionPage(moTab, moPages[moTab]), moAll[moTab] == true, dir)
+                            moAll[moTab] = all; moPages[moTab] = pg
+                        }
+                    }
+                },
+                subHeader = {
+                    Column {
+                        MenuSearchField(moQuery, { moQuery = it }, "Search motions", Modifier.fillMaxWidth().padding(bottom = 4.dp))
+                        // the sub navbar: the kinds of motions of this tab (hidden while searching both tabs)
+                        if (moQuery.isBlank()) {
+                            MotionPageBar(moTab, shownMotionPage(moTab, moPages[moTab]), all = moAll[moTab] == true, onAll = { moAll[moTab] = true }) {
+                                moAll[moTab] = false; moPages[moTab] = it
+                            }
+                        }
+                    }
+                },
             ) {
                 val moPreviews by vm.motionThumbs.collectAsStateWithLifecycle()
                 LaunchedEffect(addMotionOpen, ui.selected?.id) { if (addMotionOpen) vm.requestMotionThumbs() }
@@ -888,8 +911,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 val added = (ui.selected?.motion?.components()?.toSet() ?: emptySet()) - setOfNotNull(tried) +
                     (if (ui.selected?.mods?.any { it.type == com.subspace.stickerlab.data.ModType.BEND } == true) setOf("bones") else emptySet())
                 androidx.compose.runtime.CompositionLocalProvider(LocalHoldMarks provides rememberHoldMarks(added)) {
-                    LaunchedEffect(moTab, moQuery.isBlank()) { moNav.scroll.scrollTo(0) }
-                    AddMotionGrid(moPreviews, added, prefs.pickerColumns, moNav, tried, moTab, moQuery, onTry = vm::tryMotion) { n ->
+                    LaunchedEffect(moTab, moQuery.isBlank(), moPages[moTab], moAll[moTab]) { moNav.scroll.scrollTo(0) }
+                    AddMotionGrid(
+                        moPreviews, added, prefs.pickerColumns, moNav, tried, moTab,
+                        page = moPages[moTab], allPages = moAll[moTab] == true, query = moQuery, onTry = vm::tryMotion,
+                    ) { n ->
                         when {
                             n == tried -> vm.keepTry()
                             n == "bones" -> { vm.discardTry(); vm.addBones() }

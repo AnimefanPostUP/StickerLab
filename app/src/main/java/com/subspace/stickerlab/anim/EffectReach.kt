@@ -1,0 +1,45 @@
+package com.subspace.stickerlab.anim
+
+import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.VisualMod
+import kotlin.math.abs
+
+/**
+ * How far (frame pixels) an element's effects can carry what is drawn at one place to another:
+ * a blur or glow spreads the picture by its radius, a shadow moves it by its distance, and so on.
+ * Picture that sticks out of the frame up to that far is brought into the frame by them, so it
+ * must be drawn too (room around the layer), else they show a hard cut at the frame edge.
+ *
+ * The sizes follow the effects' own drawing (same factors of the unit, the frame size). Effects
+ * not listed carry nothing far (colors, filters, overlays drawn in place): 0.
+ */
+object EffectReach {
+    /** The reach of effect [m] on a frame of [s] pixels; [half] = half the element's box. */
+    fun of(m: VisualMod, s: Float, half: Float = s / 2): Float {
+        if (!m.on || m.opacity <= 0f) return 0f
+        return when (m.type) {
+            // a Gaussian reaches about twice its radius before it fades out (sigma ≈ 0.58 r)
+            ModType.BLUR -> if (m.i("kind") == 0) 2f * m.p("radius") * 0.06f * s else 0.12f * s
+            ModType.GLOW -> 2f * (1f + m.p("radius") * 0.08f * s)
+            ModType.OUTLINE -> m.p("width") * 0.04f * s * (if (m.i("style") != 0) 1.5f else 1f)
+            ModType.SHADOW ->
+                if (m.i("style") == 1) 0.12f * s
+                else m.p("distance") * 0.1f * s + 2f * m.p("blur") * 0.05f * s
+            // jitter grows the split up to 1.2×
+            ModType.RGB_SPLIT -> m.p("amount") * 0.04f * s * (if (m.i("speed") > 0) 1.2f else 1f)
+            // scaled up to 1 + amount / 4 around its center: the far side of the frame moves most
+            ModType.ZOOM_BLUR -> m.p("amount") * 0.25f * s
+            ModType.EXTRUDE -> m.p("depth") * 0.1f * s
+            ModType.LONG_SHADOW -> m.p("length") * 0.6f * s
+            ModType.FLAME_OUTLINE -> m.p("height") * 0.12f * s
+            ModType.AFTERIMAGE -> {
+                val n = m.i("count")
+                m.p("drift") * 0.12f * s * n + abs(m.p("grow")) * 0.08f * n * half
+            }
+            else -> 0f
+        }
+    }
+
+    /** The reach of the effects [mods] drawn one after the other: each spreads what the ones before it spread. */
+    fun of(mods: List<VisualMod>, s: Float, half: Float = s / 2): Float = mods.sumOf { of(it, s, half).toDouble() }.toFloat()
+}

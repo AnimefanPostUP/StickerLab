@@ -628,75 +628,136 @@ object FxCategories {
     }
 }
 
-/** The categories of the Add motion menu: [names] in menu order. */
 /** The add-motion menu's tabs ([MotionCat.tab]): the motions, and the special ones that follow, aim, draw a path or rig. */
 object MotionTab {
     const val MOTIONS = 0
     const val SPECIAL = 1
 }
 
-data class MotionCat(val label: String, val names: List<String>, val tab: Int = MotionTab.MOTIONS)
+/**
+ * The pages of the add-motion menu: the sub navbar under a tab ([tab]), in menu order, as
+ * [FxPage] is for the effects. A page holds a few categories ([MotionCat]: the jump strip beside
+ * the grid). [label]: its full name (search); [short]: the one-word name on its chip.
+ */
+enum class MotionPage(val label: String, val tab: Int, val short: String = label) {
+    // Motions tab
+    MO_BOUNCE("Bounce & shake", MotionTab.MOTIONS, "Bounce"),
+    MO_SWING("Spin & swing", MotionTab.MOTIONS, "Swing"),
+    MO_JUMP("Jumps & falls", MotionTab.MOTIONS, "Jump"),
+    MO_PATH("Paths & travel", MotionTab.MOTIONS, "Path"),
+    MO_FLOAT("Float & fly", MotionTab.MOTIONS, "Fly"),
+    MO_MOOD("Moods & gestures", MotionTab.MOTIONS, "Mood"),
+    MO_DANCE("Dance & action", MotionTab.MOTIONS, "Dance"),
+
+    // Special tab
+    SP_TARGET("Target", MotionTab.SPECIAL),
+    SP_DRAWN("Paths & rig", MotionTab.SPECIAL, "Draw & rig"),
+    ;
+
+    companion object {
+        /** The pages of menu tab [tab], in order. */
+        fun of(tab: Int): List<MotionPage> = entries.filter { it.tab == tab }
+    }
+}
+
+/** A category of the Add motion menu: [names] in menu order, on [page]. */
+data class MotionCat(val label: String, val names: List<String>, val page: MotionPage = MotionPage.MO_BOUNCE) {
+    val tab: Int get() = page.tab
+}
 
 object MotionCategories {
     /** The standard motions ([MotionSpecs.all]) by kind; anything not listed lands in "More". */
     private val standard: List<MotionCat> = listOf(
+        // Bounce & shake: the element stays in place and squashes, pulses or trembles
         MotionCat(
-            "Basics",
+            "Bounce & squash",
             listOf(
-                "bounce", "squeeze", "wobble", "spin", "roll", "pulse", "shake", "hover", "flip", "punch", "jelly", "pop", "breathe",
-                "shiver", "jiggle", "heartbeat", "puff", "twitch", "elastic", "rubberBand", "boing", "settle", "accordion", "bubblegum", "springStretch", "squishPop", "spinOut", "squats",
+                "bounce", "squeeze", "jelly", "boing", "elastic", "rubberBand", "springStretch", "squishPop", "accordion", "bubblegum",
+                "settle", "puff", "wobble", "squats",
             ),
+            MotionPage.MO_BOUNCE,
+        ),
+        MotionCat("Pulse & pop", listOf("pulse", "heartbeat", "breathe", "pop", "punch", "hiccup"), MotionPage.MO_BOUNCE),
+        MotionCat(
+            "Shake & jitter",
+            listOf("shake", "shiver", "jiggle", "twitch", "buzz", "tremble", "earthquake", "jackhammer", "drill", "glitchJump"),
+            MotionPage.MO_BOUNCE,
+        ),
+        // Spin & swing: turning around its pivot
+        MotionCat(
+            "Spin & flip",
+            listOf("spin", "roll", "flip", "spinOut", "hopTurn", "tumbleToss", "coinToss", "victoryFlip", "cartwheel", "headspin", "spinTop", "tumbleDry", "windUp"),
+            MotionPage.MO_SWING,
         ),
         MotionCat(
-            "Paths & loops",
-            listOf(
-                "orbit", "figure8", "teleport", "zigzag", "wander", "spiral", "lissajous", "screensaver", "loopLoop",
-                "conveyor", "pingPong", "magnet", "pinball", "lasso", "chaseTail", "dash", "slideInOut", "peek", "throwArc", "boomerang",
-                "yoyo", "zoomies", "bouncyWalk", "rollerCoaster", "carousel", "ferris", "plane", "bee", "drift", "spaceDrift",
-            ),
+            "Swing & rock",
+            listOf("swing", "pendulum", "metronome", "rocker", "seesaw", "swingSeat", "bellRing", "rockingHorse", "wreckingBall", "punchBag", "tick"),
+            MotionPage.MO_SWING,
         ),
         MotionCat(
-            "Hops & falls",
+            "Sway & lean",
+            listOf("sway", "windSway", "flagWave", "drunk", "tailWag", "hula", "cardTilt", "tightrope", "surf", "seasick", "yoga", "balloonTether"),
+            MotionPage.MO_SWING,
+        ),
+        // Jumps & falls: up into the air and back down
+        MotionCat(
+            "Hops & jumps",
             listOf(
-                "dropIn", "rocket", "hopTurn", "tumbleToss", "slingshot", "stomp", "hiccup", "fallFloor", "coinToss", "pogo", "springHop",
-                "bunnyHop", "jackInBox", "trampoline", "popcorn", "victoryFlip", "jumpRope", "tada", "gallop", "scoot", "bumpy", "slip",
-                "faint", "flop", "swat", "glitchJump", "jackhammer", "hopscotch", "skip", "fistPump", "frogLeap", "kangaroo", "micDrop", "slamDunk", "jumpingJacks", "dribble",
+                "springHop", "bunnyHop", "pogo", "trampoline", "popcorn", "jumpRope", "skip", "hopscotch", "frogLeap", "kangaroo",
+                "jumpingJacks", "stomp", "jackInBox", "gallop",
             ),
+            MotionPage.MO_JUMP,
+        ),
+        MotionCat("Launch & throw", listOf("rocket", "slingshot", "throwArc", "boomerang", "yoyo", "tada", "slamDunk", "dribble"), MotionPage.MO_JUMP),
+        MotionCat("Drops & falls", listOf("dropIn", "fallFloor", "faint", "flop", "slip", "skid", "bumpy", "fishFlop", "melt"), MotionPage.MO_JUMP),
+        // Paths & travel: moving across the frame
+        MotionCat(
+            "Loops & orbits",
+            listOf("orbit", "figure8", "spiral", "lissajous", "loopLoop", "carousel", "ferris", "chaseTail", "lasso", "rollerCoaster"),
+            MotionPage.MO_PATH,
         ),
         MotionCat(
-            "Swing & sway",
-            listOf(
-                "swing", "sway", "pendulum", "metronome", "windSway", "rocker", "seesaw", "swingSeat", "bellRing", "flagWave", "drunk",
-                "tailWag", "hula", "groove", "balloonTether", "cardTilt", "spinTop", "tick", "tightrope", "surf", "punchBag", "wreckingBall", "rockingHorse", "seasick", "yoga",
-            ),
+            "Wander & bounce off",
+            listOf("wander", "zigzag", "screensaver", "pingPong", "pinball", "zoomies", "conveyor", "magnet", "drift", "spaceDrift"),
+            MotionPage.MO_PATH,
+        ),
+        MotionCat("Enter & exit", listOf("teleport", "dash", "slideInOut", "peek", "peekaboo", "jumpScare", "elevator"), MotionPage.MO_PATH),
+        // Float & fly
+        MotionCat(
+            "Float & hover",
+            listOf("hover", "floatWater", "bubbleRise", "levitate", "ghost", "hoverboard", "parachute", "ship", "rowing", "swim", "crowdSurf"),
+            MotionPage.MO_FLOAT,
         ),
         MotionCat(
-            "Float & fly",
-            listOf(
-                "floatWater", "bubbleRise", "flutter", "hoverboard", "twister", "kite", "leaf", "swim", "ghost", "helicopter", "parachute",
-                "elevator", "levitate", "ship", "rowing", "crowdSurf", "tumbleDry", "tornado", "butterfly", "ufo",
-            ),
+            "Fly & flutter",
+            listOf("flutter", "butterfly", "bee", "kite", "leaf", "helicopter", "plane", "ufo", "twister", "tornado"),
+            MotionPage.MO_FLOAT,
+        ),
+        // Moods & gestures
+        MotionCat(
+            "Nods & greetings",
+            listOf("nod", "shakeNo", "bobble", "greet", "bow", "curtsy", "headTilt", "lookAround", "doubleTake", "shrug", "reachUp", "beg"),
+            MotionPage.MO_MOOD,
+        ),
+        MotionCat("Happy & silly", listOf("laugh", "excited", "proud", "wiggle", "fistPump", "headbang", "micDrop", "sneeze", "sniff"), MotionPage.MO_MOOD),
+        MotionCat("Tired & sad", listOf("sleepy", "yawn", "woozy", "sulk", "shy", "facepalm", "gulp"), MotionPage.MO_MOOD),
+        MotionCat("Scared & angry", listOf("suspicious", "nervous", "fume", "rage", "duck", "dodge", "recoil"), MotionPage.MO_MOOD),
+        // Dance & action
+        MotionCat(
+            "Dance",
+            listOf("danceBeat", "groove", "moonwalk", "robot", "shimmy", "shuffle", "limbo", "stadiumWave"),
+            MotionPage.MO_DANCE,
         ),
         MotionCat(
-            "Moods & gestures",
-            listOf(
-                "nod", "headbang", "bobble", "shakeNo", "shrug", "doubleTake", "sleepy", "laugh", "woozy", "greet", "bow", "curtsy", "yawn",
-                "peekaboo", "suspicious", "fume", "sneeze", "gulp", "beg", "sniff", "wiggle", "jumpScare", "buzz", "melt", "excited",
-                "duck", "sulk", "nervous", "proud", "shy", "facepalm", "headTilt", "lookAround", "tremble", "rage", "reachUp",
-            ),
+            "Walk & sneak",
+            listOf("waddle", "march", "tiptoe", "sideStep", "sneak", "skate", "bellySlide", "inchworm", "snake", "sprint", "scoot", "bouncyWalk"),
+            MotionPage.MO_DANCE,
         ),
-        MotionCat(
-            "Dance & action",
-            listOf(
-                "danceBeat", "waddle", "moonwalk", "robot", "march", "tiptoe", "sideStep", "shuffle", "karate", "lunge", "hammer",
-                "cartwheel", "headspin", "stadiumWave", "sneak", "skate", "dodge", "bellySlide", "inchworm", "recoil", "zap",
-                "earthquake", "skid", "shimmy", "limbo", "drill", "boxing", "fishFlop", "snake", "windUp", "sprint",
-            ),
-        ),
+        MotionCat("Fight & sport", listOf("karate", "lunge", "hammer", "boxing", "swat", "zap"), MotionPage.MO_DANCE),
         // not motions of their own: they follow or aim at a target (Special tab)
-        MotionCat("Follow & aim", listOf("lookAt", "constrain", "eyeFollow", "leanTo", "stretchTo", "leash"), MotionTab.SPECIAL),
-        MotionCat("React to a target", listOf("avoid", "attract", "proximity"), MotionTab.SPECIAL),
-        MotionCat("Around a target", listOf("orbitTarget", "hangFrom"), MotionTab.SPECIAL),
+        MotionCat("Follow & aim", listOf("lookAt", "constrain", "eyeFollow", "leanTo", "stretchTo", "leash"), MotionPage.SP_TARGET),
+        MotionCat("React to a target", listOf("avoid", "attract", "proximity"), MotionPage.SP_TARGET),
+        MotionCat("Around a target", listOf("orbitTarget", "hangFrom"), MotionPage.SP_TARGET),
     )
 
     /**
@@ -709,11 +770,14 @@ object MotionCategories {
         val cats = standard.map { c -> c.copy(names = c.names.filter { it in known }) }.filter { it.names.isNotEmpty() }
         val rest = known.filter { it !in listed }
         cats + listOfNotNull(
-            if (rest.isNotEmpty()) MotionCat("More", rest) else null,
-            MotionCat("Drawn paths", listOf("path", "recorded"), MotionTab.SPECIAL),
-            MotionCat("Rig", listOf("bones"), MotionTab.SPECIAL),
+            if (rest.isNotEmpty()) MotionCat("More", rest, MotionPage.MO_DANCE) else null,
+            MotionCat("Drawn paths", listOf("path", "recorded"), MotionPage.SP_DRAWN),
+            MotionCat("Rig", listOf("bones"), MotionPage.SP_DRAWN),
         )
     }
+
+    /** The categories of [page], in menu order. */
+    fun of(page: MotionPage): List<MotionCat> = all.filter { it.page == page }
 
     /** The standard category lists, as written (for tests: every motion listed once). */
     val standardNames: List<String> get() = standard.flatMap { it.names }

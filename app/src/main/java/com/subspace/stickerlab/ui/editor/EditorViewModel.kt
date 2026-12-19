@@ -2516,9 +2516,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      * Free transform: moves the element by ([dx], [dy]) (frame 0..1), scales it by [zoom] and turns
      * it by [degrees]. [final] = end of the gesture (one undo step per gesture).
      */
-    fun freeTransform(dx: Float, dy: Float, zoom: Float, degrees: Float, final: Boolean) {
+    fun freeTransform(dx0: Float, dy0: Float, zoom: Float, degrees: Float, final: Boolean) {
         val p = _ui.value.placing?.takeIf { it.kind == Placing.Kind.ELEMENT_FREE }
-        if (p != null && (dx != 0f || dy != 0f || zoom != 1f || degrees != 0f)) {
+        if (p != null && (dx0 != 0f || dy0 != 0f || zoom != 1f || degrees != 0f)) {
+            // through the camera: the finger's way back in the frame (the view's turn and zoom undone)
+            val (dx, dy) = unfilm(dx0, dy0, p.id).let { (x, y) -> unfilm(0f, 0f, p.id).let { (x0, y0) -> (x - x0) to (y - y0) } }
             val d = _ui.value.doc
             val size = previewSize(d).toFloat()
             val el = d.element(p.id) ?: return
@@ -2546,8 +2548,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      * joints: a drag moves them by a share of the finger's way from where they are (fine placing,
      * [AppSettings.boneJointSpeed]); a tap still puts them where it lands.
      */
-    fun placeAt(nx: Float, ny: Float, final: Boolean) {
+    fun placeAt(nx0: Float, ny0: Float, final: Boolean) {
         val p = _ui.value.placing ?: return
+        // through the camera: where the finger is in the frame
+        val (nx, ny) = unfilm(nx0, ny0, placingElement(p, _ui.value.doc))
         val relative = p.kind == Placing.Kind.ANCHOR || p.kind == Placing.Kind.EFFECT_ANCHOR || p.kind == Placing.Kind.PIVOT ||
             p.kind == Placing.Kind.PATH_POINT || p.kind == Placing.Kind.PATH_HANDLE
         // Move tool, relative (setting): the element follows the finger's way from where it is, a tap does nothing
@@ -2654,6 +2658,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun label(path: String) = Props.label(_ui.value.doc, path)
 
+    /** Sets the number at [path] to [v] as typed: not cut to its usual range (whole numbers stay whole). */
+    fun setNumber(path: String, v: Float) {
+        if (!v.isFinite()) return
+        edit { Props.setNumber(it, path, v) }
+    }
+
     /** Copies the value at [path] into its clipboard slot. */
     fun copy(path: String) {
         val d = _ui.value.doc
@@ -2721,7 +2731,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun paste(e: ClipEntry, path: String) {
         val d = _ui.value.doc
         when (e.kind) {
-            ClipKind.NUMBER -> edit { Props.setNumber(it, path, Props.spec(it, path)?.clamp(e.number) ?: e.number) }
+            ClipKind.NUMBER -> edit { Props.setNumber(it, path, e.number) }
             ClipKind.COLOR -> edit { Props.setColor(it, path, e.color) }
             ClipKind.TEXT -> edit { Props.setText(it, path, e.text) }
             ClipKind.ANCHOR -> pasteAnchor(e, path)
@@ -2934,8 +2944,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         shownCam = u.cameraView; shownPhys = phys; shownView = doc
                         shownDoc = doc; shownIndex = i; shownSel = u.selectedId; shownAnchors = showAnchors; shownAnchor = u.selectedAnchorId; shownRig = rigKey
                     }
-                    // through the camera: the edit marks would sit in the wrong place, none are shown
-                    fun overlay() = if (u.cameraView) Overlay() else overlayAt(doc, i, u, showAnchors)
+                    // through the camera: the edit marks are put where the camera shows what they mark
+                    fun overlay() = if (u.cameraView) filmed(overlayBase(doc, i, u, showAnchors), doc, i, u) else overlayAt(doc, i, u, showAnchors)
                     // stepped rendering: while playing, a frame not drawn yet shows the one before it
                     // (drawn first, every second one) instead of waiting; the workers fill the gaps
                     val ready = cachedFrame(doc, i, u.cameraView)
@@ -3200,6 +3210,60 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    /**
+     * Marks [o] (frame 0..1) as they sit over the camera's picture: each through the camera's view
+     * of what it marks ([SceneEval.filmedView]: with a field of view nearer elements move more).
+     * The selected element's marks with its view, anchors with their element's, the rest (empties,
+     * anchors on no element) with the camera's plain view.
+     */
+    private fun filmed(o: Overlay, doc: AnimDoc, i: Int, u: EditorUi): Overlay {
+        val size = previewSize(doc)
+        val s = size.toFloat()
+        val ev = FrameRenderer.eval(doc, i / doc.output.frames.coerceAtLeast(1).toFloat(), size, previewCache)
+        if (ev.cameraView == null && ev.cameraFov <= 0f) return o
+        fun mapper(m: android.graphics.Matrix?): (Pair<Float, Float>) -> Pair<Float, Float> = { (x, y) ->
+            if (m == null) x to y else floatArrayOf(x * s, y * s).also { m.mapPoints(it) }.let { it[0] / s to it[1] / s }
+        }
+        val sel = mapper(ev.filmedView(u.selectedId))
+        val plain = mapper(ev.cameraView)
+        fun AnchorMark.by(f: (Pair<Float, Float>) -> Pair<Float, Float>) = f(x to y).let { (a, b) -> copy(x = a, y = b) }
+        return o.copy(
+            anchors = o.anchors.map { a -> a.by(mapper(ev.filmedView(doc.anchor(a.id)?.elementId))) },
+            selection = o.selection.map(sel),
+            selectionCenter = o.selectionCenter?.let(sel),
+            pivots = o.pivots.map { it.by(sel) },
+            empties = o.empties.map { e ->
+                val (x, y) = plain(e.x to e.y); val (ax, ay) = plain(e.ax to e.ay); val (bx, by) = plain(e.bx to e.by)
+                EmptyMark(x, y, ax, ay, bx, by, e.selected)
+            },
+            parentLine = o.parentLine.map(sel),
+            pathLine = o.pathLine.map(sel),
+            handleLines = o.handleLines.map { (a, b) -> sel(a) to sel(b) },
+            // the rig tool works without the camera
+            rig = null,
+        )
+    }
+
+    /** The element whose marks a placing [p] moves (its camera view maps the finger back, see [unfilm]). */
+    private fun placingElement(p: Placing, doc: AnimDoc): String? = when (p.kind) {
+        Placing.Kind.ANCHOR -> doc.anchor(p.id)?.elementId
+        Placing.Kind.EFFECT_ANCHOR -> Props.elementOf(p.id)
+        Placing.Kind.PATH_POINT, Placing.Kind.PATH_HANDLE -> p.id.substringBefore('#')
+        else -> p.id.removePrefix("pivot:").takeIf { doc.element(it) != null } ?: _ui.value.selectedId
+    }
+
+    /** A finger at [nx], [ny] on the camera's picture (frame 0..1), back in the frame where [elementId] is (camera view on). */
+    private fun unfilm(nx: Float, ny: Float, elementId: String?): Pair<Float, Float> {
+        val u = _ui.value
+        if (!u.cameraView) return nx to ny
+        val d = u.doc
+        val s = previewSize(d).toFloat()
+        val v = currentEval(d).filmedView(elementId) ?: return nx to ny
+        val pt = floatArrayOf(nx * s, ny * s)
+        com.subspace.stickerlab.anim.MatrixMath.inverse(v).mapPoints(pt)
+        return pt[0] / s to pt[1] / s
     }
 
     private fun overlayAt(doc: AnimDoc, i: Int, u: EditorUi, showAnchors: Boolean): Overlay =

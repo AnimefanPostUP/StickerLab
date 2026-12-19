@@ -9,6 +9,7 @@ import com.subspace.stickerlab.data.ModGroup
 import com.subspace.stickerlab.data.ModSpecs
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.MotionCategories
+import com.subspace.stickerlab.data.MotionPage
 import com.subspace.stickerlab.data.MotionSpecs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -23,6 +24,17 @@ class MenuCategoriesTest {
         assertEquals("unknown names", emptySet<String>(), listed.toSet() - known)
         assertEquals("not in a category", emptySet<String>(), known - listed.toSet())
         assertTrue(MotionCategories.all.none { it.label == "More" })
+    }
+
+    @Test fun everyMotionPageHasAFewCategories() {
+        MotionPage.entries.forEach { p ->
+            val cats = MotionCategories.of(p)
+            assertTrue("${p.label}: ${cats.size} categories", cats.isNotEmpty() && cats.size <= 4)
+            assertTrue("${p.short} is one chip name", p.short.length <= 10)
+        }
+        // every category sits on a page of its own tab, so no page mixes the tabs
+        MotionCategories.all.forEach { assertEquals(it.label, it.page.tab, it.tab) }
+        assertEquals(MotionCategories.all.size, MotionPage.entries.sumOf { MotionCategories.of(it).size })
     }
 
     @Test fun textEffectsOnlyInTextTab() {
