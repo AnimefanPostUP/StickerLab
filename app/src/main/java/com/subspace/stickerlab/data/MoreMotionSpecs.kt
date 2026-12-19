@@ -234,7 +234,41 @@ object MoreMotionSpecs {
         def("squats", "Squats", amount("Depth", TrackHint.HEIGHT), listOf(speed("Squats", 1, 8, 2), extra("Widen", TrackHint.WIDTH)), "Bottom center", 0.5f, 2, 0.4f),
         def("dribble", "Dribble", amount("Height", TrackHint.HEIGHT), listOf(speed("Rounds", 1, 4), extra("Squash", TrackHint.WIDTH)), "Bottom center", 0.5f, 1, 0.4f),
         def("spaceDrift", "Zero gravity", amount("Drift", TrackHint.WIDTH), listOf(speed("Turns (±)", -3, 3, 1), extra("Breathe", TrackHint.WIDTH)), "Center", 0.5f, 1, 0.3f),
+    ) + listOf(
+        // sixth set: special motions that react to a target anchor (anim/TargetMotions.kt)
+        def(
+            "eyeFollow", "Eyes follow", amount("Range", TrackHint.WIDTH),
+            listOf(extra("Sensitivity", TrackHint.PLAIN, 0.5f), pc("axis", "Moves", 0, "Any way", "Sideways only", "Up / down only")),
+            "nothing: pick the target to follow", 0.5f, 1, 0.5f,
+        ),
+        def("leanTo", "Lean toward", amount("Lean", TrackHint.ANGLE, 0.6f), listOf(extra("Bend instead of turn", TrackHint.SOFTNESS, 0.5f)), "nothing: pick the target to lean toward", 0.6f, 1, 0.5f),
+        def("stretchTo", "Stretch to target", amount("Reach", TrackHint.WIDTH), listOf(extra("Thin out", TrackHint.WIDTH, 0.5f)), "nothing: pick the target to reach for", 0.5f, 1, 0.5f),
+        def("leash", "Leash", amount("Leash length", TrackHint.WIDTH, 0.3f), listOf(extra("Lean when pulled", TrackHint.ANGLE, 0.3f)), "nothing: pick the target it is tied to", 0.3f, 1, 0.3f),
+        def(
+            "avoid", "Shy away", amount("Push", TrackHint.WIDTH), listOf(extra("Range", TrackHint.WIDTH, 0.4f), pf("lean", "Lean away", 0f, 1f, 0.3f)),
+            "nothing: pick the target to keep away from", 0.5f, 1, 0.4f,
+        ),
+        def(
+            "attract", "Drawn to target", amount("Pull", TrackHint.WIDTH, 0.6f), listOf(extra("Range", TrackHint.WIDTH, 0.4f), pf("stretch", "Stretch toward", 0f, 1f, 0.3f, TrackHint.WIDTH)),
+            "nothing: pick the target that pulls", 0.6f, 1, 0.4f,
+        ),
+        def("proximity", "Grow when near", amount("Grow", TrackHint.WIDTH), listOf(extra("Range", TrackHint.WIDTH, 0.5f), pb("shrink", "Shrink instead")), "nothing: pick the target to react to", 0.5f, 1, 0.5f),
+        def(
+            "orbitTarget", "Circle target", amount("Radius", TrackHint.WIDTH),
+            listOf(speed("Turns", -4, 4), extra("Flatten (ellipse)", TrackHint.HEIGHT), pc("face", "Faces", 0, "Upright", "The target", "Away", "Along the path")),
+            "nothing: pick the target to circle", 0.5f, 1, 0f,
+        ),
+        def("hangFrom", "Hang from target", amount("Swing", TrackHint.ANGLE, 0.4f), listOf(speed("Swings", 1, 8), extra("String length", TrackHint.HEIGHT, 0.2f)), "nothing: pick the target to hang from", 0.4f, 1, 0.2f),
     )
+
+    /** The special motions that react to a target (an anchor) and do nothing without one (anim/TargetMotions.kt). */
+    val TARGET_NAMES: Set<String> = setOf("eyeFollow", "leanTo", "stretchTo", "leash", "avoid", "attract", "proximity", "orbitTarget", "hangFrom")
+
+    /** Every motion that needs a target: the editor says "Target" instead of "Pivot" for them. */
+    val TARGETED: Set<String> = setOf("lookAt", "constrain") + TARGET_NAMES
+
+    /** Targeted motions without cycles: they follow the target only, so no speed curve or time window. */
+    val UNTIMED: Set<String> = TARGETED - setOf("orbitTarget", "hangFrom")
 
     /** The names of the newer motions, in the order they are offered. */
     val NAMES: List<String> = defs.map { it.spec.name }
