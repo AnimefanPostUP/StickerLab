@@ -75,11 +75,11 @@ footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid
 <header>
   <div class="wrap">
     <h1>How StickerLab draws one frame</h1>
-    <p>Every element is drawn onto its own layer, runs its effects there in list order, then goes into the frame through the camera, with its blend mode and opacity. The camera's effects run on the finished frame last. Preview, thumbnails, GIF, WebP and video exports all use this same path, on the GPU or the CPU.</p>
+    <p>Every element is drawn onto its own layer, runs its effects there in list order, then goes into the frame through the camera, with its blend mode and opacity. The camera's effects run on the finished frame last. Fake time containers can bend the moment each part of the scene is drawn at. Preview, thumbnails, GIF, WebP and video exports all use this same path, on the GPU or the CPU.</p>
   </div>
 </header>
 <div class="navbar"><nav class="scroll" aria-label="Sections">
-  <a href="#flow">Flow</a><a href="#layering">Layering</a><a href="#effects">Effects</a><a href="#blending">Blending</a><a href="#merging">Merging</a><a href="#backends">GPU and CPU</a>
+  <a href="#flow">Flow</a><a href="#layering">Layering</a><a href="#effects">Effects</a><a href="#blending">Blending</a><a href="#merging">Merging</a><a href="#time">Time</a><a href="#backends">GPU and CPU</a><a href="#debug">Frame debugger</a>
 </nav></div>
 
 <main class="wrap">
@@ -103,7 +103,7 @@ footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid
     <ul class="rules">
       <li><b>Order comes from the hierarchy</b><code>AnimDoc.drawOrder()</code> walks the top level in list order. Each element brings its children with it: children with z &lt; 0 go behind their parent, z &gt; 0 in front, the same z keeps list order.</li>
       <li><b>Opacity and visibility come down from parents</b><code>opacityOf</code> multiplies the element's opacity by every parent's. A hidden parent hides its children. With Solo on, only the soloed elements draw; the others still place their children.</li>
-      <li><b>Not everything draws</b>Groups, folders, FX Bundles, Fake motion containers and the camera only move or change other elements. Stickers, text, shapes, particles and backgrounds get a layer.</li>
+      <li><b>Not everything draws</b>Groups, folders, FX Bundles, Fake motion and Fake time containers and the camera only move or change other elements. A Fake time container holds children like a folder. Stickers, text, shapes, particles and backgrounds get a layer.</li>
       <li><b>The backdrop goes first</b>A backdrop pattern set to Behind is painted straight into the frame before any element.</li>
       <li><b>Depth, when the camera has a field of view</b>Each element gets a place in the order from 0 (back) to 1 (front). <code>cameraViewFor</code> scales it about the frame center by its depth, so far elements look smaller and move less (parallax). Backgrounds sit at the very back.</li>
     </ul>
@@ -130,6 +130,7 @@ footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid
     <div class="card"><h3>Color adjust comes first</h3><p>Brightness, contrast, saturation and hue become an <code>ADJUST</code> effect at the start of the list. On a Background it goes after the leading Background effects, which make its picture.</p></div>
     <div class="card"><h3>FX Bundles join the list</h3><p>A bundle's effects are added to every element it reaches: bundles set to come first go before the element's own effects, the rest after.</p></div>
     <div class="card"><h3>Screen stage is always the top</h3><p>Screen-space effects (lens types, snow and confetti, most effects on a Background) run after the camera, in frame pixels. Every effect above one of them goes to the screen too, so the list order holds.</p></div>
+    <div class="card"><h3>One switch for all of them</h3><p>The FX tab's toggle sets <code>Element.fxOn</code>. When it is off, <code>FxSwitch</code> draws the element as if every effect were off, except Bend. Each effect's own toggle is left alone, so switching back on restores the same set.</p><p class="when">The switched document is kept per input, so layer keys and evaluations are reused.</p></div>
     <div class="card"><h3>Some effects run elsewhere</h3><p>Text effects animate letters one by one while the base picture is drawn. Per-particle effects on a particle system run on each particle, not on the layer.</p></div>
   </div>
 </section>
@@ -176,7 +177,19 @@ footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid
     <div class="card"><h3>Prefix while editing</h3><p>While you drag the slider of one effect, the effects before it are kept as one layer (<code>prefixLayer</code>). Only that effect and the ones after it are drawn again.</p><p class="when">An effect previewed from the add menu runs on the CPU over the GPU prefix (<code>CpuTry</code>), so its shader is not compiled while you browse.</p></div>
     <div class="card"><h3>Shader chain</h3><p>For exact distortions, effects that only read pixels by position (warps, recolors) are plugged into each other as shaders instead of each drawing a picture. A Background pattern at the bottom is computed wherever the warps look, so there are no edges and nothing is resampled.</p><p class="when">Always for exports and Backgrounds. In the preview only if turned on in Settings. If one effect cannot chain, the element is drawn the normal way.</p></div>
     <div class="card"><h3>Mask borders cut what is below</h3><p>A border set to Mask is drawn over a white frame, followed by the effects above it. Its alpha erases the frame drawn so far outside the border (<code>DST_IN</code>), before the element itself goes in.</p><p class="when">A see-through element erases less: keep = 1 − a·(1 − mask).</p></div>
-    <div class="card"><h3>Room around the frame</h3><p>Afterimage, trail and motion blur copy the finished layer to where it was. Their elements get a padded layer, so content outside the frame can move into it. Backgrounds that move or warp, and Bend reaching past the edge, get padding too.</p><p class="when">The padding grows in steps and is freed after about a dozen frames that need less. On the GPU a layer is at most 4096 px.</p></div>
+    <div class="card"><h3>Room around the frame</h3><p>An element's layer reaches as far past the frame as its effects can carry picture back in. <code>EffectReach</code> gives that spread per effect: twice the radius for a blur or glow, distance plus blur for a shadow, the split for RGB split, the length of a long shadow, the drift of an afterimage. Effects that draw in place (colors, filters) need none. Trails and motion blur add an eighth of the frame, and Bend adds what sticks out.</p><p class="when">Room is rounded up to eighths of the frame and freed after about a dozen frames that need less. On the GPU a layer is at most 4096 px.</p></div>
+    <div class="card"><h3>Room for the camera</h3><p>Backgrounds, and particle systems with effects of their own, are drawn in frame pixels and then go through the camera view. Their layer gets room for what the camera pulls in from outside the frame (<code>camRoom</code>), so a moving parent and a moving camera never show a cut edge.</p><p class="when">For particles the camera room is at most half a frame, because a deep field of view would otherwise ask for huge layers. Particles without effects skip the layer and are drawn straight through the view.</p></div>
+    <div class="card"><h3>Particles in one draw</h3><p>Each particle shape is drawn once in white into a small cell (64 px radius, 16 softness steps) and kept. A whole system then becomes one <code>drawVertices</code> call: a quad per particle, the cell as texture and the particle's color as vertex color (modulate). Sprites work the same way.</p><p class="when">Used when no particle has per-particle motion or per-particle effects. Those still draw particle by particle.</p></div>
+  </div>
+</section>
+
+<section id="time">
+  <h2>Time: the moment each part is drawn at</h2>
+  <p>A frame is drawn at a loop time t from 0 to 1. A <b>Fake time</b> container turns that time with a curve before anything is evaluated, and can run its curve several times per loop. The curve always starts at 0 and ends at 1, so the loop still closes.</p>
+  <div class="cards">
+    <div class="card"><h3>Whole scene</h3><p>With "whole scene" on, the container turns the frame's time at the start of the render (<code>FakeTime.global</code>), before the GPU or CPU path is picked. Several such containers apply in list order. Every element, the camera and the ghost frames of trails see the turned time.</p></div>
+    <div class="card"><h3>Its children only</h3><p>Otherwise only its children see the turned time. <code>SceneEval</code> evaluates them in a sub-evaluation at <code>FakeTime.local</code>, the time turned by every container they sit in, outermost first. The draw list carries that evaluation and time with each item, so their effects, trails and kept layers use it too.</p><p class="when">Kept evaluations of warped times get their own keys, so they never mix with the plain ones.</p></div>
+    <div class="card"><h3>Keys on the timeline</h3><p>Timeline keys (<code>AnimDoc.keyframes</code>) are markers only: they color the time range until the next key and show in the curve editors. They do not change what is drawn.</p></div>
   </div>
 </section>
 
@@ -188,8 +201,14 @@ footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid
   </div>
   <p style="margin-top:16px">Both backends implement the same <code>Effects</code> base: they share the drawing code of every effect and differ only in pixel operations (blur, masks, remaps, read-back). Layers that fill the frame (a Background, the camera's view of a scene that has one) use <code>EdgeClamp</code>: distortions repeat the edge pixels instead of pulling in empty space.</p>
 </section>
+
+<section id="debug">
+  <h2>Frame debugger: the frame up to one element</h2>
+  <p>The Debug tab in the hierarchy draws the current frame on the CPU (<code>FrameRenderer.debugRender</code>) and stops right after the selected element. The picture shows the frame as it looks at that point in the draw order, and each element shows roughly how long its draw took (<code>debugTimes</code>). The up and down buttons step to the element before or after and draw again.</p>
+  <p class="when" style="color:var(--mute);font-size:15px">Times are CPU times, so they show which elements cost the most, not the exact GPU cost. No kept layers or bundles are used, so every element is timed on its own. The camera's effects are only drawn when no element is picked (the whole frame).</p>
+</section>
 </main>
-<footer><div class="wrap">Based on <code>FrameRenderer.kt</code>, <code>ModRenderer.kt</code>, <code>GpuEffects.kt</code>, <code>ShaderChain.kt</code>, <code>LayerCache.kt</code>, <code>Layer.kt</code>, <code>Bundles.kt</code> and <code>Scene.kt</code> at commit aace6e3.</div></footer>
+<footer><div class="wrap">Based on <code>FrameRenderer.kt</code>, <code>ModRenderer.kt</code>, <code>GpuEffects.kt</code>, <code>ShaderChain.kt</code>, <code>LayerCache.kt</code>, <code>Layer.kt</code>, <code>Bundles.kt</code>, <code>Particles.kt</code>, <code>EffectReach.kt</code>, <code>FakeTime.kt</code>, <code>FxSwitch.kt</code> and <code>Scene.kt</code>, as of commit 2938201 with the changes of 19 December 2026.</div></footer>
 
 <script>
 {
@@ -203,7 +222,7 @@ const tx=(x,y,s,a='start',c='lab')=>`<text class="${c}" x="${x}" y="${y}" text-a
 /* ---------- flow chart ---------- */
 const N=[
  {id:'doc',x:20,y:44,t:'Document',s:'AnimDoc, upgraded'},
- {id:'eval',x:230,y:44,t:'Evaluate at time t',s:'motion, parents, curves'},
+ {id:'eval',x:230,y:44,t:'Evaluate at time t',s:'fake time, motion, curves'},
  {id:'order',x:440,y:44,t:'Draw order',s:'hierarchy + z, back → front'},
  {id:'runs',x:650,y:44,t:'Runs and bundles',s:'settled runs → one layer'},
  {id:'base',x:20,y:180,t:'Base picture',s:'sticker, text, particles…'},
@@ -220,20 +239,20 @@ const N=[
  {id:'out',x:20,y:490,t:'Preview and export',s:'GIF, WebP, video'},
 ];
 const D={
- doc:['Document',['The edited <code>AnimDoc</code> is brought up to the current format (<code>Migration.upgrade</code>).','One <code>FrameRenderer</code> per thread draws frames of one size; exports render frames in parallel.'],'FrameRenderer.render'],
- eval:['Evaluate at time t',['<code>SceneEval</code> works out every element at loop time t (0..1): curve-driven values, its placement inside its parent, its motion, motion from FX Bundles and from elements that target it, Fake motion drift.','Rig poses (Bend, Jiggle) are solved here too. Evaluations of other moments are kept (up to 256) for trails, motion blur and particles left behind.'],'SceneEval, evalAt'],
- order:['Draw order',['Elements in <code>drawOrder()</code>: the hierarchy walked back to front, children placed behind or in front of their parent by z.','Hidden elements, those outside Solo, and kinds that draw nothing (groups, folders, FX Bundles, Fake motion, camera) are dropped.','Each element gets its alpha (opacity × parents) and its blend mode.'],'drawScene, AnimDoc.drawOrder'],
+ doc:['Document',['The edited <code>AnimDoc</code> is brought up to the current format (<code>Migration.upgrade</code>).','Whole-scene Fake time containers turn the frame\'s time first (<code>FakeTime.global</code>): everything below sees the turned time, camera and ghost frames included.','One <code>FrameRenderer</code> per thread draws frames of one size; exports render frames in parallel.'],'FrameRenderer.render'],
+ eval:['Evaluate at time t',['Curve drivers are applied, then the FX master switch (<code>FxSwitch.apply</code>): elements with effects switched off are drawn with them off, while each effect keeps its own on / off in the document.','<code>SceneEval</code> works out every element at loop time t (0..1): curve-driven values, its placement inside its parent, its motion, motion from FX Bundles and from elements that target it, Fake motion drift.','Rig poses (Bend, Jiggle) are solved here too. Evaluations of other moments are kept (up to 256) for trails, motion blur and particles left behind.','Elements inside a Fake time container are evaluated at their own turned time, in a sub-evaluation of the same document (<code>sub</code>, marked warped).'],'SceneEval, evalAt, FakeTime.local'],
+ order:['Draw order',['Elements in <code>drawOrder()</code>: the hierarchy walked back to front, children placed behind or in front of their parent by z.','Hidden elements, those outside Solo, and kinds that draw nothing (groups, folders, FX Bundles, Fake motion, Fake time, camera) are dropped.','Each element gets its alpha (opacity × parents) and its blend mode.'],'drawScene, AnimDoc.drawOrder'],
  runs:['Runs and bundles',['GPU preview only: elements that have not changed lately are settled. Two or more settled elements in a row with Normal blend are drawn into one layer and kept in the <code>LayerCache</code>.','Everything else is drawn one by one through the steps below.'],'drawScene, drawBundle, LayerHistory'],
- base:['Base picture',['A new empty layer the size of the frame, larger when copies or warps need room around it.','The element\'s picture is drawn at its world matrix: a sticker, text (letter by letter when it has text effects), a shape, the particle system, or a Background\'s pattern.','In a shader chain the base is a shader instead of a drawn picture.'],'drawElementNow, drawPicture, drawParticles'],
+ base:['Base picture',['A new empty layer the size of the frame, larger when copies or warps need room around it.','The element\'s picture is drawn at its world matrix: a sticker, text (letter by letter when it has text effects), a shape, the particle system, or a Background\'s pattern.','A particle system without per-particle motion or effects is drawn in one <code>drawVertices</code> call (see Merging).','In a shader chain the base is a shader instead of a drawn picture.'],'drawElementNow, drawPicture, drawParticles'],
  adjust:['Color adjust',['Brightness, contrast, saturation and hue from the FX tab become an <code>ADJUST</code> effect at the start of the list.','A Background makes its picture from its leading Background effects first; the adjust goes after them.'],'activeMods, Element.adjustMod'],
  fx:['Layer effects',['The element\'s effects in list order, with FX Bundle effects placed first or last. Each effect draws into an empty result, which may be clipped to the layer\'s shape, then combined with the layer by the effect\'s blend mode and opacity.','The effect being edited reuses a kept layer of the effects before it.'],'Effects.apply, endResult'],
- layer:['Finished layer',['The element with all its scene-stage effects, plus the room around the frame (pad).','On the GPU it is kept in the <code>LayerCache</code> under a key of the element, its effects and the time, or its position when it looks the same at every moment.'],'drawElement, keep, elementKey'],
+ layer:['Finished layer',['The element with all its scene-stage effects, plus the room around the frame (pad): as far as its effects can carry picture into the frame (<code>EffectReach</code>).','On the GPU it is kept in the <code>LayerCache</code> under a key of the element, its effects and the time, or its position when it looks the same at every moment.'],'drawElement, keep, elementKey'],
  mask:['Mask cut',['Only when the element has a border set to Mask. Before the element goes in, the border and the effects above it are drawn over a white frame.','That mask erases the frame drawn so far outside the border (DST_IN), at the element\'s opacity. Inside a bundle this could not happen, so such elements are never bundled.'],'cutBelow, cutBy, maskChain'],
- view:['Camera view',['The layer is put through the camera\'s view: its motion, lens (pan, roll, zoom, stretch) and move effects such as Handheld.','With a field of view each element is scaled by its depth (parallax). The element itself never moves with the camera; the view is applied here.'],'drawItem, SceneEval.cameraViewFor'],
+ view:['Camera view',['The layer is put through the camera\'s view: its motion, lens (pan, roll, zoom, stretch) and move effects such as Handheld.','With a field of view each element is scaled by its depth (parallax). The element itself never moves with the camera; the view is applied here.','A particle system with no effects of its own is drawn straight through this view onto a frame-size layer, with no room. The editor\'s overlays use the same per-element view (<code>filmedView</code>), so they sit on the camera\'s image.'],'drawItem, SceneEval.cameraViewFor, filmedView'],
  screen:['Screen effects',['Effects that run in frame pixels after the camera, so the camera does not move, zoom or cut them: lens types, snow and confetti, most Background effects.','The first screen effect and everything above it in the list. Without any, this step is skipped (dashed line).'],'drawOnScreen, ScreenDefault'],
  blend:['Blend + opacity',['The layer is drawn into the frame with its element blend (Normal = SRC_OVER, Add = PLUS, …) and alpha = opacity × parents\' opacity.','A rolling element (wrap) is drawn a second time one frame width over, so it comes back in on the other side.'],'drawItem, blendOf'],
  frame:['Frame',['The backdrop pattern (if set to Behind) and every element, back to front, merged into one picture of the frame size.'],'drawScene'],
- cam:['Camera effects',['The camera\'s color adjust and its effects run on the whole finished frame, like an element\'s effects on its layer.','Trails and motion blur on the camera draw ghost frames: the full scene at other loop times. With a Background in the scene, distortions repeat the edge (EdgeClamp).'],'cameraFx, cameraContext, recordGhost'],
+ cam:['Camera effects',['The camera\'s color adjust and its effects run on the whole finished frame, like an element\'s effects on its layer. The camera\'s FX master switch turns them all off at once.','Trails and motion blur on the camera draw ghost frames: the full scene at other loop times. With a Background in the scene, distortions repeat the edge (EdgeClamp).'],'cameraFx, cameraContext, recordGhost'],
  read:['Read back',['GPU: the whole frame\'s display list is rendered off screen in one pass and copied into a bitmap (<code>GpuFx.render</code>). Used node textures are freed after the frame.','CPU: the frame already is a bitmap. The CPU path is used for frames under 200 px and after a GPU failure.'],'renderGpu, renderCpu, GpuFx'],
  out:['Preview and export',['The editor preview, thumbnails and strips, the GIF encoder, the animated WebP writer and the video encoder all take frames from this one path.'],'GifExport, WebpAnimWriter, VideoExport'],
 };

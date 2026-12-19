@@ -97,7 +97,7 @@ data class Placing(
 
 /** Marks drawn over the preview (frame coordinates 0..1). */
 /** A frame debugger picture ([EditorViewModel.runFrameDebug]): frame [index] up to [upTo]; [times] = ns per element drawn, in order. */
-class FrameDebug(val image: androidx.compose.ui.graphics.ImageBitmap, val times: Map<String, Long>, val upTo: String?, val index: Int, val totalNs: Long)
+class FrameDebug(val image: androidx.compose.ui.graphics.ImageBitmap, val times: Map<String, Long>, val upTo: String?, val index: Int, val totalNs: Long, val upToFx: String? = null)
 
 data class Overlay(
     val anchors: List<AnchorMark> = emptyList(),
@@ -365,11 +365,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      * Frame debugger: draws the frame shown up to element [upTo] (null = all, with the camera's
      * effects) on its own CPU renderer (nothing kept, so every element's time is its own).
      */
-    fun runFrameDebug(upTo: String?) {
+    fun runFrameDebug(upTo: String?, upToFx: String? = null) {
         debugJob?.cancel()
         debugJob = viewModelScope.launch {
             val u = _ui.value
-            val doc = u.doc
+            // drawn up to one of [upTo]'s effects: its later effects switched off (in this copy only)
+            val doc = if (upTo == null || upToFx == null) u.doc else u.doc.updateElement(upTo) { e ->
+                val k = e.mods.indexOfFirst { it.id == upToFx }
+                if (k < 0) e else e.copy(mods = e.mods.mapIndexed { j, m -> if (j > k && m.on) m.copy(on = false) else m })
+            }
             val i = _index.value
             val size = previewSize(doc)
             val r = withContext(renderThread) {
@@ -377,7 +381,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val rr = debugRenderer?.takeIf { it.size == size } ?: FrameRenderer(size, allowGpu = false).also { debugRenderer = it }
                     val t0 = System.nanoTime()
                     val (bmp, times) = rr.debugRender(previewCache, doc, i, doc.output.frames, upTo, u.cameraView)
-                    FrameDebug(bmp.asImageBitmap(), times, upTo, i, System.nanoTime() - t0)
+                    FrameDebug(bmp.asImageBitmap(), times, upTo, i, System.nanoTime() - t0, upToFx)
                 }.getOrNull()
             }
             if (r != null) _frameDebug.value = r
@@ -430,7 +434,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // of IO), so it never waits behind work on Dispatchers.Default
     private val renderThread = Dispatchers.IO.limitedParallelism(1)
     /** Where the ahead workers draw (see [com.subspace.stickerlab.anim.ParallelFrames.workerThreads]). */
-    private val aheadThreads = com.subspace.stickerlab.anim.ParallelFrames.workerThreads(com.subspace.stickerlab.data.AppSettings.MAX_WORKERS)
+    // no cap here: the worker count (automatic, or the custom one from the settings) limits it
+    private val aheadThreads = com.subspace.stickerlab.anim.ParallelFrames.workerThreads(Int.MAX_VALUE)
     private var rendererSize = PREVIEW
     private var renderer = FrameRenderer(rendererSize, keepLayers = true)
     private val previewCache = StickerCache({ images }) { el -> previewEdge(el) }
@@ -439,14 +444,32 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      * All [n] frames are kept when they fit ([window] = [n]); for longer loops only the [window]
      * frames ahead of the playhead (a sliding look-ahead, see [renderAhead]).
      */
-    private class FrameCache(val doc: AnimDoc, val version: Int, val cam: Boolean, val gpu: Boolean, val n: Int, val window: Int) {
+    private class FrameCache(doc: AnimDoc, val version: Int, val cam: Boolean, val gpu: Boolean, val n: Int, val window: Int) {
+        /** The document drawn; a newer one that draws the same ([drawsSame]) takes its place, its frames kept. */
+        @Volatile var doc: AnimDoc = doc
+            private set
         val frames = AtomicReferenceArray<ImageBitmap?>(n)
         /** Frames a look-ahead worker is rendering (1), so no two render the same one. */
         val claimed = AtomicIntegerArray(n)
         val windowed: Boolean get() = window < n
         /** Frame [i] is kept while the playhead is at [at]: at it or within the window ahead of it. */
         fun keeps(i: Int, at: Int) = !windowed || (i - at).mod(n) <= window
-        fun matches(d: AnimDoc, v: Int, c: Boolean, g: Boolean) = version == v && cam == c && gpu == g && doc == d
+        fun matches(d: AnimDoc, v: Int, c: Boolean, g: Boolean): Boolean {
+            if (version != v || cam != c || gpu != g) return false
+            val cur = doc
+            if (cur === d || cur == d) return true
+            if (!drawsSame(cur, d)) return false
+            doc = d
+            return true
+        }
+
+        /**
+         * True when [a] and [b] differ at most in output settings the preview does not draw with
+         * (export size, colors, dithering, quality, alpha clip, matte, timing locks): of the output, only the
+         * frame count reaches the renderer. Changing the export resolution keeps every drawn frame.
+         */
+        private fun drawsSame(a: AnimDoc, b: AnimDoc): Boolean =
+            a.output.frames == b.output.frames && a.output != b.output && a.copy(output = b.output) == b
     }
     /** Live preview render times (logged as "StickerLabPerf" to compare GPU / CPU rendering). */
     private var perfNanos = 0L
@@ -477,7 +500,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     imagesVersion++
                 }
                 stepped = s.steppedRendering
-                val wc = s.workerCount.coerceIn(0, com.subspace.stickerlab.data.AppSettings.MAX_WORKERS)
+                val wc = s.workerCount.coerceAtLeast(0)
                 if (wc != com.subspace.stickerlab.anim.ParallelFrames.custom) {
                     com.subspace.stickerlab.anim.ParallelFrames.custom = wc
                     // the ahead workers are made again with the new count
@@ -3571,6 +3594,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             if (fresh) _effectThumbs.value = sp.cachedEffects(ctx) + _effectThumbs.value.filterKeys { it in effectLive }
             val r = FrameRenderer(px)
             val have = _effectThumbs.value.toMutableMap()
+            var shown = System.nanoTime()
             // a cached sticker-free preview is final: never drawn again
             for (type in ModType.entries) if (fixed(type) && type in have) effectLive += type
             val base = sel?.let { sp.effectBase(it) }
@@ -3589,9 +3613,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 } ?: continue
                 have[type] = frames
                 effectLive += type
-                _effectThumbs.value = have.toMap()
+                // the map has one entry per effect type: a copy for each preview was a lot of garbage
+                val now = System.nanoTime()
+                if (now - shown > THUMB_PUBLISH_NS) { _effectThumbs.value = have.toMap(); shown = now }
             }
+            _effectThumbs.value = have.toMap()
         }
+    }
+
+    /**
+     * Lets go of the add-effect and add-motion menus' previews (one strip per effect type: some
+     * 200 MB). They come back from the disk cache when a menu opens again.
+     */
+    fun releaseMenuThumbs() {
+        effectThumbJob?.cancel(); effectThumbKey = null; effectLive.clear(); _effectThumbs.value = emptyMap()
+        motionThumbJob?.cancel(); motionThumbKey = null; motionLive.clear(); _motionThumbs.value = emptyMap()
     }
 
     /** Renders a short loop of every motion on the selected sticker (or the first one) for the Add motion menu. */
@@ -3801,6 +3837,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val EDITOR_MAX_SIZE = 2048
         const val THUMB = 128
         const val THUMB_FRAMES = 12
+        /** The add menus show newly drawn previews at most this often (ns). */
+        private const val THUMB_PUBLISH_NS = 150_000_000L
         /** Background variation previews: size (pixels) and frames per loop. */
         const val MAX_HISTORY = 100
         /** Most background workers rendering preview frames ahead of playback. */

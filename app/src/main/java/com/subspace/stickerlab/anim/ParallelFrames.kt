@@ -25,7 +25,7 @@ internal object ParallelFrames {
      * after every edit. A view of [Dispatchers.IO] (threads made as needed) that each caller limits
      * to its own count; it also lets more workers than cores run at once.
      */
-    fun workerThreads(n: Int) = Dispatchers.IO.limitedParallelism(n.coerceIn(1, com.subspace.stickerlab.data.AppSettings.MAX_WORKERS))
+    fun workerThreads(n: Int) = Dispatchers.IO.limitedParallelism(n.coerceAtLeast(1))
 
     /**
      * How many frames are drawn at once: cores − 2, 1..5 (as the editor's ahead workers), but only

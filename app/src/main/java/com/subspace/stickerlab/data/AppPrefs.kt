@@ -70,7 +70,7 @@ data class AppSettings(
     /** The small hierarchy beside the bottom panel (pick elements from any tab). */
     val miniHierarchy: Boolean = true,
     /** The small hierarchy reaches up past the bottom menu to the top, see-through and faded (over the preview). */
-    val miniHierarchyTall: Boolean = false,
+    val hierarchyTall: Boolean = false,
     /** Anchors listed in the hierarchy under the element they are on (Anchors menu). */
     val anchorsInHierarchy: Boolean = true,
     /** Hierarchy rows: the forward / backward arrow buttons. */
@@ -119,7 +119,7 @@ data class AppSettings(
     val cachedMotionPreviews: Boolean = false,
     /**
      * Experimental: how many frames the editor's ahead workers and the exports draw at once
-     * (1..[MAX_WORKERS]); 0 = automatic (from the cores and the free memory). A fixed count skips
+     * (1 or more, no cap: the slider goes to [MAX_WORKERS], the number field past it); 0 = automatic (from the cores and the free memory). A fixed count skips
      * the up-front memory check: exports still thin out on their own when the Java heap fills
      * (ParallelFrames' HeapGate), the editor's ahead workers do not.
      */

@@ -49,6 +49,10 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -186,6 +190,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val ui by vm.ui.collectAsStateWithLifecycle()
     // changing every playback tick: read only where shown (see [LiveScope]), so a tick does not rebuild the whole editor
     val frameState = vm.frame.collectAsStateWithLifecycle()
+    val frameDebugState = vm.frameDebug.collectAsStateWithLifecycle()
     val source by vm.sourceImage.collectAsStateWithLifecycle()
     val indexState = vm.index.collectAsStateWithLifecycle()
     val cachedState = vm.cachedFrames.collectAsStateWithLifecycle()
@@ -236,9 +241,28 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         if (uri != null) vm.importMedia(uri, mediaThen)
         mediaThen = null
     }
+    val mediaFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importMedia(uri, mediaThen)
+        mediaThen = null
+    }
+    // where the picture comes from: the gallery or any file (Files, Drive, other apps)
+    var mediaAsk by remember { mutableStateOf(false) }
     val importMedia: MediaImporter = { then ->
         mediaThen = then
-        mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        mediaAsk = true
+    }
+    if (mediaAsk) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { mediaAsk = false; mediaThen = null },
+            title = { Text("Add media") },
+            text = { Text("Pick a picture from the gallery, or any image file from the file system.") },
+            confirmButton = {
+                TextButton(onClick = { mediaAsk = false; mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Gallery") }
+            },
+            dismissButton = {
+                TextButton(onClick = { mediaAsk = false; mediaFiles.launch(arrayOf("image/*")) }) { Text("Files") }
+            },
+        )
     }
     var saveDialog by remember { mutableStateOf(false) }
     /** Save dialog: GIF, animated WebP or MP4, and how many loops the video plays. */
@@ -411,7 +435,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }) {
                     LiveScope {
                         PreviewCanvas(
-                            frame = frameState.value, source = source, eyedrop = eyedrop != null,
+                            // Layers › Debug: the frame debugger's picture (drawn up to the picked element / effect)
+                            frame = (if (tab == EditorTab.LAYERS && layersMode == 3) frameDebugState.value?.image else null) ?: frameState.value, source = source, eyedrop = eyedrop != null,
                             background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
                             overlay = shownOverlay(overlayState.value, prefs, ui.placing != null), placing = ui.placing != null && ui.rigTool == null && ui.placing?.kind != Placing.Kind.ELEMENT_FREE,
                             freeTransform = ui.rigTool == null && ui.placing?.kind == Placing.Kind.ELEMENT_FREE,
@@ -599,9 +624,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 val panelHeight = prefs.panelHeightDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.MAX_PANEL_HEIGHT).dp
                 Row(Modifier.fillMaxWidth().height(panelHeight)) {
                 // a small hierarchy beside the panel: pick elements without going to Layers
-                // tall: drawn over everything instead (below), its room kept free here
-                if (tab != EditorTab.LAYERS && prefs.miniHierarchy && prefs.miniHierarchyTall) Spacer(Modifier.width(100.dp))
-                if (tab != EditorTab.LAYERS && prefs.miniHierarchy && !prefs.miniHierarchyTall) {
+                if (tab != EditorTab.LAYERS && prefs.miniHierarchy) {
                     MiniHierarchy(
                         ui, vm, Modifier.width(96.dp).fillMaxHeight(),
                         onAddFromGallery = { addGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -610,9 +633,48 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         pickedName = el.name.ifBlank { el.kind.label }; pickedTick++
                     }
                 }
+                // Tall hierarchy (Settings): in Layers › Hierarchy the rows scrolled past the panel's top
+                // are drawn again above it, faded out toward the top: a picture only (drawn, never
+                // laid out there), so taps on it reach the preview below
+                val ghostOn = tab == EditorTab.LAYERS && layersMode == 0 && prefs.hierarchyTall
+                val panelScroll = key(tab) { rememberScrollState() }
+                val listLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+                var ghostRoom by remember { mutableFloatStateOf(0f) }
                 com.subspace.stickerlab.ui.common.PackedColumn(
                     // fixed height: switching tabs never resizes the preview; longer tabs scroll
-                    Modifier.weight(1f).fillMaxHeight().verticalScroll(key(tab) { rememberScrollState() })
+                    Modifier.weight(1f).fillMaxHeight()
+                        .then(
+                            if (!ghostOn) Modifier
+                            else Modifier
+                                // how far it is from the panel's top up to the top of the screen
+                                .onGloballyPositioned { ghostRoom = it.positionInRoot().y - screenBounds.top }
+                                .drawWithContent {
+                                    drawContent()
+                                    val h = ghostRoom
+                                    val scrolled = panelScroll.value.toFloat()
+                                    if (h > 1f && scrolled > 0f) {
+                                        val area = androidx.compose.ui.geometry.Rect(0f, -h, size.width, 0f)
+                                        clipRect(area.left, area.top, area.right, area.bottom) {
+                                            drawContext.canvas.saveLayer(area, androidx.compose.ui.graphics.Paint())
+                                            // the list as drawn in the panel, the part above its top
+                                            translate(0f, -scrolled) { drawLayer(listLayer) }
+                                            // faded: clear at the top of the screen, most visible at the panel
+                                            drawRect(
+                                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                    0f to Color.Transparent, 0.6f to Color.Black.copy(alpha = 0.25f), 1f to Color.Black.copy(alpha = 0.6f),
+                                                    startY = -h, endY = 0f,
+                                                ),
+                                                topLeft = area.topLeft, size = area.size,
+                                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                                            )
+                                            drawContext.canvas.restore()
+                                        }
+                                    }
+                                },
+                        )
+                        .verticalScroll(panelScroll)
+                        // the whole list, recorded once for the panel and the faded copy above it
+                        .then(if (!ghostOn) Modifier else Modifier.drawWithContent { listLayer.record { this@drawWithContent.drawContent() }; drawLayer(listLayer) })
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     CompositionLocalProvider(LocalPropHost provides propHost) {
@@ -666,13 +728,18 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                     ) {
                                         // the small hierarchy beside the other tabs: on / off (an icon)
                                         Spacer(Modifier.weight(1f))
-                                        androidx.compose.material3.FilledTonalIconToggleButton(
-                                            prefs.miniHierarchy, { on -> vm.appPrefs.update { it.copy(miniHierarchy = on) } },
-                                            Modifier.size(34.dp),
+                                        // on: the accent's container with its icon color; off: no fill, a faded icon
+                                        val miniOn = prefs.miniHierarchy
+                                        Box(
+                                            Modifier.size(34.dp).clip(RoundedCornerShape(17.dp))
+                                                .background(if (miniOn) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                                .border(1.dp, if (miniOn) Color.Transparent else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(17.dp))
+                                                .clickable { vm.appPrefs.update { it.copy(miniHierarchy = !miniOn) } },
+                                            contentAlignment = Alignment.Center,
                                         ) {
                                             Icon(
-                                                Icons.Filled.AccountTree, if (prefs.miniHierarchy) "Small hierarchy on" else "Small hierarchy off", Modifier.size(18.dp),
-                                                tint = if (prefs.miniHierarchy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                                Icons.Filled.AccountTree, if (miniOn) "Small hierarchy on" else "Small hierarchy off", Modifier.size(18.dp),
+                                                tint = if (miniOn) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                             )
                                         }
                                     }
@@ -729,27 +796,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     }
                 }
                 }
-            }
-            // the tall small hierarchy (Settings): from the bottom up to the top, see-through and
-            // fading out toward the top over the preview, timeline and tabs
-            if (ui.rigTool == null && tab != EditorTab.LAYERS && prefs.miniHierarchy && prefs.miniHierarchyTall) {
-                MiniHierarchy(
-                    ui, vm,
-                    Modifier.align(Alignment.BottomStart).width(96.dp).fillMaxHeight()
-                        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            // faded toward the top: the part over the panel stays clear
-                            drawRect(
-                                androidx.compose.ui.graphics.Brush.verticalGradient(
-                                    0f to Color.Black.copy(alpha = 0.35f), 0.55f to Color.Black.copy(alpha = 0.7f), 0.75f to Color.Black,
-                                ),
-                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-                            )
-                        },
-                    onAddFromGallery = { addGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    onAddFromFiles = { addFiles.launch(arrayOf("image/*")) },
-                ) { el -> pickedName = el.name.ifBlank { el.kind.label }; pickedTick++ }
             }
             HoverPanel(
                 visible = settingsOpen,
@@ -842,6 +888,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             var fxQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
             var moQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
             val fxBlend by vm.newFxBlend.collectAsStateWithLifecycle()
+            // both add menus closed for a while (not just between two adds): their previews (one
+            // strip per effect type, some 200 MB) are let go, and come back from the disk cache
+            LaunchedEffect(addEffectOpen || addMotionOpen) {
+                if (!addEffectOpen && !addMotionOpen) { kotlinx.coroutines.delay(20_000); vm.releaseMenuThumbs() }
+            }
             HoverPanel(
                 visible = addEffectOpen,
                 onClose = { vm.keepTry(); addEffectOpen = false },

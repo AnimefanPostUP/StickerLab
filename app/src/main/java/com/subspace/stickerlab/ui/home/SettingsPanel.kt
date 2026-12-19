@@ -17,6 +17,8 @@ import androidx.compose.material.icons.filled.ViewDay
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,9 +73,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "The small hierarchy beside the other tabs", prefs.miniHierarchy, title = "Small hierarchy",
                 ) { v -> set { it.copy(miniHierarchy = v) } }
                 CompactToggle(
-                    "The small hierarchy reaches up past the bottom menu to the top, see-through and faded over the preview, so more of it fits",
-                    prefs.miniHierarchyTall, title = "Tall small hierarchy",
-                ) { v -> set { it.copy(miniHierarchyTall = v) } }
+                    "In Layers, the hierarchy's rows scrolled past the top of the panel stay visible above it, faded over the preview (only to look at: taps there reach the preview)",
+                    prefs.hierarchyTall, title = "Tall hierarchy",
+                ) { v -> set { it.copy(hierarchyTall = v) } }
                 CompactToggle(
                     "Anchors listed under the element they are on (also in Resources › Anchors)", prefs.anchorsInHierarchy, title = "Anchors in the hierarchy",
                 ) { v -> set { it.copy(anchorsInHierarchy = v) } }
@@ -142,8 +144,22 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 }
                 if (prefs.workerCount > 0) {
                     CompactSlider(
-                        "Render workers", prefs.workerCount.toFloat(), 1f..AppSettings.MAX_WORKERS.toFloat(), 3f,
+                        "Render workers", prefs.workerCount.coerceAtMost(AppSettings.MAX_WORKERS).toFloat(), 1f..AppSettings.MAX_WORKERS.toFloat(), 3f,
                         { v -> v.roundToInt().let { n -> if (n != prefs.workerCount) set { it.copy(workerCount = n) } } }, {}, "%.0f",
+                    )
+                    // any count, past the slider's end too (no cap)
+                    var typed by androidx.compose.runtime.remember(prefs.workerCount) { androidx.compose.runtime.mutableStateOf(prefs.workerCount.toString()) }
+                    androidx.compose.material3.OutlinedTextField(
+                        typed,
+                        { t ->
+                            typed = t.filter { it.isDigit() }.take(6)
+                            typed.toIntOrNull()?.takeIf { it >= 1 && it != prefs.workerCount }?.let { n -> set { it.copy(workerCount = n) } }
+                        },
+                        label = { Text("Custom count") },
+                        supportingText = { Text("Any number from 1, no upper limit (the slider goes to ${AppSettings.MAX_WORKERS})") },
+                        singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     )
                     Note(
                         "Frames drawn at once in the editor's preview and in exports. Off = chosen automatically from the cores and " +

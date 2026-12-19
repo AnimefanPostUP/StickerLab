@@ -1,6 +1,7 @@
 package com.subspace.stickerlab.anim
 
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Color
@@ -234,6 +235,12 @@ class ParticleDrawer(private val frame: Float) {
         val behind = systemAt != null && el.particle("leaveBehind") > 0.5f
         val sysScale0 = MatrixMath.scale(system)
         val sysRot0 = MatrixMath.rotation(system)
+        // no per-particle motion or effects: every particle in one draw call ([drawBatch])
+        if (batching && perMods.isEmpty() && !perMotion) {
+            drawBatch(c, ps, shape, softness, blend, sprite, wrap, if (behind) systemAt else null, system)
+            paint.reset()
+            return
+        }
         val pivots = LocalPivots(frame)
         val mm = Matrix()
         val pt = FloatArray(2)
@@ -292,9 +299,145 @@ class ParticleDrawer(private val frame: Float) {
         paint.color = p.color
         paint.alpha = (Color.alpha(p.color) * p.alpha).roundToInt().coerceIn(0, 255)
         if (p.stretch != 1f) c.scale(p.stretch, 1f / sqrt(p.stretch))
+        if (shape == ParticleSpecs.SHAPE_STICKER && sprite != null) {
+            val k = 2f * r / max(sprite.width, sprite.height)
+            val m = Matrix()
+            m.setTranslate(-sprite.width / 2f, -sprite.height / 2f)
+            m.postScale(k, k)
+            // tint only through the alpha (keep the sticker's colors)
+            paint.color = Color.WHITE
+            paint.alpha = (255 * p.alpha).roundToInt().coerceIn(0, 255)
+            c.drawBitmap(sprite, m, paint)
+            return
+        }
+        // confetti: a flat piece turning in 3D (width follows its rotation)
+        val k = if (shape == 9) confettiWidth(p.rotation) else 1f
+        shapeBody(c, shape, r, softness, p.color, k)
+    }
+
+    /** A shape drawn once in white ([cell]): its picture and its half size in particle radii (with the edge room). */
+    private class Cell(val bmp: Bitmap, val ex: Float, val ey: Float)
+
+    /** The shapes' pictures by shape (and softness step of a soft dot): drawn once, kept. */
+    private val cells = HashMap<Int, Cell>()
+
+    /** Vertex data of [drawBatch], grown as needed (a recording canvas copies it). */
+    private var verts = FloatArray(0)
+    private var texs = FloatArray(0)
+    private var colors = IntArray(0)
+    private var indices = ShortArray(0)
+
+    /** Half the box shape [shape] needs around its center, in radii (x, y). */
+    private fun extents(shape: Int): Pair<Float, Float> = when (shape) {
+        3 -> 1.15f to 1.15f
+        4 -> 1f to 1.3f
+        5 -> 2f to 0.2f
+        7, 10 -> 1.1f to 1.1f
+        9 -> 1f to 0.55f
+        else -> 1f to 1f
+    }
+
+    /** Shape [shape] (a soft dot: [softness]) drawn once in white at [CELL_R], kept for every frame. */
+    private fun cell(shape: Int, softness: Float): Cell {
+        val soft = if (shape == 0 && softness > 0.01f) (softness * SOFT_STEPS).roundToInt().coerceIn(1, SOFT_STEPS) else 0
+        val key = shape * 100 + soft
+        cells[key]?.let { return it }
+        val (ex0, ey0) = extents(shape)
+        val pad = 3f
+        val w = ceil(2 * ex0 * CELL_R + 2 * pad).toInt()
+        val h = ceil(2 * ey0 * CELL_R + 2 * pad).toInt()
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val cc = Canvas(bmp)
+        cc.translate(w / 2f, h / 2f)
+        paint.reset(); paint.isAntiAlias = true; paint.color = Color.WHITE
+        shapeBody(cc, shape, CELL_R, soft / SOFT_STEPS.toFloat(), Color.WHITE, 1f)
+        paint.reset()
+        return Cell(bmp, w / 2f / CELL_R, h / 2f / CELL_R).also { cells[key] = it }
+    }
+
+    /**
+     * Every particle of [ps] as a quad of one picture (its shape in white, tinted by the vertex
+     * colors; or the sprite, faded by them) in one [Canvas.drawVertices] call: one draw for the
+     * whole system instead of one (and a shader) per particle. Placed as the per-particle path
+     * places them: where the system ([systemAt] at their birth, else [system]) puts them, turned,
+     * stretched, at their size.
+     */
+    private fun drawBatch(
+        c: Canvas, ps: List<ParticleSystem.P>, shape: Int, softness: Float, blend: BlendMode?, sprite: Bitmap?,
+        wrap: Boolean, systemAt: ((Float) -> Matrix)?, system: Matrix,
+    ) {
+        val useSprite = shape == ParticleSpecs.SHAPE_STICKER && sprite != null && !sprite.isRecycled
+        val cell = if (useSprite) null else cell(shape, softness)
+        val tex = if (useSprite) sprite!! else cell!!.bmp
+        val n = ps.size
+        if (verts.size < n * 8) { verts = FloatArray(n * 8); texs = FloatArray(n * 8); colors = IntArray(n * 4); indices = ShortArray(n * 6) }
+        val sysScale0 = MatrixMath.scale(system)
+        val sysRot0 = MatrixMath.rotation(system)
+        val tw = tex.width.toFloat(); val th = tex.height.toFloat()
+        // the sprite fills 2 radii along its longer side
+        val spriteK = 2f / max(tw, th)
+        val pt = FloatArray(2)
+        var q = 0
+        for (p in ps) {
+            pt[0] = p.x; pt[1] = p.y
+            val sys = systemAt?.invoke(p.born) ?: system
+            val sysScale = if (systemAt != null) MatrixMath.scale(sys) else sysScale0
+            val sysRot = if (systemAt != null) MatrixMath.rotation(sys) else sysRot0
+            sys.mapPoints(pt)
+            var x = pt[0]; var y = pt[1]
+            if (wrap) { x = ((x % frame) + frame) % frame; y = ((y % frame) + frame) % frame }
+            val r = p.size * sysScale
+            val a = (if (useSprite) 255 * p.alpha else Color.alpha(p.color) * p.alpha).roundToInt().coerceIn(0, 255)
+            if (a == 0 || r <= 0f) continue
+            // half size along the particle's own axes: its box, stretched (and a confetti piece's width)
+            val sx = p.stretch * (if (shape == 9 && !useSprite) confettiWidth(p.rotation) else 1f)
+            val sy = 1f / sqrt(p.stretch)
+            val hx = r * sx * (if (useSprite) tw * spriteK / 2f else cell!!.ex)
+            val hy = r * sy * (if (useSprite) th * spriteK / 2f else cell!!.ey)
+            val ang = Math.toRadians((p.rotation + sysRot).toDouble())
+            val ca = cos(ang).toFloat(); val sa = sin(ang).toFloat()
+            // corners: (-,-) (+,-) (+,+) (-,+)
+            val v = q * 8
+            fun corner(i: Int, lx: Float, ly: Float) { verts[v + i * 2] = x + lx * ca - ly * sa; verts[v + i * 2 + 1] = y + lx * sa + ly * ca }
+            corner(0, -hx, -hy); corner(1, hx, -hy); corner(2, hx, hy); corner(3, -hx, hy)
+            texs[v] = 0f; texs[v + 1] = 0f; texs[v + 2] = tw; texs[v + 3] = 0f
+            texs[v + 4] = tw; texs[v + 5] = th; texs[v + 6] = 0f; texs[v + 7] = th
+            val col = if (useSprite) Color.argb(a, 255, 255, 255) else (p.color and 0x00FFFFFF) or (a shl 24)
+            val ci = q * 4
+            colors[ci] = col; colors[ci + 1] = col; colors[ci + 2] = col; colors[ci + 3] = col
+            val ii = q * 6; val b = (q * 4).toShort()
+            indices[ii] = b; indices[ii + 1] = (b + 1).toShort(); indices[ii + 2] = (b + 2).toShort()
+            indices[ii + 3] = b; indices[ii + 4] = (b + 2).toShort(); indices[ii + 5] = (b + 3).toShort()
+            q++
+        }
+        if (q == 0) return
+        paint.reset(); paint.isAntiAlias = true; paint.isFilterBitmap = true
+        if (blend != null) paint.blendMode = blend
+        paint.shader = BitmapShader(tex, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        c.drawVertices(Canvas.VertexMode.TRIANGLES, q * 8, verts, 0, texs, 0, colors, 0, indices, 0, q * 6, paint)
+        paint.shader = null
+    }
+
+    /** A confetti piece's width (0.15..1): it turns in 3D with its rotation. */
+    private fun confettiWidth(rotation: Float) = abs(cos(Math.toRadians((rotation * 2.3f).toDouble()))).toFloat().coerceAtLeast(0.15f)
+
+    companion object {
+        /** Radius the shapes' pictures are drawn at ([cell]); larger particles are drawn from it scaled up. */
+        private const val CELL_R = 64f
+        /** Soft dots: pictures for this many softness steps. */
+        private const val SOFT_STEPS = 16
+        /** Batched drawing on (off = one draw per particle, for comparing in tests). */
+        @Volatile var batching = true
+    }
+
+    /**
+     * Shape [shape] of radius [r] at the origin in [paint] (its color and alpha set) on [c]; [col] =
+     * the color of a soft dot's gradient, [k] = a confetti piece's width (0..1).
+     */
+    private fun shapeBody(c: Canvas, shape: Int, r: Float, softness: Float, col0: Int, k: Float) {
         when (shape) {
             0 -> if (softness > 0.01f) {
-                val col = p.color
+                val col = col0
                 paint.shader = RadialGradient(
                     0f, 0f, r, intArrayOf(col, col, col and 0x00FFFFFF), floatArrayOf(0f, (1f - softness).coerceIn(0f, 0.98f), 1f), Shader.TileMode.CLAMP,
                 )
@@ -330,11 +473,7 @@ class ParticleDrawer(private val frame: Float) {
                 path.moveTo(0f, -r); path.lineTo(r * 0.87f, r * 0.5f); path.lineTo(-r * 0.87f, r * 0.5f); path.close()
                 c.drawPath(path, paint)
             }
-            9 -> {
-                // confetti: a flat piece turning in 3D (width follows its rotation)
-                val k = abs(cos(Math.toRadians((p.rotation * 2.3f).toDouble()))).toFloat().coerceAtLeast(0.15f)
-                c.drawRect(-r * k, -r * 0.55f, r * k, r * 0.55f, paint)
-            }
+            9 -> c.drawRect(-r * k, -r * 0.55f, r * k, r * 0.55f, paint)
             10 -> {
                 paint.style = Paint.Style.STROKE; paint.strokeWidth = max(1f, r * 0.16f); paint.strokeCap = Paint.Cap.ROUND
                 for (j in 0 until 3) {
@@ -343,16 +482,6 @@ class ParticleDrawer(private val frame: Float) {
                 }
                 paint.style = Paint.Style.FILL
             }
-            ParticleSpecs.SHAPE_STICKER -> if (sprite != null) {
-                val k = 2f * r / max(sprite.width, sprite.height)
-                val m = Matrix()
-                m.setTranslate(-sprite.width / 2f, -sprite.height / 2f)
-                m.postScale(k, k)
-                // tint only through the alpha (keep the sticker's colors)
-                paint.color = Color.WHITE
-                paint.alpha = (255 * p.alpha).roundToInt().coerceIn(0, 255)
-                c.drawBitmap(sprite, m, paint)
-            } else c.drawCircle(0f, 0f, r, paint)
             else -> c.drawCircle(0f, 0f, r, paint)
         }
     }

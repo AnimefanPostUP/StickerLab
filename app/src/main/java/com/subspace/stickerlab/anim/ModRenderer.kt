@@ -176,6 +176,9 @@ abstract class Effects(val w: Int, val h: Int) {
         /** Bend / Jiggle: mesh cells per side. */
         const val MESH = 28
 
+        /** The frame debugger's per-effect times: told each effect applied on this thread and its time (ns), when set. */
+        val debugFx = ThreadLocal<((VisualMod, Long) -> Unit)?>()
+
         fun blendModeOf(blend: ModBlend): BlendMode = when (blend) {
             ModBlend.OVER -> BlendMode.SRC_OVER
             ModBlend.BEHIND -> BlendMode.DST_OVER
@@ -298,11 +301,12 @@ abstract class Effects(val w: Int, val h: Int) {
             } else cur
             val t0 = System.nanoTime()
             val o = runCatching { drawInView(m, mc, rc) }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
-            if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); continue }
+            if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); debugFx.get()?.invoke(m, System.nanoTime() - t0); continue }
             // a border draws the element itself (cut to its edge) and applies its blend to the border alone
             val blend = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) ModBlend.REPLACE else m.blend
             val next = endResult(cur.layer, m.clip && o == Out.DRAWN, blend, m.opacity)
             FramePerf.add("fx ${m.type}", System.nanoTime() - t0)
+            debugFx.get()?.invoke(m, System.nanoTime() - t0)
             if (next !== cur.layer) cur = cur.withLayer(next)
         }
         return cur.layer

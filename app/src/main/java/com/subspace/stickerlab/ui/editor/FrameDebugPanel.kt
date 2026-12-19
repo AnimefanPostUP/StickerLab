@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.FilterChip
@@ -69,51 +70,46 @@ fun FrameDebugPanel(ui: EditorUi, vm: EditorViewModel, index: State<Int>) {
     val c = MaterialTheme.colorScheme
     val order = remember(doc) { drawnOrder(doc) }
     var whole by remember { mutableStateOf(false) }
+    // an effect picked (of the selected element): drawn up to it, the element's later effects left out
+    var fxPick by remember { mutableStateOf<String?>(null) }
     val upTo = if (whole) null else upToFor(doc, ui.selected, order)
+    val upToFx = fxPick?.takeIf { f -> upTo != null && doc.element(upTo)?.mods?.any { it.id == f && it.on } == true }
     val dbg by vm.frameDebug.collectAsState()
-    // drawn again when the frame, the scene, the camera view or the element changes
-    LaunchedEffect(doc, index.value, upTo, ui.cameraView) {
+    // drawn again when the frame, the scene, the camera view, the element or the effect changes
+    LaunchedEffect(doc, index.value, upTo, upToFx, ui.cameraView) {
         kotlinx.coroutines.delay(120)
-        vm.runFrameDebug(upTo)
+        vm.runFrameDebug(upTo, upToFx)
     }
-    val pos = upTo?.let { id -> order.indexOfFirst { it.id == id } } ?: -1
+    // the steps Up / Down go through: each element's effects one by one, then the whole element
+    val steps = remember(order) { order.flatMap { el -> el.mods.filter { it.on }.map { el.id to it.id } + (el.id to null) } }
+    val pos = upTo?.let { id -> steps.indexOf(id to upToFx).takeIf { it >= 0 } ?: steps.indexOf(id to null) } ?: -1
+    val goTo: (Pair<String, String?>) -> Unit = { (id, f) -> whole = false; fxPick = f; vm.select(id) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         // up = toward the front (drawn later), down = toward the back
-        MiniButton(Icons.Filled.ArrowUpward, "Next element drawn (to the front)") {
-            whole = false
-            val next = order.getOrNull(if (pos < 0) 0 else (pos + 1).coerceAtMost(order.lastIndex))
-            next?.let { vm.select(it.id) }
+        MiniButton(Icons.Filled.ArrowUpward, "Next step drawn (an effect, or the element)") {
+            steps.getOrNull(if (pos < 0) 0 else (pos + 1).coerceAtMost(steps.lastIndex))?.let(goTo)
         }
-        MiniButton(Icons.Filled.ArrowDownward, "Element drawn before (to the back)") {
-            whole = false
-            val prev = order.getOrNull(if (pos < 0) order.lastIndex else (pos - 1).coerceAtLeast(0))
-            prev?.let { vm.select(it.id) }
+        MiniButton(Icons.Filled.ArrowDownward, "Step drawn before") {
+            steps.getOrNull(if (pos < 0) steps.lastIndex else (pos - 1).coerceAtLeast(0))?.let(goTo)
         }
         FilterChip(whole || upTo == null, { whole = !whole }, label = { Text("Whole frame", fontSize = 11.sp) }, modifier = Modifier.height(30.dp))
         Spacer(Modifier.weight(1f))
-        MiniButton(Icons.Filled.Refresh, "Draw again") { vm.runFrameDebug(upTo) }
+        MiniButton(Icons.Filled.Refresh, "Draw again") { vm.runFrameDebug(upTo, upToFx) }
     }
-    val name = upTo?.let { id -> doc.element(id)?.let { it.name.ifBlank { it.kind.label } } }
+    val elName = upTo?.let { id -> doc.element(id)?.let { it.name.ifBlank { it.kind.label } } }
+    val fxName = upToFx?.let { f -> doc.element(upTo)?.mods?.firstOrNull { it.id == f }?.let { com.subspace.stickerlab.data.ModSpecs.spec(it.type).label } }
+    val name = elName?.let { if (fxName != null) "$it › $fxName" else it }
     Text(
-        (if (name != null) "Drawn up to: $name (${pos + 1} of ${order.size})" else "Whole frame (${order.size} elements" + if (ui.cameraView) ", camera effects)" else ")") +
+        (if (name != null) "Drawn up to: $name (${pos + 1} of ${steps.size})" else "Whole frame (${order.size} elements" + if (ui.cameraView) ", camera effects)" else ")") +
             (dbg?.let { " · %.1f ms".format(it.totalNs / 1e6) } ?: ""),
         fontSize = 11.sp, color = c.primary, modifier = Modifier.padding(start = 4.dp, top = 2.dp),
     )
+    // the frame as far as it is drawn shows in the preview above
     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        // the frame as far as it is drawn
-        Box(
-            Modifier.width(132.dp).aspectRatio(1f).clip(RoundedCornerShape(8.dp)).background(Color(0xFF2E2E2E))
-                .border(1.dp, c.outlineVariant, RoundedCornerShape(8.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            dbg?.let { d ->
-                Image(d.image, "The frame drawn up to the selected element", Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.Fit)
-            } ?: Text("…", color = Color.White)
-        }
-        Spacer(Modifier.width(8.dp))
         // the hierarchy with each element's time
         val times = dbg?.times.orEmpty()
-        val most = (times.values.maxOrNull() ?: 1L).coerceAtLeast(1L)
+        // bars: shares of the slowest element (effects as "element/effect" keys are part of it)
+        val most = (times.filterKeys { '/' !in it }.values.maxOrNull() ?: 1L).coerceAtLeast(1L)
         val rows = remember(doc) { tree(doc, bones = false) }
         Column(Modifier.weight(1f)) {
             rows.forEach { r ->
@@ -126,7 +122,7 @@ fun FrameDebugPanel(ui: EditorUi, vm: EditorViewModel, index: State<Int>) {
                 Row(
                     Modifier.fillMaxWidth().height(22.dp).clip(RoundedCornerShape(4.dp))
                         .background(if (sel) c.secondaryContainer else Color.Transparent)
-                        .clickable { whole = false; vm.select(el.id) }
+                        .clickable { whole = false; fxPick = null; vm.select(el.id) }
                         .padding(start = (2 + r.depth * 8).dp, end = 2.dp)
                         .alpha(if (drawnNow || !el.kind.draws) 1f else 0.4f),
                     verticalAlignment = Alignment.CenterVertically,
@@ -148,11 +144,41 @@ fun FrameDebugPanel(ui: EditorUi, vm: EditorViewModel, index: State<Int>) {
                         Text("%.1f".format(ns / 1e6), fontSize = 9.sp, color = c.onSurfaceVariant, modifier = Modifier.width(30.dp).padding(start = 3.dp))
                     } else Spacer(Modifier.width(66.dp))
                 }
+                // its effects (the ones on), each with its own time; picked: drawn up to it
+                if (el.kind.draws) el.mods.filter { it.on }.forEach { m ->
+                    val fns = times["${el.id}/${m.id}"]
+                    val fsel = sel && upToFx == m.id
+                    Row(
+                        Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(4.dp))
+                            .background(if (fsel) c.tertiaryContainer else Color.Transparent)
+                            .clickable { goTo(el.id to m.id) }
+                            .padding(start = (2 + (r.depth + 1) * 8).dp, end = 2.dp)
+                            .alpha(if (fns != null) 1f else 0.4f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, null, Modifier.size(10.dp), tint = c.tertiary)
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            com.subspace.stickerlab.data.ModSpecs.spec(m.type).label, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (fsel) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f),
+                        )
+                        if (fns != null) {
+                            Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.surfaceVariant)) {
+                                Box(
+                                    Modifier.fillMaxHeight().fillMaxWidth((fns.toFloat() / most).coerceIn(0.02f, 1f)).clip(RoundedCornerShape(2.dp))
+                                        .background(if (fns > most * 0.6f) c.error else c.tertiary),
+                                )
+                            }
+                            Text("%.1f".format(fns / 1e6), fontSize = 9.sp, color = c.onSurfaceVariant, modifier = Modifier.width(30.dp).padding(start = 3.dp))
+                        } else Spacer(Modifier.width(66.dp))
+                    }
+                }
             }
         }
     }
     Hint(
-        "The frame drawn up to the selected element: it and everything behind it. Times are rough (ms on the CPU, nothing kept, " +
-            "one element at a time); faded rows are not drawn yet. Up / Down step through the drawing order.",
+        "The preview shows the frame drawn up to the selected element: it and everything behind it. Pick one of its effects to see it drawn up to that " +
+            "effect (the later ones left out). Times are rough (ms on the CPU, nothing kept, one element at a time; an element's time " +
+            "includes its effects); faded rows are not drawn yet. Up / Down step through every effect and element in drawing order.",
     )
 }

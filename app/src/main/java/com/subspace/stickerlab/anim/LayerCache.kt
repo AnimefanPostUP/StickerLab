@@ -438,7 +438,7 @@ class ElementKeys(private val doc: AnimDoc) {
     private val bundles = Bundles(doc)
     private val anchorText = doc.anchors.associate { a ->
         val t = json.encodeToString(com.subspace.stickerlab.data.Anchor.serializer(), a)
-        a.id to Text(t, literals(t))
+        a.id to Text(hash(t), literals(t))
     }
     private val motionFrom: Map<String, List<Element>> = doc.elements
         .filter { it.motionTarget == MotionTarget.OTHER && it.motion.anyOn && it.motion.targetId != it.id && doc.element(it.motion.targetId) != null && doc.shown(it) }
@@ -447,8 +447,8 @@ class ElementKeys(private val doc: AnimDoc) {
     private val keys = HashMap<String, String>()
     private val global = "${doc.version}|${doc.motion}|${doc.color}|${doc.key}"
 
-    /** The key of [id]'s layer (without time, size and pictures). */
-    fun key(id: String): String = keys.getOrPut(id) { build(id, null) }
+    /** The key of [id]'s layer (without time, size and pictures): its id and a [digest] of its text. */
+    fun key(id: String): String = keys.getOrPut(id) { digest(id, build(id, null)) }
 
     /**
      * The key of [id]'s layer after only the effects [prefix] (the first ones of its stack, as
@@ -460,7 +460,7 @@ class ElementKeys(private val doc: AnimDoc) {
         val el = doc.element(id) ?: return key(id)
         val bare = textOf(el.copy(mods = emptyList(), adjust = com.subspace.stickerlab.data.ColorAdjust()), cache = false)
         val pre = prefix.joinToString("\n") { json.encodeToString(com.subspace.stickerlab.data.VisualMod.serializer(), it) }
-        return build(id, Text(bare.text, bare.refs + literals(pre))) + "\nprefix\n" + pre
+        return digest(id, build(id, Text(bare.text, bare.refs + literals(pre))) + "\nprefix\n" + hash(pre))
     }
 
     /** [id]'s key, [own] in place of its own text (null = as it is). */
@@ -505,10 +505,44 @@ class ElementKeys(private val doc: AnimDoc) {
     }
 
     /** An element (or anchor) as text, and the strings in it (ids it refers to are among them). */
+    /** An element (or anchor): the [hash] of its JSON text (the text itself is let go at once), and the strings in it. */
     private class Text(val text: String, val refs: Set<String>)
 
     companion object {
         private val json = Json { encodeDefaults = true }
+
+        private val sha = ThreadLocal.withInitial { java.security.MessageDigest.getInstance("SHA-256") }
+
+        /**
+         * A key's text (the element and everything its layer depends on, as JSON: often tens of KB)
+         * as [id] and 128 bits of its SHA-256. The caches keep thousands of keys (LayerCache.seen
+         * alone 4096), and as whole texts they held a few hundred MB of the Java heap.
+         */
+        internal fun digest(id: String, text: String): String = StringBuilder(id.length + 33).append(id).append('#').also { hashInto(text, it) }.toString()
+
+        /** 128 bits of the SHA-256 of [text], as 32 hex digits. */
+        internal fun hash(text: String): String = StringBuilder(32).also { hashInto(text, it) }.toString()
+
+        /** Fed through a buffer kept per thread: no copy of the (often long) text is made. */
+        private val feed = ThreadLocal.withInitial { ByteArray(8192) }
+
+        private fun hashInto(text: String, out: StringBuilder) {
+            val md = sha.get()!!
+            val buf = feed.get()!!
+            var n = 0
+            for (i in text.indices) {
+                val c = text[i].code
+                buf[n++] = c.toByte(); buf[n++] = (c shr 8).toByte()
+                if (n == buf.size) { md.update(buf, 0, n); n = 0 }
+            }
+            md.update(buf, 0, n)
+            val h = md.digest()
+            for (i in 0 until 16) {
+                val b = h[i].toInt() and 0xFF
+                out.append(HEX[b shr 4]).append(HEX[b and 15])
+            }
+        }
+        private const val HEX = "0123456789abcdef"
 
         private val serials = WeakHashMap<Any, Long>()
         private var next = 1L
@@ -544,7 +578,7 @@ class ElementKeys(private val doc: AnimDoc) {
                 transform = el.transform.copy(opacity = 1f), zOffset = 0, behindParent = false,
             )
             val t = json.encodeToString(Element.serializer(), plain)
-            val text = Text(t, literals(t))
+            val text = Text(hash(t), literals(t))
             if (cache) synchronized(texts) { texts[Same(el)] = text }
             return text
         }

@@ -1004,21 +1004,26 @@ class FrameRenderer(
             } else {
                 val dbg = debugTimes
                 val t0 = if (dbg != null) System.nanoTime() else 0L
-                drawItem(oc, ev, items[i], t, gpu, keep = true, below = i > 0 || behind)
                 val id = items[i].st.el.id
+                debugEl = id
+                drawItem(oc, ev, items[i], t, gpu, keep = true, below = i > 0 || behind)
                 if (dbg != null) dbg[id] = System.nanoTime() - t0
                 // the frame debugger: drawn up to this element
                 if (debugUpTo == id) break
                 i++
             }
         }
+        // what comes after (the camera's effects) is not one element's
+        debugEl = null
         return ev
     }
 
     /** Frame debugger ([debugRender]): stop after this element; null = draw all. */
     private var debugUpTo: String? = null
-    /** Frame debugger: the time each element took to draw (ns), when set. */
+    /** Frame debugger: the time each element took to draw (ns), when set; its effects as "element/effect id". */
     private var debugTimes: MutableMap<String, Long>? = null
+    /** Frame debugger: the element being drawn (its effects' times go under it). */
+    private var debugEl: String? = null
 
     /**
      * The frame debugger: frame [index] of [frames] drawn up to and with element [upTo] (null = the
@@ -1028,11 +1033,16 @@ class FrameRenderer(
     fun debugRender(src: StickerSource, doc: AnimDoc, index: Int, frames: Int, upTo: String?, cameraView: Boolean): Pair<Bitmap, LinkedHashMap<String, Long>> {
         val times = LinkedHashMap<String, Long>()
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        debugUpTo = upTo; debugTimes = times
+        debugUpTo = upTo; debugTimes = times; debugEl = null
+        Effects.debugFx.set { m, ns ->
+            val k = "${debugEl ?: "camera"}/${m.id}"
+            times[k] = (times[k] ?: 0L) + ns
+        }
         try {
             render(src, doc, index / frames.coerceAtLeast(1).toFloat(), out, cameraFx = cameraView && upTo == null, cameraView = cameraView)
         } finally {
-            debugUpTo = null; debugTimes = null
+            debugUpTo = null; debugTimes = null; debugEl = null
+            Effects.debugFx.set(null)
         }
         return out to times
     }
