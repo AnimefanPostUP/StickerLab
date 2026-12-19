@@ -544,7 +544,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.HAZARD_SIGN, "Warning sign", "A yellow warning triangle with an exclamation mark, flashing.",
+        ModType.HAZARD_SIGN, "Hazard sign", "A yellow warning triangle with an exclamation mark, flashing.",
         listOf(size("Sign size", 0.4f), speed("Flashes", 0, 8, 2)), "Sign center",
         listOf(col("color", "Sign", 0xFFFFC21A)),
     ) { c, p ->
