@@ -290,7 +290,7 @@ fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, o
                 ElementKind.FAKE_MOTION -> "Felt, not shown: everything inside stays in place, but Jiggle, floppy bones, motion blur, " +
                     "trails and particles react as if this motion moved it."
                 ElementKind.CAMERA -> "Camera motion moves the camera, not the elements: the export (and the preview in Camera view, Layers) " +
-                    "looks through it, so the scene moves the other way. Backgrounds stay, they fill the frame."
+                    "looks through it, so the scene moves the other way. Panels always fill the frame."
                 else -> motionTargetText(el)
             } + "\n\nMotions combine, from the top down.",
         )
@@ -722,7 +722,11 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
     val parent = doc.element(el.parentId)
     val space = doc.spaceParent(el)
     if (el.kind == ElementKind.BACKGROUND) {
-        Hint("A background always fills the whole frame: it has no position. It starts empty: give it its look with effects (FX tab › Backgrounds).")
+        Hint("A panel always fills the whole frame: it has no position. It starts empty: give it its look with effects (FX tab › Backgrounds).")
+        Foldout("depth", "Depth", Icons.Filled.Layers) {
+            Hint("With the camera's field of view on (Layers › Depth), panels sit at the back. Give each its own depth: far ones look smaller and move less with the camera, so panels at different depths make parallax layers.")
+            ElementDepthControl(el, doc, vm)
+        }
     } else if (el.kind.folderLike) {
         Hint(
             "A folder only organizes: it has no position of its own; its content keeps the coordinate system of " +
@@ -882,7 +886,7 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
         BundleSection(el, doc, vm)
     }
     if (el.kind == ElementKind.BACKGROUND) {
-        Foldout("background", "Background", Icons.Filled.Wallpaper) { BackgroundPanel(el, vm, onColor) }
+        Foldout("background", "Panel", Icons.Filled.Wallpaper) { BackgroundPanel(el, vm, onColor) }
     }
     if (el.kind == ElementKind.FAKE_MOTION) {
         val fk = el.fake

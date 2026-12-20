@@ -32,7 +32,7 @@ fun CameraLensPanel(ui: EditorUi, vm: EditorViewModel) {
             if (cam.lensValue("fov") > 0f) {
                 "Field of view: every element gets a depth from its place in Layers (the bottom far away, the top near) " +
                     "plus its own Depth (Element tab). Far ones look smaller and move less when the camera moves; " +
-                    "the focus depth stays as it is. Backgrounds fill the frame and stay."
+                    "the focus depth stays as it is. Panels always fill the frame; give them their own Depth for parallax layers."
             } else {
                 "Zoom, scale and roll work on the whole picture about its center; Frame X / Y move the view. " +
                     "Field of view adds fake depth: far elements smaller, near ones bigger, with parallax when the camera moves."
@@ -54,7 +54,7 @@ fun CameraLensPanel(ui: EditorUi, vm: EditorViewModel) {
 /** An element's own depth for the camera's field of view (shown while the camera has one). */
 @Composable
 fun ElementDepthControl(el: Element, doc: AnimDoc, vm: EditorViewModel) {
-    if (el.kind == ElementKind.BACKGROUND || el.kind == ElementKind.CAMERA || el.kind.folderLike) return
+    if (el.kind == ElementKind.CAMERA || el.kind.folderLike) return
     val cam = doc.camera
     if (!cam.visible || cam.lensValue("fov") <= 0f) return
     val path = Props.transform(el.id, "depth")

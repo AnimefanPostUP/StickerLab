@@ -706,7 +706,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             when (p.kind) {
                 PrefabKind.FX_BUNDLE -> "FX Bundle \"${p.name}\" added" + (sel?.let { " to ${it.name}" } ?: " to the scene")
                 PrefabKind.SCENE -> "Scene \"${p.name}\" set up (undo to go back)"
-                PrefabKind.BACKDROP -> "Background \"${p.name}\" (tune it in the Effects tab)"
+                PrefabKind.BACKDROP -> "Panel look \"${p.name}\" (tune it in the Effects tab)"
                 PrefabKind.NODES -> "Node effect \"${p.name}\" added" + (sel?.let { " to ${it.name}" } ?: " to the scene")
                 else -> "\"${p.name}\" added"
             },
@@ -1319,7 +1319,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A new Background at the bottom of the scene (top level), selected: empty (its look is added in the FX tab). */
     fun addBackground() {
-        val el = Element(id = Ids.new("bg"), name = "Background", kind = ElementKind.BACKGROUND)
+        val el = Element(id = Ids.new("bg"), name = "Panel", kind = ElementKind.BACKGROUND)
         edit { d -> d.copy(elements = listOf(el) + d.elements) }
         select(el.id)
     }

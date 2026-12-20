@@ -448,8 +448,8 @@ object Props {
             "tx" -> "Text"
             "txc" -> "Text › " + if (p.getOrNull(3) == "outline") "Outline color" else "Color"
             "tn" -> "Text › " + (TEXT_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: "")
-            "g" -> "Background › " + (BACKDROP_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: "")
-            "gc" -> "Background › Color " + if (p.getOrNull(3) == "b") "2" else "1"
+            "g" -> "Panel › " + (BACKDROP_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: "")
+            "gc" -> "Panel › Color " + if (p.getOrNull(3) == "b") "2" else "1"
             "sh" -> "Shape › " + (ShapeSpecs.param(p.getOrNull(3).orEmpty())?.label ?: p.getOrNull(3).orEmpty())
             "shc" -> "Shape › " + (ShapeSpecs.color(p.getOrNull(3).orEmpty())?.label ?: "Color")
             "fk" -> "Fake motion › " + (FAKE_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: p.getOrNull(3).orEmpty())

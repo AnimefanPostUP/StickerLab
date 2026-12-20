@@ -29,10 +29,12 @@ enum class ElementKind(val label: String) {
      */
     FX_BUNDLE("FX Bundle"),
     /**
-     * Background: an animated pattern filling the whole frame ([Element.pattern]), drawn where it
-     * sits in the drawing order (usually at the bottom). Takes effects like any element.
+     * Panel (shown as "Panel"; stored as BACKGROUND, the name projects keep): an animated pattern
+     * filling the whole frame ([Element.pattern]), drawn where it sits in the drawing order (usually
+     * at the bottom). Takes effects like any element. With the camera's field of view it sits at the
+     * back plus its own depth ([Transform.depth]): panels at different depths make parallax layers.
      */
-    BACKGROUND("Background"),
+    BACKGROUND("Panel"),
     /**
      * The Camera: one per project, fixed ([AnimDoc.camera], not in the element list). Its motion
      * moves the whole scene (every top-level element except backgrounds), its effects work on the

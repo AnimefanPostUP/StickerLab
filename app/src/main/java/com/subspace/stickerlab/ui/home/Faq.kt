@@ -105,9 +105,10 @@ private val FAQ = listOf(
         "motion. The Bones tab holds the general settings and the list of bones (names, shown on the preview when " +
         "selected). The tree button in the bone list shows a bone in Layers: drop an element onto it there to hang it on that bone.",
     "How do I add a background?" to
-        "Layers › New › Background adds one at the bottom: an animated pattern filling the frame. Its pattern, colors " +
-            "and speed are in its Element tab; FX, blend mode and opacity work on it like on any element. " +
-            "Prefabs › Backgrounds has ready-made ones (they restyle the selected background or add one).",
+        "Layers › New › Panel adds one at the bottom: an animated pattern filling the frame. Its look comes from its " +
+            "effects (FX tab › Backgrounds); blend mode and opacity work on it like on any element. " +
+            "Prefabs › Backgrounds has ready-made ones (they restyle the selected panel or add one). " +
+            "With depth on (Layers › Depth), give panels different depths for parallax layers.",
     "Where is the color key?" to
         "It is an effect now: FX › Add › Color key. Pick the key color with the eyedropper in its color picker. " +
             "It works on the picture itself, so it always applies first. Basic brightness / contrast / saturation / hue " +
@@ -122,7 +123,7 @@ private val FAQ = listOf(
             "Anchors: named points to place effects and motions on.",
     "What is the Camera?" to
         "The fixed first row in Layers: the view the GIF / video is filmed through. Its motions (Motion tab) move " +
-            "the camera, not the elements, so the scene moves the other way in the picture (backgrounds stay, they fill " +
+            "the camera, not the elements, so the scene moves the other way in the picture (panels always fill " +
             "the frame). Its effects and color (FX tab) work on the finished picture. Tap \"View\" on its row to preview " +
             "through the camera (edit marks are hidden then); exports always use it. The eye switches the camera off.",
     "Can I zoom into the preview?" to

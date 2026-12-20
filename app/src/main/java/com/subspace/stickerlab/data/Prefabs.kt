@@ -15,7 +15,7 @@ enum class PrefabKind(val label: String, val hint: String) {
     SCENE("Scenes", "A whole scene setup. Replaces the scene; your stickers fill its placeholders."),
     GROUP("Groups & Empties", "Elements with their content, added at the selection. Placeholders get the selected sticker."),
     PARTICLES("Particles", "Particle systems, added at the selection."),
-    BACKDROP("Backgrounds", "Restyles the selected Background (or the first one), or adds a Background at the bottom. Tune it in the Effects tab."),
+    BACKDROP("Backgrounds", "Restyles the selected Panel (or the first one), or adds a Panel at the bottom. Tune it in the Effects tab."),
     NODES("Node effects", "Node effects (graphs of the node editor): added to the selected element, or as an FX Bundle for the whole scene. Save one from the node editor."),
 }
 
@@ -169,7 +169,7 @@ object Prefabs {
                 val pat = (p.backdrop ?: BackdropSettings()).copy(on = true)
                 if (bg != null) doc.updateElement(bg.id) { Migration.withPattern(it, pat) } to bg.id
                 else {
-                    val el = Migration.withPattern(Element(id = Ids.new("bg"), name = "Background", kind = ElementKind.BACKGROUND), pat)
+                    val el = Migration.withPattern(Element(id = Ids.new("bg"), name = "Panel", kind = ElementKind.BACKGROUND), pat)
                     doc.copy(elements = listOf(el) + doc.elements) to el.id
                 }
             }

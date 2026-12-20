@@ -1036,7 +1036,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     onTry = { t -> fxStack?.let { vm.tryStackEffect(it, t) } ?: vm.tryEffect(t) },
                     bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = { i -> if (fxStack == null) vm.tryBackground(i) },
                     onPickBg = { i ->
-                        if (fxStack != null) vm.showMessage("Backgrounds can't go in an Effect stack.")
+                        if (fxStack != null) vm.showMessage("Panels can't go in an Effect stack.")
                         else { if (i == triedBg) vm.keepTry() else { vm.discardTry(); vm.addBackground(i) }; addEffectOpen = false }
                     },
                     onBackgrounds = vm::requestBgThumbs,
@@ -1242,10 +1242,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             FilterChip(!whole, { whole = false; saveBackdrop = false; name = sel.name }, label = { Text("${sel.name} + content", maxLines = 1) })
                         }
                         FilterChip(whole && !saveBackdrop, { whole = true; saveBackdrop = false; if (name.isBlank() || name == ui.selected?.name) name = ui.title }, label = { Text("Whole scene") })
-                        FilterChip(saveBackdrop, { saveBackdrop = true; whole = true }, label = { Text("Background") })
+                        FilterChip(saveBackdrop, { saveBackdrop = true; whole = true }, label = { Text("Panel look") })
                     }
                     Text(
-                        if (saveBackdrop) "Saved under Backgrounds: the look of the selected (or first) Background, its effects and color."
+                        if (saveBackdrop) "Saved under Backgrounds: the look of the selected (or first) Panel, its effects and color."
                         else if (whole) "Saved under Scenes: all elements, anchors, links and the backdrop."
                         else "Saved under " + when (ui.selected?.kind) {
                             com.subspace.stickerlab.data.ElementKind.FX_BUNDLE -> "FX Bundles"

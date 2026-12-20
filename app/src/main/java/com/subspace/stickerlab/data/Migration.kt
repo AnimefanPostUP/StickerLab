@@ -63,7 +63,7 @@ object Migration {
         val bd = doc.backdrop
         if (!bd.on || bd.place != PatternPlace.BEHIND) return doc
         val id = if (doc.element("background") == null) "background" else Ids.new("bg")
-        val el = Element(id = id, name = "Background", kind = ElementKind.BACKGROUND, pattern = bd.copy(on = true))
+        val el = Element(id = id, name = "Panel", kind = ElementKind.BACKGROUND, pattern = bd.copy(on = true))
         fun mv(p: String) = when {
             p.startsWith("b/") -> "e/$id/g/" + p.removePrefix("b/")
             p.startsWith("bc/") -> "e/$id/gc/" + p.removePrefix("bc/")

@@ -35,8 +35,8 @@ On each effect card:
   Drag it onto a row of the small hierarchy instead: the row lights up, and when you let go the
   effect **moves to that element** (its links and keyframes go with it).
 - **Blend chip** (for example *Color ▾*): **tap = next blend mode**, **hold = menu of all modes**.
-  On a **Background**, the first effect that draws has nothing below it inside the element, so its
-  chip is outlined in orange and reads *Scene: Normal ▾*: it sets how the whole Background blends
+  On a **Panel**, the first effect that draws has nothing below it inside the element, so its
+  chip is outlined in orange and reads *Scene: Normal ▾*: it sets how the whole Panel blends
   over the elements below it (the same as Element › Blend mode).
 - **↑ ↓**: move it in the stack (hold: all the way to the top / bottom).
 - **⋮**: copy, duplicate, pack, delete, link (see below).

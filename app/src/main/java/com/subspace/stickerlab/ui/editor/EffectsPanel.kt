@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.LocationCity
@@ -438,7 +439,7 @@ private fun ModCard(
                     "Scene: " + sceneBlend.label + " ▾", fontSize = 10.sp, color = SCENE_BLEND_ORANGE, maxLines = 1,
                     modifier = Modifier.holdHint(index == 0).clip(chip)
                         .combinedClickable(
-                            onClickLabel = "Next blend mode of the Background over the scene", onLongClickLabel = "All blend modes",
+                            onClickLabel = "Next blend mode of the Panel over the scene", onLongClickLabel = "All blend modes",
                             onClick = { pick(bs[(bs.indexOf(sceneBlend) + 1) % bs.size]) },
                             onLongClick = { blendMenu = true },
                         )
@@ -700,6 +701,8 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.OUTLINE -> Icons.Filled.BorderStyle
     FxCat.MATERIAL -> Icons.Filled.Texture
     FxCat.LIGHT -> Icons.Filled.LightMode
+    FxCat.SPOTLIGHTS -> Icons.Filled.Highlight
+    FxCat.LASERS -> Icons.Filled.FlashOn
     FxCat.ELEMENTAL -> Icons.Filled.Bolt
     FxCat.BLUR -> Icons.Filled.BlurOn
     FxCat.SMEAR -> Icons.Filled.Air

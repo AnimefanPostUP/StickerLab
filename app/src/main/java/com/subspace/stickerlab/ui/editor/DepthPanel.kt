@@ -86,7 +86,7 @@ fun DepthPanel(ui: EditorUi, vm: EditorViewModel) {
         val path = Props.lens(cam.id, key)
         ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
     }
-    val sel = ui.selected?.takeIf { it.kind != ElementKind.CAMERA && it.kind != ElementKind.BACKGROUND && !it.kind.folderLike }
+    val sel = ui.selected?.takeIf { it.kind != ElementKind.CAMERA && !it.kind.folderLike }
     if (sel != null && fov > 0f) {
         val path = Props.transform(sel.id, "depth")
         ParamControl(
@@ -141,7 +141,8 @@ private fun DepthRow(r: TreeRow, index: Int, depth: Float, range: Float, focus: 
     val c = MaterialTheme.colorScheme
     val color = rowColor(index)
     val selected = ui.selected?.id == el.id
-    val placed = el.kind.draws && el.kind != ElementKind.BACKGROUND && doc.shown(el)
+    // panels are placed too: at the very back (plus their own depth)
+    val placed = el.kind.draws && doc.shown(el)
     // the depth from its place alone (what its own depth adds to)
     val ownTotal = SceneDepth.own(doc, el)
     val layer = depth - ownTotal
@@ -150,7 +151,7 @@ private fun DepthRow(r: TreeRow, index: Int, depth: Float, range: Float, focus: 
     val limits = host?.range(path) ?: LensSpecs.DEPTH.let { it.min..it.max }
     val rangeNow by rememberUpdatedState(range)
     val limitsNow by rememberUpdatedState(limits)
-    val editable = el.kind != ElementKind.BACKGROUND
+    val editable = el.kind != ElementKind.CAMERA
     fun setOwn(f: (Float) -> Float, live: Boolean) {
         vm.update { d -> d.updateElement(el.id) { e -> e.copy(transform = e.transform.copy(depth = f(e.transform.depth).coerceIn(limitsNow.start, limitsNow.endInclusive))) } }
         if (!live) vm.commit()

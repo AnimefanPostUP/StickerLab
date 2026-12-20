@@ -577,7 +577,7 @@ fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel
         DropdownMenuItem(text = { Text("Text") }, leadingIcon = { Icon(Icons.Filled.TextFields, null) }, onClick = { onDismiss(); vm.addText() })
         DropdownMenuItem(text = { Text("Shape") }, leadingIcon = { Icon(Icons.Filled.Category, null) }, onClick = { onDismiss(); vm.addShape() })
         DropdownMenuItem(text = { Text("Particles…") }, leadingIcon = { Icon(Icons.Filled.Grain, null) }, onClick = { onDismiss(); addParticles = true })
-        DropdownMenuItem(text = { Text("Background") }, leadingIcon = { Icon(Icons.Filled.Wallpaper, null) }, onClick = { onDismiss(); vm.addBackground() })
+        DropdownMenuItem(text = { Text("Panel") }, leadingIcon = { Icon(Icons.Filled.Wallpaper, null) }, onClick = { onDismiss(); vm.addBackground() })
         HorizontalDivider()
         DropdownMenuItem(text = { Text("Folder") }, leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) }, onClick = { onDismiss(); vm.addFolder() })
         DropdownMenuItem(text = { Text("Empty") }, leadingIcon = { Icon(Icons.Filled.CenterFocusStrong, null) }, onClick = { onDismiss(); vm.addGroup() })

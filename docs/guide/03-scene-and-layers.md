@@ -15,7 +15,7 @@ A project is a **scene**: several elements in a hierarchy, seen through a **came
    - **Sticker from Gallery / Files**: another picture.
    - **Text** and **Shape** (rectangle, circle, star, heart…): drawn like a sticker.
    - **Particles…**: a particle system from a preset (confetti, snow…).
-   - **Background**: a scene background.
+   - **Panel**: a scene background that fills the frame (its look comes from effects, FX tab › Backgrounds).
    - **Folder**: only organises; hiding or fading it affects its content.
    - **Empty**: an invisible handle with its own position and motion. Put elements inside it to
      move them together.
@@ -52,6 +52,10 @@ effects. Tap **View** on it to preview through the camera.
 Open **Layers › Depth**. Every element is a colored line: left = near, right = far. Drag a line to
 set its depth. Tap **Turn on depth** to give the camera a field of view: far elements then look
 smaller and move less when the camera moves.
+
+Panels sit at the very back, but they can have their own depth too (drag their line, or Element ›
+Depth). Several panels at different depths make parallax layers: a far sky, nearer hills, close
+bushes, each sliding by at its own speed when the camera moves. A panel always fills the frame.
 
 ## Step 4: timing curves
 

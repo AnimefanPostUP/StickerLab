@@ -390,7 +390,10 @@ class SceneEval(
         if (fov <= 0f) return base
         val cam = doc.camera
         val depth = com.subspace.stickerlab.data.LensSpecs.layerDepth(cam.lensValue("spread"), order) + com.subspace.stickerlab.data.SceneDepth.own(doc, el)
-        val k = com.subspace.stickerlab.data.LensSpecs.depthScale(fov, depth, cam.lensValue("focus"))
+        var k = com.subspace.stickerlab.data.LensSpecs.depthScale(fov, depth, cam.lensValue("focus"))
+        // a panel fills the frame: however far, it shrinks to a quarter at most (it still follows
+        // the camera less), so its layer needs at most [PANEL_ROOM] frames of room on each side
+        if (el.kind == ElementKind.BACKGROUND) k = max(k, FrameRenderer.PANEL_MIN_SCALE)
         if (k == 1f) return base
         return Matrix(base ?: Matrix()).apply { postScale(k, k, s / 2, s / 2) }
     }
@@ -756,8 +759,8 @@ class FrameRenderer(
     }
 
     /** The padded layer and its effects, with at least [need] pixels of room on each side. */
-    private fun padded(need: Int): Triple<Bitmap, ModRenderer, Int> {
-        val want = fixedPad ?: roomFor(need)
+    private fun padded(need: Int, most: Int = size): Triple<Bitmap, ModRenderer, Int> {
+        val want = fixedPad ?: roomFor(need, most)
         frameRoom = max(frameRoom, want)
         if (padLayer == null || (if (fixedPad != null) want != pad else want > pad)) {
             pad = want
@@ -1521,7 +1524,7 @@ class FrameRenderer(
             surface = nodes.surface(edge, edge)
             effects = { gpuEffects(edge) }
         } else {
-            val room = if (withCopies) padded(need()) else null
+            val room = if (withCopies) padded(need(), if (isBg) (size * PANEL_ROOM).toInt() else size) else null
             pad = room?.third ?: 0
             val target = room?.first ?: layer
             surface = BitmapSurface(target)
@@ -1834,6 +1837,11 @@ class FrameRenderer(
 
         /** Largest layer edge on the GPU (room around the frame is cut to fit). */
         const val MAX_GPU_LAYER = 4096
+
+        /** The smallest a far panel is filmed (its depth scale): it must still fill the frame. */
+        const val PANEL_MIN_SCALE = 0.25f
+        /** Room (in frames, each side) a panel's layer may get on the CPU: enough for [PANEL_MIN_SCALE] and a camera move. */
+        const val PANEL_ROOM = 2f
 
         /**
          * Effects that look the same at every moment of the loop when their "speed" is 0 (or they
