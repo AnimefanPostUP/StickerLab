@@ -1,5 +1,7 @@
 # Sticker Lab
 
+Made with Claude Code + Gemini
+
 Android 16 (API 33+) companion app to **StickerCreator**: turns stickers into funny animated GIFs.
 Same look and controls as StickerCreator (Material 3 dynamic colors, fill sliders with
 illustrated tracks, icon tabs over a fixed-height panel, hover panels, undo / redo).
