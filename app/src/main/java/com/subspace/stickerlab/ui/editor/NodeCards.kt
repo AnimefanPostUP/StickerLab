@@ -139,7 +139,10 @@ internal class NodeLayout(
     /** Vectors to type in (x and y): full rows under the sliders. */
     val wide = ins.filter { it.type == ST.VECTOR && it.implicit == Implicit.NONE }
     /** The other inputs (images, colors, implicit vectors…): beside the outputs, under the settings. */
-    val side = if (mstack) ins.filter { it.key == "a" } else if (stack) ins else ins.filter { it.type != ST.FLOAT && !(it.type == ST.VECTOR && it.implicit == Implicit.NONE) }
+    val side = if (mstack) ins.filter { it.key == "a" }
+        // an Effect stack: its image; its driven values too unless they sit at their sliders in the list
+        else if (stack) (if (NodeStack.socketsInList(n)) ins.filter { !NodeStack.isDriveSock(it.key) } else ins)
+        else ins.filter { it.type != ST.FLOAT && !(it.type == ST.VECTOR && it.implicit == Implicit.NONE) }
 
     val w = when (n.type) {
         NodeLib.REROUTE -> DOT; NodeGraph.JUMP_IN, NodeGraph.JUMP_OUT -> JUMP_W; NodeLib.VIEWER -> 112f; NodeLib.EFFECTS -> NodeStack.W
@@ -270,6 +273,12 @@ internal class NodeLayout(
         if (pill) return if (ins.any { it.key == key }) Offset(n.x, n.y + h / 2) else null
         if (inSide != NodeSides.LEFT) return ins.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { edge(inSide, it, ins.size) }
         if (n.collapsed) return if (ins.any { it.key == key }) Offset(n.x, n.y + HEAD / 2) else null
+        // an Effect stack's driven value: level with its slider in the list (its effect folded: its bar)
+        if (stack && NodeStack.isDriveSock(key) && side.none { it.key == key } && ins.any { it.key == key }) {
+            val mod = key.split('~').getOrNull(1)
+            val y = NodeStack.rowY(n.id, key) ?: mod?.let { NodeStack.rowY(n.id, NodeStack.barKey(it)) } ?: 18f
+            return Offset(n.x, n.y + listTop + y)
+        }
         side.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { j ->
             return Offset(n.x, n.y + HEAD + SEC_PAD + props.size * PROP + (if (extra) PROP else 0f) + j * ROW + ROW / 2)
         }
