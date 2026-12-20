@@ -1,0 +1,70 @@
+# 5 · Effects & nodes
+
+[← Placing & motion](04-placing-and-motion.md) · [Guide](README.md) · Next: [Reuse →](06-reuse.md)
+
+![FX overview](img/overview-fx.png)
+
+## Step 1: add an effect
+
+<img src="screens/fx-add.jpg" width="320">
+
+1. Select the element and open the **FX** tab.
+2. Tap **+ Effect**. The picker shows every effect as a live preview on your own sticker:
+   - **search** at the top,
+   - **categories** (All, Color, Style, Edge, Light, Warp, Glitch, In/Out),
+   - **group icons** on the left to jump to a group,
+   - **Blend** at the top right: the blend mode new effects get.
+3. **Tap** an effect to add it. **Hold** it to only try it on the element first; tap the tried
+   one to keep it.
+
+The icons across the top of the picker switch between **Effects**, **Decals** (drawn on or
+around the element), **Backgrounds**, **Screen space** (fixed on the screen, camera moves don't
+affect them), **Borders** and, for text, **Text effects**. In Decals, Backgrounds, Screen space and
+Borders a tap tries the item; tap it again or **✓** to keep it. The grid button sets the tiles
+per row.
+
+## Step 2: adjust the stack
+
+<img src="screens/fx.jpg" width="320">
+
+Effects stack like layers: **number 1 is applied first**, the top card last.
+
+On each effect card:
+
+- **Name**: tap to fold the card, hold to fold all. The drag handle on the left reorders.
+- **Blend chip** (for example *Color ▾*): **tap = next blend mode**, **hold = menu of all modes**.
+- **↑ ↓**: move it in the stack (hold: all the way to the top / bottom).
+- **⋮**: copy, duplicate, pack, delete, link (see below).
+- **Switch**: turn it off without deleting it.
+- **Tabs** inside the card (**Look**, **Mix · Color**, **Motion · Place**): groups of settings,
+  one shown at a time. *Mix* holds the opacity, *Shape only* (keep the effect inside the
+  element's shape) and *Camera static*; *Place* holds where the effect sits.
+
+<img src="screens/fx-blend.jpg" width="300"> <img src="screens/fx-menu.jpg" width="300">
+
+Blend modes are grouped: *Normal* (Replace, Over, Behind), *Darken*, *Lighten*, *Contrast*,
+*Difference* and *Color parts* (Color, Hue, Luminosity).
+
+The **⋮ menu** of an effect copies it, duplicates it, packs it into an FX Bundle, deletes it, or
+links it. Its clipboard lists recently copied effects: paste one as new, paste over, or link.
+
+Above the stack: **copy all effects**, **paste effects as new**, and **add a node system**.
+
+## Step 3: build your own effect with nodes
+
+![Node editor overview](img/overview-nodes.png)
+
+1. Tap the **node system** button above the stack (or **Edit nodes** on a Node effect).
+2. The node editor opens under the preview. Tap **+** to add a node; nodes are grouped by kind
+   (Input, Texture, Color, Math, Vector, Filter, Output, Layout). The **?** on each explains it.
+3. Drag from an output dot (right side of a node) to an input dot (left side) to connect.
+   Tap a wire to select it; **+** then inserts a node into that wire.
+4. Whatever reaches the **Output** node is the effect's result.
+5. Use the eye to preview any node's output, **…** for node actions (including saving as a
+   prefab), and ✕ to close.
+
+<img src="screens/nodes-add.jpg" width="320">
+
+For the full node reference see [docs/node-system.md](../node-system.md).
+
+Next: [Reuse →](06-reuse.md)

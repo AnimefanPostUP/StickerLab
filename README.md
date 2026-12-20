@@ -4,6 +4,9 @@ Android 16 (API 33+) companion app to **StickerCreator**: turns stickers into fu
 Same look and controls as StickerCreator (Material 3 dynamic colors, fill sliders with
 illustrated tracks, icon tabs over a fixed-height panel, hover panels, undo / redo).
 
+**New here? Read the [user guide](docs/guide/README.md)**: step-by-step pages with screenshots
+and annotated overview sheets of every screen.
+
 ## Build
 
 Requires JDK 17+ and the Android SDK (platform 36). On this machine:
