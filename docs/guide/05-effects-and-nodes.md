@@ -33,6 +33,9 @@ On each effect card:
 
 - **Name**: tap to fold the card, hold to fold all. The drag handle on the left reorders.
 - **Blend chip** (for example *Color ▾*): **tap = next blend mode**, **hold = menu of all modes**.
+  On a **Background**, the first effect that draws has nothing below it inside the element, so its
+  chip is outlined in orange and reads *Scene: Normal ▾*: it sets how the whole Background blends
+  over the elements below it (the same as Element › Blend mode).
 - **↑ ↓**: move it in the stack (hold: all the way to the top / bottom).
 - **⋮**: copy, duplicate, pack, delete, link (see below).
 - **Switch**: turn it off without deleting it.

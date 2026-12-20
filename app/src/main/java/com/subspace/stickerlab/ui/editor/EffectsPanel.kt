@@ -242,6 +242,12 @@ fun EffectsPanel(
     // Bones are set in their own tab (they stay in the stack: the effects after them see the bent picture).
     // Shown like Layers: the last one applied on top, the first one at the bottom.
     val shown = el.mods.filter { it.type != ModType.BEND }.asReversed()
+    // a Background starts empty: its first drawn effect has nothing to blend with inside the
+    // element, so its blend chip shows and sets the Background's own blend over the scene instead
+    // (the effect's stored blend stays untouched). Not a Mask border: that one does cut below.
+    val sceneMixId = if (el.kind != ElementKind.BACKGROUND || el.pattern.on) null else
+        el.mods.firstOrNull { it.on && !it.type.isText && !com.subspace.stickerlab.anim.ScreenDefault.on(it, el) }
+            ?.takeIf { it.type != ModType.BEND && it.blend != ModBlend.MASK }?.id
     val shownNow by androidx.compose.runtime.rememberUpdatedState(shown)
     // dragging an effect by its handle: which one, how far it is from its place (px), the cards' heights
     var dragId by remember { mutableStateOf<String?>(null) }
@@ -281,12 +287,16 @@ fun EffectsPanel(
                 ModCard(
                     m, i, shown.size, el.id, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace,
                     onMenu = { host?.open(Props.mod(el.id, m.id)) }, onTiming = { onTiming("fx:${m.id}") }, dragHandle = handle,
+                    sceneBlend = if (m.id == sceneMixId) el.blend else null,
                 )
             }
         }
     }
     if (shown.size != el.mods.size) Hint("This element has Bones: they are set in the Bones tab.")
 }
+
+/** Light orange: the chip of a Background's first drawn effect, which sets the Background's blend over the scene. */
+private val SCENE_BLEND_ORANGE = Color(0xFFFFB74D)
 
 /** How long an effect's drag handle has to be held before it drags (with the Hold to drag setting). */
 private const val HANDLE_HOLD_MS = 150L
@@ -344,6 +354,8 @@ private fun ModCard(
     onTiming: () -> Unit = {},
     /** The drag handle's gesture (drag the card to another place in the list). */
     dragHandle: Modifier = Modifier,
+    /** Set on a Background's first drawn effect: its chip shows and sets the element's blend over the scene. */
+    sceneBlend: com.subspace.stickerlab.data.ElementBlend? = null,
 ) {
     // per element and effect, so it stays put when switching tabs / elements or moving effects
     com.subspace.stickerlab.ui.common.Folds.Init()
@@ -390,7 +402,24 @@ private fun ModCard(
             )
             // the blend mode: tap for the next one, hold for a menu of them (as the add menu's Blend)
             var blendMenu by remember { mutableStateOf(false) }
-            Box {
+            if (sceneBlend != null) Box {
+                // a Background's first drawn effect: the element's blend over the scene, outlined
+                val bs = com.subspace.stickerlab.data.ElementBlend.entries
+                val pick = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { it.copy(blend = b) } }
+                val chip = RoundedCornerShape(6.dp)
+                Text(
+                    "Scene: " + sceneBlend.label + " ▾", fontSize = 10.sp, color = SCENE_BLEND_ORANGE, maxLines = 1,
+                    modifier = Modifier.holdHint(index == 0).clip(chip)
+                        .combinedClickable(
+                            onClickLabel = "Next blend mode of the Background over the scene", onLongClickLabel = "All blend modes",
+                            onClick = { pick(bs[(bs.indexOf(sceneBlend) + 1) % bs.size]) },
+                            onLongClick = { blendMenu = true },
+                        )
+                        .border(1.5.dp, SCENE_BLEND_ORANGE, chip)
+                        .background(SCENE_BLEND_ORANGE.copy(alpha = 0.10f)).padding(horizontal = 5.dp, vertical = 3.dp),
+                )
+                com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, bs.map { it.label }, bs.indexOf(sceneBlend), "Blend over the scene") { i -> pick(bs[i]) }
+            } else Box {
                 Text(
                     m.blend.label + " ▾", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1,
                     modifier = Modifier.holdHint(index == 0).clip(RoundedCornerShape(6.dp))
