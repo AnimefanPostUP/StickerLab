@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -107,6 +108,29 @@ internal object NodeStack {
 
     fun measured(id: String, h: Float) { if (measured[id] != h) measured[id] = h }
 
+    /**
+     * Where rows of a stack's list are, measured (dp from the list's top to the row's middle, by
+     * node id and row key): a driven value's slider (its socket key, `d~…`) and an effect's bar
+     * (`bar~<effect id>`). A driven value's socket sits there, on the left edge ([NodeLayout.inPos]).
+     */
+    private val rows = mutableStateMapOf<String, Float>()
+
+    fun rowY(node: String, key: String): Float? = rows["$node|$key"]
+    fun placeRow(node: String, key: String, y: Float) { val k = "$node|$key"; if (rows[k] != y) rows[k] = y }
+    fun dropRow(node: String, key: String) { rows.remove("$node|$key") }
+    fun barKey(mod: String) = "bar~$mod"
+
+    /** A driven value's factor socket ([EffectDrives.Drive.sock]). */
+    fun isDriveSock(key: String) = key.startsWith("d~")
+
+    /**
+     * Driven values' sockets sit level with their sliders in the list (their factor slider under
+     * the value) while the inputs are on the left edge, the default; on another edge they stay rows
+     * of the top section.
+     */
+    fun socketsInList(n: GNode) = com.subspace.stickerlab.data.NodeSides.inSides(com.subspace.stickerlab.data.NodeSides.of(n))[0] ==
+        com.subspace.stickerlab.data.NodeSides.LEFT
+
     private fun estimate(n: GNode): Float = 8f + 36f + (if (n.mods.isEmpty()) 30f else 0f) + n.mods.sumOf { fx ->
         val open = Folds.isOpen(foldKey(fx), default = false)
         (34f + if (open) 40f * (fx.spec.params.size + fx.spec.colors.count { !it.hidden } + 1) else 0f).toDouble()
@@ -121,6 +145,34 @@ internal object NodeStack {
         graph = fx.graph?.let { g -> g.copy(nodes = g.nodes.map { n -> n.copy(mods = n.mods.map(::fresh)) }) },
     )
 }
+
+/**
+ * Reports where rows of a stack's list are to [NodeStack] ([NodeStack.placeRow]): relative to the
+ * list, so the card's zoom does not matter. A row reports when it is placed; the list re-reports
+ * all rows when it moves (a row may be placed before the list is).
+ */
+internal class StackRows(private val node: String, private val density: Float) {
+    private var list: androidx.compose.ui.layout.LayoutCoordinates? = null
+    private val seen = HashMap<String, androidx.compose.ui.layout.LayoutCoordinates>()
+
+    fun list(c: androidx.compose.ui.layout.LayoutCoordinates) { list = c; for ((k, rc) in seen) place(k, rc) }
+    fun row(key: String, c: androidx.compose.ui.layout.LayoutCoordinates) { seen[key] = c; place(key, c) }
+    fun gone(key: String) { seen.remove(key); NodeStack.dropRow(node, key) }
+
+    private fun place(key: String, c: androidx.compose.ui.layout.LayoutCoordinates) {
+        val l = list ?: return
+        if (!l.isAttached || !c.isAttached) return
+        NodeStack.placeRow(node, key, (l.localPositionOf(c, Offset.Zero).y + c.size.height / 2f) / density)
+    }
+}
+
+/** Marks a row of a stack's list for [StackRows]; forgets it when it leaves (an effect folded or deleted). */
+@Composable
+private fun rowSpot(rows: StackRows, key: String): Modifier {
+    androidx.compose.runtime.DisposableEffect(rows, key) { onDispose { rows.gone(key) } }
+    return Modifier.onGloballyPositioned { rows.row(key, it) }
+}
+
 
 @Composable
 internal fun EffectStackCard(
@@ -147,6 +199,9 @@ internal fun EffectStackCard(
     var adding by remember { mutableStateOf(false) }
     // the editor's add-effect menu, aimed at this stack (its own small menu where there is none)
     val stackMenu = LocalStackFxMenu.current
+    // where the driven values' rows are, for their sockets (left edge, level with the slider)
+    val rows = remember(n.id, density) { StackRows(n.id, density) }
+    val inList = NodeStack.socketsInList(n)
     Box(Modifier.cardAt(screen, zoom, density, pad, lay.w)) {
         Column(
             Modifier.padding(horizontal = pad.dp).width(lay.w.dp)
@@ -190,7 +245,8 @@ internal fun EffectStackCard(
                 TopSection(lay, ed, ed.mod(), g0.links.filter { it.to == n.id }.map { it.input }.toSet(), cat)
                 // the effects, as in the Effects tab: the top one is applied last (on top)
                 Column(
-                    Modifier.fillMaxWidth().claimsCanvas().onSizeChanged { NodeStack.measured(n.id, it.height / density) }.padding(horizontal = 6.dp, vertical = 4.dp),
+                    Modifier.fillMaxWidth().claimsCanvas().onSizeChanged { NodeStack.measured(n.id, it.height / density) }
+                        .onGloballyPositioned { rows.list(it) }.padding(horizontal = 6.dp, vertical = 4.dp),
                 ) {
                     if (mods.isEmpty()) Text(
                         "No effects yet: the image passes through.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -198,7 +254,7 @@ internal fun EffectStackCard(
                     )
                     val count = mods.size
                     for ((shownAt, fx) in mods.asReversed().withIndex()) androidx.compose.runtime.key(fx.id) {
-                        StackModCard(n, fx, shownAt, count, ed, edit)
+                        StackModCard(n, fx, shownAt, count, ed, edit, rows, inList)
                     }
                     Row(
                         Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(RoundedCornerShape(8.dp))
@@ -255,7 +311,11 @@ internal fun EffectStackCard(
 /** One effect of a stack: its bar (fold, name, on / off, menu) and, open, its settings. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun StackModCard(n: GNode, fx: VisualMod, shownAt: Int, count: Int, ed: NodeEd, edit: (Boolean, (List<VisualMod>) -> List<VisualMod>) -> Unit) {
+private fun StackModCard(
+    n: GNode, fx: VisualMod, shownAt: Int, count: Int, ed: NodeEd, edit: (Boolean, (List<VisualMod>) -> List<VisualMod>) -> Unit,
+    /** Where its rows are ([NodeStack.rowY]); [inList]: driven values' sockets and factors sit in this card. */
+    rows: StackRows, inList: Boolean,
+) {
     val key = NodeStack.foldKey(fx)
     val open = Folds.isOpen(key, default = false)
     val set: (VisualMod, Boolean) -> Unit = { nm, live -> edit(live) { l -> l.map { if (it.id == fx.id) nm else it } } }
@@ -272,7 +332,8 @@ private fun StackModCard(n: GNode, fx: VisualMod, shownAt: Int, count: Int, ed: 
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 4.dp),
     ) {
-        Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+        // folded: its driven values' sockets sit at this bar
+        Row(Modifier.fillMaxWidth().height(30.dp).then(rowSpot(rows, NodeStack.barKey(fx.id))), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Fold" else "Unfold",
                 Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { Folds.set(key, !open) },
@@ -354,7 +415,8 @@ private fun StackModCard(n: GNode, fx: VisualMod, shownAt: Int, count: Int, ed: 
             if (!EffectDrives.drivable(p)) { own(); return@forEach }
             val d = EffectDrives.Drive(fx.id, p.key)
             val driven = d.id in n.drive
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // driven: its socket is on the card's left edge, level with this row
+            Row(if (driven && inList) rowSpot(rows, d.sock) else Modifier, verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { own() }
                 // drive from the graph: an input socket on the node (0 = this value, 1 = the "to" value)
                 Icon(
@@ -362,6 +424,12 @@ private fun StackModCard(n: GNode, fx: VisualMod, shownAt: Int, count: Int, ed: 
                     Modifier.size(24.dp).clip(CircleShape).clickable { toggleDrive(ed, n.id, d, p, fx) }.padding(3.dp),
                     tint = if (driven) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                 )
+            }
+            if (driven && inList) {
+                // its factor (0 = this value, 1 = the "to" value) while nothing is wired in: as the other nodes' inputs
+                val g = ed.graph()
+                val sock = NodeLib.of(n)?.ins?.firstOrNull { it.key == d.sock }
+                if (sock != null && g.linkInto(n.id, d.sock) == null) InputRow(n, sock, ed, ed.mod(), false, g.exposed, label = "${p.label} · factor")
             }
             if (driven) {
                 val toKey = NodeGraph.key(n.id, d.to)

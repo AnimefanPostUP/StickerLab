@@ -155,7 +155,14 @@ unit, anchor, element box, frame box, seed), `ImgSize`, `Motion` (a Motion stack
 **Driven effect values** (`anim/EffectDrives.kt`). In an Effect stack card, the ⇥ button beside a
 number value of an effect adds it to `GNode.drive`. The node gets an input socket for it: a factor
 0..1, where 0 = the effect's own value and 1 = its "to" value (a node value, shown under the effect's
-value while driven). The effects themselves are not changed:
+value while driven). The effects themselves are not changed.
+
+Where the socket shows (view only): while the node's inputs are on the left edge (the default),
+a driven value's socket sits on the left edge level with its slider in the card's list, and its
+factor slider (shown while nothing is wired in) is a row under the value. Folded, the effect's
+bar holds its sockets. The rows are measured (`StackRows` → `NodeStack.rowY`, dp from the list's
+top) and read by `NodeLayout.inPos`. With the inputs on another edge they stay rows of the top
+section, as before. The computation:
 
 - Factor the same everywhere: one `Stack` stage whose `Override` sets the value
   (`from + (to − from) · t`, rounded for whole-number values) when the frame is drawn
@@ -249,7 +256,7 @@ Every edit goes through `NodeEd` (`NodeEditor.kt`): `change(live, f)`, `setGraph
 | `NodeEditor.kt` | `NodeEditor` (canvas, pan/zoom, toolbar, wires drawing, drops, add menu, node action panel, preview circle), `NodeEd`, `AddReq`, `typeColor`, `ToolButton`, `AddNodePanel` |
 | `NodeCards.kt` | `NodeLayout` (all card geometry: `HEAD 28`, `ROW 24`, `PROP 28`, `FOOT 6`; socket positions; widths), `NodeCard`, `SocketDot` (drag = wire, tap, hold = quick menu), `NodeAction` + `ActionsBody` (the settings panel), `NumField`, `OpPicker`/`OpMenu`, `quickNodes`/`LocalSockQuick` |
 | `NodeView.kt` | `ScopeView` (the laid-out scope: nodes, groups, sockets, link ends; **hides the Preview node**), `connect`, `insetNode`, `junction`, `cutLinks`, `autoSpace`, `spaceNewLinks`, wire routing (`wireCorners`, `sideCorners`, `wirePolyline`, slopes), socket copy/paste |
-| `NodeStackCard.kt` | Effect stack card (the Effects tab's list inside a node) |
+| `NodeStackCard.kt` | Effect stack card (the Effects tab's list inside a node); `StackRows` measures where its rows are (driven values' sockets) |
 | `NodeMathStack.kt` | Math / Vector math step list (add, duplicate, move, delete; per-step op picker) |
 | `NodeMotionStack.kt` | Motion stack card (`NodeMotion` sizes and params, `MotionList`, `MotionItem`, fallback `MotionPicker`) |
 | `NodeCurveEditor.kt` | Float curve in-card builder (Joint box, trash, drag joints; card-local coordinates because cards are zoomed with a `graphicsLayer`) |
