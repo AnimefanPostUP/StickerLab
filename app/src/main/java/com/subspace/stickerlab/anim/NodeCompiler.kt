@@ -91,10 +91,15 @@ internal object NodeCompiler {
     /** The type output [out] of node [id] gives (Reroute: what comes in), for the editor's wires. */
     fun outType(g: NodeGraph, id: String, out: String, depth: Int = 0): ST {
         val n = g.node(id) ?: return ST.FLOAT
-        if (n.type == NodeLib.REROUTE) {
+        if (n.type == NodeLib.REROUTE || n.type == NodeGraph.JUMP_IN) {
             if (depth > 32) return ST.FLOAT
-            val l = g.linkInto(id, "in") ?: return ST.FLOAT
+            val l = g.linkInto(id, "in") ?: return ST.ANY
             return outType(g, l.from, l.out, depth + 1)
+        }
+        if (n.type == NodeGraph.JUMP_OUT) {
+            if (depth > 32) return ST.FLOAT
+            val j = g.nodes.firstOrNull { it.type == NodeGraph.JUMP_IN && it.ref == n.ref } ?: return ST.ANY
+            return outType(g, j.id, "in", depth + 1)
         }
         return NodeLib.def(n.type)?.output(out)?.type ?: ST.FLOAT
     }
@@ -145,6 +150,13 @@ internal object NodeCompiler {
             if (n.type == NodeLib.REROUTE) {
                 if (depth > 64) return null
                 val l = link(id, "in") ?: return null
+                return outputOf(l.from, l.out, depth + 1)
+            }
+            if (n.type == NodeGraph.JUMP_OUT) {
+                // a wireless link: what the Jump in of the same name gets
+                if (depth > 64) { err(id, "Jumps go round in a loop"); return null }
+                val j = g.nodes.firstOrNull { it.type == NodeGraph.JUMP_IN && it.ref == n.ref && !it.muted } ?: run { err(id, "No Jump in named ${n.ref}"); return null }
+                val l = link(j.id, "in") ?: return null
                 return outputOf(l.from, l.out, depth + 1)
             }
             val sock = def.output(key) ?: return null

@@ -19,7 +19,9 @@ import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Compress
+import androidx.compose.material.icons.filled.CropFree
 import androidx.compose.material.icons.filled.Cyclone
 import androidx.compose.material.icons.filled.Deblur
 import androidx.compose.material.icons.filled.FilterBAndW
@@ -144,6 +146,7 @@ internal fun nodeLook(d: NodeDef): NodeLook = when (d.id) {
     NodeLib.OUTPUT -> look(Icons.Filled.Output, 0xFF5A5A5A)
     NodeLib.VIEWER -> look(Icons.Filled.Visibility, 0xFF3F9A5A)
     NodeLib.REROUTE -> look(Icons.Filled.AltRoute, 0xFF4A4A4A)
+    com.subspace.stickerlab.data.NodeGraph.JUMP_IN, com.subspace.stickerlab.data.NodeGraph.JUMP_OUT -> look(Icons.Filled.Bolt, 0xFFB8A12C)
     else -> look(Icons.Filled.Tune, d.cat.color)
 }
 
@@ -181,4 +184,35 @@ internal fun nodeTrack(key: String, label: String): SliderTrack = when (label) {
     "Green" -> GREEN
     "Blue" -> BLUE
     else -> trackOf(nodeTrackHint(key, label))
+}
+
+/** A category's light color (header icons, the add menu's chips and tiles), from the design. */
+internal fun catLight(c: com.subspace.stickerlab.anim.NodeCat): Color = when (c) {
+    com.subspace.stickerlab.anim.NodeCat.INPUT -> Color(0xFFF87171)
+    com.subspace.stickerlab.anim.NodeCat.TEXTURE -> Color(0xFFFB923C)
+    com.subspace.stickerlab.anim.NodeCat.COLOR -> Color(0xFFFACC15)
+    com.subspace.stickerlab.anim.NodeCat.CONVERTER -> Color(0xFF60A5FA)
+    com.subspace.stickerlab.anim.NodeCat.VECTOR -> Color(0xFFB69DF8)
+    com.subspace.stickerlab.anim.NodeCat.FILTER -> Color(0xFF2DD4BF)
+    com.subspace.stickerlab.anim.NodeCat.OUTPUT -> Color(0xFFD4D4D8)
+    com.subspace.stickerlab.anim.NodeCat.LAYOUT -> Color(0xFFA1A1AA)
+}
+
+/** A category's chip in the add menu: its icon and name (Converter shows as Math). */
+internal fun catChip(c: com.subspace.stickerlab.anim.NodeCat): Pair<androidx.compose.ui.graphics.vector.ImageVector, String> = when (c) {
+    com.subspace.stickerlab.anim.NodeCat.INPUT -> Icons.Filled.Layers to "Input"
+    com.subspace.stickerlab.anim.NodeCat.TEXTURE -> Icons.Filled.Grain to "Texture"
+    com.subspace.stickerlab.anim.NodeCat.COLOR -> Icons.Filled.Palette to "Color"
+    com.subspace.stickerlab.anim.NodeCat.CONVERTER -> Icons.Filled.Calculate to "Math"
+    com.subspace.stickerlab.anim.NodeCat.VECTOR -> Icons.Filled.Functions to "Vector"
+    com.subspace.stickerlab.anim.NodeCat.FILTER -> Icons.Filled.BlurOn to "Filter"
+    com.subspace.stickerlab.anim.NodeCat.OUTPUT -> Icons.Filled.Output to "Output"
+    com.subspace.stickerlab.anim.NodeCat.LAYOUT -> Icons.Filled.CropFree to "Layout"
+}
+
+/** Sub-headings inside a category of the add menu (the Texture nodes); others have none. */
+internal fun nodeSubgroup(id: String): String? = when (id) {
+    "noise", "voronoi", "wave", "magic", "white_noise" -> "Procedural"
+    "gradient", "checker", "brick", "sample" -> "Pattern & image"
+    else -> null
 }

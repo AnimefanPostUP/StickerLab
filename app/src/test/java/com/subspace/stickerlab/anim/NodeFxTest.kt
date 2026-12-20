@@ -74,7 +74,7 @@ class NodeFxTest {
             val m = single(def.id)
             try {
                 val plan = NodePlans.of(m.graph!!, m)
-                val errs = plan.errors.filterKeys { def.id != NodeLib.PICTURE }
+                val errs = plan.errors.filterKeys { def.id != NodeLib.PICTURE && def.id != NodeGraph.JUMP_OUT }
                 if (errs.isNotEmpty()) failures += "${def.id}: $errs"
                 // the shaders of every stage print and look whole
                 val codes = plan.stages.filterIsInstance<NodeStage.Field>().map { plan.code(it.v) } + if (plan.outImg < 0) listOf(plan.code(plan.out)) else emptyList()

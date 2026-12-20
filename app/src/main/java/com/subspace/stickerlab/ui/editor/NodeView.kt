@@ -1,0 +1,574 @@
+package com.subspace.stickerlab.ui.editor
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.subspace.stickerlab.anim.NodeCompiler
+import com.subspace.stickerlab.anim.NodeLib
+import com.subspace.stickerlab.anim.ST
+import com.subspace.stickerlab.anim.Sock
+import com.subspace.stickerlab.data.GGroup
+import com.subspace.stickerlab.data.GLink
+import com.subspace.stickerlab.data.GNode
+import com.subspace.stickerlab.data.GPort
+import com.subspace.stickerlab.data.GRef
+import com.subspace.stickerlab.data.NodeGraph
+import com.subspace.stickerlab.data.VisualMod
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/*
+ * What the node editor shows of a graph (docs/node-effects.md §2, R17–R19): the scope being shown
+ * (the top or a group, [ScopeView]), where every socket of its cards is, how wires run (rounded
+ * orthogonal lanes with hops where they cross, curves or straight lines) and the operations of the
+ * selection and connection tools. All in canvas dp; the panel turns them into screen pixels.
+ */
+
+/** The Group input / Group output cards inside a group (item ids of [ScopeView]). */
+internal const val SCOPE_IN = "@in"
+internal const val SCOPE_OUT = "@out"
+/** The port key of the "+" row of a Group input / output card: a new port. */
+internal const val NEW_PORT = "+"
+
+/** A port of a group with the socket it stands for ([sock]: type and name), and the node of its first target. */
+internal class PortSock(val port: GPort, val sock: Sock, val node: GNode?) {
+    val label get() = port.label.ifBlank { sock.label }
+}
+
+/** A group card: header, its outputs, then its inputs (as a node card). */
+internal class GroupLayout(val gr: GGroup, val x: Float, val y: Float, val ins: List<PortSock>, val outs: List<PortSock>) {
+    val w = 176f
+    val h = if (gr.collapsed) NodeLayout.HEAD else NodeLayout.HEAD + (outs.size + ins.size) * NodeLayout.ROW + NodeLayout.FOOT
+    fun outPos(key: String): Offset? {
+        val i = outs.indexOfFirst { it.port.key == key }.takeIf { it >= 0 } ?: return null
+        return if (gr.collapsed) Offset(x + w, y + NodeLayout.HEAD / 2) else Offset(x + w, y + NodeLayout.HEAD + i * NodeLayout.ROW + NodeLayout.ROW / 2)
+    }
+    fun inPos(key: String): Offset? {
+        val i = ins.indexOfFirst { it.port.key == key }.takeIf { it >= 0 } ?: return null
+        return if (gr.collapsed) Offset(x, y + NodeLayout.HEAD / 2) else Offset(x, y + NodeLayout.HEAD + (outs.size + i) * NodeLayout.ROW + NodeLayout.ROW / 2)
+    }
+}
+
+/** The Group input ([input]: its ports are outputs, on the right) or Group output card of the group shown, with a "+" row. */
+internal class PortCardLayout(val input: Boolean, val x: Float, val y: Float, val ports: List<PortSock>) {
+    val w = 132f
+    val h = NodeLayout.HEAD + (ports.size + 1) * NodeLayout.ROW + NodeLayout.FOOT
+    fun pos(key: String): Offset? {
+        val i = if (key == NEW_PORT) ports.size else ports.indexOfFirst { it.port.key == key }.takeIf { it >= 0 } ?: return null
+        return Offset(if (input) x + w else x, y + NodeLayout.HEAD + i * NodeLayout.ROW + NodeLayout.ROW / 2)
+    }
+}
+
+/** Where a wire being dragged comes from. */
+internal sealed class Src {
+    data class Real(val node: String, val out: String) : Src()
+    /** A Group input port of the group shown: what feeds it outside. */
+    data class ScopeIn(val port: String) : Src()
+    object ScopeInNew : Src()
+}
+
+/** Where a wire being dragged goes to. */
+internal sealed class Dst {
+    data class Real(val node: String, val input: String) : Dst()
+    /** An input of a group card: all its targets. */
+    data class Group(val group: String, val port: String) : Dst()
+    /** A Group output port of the group shown (the output it shows is replaced). */
+    data class ScopeOut(val port: String) : Dst()
+    object ScopeOutNew : Dst()
+}
+
+/**
+ * The cards of [scope] (null = the top): its nodes ([layoutOf]), the group cards packed in it and,
+ * inside a group, its Group input / output cards. [shift] moves cards being dragged (item id →
+ * offset) before anyone asks where they are.
+ */
+internal class ScopeView(val g: NodeGraph, val scope: String?, layoutOf: (GNode) -> NodeLayout, shift: (String) -> Offset) {
+    val nodes: List<NodeLayout> = g.nodes.filter { it.group == scope }.map { n ->
+        val d = shift(n.id)
+        layoutOf(if (d == Offset.Zero) n else n.copy(x = n.x + d.x, y = n.y + d.y))
+    }
+    private val byNode = nodes.associateBy { it.n.id }
+    val groups: List<GroupLayout> = g.groups.filter { it.parent == scope }.map { gr -> val d = shift(gr.id); GroupLayout(gr, gr.x + d.x, gr.y + d.y, gr.ins.map { inSock(it) }, gr.outs.map { outSock(it) }) }
+    private val byGroup = groups.associateBy { it.gr.id }
+    val here: GGroup? = g.group(scope)
+    val inCard: PortCardLayout? = here?.let { h -> val d = shift(SCOPE_IN); PortCardLayout(true, h.inX + d.x, h.inY + d.y, h.ins.map { inSock(it) }) }
+    val outCard: PortCardLayout? = here?.let { h -> val d = shift(SCOPE_OUT); PortCardLayout(false, h.outX + d.x, h.outY + d.y, h.outs.map { outSock(it) }) }
+
+    fun node(id: String) = byNode[id]
+    fun group(id: String) = byGroup[id]
+
+    private fun inSock(p: GPort): PortSock {
+        val t = p.targets.firstOrNull()
+        val n = t?.let { g.node(it.node) }
+        val s = n?.let { NodeLib.def(it.type)?.input(t.key) } ?: Sock(t?.key ?: "", t?.key ?: "", ST.ANY)
+        return PortSock(p, s, n)
+    }
+
+    private fun outSock(p: GPort): PortSock {
+        val r = p.targets.firstOrNull()
+        val n = r?.let { g.node(it.node) }
+        val d = n?.let { NodeLib.def(it.type) }
+        val label = d?.output(r.key)?.label?.takeIf { it.isNotBlank() }?.let { if ((d.outs.size) > 1) "${d.label} › $it" else d.label } ?: d?.label ?: (r?.key ?: "")
+        return PortSock(p, Sock(r?.key ?: "", label, if (r == null) ST.ANY else NodeCompiler.outType(g, r.node, r.key)), n)
+    }
+
+    /** The link from outside group [gr] into its port [p], if any (what feeds it). */
+    fun feed(gr: String, p: GPort): GLink? = g.links.firstOrNull { l -> p.targets.any { it.node == l.to && it.key == l.input } && !g.inGroup(l.from, gr) }
+
+    /** Where link [l] starts and ends here; null = not shown (outside, or inside one group card). */
+    fun ends(l: GLink): Pair<Offset, Offset>? {
+        val sv = g.shownAs(l.from, scope)
+        val dv = g.shownAs(l.to, scope)
+        if (sv == null && dv == null) return null
+        if (sv != null && sv == dv) return null
+        val a = when {
+            sv == null -> inCard?.ports?.firstOrNull { p -> p.port.targets.any { it.node == l.to && it.key == l.input } }?.let { inCard.pos(it.port.key) }
+            byNode[sv] != null -> byNode[sv]!!.outPos(l.out)
+            else -> byGroup[sv]?.let { gl -> gl.outs.firstOrNull { p -> p.port.targets.any { it.node == l.from && it.key == l.out } }?.let { gl.outPos(it.port.key) } }
+        } ?: return null
+        val b = when {
+            dv == null -> outCard?.ports?.firstOrNull { p -> p.port.targets.any { it.node == l.from && it.key == l.out } }?.let { outCard.pos(it.port.key) }
+            byNode[dv] != null -> byNode[dv]!!.inPos(l.input)
+            else -> byGroup[dv]?.let { gl -> gl.ins.firstOrNull { p -> p.port.targets.any { it.node == l.to && it.key == l.input } }?.let { gl.inPos(it.port.key) } }
+        } ?: return null
+        return a to b
+    }
+
+    /** The links shown here (with where they run), each once; a group input fed by one output draws one wire per card. */
+    fun shown(): List<Pair<GLink, Pair<Offset, Offset>>> {
+        val seen = HashSet<Pair<Offset, Offset>>()
+        return g.links.mapNotNull { l -> ends(l)?.takeIf { seen.add(it) }?.let { l to it } }
+    }
+
+    /** Every output here a wire can start from or be dropped on, with where it is. */
+    fun outputs(): List<Pair<Offset, Src>> = buildList {
+        for (l in nodes) for (s in l.outs) l.outPos(s.key)?.let { add(it to Src.Real(l.n.id, s.key)) }
+        for (gl in groups) for (p in gl.outs) p.port.targets.firstOrNull()?.let { r -> gl.outPos(p.port.key)?.let { add(it to Src.Real(r.node, r.key)) } }
+        inCard?.let { c -> for (p in c.ports) c.pos(p.port.key)?.let { add(it to Src.ScopeIn(p.port.key)) }; c.pos(NEW_PORT)?.let { add(it to Src.ScopeInNew) } }
+    }
+
+    /** Every input here a wire can end at, with where it is. */
+    fun inputs(): List<Pair<Offset, Dst>> = buildList {
+        for (l in nodes) for (s in l.ins) l.inPos(s.key)?.let { add(it to Dst.Real(l.n.id, s.key)) }
+        for (gl in groups) for (p in gl.ins) gl.inPos(p.port.key)?.let { add(it to Dst.Group(gl.gr.id, p.port.key)) }
+        outCard?.let { c -> for (p in c.ports) c.pos(p.port.key)?.let { add(it to Dst.ScopeOut(p.port.key)) }; c.pos(NEW_PORT)?.let { add(it to Dst.ScopeOutNew) } }
+    }
+
+    /** The box of every card here (item id → rect), for selecting and fitting. */
+    fun boxes(): Map<String, Rect> = buildMap {
+        for (l in nodes) put(l.n.id, Rect(l.n.x, l.n.y, l.n.x + l.w, l.n.y + l.h))
+        for (gl in groups) put(gl.gr.id, Rect(gl.x, gl.y, gl.x + gl.w, gl.y + gl.h))
+        inCard?.let { put(SCOPE_IN, Rect(it.x, it.y, it.x + it.w, it.y + it.h)) }
+        outCard?.let { put(SCOPE_OUT, Rect(it.x, it.y, it.x + it.w, it.y + it.h)) }
+    }
+
+    /** The real nodes standing behind items [items] (nodes, and every node of a group card). */
+    fun realNodes(items: Set<String>): Set<String> = g.nodes.filter { n -> n.id in items || items.any { g.group(it) != null && g.inGroup(n.id, it) } }.map { it.id }.toSet()
+}
+
+/** [g] with [src] linked to [dst] (shown in [scope]); unchanged when it cannot be. */
+internal fun connect(g: NodeGraph, scope: String?, src: Src, dst: Dst): NodeGraph {
+    val here = g.group(scope)
+    fun scopePort(k: String) = here?.ins?.firstOrNull { it.key == k }
+    fun withPort(gg: NodeGraph, f: (GGroup) -> GGroup) = if (here == null) gg else gg.copy(groups = gg.groups.map { if (it.id == here.id) f(it) else it })
+    /** The outside output feeding Group input port [p] of the group shown. */
+    fun outside(p: GPort): GLink? = g.links.firstOrNull { l -> p.targets.any { it.node == l.to && it.key == l.input } && here != null && !g.inGroup(l.from, here.id) }
+    val targets: List<GRef> = when (dst) {
+        is Dst.Real -> listOf(GRef(dst.node, dst.input))
+        is Dst.Group -> g.group(dst.group)?.ins?.firstOrNull { it.key == dst.port }?.targets.orEmpty()
+        else -> emptyList()
+    }
+    return when (src) {
+        is Src.Real -> when (dst) {
+            is Dst.Real, is Dst.Group -> targets.fold(g) { gg, t -> gg.withLink(GLink(src.node, src.out, t.node, t.key)) }
+            is Dst.ScopeOutNew -> withPort(g) { it.copy(outs = it.outs + GPort("", "", listOf(GRef(src.node, src.out)))) }
+            is Dst.ScopeOut -> {
+                // the port shows another output: the links reading it outside follow
+                val p = here?.outs?.firstOrNull { it.key == dst.port } ?: return g
+                val old = p.targets.firstOrNull() ?: return g
+                val gg = withPort(g) { gr -> gr.copy(outs = gr.outs.map { if (it.key == dst.port) it.copy(targets = listOf(GRef(src.node, src.out))) else it }) }
+                gg.copy(links = gg.links.map { l -> if (l.from == old.node && l.out == old.key && !g.inGroup(l.to, here.id)) l.copy(from = src.node, out = src.out) else l })
+            }
+        }
+        is Src.ScopeIn -> {
+            val p = scopePort(src.port) ?: return g
+            if (targets.isEmpty()) return g
+            val fed = outside(p)
+            val gg = withPort(g) { gr -> gr.copy(ins = gr.ins.map { if (it.key == p.key) it.copy(targets = (it.targets + targets).distinct()) else it }) }
+            if (fed == null) gg else targets.fold(gg) { a, t -> a.withLink(GLink(fed.from, fed.out, t.node, t.key)) }
+        }
+        Src.ScopeInNew -> if (targets.isEmpty()) g else withPort(g) { it.copy(ins = it.ins + GPort("", "", targets)) }
+    }.tidyGroups()
+}
+
+// ---- wires ------------------------------------------------------------------------------------------
+
+/**
+ * The corners a wire from [a] to [b] runs through ([style]: orthogonal ones; curved: just the
+ * ends): out sideways to its lane ([lane], else halfway), up or down, in sideways; a wire going
+ * back (into a card left of it) runs round below.
+ */
+internal fun wireCorners(a: Offset, b: Offset, lane: Float?, style: Int): List<Offset> {
+    if (style == NodeGraph.WIRE_CURVED) return listOf(a, b)
+    if (abs(a.y - b.y) < 0.5f && b.x >= a.x) return listOf(a, b)
+    return if (b.x - a.x >= 24f) {
+        val lx = (lane ?: ((a.x + b.x) / 2f)).coerceIn(a.x + 10f, b.x - 10f)
+        listOf(a, Offset(lx, a.y), Offset(lx, b.y), b)
+    } else {
+        val x1 = max(a.x + 16f, lane ?: (a.x + 16f))
+        val x2 = b.x - 16f
+        val my = if (abs(a.y - b.y) > 60f) (a.y + b.y) / 2f else max(a.y, b.y) + 48f
+        listOf(a, Offset(x1, a.y), Offset(x1, my), Offset(x2, my), Offset(x2, b.y), b)
+    }
+}
+
+/** The upright part of a wire a lane handle moves (its middle and the lane's x), if it has one. */
+internal fun laneHandle(c: List<Offset>): Offset? = if (c.size < 4) null else Offset(c[1].x, (c[1].y + c[2].y) / 2f)
+
+/** A wire as a polyline (a curve sampled), for hit tests. */
+internal fun wirePolyline(a: Offset, b: Offset, lane: Float?, style: Int): List<Offset> {
+    if (style != NodeGraph.WIRE_CURVED) return wireCorners(a, b, lane, style)
+    val dx = max(40f, abs(b.x - a.x) * 0.5f)
+    return (0..16).map { i ->
+        val t = i / 16f; val u = 1 - t
+        Offset(
+            u * u * u * a.x + 3 * u * u * t * (a.x + dx) + 3 * u * t * t * (b.x - dx) + t * t * t * b.x,
+            u * u * u * a.y + 3 * u * u * t * a.y + 3 * u * t * t * b.y + t * t * t * b.y,
+        )
+    }
+}
+
+/** The upright parts of wires (x, y0, y1), where others hop over them. */
+internal class Uprights(val list: List<Triple<Float, Float, Float>>)
+
+internal fun uprightsOf(wires: List<List<Offset>>): Uprights = Uprights(wires.flatMap { c ->
+    c.zipWithNext().filter { (p, q) -> abs(p.x - q.x) < 0.5f && abs(p.y - q.y) > 1f }.map { (p, q) -> Triple(p.x, min(p.y, q.y), max(p.y, q.y)) }
+})
+
+/**
+ * Wire [c] (corners in canvas dp, see [wireCorners]) drawn: [map] = canvas dp → screen px,
+ * [scale] = px per dp; rounded corners, a small hop over the upright parts of other wires
+ * ([others]) on its level parts. [glow]: a wide soft line under it (wires of the selection).
+ */
+internal fun DrawScope.drawWire(c: List<Offset>, style: Int, from: Color, to: Color, scale: Float, map: (Offset) -> Offset, others: Uprights?, glow: Color? = null, width: Float = 2.5f) {
+    val p = Path()
+    if (style == NodeGraph.WIRE_CURVED) {
+        val a = map(c.first()); val b = map(c.last())
+        val dx = max(40f * scale, abs(b.x - a.x) * 0.5f)
+        p.moveTo(a.x, a.y); p.cubicTo(a.x + dx, a.y, b.x - dx, b.y, b.x, b.y)
+    } else {
+        val r = if (style == NodeGraph.WIRE_ROUNDED) 8f else 0f
+        val hop = 5f
+        p.moveTo(map(c[0]).x, map(c[0]).y)
+        for (i in 1 until c.size) {
+            val prev = c[i - 1]; val cur = c[i]
+            val next = c.getOrNull(i + 1)
+            val segLen = (cur - prev).getDistance()
+            // where this part ends: short of the corner by the corner's radius
+            val rr = if (next == null) 0f else min(r, min(segLen / 2f, (next - cur).getDistance() / 2f))
+            val dir = if (segLen > 0f) (cur - prev) / segLen else Offset.Zero
+            val end = cur - dir * rr
+            // hops on level parts over others' upright parts
+            if (others != null && abs(prev.y - cur.y) < 0.5f && segLen > 2 * hop) {
+                val lo = min(prev.x, cur.x) + max(rr, hop) + 1f; val hi = max(prev.x, cur.x) - max(rr, hop) - 1f
+                val xs = others.list.filter { (x, y0, y1) -> x in lo..hi && cur.y > y0 + 1f && cur.y < y1 - 1f }.map { it.first }.distinct()
+                    .sortedBy { if (dir.x >= 0) it else -it }
+                for (x in xs) {
+                    val s = map(Offset(x - hop * dir.x, cur.y)); val e = map(Offset(x + hop * dir.x, cur.y))
+                    p.lineTo(s.x, s.y)
+                    val ctr = map(Offset(x, cur.y)); val rad = hop * scale
+                    p.arcTo(Rect(ctr.x - rad, ctr.y - rad, ctr.x + rad, ctr.y + rad), if (dir.x >= 0) 180f else 0f, if (dir.x >= 0) 180f else -180f, false)
+                    p.lineTo(e.x, e.y)
+                }
+            }
+            val ep = map(end)
+            p.lineTo(ep.x, ep.y)
+            if (next != null && rr > 0f) {
+                val nd = (next - cur) / (next - cur).getDistance()
+                val q = map(cur + nd * rr)
+                val cp = map(cur)
+                p.quadraticTo(cp.x, cp.y, q.x, q.y)
+            }
+        }
+    }
+    val a = map(c.first()); val b = map(c.last())
+    if (glow != null) drawPath(p, glow.copy(alpha = 0.3f), style = Stroke(width = 6.5f * scale, cap = StrokeCap.Round))
+    else drawPath(p, Color.Black.copy(alpha = 0.35f), style = Stroke(width = (width + 2f) * scale, cap = StrokeCap.Round))
+    val brush = if (from == to) Brush.linearGradient(listOf(from, from)) else Brush.linearGradient(listOf(from, to), start = a, end = b)
+    drawPath(p, brush, style = Stroke(width = width * scale, cap = StrokeCap.Round))
+}
+
+/** The distance from [p] to polyline [l]. */
+internal fun distanceTo(l: List<Offset>, p: Offset): Float = l.zipWithNext().minOfOrNull { (a, b) -> segDist(a, b, p) } ?: Float.MAX_VALUE
+
+private fun segDist(a: Offset, b: Offset, p: Offset): Float {
+    val ab = b - a
+    val len2 = ab.x * ab.x + ab.y * ab.y
+    val t = if (len2 <= 0f) 0f else (((p - a).x * ab.x + (p - a).y * ab.y) / len2).coerceIn(0f, 1f)
+    return (p - (a + ab * t)).getDistance()
+}
+
+/** Where polylines [a] and [b] first cross, if they do. */
+internal fun crossing(a: List<Offset>, b: List<Offset>): Offset? {
+    for ((p1, p2) in a.zipWithNext()) for ((q1, q2) in b.zipWithNext()) {
+        val r = p2 - p1; val s = q2 - q1
+        val den = r.x * s.y - r.y * s.x
+        if (abs(den) < 1e-6f) continue
+        val qp = q1 - p1
+        val t = (qp.x * s.y - qp.y * s.x) / den
+        val u = (qp.x * r.y - qp.y * r.x) / den
+        if (t in 0f..1f && u in 0f..1f) return p1 + r * t
+    }
+    return null
+}
+
+/** Whether [p] lies inside the closed polygon [poly] (a lasso). */
+internal fun insideLasso(poly: List<Offset>, p: Offset): Boolean {
+    var inside = false
+    var j = poly.size - 1
+    for (i in poly.indices) {
+        val a = poly[i]; val b = poly[j]
+        if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside
+        j = i
+    }
+    return inside
+}
+
+// ---- connection tools ---------------------------------------------------------------------------------
+
+/** The links shown in [v] that stroke [stroke] (canvas dp) crosses, with where it crosses each. */
+internal fun crossed(v: ScopeView, stroke: List<Offset>): List<Pair<GLink, Offset>> = v.g.links.mapNotNull { l ->
+    val (a, b) = v.ends(l) ?: return@mapNotNull null
+    crossing(wirePolyline(a, b, l.lane, v.g.lineStyle), stroke)?.let { l to it }
+}
+
+/** Every wire shown in [v] given its own lane, so upright parts that would lie on top of each other run side by side. */
+internal fun autoSpace(v: ScopeView): NodeGraph {
+    val gap = 10f
+    val placed = ArrayList<Triple<Float, Float, Float>>()
+    val lanes = HashMap<GLink, Float>()
+    val list = v.g.links.mapNotNull { l -> v.ends(l)?.let { l to it } }.filter { (_, e) -> e.second.x - e.first.x >= 24f && abs(e.first.y - e.second.y) >= 0.5f }
+        .sortedBy { (_, e) -> (e.first.x + e.second.x) / 2f }
+    for ((l, e) in list) {
+        val (a, b) = e
+        val y0 = min(a.y, b.y); val y1 = max(a.y, b.y)
+        fun free(x: Float) = placed.none { (px, p0, p1) -> abs(px - x) < gap && p0 < y1 + 4f && y0 < p1 + 4f }
+        // the same output's wires share their lane (they split at one point)
+        val shared = placed.zip(list.take(placed.size)).firstOrNull { (_, o) -> o.first.from == l.from && o.first.out == l.out }?.first?.first
+        var x = shared ?: ((a.x + b.x) / 2f)
+        if (shared == null) {
+            var k = 0
+            while (!free(x) && k < 40) { k++; x = (a.x + b.x) / 2f + (if (k % 2 == 1) 1 else -1) * gap * ((k + 1) / 2) }
+        }
+        x = x.coerceIn(a.x + 10f, b.x - 10f)
+        placed += Triple(x, y0, y1)
+        lanes[l] = x
+    }
+    return v.g.copy(links = v.g.links.map { l -> lanes[l]?.let { l.copy(lane = it) } ?: l })
+}
+
+/** The links [cut] crosses, gone. */
+internal fun cutLinks(g: NodeGraph, cut: List<GLink>): NodeGraph = g.copy(links = g.links.filterNot { l -> cut.any { it.same(l) } }).tidyGroups()
+
+/**
+ * The crossed wires [hits] of each output joined in a junction (a Reroute) where the stroke
+ * crossed them: the output into it, it into every input they went to. Placed in [scope].
+ */
+internal fun junction(g0: NodeGraph, hits: List<Pair<GLink, Offset>>, scope: String?): NodeGraph {
+    var g = g0
+    for ((src, group) in hits.groupBy { it.first.from to it.first.out }) {
+        val at = group.map { it.second }.let { ps -> Offset(ps.map { it.x }.average().toFloat(), ps.map { it.y }.average().toFloat()) }
+        val id = g.newId()
+        g = g.copy(nodes = g.nodes + GNode(id, NodeLib.REROUTE, at.x - NodeLayout.DOT / 2, at.y - NodeLayout.DOT / 2, group = scope))
+        g = g.copy(links = g.links.filterNot { l -> group.any { it.first.same(l) } } + GLink(src.first, src.second, id, "in") + group.map { (l, _) -> GLink(id, "out", l.to, l.input) })
+    }
+    return g.tidyGroups()
+}
+
+/** The next free Jump name ("J1", "J2"…). */
+internal fun nextJump(g: NodeGraph): String {
+    val used = g.nodes.filter { it.type == NodeGraph.JUMP_IN }.map { it.ref }.toSet()
+    var i = 1
+    while ("J$i" in used) i++
+    return "J$i"
+}
+
+/**
+ * The crossed wires [hits] of each output made wireless: a Jump in by the output, a Jump out of
+ * the same name by every input they went to (in [v]'s scope).
+ */
+internal fun jumper(v: ScopeView, hits: List<Pair<GLink, Offset>>): NodeGraph {
+    var g = v.g
+    for ((src, group) in hits.groupBy { it.first.from to it.first.out }) {
+        val name = nextJump(g)
+        val (a, _) = v.ends(group.first().first) ?: continue
+        val jin = g.newId()
+        g = g.copy(nodes = g.nodes + GNode(jin, NodeGraph.JUMP_IN, a.x + 28f, a.y - NodeLayout.PILL / 2, ref = name, group = v.scope))
+        var links = g.links.filterNot { l -> group.any { it.first.same(l) } } + GLink(src.first, src.second, jin, "in")
+        for ((l, _) in group) {
+            val b = v.ends(l)?.second ?: continue
+            val jout = g.newId()
+            g = g.copy(nodes = g.nodes + GNode(jout, NodeGraph.JUMP_OUT, b.x - NodeLayout.JUMP_W - 28f, b.y - NodeLayout.PILL / 2, ref = name, group = v.scope))
+            links = links + GLink(jout, "out", l.to, l.input)
+        }
+        g = g.copy(links = links)
+    }
+    return g.tidyGroups()
+}
+
+// ---- copy / paste --------------------------------------------------------------------------------------
+
+/** What the node editor's Copy put aside (the newest first), for every Node effect. */
+internal object NodeClipboard {
+    sealed class Entry(val label: String)
+    /** Nodes and groups with their links among themselves and their values. */
+    class Nodes(label: String, val nodes: List<GNode>, val links: List<GLink>, val groups: List<GGroup>, val params: Map<String, Float>, val colors: Map<String, Int>) : Entry(label)
+    /** The values of one node of type [type] (keys without the node's id). */
+    class Values(label: String, val type: String, val params: Map<String, Float>, val colors: Map<String, Int>) : Entry(label)
+    /** An output to link from (Link socket), in effect [mod]. */
+    class Socket(label: String, val mod: String, val node: String, val out: String) : Entry(label)
+
+    enum class Priority(val label: String) { AUTO("Auto"), VALUES("Values"), LINK("Link") }
+
+    val entries = mutableStateListOf<Entry>()
+    var priority by mutableStateOf(Priority.AUTO)
+
+    fun add(e: Entry) {
+        entries.add(0, e)
+        while (entries.size > 6) entries.removeAt(entries.size - 1)
+    }
+
+    /** What Paste uses now, by [priority]. */
+    fun current(): Entry? = when (priority) {
+        Priority.AUTO -> entries.firstOrNull()
+        Priority.VALUES -> entries.firstOrNull { it is Values } ?: entries.firstOrNull()
+        Priority.LINK -> entries.firstOrNull { it is Socket } ?: entries.firstOrNull()
+    }
+}
+
+/** Items [items] of [v] (nodes and group cards, with everything in them) as a clipboard entry. */
+internal fun copyItems(v: ScopeView, m: VisualMod, items: Set<String>): NodeClipboard.Nodes? {
+    val g = v.g
+    val ids = v.realNodes(items).filter { g.node(it)?.type != NodeLib.OUTPUT }.toSet()
+    val gids = g.groups.filter { gr -> items.any { it == gr.id || g.groupIn(gr.id, it) } }.map { it.id }.toSet()
+    if (ids.isEmpty() && gids.isEmpty()) return null
+    val pre = ids.map { "$it." }
+    fun mine(k: String) = pre.any { k.startsWith(it) }
+    val names = items.mapNotNull { id -> g.node(id)?.let { NodeLib.def(it.type)?.label } ?: g.group(id)?.name }
+    val label = if (names.size == 1) names[0] else "${names.size} nodes"
+    return NodeClipboard.Nodes(
+        label, g.nodes.filter { it.id in ids }, g.links.filter { it.from in ids && it.to in ids },
+        g.groups.filter { it.id in gids }, m.params.filterKeys(::mine), m.colors.filterKeys(::mine),
+    )
+}
+
+/**
+ * Entry [c] pasted into [m]'s graph in [scope], its top-left at [at]: new ids for everything (a
+ * pasted pair of Jumps gets a name of its own). Returns the effect and the items pasted.
+ */
+internal fun pasteNodes(m: VisualMod, g0: NodeGraph, c: NodeClipboard.Nodes, scope: String?, at: Offset): Pair<VisualMod, Set<String>> {
+    var g = g0
+    val nodeMap = HashMap<String, String>()
+    for (n in c.nodes) { val id = g.newId(); nodeMap[n.id] = id; g = g.copy(nodes = g.nodes + GNode(id, "")) }
+    val groupMap = HashMap<String, String>()
+    for (gr in c.groups) { val id = g.newGroupId(); groupMap[gr.id] = id; g = g.copy(groups = g.groups + GGroup(id, "")) }
+    g = g0
+    val copied = c.groups.map { it.id }.toSet()
+    // the items at the top of what was copied move to [at]
+    val tops = c.nodes.filter { it.group !in copied }.map { Offset(it.x, it.y) } + c.groups.filter { it.parent !in copied }.map { Offset(it.x, it.y) }
+    val o = Offset(tops.minOfOrNull { it.x } ?: 0f, tops.minOfOrNull { it.y } ?: 0f)
+    val d = at - o
+    val jumps = HashMap<String, String>()
+    var used = g
+    for (n in c.nodes.filter { it.type == NodeGraph.JUMP_IN }) {
+        val name = nextJump(used); jumps[n.ref] = name
+        used = used.copy(nodes = used.nodes + GNode("_", NodeGraph.JUMP_IN, ref = name))
+    }
+    val nodes = c.nodes.map { n ->
+        val top = n.group !in copied
+        n.copy(
+            id = nodeMap.getValue(n.id), group = if (top) scope else groupMap[n.group],
+            x = if (top) n.x + d.x else n.x, y = if (top) n.y + d.y else n.y,
+            ref = if (n.type == NodeGraph.JUMP_IN || n.type == NodeGraph.JUMP_OUT) jumps[n.ref] ?: n.ref else n.ref,
+        )
+    }
+    fun ref(r: GRef) = GRef(nodeMap[r.node] ?: r.node, r.key)
+    val groups = c.groups.map { gr ->
+        val top = gr.parent !in copied
+        gr.copy(
+            id = groupMap.getValue(gr.id), parent = if (top) scope else groupMap[gr.parent],
+            x = if (top) gr.x + d.x else gr.x, y = if (top) gr.y + d.y else gr.y,
+            ins = gr.ins.map { p -> p.copy(targets = p.targets.map(::ref)) }, outs = gr.outs.map { p -> p.copy(targets = p.targets.map(::ref)) },
+        )
+    }
+    val links = c.links.map { l -> l.copy(from = nodeMap.getValue(l.from), to = nodeMap.getValue(l.to)) }
+    fun key(k: String): String { val id = k.substringBefore('.'); return (nodeMap[id] ?: id) + "." + k.substringAfter('.') }
+    val ng = g.copy(nodes = g.nodes + nodes, links = g.links + links, groups = g.groups + groups).tidyGroups()
+    val pasted = nodes.filter { it.group == scope }.map { it.id } + groups.filter { it.parent == scope }.map { it.id }
+    return m.copy(graph = ng, params = m.params + c.params.mapKeys { key(it.key) }, colors = m.colors + c.colors.mapKeys { key(it.key) }) to pasted.toSet()
+}
+
+/** Node [n]'s values as a clipboard entry. */
+internal fun copyValues(m: VisualMod, n: GNode): NodeClipboard.Values {
+    val pre = "${n.id}."
+    return NodeClipboard.Values(
+        "${NodeLib.def(n.type)?.label ?: n.type} values", n.type,
+        m.params.filterKeys { it.startsWith(pre) }.mapKeys { it.key.removePrefix(pre) },
+        m.colors.filterKeys { it.startsWith(pre) }.mapKeys { it.key.removePrefix(pre) },
+    )
+}
+
+/** Values [c] put on nodes [ids] of the same type. */
+internal fun pasteValues(m: VisualMod, g: NodeGraph, c: NodeClipboard.Values, ids: Set<String>): VisualMod {
+    val to = g.nodes.filter { it.id in ids && it.type == c.type }
+    if (to.isEmpty()) return m
+    return m.copy(
+        params = m.params + to.flatMap { n -> c.params.map { (k, v) -> "${n.id}.$k" to v } },
+        colors = m.colors + to.flatMap { n -> c.colors.map { (k, v) -> "${n.id}.$k" to v } },
+    )
+}
+
+/** Output [s] linked into the first free input of each node [ids] that takes its type (else its first input). */
+internal fun pasteLink(g: NodeGraph, s: NodeClipboard.Socket, ids: Set<String>, prop: (String, String) -> Int): NodeGraph {
+    if (g.node(s.node) == null) return g
+    val t = NodeCompiler.outType(g, s.node, s.out)
+    var ng = g
+    for (id in ids) {
+        val n = g.node(id) ?: continue
+        if (n.id == s.node) continue
+        val ins = NodeLib.def(n.type)?.visibleInputs { k -> prop(n.id, k) } ?: continue
+        val free = ins.filter { g.linkInto(n.id, it.key) == null }
+        val target = free.firstOrNull { it.type == t || it.type == ST.ANY } ?: free.firstOrNull { t != ST.IMAGE && it.type != ST.IMAGE } ?: ins.firstOrNull() ?: continue
+        ng = ng.withLink(GLink(s.node, s.out, n.id, target.key))
+    }
+    return ng.tidyGroups()
+}
+
+/** Items [items] gone, with their values (the Output stays). */
+internal fun deleteItems(m: VisualMod, g: NodeGraph, items: Set<String>): VisualMod {
+    var mm = m
+    var ng = g
+    for (id in items) {
+        val gr = ng.group(id)
+        if (gr != null) {
+            for (n in ng.members(id)) mm = NodeGraph.dropValues(mm, n)
+            ng = ng.withoutGroup(id)
+        } else {
+            val n = ng.node(id) ?: continue
+            if (n.type == NodeLib.OUTPUT) continue
+            mm = NodeGraph.dropValues(mm, id)
+            ng = ng.without(id)
+        }
+    }
+    return mm.copy(graph = ng)
+}

@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.anim
 
+import com.subspace.stickerlab.data.NodeGraph
+
 /*
  * Color, converter, vector, filter, output and layout nodes of the Node effect (see NodeLib.kt).
  * Formulas follow Blender's nodes unless the comment says otherwise.
@@ -581,6 +583,14 @@ internal object NodeLib2 {
                 NodeLib.VIEWER, "Preview", NodeCat.OUTPUT,
                 "Shows what is linked into it alone, as the effect's result (tap any output's socket to make one there). Its eye switches the preview on and off.",
                 listOf(Sock("in", "Value", ST.ANY)), emptyList(),
+            ) {},
+            NodeDef(
+                NodeGraph.JUMP_IN, "Jump in", NodeCat.LAYOUT, "Sends what is linked to it, without a wire, to every Jump out of the same name.",
+                listOf(Sock("in", "", ST.ANY)), emptyList(),
+            ) {},
+            NodeDef(
+                NodeGraph.JUMP_OUT, "Jump out", NodeCat.LAYOUT, "Gives what the Jump in of the same name gets (a link without a long wire).",
+                emptyList(), listOf(Sock("out", "", ST.ANY)),
             ) {},
             NodeDef(NodeLib.REROUTE, "Reroute", NodeCat.LAYOUT, "Passes a link through (to tidy wires).", listOf(Sock("in", "", ST.ANY)), listOf(Sock("out", "", ST.ANY))) {},
         )

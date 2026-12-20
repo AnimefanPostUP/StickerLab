@@ -20,8 +20,56 @@ data class NodeGraph(
      * inputs): value keys ([key]) of unlinked inputs, a vector's parts as "<key>.x" / "<key>.y".
      */
     val exposed: List<String> = emptyList(),
+    /** Packed nodes ([GNode.group]): each group a card of its own with ports (see [GGroup]); only a view, the links stay as they are. */
+    val groups: List<GGroup> = emptyList(),
+    /** How the editor draws wires: [WIRE_ROUNDED] (orthogonal, rounded corners), [WIRE_CURVED] or [WIRE_STRAIGHT]. */
+    val lineStyle: Int = WIRE_ROUNDED,
+    /** Wires in one neutral color instead of their type's. */
+    val plainWires: Boolean = false,
 ) {
     fun node(id: String?): GNode? = nodes.firstOrNull { it.id == id }
+
+    fun group(id: String?): GGroup? = groups.firstOrNull { it.id == id }
+
+    /** Whether node [id] is packed into group [g], at any depth. */
+    fun inGroup(id: String, g: String): Boolean {
+        var cur = node(id)?.group
+        var d = 0
+        while (cur != null && d++ < 32) { if (cur == g) return true; cur = group(cur)?.parent }
+        return false
+    }
+
+    /** Whether group [child] lies in group [g] (or is it), at any depth. */
+    fun groupIn(child: String, g: String): Boolean {
+        var cur: String? = child
+        var d = 0
+        while (cur != null && d++ < 32) { if (cur == g) return true; cur = group(cur)?.parent }
+        return false
+    }
+
+    /**
+     * What stands for node [id] when the editor shows [scope] (null = the top): the node itself,
+     * the group card it is packed in, or null when it is not inside [scope] at all.
+     */
+    fun shownAs(id: String, scope: String?): String? {
+        var item = id
+        var cur = node(id)?.group
+        var d = 0
+        while (d++ < 32) {
+            if (cur == scope) return item
+            if (cur == null) return null
+            item = cur
+            cur = group(cur)?.parent
+        }
+        return null
+    }
+
+    /** A group id not used yet. */
+    fun newGroupId(): String {
+        var i = groups.size + 1
+        while (groups.any { it.id == "g$i" }) i++
+        return "g$i"
+    }
 
     /** The link into [node]'s input [input], if any. */
     fun linkInto(node: String, input: String): GLink? = links.lastOrNull { it.to == node && it.input == input }
@@ -39,7 +87,10 @@ data class NodeGraph(
         return copy(links = links.filterNot { it.to == l.to && it.input == l.input } + l)
     }
 
-    /** Whether [to] is reached going downstream from [from] (a link from [to] to [from] would close a loop). */
+    /**
+     * Whether [to] is reached going downstream from [from] (a link from [to] to [from] would close
+     * a loop). A Jump In leads on to the Jump Outs of its name.
+     */
     fun reaches(from: String, to: String): Boolean {
         val seen = HashSet<String>()
         val todo = ArrayDeque(listOf(from))
@@ -48,6 +99,7 @@ data class NodeGraph(
             if (n == to) return true
             if (!seen.add(n)) continue
             links.filter { it.from == n }.forEach { todo += it.to }
+            node(n)?.takeIf { it.type == JUMP_IN }?.let { j -> nodes.filter { it.type == JUMP_OUT && it.ref == j.ref }.forEach { todo += it.id } }
         }
         return false
     }
@@ -57,7 +109,95 @@ data class NodeGraph(
         links = links.filterNot { it.from == nodeId || it.to == nodeId },
         view = view?.takeIf { it != nodeId },
         exposed = exposed.filterNot { it.startsWith("$nodeId.") },
-    )
+    ).tidyGroups()
+
+    /** Without group [id], its nodes and the groups inside it. */
+    fun withoutGroup(id: String): NodeGraph {
+        val gone = nodes.filter { inGroup(it.id, id) }.map { it.id }.toSet()
+        return copy(
+            nodes = nodes.filterNot { it.id in gone },
+            links = links.filterNot { it.from in gone || it.to in gone },
+            view = view?.takeIf { it !in gone },
+            exposed = exposed.filterNot { it.substringBefore('.') in gone },
+            groups = groups.filterNot { groupIn(it.id, id) },
+        ).tidyGroups()
+    }
+
+    /** The nodes packed into group [g], at any depth. */
+    fun members(g: String): Set<String> = nodes.filter { inGroup(it.id, g) }.map { it.id }.toSet()
+
+    /**
+     * Nodes [nodeIds] and groups [groupIds] (all shown in [scope]) packed into a new group [id]
+     * named [name] at [x], [y]: links coming in become its inputs (one per output they come from),
+     * links going out its outputs. Nothing about what the graph draws changes.
+     */
+    fun pack(id: String, name: String, nodeIds: Set<String>, groupIds: Set<String>, scope: String?, x: Float, y: Float, inAt: Pair<Float, Float>, outAt: Pair<Float, Float>): NodeGraph {
+        val g0 = copy(
+            nodes = nodes.map { if (it.id in nodeIds) it.copy(group = id) else it },
+            groups = groups.map { if (it.id in groupIds) it.copy(parent = id) else it } + GGroup(id, name, x, y, parent = scope, inX = inAt.first, inY = inAt.second, outX = outAt.first, outY = outAt.second),
+        )
+        // the ports the groups packed had keep their order first
+        val inner = groupIds.mapNotNull { group(it) }
+        val ins = inner.flatMap { it.ins }.map { it.copy(key = "") }
+        val outs = inner.flatMap { it.outs }.map { it.copy(key = "") }
+        return g0.copy(groups = g0.groups.map { if (it.id == id) it.copy(ins = ins.distinctBy { p -> p.targets }, outs = outs.distinctBy { p -> p.targets }) else it }).tidyGroups()
+    }
+
+    /** Group [id] taken apart: its nodes and groups back into the group (or top) it was in. */
+    fun unpack(id: String): NodeGraph {
+        val gr = group(id) ?: return this
+        return copy(
+            nodes = nodes.map { if (it.group == id) it.copy(group = gr.parent) else it },
+            groups = groups.filterNot { it.id == id }.map { if (it.parent == id) it.copy(parent = gr.parent) else it },
+        ).tidyGroups()
+    }
+
+    /**
+     * Every group's ports made to fit its links: an input for each output outside feeding nodes
+     * inside (their inputs as its targets), an output for each output inside read outside; ports
+     * that point at nodes no longer inside go, the user's other ports stay (inputs with their own
+     * values), keys given to new ports.
+     */
+    fun tidyGroups(): NodeGraph {
+        if (groups.isEmpty()) return if (nodes.any { it.group != null }) copy(nodes = nodes.map { it.copy(group = null) }) else this
+        val ids = groups.map { it.id }.toSet()
+        var ns = nodes
+        if (ns.any { it.group != null && it.group !in ids }) ns = ns.map { if (it.group != null && it.group !in ids) it.copy(group = null) else it }
+        val gs0 = groups.map { if (it.parent != null && it.parent !in ids) it.copy(parent = null) else it }
+        val base = copy(nodes = ns, groups = gs0)
+        val gs = gs0.map { gr ->
+            val inside = base.members(gr.id)
+            var ins = gr.ins.map { p -> p.copy(targets = p.targets.filter { it.node in inside }) }.filter { it.targets.isNotEmpty() }
+            var outs = gr.outs.filter { p -> p.targets.all { it.node in inside } && p.targets.isNotEmpty() }
+            for (l in base.links) {
+                if (l.to in inside && l.from !in inside) {
+                    val t = GRef(l.to, l.input)
+                    if (ins.none { t in it.targets }) {
+                        // with the other inputs fed by the same output
+                        val same = ins.indexOfFirst { p -> p.targets.any { r -> base.links.any { it.to == r.node && it.input == r.key && it.from == l.from && it.out == l.out } } }
+                        ins = if (same >= 0) ins.mapIndexed { i, p -> if (i == same) p.copy(targets = p.targets + t) else p } else ins + GPort("", "", listOf(t))
+                    }
+                }
+                if (l.from in inside && l.to !in inside) {
+                    val r = GRef(l.from, l.out)
+                    if (outs.none { r in it.targets }) outs = outs + GPort("", "", listOf(r))
+                }
+            }
+            fun keyed(ps: List<GPort>, pre: String): List<GPort> {
+                val used = ps.map { it.key }.filter { it.isNotEmpty() }.toMutableSet()
+                var i = 1
+                return ps.map { p ->
+                    if (p.key.isNotEmpty()) p else {
+                        while ("$pre$i" in used) i++
+                        used += "$pre$i"
+                        p.copy(key = "$pre$i")
+                    }
+                }
+            }
+            gr.copy(ins = keyed(ins, "i"), outs = keyed(outs, "o"))
+        }
+        return if (gs == groups && ns === nodes) this else copy(nodes = ns, groups = gs)
+    }
 
     /** With node [nodeId]'s effect stack set to [mods] (an Effect stack node). */
     fun withNodeMods(nodeId: String, mods: List<VisualMod>): NodeGraph =
@@ -71,6 +211,14 @@ data class NodeGraph(
         copy(exposed = if (on) (if (key in exposed) exposed else exposed + key) else exposed - key)
 
     companion object {
+        const val WIRE_ROUNDED = 0
+        const val WIRE_CURVED = 1
+        const val WIRE_STRAIGHT = 2
+
+        /** Node types the graph itself knows (wireless links: a Jump Out gives what its Jump In of the same [GNode.ref] gets). */
+        const val JUMP_IN = "jump_in"
+        const val JUMP_OUT = "jump_out"
+
         /** The key of value [socket] of node [node] in the effect's values. */
         fun key(node: String, socket: String) = "$node.$socket"
 
@@ -100,11 +248,52 @@ data class GNode(
      * effects run on its layer). Each keeps its own values; empty = the image passes as it is.
      */
     val mods: List<VisualMod> = emptyList(),
+    /** The group it is packed in ([GGroup]); null = not packed. */
+    val group: String? = null,
 )
 
-/** Output [out] of node [from] into input [input] of node [to]. */
+/**
+ * Output [out] of node [from] into input [input] of node [to]. [lane]: where the editor runs the
+ * wire's upright part (canvas dp; null = halfway).
+ */
 @Serializable
-data class GLink(val from: String, val out: String, val to: String, val input: String)
+data class GLink(val from: String, val out: String, val to: String, val input: String, val lane: Float? = null) {
+    /** The same link, whatever its lane. */
+    fun same(o: GLink) = from == o.from && out == o.out && to == o.to && input == o.input
+}
+
+/** A socket of a node: input or output [key] of node [node]. */
+@Serializable
+data class GRef(val node: String, val key: String)
+
+/**
+ * A socket of a group card. An input passes what is linked to it on to every input [targets]
+ * inside (unlinked: they keep their own values, shown on the card); an output shows output
+ * [targets] (one) inside. [label]: shown instead of the socket's own name when set.
+ */
+@Serializable
+data class GPort(val key: String, val label: String = "", val targets: List<GRef> = emptyList())
+
+/**
+ * A group: nodes packed into one card ([GNode.group]), at [x], [y] in the scope it is in
+ * ([parent], null = the top). Inside it, its inputs and outputs are the Group input and Group
+ * output cards at [inX], [inY] / [outX], [outY].
+ */
+@Serializable
+data class GGroup(
+    val id: String,
+    val name: String,
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val collapsed: Boolean = false,
+    val parent: String? = null,
+    val ins: List<GPort> = emptyList(),
+    val outs: List<GPort> = emptyList(),
+    val inX: Float = 0f,
+    val inY: Float = 0f,
+    val outX: Float = 0f,
+    val outY: Float = 0f,
+)
 
 /** The graph and values a new Node effect starts with (a slowly swirling color shimmer), and its spec. */
 object NodeDefaults {
