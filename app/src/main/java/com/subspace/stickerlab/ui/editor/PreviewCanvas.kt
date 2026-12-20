@@ -138,12 +138,21 @@ fun PreviewCanvas(
     onFree: (Float, Float, Float, Float, Boolean) -> Unit = { _, _, _, _, _ -> },
     /** The picture and its marks drawn moved by this much (frame units): the bone screen's physics drag. */
     shift: Pair<Float, Float> = 0f to 0f,
+    /** Px of the canvas's bottom covered by a panel over it (the node editor): a locked view fits the frame above it. */
+    coverBottom: Float = 0f,
 ) {
+    val unlockedNow by rememberUpdatedState(unlocked)
+    val coverNow by rememberUpdatedState(coverBottom)
     val free by rememberUpdatedState(onFree)
     val viewNow by rememberUpdatedState(view)
     val viewOut by rememberUpdatedState(onView)
     /** The GIF frame on screen: fitted, then zoomed and panned. */
-    fun frameRect(w: Float, h: Float, margin: Float): Rect = viewNow.apply(fitFrame(w, h, margin), w, h)
+    fun frameRect(w: Float, h: Float, margin: Float): Rect {
+        val shown = h - coverNow
+        // locked, part of it covered: the frame fitted into what is still seen (at least a quarter of the height)
+        if (!unlockedNow && coverNow > 0f && shown >= h * 0.25f) return fitFrame(w, shown, margin)
+        return viewNow.apply(fitFrame(w, h, margin), w, h)
+    }
     val rig by rememberUpdatedState(onRig)
     val frameOut by rememberUpdatedState(onFrameRect)
     val marginPx = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
@@ -193,7 +202,9 @@ fun PreviewCanvas(
                             panning = true
                             val w = size.width.toFloat(); val h = size.height.toFloat()
                             // the rig tool may zoom out past the frame (to reach joints outside it)
-                            viewOut(viewNow.transform(e.calculateZoom(), e.calculateCentroid(useCurrent = true), pan, w, h, if (rigActive) RIG_MIN_ZOOM else 1f))
+                            // zoomed out down to a frame a quarter of the width (the rig tool: further, to reach joints outside it)
+                            val quarter = (0.25f * w / fitFrame(w, h, marginPx).width.coerceAtLeast(1f)).coerceAtMost(1f)
+                            viewOut(viewNow.transform(e.calculateZoom(), e.calculateCentroid(useCurrent = true), pan, w, h, if (rigActive) min(RIG_MIN_ZOOM, quarter) else quarter))
                             e.changes.forEach { if (it.positionChanged()) it.consume() }
                         }
                     } while (e.changes.any { it.pressed })

@@ -213,4 +213,52 @@ class NodeGroupsTest {
         val old = json.decodeFromString(NodeGraph.serializer(), """{"nodes":[{"id":"n1","type":"element"}],"links":[]}""")
         assertTrue(old.groups.isEmpty() && old.lineStyle == NodeGraph.WIRE_ROUNDED)
     }
+
+    /** A pasted Effect stack gets its own copies of the effects (new ids: their values' paths are by id). */
+    @Test
+    fun pastedStackGetsNewEffectIds() {
+        val glow = VisualMod.create(ModType.GLOW).copy(id = "g1")
+        val g0 = NodeGraph(listOf(GNode("x", NodeLib.EFFECTS, mods = listOf(glow)), GNode("o", NodeLib.OUTPUT)), listOf(GLink("x", "image", "o", "color")))
+        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g0, params = emptyMap(), colors = emptyMap())
+        val c = copyItems(view(m), m, setOf("x"))!!
+        val (q, _) = pasteNodes(m, g0, c, null, Offset(300f, 300f))
+        val stacks = q.graph!!.nodes.filter { it.type == NodeLib.EFFECTS }
+        assertEquals(2, stacks.size)
+        val ids = stacks.map { it.mods.single().id }
+        assertTrue(ids[0] != ids[1])
+        assertEquals(ModType.GLOW, stacks.last().mods.single().type)
+    }
+
+    /** A new wire whose upright would lie on an existing one runs parallel beside it; one from the same output shares its lane. */
+    @Test
+    fun newWiresRunBesideExistingOnes() {
+        val r = NodeLib.REROUTE
+        val g0 = NodeGraph(
+            listOf(GNode("a", r, 0f, 0f), GNode("b", r, 0f, 40f), GNode("c", r, 300f, 100f), GNode("d", r, 300f, 140f), GNode("e", r, 300f, 180f), GNode("o", NodeLib.OUTPUT, 600f, 0f)),
+            listOf(GLink("a", "out", "c", "in")),
+        )
+        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g0, params = emptyMap(), colors = emptyMap())
+        val v = view(m)
+        val g1 = spaceNewLinks(v, g0, g0.withLink(GLink("b", "out", "d", "in")))
+        val lane = g1.links.first { it.from == "b" }.lane
+        assertNotNull(lane)
+        val mid = (v.ends(g0.links.single())!!.first.x + 300f) / 2f
+        assertTrue(kotlin.math.abs(lane!! - mid) >= 10f)
+        // the first wire keeps its place; a second wire from a shares its lane (none of its own)
+        assertNull(g1.links.first { it.from == "a" }.lane)
+        val g2 = spaceNewLinks(v, g1, g1.withLink(GLink("a", "out", "e", "in")))
+        assertNull(g2.links.first { it.to == "e" }.lane)
+    }
+
+    /** Inset: the wire runs through the node (moved onto it); the old wire is gone. */
+    @Test
+    fun insetPutsANodeIntoAWire() {
+        val r = NodeLib.REROUTE
+        val g0 = NodeGraph(listOf(GNode("a", r, 0f, 0f), GNode("b", r, 500f, 500f), GNode("c", r, 300f, 0f)), listOf(GLink("a", "out", "c", "in")))
+        val g = insetNode(g0, g0.links.single(), "b", Offset(150f, 0f))
+        assertTrue(g.links.any { it.from == "a" && it.to == "b" && it.input == "in" })
+        assertTrue(g.links.any { it.from == "b" && it.out == "out" && it.to == "c" && it.input == "in" })
+        assertTrue(g.links.none { it.from == "a" && it.to == "c" })
+        assertEquals(150f, g.node("b")!!.x, 0f)
+    }
 }

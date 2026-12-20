@@ -386,8 +386,11 @@ data class Element(
         params = mapOf("brightness" to adjust.brightness, "contrast" to adjust.contrast, "saturation" to adjust.saturation, "hue" to adjust.hue),
     )
 
-    fun mod(id: String): VisualMod? = mods.firstOrNull { it.id == id }
-    fun updateMod(id: String, f: (VisualMod) -> VisualMod) = copy(mods = mods.map { if (it.id == id) f(it) else it })
+    /** The effect [id]: one of [mods], or one inside a Node effect's Effect stack node ([VisualMod.inner]). */
+    fun mod(id: String): VisualMod? = mods.firstOrNull { it.id == id } ?: mods.firstNotNullOfOrNull { it.inner(id) }
+    fun updateMod(id: String, f: (VisualMod) -> VisualMod) =
+        if (mods.any { it.id == id }) copy(mods = mods.map { if (it.id == id) f(it) else it })
+        else copy(mods = mods.map { it.updateInner(id, f) })
     fun particle(key: String): Float = particles[key] ?: ParticleSpecs.param(key)?.default ?: 0f
     fun particleColor(key: String): Int = particleColors[key] ?: ParticleSpecs.color(key)?.default ?: -1
 }
@@ -524,6 +527,22 @@ data class VisualMod(
     /** A Node effect's node value ([com.subspace.stickerlab.anim.NodeValues]): its socket's own default. */
     private fun nodeDefault(key: String): Float? = if (type == ModType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.default(this, key) else null
     val title get() = label.ifBlank { spec.label }
+
+    /** Node effect: the effect [id] inside one of its Effect stack nodes (at any depth). */
+    fun inner(id: String): VisualMod? {
+        val g = graph ?: return null
+        for (n in g.nodes) for (fx in n.mods) { if (fx.id == id) return fx; fx.inner(id)?.let { return it } }
+        return null
+    }
+
+    /** With the effect [id] inside one of its Effect stack nodes changed by [f] (this when it has none). */
+    fun updateInner(id: String, f: (VisualMod) -> VisualMod): VisualMod {
+        val g = graph ?: return this
+        if (g.nodes.none { n -> n.mods.any { it.id == id || it.inner(id) != null } }) return this
+        return copy(graph = g.copy(nodes = g.nodes.map { n ->
+            if (n.mods.isEmpty()) n else n.copy(mods = n.mods.map { fx -> if (fx.id == id) f(fx) else fx.updateInner(id, f) })
+        }))
+    }
 
     companion object {
         fun create(type: ModType) = VisualMod(id = Ids.new("fx"), type = type).let { if (type == ModType.NODE_FX) NodeDefaults.apply(it) else it }

@@ -250,6 +250,11 @@ data class GNode(
     val mods: List<VisualMod> = emptyList(),
     /** The group it is packed in ([GGroup]); null = not packed. */
     val group: String? = null,
+    /**
+     * Extra sockets: every input also on the card's top edge, every output on its bottom edge
+     * (beside the side ones). Off again: wires on them stay saved and show at the side sockets.
+     */
+    val ports: Boolean = false,
 )
 
 /**
@@ -257,7 +262,13 @@ data class GNode(
  * wire's upright part (canvas dp; null = halfway).
  */
 @Serializable
-data class GLink(val from: String, val out: String, val to: String, val input: String, val lane: Float? = null) {
+data class GLink(
+    val from: String, val out: String, val to: String, val input: String, val lane: Float? = null,
+    /** It leaves from the output's socket on the card's bottom edge ([GNode.ports]). */
+    val outBottom: Boolean = false,
+    /** It goes into the input's socket on the card's top edge ([GNode.ports]). */
+    val inTop: Boolean = false,
+) {
     /** The same link, whatever its lane. */
     fun same(o: GLink) = from == o.from && out == o.out && to == o.to && input == o.input
 }

@@ -1,0 +1,381 @@
+package com.subspace.stickerlab.ui.editor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Opacity
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.subspace.stickerlab.anim.NodeLib
+import com.subspace.stickerlab.data.GNode
+import com.subspace.stickerlab.data.ModBlend
+import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.Props
+import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.ui.common.ColorRow
+import com.subspace.stickerlab.ui.common.CompactSlider
+import com.subspace.stickerlab.ui.common.Folds
+import com.subspace.stickerlab.ui.common.Tracks
+import kotlin.math.roundToInt
+
+/**
+ * The Effect stack node ([NodeLib.EFFECTS]): drawn like the Effects tab's list (cards with their
+ * settings) with the node's image sockets on its side. Its effects are [GNode.mods], edited through
+ * [com.subspace.stickerlab.data.NodeGraph.withNodeMods]; their values have the usual property paths
+ * ([Props.modParam] with the inner effect's id, found by [com.subspace.stickerlab.data.Element.mod]),
+ * so links, animation and the property popup work on them as on any effect.
+ */
+/** Opens the editor's add-effect menu for an Effect stack node (provided by the editor screen). */
+internal val LocalStackFxMenu = androidx.compose.runtime.compositionLocalOf<((StackTarget) -> Unit)?> { null }
+
+internal object NodeStack {
+    /** The card's width (wider than other nodes: it holds effect cards). */
+    const val W = 264f
+    /** Measured height of each stack's list (dp, by node id), for [NodeLayout.h]. */
+    private val measured = mutableStateMapOf<String, Float>()
+
+    /** Effect types a stack does not take: no graph inside a graph's stack, no bones. */
+    val NOT_IN_STACK = setOf(ModType.NODE_FX, ModType.BEND)
+
+    fun foldKey(fx: VisualMod) = "nodefx/${fx.id}"
+
+    /** The height of [n]'s list under its sockets: measured, else estimated. */
+    fun listHeight(n: GNode): Float = measured[n.id] ?: estimate(n)
+
+    fun measured(id: String, h: Float) { if (measured[id] != h) measured[id] = h }
+
+    private fun estimate(n: GNode): Float = 8f + 36f + (if (n.mods.isEmpty()) 30f else 0f) + n.mods.sumOf { fx ->
+        val open = Folds.isOpen(foldKey(fx), default = false)
+        (34f + if (open) 40f * (fx.spec.params.size + fx.spec.colors.count { !it.hidden } + 1) else 0f).toDouble()
+    }.toFloat()
+
+    /** A new effect of [type] for a stack (opened). */
+    fun create(type: ModType): VisualMod = VisualMod.create(type).also { Folds.set(foldKey(it), true) }
+
+    /** [fx] with new ids (its own and any inside it), for duplicates and pasted nodes. */
+    fun fresh(fx: VisualMod): VisualMod = fx.copy(
+        id = com.subspace.stickerlab.data.Ids.new("fx"),
+        graph = fx.graph?.let { g -> g.copy(nodes = g.nodes.map { n -> n.copy(mods = n.mods.map(::fresh)) }) },
+    )
+}
+
+@Composable
+internal fun EffectStackCard(
+    lay: NodeLayout, ed: NodeEd, screen: Offset, zoom: Float, selected: Boolean, picked: Boolean, error: String?,
+    onSelect: () -> Unit, onMove: (Offset) -> Unit, onMoveEnd: () -> Unit,
+    onWireStart: (key: String, input: Boolean) -> Unit, onWireMove: (Offset) -> Unit, onWireEnd: () -> Unit,
+    onOutTap: (key: String) -> Unit, actions: () -> List<NodeAction>,
+) {
+    Folds.Init()
+    val n = lay.n
+    val def = lay.def
+    val density = LocalDensity.current.density
+    val pad = 12f
+    val move by rememberUpdatedState(onMove)
+    val moveEnd by rememberUpdatedState(onMoveEnd)
+    val select by rememberUpdatedState(onSelect)
+    val cat = def?.cat?.color?.let { Color(it) } ?: Color(0xFF7A4FD0)
+    val shape = RoundedCornerShape(8.dp)
+    val mods = n.mods
+    // edits the node's effects (the list, applied first to last)
+    val edit: (Boolean, (List<VisualMod>) -> List<VisualMod>) -> Unit = { live, f ->
+        ed.setGraph(live) { g -> g.withNodeMods(n.id, f(g.node(n.id)?.mods ?: emptyList())) }
+    }
+    var adding by remember { mutableStateOf(false) }
+    // the editor's add-effect menu, aimed at this stack (its own small menu where there is none)
+    val stackMenu = LocalStackFxMenu.current
+    Box(Modifier.cardAt(screen, zoom, density, pad, lay.w)) {
+        Column(
+            Modifier.padding(horizontal = pad.dp).width(lay.w.dp)
+                .shadow(if (selected) 8.dp else 3.dp, shape).clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(
+                    if (selected || error != null) 2.dp else 1.dp,
+                    when { error != null -> Color(0xFFE5484D); selected -> MaterialTheme.colorScheme.primary; else -> MaterialTheme.colorScheme.outlineVariant },
+                    shape,
+                )
+                .picked(picked, shape)
+                .pointerInput(n.id) { detectTapGestures(onTap = { select() }) },
+        ) {
+            Row(
+                Modifier.fillMaxWidth().height(NodeLayout.HEAD.dp).background(headerBrush(cat, n.muted))
+                    .headerDrag(n.id, density, {}, { move(it) }, { moveEnd() })
+                    .padding(start = 8.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (def != null) Icon(nodeLook(def).icon, null, Modifier.size(15.dp), tint = if (n.muted) Color.White else catLight(def.cat))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    (def?.label ?: n.type) + if (mods.isEmpty()) "" else " · ${mods.size}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = androidx.compose.material3.LocalTextStyle.current.copy(shadow = headShadow),
+                    textDecoration = if (n.muted) TextDecoration.LineThrough else null, modifier = Modifier.weight(1f),
+                )
+                if (ed.graph().view == n.id) Icon(Icons.Filled.Visibility, "Previewed", Modifier.size(15.dp), tint = Color.White)
+                if (picked) Icon(Icons.Filled.CheckCircle, "Selected", Modifier.padding(start = 2.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                else {
+                    Text(
+                        if (n.collapsed) "▸" else "▾", fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.clickable { ed.setGraph(false) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(collapsed = !it.collapsed) else it }) } }.padding(horizontal = 4.dp),
+                    )
+                    CardMenu(actions, title = "Effect stack")
+                }
+            }
+            if (!n.collapsed) {
+                // the image in (left) and out (right, in its box), as on the other nodes
+                val g0 = ed.graph()
+                TopSection(lay, ed, ed.mod(), g0.links.filter { it.to == n.id }.map { it.input }.toSet(), cat)
+                // the effects, as in the Effects tab: the top one is applied last (on top)
+                Column(
+                    Modifier.fillMaxWidth().claimsCanvas().onSizeChanged { NodeStack.measured(n.id, it.height / density) }.padding(horizontal = 6.dp, vertical = 4.dp),
+                ) {
+                    if (mods.isEmpty()) Text(
+                        "No effects yet: the image passes through.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.height(30.dp).padding(horizontal = 4.dp, vertical = 7.dp),
+                    )
+                    val count = mods.size
+                    for ((shownAt, fx) in mods.asReversed().withIndex()) androidx.compose.runtime.key(fx.id) {
+                        StackModCard(fx, shownAt, count, ed, edit)
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(RoundedCornerShape(8.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                            .clickable { stackMenu?.invoke(StackTarget(ed.elId, ed.mod().id, n.id)) ?: run { adding = true } },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(Icons.Filled.Add, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Add effect", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                Spacer(Modifier.height(NodeLayout.FOOT.dp))
+            }
+        }
+        if (!n.collapsed) {
+            val g = ed.graph()
+            val sockPick = LocalSockPick.current
+            for (o in lay.outs) {
+                val p = lay.outPos(o.key) ?: continue
+                val shown = g.view != null && g.node(g.view)?.type == NodeLib.VIEWER && g.linkInto(g.view, "in")?.let { it.from == n.id && it.out == o.key } == true
+                SocketDot(p.x - n.x + pad, p.y - n.y, o.type, shown, n.id to o.key, { onWireStart(o.key, false) }, onWireMove, onWireEnd,
+                    onTap = { if (selected || picked) onOutTap(o.key) else select(); sockPick?.pick?.invoke(SockRef(n.id, o.key, false)) })
+            }
+            for (i in lay.ins) {
+                val p = lay.inPos(i.key) ?: continue
+                // a tap picks the input (Copy takes it; Paste links to it)
+                SocketDot(p.x - n.x + pad, p.y - n.y, i.type, sockPick?.picked == SockRef(n.id, i.key, true), n.id to "in:" + i.key, { onWireStart(i.key, true) }, onWireMove, onWireEnd,
+                    onTap = sockPick?.let { sp -> { sp.pick(SockRef(n.id, i.key, true)) } }, dim = lay.ports && sideTaken(g, lay, i.key, false))
+            }
+            // the extra sockets ([GNode.ports]): inputs on the top edge, outputs on the bottom edge
+            if (lay.ports) {
+                for (i in lay.ins) {
+                    val p = lay.topInPos(i.key) ?: continue
+                    SocketDot(p.x - n.x + pad, p.y - n.y, i.type, false, n.id to "top:" + i.key, { onWireStart(ALT + i.key, true) }, onWireMove, onWireEnd, dim = sideTaken(g, lay, i.key, true))
+                }
+                for (o in lay.outs) {
+                    val p = lay.bottomOutPos(o.key) ?: continue
+                    SocketDot(p.x - n.x + pad, p.y - n.y, o.type, false, n.id to "bottom:" + o.key, { onWireStart(ALT + o.key, false) }, onWireMove, onWireEnd)
+                }
+            }
+        }
+    }
+    if (error != null && selected) Text(
+        error, fontSize = 10.sp, color = Color(0xFFE5484D), maxLines = 3,
+        modifier = Modifier.offset { IntOffset(screen.x.roundToInt(), (screen.y + (lay.h + 4f) * density * zoom).roundToInt()) }.width((lay.w * zoom).dp),
+    )
+    if (adding) StackEffectPicker(ed, onDismiss = { adding = false }) { t ->
+        adding = false
+        edit(false) { it + NodeStack.create(t) }
+    }
+}
+
+/** One effect of a stack: its bar (fold, name, on / off, menu) and, open, its settings. */
+@Composable
+private fun StackModCard(fx: VisualMod, shownAt: Int, count: Int, ed: NodeEd, edit: (Boolean, (List<VisualMod>) -> List<VisualMod>) -> Unit) {
+    val key = NodeStack.foldKey(fx)
+    val open = Folds.isOpen(key, default = false)
+    val set: (VisualMod, Boolean) -> Unit = { nm, live -> edit(live) { l -> l.map { if (it.id == fx.id) nm else it } } }
+    // the list is applied first to last; shown reversed (the top is on top)
+    val at = count - 1 - shownAt
+    fun moveTo(to: Int) = edit(false) { l ->
+        val i = l.indexOfFirst { it.id == fx.id }
+        if (i < 0) l else l.toMutableList().apply { add(to.coerceIn(0, l.size - 1), removeAt(i)) }
+    }
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (fx.on) 0.55f else 0.25f))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .padding(horizontal = 4.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Fold" else "Unfold",
+                Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { Folds.set(key, !open) },
+            )
+            Text(
+                "${count - shownAt}. ${fx.title}", fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textDecoration = if (fx.on) null else TextDecoration.LineThrough,
+                modifier = Modifier.weight(1f).clickable { Folds.set(key, !open) },
+            )
+            Text(
+                fx.blend.label, fontSize = 9.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(5.dp)).clickable {
+                    val bs = ModBlend.choices(fx.type); set(fx.copy(blend = bs[(bs.indexOf(fx.blend) + 1) % bs.size]), false)
+                }.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)).padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                Icon(Icons.Filled.MoreVert, "Effect options", Modifier.size(22.dp).clip(CircleShape).clickable { menu = true }.padding(2.dp))
+                if (menu) DropdownMenu(true, { menu = false }) {
+                    @Composable
+                    fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean = true, tint: Color = Color.Unspecified, run: () -> Unit) =
+                        DropdownMenuItem(
+                            text = { Text(label, fontSize = 13.sp, color = if (tint == Color.Unspecified) Color.Unspecified else tint) },
+                            leadingIcon = { Icon(icon, null, Modifier.size(18.dp), tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else tint) },
+                            onClick = { menu = false; run() }, enabled = enabled, modifier = Modifier.height(38.dp),
+                        )
+                    item("Up (applied later)", Icons.Filled.ArrowUpward, at < count - 1) { moveTo(at + 1) }
+                    item("Down (applied earlier)", Icons.Filled.ArrowDownward, at > 0) { moveTo(at - 1) }
+                    ModBlend.choices(fx.type).takeIf { it.size > 1 }?.let { bs ->
+                        Text("Blend", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                        Row(Modifier.padding(horizontal = 8.dp).width(220.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(Modifier.fillMaxWidth()) {
+                                bs.chunked(3).forEach { rowBs ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+                                        rowBs.forEach { b ->
+                                            Text(
+                                                b.label, fontSize = 11.sp, maxLines = 1,
+                                                fontWeight = if (b == fx.blend) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (b == fx.blend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                                                    .background(if (b == fx.blend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                                                    .clickable { set(fx.copy(blend = b), false) }.padding(horizontal = 6.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item("Duplicate", Icons.Filled.ContentCopy) {
+                        edit(false) { l -> l.toMutableList().apply { add(l.indexOfFirst { it.id == fx.id } + 1, NodeStack.fresh(fx)) } }
+                    }
+                    item("Delete", Icons.Filled.Delete, tint = Color(0xFFE5484D)) { edit(false) { l -> l.filter { it.id != fx.id } } }
+                }
+            }
+            Switch(fx.on, { set(fx.copy(on = it), false) }, Modifier.scale(0.6f).size(width = 40.dp, height = 26.dp))
+        }
+        if (!open) return@Column
+        val spec = fx.spec
+        val el = ed.elId
+        spec.params.filter { p -> p.visible?.invoke { k -> fx.p(k) } != false }.forEach { p ->
+            ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key))
+        }
+        spec.colors.filter { !it.hidden }.forEach { cs ->
+            val path = Props.modColor(el, fx.id, cs.key)
+            ColorRow(
+                cs.label, fx.c(cs.key), PATTERN_COLORS,
+                onPick = { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), false) },
+                onCustom = { ed.onColor("${fx.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path,
+            )
+        }
+        CompactSlider(
+            "Opacity", fx.opacity, 0f..1f, 1f, { v -> set(fx.copy(opacity = v), true) }, ed.commit,
+            icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(el, fx.id, "@opacity"),
+        )
+        if (fx.type == ModType.GRADIENT || fx.type == ModType.CURVES || spec.text != null) Text(
+            "Its ${if (spec.text != null) "text" else if (fx.type == ModType.CURVES) "curves" else "gradient stops"} are edited in the Effects tab only (here: as made).",
+            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp),
+        )
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+/** The effect menu (tabs, search, tiles) to add an effect to a stack. */
+@Composable
+private fun StackEffectPicker(ed: NodeEd, onDismiss: () -> Unit, onPick: (ModType) -> Unit) {
+    val kind = ed.doc.element(ed.elId)?.kind
+    var tab by remember { mutableStateOf(defaultFxTab(kind)) }
+    var query by remember { mutableStateOf("") }
+    var refused by remember { mutableStateOf(false) }
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp, modifier = Modifier.padding(16.dp).fillMaxWidth().heightIn(max = 620.dp)) {
+            Column(Modifier.padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Add to the stack", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    FxTabIcons(kind, tab) { tab = it; query = "" }
+                }
+                MenuSearchField(query, { query = it }, "Search effects", Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                if (refused) Text(
+                    "Node effects and Bones can't go in an Effect stack.", fontSize = 11.sp, color = Color(0xFFE5484D), modifier = Modifier.padding(bottom = 4.dp),
+                )
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    AddEffectGrid(kind = kind, tab = shownFxTab(tab, kind), query = query) { t ->
+                        if (t in NodeStack.NOT_IN_STACK) refused = true else onPick(t)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onDismiss) { Text("Close") } }
+            }
+        }
+    }
+}

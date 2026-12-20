@@ -151,12 +151,24 @@ data class AppSettings(
     val bundleTabs: Boolean = true,
     /** Effect cards: the effect's description at the top of its settings is hidden. */
     val hideFxDescriptions: Boolean = true,
+    /** Node editor: a small picture of each node's result over its card ([com.subspace.stickerlab.anim.NodeThumbs]). */
+    val nodePreviews: Boolean = true,
+    /** Node editor: edge (px) of the nodes' pictures (a still of the editor's paused frame). */
+    val nodePreviewPx: Int = DEFAULT_NODE_PX,
+    /** Node editor: edge (px) of the selected node's bigger picture. */
+    val nodeSelectedPx: Int = DEFAULT_NODE_SELECTED_PX,
+    /** Node editor: the selected node's picture plays the loop (off = a still, like the others). */
+    val nodeAnimateSelected: Boolean = true,
+    /** Node editor: moved nodes snap to the dot grid (by their sockets), wire lanes to a ten times finer one. */
+    val nodeGrid: Boolean = false,
 ) {
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20
     val livePreview: Int get() = livePreviewPx.coerceIn(MIN_PREVIEW_PX, MAX_PREVIEW_PX)
     val cachedPreview: Int get() = cachedPreviewPx.coerceIn(MIN_PREVIEW_PX, MAX_PREVIEW_PX)
     val previewDivisor: Int get() = previewFrameDivisor.takeIf { it in PREVIEW_FRAME_DIVISORS } ?: 1
+    val nodePx: Int get() = nodePreviewPx.coerceIn(MIN_NODE_PX, MAX_NODE_PX)
+    val nodeSelPx: Int get() = nodeSelectedPx.coerceIn(MIN_NODE_SELECTED_PX, MAX_NODE_SELECTED_PX)
 
     companion object {
         const val MIN_PICKER_COLUMNS = 3
@@ -166,6 +178,12 @@ data class AppSettings(
         const val DEFAULT_PREVIEW_PX = 128
         /** The preview resolution sliders move in steps of this many px. */
         const val PREVIEW_STEP_PX = 16
+        const val MIN_NODE_PX = 32
+        const val MAX_NODE_PX = 128
+        const val DEFAULT_NODE_PX = 64
+        const val MIN_NODE_SELECTED_PX = 64
+        const val MAX_NODE_SELECTED_PX = 384
+        const val DEFAULT_NODE_SELECTED_PX = 192
         /** Divisors of the menu previews' 12 frames (12, 6, 4, 3, 2 frames drawn). */
         val PREVIEW_FRAME_DIVISORS = listOf(1, 2, 3, 4, 6)
         const val MIN_PANEL_HEIGHT = 160

@@ -55,6 +55,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -97,6 +98,15 @@ data class Placing(
 
 /** Marks drawn over the preview (frame coordinates 0..1). */
 /** A frame debugger picture ([EditorViewModel.runFrameDebug]): frame [index] up to [upTo]; [times] = ns per element drawn, in order. */
+/** The node editor's pictures: a still per node id, and the selected node's bigger one (a loop, or one frame). */
+/** The add-effect menu opened from an Effect stack node: it adds there (element, Node effect, node). */
+data class StackTarget(val elId: String, val modId: String, val node: String)
+
+data class NodeThumbView(
+    val stills: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap(),
+    val live: Pair<String, com.subspace.stickerlab.anim.FrameStrip>? = null,
+)
+
 class FrameDebug(val image: androidx.compose.ui.graphics.ImageBitmap, val times: Map<String, Long>, val upTo: String?, val index: Int, val totalNs: Long, val upToFx: String? = null)
 
 data class Overlay(
@@ -1568,6 +1578,38 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _trying.value = el.id to "fx:${mod.id}"
     }
 
+    /** [f] on the effects of Effect stack node [t] (in its Node effect's graph). */
+    private fun stackEdit(t: StackTarget, f: (List<VisualMod>) -> List<VisualMod>): (AnimDoc) -> AnimDoc = { d ->
+        d.updateElement(t.elId) { e ->
+            e.updateMod(t.modId) { m ->
+                val g = m.graph ?: com.subspace.stickerlab.data.NodeDefaults.graph
+                m.copy(graph = g.withNodeMods(t.node, f(g.node(t.node)?.mods.orEmpty())))
+            }
+        }
+    }
+
+    /** Holding an effect in the add menu opened from an Effect stack node: added to the stack for a look (shown on the preview). */
+    fun tryStackEffect(t: StackTarget, type: ModType) {
+        if (type in NodeStack.NOT_IN_STACK) return
+        discardTry()
+        val fx = NodeStack.create(type)
+        update(stackEdit(t) { it + fx })
+        _trying.value = t.elId to "st:${t.modId}/${t.node}/${fx.id}"
+    }
+
+    /** Effect [type] added to Effect stack node [t] (one undo step). */
+    fun addStackEffect(t: StackTarget, type: ModType) {
+        if (type in NodeStack.NOT_IN_STACK) { showMessage("Node effects and Bones can't go in an Effect stack."); return }
+        edit(stackEdit(t) { it + NodeStack.create(type) })
+    }
+
+    /** A tried stack effect's "st:" key: its stack and its id. */
+    private fun stackTried(elId: String, what: String): Pair<StackTarget, String>? {
+        if (!what.startsWith("st:")) return null
+        val p = what.removePrefix("st:").split('/')
+        return if (p.size == 3) StackTarget(elId, p[0], p[1]) to p[2] else null
+    }
+
     /** Holding a motion in the add menu: added for a look (the previous one tried goes). */
     fun tryMotion(name: String) {
         if (name == "bones") return
@@ -1585,6 +1627,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _trying.value = null
         com.subspace.stickerlab.anim.CpuTry.target = null
         commit()
+        if (t.second.startsWith("st:")) return
         if (t.second.startsWith("fx:")) com.subspace.stickerlab.ui.common.Folds.set("fx/${t.first}/${t.second.removePrefix("fx:")}", true)
         else com.subspace.stickerlab.ui.common.Folds.set("mo/${t.first}/${t.second.removePrefix("mo:")}", true)
     }
@@ -1594,6 +1637,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val (elId, what) = _trying.value ?: return
         _trying.value = null
         com.subspace.stickerlab.anim.CpuTry.target = null
+        stackTried(elId, what)?.let { (t, id) -> update(stackEdit(t) { l -> l.filter { it.id != id } }); return }
         update { d ->
             d.updateElement(elId) { e ->
                 if (what.startsWith("fx:")) e.copy(mods = e.mods.filter { it.id != what.removePrefix("fx:") })
@@ -1603,8 +1647,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The type of the effect being tried (for marking it in the menu). */
-    fun triedEffectType(): ModType? = _trying.value?.takeIf { it.second.startsWith("fx:") }?.let { (e, w) ->
-        _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.type
+    fun triedEffectType(): ModType? = _trying.value?.let { (e, w) ->
+        stackTried(e, w)?.let { (t, id) ->
+            return@let _ui.value.doc.element(e)?.mods?.firstOrNull { it.id == t.modId }?.graph?.node(t.node)?.mods?.firstOrNull { it.id == id }?.type
+        }
+        if (w.startsWith("fx:")) _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.type else null
     }
 
     // ---- rig tool (Bones) ---------------------------------------------------------------
@@ -3731,6 +3778,137 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun releaseMenuThumbs() {
         effectThumbJob?.cancel(); effectThumbKey = null; effectLive.clear(); _effectThumbs.value = emptyMap()
         motionThumbJob?.cancel(); motionThumbKey = null; motionLive.clear(); _motionThumbs.value = emptyMap()
+    }
+
+    // ---- node previews (the pictures over the node editor's cards) --------------------------
+
+    private val _nodeThumbs = MutableStateFlow(NodeThumbView())
+    /** The node editor's pictures of the Node effect open in it (Settings › Performance › Node previews). */
+    val nodeThumbs: StateFlow<NodeThumbView> = _nodeThumbs.asStateFlow()
+    private var nodeThumbJob: Job? = null
+    private var nodeWatchJob: Job? = null
+    /** What the pictures are of: (element, effect, selected node); null = the node editor is closed. */
+    private var nodeThumbArgs: Triple<String, String, String?>? = null
+    /** The frame the stills show: the playhead where it was last paused (playing does not redraw them). */
+    private var nodeStillFrame = 0
+    private val nodeStillKeys = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    @Volatile private var nodeLiveKey: Int? = null
+    private var nodeStillRenderer: FrameRenderer? = null
+    private var nodeLiveRenderer: FrameRenderer? = null
+
+    /**
+     * Draws the node editor's pictures of Node effect [modId] on [elId]: a small still of every
+     * node at the paused frame, and of [selected] a bigger one (a loop when set). Only pictures
+     * whose node or anything before it changed are drawn again ([com.subspace.stickerlab.anim.NodeThumbs.signature]).
+     */
+    fun requestNodeThumbs(elId: String, modId: String, selected: String?) {
+        val s = appPrefs.settings.value
+        if (nodeThumbArgs?.let { it.first != elId || it.second != modId } == true) clearNodeThumbs()
+        nodeThumbArgs = Triple(elId, modId, selected)
+        watchNodeThumbs()
+        if (!s.nodePreviews) { nodeThumbJob?.cancel(); if (_nodeThumbs.value.stills.isNotEmpty() || _nodeThumbs.value.live != null) clearNodeThumbs(); return }
+        if (!_playing.value) nodeStillFrame = _index.value
+        val frame0 = nodeStillFrame
+        val px = s.nodePx
+        val selPx = s.nodeSelPx
+        val animate = s.nodeAnimateSelected
+        val nf = (THUMB_FRAMES / s.previewDivisor).coerceAtLeast(1)
+        val doc = _ui.value.doc
+        val prev = nodeThumbJob
+        nodeThumbJob = viewModelScope.launch(Dispatchers.Default) {
+            prev?.cancelAndJoin()
+            // a slider being dragged: wait for a short pause
+            delay(120)
+            val nt = com.subspace.stickerlab.anim.NodeThumbs
+            val m = doc.element(elId)?.mods?.firstOrNull { it.id == modId } ?: return@launch
+            val g = m.graph ?: com.subspace.stickerlab.data.NodeDefaults.graph
+            val ids = g.nodes.filter { nt.shows(it.type) }.map { it.id }
+            val version = imagesVersion
+            val base = nt.baseKey(doc, elId, modId) * 31 + version
+            val frames = doc.output.frames.coerceAtLeast(1)
+            val frame = frame0.mod(frames)
+            val src = StickerCache({ previews }) { el -> ceil(selPx * el.transform.size * 1.3f).toInt() }
+            val sel = selected?.takeIf { it in ids }
+
+            // the selected node's bigger picture first: it is the one being looked at
+            var live = _nodeThumbs.value.live?.takeIf { it.first == sel }
+            if (sel == null) live = null
+            else {
+                val key = listOf(nt.signature(m, sel), base, selPx, if (animate) -nf else frame, frames).hashCode()
+                if (key != nodeLiveKey || live == null) {
+                    val d = nt.doc(doc, elId, modId, sel)
+                    val r = nodeLiveRenderer?.takeIf { it.size == selPx } ?: FrameRenderer(selPx).also { nodeLiveRenderer = it }
+                    val strip = d?.let {
+                        runCatching {
+                            if (animate) com.subspace.stickerlab.anim.FrameStrip.of(List(nf) { i -> ensureActive(); r.render(src, d, i, nf) })
+                            else com.subspace.stickerlab.anim.FrameStrip.of(listOf(r.render(src, d, frame, frames)))
+                        }.getOrNull()
+                    }
+                    kotlinx.coroutines.yield()
+                    live = strip?.let { sel to it }
+                    nodeLiveKey = key
+                }
+            }
+            val stills = _nodeThumbs.value.stills.filterKeys { it in ids }.toMutableMap()
+            ensureActive()
+            _nodeThumbs.value = NodeThumbView(stills.toMap(), live)
+
+            val r = nodeStillRenderer?.takeIf { it.size == px } ?: FrameRenderer(px).also { nodeStillRenderer = it }
+            val srcSmall = StickerCache({ previews }) { el -> ceil(px * el.transform.size * 1.3f).toInt() }
+            var shown = System.nanoTime()
+            for (id in ids) {
+                kotlinx.coroutines.yield()
+                val key = listOf(nt.signature(m, id), base, px, frame, frames).hashCode()
+                if (nodeStillKeys[id] == key && id in stills) continue
+                val d = nt.doc(doc, elId, modId, id) ?: continue
+                val bmp = runCatching { r.render(srcSmall, d, frame, frames) }.getOrNull() ?: continue
+                stills[id] = bmp.asImageBitmap()
+                nodeStillKeys[id] = key
+                val now = System.nanoTime()
+                if (now - shown > THUMB_PUBLISH_NS) { _nodeThumbs.value = NodeThumbView(stills.toMap(), live); shown = now }
+            }
+            ensureActive()
+            _nodeThumbs.value = NodeThumbView(stills.toMap(), live)
+        }
+    }
+
+    /** The stills follow the playhead once it is paused (scrubbing too), and the settings when they change. */
+    private fun watchNodeThumbs() {
+        if (nodeWatchJob != null) return
+        nodeWatchJob = viewModelScope.launch {
+            launch {
+                kotlinx.coroutines.flow.combine(_index, _playing) { i, p -> if (p) null else i }
+                    .collect { i -> if (i != null && i != nodeStillFrame) nodeThumbArgs?.let { (e, m, s) -> requestNodeThumbs(e, m, s) } }
+            }
+            launch {
+                var last = appPrefs.settings.value.let { listOf(it.nodePreviews, it.nodePx, it.nodeSelPx, it.nodeAnimateSelected, it.previewDivisor) }
+                appPrefs.settings.collect { st ->
+                    val now = listOf(st.nodePreviews, st.nodePx, st.nodeSelPx, st.nodeAnimateSelected, st.previewDivisor)
+                    if (now != last) { last = now; nodeThumbArgs?.let { (e, m, s) -> requestNodeThumbs(e, m, s) } }
+                }
+            }
+        }
+    }
+
+    private fun clearNodeThumbs() {
+        nodeThumbJob?.cancel()
+        nodeStillKeys.clear(); nodeLiveKey = null
+        _nodeThumbs.value = NodeThumbView()
+    }
+
+    /** Node effect [modId] of [elId] previews no node any more (the node editor closed): it draws its Output again. */
+    fun nodePreviewOff(elId: String, modId: String) {
+        val m = _ui.value.doc.element(elId)?.mods?.firstOrNull { it.id == modId } ?: return
+        val g = m.graph?.takeIf { it.view != null } ?: return
+        edit { d -> d.updateElement(elId) { e -> e.updateMod(modId) { it.copy(graph = g.copy(view = null)) } } }
+    }
+
+    /** The node editor closed: its pictures and renderers are let go. */
+    fun releaseNodeThumbs() {
+        nodeWatchJob?.cancel(); nodeWatchJob = null
+        nodeThumbArgs = null
+        clearNodeThumbs()
+        nodeStillRenderer = null; nodeLiveRenderer = null
     }
 
     /** Renders a short loop of every motion on the selected sticker (or the first one) for the Add motion menu. */

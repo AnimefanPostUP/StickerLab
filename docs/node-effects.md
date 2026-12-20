@@ -202,18 +202,22 @@ change is seen at once. Back / the close button leaves it.
 - R16a Done (pipeline, §3.7): the node (`NodeLib.EFFECTS`, id `effects`), its list
   (`GNode.mods`, saved with the graph), the stage, both renderers, nesting, the room around the
   element. Not in the Add node menu yet: it waits for the editor below.
-- R16b Still to build (the editor, after the Stitch designs):
-  - The node card: the effects as a short list (icon and name per row, an on/off dot) and an
-    "Edit effects" button; collapsed, a count ("3 effects").
-  - The stack editor: the Effects tab's list and cards for `GNode.mods` (add from the effect menu,
-    reorder, duplicate, delete, on/off, blend, opacity), opened from the card. The view model writes
-    through `NodeGraph.withNodeMods`.
-  - Property paths for the inner effects' values, so input fields, keyframes, drivers, links and
-    copy / paste work on them: proposed `e/<el>/x/<mod>/n/<node>/<inner mod>/<key>` (and `…/nc/…`
-    for colors) in `Props` (number, spec, label, set), with labels like "Star › Node effect ›
-    Effect stack › Glow: Radius". Exposing them in the Effects tab (R14a) goes through the same
-    paths.
-  - New inner effects need ids unique within the node (`Ids.new("fx")` is fine).
+- R16b The editor (done, `ui/editor/NodeStackCard.kt`):
+  - The node is drawn as the Effects tab's list, not as the other nodes' design: a wider card
+    (264 dp) with the image output and input rows under the header (their sockets on the sides),
+    then one card per effect, the top one applied last as in the Effects tab. Each has a fold arrow,
+    its name (struck through when off), the blend (tap: next), a "⋮" menu (up, down, all blends,
+    duplicate, delete) and its on / off switch. Unfolded: its settings, its colors and Opacity.
+  - "Add effect" opens the effect menu (tabs, search, tiles). Node effects and Bones are refused.
+  - Edits go through `NodeGraph.withNodeMods`. The card's height is measured (`NodeStack`), so
+    boxes, lasso and fit match it.
+  - Property paths: the inner effects use the usual `e/<el>/x/<inner mod>/<key>` (and `xc`) paths.
+    `Element.mod` / `updateMod` also find effects inside Effect stack nodes (`VisualMod.inner` /
+    `updateInner`), since effect ids are unique. So input fields, links, keyframes, the property
+    popup and the color picker work on them without new path kinds.
+  - Copied / pasted / duplicated stacks get new effect ids (`NodeStack.fresh`).
+  - Not in the node card yet: the gradient stops, curves and text editors (those effects keep
+    what they were made with; they can't be edited there).
 - R16c Limits, on purpose: effects that draw the element again at another time (Trail,
   Afterimage, Motion blur through `ModContext.drawBase`) draw the bare element, not the node's
   image; points carried by an element's warps (`FrameRenderer.stick`: anchors, stuck elements) do

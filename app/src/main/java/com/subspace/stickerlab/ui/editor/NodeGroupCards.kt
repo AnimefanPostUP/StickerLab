@@ -113,7 +113,7 @@ internal fun GroupCard(
                         if (gr.collapsed) "▸" else "▾", fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.clickable { ed.setGraph(false) { g -> g.copy(groups = g.groups.map { if (it.id == gr.id) it.copy(collapsed = !it.collapsed) else it }) } }.padding(horizontal = 4.dp),
                     )
-                    CardMenu(actions)
+                    CardMenu(actions, title = gl.gr.name)
                 }
             }
             if (!gr.collapsed) {
@@ -136,7 +136,7 @@ internal fun GroupCard(
         for (o in gl.outs) gl.outPos(o.port.key)?.let { pt ->
             val r = o.port.targets.firstOrNull()
             val shown = r != null && g.view != null && g.linkInto(g.view, "in")?.let { it.from == r.node && it.out == r.key } == true
-            SocketDot(pt.x - gl.x + pad, pt.y - gl.y, o.sock.type, shown, gr.id to o.port.key, { onWireStart(o.port.key, false) }, onWireMove, onWireEnd, onTap = { onOutTap(o.port.key) })
+            SocketDot(pt.x - gl.x + pad, pt.y - gl.y, o.sock.type, shown, gr.id to o.port.key, { onWireStart(o.port.key, false) }, onWireMove, onWireEnd, onTap = { if (selected || picked) onOutTap(o.port.key) else select() })
         }
         for (i in gl.ins) gl.inPos(i.port.key)?.let { pt ->
             SocketDot(pt.x - gl.x + pad, pt.y - gl.y, i.sock.type, false, gr.id to "in:" + i.port.key, { onWireStart(i.port.key, true) }, onWireMove, onWireEnd)

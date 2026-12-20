@@ -192,6 +192,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val frameState = vm.frame.collectAsStateWithLifecycle()
     val frameDebugState = vm.frameDebug.collectAsStateWithLifecycle()
     val source by vm.sourceImage.collectAsStateWithLifecycle()
+    // read only by the node editor (its pictures change without rebuilding the screen)
+    val nodeThumbs = vm.nodeThumbs.collectAsStateWithLifecycle()
     val indexState = vm.index.collectAsStateWithLifecycle()
     val cachedState = vm.cachedFrames.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
@@ -214,9 +216,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     LaunchedEffect(layersMode, tab) { if (tab == EditorTab.LAYERS && layersMode == 1) vm.setCameraView(true) }
     var propPath by remember { mutableStateOf<String?>(null) }
     var nodeEdit by remember { mutableStateOf<Pair<String, String>?>(null) }
+    /** Where the node editor's top is (root px) while it is open: a locked preview fits above it. */
+    var nodePanelTop by remember { mutableStateOf<Float?>(null) }
     var saveNodes by remember { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(nodeEdit) { vm.setNodeFocus(nodeEdit) }
     var addEffectOpen by remember { mutableStateOf(false) }
+    /** The add-effect menu was opened from an Effect stack node: it adds there. */
+    var fxStack by remember { mutableStateOf<StackTarget?>(null) }
     var addMotionOpen by remember { mutableStateOf(false) }
     /** The motion whose speed curve is being built (null = closed). */
     var curveFor by remember { mutableStateOf<String?>(null) }
@@ -360,7 +366,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             eyedrop != null && colorReq == null -> eyedrop = null
             colorReq != null -> cancelColor()
             propPath != null -> propPath = null
-            addEffectOpen -> addEffectOpen = false
+            addEffectOpen -> { addEffectOpen = false; fxStack = null }
             addMotionOpen -> addMotionOpen = false
             ui.placing != null -> vm.startPlacing(null)
             else -> backgroundOpen = false
@@ -455,6 +461,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             onFrameRect = { frameRoot = it },
                             showRig = !prefs.overlayOff && com.subspace.stickerlab.data.OverlayPart.BONES.name !in prefs.overlayHidden,
                             unlocked = viewUnlocked || ui.rigTool != null, view = previewView, onView = { previewView = it },
+                            coverBottom = nodePanelTop?.takeIf { nodeEdit != null }?.let { top -> (previewBounds.bottom - top).coerceAtLeast(0f) } ?: 0f,
                             onPlace = { x, y, final -> vm.placeAt(x, y, final) },
                             onTap = { vm.setPlaying(!vm.playing.value) },
                             onPick = { nx, ny ->
@@ -808,15 +815,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 }
             }
             HoverPanel(
-                visible = settingsOpen,
-                onClose = { settingsOpen = false },
-                modifier = Modifier.align(Alignment.BottomCenter),
-                header = { Text("Settings", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
-                subHeader = { com.subspace.stickerlab.ui.home.SettingsTabs(settingsTab) { settingsTab = it } },
-            ) {
-                SettingsContent(settingsTab, prefs, vm.appPrefs)
-            }
-            HoverPanel(
                 visible = backgroundOpen,
                 onClose = { backgroundOpen = false },
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -904,66 +902,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 if (!addEffectOpen && !addMotionOpen) { kotlinx.coroutines.delay(20_000); vm.releaseMenuThumbs() }
             }
             HoverPanel(
-                visible = addEffectOpen,
-                onClose = { vm.keepTry(); addEffectOpen = false },
-                onCancel = { vm.discardTry(); addEffectOpen = false },
-                modifier = Modifier.align(Alignment.BottomCenter),
-                header = {
-                    Text("Fx → ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    FxTabIcons(fxKind, fxTab) { fxTab = it }
-                    Spacer(Modifier.width(6.dp))
-                    ColumnsButton(prefs.pickerColumns, columnsSetter)
-                },
-                scroll = fxNav.scroll,
-                side = { PickerStrip(fxNav) },
-                // swipe sideways: the next / previous page of the sub navbar (not while searching)
-                onSwipe = { dir ->
-                    if (fxQuery.isBlank()) {
-                        val t = shownFxTab(fxTab, fxKind)
-                        if (com.subspace.stickerlab.data.FxPage.of(t).size > 1) {
-                            val (all, pg) = swipeFxPage(t, shownFxPage(t, fxPages[t]), fxAll[t] == true, dir)
-                            fxAll[t] = all; fxPages[t] = pg
-                        }
-                    }
-                },
-                subHeader = {
-                    Column {
-                        AddEffectToolbar(fxQuery, { fxQuery = it }, fxBlend, vm::setNewFxBlend)
-                        // the sub navbar: the kinds of effects of this tab (hidden while searching every tab)
-                        if (fxQuery.isBlank()) {
-                            val t = shownFxTab(fxTab, fxKind)
-                            FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }) { fxAll[t] = false; fxPages[t] = it }
-                        }
-                    }
-                },
-            ) {
-                val fxPreviews by vm.effectThumbs.collectAsStateWithLifecycle()
-                // a new tab or page starts at its top
-                LaunchedEffect(fxTab, fxPages[shownFxTab(fxTab, fxKind)], fxAll[shownFxTab(fxTab, fxKind)]) { fxNav.scroll.scrollTo(0) }
-                LaunchedEffect(addEffectOpen, ui.selected?.id) { if (addEffectOpen) vm.requestEffectThumbs() }
-                val tried = trying?.let { vm.triedEffectType() }
-                val bgPreviews by vm.bgThumbs.collectAsStateWithLifecycle()
-                val triedBg = trying?.let { vm.triedBackground() }
-                androidx.compose.runtime.CompositionLocalProvider(
-                    LocalHoldMarks provides rememberHoldMarks(shownFxTab(fxTab, fxKind), fxQuery.isNotBlank(), fxQuery, fxKind),
-                ) { AddEffectGrid(
-                    fxPreviews, ui.selected?.kind, prefs.pickerColumns, fxNav, tried, onTry = vm::tryEffect,
-                    bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = vm::tryBackground,
-                    onPickBg = { i ->
-                        if (i == triedBg) vm.keepTry() else { vm.discardTry(); vm.addBackground(i) }
-                        addEffectOpen = false
-                    },
-                    onBackgrounds = vm::requestBgThumbs,
-                    tab = shownFxTab(fxTab, fxKind),
-                    page = fxPages[shownFxTab(fxTab, fxKind)],
-                    allPages = fxAll[shownFxTab(fxTab, fxKind)] == true,
-                    query = fxQuery,
-                ) { type ->
-                    if (type == tried) vm.keepTry() else { vm.discardTry(); vm.addMod(type) }
-                    addEffectOpen = false
-                } }
-            }
-            HoverPanel(
                 visible = addMotionOpen,
                 onClose = { vm.keepTry(); addMotionOpen = false },
                 onCancel = { vm.discardTry(); addMotionOpen = false },
@@ -1018,13 +956,89 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     }
                 }
             }
-            NodeEditorHost(
+            // the node editor's values open the property popup, as the Effects tab's do
+            androidx.compose.runtime.CompositionLocalProvider(LocalStackFxMenu provides { t -> vm.discardTry(); fxStack = t; addEffectOpen = true }, LocalPropHost provides propHost) { NodeEditorHost(
                 doc, ui.selected?.id, onSave = { saveNodes = it },
                 set = { _, mod, nm, live -> vm.editSel(live) { it.updateMod(mod) { nm } } },
                 commit = vm::commit, onColor = openPathColor,
                 open = nodeEdit, onOpen = { nodeEdit = it },
                 modifier = Modifier.align(Alignment.BottomCenter),
-            )
+                thumbs = nodeThumbs, onThumbs = vm::requestNodeThumbs, onThumbsGone = { vm.releaseNodeThumbs(); nodePanelTop = null },
+                onPanelTop = { nodePanelTop = it }, onPreviewOff = vm::nodePreviewOff,
+            ) }
+            // the add-effect menu: over the node editor (it also adds to an Effect stack node)
+            HoverPanel(
+                visible = addEffectOpen,
+                onClose = { vm.keepTry(); addEffectOpen = false; fxStack = null },
+                onCancel = { vm.discardTry(); addEffectOpen = false; fxStack = null },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                header = {
+                    Text(if (fxStack != null) "Fx → Effect stack" else "Fx → ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    FxTabIcons(fxKind, fxTab) { fxTab = it }
+                    Spacer(Modifier.width(6.dp))
+                    ColumnsButton(prefs.pickerColumns, columnsSetter)
+                },
+                scroll = fxNav.scroll,
+                side = { PickerStrip(fxNav) },
+                // swipe sideways: the next / previous page of the sub navbar (not while searching)
+                onSwipe = { dir ->
+                    if (fxQuery.isBlank()) {
+                        val t = shownFxTab(fxTab, fxKind)
+                        if (com.subspace.stickerlab.data.FxPage.of(t).size > 1) {
+                            val (all, pg) = swipeFxPage(t, shownFxPage(t, fxPages[t]), fxAll[t] == true, dir)
+                            fxAll[t] = all; fxPages[t] = pg
+                        }
+                    }
+                },
+                subHeader = {
+                    Column {
+                        AddEffectToolbar(fxQuery, { fxQuery = it }, fxBlend, vm::setNewFxBlend)
+                        // the sub navbar: the kinds of effects of this tab (hidden while searching every tab)
+                        if (fxQuery.isBlank()) {
+                            val t = shownFxTab(fxTab, fxKind)
+                            FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }) { fxAll[t] = false; fxPages[t] = it }
+                        }
+                    }
+                },
+            ) {
+                val fxPreviews by vm.effectThumbs.collectAsStateWithLifecycle()
+                // a new tab or page starts at its top
+                LaunchedEffect(fxTab, fxPages[shownFxTab(fxTab, fxKind)], fxAll[shownFxTab(fxTab, fxKind)]) { fxNav.scroll.scrollTo(0) }
+                LaunchedEffect(addEffectOpen, ui.selected?.id) { if (addEffectOpen) vm.requestEffectThumbs() }
+                val tried = trying?.let { vm.triedEffectType() }
+                val bgPreviews by vm.bgThumbs.collectAsStateWithLifecycle()
+                val triedBg = trying?.let { vm.triedBackground() }
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalHoldMarks provides rememberHoldMarks(shownFxTab(fxTab, fxKind), fxQuery.isNotBlank(), fxQuery, fxKind),
+                ) { AddEffectGrid(
+                    fxPreviews, ui.selected?.kind, prefs.pickerColumns, fxNav, tried,
+                    onTry = { t -> fxStack?.let { vm.tryStackEffect(it, t) } ?: vm.tryEffect(t) },
+                    bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = { i -> if (fxStack == null) vm.tryBackground(i) },
+                    onPickBg = { i ->
+                        if (fxStack != null) vm.showMessage("Backgrounds can't go in an Effect stack.")
+                        else { if (i == triedBg) vm.keepTry() else { vm.discardTry(); vm.addBackground(i) }; addEffectOpen = false }
+                    },
+                    onBackgrounds = vm::requestBgThumbs,
+                    tab = shownFxTab(fxTab, fxKind),
+                    page = fxPages[shownFxTab(fxTab, fxKind)],
+                    allPages = fxAll[shownFxTab(fxTab, fxKind)] == true,
+                    query = fxQuery,
+                ) { type ->
+                    val st = fxStack
+                    if (type == tried) vm.keepTry() else { vm.discardTry(); if (st != null) vm.addStackEffect(st, type) else vm.addMod(type) }
+                    addEffectOpen = false; fxStack = null
+                } }
+            }
+            // over the node editor (opened from the top bar while it is open)
+            HoverPanel(
+                visible = settingsOpen,
+                onClose = { settingsOpen = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                header = { Text("Settings", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
+                subHeader = { com.subspace.stickerlab.ui.home.SettingsTabs(settingsTab) { settingsTab = it } },
+            ) {
+                SettingsContent(settingsTab, prefs, vm.appPrefs)
+            }
             HoverPanel(
                 visible = propPath != null,
                 onClose = { propPath = null },

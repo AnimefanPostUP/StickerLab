@@ -95,8 +95,8 @@ internal object NodePlans {
         // an Effect stack node's effects are read per frame ([NodeEnv.stack]): not part of the plan
         // (and the editor's view of it: groups, wire lanes and looks)
         val shape = g.copy(
-            nodes = g.nodes.map { it.copy(x = 0f, y = 0f, collapsed = false, mods = emptyList(), group = null) },
-            links = g.links.map { if (it.lane == null) it else it.copy(lane = null) },
+            nodes = g.nodes.map { it.copy(x = 0f, y = 0f, collapsed = false, mods = emptyList(), group = null, ports = false) },
+            links = g.links.map { if (it.lane == null && !it.outBottom && !it.inTop) it else it.copy(lane = null, outBottom = false, inTop = false) },
             exposed = emptyList(), groups = emptyList(), lineStyle = 0, plainWires = false,
         )
         val props = g.nodes.flatMap { n -> NodeLib.def(n.type)?.props.orEmpty().map { p -> prop(m, n.id, p.key) } }

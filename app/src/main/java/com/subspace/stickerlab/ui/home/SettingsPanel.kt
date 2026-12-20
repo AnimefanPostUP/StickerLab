@@ -211,6 +211,23 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 PreviewPxSlider("Cached previews (px)", prefs.cachedPreview) { n -> set { it.copy(cachedPreviewPx = n) } }
                 Note("The previews kept on disk (on the app logo and a sample text). Changing it draws them again when needed.")
             }
+            Foldout("settings/nodepreviews", "Node previews", Icons.Filled.Image) {
+                CompactToggle(
+                    "A small picture of each node's result over its card in the node editor", prefs.nodePreviews, title = "Node previews",
+                ) { v -> set { it.copy(nodePreviews = v) } }
+                if (prefs.nodePreviews) {
+                    PxSlider("Node previews (px)", prefs.nodePx, AppSettings.MIN_NODE_PX, AppSettings.MAX_NODE_PX, AppSettings.DEFAULT_NODE_PX, 16) { n ->
+                        set { it.copy(nodePreviewPx = n) }
+                    }
+                    Note("Every node shows the frame the editor is paused at. Lower = drawn faster after a change, less memory.")
+                    PxSlider("Selected node (px)", prefs.nodeSelPx, AppSettings.MIN_NODE_SELECTED_PX, AppSettings.MAX_NODE_SELECTED_PX, AppSettings.DEFAULT_NODE_SELECTED_PX, 32) { n ->
+                        set { it.copy(nodeSelectedPx = n) }
+                    }
+                    CompactToggle(
+                        "The selected node's picture plays the loop (off = a still at the paused frame, like the others)", prefs.nodeAnimateSelected, title = "Animate the selected node",
+                    ) { v -> set { it.copy(nodeAnimateSelected = v) } }
+                }
+            }
         }
         4 -> {
             Foldout("settings/backup", "Presets & backup", Icons.Filled.Backup) {
@@ -249,6 +266,16 @@ private fun PreviewPxSlider(label: String, value: Int, onChange: (Int) -> Unit) 
                 .coerceIn(AppSettings.MIN_PREVIEW_PX, AppSettings.MAX_PREVIEW_PX)
             if (n != value) onChange(n)
         },
+        {}, "%.0f", track = Tracks.Width,
+    )
+}
+
+/** A resolution from [min] to [max] px in steps of [step]. */
+@Composable
+private fun PxSlider(label: String, value: Int, min: Int, max: Int, def: Int, step: Int, onChange: (Int) -> Unit) {
+    CompactSlider(
+        label, value.toFloat(), min.toFloat()..max.toFloat(), def.toFloat(),
+        { v -> val n = ((v / step).roundToInt() * step).coerceIn(min, max); if (n != value) onChange(n) },
         {}, "%.0f", track = Tracks.Width,
     )
 }

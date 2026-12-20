@@ -12,6 +12,7 @@ import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.VisualMod
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -329,5 +330,23 @@ class NodeFxTest {
         val back = json.decodeFromString(NodeGraph.serializer(), json.encodeToString(NodeGraph.serializer(), m.graph!!))
         assertEquals(m.graph, back)
         assertEquals(0.3f, back.node("x")!!.mods.single().params["radius"]!!, 0f)
+    }
+
+    /** A stack's effects have the usual property paths (by their own id): read, set, colors, opacity. */
+    @Test
+    fun effectStackValuesHavePropertyPaths() {
+        val m = stacked(VisualMod.create(ModType.GLOW).copy(id = "g1", params = mapOf("radius" to 0.3f)))
+        var doc = com.subspace.stickerlab.data.AnimDoc(elements = listOf(com.subspace.stickerlab.data.Element(id = "a", mods = listOf(m))))
+        val path = com.subspace.stickerlab.data.Props.modParam("a", "g1", "radius")
+        assertEquals(0.3f, com.subspace.stickerlab.data.Props.number(doc, path)!!, 0f)
+        assertNotNull(com.subspace.stickerlab.data.Props.spec(doc, path))
+        doc = com.subspace.stickerlab.data.Props.setNumber(doc, path, 0.7f)
+        doc = com.subspace.stickerlab.data.Props.setNumber(doc, com.subspace.stickerlab.data.Props.modParam("a", "g1", "@opacity"), 0.5f)
+        val inner = doc.element("a")!!.mods.single().graph!!.node("x")!!.mods.single()
+        assertEquals(0.7f, inner.params["radius"]!!, 0f)
+        assertEquals(0.5f, inner.opacity, 0f)
+        // the Node effect itself is otherwise unchanged, and its own id still finds it
+        assertEquals(m.id, doc.element("a")!!.mod(m.id)!!.id)
+        assertEquals(inner, doc.element("a")!!.mod("g1"))
     }
 }
