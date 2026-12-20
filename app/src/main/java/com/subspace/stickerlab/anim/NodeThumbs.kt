@@ -43,7 +43,7 @@ object NodeThumbs {
         val up = upstream(g, id)
         val ids = g.nodes.mapTo(HashSet()) { it.id }
         fun mine(k: String) = k.substringBefore('.').let { it in up || it !in ids }
-        val nodes = g.nodes.filter { it.id in up }.map { it.copy(x = 0f, y = 0f, collapsed = false, group = null, ports = false) }
+        val nodes = g.nodes.filter { it.id in up }.map { it.copy(x = 0f, y = 0f, collapsed = false, group = null, ports = false, ints = emptyMap()) }
         val links = g.links.filter { it.to in up }.map { it.copy(lane = null, outBottom = false, inTop = false) }
         val rest = m.copy(graph = null, params = emptyMap(), colors = emptyMap())
         return listOf(id, nodes, links, m.params.filterKeys(::mine), m.colors.filterKeys(::mine), rest).hashCode()

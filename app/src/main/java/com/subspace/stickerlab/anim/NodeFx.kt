@@ -36,6 +36,21 @@ internal class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     /** The effects of Effect stack node [node] that are on (none: its image passes as it is). */
     fun stack(node: String): List<VisualMod> = (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty().filter { it.on && it.opacity > 0f }
 
+    private val motions = HashMap<String, FloatArray>()
+
+    /**
+     * Motion stack node [node]'s motion this frame as a matrix in element units (origin = the
+     * effect's anchor): its motions run as an element's do, on the element's box.
+     */
+    fun motion(node: String): FloatArray = motions.getOrPut(node) {
+        val mo = (m.graph ?: NodeDefaults.graph).node(node)?.motion ?: return@getOrPut floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f)
+        val mx = android.graphics.Matrix()
+        val s = maxOf(ctx.frame.width(), ctx.frame.height()).coerceAtLeast(1f)
+        Motion.compute(mo, ctx.t, s, bounds.width() / 2f, bounds.height() / 2f, LocalPivots(s), mx)
+        val v = FloatArray(9); mx.getValues(v)
+        floatArrayOf(v[0], v[1], v[2] / unit, v[3], v[4], v[5] / unit)
+    }
+
     fun picture(id: String): Bitmap? = pics.getOrPut(id) { if (id.isEmpty()) null else NodePictures.current.get()?.invoke(id) }
 
     fun inputs(ir: Ir): FloatArray = FloatArray(ir.inputs.size) { i ->
@@ -45,6 +60,7 @@ internal class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
                 val col = m.colors[s.key] ?: s.def
                 when (s.ch) { 0 -> ((col shr 16) and 0xFF) / 255f; 1 -> ((col shr 8) and 0xFF) / 255f; 2 -> (col and 0xFF) / 255f; else -> (col ushr 24) / 255f }
             }
+            is InSrc.Motion -> motion(s.node)[s.i]
             is InSrc.ImgSize -> (ir.images[s.img] as? ImgSrc.Picture)?.let { picture(it.element) }?.let { if (s.comp == 0) it.width.toFloat() else it.height.toFloat() } ?: 0f
             is InSrc.Builtin -> when (s.b) {
                 NodeBuiltin.TIME -> ctx.t
@@ -87,7 +103,7 @@ internal object NodePlans {
 
     /** A node setting of [m]: its value, else the setting's default. */
     fun prop(m: VisualMod, node: String, key: String): Int {
-        val def = NodeLib.def((m.graph ?: NodeDefaults.graph).node(node)?.type ?: "")?.prop(key)
+        val def = (m.graph ?: NodeDefaults.graph).node(node)?.let { NodeLib.of(it) }?.prop(key)
         return Math.round(m.params[NodeGraph.key(node, key)] ?: def?.def?.toFloat() ?: 0f).let { v -> if (def != null && def.options.isNotEmpty()) v.coerceIn(0, def.options.size - 1) else if (def != null) v.coerceIn(def.min, def.max) else v }
     }
 
@@ -95,11 +111,11 @@ internal object NodePlans {
         // an Effect stack node's effects are read per frame ([NodeEnv.stack]): not part of the plan
         // (and the editor's view of it: groups, wire lanes and looks)
         val shape = g.copy(
-            nodes = g.nodes.map { it.copy(x = 0f, y = 0f, collapsed = false, mods = emptyList(), group = null, ports = false) },
+            nodes = g.nodes.map { it.copy(x = 0f, y = 0f, collapsed = false, mods = emptyList(), group = null, ports = false, ints = emptyMap(), motion = null) },
             links = g.links.map { if (it.lane == null && !it.outBottom && !it.inTop) it else it.copy(lane = null, outBottom = false, inTop = false) },
             exposed = emptyList(), groups = emptyList(), lineStyle = 0, plainWires = false,
         )
-        val props = g.nodes.flatMap { n -> NodeLib.def(n.type)?.props.orEmpty().map { p -> prop(m, n.id, p.key) } }
+        val props = g.nodes.flatMap { n -> NodeLib.of(n)?.props.orEmpty().map { p -> prop(m, n.id, p.key) } }
         val key = shape to props
         synchronized(cache) { cache[key] }?.let { return it }
         val mm = if (m.graph == null) m.copy(graph = g) else m

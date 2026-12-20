@@ -24,15 +24,17 @@ internal object NodeLib2 {
     )
 
     /** Math operations that read only A / also C (the rest read A and B). */
-    private val MATH_UNARY = setOf(7, 8, 9, 10, 15, 19, 20, 21, 22, 23, 29, 30, 31, 32, 33, 34, 36, 37, 38, 39, 40)
-    private val MATH_C = setOf(4, 16, 17, 18, 26)
+    val MATH_UNARY = setOf(7, 8, 9, 10, 15, 19, 20, 21, 22, 23, 29, 30, 31, 32, 33, 34, 36, 37, 38, 39, 40)
+    val MATH_C = setOf(4, 16, 17, 18, 26)
 
     val VMATH = listOf(
         "Add", "Subtract", "Multiply", "Divide", "Multiply add", "Cross product", "Project", "Reflect", "Dot product",
         "Distance", "Length", "Scale", "Normalize", "Absolute", "Minimum", "Maximum", "Floor", "Ceil", "Fraction",
         "Modulo", "Wrap", "Snap", "Sine", "Cosine", "Tangent",
+        // added later (keep the order: stored by index)
+        "Rotate", "Mapping",
     )
-    private val VMATH_UNARY = setOf(10, 12, 13, 16, 17, 18, 22, 23, 24)
+    val VMATH_UNARY = setOf(10, 12, 13, 16, 17, 18, 22, 23, 24)
 
     /** Blender's smooth minimum. */
     private fun NB.smin(a: Int, b: Int, k: Int): Int {
@@ -40,7 +42,7 @@ internal object NodeLib2 {
         return ir.sub(ir.min(a, b), ir.div(ir.mul(ir.mul(ir.mul(h, h), h), k), c(6f)))
     }
 
-    private fun NB.math(which: Int, a: Int, b: Int, cc: Int): Int = with(ir) {
+    fun NB.math(which: Int, a: Int, b: Int, cc: Int): Int = with(ir) {
         when (which) {
             0 -> add(a, b)
             1 -> sub(a, b)
@@ -127,7 +129,8 @@ internal object NodeLib2 {
         return if (clampOut) V(ir.clamp01(rgb.x), ir.clamp01(rgb.y), ir.clamp01(rgb.z), al) else V(rgb.x, rgb.y, rgb.z, al)
     }
 
-    private fun NB.vmath(which: Int, a: V, b: V, cv: V, s: Int): Pair<V, Int> = with(ir) {
+    /** [ang]: degrees (Rotate: about [b]; Mapping: [a] scaled by [s], turned, moved by [b]). */
+    fun NB.vmath(which: Int, a: V, b: V, cv: V, s: Int, ang: Int): Pair<V, Int> = with(ir) {
         val zero = c(0f)
         fun vv(v: V) = v to len(v)
         when (which) {
@@ -156,6 +159,8 @@ internal object NodeLib2 {
             22 -> vv(vmap(a) { sin(it) })
             23 -> vv(vmap(a) { cos(it) })
             24 -> vv(vmap(a) { op(Op.TAN, it) })
+            25 -> { val (x, y) = rot(sub(a.x, b.x), sub(a.y, b.y), deg(ang)); vv(V(add(x, b.x), add(y, b.y), a.z, a.w)) }
+            26 -> { val (x, y) = rot(mul(a.x, s), mul(a.y, s), deg(ang)); vv(V(add(x, b.x), add(y, b.y), add(mul(a.z, s), b.z), a.w)) }
             else -> V.all(zero) to zero
         }.let { (v, l) -> V(v.x, v.y, v.z, c(1f)) to l }
     }
@@ -303,12 +308,12 @@ internal object NodeLib2 {
             },
             NodeDef(
                 "vector_math", "Vector math", NodeCat.CONVERTER, "A math operation on vectors.",
-                listOf(vIn("a", "Vector"), vIn("b", "Vector"), vIn("c", "Vector"), fIn("scale", "Scale", 1f)),
+                listOf(vIn("a", "Vector"), vIn("b", "Vector"), vIn("c", "Vector"), fIn("scale", "Scale", 1f), fIn("angle", "Angle °", 0f)),
                 listOf(vOut("vector", "Vector"), fOut("value", "Value")),
                 listOf(choice("op", "Operation", 0, *VMATH.toTypedArray())),
-                shown = { p -> val o = p("op"); when { o == 11 -> setOf("a", "scale"); o in VMATH_UNARY -> setOf("a"); o == 4 || o == 20 -> setOf("a", "b", "c"); else -> setOf("a", "b") } },
+                shown = { p -> setOf("a") + MathStack.extra(MathStack.VTYPE, p("op")) },
             ) {
-                val r by lazy { vmath(prop("op"), v("a"), v("b"), v("c"), f("scale")) }
+                val r by lazy { vmath(prop("op"), v("a"), v("b"), v("c"), f("scale"), f("angle")) }
                 out("vector") { r.first }
                 outF("value") { r.second }
             },

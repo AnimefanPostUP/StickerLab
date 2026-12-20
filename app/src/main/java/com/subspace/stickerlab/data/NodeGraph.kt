@@ -24,6 +24,8 @@ data class NodeGraph(
     val groups: List<GGroup> = emptyList(),
     /** How the editor draws wires: [WIRE_ROUNDED] (orthogonal, rounded corners), [WIRE_CURVED] or [WIRE_STRAIGHT]. */
     val lineStyle: Int = WIRE_ROUNDED,
+    /** Orthogonal wires: their upright part slants by this many degrees off upright where there is room (0 = always upright). */
+    val wireSlope: Float = 20f,
     /** Wires in one neutral color instead of their type's. */
     val plainWires: Boolean = false,
 ) {
@@ -255,6 +257,21 @@ data class GNode(
      * (beside the side ones). Off again: wires on them stay saved and show at the side sockets.
      */
     val ports: Boolean = false,
+    /** Number inputs switched to whole numbers (true) or to fractions (false) on the card (tap a slider's name); missing: by the input's own step. */
+    val ints: Map<String, Boolean> = emptyMap(),
+    /**
+     * Math node: its operations, by id, run first to last on the value coming in ("" = the node's
+     * own first one, with the plain keys op, clamp, b, c; another's keys end in "~id"). Empty: just
+     * the first one.
+     */
+    val steps: List<String> = emptyList(),
+    /**
+     * What the card's top, left and bottom edges hold ([NodeSides]): 'i' inputs, 'o' outputs,
+     * '-' nothing (the right edge: always the outputs). Empty: from [ports].
+     */
+    val sides: String = "",
+    /** Motion stack node: its motions (as an element's Motion tab), read each frame; null = none yet. */
+    val motion: MotionSettings? = null,
 )
 
 /**
@@ -393,4 +410,55 @@ object NodeDefaults {
         ModType.NODE_FX, "Node effect", ModGroup.STYLIZE, emptyList(), emptyList(), null, ModBlend.REPLACE, false, null,
         "Your own effect, built from nodes like Blender's: textures, colors, math, blurs and other pictures, wired together (Edit nodes).",
     )
+}
+
+/**
+ * Where a card's sockets sit ([GNode.sides]): inputs on up to two edges (the first, in the order
+ * left, top, bottom, is where they are; the second their extra sockets), outputs on the right and
+ * on at most one more edge. Links on the extra sockets: [GLink.inTop] / [GLink.outBottom].
+ */
+object NodeSides {
+    const val RIGHT = 0
+    const val BOTTOM = 1
+    const val TOP = 2
+    const val LEFT = 3
+
+    /** Index of the [GNode.sides] characters: top, left, bottom. */
+    const val I_TOP = 0
+    const val I_LEFT = 1
+    const val I_BOTTOM = 2
+
+    /** [n]'s edges: top, left, bottom. */
+    fun of(n: GNode): String = n.sides.takeIf { it.length == 3 } ?: if (n.ports) "iio" else "-i-"
+
+    /** The edges with inputs: where they are, then (if any) their extra sockets' edge. */
+    fun inSides(s: String): List<Int> = buildList {
+        if (s[I_LEFT] == 'i') add(LEFT)
+        if (s[I_TOP] == 'i') add(TOP)
+        if (s[I_BOTTOM] == 'i') add(BOTTOM)
+    }.ifEmpty { listOf(LEFT) }
+
+    /** The outputs' extra edge, if any. */
+    fun outAlt(s: String): Int? = when {
+        s[I_BOTTOM] == 'o' -> BOTTOM
+        s[I_TOP] == 'o' -> TOP
+        s[I_LEFT] == 'o' -> LEFT
+        else -> null
+    }
+
+    /**
+     * [s] with edge [i] set to [v]: one more output edge at most (another one goes off), inputs on
+     * two edges at most, and always on one (else nothing changes).
+     */
+    fun set(s: String, i: Int, v: Char): String {
+        val c = s.toCharArray()
+        c[i] = v
+        if (v == 'o') for (j in 0..2) if (j != i && c[j] == 'o') c[j] = '-'
+        if (v == 'i' && c.count { it == 'i' } > 2) {
+            val j = (0..2).firstOrNull { it != i && it != I_LEFT && c[it] == 'i' } ?: (0..2).first { it != i && c[it] == 'i' }
+            c[j] = '-'
+        }
+        if (c.none { it == 'i' }) return s
+        return String(c)
+    }
 }

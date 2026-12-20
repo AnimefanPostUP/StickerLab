@@ -48,6 +48,8 @@ internal enum class Op(val arity: Int, val outs: Int = 1) {
     VNOISE(3),
     /** Voronoi of x, y, randomness, seed: nearest distance, second distance, id of the nearest cell, id of the second. */
     VORONOI(4, 4),
+    /** Voronoi as [VORONOI]: the nearest cell's point x, y, its id, its distance. */
+    VORPOS(4, 4),
     RGB2HSV(3, 3), HSV2RGB(3, 3),
     /** Image [Ir.aux] read at x, y (texture pixels): straight r, g, b, a. [Ir.aux2] = extension × 2 + closest. */
     SAMPLE(2, 4),
@@ -64,6 +66,8 @@ internal sealed class InSrc {
     data class Builtin(val b: NodeBuiltin) : InSrc()
     /** Size of image [img] in texture pixels: [comp] 0 = width, 1 = height. */
     data class ImgSize(val img: Int, val comp: Int) : InSrc()
+    /** Entry [i] (a, b, tx, c, d, ty; element units) of Motion stack node [node]'s matrix this frame. */
+    data class Motion(val node: String, val i: Int) : InSrc()
 }
 
 internal enum class NodeBuiltin {
@@ -272,6 +276,22 @@ internal object NodeMath {
         o[0] = f1; o[1] = f2; o[2] = id1; o[3] = id2
     }
 
+    /** The nearest cell point of [voronoi]: x, y, its id, its distance. */
+    fun vorpos(x: Float, y: Float, rnd: Float, s: Float, o: FloatArray) {
+        val ix = floor(x); val iy = floor(y)
+        val r = rnd.coerceIn(0f, 1f)
+        var f1 = 9f; var bx = 0f; var by = 0f; var id1 = 0f
+        for (j in -1..1) for (i in -1..1) {
+            val ax = ix + i; val ay = iy + j
+            val px = ax + 0.5f + (hsh(ax, ay, s) - 0.5f) * r
+            val py = ay + 0.5f + (hsh(ax, ay, s + 1f) - 0.5f) * r
+            val dx = x - px; val dy = y - py
+            val d = sqrt(dx * dx + dy * dy)
+            if (d < f1) { f1 = d; bx = px; by = py; id1 = hsh(ax, ay, s + 2f) }
+        }
+        o[0] = bx; o[1] = by; o[2] = id1; o[3] = f1
+    }
+
     fun rgb2hsv(r: Float, g: Float, b: Float, o: FloatArray) {
         val mx = max(r, max(g, b)); val mn = min(r, min(g, b)); val d = mx - mn
         var h = 0f
@@ -336,6 +356,7 @@ internal object NodeMath {
         val out = FloatArray(4)
         when (o) {
             Op.VORONOI -> voronoi(a[0], a[1], a[2], a[3], out)
+            Op.VORPOS -> vorpos(a[0], a[1], a[2], a[3], out)
             Op.RGB2HSV -> rgb2hsv(a[0], a[1], a[2], out)
             Op.HSV2RGB -> hsv2rgb(a[0], a[1], a[2], out)
             else -> throw IllegalArgumentException("$o has no constant results")

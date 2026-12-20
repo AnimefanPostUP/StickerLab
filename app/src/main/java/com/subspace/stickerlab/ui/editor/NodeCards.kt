@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +63,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.subspace.stickerlab.anim.Implicit
 import com.subspace.stickerlab.anim.NodeDef
+import com.subspace.stickerlab.anim.MathStack
+import com.subspace.stickerlab.data.NodeSides
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.anim.Prop
 import com.subspace.stickerlab.anim.ST
@@ -75,6 +78,7 @@ import com.subspace.stickerlab.ui.common.LocalPropHost
 import com.subspace.stickerlab.ui.common.NumberEntryDialog
 import com.subspace.stickerlab.ui.common.SliderKind
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Bolt
@@ -98,23 +102,49 @@ import kotlin.math.roundToInt
  * extra row of the color ramp / picture, outputs, inputs), so the editor knows where every socket
  * is without measuring.
  */
-internal class NodeLayout(val n: GNode, val def: NodeDef?, val props: List<Prop>, val extra: Boolean, val outs: List<Sock>, val ins: List<Sock>) {
+internal class NodeLayout(
+    val n: GNode, val def: NodeDef?, val props: List<Prop>, val extra: Boolean, val outs: List<Sock>, val ins: List<Sock>,
+    /** Inputs with a wire in (the Math stack's rows depend on them). */
+    val wired: Set<String> = emptySet(),
+) {
     /** A junction (Reroute: a dot) or a Jump (a one-row pill): its sockets at its middle height. */
     val pill = n.type == NodeLib.REROUTE || n.type == NodeGraph.JUMP_IN || n.type == NodeGraph.JUMP_OUT
     val stack = n.type == NodeLib.EFFECTS
+    /** The Math node: a stack of operations ([MathRow]s under its in / out row). */
+    val mstack = n.type in MathStack.TYPES && def != null
+    /** The Motion stack: its motions listed under its sockets ([MotionList]). */
+    val mostack = n.type == com.subspace.stickerlab.anim.MotionNodes.STACK
 
-    private val numbers = ins.filter { it.type == ST.FLOAT }
-    /** Number inputs: vertical slider columns ([COLS] a row), their sockets on the left edge (from [MIN_BANK] numbers on). */
-    val sliders = if (numbers.size >= MIN_BANK) numbers else emptyList()
+    /** Min / max inputs shown as one range slider with two handles ([RANGE_PAIRS]), both shown. */
+    val pairs: List<Pair<Sock, Sock>> = RANGE_PAIRS[n.type].orEmpty().mapNotNull { (a, b) ->
+        val sa = ins.firstOrNull { it.key == a && it.type == ST.FLOAT }; val sb = ins.firstOrNull { it.key == b && it.type == ST.FLOAT }
+        if (sa != null && sb != null) sa to sb else null
+    }
+    private val paired = pairs.flatMap { listOf(it.first.key, it.second.key) }.toSet()
+    private val numbers = if (mstack) emptyList() else ins.filter { it.type == ST.FLOAT && it.key !in paired }
+    /**
+     * Few numbers alone in a row of the bank (1 or 2 left over after its full rows of [COLS]):
+     * those go horizontal, the bank keeps full rows. Under [MIN_BANK] numbers all are horizontal.
+     */
+    private val loose = when {
+        numbers.size < MIN_BANK -> numbers.size
+        numbers.size % COLS in 1..2 -> numbers.size % COLS
+        else -> 0
+    }
+    /** Number inputs: vertical slider columns ([COLS] a row), their sockets on the left edge. */
+    val sliders = numbers.drop(loose)
     /** Few numbers: horizontal slider rows (a bank would take more room than it saves). */
-    val hsliders = if (numbers.size < MIN_BANK) numbers else emptyList()
+    val hsliders = numbers.take(loose)
     /** Vectors to type in (x and y): full rows under the sliders. */
     val wide = ins.filter { it.type == ST.VECTOR && it.implicit == Implicit.NONE }
     /** The other inputs (images, colors, implicit vectors…): beside the outputs, under the settings. */
-    val side = ins.filter { it.type != ST.FLOAT && !(it.type == ST.VECTOR && it.implicit == Implicit.NONE) }
+    val side = if (mstack) ins.filter { it.key == "a" } else ins.filter { it.type != ST.FLOAT && !(it.type == ST.VECTOR && it.implicit == Implicit.NONE) }
 
     val w = when (n.type) {
         NodeLib.REROUTE -> DOT; NodeGraph.JUMP_IN, NodeGraph.JUMP_OUT -> JUMP_W; NodeLib.VIEWER -> 112f; NodeLib.EFFECTS -> NodeStack.W
+        MathStack.TYPE -> if (mstack) MATH_W else fitWidth()
+        MathStack.VTYPE -> if (mstack) VMATH_W else fitWidth()
+        com.subspace.stickerlab.anim.MotionNodes.STACK -> NodeMotion.W
         else -> fitWidth()
     }
 
@@ -129,9 +159,9 @@ internal class NodeLayout(val n: GNode, val def: NodeDef?, val props: List<Prop>
             else -> 0f
         }
         val bank = if (sliders.isEmpty()) 0f else 2 * BANK_PAD + COL_W * sliders.size.coerceAtMost(COLS)
-        val rows = if (hsliders.isEmpty()) 0f else 136f
+        val rows = if (hsliders.isEmpty() && pairs.isEmpty()) 0f else 136f
         val vectors = if (wide.isEmpty()) 0f else 176f
-        val picker = if (hasNodePicker(n)) 184f else 0f
+        val picker = if (hasNodePicker(n)) 184f else if (hasCurve(n)) 224f else 0f
         return maxOf(MIN_W, title, leftW + outW + 10f, bank, rows, vectors, picker).coerceAtMost(240f)
     }
 
@@ -141,19 +171,46 @@ internal class NodeLayout(val n: GNode, val def: NodeDef?, val props: List<Prop>
     val topH = if (leftH == 0f && outsH == 0f) 0f else maxOf(leftH, outsH) + 2 * SEC_PAD
     val hTop = HEAD + topH
     val hH = if (hsliders.isEmpty()) 0f else hsliders.size * HROW + H_GAP
-    val bankTop = hTop + hH
+    /** Where the range sliders start, and their height. */
+    val pairTop = hTop + hH
+    val pairH = pairs.size * PAIR_H
+    val bankTop = pairTop + pairH
     val bankRows = (sliders.size + COLS - 1) / COLS
     val bankH = if (sliders.isEmpty()) 0f else bankRows * CELL + 2 * BANK_PAD
     val wideTop = bankTop + bankH
     /** Where an Effect stack's list starts. */
     val listTop = wideTop + wide.size * ROW
 
+    /**
+     * The Math stack's rows from [listTop]: each operation's bar (its first extra input in it while
+     * nothing is linked there) and rows for its other inputs, compact until something is linked.
+     */
+    val mrows: List<MathRow> = if (!mstack) emptyList() else buildList {
+        var y = listTop + M_PAD
+        val shown = ins.map { it.key }.toSet()
+        for (st in MathStack.steps(n)) {
+            val x = MathStack.sfx(st)
+            val extra = MathStack.extraKeys(n.type).map { it + x }.filter { it in shown }
+            // the first extra input sits in the bar while nothing is linked there (numbers only)
+            val inline = extra.firstOrNull()?.takeIf { k -> k !in wired && ins.firstOrNull { it.key == k }?.type == ST.FLOAT }
+            add(MathRow(st, null, inline, y, STEP_H)); y += STEP_H
+            for (k in extra) if (k != inline) {
+                val hh = if (k in wired || ins.firstOrNull { it.key == k }?.type != ST.FLOAT) ROW else CROW
+                add(MathRow(st, k, null, y, hh)); y += hh
+            }
+        }
+    }
+    private val mathH = if (!mstack) 0f else (mrows.lastOrNull()?.let { it.top + it.h } ?: (listTop + M_PAD)) - listTop + ADD_H
+
     val h = when {
         n.type == NodeLib.REROUTE -> DOT
         pill -> PILL
         n.collapsed -> HEAD
         stack -> listTop + NodeStack.listHeight(n) + FOOT
+        mstack -> listTop + mathH + FOOT
+        mostack -> listTop + NodeMotion.listHeight(n) + FOOT
         hasNodePicker(n) -> listTop + NODE_PICKER_H + FOOT
+        hasCurve(n) -> listTop + CURVE_H + FOOT
         else -> listTop + FOOT
     }
 
@@ -173,21 +230,32 @@ internal class NodeLayout(val n: GNode, val def: NodeDef?, val props: List<Prop>
         return if (inRow == 1) t0 + TRACK / 2 else t0 + SOCK0 + c * (TRACK - 2 * SOCK0) / (inRow - 1)
     }
 
-    /** The extra sockets ([GNode.ports]): inputs along the top edge, outputs along the bottom one. */
-    val ports = n.ports && !pill
+    /** What the edges hold ([NodeSides]): the inputs' edge, their extra edge, the outputs' extra edge. */
+    private val sideStr = NodeSides.of(n)
+    val inSide = if (pill) NodeSides.LEFT else NodeSides.inSides(sideStr)[0]
+    val altIn: Int? = if (pill) null else NodeSides.inSides(sideStr).getOrNull(1)
+    val altOut: Int? = if (pill) null else NodeSides.outAlt(sideStr)
+    /** Sockets off the usual edges (extra ones, or the inputs moved off the left). */
+    val ports = altIn != null || altOut != null || inSide != NodeSides.LEFT
+    /** Something sits on the top edge (the preview picture goes higher). */
+    val topUsed = inSide == NodeSides.TOP || altIn == NodeSides.TOP || altOut == NodeSides.TOP
 
-    /** Input [key]'s socket on the top edge (null: no extra sockets). */
+    /** Socket [i] of [count] spread along the top or bottom edge. */
+    private fun edge(side: Int, i: Int, count: Int) = Offset(n.x + w * (i + 1) / (count + 1), if (side == NodeSides.TOP) n.y else n.y + h)
+
+    /** Input [key]'s extra socket (null: none). */
     fun topInPos(key: String): Offset? {
-        if (!ports) return null
+        val side = altIn ?: return null
         val i = ins.indexOfFirst { it.key == key }.takeIf { it >= 0 } ?: return null
-        return Offset(n.x + w * (i + 1) / (ins.size + 1), n.y)
+        return edge(side, i, ins.size)
     }
 
-    /** Output [key]'s socket on the bottom edge (null: no extra sockets). */
+    /** Output [key]'s extra socket (null: none): on the top or bottom edge, or the left one level with it. */
     fun bottomOutPos(key: String): Offset? {
-        if (!ports) return null
+        val side = altOut ?: return null
+        if (side == NodeSides.LEFT) return outPos(key)?.let { Offset(n.x, it.y) }
         val i = outs.indexOfFirst { it.key == key }.takeIf { it >= 0 } ?: return null
-        return Offset(n.x + w * (i + 1) / (outs.size + 1), n.y + h)
+        return edge(side, i, outs.size)
     }
 
     fun outPos(key: String): Offset? {
@@ -199,6 +267,7 @@ internal class NodeLayout(val n: GNode, val def: NodeDef?, val props: List<Prop>
 
     fun inPos(key: String): Offset? {
         if (pill) return if (ins.any { it.key == key }) Offset(n.x, n.y + h / 2) else null
+        if (inSide != NodeSides.LEFT) return ins.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { edge(inSide, it, ins.size) }
         if (n.collapsed) return if (ins.any { it.key == key }) Offset(n.x, n.y + HEAD / 2) else null
         side.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { j ->
             return Offset(n.x, n.y + HEAD + SEC_PAD + props.size * PROP + (if (extra) PROP else 0f) + j * ROW + ROW / 2)
@@ -206,7 +275,13 @@ internal class NodeLayout(val n: GNode, val def: NodeDef?, val props: List<Prop>
         sliders.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { return Offset(n.x, n.y + sliderY(it)) }
         // a horizontal slider's socket: at its track
         hsliders.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { return Offset(n.x, n.y + hTop + it * HROW + H_GAP + HVAL + H_GAP + HTRACK / 2) }
+        // a range slider: min's socket in its upper half, max's in its lower half
+        pairs.indexOfFirst { it.first.key == key || it.second.key == key }.takeIf { it >= 0 }?.let { j ->
+            val upper = pairs[j].first.key == key
+            return Offset(n.x, n.y + pairTop + j * PAIR_H + (if (upper) PAIR_H / 4 else PAIR_H * 3 / 4))
+        }
         wide.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { return Offset(n.x, n.y + wideTop + it * ROW + ROW / 2) }
+        mrows.firstOrNull { it.key == key || it.inline == key }?.let { return Offset(n.x, n.y + it.top + it.h / 2) }
         return null
     }
 
@@ -242,22 +317,42 @@ internal class NodeLayout(val n: GNode, val def: NodeDef?, val props: List<Prop>
         const val HVAL = 12f
         const val HTRACK = 13f
         const val HROW = H_GAP + HVAL + H_GAP + HTRACK + 1f
+        /** A range slider's height: room for its two sockets a row apart. */
+        const val PAIR_H = 2 * ROW
+        /** Inputs shown as one range slider (min, max) by node type. */
+        val RANGE_PAIRS = mapOf("map_range" to listOf("fmin" to "fmax", "tmin" to "tmax"))
         /** The narrowest a card gets. */
         const val MIN_W = 128f
+        /** The Math stack: its width, an operation's bar, a compact (unlinked) input row, the add row, the list's top gap. */
+        const val MATH_W = 212f
+        const val VMATH_W = 248f
+        const val STEP_H = 28f
+        const val CROW = 21f
+        const val ADD_H = 30f
+        const val M_PAD = 4f
 
-        fun of(n: GNode, prop: (String, String) -> Int): NodeLayout {
-            val def = NodeLib.def(n.type) ?: return NodeLayout(n, null, emptyList(), false, emptyList(), emptyList())
-            val props = def.props.filter { !(def.id == NodeLib.COLOR_RAMP && it.key == "n") }
+        fun of(n: GNode, prop: (String, String) -> Int): NodeLayout = of(n, prop, null)
+
+        /** [wired]: input key has a wire in (null: none has). */
+        fun of(n: GNode, prop: (String, String) -> Int, wired: ((String) -> Boolean)?): NodeLayout {
+            val def = NodeLib.of(n) ?: return NodeLayout(n, null, emptyList(), false, emptyList(), emptyList())
+            // the Math stack's settings are on its operations' bars
+            val props = if (n.type in MathStack.TYPES) emptyList() else def.props.filter { !((def.id == NodeLib.COLOR_RAMP || def.id == com.subspace.stickerlab.anim.FloatCurve.TYPE) && it.key == "n") }
             val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE
-            return NodeLayout(n, def, props, extra, def.outs, def.visibleInputs { k -> prop(n.id, k) })
+            val ins = def.visibleInputs { k -> prop(n.id, k) }
+            val w = if (n.type in MathStack.TYPES) ins.filter { wired?.invoke(it.key) == true }.map { it.key }.toSet() else emptySet()
+            return NodeLayout(n, def, props, extra, def.outs, ins, w)
         }
     }
 }
 
+/** A row of the Math stack: operation [step]'s bar ([key] null; [inline]: the input in it) or its input [key]'s row. */
+internal class MathRow(val step: String, val key: String?, val inline: String?, val top: Float, val h: Float)
+
 /** Input [key] of [lay]'s node is linked on its other socket ([top]: this one is the top one). */
 internal fun sideTaken(g: NodeGraph, lay: NodeLayout, key: String, top: Boolean): Boolean {
     val l = g.linkInto(lay.n.id, key) ?: return false
-    return (l.inTop && lay.ports) != top
+    return (l.inTop && lay.altIn != null) != top
 }
 
 /** An entry of a card's "…" menu (and the toolbar's actions window). */
@@ -271,6 +366,12 @@ internal class NodeAction(
     val paste: (() -> Unit)? = null,
     /** There is something to paste here. */
     val canPaste: Boolean = true,
+    /** Shown as an icon only, in one row at the top of the panel. */
+    val compact: Boolean = false,
+    /** A switch in the panel's header ([on]: switched on; [run] flips it). */
+    val toggle: Boolean = false,
+    /** Drawn by itself (full width, under the icon row) instead of as a button. */
+    val custom: (@Composable () -> Unit)? = null,
     val run: () -> Unit,
 )
 
@@ -299,7 +400,53 @@ internal fun CardMenu(actions: () -> List<NodeAction>, tint: Color = Color.White
  * that has one): copy / paste rows full width, the rest [columns] side by side.
  */
 @Composable
-internal fun ActionsBody(actions: List<NodeAction>, onDismiss: () -> Unit, columns: Int = 2) {
+internal fun ActionsBody(actions0: List<NodeAction>, onDismiss: () -> Unit, columns: Int = 2) {
+    // icon-only actions in one row; the drawn ones under it; switches go in the header
+    val icons = actions0.filter { it.compact }
+    if (icons.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (a in icons) IconAction(a, Modifier.weight(1f)) { onDismiss(); a.run() }
+    }
+    val actions = actions0.filter { !it.compact && !it.toggle && it.custom == null }
+    val customs = actions0.filter { it.custom != null }
+    val rows = actions.filter { it.paste != null }
+    val rest = actions.filter { it.paste == null }
+    if (customs.isNotEmpty() && rows.isNotEmpty()) {
+        // the drawn ones (the sockets box) and the copy / paste rows side by side
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { for (a in customs) a.custom?.invoke() }
+            androidx.compose.material3.VerticalDivider(Modifier.padding(vertical = 4.dp).height(((rows.size + 1) * 36).dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            Column(Modifier.weight(1f)) { CopyPasteColumn(rows, onDismiss) }
+        }
+        if (rest.isEmpty()) return
+        androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 3.dp, horizontal = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        ActionKinds(rest, onDismiss, columns); return
+    }
+    for (a in customs) a.custom?.invoke()
+    if (icons.isNotEmpty() || customs.isNotEmpty()) {
+        if (actions.isEmpty()) return
+        androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 3.dp, horizontal = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+    }
+    // wide: the other actions on the left, the copy / paste rows in a column on the right
+    if (rows.isEmpty() || rest.isEmpty()) { ActionKinds(actions, onDismiss, columns); return }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1.3f)) { ActionKinds(rest, onDismiss, columns) }
+        androidx.compose.material3.VerticalDivider(Modifier.padding(vertical = 4.dp).height(((rows.size + 1) * 36).dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        Column(Modifier.weight(1f)) { CopyPasteColumn(rows, onDismiss) }
+    }
+}
+
+/** The copy / paste rows under their heading, narrow. */
+@Composable
+private fun CopyPasteColumn(rows: List<NodeAction>, onDismiss: () -> Unit) {
+    rows.firstNotNullOfOrNull { it.heading }?.let {
+        Text(it.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 2.dp, bottom = 2.dp))
+    }
+    for (a in rows) CopyPasteRow(a, onDismiss, compact = true)
+}
+
+/** [actions] by kind, a line between kinds, a heading over a kind that has one. */
+@Composable
+private fun ActionKinds(actions: List<NodeAction>, onDismiss: () -> Unit, columns: Int) {
     val kinds = actions.groupBy { it.group }.toList()
     kinds.forEachIndexed { k, (_, list) ->
         if (k > 0) androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 3.dp, horizontal = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
@@ -351,12 +498,12 @@ internal fun ActionsMenu(
 
 /** A copy / paste row of an [ActionsMenu]: copy on the left, the label in the middle, paste on the right. */
 @Composable
-private fun CopyPasteRow(a: NodeAction, onDismiss: () -> Unit) {
+private fun CopyPasteRow(a: NodeAction, onDismiss: () -> Unit, compact: Boolean = false) {
     val ink = a.tint ?: MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         @Composable
         fun side(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, enabled: Boolean, run: () -> Unit) = Box(
-            Modifier.size(width = 44.dp, height = 30.dp).clip(RoundedCornerShape(8.dp))
+            Modifier.size(width = if (compact) 36.dp else 44.dp, height = 30.dp).clip(RoundedCornerShape(8.dp))
                 .background(if (enabled) ink.copy(alpha = 0.14f) else Color.Transparent)
                 .clickable(enabled = enabled) { onDismiss(); run() },
             contentAlignment = Alignment.Center,
@@ -368,6 +515,18 @@ private fun CopyPasteRow(a: NodeAction, onDismiss: () -> Unit) {
         }
         side(Icons.Filled.ContentPaste, "Paste ${a.label}", a.canPaste, a.paste ?: {})
     }
+}
+
+/** An icon-only action ([NodeAction.compact]): its name for accessibility, lit when on. */
+@Composable
+private fun IconAction(a: NodeAction, modifier: Modifier, onClick: () -> Unit) {
+    val ink = (a.tint ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = if (a.enabled) 1f else 0.38f)
+    Box(
+        modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (a.on) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else ink.copy(alpha = 0.1f))
+            .clickable(enabled = a.enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { androidx.compose.material3.Icon(a.icon, a.label, Modifier.size(20.dp), tint = ink) }
 }
 
 /** One action of a 2-column [ActionsMenu]: its icon and short name (a dot: on). */
@@ -400,7 +559,13 @@ internal val headShadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(a
  * starts a wire; [onTap] (outputs): preview it; [ring]: the output being previewed.
  */
 @Composable
-internal fun SocketDot(lx: Float, ly: Float, type: ST, ring: Boolean, keys: Any, onStart: () -> Unit, onMove: (Offset) -> Unit, onEnd: () -> Unit, onTap: (() -> Unit)? = null, visible: Boolean = true, dim: Boolean = false) {
+internal fun SocketDot(
+    lx: Float, ly: Float, type: ST, ring: Boolean, keys: Any, onStart: () -> Unit, onMove: (Offset) -> Unit, onEnd: () -> Unit, onTap: (() -> Unit)? = null, visible: Boolean = true, dim: Boolean = false,
+    /** Held without moving: a small menu at the dot (label, action), e.g. a Split / Combine node. */
+    holdMenu: List<Pair<String, () -> Unit>> = emptyList(),
+) {
+    var menu by remember { mutableStateOf(false) }
+    val hasHold = holdMenu.isNotEmpty()
     val density = LocalDensity.current.density
     val start by rememberUpdatedState(onStart)
     val mv by rememberUpdatedState(onMove)
@@ -415,20 +580,40 @@ internal fun SocketDot(lx: Float, ly: Float, type: ST, ring: Boolean, keys: Any,
                 var dragging = false
                 var pending = Offset.Zero
                 var lifted = false
-                while (true) {
+                // until it is a wire, a tap or (held still) the hold menu: 1 wire, 2 let go, 3 not ours
+                val first = withTimeoutOrNull(if (hasHold) viewConfiguration.longPressTimeoutMillis else Long.MAX_VALUE) {
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull 3
+                        // a second finger: a pan / zoom, not a wire
+                        if (ev.changes.count { it.pressed } > 1) return@withTimeoutOrNull 3
+                        if (!ch.pressed) { lifted = true; if (tap != null) ch.consume(); return@withTimeoutOrNull 2 }
+                        val d = ch.positionChange()
+                        if (d == Offset.Zero) continue
+                        ch.consume()
+                        pending += d
+                        if (pending.getDistance() > slop) { dragging = true; start(); mv(pending / density); return@withTimeoutOrNull 1 }
+                    }
+                    @Suppress("UNREACHABLE_CODE") 3
+                }
+                if (first == null) {
+                    // held: the menu; the rest of the touch is spent
+                    menu = true
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        ev.changes.forEach { it.consume() }
+                        if (ev.changes.none { it.pressed }) break
+                    }
+                    return@awaitEachGesture
+                }
+                while (dragging) {
                     val ev = awaitPointerEvent()
                     val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                    // a second finger: a pan / zoom, not a wire
-                    if (!dragging && ev.changes.count { it.pressed } > 1) break
-                    if (!ch.pressed) { lifted = true; if (!dragging && tap != null) ch.consume(); break }
+                    if (!ch.pressed) break
                     val d = ch.positionChange()
                     if (d == Offset.Zero) continue
                     ch.consume()
-                    if (dragging) mv(d / density)
-                    else {
-                        pending += d
-                        if (pending.getDistance() > slop) { dragging = true; start(); mv(pending / density) }
-                    }
+                    mv(d / density)
                 }
                 when {
                     dragging -> end()
@@ -439,6 +624,12 @@ internal fun SocketDot(lx: Float, ly: Float, type: ST, ring: Boolean, keys: Any,
         contentAlignment = Alignment.Center,
     ) {
         if (ring) Box(Modifier.size(17.dp).border(2.dp, Color.White, CircleShape))
+        if (menu) DropdownMenu(true, { menu = false }) {
+            for ((label, run) in holdMenu) androidx.compose.material3.DropdownMenuItem(
+                text = { Text(label, fontSize = 13.sp) }, onClick = { menu = false; run() },
+                leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(typeColor(type))) },
+            )
+        }
         // dim: taken on its other socket (greyed out, takes no wire)
         if (visible) Box(
             Modifier.size(if (dim) 9.dp else 11.dp).clip(CircleShape).background(if (dim) Color.Gray.copy(alpha = 0.35f) else typeColor(type))
@@ -591,6 +782,12 @@ internal fun NodeCard(
                         Modifier.size(16.dp).clip(CircleShape).clickable { ed.setGraph(false) { g -> g.copy(view = if (g.view == n.id) null else n.id) } },
                         tint = if (on) Color.White else Color.White.copy(alpha = 0.55f),
                     )
+                    // X: the Preview node goes (and the preview with it)
+                    androidx.compose.material3.Icon(
+                        Icons.Filled.Close, "Remove the preview",
+                        Modifier.padding(start = 2.dp).size(16.dp).clip(CircleShape).clickable { ed.setGraph(false) { g -> g.without(n.id).copy(view = if (g.view == n.id) null else g.view) } },
+                        tint = Color.White.copy(alpha = 0.9f),
+                    )
                 } else if (ed.graph().view == n.id) androidx.compose.material3.Icon(Icons.Filled.Visibility, "Previewed", Modifier.size(15.dp), tint = Color.White)
                 if (picked) androidx.compose.material3.Icon(Icons.Filled.CheckCircle, "Selected", Modifier.padding(start = 2.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
                 else {
@@ -605,28 +802,35 @@ internal fun NodeCard(
                 // the settings beside the outputs, the numbers as a bank of vertical sliders, the vectors to type in
                 TopSection(lay, ed, m, linked, cat, onRamp)
                 if (lay.hsliders.isNotEmpty()) SliderRows(lay, ed, m, linked)
+                if (lay.pairs.isNotEmpty()) RangeRows(lay, ed, m, linked)
                 if (lay.sliders.isNotEmpty()) SliderBank(lay, ed, m, linked)
                 val exposed = ed.graph().exposed
                 for (s in lay.wide) InputRow(n, s, ed, m, s.key in linked, exposed)
                 if (hasNodePicker(n)) NodeColorPicker(n, ed, m, "color" in linked)
+                if (lay.mstack) MathSteps(lay, ed, m, linked)
+                if (lay.mostack) MotionList(lay, ed)
+                if (hasCurve(n)) FloatCurveEditor(n, ed, m)
                 Spacer(Modifier.height(NodeLayout.FOOT.dp))
             }
         }
         if (!n.collapsed) {
             val g = ed.graph()
             val sockPick = LocalSockPick.current
+            val sockQuick = LocalSockQuick.current
             for (o in lay.outs) {
                 val p = lay.outPos(o.key) ?: continue
                 val shown = g.view != null && g.node(g.view)?.type == NodeLib.VIEWER && g.linkInto(g.view, "in")?.let { it.from == n.id && it.out == o.key } == true
                 SocketDot(p.x - n.x + pad, p.y - n.y, o.type, shown, n.id to o.key, { onWireStart(o.key, false) }, onWireMove, onWireEnd,
                     // the preview: tapping an output of the selected card (a first tap selects it)
-                    onTap = { if (selected || picked) onOutTap(o.key) else select(); sockPick?.pick?.invoke(SockRef(n.id, o.key, false)) })
+                    onTap = { if (selected || picked) onOutTap(o.key) else select(); sockPick?.pick?.invoke(SockRef(n.id, o.key, false)) },
+                    holdMenu = sockQuick?.let { q -> quickNodes(o.type, false).map { (label, type) -> label to { q(n.id, o.key, false, type) } } }.orEmpty())
             }
             for (i in lay.ins) {
                 val p = lay.inPos(i.key) ?: continue
                 // a tap picks the input (Copy takes it; Paste links to it)
                 SocketDot(p.x - n.x + pad, p.y - n.y, i.type, sockPick?.picked == SockRef(n.id, i.key, true), n.id to "in:" + i.key, { onWireStart(i.key, true) }, onWireMove, onWireEnd,
-                    onTap = sockPick?.let { sp -> { sp.pick(SockRef(n.id, i.key, true)) } }, dim = lay.ports && sideTaken(g, lay, i.key, false))
+                    onTap = sockPick?.let { sp -> { sp.pick(SockRef(n.id, i.key, true)) } }, dim = lay.ports && sideTaken(g, lay, i.key, false),
+                    holdMenu = sockQuick?.let { q -> quickNodes(i.type, true).map { (label, type) -> label to { q(n.id, i.key, true, type) } } }.orEmpty())
             }
             // the extra sockets ([GNode.ports]): inputs on the top edge, outputs on the bottom edge
             if (lay.ports) {
@@ -735,30 +939,34 @@ internal fun fmt(v: Float, step: Float): String = when {
 
 /** An input's row: its name and, unlinked, its own value. */
 @Composable
-internal fun InputRow(n: GNode, s0: Sock, ed: NodeEd, m: VisualMod, linked: Boolean, exposed: List<String>, label: String? = null) {
+internal fun InputRow(n: GNode, s0: Sock, ed: NodeEd, m: VisualMod, linked: Boolean, exposed: List<String>, label: String? = null, height: Float = NodeLayout.ROW) {
     val s = if (label == null) s0 else Sock(s0.key, label, s0.type, s0.def, s0.defColor, s0.min, s0.max, s0.step, s0.implicit, s0.uniformOnly, s0.hidden)
     val key = NodeGraph.key(n.id, s.key)
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val shown = !linked && exposed.any { it == key || it == "$key.x" || it == "$key.y" }
     val pin = MaterialTheme.colorScheme.primary
     Row(
-        Modifier.fillMaxWidth().height(NodeLayout.ROW.dp)
+        Modifier.fillMaxWidth().height(height.dp)
             // a dot: this value also shows in the Effects tab
             .drawBehind { if (shown) drawCircle(pin, 2.5.dp.toPx(), Offset(5.5.dp.toPx(), size.height / 2)) }
             .padding(start = 10.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         when {
-            linked || s.type == ST.ANY -> Text(s.label, fontSize = 11.sp, maxLines = 1)
+            linked || s.type == ST.ANY || s.type == ST.MATRIX -> Text(if (!linked && s.type == ST.MATRIX) "${s.label} · none" else s.label, fontSize = 11.sp, maxLines = 1)
             s.type == ST.IMAGE -> Text("${s.label} · element", fontSize = 11.sp, color = dim, maxLines = 1)
-            s.type == ST.FLOAT -> NumField(s.label, m.params[key] ?: s.def[0], s.def[0], s.step, s.min, s.max, key, ed, m, Modifier.weight(1f), nodeTrack(s.key, s.label))
+            s.type == ST.FLOAT -> NumField(intLabel(s.label, isInt(n, s)), m.params[key] ?: s.def[0], s.def[0], stepOf(n, s), s.min, s.max, key, ed, m, Modifier.weight(1f), nodeTrack(s.key, s.label),
+                onLabel = { toggleInt(ed, n, listOf(s), listOf(key)) })
             s.type == ST.VECTOR -> when (s.implicit) {
                 Implicit.UV -> Text("${s.label} · UV", fontSize = 11.sp, color = dim, maxLines = 1)
                 Implicit.OBJECT -> Text("${s.label} · Object", fontSize = 11.sp, color = dim, maxLines = 1)
                 else -> {
                     Text(s.label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(44.dp))
-                    NumField("x", m.params["$key.x"] ?: s.def[0], s.def[0], 0.01f, -1e4f, 1e4f, "$key.x", ed, m, Modifier.weight(1f), Tracks.Plain, SliderKind.TRANSFORM)
-                    NumField("y", m.params["$key.y"] ?: s.def[1], s.def[1], 0.01f, -1e4f, 1e4f, "$key.y", ed, m, Modifier.weight(1f), Tracks.Plain, SliderKind.TRANSFORM)
+                    // x and y switch together (tap either name)
+                    val int = isInt(n, s); val st = stepOf(n, s)
+                    val flip = { toggleInt(ed, n, listOf(s), listOf("$key.x", "$key.y")) }
+                    NumField(intLabel("x", int), m.params["$key.x"] ?: s.def[0], s.def[0], st, -1e4f, 1e4f, "$key.x", ed, m, Modifier.weight(1f), Tracks.Plain, SliderKind.TRANSFORM, onLabel = flip)
+                    NumField(intLabel("y", int), m.params["$key.y"] ?: s.def[1], s.def[1], st, -1e4f, 1e4f, "$key.y", ed, m, Modifier.weight(1f), Tracks.Plain, SliderKind.TRANSFORM, onLabel = flip)
                 }
             }
             s.type == ST.COLOR -> if (s.implicit == Implicit.ELEMENT_COLOR) Text("${s.label} · element", fontSize = 11.sp, color = dim, maxLines = 1) else {
@@ -771,7 +979,7 @@ internal fun InputRow(n: GNode, s0: Sock, ed: NodeEd, m: VisualMod, linked: Bool
                     onLongClick = host?.let { h -> { if (key !in ed.mod().colors) ed.setColor(key, c, false); h.open(Props.modColor(ed.elId, m.id, key)) } },
                 ) {
                     if (key !in ed.mod().colors) ed.setColor(key, c, false)
-                    ed.onColor("${NodeLib.def(n.type)?.label ?: ""}: ${s.label}", Props.modColor(ed.elId, m.id, key), PATTERN_COLORS)
+                    ed.onColor("${NodeLib.of(n)?.label ?: ""}: ${s.label}", Props.modColor(ed.elId, m.id, key), PATTERN_COLORS)
                 }
             }
         }
@@ -844,9 +1052,11 @@ private fun Swatch(c: Int, onLongClick: (() -> Unit)? = null, onClick: () -> Uni
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun NumField(
+internal fun NumField(
     label: String, value: Float, def: Float, step: Float, min: Float, max: Float, key: String, ed: NodeEd, m: VisualMod,
     modifier: Modifier = Modifier, track: SliderTrack = Tracks.Plain, kind: SliderKind? = null,
+    /** Tap on the name: switch between whole numbers and fractions ([toggleInt]). */
+    onLabel: (() -> Unit)? = null,
 ) {
     var typing by remember { mutableStateOf(false) }
     var valueW by remember { mutableIntStateOf(0) }
@@ -861,9 +1071,14 @@ private fun NumField(
     val dimColor = MaterialTheme.colorScheme.surface
     val outline = MaterialTheme.colorScheme.outline
     val border = sk.tint?.let { lerp(MaterialTheme.colorScheme.outlineVariant, it, 0.35f) } ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-    val bounded = max - min <= 1000f && max > min
-    val frac = if (bounded) ((value - min) / (max - min)).coerceIn(0f, 1f) else -1f
-    val zeroT = if (bounded && min < 0f && max > 0f) -min / (max - min) else 0f
+    // whole numbers without a range of their own: drawn over −32 … 32 ([intRange])
+    // a range set in the property popup (Range) comes first
+    val own = host?.range(path)?.takeIf { it.endInclusive > it.start }
+    val shownRange = own ?: if (max - min <= 1000f && max > min) min..max else if (step >= 1f) intRange(min, max, value) else null
+    val bounded = shownRange != null
+    val lo = shownRange?.start ?: min; val hi = shownRange?.endInclusive ?: max
+    val frac = if (bounded) ((value - lo) / (hi - lo)).coerceIn(0f, 1f) else -1f
+    val zeroT = if (bounded && lo < 0f && hi > 0f) -lo / (hi - lo) else 0f
     val changed = value != def
     val shape = RoundedCornerShape(4.dp)
     // the value stays readable on any track: a halo in the surface color
@@ -899,15 +1114,18 @@ private fun NumField(
                 var v = 0f
                 detectHorizontalDragGestures(onDragStart = { v = cur }, onDragEnd = { ed.commit() }, onDragCancel = { ed.commit() }) { ch, dx ->
                     ch.consume()
-                    v = (v + dx / density * step * 0.5f).coerceIn(min, max)
+                    // fractions move as finely as before, snapped to their step; whole numbers by their step
+                    v = (v + dx / density * (if (step >= 1f) step * 0.5f else 0.005f)).coerceIn(min, max)
                     ed.setParam(key, (v / step).roundToInt() * step, true)
                 }
             }
-            .padding(horizontal = 5.dp),
+            .padding(horizontal = if (step >= 1f) 3.dp else 5.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = halo, modifier = Modifier.weight(1f))
+            // whole numbers: − at the left end, + at the right end
+            if (step >= 1f) { IntStep(-1) { ed.setParam(key, (cur - step).coerceIn(min, max), false) }; Spacer(Modifier.width(4.dp)) }
+            Text(label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = halo, modifier = Modifier.weight(1f).then(if (onLabel != null) Modifier.clickable(onClick = onLabel) else Modifier))
             Text(
                 fmt(value, step) + if (linkedHere) " ∿" else "", fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = halo,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
@@ -924,9 +1142,10 @@ private fun NumField(
                     }
                 },
             )
+            if (step >= 1f) { Spacer(Modifier.width(4.dp)); IntStep(1) { ed.setParam(key, (cur + step).coerceIn(min, max), false) } }
         }
     }
-    if (typing) NumberEntryDialog(label, value) { v -> typing = false; if (v != null) { ed.setParam(key, v.coerceIn(min, max), false) } }
+    if (typing) NumberEntryDialog(label.removeSuffix(" #"), value) { v -> typing = false; if (v != null) { ed.setParam(key, (if (step >= 1f) Math.round(v).toFloat() else v).coerceIn(min, max), false) } }
 }
 
 /**
@@ -963,6 +1182,7 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
 }
 
 /** A node setting: a choice (menu), a whole number (− / +) or a toggle. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PropRow(n: GNode, p: Prop, ed: NodeEd) {
     val v = ed.prop(n.id, p.key)
@@ -973,6 +1193,22 @@ private fun PropRow(n: GNode, p: Prop, ed: NodeEd) {
                 (if (v == 1) "☑ " else "☐ ") + p.label, fontSize = 11.sp,
                 modifier = Modifier.weight(1f).clickable { ed.setParam(key, if (v == 1) 0f else 1f, false) },
             )
+            // blend modes: tap for the next one, hold for all of them by kind
+            p.options.isNotEmpty() && p.key == "blend" -> {
+                var open by remember { mutableStateOf(false) }
+                Box(Modifier.weight(1f)) {
+                    val tint = com.subspace.stickerlab.ui.common.BLEND_GROUPS[com.subspace.stickerlab.ui.common.blendGroup(p.options.getOrElse(v) { "" })].second
+                    Text(
+                        p.options.getOrElse(v) { "?" }, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(tint.copy(alpha = 0.18f))
+                            .border(1.dp, tint.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                            .combinedClickable(onClick = { ed.setParam(key, ((v + 1) % p.options.size).toFloat(), false) }, onLongClick = { open = true })
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                    )
+                    com.subspace.stickerlab.ui.common.BlendMenu(open, { open = false }, p.options, v, p.label) { i -> ed.setParam(key, i.toFloat(), false) }
+                }
+            }
+            p.options.isNotEmpty() && opGlyphs(n.type, p.key) != null -> OpPicker(p, v, opGlyphs(n.type, p.key)!!, Modifier.weight(1f)) { i -> ed.setParam(key, i.toFloat(), false) }
             p.options.isNotEmpty() -> {
                 var open by remember { mutableStateOf(false) }
                 Box(Modifier.weight(1f)) {
@@ -1099,4 +1335,98 @@ internal fun RampEditor(id: String, ed: NodeEd, m: VisualMod, onDone: () -> Unit
             )
         }
     }
+}
+
+/**
+ * An operation choice shown by its symbol (Math, Vector math): the card's field the symbol and the
+ * name; open, the operations as small symbol tiles in their groups.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun OpPicker(p: Prop, v: Int, glyphs: Pair<List<String>, List<Pair<String, IntRange>>>, modifier: Modifier, compact: Boolean = false, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val sym = glyphs.first
+    val accent = MaterialTheme.colorScheme.primary
+    Box(modifier) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable { open = true }.padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OpGlyph(sym.getOrElse(v) { "?" }, Modifier.size(width = 30.dp, height = 18.dp), accent.copy(alpha = 0.18f), accent)
+            if (!compact) Text(p.options.getOrElse(v) { "?" }, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 5.dp))
+            else Spacer(Modifier.weight(1f))
+            Text("▾", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        OpMenu(open, { open = false }, p, v, glyphs) { onPick(it); open = false }
+    }
+}
+
+/** The operations as small symbol tiles in their groups ([v]: the one chosen, -1 none). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun OpMenu(open: Boolean, onDismiss: () -> Unit, p: Prop, v: Int, glyphs: Pair<List<String>, List<Pair<String, IntRange>>>, onPick: (Int) -> Unit) {
+    val (sym, groups) = glyphs
+    // a bar of the groups (Functions first shown); the chosen group's operations under it
+    var tab by remember(open) { mutableIntStateOf(groups.indexOfFirst { it.first == "Functions" }.coerceAtLeast(0)) }
+    DropdownMenu(open, onDismiss, modifier = Modifier.width(272.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            groups.forEachIndexed { gi, (name, range) ->
+                val on = gi == tab
+                val has = v in range
+                Text(
+                    name + if (has && !on) " •" else "", fontSize = 11.sp, maxLines = 1,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                        .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable { tab = gi }.padding(horizontal = 9.dp, vertical = 4.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        groups.getOrNull(tab)?.let { (_, range) ->
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                for (i in range) {
+                    if (i >= p.options.size) continue
+                    val on = i == v
+                    Column(
+                        Modifier.size(width = 48.dp, height = 40.dp).clip(RoundedCornerShape(6.dp))
+                            .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .clickable { onPick(i) }.padding(2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(sym.getOrElse(i) { "?" }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, style = TightText,
+                            color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+                        Text(p.options[i], fontSize = 7.sp, lineHeight = 8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = TightText)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+/** An operation's symbol in a small rounded box. */
+@Composable
+internal fun OpGlyph(text: String, modifier: Modifier, bg: Color, ink: Color) {
+    Box(modifier.clip(RoundedCornerShape(4.dp)).background(bg), contentAlignment = Alignment.Center) {
+        Text(text, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1, style = TightText)
+    }
+}
+
+/** Held socket: adds node [type] at socket ([node], [key], [input]) and links it (set by the editor). */
+internal val LocalSockQuick = androidx.compose.runtime.compositionLocalOf<((node: String, key: String, input: Boolean, type: String) -> Unit)?> { null }
+
+/** The quick nodes of a held socket of type [t]: an output splits, an input is combined into. */
+internal fun quickNodes(t: ST, input: Boolean): List<Pair<String, String>> = when (t) {
+    ST.COLOR -> listOf(if (input) "Combine color" to "combine_color" else "Split: Separate color" to "separate_color")
+    ST.VECTOR -> listOf(if (input) "Combine XYZ" to "combine_xyz" else "Split: Separate XYZ" to "separate_xyz")
+    else -> emptyList()
 }

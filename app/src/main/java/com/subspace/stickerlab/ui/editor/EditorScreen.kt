@@ -224,6 +224,17 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     /** The add-effect menu was opened from an Effect stack node: it adds there. */
     var fxStack by remember { mutableStateOf<StackTarget?>(null) }
     var addMotionOpen by remember { mutableStateOf(false) }
+    // set: the add-motion menu adds to a Motion stack node (not the sticker)
+    var moStack by remember { mutableStateOf<MotionStackReq?>(null) }
+    // the motion being tried in that stack
+    var moTried by remember { mutableStateOf<String?>(null) }
+    // the add-motion menu closes: the tried motion kept ([keep]) or taken out again
+    fun closeMotions(keep: Boolean) {
+        val r = moStack
+        if (r != null) moTried?.let { if (keep) r.onKeep(it) else r.onUntry(it) }
+        else if (keep) vm.keepTry() else vm.discardTry()
+        addMotionOpen = false; moStack = null; moTried = null
+    }
     /** The motion whose speed curve is being built (null = closed). */
     var curveFor by remember { mutableStateOf<String?>(null) }
     /** The angle the rotation panel edits (null = closed). */
@@ -367,7 +378,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             colorReq != null -> cancelColor()
             propPath != null -> propPath = null
             addEffectOpen -> { addEffectOpen = false; fxStack = null }
-            addMotionOpen -> addMotionOpen = false
+            addMotionOpen -> if (moStack != null) closeMotions(true) else addMotionOpen = false
             ui.placing != null -> vm.startPlacing(null)
             else -> backgroundOpen = false
         }
@@ -901,13 +912,24 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             LaunchedEffect(addEffectOpen || addMotionOpen) {
                 if (!addEffectOpen && !addMotionOpen) { kotlinx.coroutines.delay(20_000); vm.releaseMenuThumbs() }
             }
+            // the node editor's values open the property popup, as the Effects tab's do
+            androidx.compose.runtime.CompositionLocalProvider(LocalStackFxMenu provides { t -> vm.discardTry(); fxStack = t; addEffectOpen = true }, LocalStackMotionMenu provides { r -> vm.discardTry(); moStack = r; moTried = null; addMotionOpen = true }, LocalPropHost provides propHost) { NodeEditorHost(
+                doc, ui.selected?.id, onSave = { saveNodes = it },
+                set = { _, mod, nm, live -> vm.editSel(live) { it.updateMod(mod) { nm } } },
+                commit = vm::commit, onColor = openPathColor,
+                open = nodeEdit, onOpen = { nodeEdit = it },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                thumbs = nodeThumbs, onThumbs = vm::requestNodeThumbs, onThumbsGone = { vm.releaseNodeThumbs(); nodePanelTop = null },
+                onPanelTop = { nodePanelTop = it }, onPreviewOff = vm::nodePreviewOff,
+            ) }
+            // the add-motion menu: over the node editor (it also adds to a Motion stack node)
             HoverPanel(
                 visible = addMotionOpen,
-                onClose = { vm.keepTry(); addMotionOpen = false },
-                onCancel = { vm.discardTry(); addMotionOpen = false },
+                onClose = { closeMotions(true) },
+                onCancel = { closeMotions(false) },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 header = {
-                    Text("Add motion to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+                    Text(if (moStack != null) "Add motion → Motion stack" else "Add motion to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
                     MotionTabIcons(moTab) { moTab = it }
                     Spacer(Modifier.width(6.dp))
                     ColumnsButton(prefs.pickerColumns, columnsSetter)
@@ -938,34 +960,33 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             ) {
                 val moPreviews by vm.motionThumbs.collectAsStateWithLifecycle()
                 LaunchedEffect(addMotionOpen, ui.selected?.id) { if (addMotionOpen) vm.requestMotionThumbs() }
-                val tried = trying?.second?.takeIf { it.startsWith("mo:") }?.removePrefix("mo:")
-                val added = (ui.selected?.motion?.components()?.toSet() ?: emptySet()) - setOfNotNull(tried) +
-                    (if (ui.selected?.mods?.any { it.type == com.subspace.stickerlab.data.ModType.BEND } == true) setOf("bones") else emptySet())
+                val stackReq = moStack
+                val tried = if (stackReq != null) moTried else trying?.second?.takeIf { it.startsWith("mo:") }?.removePrefix("mo:")
+                val added = stackReq?.added ?: ((ui.selected?.motion?.components()?.toSet() ?: emptySet()) - setOfNotNull(tried) +
+                    (if (ui.selected?.mods?.any { it.type == com.subspace.stickerlab.data.ModType.BEND } == true) setOf("bones") else emptySet()))
                 androidx.compose.runtime.CompositionLocalProvider(LocalHoldMarks provides rememberHoldMarks(added)) {
                     LaunchedEffect(moTab, moQuery.isBlank(), moPages[moTab], moAll[moTab]) { moNav.scroll.scrollTo(0) }
                     AddMotionGrid(
                         moPreviews, added, prefs.pickerColumns, moNav, tried, moTab,
-                        page = moPages[moTab], allPages = moAll[moTab] == true, query = moQuery, onTry = vm::tryMotion,
+                        page = moPages[moTab], allPages = moAll[moTab] == true, query = moQuery, onTry = if (stackReq == null) vm::tryMotion else { nm ->
+                            if (nm in NodeMotion.NOT_IN_STACK) vm.showMessage("Motions that follow a target, paths and bones can't go in a Motion stack.")
+                            else if (nm !in stackReq.added && nm != moTried) { stackReq.onTry(moTried, nm); moTried = nm }
+                        },
                     ) { n ->
                         when {
+                            stackReq != null -> when {
+                                n in NodeMotion.NOT_IN_STACK -> { vm.showMessage("Motions that follow a target, paths and bones can't go in a Motion stack."); return@AddMotionGrid }
+                                n in stackReq.added -> return@AddMotionGrid
+                                else -> { if (n != moTried) { stackReq.onTry(moTried, n); moTried = n }; closeMotions(true); return@AddMotionGrid }
+                            }
                             n == tried -> vm.keepTry()
                             n == "bones" -> { vm.discardTry(); vm.addBones() }
                             else -> { vm.discardTry(); vm.addMotion(n) }
                         }
-                        addMotionOpen = false
+                        addMotionOpen = false; moStack = null
                     }
                 }
             }
-            // the node editor's values open the property popup, as the Effects tab's do
-            androidx.compose.runtime.CompositionLocalProvider(LocalStackFxMenu provides { t -> vm.discardTry(); fxStack = t; addEffectOpen = true }, LocalPropHost provides propHost) { NodeEditorHost(
-                doc, ui.selected?.id, onSave = { saveNodes = it },
-                set = { _, mod, nm, live -> vm.editSel(live) { it.updateMod(mod) { nm } } },
-                commit = vm::commit, onColor = openPathColor,
-                open = nodeEdit, onOpen = { nodeEdit = it },
-                modifier = Modifier.align(Alignment.BottomCenter),
-                thumbs = nodeThumbs, onThumbs = vm::requestNodeThumbs, onThumbsGone = { vm.releaseNodeThumbs(); nodePanelTop = null },
-                onPanelTop = { nodePanelTop = it }, onPreviewOff = vm::nodePreviewOff,
-            ) }
             // the add-effect menu: over the node editor (it also adds to an Effect stack node)
             HoverPanel(
                 visible = addEffectOpen,

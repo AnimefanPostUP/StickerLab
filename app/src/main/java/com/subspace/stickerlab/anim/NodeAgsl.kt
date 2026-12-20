@@ -59,6 +59,21 @@ float4 nvor(float x, float y, float rnd, float s) {
     }
     return float4(f1, f2, id1, id2);
 }
+float4 nvorp(float x, float y, float rnd, float s) {
+    float ix = floor(x); float iy = floor(y);
+    float r = clamp(rnd, 0.0, 1.0);
+    float f1 = 9.0; float bx = 0.0; float by = 0.0; float id1 = 0.0;
+    for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+            float ax = ix + float(i); float ay = iy + float(j);
+            float px = ax + 0.5 + (hsh(ax, ay, s) - 0.5) * r;
+            float py = ay + 0.5 + (hsh(ax, ay, s + 1.0) - 0.5) * r;
+            float d = length(float2(x - px, y - py));
+            if (d < f1) { f1 = d; bx = px; by = py; id1 = hsh(ax, ay, s + 2.0); }
+        }
+    }
+    return float4(bx, by, id1, f1);
+}
 float4 nrgb2hsv(float r, float g, float b) {
     float mx = max(r, max(g, b)); float mn = min(r, min(g, b)); float d = mx - mn;
     float h = 0.0;
@@ -167,6 +182,7 @@ float2 wrapq(float2 q, float2 sz, float ext) {
                 Op.SEL -> f("${a[0]} > 0.5 ? ${a[1]} : ${a[2]}")
                 Op.HASH -> f("hsh(${a[0]}, ${a[1]}, ${a[2]})")
                 Op.VNOISE -> f("vnoise(${a[0]}, ${a[1]}, ${a[2]})")
+                Op.VORPOS -> t("nvorp(${a[0]}, ${a[1]}, ${a[2]}, ${a[3]})")
                 Op.VORONOI -> t("nvor(${a[0]}, ${a[1]}, ${a[2]}, ${a[3]})")
                 Op.RGB2HSV -> t("nrgb2hsv(${a[0]}, ${a[1]}, ${a[2]})")
                 Op.HSV2RGB -> t("nhsv2rgb(${a[0]}, ${a[1]}, ${a[2]})")

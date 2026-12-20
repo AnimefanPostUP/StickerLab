@@ -6,6 +6,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Exposure
+import androidx.compose.material.icons.filled.Rule
+import androidx.compose.material.icons.filled.Balance
+import androidx.compose.material.icons.filled.ToggleOn
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -120,7 +129,17 @@ internal fun nodeLook(d: NodeDef): NodeLook = when (d.id) {
     // converter
     "math" -> look(Icons.Filled.Calculate, 0xFF3E7CB0)
     "vector_math" -> look(Icons.Filled.Functions, 0xFF6C4FB8)
+    "vector" -> look(Icons.Filled.OpenWith, 0xFF7B6BE0)
+    "random_value" -> look(Icons.Filled.Casino, 0xFFB0413E)
+    "switch" -> look(Icons.Filled.ToggleOn, 0xFF3E7CB0)
+    "compare" -> look(Icons.Filled.Balance, 0xFF3E7CB0)
+    "boolean_math" -> look(Icons.Filled.Rule, 0xFF3E7CB0)
+    "exposure" -> look(Icons.Filled.Exposure, 0xFFD9A21F)
+    "blackbody" -> look(Icons.Filled.LocalFireDepartment, 0xFFE0703A)
+    com.subspace.stickerlab.anim.MotionNodes.STACK -> look(Icons.Filled.Animation, 0xFFC0509E)
+    com.subspace.stickerlab.anim.MotionNodes.TRANSFORM -> look(Icons.Filled.OpenWith, 0xFFC0509E)
     "map_range" -> look(Icons.Filled.SwapHoriz, 0xFF4A90C8)
+    com.subspace.stickerlab.anim.FloatCurve.TYPE -> look(Icons.Filled.ShowChart, 0xFF4A90C8)
     "clamp" -> look(Icons.Filled.Compress, 0xFF3E9CB0)
     "mix_value" -> look(Icons.Filled.Tune, 0xFF5A7CC8)
     "mix_vector" -> look(Icons.Filled.MergeType, 0xFF7B6BE0)
@@ -214,5 +233,35 @@ internal fun catChip(c: com.subspace.stickerlab.anim.NodeCat): Pair<androidx.com
 internal fun nodeSubgroup(id: String): String? = when (id) {
     "noise", "voronoi", "wave", "magic", "white_noise" -> "Procedural"
     "gradient", "checker", "brick", "sample" -> "Pattern & image"
+    else -> null
+}
+
+// ---- math operations: a symbol for each, in Blender's groups -----------------------------------
+
+/** The symbol of Math operation [i] ([com.subspace.stickerlab.anim.NodeLib2.MATH] order). */
+private val MATH_GLYPHS = listOf(
+    "+", "−", "×", "÷", "×+", "xʸ", "log", "√", "1/√", "|x|", "eˣ",
+    "min", "max", "<", ">", "±", "=", "s↓", "s↑",
+    "≈", "⌊x⌋", "⌈x⌉", "trunc", ".x", "%", "mod", "↻", "⌗", "⇄",
+    "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh",
+    "°→r", "r→°",
+)
+/** The groups, the less used on top, the usual ones (Rounding, Functions) at the bottom. */
+private val MATH_GROUPS = listOf("Conversion" to 39..40, "Trigonometric" to 29..38, "Comparison" to 11..18, "Rounding" to 19..28, "Functions" to 0..10)
+
+/** The symbol of Vector math operation [i] ([com.subspace.stickerlab.anim.NodeLib2.VMATH] order). */
+private val VMATH_GLYPHS = listOf(
+    "+", "−", "×", "÷", "×+", "a⨯b", "proj", "refl", "a·b", "dist", "|v|", "×s", "v̂",
+    "|x|", "min", "max", "⌊x⌋", "⌈x⌉", ".x", "mod", "↻", "⌗",
+    "sin", "cos", "tan",
+    "↺", "⤧",
+)
+private val VMATH_GROUPS = listOf("Trigonometric" to 22..24, "Rounding" to 13..21, "Vector" to 5..12, "Transform" to 25..26, "Functions" to 0..4)
+
+/** The symbols and groups of node [type]'s operation choice, or null (a plain list). */
+internal fun opGlyphs(type: String, key: String): Pair<List<String>, List<Pair<String, IntRange>>>? = when {
+    key != "op" -> null
+    type == "math" -> MATH_GLYPHS to MATH_GROUPS
+    type == "vector_math" -> VMATH_GLYPHS to VMATH_GROUPS
     else -> null
 }

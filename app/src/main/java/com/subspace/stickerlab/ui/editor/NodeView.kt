@@ -22,6 +22,7 @@ import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.GPort
 import com.subspace.stickerlab.data.GRef
 import com.subspace.stickerlab.data.NodeGraph
+import com.subspace.stickerlab.data.NodeSides
 import com.subspace.stickerlab.data.VisualMod
 import kotlin.math.abs
 import kotlin.math.max
@@ -95,7 +96,8 @@ internal sealed class Dst {
  * offset) before anyone asks where they are.
  */
 internal class ScopeView(val g: NodeGraph, val scope: String?, layoutOf: (GNode) -> NodeLayout, shift: (String) -> Offset) {
-    val nodes: List<NodeLayout> = g.nodes.filter { it.group == scope }.map { n ->
+    // the Preview node is not drawn: a circle on the previewed output's wire stands for it
+    val nodes: List<NodeLayout> = g.nodes.filter { it.group == scope && it.type != NodeLib.VIEWER }.map { n ->
         val d = shift(n.id)
         layoutOf(if (d == Offset.Zero) n else n.copy(x = n.x + d.x, y = n.y + d.y))
     }
@@ -112,14 +114,14 @@ internal class ScopeView(val g: NodeGraph, val scope: String?, layoutOf: (GNode)
     private fun inSock(p: GPort): PortSock {
         val t = p.targets.firstOrNull()
         val n = t?.let { g.node(it.node) }
-        val s = n?.let { NodeLib.def(it.type)?.input(t.key) } ?: Sock(t?.key ?: "", t?.key ?: "", ST.ANY)
+        val s = n?.let { NodeLib.of(it)?.input(t.key) } ?: Sock(t?.key ?: "", t?.key ?: "", ST.ANY)
         return PortSock(p, s, n)
     }
 
     private fun outSock(p: GPort): PortSock {
         val r = p.targets.firstOrNull()
         val n = r?.let { g.node(it.node) }
-        val d = n?.let { NodeLib.def(it.type) }
+        val d = n?.let { NodeLib.of(it) }
         val label = d?.output(r.key)?.label?.takeIf { it.isNotBlank() }?.let { if ((d.outs.size) > 1) "${d.label} › $it" else d.label } ?: d?.label ?: (r?.key ?: "")
         return PortSock(p, Sock(r?.key ?: "", label, if (r == null) ST.ANY else NodeCompiler.outType(g, r.node, r.key)), n)
     }
@@ -150,13 +152,17 @@ internal class ScopeView(val g: NodeGraph, val scope: String?, layoutOf: (GNode)
      * Whether link [l] leaves downward (from a bottom socket) and comes in from above (into a top
      * one). Off when its card has no extra sockets now: then it shows at the side socket.
      */
-    fun vert(l: GLink): Pair<Boolean, Boolean> =
-        (l.outBottom && byNode[l.from]?.ports == true) to (l.inTop && byNode[l.to]?.ports == true)
+    fun vert(l: GLink): Pair<Int, Int> {
+        val from = byNode[l.from]; val to = byNode[l.to]
+        val a = if (l.outBottom) from?.altOut ?: NodeSides.RIGHT else NodeSides.RIGHT
+        val b = if (l.inTop && to?.altIn != null) to.altIn else to?.inSide ?: NodeSides.LEFT
+        return a to b
+    }
 
     /** Input [key] of [node] is taken on its other socket (side / top): this one is greyed out. */
     fun inputTakenElsewhere(node: String, key: String, top: Boolean): Boolean {
         val l = g.linkInto(node, key) ?: return false
-        val onTop = l.inTop && byNode[node]?.ports == true
+        val onTop = l.inTop && byNode[node]?.altIn != null
         return onTop != top
     }
 
@@ -241,13 +247,18 @@ internal fun connect(g: NodeGraph, scope: String?, src: Src, dst: Dst): NodeGrap
  * ends): out sideways to its lane ([lane], else halfway), up or down, in sideways; a wire going
  * back (into a card left of it) runs round below.
  */
-internal fun wireCorners(a: Offset, b: Offset, lane: Float?, style: Int, down: Boolean = false, fromAbove: Boolean = false): List<Offset> {
-    if (down || fromAbove) return vertCorners(a, b, lane, style, down, fromAbove)
+internal fun wireCorners(a: Offset, b: Offset, lane: Float?, style: Int, aSide: Int = NodeSides.RIGHT, bSide: Int = NodeSides.LEFT, slope: Float = 0f): List<Offset> {
+    if (aSide != NodeSides.RIGHT || bSide != NodeSides.LEFT) return sideCorners(a, b, lane, style, aSide, bSide, slope)
     if (style == NodeGraph.WIRE_CURVED) return listOf(a, b)
     if (abs(a.y - b.y) < 0.5f && b.x >= a.x) return listOf(a, b)
     return if (b.x - a.x >= 24f) {
         val lx = (lane ?: ((a.x + b.x) / 2f)).coerceIn(a.x + 10f, b.x - 10f)
-        listOf(a, Offset(lx, a.y), Offset(lx, b.y), b)
+        // slanted by [slope]° off upright where the gap leaves room for it (centered on the lane), else upright
+        val run = if (slope > 0f) abs(b.y - a.y) * kotlin.math.tan(Math.toRadians(slope.toDouble())).toFloat() else 0f
+        if (run > 0.5f && run <= b.x - a.x - 20f) {
+            val x1 = (lx - run / 2f).coerceIn(a.x + 10f, b.x - 10f - run)
+            listOf(a, Offset(x1, a.y), Offset(x1 + run, b.y), b)
+        } else listOf(a, Offset(lx, a.y), Offset(lx, b.y), b)
     } else {
         val x1 = max(a.x + 16f, lane ?: (a.x + 16f))
         val x2 = b.x - 16f
@@ -259,42 +270,58 @@ internal fun wireCorners(a: Offset, b: Offset, lane: Float?, style: Int, down: B
 /** How far a wire runs straight out of a top / bottom socket before it turns. */
 private const val STUB = 16f
 
+/** The way out of a card's edge [side] ([NodeSides]). */
+private fun normal(side: Int) = when (side) {
+    NodeSides.BOTTOM -> Offset(0f, 1f); NodeSides.TOP -> Offset(0f, -1f); NodeSides.LEFT -> Offset(-1f, 0f); else -> Offset(1f, 0f)
+}
+
+/** The side is the top or the bottom edge. */
+private fun upright(side: Int) = side == NodeSides.TOP || side == NodeSides.BOTTOM
+
 /**
- * A wire with a vertical end ([down]: out of a bottom socket, [fromAbove]: into a top one).
- * Curved: its two control points between the ends ([a], c1, c2, [b]); orthogonal: a short
- * straight stub at each vertical end, routed as usual between them, or (bottom into top, going
- * down) straight down, across, down.
+ * A wire leaving edge [aSide] and entering edge [bSide] (not the usual right → left). Curved: its
+ * two control points out of the edges ([a], c1, c2, [b]); orthogonal: the fewest bends that fit
+ * (straight, one bend, down-across-down), else a short stub out of each edge, routed as usual
+ * between them.
  */
-private fun vertCorners(a: Offset, b: Offset, lane: Float?, style: Int, down: Boolean, fromAbove: Boolean): List<Offset> {
+private fun sideCorners(a: Offset, b: Offset, lane: Float?, style: Int, aSide: Int, bSide: Int, slope: Float = 0f): List<Offset> {
+    val na = normal(aSide); val nb = normal(bSide)
     if (style == NodeGraph.WIRE_CURVED) {
-        val dx = max(40f, abs(b.x - a.x) * 0.5f)
-        val dy = max(40f, abs(b.y - a.y) * 0.5f)
-        val c1 = if (down) Offset(a.x, a.y + dy) else Offset(a.x + dx, a.y)
-        val c2 = if (fromAbove) Offset(b.x, b.y - dy) else Offset(b.x - dx, b.y)
-        return listOf(a, c1, c2, b)
+        val d = max(40f, max(abs(b.x - a.x), abs(b.y - a.y)) * 0.5f)
+        return listOf(a, a + na * d, b + nb * d, b)
     }
-    val a0 = if (down) Offset(a.x, a.y + STUB) else a
-    val b0 = if (fromAbove) Offset(b.x, b.y - STUB) else b
-    if (down && fromAbove && b0.y > a0.y) {
-        val my = (a0.y + b0.y) / 2f
-        return listOf(a, Offset(a.x, my), Offset(b.x, my), b)
+    // how far b lies along a's way out, and a along b's
+    val alongA = (b - a).let { it.x * na.x + it.y * na.y }
+    val alongB = (a - b).let { it.x * nb.x + it.y * nb.y }
+    // facing each other on one line: straight
+    if (na == -nb && alongA > 0f && (if (upright(aSide)) abs(a.x - b.x) < 0.5f else abs(a.y - b.y) < 0.5f)) return listOf(a, b)
+    // at right angles, each ahead of the other's edge: one bend
+    if (upright(aSide) != upright(bSide) && alongA >= STUB && alongB >= STUB) {
+        return listOf(a, if (upright(aSide)) Offset(a.x, b.y) else Offset(b.x, a.y), b)
     }
-    val inner = wireCorners(a0, b0, lane, style)
+    // facing each other, offset: out, across halfway, in
+    if (na == -nb && alongA >= 2 * STUB) {
+        return if (upright(aSide)) { val my = (a.y + b.y) / 2f; listOf(a, Offset(a.x, my), Offset(b.x, my), b) }
+        else { val mx = lane ?: ((a.x + b.x) / 2f); listOf(a, Offset(mx, a.y), Offset(mx, b.y), b) }
+    }
+    val a0 = a + na * STUB
+    val b0 = b + nb * STUB
+    val inner = wireCorners(a0, b0, lane, style, slope = slope)
     val out = ArrayList<Offset>()
-    if (down) out += a
-    for (p in inner) if (out.isEmpty() || (out.last() - p).getDistance() > 0.01f) out += p
-    if (fromAbove && (out.last() - b).getDistance() > 0.01f) out += b
+    out += a
+    for (p in inner) if ((out.last() - p).getDistance() > 0.01f) out += p
+    if ((out.last() - b).getDistance() > 0.01f) out += b
     return out
 }
 
 /** The upright part of a wire a lane handle moves (its middle and the lane's x), if it has one. */
 internal fun laneHandle(c: List<Offset>): Offset? =
-    if (c.size < 4 || abs(c[1].x - c[2].x) > 0.5f) null else Offset(c[1].x, (c[1].y + c[2].y) / 2f)
+    if (c.size != 4 || abs(c[0].y - c[1].y) > 0.5f || abs(c[2].y - c[3].y) > 0.5f) null else Offset((c[1].x + c[2].x) / 2f, (c[1].y + c[2].y) / 2f)
 
 /** A wire as a polyline (a curve sampled), for hit tests. */
-internal fun wirePolyline(a: Offset, b: Offset, lane: Float?, style: Int, down: Boolean = false, fromAbove: Boolean = false): List<Offset> {
-    if (style != NodeGraph.WIRE_CURVED) return wireCorners(a, b, lane, style, down, fromAbove)
-    val (c1, c2) = curveHandles(wireCorners(a, b, lane, style, down, fromAbove))
+internal fun wirePolyline(a: Offset, b: Offset, lane: Float?, style: Int, aSide: Int = NodeSides.RIGHT, bSide: Int = NodeSides.LEFT, slope: Float = 0f): List<Offset> {
+    if (style != NodeGraph.WIRE_CURVED) return wireCorners(a, b, lane, style, aSide, bSide, slope)
+    val (c1, c2) = curveHandles(wireCorners(a, b, lane, style, aSide, bSide))
     return (0..16).map { i ->
         val t = i / 16f; val u = 1 - t
         Offset(
@@ -304,7 +331,7 @@ internal fun wirePolyline(a: Offset, b: Offset, lane: Float?, style: Int, down: 
     }
 }
 
-/** A curved wire's control points: given ([vertCorners]: four points), else sideways from its ends. */
+/** A curved wire's control points: given ([sideCorners]: four points), else sideways from its ends. */
 internal fun curveHandles(c: List<Offset>): Pair<Offset, Offset> {
     if (c.size == 4) return c[1] to c[2]
     val a = c.first(); val b = c.last()
@@ -324,7 +351,7 @@ internal fun uprightsOf(wires: List<List<Offset>>): Uprights = Uprights(wires.fl
  * [scale] = px per dp; rounded corners, a small hop over the upright parts of other wires
  * ([others]) on its level parts. [glow]: a wide soft line under it (wires of the selection).
  */
-internal fun DrawScope.drawWire(c: List<Offset>, style: Int, from: Color, to: Color, scale: Float, map: (Offset) -> Offset, others: Uprights?, glow: Color? = null, width: Float = 2.5f) {
+internal fun DrawScope.drawWire(c: List<Offset>, style: Int, from: Color, to: Color, scale: Float, map: (Offset) -> Offset, others: Uprights?, glow: Color? = null, width: Float = 2.5f, dashed: Boolean = false) {
     val p = Path()
     if (style == NodeGraph.WIRE_CURVED) {
         val a = map(c.first()); val b = map(c.last())
@@ -367,9 +394,11 @@ internal fun DrawScope.drawWire(c: List<Offset>, style: Int, from: Color, to: Co
     }
     val a = map(c.first()); val b = map(c.last())
     if (glow != null) drawPath(p, glow.copy(alpha = 0.3f), style = Stroke(width = 6.5f * scale, cap = StrokeCap.Round))
-    else drawPath(p, Color.Black.copy(alpha = 0.35f), style = Stroke(width = (width + 2f) * scale, cap = StrokeCap.Round))
+    else if (!dashed) drawPath(p, Color.Black.copy(alpha = 0.35f), style = Stroke(width = (width + 2f) * scale, cap = StrokeCap.Round))
     val brush = if (from == to) Brush.linearGradient(listOf(from, from)) else Brush.linearGradient(listOf(from, to), start = a, end = b)
-    drawPath(p, brush, style = Stroke(width = width * scale, cap = StrokeCap.Round))
+    // a wire into the Preview node: dotted (it only shows, it changes nothing)
+    val dots = if (dashed) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(0.1f, 6f * scale), 0f) else null
+    drawPath(p, brush, style = Stroke(width = width * scale, cap = StrokeCap.Round, pathEffect = dots))
 }
 
 /** The distance from [p] to polyline [l]. */
@@ -414,7 +443,7 @@ internal fun insideLasso(poly: List<Offset>, p: Offset): Boolean {
 internal fun crossed(v: ScopeView, stroke: List<Offset>): List<Pair<GLink, Offset>> = v.g.links.mapNotNull { l ->
     val (a, b) = v.ends(l) ?: return@mapNotNull null
     val (dn, up) = v.vert(l)
-    crossing(wirePolyline(a, b, l.lane, v.g.lineStyle, dn, up), stroke)?.let { l to it }
+    crossing(wirePolyline(a, b, l.lane, v.g.lineStyle, dn, up, v.g.wireSlope), stroke)?.let { l to it }
 }
 
 /** Every wire shown in [v] given its own lane, so upright parts that would lie on top of each other run side by side. */
@@ -452,8 +481,8 @@ internal fun spaceNewLinks(v: ScopeView, old: NodeGraph, g: NodeGraph, gap: Floa
     class Up(val l: GLink, val x: Float, val y0: Float, val y1: Float)
     val placed = old.links.mapNotNull { l ->
         val (a, b) = v.ends(l) ?: return@mapNotNull null
-        val c = wireCorners(a, b, l.lane, g.lineStyle, v.vert(l).first, v.vert(l).second)
-        if (c.size == 4) Up(l, c[1].x, min(a.y, b.y), max(a.y, b.y)) else null
+        val c = wireCorners(a, b, l.lane, g.lineStyle, v.vert(l).first, v.vert(l).second, g.wireSlope)
+        if (c.size == 4) Up(l, (c[1].x + c[2].x) / 2f, min(a.y, b.y), max(a.y, b.y)) else null
     }.toMutableList()
     var changed = false
     val links = g.links.map { l ->
@@ -484,12 +513,12 @@ internal fun spaceNewLinks(v: ScopeView, old: NodeGraph, g: NodeGraph, gap: Floa
  */
 internal fun insetNode(g: NodeGraph, l: GLink, id: String, at: Offset): NodeGraph {
     val n = g.node(id) ?: return g
-    val d = NodeLib.def(n.type) ?: return g
+    val d = NodeLib.of(n) ?: return g
     val ins = d.ins.filter { !it.hidden }
     if (ins.isEmpty() || d.outs.isEmpty()) return g
     val t = com.subspace.stickerlab.anim.NodeCompiler.outType(g, l.from, l.out)
     val input = ins.firstOrNull { it.type == t } ?: (if (t == ST.IMAGE) null else ins.firstOrNull { it.type != ST.IMAGE }) ?: ins.first()
-    val want = g.node(l.to)?.let { NodeLib.def(it.type)?.input(l.input)?.type }
+    val want = g.node(l.to)?.let { NodeLib.of(it)?.input(l.input)?.type }
     val output = d.outs.firstOrNull { it.type == want } ?: d.outs.firstOrNull { it.type == t } ?: d.outs.first()
     // the node's own wires out of the way of the new ones (not one into itself)
     val base = g.copy(
@@ -587,7 +616,7 @@ internal fun copyItems(v: ScopeView, m: VisualMod, items: Set<String>): NodeClip
     if (ids.isEmpty() && gids.isEmpty()) return null
     val pre = ids.map { "$it." }
     fun mine(k: String) = pre.any { k.startsWith(it) }
-    val names = items.mapNotNull { id -> g.node(id)?.let { NodeLib.def(it.type)?.label } ?: g.group(id)?.name }
+    val names = items.mapNotNull { id -> g.node(id)?.let { NodeLib.of(it)?.label } ?: g.group(id)?.name }
     val label = if (names.size == 1) names[0] else "${names.size} nodes"
     return NodeClipboard.Nodes(
         label, g.nodes.filter { it.id in ids }, g.links.filter { it.from in ids && it.to in ids },
@@ -647,7 +676,7 @@ internal fun pasteNodes(m: VisualMod, g0: NodeGraph, c: NodeClipboard.Nodes, sco
 internal fun copyValues(m: VisualMod, n: GNode): NodeClipboard.Values {
     val pre = "${n.id}."
     return NodeClipboard.Values(
-        "${NodeLib.def(n.type)?.label ?: n.type} values", n.type,
+        "${NodeLib.of(n)?.label ?: n.type} values", n.type,
         m.params.filterKeys { it.startsWith(pre) }.mapKeys { it.key.removePrefix(pre) },
         m.colors.filterKeys { it.startsWith(pre) }.mapKeys { it.key.removePrefix(pre) },
     )
@@ -671,7 +700,7 @@ internal fun pasteLink(g: NodeGraph, s: NodeClipboard.Socket, ids: Set<String>, 
     for (id in ids) {
         val n = g.node(id) ?: continue
         if (n.id == s.node) continue
-        val ins = NodeLib.def(n.type)?.visibleInputs { k -> prop(n.id, k) } ?: continue
+        val ins = NodeLib.of(n)?.visibleInputs { k -> prop(n.id, k) } ?: continue
         val free = ins.filter { g.linkInto(n.id, it.key) == null }
         val target = free.firstOrNull { it.type == t || it.type == ST.ANY } ?: free.firstOrNull { t != ST.IMAGE && it.type != ST.IMAGE } ?: ins.firstOrNull() ?: continue
         ng = ng.withLink(GLink(s.node, s.out, n.id, target.key))
@@ -698,11 +727,11 @@ internal fun pasteSocket(g: NodeGraph, s: NodeClipboard.Socket, at: SockRef?, id
         return pasteLink(g, s, ids, prop)
     }
     if (at != null && !at.input && at.node != s.node) return g.withLink(GLink(at.node, at.key, s.node, s.out)).tidyGroups()
-    val t = NodeLib.def(src.type)?.input(s.out)?.type ?: ST.ANY
+    val t = NodeLib.of(src)?.input(s.out)?.type ?: ST.ANY
     for (id in ids) {
         val n = g.node(id) ?: continue
         if (id == s.node) continue
-        val outs = NodeLib.def(n.type)?.outs ?: continue
+        val outs = NodeLib.of(n)?.outs ?: continue
         val o = outs.firstOrNull { t == ST.ANY || NodeCompiler.outType(g, id, it.key) == t } ?: outs.firstOrNull { t != ST.IMAGE && it.type != ST.IMAGE } ?: continue
         return g.withLink(GLink(id, o.key, s.node, s.out)).tidyGroups()
     }

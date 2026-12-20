@@ -166,6 +166,7 @@ internal object NodeCpu {
             Op.SEL -> { val c = a[0]; val x = a[1]; val y = a[2]; for (i in 0 until n) r[i] = if (c[i] > 0.5f) x[i] else y[i] }
             Op.HASH -> { val x = a[0]; val y = a[1]; val s = a[2]; for (i in 0 until n) r[i] = NodeMath.hsh(x[i], y[i], s[i]) }
             Op.VNOISE -> { val x = a[0]; val y = a[1]; val s = a[2]; for (i in 0 until n) r[i] = NodeMath.vnoise(x[i], y[i], s[i]) }
+            Op.VORPOS -> for (i in 0 until n) { NodeMath.vorpos(a[0][i], a[1][i], a[2][i], a[3][i], tmp); for (k in 0 until 4) out[k][i] = tmp[k] }
             Op.VORONOI -> for (i in 0 until n) { NodeMath.voronoi(a[0][i], a[1][i], a[2][i], a[3][i], tmp); for (k in 0 until 4) out[k][i] = tmp[k] }
             Op.RGB2HSV -> for (i in 0 until n) { NodeMath.rgb2hsv(a[0][i], a[1][i], a[2][i], tmp); for (k in 0 until 4) out[k][i] = tmp[k] }
             Op.HSV2RGB -> for (i in 0 until n) { NodeMath.hsv2rgb(a[0][i], a[1][i], a[2][i], tmp); for (k in 0 until 4) out[k][i] = tmp[k] }

@@ -144,6 +144,7 @@ import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.NodeDefaults
 import com.subspace.stickerlab.data.NodeGraph
+import com.subspace.stickerlab.data.NodeSides
 import com.subspace.stickerlab.data.VisualMod
 import kotlin.math.abs
 import kotlin.math.max
@@ -163,7 +164,8 @@ val LocalNodeEditor = compositionLocalOf<((elId: String, modId: String) -> Unit)
 /** The actions hover panel: its title, its actions (read while it shows), the clipboard under them. */
 private class ActionReq(val title: String?, val actions: () -> List<NodeAction>, val clipboard: Boolean = false)
 
-private data class AddReq(val at: Offset, val from: Pair<String, String>? = null, val into: Pair<String, String>? = null)
+/** Where to add a node; [wire]: the selected wire the node goes into (if it can). */
+private data class AddReq(val at: Offset, val from: Pair<String, String>? = null, val into: Pair<String, String>? = null, val wire: GLink? = null)
 
 internal fun typeColor(t: ST): Color = when (t) {
     ST.FLOAT -> Color(0xFFA1A1A1)
@@ -171,6 +173,7 @@ internal fun typeColor(t: ST): Color = when (t) {
     ST.COLOR -> Color(0xFFD9C83A)
     ST.IMAGE -> Color(0xFF2EC4B6)
     ST.ANY -> Color(0xFFBDBDBD)
+    ST.MATRIX -> Color(0xFFE07BC8)
 }
 
 /** What the node cards need from the editor. */
@@ -246,7 +249,7 @@ internal class ExposedField(val key: String, val node: GNode, val sock: Sock, va
 
 /** The values a node can expose: its unlinked inputs with a value of their own (vectors by part). */
 internal fun exposable(g: NodeGraph, n: GNode, prop: (String, String) -> Int): List<Pair<String, Pair<Sock, Int>>> {
-    val def = NodeLib.def(n.type) ?: return emptyList()
+    val def = NodeLib.of(n) ?: return emptyList()
     return def.visibleInputs { k -> prop(n.id, k) }.filter { g.linkInto(n.id, it.key) == null }.flatMap { s ->
         val k = NodeGraph.key(n.id, s.key)
         when {
@@ -262,7 +265,7 @@ internal fun exposable(g: NodeGraph, n: GNode, prop: (String, String) -> Int): L
 internal fun exposedFields(g: NodeGraph): List<ExposedField> {
     val raw = g.exposed.mapNotNull { key ->
         val n = g.node(key.substringBefore('.')) ?: return@mapNotNull null
-        val def = NodeLib.def(n.type) ?: return@mapNotNull null
+        val def = NodeLib.of(n) ?: return@mapNotNull null
         val rest = key.substringAfter('.')
         val (sk, part) = when {
             rest.endsWith(".x") -> rest.dropLast(2) to 0
@@ -401,8 +404,10 @@ internal fun NodeEditorPanel(
     val grid = prefs.nodeGrid
 
     fun toScreen(w: Offset) = Offset(w.x * density * zoom + pan.x, w.y * density * zoom + pan.y)
+    /** In the quarter circle at the canvas's top right, a dropped output is previewed. */
+    fun inPreviewZone(s: Offset) = (s - Offset(size.width.toFloat(), 0f)).getDistance() <= PREVIEW_ZONE_HOT * density
     fun toWorld(s: Offset) = Offset((s.x - pan.x) / (density * zoom), (s.y - pan.y) / (density * zoom))
-    fun layoutOf(n: GNode): NodeLayout = NodeLayout.of(n, ed::prop)
+    fun layoutOf(n: GNode): NodeLayout = NodeLayout.of(n, ed::prop) { k -> ed.graph().linkInto(n.id, k) != null }
     /** Where card [id] goes when moved by [d]: with the grid on, snapped so its first socket sits on a grid line. */
     fun snapped(id: String, d: Offset): Offset {
         if (!grid) return d
@@ -410,7 +415,7 @@ internal fun NodeEditorPanel(
         val n = g.node(id)
         val (x, y, sy) = when {
             n != null -> {
-                val lay = NodeLayout.of(n, ed::prop)
+                val lay = layoutOf(n)
                 val first = lay.outs.firstOrNull()?.let { lay.outPos(it.key) } ?: lay.ins.firstOrNull()?.let { lay.inPos(it.key) }
                 Triple(n.x, n.y, (first?.y ?: (n.y + NodeLayout.HEAD / 2)) - n.y)
             }
@@ -471,16 +476,21 @@ internal fun NodeEditorPanel(
      * there is none), is linked from it and shown; tapped again while shown: the preview is off and
      * the Preview node is removed.
      */
+    /** A tap on an output: only takes the preview away when that output is the one previewed. */
+    fun tapOutput(id: String, out: String) {
+        val g0 = ed.graph()
+        val v0 = g0.nodes.firstOrNull { it.type == NodeLib.VIEWER } ?: return
+        val cur0 = g0.linkInto(v0.id, "in")
+        if (g0.view == v0.id && cur0?.from == id && cur0.out == out) {
+            ed.setGraph(false) { it.without(v0.id).copy(view = null) }
+            if (lastView == v0.id) lastView = null
+        }
+    }
+
+    /** Previews output [out] of [id] through the Preview node, made or moved next to it. */
     fun viewOutput(id: String, out: String, at: Offset) {
         val g0 = ed.graph()
         val v0 = g0.nodes.firstOrNull { it.type == NodeLib.VIEWER }
-        val cur0 = v0?.let { g0.linkInto(it.id, "in") }
-        if (v0 != null && g0.view == v0.id && cur0?.from == id && cur0.out == out) {
-            // tapped again while previewed: the preview is off and the Preview node goes
-            ed.setGraph(false) { it.without(v0.id).copy(view = null) }
-            if (lastView == v0.id) lastView = null
-            return
-        }
         // its input level with the output, a short wire away
         val p = Offset(at.x + 36f, at.y - NodeLayout.HEAD - NodeLayout.ROW / 2)
         ed.setGraph(false) { g ->
@@ -505,9 +515,18 @@ internal fun NodeEditorPanel(
                 if (target != null) ng = spaceNewLinks(ScopeView(ng, sc, ::layoutOf, ::shift), g, ng.withLink(GLink(from, out, id, target.key)))
             }
             req.into?.let { (to, input) ->
-                val t = g.node(to)?.let { NodeLib.def(it.type)?.input(input)?.type } ?: ST.ANY
+                val t = g.node(to)?.let { NodeLib.of(it)?.input(input)?.type } ?: ST.ANY
                 val out = def.outs.firstOrNull { it.type == t } ?: (if (t == ST.IMAGE) null else def.outs.firstOrNull { it.type != ST.IMAGE }) ?: def.outs.firstOrNull()
                 if (out != null) ng = spaceNewLinks(ScopeView(ng, sc, ::layoutOf, ::shift), g, ng.withLink(GLink(id, out.key, to, input)))
+            }
+            // into the selected wire: between its two ends (as Inset does), if the node takes one in and gives one out
+            req.wire?.let { l ->
+                val nn = ng.node(id)
+                if (nn != null && g.links.any { it.same(l) } && nn.type != NodeLib.OUTPUT && nn.type != NodeGraph.JUMP_IN && nn.type != NodeGraph.JUMP_OUT) {
+                    val lay = NodeLayout.of(nn, ed::prop)
+                    ng = insetNode(ng, l, id, Offset(req.at.x - lay.w / 2f, req.at.y - lay.h / 2f))
+                    selLink = null
+                }
             }
             selection = setOf(id)
             ng
@@ -524,6 +543,14 @@ internal fun NodeEditorPanel(
             v.node(item)?.let { if (input) (if (alt) it.topInPos(k) else it.inPos(k)) else (if (alt) it.bottomOutPos(k) else it.outPos(k)) }
                 ?: v.group(item)?.let { if (input) it.inPos(k) else it.outPos(k) }
         }
+    }
+
+    /** The middle of wire [l] in the scope shown (null: an end is not in it). */
+    fun wireMid(l: GLink): Offset? {
+        val v = viewNow()
+        val a = socketAt(v, l.from, l.out, false) ?: return null
+        val b = socketAt(v, l.to, l.input, true) ?: return null
+        return Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f)
     }
 
     /** A wire starts at socket [key] of card [item] (an input: its link picked up, or a wire back to an output). */
@@ -559,26 +586,48 @@ internal fun NodeEditorPanel(
                         if (l != null) {
                             // pick the wire up (Blender): from its output, this input let go
                             ed.setGraph(true) { gg -> gg.copy(links = gg.links.filterNot { it.same(l) }) }
-                            WireDrag(Src.Real(l.from, l.out, l.outBottom && v.node(l.from)?.ports == true), null, v.ends(l)?.first ?: at, at, typeOut(l.from, l.out), fresh = false)
-                        } else WireDrag(null, Dst.Real(item, key, alt), at, at, g.node(item)?.let { NodeLib.def(it.type)?.input(key)?.type } ?: ST.ANY)
+                            WireDrag(Src.Real(l.from, l.out, l.outBottom && v.node(l.from)?.altOut != null), null, v.ends(l)?.first ?: at, at, typeOut(l.from, l.out), fresh = false)
+                        } else WireDrag(null, Dst.Real(item, key, alt), at, at, g.node(item)?.let { NodeLib.of(it)?.input(key)?.type } ?: ST.ANY)
                     }
                 }
             }
         }
     }
 
+    /**
+     * A color output just wired into a vector input: a Color to vector node put in between (its
+     * channels picked on it), left of the input at [inAt].
+     */
+    fun colorToVector(g: NodeGraph, src: Src, dst: Dst, inAt: Offset): NodeGraph {
+        if (src !is Src.Real || dst !is Dst.Real) return g
+        val to = g.node(dst.node) ?: return g
+        if (NodeCompiler.outType(g, src.node, src.out) != ST.COLOR) return g
+        if (NodeLib.of(to)?.input(dst.input)?.type != ST.VECTOR) return g
+        val l = g.links.firstOrNull { it.from == src.node && it.out == src.out && it.to == dst.node && it.input == dst.input } ?: return g
+        val def = NodeLib.def(com.subspace.stickerlab.anim.ExtraNodes.COLOR_TO_VECTOR) ?: return g
+        val id = g.newId()
+        val w = NodeLayout.of(GNode(id, def.id, 0f, 0f), ed::prop).w
+        val ng = g.copy(nodes = g.nodes + GNode(id, def.id, 0f, 0f, group = sc))
+        return insetNode(ng, l, id, Offset(inAt.x - w - 40f, inAt.y - NodeLayout.HEAD - NodeLayout.ROW / 2))
+    }
+
     /** Ends a wire: linked to the socket under its end, or (an output's wire on nothing) the add menu there. */
     fun drop(w: WireDrag) {
         val v = viewNow()
         val reach = 26f / zoom
+        // an output's wire let go in the preview corner (top right): previewed
+        if (w.src is Src.Real && inPreviewZone(toScreen(w.end))) {
+            viewOutput(w.src.node, w.src.out, w.anchor)
+            commit(); return
+        }
         if (w.src != null) {
             val hit = v.inputs().minByOrNull { (it.first - w.end).getDistance() }?.takeIf { (it.first - w.end).getDistance() <= reach }
-            if (hit != null) ed.setGraph(true) { spaceNewLinks(v, it, connect(it, sc, w.src, hit.second)) }
+            if (hit != null) ed.setGraph(true) { g0 -> colorToVector(spaceNewLinks(v, g0, connect(g0, sc, w.src, hit.second)), w.src, hit.second, hit.first) }
             // a wire newly drawn out of an output on nothing: the add menu; one taken off a connection: just let go
             else if (w.src is Src.Real && w.fresh) addReq = AddReq(w.end, w.src.node to w.src.out)
         } else if (w.dst != null) {
             val hit = v.outputs().minByOrNull { (it.first - w.end).getDistance() }?.takeIf { (it.first - w.end).getDistance() <= reach }
-            if (hit != null) ed.setGraph(true) { spaceNewLinks(v, it, connect(it, sc, hit.second, w.dst)) }
+            if (hit != null) ed.setGraph(true) { g0 -> colorToVector(spaceNewLinks(v, g0, connect(g0, sc, hit.second, w.dst)), hit.second, w.dst, socketAt(v, (w.dst as? Dst.Real)?.node ?: "", (w.dst as? Dst.Real)?.input ?: "", true) ?: w.end) }
             // an input's wire on nothing: the add menu, the new node's output linked into it
             else if (w.dst is Dst.Real && w.fresh) addReq = AddReq(w.end, into = w.dst.node to w.dst.input)
         }
@@ -602,14 +651,14 @@ internal fun NodeEditorPanel(
     fun copySelection() {
         selSock?.let { sk ->
             val n = graph.node(sk.node) ?: return@let
-            val d = NodeLib.def(n.type)
+            val d = NodeLib.of(n)
             val label = if (sk.input) d?.input(sk.key)?.label else d?.output(sk.key)?.label
             NodeClipboard.add(NodeClipboard.Socket("${d?.label ?: n.id} › ${label?.ifBlank { null } ?: sk.key} (${if (sk.input) "In" else "Out"})", m.id, sk.node, sk.key, sk.input))
             return
         }
         if (mode == EdMode.CONNECT) {
             val l = selLink ?: return
-            val d = graph.node(l.from)?.let { NodeLib.def(it.type) }
+            val d = graph.node(l.from)?.let { NodeLib.of(it) }
             NodeClipboard.add(NodeClipboard.Socket("${d?.label ?: l.from} › ${d?.output(l.out)?.label?.ifBlank { null } ?: l.out} (Out)", m.id, l.from, l.out))
             return
         }
@@ -649,7 +698,7 @@ internal fun NodeEditorPanel(
 
     /** Node [n] can go into a wire: it has an input and an output (not the Output, not a Jump). */
     fun canInset(n: GNode): Boolean {
-        val d = NodeLib.def(n.type) ?: return false
+        val d = NodeLib.of(n) ?: return false
         return n.type != NodeLib.OUTPUT && n.type != NodeGraph.JUMP_IN && n.type != NodeGraph.JUMP_OUT && d.outs.isNotEmpty() && d.ins.any { !it.hidden }
     }
 
@@ -669,18 +718,33 @@ internal fun NodeEditorPanel(
             NodeAction("Delete", Icons.Filled.Delete, RED) { ed.change(false) { mm, gg -> deleteItems(mm, gg, items) }; selection = emptySet() },
         )
         val n = g.node(id) ?: return emptyList()
-        val d = NodeLib.def(n.type)
+        val d = NodeLib.of(n)
         val firstOut = d?.outs?.firstOrNull()
         val vals = NodeClipboard.entries.firstOrNull { it is NodeClipboard.Values && it.type == n.type } as? NodeClipboard.Values
         val viewing = g.view != null && g.linkInto(g.view, "in")?.let { it.from == id } == true
         // by kind (a line between them in the menu): view, copy, edit, delete
         return buildList {
-            if (firstOut != null) add(NodeAction("Preview", Icons.Filled.Visibility, Color(0xFFB69DF8), on = viewing, group = 0) {
-                viewNow().node(id)?.outPos(firstOut.key)?.let { viewOutput(id, firstOut.key, it) }
-            })
-            if (n.type != NodeLib.OUTPUT) add(NodeAction(if (n.muted) "Enable" else "Disable", Icons.Filled.Block, on = n.muted, group = 0) {
+            // the header's switch: on = the node works (off: muted)
+            if (n.type != NodeLib.OUTPUT) add(NodeAction("Enabled", Icons.Filled.Block, on = !n.muted, toggle = true) {
                 ed.setGraph(false) { gg -> gg.copy(nodes = gg.nodes.map { if (it.id in items && it.type != NodeLib.OUTPUT) it.copy(muted = !n.muted) else it }) }
             })
+            // one row of icons: preview, pack, delete
+            if (firstOut != null) add(NodeAction("Preview", Icons.Filled.Visibility, Color(0xFFB69DF8), on = viewing, compact = true) {
+                viewNow().node(id)?.outPos(firstOut.key)?.let { viewOutput(id, firstOut.key, it) }
+            })
+            if (n.type != NodeLib.OUTPUT) add(NodeAction(if (items.size > 1) "Pack ${items.size}" else "Pack", Icons.Filled.Inventory2, GROUP_COLOR, compact = true) { pack(items) })
+            if (n.type != NodeLib.OUTPUT) add(NodeAction("Delete", Icons.Filled.Delete, RED, compact = true) { deleteAsking(items) })
+            // icon-only, in the top row too: the group input, inset into a wire
+            if (exposable(g, n, ed::prop).isNotEmpty()) add(NodeAction("Group input", Icons.Filled.PushPin, on = g.exposed.any { it.startsWith("$id.") }, compact = true) { exposeFor = id })
+            if (canInset(n)) add(NodeAction("Inset into a wire", Icons.Filled.Login, YELLOW, on = insetFor == id, compact = true) { insetFor = id; selection = setOf(id) })
+            // what the card's edges hold
+            if (n.type != NodeLib.REROUTE && n.type != NodeGraph.JUMP_IN && n.type != NodeGraph.JUMP_OUT) add(NodeAction("Sockets", Icons.Filled.SwapVert, custom = {
+                val cur = ed.graph().node(id)?.let { NodeSides.of(it) } ?: NodeSides.of(n)
+                SidePicker(cur) { i, v ->
+                    val next = NodeSides.set(cur, i, v)
+                    ed.setGraph(false) { gg -> gg.copy(nodes = gg.nodes.map { if (it.id in items) it.copy(sides = next, ports = false) else it }) }
+                }
+            }) {})
             // copy / paste rows: copy on the left, paste on the right (the latest that fits)
             val nodesClip = NodeClipboard.entries.firstOrNull { it is NodeClipboard.Nodes }
             val sockClip = NodeClipboard.entries.firstOrNull { it is NodeClipboard.Socket && it.mod == cur.id && it.node != id } as? NodeClipboard.Socket
@@ -699,13 +763,6 @@ internal fun NodeEditorPanel(
             ) {
                 if (firstOut != null) NodeClipboard.add(NodeClipboard.Socket("${d.label} › ${firstOut.label.ifBlank { "out" }} (Out)", cur.id, id, firstOut.key))
             })
-            if (exposable(g, n, ed::prop).isNotEmpty()) add(NodeAction("Input", Icons.Filled.PushPin, on = g.exposed.any { it.startsWith("$id.") }, group = 2) { exposeFor = id })
-            if (n.type != NodeLib.REROUTE && n.type != NodeGraph.JUMP_IN && n.type != NodeGraph.JUMP_OUT) add(NodeAction(
-                "Top & bottom sockets", Icons.Filled.SwapVert, on = n.ports, group = 2,
-            ) { ed.setGraph(false) { gg -> gg.copy(nodes = gg.nodes.map { if (it.id in items) it.copy(ports = !n.ports) else it }) } })
-            if (canInset(n)) add(NodeAction("Inset", Icons.Filled.Login, YELLOW, on = insetFor == id, group = 2) { insetFor = id; selection = setOf(id) })
-            if (n.type != NodeLib.OUTPUT) add(NodeAction(if (items.size > 1) "Pack ${items.size}" else "Pack", Icons.Filled.Inventory2, GROUP_COLOR, group = 2) { pack(items) })
-            if (n.type != NodeLib.OUTPUT) add(NodeAction("Delete", Icons.Filled.Delete, RED, group = 3) { deleteAsking(items) })
         }
     }
 
@@ -762,7 +819,12 @@ internal fun NodeEditorPanel(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GripDots(MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (mode == EdMode.NORMAL) Text(sc?.let { graph.group(it)?.name } ?: "Nodes", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+                    if (mode == EdMode.NORMAL) Text(
+                        // the selected node's (or group's) name; none: the group shown, else "Nodes"
+                        selection.singleOrNull()?.let { id -> graph.node(id)?.let { NodeLib.of(it)?.label } ?: graph.group(id)?.name }
+                            ?: sc?.let { graph.group(it)?.name } ?: "Nodes",
+                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp),
+                    )
                 }
                 when (mode) {
                     EdMode.NORMAL -> {}
@@ -797,7 +859,15 @@ internal fun NodeEditorPanel(
                             if (to != null) ed.setGraph(false) { it.copy(view = to) }
                         }
                     }
-                    ToolButton(Icons.Filled.Add, "Add a node", GREEN) { addReq = AddReq(toWorld(Offset(size.width / 2f, size.height / 3f))) }
+                    // a wire selected: an orange dot, and the new node goes into it
+                    val into = selLink?.takeIf { l -> graph.links.any { it.same(l) } }
+                    Box {
+                        ToolButton(Icons.Filled.Add, if (into != null) "Add a node into the selected wire" else "Add a node", GREEN) {
+                            val center = toWorld(Offset(size.width / 2f, size.height / 3f))
+                            addReq = if (into != null) AddReq(wireMid(into) ?: center, wire = into) else AddReq(center)
+                        }
+                        if (into != null) Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 5.dp).size(8.dp).clip(CircleShape).background(Color(0xFFFB923C)).border(1.dp, MaterialTheme.colorScheme.surfaceContainer, CircleShape))
+                    }
                     ToolButton(Icons.Filled.ContentCopy, when { selSock != null -> "Copy the socket"; mode == EdMode.CONNECT -> "Copy the wire's output"; else -> "Copy" }, BLUE, enabled = selSock != null || if (mode == EdMode.CONNECT) selLink != null else selection.isNotEmpty()) { copySelection() }
                     PasteButton(enabled = NodeClipboard.entries.isNotEmpty()) { paste() }
                     if (mode == EdMode.SELECT) ToolButton(Icons.Filled.Inventory2, "Pack into a group", GROUP_COLOR, enabled = selection.any { it != SCOPE_IN && it != SCOPE_OUT }) { pack(selection) }
@@ -805,7 +875,7 @@ internal fun NodeEditorPanel(
                     if (mode == EdMode.CONNECT) WireActions(graph, ed, onAutoSpace = { ed.setGraph(false) { autoSpace(viewNow()) } }, selLink = selLink, onDisconnect = { deleteSelection() })
                     else ToolButton(Icons.Filled.MoreHoriz, "Node actions", null) {
                         actionReq = ActionReq(
-                            selection.singleOrNull()?.let { id -> graph.node(id)?.let { NodeLib.def(it.type)?.label } ?: graph.group(id)?.name } ?: "Node actions",
+                            selection.singleOrNull()?.let { id -> graph.node(id)?.let { NodeLib.of(it)?.label } ?: graph.group(id)?.name } ?: "Node actions",
                             { selection.firstOrNull()?.let { actionsFor(it) }.orEmpty() + NodeAction("Prefab", Icons.Filled.BookmarkAdd, group = 4) { onSave() } },
                             clipboard = true,
                         )
@@ -827,8 +897,8 @@ internal fun NodeEditorPanel(
                     }
                 }
             }
-            val errorText = errors.entries.firstOrNull()?.let { (id, msg) -> (graph.node(id)?.let { NodeLib.def(it.type)?.label } ?: "Graph") + ": " + msg }
-            val hint = if (insetFor != null) "Inset: tap a wire to put ${graph.node(insetFor!!)?.let { NodeLib.def(it.type)?.label } ?: "the node"} into it (tap empty space: cancel)" else when (mode) {
+            val errorText = errors.entries.firstOrNull()?.let { (id, msg) -> (graph.node(id)?.let { NodeLib.of(it)?.label } ?: "Graph") + ": " + msg }
+            val hint = if (insetFor != null) "Inset: tap a wire to put ${graph.node(insetFor!!)?.let { NodeLib.of(it)?.label } ?: "the node"} into it (tap empty space: cancel)" else when (mode) {
                 EdMode.SELECT -> if (selTool == SelTool.BOX) "Box: drag a box around nodes, tap a node to add or remove it" else "Lasso: draw around nodes, tap a node to add or remove it"
                 EdMode.CONNECT -> connTool.hint + " · Line: " + listOf("Rounded", "Curved", "Straight")[graph.lineStyle.coerceIn(0, 2)]
                 EdMode.NORMAL -> null
@@ -836,17 +906,6 @@ internal fun NodeEditorPanel(
             when {
                 errorText != null -> Text(errorText, fontSize = 11.sp, color = MaterialTheme.colorScheme.error, maxLines = 2, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
                 hint != null -> Text(hint, fontSize = 11.sp, color = if (insetFor != null) YELLOW else tint ?: MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
-                graph.view != null -> {
-                    val vn = graph.node(graph.view)
-                    // the Preview node: what is linked into it
-                    val what = if (vn?.type == NodeLib.VIEWER) graph.linkInto(vn.id, "in")?.let { l ->
-                        val fn = graph.node(l.from)
-                        val fd = fn?.let { NodeLib.def(it.type) }
-                        val ol = fd?.outLabel?.invoke(l.out) { k -> ed.prop(fn.id, k) } ?: fd?.output(l.out)?.label
-                        listOfNotNull(fd?.label, ol?.takeIf { it.isNotBlank() && (fd?.outs?.size ?: 0) > 1 }).joinToString(" › ")
-                    } ?: "nothing (link an output into Preview)" else vn?.let { NodeLib.def(it.type)?.label } ?: ""
-                    Text("Previewing $what alone (tap the output again or the eye: back to the Output and the scene)", fontSize = 11.sp, color = MaterialTheme.colorScheme.tertiary, maxLines = 2, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
-                }
             }
             // ---- canvas ----
             val bg = MaterialTheme.colorScheme.surfaceContainerLowest
@@ -915,7 +974,7 @@ internal fun NodeEditorPanel(
                                     val w = toWorld(p)
                                     val g = ed.graph()
                                     val vv = viewNow()
-                                    val hit = vv.shown().map { (l, e) -> l to distanceTo(wirePolyline(e.first, e.second, l.lane, g.lineStyle, vv.vert(l).first, vv.vert(l).second), w) }
+                                    val hit = vv.shown().map { (l, e) -> l to distanceTo(wirePolyline(e.first, e.second, l.lane, g.lineStyle, vv.vert(l).first, vv.vert(l).second, g.wireSlope), w) }
                                         .filter { it.second <= 16f / zoom && it.first.from != ins && it.first.to != ins }.minByOrNull { it.second }?.first
                                     if (hit != null) {
                                         val lay = viewNow().node(ins)
@@ -927,7 +986,7 @@ internal fun NodeEditorPanel(
                                     val w = toWorld(p)
                                     val g = ed.graph()
                                     val vv = viewNow()
-                                    selLink = vv.shown().map { (l, e) -> l to distanceTo(wirePolyline(e.first, e.second, l.lane, g.lineStyle, vv.vert(l).first, vv.vert(l).second), w) }
+                                    selLink = vv.shown().map { (l, e) -> l to distanceTo(wirePolyline(e.first, e.second, l.lane, g.lineStyle, vv.vert(l).first, vv.vert(l).second, g.wireSlope), w) }
                                         .filter { it.second <= 12f / zoom }.minByOrNull { it.second }?.first
                                 } else { selection = emptySet(); selLink = null; selSock = null }
                             },
@@ -939,7 +998,7 @@ internal fun NodeEditorPanel(
                 val selReal = remember(selection, graph, sc) { view.realNodes(selection) }
                 val routes = view.shown().map { (l, e) ->
                     val lane = laneDrag?.takeIf { it.first.same(l) }?.second ?: l.lane
-                    Triple(l, e, wireCorners(e.first, e.second, lane, style, view.vert(l).first, view.vert(l).second))
+                    Triple(l, e, wireCorners(e.first, e.second, lane, style, view.vert(l).first, view.vert(l).second, graph.wireSlope))
                 }
                 Canvas(Modifier.fillMaxSize()) {
                     // the dot grid, moving with the canvas
@@ -953,7 +1012,7 @@ internal fun NodeEditorPanel(
                     val ups = if (style == NodeGraph.WIRE_CURVED) null else uprightsOf(routes.map { it.third })
                     for ((l, _, c) in routes) {
                         val from = if (graph.plainWires) plain else typeColor(NodeCompiler.outType(graph, l.from, l.out))
-                        val to = if (graph.plainWires) plain else graph.node(l.to)?.let { NodeLib.def(it.type)?.input(l.input)?.type }?.let { if (it == ST.ANY) null else typeColor(it) } ?: from
+                        val to = if (graph.plainWires) plain else graph.node(l.to)?.let { NodeLib.of(it)?.input(l.input)?.type }?.let { if (it == ST.ANY) null else typeColor(it) } ?: from
                         val bad = l in loops || l.to in errors
                         val glow = when {
                             selLink?.same(l) == true -> YELLOW
@@ -961,7 +1020,17 @@ internal fun NodeEditorPanel(
                             l.from in selReal || l.to in selReal -> accent
                             else -> null
                         }
-                        drawWire(c, style, if (bad) Color(0xFFE5484D) else from, if (bad) Color(0xFFE5484D) else to, density * zoom, ::toScreen, ups, glow)
+                        drawWire(c, style, if (bad) Color(0xFFE5484D) else from, if (bad) Color(0xFFE5484D) else to, density * zoom, ::toScreen, ups, glow,
+                            dashed = graph.node(l.to)?.type == NodeLib.VIEWER)
+                    }
+                    // the preview circle's stub: dotted, from the output to the circle
+                    previewMark(graph, view)?.let { (_, at) ->
+                        val dir = graph.linkInto(graph.nodes.first { it.type == NodeLib.VIEWER && it.group == sc }.id, "in")?.outBottom == true
+                        val from = if (dir) at - Offset(0f, 20f) else at - Offset(20f, 0f)
+                        drawLine(
+                            Color(0xFFB69DF8), toScreen(from), toScreen(at), 2f * density * zoom,
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4f * density * zoom, 3f * density * zoom)),
+                        )
                     }
                     // the stroke being drawn: a box, a lasso or a tool's line
                     if (stroke.size > 1) {
@@ -982,7 +1051,16 @@ internal fun NodeEditorPanel(
                 }
                 NodeThumbsLayer(view.nodes, thumbs, selOne, zoom, ::toScreen, (doc.output.delayCs * doc.output.frames * 10L).coerceAtLeast(200L))
                 val sockPick = SockPick(selSock) { r -> selSock = if (r.input && selSock == r) null else r; selLink = null }
-                CompositionLocalProvider(LocalSockPick provides sockPick) {
+                // a held Color / Vector socket: a Split / Combine node there, linked
+                val sockQuick: (String, String, Boolean, String) -> Unit = { node, key, input, type ->
+                    val def = NodeLib.def(type)
+                    val at = socketAt(viewNow(), node, key, input)
+                    if (def != null && at != null) {
+                        if (input) addNode(def, AddReq(at - Offset(40f, 0f), into = node to key))
+                        else addNode(def, AddReq(at + Offset(40f, -(NodeLayout.HEAD + NodeLayout.ROW / 2)), from = node to key))
+                    }
+                }
+                CompositionLocalProvider(LocalSockPick provides sockPick, LocalSockQuick provides sockQuick) {
                 for (lay in view.nodes) key(lay.n.id) {
                     val n = lay.n
                     NodeCard(
@@ -995,7 +1073,7 @@ internal fun NodeEditorPanel(
                         onWireMove = { d -> wire = wire?.let { it.copy(end = it.end + d) } },
                         onWireEnd = { wire?.let { drop(it) }; wire = null },
                         onRamp = { rampFor = n.id },
-                        onOutTap = { k -> lay.outPos(k)?.let { viewOutput(n.id, k, it) } },
+                        onOutTap = { k -> tapOutput(n.id, k) },
                         picked = mode == EdMode.SELECT && n.id in selection,
                         actions = { actionsFor(n.id) },
                     )
@@ -1013,7 +1091,7 @@ internal fun NodeEditorPanel(
                         onWireStart = { k, input -> startWire(gr.id, k, input) },
                         onWireMove = { d -> wire = wire?.let { it.copy(end = it.end + d) } },
                         onWireEnd = { wire?.let { drop(it) }; wire = null },
-                        onOutTap = { k -> gl.outs.firstOrNull { it.port.key == k }?.port?.targets?.firstOrNull()?.let { r -> gl.outPos(k)?.let { viewOutput(r.node, r.key, it) } } },
+                        onOutTap = { k -> gl.outs.firstOrNull { it.port.key == k }?.port?.targets?.firstOrNull()?.let { r -> tapOutput(r.node, r.key) } },
                         actions = { actionsFor(gr.id) },
                     )
                 }
@@ -1032,12 +1110,29 @@ internal fun NodeEditorPanel(
                         onRemove = { k -> ed.setGraph(false) { g -> g.copy(groups = g.groups.map { gr -> if (gr.id != sc) gr else if (id == SCOPE_IN) gr.copy(ins = gr.ins.filterNot { it.key == k }) else gr.copy(outs = gr.outs.filterNot { it.key == k }) }) } },
                     )
                 }
+                // the preview: a circle on the start of the previewed output's wire (tap: the preview goes)
+                previewMark(graph, view)?.let { (vid, at) ->
+                    val s = toScreen(at)
+                    val r = 9f * zoom
+                    val on = graph.view == vid
+                    Box(
+                        Modifier.offset { androidx.compose.ui.unit.IntOffset((s.x - r * density).roundToInt(), (s.y - r * density).roundToInt()) }
+                            .size((2 * r).dp).shadow(3.dp, CircleShape).clip(CircleShape)
+                            .background(if (on) Color(0xFFB69DF8) else MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+                            .clickable {
+                                ed.setGraph(false) { g -> g.without(vid).copy(view = if (g.view == vid) null else g.view) }
+                                if (lastView == vid) lastView = null
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Filled.Visibility, "Remove the preview", Modifier.size((11f * zoom).dp), tint = if (on) Color(0xFF21005D) else MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
                 // a handle on every wire (the normal mode and the Adjust tool): on its upright part
                 // drag = its lane; tap = the wire picked (the Delete button removes it). Curved wires: at their middle, tap only.
                 if (mode == EdMode.NORMAL || (mode == EdMode.CONNECT && connTool == ConnTool.ADJUST)) {
                     for ((l, e, c) in routes) {
-                        val lane = if (style == NodeGraph.WIRE_CURVED || view.vert(l).first || view.vert(l).second) null else laneHandle(c)
-                        val h = lane ?: wirePolyline(e.first, e.second, l.lane, style, view.vert(l).first, view.vert(l).second).let { it[it.size / 2] }
+                        val lane = if (style == NodeGraph.WIRE_CURVED || view.vert(l) != (NodeSides.RIGHT to NodeSides.LEFT)) null else laneHandle(c)
+                        val h = lane ?: wirePolyline(e.first, e.second, l.lane, style, view.vert(l).first, view.vert(l).second, graph.wireSlope).let { it[it.size / 2] }
                         val s = toScreen(h)
                         val on = selLink?.same(l) == true
                         val small = mode == EdMode.NORMAL && !on
@@ -1067,8 +1162,27 @@ internal fun NodeEditorPanel(
                     Canvas(Modifier.fillMaxSize()) {
                         val c = typeColor(w.type)
                         val (a, b) = if (w.src != null) w.anchor to w.end else w.end to w.anchor
-                        val down = (w.src as? Src.Real)?.alt == true; val up = (w.dst as? Dst.Real)?.alt == true
-                        drawWire(wireCorners(a, b, null, style, down, up), style, c, c, density * zoom, ::toScreen, null)
+                        // the edges the wire leaves / enters ([NodeSides]): from the cards' sides
+                        val vv = viewNow()
+                        val aSide = (w.src as? Src.Real)?.takeIf { it.alt }?.let { vv.node(it.node)?.altOut } ?: NodeSides.RIGHT
+                        val bSide = (w.dst as? Dst.Real)?.let { d -> vv.node(d.node)?.let { if (d.alt) it.altIn ?: it.inSide else it.inSide } } ?: NodeSides.LEFT
+                        drawWire(wireCorners(a, b, null, style, aSide, bSide, graph.wireSlope), style, c, c, density * zoom, ::toScreen, null)
+                    }
+                }
+                // the preview corner: an output's wire dropped in it is previewed
+                // only while an output's wire is drawn
+                if (wire?.src is Src.Real) {
+                    val dragging = true
+                    val over = dragging && wire?.let { inPreviewZone(toScreen(it.end)) } == true
+                    val rad by androidx.compose.animation.core.animateDpAsState(if (over) 72.dp else if (dragging) 60.dp else PREVIEW_ZONE.dp, label = "zone")
+                    val col = if (over) YELLOW else if (dragging) YELLOW.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+                    Box(Modifier.align(Alignment.TopEnd).size(rad)) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            val r = this.size.width
+                            drawCircle(col.copy(alpha = if (over) 0.30f else 0.14f), r, Offset(r, 0f))
+                            drawCircle(col, r, Offset(r, 0f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f * density))
+                        }
+                        Icon(Icons.Filled.Visibility, "Drop an output here to preview it", Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(if (over) 20.dp else 16.dp), tint = col)
                     }
                 }
                 // floating: the modes (top left), fit (top right)
@@ -1112,7 +1226,11 @@ internal fun NodeEditorPanel(
     lastAct?.let { r ->
         com.subspace.stickerlab.ui.common.HoverPanel(
             visible = actionReq != null, onClose = { actionReq = null }, modifier = modifier,
-            header = { Text(r.title ?: "Node actions", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) },
+            header = {
+                Text(r.title ?: "Node actions", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                // switches (the node on / off) at the top right
+                for (a in r.actions().filter { it.toggle }) androidx.compose.material3.Switch(a.on, { a.run() }, Modifier.scale(0.8f))
+            },
         ) {
             ActionsBody(r.actions(), onDismiss = { actionReq = null })
             if (r.clipboard) ClipboardList(onPaste = { paste(it); actionReq = null })
@@ -1125,7 +1243,8 @@ internal fun NodeEditorPanel(
         AddNodePanel(
             visible = addReq != null,
             fromType = req.from?.let { (n, o) -> NodeCompiler.outType(graph, n, o) }
-                ?: req.into?.let { (n, k) -> graph.node(n)?.let { NodeLib.def(it.type)?.input(k)?.type } ?: ST.ANY },
+                ?: req.into?.let { (n, k) -> graph.node(n)?.let { NodeLib.of(it)?.input(k)?.type } ?: ST.ANY }
+                ?: req.wire?.let { NodeCompiler.outType(graph, it.from, it.out) },
             intoInput = req.into != null,
             onPick = { def -> addNode(def, req); addReq = null },
             onDismiss = { if (addReq != null) { addReq = null; if (req.from != null || req.into != null) commit() } },
@@ -1191,7 +1310,7 @@ private fun ExposeDialog(n: GNode, graph: NodeGraph, ed: NodeEd, onDismiss: () -
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "${NodeLib.def(n.type)?.label ?: n.type}: these values become settings of the effect, next to Edit nodes (and can be animated and linked there).",
+                    "${NodeLib.of(n)?.label ?: n.type}: these values become settings of the effect, next to Edit nodes (and can be animated and linked there).",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp),
                 )
                 if (list.isEmpty()) Text("Nothing to show: its inputs are linked or have no value of their own.", fontSize = 12.sp)
@@ -1337,6 +1456,10 @@ private fun WireActions(graph: NodeGraph, ed: NodeEd, onAutoSpace: () -> Unit, s
                 NodeAction("Rounded orthogonal", Icons.Filled.Route, on = graph.lineStyle == NodeGraph.WIRE_ROUNDED) { ed.setGraph(false) { it.copy(lineStyle = NodeGraph.WIRE_ROUNDED) } },
                 NodeAction("Curved bezier", Icons.Filled.Gesture, on = graph.lineStyle == NodeGraph.WIRE_CURVED) { ed.setGraph(false) { it.copy(lineStyle = NodeGraph.WIRE_CURVED) } },
                 NodeAction("Straight", Icons.Filled.Polyline, on = graph.lineStyle == NodeGraph.WIRE_STRAIGHT) { ed.setGraph(false) { it.copy(lineStyle = NodeGraph.WIRE_STRAIGHT) } },
+                // the slant of the wires' upright parts (where there is room): tap for the next
+                NodeAction(
+                    "Sloped: " + if (graph.wireSlope <= 0f) "off" else "${graph.wireSlope.toInt()}°", Icons.Filled.Polyline, on = graph.wireSlope > 0f,
+                ) { ed.setGraph(false) { g -> g.copy(wireSlope = SLOPES[(SLOPES.indexOf(g.wireSlope).coerceAtLeast(0) + 1) % SLOPES.size]) } },
                 NodeAction("Wire type colors", Icons.Filled.Palette, YELLOW, on = !graph.plainWires) { ed.setGraph(false) { it.copy(plainWires = !it.plainWires) } },
                 NodeAction("Auto-space parallel wires", Icons.Filled.AlignHorizontalCenter) { onAutoSpace() },
                 NodeAction("Reset the wires' lanes", Icons.Filled.Refresh) { ed.setGraph(false) { g -> g.copy(links = g.links.map { it.copy(lane = null) }) } },
@@ -1595,7 +1718,7 @@ private fun NodeThumbsLayer(nodes: List<NodeLayout>, thumbs: NodeThumbView, sele
         val still = thumbs.stills[id]
         if (still == null && !(sel && live != null)) continue
         val edge = if (sel) max(lay.w * 0.75f, 72f) else 52f
-        val s = toScreen(Offset(lay.n.x, lay.n.y - edge - (if (lay.ports) 14f else 4f)))
+        val s = toScreen(Offset(lay.n.x, lay.n.y - edge - (if (lay.topUsed) 14f else 4f)))
         Box(
             Modifier
                 .offset { androidx.compose.ui.unit.IntOffset(s.x.roundToInt(), s.y.roundToInt()) }
@@ -1624,4 +1747,23 @@ private fun CheckerBackdrop() {
             y += c; row++
         }
     }
+}
+
+/** The preview corner's radius in dp, at rest; a wire counts in it a little wider. */
+private const val PREVIEW_ZONE = 44
+private const val PREVIEW_ZONE_HOT = 64f
+
+/** The wire slants to pick from (degrees off upright; 0 = off). */
+private val SLOPES = listOf(20f, 30f, 45f, 0f, 10f)
+
+/**
+ * The Preview node shown as a circle: its id and where the circle sits (a short way along the
+ * wire out of the previewed output, in [v]'s scope); null: nothing previewed here.
+ */
+private fun previewMark(g: NodeGraph, v: ScopeView): Pair<String, Offset>? {
+    val vn = g.nodes.firstOrNull { it.type == NodeLib.VIEWER && it.group == v.scope } ?: return null
+    val l = g.linkInto(vn.id, "in") ?: return null
+    val lay = v.node(l.from) ?: return null
+    return if (l.outBottom) lay.bottomOutPos(l.out)?.let { vn.id to it + Offset(0f, 20f) }
+    else lay.outPos(l.out)?.let { vn.id to it + Offset(20f, 0f) }
 }

@@ -1,0 +1,243 @@
+package com.subspace.stickerlab.ui.editor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.VerticalAlignCenter
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.anim.MathStack
+import com.subspace.stickerlab.anim.NodeLib
+import com.subspace.stickerlab.data.GNode
+import com.subspace.stickerlab.data.NodeGraph
+import com.subspace.stickerlab.data.VisualMod
+
+
+/** Edits to a Math node's operations ([GNode.steps]), with their values and wires. */
+internal object MathStackEdit {
+    /** [g] with [id]'s operations [steps] (a lone first one stored as none). */
+    fun withSteps(g: NodeGraph, id: String, steps: List<String>): NodeGraph =
+        g.copy(nodes = g.nodes.map { if (it.id == id) it.copy(steps = if (steps == listOf("")) emptyList() else steps) else it })
+
+    /** [m] with operation [op] added after [after] (null: at the end) of node [n]. */
+    fun add(m: VisualMod, g: NodeGraph, n: GNode, op: Int, after: String? = null): VisualMod {
+        val id = MathStack.newId(n)
+        val st = MathStack.steps(n).toMutableList()
+        val at = after?.let { st.indexOf(it) + 1 }?.takeIf { it > 0 } ?: st.size
+        st.add(at, id)
+        return m.copy(graph = withSteps(g, n.id, st), params = m.params + (NodeGraph.key(n.id, "op~$id") to op.toFloat()))
+    }
+
+    /** [m] with operation [step] of [n] copied right after it (its settings and own values; not its wires). */
+    fun duplicate(m: VisualMod, g: NodeGraph, n: GNode, step: String): VisualMod {
+        val id = MathStack.newId(n)
+        val st = MathStack.steps(n).toMutableList().apply { add(indexOf(step) + 1, id) }
+        val from = MathStack.sfx(step); val to = MathStack.sfx(id)
+        val params = m.params.toMutableMap()
+        // its settings and values (a vector's parts too: key.x …)
+        for ((k, v) in m.params) ownKey(n, k, step)?.let { (base, part) -> params[NodeGraph.key(n.id, base + to + part)] = v }
+        val ints = n.ints.toMutableMap()
+        for (k in MathStack.extraKeys(n.type)) n.ints[k + from]?.let { ints[k + to] = it }
+        val g2 = withSteps(g, n.id, st).let { gg -> gg.copy(nodes = gg.nodes.map { if (it.id == n.id) it.copy(ints = ints) else it }) }
+        return m.copy(graph = g2, params = params)
+    }
+
+    /** [m] without operation [step] of [n] (its values and the wires into it go too). */
+    fun delete(m: VisualMod, g: NodeGraph, n: GNode, step: String): VisualMod {
+        val st = MathStack.steps(n) - step
+        if (st.isEmpty()) return m
+        val x = MathStack.sfx(step)
+        val ins = MathStack.extraKeys(n.type).map { it + x }.toSet()
+        val g2 = withSteps(g, n.id, st).let { gg ->
+            gg.copy(links = gg.links.filterNot { it.to == n.id && it.input in ins }, exposed = gg.exposed.filterNot { ownKey(n, it, step) != null })
+        }
+        return m.copy(graph = g2, params = m.params.filterKeys { ownKey(n, it, step) == null })
+    }
+
+    /** Value key [k] (node.key[~step][.x]) as operation [step]'s own: its key without ending and its part (".x" or ""); else null. */
+    fun ownKey(n: GNode, k: String, step: String): Pair<String, String>? {
+        val pre = "${n.id}."
+        if (!k.startsWith(pre)) return null
+        val rest = k.removePrefix(pre)
+        val x = MathStack.sfx(step)
+        for (base in MathStack.stepKeys(n.type)) {
+            if (rest == base + x) return base to ""
+            if (rest.startsWith("$base$x.") && rest.substringAfter("$base$x.") in setOf("x", "y", "z")) return base to "." + rest.substringAfter("$base$x.")
+        }
+        return null
+    }
+
+    /** [n]'s operations with [step] moved by [by] places. */
+    fun move(g: NodeGraph, n: GNode, step: String, by: Int): NodeGraph {
+        val st = MathStack.steps(n).toMutableList()
+        val i = st.indexOf(step); val j = (i + by).coerceIn(0, st.size - 1)
+        if (i < 0 || i == j) return g
+        st.add(j, st.removeAt(i))
+        return withSteps(g, n.id, st)
+    }
+}
+
+/**
+ * The Math node's operations ([NodeLayout.mrows]): each a bar with its symbol (tap: the operations),
+ * its first extra input while nothing is linked there and its menu (move, clamp, off, duplicate,
+ * delete, as an effect's); its other inputs under it; "Add operation" at the end.
+ */
+@Composable
+internal fun MathSteps(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<String>) {
+    val n = lay.n
+    val steps = MathStack.steps(n)
+    val exposed = ed.graph().exposed
+    val opProp = NodeLib.def(n.type)?.prop("op") ?: return
+    val glyphs = opGlyphs(n.type, "op") ?: return
+    Column(Modifier.fillMaxWidth().padding(top = NodeLayout.M_PAD.dp)) {
+        for (row in lay.mrows) key(row.step, row.key) {
+            val k = row.key
+            if (k == null) StepBar(n, row, steps, lay, ed, m, opProp, glyphs)
+            else lay.ins.firstOrNull { it.key == k }?.let { s ->
+                val off = ed.prop(n.id, "off" + MathStack.sfx(row.step)) == 1
+                Box(Modifier.alpha(if (off) 0.45f else 1f)) {
+                    InputRow(n, s, ed, m, k in linked, exposed, label = stepLabel(k, s.label), height = row.h)
+                }
+            }
+        }
+        var adding by remember { mutableStateOf(false) }
+        Box(Modifier.fillMaxWidth().height(NodeLayout.ADD_H.dp).padding(horizontal = 6.dp, vertical = 3.dp)) {
+            Row(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp))
+                    .clickable { adding = true },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.Filled.Add, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(4.dp))
+                Text("Add operation", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+            }
+            OpMenu(adding, { adding = false }, opProp, -1, glyphs) { op ->
+                adding = false
+                ed.change(false) { mm, g -> g.node(n.id)?.let { MathStackEdit.add(mm.copy(graph = g), g, it, op) } ?: mm.copy(graph = g) }
+            }
+        }
+    }
+}
+
+/** An operation's input's name: B / C, else its own (Scale, Angle °). */
+private fun stepLabel(key: String, label: String) = MathStack.split(key).second.let { if (it == "b" || it == "c") it.uppercase() else label }
+
+/** One operation's bar. */
+@Composable
+private fun StepBar(
+    n: GNode, row: MathRow, steps: List<String>, lay: NodeLayout, ed: NodeEd, m: VisualMod,
+    opProp: com.subspace.stickerlab.anim.Prop, glyphs: Pair<List<String>, List<Pair<String, IntRange>>>,
+) {
+    val st = row.step
+    val x = MathStack.sfx(st)
+    val i = steps.indexOf(st)
+    val op = ed.prop(n.id, "op$x")
+    val clamp = ed.prop(n.id, "clamp$x") == 1
+    val off = ed.prop(n.id, "off$x") == 1
+    val shape = RoundedCornerShape(6.dp)
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth().height(row.h.dp).padding(horizontal = 6.dp, vertical = 2.dp).clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (off) 0.2f else 0.5f))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape)
+            .padding(start = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(Modifier.weight(1f).alpha(if (off) 0.45f else 1f), verticalAlignment = Alignment.CenterVertically) {
+            if (steps.size > 1) Text("${i + 1}", fontSize = 9.sp, color = dim, modifier = Modifier.width(10.dp))
+            val inline = row.inline?.let { k -> lay.ins.firstOrNull { it.key == k } }
+            OpPicker(opProp, op, glyphs, if (inline != null) Modifier.width(52.dp) else Modifier.weight(1f), compact = inline != null) { v ->
+                ed.setParam(NodeGraph.key(n.id, "op$x"), v.toFloat(), false)
+            }
+            if (inline != null) {
+                Spacer(Modifier.width(4.dp))
+                val key = NodeGraph.key(n.id, inline.key)
+                val label = stepLabel(inline.key, inline.label)
+                NumField(
+                    intLabel(label, isInt(n, inline)), m.params[key] ?: inline.def[0], inline.def[0], stepOf(n, inline), inline.min, inline.max, key, ed, m,
+                    Modifier.weight(1f), onLabel = { toggleInt(ed, n, listOf(inline), listOf(key)) },
+                )
+            }
+            if (clamp) Text(
+                "0‥1", fontSize = 8.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1,
+                modifier = Modifier.padding(start = 3.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
+                    .clickable { ed.setParam(NodeGraph.key(n.id, "clamp$x"), 0f, false) }.padding(horizontal = 3.dp, vertical = 1.dp),
+            )
+        }
+        StepMenu(n, st, i, steps.size, clamp, off, ed)
+    }
+}
+
+/** An operation's "⋮": as an effect's menu in the Effects tab. */
+@Composable
+private fun StepMenu(n: GNode, st: String, i: Int, count: Int, clamp: Boolean, off: Boolean, ed: NodeEd) {
+    var menu by remember { mutableStateOf(false) }
+    val x = MathStack.sfx(st)
+    Box {
+        Icon(Icons.Filled.MoreVert, "Operation options", Modifier.size(22.dp).clip(CircleShape).clickable { menu = true }.padding(3.dp))
+        if (menu) DropdownMenu(true, { menu = false }) {
+            @Composable
+            fun item(label: String, icon: ImageVector, enabled: Boolean = true, tint: Color = Color.Unspecified, run: () -> Unit) = DropdownMenuItem(
+                text = { Text(label, fontSize = 13.sp, color = tint) },
+                leadingIcon = { Icon(icon, null, Modifier.size(18.dp), tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else tint) },
+                onClick = { menu = false; run() }, enabled = enabled, modifier = Modifier.height(38.dp),
+            )
+            fun edit(f: (VisualMod, NodeGraph, GNode) -> VisualMod) = ed.change(false) { mm, g -> g.node(n.id)?.let { f(mm.copy(graph = g), g, it) } ?: mm.copy(graph = g) }
+            item("Up (done earlier)", Icons.Filled.ArrowUpward, i > 0) { ed.setGraph(false) { g -> g.node(n.id)?.let { MathStackEdit.move(g, it, st, -1) } ?: g } }
+            item("Down (done later)", Icons.Filled.ArrowDownward, i < count - 1) { ed.setGraph(false) { g -> g.node(n.id)?.let { MathStackEdit.move(g, it, st, 1) } ?: g } }
+            if (n.type == MathStack.TYPE) DropdownMenuItem(
+                text = { Text((if (clamp) "☑ " else "☐ ") + "Clamp to 0 – 1", fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Filled.VerticalAlignCenter, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                onClick = { menu = false; ed.setParam(NodeGraph.key(n.id, "clamp$x"), if (clamp) 0f else 1f, false) }, modifier = Modifier.height(38.dp),
+            )
+            if (count > 1) item(if (off) "Turn on" else "Turn off (skipped)", Icons.Filled.PowerSettingsNew) {
+                ed.setParam(NodeGraph.key(n.id, "off$x"), if (off) 0f else 1f, false)
+            }
+            item("Duplicate", Icons.Filled.ContentCopy) { edit { mm, g, nn -> MathStackEdit.duplicate(mm, g, nn, st) } }
+            item("Delete", Icons.Filled.Delete, count > 1, tint = if (count > 1) Color(0xFFE5484D) else Color.Unspecified) { edit { mm, g, nn -> MathStackEdit.delete(mm, g, nn, st) } }
+            if (count > 1) Text(
+                "Done first to last: each takes the value from above.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Normal, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).width(200.dp),
+            )
+        }
+    }
+}

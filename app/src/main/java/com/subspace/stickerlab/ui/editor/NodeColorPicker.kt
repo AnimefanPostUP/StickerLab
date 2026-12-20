@@ -67,7 +67,7 @@ private val PICKER_TABS = listOf("Wheel", "RGB", "HSV")
 @Composable
 internal fun NodeColorPicker(n: GNode, ed: NodeEd, m: VisualMod, linked: Boolean) {
     val key = NodeGraph.key(n.id, "color")
-    val def = NodeLib.def(n.type)?.input("color")?.defColor ?: 0xFFFFFFFF.toInt()
+    val def = NodeLib.of(n)?.input("color")?.defColor ?: 0xFFFFFFFF.toInt()
     val color = m.colors[key] ?: def
     var tab by rememberSaveable(n.id) { mutableIntStateOf(0) }
     val hsv = remember(color) { FloatArray(3).also { android.graphics.Color.colorToHSV(color, it) } }

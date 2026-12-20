@@ -80,6 +80,8 @@ internal object NodeCompiler {
     private sealed class Out {
         class F(val type: ST, val v: V) : Out()
         class I(val img: Int) : Out()
+        /** A matrix (see [NB.mat]). */
+        class M(val m: IntArray) : Out()
     }
 
     /**
@@ -101,7 +103,7 @@ internal object NodeCompiler {
             val j = g.nodes.firstOrNull { it.type == NodeGraph.JUMP_IN && it.ref == n.ref } ?: return ST.ANY
             return outType(g, j.id, "in", depth + 1)
         }
-        return NodeLib.def(n.type)?.output(out)?.type ?: ST.FLOAT
+        return NodeLib.of(n)?.output(out)?.type ?: ST.FLOAT
     }
 
     /** Links that close a loop (found depth first from every node); they are left out. */
@@ -137,7 +139,7 @@ internal object NodeCompiler {
 
         fun nb(n: GNode): NB? {
             built[n.id]?.let { return it }
-            val def = NodeLib.def(n.type) ?: run { err(n.id, "Unknown node ${n.type}"); return null }
+            val def = NodeLib.of(n) ?: run { err(n.id, "Unknown node ${n.type}"); return null }
             val b = Impl(n, def)
             built[n.id] = b
             def.build(b)
@@ -146,7 +148,7 @@ internal object NodeCompiler {
 
         fun outputOf(id: String, key: String, depth: Int = 0): Out? {
             val n = nodes[id] ?: return null
-            val def = NodeLib.def(n.type) ?: return null
+            val def = NodeLib.of(n) ?: return null
             if (n.type == NodeLib.REROUTE) {
                 if (depth > 64) return null
                 val l = link(id, "in") ?: return null
@@ -162,11 +164,13 @@ internal object NodeCompiler {
             val sock = def.output(key) ?: return null
             val b = nb(n) ?: return null
             if (n.muted) return muted(b as Impl, sock)
+            if (sock.type == ST.MATRIX) return b.matOuts[key]?.value?.let { Out.M(it) }
             return if (sock.type == ST.IMAGE) b.imgOuts[key]?.value?.let { Out.I(it) } else b.outs[key]?.value?.let { Out.F(sock.type, it) }
         }
 
         /** A muted node: its first input of the output's type passes through (Blender's mute), else nothing. */
         fun muted(b: Impl, out: Sock): Out? {
+            if (out.type == ST.MATRIX) return b.def.ins.firstOrNull { it.type == ST.MATRIX }?.let { Out.M(b.mat(it.key)) }
             if (out.type == ST.IMAGE) return b.def.ins.firstOrNull { it.type == ST.IMAGE }?.let { Out.I(b.img(it.key)) }
             val s = b.def.ins.firstOrNull { it.type == out.type && !it.hidden } ?: b.def.ins.firstOrNull { it.type != ST.IMAGE && !it.hidden } ?: return null
             return Out.F(out.type, convert(Out.F(s.type, b.inp(s.key)), out.type, b))
@@ -182,6 +186,8 @@ internal object NodeCompiler {
             val (type, v) = when (o) {
                 is Out.I -> ST.COLOR to at.here(o.img)
                 is Out.F -> o.type to o.v
+                // a matrix into a number, vector or color: what it does to the point (0, 0), its move
+                is Out.M -> ST.VECTOR to V(o.m[2], o.m[5], ir.c(0f), ir.c(1f))
             }
             return when (to) {
                 ST.FLOAT -> when (type) {
@@ -231,9 +237,18 @@ internal object NodeCompiler {
                 }
             }
 
+            override fun mat(key: String): IntArray {
+                val l = link(node.id, key)
+                val o = l?.let { outputOf(it.from, it.out) }
+                if (o is Out.M) return o.m
+                if (o != null) err(node.id, "${def.input(key)?.label ?: key} takes a matrix (from a Motion stack)")
+                return intArrayOf(c(1f), c(0f), c(0f), c(0f), c(1f), c(0f))
+            }
+
             override fun img(key: String): Int {
                 val l = link(node.id, key) ?: return layerImg()
                 return when (val o = outputOf(l.from, l.out)) {
+                    is Out.M -> layerImg()
                     is Out.I -> o.img
                     is Out.F -> bakes.getOrPut("${l.from}.${l.out}") { bake(toColor(o.type, o.v)) }
                     null -> layerImg()
@@ -276,11 +291,11 @@ internal object NodeCompiler {
                 if (view != null && view.type != NodeLib.OUTPUT) {
                     // the Preview node: what is linked into it; any other node: its first output
                     val o = if (view.type == NodeLib.VIEWER) link(view.id, "in")?.let { outputOf(it.from, it.out) }
-                    else NodeLib.def(view.type)?.outs?.firstOrNull()?.let { outputOf(view.id, it.key) }
+                    else NodeLib.of(view)?.outs?.firstOrNull()?.let { outputOf(view.id, it.key) }
                     when (o) {
                         is Out.I -> { outImg = o.img; V.all(ir.c(0f)) }
                         is Out.F -> previewed(o, layer)
-                        null -> nb0(layer)
+                        is Out.M, null -> nb0(layer)
                     }
                 } else {
                     val outNode = g.nodes.firstOrNull { it.type == NodeLib.OUTPUT }

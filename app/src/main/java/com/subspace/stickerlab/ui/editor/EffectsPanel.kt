@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.Air
@@ -221,6 +222,12 @@ fun EffectsPanel(
         MiniButton(Icons.Filled.ContentCopy, "Copy all effects", enabled = el.mods.isNotEmpty()) { vm.copyAllEffects(el.id) }
         val latest = effectSlot.firstOrNull()
         MiniButton(Icons.Filled.ContentPaste, "Paste effects as new", enabled = latest != null) { latest?.let { vm.pasteEffectsAsNew(it, el.id) } }
+        // a Node effect straight away, its editor opened
+        val openNodes = LocalNodeEditor.current
+        MiniButton(Icons.Filled.AccountTree, "Add a node system") {
+            vm.addMod(ModType.NODE_FX)
+            vm.ui.value.selected?.mods?.lastOrNull { it.type == ModType.NODE_FX }?.let { nm -> openNodes?.invoke(el.id, nm.id) }
+        }
         FilledTonalButton(onClick = onAdd, modifier = Modifier.height(32.dp)) {
             Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Effect", fontSize = 12.sp)
         }
@@ -394,16 +401,8 @@ private fun ModCard(
                         )
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)).padding(horizontal = 5.dp, vertical = 3.dp),
                 )
-                androidx.compose.material3.DropdownMenu(blendMenu, { blendMenu = false }) {
-                    Text("Blend", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                    ModBlend.choices(m.type).forEach { b ->
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(b.label, fontSize = 13.sp, fontWeight = if (b == m.blend) FontWeight.SemiBold else FontWeight.Normal) },
-                            onClick = { set(m.copy(blend = b), false); blendMenu = false },
-                            modifier = Modifier.height(36.dp),
-                        )
-                    }
-                }
+                val bs = ModBlend.choices(m.type)
+                com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, bs.map { it.label }, bs.indexOf(m.blend), "Blend") { i -> set(m.copy(blend = bs[i]), false) }
             }
             // up the list = later in the stack (on top), like Layers
             // held: all the way to the top / bottom of the list
@@ -415,6 +414,8 @@ private fun ModCard(
                 Icons.Filled.ArrowDownward, "Down (applied earlier; hold: to the bottom)", enabled = index < count - 1,
                 onLongClick = { vm.moveModToEnd(m.id, up = true) },
             ) { vm.moveMod(m.id, up = true) }
+            // a Node effect: its editor, also while the card is folded
+            if (m.type == ModType.NODE_FX) LocalNodeEditor.current?.let { openNodes -> MiniButton(Icons.Filled.AccountTree, "Edit nodes") { openNodes(elId, m.id) } }
             MiniButton(Icons.Filled.MoreVert, "Copy / paste / link / delete", onClick = onMenu)
             Switch(m.on, { set(m.copy(on = it), false) }, Modifier.scale(0.65f))
         }
@@ -1056,18 +1057,9 @@ fun FxBlendButton(blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
                 .wrapContentHeight(Alignment.CenterVertically)
                 .padding(horizontal = 8.dp),
         )
-        androidx.compose.material3.DropdownMenu(open, { open = false }) {
-            Text("Blend for new effects", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-            androidx.compose.material3.DropdownMenuItem(
-                text = { Text("Default (each effect's own)", fontSize = 13.sp, fontWeight = if (blend == null) FontWeight.SemiBold else FontWeight.Normal) },
-                onClick = { onBlend(null); open = false },
-            )
-            ModBlend.entries.filter { it.general }.forEach { b ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(b.label, fontSize = 13.sp, fontWeight = if (b == blend) FontWeight.SemiBold else FontWeight.Normal) },
-                    onClick = { onBlend(b); open = false },
-                )
-            }
+        val modes = ModBlend.entries.filter { it.general }
+        com.subspace.stickerlab.ui.common.BlendMenu(open, { open = false }, modes.map { it.label }, blend?.let { modes.indexOf(it) } ?: -1, "Blend for new effects", first = "Default (each effect's own)") { i ->
+            onBlend(modes.getOrNull(i))
         }
     }
 }

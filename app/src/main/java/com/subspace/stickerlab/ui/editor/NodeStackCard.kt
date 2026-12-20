@@ -3,6 +3,7 @@ package com.subspace.stickerlab.ui.editor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -249,6 +250,7 @@ internal fun EffectStackCard(
 }
 
 /** One effect of a stack: its bar (fold, name, on / off, menu) and, open, its settings. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun StackModCard(fx: VisualMod, shownAt: Int, count: Int, ed: NodeEd, edit: (Boolean, (List<VisualMod>) -> List<VisualMod>) -> Unit) {
     val key = NodeStack.foldKey(fx)
@@ -277,12 +279,19 @@ private fun StackModCard(fx: VisualMod, shownAt: Int, count: Int, ed: NodeEd, ed
                 textDecoration = if (fx.on) null else TextDecoration.LineThrough,
                 modifier = Modifier.weight(1f).clickable { Folds.set(key, !open) },
             )
-            Text(
-                fx.blend.label, fontSize = 9.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1,
-                modifier = Modifier.clip(RoundedCornerShape(5.dp)).clickable {
-                    val bs = ModBlend.choices(fx.type); set(fx.copy(blend = bs[(bs.indexOf(fx.blend) + 1) % bs.size]), false)
-                }.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)).padding(horizontal = 4.dp, vertical = 2.dp),
-            )
+            // the blend mode: tap for the next one, hold for all of them by kind
+            var blendMenu by remember { mutableStateOf(false) }
+            Box {
+                val bs = ModBlend.choices(fx.type)
+                Text(
+                    fx.blend.label, fontSize = 9.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(5.dp)).combinedClickable(
+                        onClick = { set(fx.copy(blend = bs[(bs.indexOf(fx.blend) + 1) % bs.size]), false) },
+                        onLongClick = { blendMenu = true },
+                    ).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)).padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+                com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, bs.map { it.label }, bs.indexOf(fx.blend), "Blend") { i -> set(fx.copy(blend = bs[i]), false) }
+            }
             var menu by remember { mutableStateOf(false) }
             Box {
                 Icon(Icons.Filled.MoreVert, "Effect options", Modifier.size(22.dp).clip(CircleShape).clickable { menu = true }.padding(2.dp))

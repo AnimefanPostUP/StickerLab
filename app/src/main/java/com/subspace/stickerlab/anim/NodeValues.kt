@@ -23,7 +23,7 @@ internal object NodeValues {
     fun find(m: VisualMod, key: String): Found? {
         val g = graph(m)
         val n = g.node(key.substringBefore('.')) ?: return null
-        val def = NodeLib.def(n.type) ?: return null
+        val def = NodeLib.of(n) ?: return null
         val rest = key.substringAfter('.', "")
         if (rest.isEmpty()) return null
         def.input(rest)?.let { return Found(n, def, it, -1, null) }

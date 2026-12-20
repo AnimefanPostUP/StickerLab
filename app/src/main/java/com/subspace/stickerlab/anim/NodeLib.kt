@@ -11,7 +11,9 @@ import com.subspace.stickerlab.data.GNode
  */
 
 /** A socket's type (docs §1.1). ANY: takes the type of what is linked (Reroute). */
-internal enum class ST { FLOAT, VECTOR, COLOR, IMAGE, ANY }
+internal enum class ST { FLOAT, VECTOR, COLOR, IMAGE, ANY,
+    /** A 2D placement (move, turn, scale, lean) as six numbers ([NB.mat]), from a Motion stack. */
+    MATRIX }
 
 /** What an unlinked input uses instead of a value of its own. */
 internal enum class Implicit { NONE, UV, OBJECT, ELEMENT, ELEMENT_COLOR }
@@ -75,11 +77,14 @@ internal class NodeDef(
 internal abstract class NB(val ir: Ir, val node: GNode) {
     val outs = HashMap<String, Lazy<V>>()
     val imgOuts = HashMap<String, Lazy<Int>>()
+    val matOuts = HashMap<String, Lazy<IntArray>>()
 
     /** Input [key] as four values (its socket's type). */
     abstract fun inp(key: String): V
     /** Image input [key]: an image index of [Ir.images]. */
     abstract fun img(key: String): Int
+    /** Matrix input [key]: a, b, tx, c, d, ty (x' = a·x + b·y + tx, y' = c·x + d·y + ty); unlinked: none (identity). */
+    abstract fun mat(key: String): IntArray
     /** Input [key], which must not vary per pixel (else an error and its own value). */
     abstract fun uni(key: String): Int
     abstract fun prop(key: String): Int
@@ -99,6 +104,7 @@ internal abstract class NB(val ir: Ir, val node: GNode) {
     fun out(key: String, f: () -> V) { outs[key] = lazy(f) }
     fun outF(key: String, f: () -> Int) { outs[key] = lazy { V.all(f()) } }
     fun outImg(key: String, f: () -> Int) { imgOuts[key] = lazy(f) }
+    fun outMat(key: String, f: () -> IntArray) { matOuts[key] = lazy(f) }
 
     fun c(v: Float) = ir.c(v)
     fun b(x: NodeBuiltin) = ir.builtin(x)
@@ -184,6 +190,8 @@ internal object NodeDsl {
     fun vOut(key: String, label: String) = Sock(key, label, ST.VECTOR)
     fun cOut(key: String, label: String) = Sock(key, label, ST.COLOR)
     fun iOut(key: String = "image", label: String = "Image") = Sock(key, label, ST.IMAGE)
+    fun mIn(key: String = "matrix", label: String = "Matrix") = Sock(key, label, ST.MATRIX)
+    fun mOut(key: String = "matrix", label: String = "Matrix") = Sock(key, label, ST.MATRIX)
     fun choice(key: String, label: String, def: Int, vararg options: String) = Prop(key, label, def, options.toList())
     fun count(key: String, label: String, def: Int, min: Int, max: Int) = Prop(key, label, def, min = min, max = max)
     fun toggle(key: String, label: String, def: Boolean) = Prop(key, label, if (def) 1 else 0, toggle = true, min = 0, max = 1)
@@ -191,10 +199,13 @@ internal object NodeDsl {
 
 /** Every node, by id. */
 internal object NodeLib {
-    val all: List<NodeDef> by lazy { NodeLib1.defs + NodeLib2.defs }
+    val all: List<NodeDef> by lazy { NodeLib1.defs + NodeLib2.defs + MotionNodes.defs + FloatCurve.defs + ExtraNodes.defs }
     private val byId: Map<String, NodeDef> by lazy { all.associateBy { it.id } }
 
     fun def(id: String): NodeDef? = byId[id]
+
+    /** Node [n]'s definition: its type's, or a Math stack's own (its steps' sockets and settings, [MathStack]). */
+    fun of(n: GNode): NodeDef? = if (n.type in MathStack.TYPES && n.steps.isNotEmpty()) MathStack.def(n.type, n.steps) else def(n.type)
 
     const val OUTPUT = "output"
     const val REROUTE = "reroute"
@@ -241,10 +252,19 @@ internal object NodeLib1 {
                 out("frame") { frameUv() }
             },
             NodeDef(
-                "time", "Time", NodeCat.INPUT, "The loop time: 0 at the start, 1 at the end (use whole multiples to stay seamless).",
+                "time", "Time", NodeCat.INPUT,
+                "The loop time: 0 at the start, 1 at the end (use whole multiples to stay seamless). Ping-pong: 0 → 1 → 0 over the loop " +
+                    "(seamless). Range: 0 – 1 or −1 – 1. Scale ÷: the result that many times smaller.",
                 emptyList(), listOf(fOut("time", "Time")),
+                listOf(toggle("pingpong", "Ping-pong", false), choice("range", "Range", 0, "0 – 1", "−1 – 1"), count("div", "Scale ÷", 1, 1, 64)),
             ) {
-                outF("time") { time }
+                outF("time") {
+                    // ping-pong, then the range, then smaller by the divisor
+                    var v = if (prop("pingpong") == 1) ir.sub(c(1f), ir.abs(ir.sub(ir.mul(c(2f), time), c(1f)))) else time
+                    if (prop("range") == 1) v = ir.sub(ir.mul(c(2f), v), c(1f))
+                    val d = prop("div").coerceAtLeast(1)
+                    if (d > 1) ir.div(v, c(d.toFloat())) else v
+                }
             },
             NodeDef(
                 "loop", "Loop wave", NodeCat.INPUT, "A value that goes from Min to Max and back a whole number of times per loop: always seamless.",
@@ -293,7 +313,7 @@ internal object NodeLib1 {
                     vIn("vector", "Vector", implicit = Implicit.OBJECT), fIn("scale", "Scale", 5f, 0f, 1000f, 0.1f),
                     fIn("rough", "Roughness", 0.5f, 0f, 1f), fIn("lac", "Lacunarity", 2f, 0f, 1000f), fIn("distort", "Distortion", 0f, -1000f, 1000f),
                 ),
-                listOf(fOut("fac", "Fac"), cOut("color", "Color")),
+                listOf(fOut("fac", "Fac"), cOut("color", "Color"), vOut("vector", "Vector")),
                 listOf(count("detail", "Detail", 2, 0, 8), count("loops", "Loops", 0, 0, 8)),
             ) {
                 val p = vscale(v("vector"), f("scale"))
@@ -314,11 +334,16 @@ internal object NodeLib1 {
                 out("color") {
                     rgba(fbm(x, y, oct, r, l, seed), fbm(x, y, oct, r, l, ir.add(seed, c(101f))), fbm(x, y, oct, r, l, ir.add(seed, c(211f))), c(1f))
                 }
+                // the three channels around 0 (-1..1): an offset to push other vectors with
+                out("vector") {
+                    fun ch(s: Int) = ir.sub(ir.mul(fbm(x, y, oct, r, l, s), c(2f)), c(1f))
+                    ir.vec(ch(seed), ch(ir.add(seed, c(101f))), ch(ir.add(seed, c(211f))))
+                }
             },
             NodeDef(
                 "voronoi", "Voronoi texture", NodeCat.TEXTURE, "Cells around random points. Distance: to the nearest point (F1), the second (F2) or the cell's edge.",
                 listOf(vIn("vector", "Vector", implicit = Implicit.OBJECT), fIn("scale", "Scale", 5f, 0f, 1000f, 0.1f), fIn("random", "Randomness", 1f, 0f, 1f)),
-                listOf(fOut("distance", "Distance"), cOut("color", "Color"), fOut("cell", "Cell")),
+                listOf(fOut("distance", "Distance"), cOut("color", "Color"), fOut("cell", "Cell"), vOut("position", "Position")),
                 listOf(choice("feature", "Feature", 0, "F1", "F2", "Edge")),
             ) {
                 val p = vscale(v("vector"), f("scale"))
@@ -326,6 +351,12 @@ internal object NodeLib1 {
                 val f1 = ir.proj(t, 0); val f2 = ir.proj(t, 1); val id = ir.proj(t, 2)
                 outF("distance") { when (prop("feature")) { 1 -> f2; 2 -> ir.sub(f2, f1); else -> f1 } }
                 outF("cell") { id }
+                // the nearest cell's point, in the vector's own space (as Blender's Position)
+                out("position") {
+                    val q = ir.op(Op.VORPOS, p.x, p.y, f("random"), seed)
+                    val s = f("scale")
+                    ir.vec(ir.div(ir.proj(q, 0), s), ir.div(ir.proj(q, 1), s))
+                }
                 out("color") { rgba(id, ir.hash(ir.mul(id, c(97f)), c(3f), seed), ir.hash(ir.mul(id, c(57f)), c(11f), seed), c(1f)) }
             },
             NodeDef(
@@ -383,11 +414,14 @@ internal object NodeLib1 {
             NodeDef(
                 "checker", "Checker texture", NodeCat.TEXTURE, "A checkerboard of two colors.",
                 listOf(vIn("vector", "Vector", implicit = Implicit.UV), cIn("color1", "Color 1", 0xFFCCCCCC), cIn("color2", "Color 2", 0xFF333333), fIn("scale", "Scale", 5f, 0f, 1000f, 0.1f)),
-                listOf(cOut("color", "Color"), fOut("fac", "Fac")),
+                listOf(cOut("color", "Color"), fOut("fac", "Fac"), vOut("tile_uv", "Tile UV"), vOut("tile", "Tile")),
             ) {
                 val p = vscale(v("vector"), f("scale"))
                 val fac = ir.sub(c(1f), ir.mod(ir.add(ir.floor(p.x), ir.floor(p.y)), c(2f)))
                 outF("fac") { fac }
+                // inside each square 0..1, and which square it is
+                out("tile_uv") { ir.vec(ir.fract(p.x), ir.fract(p.y)) }
+                out("tile") { ir.vec(ir.floor(p.x), ir.floor(p.y)) }
                 out("color") { lerpC(col("color2"), col("color1"), fac) }
             },
             NodeDef(
@@ -397,7 +431,7 @@ internal object NodeLib1 {
                     cIn("mortar", "Mortar", 0xFFD9D2C5), fIn("scale", "Scale", 5f, 0f, 1000f, 0.1f), fIn("msize", "Mortar size", 0.02f, 0f, 0.125f),
                     fIn("offset", "Offset", 0.5f, 0f, 1f), fIn("bw", "Brick width", 0.5f, 0.01f, 100f), fIn("rh", "Row height", 0.25f, 0.01f, 100f),
                 ),
-                listOf(cOut("color", "Color"), fOut("fac", "Fac")),
+                listOf(cOut("color", "Color"), fOut("fac", "Fac"), vOut("brick_uv", "Brick UV"), vOut("brick", "Brick")),
             ) {
                 val p = vscale(v("vector"), f("scale"))
                 val rh = f("rh"); val bw = f("bw")
@@ -408,6 +442,9 @@ internal object NodeLib1 {
                 val d = ir.min(ir.min(fx, ir.sub(bw, fx)), ir.min(fy, ir.sub(rh, fy)))
                 val mortar = ir.lt(d, f("msize"))
                 outF("fac") { mortar }
+                // inside each brick 0..1, and which brick it is (column, row)
+                out("brick_uv") { ir.vec(ir.div(fx, bw), ir.div(fy, rh)) }
+                out("brick") { ir.vec(col, row) }
                 out("color") { lerpC(lerpC(col("color1"), col("color2"), ir.hash(col, row, seed)), col("mortar"), mortar) }
             },
             NodeDef(
@@ -448,13 +485,18 @@ internal object NodeLib1 {
             NodeDef(
                 "white_noise", "White noise", NodeCat.TEXTURE, "A random value for every point of the vector (snap the vector for blocks).",
                 listOf(vIn("vector", "Vector", implicit = Implicit.OBJECT), fIn("seed", "Seed", 0f, 0f, 1000f, 1f)),
-                listOf(fOut("value", "Value"), cOut("color", "Color")),
+                listOf(fOut("value", "Value"), cOut("color", "Color"), vOut("vector", "Vector")),
             ) {
                 val p = v("vector")
                 val qx = ir.floor(ir.mul(p.x, c(4096f))); val qy = ir.floor(ir.mul(p.y, c(4096f)))
                 val s = ir.add(seed, ir.mul(f("seed"), c(13f)))
                 outF("value") { ir.hash(qx, qy, s) }
                 out("color") { rgba(ir.hash(qx, qy, s), ir.hash(qx, qy, ir.add(s, c(1f))), ir.hash(qx, qy, ir.add(s, c(2f))), c(1f)) }
+                // a random direction per point (-1..1)
+                out("vector") {
+                    fun ch(k: Float) = ir.sub(ir.mul(ir.hash(qx, qy, ir.add(s, c(k))), c(2f)), c(1f))
+                    ir.vec(ch(0f), ch(1f), ch(2f))
+                }
             },
             NodeDef(
                 "sample", "Sample image", NodeCat.TEXTURE, "Reads an image at the vector's place (UV: 0..1 over the element's box; move or scale the vector to move the image).",

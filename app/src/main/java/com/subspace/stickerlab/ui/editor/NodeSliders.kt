@@ -130,7 +130,8 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
     val key = NodeGraph.key(n.id, s.key)
     val value = m.params[key] ?: s.def[0]
     val def = s.def[0]
-    val step = s.step
+    val step = stepOf(n, s)
+    val int = isInt(n, s)
     val host = LocalPropHost.current
     val path = Props.modParam(ed.elId, m.id, key)
     val linkedHere = host?.linked(path) == true || host?.driven(path) == true
@@ -146,9 +147,14 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
     // a range to fill: the input's own, else one around the default (kept while dragging)
     val bounded = s.max - s.min <= 1000f && s.max > s.min
     var held by remember { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }
+    // a range set in the property popup (Range) comes first
+    val own = host?.range(path)
     val range = when {
+        own != null && own.endInclusive > own.start -> own
         bounded -> s.min..s.max
         held != null -> held!!
+        // whole numbers without a range of their own: −32 … 32 (wider when the value is outside)
+        int -> intRange(s.min, s.max, value)
         else -> {
             val r = maxOf(1f, abs(def) * 4f, abs(value) * 2f)
             (if (s.min > -1000f) s.min else -r)..(if (s.max < 1000f) s.max else r)
@@ -169,7 +175,10 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
     fun valueText() = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         if (shown) Box(Modifier.size(5.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(primary))
         if (linked) Icon(Icons.Filled.Link, "Linked", Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        else Text(
+        else {
+        // whole numbers: one down / one up beside the value
+        if (int && !horizontal) IntStep(-1) { ed.setParam(key, (cur - 1f).coerceIn(s.min, s.max), false) }
+        Text(
             fmt(value, step) + if (linkedHere) "∿" else "", fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = TightText,
             fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
             color = when { linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
@@ -185,6 +194,8 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
                 }
             },
         )
+        if (int && !horizontal) IntStep(1) { ed.setParam(key, (cur + 1f).coerceIn(s.min, s.max), false) }
+        }
     }
     val shape = RoundedCornerShape(4.dp)
     // the track: drawn as the Effects tab's (vertical: along its length, bottom to top), the handle
@@ -260,11 +271,17 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
         Column(modifier.fillMaxWidth().height(NodeLayout.HROW.dp).padding(start = 10.dp, end = 8.dp, top = NodeLayout.H_GAP.dp)) {
             Row(Modifier.fillMaxWidth().height(NodeLayout.HVAL.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, null, Modifier.size(10.dp), tint = labelColor.copy(alpha = 0.8f))
-                Text(s.label, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = labelColor, style = TightText, modifier = Modifier.padding(start = 3.dp).weight(1f))
+                Text(intLabel(s.label, int), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = labelColor, style = TightText,
+                    modifier = Modifier.padding(start = 3.dp).weight(1f).clickable { toggleInt(ed, n, listOf(s), listOf(key)) })
                 valueText()
             }
             Box(Modifier.height(NodeLayout.H_GAP.dp))
-            Box(trackMod.fillMaxWidth().height(NodeLayout.HTRACK.dp))
+            // whole numbers: − and + at the track's ends
+            if (int && !linked) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                IntStep(-1) { ed.setParam(key, (cur - 1f).coerceIn(s.min, s.max), false) }
+                Box(trackMod.weight(1f).height(NodeLayout.HTRACK.dp))
+                IntStep(1) { ed.setParam(key, (cur + 1f).coerceIn(s.min, s.max), false) }
+            } else Box(trackMod.fillMaxWidth().height(NodeLayout.HTRACK.dp))
         }
     } else Column(modifier.width(NodeLayout.COL_W.dp).height(NodeLayout.CELL.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.height(NodeLayout.VAL_H.dp), verticalAlignment = Alignment.CenterVertically) { valueText() }
@@ -285,9 +302,184 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
         }
         Box(Modifier.height(NodeLayout.GAP.dp))
         Text(
-            s.label, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = labelColor, style = TightText,
-            modifier = Modifier.height(NodeLayout.LABEL_H.dp).padding(horizontal = 1.dp).wrapContentHeight(Alignment.CenterVertically),
+            intLabel(s.label, int), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = labelColor, style = TightText,
+            modifier = Modifier.clickable { toggleInt(ed, n, listOf(s), listOf(key)) }.height(NodeLayout.LABEL_H.dp).padding(horizontal = 1.dp).wrapContentHeight(Alignment.CenterVertically),
         )
     }
-    if (typing) NumberEntryDialog(s.label, value) { v -> typing = false; if (v != null) ed.setParam(key, v.coerceIn(s.min, s.max), false) }
+    if (typing) NumberEntryDialog(s.label, value) { v -> typing = false; if (v != null) ed.setParam(key, (if (int) Math.round(v).toFloat() else v).coerceIn(s.min, s.max), false) }
 }
+
+/** A card's min / max pairs as range sliders ([NodeLayout.pairs]): one track, two handles. */
+@Composable
+internal fun RangeRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<String>) {
+    Column(Modifier.fillMaxWidth().height(lay.pairH.dp)) {
+        for ((a, b) in lay.pairs) RangeSlider(lay.n, a, b, ed, m, a.key in linked, b.key in linked)
+    }
+}
+
+/**
+ * Min [a] and max [b] on one track: drag near a handle to move it. Each value on its own: tap for
+ * the property popup, double tap to reset, hold to type a number. A linked one shows its link and
+ * has no handle.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aLinked: Boolean, bLinked: Boolean) {
+    val ka = NodeGraph.key(n.id, a.key); val kb = NodeGraph.key(n.id, b.key)
+    val va = m.params[ka] ?: a.def[0]
+    val vb = m.params[kb] ?: b.def[0]
+    val host = LocalPropHost.current
+    val primary = MaterialTheme.colorScheme.primary
+    val sk = remember(a.label) { sliderKindOf(a.label) }
+    val accent = sk.tint?.let { lerp(primary, it, sk.mix) } ?: primary
+    // the range shown: the inputs' own, else one around both values (kept while dragging)
+    var held by remember { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }
+    val lo0 = minOf(a.min, b.min); val hi0 = maxOf(a.max, b.max)
+    // ranges set in the property popup (Range) for either value: both together
+    val owns = listOfNotNull(host?.range(Props.modParam(ed.elId, m.id, ka)), host?.range(Props.modParam(ed.elId, m.id, kb))).filter { it.endInclusive > it.start }
+    val range = when {
+        owns.isNotEmpty() -> owns.minOf { it.start }..owns.maxOf { it.endInclusive }
+        hi0 - lo0 <= 1000f && hi0 > lo0 -> lo0..hi0
+        held != null -> held!!
+        isInt(n, a) -> intRange(lo0, hi0, va).let { r -> minOf(r.start, intRange(lo0, hi0, vb).start)..maxOf(r.endInclusive, intRange(lo0, hi0, vb).endInclusive) }
+        else -> {
+            val r = maxOf(1f, abs(a.def[0]) * 4f, abs(b.def[0]) * 4f, abs(va) * 2f, abs(vb) * 2f)
+            (if (lo0 > -1000f) lo0 else -r)..(if (hi0 < 1000f) hi0 else r)
+        }
+    }
+    val rangeNow by rememberUpdatedState(range)
+    val curA by rememberUpdatedState(va); val curB by rememberUpdatedState(vb)
+    var typing by remember { mutableStateOf<Sock?>(null) }
+    fun frac(v: Float) = if (range.endInclusive > range.start) ((v - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f) else 0f
+    val int = isInt(n, a)
+    val name = intLabel(a.label.substringBefore(' ').ifBlank { a.label }, int)
+    val stepA = stepOf(n, a); val stepB = stepOf(n, b)
+
+    @Composable
+    fun value(s: Sock, key: String, v: Float, isLinked: Boolean) {
+        val path = Props.modParam(ed.elId, m.id, key)
+        val linkedHere = host?.linked(path) == true || host?.driven(path) == true
+        if (isLinked) Icon(Icons.Filled.Link, "Linked", Modifier.size(11.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        else Text(
+            fmt(v, if (s === a) stepA else stepB) + if (linkedHere) "∿" else "", fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = TightText,
+            fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
+            color = when { linkedHere -> MaterialTheme.colorScheme.tertiary; v != s.def[0] -> primary; else -> MaterialTheme.colorScheme.onSurface },
+            modifier = Modifier.combinedClickable(
+                onDoubleClick = { ed.setParam(key, s.def[0].coerceIn(s.min, s.max), false) },
+                onLongClick = { typing = s },
+            ) {
+                if (host == null) typing = s else {
+                    if (key !in ed.mod().params) ed.setParam(key, v, false)
+                    host.open(path)
+                }
+            },
+        )
+    }
+
+    val shape = RoundedCornerShape(4.dp)
+    val dim = MaterialTheme.colorScheme.surfaceContainerLowest
+    Column(Modifier.fillMaxWidth().height(NodeLayout.PAIR_H.dp).padding(start = 10.dp, end = 8.dp, top = 6.dp)) {
+        Row(Modifier.fillMaxWidth().height(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(name, fontSize = 9.sp, maxLines = 1, style = TightText, modifier = Modifier.weight(1f).clickable { toggleInt(ed, n, listOf(a, b), listOf(ka, kb)) })
+            value(a, ka, va, aLinked)
+            Text(" – ", fontSize = 9.sp, style = TightText, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            value(b, kb, vb, bLinked)
+        }
+        Box(Modifier.height(5.dp))
+        Box(
+            Modifier.fillMaxWidth().height(18.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                .drawBehind {
+                    val xa = frac(va) * size.width; val xb = frac(vb) * size.width
+                    // the stretch between the two values filled
+                    drawRect(accent.copy(alpha = 0.55f), Offset(minOf(xa, xb), 0f), Size(abs(xb - xa).coerceAtLeast(1f), size.height))
+                    drawRect(dim.copy(alpha = 0.35f), Offset.Zero, Size(minOf(xa, xb), size.height))
+                    for ((x, isLinked) in listOf(xa to aLinked, xb to bLinked)) {
+                        if (isLinked) continue
+                        val cx = x.coerceIn(1.5.dp.toPx(), size.width - 1.5.dp.toPx())
+                        drawLine(Color.Black.copy(alpha = 0.5f), Offset(cx, 0f), Offset(cx, size.height), 3.5.dp.toPx())
+                        drawLine(Color.White, Offset(cx, 0f), Offset(cx, size.height), 1.5.dp.toPx())
+                    }
+                }
+                .claimsCanvas()
+                .pointerInput(n.id, a.key, b.key, aLinked, bLinked) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        held = rangeNow
+                        val rg = rangeNow
+                        val span = rg.endInclusive - rg.start
+                        fun xOf(v: Float) = if (span > 0f) (v - rg.start) / span * size.width else 0f
+                        // the handle nearer the finger (a linked one is not moved)
+                        val takeA = when {
+                            aLinked -> false; bLinked -> true
+                            else -> abs(down.position.x - xOf(curA)) <= abs(down.position.x - xOf(curB))
+                        }
+                        if (aLinked && bLinked) { held = null; return@awaitEachGesture }
+                        val s = if (takeA) a else b; val key = if (takeA) ka else kb
+                        val st = if (takeA) stepA else stepB
+                        var v = if (takeA) curA else curB
+                        var moved = false
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) break
+                            val d = ch.positionChange()
+                            if (d == Offset.Zero) continue
+                            ch.consume(); moved = true
+                            v = (v + d.x / size.width * span).coerceIn(s.min, s.max)
+                            ed.setParam(key, (v / st).roundToInt() * st, true)
+                        }
+                        held = null
+                        if (moved) ed.commit()
+                    }
+                },
+        )
+    }
+    typing?.let { s ->
+        val key = if (s === a) ka else kb
+        NumberEntryDialog(s.label, if (s === a) va else vb) { v -> typing = null; if (v != null) ed.setParam(key, (if (int) Math.round(v).toFloat() else v).coerceIn(s.min, s.max), false) }
+    }
+}
+
+/** Whole-number sliders without a range of their own show −[INT_SPAN] … [INT_SPAN]. */
+internal const val INT_SPAN = 32f
+
+/** The track of a whole-number slider: −32 … 32 within [min] … [max], widened to take in [value]. */
+internal fun intRange(min: Float, max: Float, value: Float): ClosedFloatingPointRange<Float> {
+    val lo = maxOf(min, minOf(-INT_SPAN, Math.floor(value.toDouble()).toFloat()))
+    val hi = minOf(max, maxOf(INT_SPAN, Math.ceil(value.toDouble()).toFloat()))
+    return if (hi > lo) lo..hi else min..max
+}
+
+/** Float sliders snap to this when dragged (the input's own step when that is coarser). */
+internal const val FLOAT_SNAP = 0.05f
+
+/** Input [s] of [n] is set in whole numbers: as switched on the card ([GNode.ints]), else by its own step. */
+internal fun isInt(n: GNode, s: Sock): Boolean = n.ints[s.key] ?: (s.step >= 1f)
+
+/** The step input [s] of [n] moves by: 1 as whole numbers, else [FLOAT_SNAP] (or its own, coarser, step). */
+internal fun stepOf(n: GNode, s: Sock): Float = if (isInt(n, s)) 1f else if (s.step in FLOAT_SNAP..0.999f) s.step else FLOAT_SNAP
+
+/** Switches input [s] of [n] between whole numbers and fractions (its value rounded when it becomes whole). */
+internal fun toggleInt(ed: NodeEd, n: GNode, socks: List<Sock>, keys: List<String>) {
+    val toInt = !isInt(n, socks.first())
+    ed.change(false) { m, g ->
+        val params = if (!toInt) m.params else m.params + keys.mapNotNull { k -> m.params[k]?.let { k to Math.round(it).toFloat() } }
+        m.copy(graph = g.copy(nodes = g.nodes.map { nn -> if (nn.id == n.id) nn.copy(ints = nn.ints + socks.map { it.key to toInt }) else nn }), params = params)
+    }
+}
+
+/** A slider's name: tap to switch between whole numbers and fractions; "#" marks whole numbers. */
+/** A small − ([by] < 0) or + button beside a whole number's value. */
+@Composable
+internal fun IntStep(by: Int, onClick: () -> Unit) {
+    Box(
+        Modifier.size(width = 13.dp, height = 13.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(if (by < 0) "−" else "+", fontSize = 10.sp, fontWeight = FontWeight.Bold, style = TightText, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+internal fun intLabel(label: String, int: Boolean) = if (int) "$label #" else label
