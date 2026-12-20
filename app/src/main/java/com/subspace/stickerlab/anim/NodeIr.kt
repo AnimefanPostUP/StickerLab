@@ -83,6 +83,8 @@ internal enum class NodeBuiltin {
     FL, FT, FW, FH,
     /** The element's random seed as a small number. */
     SEED,
+    /** The Repeat node's pass: its index (0 ..) and how many passes there are (1 without one). */
+    ITER, ITERS,
 }
 
 /** An image a stage can read: the element's layer, another element's picture, or a stage's result. */

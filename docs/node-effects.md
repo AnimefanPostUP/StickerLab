@@ -1,5 +1,8 @@
 # Node effect: design
 
+> For a current map of the code (stacks, Matrix, Motion stack, sides, preview circle, how to add
+> a node or an op), start with [node-system.md](node-system.md). This file is the original design.
+
 A custom effect (`ModType.NODE_FX`, "Node effect") whose look is a graph of nodes, modelled on
 Blender's shader and compositor nodes. This file has the three design steps: the node list (1),
 the requirements of the editor UI (2), and how a graph is processed on the GPU and the CPU (3). The

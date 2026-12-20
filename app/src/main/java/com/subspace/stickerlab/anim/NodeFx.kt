@@ -20,12 +20,41 @@ internal fun Effects.drawNodeFx(m: VisualMod, ctx: ModContext, c: Canvas): Effec
     val n = plan.ir.size
     val vals = FloatArray(n)
     plan.uniformPass(env.inputs(plan.ir), vals, arrayOfNulls(n))
-    if (!NodeGpu.run(this, plan, env, vals, c)) NodeCpu.run(this, plan, env, vals, c)
+    // a Repeat node: the graph drawn once per pass, each over the ones before
+    val passes = if (plan.repeat >= 0) Math.round(vals[plan.repeat]).coerceIn(1, NodeEnv.MAX_PASSES) else 1
+    if (passes == 1 && plan.repeat < 0) {
+        if (!NodeGpu.run(this, plan, env, vals, c)) NodeCpu.run(this, plan, env, vals, c)
+        return Effects.Out.DRAWN
+    }
+    env.iters = passes.toFloat()
+    for (k in 0 until passes) {
+        val i = if (plan.firstOnTop) passes - 1 - k else k
+        env.iter = i.toFloat()
+        plan.uniformPass(env.inputs(plan.ir), vals, arrayOfNulls(n))
+        if (!NodeGpu.run(this, plan, env, vals, c)) NodeCpu.run(this, plan, env, vals, c)
+    }
     return Effects.Out.DRAWN
+}
+
+/**
+ * Motion stack motions [mo] at loop time [t] as a matrix (a, b, tx, c, d, ty; the moves in units
+ * of [unit]), on a box [bw] × [bh] in a frame of [frame] px: as an element's motions run.
+ */
+internal fun motionMatrix(mo: com.subspace.stickerlab.data.MotionSettings?, t: Float, frame: Float, bw: Float, bh: Float, unit: Float): FloatArray {
+    if (mo == null) return floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f)
+    val mx = android.graphics.Matrix()
+    val s = frame.coerceAtLeast(1f)
+    Motion.compute(mo, t, s, bw / 2f, bh / 2f, LocalPivots(s), mx)
+    val v = FloatArray(9); mx.getValues(v)
+    return floatArrayOf(v[0], v[1], v[2] / unit, v[3], v[4], v[5] / unit)
 }
 
 /** What a Node effect reads in a frame: the element's place and size, time, the effect's values, other pictures. */
 internal class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
+    companion object {
+        /** The most passes a Repeat node draws. */
+        const val MAX_PASSES = 64
+    }
     val unit = ctx.unit.coerceAtLeast(1f)
     val ctr: PointF = fx.anchorOr(ctx, m, ctx.center)
     val bounds: RectF = if (ctx.bounds.width() > 1f && ctx.bounds.height() > 1f) ctx.bounds else RectF(0f, 0f, fx.w.toFloat(), fx.h.toFloat())
@@ -33,8 +62,15 @@ internal class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     val edge = EdgeClamp.on
     private val pics = HashMap<String, Bitmap?>()
 
+    /** The Repeat node's pass now and how many there are ([drawNodeFx]). */
+    var iter = 0f
+    var iters = 1f
+
     /** The effects of Effect stack node [node] that are on (none: its image passes as it is). */
     fun stack(node: String): List<VisualMod> = (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty().filter { it.on && it.opacity > 0f }
+
+    /** [stack] with the driven values [ov] set ([vals]: the plan's values this frame). */
+    fun stack(node: String, ov: List<EffectDrives.Override>, vals: FloatArray): List<VisualMod> = EffectDrives.apply(m, node, stack(node), ov, vals)
 
     private val motions = HashMap<String, FloatArray>()
 
@@ -43,12 +79,7 @@ internal class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
      * effect's anchor): its motions run as an element's do, on the element's box.
      */
     fun motion(node: String): FloatArray = motions.getOrPut(node) {
-        val mo = (m.graph ?: NodeDefaults.graph).node(node)?.motion ?: return@getOrPut floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f)
-        val mx = android.graphics.Matrix()
-        val s = maxOf(ctx.frame.width(), ctx.frame.height()).coerceAtLeast(1f)
-        Motion.compute(mo, ctx.t, s, bounds.width() / 2f, bounds.height() / 2f, LocalPivots(s), mx)
-        val v = FloatArray(9); mx.getValues(v)
-        floatArrayOf(v[0], v[1], v[2] / unit, v[3], v[4], v[5] / unit)
+        motionMatrix((m.graph ?: NodeDefaults.graph).node(node)?.motion, ctx.t, maxOf(ctx.frame.width(), ctx.frame.height()), bounds.width(), bounds.height(), unit)
     }
 
     fun picture(id: String): Bitmap? = pics.getOrPut(id) { if (id.isEmpty()) null else NodePictures.current.get()?.invoke(id) }
@@ -76,6 +107,8 @@ internal class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
                 NodeBuiltin.FW -> ctx.frame.width().coerceAtLeast(1f)
                 NodeBuiltin.FH -> ctx.frame.height().coerceAtLeast(1f)
                 NodeBuiltin.SEED -> GpuPorts.seedF(ctx.seed * 31 + 17)
+                NodeBuiltin.ITER -> iter
+                NodeBuiltin.ITERS -> iters
             }
         }
     }

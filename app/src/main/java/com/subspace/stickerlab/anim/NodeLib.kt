@@ -93,7 +93,7 @@ internal abstract class NB(val ir: Ir, val node: GNode) {
     abstract fun bake(c: V): Int
     /** [img] blurred by [rx] / [ry] px (uniform values). */
     abstract fun blur(img: Int, rx: Int, ry: Int): Int
-    /** [img] through this node's effect stack ([com.subspace.stickerlab.data.GNode.mods]), run when the frame is drawn. */
+    /** [img] through this node's effect stack ([com.subspace.stickerlab.data.GNode.mods]), run when the frame is drawn; its driven values ([EffectDrives]) set from its inputs. */
     abstract fun stack(img: Int): Int
     abstract fun error(msg: String)
 
@@ -205,7 +205,12 @@ internal object NodeLib {
     fun def(id: String): NodeDef? = byId[id]
 
     /** Node [n]'s definition: its type's, or a Math stack's own (its steps' sockets and settings, [MathStack]). */
-    fun of(n: GNode): NodeDef? = if (n.type in MathStack.TYPES && n.steps.isNotEmpty()) MathStack.def(n.type, n.steps) else def(n.type)
+    fun of(n: GNode): NodeDef? = when {
+        n.type in MathStack.TYPES && n.steps.isNotEmpty() -> MathStack.def(n.type, n.steps)
+        // an Effect stack with driven values: their sockets ([EffectDrives])
+        n.type == EFFECTS && n.drive.isNotEmpty() -> EffectDrives.def(n) ?: def(n.type)
+        else -> def(n.type)
+    }
 
     const val OUTPUT = "output"
     const val REROUTE = "reroute"

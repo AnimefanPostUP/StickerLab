@@ -121,7 +121,8 @@ internal class NodeLayout(
         if (sa != null && sb != null) sa to sb else null
     }
     private val paired = pairs.flatMap { listOf(it.first.key, it.second.key) }.toSet()
-    private val numbers = if (mstack) emptyList() else ins.filter { it.type == ST.FLOAT && it.key !in paired }
+    // (an Effect stack's driven values: rows beside its image, see [side])
+    private val numbers = if (mstack || stack) emptyList() else ins.filter { it.type == ST.FLOAT && it.key !in paired }
     /**
      * Few numbers alone in a row of the bank (1 or 2 left over after its full rows of [COLS]):
      * those go horizontal, the bank keeps full rows. Under [MIN_BANK] numbers all are horizontal.
@@ -138,7 +139,7 @@ internal class NodeLayout(
     /** Vectors to type in (x and y): full rows under the sliders. */
     val wide = ins.filter { it.type == ST.VECTOR && it.implicit == Implicit.NONE }
     /** The other inputs (images, colors, implicit vectors…): beside the outputs, under the settings. */
-    val side = if (mstack) ins.filter { it.key == "a" } else ins.filter { it.type != ST.FLOAT && !(it.type == ST.VECTOR && it.implicit == Implicit.NONE) }
+    val side = if (mstack) ins.filter { it.key == "a" } else if (stack) ins else ins.filter { it.type != ST.FLOAT && !(it.type == ST.VECTOR && it.implicit == Implicit.NONE) }
 
     val w = when (n.type) {
         NodeLib.REROUTE -> DOT; NodeGraph.JUMP_IN, NodeGraph.JUMP_OUT -> JUMP_W; NodeLib.VIEWER -> 112f; NodeLib.EFFECTS -> NodeStack.W

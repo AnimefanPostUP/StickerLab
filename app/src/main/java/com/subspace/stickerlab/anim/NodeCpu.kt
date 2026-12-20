@@ -231,7 +231,7 @@ internal object NodeCpu {
         for (st in plan.stages) when (st) {
             is NodeStage.Field -> tex[st.out] = Tex(field(plan.ir, plan.code(st.v), vals, tex, w, h, env.edge), w, h, true)
             is NodeStage.Blur -> tex[st.out] = blur(fx, env, texOf(st.src), plan.ir.images[st.src], vals[st.rx], vals[st.ry])
-            is NodeStage.Stack -> tex[st.out] = stack(fx, env, texOf(st.src), plan.ir.images[st.src], st.node)
+            is NodeStage.Stack -> tex[st.out] = stack(fx, env, texOf(st.src), plan.ir.images[st.src], env.stack(st.node, st.ov, vals))
         }
         val px = if (plan.outImg >= 0) tex[plan.outImg]?.let { t -> if (t.layerLike) t.px else layerOf(env, t).px } else
             field(plan.ir, plan.code(plan.out), vals, tex, w, h, env.edge)
@@ -260,9 +260,8 @@ internal object NodeCpu {
         return Tex(px, w, h, true)
     }
 
-    /** [src] through Effect stack node [node]'s effects (a copy: the CPU renderer changes its layer in place). */
-    private fun stack(fx: Effects, env: NodeEnv, src: Tex?, kind: ImgSrc, node: String): Tex? {
-        val mods = env.stack(node)
+    /** [src] through an Effect stack node's effects [mods] (a copy: the CPU renderer changes its layer in place). */
+    private fun stack(fx: Effects, env: NodeEnv, src: Tex?, kind: ImgSrc, mods: List<com.subspace.stickerlab.data.VisualMod>): Tex? {
         val t = src?.let { if (kind.layerLike) it else layerOf(env, it) }
         if (mods.isEmpty()) return t
         val w = fx.w; val h = fx.h

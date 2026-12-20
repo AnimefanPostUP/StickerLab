@@ -13,8 +13,9 @@ internal sealed class NodeStage {
      * Image [src] through the effect stack of node [node] into image [out]. The effects are read
      * when the frame is drawn ([NodeEnv.stack]), not compiled in: their values change without a
      * new plan, and the renderer runs them as it runs an element's ([Effects.applyNested]).
+     * [ov]: driven values set for this run ([EffectDrives.apply]).
      */
-    class Stack(val src: Int, val out: Int, val node: String) : NodeStage()
+    class Stack(val src: Int, val out: Int, val node: String, val ov: List<EffectDrives.Override> = emptyList()) : NodeStage()
 }
 
 /**
@@ -33,6 +34,10 @@ internal class NodePlan(
     val out: V,
     val outImg: Int,
     val errors: Map<String, String>,
+    /** The Repeat node's count (an IR value, the same everywhere); -1 = no Repeat node: drawn once. */
+    val repeat: Int = -1,
+    /** The Repeat node draws its first pass on top (else the last one is on top). */
+    val firstOnTop: Boolean = false,
 ) {
     private val codes = HashMap<V, StageCode>()
 
@@ -275,8 +280,43 @@ internal object NodeCompiler {
             }
 
             override fun stack(img: Int): Int {
+                val ds = EffectDrives.of(node)
+                if (ds.isEmpty()) return stackRun(img, emptyList())
+                fun ov(f: EffectDrives.Found, t: Int) = EffectDrives.Override(f.d.mod, f.d.key, f.d.to, t)
+                val fac = ds.map { ir.clamp01(f(it.d.sock)) }
+                val fixed = ArrayList<EffectDrives.Override>()
+                val vary = ArrayList<Int>()
+                ds.forEachIndexed { i, d ->
+                    when {
+                        !ir.vary[fac[i]] -> fixed += ov(d, fac[i])
+                        vary.size < EffectDrives.MAX_VARYING -> vary += i
+                        else -> { err(node.id, "At most ${EffectDrives.MAX_VARYING} values can change per pixel"); fixed += ov(d, c(0f)) }
+                    }
+                }
+                if (vary.isEmpty()) return stackRun(img, fixed)
+                // per pixel: the stack at a few levels of each varying value, blended between the two around it
+                var lv = prop(EffectDrives.LEVELS).coerceIn(2, 8)
+                fun runs(l: Int): Int { var r = 1; repeat(vary.size) { r *= l }; return r }
+                while (lv > 2 && runs(lv) > EffectDrives.MAX_RUNS) lv--
+                val pos = vary.map { ir.mul(fac[it], c(lv - 1f)) }
+                var acc = V(c(0f), c(0f), c(0f), c(0f))
+                for (r in 0 until runs(lv)) {
+                    var rest = r
+                    val lvl = IntArray(vary.size) { val j = rest % lv; rest /= lv; j }
+                    val im = stackRun(img, fixed + vary.mapIndexed { k, i -> ov(ds[i], c(lvl[k] / (lv - 1f))) })
+                    // a level's weight: 1 at its level, down to 0 at the next ones (per varying value, multiplied)
+                    var w = c(1f)
+                    for (k in vary.indices) w = ir.mul(w, ir.max(c(0f), ir.sub(c(1f), ir.abs(ir.sub(pos[k], c(lvl[k].toFloat()))))))
+                    val s = here(im)
+                    val wa = ir.mul(w, s.w) // blended premultiplied
+                    acc = V(ir.add(acc.x, ir.mul(s.x, wa)), ir.add(acc.y, ir.mul(s.y, wa)), ir.add(acc.z, ir.mul(s.z, wa)), ir.add(acc.w, wa))
+                }
+                return bake(V(ir.div(acc.x, acc.w), ir.div(acc.y, acc.w), ir.div(acc.z, acc.w), ir.clamp01(acc.w)))
+            }
+
+            fun stackRun(img: Int, ov: List<EffectDrives.Override>): Int {
                 val out = ir.image(ImgSrc.Stage(stages.size))
-                stages += NodeStage.Stack(img, out, node.id)
+                stages += NodeStage.Stack(img, out, node.id, ov)
                 return out
             }
 
@@ -313,7 +353,19 @@ internal object NodeCompiler {
             }
             // only an image as it is: drawn without a last shader
             if (outImg < 0) identity(out)?.let { outImg = it }
-            return NodePlan(ir, stages.toList(), out, outImg, errors)
+            // a Repeat node: the whole graph drawn Count times, its Index set for each pass
+            var repeat = -1; var firstOnTop = false
+            val reps = g.nodes.filter { it.type == ExtraNodes.REPEAT && !it.muted }
+            reps.drop(1).forEach { err(it.id, "Only one Repeat node counts") }
+            reps.firstOrNull()?.let { rn ->
+                runCatching {
+                    val b = nb(rn) as Impl
+                    val cnt = b.f("count")
+                    repeat = if (ir.vary[cnt]) { err(rn.id, "Count must be the same everywhere (not per pixel)"); ir.c(3f) } else cnt
+                    firstOnTop = b.prop("order") == 1
+                }
+            }
+            return NodePlan(ir, stages.toList(), out, outImg, errors, repeat, firstOnTop)
         }
 
         /**

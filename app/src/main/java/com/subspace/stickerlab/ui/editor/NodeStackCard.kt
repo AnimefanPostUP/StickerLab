@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Input
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
@@ -66,10 +67,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.subspace.stickerlab.anim.EffectDrives
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.ModBlend
 import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.VisualMod
 import com.subspace.stickerlab.ui.common.ColorRow
@@ -195,7 +198,7 @@ internal fun EffectStackCard(
                     )
                     val count = mods.size
                     for ((shownAt, fx) in mods.asReversed().withIndex()) androidx.compose.runtime.key(fx.id) {
-                        StackModCard(fx, shownAt, count, ed, edit)
+                        StackModCard(n, fx, shownAt, count, ed, edit)
                     }
                     Row(
                         Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(RoundedCornerShape(8.dp))
@@ -252,7 +255,7 @@ internal fun EffectStackCard(
 /** One effect of a stack: its bar (fold, name, on / off, menu) and, open, its settings. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun StackModCard(fx: VisualMod, shownAt: Int, count: Int, ed: NodeEd, edit: (Boolean, (List<VisualMod>) -> List<VisualMod>) -> Unit) {
+private fun StackModCard(n: GNode, fx: VisualMod, shownAt: Int, count: Int, ed: NodeEd, edit: (Boolean, (List<VisualMod>) -> List<VisualMod>) -> Unit) {
     val key = NodeStack.foldKey(fx)
     val open = Folds.isOpen(key, default = false)
     val set: (VisualMod, Boolean) -> Unit = { nm, live -> edit(live) { l -> l.map { if (it.id == fx.id) nm else it } } }
@@ -329,7 +332,16 @@ private fun StackModCard(fx: VisualMod, shownAt: Int, count: Int, ed: NodeEd, ed
                     item("Duplicate", Icons.Filled.ContentCopy) {
                         edit(false) { l -> l.toMutableList().apply { add(l.indexOfFirst { it.id == fx.id } + 1, NodeStack.fresh(fx)) } }
                     }
-                    item("Delete", Icons.Filled.Delete, tint = Color(0xFFE5484D)) { edit(false) { l -> l.filter { it.id != fx.id } } }
+                    item("Delete", Icons.Filled.Delete, tint = Color(0xFFE5484D)) {
+                        // its driven values (sockets and wires) go with it
+                        ed.setGraph(false) { g ->
+                            val g2 = g.withNodeMods(n.id, g.node(n.id)?.mods.orEmpty().filter { it.id != fx.id })
+                            g2.copy(
+                                nodes = g2.nodes.map { if (it.id == n.id) it.copy(drive = it.drive.filter { d -> EffectDrives.parse(d)?.mod != fx.id }) else it },
+                                links = g2.links.filter { !(it.to == n.id && it.input.startsWith("d~${fx.id}~")) },
+                            )
+                        }
+                    }
                 }
             }
             Switch(fx.on, { set(fx.copy(on = it), false) }, Modifier.scale(0.6f).size(width = 40.dp, height = 26.dp))
@@ -338,7 +350,26 @@ private fun StackModCard(fx: VisualMod, shownAt: Int, count: Int, ed: NodeEd, ed
         val spec = fx.spec
         val el = ed.elId
         spec.params.filter { p -> p.visible?.invoke { k -> fx.p(k) } != false }.forEach { p ->
-            ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key))
+            val own: @Composable () -> Unit = { ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key)) }
+            if (!EffectDrives.drivable(p)) { own(); return@forEach }
+            val d = EffectDrives.Drive(fx.id, p.key)
+            val driven = d.id in n.drive
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { own() }
+                // drive from the graph: an input socket on the node (0 = this value, 1 = the "to" value)
+                Icon(
+                    Icons.Filled.Input, if (driven) "Stop driving from the graph" else "Drive from the graph",
+                    Modifier.size(24.dp).clip(CircleShape).clickable { toggleDrive(ed, n.id, d, p, fx) }.padding(3.dp),
+                    tint = if (driven) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                )
+            }
+            if (driven) {
+                val toKey = NodeGraph.key(n.id, d.to)
+                ParamControl(
+                    p.copy(label = "${p.label} → to"), ed.mod().params[toKey] ?: p.max, { v -> ed.setParam(toKey, v, true) }, ed.commit,
+                    Props.modParam(el, ed.mod().id, toKey),
+                )
+            }
         }
         spec.colors.filter { !it.hidden }.forEach { cs ->
             val path = Props.modColor(el, fx.id, cs.key)
@@ -388,3 +419,19 @@ private fun StackEffectPicker(ed: NodeEd, onDismiss: () -> Unit, onPick: (ModTyp
         }
     }
 }
+
+/**
+ * Turns driving value [p] of effect [fx] in Effect stack node [node] on or off ([GNode.drive]): on,
+ * its "to" value starts a step away from the effect's own; off, the wire into its socket goes. One
+ * edit (see the NodeEd gotcha in docs/node-system.md).
+ */
+private fun toggleDrive(ed: NodeEd, node: String, d: EffectDrives.Drive, p: com.subspace.stickerlab.data.ParamSpec, fx: VisualMod) =
+    ed.change(false) { m, g ->
+        val on = g.node(node)?.drive?.contains(d.id) != true
+        val g2 = g.copy(
+            nodes = g.nodes.map { if (it.id == node) it.copy(drive = if (on) it.drive + d.id else it.drive - d.id) else it },
+            links = if (on) g.links else g.links.filter { !(it.to == node && it.input == d.sock) },
+        )
+        val toKey = NodeGraph.key(node, d.to)
+        m.copy(graph = g2, params = if (on && toKey !in m.params) m.params + (toKey to EffectDrives.startTo(p, fx.p(p.key))) else m.params)
+    }

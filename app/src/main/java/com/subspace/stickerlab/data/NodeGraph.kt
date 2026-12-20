@@ -272,6 +272,12 @@ data class GNode(
     val sides: String = "",
     /** Motion stack node: its motions (as an element's Motion tab), read each frame; null = none yet. */
     val motion: MotionSettings? = null,
+    /**
+     * Effect stack node: values of its effects driven from the graph, as "<effect id>~<value key>".
+     * Each is an input socket (0 = the effect's own value, 1 = its "to" value), per pixel when a
+     * field is linked (com.subspace.stickerlab.anim.EffectDrives).
+     */
+    val drive: List<String> = emptyList(),
 )
 
 /**

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Exposure
 import androidx.compose.material.icons.filled.Rule
@@ -131,6 +133,8 @@ internal fun nodeLook(d: NodeDef): NodeLook = when (d.id) {
     "vector_math" -> look(Icons.Filled.Functions, 0xFF6C4FB8)
     "vector" -> look(Icons.Filled.OpenWith, 0xFF7B6BE0)
     "random_value" -> look(Icons.Filled.Casino, 0xFFB0413E)
+    "repeat" -> look(Icons.Filled.Repeat, 0xFFB0413E)
+    "color_to_vector" -> look(Icons.Filled.Palette, 0xFF7B6BE0)
     "switch" -> look(Icons.Filled.ToggleOn, 0xFF3E7CB0)
     "compare" -> look(Icons.Filled.Balance, 0xFF3E7CB0)
     "boolean_math" -> look(Icons.Filled.Rule, 0xFF3E7CB0)

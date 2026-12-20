@@ -8,10 +8,24 @@ package com.subspace.stickerlab.anim
 internal object ExtraNodes {
     /** The Color to vector node: put between a color output and a vector input when they are wired. */
     const val COLOR_TO_VECTOR = "color_to_vector"
+    /** The Repeat node: the whole graph drawn Count times ([com.subspace.stickerlab.anim.drawNodeFx]). */
+    const val REPEAT = "repeat"
     private val CHANNELS = arrayOf("Red", "Green", "Blue", "Alpha", "Hue", "Saturation", "Value", "Luminance", "Zero", "One")
 
     val defs: List<NodeDef> = with(NodeDsl) {
         listOf(
+            NodeDef(
+                REPEAT, "Repeat", NodeCat.INPUT,
+                "Draws the whole node effect Count times, each pass over the ones before. Index: which pass (0, 1, 2 …); Fraction: 0 on the first, 1 on the last. Use them to move, turn, fade or recolor each copy.",
+                listOf(fIn("count", "Count", 3f, 1f, 64f, 1f)),
+                listOf(fOut("index", "Index"), fOut("fraction", "Fraction"), fOut("total", "Count")),
+                listOf(choice("order", "On top", 0, "Last pass", "First pass")),
+            ) {
+                val i = b(NodeBuiltin.ITER); val n = b(NodeBuiltin.ITERS)
+                outF("index") { i }
+                outF("fraction") { ir.div(i, ir.max(ir.sub(n, c(1f)), c(1f))) }
+                outF("total") { n }
+            },
             NodeDef(
                 COLOR_TO_VECTOR, "Color to vector", NodeCat.CONVERTER,
                 "A vector from a color's channels: pick one for X and one for Y (Centered: 0..1 becomes -1..1). Put in by itself when a color is wired into a vector.",

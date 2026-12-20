@@ -3,6 +3,7 @@ package com.subspace.stickerlab.anim
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.VisualMod
 import kotlin.math.abs
+import kotlin.math.max
 
 /**
  * How far (frame pixels) an element's effects can carry what is drawn at one place to another:
@@ -37,7 +38,12 @@ object EffectReach {
                 m.p("drift") * 0.12f * s * n + abs(m.p("grow")) * 0.08f * n * half
             }
             // its Effect stack nodes: the farthest one (each spreads its own image)
-            ModType.NODE_FX -> m.graph?.nodes.orEmpty().filter { !it.muted && it.mods.isNotEmpty() }.maxOfOrNull { of(it.mods, s, half) } ?: 0f
+            // its Effect stack nodes (the farthest one), and how far the graph itself moves the picture
+            // (offsets, Repeat copies… see NodeReach)
+            ModType.NODE_FX -> max(
+                m.graph?.nodes.orEmpty().filter { !it.muted && it.mods.isNotEmpty() }.maxOfOrNull { of(it.mods, s, half) } ?: 0f,
+                NodeReach.of(m, s, half),
+            )
             else -> 0f
         }
     }

@@ -38,7 +38,7 @@ internal object NodeGpu {
             }
             is NodeStage.Stack -> {
                 val l = layerOf(g, plan, st.src, env, tex)
-                val mods = env.stack(st.node)
+                val mods = env.stack(st.node, st.ov, vals)
                 tex[st.out] = if (mods.isEmpty()) l else g.applyNested(mods, env.ctx.withLayer(l)) ?: l
             }
         }
