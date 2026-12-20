@@ -1,0 +1,73 @@
+# 4 · Placing & motion
+
+[← Scene & layers](03-scene-and-layers.md) · [Guide](README.md) · Next: [Effects & nodes →](05-effects-and-nodes.md)
+
+![Element, Motion & Bones overview](img/overview-element-motion.png)
+
+## Step 1: place the element
+
+<img src="screens/element.jpg" width="300">
+
+1. Select the element (Layers, or the small hierarchy at the left of the panel).
+2. Open the **Element** tab. Fold out **Transform** for X / Y, scale, rotation.
+3. Or use the **transform tools** on the preview (top left: Free, Move, Rotate, Scale) and drag.
+
+The other foldouts depend on the kind of element: the picture of a sticker, the font of a text,
+the settings of a particle system (count, life, emitter, speed, gravity, colors…), the anchor it
+turns around.
+
+## The value popup: copy, paste, link
+
+<img src="screens/value-popup.jpg" width="300">
+
+**Tap an underlined value** (its label or number) to open its popup:
+
+- type an exact **Value**, or **Reset** it,
+- **Copy** it, and paste it into another value later,
+- **Curve**: animate the value over the loop,
+- **Input**: put it into the Inputs list so you find it quickly (see [Reuse](06-reuse.md)),
+- **Range**: remap it to another range,
+- **link** it to another value (with a factor, offset, curve or range) so it follows it.
+
+Numbers, colors, texts, anchors, motions and particle systems each have their own clipboard.
+
+## Step 2: add motion
+
+<img src="screens/motion.jpg" width="300"> <img src="screens/motion-add.jpg" width="300">
+
+1. Open the **Motion** tab.
+2. Choose what the motion moves in the dropdown: **Self**, **Self + children**, or another
+   element (**→ name**).
+3. Tap **+ Add motion**. Every motion plays as a live preview on your sticker. Browse the groups
+   (Bounce, Swing, Jump, Path, Fly, Mood, Dance…), search, or use ★ favourites.
+   **Tap** a motion to add it; **hold** it to only try it first (tap the tried one to keep it).
+4. Add more motions: they are applied **from the top down**. Each one is **+ Additive** (on top
+   of the ones above) or **= Overwrite** (replaces them). Tap that chip to switch.
+5. Fold a motion out to change its strength, timing and pivot. Each motion can turn around its
+   own anchor.
+
+*Children get its* **Move / Rotate / Scale** chooses which parts of the motion the children of
+the element follow.
+
+Every motion repeats a whole number of times per loop, so the GIF always loops seamlessly.
+
+## Step 3: bones (floppy parts)
+
+<img src="screens/bones.jpg" width="300"> <img src="screens/bone-screen.jpg" width="300">
+
+Bones make parts of a sticker swing and react to motion (ears, antennas, tails, hair).
+
+1. Add them as a motion: **Motion › + Add motion › Bones**. A **Bones** tab appears.
+2. In the **Bones** tab set the global feel: **floppiness**, **stiffness**, **springiness**,
+   **smooth** skin, angle limits, painted weights on / off. The bone list is below.
+3. Tap **Edit bones** for the bone screen:
+   - the top half shows the element with a test motion and live physics,
+   - the bottom half is where you edit,
+   - the side rail has the modes: **Bones** (green + / red − joints), **Wire** (one bone),
+     **Brush** (paint stiffness, springiness, stretch, limits), **Tune**, **Weight** (paint
+     which bone moves which part),
+   - **✓** at the top right finishes.
+
+Other elements can hang on a bone: in Layers › Bones, drop an element onto a bone.
+
+Next: [Effects & nodes →](05-effects-and-nodes.md)

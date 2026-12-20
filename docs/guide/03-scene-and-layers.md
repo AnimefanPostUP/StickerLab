@@ -1,0 +1,69 @@
+# 3 · Scene & layers
+
+[← Editor tour](02-editor-tour.md) · [Guide](README.md) · Next: [Placing & motion →](04-placing-and-motion.md)
+
+A project is a **scene**: several elements in a hierarchy, seen through a **camera**.
+
+![Layers overview](img/overview-layers.png)
+
+## Step 1: add an element
+
+<img src="screens/layers-new-menu.jpg" width="280">
+
+1. Open the **Layers** tab, view **Hierarchy**.
+2. Tap **+ New** and pick what to add:
+   - **Sticker from Gallery / Files**: another picture.
+   - **Text** and **Shape** (rectangle, circle, star, heart…): drawn like a sticker.
+   - **Particles…**: a particle system from a preset (confetti, snow…).
+   - **Background**: a scene background.
+   - **Folder**: only organises; hiding or fading it affects its content.
+   - **Empty**: an invisible handle with its own position and motion. Put elements inside it to
+     move them together.
+   - **FX Bundle**: a container of effects and motion that acts on its parent, its content or
+     the elements below it (like an adjustment layer).
+   - **Fake motion**: its content stays in place but *feels* motion: bones swing, trails and
+     motion blur appear, particles are left behind.
+   - **Fake time** / **Global time**: its content (or the whole scene) runs on its own time
+     curve instead of the normal loop time.
+
+## Step 2: arrange the hierarchy
+
+<img src="screens/editor.jpg" width="300"> <img src="screens/layers-row-menu.jpg" width="300">
+
+Each row is one element. From left to right:
+
+- **Drag handle**: drag the row to reorder it, or drop it onto another element to put it inside.
+- **Fold arrow** (when it has children): show or hide its content.
+- **Thumbnail, name, kind** and a short summary (for example *3 fx*, *1 motion*).
+- **Pencil**: rename. **Eye**: hide / show. **↑ ↓**: move among its siblings.
+- **⋮ menu**: rename, duplicate, *Create linked element* (a live copy that only has its own
+  position), copy / paste effects, copy motion, delete.
+
+**Nesting.** An element inside another one moves, turns, scales and fades with it. Moving an
+element into another one keeps it where it is on screen.
+
+The top row is the **Camera**: the view that gets exported. It can have its own motion and
+effects. Tap **View** on it to preview through the camera.
+
+## Step 3: depth (optional)
+
+<img src="screens/layers-depth.jpg" width="320">
+
+Open **Layers › Depth**. Every element is a colored line: left = near, right = far. Drag a line to
+set its depth. Tap **Turn on depth** to give the camera a field of view: far elements then look
+smaller and move less when the camera moves.
+
+## Step 4: timing curves
+
+<img src="screens/layers-timeline.jpg" width="320">
+
+Open **Layers › Timeline**. Fold out an element to see its curves over one loop: the speed
+curves of its motions, animated effects and value curves. Tap a curve to edit it. Curves can be
+copied, pasted and linked so several share one global curve.
+
+## Debug view
+
+**Layers › Debug** draws the frame step by step up to the selected element and shows roughly
+how long each element takes to draw. Use it to find what makes a scene slow.
+
+Next: [Placing & motion →](04-placing-and-motion.md)
