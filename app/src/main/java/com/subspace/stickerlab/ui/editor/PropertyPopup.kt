@@ -155,6 +155,14 @@ fun PropertyPopupContent(
             },
             label = { Text("✎ Input", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
         )
+        // a value of a Node effect's node: also one of the effect's own settings (the Effects tab, under Edit nodes)
+        nodeExposable(doc, path)?.let { (elId, modId, key) ->
+            val on = doc.element(elId)?.mod(modId)?.graph?.exposed?.contains(key) == true
+            FilterChip(
+                on, { vm.toggleNodeExposed(elId, modId, key) },
+                label = { Text("⇱ In effect", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+            )
+        }
         if (ranged) FilterChip(
             range != null, {
                 if (range != null) vm.setFieldRange(path, null, null)

@@ -36,8 +36,15 @@ object EffectReach {
                 val n = m.i("count")
                 m.p("drift") * 0.12f * s * n + abs(m.p("grow")) * 0.08f * n * half
             }
+            // its Effect stack nodes: the farthest one (each spreads its own image)
+            ModType.NODE_FX -> m.graph?.nodes.orEmpty().filter { !it.muted && it.mods.isNotEmpty() }.maxOfOrNull { of(it.mods, s, half) } ?: 0f
             else -> 0f
         }
+    }
+
+    /** [mods] and the effects inside them (a Node effect's Effect stack nodes, all levels), for checks by type. */
+    fun deep(mods: List<VisualMod>, depth: Int = 0): List<VisualMod> = if (depth >= 4) mods else mods.flatMap { m ->
+        if (m.on && m.type == ModType.NODE_FX) listOf(m) + deep(m.graph?.innerMods().orEmpty(), depth + 1) else listOf(m)
     }
 
     /** The reach of the effects [mods] drawn one after the other: each spreads what the ones before it spread. */

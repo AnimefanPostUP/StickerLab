@@ -460,6 +460,9 @@ private fun ModCard(
         val curvesPart = if (m.type != ModType.CURVES) null else SettingPart(boxKey("curves"), "Curves") {
             CurvesEditor(m, { nm, live -> set(nm, live) }, vm::commit)
         }
+        val nodesPart = if (m.type != ModType.NODE_FX) null else SettingPart(boxKey("nodes"), "Nodes") {
+            NodeGraphSummary(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
+        }
         val colorsPart = if (!hasColors) null else SettingPart(boxKey("colors"), "Colors", colorParams.size + colorRows.size) {
             params(colorParams)
             colorRows.forEach { cs ->
@@ -535,7 +538,7 @@ private fun ModCard(
         SettingBundles(
             "fxtab/${m.type.name}",
             listOf(
-                SettingBundle("Look", listOfNotNull(textPart, lookPart, gradientPart, curvesPart)),
+                SettingBundle("Look", listOfNotNull(nodesPart, textPart, lookPart, gradientPart, curvesPart)),
                 SettingBundle("Mix · Color", listOfNotNull(mixPart, colorsPart)),
                 SettingBundle("Motion · Place", listOfNotNull(motionPart, placePart)),
             ),

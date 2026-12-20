@@ -513,15 +513,20 @@ data class VisualMod(
     val gradientVar: String? = null,
     /** On the screen: drawn after the camera, not moved or zoomed by it ([ScreenSpace]); null = as its type is by default. */
     val screen: Boolean? = null,
+    /** Node effect ([ModType.NODE_FX]): its graph (null = [NodeDefaults.graph]); its values are in [params] / [colors]. */
+    val graph: NodeGraph? = null,
 ) {
     val spec get() = ModSpecs.spec(type)
-    fun p(key: String): Float = params[key] ?: spec.param(key)?.default ?: 0f
+    fun p(key: String): Float = params[key] ?: spec.param(key)?.default ?: nodeDefault(key) ?: 0f
     fun i(key: String): Int = Math.round(p(key))
-    fun c(key: String): Int = colors[key] ?: spec.color(key)?.default ?: -1
+    fun c(key: String): Int = colors[key] ?: spec.color(key)?.default ?: (if (type == ModType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.defaultColor(this, key) else null) ?: -1
+
+    /** A Node effect's node value ([com.subspace.stickerlab.anim.NodeValues]): its socket's own default. */
+    private fun nodeDefault(key: String): Float? = if (type == ModType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.default(this, key) else null
     val title get() = label.ifBlank { spec.label }
 
     companion object {
-        fun create(type: ModType) = VisualMod(id = Ids.new("fx"), type = type)
+        fun create(type: ModType) = VisualMod(id = Ids.new("fx"), type = type).let { if (type == ModType.NODE_FX) NodeDefaults.apply(it) else it }
     }
 }
 

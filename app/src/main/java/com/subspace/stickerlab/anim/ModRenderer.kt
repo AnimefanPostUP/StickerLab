@@ -176,6 +176,9 @@ abstract class Effects(val w: Int, val h: Int) {
         /** Bend / Jiggle: mesh cells per side. */
         const val MESH = 28
 
+        /** Effect stacks inside effects ([applyNested]) go this many levels deep (a Node effect in an Effect stack node in a Node effect…). */
+        const val MAX_NEST = 3
+
         /** The frame debugger's per-effect times: told each effect applied on this thread and its time (ns), when set. */
         val debugFx = ThreadLocal<((VisualMod, Long) -> Unit)?>()
 
@@ -287,6 +290,26 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     // ---- the stack -----------------------------------------------------------------------------------
+
+    /** How deep in effect stacks inside effects this renderer runs (0 = an element's own effects). */
+    internal var depth = 0
+        private set
+
+    /**
+     * A new renderer of this size and kind for a stack run inside an effect ([applyNested]); null
+     * = not offered here. Its own result surface: the effect running the stack is still drawing
+     * into this one's.
+     */
+    protected open fun makeChild(): Effects? = null
+
+    private val child: Effects? by lazy { if (depth + 1 >= MAX_NEST) null else makeChild()?.also { it.depth = depth + 1 } }
+
+    /**
+     * [mods] applied to [ctx]'s layer by a renderer one level deeper (an Effect stack node of a
+     * Node effect): the finished layer, or null when they cannot run here (too deep, no renderer).
+     * On the CPU the layer is changed in place: pass a copy.
+     */
+    internal fun applyNested(mods: List<VisualMod>, ctx: ModContext): Layer? = child?.apply(mods, ctx)
 
     /** Applies [mods] to [ctx]'s layer, in order; returns the finished layer. */
     fun apply(mods: List<VisualMod>, ctx: ModContext): Layer {
@@ -1543,6 +1566,8 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
     private var rc: Canvas? = null
 
     private val Layer.bitmap: Bitmap get() = (this as BitmapLayer).bitmap
+
+    override fun makeChild(): Effects = ModRenderer(w, h)
 
     override fun beginResult(): Canvas {
         val c = Canvas(result)

@@ -111,6 +111,8 @@ fun ParamControl(
     path: String?,
     icon: ImageVector? = null,
     ownRange: Boolean = true,
+    /** The slider's track instead of the spec's ([trackOf]). */
+    track: SliderTrack? = null,
 ) {
     val host = LocalPropHost.current
     val icon = icon ?: paramIcon(spec0.key, spec0.label)
@@ -122,7 +124,7 @@ fun ParamControl(
                 CompactSlider(
                     spec.label, value, spec.min..spec.max, spec.default,
                     { v -> onChange(spec.clamp(v)) }, onCommit, fmt(spec),
-                    icon = icon, track = trackOf(spec.track), propPath = path,
+                    icon = icon, track = track ?: trackOf(spec.track), propPath = path,
                 )
             }
             MiniButton(Icons.Filled.RotateRight, "Rotation panel") { host.rotate(path) }
@@ -133,7 +135,7 @@ fun ParamControl(
         ParamKind.FLOAT, ParamKind.INT -> CompactSlider(
             spec.label, value, spec.min..spec.max, spec.default,
             { v -> onChange(spec.clamp(v)) }, onCommit, fmt(spec),
-            icon = icon, track = trackOf(spec.track), propPath = path,
+            icon = icon, track = track ?: trackOf(spec.track), propPath = path,
         )
         ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f) { v -> onChange(if (v) 1f else 0f); onCommit() }
         ParamKind.CHOICE -> {

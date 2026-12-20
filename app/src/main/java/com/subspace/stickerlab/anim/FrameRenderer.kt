@@ -793,7 +793,7 @@ class FrameRenderer(
         val b = if (active.any { it.type == com.subspace.stickerlab.data.ModType.BEND }) bendArea(b0) else b0
         val half = max(b.width(), b.height()) / 2
         var r = stickOut(b) + 0.12f * s + EffectReach.of(active, s, half)
-        if (active.count { it.type in COPIES } > 1) r += 0.5f * s
+        if (EffectReach.deep(active).count { it.on && it.type in COPIES } > 1) r += 0.5f * s
         return kotlin.math.ceil(r).toInt()
     }
 
@@ -875,6 +875,13 @@ class FrameRenderer(
      */
     private fun render(src: StickerSource, doc0: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean, cameraView: Boolean) {
         val doc = Migration.upgrade(doc0)
+        // Picture nodes of Node effects read other elements' pictures
+        NodePictures.around({ id -> doc.element(id)?.let { el -> runCatching { src.get(el)?.sticker }.getOrNull() } }) {
+            renderIn(src, doc, t, out, cameraFx, cameraView)
+        }
+    }
+
+    private fun renderIn(src: StickerSource, doc: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean, cameraView: Boolean) {
         if (gpu) {
             gpuFrame(src, doc, t, cameraFx, cameraView)?.let { bmp ->
                 val fc = Canvas(out)
@@ -1489,7 +1496,7 @@ class FrameRenderer(
         // seen through a moving / zoomed camera: room for what the camera's view brings into the frame
         val camRoom = if (filmedWithRoom(el)) camRoom() else 0
         val bgRoom = !chainTry && (bgMoves || camRoom > 0)
-        val copies = !chainTry && el.kind.pictured && (active.any { it.type in COPIES } || bendsPastFrame(el, active, ev.bounds(st)))
+        val copies = !chainTry && el.kind.pictured && (EffectReach.deep(active).any { it.on && it.type in COPIES } || bendsPastFrame(el, active, ev.bounds(st)))
         // picture past the frame edge that a blur, glow, shadow… spreads into the frame
         val spread = if (chainTry || isBg || !el.kind.pictured || copies) 0 else spreadRoom(active, ev.bounds(st))
         // particles fly anywhere: what their effects pull in from past what the camera sees

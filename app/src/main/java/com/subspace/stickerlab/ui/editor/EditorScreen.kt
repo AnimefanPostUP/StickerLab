@@ -213,6 +213,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     // the Depth view previews through the camera (depth only shows there)
     LaunchedEffect(layersMode, tab) { if (tab == EditorTab.LAYERS && layersMode == 1) vm.setCameraView(true) }
     var propPath by remember { mutableStateOf<String?>(null) }
+    var nodeEdit by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var saveNodes by remember { mutableStateOf<Pair<String, String>?>(null) }
+    LaunchedEffect(nodeEdit) { vm.setNodeFocus(nodeEdit) }
     var addEffectOpen by remember { mutableStateOf(false) }
     var addMotionOpen by remember { mutableStateOf(false) }
     /** The motion whose speed curve is being built (null = closed). */
@@ -351,6 +354,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     LaunchedEffect(hasBones) { if (!hasBones && tab == EditorTab.BONES) tab = EditorTab.MOTION }
     BackHandler(enabled = curveFor != null) { curveFor = null }
     BackHandler(enabled = rotatePath != null) { vm.commit(); rotatePath = null }
+    BackHandler(enabled = nodeEdit != null) { nodeEdit = null }
     BackHandler(enabled = eyedrop != null || colorReq != null || backgroundOpen || propPath != null || addEffectOpen || addMotionOpen || ui.placing != null) {
         when {
             eyedrop != null && colorReq == null -> eyedrop = null
@@ -677,7 +681,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         .then(if (!ghostOn) Modifier else Modifier.drawWithContent { listLayer.record { this@drawWithContent.drawContent() }; drawLayer(listLayer) })
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    CompositionLocalProvider(LocalPropHost provides propHost) {
+                    CompositionLocalProvider(LocalPropHost provides propHost) { ProvideNodeEditor({ nodeEdit = it }) {
                         // which element the tabs edit
                         if (tab in listOf(EditorTab.ELEMENT, EditorTab.MOTION, EditorTab.BONES, EditorTab.EFFECTS)) {
                             ui.selected?.let { sel ->
@@ -781,6 +785,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                         columns = prefs.pickerColumns,
                                         onColumns = { c -> vm.appPrefs.update { it.copy(pickerColumns = c) } },
                                         onSave = { savePresetDialog = true },
+                                        onSaveNodes = {
+                                            val sel = ui.selected
+                                            val nm = sel?.mods?.lastOrNull { it.type == com.subspace.stickerlab.data.ModType.NODE_FX }
+                                            if (sel == null || nm == null) vm.showMessage("Select an element with a Node effect (or save from the node editor)")
+                                            else saveNodes = sel.id to nm.id
+                                        },
                                     )
                                 }
                             }
@@ -793,7 +803,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             )
                         }
                         com.subspace.stickerlab.ui.common.Folds.scope = null
-                    }
+                    } }
                 }
                 }
             }
@@ -1008,6 +1018,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     }
                 }
             }
+            NodeEditorHost(
+                doc, ui.selected?.id, onSave = { saveNodes = it },
+                set = { _, mod, nm, live -> vm.editSel(live) { it.updateMod(mod) { nm } } },
+                commit = vm::commit, onColor = openPathColor,
+                open = nodeEdit, onOpen = { nodeEdit = it },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
             HoverPanel(
                 visible = propPath != null,
                 onClose = { propPath = null },
@@ -1172,6 +1189,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             },
             confirmButton = { TextButton(onClick = vm::cancelExport) { Text("Cancel") } },
         )
+    }
+    saveNodes?.let { (el, mod) ->
+        SaveNodesDialog(onSave = { name -> vm.saveNodePrefab(name, el, mod); saveNodes = null }, onDismiss = { saveNodes = null })
     }
     if (savePresetDialog) {
         var name by remember { mutableStateOf(ui.selected?.name.orEmpty()) }

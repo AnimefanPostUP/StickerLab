@@ -310,6 +310,8 @@ data class EditorUi(
     val rigTool: RigTool? = null,
     /** The preview shows the selected element alone (with its children). */
     val solo: Boolean = false,
+    /** The Node effect (element id, effect id) open in the node editor: while it previews a node, the preview shows that alone. */
+    val nodeFocus: Pair<String, String>? = null,
     /** The bone picked in the Bones tab's list (its name shows on the preview if it is set to). */
     val selectedBone: String? = null,
     val showAnchors: Boolean = false,
@@ -695,6 +697,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 PrefabKind.FX_BUNDLE -> "FX Bundle \"${p.name}\" added" + (sel?.let { " to ${it.name}" } ?: " to the scene")
                 PrefabKind.SCENE -> "Scene \"${p.name}\" set up (undo to go back)"
                 PrefabKind.BACKDROP -> "Background \"${p.name}\" (tune it in the Effects tab)"
+                PrefabKind.NODES -> "Node effect \"${p.name}\" added" + (sel?.let { " to ${it.name}" } ?: " to the scene")
                 else -> "\"${p.name}\" added"
             },
         )
@@ -712,6 +715,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (p == null) { showMessage("Select an element first"); return }
         prefabRepo.save(p)
         showMessage("Saved to ${p.kind.label}")
+    }
+
+    /** Saves Node effect [modId] of element [elId] as node prefab [name] (Prefabs › Node effects). */
+    fun saveNodePrefab(name: String, elId: String, modId: String) {
+        val m = _ui.value.doc.element(elId)?.mods?.firstOrNull { it.id == modId && it.type == ModType.NODE_FX } ?: return
+        prefabRepo.save(Prefabs.captureNodes(m, name))
+        showMessage("Saved to ${PrefabKind.NODES.label}")
     }
 
     fun deletePrefab(p: Prefab) = prefabRepo.delete(p)
@@ -925,6 +935,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleInput(path: String) = edit { d ->
         if (d.inputs.any { it.path == path }) d.copy(inputs = d.inputs.filterNot { it.path == path })
         else d.copy(inputs = d.inputs + com.subspace.stickerlab.data.InputField(path = path))
+    }
+
+    /** Value [key] of Node effect [modId] of [elId] shows in the Effects tab too, or no more ([com.subspace.stickerlab.data.NodeGraph.exposed]). */
+    fun toggleNodeExposed(elId: String, modId: String, key: String) = edit { d ->
+        d.updateElement(elId) { e ->
+            e.updateMod(modId) { m ->
+                val g = m.graph ?: com.subspace.stickerlab.data.NodeDefaults.graph
+                m.copy(graph = g.withExposed(key, key !in g.exposed))
+            }
+        }
     }
 
     fun renameInput(id: String, label: String) = update { d -> d.copy(inputs = d.inputs.map { if (it.id == id) it.copy(label = label) else it }) }
@@ -1641,6 +1661,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** The preview shows the selected element alone (or the whole scene again). */
     fun setSolo(on: Boolean) = _ui.update { it.copy(solo = on) }
 
+    fun setNodeFocus(f: Pair<String, String>?) = _ui.update { if (it.nodeFocus == f) it else it.copy(nodeFocus = f) }
+
+    /**
+     * The node editor previews a node (the eye): only that element, its effects up to the Node
+     * effect (what the node reads) and none after it, so the preview shows the node's result alone.
+     */
+    private fun nodeSolo(d: AnimDoc, f: Pair<String, String>?): AnimDoc? {
+        val (elId, modId) = f ?: return null
+        val el = d.element(elId) ?: return null
+        val i = el.mods.indexOfFirst { it.id == modId && it.type == ModType.NODE_FX }
+        if (i < 0 || el.mods[i].graph?.view == null || !el.mods[i].on) return null
+        val mods = el.mods.filterIndexed { k, m -> k <= i || m.type == ModType.BEND }
+        return d.updateElement(elId) { it.copy(mods = mods) }.copy(solo = setOf(elId))
+    }
+
     /** Lock: rest pose (else the simulated pose with the physics handle). */
     fun setRigLocked(on: Boolean) {
         if (on) { physJob?.cancel(); physJob = null; physTarget = null; _physShift.value = 0f to 0f; physEpoch++ }
@@ -1708,11 +1743,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun previewDoc(u: EditorUi): AnimDoc {
         val tool = u.rigTool
         val st = appPrefs.settings.value
-        if (tool == null && !u.solo && !st.performanceMode) return u.doc
+        if (tool == null && !u.solo && !st.performanceMode && u.nodeFocus == null) return u.doc
         val sel = u.selected?.id?.takeIf { it != AnimDoc.CAMERA_ID }
         val key = arrayOf<Any?>(
             u.doc, tool?.elementId, tool?.locked, st.boneShowScene, st.boneHideChildren, if (tool == null && u.solo) sel else null,
-            st.performanceMode, if (st.performanceMode) u.openEffects else null,
+            st.performanceMode, if (st.performanceMode) u.openEffects else null, u.nodeFocus,
         )
         synchronized(this) {
             val k0 = pvKey
@@ -1720,6 +1755,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
         val base = when {
             tool != null -> rigStill(u.doc, tool.elementId, tool.locked, st.boneShowScene, st.boneHideChildren)
+            nodeSolo(u.doc, u.nodeFocus) != null -> nodeSolo(u.doc, u.nodeFocus)!!
             u.solo && sel != null -> u.doc.copy(solo = setOf(sel) + descendants(u.doc, sel))
             else -> u.doc
         }
@@ -3626,7 +3662,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 kotlinx.coroutines.yield()
                 val doc = runCatching {
                     when (p.kind) {
-                        PrefabKind.FX_BUNDLE, PrefabKind.SCENE, PrefabKind.BACKDROP -> Prefabs.instantiate(single, p, sel?.id, sel?.image).first
+                        PrefabKind.FX_BUNDLE, PrefabKind.SCENE, PrefabKind.BACKDROP, PrefabKind.NODES -> Prefabs.instantiate(single, p, sel?.id, sel?.image).first
                         else -> Prefabs.instantiate(AnimDoc(version = 2, output = u.doc.output), p, null, sel?.image).first
                     }
                 }.getOrNull() ?: continue

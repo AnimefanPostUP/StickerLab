@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CenterFocusStrong
@@ -61,6 +62,7 @@ fun prefabIcon(k: PrefabKind): ImageVector = when (k) {
     PrefabKind.GROUP -> Icons.Filled.CenterFocusStrong
     PrefabKind.PARTICLES -> Icons.Filled.Grain
     PrefabKind.BACKDROP -> Icons.Filled.Wallpaper
+    PrefabKind.NODES -> Icons.Filled.AccountTree
 }
 
 /**
@@ -78,6 +80,8 @@ fun PrefabsPanel(
     onApply: (Prefab) -> Unit,
     onDelete: (Prefab) -> Unit,
     onSave: () -> Unit,
+    /** Save on the Node effects tab: the selected element's Node effect. */
+    onSaveNodes: () -> Unit = onSave,
     columns: Int = 4,
     onColumns: (Int) -> Unit = {},
 ) {
@@ -116,13 +120,13 @@ fun PrefabsPanel(
             kind.hint + if (kind == PrefabKind.FX_BUNDLE && selectedName != null) " (now: $selectedName)" else "",
         )
         Spacer(Modifier.weight(1f))
-        FilledTonalButton(onClick = onSave, modifier = Modifier.height(32.dp)) {
+        FilledTonalButton(onClick = { if (kind == PrefabKind.NODES) onSaveNodes() else onSave() }, modifier = Modifier.height(32.dp)) {
             Icon(Icons.Filled.Add, null, Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text("Save", fontSize = 12.sp)
         }
     }
-    if (shown.isEmpty()) Hint("Nothing here yet. Save an element (with its content) or the whole scene as a prefab.")
+    if (shown.isEmpty()) Hint(if (kind == PrefabKind.NODES) "Nothing here yet. Save a Node effect from the node editor (its Save button)." else "Nothing here yet. Save an element (with its content) or the whole scene as a prefab.")
     Spacer(Modifier.height(6.dp))
     val firstOwn = shown.firstOrNull { !it.builtIn }
     ColumnGrid(shown, columns, 8.dp) { p ->

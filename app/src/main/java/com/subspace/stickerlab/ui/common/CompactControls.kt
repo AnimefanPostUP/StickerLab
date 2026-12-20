@@ -27,6 +27,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -387,6 +390,7 @@ val LocalPropHost = compositionLocalOf<PropHost?> { null }
  * With [onMark], tapping icon + label marks this slider ([marked]: shown with a lock), e.g. as
  * the value that stays put while related ones change.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun CompactSlider(
     label: String,
@@ -417,6 +421,7 @@ fun CompactSlider(
     val isDriven = propPath != null && host?.driven(propPath) == true
     val dim = if (enabled) 1f else 0.38f
     val reset = { onChange(default); onCommit() }
+    var typing by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
     val changed = value != default
     // one rounded box: [title + icons ... value] over the slider, full width
@@ -473,7 +478,11 @@ fun CompactSlider(
                 }
                 // the value: far right of the title row
                 Spacer(Modifier.weight(1f))
-                val valueMod = if (propPath != null && host != null) Modifier.clip(RoundedCornerShape(4.dp)).clickable { host.open(propPath) } else Modifier
+                // the value: tap = the property popup, hold = type a number
+                val valueMod = Modifier.clip(RoundedCornerShape(4.dp)).combinedClickable(
+                    onClick = { if (propPath != null && host != null) host.open(propPath) else typing = true },
+                    onLongClick = { typing = true },
+                )
                 Text(
                     valueText?.invoke(value) ?: format.format(value), fontSize = 11.sp, lineHeight = 12.sp, textAlign = TextAlign.End, maxLines = 1,
                     modifier = valueMod.alpha(dim).padding(start = 6.dp),
@@ -495,6 +504,43 @@ fun CompactSlider(
             )
         }
     }
+    if (typing) NumberEntryDialog(label, value) { v ->
+        typing = false
+        if (v != null) { if (!enabled) onToggle?.invoke(true); onChange(v); onCommit() }
+    }
+}
+
+/**
+ * Types a number for [label] (now [value]): the keyboard opens at once, the text selected; OK or
+ * the keyboard's Done gives it ([onDone] null = cancelled).
+ */
+@Composable
+fun NumberEntryDialog(label: String, value: Float, onDone: (Float?) -> Unit) {
+    val start = remember { if (value == Math.round(value).toFloat()) Math.round(value).toString() else "%.4f".format(java.util.Locale.ROOT, value).trimEnd('0').trimEnd('.') }
+    var text by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(start, androidx.compose.ui.text.TextRange(0, start.length))) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val done = { onDone(text.text.replace(',', '.').toFloatOrNull()) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = { onDone(null) }) {
+        androidx.compose.material3.Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
+            androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
+                Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                androidx.compose.material3.OutlinedTextField(
+                    text, { text = it }, singleLine = true,
+                    modifier = Modifier.padding(vertical = 8.dp).focusRequester(focus),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                    ),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done() }),
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
+                    androidx.compose.material3.TextButton(onClick = { onDone(null) }) { Text("Cancel") }
+                    androidx.compose.material3.TextButton(onClick = { done() }) { Text("OK") }
+                }
+            }
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
 /** Header of a group of effects with a switch that turns the whole group on or off. */

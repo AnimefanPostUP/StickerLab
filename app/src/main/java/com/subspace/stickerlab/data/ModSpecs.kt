@@ -301,6 +301,8 @@ enum class ModType {
     DESK_LAMP, FRIDGE_LIGHT, RING_LIGHT, BUG_ZAPPER, HEAT_LAMP, STUDIO_LIGHTS, FLUORESCENT, AQUARIUM_GLOW,
     LEAF_SHADOWS, TREE_FLICKER, SUN_ON_WATER, CURTAIN_GLOW, NEON_WINDOW, MORNING_MIST, STORM_LIGHT,
     FLASHBANG, ELECTRIC_SHOCK, POISONED, FREEZING, HEALING, WARNING_BEACON, OVERHEAT,
+    // ---- sixteenth set: the Node effect, a graph of nodes (anim/Node*.kt, docs/node-effects.md) ----
+    NODE_FX,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([ModGroup.TEXT]). */
@@ -321,7 +323,7 @@ object ModSpecs {
         ModType.SELF_MOSAIC, ModType.EMBOSS, ModType.SHARPEN, ModType.PIXEL_SORT, ModType.DATAMOSH, ModType.SLIT_SCAN,
         ModType.FEEDBACK, ModType.HEAT_HAZE, ModType.FROST, ModType.GLASS, ModType.CHROME, ModType.CAUSTICS, ModType.DISPLACE,
         ModType.DISINTEGRATE, ModType.SHATTER, ModType.DRIP, ModType.INFINITE_ZOOM, ModType.LED, ModType.SCREEN,
-        ModType.JPEG, ModType.DEEP_FRY,
+        ModType.JPEG, ModType.DEEP_FRY, ModType.NODE_FX,
     ) + com.subspace.stickerlab.anim.GenFx.heavy
     private val all: Map<ModType, ModSpec> = listOf(
         // ---- color -------------------------------------------------------------------------
@@ -960,7 +962,7 @@ object ModSpecs {
             ),
             description = "Letters drop in from above and bounce, then fall away again.",
         ),
-    ).let { it + MoreModSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs }.map { AddedSpecs.extend(it) }.associateBy { it.type }
+    ).let { it + MoreModSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec }.map { AddedSpecs.extend(it) }.associateBy { it.type }
 
     fun spec(type: ModType): ModSpec = all.getValue(type)
     val types: List<ModType> get() = ModType.entries

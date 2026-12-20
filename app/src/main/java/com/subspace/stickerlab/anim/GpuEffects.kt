@@ -43,6 +43,9 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
 
     private fun surface() = nodes.surface(w, h)
 
+    /** Same pool: a nested stack's layers are nodes of this frame too. */
+    override fun makeChild(): Effects = GpuEffects(w, h, nodes)
+
     /** A node of this frame of any size (the wide packs of [GpuDistance]). */
     internal fun nodeSurface(w: Int, h: Int) = nodes.surface(w, h)
 

@@ -16,6 +16,7 @@ enum class PrefabKind(val label: String, val hint: String) {
     GROUP("Groups & Empties", "Elements with their content, added at the selection. Placeholders get the selected sticker."),
     PARTICLES("Particles", "Particle systems, added at the selection."),
     BACKDROP("Backgrounds", "Restyles the selected Background (or the first one), or adds a Background at the bottom. Tune it in the Effects tab."),
+    NODES("Node effects", "Node effects (graphs of the node editor): added to the selected element, or as an FX Bundle for the whole scene. Save one from the node editor."),
 }
 
 /**
@@ -119,6 +120,17 @@ object Prefabs {
         )
     }
 
+    /** Node effect [m] as a NODES prefab (an FX Bundle holding it). */
+    fun captureNodes(m: VisualMod, name: String): Prefab = Prefab(
+        name = name.trim(), kind = PrefabKind.NODES,
+        elements = listOf(Element(id = Ids.new("fb"), name = name.trim(), kind = ElementKind.FX_BUNDLE, mods = listOf(m.copy(on = true)), bundle = BundleSettings(target = BundleTarget.PARENT))),
+    )
+
+    private fun nodePrefab(p: NodeDefaults.Preset) = Prefab(
+        name = p.name, kind = PrefabKind.NODES, description = p.description,
+        elements = listOf(Element(id = Ids.new("fb"), name = p.name, kind = ElementKind.FX_BUNDLE, mods = listOf(p.mod()), bundle = BundleSettings(target = BundleTarget.PARENT))),
+    )
+
     // ---- use -------------------------------------------------------------------------------
 
     /**
@@ -192,6 +204,16 @@ object Prefabs {
                     backdrop = p.backdrop ?: doc.backdrop,
                 )
                 nd to (elements.firstOrNull { it.isSticker && !it.placeholder }?.id ?: roots.firstOrNull()?.id)
+            }
+            PrefabKind.NODES -> {
+                // the Node effects go onto the selected element; nothing selected: an FX Bundle for the whole scene
+                val target = sel?.takeIf { it.id != AnimDoc.CAMERA_ID && it.kind != ElementKind.CAMERA }
+                val mods = p.elements.flatMap { it.mods }
+                if (target != null) doc.updateElement(target.id) { it.copy(mods = it.mods + mods) } to target.id
+                else {
+                    val els = roots.map { it.copy(parentId = null) }
+                    doc.copy(elements = doc.elements + els) to els.firstOrNull()?.id
+                }
             }
             PrefabKind.FX_BUNDLE -> {
                 // the bundle goes into the selected element (and applies to it)
@@ -359,7 +381,7 @@ object Prefabs {
                 ),
             )
         }
-        (looks + fx + groups + parts + scenes + backdrops()).map { it.copy(builtIn = true) }
+        (looks + fx + groups + parts + scenes + backdrops() + NodeDefaults.presets.map(::nodePrefab)).map { it.copy(builtIn = true) }
     }
 }
 
