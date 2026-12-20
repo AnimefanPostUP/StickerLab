@@ -844,7 +844,7 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
             val isInput = doc.inputs.any { it.path == imgPath }
             val linkFrom = doc.links.lastOrNull { it.enabled && it.kind == com.subspace.stickerlab.data.LinkKind.IMAGE && it.target == imgPath }
                 ?.let { doc.element(Props.elementOf(it.source)) }
-            val setImage: (String) -> Unit = { n -> vm.edit { d -> d.updateElement(el.id) { it.copy(image = n, placeholder = false) } } }
+            val setImage: (String) -> Unit = { n -> vm.setStickerImage(el.id, n) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Picture" + if (isInput) " ✎" else "", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp).weight(1f))
                 FilterChip(isInput, { vm.toggleInput(imgPath) }, label = { Text("Input field", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
@@ -866,6 +866,7 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
             }
         }
     }
+    if (el.kind == ElementKind.STICKER) SheetSection(el, vm)
     if (el.kind == ElementKind.TEXT) {
         Foldout("text", "Text", Icons.Filled.TextFields) { TextSection(el, doc, vm, onColor) }
     }
@@ -1216,6 +1217,11 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                             Text(s.name, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                }
+                doc.element(el.particleSprite)?.takeIf { it.sheet.active }?.let { spr ->
+                    val sm = ParticleSpecs.param("sheetMode")!!
+                    ParamControl(sm, el.particle("sheetMode"), { v -> vm.editSel { it.copy(particles = it.particles + ("sheetMode" to v)) } }, {}, Props.particle(el.id, "sheetMode"))
+                    Hint("\"${spr.name}\" is a spritesheet (${spr.sheet.count} frames): each particle shows one frame, picked as set here.")
                 }
                 Hint("Hide the sticker itself (eye in Layers) if only the particles should show it.")
             }

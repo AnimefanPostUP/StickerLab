@@ -92,6 +92,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -600,8 +601,9 @@ private val ADD_GREEN = androidx.compose.ui.graphics.Color(0xFF2E7D32)
  * A small hierarchy beside the panel: tap a row to select its element, tap the selected one
  * again to show / hide it, hold a row to fold / unfold what is inside it; scrolls. The Camera
  * sits on top: tap it to select it, tap it again to preview through it (View) or not. The green +
- * at the bottom adds an element (the Layers tab's New menu). Nothing else (no dragging or
- * menus: that is the Layers tab).
+ * at the bottom adds an element (the Layers tab's New menu). An effect dragged by its handle in
+ * the Effects tab can be dropped on a row: the row lights up, and the effect moves to that element
+ * ([FxDragDrop]). Nothing else (no dragging of rows or menus: that is the Layers tab).
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -621,6 +623,11 @@ fun MiniHierarchy(
     val selId = ui.selected?.id
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     var addMenu by remember { mutableStateOf(false) }
+    // an effect is being dragged (Effects tab): rows under the finger light up as drop places
+    val dragging = FxDragDrop.modId != null
+    // rows scrolled away or gone: no stale drop places
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { FxDragDrop.rows.clear() } }
+    androidx.compose.runtime.LaunchedEffect(rows) { FxDragDrop.rows.keys.retainAll(rows.map { it.el.id }.toSet()) }
     Column(
         modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)),
@@ -660,9 +667,20 @@ fun MiniHierarchy(
             val r = rows[i]
             val el = r.el
             val sel = el.id == selId
+            // an effect dragged from the Effects tab is over this row: dropping it moves the effect here
+            val hover = dragging && FxDragDrop.hover == el.id
+            androidx.compose.runtime.DisposableEffect(el.id) { onDispose { FxDragDrop.rows.remove(el.id) } }
             Row(
                 Modifier.fillMaxWidth().height(22.dp)
-                    .background(if (sel) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                    .onGloballyPositioned { FxDragDrop.rows[el.id] = it.boundsInRoot() }
+                    .then(if (hover) Modifier.border(1.5.dp, MaterialTheme.colorScheme.tertiary, RoundedCornerShape(4.dp)) else Modifier)
+                    .background(
+                        when {
+                            hover -> MaterialTheme.colorScheme.tertiaryContainer
+                            sel -> MaterialTheme.colorScheme.primaryContainer
+                            else -> androidx.compose.ui.graphics.Color.Transparent
+                        },
+                    )
                     .holdHint(el.id == firstFold)
                     .combinedClickable(
                         onClick = {

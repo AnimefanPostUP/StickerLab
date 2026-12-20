@@ -1,0 +1,747 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import com.subspace.stickerlab.data.ModGroup
+import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.TrackHint
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/*
+ * The seventeenth set, part one (40): crowds and formations of copies of the element: lines and
+ * grids going back into the distance (smaller, fogged), rings and wheels in depth, flocks, rains
+ * and tunnels of copies. Helpers: GenFx17Core.kt.
+ */
+
+/** A copy to draw: place, scale, depth (sorting: far first) and look. */
+private class Cp(val x: Float, val y: Float, val s: Float, val z: Float, val rot: Float = 0f, val a: Float = 1f, val flip: Boolean = false, val sy: Float = 1f, val hue: Float = 0f, val feet: Boolean = true)
+
+/** Draws [list] far to near (by z, large z = far), each fogged toward [fog] by its depth × [fogK]; [shadow] = a ground shadow under feet. */
+private fun Gx.drawCopies(c: Canvas, p: Paint, list: List<Cp>, fog: Int, fogK: Float, shadow: Boolean = false) {
+    val zMax = list.maxOfOrNull { it.z }?.takeIf { it > 0f } ?: 1f
+    for (q in list.sortedByDescending { it.z }) {
+        val d = cl(q.z / zMax)
+        val cm = if (q.hue != 0f) hueCm(q.hue) else depthCm(fog, d, fogK)
+        if (q.feet) {
+            if (shadow) footShadow(c, p, q.x, q.y, bounds.width() * q.s * 0.8f, 0.25f * q.a)
+            copyOn(c, p, q.x, q.y, q.s, q.rot, q.a, cm, q.flip, q.sy)
+        } else copy(c, p, q.x, q.y, q.s, q.rot, q.a, cm, q.flip, q.sy)
+    }
+}
+
+/** Perspective toward a vanishing point at height [hy] above the element's ground: scale at depth [z] (0 = the element's row). */
+private fun pk(z: Float, k: Float) = 1f / (1f + z * k)
+
+internal fun GenReg.seventeenthFxA() {
+    val D = ModGroup.DISTORT
+    fun fog() = col("fog", "Distance color", 0xFFB8C6D9)
+    fun fogAmt(def: Float = 0.5f) = f("fogK", "Distance fade", 0f, 1f, def, TrackHint.OPACITY)
+    fun depth(def: Float = 0.5f) = f("depth", "Depth", 0f, 1f, def, TrackHint.WIDTH)
+
+    fx(
+        ModType.DEPTH_QUEUE, "Queue into the distance", D,
+        "A line of copies stands behind the element, each smaller and paler going back toward the horizon, stepping forward in turn.",
+        listOf(n("count", "Copies", 2, 24, 8, TrackHint.PLAIN), depth(), f("angle", "Line angle", -60f, 60f, 20f, TrackHint.ANGLE, "%.0f°"), fogAmt(), speed("Steps / loop", 0, 6, 1)),
+        draw { c, p ->
+            val nk = i("count"); val k = 0.25f + p("depth") * 0.9f; val ang = Math.toRadians(p("angle").toDouble()).toFloat()
+            val step = fr(n * t); val gx = bounds.centerX(); val gy = bounds.bottom; val hy = frame.top + frame.height() * 0.25f
+            val out = ArrayList<Cp>()
+            for (j in 1..nk) {
+                val z = j - (if (sp == 0) 0f else step)
+                val s = pk(z, k)
+                val x = gx + sin(ang) * bounds.width() * 0.9f * z * s; val y = hy + (gy - hy) * s
+                out += Cp(x, y, s, z, a = cl(nk + 0.5f - z))
+            }
+            drawCopies(c, p, out, col("fog"), p("fogK"), shadow = true)
+            lay(c, p); true
+        },
+        colors = listOf(fog()), clip = false,
+    )
+    fx(
+        ModType.PYRAMID_STACK, "Cheer pyramid", D,
+        "Copies stack into a human pyramid under the element, row on row, bouncing as they hold it up.",
+        listOf(n("rows", "Rows", 2, 6, 3, TrackHint.PLAIN), size("Copy size", 0.55f), speed("Bounces / loop", 0, 6, 2)),
+        draw { c, p ->
+            val rows = i("rows"); val s = 0.3f + p("size") * 0.5f
+            val cw = bounds.width() * s * 0.9f; val ch = bounds.height() * s * 0.8f
+            for (r in rows downTo 1) {
+                val y = bounds.bottom + ch * r
+                for (j in 0..r) {
+                    val bob = if (sp == 0) 0f else abs(osc(n, (r + j) * 0.1f)) * ch * 0.08f
+                    copyOn(c, p, bounds.centerX() + (j - r / 2f) * cw, y - bob, s)
+                }
+            }
+            lay(c, p); true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.ARMY_RANKS, "Marching ranks", D,
+        "Rows and rows of copies march in step on a ground that runs to the horizon, the far ranks small and hazy.",
+        listOf(n("cols", "Per row", 1, 9, 5, TrackHint.PLAIN), n("rows", "Rows", 1, 10, 5, TrackHint.PLAIN), depth(0.6f), fogAmt(0.6f), speed("Steps / loop", 0, 8, 4)),
+        draw { c, p ->
+            val nc = i("cols"); val nr = i("rows"); val k = 0.3f + p("depth"); val hy = frame.top + frame.height() * 0.3f
+            val gy = bounds.bottom; val gx = bounds.centerX(); val sp0 = bounds.width() * 1.05f
+            val out = ArrayList<Cp>()
+            for (r in 0 until nr) for (j in 0 until nc) {
+                val z = r + 1f; val s = pk(z, k) * 0.8f
+                val bob = if (sp == 0) 0f else abs(sin(PIF * (n * t + (j + r) % 2 * 0.5f))) * bounds.height() * 0.06f * s
+                out += Cp(gx + (j - (nc - 1) / 2f) * sp0 * s, hy + (gy - hy) * pk(z, k) - bob, s, z)
+            }
+            drawCopies(c, p, out, col("fog"), p("fogK"))
+            lay(c, p); true
+        },
+        colors = listOf(fog()), clip = false,
+    )
+    fx(
+        ModType.CHORUS_LINE, "Chorus line", D,
+        "A row of copies beside the element kicks and sways in a wave that runs down the line.",
+        listOf(n("count", "Copies / side", 1, 6, 3, TrackHint.PLAIN), size("Copy size", 0.7f), f("gap", "Spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Waves / loop", 1, 6, 2)),
+        draw { c, p ->
+            val nk = i("count"); val s = 0.4f + p("size") * 0.6f; val gap = bounds.width() * s * (0.85f + p("gap"))
+            for (side in intArrayOf(-1, 1)) for (j in nk downTo 1) {
+                val ph = n * t - j * 0.12f
+                val tilt = 10f * sin(TAU * ph); val hop = max(0f, sin(TAU * ph)) * bounds.height() * 0.08f
+                copyOn(c, p, bounds.centerX() + side * j * gap, bounds.bottom - hop, s, tilt)
+            }
+            lay(c, p); true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.CROWD_SEA, "Crowd", D,
+        "A whole crowd of copies fills the ground in front of a stage, jumping at their own beat, smaller toward the back.",
+        listOf(n("count", "People", 5, 80, 30, TrackHint.PLAIN), f("horizon", "Crowd top", 0f, 1f, 0.45f, TrackHint.HEIGHT), fogAmt(0.4f), speed("Jumps / loop", 0, 8, 4), seed()),
+        draw { c, p ->
+            val fl = frame; val top = fl.top + fl.height() * (0.2f + 0.5f * p("horizon")); val out = ArrayList<Cp>()
+            for (k in 0 until i("count")) {
+                val d = hash(k, 1); val y = top + (fl.bottom - top) * (0.1f + 0.9f * d)
+                val s = 0.25f + 0.55f * d
+                val jump = if (sp == 0) 0f else max(0f, sin(TAU * (n * t + hash(k, 3)))) * bounds.height() * 0.12f * s
+                out += Cp(fl.left + fl.width() * hash(k, 2), y - jump, s, 1f - d, rot = (hash(k, 4) - 0.5f) * 14f)
+            }
+            drawCopies(c, p, out, col("fog"), p("fogK"))
+            true
+        },
+        colors = listOf(fog()), clip = false,
+    )
+    fx(
+        ModType.ORBIT_COPIES, "Orbiting copies", D,
+        "Small copies circle the element on a tilted ring: behind it they shrink and darken, in front they pass over it.",
+        listOf(n("count", "Copies", 1, 12, 4, TrackHint.PLAIN), size("Copy size", 0.35f), f("tilt", "Tilt", 0f, 1f, 0.35f, TrackHint.ANGLE), f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Orbits / loop", -4, 4, 1)),
+        draw { c, p ->
+            val nk = i("count"); val s0 = 0.15f + p("size") * 0.5f; val rx = rad * (0.9f + p("dist") * 1.2f); val ry = rx * (0.1f + p("tilt") * 0.6f)
+            fun one(k: Int, front: Boolean) {
+                val a = TAU * (sp * t + k.toFloat() / nk); val z = sin(a)
+                if ((z >= 0f) != front) return
+                val s = s0 * (0.8f + 0.25f * z)
+                copy(c, p, cx + cos(a) * rx, cy + z * ry, s, cm = if (z < 0f) fogCm(0xFF101018.toInt(), -z * 0.4f) else null)
+            }
+            for (k in 0 until nk) one(k, false)
+            lay(c, p)
+            for (k in 0 until nk) one(k, true)
+            true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.CAROUSEL_COPIES, "Carousel", D,
+        "A big ring of copies turns around the element like a carousel seen from the side, far ones small and dim.",
+        listOf(n("count", "Copies", 3, 16, 8, TrackHint.PLAIN), f("dist", "Ring size", 0f, 1f, 0.6f, TrackHint.WIDTH), f("tilt", "Height", 0f, 1f, 0.25f, TrackHint.HEIGHT), fogAmt(0.5f), speed("Turns / loop", -4, 4, 1)),
+        draw { c, p ->
+            val nk = i("count"); val rx = rad * (1.1f + p("dist") * 1.6f); val ry = rad * p("tilt") * 0.8f
+            val out = ArrayList<Cp>()
+            for (k in 0 until nk) {
+                val a = TAU * (sp * t / nk * 2f + k.toFloat() / nk); val z = -sin(a)
+                val s = 0.55f + 0.3f * (-z)
+                out += Cp(cx + cos(a) * rx, bounds.bottom - ry * z, s, z + 1f, feet = true)
+            }
+            val back = out.filter { it.z > 1f }; val front = out.filter { it.z <= 1f }
+            drawCopies(c, p, back, col("fog"), p("fogK"))
+            lay(c, p)
+            drawCopies(c, p, front, col("fog"), 0f)
+            true
+        },
+        colors = listOf(fog()), clip = false,
+    )
+    fx(
+        ModType.TUNNEL_COPIES, "Copy tunnel", D,
+        "Copies nest inside each other down an endless tunnel, flying toward you one after another.",
+        listOf(n("count", "Copies", 3, 16, 8, TrackHint.PLAIN), f("turn", "Twist", -1f, 1f, 0.2f, TrackHint.ANGLE), fogAmt(0.7f), speed("Rings / loop", -4, 4, 1)),
+        draw { c, p ->
+            val nk = i("count"); val q = fr(sp * t)
+            for (j in nk downTo 0) {
+                val z = j + 1f - q; val s = 1.6f * pk(z, 0.8f)
+                copy(c, p, cx, cy, s, rot = z * p("turn") * 40f, alpha = cl((nk + 1f - z)) * cl(z * 2f), cm = depthCm(col("fog"), z / nk, p("fogK")))
+            }
+            lay(c, p); true
+        },
+        colors = listOf(col("fog", "Distance color", 0xFF101020)), clip = false,
+    )
+    fx(
+        ModType.STAIRWAY_COPIES, "Stairway", D,
+        "Copies climb a staircase that runs up and back into the distance, one step at a time.",
+        listOf(n("count", "Copies", 2, 14, 6, TrackHint.PLAIN), f("rise", "Step height", 0f, 1f, 0.4f, TrackHint.HEIGHT), fogAmt(0.5f), speed("Steps / loop", 0, 6, 1)),
+        draw { c, p ->
+            val nk = i("count"); val q = if (sp == 0) 0f else fr(n * t); val rise = bounds.height() * (0.15f + p("rise") * 0.35f)
+            val stair = tone(col("stairs"), 1f); val out = ArrayList<Cp>()
+            for (j in nk + 1 downTo 1) {
+                val s = pk(j - 1f, 0.35f)
+                val x = bounds.centerX() + bounds.width() * 0.55f * (j - 1); val y = bounds.bottom - rise * (j - 1)
+                fill(p, tone(stair, 0.75f + 0.25f * s)); c.drawRect(x - bounds.width() * 0.45f * s, y, x + bounds.width() * 0.6f, y + rise * 0.35f, p)
+            }
+            for (j in 1..nk) {
+                val z = j - q; val s = pk(z, 0.35f); val hop = abs(sin(PIF * q)) * rise * 0.5f
+                out += Cp(bounds.centerX() + bounds.width() * 0.55f * z, bounds.bottom - rise * z - hop, s, z)
+            }
+            drawCopies(c, p, out, col("fog"), p("fogK"))
+            lay(c, p); true
+        },
+        colors = listOf(col("stairs", "Stairs", 0xFFCFC6B8), fog()), clip = false,
+    )
+    fx(
+        ModType.DOMINO_ROW, "Domino copies", D,
+        "A row of copies going back into the distance topples one after another like dominoes, then springs back up.",
+        listOf(n("count", "Copies", 3, 16, 8, TrackHint.PLAIN), depth(0.5f), fogAmt(0.5f), speed("Topples / loop", 1, 4, 1)),
+        draw { c, p ->
+            val nk = i("count"); val k = 0.2f + p("depth") * 0.6f; val hy = frame.top + frame.height() * 0.3f
+            val q = fr(n * t); val out = ArrayList<Cp>()
+            for (j in 0..nk) {
+                val z = j.toFloat(); val s = pk(z, k)
+                val fall = sm(0f, 1f, (q * 1.6f - j.toFloat() / nk) * 4f) * (1f - sm(0.8f, 1f, q))
+                val x = bounds.centerX() + bounds.width() * 0.5f * z * s; val y = hy + (bounds.bottom - hy) * s
+                if (j == 0) out += Cp(bounds.centerX(), bounds.bottom, 1f, 0f, rot = 70f * fall)
+                else out += Cp(x, y, s, z, rot = 70f * fall)
+            }
+            drawCopies(c, p, out, col("fog"), p("fogK")); true
+        },
+        colors = listOf(fog()), clip = false,
+    )
+    fx(
+        ModType.FLOCK_COPIES, "Flock of copies", D,
+        "Copies fly in a V formation away into the sky, getting smaller as they go, and come back around.",
+        listOf(n("count", "Copies", 3, 15, 7, TrackHint.PLAIN), size("Copy size", 0.35f), fogAmt(0.5f), speed("Flights / loop", 1, 4, 1)),
+        draw { c, p ->
+            val nk = i("count"); val q = fr(n * t); val fl = frame
+            val z = q * 4f; val s0 = (0.2f + p("size") * 0.5f) * pk(z, 0.8f)
+            val lx = lerp(fl.left + fl.width() * 0.2f, fl.left + fl.width() * 0.75f, q); val ly = lerp(fl.bottom, fl.top + fl.height() * 0.2f, sqrt(q))
+            val out = ArrayList<Cp>()
+            for (k in 0 until nk) {
+                val row = (k + 1) / 2; val side = if (k % 2 == 0) 1f else -1f
+                val flap = 12f * osc(n * 6, hash(k, 1))
+                out += Cp(lx - row * bounds.width() * 0.5f * s0 * 2f, ly + side * row * bounds.height() * s0 * 0.7f, s0, z + row * 0.1f, rot = flap, a = cl((1f - q) * 6f) * cl(q * 10f), feet = false)
+            }
+            lay(c, p)
+            drawCopies(c, p, out, col("fog"), p("fogK")); true
+        },
+        colors = listOf(fog()), clip = false,
+    )
+    fx(
+        ModType.GALAXY_COPIES, "Copy galaxy", D,
+        "Copies sit along the arms of a turning spiral galaxy, tiny at the rim and bigger toward the middle.",
+        listOf(n("count", "Copies", 6, 60, 24, TrackHint.PLAIN), n("arms", "Arms", 1, 5, 2, TrackHint.PLAIN), f("twist", "Twist", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Turns / loop", -3, 3, 1)),
+        draw { c, p ->
+            val nk = i("count"); val na = i("arms"); val rr = fmin * 0.48f
+            for (k in nk - 1 downTo 0) {
+                val f = (k + 1f) / nk; val arm = k % na
+                val a = TAU * (sp * t + arm.toFloat() / na) + f * TAU * (0.5f + p("twist") * 1.5f)
+                val s = 0.08f + 0.35f * (1f - f)
+                copy(c, p, cx + cos(a) * rr * f, cy + sin(a) * rr * f * 0.7f, s, rot = Math.toDegrees(a.toDouble()).toFloat() * 0.3f, alpha = 0.5f + 0.5f * (1f - f))
+            }
+            lay(c, p); true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.WAVE_GRID, "Wave field", D,
+        "A field of copies in perspective rises and falls in rolling waves, like wind over a crowd.",
+        listOf(n("cols", "Across", 2, 10, 6, TrackHint.PLAIN), n("rows", "Rows", 2, 10, 6, TrackHint.PLAIN), f("height", "Wave height", 0f, 1f, 0.4f, TrackHint.HEIGHT), fogAmt(0.5f), speed("Waves / loop", 1, 6, 1)),
+        draw { c, p ->
+            val nc = i("cols"); val nr = i("rows"); val fl = frame; val hy = fl.top + fl.height() * 0.3f
+            val out = ArrayList<Cp>()
+            for (r in 0 until nr) for (j in 0 until nc) {
+                val z = r * 0.8f; val s = pk(z, 0.6f) * 0.55f
+                val w = sin(TAU * (n * t - r * 0.12f - j * 0.07f)) * bounds.height() * p("height") * 0.25f * s
+                val y = hy + (fl.bottom - hy) * pk(z, 0.6f)
+                out += Cp(fl.centerX() + (j - (nc - 1) / 2f) * fl.width() / nc * pk(z, 0.6f) * 1.1f, y - max(0f, w), s, z)
+            }
+            drawCopies(c, p, out, col("fog"), p("fogK")); true
+        },
+        colors = listOf(fog()), clip = false,
+    )
+    fx(
+        ModType.STADIUM_WAVE, "Stadium wave", D,
+        "Rows of copies sit in the stands; a wave runs through them as each one jumps up, arms high, in turn.",
+        listOf(n("cols", "Seats", 3, 14, 8, TrackHint.PLAIN), n("rows", "Rows", 1, 6, 3, TrackHint.PLAIN), speed("Waves / loop", 1, 4, 1)),
+        draw { c, p ->
+            val nc = i("cols"); val nr = i("rows"); val fl = frame
+            val stand = col("stands")
+            for (r in nr - 1 downTo 0) {
+                val s = 0.3f * pk(r.toFloat(), 0.35f); val y = fl.bottom - fl.height() * 0.08f - r * fl.height() * 0.14f
+                fill(p, tone(stand, 0.7f + 0.1f * r)); c.drawRect(fl.left, y - 2f, fl.right, y + fl.height() * 0.04f, p)
+                for (j in 0 until nc) {
+                    val x = fl.left + fl.width() * (j + 0.5f) / nc
+                    val wv = fr(n * t) * (nc + 4) - 2 - j
+                    val up = sm(0f, 1f, 1f - abs(wv) / 1.5f)
+                    copyOn(c, p, x, y - up * bounds.height() * s * 0.5f, s, sy = 1f + up * 0.15f)
+                }
+            }
+            true
+        },
+        colors = listOf(col("stands", "Stands", 0xFF4A5268)), clip = false,
+    )
+    fx(
+        ModType.HELIX_COPIES, "Double helix", D,
+        "Copies wind up and down two strands of a turning helix, shrinking and dimming on the far side.",
+        listOf(n("count", "Per strand", 3, 14, 7, TrackHint.PLAIN), f("width", "Width", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Turns / loop", -4, 4, 1)),
+        draw { c, p ->
+            val nk = i("count"); val fl = frame; val rx = fl.width() * (0.12f + p("width") * 0.3f)
+            val out = ArrayList<Cp>()
+            for (strand in 0..1) for (k in 0 until nk) {
+                val f = (k + 0.5f) / nk; val a = TAU * (sp * t + f * 1.5f) + strand * PIF
+                val z = sin(a)
+                out += Cp(fl.centerX() + cos(a) * rx, fl.top + fl.height() * f, 0.22f * (1f + 0.35f * -z), z + 1f, feet = false)
+            }
+            drawCopies(c, p, out, 0xFF0C0C18.toInt(), 0.6f)
+            lay(c, p); true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.COPY_RAIN, "Copy rain", D,
+        "Copies fall like rain in layers: big and fast close up, small, slow and faded far back.",
+        listOf(n("count", "Copies", 4, 60, 20, TrackHint.PLAIN), size("Copy size", 0.4f), fogAmt(0.5f), speed("Falls / loop", 1, 6, 1), seed()),
+        draw { c, p ->
+            val fl = frame; val out = ArrayList<Cp>(); val s0 = 0.15f + p("size") * 0.5f
+            for (k in 0 until i("count")) {
+                val layer = 1 + (hash(k, 1) * 3).toInt(); val z = 3f - layer
+                val y = fl.top - fl.height() * 0.2f + fr(layer * n * t + hash(k, 2)) * fl.height() * 1.4f
+                out += Cp(fl.left + fl.width() * hash(k, 3), y, s0 * (0.35f + 0.33f * layer), z, rot = 360f * hash(k, 4) + 360f * n * t * (if (hash(k, 5) < 0.5f) -1 else 1), feet = false)
+            }
+            drawCopies(c, p, out, col("fog"), p("fogK"))
+            lay(c, p); true
+        },
+        colors = listOf(fog()), clip = false,
+    )
+    fx(
+        ModType.FLOATING_COPIES, "Floating copies", D,
+        "Copies drift up behind the element like balloons, swaying, far ones small and hazy.",
+        listOf(n("count", "Copies", 3, 40, 12, TrackHint.PLAIN), size("Copy size", 0.35f), fogAmt(0.5f), speed("Rises / loop", 1, 4, 1), seed()),
+        draw { c, p ->
+            val fl = frame; val out = ArrayList<Cp>(); val s0 = 0.12f + p("size") * 0.45f
+            for (k in 0 until i("count")) {
+                val d = hash(k, 1); val y = fl.bottom + fl.height() * 0.2f - fr(n * t + hash(k, 2)) * fl.height() * 1.4f
+                val x = fl.left + fl.width() * hash(k, 3) + sin(TAU * (n * 2 * t + hash(k, 4))) * fl.width() * 0.03f
+                out += Cp(x, y, s0 * (0.4f + 0.6f * d), 1f - d, rot = 8f * osc(n * 2, hash(k, 5)), feet = false)
+            }
+            drawCopies(c, p, out, col("fog"), p("fogK"))
+            lay(c, p); true
+        },
+        colors = listOf(fog()), clip = false,
+    )
+    fx(
+        ModType.CONGA_LINE, "Conga line", D,
+        "Copies follow the element in a winding conga line that snakes back across the frame, each one a beat behind.",
+        listOf(n("count", "Copies", 2, 14, 6, TrackHint.PLAIN), f("curve", "Winding", 0f, 1f, 0.5f, TrackHint.HEIGHT), f("shrink", "Smaller behind", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Dances / loop", 1, 6, 2)),
+        draw { c, p ->
+            val nk = i("count"); val gap = bounds.width() * 0.65f; val amp = bounds.height() * 0.3f * p("curve")
+            for (j in nk downTo 1) {
+                val s = 1f - p("shrink") * 0.7f * j / nk
+                val x = bounds.centerX() - j * gap * (0.6f + 0.4f * s); val y = bounds.bottom + sin(TAU * (j * 0.15f)) * amp - (1f - s) * amp
+                val hop = max(0f, sin(TAU * (n * t - j * 0.125f))) * bounds.height() * 0.06f
+                copyOn(c, p, x, y - hop, s, rot = 8f * sin(TAU * (n * t - j * 0.125f)))
+            }
+            lay(c, p); true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.TOTEM_STACK, "Totem stack", D,
+        "Copies stack on top of each other above the element in a wobbly tower that sways from the bottom up.",
+        listOf(n("count", "Copies", 1, 8, 3, TrackHint.PLAIN), f("shrink", "Smaller up", 0f, 1f, 0.3f, TrackHint.WIDTH), f("sway", "Sway", 0f, 1f, 0.4f, TrackHint.ANGLE), speed("Sways / loop", 0, 6, 1)),
+        draw { c, p ->
+            var y = bounds.top; var s = 1f; var x = bounds.centerX(); var ang = 0f
+            lay(c, p)
+            for (j in 1..i("count")) {
+                s *= 1f - p("shrink") * 0.25f
+                ang += (if (sp == 0) 0f else osc(n, j * 0.08f)) * p("sway") * 6f
+                x += sin(Math.toRadians(ang.toDouble()).toFloat()) * bounds.height() * s
+                copyOn(c, p, x, y + bounds.height() * s * 0.05f, s, ang)
+                y -= bounds.height() * s * 0.9f
+            }
+            true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.SIZE_LINEUP, "Size line-up", D,
+        "Copies line up beside the element from big to tiny, like a family photo, each giving a little hop in turn.",
+        listOf(n("count", "Copies", 1, 10, 4, TrackHint.PLAIN), f("shrink", "Step", 0f, 1f, 0.35f, TrackHint.WIDTH), ch("side", "Side", 0, "Right", "Left", "Both"), speed("Hops / loop", 0, 6, 1)),
+        draw { c, p ->
+            val nk = i("count"); val st = 0.08f + p("shrink") * 0.2f; val side = i("side")
+            for (dir in if (side == 2) intArrayOf(-1, 1) else intArrayOf(if (side == 0) 1 else -1)) {
+                var x = bounds.centerX() + dir * bounds.width() * 0.5f
+                for (j in 1..nk) {
+                    val s = max(0.08f, 1f - st * j)
+                    x += dir * bounds.width() * s * 0.55f
+                    val hop = if (sp == 0) 0f else max(0f, sin(TAU * (n * t - j.toFloat() / (nk + 1)))) * bounds.height() * 0.1f * s
+                    copyOn(c, p, x, bounds.bottom - hop, s)
+                    x += dir * bounds.width() * s * 0.5f
+                }
+            }
+            lay(c, p); true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.INFINITE_MIRRORS, "Infinite mirrors", D,
+        "Two mirrors face each other: the element repeats left and right forever, every other one flipped, fading into green glass.",
+        listOf(n("count", "Reflections", 2, 12, 6, TrackHint.PLAIN), f("shrink", "Shrink", 0f, 1f, 0.3f, TrackHint.WIDTH), fogAmt(0.6f), speed("Sways / loop", 0, 4, 1)),
+        draw { c, p ->
+            val nk = i("count"); val k = 0.05f + p("shrink") * 0.3f
+            for (j in nk downTo 1) for (side in intArrayOf(-1, 1)) {
+                val s = pk(j.toFloat(), k); var x = bounds.centerX()
+                for (q in 1..j) x += side * bounds.width() * pk(q - 0.5f, k)
+                val sw = if (sp == 0) 0f else osc(n) * bounds.width() * 0.04f * j
+                copy(c, p, x + sw * side, bounds.centerY() + (1f - s) * bounds.height() * 0.1f, s, flip = j % 2 == 1, cm = depthCm(col("fog"), j.toFloat() / nk, p("fogK")))
+            }
+            lay(c, p); true
+        },
+        colors = listOf(col("fog", "Glass color", 0xFF2F6B55)), clip = false,
+    )
+    fx(
+        ModType.CLONE_BURST, "Clone burst", D,
+        "Copies burst out of the element in every direction, spinning, then get pulled back in.",
+        listOf(n("count", "Copies", 3, 20, 8, TrackHint.PLAIN), f("dist", "Distance", 0f, 1f, 0.6f, TrackHint.WIDTH), speed("Bursts / loop", 1, 4, 1)),
+        draw { c, p ->
+            val nk = i("count"); val q = fr(n * t); val e = sin(PIF * q); val dist = rad * (0.8f + p("dist") * 2.2f) * e
+            for (k in 0 until nk) {
+                val a = TAU * k / nk + 0.3f
+                copy(c, p, cx + cos(a) * dist, cy + sin(a) * dist, 0.25f + 0.45f * (1f - e), rot = 360f * q * (if (k % 2 == 0) 1 else -1), alpha = 0.9f)
+            }
+            lay(c, p); true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.FERRIS_WHEEL, "Ferris wheel", D,
+        "Copies ride the gondolas of a big turning wheel behind the element, always staying upright.",
+        listOf(n("count", "Gondolas", 4, 16, 8, TrackHint.PLAIN), f("dist", "Wheel size", 0f, 1f, 0.6f, TrackHint.WIDTH), speed("Turns / loop", -3, 3, 1)),
+        draw { c, p ->
+            val nk = i("count"); val r = fmin * (0.2f + p("dist") * 0.25f); val wx = cx; val wy = cy - r * 0.1f; val wc = col("wheel")
+            stroke(p, wc, max(1f, r * 0.025f))
+            c.drawCircle(wx, wy, r, p)
+            for (k in 0 until nk) { val a = TAU * (k.toFloat() / nk + sp * t); c.drawLine(wx, wy, wx + cos(a) * r, wy + sin(a) * r, p) }
+            c.drawLine(wx, wy, wx - r * 0.6f, wy + r * 1.3f, p); c.drawLine(wx, wy, wx + r * 0.6f, wy + r * 1.3f, p)
+            for (k in 0 until nk) {
+                val a = TAU * (k.toFloat() / nk + sp * t)
+                val gx = wx + cos(a) * r; val gy = wy + sin(a) * r
+                copy(c, p, gx, gy + r * 0.12f, 0.28f, rot = 4f * osc(n * 2, k * 0.1f))
+            }
+            lay(c, p); true
+        },
+        colors = listOf(col("wheel", "Wheel", 0xFFFFFFFF)), clip = false,
+    )
+    fx(
+        ModType.STARBURST_COPIES, "Copy starburst", D,
+        "Lines of copies shoot out from the element like rays of a star, shrinking toward the tips and turning slowly.",
+        listOf(n("rays", "Rays", 3, 12, 6, TrackHint.PLAIN), n("count", "Per ray", 1, 6, 3, TrackHint.PLAIN), speed("Turns / loop", -3, 3, 1)),
+        draw { c, p ->
+            val nr = i("rays"); val nk = i("count")
+            for (j in nk downTo 1) for (r in 0 until nr) {
+                val a = TAU * (r.toFloat() / nr + sp * t / nr); val d = rad * (0.8f + j * 0.75f)
+                val pul = 1f + 0.12f * sin(TAU * (2 * t - j * 0.15f))
+                copy(c, p, cx + cos(a) * d * pul, cy + sin(a) * d * pul, 0.6f * pk(j.toFloat(), 0.7f), rot = Math.toDegrees(a.toDouble()).toFloat() + 90f)
+            }
+            lay(c, p); true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.HEX_COPIES, "Hex grid copies", D,
+        "Copies tile the frame in a honeycomb, each pulsing in a ripple that spreads out from the element.",
+        listOf(size("Copy size", 0.35f), f("pulse", "Pulse", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Ripples / loop", 0, 6, 1)),
+        draw { c, p ->
+            val fl = frame; val s = 0.15f + p("size") * 0.45f; val dx = bounds.width() * s * 1.2f; val dy = dx * 0.87f
+            if (dx < 3f) return@draw false
+            val ny = (fl.height() / dy).toInt() + 2; val nx = (fl.width() / dx).toInt() + 2
+            for (j in -1..ny) for (k in -1..nx) {
+                val x = fl.left + k * dx + (if (j % 2 == 0) 0f else dx / 2f); val y = fl.top + j * dy
+                val d = hypot17(x - cx, y - cy) / fmin
+                val pu = if (sp == 0) 1f else 1f + p("pulse") * 0.35f * sin(TAU * (n * t - d * 1.5f))
+                copy(c, p, x, y, s * pu, alpha = 0.85f)
+            }
+            lay(c, p); true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.CHECKER_COPIES, "Checker copies", D,
+        "The frame fills with a checkerboard of copies: plain ones and flipped, tinted ones, sliding diagonally.",
+        listOf(size("Copy size", 0.35f), speed("Slides / loop", -4, 4, 1)),
+        draw { c, p ->
+            val fl = frame; val s = 0.15f + p("size") * 0.45f; val g = max(bounds.width(), bounds.height()) * s * 1.15f
+            if (g < 3f) return@draw false
+            val off = shift(2, g * 2f) - g
+            val nx = (fl.width() / g).toInt() + 3; val ny = (fl.height() / g).toInt() + 3
+            for (j in -2..ny) for (k in -2..nx) {
+                val x = fl.left + k * g + off; val y = fl.top + j * g + off
+                val odd = (j + k) and 1 == 1
+                copy(c, p, x, y, s, flip = odd, cm = if (odd) tintMx(col("tint"), 0.7f) else null, alpha = 0.9f)
+            }
+            lay(c, p); true
+        },
+        colors = listOf(col("tint", "Tint", 0xFFFF5FA2)), clip = false,
+    )
+    fx(
+        ModType.DEPTH_SCATTER, "Depth field", D,
+        "Copies float at all depths around the element and slowly drift toward you, growing as they come close and fading past.",
+        listOf(n("count", "Copies", 4, 50, 18, TrackHint.PLAIN), fogAmt(0.6f), speed("Drifts / loop", 1, 4, 1), seed()),
+        draw { c, p ->
+            val fl = frame; val out = ArrayList<Cp>()
+            for (k in 0 until i("count")) {
+                val z = 4f * (1f - fr(n * t + hash(k, 1))); val s = 0.9f * pk(z, 1f)
+                val ax = (hash(k, 2) - 0.5f) * fl.width() * 1.3f; val ay = (hash(k, 3) - 0.5f) * fl.height() * 1.3f
+                out += Cp(fl.centerX() + ax * s * 1.5f, fl.centerY() + ay * s * 1.5f, s, z, rot = 30f * (hash(k, 4) - 0.5f), a = cl(z * 3f) * cl((4f - z) * 2f), feet = false)
+            }
+            drawCopies(c, p, out.filter { it.z > 1f }, col("fog"), p("fogK"))
+            lay(c, p)
+            drawCopies(c, p, out.filter { it.z <= 1f }, col("fog"), 0f); true
+        },
+        colors = listOf(fog()), clip = false,
+    )
+    fx(
+        ModType.HYPER_FLYBY, "Hyper flyby", D,
+        "Copies stream out of the middle and rush past on all sides, like stars at warp speed.",
+        listOf(n("count", "Copies", 4, 50, 20, TrackHint.PLAIN), speed("Streams / loop", 1, 6, 2), seed()),
+        draw { c, p ->
+            val fl = frame
+            for (k in 0 until i("count")) {
+                val q = fr(n * t + hash(k, 1)); val z = q * q
+                val a = TAU * hash(k, 2); val d = fmin * (0.05f + 0.9f * z)
+                copy(c, p, fl.centerX() + cos(a) * d, fl.centerY() + sin(a) * d, 0.05f + 0.7f * z, rot = Math.toDegrees(a.toDouble()).toFloat(), alpha = cl(q * 4f) * cl((1f - q) * 6f))
+            }
+            lay(c, p); true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.FORMATION_MORPH, "Formation change", D,
+        "A troupe of copies glides from a circle into a line, into a grid and back, like a marching band forming shapes.",
+        listOf(n("count", "Copies", 4, 25, 12, TrackHint.PLAIN), size("Copy size", 0.3f), speed("Changes / loop", 1, 4, 1)),
+        draw { c, p ->
+            val nk = i("count"); val fl = frame; val s = 0.12f + p("size") * 0.35f
+            val ph = fr(n * t) * 3f; val stage = floor(ph).toInt(); val e = sm(0.2f, 0.8f, ph - stage)
+            fun pos(form: Int, k: Int): Pair<Float, Float> = when (form % 3) {
+                0 -> { val a = TAU * k / nk; fl.centerX() + cos(a) * fmin * 0.38f to fl.centerY() + sin(a) * fmin * 0.38f }
+                1 -> fl.left + fl.width() * (k + 0.5f) / nk to fl.centerY() + fmin * 0.3f
+                else -> { val cols = kotlin.math.ceil(sqrt(nk.toFloat())).toInt(); fl.centerX() + (k % cols - (cols - 1) / 2f) * fmin * 0.7f / cols to fl.centerY() + (k / cols - (cols - 1) / 2f) * fmin * 0.7f / cols }
+            }
+            for (k in 0 until nk) {
+                val a = pos(stage, k); val b = pos(stage + 1, k)
+                copy(c, p, lerp(a.first, b.first, e), lerp(a.second, b.second, e), s)
+            }
+            lay(c, p); true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.ECHO_LADDER, "Echo ladder", D,
+        "Copies step back and up behind the element, each one showing it a moment earlier, smaller further back.",
+        listOf(n("count", "Copies", 1, 10, 5, TrackHint.PLAIN), f("lag", "Delay", 0f, 1f, 0.3f, TrackHint.WIDTH), f("offset", "Step", 0f, 1f, 0.4f, TrackHint.WIDTH), fogAmt(0.5f)),
+        draw { c, p ->
+            val nk = i("count"); val lag = 0.02f + p("lag") * 0.1f; val stp = bounds.width() * (0.1f + p("offset") * 0.4f)
+            for (j in nk downTo 1) {
+                val s = pk(j.toFloat(), 0.18f)
+                val pt = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                pt.colorFilter = android.graphics.ColorMatrixColorFilter(fogCm(col("fog"), p("fogK") * j / nk))
+                c.save()
+                c.translate(j * stp, -j * stp * 0.6f); c.scale(s, s, cx, bounds.bottom)
+                drawAt(c, pt, t - j * lag)
+                c.restore()
+            }
+            lay(c, p); true
+        },
+        colors = listOf(fog()), clip = false,
+    )
+    fx(
+        ModType.TIME_RING, "Time ring", D,
+        "Small copies circle the element, each showing it at another moment of the loop, so its motion runs around the ring.",
+        listOf(n("count", "Copies", 3, 16, 8, TrackHint.PLAIN), size("Copy size", 0.3f), f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Turns / loop", -3, 3, 1)),
+        draw { c, p ->
+            val nk = i("count"); val s = 0.15f + p("size") * 0.4f; val d = rad * (1f + p("dist") * 1.5f)
+            for (k in 0 until nk) {
+                val a = TAU * (k.toFloat() / nk + sp * t) - PIF / 2f
+                val pt = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                c.save()
+                c.translate(cos(a) * d, sin(a) * d); c.scale(s, s, cx, cy)
+                drawAt(c, pt, t + k.toFloat() / nk)
+                c.restore()
+            }
+            lay(c, p); true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.SHADOW_CLONES, "Shadow clones", D,
+        "Dark copies pop up on both sides of the element, flicker in and out and swap places, like ninja shadow clones.",
+        listOf(n("count", "Clones / side", 1, 4, 2, TrackHint.PLAIN), f("gap", "Spacing", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Flickers / loop", 1, 8, 2), seed()),
+        draw { c, p ->
+            val nk = i("count"); val gap = bounds.width() * (0.6f + p("gap") * 0.8f); val sc = col("color")
+            for (side in intArrayOf(-1, 1)) for (j in nk downTo 1) {
+                val q = fr(n * t + hash(j, side + 3)); val on = sm(0f, 0.1f, q) * (1f - sm(0.75f, 0.9f, q))
+                copyOn(c, p, bounds.centerX() + side * j * gap, bounds.bottom, 1f - 0.08f * j, alpha = 0.85f * on, cm = solidCm(sc, 0.3f))
+            }
+            lay(c, p); true
+        },
+        colors = listOf(col("color", "Shadow color", 0xFF2A1F3D)), clip = false,
+    )
+    fx(
+        ModType.RAINBOW_COPIES, "Rainbow copies", D,
+        "A row of copies in every color of the rainbow, the colors running down the line while they bob.",
+        listOf(n("count", "Copies", 2, 12, 6, TrackHint.PLAIN), size("Copy size", 0.45f), speed("Cycles / loop", 0, 4, 1)),
+        draw { c, p ->
+            val nk = i("count"); val s = 0.2f + p("size") * 0.6f; val fl = frame
+            for (k in 0 until nk) {
+                val x = fl.left + fl.width() * (k + 0.5f) / nk
+                val hue = 360f * (k.toFloat() / nk + sp * t)
+                copy(c, p, x, fl.bottom - fl.height() * 0.15f + bounds.height() * s * 0.1f * osc(2, k * 0.12f), s, cm = hueCm(hue))
+            }
+            lay(c, p); true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.SNAKE_CHAIN, "Snake chain", D,
+        "A chain of ever smaller copies follows the element's path around a loop, like the tail of a snake.",
+        listOf(n("count", "Copies", 2, 20, 8, TrackHint.PLAIN), ch("path", "Path", 0, "Circle", "Figure 8", "Wave"), f("dist", "Path size", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Laps / loop", -3, 3, 1)),
+        draw { c, p ->
+            val nk = i("count"); val r = fmin * (0.15f + p("dist") * 0.25f)
+            fun at(q: Float): Pair<Float, Float> { val a = TAU * q
+                return when (i("path")) { 1 -> cx + sin(a) * r * 1.3f to cy + sin(2 * a) * r * 0.6f; 2 -> cx + (fr(q) * 2f - 1f) * r * 1.6f to cy + sin(2 * a) * r * 0.4f; else -> cx + cos(a) * r to cy + sin(a) * r * 0.7f }
+            }
+            for (j in nk downTo 1) {
+                val q = sp * t - j * 0.045f; val (x, y) = at(q)
+                copy(c, p, x, y, 0.5f * (1f - 0.85f * j / (nk + 1)), alpha = 0.95f)
+            }
+            val (hx, hy) = at(sp * t); copy(c, p, hx, hy, 0.55f); true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.COPY_FLOOR, "Copy floor", D,
+        "The ground is tiled with copies lying flat in perspective, running toward the horizon and scrolling under the element.",
+        listOf(f("horizon", "Horizon", 0f, 1f, 0.45f, TrackHint.HEIGHT), n("cols", "Across", 2, 10, 5, TrackHint.PLAIN), fogAmt(0.6f), speed("Scrolls / loop", -4, 4, 1)),
+        draw { c, p ->
+            val fl = frame; val hy = fl.top + fl.height() * (0.2f + p("horizon") * 0.6f); val nc = i("cols")
+            val q = fr(sp * t)
+            for (r in 14 downTo 0) {
+                val z = r + 1f - q; val s = pk(z, 1f)
+                val y = hy + (fl.bottom - hy) * s * 1.2f
+                if (y < hy) continue
+                for (j in -nc..nc) {
+                    val x = fl.centerX() + j * fl.width() / nc * s * 1.2f
+                    copy(c, p, x, y, s * 0.8f * fl.width() / nc / max(1f, bounds.width()), sy = 0.35f, cm = depthCm(col("fog"), z / 14f, p("fogK")))
+                }
+            }
+            lay(c, p); true
+        },
+        colors = listOf(fog()), clip = false,
+    )
+    fx(
+        ModType.COPY_WALL, "Copy wall", D,
+        "A wall papered with copies runs off into the distance beside the element, scrolling past like a hallway.",
+        listOf(n("rows", "Rows", 1, 6, 3, TrackHint.PLAIN), ch("side", "Side", 1, "Left", "Right"), fogAmt(0.6f), speed("Scrolls / loop", -4, 4, 1)),
+        draw { c, p ->
+            val fl = frame; val nr = i("rows"); val sg = if (i("side") == 0) -1f else 1f; val q = fr(sp * t)
+            val vx = fl.centerX(); val vy = fl.centerY()
+            for (k in 16 downTo 0) {
+                val z = k + 1f - q; val s = pk(z, 0.5f)
+                val x = vx + sg * fl.width() * 0.5f * s
+                for (r in 0 until nr) {
+                    val y = vy + (r - (nr - 1) / 2f) * fl.height() * 0.6f / nr * s * 2f
+                    copy(c, p, x, y, s * 0.5f / nr * 3f * min(1f, fl.height() / max(1f, bounds.height()) * 0.3f), sy = 1f, cm = depthCm(col("fog"), z / 16f, p("fogK")))
+                }
+            }
+            lay(c, p); true
+        },
+        colors = listOf(fog()), clip = false,
+    )
+    fx(
+        ModType.BOUNCE_HOUSE, "Bounce house", D,
+        "Copies bounce all over the floor at their own rhythm, squashing as they land, near ones big, far ones small.",
+        listOf(n("count", "Copies", 2, 30, 10, TrackHint.PLAIN), f("height", "Bounce height", 0f, 1f, 0.5f, TrackHint.HEIGHT), fogAmt(0.4f), speed("Bounces / loop", 1, 8, 3), seed()),
+        draw { c, p ->
+            val fl = frame; val out = ArrayList<Cp>(); val top = fl.top + fl.height() * 0.45f
+            for (k in 0 until i("count")) {
+                val d = hash(k, 1); val s = 0.2f + 0.5f * d; val gy = top + (fl.bottom - top) * d
+                val q = fr(n * t + hash(k, 2)); val up = 4f * q * (1f - q)
+                val squash = if (q < 0.08f || q > 0.92f) 0.75f else 1f
+                out += Cp(fl.left + fl.width() * hash(k, 3), gy - up * bounds.height() * p("height") * s, s, 1f - d, sy = squash)
+            }
+            drawCopies(c, p, out, col("fog"), p("fogK"), shadow = true); true
+        },
+        colors = listOf(fog()), clip = false,
+    )
+    fx(
+        ModType.CIRCLE_DANCE, "Circle dance", D,
+        "Copies hold hands in a ring around the element on the ground and dance around it, hopping as they go.",
+        listOf(n("count", "Dancers", 3, 14, 6, TrackHint.PLAIN), f("dist", "Ring size", 0f, 1f, 0.5f, TrackHint.WIDTH), size("Dancer size", 0.45f), speed("Turns / loop", -3, 3, 1)),
+        draw { c, p ->
+            val nk = i("count"); val rx = rad * (1.1f + p("dist") * 1.4f); val ry = rx * 0.28f; val s0 = 0.25f + p("size") * 0.5f
+            val out = ArrayList<Cp>()
+            for (k in 0 until nk) {
+                val a = TAU * fr(k.toFloat() / nk + sp * t); val z = -sin(a)
+                val hop = max(0f, sin(TAU * (4 * t + k * 0.5f))) * bounds.height() * 0.07f
+                out += Cp(cx + cos(a) * rx, bounds.bottom + sin(a) * ry - hop, s0 * (1f - 0.25f * z), z + 1f)
+            }
+            drawCopies(c, p, out.filter { it.z > 1f }, 0xFF101018.toInt(), 0.35f, shadow = true)
+            lay(c, p)
+            drawCopies(c, p, out.filter { it.z <= 1f }, 0, 0f, shadow = true); true
+        },
+        clip = false,
+    )
+    fx(
+        ModType.ESCALATOR, "Escalators", D,
+        "Two escalators cross behind the element: copies ride one up and the other down, smaller toward the top.",
+        listOf(n("count", "Per escalator", 2, 10, 5, TrackHint.PLAIN), size("Copy size", 0.35f), speed("Rides / loop", 1, 4, 1)),
+        draw { c, p ->
+            val fl = frame; val nk = i("count"); val s0 = 0.18f + p("size") * 0.4f; val rail = col("rail")
+            for (side in intArrayOf(-1, 1)) {
+                val x0 = fl.centerX() + side * fl.width() * 0.35f; val x1 = fl.centerX() - side * fl.width() * 0.05f
+                val y0 = fl.bottom; val y1 = fl.top + fl.height() * 0.25f
+                stroke(p, rail, max(2f, fmin * 0.02f)); c.drawLine(x0, y0, x1, y1, p)
+                for (k in 0 until nk) {
+                    var q = fr(n * t + k.toFloat() / nk); if (side < 0) q = 1f - q
+                    copyOn(c, p, lerp(x0, x1, q), lerp(y0, y1, q) - fmin * 0.01f, s0 * (1f - 0.4f * q), cm = fogCm(0xFFB8C6D9.toInt(), q * 0.4f))
+                }
+            }
+            lay(c, p); true
+        },
+        colors = listOf(col("rail", "Rails", 0xFF5C6270)), clip = false,
+    )
+    fx(
+        ModType.TUMBLE_COPIES, "Tumbling copies", D,
+        "Copies tumble end over end across the frame at different depths, the near ones big and quick.",
+        listOf(n("count", "Copies", 2, 30, 9, TrackHint.PLAIN), ch("dir", "Going", 0, "Right", "Left"), fogAmt(0.5f), speed("Passes / loop", 1, 4, 1), seed()),
+        draw { c, p ->
+            val fl = frame; val sg = if (i("dir") == 0) 1f else -1f; val out = ArrayList<Cp>()
+            for (k in 0 until i("count")) {
+                val layer = 1 + (hash(k, 1) * 3).toInt(); val q = fr(layer * n * t + hash(k, 2))
+                val x = if (sg > 0) lerp(fl.left - fl.width() * 0.2f, fl.right + fl.width() * 0.2f, q) else lerp(fl.right + fl.width() * 0.2f, fl.left - fl.width() * 0.2f, q)
+                out += Cp(x, fl.top + fl.height() * (0.15f + 0.7f * hash(k, 3)), 0.12f * layer + 0.05f, 3f - layer, rot = sg * 360f * q * layer, feet = false)
+            }
+            drawCopies(c, p, out, col("fog"), p("fogK"))
+            lay(c, p); true
+        },
+        colors = listOf(fog()), clip = false,
+    )
+}
+
+internal fun hypot17(x: Float, y: Float) = sqrt(x * x + y * y)

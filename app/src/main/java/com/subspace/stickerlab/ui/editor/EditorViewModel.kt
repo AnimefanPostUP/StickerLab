@@ -875,13 +875,47 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Adds another sticker from [uri] (gallery / files) as a new element above the selection. */
-    fun addSticker(uri: Uri) = importImage(uri) { name, title ->
+    fun addSticker(uri: Uri) = importImage(uri) { im ->
         val n = _ui.value.doc.elements.count { it.isSticker } + 1
         val el = Element(
-            id = Ids.new("st"), name = title.ifBlank { "Sticker $n" }, kind = ElementKind.STICKER, image = name,
+            id = Ids.new("st"), name = im.title.ifBlank { "Sticker $n" }, kind = ElementKind.STICKER, image = im.name,
             transform = Transform(size = 0.45f, x = 0.5f + 0.08f * (n % 3 - 1), y = 0.5f),
+            sheet = sheetOf(im) ?: com.subspace.stickerlab.data.SpriteSheet(),
         )
         insertElement(el)
+        if (im.sheet != null) showMessage("GIF added as a spritesheet: ${im.sheet.count} frames")
+    }
+
+    /** Spritesheets of pictures imported from GIFs this session: picking one of them for a sticker turns its sheet on. */
+    private val importedSheets = HashMap<String, com.subspace.stickerlab.data.SpriteSheet>()
+
+    /** The sheet of an imported GIF, timed to play whole times per loop near its own speed (null = a still picture). */
+    private fun sheetOf(im: LabStore.Imported): com.subspace.stickerlab.data.SpriteSheet? =
+        im.sheet?.copy(plays = LabStore.sheetPlays(im.seconds, _ui.value.doc.output.seconds))?.also { importedSheets[im.name] = it }
+
+    /**
+     * Sticker [elId] shows picture [name]: a picture imported from a GIF brings its sheet along;
+     * another picture turns the sheet off (its grid stays for turning it on again).
+     */
+    fun setStickerImage(elId: String, name: String) = edit { d ->
+        d.updateElement(elId) { e ->
+            val sh = importedSheets[name]
+            e.copy(image = name, placeholder = false, sheet = sh ?: if (name == e.image) e.sheet else e.sheet.copy(on = false))
+        }
+    }
+
+    /**
+     * Imports a spritesheet for sticker [elId]: a GIF (packed into a grid) or a picture kept whole,
+     * whose grid is the sticker's sheet settings (turned on).
+     */
+    fun importSheet(uri: Uri, elId: String) = importImage(uri, whole = true) { im ->
+        val sh = sheetOf(im)
+        edit { d ->
+            d.updateElement(elId) { e ->
+                e.copy(image = im.name, placeholder = false, sheet = sh ?: e.sheet.copy(on = true))
+            }
+        }
+        showMessage(if (sh != null) "GIF imported: ${sh.count} frames (${sh.cols} × ${sh.rows})" else "Spritesheet imported: set its columns and rows")
     }
 
     /** Adds picture [name] (already in the project) as a new sticker. */
@@ -896,26 +930,27 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Imports a picture into the project's media only (Resources › Media); [then] = e.g. use it for an input field. */
-    fun importMedia(uri: Uri, then: ((String) -> Unit)? = null) = importImage(uri) { name, _ ->
-        if (then != null) then(name) else showMessage("Picture added to Media")
+    fun importMedia(uri: Uri, then: ((String) -> Unit)? = null) = importImage(uri) { im ->
+        sheetOf(im)
+        if (then != null) then(im.name) else showMessage(if (im.sheet != null) "GIF added to Media as a spritesheet" else "Picture added to Media")
     }
 
-    /** Copies the picture at [uri] into the project and loads it, then calls [done] with its file name and title. */
-    private fun importImage(uri: Uri, done: (String, String) -> Unit) {
+    /** Copies the picture at [uri] into the project and loads it, then calls [done] with it ([whole]: no margins trimmed). */
+    private fun importImage(uri: Uri, whole: Boolean = false, done: (LabStore.Imported) -> Unit) {
         val d = dir ?: return
         if (_ui.value.importing) return
         _ui.update { it.copy(importing = true) }
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
                 runCatching {
-                    val (name, title) = LabStore.addImage(ctx, d, uri)
-                    Triple(name, title, LabStore.loadImage(d, name))
+                    val im = LabStore.addImage(ctx, d, uri, whole)
+                    im to LabStore.loadImage(d, im.name)
                 }
             }
-            r.onSuccess { (name, title, bmp) ->
-                withContext(renderThread) { setImages(images + (name to bmp)) }
+            r.onSuccess { (im, bmp) ->
+                withContext(renderThread) { setImages(images + (im.name to bmp)) }
                 _ui.update { it.copy(importing = false) }
-                done(name, title)
+                done(im)
             }.onFailure { e -> _ui.update { it.copy(importing = false, message = "Could not load the picture: ${e.message}") } }
         }
     }
@@ -2486,6 +2521,40 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteMod(modId: String) {
         editSel { el -> el.copy(mods = el.mods.filter { it.id != modId }) }
         edit { Links.prune(it) }
+    }
+
+    /** Element [to] can take effect [m] (it holds a picture or passes effects on; text effects only on Text). */
+    fun canTakeMod(to: Element, m: VisualMod): Boolean =
+        (to.kind.draws || to.kind == ElementKind.FX_BUNDLE || to.kind == ElementKind.CAMERA) &&
+            (!m.type.isText || to.kind == ElementKind.TEXT) && (m.type != ModType.BEND || to.kind.pictured)
+
+    /**
+     * Moves effect [modId] of element [from] onto the top of element [to]'s stack (dropped on its
+     * row in the small hierarchy). What points at the effect's values (links, input fields,
+     * curves, slider ranges, time keys) moves along. One undo step.
+     */
+    fun moveModToElement(from: String, modId: String, to: String) {
+        if (from == to) return
+        val d0 = _ui.value.doc
+        val src = d0.element(from) ?: return
+        val dst = d0.element(to) ?: return
+        val m = src.mods.firstOrNull { it.id == modId } ?: return
+        if (!canTakeMod(dst, m)) { showMessage("${dst.name.ifBlank { dst.kind.label }} cannot take ${com.subspace.stickerlab.data.ModSpecs.spec(m.type).label}"); return }
+        edit { d ->
+            val moved = d.updateElement(from) { e -> e.copy(mods = e.mods.filter { it.id != modId }) }
+                .updateElement(to) { e -> e.copy(mods = e.mods + m) }
+            // the paths of the effect's values: e/<from>/x|xc|xt/<mod>… → e/<to>/…
+            val re = Regex("\"e/" + Regex.escape(from) + "/(x|xc|xt)/" + Regex.escape(modId) + "(?=[\"/])")
+            val js = LabStore.json
+            val part = AnimDoc(links = moved.links, inputs = moved.inputs, drivers = moved.drivers, ranges = moved.ranges, keyframes = moved.keyframes)
+            val text = js.encodeToString(AnimDoc.serializer(), part)
+            val fixed = re.replace(text) { r -> "\"e/$to/${r.groupValues[1]}/$modId" }
+            if (fixed == text) moved else {
+                val p = js.decodeFromString(AnimDoc.serializer(), fixed)
+                moved.copy(links = p.links, inputs = p.inputs, drivers = p.drivers, ranges = p.ranges, keyframes = p.keyframes)
+            }
+        }
+        showMessage("${com.subspace.stickerlab.data.ModSpecs.spec(m.type).label} moved to ${dst.name.ifBlank { dst.kind.label }}")
     }
 
     fun duplicateMod(modId: String) = editSel { el ->

@@ -104,7 +104,7 @@ enum class FxPage(val label: String, val tab: Int, val short: String = label) {
     BG_NOISE("Noise", FxTab.BACKGROUNDS),
     BG_CUTE("Cute", FxTab.BACKGROUNDS),
     BG_THEMES("Themes", FxTab.BACKGROUNDS, "Theme"),
-    BG_OVERLAYS("Overlays", FxTab.BACKGROUNDS, "Layer"),
+    BG_OVERLAYS("Scenes & overlays", FxTab.BACKGROUNDS, "Scene"),
 
     // Screen space tab
     SC_LENS("Lens & film", FxTab.SCREEN, "Lens"),
@@ -139,6 +139,7 @@ enum class FxCat(val label: String, val page: FxPage) {
     COLOR_SHIFT("Color shifts", FxPage.FX_COLOR),
     COLOR("Adjust & recolor", FxPage.FX_COLOR),
     FILTER("Photo & film looks", FxPage.FX_COLOR),
+    CAM_FILTER("Camera filters", FxPage.FX_COLOR),
     // Effects › Style: the whole picture redrawn in another medium
     RETRO("Retro & screens", FxPage.FX_STYLE),
     STYLIZE("Drawn & painted", FxPage.FX_STYLE),
@@ -158,6 +159,7 @@ enum class FxCat(val label: String, val page: FxPage) {
     WARP_SQUISH("Squish & stretch", FxPage.FX_DEFORM),
     REPEAT("Mirror & repeat", FxPage.FX_DEFORM),
     SMEAR("Smear & fade", FxPage.FX_DEFORM),
+    CROWD("Crowds & formations", FxPage.FX_DEFORM),
     // Effects › Glitch
     GLITCH("Glitch", FxPage.FX_GLITCH),
     BLUR("Blur & echoes", FxPage.FX_GLITCH),
@@ -185,6 +187,11 @@ enum class FxCat(val label: String, val page: FxPage) {
     PATTERNS("Patterns & backdrops", FxPage.BG_BASICS),
     WEATHER("Weather & sky", FxPage.BG_OVERLAYS),
     PARTICLES("Floating & party", FxPage.BG_OVERLAYS),
+    SCENE_CITY("City & streets", FxPage.BG_OVERLAYS),
+    SCENE_LAND("Landscapes", FxPage.BG_OVERLAYS),
+    SCENE_SPACE("Planets & space", FxPage.BG_OVERLAYS),
+    SCENE_SMOKE("Smoke & fire", FxPage.BG_OVERLAYS),
+    SCENE_DEBRIS("Debris & objects", FxPage.BG_OVERLAYS),
 
     // Screen space tab ([ScreenSpace]): on the screen, not in the scene
     SCREEN_LENS("On the lens", FxPage.SC_LENS),
@@ -277,6 +284,13 @@ object FxCategories {
             BLACKLIGHT, PHOTO_DEVELOP,
         )
         put(
+            FxCat.CAM_FILTER,
+            CAM_VIVID, CAM_VIVID_WARM, CAM_VIVID_COOL, CAM_DRAMATIC, CAM_DRAMATIC_WARM, CAM_DRAMATIC_COOL, CAM_MONO,
+            CAM_SILVERTONE, CAM_CHARCOAL, CAM_SUNNY, CAM_CHILLY, CAM_PASTEL, CAM_ROSY, CAM_PEACHY, CAM_MINT,
+            CAM_LAVENDER, CAM_CRISP, CAM_MOODY, CAM_PORTRAIT_FILM, CAM_SLIDE_FILM, CAM_INSTANT, CAM_SEVENTIES,
+            CAM_DESERT, CAM_FOREST, CAM_OCEAN, CAM_TASTY, CAM_SOFT_GLOW, CAM_NIGHT_OUT, CAM_MUTED, CAM_ESPRESSO,
+        )
+        put(
             FxCat.RETRO,
             SCANLINES, JPEG, LED, SCREEN, DITHER, RETRO_PALETTE, LOW_RES, TERMINAL_GREEN, PIXEL_ART, SECURITY_CAM,
             POCKET_LCD, TELETEXT, E_INK, OSCILLOSCOPE, INTERLACE, DOT_MATRIX, VISION, ASCII_ART,
@@ -358,6 +372,15 @@ object FxCategories {
             SMUDGE, BURST_SMEAR, SWIRL_SMEAR, SQUEEGEE, RAIN_WASH, FRAYED_EDGES, FEATHER_EDGES,
         )
         put(
+            FxCat.CROWD,
+            DEPTH_QUEUE, PYRAMID_STACK, ARMY_RANKS, CHORUS_LINE, CROWD_SEA, ORBIT_COPIES, CAROUSEL_COPIES,
+            TUNNEL_COPIES, STAIRWAY_COPIES, DOMINO_ROW, FLOCK_COPIES, GALAXY_COPIES, WAVE_GRID, STADIUM_WAVE,
+            HELIX_COPIES, COPY_RAIN, FLOATING_COPIES, CONGA_LINE, TOTEM_STACK, SIZE_LINEUP, INFINITE_MIRRORS,
+            CLONE_BURST, FERRIS_WHEEL, STARBURST_COPIES, HEX_COPIES, CHECKER_COPIES, DEPTH_SCATTER, HYPER_FLYBY,
+            FORMATION_MORPH, ECHO_LADDER, TIME_RING, SHADOW_CLONES, RAINBOW_COPIES, SNAKE_CHAIN, COPY_FLOOR,
+            COPY_WALL, BOUNCE_HOUSE, CIRCLE_DANCE, ESCALATOR, TUMBLE_COPIES,
+        )
+        put(
             FxCat.GLITCH,
             GLITCH, RGB_SPLIT, BLOCK_GLITCH, SLICE_SHIFT, SCREEN_TEAR, SIGNAL_LOSS, V_ROLL, DATAMOSH, PIXEL_SORT, PIXELATE,
             BIT_CRUSH, ROLLING_SHUTTER, ANAGLYPH, FUZZ,
@@ -406,6 +429,38 @@ object FxCategories {
             CONFETTI, BUBBLES, FIREFLIES, EMBERS, DUST_MOTES, BOKEH_LIGHTS, GLITTER_RAIN, BALLOONS, FIREWORKS, PAPER_PLANES,
             CODE_RAIN, MONEY_RAIN, STREAMERS,
             DANDELION_SEEDS, PARTY_POPPERS, CANDY_RAIN, POPCORN, JELLYFISH, BIRDS_FLYING, FISH_SCHOOL,
+        )
+        put(
+            FxCat.SCENE_CITY,
+            CITY_SKYLINE, CITY_NIGHTS, NEON_STREET, HIGHWAY, STREET_CROSSING, ELEVATED_TRAIN, ROOFTOPS,
+            RAINY_DOWNTOWN, SUBWAY_RIDE, CITY_FLYOVER, SKYSCRAPER_CLIMB, CYBER_CITY, SUBURB, HARBOR,
+            CONSTRUCTION_SITE, SUNSET_CITY, BILLBOARDS, BRIDGE_CROSSING, OLD_TOWN, OFFICE_WINDOWS, TAXI_RIDE,
+            FLYING_CARS,
+        )
+        put(
+            FxCat.SCENE_LAND,
+            ROLLING_HILLS, MOUNTAIN_RANGE, PINE_FOREST, DESERT_DUNES, OCEAN_WAVES, BEACH_SHORE, MEADOW, SNOWY_PEAKS,
+            VOLCANO, WATERFALL, RIVER_FLOW, FARM_FIELDS, ISLAND, CANYON, JUNGLE, AUTUMN_PARK, NIGHT_LAKE, ICEBERGS,
+            SAVANNA, WIND_FARM, TRAIN_WINDOW, CLOUD_SEA,
+        )
+        put(
+            FxCat.SCENE_SPACE,
+            RINGED_PLANET, SOLAR_SYSTEM, MOON_SURFACE, ASTEROID_BELT, SPACE_DEBRIS, GAS_GIANT, PLANET_RISE, NEBULA,
+            SPACE_STATION, WARP_SPEED, COMET_FLYBY, ACCRETION_DISK, BINARY_STARS, MOON_ORBITS, SATELLITES,
+            ROCKET_FLYBY, UFO_FLYBY, ALIEN_PLANET, PULSAR, SPIRAL_GALAXY,
+        )
+        put(
+            FxCat.SCENE_SMOKE,
+            SMOKE_PLUME, CAMPFIRE, CHIMNEY_SMOKE, SMOKE_SCREEN, EXHAUST_PUFFS, FIRE_WALL, FIREBALL_ORBIT,
+            GROUND_FIRES, WELD_SPARKS, EMBER_STORM, STEAM_VENTS, TORCHES, INFERNO, FIRE_TORNADO, SMOKE_WAKE,
+            FOG_BANK, FLAME_CIRCLE, CANDLES, EXPLOSION, COLOR_SMOKE,
+        )
+        put(
+            FxCat.SCENE_DEBRIS,
+            FLYING_DEBRIS, RUBBLE_FALL, GLASS_BURST, PAPER_STORM, LEAF_STORM, FLOATING_CRATES, FLYING_BOOKS,
+            TORNADO, CARS_PASSING, PLANES_FLYBY, HOT_AIR_BALLOONS, SHIPS_SAILING, FREIGHT_TRAIN, HELICOPTERS, KITES,
+            FLOATING_ISLANDS, GEARS, SKY_LANTERNS, FLOATING_SHAPES, LOWPOLY_ROCKS, TOY_BLOCKS, SPINNING_COINS,
+            BOUNCING_BALLS, FALLING_FEATHERS, METEOR_SHOWER, SCRAP_WHIRL,
         )
         // ---- Screen space tab ([ScreenSpace]) ----------------------------------------------------
         put(

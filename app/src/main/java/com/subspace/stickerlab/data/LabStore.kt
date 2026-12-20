@@ -52,10 +52,20 @@ object LabStore {
 
     /** New project from an image (PNG with transparency, typically from StickerCreator). */
     fun create(ctx: Context, uri: Uri, doc: AnimDoc, folder: String? = null): String {
-        val bmp = decode(ctx, uri)
         val title = displayName(ctx, uri)?.substringBeforeLast('.').orEmpty()
-        return create(ctx, bmp, doc, title, folder)
+        // an animated GIF: the first sticker shows it as a spritesheet
+        val gif = runCatching { gifSheet(ctx, uri) }.getOrNull()
+        if (gif != null) {
+            val up = Migration.upgrade(doc)
+            val sheet = gif.sheet.copy(plays = sheetPlays(gif.seconds, up.output.seconds))
+            return create(ctx, gif.bitmap, up.copy(elements = up.elements.map { if (it.image == STICKER) it.copy(sheet = sheet) else it }), title, folder)
+        }
+        return create(ctx, decode(ctx, uri), doc, title, folder)
     }
+
+    /** How many times a GIF [gifSeconds] long plays in a loop [loopSeconds] long: whole times, the nearest to its own speed. */
+    fun sheetPlays(gifSeconds: Float, loopSeconds: Float): Int =
+        if (gifSeconds <= 0f) 1 else (loopSeconds / gifSeconds).roundToInt().coerceIn(1, 20)
 
     fun create(ctx: Context, sticker: Bitmap, doc: AnimDoc, title: String, folder: String? = null): String {
         val id = "lab_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().take(4)
@@ -95,15 +105,72 @@ object LabStore {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         })) { "Picture $name missing" }
 
-    /** Adds another sticker to project [d] (decoded like an import); returns its file name. */
-    fun addImage(ctx: Context, d: File, uri: Uri): Pair<String, String> {
-        val bmp = decode(ctx, uri)
+    /** A picture added to a project: its file [name], a [title] from the file name, and when it was an animated GIF its [sheet] and length ([seconds]). */
+    class Imported(val name: String, val title: String, val sheet: SpriteSheet? = null, val seconds: Float = 0f)
+
+    /**
+     * Adds another sticker to project [d] (decoded like an import); returns its file name. An
+     * animated GIF becomes a spritesheet ([gifSheet]); [whole] = keep the picture as it is (no
+     * margins trimmed: a spritesheet's grid must stay).
+     */
+    fun addImage(ctx: Context, d: File, uri: Uri, whole: Boolean = false): Imported {
+        val gif = runCatching { gifSheet(ctx, uri) }.getOrNull()
+        val bmp = gif?.bitmap ?: if (whole) decodeWhole(ctx, uri) else decode(ctx, uri)
         val title = displayName(ctx, uri)?.substringBeforeLast('.').orEmpty()
         var n = 2
         while (File(d, "sticker_$n.png").exists()) n++
         val name = "sticker_$n.png"
         File(d, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        return name to title
+        return Imported(name, title, gif?.sheet, gif?.seconds ?: 0f)
+    }
+
+    /** An animated GIF packed into one picture: its frames in a grid ([sheet]), [seconds] long. */
+    class GifSheet(val bitmap: Bitmap, val sheet: SpriteSheet, val seconds: Float)
+
+    /** Most frames a GIF keeps (more are dropped evenly) and the largest sheet edge. */
+    const val GIF_MAX_FRAMES = 64
+    const val SHEET_MAX_EDGE = 2048
+
+    /** The animated GIF at [uri] as a spritesheet; null when it is not a GIF or has one frame. */
+    fun gifSheet(ctx: Context, uri: Uri): GifSheet? {
+        val bytes = ctx.contentResolver.openInputStream(uri)?.use { inp ->
+            val head = ByteArray(6)
+            if (inp.read(head) < 6 || !com.subspace.stickerlab.gif.GifDecoder.isGif(head)) return null
+            head + inp.readBytes()
+        } ?: return null
+        return gifSheet(bytes)
+    }
+
+    fun gifSheet(bytes: ByteArray): GifSheet? {
+        val g = com.subspace.stickerlab.gif.GifDecoder.decode(bytes, GIF_MAX_FRAMES)
+        if (g.frames.size < 2) return null
+        val (cols, rows, fit) = com.subspace.stickerlab.anim.SpriteSheets.layout(g.frames.size, g.width, g.height, SHEET_MAX_EDGE)
+        val k = minOf(fit, MAX_EDGE.toFloat() / max(g.width, g.height))
+        val cw = (g.width * k).roundToInt().coerceAtLeast(1); val ch = (g.height * k).roundToInt().coerceAtLeast(1)
+        val sheet = Bitmap.createBitmap(cols * cw, rows * ch, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(sheet)
+        val p = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        for ((i, px) in g.frames.withIndex()) {
+            val f = Bitmap.createBitmap(px, g.width, g.height, Bitmap.Config.ARGB_8888)
+            val x = (i % cols) * cw; val y = (i / cols) * ch
+            c.drawBitmap(f, null, android.graphics.Rect(x, y, x + cw, y + ch), p)
+            f.recycle()
+        }
+        return GifSheet(sheet, SpriteSheet(on = true, cols = cols, rows = rows, frames = g.frames.size), g.seconds)
+    }
+
+    /** Decodes [uri] as ARGB_8888 at most [SHEET_MAX_EDGE], nothing trimmed (spritesheets). */
+    fun decodeWhole(ctx: Context, uri: Uri): Bitmap {
+        val src = ImageDecoder.createSource(ctx.contentResolver, uri)
+        val bmp = ImageDecoder.decodeBitmap(src) { dec, info, _ ->
+            dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val m = max(info.size.width, info.size.height)
+            if (m > SHEET_MAX_EDGE) {
+                val s = SHEET_MAX_EDGE.toFloat() / m
+                dec.setTargetSize((info.size.width * s).roundToInt().coerceAtLeast(1), (info.size.height * s).roundToInt().coerceAtLeast(1))
+            }
+        }
+        return if (bmp.config == Bitmap.Config.ARGB_8888) bmp else bmp.copy(Bitmap.Config.ARGB_8888, false)
     }
 
     fun saveDoc(d: File, doc: AnimDoc) {

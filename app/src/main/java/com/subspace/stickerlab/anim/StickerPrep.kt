@@ -10,7 +10,14 @@ import kotlin.math.sqrt
  * The sticker ready for drawing: [sticker] with the color key applied, and [keyMask] (alpha =
  * what the key removed) for patterns shown in the keyed-out area. Both have the same size.
  */
-class PreparedSticker(val sticker: Bitmap, val keyMask: Bitmap?, /** Text pictures: the long edge they were drawn for ([TextPictures.layout]). */ val edge: Int = 0)
+class PreparedSticker(
+    val sticker: Bitmap, val keyMask: Bitmap?,
+    /** Text pictures: the long edge they were drawn for ([TextPictures.layout]). */ val edge: Int = 0,
+    /** A frame cut out of a spritesheet ([SpriteSheets.frame]): the whole prepared sheet (particles pick their own cells). */
+    val sheetOf: PreparedSticker? = null,
+    /** The sheet's grid and timing when this is one of its frames. */
+    val sheet: com.subspace.stickerlab.data.SpriteSheet? = null,
+)
 
 object StickerPrep {
     /**
@@ -153,7 +160,9 @@ class StickerCache(
     override fun get(el: com.subspace.stickerlab.data.Element): PreparedSticker? {
         val src = images()[el.image] ?: return null
         // sizes in steps, so dragging the size slider does not re-key every frame
-        val want = edgeFor(el).coerceAtLeast(16)
+        // a spritesheet: each frame needs the edge, so the sheet that many cells more
+        val cells = if (el.sheet.active) max(el.sheet.cols, el.sheet.rows).coerceAtLeast(1) else 1
+        val want = (edgeFor(el) * cells).coerceAtLeast(16)
         val edge = (Math.ceil(want / 64.0) * 64).toInt().coerceAtMost(max(src.width, src.height))
         val key = el.effectiveKey
         val k = K(el.image, key, edge)

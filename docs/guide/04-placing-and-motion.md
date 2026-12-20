@@ -16,6 +16,23 @@ The other foldouts depend on the kind of element: the picture of a sticker, the 
 the settings of a particle system (count, life, emitter, speed, gravity, colors…), the anchor it
 turns around.
 
+## Animated stickers: spritesheets and GIFs
+
+A sticker can play a **spritesheet**: one picture split into a grid of frames. Open the
+**Element** tab and fold out **Spritesheet**:
+
+- **Import GIF or spritesheet** picks a GIF, PNG or WebP. A GIF's frames are packed into a sheet
+  for you, with the columns, rows and frame count already set.
+- **Columns / Rows / Frames** for a sheet you drew yourself (Frames can be less than
+  columns × rows when the last row is not full).
+- **Plays per loop** fits the animation to the loop a whole number of times, so it always loops
+  cleanly. **Frames per second** plays it at a fixed speed instead.
+- **Offset** starts it at another frame; **Ping-pong** plays it forward, then back.
+
+Particles use it too: set a particle system's shape to **Sticker** and pick a sticker that has a
+spritesheet. **Sheet frames** then chooses how each particle plays it: with the sticker's timing, once
+over its life, a random still frame, or looping from its own start.
+
 ## The value popup: copy, paste, link
 
 <img src="screens/value-popup.jpg" width="300">

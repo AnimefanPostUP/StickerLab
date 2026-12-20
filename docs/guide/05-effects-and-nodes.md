@@ -32,6 +32,8 @@ Effects stack like layers: **number 1 is applied first**, the top card last.
 On each effect card:
 
 - **Name**: tap to fold the card, hold to fold all. The drag handle on the left reorders.
+  Drag it onto a row of the small hierarchy instead: the row lights up, and when you let go the
+  effect **moves to that element** (its links and keyframes go with it).
 - **Blend chip** (for example *Color ▾*): **tap = next blend mode**, **hold = menu of all modes**.
   On a **Background**, the first effect that draws has nothing below it inside the element, so its
   chip is outlined in orange and reads *Scene: Normal ▾*: it sets how the whole Background blends

@@ -28,7 +28,12 @@ import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.LocationCity
+import androidx.compose.material.icons.filled.Landscape
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Icecream
@@ -56,6 +61,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.filled.Close
@@ -259,15 +265,36 @@ fun EffectsPanel(
     shown.forEachIndexed { i, m ->
         androidx.compose.runtime.key(m.id) {
             val dragging = dragId == m.id
-            val handle = Modifier.pointerInput(m.id, holdToDrag) {
+            // where the handle is on the screen: the finger's place for a drop on the small hierarchy
+            var handleAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+            // the finger where the drag began (root) and how far it went since (the card moves under it, so not from its position)
+            var dragFrom by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+            var dragGone by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+            val handle = Modifier.onGloballyPositioned { handleAt = it.positionInRoot() }.pointerInput(m.id, holdToDrag) {
                 detectHandleDrag(
                     holdMs = if (holdToDrag) HANDLE_HOLD_MS else 0L,
-                    onDragStart = { dragId = m.id; dragY = 0f; if (holdToDrag) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) },
-                    onDragEnd = { dragId = null; dragY = 0f; vm.commit() },
-                    onDragCancel = { dragId = null; dragY = 0f; vm.commit() },
+                    onDragStart = {
+                        dragId = m.id; dragY = 0f; dragFrom = null; dragGone = androidx.compose.ui.geometry.Offset.Zero
+                        if (holdToDrag) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        FxDragDrop.start(el.id, m.id) { id -> vm.ui.value.doc.element(id)?.let { vm.canTakeMod(it, m) } == true }
+                    },
+                    onDragEnd = {
+                        dragId = null; dragY = 0f
+                        val to = FxDragDrop.end()
+                        if (to != null) vm.moveModToElement(el.id, m.id, to) else vm.commit()
+                    },
+                    onDragCancel = { dragId = null; dragY = 0f; FxDragDrop.end(); vm.commit() },
                 ) { change, amount ->
                     change.consume()
+                    val before = FxDragDrop.hover
+                    val from0 = dragFrom ?: (handleAt + change.position - amount).also { dragFrom = it }
+                    dragGone += amount
+                    FxDragDrop.pos = from0 + dragGone
+                    val now = FxDragDrop.hover
+                    if (now != null && now != before) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                     dragY += amount.y
+                    // over the small hierarchy: dropping onto an element, not reordering here
+                    if (FxDragDrop.overRows) return@detectHandleDrag
                     // past half of the neighbour: they swap (down the list = earlier in the stack)
                     val list = shownNow
                     val idx = list.indexOfFirst { it.id == m.id }
@@ -660,6 +687,7 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.COLOR_SHIFT -> Icons.Filled.Gradient
     FxCat.COLOR -> Icons.Filled.Palette
     FxCat.FILTER -> Icons.Filled.FilterVintage
+    FxCat.CAM_FILTER -> Icons.Filled.CameraAlt
     FxCat.RETRO -> Icons.Filled.Tv
     FxCat.STYLIZE -> Icons.Filled.Brush
     FxCat.STYLE_PRINT -> Icons.Filled.Print
@@ -675,6 +703,7 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.ELEMENTAL -> Icons.Filled.Bolt
     FxCat.BLUR -> Icons.Filled.BlurOn
     FxCat.SMEAR -> Icons.Filled.Air
+    FxCat.CROWD -> Icons.Filled.Groups
     FxCat.GLITCH -> Icons.Filled.BrokenImage
     FxCat.WARP -> Icons.Filled.Waves
     FxCat.REPEAT -> Icons.Filled.AutoAwesomeMosaic
@@ -696,6 +725,11 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.PATTERNS -> Icons.Filled.Wallpaper
     FxCat.WEATHER -> Icons.Filled.Cloud
     FxCat.PARTICLES -> Icons.Filled.Celebration
+    FxCat.SCENE_CITY -> Icons.Filled.LocationCity
+    FxCat.SCENE_LAND -> Icons.Filled.Landscape
+    FxCat.SCENE_SPACE -> Icons.Filled.Public
+    FxCat.SCENE_SMOKE -> Icons.Filled.LocalFireDepartment
+    FxCat.SCENE_DEBRIS -> Icons.Filled.Category
     FxCat.SCREEN_LENS -> Icons.Filled.Videocam
     FxCat.SCREEN_FILM -> Icons.Filled.Movie
     FxCat.SCREEN_EYES -> Icons.Filled.Visibility

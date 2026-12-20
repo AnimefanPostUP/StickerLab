@@ -15,7 +15,9 @@ There are three ways to start a project. Each import becomes its own project.
    You can also share a sticker from StickerCreator with *Share › Animate in Sticker Lab*.
 2. **Gallery** takes any picture from the photo picker.
 3. **Files** opens the file browser. Use it for PNG or WebP files with a transparent
-   background: the transparency is kept.
+   background: the transparency is kept. An **animated GIF** is turned into a spritesheet (up to
+   64 frames), so the sticker plays the GIF's frames in the loop. See
+   [Spritesheets](04-placing-and-motion.md#animated-stickers-spritesheets-and-gifs).
 
 Tip: the panel with these buttons folds away. Tap the handle under it or drag it up.
 

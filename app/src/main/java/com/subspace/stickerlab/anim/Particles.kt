@@ -221,7 +221,14 @@ class ParticleDrawer(private val frame: Float) {
         anchor: PointF? = null,
         /** The stops of the system's gradient variable (gradient color modes). */
         gradient: List<com.subspace.stickerlab.data.Gradients.Stop>? = null,
+        /** The sprite is this spritesheet (all of it in [sprite]): each particle shows one of its frames ("sheetMode"). */
+        sheet: com.subspace.stickerlab.data.SpriteSheet? = null,
+        /** The loop's length in seconds (a sheet's frames per second). */
+        seconds: Float = 1f,
     ) {
+        this.sheet = if (sprite != null && sheet != null && sheet.active) sheet else null
+        sheetMode = el.particle("sheetMode").roundToInt()
+        sheetT = t; sheetSeconds = seconds
         val behind0 = systemAt != null && el.particle("leaveBehind") > 0.5f
         val rot0 = MatrixMath.rotation(system)
         val ps = sim.simulate(el, t, { tb -> if (behind0) MatrixMath.rotation(systemAt!!(tb)) else rot0 }, anchor, gradient)
@@ -300,19 +307,39 @@ class ParticleDrawer(private val frame: Float) {
         paint.alpha = (Color.alpha(p.color) * p.alpha).roundToInt().coerceIn(0, 255)
         if (p.stretch != 1f) c.scale(p.stretch, 1f / sqrt(p.stretch))
         if (shape == ParticleSpecs.SHAPE_STICKER && sprite != null) {
+            // tint only through the alpha (keep the sticker's colors)
+            paint.color = Color.WHITE
+            paint.alpha = (255 * p.alpha).roundToInt().coerceIn(0, 255)
+            val sh = sheet
+            if (sh != null) {
+                val cr = SpriteSheets.cell(sh, sprite.width, sprite.height, frameOf(p))
+                val k = 2f * r / max(cr.width(), cr.height())
+                val hw = cr.width() * k / 2f; val hh = cr.height() * k / 2f
+                c.drawBitmap(sprite, cr, RectF(-hw, -hh, hw, hh), paint)
+                return
+            }
             val k = 2f * r / max(sprite.width, sprite.height)
             val m = Matrix()
             m.setTranslate(-sprite.width / 2f, -sprite.height / 2f)
             m.postScale(k, k)
-            // tint only through the alpha (keep the sticker's colors)
-            paint.color = Color.WHITE
-            paint.alpha = (255 * p.alpha).roundToInt().coerceIn(0, 255)
             c.drawBitmap(sprite, m, paint)
             return
         }
         // confetti: a flat piece turning in 3D (width follows its rotation)
         val k = if (shape == 9) confettiWidth(p.rotation) else 1f
         shapeBody(c, shape, r, softness, p.color, k)
+    }
+
+    /** The spritesheet of the sprite this draw (null = a plain picture), and how its frames are picked. */
+    private var sheet: com.subspace.stickerlab.data.SpriteSheet? = null
+    private var sheetMode = 0
+    private var sheetT = 0f
+    private var sheetSeconds = 1f
+
+    /** The sheet frame particle [p] shows now. */
+    private fun frameOf(p: ParticleSystem.P): Int {
+        val sh = sheet ?: return 0
+        return SpriteSheets.particleFrame(sh, sheetMode, sheetT, sheetSeconds, p.age, hash01(p.seed, 91, 5))
     }
 
     /** A shape drawn once in white ([cell]): its picture and its half size in particle radii (with the edge room). */
@@ -334,6 +361,8 @@ class ParticleDrawer(private val frame: Float) {
         5 -> 2f to 0.2f
         7, 10 -> 1.1f to 1.1f
         9 -> 1f to 0.55f
+        12 -> 1.15f to 1.05f
+        13 -> 0.9f to 1.35f
         else -> 1f to 1f
     }
 
@@ -373,7 +402,11 @@ class ParticleDrawer(private val frame: Float) {
         if (verts.size < n * 8) { verts = FloatArray(n * 8); texs = FloatArray(n * 8); colors = IntArray(n * 4); indices = ShortArray(n * 6) }
         val sysScale0 = MatrixMath.scale(system)
         val sysRot0 = MatrixMath.rotation(system)
-        val tw = tex.width.toFloat(); val th = tex.height.toFloat()
+        val sh = if (useSprite) sheet else null
+        // one cell of a sheet, or the whole picture
+        val cell0 = sh?.let { SpriteSheets.cell(it, tex.width, tex.height, 0) }
+        // (a cell is read half a pixel inside its edges: no bleeding from the cells beside it)
+        val tw = cell0?.let { it.width() - 1f } ?: tex.width.toFloat(); val th = cell0?.let { it.height() - 1f } ?: tex.height.toFloat()
         // the sprite fills 2 radii along its longer side
         val spriteK = 2f / max(tw, th)
         val pt = FloatArray(2)
@@ -400,8 +433,10 @@ class ParticleDrawer(private val frame: Float) {
             val v = q * 8
             fun corner(i: Int, lx: Float, ly: Float) { verts[v + i * 2] = x + lx * ca - ly * sa; verts[v + i * 2 + 1] = y + lx * sa + ly * ca }
             corner(0, -hx, -hy); corner(1, hx, -hy); corner(2, hx, hy); corner(3, -hx, hy)
-            texs[v] = 0f; texs[v + 1] = 0f; texs[v + 2] = tw; texs[v + 3] = 0f
-            texs[v + 4] = tw; texs[v + 5] = th; texs[v + 6] = 0f; texs[v + 7] = th
+            var u0 = 0f; var v0 = 0f
+            if (sh != null) { val cr = SpriteSheets.cell(sh, tex.width, tex.height, frameOf(p)); u0 = cr.left + 0.5f; v0 = cr.top + 0.5f }
+            texs[v] = u0; texs[v + 1] = v0; texs[v + 2] = u0 + tw; texs[v + 3] = v0
+            texs[v + 4] = u0 + tw; texs[v + 5] = v0 + th; texs[v + 6] = u0; texs[v + 7] = v0 + th
             val col = if (useSprite) Color.argb(a, 255, 255, 255) else (p.color and 0x00FFFFFF) or (a shl 24)
             val ci = q * 4
             colors[ci] = col; colors[ci + 1] = col; colors[ci + 2] = col; colors[ci + 3] = col
@@ -482,7 +517,55 @@ class ParticleDrawer(private val frame: Float) {
                 }
                 paint.style = Paint.Style.FILL
             }
+            // smoke puff: soft lumps
+            12 -> {
+                val cc = col0 and 0x00FFFFFF
+                for (j in 0 until 4) {
+                    val a = TAU * j / 4f + 0.6f; val d = if (j == 0) 0f else r * 0.38f
+                    val lx = cos(a) * d; val ly = sin(a) * d * 0.8f; val lr = r * (if (j == 0) 0.75f else 0.55f)
+                    paint.shader = RadialGradient(lx, ly, lr, intArrayOf(col0, (cc or (0x88 shl 24)), cc), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+                    c.drawCircle(lx, ly, lr, paint)
+                }
+                paint.shader = null
+            }
+            // flame: a tongue pointing up, soft at its base
+            13 -> {
+                path.reset()
+                path.moveTo(0f, -r * 1.3f)
+                path.cubicTo(r * 0.25f, -r * 0.7f, r * 0.85f, -r * 0.1f, r * 0.7f, r * 0.45f)
+                path.cubicTo(r * 0.55f, r * 0.95f, -r * 0.55f, r * 0.95f, -r * 0.7f, r * 0.45f)
+                path.cubicTo(-r * 0.85f, -r * 0.1f, -r * 0.25f, -r * 0.7f, 0f, -r * 1.3f)
+                path.close()
+                c.drawPath(path, paint)
+            }
+            // rock: a lumpy stone
+            14 -> {
+                path.reset()
+                for (j in 0 until ROCK.size) {
+                    val a = TAU * j / ROCK.size; val rr = r * ROCK[j]
+                    if (j == 0) path.moveTo(cos(a) * rr, sin(a) * rr) else path.lineTo(cos(a) * rr, sin(a) * rr)
+                }
+                path.close()
+                c.drawPath(path, paint)
+            }
+            // shard: a thin broken splinter
+            15 -> {
+                path.reset()
+                path.moveTo(-r, -r * 0.15f); path.lineTo(r * 0.2f, -r * 0.35f); path.lineTo(r, r * 0.05f); path.lineTo(-r * 0.3f, r * 0.3f)
+                path.close()
+                c.drawPath(path, paint)
+            }
+            // ember: a hot core with a glow
+            16 -> {
+                val cc = col0 and 0x00FFFFFF
+                paint.shader = RadialGradient(0f, 0f, r, intArrayOf(col0, col0, cc or (0x55 shl 24), cc), floatArrayOf(0f, 0.22f, 0.45f, 1f), Shader.TileMode.CLAMP)
+                c.drawCircle(0f, 0f, r, paint)
+                paint.shader = null
+            }
             else -> c.drawCircle(0f, 0f, r, paint)
         }
     }
 }
+
+/** The rock particle's outline: radius per corner. */
+private val ROCK = floatArrayOf(1f, 0.82f, 0.95f, 0.7f, 0.9f, 0.78f, 1f, 0.86f)

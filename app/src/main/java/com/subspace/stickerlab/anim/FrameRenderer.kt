@@ -195,7 +195,10 @@ class SceneEval(
                         // drawn sharp for its size in the frame (in steps, so small changes reuse the picture)
                         val edge = ceil(s * el.transform.size * max(1f, el.transform.maxScale) * 1.3f / 32f).toInt() * 32
                         if (el.kind == ElementKind.TEXT) TextPictures.get(el.text, edge) else ShapePictures.get(el, edge)
-                    } else src.get(el)
+                    } else src.get(el)?.let { p ->
+                        // a spritesheet: the frame shown now, cut out
+                        if (!el.sheet.active) p else SpriteSheets.frame(p, el.sheet, SpriteSheets.index(el.sheet, t, doc.output.seconds))
+                    }
                     sticker?.let { p ->
                         val w = p.sticker.width; val h = p.sticker.height
                         val base = s * el.transform.size / max(w, h).coerceAtLeast(1)
@@ -1632,7 +1635,10 @@ class FrameRenderer(
     private fun drawParticles(ev: SceneEval, st: ElementState, t: Float, c: Canvas) {
         val el = st.el
         val spriteEl = ev.doc.element(el.particleSprite)?.takeIf { it.kind.pictured }
-        val sprite = spriteEl?.let { ev.state(it.id)?.sticker?.sticker }
+        val prep = spriteEl?.let { ev.state(it.id)?.sticker }
+        // a spritesheet sticker: the whole sheet, each particle picks its own frame
+        val sprite = prep?.sheetOf?.sticker ?: prep?.sticker
+        val sheet = prep?.sheet?.takeIf { prep.sheetOf != null }
         // "Leave behind": where the system was when a particle was born (sampled, cached per frame)
         val at = HashMap<Int, Matrix>()
         // "Anchor" space: the anchor in the system's own space
@@ -1651,7 +1657,7 @@ class FrameRenderer(
                 // a felt drift: where it was then, the short way round the loop
                 drift(ev, el.id, tk)?.let { p -> Matrix(m).apply { postTranslate(p.x, p.y) } } ?: m
             }
-        }, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient))
+        }, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient), sheet, ev.doc.output.seconds)
         c.restoreToCount(n)
     }
 
@@ -1848,7 +1854,7 @@ class FrameRenderer(
             com.subspace.stickerlab.data.ModType.SCREEN, com.subspace.stickerlab.data.ModType.FUZZ,
             com.subspace.stickerlab.data.ModType.FOG, com.subspace.stickerlab.data.ModType.FISHEYE,
             com.subspace.stickerlab.data.ModType.TWIRL, com.subspace.stickerlab.data.ModType.RIPPLE,
-        )
+        ) + CamLooks.TYPES // the camera filters: one fixed grade, grain that does not move
 
         /** [el]'s text effects (letters drawn one by one): only a Text has them. */
         internal fun textMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> =

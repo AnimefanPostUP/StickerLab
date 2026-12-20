@@ -303,6 +303,27 @@ enum class ModType {
     FLASHBANG, ELECTRIC_SHOCK, POISONED, FREEZING, HEALING, WARNING_BEACON, OVERHEAT,
     // ---- sixteenth set: the Node effect, a graph of nodes (anim/Node*.kt, docs/node-effects.md) ----
     NODE_FX,
+    // ---- seventeenth set: 150 moving scenes, smoke & fire, debris & objects, crowds of copies (anim/GenFx17*.kt) ----
+    DEPTH_QUEUE, PYRAMID_STACK, ARMY_RANKS, CHORUS_LINE, CROWD_SEA, ORBIT_COPIES, CAROUSEL_COPIES, TUNNEL_COPIES, STAIRWAY_COPIES, DOMINO_ROW,
+    FLOCK_COPIES, GALAXY_COPIES, WAVE_GRID, STADIUM_WAVE, HELIX_COPIES, COPY_RAIN, FLOATING_COPIES, CONGA_LINE, TOTEM_STACK, SIZE_LINEUP,
+    INFINITE_MIRRORS, CLONE_BURST, FERRIS_WHEEL, STARBURST_COPIES, HEX_COPIES, CHECKER_COPIES, DEPTH_SCATTER, HYPER_FLYBY, FORMATION_MORPH, ECHO_LADDER,
+    TIME_RING, SHADOW_CLONES, RAINBOW_COPIES, SNAKE_CHAIN, COPY_FLOOR, COPY_WALL, BOUNCE_HOUSE, CIRCLE_DANCE, ESCALATOR, TUMBLE_COPIES,
+    CITY_SKYLINE, CITY_NIGHTS, NEON_STREET, HIGHWAY, STREET_CROSSING, ELEVATED_TRAIN, ROOFTOPS, RAINY_DOWNTOWN, SUBWAY_RIDE, CITY_FLYOVER, SKYSCRAPER_CLIMB,
+    CYBER_CITY, SUBURB, HARBOR, CONSTRUCTION_SITE, SUNSET_CITY, BILLBOARDS, BRIDGE_CROSSING, OLD_TOWN, OFFICE_WINDOWS, TAXI_RIDE, FLYING_CARS,
+    ROLLING_HILLS, MOUNTAIN_RANGE, PINE_FOREST, DESERT_DUNES, OCEAN_WAVES, BEACH_SHORE, MEADOW, SNOWY_PEAKS, VOLCANO, WATERFALL, RIVER_FLOW, FARM_FIELDS,
+    ISLAND, CANYON, JUNGLE, AUTUMN_PARK, NIGHT_LAKE, ICEBERGS, SAVANNA, WIND_FARM, TRAIN_WINDOW, CLOUD_SEA,
+    RINGED_PLANET, SOLAR_SYSTEM, MOON_SURFACE, ASTEROID_BELT, SPACE_DEBRIS, GAS_GIANT, PLANET_RISE, NEBULA, SPACE_STATION, WARP_SPEED, COMET_FLYBY,
+    ACCRETION_DISK, BINARY_STARS, MOON_ORBITS, SATELLITES, ROCKET_FLYBY, UFO_FLYBY, ALIEN_PLANET, PULSAR, SPIRAL_GALAXY,
+    SMOKE_PLUME, CAMPFIRE, CHIMNEY_SMOKE, SMOKE_SCREEN, EXHAUST_PUFFS, FIRE_WALL, FIREBALL_ORBIT, GROUND_FIRES, WELD_SPARKS, EMBER_STORM, STEAM_VENTS,
+    TORCHES, INFERNO, FIRE_TORNADO, SMOKE_WAKE, FOG_BANK, FLAME_CIRCLE, CANDLES, EXPLOSION, COLOR_SMOKE,
+    FLYING_DEBRIS, RUBBLE_FALL, GLASS_BURST, PAPER_STORM, LEAF_STORM, FLOATING_CRATES, FLYING_BOOKS, TORNADO, CARS_PASSING, PLANES_FLYBY, HOT_AIR_BALLOONS,
+    SHIPS_SAILING, FREIGHT_TRAIN, HELICOPTERS, KITES, FLOATING_ISLANDS, GEARS, SKY_LANTERNS, FLOATING_SHAPES, LOWPOLY_ROCKS, TOY_BLOCKS, SPINNING_COINS,
+    BOUNCING_BALLS, FALLING_FEATHERS, METEOR_SHOWER, SCRAP_WHIRL,
+    // eighteenth set: simple camera filters (GenFx18.kt, GPU: GpuRecolorsCam)
+    CAM_VIVID, CAM_VIVID_WARM, CAM_VIVID_COOL, CAM_DRAMATIC, CAM_DRAMATIC_WARM, CAM_DRAMATIC_COOL, CAM_MONO, CAM_SILVERTONE,
+    CAM_CHARCOAL, CAM_SUNNY, CAM_CHILLY, CAM_PASTEL, CAM_ROSY, CAM_PEACHY, CAM_MINT, CAM_LAVENDER, CAM_CRISP, CAM_MOODY,
+    CAM_PORTRAIT_FILM, CAM_SLIDE_FILM, CAM_INSTANT, CAM_SEVENTIES, CAM_DESERT, CAM_FOREST, CAM_OCEAN, CAM_TASTY,
+    CAM_SOFT_GLOW, CAM_NIGHT_OUT, CAM_MUTED, CAM_ESPRESSO,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([ModGroup.TEXT]). */
@@ -972,7 +993,10 @@ object ModSpecs {
 
 /** Settings of a particle system (values by key in [Element.particles]). */
 object ParticleSpecs {
-    val SHAPES = listOf("Circle", "Square", "Star", "Heart", "Drop", "Streak", "Sparkle", "Ring", "Triangle", "Confetti", "Snowflake", "Sticker")
+    val SHAPES = listOf(
+        "Circle", "Square", "Star", "Heart", "Drop", "Streak", "Sparkle", "Ring", "Triangle", "Confetti", "Snowflake", "Sticker",
+        "Smoke puff", "Flame", "Rock", "Shard", "Ember",
+    )
     const val SHAPE_STICKER = 11
     val EMITTERS = listOf("Point", "Line", "Circle", "Area", "Ring", "Whole frame")
     val COLOR_MODES = listOf("Color 1", "1 → 2 over life", "Random 1 – 2", "Rainbow", "Rainbow over life", "Gradient over life", "Random from gradient")
@@ -1037,6 +1061,11 @@ object ParticleSpecs {
         f("life", "Life", 0.05f, 1f, 1f, TrackHint.WIDTH),
         n("seed", "Seed", 0, 999, 7, TrackHint.PLAIN),
         ch("shape", "Shape", 0, *SHAPES.toTypedArray()),
+        // a spritesheet sticker as the sprite: which of its frames each particle shows
+        ParamSpec(
+            "sheetMode", "Sheet frames", 0f, (com.subspace.stickerlab.anim.SpriteSheets.PARTICLE_MODES.size - 1).toFloat(), 0f, ParamKind.CHOICE,
+            com.subspace.stickerlab.anim.SpriteSheets.PARTICLE_MODES, visible = { k -> Math.round(k("shape")) == SHAPE_STICKER },
+        ),
         // emitter
         ch("emitter", "Emitter", 0, *EMITTERS.toTypedArray()),
         f("emitW", "Emitter width", 0f, 1.5f, 0.3f, TrackHint.WIDTH),
@@ -1134,8 +1163,44 @@ object ParticleSpecs {
             "count" to 40f, "emitter" to 1f, "emitW" to 1.4f, "direction" to 90f, "spread" to 15f, "speed" to 1.2f, "shape" to 1f,
             "size" to 0.06f, "spin" to 1f, "spinVar" to 1f, "noise" to 0.3f, "colorMode" to 0f, "sizeEnd" to 1f, "fadeOut" to 0.05f,
         ),
+        "Campfire" to mapOf(
+            "count" to 70f, "emitter" to 1f, "emitW" to 0.25f, "direction" to -90f, "spread" to 18f, "speed" to 0.4f, "speedVar" to 0.5f,
+            "shape" to 13f, "size" to 0.07f, "sizeStart" to 1.1f, "sizeEnd" to 0.15f, "noise" to 0.35f, "noiseFreq" to 0.5f, "colorMode" to 1f,
+            "blend" to 1f, "fadeIn" to 0.05f, "fadeOut" to 0.55f, "cycles" to 3f, "life" to 0.8f,
+        ),
+        "Smoke column" to mapOf(
+            "count" to 40f, "emitter" to 0f, "direction" to -90f, "spread" to 14f, "speed" to 0.8f, "speedVar" to 0.3f,
+            "shape" to 12f, "size" to 0.1f, "sizeStart" to 0.5f, "sizeEnd" to 2.4f, "noise" to 0.3f, "noiseFreq" to 0.15f, "drag" to 0.35f,
+            "colorMode" to 1f, "opacity" to 0.7f, "fadeIn" to 0.15f, "fadeOut" to 0.65f, "spin" to 0.2f, "cycles" to 1f,
+        ),
+        "Explosion debris" to mapOf(
+            "count" to 45f, "emitter" to 0f, "spread" to 360f, "speed" to 0.75f, "speedVar" to 0.6f, "gravity" to 0.7f, "drag" to 0.3f,
+            "shape" to 14f, "size" to 0.035f, "sizeVar" to 0.7f, "sizeStart" to 1f, "sizeEnd" to 0.8f, "spin" to 2.5f, "spinVar" to 1f,
+            "colorMode" to 2f, "fadeIn" to 0f, "fadeOut" to 0.2f, "noise" to 0f, "cycles" to 1f,
+        ),
+        "Glass shards" to mapOf(
+            "count" to 35f, "emitter" to 0f, "spread" to 360f, "speed" to 0.6f, "speedVar" to 0.6f, "gravity" to 0.5f, "drag" to 0.2f,
+            "shape" to 15f, "size" to 0.04f, "sizeVar" to 0.6f, "sizeEnd" to 1f, "spin" to 3f, "spinVar" to 1f, "colorMode" to 2f,
+            "opacity" to 0.85f, "fadeOut" to 0.25f, "noise" to 0f,
+        ),
+        "Ember shower" to mapOf(
+            "count" to 60f, "emitter" to 1f, "emitW" to 0.6f, "direction" to -90f, "spread" to 50f, "speed" to 0.7f, "speedVar" to 0.6f,
+            "shape" to 16f, "size" to 0.025f, "sizeVar" to 0.6f, "sizeEnd" to 0.3f, "noise" to 0.5f, "noiseFreq" to 0.6f, "colorMode" to 1f,
+            "blend" to 1f, "fadeOut" to 0.5f, "cycles" to 2f,
+        ),
+        "Asteroid drift" to mapOf(
+            "count" to 18f, "emitter" to 5f, "direction" to 160f, "spread" to 20f, "speed" to 0.5f, "speedVar" to 0.4f,
+            "shape" to 14f, "size" to 0.05f, "sizeVar" to 0.8f, "sizeStart" to 1f, "sizeEnd" to 1f, "spin" to 0.4f, "spinVar" to 1f,
+            "colorMode" to 2f, "fadeIn" to 0.1f, "fadeOut" to 0.1f, "noise" to 0f, "clipToFrame" to 1f,
+        ),
     )
     val PRESET_COLORS: Map<String, Pair<Int, Int>> = mapOf(
+        "Campfire" to (0xFFFFE066.toInt() to 0xFFFF3D00.toInt()),
+        "Smoke column" to (0xFF5E6168.toInt() to 0xFFC7CAD1.toInt()),
+        "Explosion debris" to (0xFF6D5B4B.toInt() to 0xFF3A322B.toInt()),
+        "Glass shards" to (0xFFDDF4FF.toInt() to 0xFF9FD4F0.toInt()),
+        "Ember shower" to (0xFFFFF0A0.toInt() to 0xFFFF4A00.toInt()),
+        "Asteroid drift" to (0xFF8C8275.toInt() to 0xFF4F4840.toInt()),
         "Rain" to (0xFF9AC8FF.toInt() to 0xFF9AC8FF.toInt()),
         "Snow" to (0xFFFFFFFF.toInt() to 0xFFDDEEFF.toInt()),
         "Hearts" to (0xFFFF4D8D.toInt() to 0xFFFF9EC4.toInt()),

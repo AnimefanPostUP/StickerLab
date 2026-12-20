@@ -250,6 +250,32 @@ data class ColorAdjust(
     val isDefault get() = brightness == 0f && contrast == 0f && saturation == 0f && hue == 0f
 }
 
+/**
+ * A sticker picture that holds animation frames in a grid ([cols] × [rows], read row by row): the
+ * element shows one frame at a time. [frames] = how many cells are used (0 = all). Timing:
+ * [fps] > 0 = that many frames a second (from the loop's length in seconds); else the frames play
+ * [plays] whole times per loop, so the loop stays seamless. [pingPong] plays forward then back;
+ * [offset] (0..1) starts that far into the frames. Particles that use the sticker as their sprite
+ * can pick their own frame ([com.subspace.stickerlab.anim.SpriteSheets.particleFrame]).
+ */
+@Serializable
+data class SpriteSheet(
+    val on: Boolean = false,
+    val cols: Int = 1,
+    val rows: Int = 1,
+    val frames: Int = 0,
+    val plays: Int = 1,
+    val fps: Float = 0f,
+    val pingPong: Boolean = false,
+    val offset: Float = 0f,
+) {
+    /** The cells used (at least 1). */
+    val count: Int get() = (if (frames > 0) frames.coerceAtMost(cells) else cells).coerceAtLeast(1)
+    val cells: Int get() = cols.coerceAtLeast(1) * rows.coerceAtLeast(1)
+    /** On and more than one cell: frames are cut out of the picture. */
+    val active: Boolean get() = on && cells > 1
+}
+
 /** One thing in the scene: a sticker, a particle system or a group. */
 @Serializable
 data class Element(
@@ -261,6 +287,8 @@ data class Element(
     val parentId: String? = null,
     /** STICKER: the picture in the project folder (sticker.png, sticker_2.png, …). */
     val image: String = "",
+    /** STICKER: the picture is a grid of animation frames (a spritesheet, e.g. an imported GIF). */
+    val sheet: SpriteSheet = SpriteSheet(),
     val transform: Transform = Transform(),
     val motion: MotionSettings = MotionSettings(),
     /** PARTICLES: GLOBAL / SYSTEM = the motion moves the whole system, PER_PARTICLE = every particle on its own. */
