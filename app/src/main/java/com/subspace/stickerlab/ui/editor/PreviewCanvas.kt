@@ -140,7 +140,12 @@ fun PreviewCanvas(
     shift: Pair<Float, Float> = 0f to 0f,
     /** Px of the canvas's bottom covered by a panel over it (the node editor): a locked view fits the frame above it. */
     coverBottom: Float = 0f,
+    /** A tap goes to [onBoneTap] (frame 0..1) instead of toggling play: the Bones tab picks bones on the preview. */
+    boneTap: Boolean = false,
+    onBoneTap: (Float, Float) -> Unit = { _, _ -> },
 ) {
+    val boneTapNow by rememberUpdatedState(boneTap)
+    val boneTapOut by rememberUpdatedState(onBoneTap)
     val unlockedNow by rememberUpdatedState(unlocked)
     val coverNow by rememberUpdatedState(coverBottom)
     val free by rememberUpdatedState(onFree)
@@ -248,7 +253,8 @@ fun PreviewCanvas(
                     pick((p.x - r.left) / r.width, (p.y - r.top) / r.height)
                 } else if (placing) {
                     place((p.x - fr.left) / fr.width, (p.y - fr.top) / fr.height, true)
-                } else tap()
+                } else if (boneTapNow) boneTapOut((p.x - fr.left) / fr.width, (p.y - fr.top) / fr.height)
+                else tap()
             }
         }.pointerInput(placing) {
             if (!placing) return@pointerInput

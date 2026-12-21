@@ -48,8 +48,8 @@ fun BlendTitleTab(
         Column(Modifier.weight(1f)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) { title() }
             Box(
-                Modifier.fillMaxWidth().height(13.dp)
-                    .clip(RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp)).background(tint).padding(horizontal = 5.dp),
+                Modifier.fillMaxWidth().height(14.dp)
+                    .clip(RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp)).background(tint).padding(start = 5.dp, end = 5.dp, bottom = 2.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(label, fontSize = 9.sp, color = color, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

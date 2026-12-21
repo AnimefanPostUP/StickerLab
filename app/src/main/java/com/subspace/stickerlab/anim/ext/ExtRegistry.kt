@@ -5,5 +5,15 @@ package com.subspace.stickerlab.anim
  * `internal fun GenReg.xxxFx()` that registers its effects with `fx(...)`; add its call here.
  */
 internal fun GenReg.extFx() {
+    color1Fx()
+    color2Fx()
+    filter1Fx()
+    filter2Fx()
+    stylize1Fx()
+    material1Fx()
+    light1Fx()
+    distort1Fx()
+    trans1Fx()
+    overlay1Fx()
     // myNewFx()   <- one line per file in this folder
 }

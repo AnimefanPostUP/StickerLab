@@ -149,6 +149,25 @@ fun ColumnScope.BonesPanel(ui: EditorUi, vm: EditorViewModel) {
     Foldout("bones/list", "Bone list" + if (rig.bones.isEmpty()) "" else " (${rig.bones.size})", Icons.Filled.List) { BoneList(ui, vm, el) }
 }
 
+/** A small button with its [text] beside the icon; [description] is the accessibility label. */
+@Composable
+private fun LabeledMiniButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, description: String,
+    enabled: Boolean = true, tint: Color = Color.Unspecified, onClick: () -> Unit,
+) {
+    val c = if (tint != Color.Unspecified) tint else MaterialTheme.colorScheme.onSurfaceVariant
+    val col = if (enabled) c else c.copy(alpha = 0.38f)
+    Row(
+        Modifier.height(30.dp).clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, onClickLabel = description, onClick = onClick).padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, description, Modifier.size(16.dp), tint = col)
+        Spacer(Modifier.width(3.dp))
+        Text(text, fontSize = 11.sp, color = col, maxLines = 1)
+    }
+}
+
 /** A switch of the Bones tab's row: the feature is [on]; [set] switches it. Its foldout shows while on. */
 private class BonePart(val label: String, val on: Boolean, val set: (Boolean) -> Unit)
 
@@ -168,9 +187,9 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
     CompactToggle("Show all names on the bones", prefs.boneAllNames) { v -> vm.appPrefs.update { it.copy(boneAllNames = v) } }
     var renaming by remember { mutableStateOf<String?>(null) }
     val sources = remember(rig) { rig.sourceBones() }
-    // compact: the bones in two columns (dot + name); the selected one's values and buttons in one row below
+    // compact: the bones in three columns (dot + name); the selected one's values and buttons in one row below
     val shape = RoundedCornerShape(10.dp)
-    rig.bones.chunked(2).forEach { pair ->
+    rig.bones.chunked(3).forEach { pair ->
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             pair.forEach { b ->
                 val sel = ui.selectedBone == b.id
@@ -191,7 +210,7 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
                     )
                 }
             }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
+            repeat(3 - pair.size) { Spacer(Modifier.weight(1f)) }
         }
     }
     rig.bones.firstOrNull { it.id == ui.selectedBone }?.let { b ->
@@ -204,18 +223,18 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("%.0f / %.0f / %.0f / %.0f".format(b.stiffness * 100, b.spring * 100, b.stretch * 100, b.squishNow * 100), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            MiniButton(
-                if (b.showName) Icons.Filled.Label else Icons.Filled.LabelOff,
+            LabeledMiniButton(
+                if (b.showName) Icons.Filled.Label else Icons.Filled.LabelOff, "Name",
                 if (b.showName) "Name shown on the preview when selected" else "Show the name on the preview when selected",
                 tint = if (b.showName) MaterialTheme.colorScheme.primary else Color.Unspecified,
             ) { vm.setBoneShowName(el.id, b.id, !b.showName) }
-            MiniButton(
-                Icons.Filled.Anchor,
+            LabeledMiniButton(
+                Icons.Filled.Anchor, "Source",
                 if (source) "Source bone: hangs on the body (tap to flip which end)" else "Make it the source bone (the others hang on it)",
                 tint = if (source) MaterialTheme.colorScheme.primary else Color.Unspecified,
             ) { vm.setSourceBone(el.id, b.id) }
-            MiniButton(
-                Icons.Filled.AccountTree,
+            LabeledMiniButton(
+                Icons.Filled.AccountTree, "Tree",
                 when {
                     hung > 0 -> "In the hierarchy: elements hang on it"
                     listed -> "In the hierarchy (tap to take it out)"
