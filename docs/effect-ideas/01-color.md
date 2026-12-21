@@ -67,9 +67,9 @@ Kernel kinds follow `docs/adding-effects.md` (recolor, pass, field, mask, warp, 
 55. ✅ **Spot Color Cycle** · `SPOT_COLOR_CYCLE` · recolor — The one preserved hue moves around the wheel over time.
 56. ✅ **Dark Only Tint** · `DARK_ONLY_TINT` · recolor — Only the shadows receive a tint color.
 57. ✅ **Light Only Tint** · `LIGHT_ONLY_TINT` · recolor — Only the highlights receive a tint color.
-58. **Edge Tint** · `EDGE_TINT` · pass — Detected edges are tinted while flat areas stay as they are.
-59. **Flat Area Tint** · `FLAT_AREA_TINT` · pass — Smooth, low-detail areas are tinted; detailed areas stay natural.
-60. **Detail Color Pop** · `DETAIL_COLOR_POP` · pass — Saturation is boosted only where fine texture exists.
+58. ✅ **Edge Tint** · `EDGE_TINT` · pass — Detected edges are tinted while flat areas stay as they are.
+59. ✅ **Flat Area Tint** · `FLAT_AREA_TINT` · pass — Smooth, low-detail areas are tinted; detailed areas stay natural.
+60. ✅ **Detail Color Pop** · `DETAIL_COLOR_POP` · pass — Saturation is boosted only where fine texture exists.
 
 ## Color moods and temporal
 61. ✅ **Mood Swing** · `MOOD_SWING` · recolor — Slides between a cold blue mood and a warm amber mood.
@@ -83,17 +83,17 @@ Kernel kinds follow `docs/adding-effects.md` (recolor, pass, field, mask, warp, 
 69. ✅ **Eclipse Tint** · `ECLIPSE_TINT` · recolor — Brightness falls with a copper rim tone, then recovers.
 70. ✅ **Flashbulb Fade** · `FLASHBULB_FADE` · recolor — A hard white flash that decays into a pale afterimage tint.
 71. **Color Echo** · `COLOR_ECHO` · recolor — Each channel is delayed differently in time, leaving color trails on motion.
-72. **Color Drip Down** · `COLOR_DRIP_DOWN` · pass — Color slowly runs down the image in vertical streaks.
-73. **Bleed Right** · `BLEED_RIGHT` · pass — Chroma smears sideways while luma stays sharp.
-74. **Bleed Up** · `BLEED_UP` · pass — Chroma smears upward, like wet ink wicking.
-75. **Chroma Subsample** · `CHROMA_SUBSAMPLE` · pass — Color resolution drops to blocks while brightness stays sharp.
+72. ✅ **Color Drip Down** · `COLOR_DRIP_DOWN` · pass — Color slowly runs down the image in vertical streaks.
+73. ✅ **Bleed Right** · `BLEED_RIGHT` · pass — Chroma smears sideways while luma stays sharp.
+74. ✅ **Bleed Up** · `BLEED_UP` · pass — Chroma smears upward, like wet ink wicking.
+75. ✅ **Chroma Subsample** · `CHROMA_SUBSAMPLE` · pass — Color resolution drops to blocks while brightness stays sharp.
 76. ✅ **Luma Only Pulse** · `LUMA_ONLY_PULSE` · recolor — Brightness pulses while color information stays untouched.
 77. ✅ **Alternate Frame Invert** · `ALT_FRAME_INVERT` · recolor — Colors invert every other beat in a hard stutter.
 78. ✅ **Palette Fade Lock** · `PALETTE_FADE_LOCK` · recolor — Colors lock onto a small palette progressively through the loop.
 79. ✅ **Gel Filters** · `GEL_FILTERS` · recolor — Stage-style colored gels laid over the image in soft regions.
 80. **Stained Tint** · `STAINED_TINT` · field — A translucent color wash with irregular blotchy edges.
 81. ✅ **Color Quake** · `COLOR_QUAKE` · recolor — Colors shake by hue jitter in short bursts.
-82. **Prism Rim Colors** · `PRISM_RIM_COLORS` · pass — Edges take on spectral colors depending on their angle.
+82. ✅ **Prism Rim Colors** · `PRISM_RIM_COLORS` · pass — Edges take on spectral colors depending on their angle.
 83. ✅ **Color Temperature Dial** · `COLOR_TEMP_DIAL` · recolor — A visible dial-like sweep from 2000 K to 9000 K and back.
 84. ✅ **Rainbow Posterize** · `RAINBOW_POSTERIZE` · recolor — Posterize steps each get their own spectral color.
 85. ✅ **Film Stock Swap** · `FILM_STOCK_SWAP` · recolor — Cuts between the color biases of several imagined film stocks.

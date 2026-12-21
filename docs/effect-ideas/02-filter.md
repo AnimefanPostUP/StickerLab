@@ -52,15 +52,15 @@ Format: **Title** · `ENUM_NAME` · kernel kind — what it does.
 42. ✅ **EGA Sixteen** · `EGA_SIXTEEN` · recolor — A 16-color palette with ordered dither.
 43. ✅ **Amber Monitor** · `AMBER_MONITOR` · recolor — Orange phosphor monochrome with slight glow.
 44. ✅ **Green Phosphor** · `GREEN_PHOSPHOR` · recolor — Single-color green screen with a faint persistence trail.
-45. **Vector Display** · `VECTOR_DISPLAY` · pass — Only bright thin outlines on black, with beam glow.
-46. **Plasma Panel** · `PLASMA_PANEL` · pass — Orange dots on dark, as on an old gas-plasma display.
-47. **VFD Display** · `VFD_DISPLAY` · pass — Cyan-green glowing segments on a dark glass.
-48. **Nixie Glow** · `NIXIE_GLOW` · pass — Warm orange wire-glow look with soft halos.
-49. **Dot Matrix Printout** · `DOT_MATRIX_PRINT` · pass — Printed in rows of visible needle-dots on tractor paper.
-50. **Thermal Printer** · `THERMAL_PRINTER` · pass — Brown-gray dithered print on fading paper, with horizontal banding.
-51. **Fax Machine** · `FAX_MACHINE` · pass — Hard black and white with horizontal line dropouts.
-52. **Teletext Blocks** · `TELETEXT_BLOCKS` · pass — Chunky 2×3 block graphics in eight bright colors.
-53. **Tube TV Bloom** · `TUBE_BLOOM` · pass — Soft bleed around bright shapes and a slightly curved edge.
+45. ✅ **Vector Display** · `VECTOR_DISPLAY` · pass — Only bright thin outlines on black, with beam glow.
+46. ✅ **Plasma Panel** · `PLASMA_PANEL` · pass — Orange dots on dark, as on an old gas-plasma display.
+47. ✅ **VFD Display** · `VFD_DISPLAY` · pass — Cyan-green glowing segments on a dark glass.
+48. ✅ **Nixie Glow** · `NIXIE_GLOW` · pass — Warm orange wire-glow look with soft halos.
+49. ✅ **Dot Matrix Printout** · `DOT_MATRIX_PRINT` · pass — Printed in rows of visible needle-dots on tractor paper.
+50. ✅ **Thermal Printer** · `THERMAL_PRINTER` · pass — Brown-gray dithered print on fading paper, with horizontal banding.
+51. ✅ **Fax Machine** · `FAX_MACHINE` · pass — Hard black and white with horizontal line dropouts.
+52. ✅ **Teletext Blocks** · `TELETEXT_BLOCKS` · pass — Chunky 2×3 block graphics in eight bright colors.
+53. ✅ **Tube TV Bloom** · `TUBE_BLOOM` · pass — Soft bleed around bright shapes and a slightly curved edge.
 54. ✅ **Projector Hotspot** · `PROJECTOR_HOTSPOT` · recolor — Bright center that falls off, like an old classroom projector.
 55. ✅ **Overhead Transparency** · `OVERHEAD_SHEET` · recolor — Translucent colors with a bright background and slight blur.
 
@@ -70,7 +70,7 @@ Format: **Title** · `ENUM_NAME` · kernel kind — what it does.
 58. ✅ **Bleach Noir** · `BLEACH_NOIR` · recolor — Almost monochrome, with hard shadows and a hint of color.
 59. ✅ **Faded Postcard** · `FADED_POSTCARD` · recolor — Sun-faded cyan shift and warm paper highlights.
 60. ✅ **Vintage Magazine** · `VINTAGE_MAGAZINE` · recolor — Slightly yellowed whites and subtle color misregistration.
-61. **Dreamy Haze** · `DREAMY_HAZE` · pass — Soft glow, lifted blacks and a pink-blue cast.
+61. ✅ **Dreamy Haze** · `DREAMY_HAZE` · pass — Soft glow, lifted blacks and a pink-blue cast.
 62. ✅ **Gritty Street** · `GRITTY_STREET` · recolor — Desaturated and contrasty with a green shadow tint.
 63. ✅ **Dreamscape Pastel** · `DREAMSCAPE_PASTEL` · recolor — Milky colors with lilac shadows and peach highlights.
 64. ✅ **Anime Sky Grade** · `ANIME_SKY_GRADE` · recolor — Crisp saturated blues and bright clean whites.

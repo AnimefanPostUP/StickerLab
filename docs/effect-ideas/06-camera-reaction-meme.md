@@ -5,36 +5,36 @@
 # Camera (70)
 
 ## Camera moves
-1. **Crane Up** · `CRANE_UP` · warp — A smooth rising shot with the horizon dropping and perspective growing.
-2. **Crane Down** · `CRANE_DOWN` · warp — The camera descends toward the element.
-3. **Orbit Shot** · `ORBIT_SHOT` · warp — A slow circling move with parallax skew.
-4. **Push In Slow** · `PUSH_IN_SLOW` · warp — Slow zoom with a very slight drift.
-5. **Pull Back Reveal** · `PULL_BACK_REVEAL` · warp — Wide-out zoom revealing more of the surroundings.
-6. **Truck Left Right** · `TRUCK_SHOT` · warp — A lateral glide with a small rotation.
-7. **Pedestal Rise** · `PEDESTAL_RISE` · warp — A straight upward slide with no tilt.
-8. **Tilt Up Reveal** · `TILT_UP_REVEAL` · warp — The camera tips up; perspective stretches the top.
-9. **Pan and Scan** · `PAN_AND_SCAN` · warp — A crop window drifting across the element.
-10. **Rack Zoom** · `RACK_ZOOM` · warp — A fast zoom in followed by a slow settle back.
-11. **Hitchcock Zoom** · `HITCHCOCK_ZOOM` · warp — A dolly-in and zoom-out combination for the vertigo effect.
-12. **Snap Zoom Punch** · `SNAP_ZOOM_PUNCH` · warp — A sudden zoom in on a beat that settles fast.
-13. **Roll Reveal** · `ROLL_REVEAL` · warp — A slow rotation of the frame around its center.
-14. **Dutch Tilt Hold** · `DUTCH_HOLD` · warp — A fixed rotated frame that breathes.
-15. **Handheld Run** · `HANDHELD_RUN` · warp — Bouncy chaotic shake as if running.
-16. **Steadicam Float** · `STEADICAM_FLOAT` · warp — Smooth gliding with slight sway.
-17. **Drone Rise Spin** · `DRONE_RISE_SPIN` · warp — Rotating lift-off with a growing field of view.
-18. **Dolly Slide Parallax** · `DOLLY_PARALLAX` · warp — Foreground and background shift at different speeds.
-19. **Shoulder Cam** · `SHOULDER_CAM` · warp — A breathing, slightly rolling documentary-style shake.
-20. **Car Mount Rumble** · `CAR_RUMBLE` · warp — Fine vertical vibration with road-bump jolts.
-21. **Gimbal Whip** · `GIMBAL_WHIP` · warp — A quick turn that overshoots and corrects.
-22. **Slingshot Cam** · `SLINGSHOT_CAM` · warp — Pulls back, then flings forward past the target.
-23. **Roller Coaster Dip** · `COASTER_DIP` · warp — A fast vertical swoop with a zoom pulse.
-24. **Swing Cam** · `SWING_CAM` · warp — A pendulum-like arc across the scene.
-25. **Underwater Drift** · `UNDERWATER_DRIFT` · warp — A slow floaty movement with gentle roll.
-26. **Falling Cam** · `FALLING_CAM` · warp — A tumbling, accelerating drop with growing blur.
-27. **Pinhole Wiggle** · `PINHOLE_WIGGLE` · warp — A small off-center shake with a vignette.
-28. **Stop-Motion Jitter** · `STOPMOTION_JITTER` · warp — The frame moves in choppy steps with tiny offsets.
-29. **Time Slice Bullet** · `BULLET_TIME` · warp — A fast orbit around a frozen element.
-30. **Vertigo Spiral** · `VERTIGO_SPIRAL` · warp — A spiral-in zoom with rotation.
+1. ✅ **Crane Up** · `CRANE_UP` · warp — A smooth rising shot with the horizon dropping and perspective growing.
+2. ✅ **Crane Down** · `CRANE_DOWN` · warp — The camera descends toward the element.
+3. ✅ **Orbit Shot** · `ORBIT_SHOT` · warp — A slow circling move with parallax skew.
+4. ✅ **Push In Slow** · `PUSH_IN_SLOW` · warp — Slow zoom with a very slight drift.
+5. ✅ **Pull Back Reveal** · `PULL_BACK_REVEAL` · warp — Wide-out zoom revealing more of the surroundings.
+6. ✅ **Truck Left Right** · `TRUCK_SHOT` · warp — A lateral glide with a small rotation.
+7. ✅ **Pedestal Rise** · `PEDESTAL_RISE` · warp — A straight upward slide with no tilt.
+8. ✅ **Tilt Up Reveal** · `TILT_UP_REVEAL` · warp — The camera tips up; perspective stretches the top.
+9. ✅ **Pan and Scan** · `PAN_AND_SCAN` · warp — A crop window drifting across the element.
+10. ✅ **Rack Zoom** · `RACK_ZOOM` · warp — A fast zoom in followed by a slow settle back.
+11. ✅ **Hitchcock Zoom** · `HITCHCOCK_ZOOM` · warp — A dolly-in and zoom-out combination for the vertigo effect.
+12. ✅ **Snap Zoom Punch** · `SNAP_ZOOM_PUNCH` · warp — A sudden zoom in on a beat that settles fast.
+13. ✅ **Roll Reveal** · `ROLL_REVEAL` · warp — A slow rotation of the frame around its center.
+14. ✅ **Dutch Tilt Hold** · `DUTCH_HOLD` · warp — A fixed rotated frame that breathes.
+15. ✅ **Handheld Run** · `HANDHELD_RUN` · warp — Bouncy chaotic shake as if running.
+16. ✅ **Steadicam Float** · `STEADICAM_FLOAT` · warp — Smooth gliding with slight sway.
+17. ✅ **Drone Rise Spin** · `DRONE_RISE_SPIN` · warp — Rotating lift-off with a growing field of view.
+18. ✅ **Dolly Slide Parallax** · `DOLLY_PARALLAX` · warp — Foreground and background shift at different speeds.
+19. ✅ **Shoulder Cam** · `SHOULDER_CAM` · warp — A breathing, slightly rolling documentary-style shake.
+20. ✅ **Car Mount Rumble** · `CAR_RUMBLE` · warp — Fine vertical vibration with road-bump jolts.
+21. ✅ **Gimbal Whip** · `GIMBAL_WHIP` · warp — A quick turn that overshoots and corrects.
+22. ✅ **Slingshot Cam** · `SLINGSHOT_CAM` · warp — Pulls back, then flings forward past the target.
+23. ✅ **Roller Coaster Dip** · `COASTER_DIP` · warp — A fast vertical swoop with a zoom pulse.
+24. ✅ **Swing Cam** · `SWING_CAM` · warp — A pendulum-like arc across the scene.
+25. ✅ **Underwater Drift** · `UNDERWATER_DRIFT` · warp — A slow floaty movement with gentle roll.
+26. ✅ **Falling Cam** · `FALLING_CAM` · warp — A tumbling, accelerating drop with growing blur.
+27. ✅ **Pinhole Wiggle** · `PINHOLE_WIGGLE` · warp — A small off-center shake with a vignette.
+28. ✅ **Stop-Motion Jitter** · `STOPMOTION_JITTER` · warp — The frame moves in choppy steps with tiny offsets.
+29. ✅ **Time Slice Bullet** · `BULLET_TIME` · warp — A fast orbit around a frozen element.
+30. ✅ **Vertigo Spiral** · `VERTIGO_SPIRAL` · warp — A spiral-in zoom with rotation.
 
 ## Lens and focus
 31. **Rack Focus Bounce** · `RACK_FOCUS_BOUNCE` · pass — Focus alternates between near and far areas.
@@ -49,36 +49,36 @@
 40. **Pro-Mist Bloom** · `PROMIST_BLOOM` · pass — Gentle milky glow with a low-contrast feel.
 41. **Vintage Lens Swirl** · `VINTAGE_SWIRL` · pass — Edge sharpness drops with subtle swirl.
 42. **Chromatic Edge Pull** · `CHROMA_EDGE_PULL` · pass — Edge color fringes growing toward corners.
-43. **Lens Breathing** · `LENS_BREATHING` · warp — The scene scales slightly as focus changes.
+43. ✅ **Lens Breathing** · `LENS_BREATHING` · warp — The scene scales slightly as focus changes.
 44. **Focus Hunting** · `FOCUS_HUNTING` · pass — Sharpness wavers in and out, searching for focus.
 45. **Iris Pulse** · `IRIS_PULSE` · pass — Exposure and depth of field pulse with the aperture.
 46. **Lens Cleaning Wipe** · `LENS_CLEAN_WIPE` · mask — A cloth wipes a smudge from the lens in an arc.
-47. **Filter Spin** · `FILTER_SPIN` · recolor — A polarizer rotates, shifting reflections and sky tone.
-48. **Gel Flash Rim** · `GEL_FLASH_RIM` · recolor — Edges flash with colored gel light on a beat.
-49. **ND Fade** · `ND_FADE` · recolor — A graduated gray filter darkens the sky, sliding.
+47. ✅ **Filter Spin** · `FILTER_SPIN` · recolor — A polarizer rotates, shifting reflections and sky tone.
+48. ✅ **Gel Flash Rim** · `GEL_FLASH_RIM` · recolor — Edges flash with colored gel light on a beat.
+49. ✅ **ND Fade** · `ND_FADE` · recolor — A graduated gray filter darkens the sky, sliding.
 50. **Soft Edge Focus Ring** · `FOCUS_RING` · pass — A visible rotating focus ring with ticks near the edge.
 
 ## Capture and recording
-51. **Exposure Ramp Time-Lapse** · `TIMELAPSE_RAMP` · recolor — Light shifts quickly as in day-to-night time-lapses.
+51. ✅ **Exposure Ramp Time-Lapse** · `TIMELAPSE_RAMP` · recolor — Light shifts quickly as in day-to-night time-lapses.
 52. **Slow Shutter Drag** · `SLOW_SHUTTER_DRAG` · pass — Motion trails stretch behind bright movement.
 53. **Rear Curtain Flash** · `REAR_CURTAIN` · pass — Streaks first and a sharp image at the end.
 54. **Strobe Photo** · `STROBE_PHOTO` · pass — Several sharp ghost copies at fixed intervals.
 55. **Long Exposure Stars** · `LONG_EXPOSURE_STARS` · pass — Star trails in circles on the sky.
 56. **Freeze Frame Border** · `FREEZE_BORDER` · draw — A white border and cut that holds a frame.
-57. **Photo Burst Flash** · `PHOTO_BURST_FLASH` · recolor — Rapid flashes with a shutter-blade wipe.
+57. ✅ **Photo Burst Flash** · `PHOTO_BURST_FLASH` · recolor — Rapid flashes with a shutter-blade wipe.
 58. **Autofocus Brackets** · `AF_BRACKETS` · draw — Green focus boxes hop between spots.
 59. **Face Detect Box** · `FACE_DETECT_BOX` · draw — A yellow tracking square follows and snaps to the element.
-60. **Record Pause Freeze** · `PAUSE_FREEZE` · warp — The picture holds, jitters and resumes.
-61. **Rewind Scrub** · `REWIND_SCRUB` · warp — The image runs back with tracking-line noise.
-62. **Fast Forward Skim** · `FASTFORWARD_SKIM` · warp — Jumpy motion with an overlaid double arrow.
+60. ✅ **Record Pause Freeze** · `PAUSE_FREEZE` · warp — The picture holds, jitters and resumes.
+61. ✅ **Rewind Scrub** · `REWIND_SCRUB` · warp — The image runs back with tracking-line noise.
+62. ✅ **Fast Forward Skim** · `FASTFORWARD_SKIM` · warp — Jumpy motion with an overlaid double arrow.
 63. **Slow Motion Smear** · `SLOWMO_SMEAR` · pass — Motion trails with smooth ease.
 64. **Bullet Freeze** · `BULLET_FREEZE` · pass — Everything stops while a ripple travels through.
 65. **Reverse Echo** · `REVERSE_ECHO` · pass — A ghost that plays backward behind the element.
-66. **Jump Cut Pair** · `JUMP_CUT_PAIR` · warp — The framing snaps to a slightly different scale and position.
-67. **Match Cut Spin** · `MATCH_CUT_SPIN` · warp — A spin that ends where the next section starts.
+66. ✅ **Jump Cut Pair** · `JUMP_CUT_PAIR` · warp — The framing snaps to a slightly different scale and position.
+67. ✅ **Match Cut Spin** · `MATCH_CUT_SPIN` · warp — A spin that ends where the next section starts.
 68. **Split Diopter Blur** · `DIOPTER_BLUR` · pass — A soft diagonal boundary with sharp and blurred sides.
-69. **Selfie Stick Sway** · `SELFIE_STICK_SWAY` · warp — A close-up wobbling in a small circle.
-70. **Body Cam Pulse** · `BODYCAM_PULSE` · warp — Breathing bob with periodic bumps and a wide lens.
+69. ✅ **Selfie Stick Sway** · `SELFIE_STICK_SWAY` · warp — A close-up wobbling in a small circle.
+70. ✅ **Body Cam Pulse** · `BODYCAM_PULSE` · warp — Breathing bob with periodic bumps and a wide lens.
 
 # Reactions (70)
 
@@ -98,16 +98,16 @@
 13. **Facepalm Slap** · `FACEPALM_SLAP` · draw — A hand slaps the element with an impact star.
 14. **Mic Drop Thud** · `MIC_DROP_THUD` · draw — A microphone drops, causing a shake and dust.
 15. **Wow Sparkle Eyes** · `WOW_SPARKLE_EYES` · draw — Big shiny glints bloom in the eyes.
-16. **Dead Inside** · `DEAD_INSIDE` · recolor — Color drains out and a faint gray fog settles.
+16. ✅ **Dead Inside** · `DEAD_INSIDE` · recolor — Color drains out and a faint gray fog settles.
 17. **Overjoyed Burst** · `OVERJOYED_BURST` · draw — Radiant lines and confetti burst outward.
-18. **Cringe Wince** · `CRINGE_WINCE` · warp — The element recoils in jerks with squiggles.
+18. ✅ **Cringe Wince** · `CRINGE_WINCE` · warp — The element recoils in jerks with squiggles.
 19. **Smug Shine** · `SMUG_SHINE` · draw — A sparkle crossing a tooth-like highlight with a smirk glint.
 20. **Suspicious Eyes** · `SUSPICIOUS_EYES` · draw — A pair of sliding side-eyes drawn over the element.
 
 ## Gaming and social reactions
 21. **Rage Quit** · `RAGE_QUIT` · draw — A controller flies off screen with red flashes.
 22. **Victory Royale** · `VICTORY_ROYALE` · draw — A gold banner and burst of confetti.
-23. **You Died Fade** · `YOU_DIED` · recolor — Dark vignette and slow red text fade in.
+23. ✅ **You Died Fade** · `YOU_DIED` · recolor — Dark vignette and slow red text fade in.
 24. **Critical Hit** · `CRITICAL_HIT` · draw — A big starburst with bold numbers rising.
 25. **Heal Pulse Green** · `HEAL_PULSE` · draw — Green pluses rise and a soft pulse glows.
 26. **Buff Up Arrows** · `BUFF_ARROWS` · draw — Upward arrows float over a golden glow.
@@ -127,22 +127,22 @@
 40. **Pinned Comment** · `PINNED_COMMENT` · draw — A small comment card sticks in the corner with a pin.
 
 ## Mood and body language
-41. **Shrug Bounce** · `SHRUG_BOUNCE` · warp — The element lifts at the shoulders and drops.
-42. **Nod Yes Beat** · `NOD_YES_BEAT` · warp — A repeated vertical nod on each beat.
-43. **Shake No** · `SHAKE_NO` · warp — Side-to-side head shake with snap stops.
+41. ✅ **Shrug Bounce** · `SHRUG_BOUNCE` · warp — The element lifts at the shoulders and drops.
+42. ✅ **Nod Yes Beat** · `NOD_YES_BEAT` · warp — A repeated vertical nod on each beat.
+43. ✅ **Shake No** · `SHAKE_NO` · warp — Side-to-side head shake with snap stops.
 44. **Slow Clap Pulses** · `SLOW_CLAP` · draw — Clap marks and soft pulses at an even pace.
 45. **Hand Wave Hello** · `HAND_WAVE` · draw — A waving hand swings at a corner.
-46. **Bow Down** · `BOW_DOWN` · warp — The element bends forward and returns.
-47. **Dab Pose Snap** · `DAB_SNAP` · warp — A sudden lean with a flash.
-48. **Jump for Joy** · `JUMP_JOY` · warp — Hops with stars and a big squash on landing.
-49. **Collapse Slump** · `COLLAPSE_SLUMP` · warp — The element sags and slides down.
+46. ✅ **Bow Down** · `BOW_DOWN` · warp — The element bends forward and returns.
+47. ✅ **Dab Pose Snap** · `DAB_SNAP` · warp — A sudden lean with a flash.
+48. ✅ **Jump for Joy** · `JUMP_JOY` · warp — Hops with stars and a big squash on landing.
+49. ✅ **Collapse Slump** · `COLLAPSE_SLUMP` · warp — The element sags and slides down.
 50. **Hide Behind Hands** · `HIDE_HANDS` · draw — Two hands cover the element then peek.
-51. **Peek-a-Boo** · `PEEKABOO_REACT` · warp — The element hides at the edge and pops out.
-52. **Spin of Confusion** · `CONFUSED_SPIN` · warp — A wobbly turn with question marks.
-53. **Chill Sway** · `CHILL_SWAY` · warp — A relaxed left-right lean with music notes.
+51. ✅ **Peek-a-Boo** · `PEEKABOO_REACT` · warp — The element hides at the edge and pops out.
+52. ✅ **Spin of Confusion** · `CONFUSED_SPIN` · warp — A wobbly turn with question marks.
+53. ✅ **Chill Sway** · `CHILL_SWAY` · warp — A relaxed left-right lean with music notes.
 54. **Hype Bounce Crowd** · `HYPE_CROWD` · draw — Raised hands silhouettes bouncing along the bottom.
 55. **Sigh Cloud** · `SIGH_CLOUD` · draw — A puff of air leaves and the element droops.
-56. **Gulp Beat** · `GULP_BEAT` · warp — A swallow bulge travels down.
+56. ✅ **Gulp Beat** · `GULP_BEAT` · warp — A swallow bulge travels down.
 57. **Hiccup Jump** · `HICCUP_JUMP` · warp — Short jolts with tiny bubbles.
 58. **Sneeze Burst** · `SNEEZE_BURST` · warp — A wind-up, burst and recoil with droplets.
 59. **Yawn Stretch** · `YAWN_STRETCH` · warp — A slow stretch with a falling Z.
@@ -216,8 +216,8 @@
 49. **Dramatic Chipmunk Zoom** · `DRAMATIC_ZOOM` · warp — A quick cut-in on the eyes with a pulse.
 50. **Sudden Jumpscare** · `SUDDEN_SCARE` · warp — A huge close zoom with a white flash and shake.
 51. **Cursed Smile Grow** · `CURSED_SMILE` · warp — A smile stretches slowly past realistic bounds.
-52. **Backrooms Hum** · `BACKROOMS_HUM` · recolor — Sickly yellow, flat lighting and a faint wall repeat.
-53. **Liminal Fluorescent** · `LIMINAL_FLUORESCENT` · recolor — Empty-feeling cool light with soft hum flicker.
+52. ✅ **Backrooms Hum** · `BACKROOMS_HUM` · recolor — Sickly yellow, flat lighting and a faint wall repeat.
+53. ✅ **Liminal Fluorescent** · `LIMINAL_FLUORESCENT` · recolor — Empty-feeling cool light with soft hum flicker.
 54. **Mandela Wobble** · `MANDELA_WOBBLE` · warp — Tiny details subtly swap between beats.
 55. **Glitch Cat Toggle** · `GLITCH_TOGGLE` · warp — The element swaps between two states on every beat.
 56. **Photoshop Fail** · `PHOTOSHOP_FAIL` · warp — Distorted bends in the surrounding area.

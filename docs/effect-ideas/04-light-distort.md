@@ -63,11 +63,11 @@ Format: **Title** · `ENUM_NAME` · kernel kind — what it does.
 49. **Sticker Peel Edge** · `STICKER_PEEL_EDGE` · pass — A white die-cut border with a lifted corner shading.
 50. **Torn Edge** · `TORN_EDGE_SHAPE` · pass — The outline becomes ragged like torn paper.
 51. **Stamp Perforation** · `STAMP_PERF` · pass — Postage-stamp scalloped holes along the edge.
-52. **Rounded Square Crop** · `SQUIRCLE_CROP` · mask — A squircle mask that changes corner radius.
-53. **Hex Crop** · `HEX_CROP` · mask — A hexagon-shaped frame that slowly rotates.
-54. **Comic Burst Crop** · `BURST_CROP` · mask — A spiky speech-burst silhouette around the element.
-55. **Ticket Crop** · `TICKET_CROP` · mask — Notches cut out at the sides like a ticket.
-56. **Blob Morph Crop** · `BLOB_MORPH_CROP` · mask — A smooth blob outline that morphs through shapes.
+52. ✅ **Rounded Square Crop** · `SQUIRCLE_CROP` · mask — A squircle mask that changes corner radius.
+53. ✅ **Hex Crop** · `HEX_CROP` · mask — A hexagon-shaped frame that slowly rotates.
+54. ✅ **Comic Burst Crop** · `BURST_CROP` · mask — A spiky speech-burst silhouette around the element.
+55. ✅ **Ticket Crop** · `TICKET_CROP` · mask — Notches cut out at the sides like a ticket.
+56. ✅ **Blob Morph Crop** · `BLOB_MORPH_CROP` · mask — A smooth blob outline that morphs through shapes.
 57. **Inner Stroke Pulse** · `INNER_STROKE_PULSE` · pass — A stroke inside the edge that breathes in thickness.
 58. **Sketchy Outline Wobble** · `SKETCHY_OUTLINE` · pass — A hand-drawn double outline that redraws each beat.
 59. **Gradient Outline** · `GRADIENT_OUTLINE` · pass — Outline color blends around the shape through a gradient.
@@ -87,8 +87,8 @@ Format: **Title** · `ENUM_NAME` · kernel kind — what it does.
 73. **Rimlit Cutout** · `RIMLIT_CUTOUT` · pass — A flat cutout lit only along its edge.
 74. **Coin Rim** · `COIN_RIM` · pass — A raised ridged rim with tiny notches.
 75. **Ink Blot Halo** · `INK_BLOT_HALO` · pass — Irregular ink spill around the shape.
-76. **Lens Aperture Crop** · `APERTURE_CROP` · mask — A polygonal aperture opening and closing.
-77. **Keyhole Shadow** · `KEYHOLE_SHADOW` · mask — A keyhole of light on a black frame.
+76. ✅ **Lens Aperture Crop** · `APERTURE_CROP` · mask — A polygonal aperture opening and closing.
+77. ✅ **Keyhole Shadow** · `KEYHOLE_SHADOW` · mask — A keyhole of light on a black frame.
 78. **Doorway Glow** · `DOORWAY_GLOW` · field — A bright rectangular portal outline behind the element.
 79. **Halo Ring Tilted** · `HALO_RING_TILTED` · draw — An elliptical ring that orbits at an angle.
 80. **Polygon Frame Morph** · `POLY_FRAME_MORPH` · draw — A frame that morphs from triangle to hexagon to circle.
@@ -171,19 +171,19 @@ Format: **Title** · `ENUM_NAME` · kernel kind — what it does.
 67. ✅ **Pebbled Glass** · `PEBBLED_GLASS` · warp — Irregular round bumps refracting the scene.
 68. ✅ **Frosted Cathedral Warp** · `CATHEDRAL_WARP` · warp — Textured glass with large rounded distortions.
 69. ✅ **Spinning Strips** · `SPINNING_STRIPS` · warp — Each vertical strip rotates like a turning sign.
-70. **Barber Pole Twist** · `BARBER_TWIST` · warp — Diagonal stripes slide while the image stays curved.
-71. **Gravity Well** · `GRAVITY_WELL` · warp — Pixels sink toward a moving mass.
-72. **Repel Field** · `REPEL_FIELD` · warp — A moving point pushes pixels away.
-73. **Tug of War** · `TUG_OF_WAR` · warp — Opposite sides pull in opposite directions.
-74. **Cinch Waist** · `CINCH_WAIST` · warp — A band pinches in the middle, bulging above and below.
-75. **Vertigo Zoom Warp** · `VERTIGO_WARP` · warp — Center stretches while edges compress, dolly-zoom style.
-76. **Breathing Grid Warp** · `BREATHING_GRID` · warp — A warped grid that inflates and deflates smoothly.
-77. **Inside Out** · `INSIDE_OUT` · warp — The image inverts through its center point.
-78. **Polar Slide** · `POLAR_SLIDE` · warp — Polar coordinates scroll, giving a spiral-like shift.
-79. **Tiny Planet Spin** · `TINY_PLANET_SPIN` · warp — A tiny-planet projection that rotates.
-80. **Square to Circle Warp** · `SQUARE_CIRCLE_WARP` · warp — Morphs the frame from square to disc and back.
-81. **Pixel Liquify Brush** · `LIQUIFY_BRUSH` · warp — An invisible brush drags regions along a looping path.
-82. **Marionette Strings** · `MARIONETTE_WARP` · warp — Several anchor points pulled up and down independently.
-83. **Soft Body Wobble** · `SOFT_BODY_WOBBLE` · warp — A wobble that lags behind a bouncing center.
-84. **Gummy Stretch Corners** · `GUMMY_CORNERS` · warp — Corners stretch out like pulled gum, then snap back.
-85. **Scanline Shear Burst** · `SCANLINE_SHEAR_BURST` · warp — Brief bursts of horizontal shear on random line groups.
+70. ✅ **Barber Pole Twist** · `BARBER_TWIST` · warp — Diagonal stripes slide while the image stays curved.
+71. ✅ **Gravity Well** · `GRAVITY_WELL` · warp — Pixels sink toward a moving mass.
+72. ✅ **Repel Field** · `REPEL_FIELD` · warp — A moving point pushes pixels away.
+73. ✅ **Tug of War** · `TUG_OF_WAR` · warp — Opposite sides pull in opposite directions.
+74. ✅ **Cinch Waist** · `CINCH_WAIST` · warp — A band pinches in the middle, bulging above and below.
+75. ✅ **Vertigo Zoom Warp** · `VERTIGO_WARP` · warp — Center stretches while edges compress, dolly-zoom style.
+76. ✅ **Breathing Grid Warp** · `BREATHING_GRID` · warp — A warped grid that inflates and deflates smoothly.
+77. ✅ **Inside Out** · `INSIDE_OUT` · warp — The image inverts through its center point.
+78. ✅ **Polar Slide** · `POLAR_SLIDE` · warp — Polar coordinates scroll, giving a spiral-like shift.
+79. ✅ **Tiny Planet Spin** · `TINY_PLANET_SPIN` · warp — A tiny-planet projection that rotates.
+80. ✅ **Square to Circle Warp** · `SQUARE_CIRCLE_WARP` · warp — Morphs the frame from square to disc and back.
+81. ✅ **Pixel Liquify Brush** · `LIQUIFY_BRUSH` · warp — An invisible brush drags regions along a looping path.
+82. ✅ **Marionette Strings** · `MARIONETTE_WARP` · warp — Several anchor points pulled up and down independently.
+83. ✅ **Soft Body Wobble** · `SOFT_BODY_WOBBLE` · warp — A wobble that lags behind a bouncing center.
+84. ✅ **Gummy Stretch Corners** · `GUMMY_CORNERS` · warp — Corners stretch out like pulled gum, then snap back.
+85. ✅ **Scanline Shear Burst** · `SCANLINE_SHEAR_BURST` · warp — Brief bursts of horizontal shear on random line groups.

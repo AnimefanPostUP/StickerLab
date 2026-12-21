@@ -1069,7 +1069,7 @@ class BenchActivity : Activity() {
         ),
     )
 
-    private fun effectScenes(f: Int): List<Pair<String, AnimDoc>> = ModType.entries.map { type ->
+    private fun effectScenes(f: Int): List<Pair<String, AnimDoc>> = ModType.entries.filter { runCatching { com.subspace.stickerlab.data.ModSpecs.spec(it) }.isSuccess }.map { type ->
         type.name to doc(f, st("a", motions(3), listOf(mod(type))).let { if (type == ModType.BEND) it.copy(rig = rig) else it })
     }
 
