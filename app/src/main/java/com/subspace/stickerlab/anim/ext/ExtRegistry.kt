@@ -7,6 +7,11 @@ package com.subspace.stickerlab.anim
 internal fun GenReg.extFx() {
     color1Fx()
     color2Fx()
+    color3Fx()
+    filter3Fx()
+    distort2Fx()
+    distort3Fx()
+    trans2Fx()
     filter1Fx()
     filter2Fx()
     stylize1Fx()
