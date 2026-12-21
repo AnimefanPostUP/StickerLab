@@ -1,9 +1,59 @@
 package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.anim.GpuGen.Port
+import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.data.ModType
 
-/** Placeholder: filled by its batch. */
+/**
+ * Warp ports (same body format as [GpuWarps]) of the camera moves of `ext/Camera1Fx.kt`.
+ * The pose is computed per frame by [Cam1.pose] (the same as the CPU warp) and passed as a
+ * screen → scene homography in A, B, C.x (row by row, in rad units around ctr), extras in C.yzw.
+ */
 internal object GpuWarpsExt5 {
-    val PORTS: Map<ModType, Port> = emptyMap()
+    private const val HEAD = """
+    float2 n = (float2(x, y) - ctr) / rad;
+    float qz = B.z * n.x + B.w * n.y + C.x;
+    float2 m = float2(A.x * n.x + A.y * n.y + A.z, A.w * n.x + B.x * n.y + B.y) / max(qz, 0.05);
+    if (qz < 0.05) o.z = 0.0;"""
+
+    private const val TAIL = """
+    o.xy = ctr + rad * m;"""
+
+    private const val HITCH = """
+    float r2 = min(dot(m, m), 2.25);
+    m *= max(0.05, (1.0 + C.y * r2) / (1.0 + 0.25 * C.y));"""
+
+    private const val PARALLAX = """
+    float d = clamp((y - bnd.y) / max(bnd.w - bnd.y, 1.0), 0.0, 1.0);
+    if (C.z > 0.5) d = 1.0 - d;
+    m.x -= C.y * (0.15 + 0.85 * d * d);"""
+
+    private const val WATER = """
+    m += float2(C.y * sin(n.y * 6.0 + C.z), C.y * 0.7 * sin(n.x * 5.0 + C.z));
+    o.w = C.w * sin(n.x * 9.0 + n.y * 7.0 + C.z);"""
+
+    private fun port(type: ModType): Port {
+        val extra = when (Cam1.extraOf(type)) {
+            Cam1.HITCH -> HITCH
+            Cam1.PARALLAX -> PARALLAX
+            Cam1.WATER -> WATER
+            else -> ""
+        }
+        return Port(HEAD + extra + TAIL) { g ->
+            val m = FloatArray(12); Cam1.pose(type, g, m)
+            f4("A", m[0], m[1], m[2], m[3])
+            f4("B", m[4], m[5], m[6], m[7])
+            f4("C", m[8], m[9], m[10], m[11])
+        }
+    }
+
+    private val TYPES = listOf(
+        ModType.CRANE_UP, ModType.CRANE_DOWN, ModType.ORBIT_SHOT, ModType.PUSH_IN_SLOW, ModType.PULL_BACK_REVEAL,
+        ModType.TRUCK_SHOT, ModType.PEDESTAL_RISE, ModType.TILT_UP_REVEAL, ModType.PAN_AND_SCAN, ModType.RACK_ZOOM,
+        ModType.HITCHCOCK_ZOOM, ModType.SNAP_ZOOM_PUNCH, ModType.ROLL_REVEAL, ModType.DUTCH_HOLD, ModType.HANDHELD_RUN,
+        ModType.STEADICAM_FLOAT, ModType.DRONE_RISE_SPIN, ModType.DOLLY_PARALLAX, ModType.SHOULDER_CAM, ModType.CAR_RUMBLE,
+        ModType.GIMBAL_WHIP, ModType.SLINGSHOT_CAM, ModType.COASTER_DIP, ModType.SWING_CAM, ModType.UNDERWATER_DRIFT,
+    )
+
+    val PORTS: Map<ModType, Port> = TYPES.associateWith { port(it) }
 }
