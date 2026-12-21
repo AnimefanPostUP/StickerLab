@@ -91,9 +91,9 @@ float blurLum(float x, float y, float r, float wtd) {
     /** Every pass shader source by name (for [GpuGen.selfCheck]). */
     /** Ports added per effect file (each object is one file's ports; see the files). */
     private val EXTRA: Map<ModType, Port> by lazy {
-        GpuPasses11.PORTS + GpuPasses12.PORTS + GpuPasses13.PORTS + GpuPasses14a.PORTS + GpuPasses14bc.PORTS + GpuPasses15.PORTS
+        GpuPasses11.PORTS + GpuPasses12.PORTS + GpuPasses13.PORTS + GpuPasses14a.PORTS + GpuPasses14bc.PORTS + GpuPasses15.PORTS + GpuPassesExt1.PORTS + GpuPassesExt2.PORTS + GpuPassesExt3.PORTS_PLAIN + GpuPassesExt4.PORTS + GpuExtMisc.PASS
     }
-    private val EXTRA_DIST: Map<ModType, GpuPassesDist.DistPort> by lazy { GpuPassesStyle.PORTS + GpuPassesDist2a.PORTS + GpuPassesDist2b.PORTS + GpuPassesDist2c.PORTS }
+    private val EXTRA_DIST: Map<ModType, GpuPassesDist.DistPort> by lazy { GpuPassesStyle.PORTS + GpuPassesDist2a.PORTS + GpuPassesDist2b.PORTS + GpuPassesDist2c.PORTS + GpuPassesExt2.DIST + GpuPassesExt3.PORTS + GpuPassesExt4.DIST }
 
     fun sources(): Map<String, String> = GpuPassesPorts.PORTS.entries.associate { (k, v) -> "pass $k" to src(v) } +
         EXTRA.entries.associate { (k, v) -> "pass $k" to src(v) } +

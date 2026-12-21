@@ -533,19 +533,19 @@ private fun DrawScope.checker(r: Rect, a: Color, b: Color) {
  * null = holding is a tap (no hold mark).
  */
 @Composable
-fun HoldIconButton(icon: ImageVector, label: String, checked: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+fun HoldIconButton(icon: ImageVector, label: String, checked: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, narrow: Boolean = false) {
     val haptic = LocalHapticFeedback.current
     val bg = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
     val fg = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
     Box(
-        Modifier.holdHint(onLongClick != null).size(36.dp).clip(CircleShape).background(bg)
+        Modifier.holdHint(onLongClick != null).size(width = if (narrow) 18.dp else 36.dp, height = 36.dp).clip(if (narrow) RoundedCornerShape(9.dp) else CircleShape).background(bg)
             .combinedClickable(
                 onClickLabel = label,
                 onClick = onClick,
                 onLongClick = onLongClick?.let { l -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); l() } },
             ),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, Modifier.size(20.dp), tint = fg) }
+    ) { Icon(icon, label, Modifier.size(if (narrow) 15.dp else 20.dp), tint = fg) }
 }
 
 /** 3 × 3 grid of preview backgrounds, and the custom color below it. */

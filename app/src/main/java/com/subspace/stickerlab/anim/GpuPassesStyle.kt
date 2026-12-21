@@ -17,7 +17,7 @@ import com.subspace.stickerlab.data.ModType
  */
 internal object GpuPassesStyle {
     /** Height map, normal, light and gradient helpers shared by the material looks (bodies use [dist] inside). */
-    private const val HELP = """
+    internal const val HELP = """
 float hraw(float x, float y, float bv) {
     float k = clamp(dist(x, y) / max(bv, 1.0), 0.0, 1.0);
     return sqrt(1.0 - (1.0 - k) * (1.0 - k));

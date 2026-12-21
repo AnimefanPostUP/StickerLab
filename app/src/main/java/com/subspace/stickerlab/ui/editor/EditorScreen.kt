@@ -503,19 +503,19 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     val side = prefs.previewToolsSide
                     val previewButtons: @Composable () -> Unit = {
                         if (viewUnlocked && !previewView.isDefault) {
-                            HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = { previewView = PreviewView() })
+                            HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = { previewView = PreviewView() }, narrow = side)
                         }
                         HoldIconButton(
                             Icons.Filled.CenterFocusWeak,
                             if (ui.solo) "Showing the selected element alone (tap for the whole scene)" else "Show the selected element alone",
-                            ui.solo, onClick = { vm.setSolo(!ui.solo) },
+                            ui.solo, onClick = { vm.setSolo(!ui.solo) }, narrow = side,
                         )
                         HoldIconButton(
                             if (viewUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
                             if (viewUnlocked) "View unlocked: pinch to zoom, drag to pan (tap to lock and fit)" else "Unlock the view (zoom and pan)",
                             !viewUnlocked,
                             onClick = { viewUnlocked = !viewUnlocked; if (!viewUnlocked) previewView = PreviewView() },
-                            onLongClick = { previewView = PreviewView() },
+                            onLongClick = { previewView = PreviewView() }, narrow = side,
                         )
                         // tap: all helper drawings on / off; hold: choose the parts and show / hide elements
                         Box {
@@ -523,7 +523,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             HoldIconButton(
                                 if (shown) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
                                 if (shown) "Hide the helper drawings (hold for more)" else "Show the helper drawings (hold for more)", shown,
-                                onClick = { vm.appPrefs.update { it.copy(overlayOff = !it.overlayOff) } }, onLongClick = { eyeMenu = true },
+                                onClick = { vm.appPrefs.update { it.copy(overlayOff = !it.overlayOff) } }, onLongClick = { eyeMenu = true }, narrow = side,
                             )
                             VisibilityMenu(eyeMenu, { eyeMenu = false }, ui, vm, prefs)
                         }
@@ -540,7 +540,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                     vm.appPrefs.update { it.copy(performanceMode = on) }
                                     vm.showMessage(if (on) "Performance mode: blurs and other heavy effects are skipped in the preview (not in the export). Open one in the FX tab to see it." else "Performance mode off")
                                 },
-                                onLongClick = { perfMenu = true },
+                                onLongClick = { perfMenu = true }, narrow = side,
                             )
                             androidx.compose.material3.DropdownMenu(perfMenu, { perfMenu = false }) {
                                 @Composable
@@ -559,7 +559,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         }
                         HoldIconButton(
                             AppIcons.Checker, "Preview background (hold for options)", backgroundOpen,
-                            onClick = { backgroundOpen = !backgroundOpen }, onLongClick = { backgroundOpen = true },
+                            onClick = { backgroundOpen = !backgroundOpen }, onLongClick = { backgroundOpen = true }, narrow = side,
                         )
                     }
                     if (side) Column(
@@ -569,11 +569,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     else Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { previewButtons() }
                     // the transform tools as a bar at the top left, level with the buttons: tap one = on (tap again = off)
                     TransformToolBar(ui, vm, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 7.dp), vertical = side)
-                    if (prefs.showPerf) LiveScope { perfState.value?.let { PerfOverlay(it, Modifier.align(Alignment.TopStart).padding(start = if (side) 50.dp else 6.dp, top = if (side) 7.dp else 48.dp)) } }
+                    if (prefs.showPerf) LiveScope { perfState.value?.let { PerfOverlay(it, Modifier.align(Alignment.TopStart).padding(start = if (side) 28.dp else 6.dp, top = if (side) 7.dp else 48.dp)) } }
                     pickedName?.let { n ->
                         Surface(
                             shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.65f), contentColor = Color.White,
-                            modifier = Modifier.align(Alignment.TopStart).padding(start = if (side) 50.dp else 6.dp, top = if (side) 7.dp else 46.dp),
+                            modifier = Modifier.align(Alignment.TopStart).padding(start = if (side) 28.dp else 6.dp, top = if (side) 7.dp else 46.dp),
                         ) {
                             Text(n, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                         }
@@ -1390,7 +1390,7 @@ private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, modifier: Modifi
         TRANSFORM_TOOLS.forEach { (k, label, icon) ->
             val on = k == active
             Box(
-                Modifier.size(width = if (vertical) 30.dp else 38.dp, height = 30.dp).clip(RoundedCornerShape(15.dp))
+                Modifier.size(width = if (vertical) 15.dp else 38.dp, height = 30.dp).clip(RoundedCornerShape(15.dp))
                     .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
                     .clickable(enabled = el != null, onClickLabel = if (on) "Stop $label" else label) {
                         val e = el ?: return@clickable
@@ -1402,14 +1402,14 @@ private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, modifier: Modifi
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    icon, "$label tool", Modifier.size(18.dp),
+                    icon, "$label tool", Modifier.size(if (vertical) 14.dp else 18.dp),
                     tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
                 )
             }
         }
     }
     if (vertical) Column(
-        shape.width(34.dp).clip(RoundedCornerShape(17.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(2.dp),
+        shape.width(19.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) { tools() }
     else Row(
