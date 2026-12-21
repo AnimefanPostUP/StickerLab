@@ -59,6 +59,10 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     { v -> v.roundToInt().let { n -> if (n != prefs.pickerColumns) set { it.copy(pickerColumns = n) } } }, {}, "%.0f",
                     icon = Icons.Filled.GridView,
                 )
+                CompactToggle(
+                    "The preview's buttons (lock, eye, background …) go in a column down the right side and the transform tools down the left, instead of a row along the top",
+                    prefs.previewToolsSide, title = "Tools on the sides",
+                ) { v -> set { it.copy(previewToolsSide = v) } }
                 Text("Effect & motion settings", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
                 SegmentedBar(listOf("Containers", "Foldouts"), if (prefs.bundleTabs) 0 else 1, Modifier.fillMaxWidth()) { i ->
                     set { it.copy(bundleTabs = i == 0) }

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -111,6 +112,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.offset
@@ -498,7 +500,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             },
                         )
                     }
-                    Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val side = prefs.previewToolsSide
+                    val previewButtons: @Composable () -> Unit = {
                         if (viewUnlocked && !previewView.isDefault) {
                             HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = { previewView = PreviewView() })
                         }
@@ -510,7 +513,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         HoldIconButton(
                             if (viewUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
                             if (viewUnlocked) "View unlocked: pinch to zoom, drag to pan (tap to lock and fit)" else "Unlock the view (zoom and pan)",
-                            viewUnlocked,
+                            !viewUnlocked,
                             onClick = { viewUnlocked = !viewUnlocked; if (!viewUnlocked) previewView = PreviewView() },
                             onLongClick = { previewView = PreviewView() },
                         )
@@ -559,13 +562,18 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             onClick = { backgroundOpen = !backgroundOpen }, onLongClick = { backgroundOpen = true },
                         )
                     }
+                    if (side) Column(
+                        Modifier.align(Alignment.TopEnd).padding(6.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) { previewButtons() }
+                    else Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { previewButtons() }
                     // the transform tools as a bar at the top left, level with the buttons: tap one = on (tap again = off)
-                    TransformToolBar(ui, vm, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 7.dp))
-                    if (prefs.showPerf) LiveScope { perfState.value?.let { PerfOverlay(it, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 48.dp)) } }
+                    TransformToolBar(ui, vm, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 7.dp), vertical = side)
+                    if (prefs.showPerf) LiveScope { perfState.value?.let { PerfOverlay(it, Modifier.align(Alignment.TopStart).padding(start = if (side) 50.dp else 6.dp, top = if (side) 7.dp else 48.dp)) } }
                     pickedName?.let { n ->
                         Surface(
                             shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.65f), contentColor = Color.White,
-                            modifier = Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 46.dp),
+                            modifier = Modifier.align(Alignment.TopStart).padding(start = if (side) 50.dp else 6.dp, top = if (side) 7.dp else 46.dp),
                         ) {
                             Text(n, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                         }
@@ -574,7 +582,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     LiveScope {
                         if (!ui.loaded || frameState.value == null || renderingState.value) {
                             // right of the transform bar
-                            CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(start = 172.dp, top = 14.dp).size(20.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(start = if (side) 50.dp else 172.dp, top = if (side) 14.dp else 14.dp).size(20.dp), strokeWidth = 2.dp)
                         }
                     }
                     jointGhost?.let { g ->
@@ -624,7 +632,21 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     )
                 }
                 // icon tabs; tapping the open tab again switches its group off / on
-                PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // the grip: drag up / down for the bottom panel's height (as the node editor's)
+                val dens = androidx.compose.ui.platform.LocalDensity.current.density
+                Box(
+                    Modifier.width(18.dp).height(46.dp).pointerInput(dens) {
+                        detectVerticalDragGestures { ch, dy ->
+                            ch.consume()
+                            val h = (vm.appPrefs.settings.value.panelHeightDp - dy / dens).roundToInt()
+                                .coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.MAX_PANEL_HEIGHT)
+                            vm.appPrefs.update { it.copy(panelHeightDp = h) }
+                        }
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { GripDots(MaterialTheme.colorScheme.onSurfaceVariant) }
+                PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.weight(1f)) {
                     tabs.forEach { t ->
                         val selected = tab == t
                         val groupOn = t.isOn?.invoke(ui) ?: true
@@ -656,6 +678,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             }
                         }
                     }
+                }
                 }
                 val panelHeight = prefs.panelHeightDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.MAX_PANEL_HEIGHT).dp
                 Row(Modifier.fillMaxWidth().height(panelHeight)) {
@@ -1359,18 +1382,15 @@ private fun Timeline(
  * the selected element, tap it again to stop.
  */
 @Composable
-private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Modifier) {
+private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Modifier, vertical: Boolean = false) {
     val el = ui.selected?.takeIf { !it.kind.folderLike && it.kind != ElementKind.BACKGROUND && it.kind != ElementKind.CAMERA }
     val active = ui.placing?.takeIf { it.kind.isElement && it.id == el?.id }?.kind
-    Row(
-        modifier.alpha(if (el == null) 0.4f else 1f).height(34.dp).clip(RoundedCornerShape(17.dp))
-            .background(MaterialTheme.colorScheme.secondaryContainer).padding(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val shape = modifier.alpha(if (el == null) 0.4f else 1f)
+    val tools: @Composable () -> Unit = {
         TRANSFORM_TOOLS.forEach { (k, label, icon) ->
             val on = k == active
             Box(
-                Modifier.size(width = 38.dp, height = 30.dp).clip(RoundedCornerShape(15.dp))
+                Modifier.size(width = if (vertical) 30.dp else 38.dp, height = 30.dp).clip(RoundedCornerShape(15.dp))
                     .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
                     .clickable(enabled = el != null, onClickLabel = if (on) "Stop $label" else label) {
                         val e = el ?: return@clickable
@@ -1388,6 +1408,14 @@ private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, modifier: Modifi
             }
         }
     }
+    if (vertical) Column(
+        shape.width(34.dp).clip(RoundedCornerShape(17.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) { tools() }
+    else Row(
+        shape.height(34.dp).clip(RoundedCornerShape(17.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { tools() }
 }
 
 /**

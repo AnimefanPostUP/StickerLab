@@ -1498,7 +1498,7 @@ private fun WireActions(graph: NodeGraph, ed: NodeEd, onAutoSpace: () -> Unit, s
 
 /** A grip: 3 × 2 dots, to show that what it sits on can be dragged. */
 @Composable
-private fun GripDots(color: Color) {
+internal fun GripDots(color: Color) {
     androidx.compose.foundation.Canvas(Modifier.size(width = 10.dp, height = 16.dp)) {
         val r = 1.4.dp.toPx()
         for (col in 0 until 2) for (row in 0 until 3) {

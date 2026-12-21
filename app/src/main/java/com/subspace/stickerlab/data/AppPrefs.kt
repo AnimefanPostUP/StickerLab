@@ -69,6 +69,8 @@ data class AppSettings(
     val showPerf: Boolean = false,
     /** The small hierarchy beside the bottom panel (pick elements from any tab). */
     val miniHierarchy: Boolean = true,
+    /** The preview's buttons (lock, eye …) and transform tools sit in columns on the screen's sides instead of a row along the top. */
+    val previewToolsSide: Boolean = true,
     /** The small hierarchy reaches up past the bottom menu to the top, see-through and faded (over the preview). */
     val hierarchyTall: Boolean = false,
     /** Anchors listed in the hierarchy under the element they are on (Anchors menu). */
