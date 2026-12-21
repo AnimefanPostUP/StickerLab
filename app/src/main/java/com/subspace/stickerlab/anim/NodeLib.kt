@@ -95,6 +95,12 @@ internal abstract class NB(val ir: Ir, val node: GNode) {
     abstract fun blur(img: Int, rx: Int, ry: Int): Int
     /** [img] through this node's effect stack ([com.subspace.stickerlab.data.GNode.mods]), run when the frame is drawn; its driven values ([EffectDrives]) set from its inputs. */
     abstract fun stack(img: Int): Int
+    /** The pictures [srcs] (-1 = none) through shader [def] with [unis] as its uniforms (a Shader node). */
+    abstract fun shader(srcs: IntArray, def: com.subspace.stickerlab.data.ShaderDef, unis: List<ShUni>): Int
+    /** The Code node (through reroutes) whose output is linked into input [key], if any ([CodeFn]). */
+    abstract fun codeSource(key: String): GNode?
+    /** The builder of another node of the graph (to read its inputs). */
+    abstract fun peer(id: String): NB?
     abstract fun error(msg: String)
 
     fun f(key: String) = inp(key).x
@@ -199,7 +205,7 @@ internal object NodeDsl {
 
 /** Every node, by id. */
 internal object NodeLib {
-    val all: List<NodeDef> by lazy { NodeLib1.defs + NodeLib2.defs + MotionNodes.defs + FloatCurve.defs + ExtraNodes.defs + DataNodes.defs }
+    val all: List<NodeDef> by lazy { NodeLib1.defs + NodeLib2.defs + MotionNodes.defs + FloatCurve.defs + ExtraNodes.defs + DataNodes.defs + ShaderNode.defs + CodeFn.defs }
     private val byId: Map<String, NodeDef> by lazy { all.associateBy { it.id } }
 
     fun def(id: String): NodeDef? = byId[id]
@@ -209,6 +215,9 @@ internal object NodeLib {
         n.type in MathStack.TYPES && n.steps.isNotEmpty() -> MathStack.def(n.type, n.steps)
         // an Effect stack: a socket for every number value of its effects ([EffectDrives])
         n.type == EFFECTS && n.mods.isNotEmpty() -> EffectDrives.def(n) ?: def(n.type)
+        // a Shader node: the uniforms of its shader as sockets ([ShaderNode])
+        n.type == ShaderNode.TYPE && n.shader != null -> ShaderNode.def(n.shader)
+        n.type == CodeFn.TYPE && n.shader != null -> CodeFn.def(n.shader)
         else -> def(n.type)
     }
 

@@ -723,7 +723,7 @@ object FxCategories {
 
     /** Effects by menu category, in the order of [FxCat] (each category in its listed order, then that of [ModType]). */
     val byCat: Map<FxCat, List<ModSpec>> by lazy {
-        ModType.entries.map { ModSpecs.spec(it) }.groupBy { of(it.type) }
+        ModType.entries.filter { it != ModType.SHADER_FX }.map { ModSpecs.spec(it) }.groupBy { of(it.type) }
             .mapValues { (_, l) -> l.sortedBy { rank[it.type] ?: Int.MAX_VALUE } }
             .toSortedMap(compareBy { it.ordinal })
     }
@@ -873,7 +873,6 @@ object MotionCategories {
         cats + listOfNotNull(
             if (rest.isNotEmpty()) MotionCat("More", rest, MotionPage.MO_DANCE) else null,
             MotionCat("Drawn paths", listOf("path", "recorded"), MotionPage.SP_DRAWN),
-            MotionCat("Rig", listOf("bones"), MotionPage.SP_DRAWN),
         )
     }
 

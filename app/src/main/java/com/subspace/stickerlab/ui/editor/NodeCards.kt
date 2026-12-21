@@ -154,7 +154,7 @@ internal class NodeLayout(
 
     /** As narrow as what the card holds lets it be: its title, settings beside its outputs, slider columns, vectors. */
     private fun fitWidth(): Float {
-        val title = 64f + (def?.label ?: n.type).length * 6.4f
+        val title = 64f + n.title(def?.label ?: n.type).length * 6.4f
         val outW = if (outs.isEmpty()) 0f else 26f + (outs.maxOfOrNull { it.label.length } ?: 0) * 6.2f
         val leftW = when {
             props.any { it.options.isNotEmpty() } || extra -> 104f
@@ -348,7 +348,7 @@ internal class NodeLayout(
             val def = NodeLib.of(n) ?: return NodeLayout(n, null, emptyList(), false, emptyList(), emptyList())
             // the Math stack's settings are on its operations' bars
             val props = if (n.type in MathStack.TYPES) emptyList() else def.props.filter { !((def.id == NodeLib.COLOR_RAMP || def.id == com.subspace.stickerlab.anim.FloatCurve.TYPE) && it.key == "n") }
-            val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES
+            val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES
             // an Effect stack: a socket for every number value; with the inputs off the left edge only the wired ones show
             val ins = def.visibleInputs { k -> prop(n.id, k) }.let { all ->
                 if (n.type == NodeLib.EFFECTS && !NodeStack.socketsInList(n)) all.filter { !NodeStack.isDriveSock(it.key) || wired?.invoke(it.key) == true } else all
@@ -782,7 +782,7 @@ internal fun NodeCard(
                 if (def != null) androidx.compose.material3.Icon(nodeLook(def).icon, null, Modifier.size(15.dp), tint = if (n.muted) Color.White else catLight(def.cat))
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    def?.label ?: n.type, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    n.title(def?.label ?: n.type), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = androidx.compose.material3.LocalTextStyle.current.copy(shadow = headShadow),
                     textDecoration = if (n.muted) TextDecoration.LineThrough else null, modifier = Modifier.weight(1f),
                 )
@@ -808,7 +808,7 @@ internal fun NodeCard(
                         if (n.collapsed) "▸" else "▾", fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.clickable { ed.setGraph(false) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(collapsed = !it.collapsed) else it }) } }.padding(horizontal = 4.dp),
                     )
-                    CardMenu(actions, size = if (n.type == NodeLib.VIEWER) 16 else 20, title = def?.label)
+                    CardMenu(actions, size = if (n.type == NodeLib.VIEWER) 16 else 20, title = n.title(def?.label ?: n.type))
                 }
             }
             if (!n.collapsed && def != null) {
@@ -968,18 +968,16 @@ internal fun InputRow(n: GNode, s0: Sock, ed: NodeEd, m: VisualMod, linked: Bool
         when {
             linked || s.type == ST.ANY || s.type == ST.MATRIX -> Text(if (!linked && s.type == ST.MATRIX) "${s.label} · none" else s.label, fontSize = 11.sp, maxLines = 1)
             s.type == ST.IMAGE -> Text("${s.label} · element", fontSize = 11.sp, color = dim, maxLines = 1)
-            s.type == ST.FLOAT -> NumField(intLabel(s.label, isInt(n, s)), m.params[key] ?: s.def[0], s.def[0], stepOf(n, s), s.min, s.max, key, ed, m, Modifier.weight(1f), nodeTrack(s.key, s.label),
-                onLabel = { toggleInt(ed, n, listOf(s), listOf(key)) })
+            s.type == ST.FLOAT -> NumField(intLabel(s.label, isInt(n, s)), m.params[key] ?: s.def[0], s.def[0], stepOf(n, s), s.min, s.max, key, ed, m, Modifier.weight(1f), nodeTrack(s.key, s.label))
             s.type == ST.VECTOR -> when (s.implicit) {
                 Implicit.UV -> Text("${s.label} · UV", fontSize = 11.sp, color = dim, maxLines = 1)
                 Implicit.OBJECT -> Text("${s.label} · Object", fontSize = 11.sp, color = dim, maxLines = 1)
                 else -> {
                     Text(s.label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(44.dp))
-                    // x and y switch together (tap either name)
+                    // x and y are whole numbers or fractions together (the card's settings panel)
                     val int = isInt(n, s); val st = stepOf(n, s)
-                    val flip = { toggleInt(ed, n, listOf(s), listOf("$key.x", "$key.y")) }
-                    NumField(intLabel("x", int), m.params["$key.x"] ?: s.def[0], s.def[0], st, -1e4f, 1e4f, "$key.x", ed, m, Modifier.weight(1f), Tracks.Plain, SliderKind.TRANSFORM, onLabel = flip)
-                    NumField(intLabel("y", int), m.params["$key.y"] ?: s.def[1], s.def[1], st, -1e4f, 1e4f, "$key.y", ed, m, Modifier.weight(1f), Tracks.Plain, SliderKind.TRANSFORM, onLabel = flip)
+                    NumField(intLabel("x", int), m.params["$key.x"] ?: s.def[0], s.def[0], st, -1e4f, 1e4f, "$key.x", ed, m, Modifier.weight(1f), Tracks.Plain, SliderKind.TRANSFORM)
+                    NumField(intLabel("y", int), m.params["$key.y"] ?: s.def[1], s.def[1], st, -1e4f, 1e4f, "$key.y", ed, m, Modifier.weight(1f), Tracks.Plain, SliderKind.TRANSFORM)
                 }
             }
             s.type == ST.COLOR -> if (s.implicit == Implicit.ELEMENT_COLOR) Text("${s.label} · element", fontSize = 11.sp, color = dim, maxLines = 1) else {
@@ -1068,7 +1066,7 @@ private fun Swatch(c: Int, onLongClick: (() -> Unit)? = null, onClick: () -> Uni
 internal fun NumField(
     label: String, value: Float, def: Float, step: Float, min: Float, max: Float, key: String, ed: NodeEd, m: VisualMod,
     modifier: Modifier = Modifier, track: SliderTrack = Tracks.Plain, kind: SliderKind? = null,
-    /** Tap on the name: switch between whole numbers and fractions ([toggleInt]). */
+    /** Tap on the name (none: the name is not a button). */
     onLabel: (() -> Unit)? = null,
 ) {
     var typing by remember { mutableStateOf(false) }
@@ -1175,6 +1173,7 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
             for (p in lay.props) PropRow(n, p, ed)
             if (def.id == NodeLib.COLOR_RAMP) RampBar(n.id, m, Modifier.padding(horizontal = 8.dp, vertical = 5.dp).fillMaxWidth().height((NodeLayout.PROP - 10).dp).clickable { onRamp() })
             if (def.id == NodeLib.PICTURE) PictureRow(n, ed)
+            if (def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE) ShaderRow(n, ed)
             if (def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES) DataRefRow(n, ed)
             val exposed = ed.graph().exposed
             for (s in lay.side) InputRow(n, s, ed, m, s.key in linked, exposed)
@@ -1199,13 +1198,19 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PropRow(n: GNode, p: Prop, ed: NodeEd) {
-    val v = ed.prop(n.id, p.key)
+    // the Output's Blend is the effect's own blend mode
+    val outBlend = n.type == NodeLib.OUTPUT && p.key == "blend"
+    val v = if (outBlend) com.subspace.stickerlab.data.ModBlend.entries.filter { it.general }.indexOf(ed.mod().blend).coerceAtLeast(0) else ed.prop(n.id, p.key)
     val key = NodeGraph.key(n.id, p.key)
+    val setParam = { k: String, nv: Float, live: Boolean ->
+        if (outBlend) ed.change(live) { m, g -> m.copy(graph = g, blend = com.subspace.stickerlab.data.ModBlend.entries.filter { it.general }[nv.toInt()]) }
+        else ed.setParam(k, nv, live)
+    }
     Row(Modifier.fillMaxWidth().height(NodeLayout.PROP.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         when {
             p.toggle -> Text(
                 (if (v == 1) "☑ " else "☐ ") + p.label, fontSize = 11.sp,
-                modifier = Modifier.weight(1f).clickable { ed.setParam(key, if (v == 1) 0f else 1f, false) },
+                modifier = Modifier.weight(1f).clickable { setParam(key, if (v == 1) 0f else 1f, false) },
             )
             // blend modes: tap for the next one, hold for all of them by kind
             p.options.isNotEmpty() && p.key == "blend" -> {
@@ -1216,13 +1221,13 @@ private fun PropRow(n: GNode, p: Prop, ed: NodeEd) {
                         p.options.getOrElse(v) { "?" }, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(tint.copy(alpha = 0.18f))
                             .border(1.dp, tint.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
-                            .combinedClickable(onClick = { ed.setParam(key, ((v + 1) % p.options.size).toFloat(), false) }, onLongClick = { open = true })
+                            .combinedClickable(onClick = { setParam(key, ((v + 1) % p.options.size).toFloat(), false) }, onLongClick = { open = true })
                             .padding(horizontal = 6.dp, vertical = 3.dp),
                     )
-                    com.subspace.stickerlab.ui.common.BlendMenu(open, { open = false }, p.options, v, p.label) { i -> ed.setParam(key, i.toFloat(), false) }
+                    com.subspace.stickerlab.ui.common.BlendMenu(open, { open = false }, p.options, v, p.label) { i -> setParam(key, i.toFloat(), false) }
                 }
             }
-            p.options.isNotEmpty() && opGlyphs(n.type, p.key) != null -> OpPicker(p, v, opGlyphs(n.type, p.key)!!, Modifier.weight(1f)) { i -> ed.setParam(key, i.toFloat(), false) }
+            p.options.isNotEmpty() && opGlyphs(n.type, p.key) != null -> OpPicker(p, v, opGlyphs(n.type, p.key)!!, Modifier.weight(1f)) { i -> setParam(key, i.toFloat(), false) }
             p.options.isNotEmpty() -> {
                 var open by remember { mutableStateOf(false) }
                 Box(Modifier.weight(1f)) {
@@ -1236,7 +1241,7 @@ private fun PropRow(n: GNode, p: Prop, ed: NodeEd) {
                         p.options.forEachIndexed { i, o ->
                             DropdownMenuItem(
                                 text = { Text(o, fontSize = 13.sp, fontWeight = if (i == v) FontWeight.SemiBold else FontWeight.Normal) },
-                                onClick = { ed.setParam(key, i.toFloat(), false); open = false },
+                                onClick = { setParam(key, i.toFloat(), false); open = false },
                                 modifier = Modifier.height(34.dp),
                             )
                         }
@@ -1245,15 +1250,46 @@ private fun PropRow(n: GNode, p: Prop, ed: NodeEd) {
             }
             else -> {
                 Text(p.label, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                Text("−", fontSize = 14.sp, modifier = Modifier.clickable(enabled = v > p.min) { ed.setParam(key, (v - 1).toFloat(), false) }.padding(horizontal = 8.dp))
+                Text("−", fontSize = 14.sp, modifier = Modifier.clickable(enabled = v > p.min) { setParam(key, (v - 1).toFloat(), false) }.padding(horizontal = 8.dp))
                 Text("$v", fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                Text("+", fontSize = 14.sp, modifier = Modifier.clickable(enabled = v < p.max) { ed.setParam(key, (v + 1).toFloat(), false) }.padding(horizontal = 8.dp))
+                Text("+", fontSize = 14.sp, modifier = Modifier.clickable(enabled = v < p.max) { setParam(key, (v + 1).toFloat(), false) }.padding(horizontal = 8.dp))
             }
         }
     }
 }
 
 /** The Picture node's element: the pictures of the scene (stickers, texts, shapes) but this element. */
+/**
+ * The Shader node's row: the shader's name (or why it does not work); a tap opens the code editor
+ * ([ShaderImportDialog], also for pasting HLSL). Its settings are the sockets below.
+ */
+@Composable
+private fun ShaderRow(n: GNode, ed: NodeEd) {
+    var open by remember { mutableStateOf(false) }
+    val sd = n.shader
+    val fnNode = n.type == com.subspace.stickerlab.anim.CodeFn.TYPE
+    val fnSig = if (fnNode) sd?.let { com.subspace.stickerlab.anim.CodeFn.sig(it) } else null
+    val err = if (fnNode) fnSig?.error else sd?.let { com.subspace.stickerlab.anim.ShaderNode.translated(it).error }
+    Box(Modifier.fillMaxWidth().height(NodeLayout.PROP.dp).padding(horizontal = 8.dp, vertical = 3.dp)) {
+        Text(
+            when {
+                sd == null -> "Paste a shader ▸"
+                err != null -> "$err"
+                fnNode -> "ƒ ${fnSig?.fn ?: sd.name}${if (sd.hlsl) " (HLSL)" else ""} ▸"
+                else -> "</> ${sd.name}${if (sd.hlsl) " (HLSL)" else ""} ▸"
+            },
+            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (sd == null || err != null) Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable { open = true }.padding(horizontal = 6.dp, vertical = 3.dp),
+        )
+    }
+    if (open) ShaderImportDialog(
+        onAdd = { def -> ed.setGraph(false) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(shader = def) else it }) }; open = false },
+        onDismiss = { open = false }, initial = sd, forNode = true, asFunction = fnNode, title = if (fnNode) "Code function" else "Shader node", addLabel = "Use",
+    )
+}
+
 @Composable
 private fun PictureRow(n: GNode, ed: NodeEd) {
     var open by remember { mutableStateOf(false) }

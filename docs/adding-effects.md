@@ -97,3 +97,7 @@ load your own picture. Errors thrown by an effect show under the preview.
 - `./gradlew :fxtester:run -PfxAll "-PappArgs=--shot out.png"` renders each selected effect once into a PNG and exits (no window; good for agents).
 - CPU path only (the reference implementation); GPU ports are not tested here. Effect colors use their defaults.
 - The `ModType` name from step 1 must exist in the enum even for files you leave unticked.
+
+## Importing shaders instead
+
+For a Shadertoy / GLSL shader there is no Kotlin to write: see `docs/shader-import.md` (the import button in the Effects tab).

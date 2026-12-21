@@ -96,6 +96,7 @@ internal fun Effects.drawMore(m: VisualMod, ctx: ModContext, c: Canvas): Effects
     ModType.REC_FRAME -> recFrame(m, ctx, c)
     ModType.PHOTO_FRAME -> photoFrame(m, ctx, c)
     ModType.NODE_FX -> drawNodeFx(m, ctx, c)
+    ModType.SHADER_FX -> drawShaderFx(m, ctx, c)
     // text effects work on the letters (TextFx), not here; the fourth set runs on its own engine (GenFxCore.kt)
     else -> drawGen(m, ctx, c)
 }

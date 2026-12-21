@@ -30,6 +30,8 @@ import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.ElementPivot
 import com.subspace.stickerlab.data.Joint
 import com.subspace.stickerlab.data.Bone
+import com.subspace.stickerlab.data.BoneKey
+import com.subspace.stickerlab.data.RigAnim
 import com.subspace.stickerlab.data.Rig
 import com.subspace.stickerlab.data.Ids
 import com.subspace.stickerlab.data.LabClipboard
@@ -142,6 +144,8 @@ enum class RigMode(val label: String) {
     WIRE("Tune"),
     /** Paint the picture's weights: how much each bone carries each spot (painted weights only). */
     WEIGHT("Weight"),
+    /** Keyframes: pose the bones over the loop (the view shows the animated pose, with a timeline). */
+    ANIMATE("Animate"),
 }
 
 /** What the rig brush paints; [LIMIT] only while the effect's angle limits are on. */
@@ -205,6 +209,12 @@ data class RigTool(
     val visibleOnly: Boolean = true,
     /** Weight mode: every bone in its own color (else the painted bone as a heat map, blue little, red high). */
     val boneColors: Boolean = true,
+    /** Animate mode: recording. Bones can be grabbed; every bone the drag changes gets a keyframe at the playhead. */
+    val record: Boolean = false,
+    /** Animate mode: how a grabbed bone moves. */
+    val moveTool: com.subspace.stickerlab.anim.BoneMove = com.subspace.stickerlab.anim.BoneMove.LOCKED,
+    /** Animate mode: the keyframe being edited (of [selectedBone]). */
+    val selectedKey: String? = null,
 )
 
 /** [CANCEL]: a second finger came (pinch to zoom): the stroke ends, a tap does nothing. */
@@ -243,6 +253,8 @@ data class BoneMark(
     val color: Int? = null,
     /** Its name, shown next to it (selected and "show name" on). */
     val label: String? = null,
+    /** The bone's id (to pick it on the preview). */
+    val id: String = "",
 )
 
 data class EmptyMark(val x: Float, val y: Float, val ax: Float, val ay: Float, val bx: Float, val by: Float, val selected: Boolean)
@@ -1185,34 +1197,34 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         ),
     )
 
-    // ---- keys (named moments of the loop) ------------------------------------------------
+    // ---- markers (named moments of the loop) ------------------------------------------------
 
-    /** A new key at loop time [time] (default: the frame shown), named [name] or "Key n"; returns its id. */
-    fun addKey(time: Float? = null, name: String? = null): String {
+    /** A new marker at loop time [time] (default: the frame shown), named [name] or "Marker n"; returns its id. */
+    fun addMarker(time: Float? = null, name: String? = null): String {
         val d = _ui.value.doc
         val t = time ?: (_index.value / d.output.frames.coerceAtLeast(1).toFloat())
-        val colors = com.subspace.stickerlab.data.TimeKey.KEY_COLORS
-        var n = d.keyframes.size + 1
-        while (d.keyframes.any { it.name == "Key $n" }) n++
-        val k = com.subspace.stickerlab.data.TimeKey(
-            name = name?.takeIf { it.isNotBlank() } ?: "Key $n", time = t.coerceIn(0f, 0.9999f), color = colors[d.keyframes.size % colors.size],
+        val colors = com.subspace.stickerlab.data.TimeMarker.KEY_COLORS
+        var n = d.markers.size + 1
+        while (d.markers.any { it.name == "Marker $n" }) n++
+        val k = com.subspace.stickerlab.data.TimeMarker(
+            name = name?.takeIf { it.isNotBlank() } ?: "Marker $n", time = t.coerceIn(0f, 0.9999f), color = colors[d.markers.size % colors.size],
         )
-        edit { it.copy(keyframes = it.keyframes + k) }
+        edit { it.copy(markers = it.markers + k) }
         return k.id
     }
 
-    /** Changes key [id] ([live] = while dragging, no undo step yet). */
-    fun updateKey(id: String, live: Boolean = false, f: (com.subspace.stickerlab.data.TimeKey) -> com.subspace.stickerlab.data.TimeKey) {
-        val g: (AnimDoc) -> AnimDoc = { d -> d.copy(keyframes = d.keyframes.map { if (it.id == id) f(it) else it }) }
+    /** Changes marker [id] ([live] = while dragging, no undo step yet). */
+    fun updateMarker(id: String, live: Boolean = false, f: (com.subspace.stickerlab.data.TimeMarker) -> com.subspace.stickerlab.data.TimeMarker) {
+        val g: (AnimDoc) -> AnimDoc = { d -> d.copy(markers = d.markers.map { if (it.id == id) f(it) else it }) }
         if (live) update(g) else edit(g)
     }
 
-    fun deleteKey(id: String) = edit { d -> d.copy(keyframes = d.keyframes.filter { it.id != id }) }
+    fun deleteMarker(id: String) = edit { d -> d.copy(markers = d.markers.filter { it.id != id }) }
 
-    /** Goes to the frame of key [id]. */
-    fun seekKey(id: String) {
+    /** Goes to the frame of marker [id]. */
+    fun seekMarker(id: String) {
         val d = _ui.value.doc
-        val k = d.keyframes.firstOrNull { it.id == id } ?: return
+        val k = d.markers.firstOrNull { it.id == id } ?: return
         val frames = d.output.frames.coerceAtLeast(1)
         seek(Math.round(k.time * frames - 0.5f).coerceIn(0, frames - 1))
     }
@@ -1555,6 +1567,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (type == ModType.BEND && el.rig.joints.isEmpty()) startRig(el.id)
     }
 
+    /** An imported shader ([ModType.SHADER_FX], docs/shader-import.md) added to the selected element. */
+    fun addShader(def: com.subspace.stickerlab.data.ShaderDef) {
+        val el = _ui.value.selected ?: return
+        val mod = withNewBlend(VisualMod.create(ModType.SHADER_FX).copy(shader = def, label = def.name))
+        editSel { it.copy(mods = withMod(it.mods, mod)) }
+        com.subspace.stickerlab.ui.common.Folds.set("fx/${el.id}/${mod.id}", true)
+    }
+
     /** A Background effect of variation [style] ([com.subspace.stickerlab.anim.BgStyles]): its name and colors. */
     private fun backgroundMod(style: Int): VisualMod {
         val st = com.subspace.stickerlab.anim.BgStyles.get(style)
@@ -1648,6 +1668,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // ---- trying an effect / motion from the add menus (hold = preview) ----------------------
 
     /** What is being tried from an add menu: element, and an effect id ("fx:") or a motion name ("mo:"). */
+    /** The particle shape / trail texture menu: null = closed, else its tab (0 shapes, 1 trail textures). */
+    private val _shapeMenu = MutableStateFlow<Int?>(null)
+    val shapeMenu: StateFlow<Int?> = _shapeMenu.asStateFlow()
+    fun openShapeMenu(tab: Int) { _shapeMenu.value = tab }
+    fun closeShapeMenu() { _shapeMenu.value = null }
+
     private val _trying = MutableStateFlow<Pair<String, String>?>(null)
     val trying: StateFlow<Pair<String, String>?> = _trying.asStateFlow()
 
@@ -1764,6 +1790,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         commit(); rigFinger = null; rigDragJoint = null; rigLinkFrom = null
         ghostOf = null; ghostImage = null
         physJob?.cancel(); physJob = null; physTarget = null; _physShift.value = 0f to 0f
+        animGrab = null
         testJob?.cancel(); testJob = null; _testFrame.value = null
         weightWork = null
         _ui.update { it.copy(rigTool = null) }
@@ -1773,12 +1800,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      * Bones from the Motion tab: the Bones effect (first in the stack, so the other effects see the
      * bent picture) and the bone screen. An element that has one already just opens the screen.
      */
-    fun addBones() {
-        val el = _ui.value.selected ?: return
+    fun addBones(id: String? = null) {
+        val el = id?.let { _ui.value.doc.element(it) } ?: _ui.value.selected ?: return
         if (el.mods.none { it.type == ModType.BEND }) {
-            editSel { it.copy(mods = listOf(VisualMod.create(ModType.BEND)) + it.mods) }
+            edit { d -> d.updateElement(el.id) { it.copy(mods = listOf(VisualMod.create(ModType.BEND)) + it.mods) } }
         } else if (el.mods.none { it.on && it.type == ModType.BEND }) {
-            editSel { it.copy(mods = it.mods.map { m -> if (m.type == ModType.BEND) m.copy(on = true) else m }) }
+            edit { d -> d.updateElement(el.id) { it.copy(mods = it.mods.map { m -> if (m.type == ModType.BEND) m.copy(on = true) else m }) } }
         }
         startRig(el.id)
     }
@@ -1877,7 +1904,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (tool == null && !u.solo && !st.performanceMode && u.nodeFocus == null) return u.doc
         val sel = u.selected?.id?.takeIf { it != AnimDoc.CAMERA_ID }
         val key = arrayOf<Any?>(
-            u.doc, tool?.elementId, tool?.locked, st.boneShowScene, st.boneHideChildren, if (tool == null && u.solo) sel else null,
+            u.doc, tool?.elementId, tool?.locked, tool?.mode == RigMode.ANIMATE, st.boneShowScene, st.boneHideChildren, if (tool == null && u.solo) sel else null,
             st.performanceMode, if (st.performanceMode) u.openEffects else null, u.nodeFocus,
         )
         synchronized(this) {
@@ -1885,7 +1912,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             if (pvDoc != null && k0.size == key.size && k0[0] === key[0] && (1 until key.size).all { k0[it] == key[it] }) return pvDoc!!
         }
         val base = when {
-            tool != null -> rigStill(u.doc, tool.elementId, tool.locked, st.boneShowScene, st.boneHideChildren)
+            tool != null -> rigStill(u.doc, tool.elementId, tool.locked && tool.mode != RigMode.ANIMATE, st.boneShowScene, st.boneHideChildren)
             nodeSolo(u.doc, u.nodeFocus) != null -> nodeSolo(u.doc, u.nodeFocus)!!
             u.solo && sel != null -> u.doc.copy(solo = setOf(sel) + descendants(u.doc, sel))
             else -> u.doc
@@ -2444,6 +2471,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 return
             }
             RigMode.WEIGHT -> { weightGesture(ev, nx, ny, tool, pts, rig); return }
+            RigMode.ANIMATE -> { animGesture(ev, nx, ny, tool, pts, rig); return }
             RigMode.WIRE -> {
                 if (ev != RigEvent.UP) return
                 val hit = rig.bones.mapNotNull { b ->
@@ -2524,6 +2552,156 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- bone animation (Bone screen › Animate) -----------------------------------------------
+
+    /** A bone being dragged while recording: the pose when it was grabbed, and where the tip and the finger were (local frame units). */
+    private class AnimGrab(
+        val boneId: String, val index: Int, val angles: FloatArray, val stretch: FloatArray, val anim: RigAnim,
+        val tip: FloatArray, val finger: Pair<Float, Float>, val time: Float,
+    )
+    private var animGrab: AnimGrab? = null
+
+    /** Loop time of the frame shown (what the keyframes are set at). */
+    fun playTime(i: Int = _index.value): Float = i / _ui.value.doc.output.frames.coerceAtLeast(1).toFloat()
+
+    /** Switches recording on / off (Animate mode): bones can be grabbed while it is on. */
+    fun setRecording(on: Boolean) {
+        val el = _ui.value.rigTool?.elementId?.let { _ui.value.doc.element(it) }
+        if (on && el != null && el.mods.none { it.on && it.type == ModType.BEND }) { showMessage("Switch the Bones effect on to record"); return }
+        if (on) { _playing.value = false }
+        setRigTool { it.copy(record = on) }
+    }
+
+    /** A touch on the preview in Animate mode: tap = pick a bone; recording: grab it and drag its tip. */
+    private fun animGesture(ev: RigEvent, nx: Float, ny: Float, tool: RigTool, pts: Map<String, Pair<Float, Float>>, rig: Rig) {
+        val p = nx to ny
+        val near = HIT * 1.3f
+        fun boneAt(): Bone? = rig.bones.mapNotNull { b ->
+            val a = pts[b.a] ?: return@mapNotNull null
+            val c = pts[b.b] ?: return@mapNotNull null
+            b to segDist2(p, a, c)
+        }.minByOrNull { it.second }?.takeIf { it.second < near * near }?.first
+        when (ev) {
+            RigEvent.DOWN -> {
+                rigMoved = false; rigLast = p; animGrab = null
+                val b = boneAt() ?: return
+                selectBone(tool.elementId, b.id)
+                if (!tool.record) return
+                val tree = rig.tree()
+                val idx = tree.indexOfFirst { it.bone.id == b.id }
+                val fl = rigLocal(nx, ny) ?: return
+                if (idx < 0) return
+                val t = playTime()
+                val a0 = rig.anim.angles(tree, t); val s0 = rig.anim.stretches(tree, t)
+                animGrab = AnimGrab(b.id, idx, a0, s0, rig.anim, com.subspace.stickerlab.anim.BoneDrag.tip(tree, a0, s0, idx), fl, t)
+            }
+            RigEvent.MOVE -> {
+                if (rigLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) rigMoved = true
+                val g = animGrab ?: return
+                val (fx, fy) = rigLocal(nx, ny) ?: return
+                val tree = _ui.value.doc.element(tool.elementId)?.rig?.tree() ?: return
+                if (g.index !in tree.indices) return
+                val (a1, s1) = com.subspace.stickerlab.anim.BoneDrag.solve(
+                    tree, g.angles, g.stretch, g.index, g.tip[0] + (fx - g.finger.first), g.tip[1] + (fy - g.finger.second), tool.moveTool,
+                )
+                // every bone the drag changed gets a key at the playhead
+                var an = g.anim
+                tree.forEachIndexed { k, tb ->
+                    if (kotlin.math.abs(a1[k] - g.angles[k]) > 1e-3f || kotlin.math.abs(s1[k] - g.stretch[k]) > 1e-4f) an = an.withKey(tb.bone.id, g.time, a1[k], s1[k])
+                }
+                editRig(live = true) { r -> r.copy(anim = an) }
+            }
+            RigEvent.UP, RigEvent.CANCEL -> {
+                if (animGrab != null) commit()
+                else if (!rigMoved && boneAt() == null) selectBone(tool.elementId, null)
+                animGrab = null
+            }
+        }
+    }
+
+    /** Opens the bone screen of [elId] in Animate mode, [boneId] picked. */
+    fun openBoneAnim(elId: String, boneId: String?) {
+        startRig(elId)
+        setRigTool { it.copy(mode = RigMode.ANIMATE, locked = true, selectedBone = boneId, weightBone = boneId) }
+        _ui.update { it.copy(selectedId = elId, selectedBone = boneId) }
+    }
+
+    fun setBoneMove(m: com.subspace.stickerlab.anim.BoneMove) = setRigTool { it.copy(moveTool = m) }
+
+    /** The rig's animation changed by [f] ([live] = while dragging a slider or a key, no undo step yet). */
+    private fun editAnim(live: Boolean = false, f: (RigAnim) -> RigAnim) = editRig(live) { r -> r.copy(anim = f(r.anim)) }
+
+    /** Every animated bone set back to its rest pose at the playhead (a key with no turn and no stretch). */
+    fun animRestPose() {
+        val t = playTime()
+        val rig = _ui.value.rigTool?.elementId?.let { _ui.value.doc.element(it)?.rig } ?: return
+        if (rig.anim.tracks.isEmpty()) { showMessage("No bone is animated yet"); return }
+        editAnim { an -> an.tracks.fold(an) { acc, tr -> acc.withKey(tr.boneId, t, 0f, 0f) } }
+    }
+
+    /** A key for [boneId] at the playhead, holding the pose it has there (the animation does not change). */
+    fun animKeyHere(boneId: String) {
+        val rig = _ui.value.rigTool?.elementId?.let { _ui.value.doc.element(it)?.rig } ?: return
+        val tree = rig.tree()
+        val i = tree.indexOfFirst { it.bone.id == boneId }
+        if (i < 0) return
+        val t = playTime()
+        val a = rig.anim.angles(tree, t)[i]; val s = rig.anim.stretches(tree, t)[i]
+        editAnim { it.withKey(boneId, t, a, s) }
+        setRigTool { it.copy(selectedKey = null) }
+    }
+
+    /** [boneId]'s turn and / or stretch set at the playhead (a key is made when there is none). */
+    fun animSetHere(boneId: String, angle: Float? = null, stretch: Float? = null, live: Boolean = true) {
+        val rig = _ui.value.rigTool?.elementId?.let { _ui.value.doc.element(it)?.rig } ?: return
+        val tree = rig.tree()
+        val i = tree.indexOfFirst { it.bone.id == boneId }
+        if (i < 0) return
+        val t = playTime()
+        val a = angle ?: rig.anim.angles(tree, t)[i]; val s = stretch ?: rig.anim.stretches(tree, t)[i]
+        editAnim(live) { it.withKey(boneId, t, a, s) }
+    }
+
+    /** Key [keyId] of [boneId] changed ([live] = while dragging). */
+    fun updateBoneKey(boneId: String, keyId: String, live: Boolean = false, f: (BoneKey) -> BoneKey) =
+        editAnim(live) { an -> an.edit(boneId) { ks -> ks.map { if (it.id == keyId) f(it) else it } } }
+
+    fun deleteBoneKey(boneId: String, keyId: String) {
+        editAnim { an -> an.edit(boneId) { ks -> ks.filter { it.id != keyId } } }
+        setRigTool { it.copy(selectedKey = null) }
+    }
+
+    /** Takes the animation of [boneId] away (the keys). */
+    fun clearBoneAnim(elId: String, boneId: String) = edit { d ->
+        d.updateElement(elId) { e -> e.copy(rig = e.rig.copy(anim = e.rig.anim.without(setOf(boneId)))) }
+    }
+
+    fun setAnimPhysics(elId: String, on: Boolean) = edit { d -> d.updateElement(elId) { e -> e.copy(rig = e.rig.copy(anim = e.rig.anim.copy(physics = on))) } }
+    fun setAnimLoop(elId: String, on: Boolean) = edit { d -> d.updateElement(elId) { e -> e.copy(rig = e.rig.copy(anim = e.rig.anim.copy(loop = on))) } }
+    fun setAnimOn(elId: String, on: Boolean) = edit { d -> d.updateElement(elId) { e -> e.copy(rig = e.rig.copy(anim = e.rig.anim.copy(on = on))) } }
+
+    /** Goes to the frame nearest key [keyId]'s time (and picks it). */
+    fun seekBoneKey(boneId: String, keyId: String) {
+        val tool = _ui.value.rigTool
+        val d = _ui.value.doc
+        val k = d.element(tool?.elementId)?.rig?.anim?.track(boneId)?.keys?.firstOrNull { it.id == keyId } ?: return
+        val frames = d.output.frames.coerceAtLeast(1)
+        seek(Math.round(k.time * frames).coerceIn(0, frames - 1))
+        setRigTool { it.copy(selectedKey = keyId, selectedBone = boneId) }
+    }
+
+    /** Goes to the next ([dir] = 1) or previous (-1) key of the bone picked, round the loop. */
+    fun stepBoneKey(dir: Int) {
+        val tool = _ui.value.rigTool ?: return
+        val keys = _ui.value.doc.element(tool.elementId)?.rig?.anim?.track(tool.selectedBone)?.keys?.sortedBy { it.time }.orEmpty()
+        if (keys.isEmpty()) return
+        val frames = _ui.value.doc.output.frames.coerceAtLeast(1)
+        val now = playTime()
+        val eps = 0.5f / frames
+        val k = if (dir > 0) keys.firstOrNull { it.time > now + eps } ?: keys.first() else keys.lastOrNull { it.time < now - eps } ?: keys.last()
+        seekBoneKey(tool.selectedBone ?: return, k.id)
+    }
+
     /** Cut / Connect: a joint tapped once waits for the second tap. */
     private var rigPendingTap = false
 
@@ -2595,12 +2773,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             // the paths of the effect's values: e/<from>/x|xc|xt/<mod>… → e/<to>/…
             val re = Regex("\"e/" + Regex.escape(from) + "/(x|xc|xt)/" + Regex.escape(modId) + "(?=[\"/])")
             val js = LabStore.json
-            val part = AnimDoc(links = moved.links, inputs = moved.inputs, drivers = moved.drivers, ranges = moved.ranges, keyframes = moved.keyframes)
+            val part = AnimDoc(links = moved.links, inputs = moved.inputs, drivers = moved.drivers, ranges = moved.ranges, markers = moved.markers)
             val text = js.encodeToString(AnimDoc.serializer(), part)
             val fixed = re.replace(text) { r -> "\"e/$to/${r.groupValues[1]}/$modId" }
             if (fixed == text) moved else {
                 val p = js.decodeFromString(AnimDoc.serializer(), fixed)
-                moved.copy(links = p.links, inputs = p.inputs, drivers = p.drivers, ranges = p.ranges, keyframes = p.keyframes)
+                moved.copy(links = p.links, inputs = p.inputs, drivers = p.drivers, ranges = p.ranges, markers = p.markers)
             }
         }
         showMessage("${com.subspace.stickerlab.data.ModSpecs.spec(m.type).label} moved to ${dst.name.ifBlank { dst.kind.label }}")
@@ -3676,6 +3854,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         val weightMode = tool?.mode == RigMode.WEIGHT
+        val animMode = tool?.mode == RigMode.ANIMATE
         val picked = when {
             tool == null -> u.selectedBone
             weightMode -> tool.weightBone ?: el.rig.bones.firstOrNull()?.id
@@ -3691,11 +3870,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val c = joints[jb] ?: return@mapNotNull null
                 BoneMark(
                     a.first, a.second, c.first, c.second, b.stiffness, b.spring, arcs[b.id],
-                    selected = b.id == picked && (tool == null || tool.mode == RigMode.WIRE || weightMode),
+                    selected = b.id == picked && (tool == null || tool.mode == RigMode.WIRE || weightMode || animMode),
                     stretch = b.stretch,
                     squish = b.squishNow,
-                    color = if (weightMode) el.rig.colorOf(b.id) else null,
+                    color = if (weightMode || animMode) el.rig.colorOf(b.id) else null,
                     label = if (appPrefs.settings.value.boneAllNames || (b.showName && b.id == picked)) el.rig.nameOf(b) else null,
+                    id = b.id,
                 )
             },
             editing = tool != null,

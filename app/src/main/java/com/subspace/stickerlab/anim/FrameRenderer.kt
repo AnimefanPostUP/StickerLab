@@ -44,7 +44,8 @@ object RigSolver {
         if (busy.get() == true) return null
         val amount = m.p("amount"); val stiff = m.p("stiffness"); val spring = m.p("spring")
         val limit = if (m.p("limits") > 0.5f) m.p("limit") / 100f else -1f
-        val key = "${el.id}/${ev.size}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}"
+        val keyedPhysics = el.rig.anim.takeIf { it.active && it.physics }
+        val key = "${el.id}/${ev.size}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}"
         synchronized(this) { cacheOf(ev.base)[key]?.let { return it } }
         val tree = el.rig.tree()
         busy.set(true)
@@ -53,7 +54,8 @@ object RigSolver {
                 val tt = k / Jiggle.N.toFloat()
                 (if (tt == ev.t) ev else SceneEval(ev.base, tt, ev.size, ev.source, ev)).state(el.id)?.felt ?: Matrix()
             }
-            Jiggle.solveFull(tree, worlds, ev.s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit), el.forceFields)
+            Jiggle.solveFull(tree, worlds, ev.s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit), el.forceFields,
+                keyedPhysics?.let { Jiggle.posedSamples(tree, it, ev.s) })
         } finally {
             busy.set(false)
         }
@@ -640,7 +642,10 @@ class SceneEval(
         val sol = if (m == null || tree.isEmpty()) null else RigSolver.solve(this, el, m)
         // (not kept while the rig is being solved: that answer is only "rigid for now")
         if (sol == null) { if (RigSolver.solving) return null; rigNows[elementId] = NO_RIG; return null }
-        return RigNow(tree, Jiggle.pose(tree, Jiggle.at(sol.angles, t), s, Jiggle.at(sol.stretch, t)), m!!.p("smooth"), skin).also { rigNows[elementId] = it }
+        val keyed = el.rig.anim.takeIf { it.active }
+        val ang = Jiggle.at(sol.angles, t).let { a -> if (keyed == null) a else Jiggle.sum(a, keyed.angles(tree, t)) }
+        val str = Jiggle.at(sol.stretch, t).let { a -> if (keyed == null) a else Jiggle.sum(a, keyed.stretches(tree, t)) }
+        return RigNow(tree, Jiggle.pose(tree, ang, s, str), m!!.p("smooth"), skin).also { rigNows[elementId] = it }
     }
 
     private val rigNows = HashMap<String, RigNow>()
@@ -1713,15 +1718,21 @@ class FrameRenderer(
             return RigPose(tree, st.world, Jiggle.pose(tree, lp.angles, s, lp.stretch), s, skin)
         }
         if (jiggleDoc !== ev.base) { jiggleDoc = ev.base; jiggleCache.clear() }
-        val key = "${el.id}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}"
+        val keyedPhysics = el.rig.anim.takeIf { it.active && it.physics }
+        val key = "${el.id}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}"
         val sol = jiggleCache.getOrPut(key) {
             val worlds = List(Jiggle.N) { k ->
                 if (k == 0 && ev.t == 0f) st.felt
                 else evalAt(ev.base, ev.source, k / Jiggle.N.toFloat(), ev).state(el.id)?.felt ?: st.felt
             }
-            Jiggle.solveFull(tree, worlds, s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit), el.forceFields)
+            Jiggle.solveFull(tree, worlds, s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit), el.forceFields,
+                keyedPhysics?.let { Jiggle.posedSamples(tree, it, s) })
         }
-        return RigPose(tree, st.world, Jiggle.pose(tree, Jiggle.at(sol.angles, tt), s, Jiggle.at(sol.stretch, tt)), s, skin)
+        // the keyframes of the bones (Bone screen › Animate) on top of the solved swing
+        val keyed = el.rig.anim.takeIf { it.active }
+        val ang = Jiggle.at(sol.angles, tt).let { a -> if (keyed == null) a else Jiggle.sum(a, keyed.angles(tree, tt)) }
+        val str = Jiggle.at(sol.stretch, tt).let { a -> if (keyed == null) a else Jiggle.sum(a, keyed.stretches(tree, tt)) }
+        return RigPose(tree, st.world, Jiggle.pose(tree, ang, s, str), s, skin)
     }
 
     private val particleQuery by lazy { ParticleSystem(size.toFloat()) }

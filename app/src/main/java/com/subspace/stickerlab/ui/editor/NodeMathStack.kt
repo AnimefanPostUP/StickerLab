@@ -14,6 +14,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -128,13 +135,42 @@ internal fun MathSteps(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<St
     val exposed = ed.graph().exposed
     val opProp = NodeLib.def(n.type)?.prop("op") ?: return
     val glyphs = opGlyphs(n.type, "op") ?: return
+    // reordering: the dragged operation (its bar and input rows) follows the finger, the ones it passes move aside
+    val density = LocalDensity.current.density
+    var dragStep by remember { mutableStateOf<String?>(null) }
+    var dragPx by remember { mutableStateOf(0f) }
+    val blocks = steps.map { s -> lay.mrows.filter { it.step == s }.sumOf { it.h.toDouble() }.toFloat() }
+    val from = steps.indexOf(dragStep)
+    val to = if (from < 0) -1 else run {
+        val dy = dragPx / density
+        var t = from; var acc = 0f
+        if (dy > 0) while (t + 1 < steps.size && dy > acc + blocks[t + 1] / 2) { acc += blocks[t + 1]; t++ }
+        else while (t > 0 && -dy > acc + blocks[t - 1] / 2) { acc += blocks[t - 1]; t-- }
+        t
+    }
+    fun shifted(step: String): Modifier {
+        if (from < 0) return Modifier
+        val j = steps.indexOf(step)
+        val dp = when {
+            j == from -> return Modifier.zIndex(1f).graphicsLayer { translationY = dragPx }
+            j in (from + 1)..to -> -blocks[from]
+            j in to until from -> blocks[from]
+            else -> 0f
+        }
+        return Modifier.graphicsLayer { translationY = dp * density }
+    }
+    val drop by rememberUpdatedState {
+        val by = to - from
+        dragStep?.let { st -> if (by != 0) ed.setGraph(false) { g -> g.node(n.id)?.let { MathStackEdit.move(g, it, st, by) } ?: g } }
+        dragStep = null; dragPx = 0f
+    }
     Column(Modifier.fillMaxWidth().padding(top = NodeLayout.M_PAD.dp)) {
         for (row in lay.mrows) key(row.step, row.key) {
             val k = row.key
-            if (k == null) StepBar(n, row, steps, lay, ed, m, opProp, glyphs)
+            if (k == null) StepBar(n, row, steps, lay, ed, m, opProp, glyphs, shifted(row.step), { dragStep = row.step; dragPx = 0f }, { dragPx += it }, { drop() })
             else lay.ins.firstOrNull { it.key == k }?.let { s ->
                 val off = ed.prop(n.id, "off" + MathStack.sfx(row.step)) == 1
-                Box(Modifier.alpha(if (off) 0.45f else 1f)) {
+                Box(shifted(row.step).alpha(if (off) 0.45f else 1f)) {
                     InputRow(n, s, ed, m, k in linked, exposed, label = stepLabel(k, s.label), height = row.h)
                 }
             }
@@ -166,6 +202,7 @@ private fun stepLabel(key: String, label: String) = MathStack.split(key).second.
 private fun StepBar(
     n: GNode, row: MathRow, steps: List<String>, lay: NodeLayout, ed: NodeEd, m: VisualMod,
     opProp: com.subspace.stickerlab.anim.Prop, glyphs: Pair<List<String>, List<Pair<String, IntRange>>>,
+    shift: Modifier, onDragStart: () -> Unit, onDrag: (Float) -> Unit, onDragEnd: () -> Unit,
 ) {
     val st = row.step
     val x = MathStack.sfx(st)
@@ -175,14 +212,22 @@ private fun StepBar(
     val off = ed.prop(n.id, "off$x") == 1
     val shape = RoundedCornerShape(6.dp)
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    val start by rememberUpdatedState(onDragStart); val move by rememberUpdatedState(onDrag); val end by rememberUpdatedState(onDragEnd)
     Row(
-        Modifier.fillMaxWidth().height(row.h.dp).padding(horizontal = 6.dp, vertical = 2.dp).clip(shape)
+        shift.fillMaxWidth().height(row.h.dp).padding(horizontal = 6.dp, vertical = 2.dp).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (off) 0.2f else 0.5f))
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape)
             .padding(start = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f).alpha(if (off) 0.45f else 1f), verticalAlignment = Alignment.CenterVertically) {
+            // the handle: drag it to move the operation
+            if (steps.size > 1) Icon(
+                Icons.Filled.DragIndicator, "Drag to reorder", tint = dim,
+                modifier = Modifier.size(width = 13.dp, height = 20.dp).pointerInput(st) {
+                    detectDragGestures(onDragStart = { start() }, onDragEnd = { end() }, onDragCancel = { end() }) { ch, d -> ch.consume(); move(d.y) }
+                },
+            )
             if (steps.size > 1) Text("${i + 1}", fontSize = 9.sp, color = dim, modifier = Modifier.width(10.dp))
             val inline = row.inline?.let { k -> lay.ins.firstOrNull { it.key == k } }
             OpPicker(opProp, op, glyphs, if (inline != null) Modifier.width(52.dp) else Modifier.weight(1f), compact = inline != null) { v ->
@@ -194,7 +239,7 @@ private fun StepBar(
                 val label = stepLabel(inline.key, inline.label)
                 NumField(
                     intLabel(label, isInt(n, inline)), m.params[key] ?: inline.def[0], inline.def[0], stepOf(n, inline), inline.min, inline.max, key, ed, m,
-                    Modifier.weight(1f), onLabel = { toggleInt(ed, n, listOf(inline), listOf(key)) },
+                    Modifier.weight(1f),
                 )
             }
             if (clamp) Text(

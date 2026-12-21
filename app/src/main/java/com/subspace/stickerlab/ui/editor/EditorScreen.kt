@@ -475,6 +475,20 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             coverBottom = nodePanelTop?.takeIf { nodeEdit != null }?.let { top -> (previewBounds.bottom - top).coerceAtLeast(0f) } ?: 0f,
                             onPlace = { x, y, final -> vm.placeAt(x, y, final) },
                             onTap = { vm.setPlaying(!vm.playing.value) },
+                            boneTap = tab == EditorTab.BONES && overlayState.value.rig?.bones?.isNotEmpty() == true,
+                            onBoneTap = { nx, ny ->
+                                val el = ui.selected
+                                val bones = overlayState.value.rig?.bones.orEmpty().filter { it.id.isNotEmpty() }
+                                // nearest bone within reach (frame units); empty room deselects
+                                fun d(b: BoneMark): Float {
+                                    val dx = b.x2 - b.x1; val dy = b.y2 - b.y1
+                                    val l2 = dx * dx + dy * dy
+                                    val t = if (l2 < 1e-9f) 0f else (((nx - b.x1) * dx + (ny - b.y1) * dy) / l2).coerceIn(0f, 1f)
+                                    return kotlin.math.hypot(nx - (b.x1 + t * dx), ny - (b.y1 + t * dy))
+                                }
+                                val hit = bones.minByOrNull { d(it) }?.takeIf { d(it) < 0.05f }
+                                if (el != null) vm.selectBone(el.id, hit?.id?.takeIf { it != ui.selectedBone })
+                            },
                             onPick = { nx, ny ->
                                 val r = eyedrop ?: return@PreviewCanvas
                                 vm.sampleColor(nx, ny)?.let { c ->
@@ -878,8 +892,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             onPaste = if (slots[com.subspace.stickerlab.data.ClipKind.CURVE].isNullOrEmpty()) null else ({ vm.pasteCurve(curveEl.id, which) }),
                             markers = if (which == "path") com.subspace.stickerlab.anim.SpecialMotion.pointTimes(curveEl.motion.path) else emptyList(),
                             path = if (which == "path") curveEl.motion.path else null,
-                            keys = doc.keyframes,
-                            onAddKey = { vm.addKey() }, onKey = { id, on -> vm.updateKey(id) { it.copy(on = on) } },
+                            keys = doc.markers,
+                            onAddMarker = { vm.addMarker() }, onMarker = { id, on -> vm.updateMarker(id) { it.copy(on = on) } },
                         )
                     }
                 }
@@ -1052,6 +1066,15 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     if (type == tried) vm.keepTry() else { vm.discardTry(); if (st != null) vm.addStackEffect(st, type) else vm.addMod(type) }
                     addEffectOpen = false; fxStack = null
                 } }
+            }
+            // the particle shape / trail texture menu (try, ✓ keeps, ✕ puts back)
+            run {
+                val shapeTab by vm.shapeMenu.collectAsStateWithLifecycle()
+                ParticleShapePanel(
+                    vm, ui.selected?.takeIf { it.kind == com.subspace.stickerlab.data.ElementKind.PARTICLES }, shapeTab != null, shapeTab ?: 0,
+                    onTab = { vm.openShapeMenu(it) }, columns = prefs.pickerColumns, onColumns = columnsSetter,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
             // over the node editor (opened from the top bar while it is open)
             HoverPanel(

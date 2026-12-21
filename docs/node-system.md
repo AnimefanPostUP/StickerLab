@@ -43,13 +43,13 @@ operation, stack steps…) builds a new plan once, which is then cached.
 | Type | What it holds |
 |---|---|
 | `NodeGraph` | `nodes`, `links`, `groups`, `view` (the node shown instead of the Output: the Preview node), `exposed` (value keys shown in the Effects tab), `lineStyle`, `wireSlope`, `plainWires` |
-| `GNode` | `id`, `type` (a `NodeDef.id`), `x`/`y`, `collapsed`, `muted`, `ref` (Picture's element, Jump name), `mods` (Effect stack's effects), `group`, `ports` (legacy alt sockets), `ints`, `steps` (Math / Vector math stack), `sides` (which edges hold sockets), `motion` (Motion stack's `MotionSettings`), `drive` (Effect stack's driven values, `"<effect id>~<value key>"`) |
+| `GNode` | `id`, `type` (a `NodeDef.id`), `x`/`y`, `collapsed`, `muted`, `ref` (Picture's element, Jump name), `mods` (Effect stack's effects), `group`, `ports` (legacy alt sockets), `ints`, `steps` (Math / Vector math stack), `sides` (which edges hold sockets), `motion` (Motion stack's `MotionSettings`), `name` (the user's own title, shown instead of the kind's; set from the card menu's Name button), `drive` (Effect stack's driven values, `"<effect id>~<value key>"`) |
 | `GLink` | `from`/`out` → `to`/`input`, `lane` (the wire's upright x), `outBottom` / `inTop` (on the alternate edge sockets) |
 | `GGroup` / `GPort` / `GRef` | packed groups: a card standing for its nodes, ports mapping to the inner sockets |
 | `NodeSides` | the `sides` string "top,left,bottom" as `i`/`o`/`-`; the right edge always has the outputs |
 
 **Values are not in the graph.** They are the effect's own `params`/`colors`, keyed
-`NodeGraph.key(node, key)` = `"<node id>.<key>"` (a vector's parts are `.x`/`.y`/`.z`). So keyframes,
+`NodeGraph.key(node, key)` = `"<node id>.<key>"` (a vector's parts are `.x`/`.y`/`.z`). So
 links, curves, the property popup and input fields work on node values like on any effect setting.
 `anim/NodeValues.kt` gives those keys their defaults, ranges, labels and slider looks. Node
 settings (`Prop`s: choices, counts, toggles) are stored the same way, in `params`, as a number.
@@ -88,6 +88,8 @@ Where definitions live:
 | `MotionNodes.kt` | Motion stack (`motion_stack`: vector → vector + matrix), Transform matrix |
 | `FloatCurve.kt` | Float curve (up to 8 points in hidden inputs `px0..7`/`py0..7`; linear or monotone cubic) |
 | `MathStack.kt` | Math / Vector math as stacks of steps (`GNode.steps`) |
+| `CodeFn.kt` | Code function node: one function as a node; chains of them compile into one `NodeStage.Shader` (see [shader-import.md](shader-import.md)) |
+| `ShaderNode.kt` | Shader node: a GLSL / HLSL shader as a node, its uniforms as sockets (see [shader-import.md](shader-import.md)) |
 | `DataNodes.kt` | Edge distance, Bone data, Particle system, Particle data (see §4a) |
 | `NodeData.kt` | the per-frame numbers of the data nodes (`InSrc.Data`) and the bone weight picture |
 
@@ -97,6 +99,8 @@ built for that node (`MathStack.def`, cached by steps), whose sockets are per st
 `c~id`…). The first step keeps the plain keys, so old graphs read the same. For an Effect stack
 with `drive` it returns `EffectDrives.def`: the image input plus one factor socket per driven value
 (`d~<fx>~<key>`), a hidden "to" input each (`t~<fx>~<key>`) and the Levels setting.
+
+A **Shader node** with `GNode.shader` gets `ShaderNode.def(shader)`: image inputs `ch0..3`, one socket per uniform of the shader.
 
 Special node types: `OUTPUT`, `VIEWER` (Preview), `REROUTE`, `JUMP_IN`/`JUMP_OUT` (wireless pair by
 `ref`), `EFFECTS` (Effect stack), `motion_stack`.
@@ -176,10 +180,13 @@ Nodes that read the scene rather than the picture. Their `GNode.ref` is picked o
 
 - `Field(out, v)`: a field rendered into image `out` (one fused shader).
 - `Blur(src, out, rx, ry)`: the platform blur on the GPU, the renderer's blur on the CPU.
+- `Shader(srcs, out, def, unis)`: a Shader node ([shader-import.md](shader-import.md)). Up to 4 pictures go into one atlas, the
+  node's AGSL runs on it (`NodeGpu.shader`). GPU only: the CPU passes picture 0 on. `unis` are plan values, set as uniforms.
 - `Stack(src, out, node, ov)`: an Effect stack node. Its effects are **not** compiled. They are read
   per frame (`NodeEnv.stack`) and run by the renderer itself (`Effects.applyNested`) on a child
   renderer, at most `MAX_NEST` (3, in `ModRenderer.kt`) levels deep. `ov` are driven values set
   for this run (below).
+  An imported shader (`ModType.SHADER_FX`, `docs/shader-import.md`) can sit in a stack like any effect: its settings come from `VisualMod.spec` (dynamic per mod), so they get driven-value sockets too; it is picked with "Import shader…" in the stack's add dialog.
 
 **Driven effect values** (`anim/EffectDrives.kt`). Every number value of every effect in an Effect stack card has an input socket (no toggle; `EffectDrives.of`);
 it only does something once wired (`EffectDrives.active`). `GNode.drive` is only read from older files. The socket is a factor
@@ -265,7 +272,7 @@ editor shows them in `NodeThumbsLayer` (`NodeEditor.kt`).
 `EditorScreen.kt` hosts `NodeEditorHost` when `nodeEdit` is set ("Edit nodes" on the effect, or the
 Effects tab's "Add a node system" button). It provides:
 
-- `LocalPropHost`: values open the app's property popup (keyframes, links, slider range…).
+- `LocalPropHost`: values open the app's property popup (links, curves, slider range…).
 - `LocalStackFxMenu`: an Effect stack's "Add effect" opens the real add-effect panel
   (`fxStack` target; tap = try via `vm.tryStackEffect`, ✓/close = keep, ✕ = discard).
 - `LocalStackMotionMenu`: a Motion stack's "Add motion" opens the Motion tab's add panel
@@ -324,5 +331,5 @@ Every edit goes through `NodeEd` (`NodeEditor.kt`): `change(live, f)`, `setGraph
 - Local functions inside `NodeEditor` must be declared before use (Kotlin local scope).
 - Cards are scaled with `graphicsLayer`. Pointer positions inside a card are card-local; don't mix
   them with `positionInRoot`/`boundsInRoot` (that broke the speed-curve builder in a card).
-- Tests: `test/.../anim/` (`NodeFxTest`, `DataNodesTest`, `MathStackTest`, `CurveMatrixTest`, `NodeTimeTest`, `VoronoiPosTest`, `RepeatNodeTest`, `EffectDrivesTest`)
+- Tests: `test/.../anim/` (`NodeFxTest`, `ShaderNodeTest`, `HlslTranslatorTest`, `DataNodesTest`, `MathStackTest`, `CurveMatrixTest`, `NodeTimeTest`, `VoronoiPosTest`, `RepeatNodeTest`, `EffectDrivesTest`)
   and `test/.../ui/editor/NodePortsTest` (sides, routing).

@@ -36,6 +36,7 @@ internal object NodeGpu {
                 if (ry >= 0.5f) l = g.blurred(l, ry, false, true)
                 tex[st.out] = l
             }
+            is NodeStage.Shader -> tex[st.out] = shader(g, plan, st, env, vals, tex)
             is NodeStage.Stack -> {
                 val l = layerOf(g, plan, st.src, env, tex)
                 val mods = env.stack(st.node, st.ov, vals)
@@ -89,6 +90,45 @@ internal object NodeGpu {
         }
         val l = s.finish() as NodeLayer
         l.node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(rs, "atlas"))
+        return l
+    }
+
+    /**
+     * A Shader node's stage: its pictures side by side in one atlas (as a field stage's), the node's
+     * AGSL ([ShaderNode.translated]) on it. A shader this phone refuses, or one that does not translate, passes its first picture on.
+     */
+    private fun shader(g: GpuEffects, plan: NodePlan, st: NodeStage.Shader, env: NodeEnv, vals: FloatArray, tex: Array<Layer?>): Layer {
+        val first = layerOf(g, plan, st.srcs[0], env, tex)
+        val tr = ShaderNode.translated(st.def)
+        if (tr.error != null) return first
+        val w = g.w; val h = g.h
+        val bound = (0..3).filter { st.srcs[it] >= 0 }
+        val n = bound.size
+        val cols = maxOf(1, minOf(n, MAX_ATLAS / w.coerceAtLeast(1)))
+        val rows = maxOf(1, (n + cols - 1) / cols)
+        if (rows * h > MAX_ATLAS) return first
+        val rs = GpuPorts.make("shader node", tr.agsl) {
+            setFloatUniform("iResolution", w.toFloat(), h.toFloat(), 1f)
+            setFloatUniform("iMouse", 0f, 0f, 0f, 0f)
+            setFloatUniform("iDate", 2025f, 5f, 15f, 43200f)
+            for (k in 0..3) {
+                val i = bound.indexOf(k)
+                if (i < 0) setFloatUniform("sh_c$k", 0f, 0f, 0f, 0f)
+                else setFloatUniform("sh_c$k", (i % cols * w).toFloat(), (i / cols * h).toFloat(), w.toFloat(), h.toFloat())
+            }
+            ShaderNode.apply(this, st.unis, vals)
+        } ?: return first
+        val s = g.nodeSurface(if (n <= 1) w else cols * w, if (n <= 1) h else rows * h)
+        bound.forEachIndexed { i, k ->
+            val l = layerOf(g, plan, st.srcs[k], env, tex)
+            val ox = (i % cols * w).toFloat(); val oy = (i / cols * h).toFloat()
+            s.canvas.save()
+            s.canvas.clipRect(ox, oy, ox + w, oy + h)
+            l.draw(s.canvas, ox, oy, null)
+            s.canvas.restore()
+        }
+        val l = s.finish() as NodeLayer
+        l.node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(rs, "sh_atlas"))
         return l
     }
 

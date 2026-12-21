@@ -48,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.Animation
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +89,18 @@ fun ColumnScope.BonesPanel(ui: EditorUi, vm: EditorViewModel) {
             Icon(Icons.Filled.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Edit bones", fontSize = 12.sp)
         }
         MiniButton(Icons.Filled.Delete, "Remove the bones effect (the rig is kept)") { vm.removeBones(el.id) }
+    }
+    if (rig.bones.isNotEmpty()) {
+        val keyed = rig.anim.tracks.count { it.keys.isNotEmpty() }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                if (keyed == 0) "No keyframes yet" else "$keyed ${if (keyed == 1) "bone" else "bones"} animated" + if (rig.anim.loop) " · loops" else "",
+                fontSize = 12.sp, modifier = Modifier.weight(1f),
+            )
+            FilledTonalButton(onClick = { vm.openBoneAnim(el.id, ui.selectedBone) }, modifier = Modifier.height(32.dp)) {
+                Icon(Icons.Filled.Animation, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Animate bones", fontSize = 12.sp)
+            }
+        }
     }
     Spacer(Modifier.height(6.dp))
     if (m.on && rig.bones.isNotEmpty() && !el.motion.anyOn) {
@@ -155,33 +168,47 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
     CompactToggle("Show all names on the bones", prefs.boneAllNames) { v -> vm.appPrefs.update { it.copy(boneAllNames = v) } }
     var renaming by remember { mutableStateOf<String?>(null) }
     val sources = remember(rig) { rig.sourceBones() }
-    rig.bones.forEach { b ->
-        val sel = ui.selectedBone == b.id
-        val shape = RoundedCornerShape(10.dp)
+    // compact: the bones in two columns (dot + name); the selected one's values and buttons in one row below
+    val shape = RoundedCornerShape(10.dp)
+    rig.bones.chunked(2).forEach { pair ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            pair.forEach { b ->
+                val sel = ui.selectedBone == b.id
+                Row(
+                    Modifier.weight(1f).height(32.dp).clip(shape)
+                        .background(if (sel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .border(if (sel) 2.dp else 0.dp, if (sel) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
+                        .clickable { vm.selectBone(el.id, if (sel) null else b.id) }
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(12.dp).clip(CircleShape).background(Color(rig.colorOf(b.id))).border(1.dp, Color.Black.copy(alpha = 0.3f), CircleShape))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        rig.nameOf(b), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (b.name.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+    rig.bones.firstOrNull { it.id == ui.selectedBone }?.let { b ->
         val hung = ui.doc.elements.count { it.parentId == el.id && it.parentBone == b.id }
         val listed = b.inHierarchy || hung > 0
+        val source = b.id in sources
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 2.dp).height(36.dp).clip(shape)
-                .background(if (sel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                .border(if (sel) 2.dp else 0.dp, if (sel) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
-                .clickable { vm.selectBone(el.id, if (sel) null else b.id) }
-                .padding(start = 8.dp, end = 2.dp),
+            Modifier.fillMaxWidth().padding(top = 2.dp).height(36.dp).clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).padding(start = 8.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(14.dp).clip(CircleShape).background(Color(rig.colorOf(b.id))).border(1.dp, Color.Black.copy(alpha = 0.3f), CircleShape))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                rig.nameOf(b), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (b.name.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurface,
-            )
-            Text("%.0f / %.0f / %.0f / %.0f".format(b.stiffness * 100, b.spring * 100, b.stretch * 100, b.squishNow * 100), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("%.0f / %.0f / %.0f / %.0f".format(b.stiffness * 100, b.spring * 100, b.stretch * 100, b.squishNow * 100), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             MiniButton(
                 if (b.showName) Icons.Filled.Label else Icons.Filled.LabelOff,
                 if (b.showName) "Name shown on the preview when selected" else "Show the name on the preview when selected",
                 tint = if (b.showName) MaterialTheme.colorScheme.primary else Color.Unspecified,
             ) { vm.setBoneShowName(el.id, b.id, !b.showName) }
-            val source = b.id in sources
             MiniButton(
                 Icons.Filled.Anchor,
                 if (source) "Source bone: hangs on the body (tap to flip which end)" else "Make it the source bone (the others hang on it)",
@@ -197,13 +224,10 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
                 enabled = hung == 0,
                 tint = if (listed) MaterialTheme.colorScheme.primary else Color.Unspecified,
             ) { vm.setBoneInHierarchy(el.id, b.id, !b.inHierarchy) }
-            MiniButton(Icons.Filled.Edit, "Rename ${rig.nameOf(b)}") {
-                vm.selectBone(el.id, b.id)
-                renaming = b.id
-            }
+            MiniButton(Icons.Filled.Edit, "Rename ${rig.nameOf(b)}") { renaming = b.id }
         }
     }
-    Hint("Values: stiffness / springiness / stretch / squish (%). Tap a bone to select it; elements can hang on a bone (tree button: shown in Layers, drop an element onto it). Anchor: the source bone, which hangs on the body; the others hang on it (tap again to flip its ends).")
+    Hint("Values: stiffness / springiness / stretch / squish (%). Tap a bone here or on the preview to select it; elements can hang on a bone (tree button: shown in Layers, drop an element onto it). Anchor: the source bone, which hangs on the body; the others hang on it (tap again to flip its ends).")
     val bone = rig.bone(renaming)
     if (bone != null) {
         var name by remember(bone.id) { mutableStateOf(TextFieldValue(bone.name, TextRange(0, bone.name.length))) }

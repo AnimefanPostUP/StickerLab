@@ -145,7 +145,7 @@ change is seen at once. Back / the close button leaves it.
   **hold to type a number** (the keyboard opens at once; the Effects sliders do the same when their
   value is held).
 - R4 Tap the value on the right of a number field (as on the Effects sliders), or hold a colour
-  swatch: the app's property popup (keyframes, links, curves, input field, and **⇱ In effect**, see
+  swatch: the app's property popup (links, curves, input field, and **⇱ In effect**, see
   R14a). Socket values are stored as the effect's values, and `NodeValues` gives their property
   paths a default, range, slider track and name ("Noise texture: Scale"), so input fields, links and
   the popup treat them like any other effect setting.
@@ -216,7 +216,7 @@ change is seen at once. Back / the close button leaves it.
     boxes, lasso and fit match it.
   - Property paths: the inner effects use the usual `e/<el>/x/<inner mod>/<key>` (and `xc`) paths.
     `Element.mod` / `updateMod` also find effects inside Effect stack nodes (`VisualMod.inner` /
-    `updateInner`), since effect ids are unique. So input fields, links, keyframes, the property
+    `updateInner`), since effect ids are unique. So input fields, links, the property
     popup and the color picker work on them without new path kinds.
   - Copied / pasted / duplicated stacks get new effect ids (`NodeStack.fresh`).
   - Not in the node card yet: the gradient stops, curves and text editors (those effects keep

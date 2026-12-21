@@ -139,10 +139,10 @@ fun DriverSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     }
     ValueCurveGraph(
         dr.points, dr.shape, dr.repeats, t - dr.offset, top, bottom,
-        keys = doc.keyframes,
+        keys = doc.markers,
         keyX = { k -> ((k - dr.offset) * dr.repeats.coerceAtLeast(1)).let { it - floor(it) } },
         valueText = valueText,
-        onAddKey = { vm.addKey() }, onKey = { id, on -> vm.updateKey(id) { it.copy(on = on) } },
+        onAddMarker = { vm.addMarker() }, onMarker = { id, on -> vm.updateMarker(id) { it.copy(on = on) } },
     ) { pts, live -> setCurve(live) { it.copy(points = pts) } }
 
     com.subspace.stickerlab.ui.common.ChoiceBar(ValueDriver.PRESETS, { dr.points == it.second }, { it.first }) { (_, pts) -> setCurve(false) { it.copy(points = pts) } }
@@ -191,13 +191,13 @@ fun ValueCurveGraph(
     top: String,
     bottom: String,
     /** The scene's keys: drawn on the graph (those switched on) and listed below it. */
-    keys: List<com.subspace.stickerlab.data.TimeKey> = emptyList(),
+    keys: List<com.subspace.stickerlab.data.TimeMarker> = emptyList(),
     /** Loop time → the graph's time axis (0..1). */
     keyX: (Float) -> Float = { it },
     /** The value at curve height c (0..1), written where a key meets the curve. */
     valueText: (Float) -> String = { "%.2f".format(it) },
-    onAddKey: (() -> Unit)? = null,
-    onKey: ((String, Boolean) -> Unit)? = null,
+    onAddMarker: (() -> Unit)? = null,
+    onMarker: ((String, Boolean) -> Unit)? = null,
     onChange: (List<CurvePoint>, Boolean) -> Unit,
 ) {
     val cur by rememberUpdatedState(points)
@@ -285,7 +285,7 @@ fun ValueCurveGraph(
                         drawLine(accent.copy(alpha = 0.4f), Offset(m.x(u), 0f), Offset(m.x(u), size.height), 2f)
                         drawCircle(accent, 5.dp.toPx(), m.at(u, ValueDriver.eval(points, shape, u)))
                         for (p in points) drawJoint(m.at(p.x, p.y))
-                        drawKeys(m, keys, keyX, { x -> ValueDriver.eval(points, shape, x) }) { x -> valueText(ValueDriver.eval(points, shape, x)) }
+                        drawMarkers(m, keys, keyX, { x -> ValueDriver.eval(points, shape, x) }) { x -> valueText(ValueDriver.eval(points, shape, x)) }
                     }
                 }
                 Column(Modifier.padding(start = 4.dp).height(120.dp), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -293,7 +293,7 @@ fun ValueCurveGraph(
                     Text(bottom, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (onAddKey != null || keys.isNotEmpty()) KeyBar(keys, onAddKey, onKey)
+            if (onAddMarker != null || keys.isNotEmpty()) MarkerBar(keys, onAddMarker, onMarker)
             Text(
                 "Drag joints from the box onto the graph (or tap it); they join in order of time. Drag them to shape the curve, " +
                     "onto the trash to delete. The end runs back into the start.",

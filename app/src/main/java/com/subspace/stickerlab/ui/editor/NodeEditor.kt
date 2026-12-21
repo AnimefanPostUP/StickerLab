@@ -85,6 +85,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -388,6 +389,7 @@ internal fun NodeEditorPanel(
     var rampFor by remember { mutableStateOf<String?>(null) }
     var exposeFor by remember { mutableStateOf<String?>(null) }
     var renameFor by remember { mutableStateOf<String?>(null) }
+    var nameNodeFor by remember { mutableStateOf<String?>(null) }
     /** Items to delete once it is answered whether the junctions among them keep their wires joined. */
     var deleteAsk by remember { mutableStateOf<Set<String>?>(null) }
     /** A node to inset into the wire tapped next (its "…" › Inset). */
@@ -507,7 +509,15 @@ internal fun NodeEditorPanel(
             // into an input: the new node left of where the wire was let go (its output there)
             val x = if (req.into != null) req.at.x - NodeLayout.of(GNode(id, def.id, 0f, 0f), ed::prop).w else req.at.x
             val y = if (req.into != null) req.at.y - NodeLayout.HEAD - NodeLayout.ROW / 2 else req.at.y
-            var ng = g.copy(nodes = g.nodes + GNode(id, def.id, x, y, group = sc, ref = if (def.id == NodeGraph.JUMP_IN) nextJump(g) else ""))
+            var ng = g.copy(nodes = g.nodes + GNode(
+                id, def.id, x, y, group = sc, ref = if (def.id == NodeGraph.JUMP_IN) nextJump(g) else "",
+                // a new Shader node starts with a small working shader to edit
+                shader = when (def.id) {
+                    com.subspace.stickerlab.anim.ShaderNode.TYPE -> com.subspace.stickerlab.anim.ShaderNode.STARTER.copy(id = com.subspace.stickerlab.data.Ids.new("sh"))
+                    com.subspace.stickerlab.anim.CodeFn.TYPE -> com.subspace.stickerlab.anim.CodeFn.STARTER.copy(id = com.subspace.stickerlab.data.Ids.new("sh"))
+                    else -> null
+                },
+            ))
             req.from?.let { (from, out) ->
                 val t = NodeCompiler.outType(g, from, out)
                 val ins = def.ins.filter { !it.hidden }
@@ -737,6 +747,11 @@ internal fun NodeEditorPanel(
             // icon-only, in the top row too: the group input, inset into a wire
             if (exposable(g, n, ed::prop).isNotEmpty()) add(NodeAction("Group input", Icons.Filled.PushPin, on = g.exposed.any { it.startsWith("$id.") }, compact = true) { exposeFor = id })
             if (canInset(n)) add(NodeAction("Inset into a wire", Icons.Filled.Login, YELLOW, on = insetFor == id, compact = true) { insetFor = id; selection = setOf(id) })
+            // the card's own name (shown instead of its kind's)
+            if (n.type != NodeLib.OUTPUT) add(NodeAction("Name", Icons.Filled.Edit, on = n.name.isNotBlank(), compact = true) { nameNodeFor = id })
+            // number inputs: whole numbers or fractions, one switch each
+            val numSocks = d?.visibleInputs { k -> ed.prop(id, k) }.orEmpty().filter { (it.type == ST.FLOAT || (it.type == ST.VECTOR && it.implicit == Implicit.NONE)) && !it.hidden }
+            if (numSocks.isNotEmpty()) add(NodeAction("Whole numbers", Icons.Filled.Numbers, custom = { IntTogglesPanel(ed, id, numSocks) }) {})
             // what the card's edges hold
             if (n.type != NodeLib.REROUTE && n.type != NodeGraph.JUMP_IN && n.type != NodeGraph.JUMP_OUT) add(NodeAction("Sockets", Icons.Filled.SwapVert, custom = {
                 val cur = ed.graph().node(id)?.let { NodeSides.of(it) } ?: NodeSides.of(n)
@@ -822,7 +837,7 @@ internal fun NodeEditorPanel(
                     if (mode == EdMode.NORMAL) Text(
                         // the selected node's (or group's) name; none: the group shown, else "Nodes"
                         selection.singleOrNull()?.let { id -> graph.node(id)?.let { NodeLib.of(it)?.label } ?: graph.group(id)?.name }
-                            ?: sc?.let { graph.group(it)?.name } ?: "Nodes",
+                            ?: sc?.let { graph.group(it)?.name } ?: elNow?.name?.takeIf { it.isNotBlank() } ?: "Nodes",
                         fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp),
                     )
                 }
@@ -841,6 +856,8 @@ internal fun NodeEditorPanel(
                 }
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    // the Node effect on / off (off: the element draws without it)
+                    androidx.compose.material3.Switch(m.on, { v -> ed.change(false) { mm, g -> mm.copy(graph = g, on = v) } }, Modifier.scale(0.75f))
                     // the preview on / off: off = the Output and the scene; on again = what was previewed last
                     // (else the Preview node, else the selected node)
                     val viewOn = graph.view != null
@@ -1280,6 +1297,14 @@ internal fun NodeEditorPanel(
         if (n == null) { exposeFor = null; return@let }
         ExposeDialog(n, graph, ed, onDismiss = { exposeFor = null })
     }
+    nameNodeFor?.let { id ->
+        val nd = graph.node(id)
+        if (nd == null) { nameNodeFor = null; return@let }
+        RenameDialog(nd.name, "Name this node", "Empty: back to \"${NodeLib.of(nd)?.label ?: nd.type}\"", onDone = { name ->
+            nameNodeFor = null
+            if (name != null) ed.setGraph(false) { g -> g.copy(nodes = g.nodes.map { if (it.id == id) it.copy(name = name.trim()) else it }) }
+        })
+    }
     renameFor?.let { id ->
         val gr = graph.group(id)
         if (gr == null) { renameFor = null; return@let }
@@ -1287,14 +1312,14 @@ internal fun NodeEditorPanel(
     }
 }
 
-/** Asks a group's new name. */
+/** Asks a group's (or node's) new name. */
 @Composable
-private fun RenameDialog(name: String, onDone: (String?) -> Unit) {
+private fun RenameDialog(name: String, title: String = "Rename group", hint: String? = null, onDone: (String?) -> Unit) {
     var text by remember { mutableStateOf(name) }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { onDone(null) },
-        title = { Text("Rename group", fontSize = 16.sp) },
-        text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("Name") }) },
+        title = { Text(title, fontSize = 16.sp) },
+        text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("Name") }, supportingText = hint?.let { { Text(it) } }) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { onDone(text) }) { Text("OK") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
     )

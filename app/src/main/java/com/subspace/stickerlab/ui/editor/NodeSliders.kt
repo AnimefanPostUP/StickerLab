@@ -10,6 +10,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import com.subspace.stickerlab.anim.ST
+import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -272,7 +274,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
             Row(Modifier.fillMaxWidth().height(NodeLayout.HVAL.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, null, Modifier.size(10.dp), tint = labelColor.copy(alpha = 0.8f))
                 Text(intLabel(s.label, int), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = labelColor, style = TightText,
-                    modifier = Modifier.padding(start = 3.dp).weight(1f).clickable { toggleInt(ed, n, listOf(s), listOf(key)) })
+                    modifier = Modifier.padding(start = 3.dp).weight(1f))
                 valueText()
             }
             Box(Modifier.height(NodeLayout.H_GAP.dp))
@@ -303,7 +305,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
         Box(Modifier.height(NodeLayout.GAP.dp))
         Text(
             intLabel(s.label, int), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = labelColor, style = TightText,
-            modifier = Modifier.clickable { toggleInt(ed, n, listOf(s), listOf(key)) }.height(NodeLayout.LABEL_H.dp).padding(horizontal = 1.dp).wrapContentHeight(Alignment.CenterVertically),
+            modifier = Modifier.height(NodeLayout.LABEL_H.dp).padding(horizontal = 1.dp).wrapContentHeight(Alignment.CenterVertically),
         )
     }
     if (typing) NumberEntryDialog(s.label, value, recommended = if (bounded) s.min..s.max else null) { v -> typing = false; if (v != null) ed.setParam(key, if (int) Math.round(v).toFloat() else v, false) }
@@ -380,7 +382,7 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
     val dim = MaterialTheme.colorScheme.surfaceContainerLowest
     Column(Modifier.fillMaxWidth().height(NodeLayout.PAIR_H.dp).padding(start = 10.dp, end = 8.dp, top = 6.dp)) {
         Row(Modifier.fillMaxWidth().height(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(name, fontSize = 9.sp, maxLines = 1, style = TightText, modifier = Modifier.weight(1f).clickable { toggleInt(ed, n, listOf(a, b), listOf(ka, kb)) })
+            Text(name, fontSize = 9.sp, maxLines = 1, style = TightText, modifier = Modifier.weight(1f))
             value(a, ka, va, aLinked)
             Text(" – ", fontSize = 9.sp, style = TightText, color = MaterialTheme.colorScheme.onSurfaceVariant)
             value(b, kb, vb, bLinked)
@@ -469,7 +471,23 @@ internal fun toggleInt(ed: NodeEd, n: GNode, socks: List<Sock>, keys: List<Strin
     }
 }
 
-/** A slider's name: tap to switch between whole numbers and fractions; "#" marks whole numbers. */
+/** The settings panel's list of number inputs of node [id]: a switch each, whole numbers or fractions ("#" marks whole numbers on the card). */
+@Composable
+internal fun IntTogglesPanel(ed: NodeEd, id: String, socks: List<Sock>) {
+    val n = ed.graph().node(id) ?: return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Text("Whole numbers", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        for (s in socks) {
+            val key = NodeGraph.key(n.id, s.key)
+            val keys = if (s.type == ST.VECTOR) listOf("$key.x", "$key.y", "$key.z") else listOf(key)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(s.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(isInt(n, s), { toggleInt(ed, n, listOf(s), keys) }, modifier = Modifier.scale(0.7f))
+            }
+        }
+    }
+}
+
 /** A small − ([by] < 0) or + button beside a whole number's value. */
 @Composable
 internal fun IntStep(by: Int, onClick: () -> Unit) {

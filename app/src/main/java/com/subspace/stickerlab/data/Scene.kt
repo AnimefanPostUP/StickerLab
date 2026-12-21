@@ -550,8 +550,10 @@ data class VisualMod(
     val screen: Boolean? = null,
     /** Node effect ([ModType.NODE_FX]): its graph (null = [NodeDefaults.graph]); its values are in [params] / [colors]. */
     val graph: NodeGraph? = null,
+    /** Imported shader effect ([ModType.SHADER_FX]): the Shadertoy-style GLSL it runs and which constants it exposes; its settings are in [params] / [colors]. */
+    val shader: ShaderDef? = null,
 ) {
-    val spec get() = ModSpecs.spec(type)
+    val spec get() = if (shader != null) com.subspace.stickerlab.anim.ShaderImport.compiled(shader).spec else ModSpecs.spec(type)
     fun p(key: String): Float = params[key] ?: spec.param(key)?.default ?: nodeDefault(key) ?: 0f
     fun i(key: String): Int = Math.round(p(key))
     fun c(key: String): Int = colors[key] ?: spec.color(key)?.default ?: (if (type == ModType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.defaultColor(this, key) else null) ?: -1

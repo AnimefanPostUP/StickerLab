@@ -575,27 +575,28 @@ enum class TimingLock { FRAMES, RATE, LENGTH }
 class LivePose(val elementId: String, val angles: FloatArray, val stretch: FloatArray)
 
 /**
- * A key: a named moment of the loop ([time] 0..1) marking an important time range while animating.
- * The timeline colors the range from it to the next key (round the loop) in [color]; the curve
+ * A marker: a named moment of the loop ([time] 0..1) marking an important time range while animating.
+ * The timeline colors the range from it to the next marker (round the loop) in [color]; the curve
  * editors draw it as a line with its name and the curve's value there, unless [on] is off.
+ * (Not an animation keyframe: those belong to bones, see [BoneKey].)
  */
 @Serializable
-data class TimeKey(
+data class TimeMarker(
     val id: String = Ids.new("key"),
-    val name: String = "Key",
+    val name: String = "Marker",
     val time: Float = 0f,
     val color: Int = KEY_COLORS[0],
     val on: Boolean = true,
 ) {
     companion object {
-        /** The colors new keys take in turn. */
+        /** The colors new markers take in turn. */
         val KEY_COLORS = listOf(0xFFFFB300.toInt(), 0xFF26C6DA.toInt(), 0xFFAB47BC.toInt(), 0xFF66BB6A.toInt(), 0xFFEF5350.toInt(), 0xFF5C6BC0.toInt())
 
         /**
-         * The key whose range [t] is in: the last one at or before it, else (before the first) the
-         * last one of the loop, whose range runs round into the start. Null = no keys.
+         * The marker whose range [t] is in: the last one at or before it, else (before the first) the
+         * last one of the loop, whose range runs round into the start. Null = no markers.
          */
-        fun rangeAt(keys: List<TimeKey>, t: Float): TimeKey? {
+        fun rangeAt(keys: List<TimeMarker>, t: Float): TimeMarker? {
             if (keys.isEmpty()) return null
             val sorted = keys.sortedBy { it.time }
             return sorted.lastOrNull { it.time <= t + 1e-6f } ?: sorted.last()
@@ -627,8 +628,8 @@ data class AnimDoc(
     val variables: List<InputVariable> = emptyList(),
     /** Sliders with their own range instead of the value's usual one (by property path). */
     val ranges: List<FieldRange> = emptyList(),
-    /** Keys marking moments of the loop (Timeline, curve editors), in no particular order. */
-    val keyframes: List<TimeKey> = emptyList(),
+    /** Markers on moments of the loop (Timeline, curve editors), in no particular order. (Saved as "keyframes": older projects.) */
+    @kotlinx.serialization.SerialName("keyframes") val markers: List<TimeMarker> = emptyList(),
     /**
      * Preview only (never saved): only these elements are drawn (the others still place their
      * children); null = all. See the editor's "show alone" and the bone screen.

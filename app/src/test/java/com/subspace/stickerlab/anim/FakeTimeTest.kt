@@ -10,7 +10,7 @@ import com.subspace.stickerlab.data.FakeTimeSettings
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.ShapeSpecs
 import com.subspace.stickerlab.data.TimeCurve
-import com.subspace.stickerlab.data.TimeKey
+import com.subspace.stickerlab.data.TimeMarker
 import com.subspace.stickerlab.data.Transform
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -69,10 +69,10 @@ class FakeTimeTest {
 
     @Test
     fun keyRangesRunRoundTheLoop() {
-        val a = TimeKey(id = "a", time = 0.25f); val b = TimeKey(id = "b", time = 0.75f)
-        assertEquals("a", TimeKey.rangeAt(listOf(a, b), 0.5f)?.id)
-        assertEquals("b", TimeKey.rangeAt(listOf(a, b), 0.9f)?.id)
+        val a = TimeMarker(id = "a", time = 0.25f); val b = TimeMarker(id = "b", time = 0.75f)
+        assertEquals("a", TimeMarker.rangeAt(listOf(a, b), 0.5f)?.id)
+        assertEquals("b", TimeMarker.rangeAt(listOf(a, b), 0.9f)?.id)
         // before the first key: the last one's range, round into the start
-        assertEquals("b", TimeKey.rangeAt(listOf(a, b), 0.1f)?.id)
+        assertEquals("b", TimeMarker.rangeAt(listOf(a, b), 0.1f)?.id)
     }
 }

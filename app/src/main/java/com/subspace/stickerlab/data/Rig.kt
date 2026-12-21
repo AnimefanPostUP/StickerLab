@@ -61,6 +61,8 @@ data class Rig(
     val weights: WeightMap? = null,
     /** The picture follows the painted [weights] instead of the automatic blend by distance. */
     val weightsOn: Boolean = false,
+    /** The bones' keyframes (Bone screen › Animate). */
+    val anim: RigAnim = RigAnim(),
 ) {
     fun joint(id: String?) = joints.firstOrNull { it.id == id }
     fun bone(id: String?) = bones.firstOrNull { it.id == id }
@@ -124,8 +126,11 @@ data class Rig(
         return copy(joints = listOf(root) + joints.filter { it.id != root.id })
     }
 
-    /** Without joint [id] and its bones. */
-    fun withoutJoint(id: String) = copy(joints = joints.filter { it.id != id }, bones = bones.filter { it.a != id && it.b != id })
+    /** Without joint [id] and its bones (and the keyframes of those bones). */
+    fun withoutJoint(id: String): Rig {
+        val gone = bones.filter { it.a == id || it.b == id }.map { it.id }.toSet()
+        return copy(joints = joints.filter { it.id != id }, bones = bones.filter { it.id !in gone }, anim = anim.without(gone))
+    }
 
     companion object {
         /** The body (painted weights that do not move). */
@@ -142,6 +147,162 @@ data class Rig(
             if (index < PALETTE.size) return PALETTE[index]
             val h = (index * 137.508f) % 360f
             return android.graphics.Color.HSVToColor(floatArrayOf(h, 0.62f, 0.95f))
+        }
+    }
+}
+
+/**
+ * How the movement is blended on one side of a keyframe. [BEZIER]: a smooth curve (eases in / out
+ * through the key); [LINEAR]: a straight line to / from the neighbor; [CONSTANT]: no blending, the
+ * value jumps (a segment whose left key is constant holds that key's value until the next key; one
+ * whose right key is constant jumps to that key's value at once).
+ */
+@Serializable
+enum class KeyEase(val label: String) { BEZIER("Bezier"), LINEAR("Linear"), CONSTANT("Constant") }
+
+/**
+ * A keyframe of one bone: at loop time [time] (0..1) the bone is turned by [angle] (degrees, on top
+ * of its rest pose and its parent's turn) and stretched by [stretch] (share of its length, as
+ * [Bone.stretch] / [Bone.squish] allow). [left] / [right] = the blending of the movement before /
+ * after this key.
+ */
+@Serializable
+data class BoneKey(
+    val id: String = Ids.new("bk"),
+    val time: Float = 0f,
+    val angle: Float = 0f,
+    val stretch: Float = 0f,
+    val left: KeyEase = KeyEase.BEZIER,
+    val right: KeyEase = KeyEase.BEZIER,
+)
+
+/** The keyframes of one bone, in no particular order. */
+@Serializable
+data class BoneTrack(val boneId: String, val keys: List<BoneKey> = emptyList())
+
+/**
+ * The bone animation of a rig: a [BoneTrack] per animated bone. With [loop] (on by default) the
+ * last key blends into the first one round the end of the loop (so the loop is seamless);
+ * without it the bone holds its first / last key before / after them. [on] off = the keys are
+ * kept but not played. Bones without keys keep their rest pose (plus what the physics does).
+ */
+@Serializable
+data class RigAnim(
+    val tracks: List<BoneTrack> = emptyList(),
+    val loop: Boolean = true,
+    val on: Boolean = true,
+    /** The physics (Bend / Jiggle) also reacts to the animated pose: the keyed pose counts as the rest pose, and the motion swings the bones around it. Off: the physics works on the rest pose and the keys are added on top. */
+    val physics: Boolean = false,
+) {
+    /** Something to play. */
+    val active: Boolean get() = on && tracks.any { it.keys.isNotEmpty() }
+
+    fun track(boneId: String?): BoneTrack? = tracks.firstOrNull { it.boneId == boneId }
+
+    /** The key of [boneId] at [time] (within half a [tol]); null = none. */
+    fun keyAt(boneId: String?, time: Float, tol: Float = 1e-4f): BoneKey? =
+        track(boneId)?.keys?.firstOrNull { kotlin.math.abs(it.time - time) <= tol }
+
+    /**
+     * [boneId]'s turn over the loop as [n] + 1 samples scaled to 0..1 (a flat curve = 0.5), for
+     * drawing; also the lowest and highest turn (degrees) as the second and third value of the pair.
+     */
+    fun curve(boneId: String, n: Int = 96): Pair<FloatArray, ClosedFloatingPointRange<Float>>? {
+        val keys = track(boneId)?.keys?.takeIf { it.isNotEmpty() } ?: return null
+        val v = FloatArray(n + 1) { channel(keys, it / n.toFloat(), loop) { k -> k.angle } }
+        val lo = v.min(); val hi = v.max()
+        val span = (hi - lo).takeIf { it > 1e-3f }
+        for (i in v.indices) v[i] = if (span == null) 0.5f else (v[i] - lo) / span
+        return v to lo..hi
+    }
+
+    /** The tracks of the bones not in [ids]. */
+    fun without(ids: Set<String>) = copy(tracks = tracks.filter { it.boneId !in ids })
+
+    /** [boneId]'s keys changed by [f] (a track is added for the first key and dropped when none are left). */
+    fun edit(boneId: String, f: (List<BoneKey>) -> List<BoneKey>): RigAnim {
+        val old = track(boneId)
+        val keys = f(old?.keys.orEmpty()).sortedBy { it.time }
+        return copy(
+            tracks = when {
+                keys.isEmpty() -> tracks.filter { it.boneId != boneId }
+                old == null -> tracks + BoneTrack(boneId, keys)
+                else -> tracks.map { if (it.boneId == boneId) it.copy(keys = keys) else it }
+            },
+        )
+    }
+
+    /**
+     * [boneId] set to ([angle], [stretch]) at [time]: the key there is changed, else a new one is
+     * made, its blending taken from the neighbor before it (or the defaults). The first key of a
+     * bone brings a rest pose key at 0 with it.
+     */
+    fun withKey(boneId: String, time: Float, angle: Float, stretch: Float): RigAnim = edit(boneId) { keys ->
+        val t = time.coerceIn(0f, MAX_TIME)
+        val at = keys.firstOrNull { kotlin.math.abs(it.time - t) <= 1e-4f }
+        if (at != null) keys.map { if (it === at) it.copy(angle = angle, stretch = stretch) else it }
+        else {
+            val near = keys.lastOrNull { it.time < t } ?: keys.firstOrNull()
+            val key = BoneKey(time = t, angle = angle, stretch = stretch, left = near?.left ?: KeyEase.BEZIER, right = near?.right ?: KeyEase.BEZIER)
+            // the first key of a bone: it starts from its rest pose (a key at 0), else it would hold this pose all loop long
+            if (keys.isEmpty() && t > 1e-4f) listOf(BoneKey(time = 0f), key) else keys + key
+        }
+    }
+
+    /** The turn (degrees) of each bone of [tree] at loop time [t]; 0 for a bone without keys. */
+    fun angles(tree: List<TreeBone>, t: Float): FloatArray = FloatArray(tree.size) { i ->
+        track(tree[i].bone.id)?.let { channel(it.keys, t, loop) { k -> k.angle } } ?: 0f
+    }
+
+    /** The stretch of each bone of [tree] at loop time [t]. */
+    fun stretches(tree: List<TreeBone>, t: Float): FloatArray = FloatArray(tree.size) { i ->
+        track(tree[i].bone.id)?.let { channel(it.keys, t, loop) { k -> k.stretch } } ?: 0f
+    }
+
+    companion object {
+        /** The last time a key can have (a key at 1 would be the one at 0 of the next round). */
+        const val MAX_TIME = 0.9999f
+
+        /**
+         * One value of a track at loop time [t]: between two keys a cubic through both (Hermite),
+         * whose slope at each key is that of a smooth curve through its neighbors ([KeyEase.BEZIER])
+         * or of the straight line to the other key ([KeyEase.LINEAR]); [KeyEase.CONSTANT] holds
+         * the value. [loop]: round the end of the loop the last key runs into the first one.
+         */
+        fun channel(keys: List<BoneKey>, t: Float, loop: Boolean, pick: (BoneKey) -> Float): Float {
+            if (keys.isEmpty()) return 0f
+            val ks = if (keys.size > 1) keys.sortedBy { it.time } else keys
+            if (ks.size == 1) return pick(ks[0])
+            val n = ks.size
+            val u = if (loop) t - kotlin.math.floor(t) else t
+            if (!loop) {
+                if (u <= ks[0].time) return pick(ks[0])
+                if (u >= ks[n - 1].time) return pick(ks[n - 1])
+            }
+            // the keys as a line of points (time, value), the loop as three copies of the keys in a row
+            val copies = if (loop) 3 else 1
+            val tm = FloatArray(n * copies) { ks[it % n].time + (it / n - (if (loop) 1 else 0)) }
+            val vl = FloatArray(n * copies) { pick(ks[it % n]) }
+            var i = -1
+            for (k in 0 until n) if (ks[k].time <= u) i = k
+            var tq = u
+            if (i < 0) { i = n - 1; tq = u + 1f }
+            val m = if (loop) n + i else i
+            val a = ks[i]; val b = ks[(i + 1) % n]
+            val h = (tm[m + 1] - tm[m]).takeIf { it > 1e-6f } ?: return vl[m + 1]
+            val ya = vl[m]; val yb = vl[m + 1]
+            if (a.right == KeyEase.CONSTANT) return ya
+            if (b.left == KeyEase.CONSTANT) return yb
+            val s = ((tq - tm[m]) / h).coerceIn(0f, 1f)
+            fun slope(j: Int) = if (j - 1 < 0 || j + 1 >= tm.size) 0f else {
+                val dt = tm[j + 1] - tm[j - 1]
+                if (dt > 1e-6f) (vl[j + 1] - vl[j - 1]) / dt else 0f
+            }
+            val chord = (yb - ya) / h
+            val ma = if (a.right == KeyEase.LINEAR) chord else slope(m)
+            val mb = if (b.left == KeyEase.LINEAR) chord else slope(m + 1)
+            val s2 = s * s; val s3 = s2 * s
+            return (2 * s3 - 3 * s2 + 1) * ya + (s3 - 2 * s2 + s) * h * ma + (-2 * s3 + 3 * s2) * yb + (s3 - s2) * h * mb
         }
     }
 }

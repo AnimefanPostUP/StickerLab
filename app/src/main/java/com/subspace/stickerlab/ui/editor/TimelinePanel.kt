@@ -97,6 +97,14 @@ private data class ValueTrack(
     override val key get() = "v:$path"
 }
 
+/** A bone's keyframes ([com.subspace.stickerlab.data.RigAnim]): its turn over the loop, drawn through the keys. */
+private data class BoneAnimTrack(
+    val boneId: String, override val label: String, val anim: com.subspace.stickerlab.data.RigAnim, val color: Int, override val on: Boolean,
+) : TlTrack {
+    override val key get() = "b:$boneId"
+    val keys get() = anim.track(boneId)?.keys.orEmpty()
+}
+
 private fun motionLabel(which: String) = when (which) {
     "path" -> "Linear Path"
     "recorded" -> "Recorded"
@@ -124,6 +132,11 @@ private fun tracksOf(doc: AnimDoc, el: Element, vm: EditorViewModel): List<TlTra
     }
     doc.drivers.filter { Props.elementOf(it.path) == el.id && Props.exists(doc, it.path) }.forEach { dr ->
         add(ValueTrack(dr.path, valueLabel(doc, el, dr.path), dr.resolved(doc), Variables.of(doc, dr.variable)?.name, dr.on))
+    }
+    // the bones' keyframes
+    el.rig.anim.tracks.filter { it.keys.isNotEmpty() }.forEach { tr ->
+        val b = el.rig.bone(tr.boneId) ?: return@forEach
+        add(BoneAnimTrack(tr.boneId, "Bone › " + el.rig.nameOf(b), el.rig.anim, el.rig.colorOf(b.id), el.rig.anim.on))
     }
 }
 
@@ -155,7 +168,7 @@ fun TimelinePanel(
     val doc = ui.doc
     val frames = doc.output.frames.coerceAtLeast(1)
     val c = MaterialTheme.colorScheme
-    Ruler(index, frames, vm, doc.keyframes)
+    Ruler(index, frames, vm, doc.markers)
     KeysRow(doc, index, frames, vm)
     val rows = remember(doc) { tree(doc, bones = false) }
     val cam = doc.camera
@@ -175,14 +188,14 @@ fun TimelinePanel(
         if (open) scene.forEach { t -> TrackRow(null, t, c.tertiary, ui, vm, index, frames, slots, onTiming) }
     }
     Hint(
-        "Fold an element out for its curves. Tap a curve to edit it; ⧉ copies it, ⋮ pastes, links (value curves share " +
+        "Fold an element out for its curves (bone keyframes too: tap one to open it in the bone screen). Tap a curve to edit it; ⧉ copies it, ⋮ pastes, links (value curves share " +
             "one global curve) or uses it for all. Value curves are added from a value's popup (tap its label › ∿ Curve).",
     )
 }
 
 /** The time axis: frame ticks and the playhead; tap / drag to go to a frame. */
 @Composable
-private fun Ruler(index: State<Int>, frames: Int, vm: EditorViewModel, keys: List<com.subspace.stickerlab.data.TimeKey>) {
+private fun Ruler(index: State<Int>, frames: Int, vm: EditorViewModel, keys: List<com.subspace.stickerlab.data.TimeMarker>) {
     val c = MaterialTheme.colorScheme
     val framesNow by rememberUpdatedState(frames)
     fun seekAt(x: Float, w: Int) = vm.seek(Math.round(x / w.coerceAtLeast(1) * framesNow - 0.5f).coerceIn(0, framesNow - 1))
@@ -261,7 +274,7 @@ private fun TimelineElement(
         }
         // folded: every curve of it faint over each other, so it shows when something happens
         Canvas(Modifier.weight(1f).fillMaxHeight().padding(vertical = 4.dp)) {
-            keyRanges(doc.keyframes, 0.12f)
+            keyRanges(doc.markers, 0.12f)
             tracks.forEach { t -> drawTrack(t, color.copy(alpha = if (t.on) 0.45f else 0.15f), 1.dp.toPx()) }
             playhead(index.value, frames, c.error.copy(alpha = 0.7f))
         }
@@ -283,6 +296,7 @@ private fun TimelineElement(
 private fun DrawScope.drawTrack(t: TlTrack, color: Color, width: Float) {
     val n = 96
     val p = Path()
+    val bone = (t as? BoneAnimTrack)?.let { it.anim.curve(it.boneId, n)?.first }
     for (i in 0..n) {
         val u = i / n.toFloat()
         val y = when (t) {
@@ -294,6 +308,7 @@ private fun DrawScope.drawTrack(t: TlTrack, color: Color, width: Float) {
                 t.curve.eval(f)
             }
             is ValueTrack -> t.driver.curve(u)
+            is BoneAnimTrack -> bone?.get(i) ?: 0.5f
         }
         val px = u * size.width
         val py = (1f - y) * size.height
@@ -321,6 +336,7 @@ private fun TrackRow(
                 Folds.set("pp/curve", true)
                 host?.open(t.path)
             }
+            is BoneAnimTrack -> if (el != null) vm.openBoneAnim(el.id, t.boneId)
         }
     }
     Row(
@@ -332,6 +348,7 @@ private fun TrackRow(
             val sub = when (t) {
                 is SpeedTrack -> "speed · " + (t.curve.presetName ?: "own") + if (t.curve.perCycle && t.cycles > 1) " · ${t.cycles}×" else ""
                 is ValueTrack -> (t.global?.let { "🌐 $it" } ?: "value ∿") + if (t.driver.repeats > 1) " · ${t.driver.repeats}×" else ""
+                is BoneAnimTrack -> "keyframes · ${t.keys.size}" + if (t.anim.loop) " · loop" else ""
             }
             Text(sub, fontSize = 8.sp, lineHeight = 9.sp, maxLines = 1, color = if (t is ValueTrack && t.global != null) c.tertiary else c.onSurfaceVariant)
         }
@@ -339,20 +356,31 @@ private fun TrackRow(
             Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp))
                 .background(c.surfaceVariant.copy(alpha = 0.4f)).clickable(onClick = edit).padding(vertical = 3.dp),
         ) {
-            keyRanges(doc.keyframes, 0.15f)
+            keyRanges(doc.markers, 0.15f)
             // the cycles of a per-cycle speed curve
             if (t is SpeedTrack && t.curve.perCycle && t.cycles > 1) for (k in 1 until t.cycles) {
                 val x = k / t.cycles.toFloat() * size.width
                 drawLine(c.outlineVariant, Offset(x, 0f), Offset(x, size.height), 1f)
             }
-            drawTrack(t, color, 2.dp.toPx())
+            drawTrack(t, if (t is BoneAnimTrack) Color(t.color) else color, 2.dp.toPx())
+            // the keyframes on the curve
+            if (t is BoneAnimTrack) {
+                val v = t.anim.curve(t.boneId)?.first
+                t.keys.forEach { k ->
+                    val y = v?.let { it[Math.round(k.time * (it.size - 1)).coerceIn(0, it.size - 1)] } ?: 0.5f
+                    val cx = k.time * size.width; val cy = (1f - y) * size.height; val r = 4.dp.toPx()
+                    val d = Path().apply { moveTo(cx, cy - r); lineTo(cx + r, cy); lineTo(cx, cy + r); lineTo(cx - r, cy); close() }
+                    drawPath(d, Color.White); drawPath(d, Color(t.color), style = Stroke(1.5.dp.toPx()))
+                }
+            }
             playhead(index.value, frames, c.error)
         }
         Row(Modifier.width(ACTIONS_W), verticalAlignment = Alignment.CenterVertically) {
-            MiniButton(Icons.Filled.ContentCopy, "Copy the curve") {
+            if (t !is BoneAnimTrack) MiniButton(Icons.Filled.ContentCopy, "Copy the curve") {
                 when (t) {
                     is SpeedTrack -> if (el != null) vm.copyCurve(el, t.which)
                     is ValueTrack -> vm.copyDriver(t.path)
+                    is BoneAnimTrack -> {}
                 }
             }
             Box {
@@ -395,6 +423,11 @@ private fun TrackRow(
                             item(if (t.on) "Switch off" else "Switch on") { vm.updateDriver(t.path) { it.copy(on = !t.on) } }
                             item("Remove curve", Icons.Filled.Delete, danger = true) { vm.setDriver(t.path, false) }
                         }
+                        is BoneAnimTrack -> if (el != null) {
+                            item(if (t.on) "Switch the bone animation off" else "Switch the bone animation on") { vm.setAnimOn(el.id, !t.on) }
+                            item(if (t.anim.loop) "Don't loop (hold the last keyframe)" else "Loop smoothly") { vm.setAnimLoop(el.id, !t.anim.loop) }
+                            item("Delete this bone's keyframes", Icons.Filled.Delete, danger = true) { vm.clearBoneAnim(el.id, t.boneId) }
+                        }
                     }
                 }
             }
@@ -403,10 +436,10 @@ private fun TrackRow(
 }
 
 /**
- * The keys' ranges over the loop: from each key (switched on) to the next one, round into the
+ * The markers' ranges over the loop: from each marker (switched on) to the next one, round into the
  * start after the last, in its color at [alpha].
  */
-private fun DrawScope.keyRanges(keys: List<com.subspace.stickerlab.data.TimeKey>, alpha: Float) {
+private fun DrawScope.keyRanges(keys: List<com.subspace.stickerlab.data.TimeMarker>, alpha: Float) {
     val on = keys.filter { it.on }.sortedBy { it.time }
     if (on.isEmpty()) return
     val w = size.width
@@ -420,20 +453,20 @@ private fun DrawScope.keyRanges(keys: List<com.subspace.stickerlab.data.TimeKey>
 }
 
 /**
- * The keys under the ruler: a flag per key (its color, its name); tap a flag for its menu (rename,
- * show on the graphs, to the playhead, delete), drag it to move the key; + puts a key at the playhead.
+ * The markers under the ruler: a flag per marker (its color, its name); tap a flag for its menu (rename,
+ * show on the graphs, to the playhead, delete), drag it to move the marker; + puts a marker at the playhead.
  */
 @Composable
 private fun KeysRow(doc: AnimDoc, index: State<Int>, frames: Int, vm: EditorViewModel) {
     val c = MaterialTheme.colorScheme
-    val keys = doc.keyframes
+    val keys = doc.markers
     var menuFor by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<String?>(null) }
     val keysNow by rememberUpdatedState(keys)
     Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.width(LABEL_W).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("keys", fontSize = 9.sp, color = c.onSurfaceVariant, modifier = Modifier.weight(1f))
-            MiniButton(Icons.Filled.Add, "Key at the playhead") { vm.addKey() }
+            Text("markers", fontSize = 9.sp, color = c.onSurfaceVariant, modifier = Modifier.weight(1f))
+            MiniButton(Icons.Filled.Add, "Marker at the playhead") { vm.addMarker() }
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {
             var widthPx by remember { mutableStateOf(1) }
@@ -455,7 +488,7 @@ private fun KeysRow(doc: AnimDoc, index: State<Int>, frames: Int, vm: EditorView
                                 val ch = e.changes.firstOrNull { it.id == down.id } ?: break
                                 if (!ch.pressed) { ch.consume(); break }
                                 if ((ch.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
-                                if (moved) vm.updateKey(k.id, live = true) { it.copy(time = (ch.position.x / size.width).coerceIn(0f, 0.9999f)) }
+                                if (moved) vm.updateMarker(k.id, live = true) { it.copy(time = (ch.position.x / size.width).coerceIn(0f, 0.9999f)) }
                                 ch.consume()
                             }
                             if (moved) vm.commit() else menuFor = k.id
@@ -478,30 +511,30 @@ private fun KeysRow(doc: AnimDoc, index: State<Int>, frames: Int, vm: EditorView
             val k = keys.firstOrNull { it.id == menuFor }
             DropdownMenu(k != null, { menuFor = null }) {
                 if (k != null) {
-                    DropdownMenuItem(text = { Text("Go to ${k.name}", fontSize = 13.sp) }, onClick = { menuFor = null; vm.seekKey(k.id) })
+                    DropdownMenuItem(text = { Text("Go to ${k.name}", fontSize = 13.sp) }, onClick = { menuFor = null; vm.seekMarker(k.id) })
                     DropdownMenuItem(text = { Text("Rename", fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Filled.Edit, null, Modifier.size(18.dp)) }, onClick = { menuFor = null; renaming = k.id })
                     DropdownMenuItem(
                         text = { Text(if (k.on) "Hide on the curves" else "Show on the curves", fontSize = 13.sp) },
-                        onClick = { menuFor = null; vm.updateKey(k.id) { it.copy(on = !it.on) } },
+                        onClick = { menuFor = null; vm.updateMarker(k.id) { it.copy(on = !it.on) } },
                     )
                     DropdownMenuItem(
                         text = { Text("Move to the playhead", fontSize = 13.sp) },
-                        onClick = { menuFor = null; vm.updateKey(k.id) { it.copy(time = index.value / frames.toFloat()) } },
+                        onClick = { menuFor = null; vm.updateMarker(k.id) { it.copy(time = index.value / frames.toFloat()) } },
                     )
                     // the next color
                     DropdownMenuItem(
                         text = { Text("Next color", fontSize = 13.sp) },
                         leadingIcon = { Box(Modifier.size(14.dp).clip(RoundedCornerShape(7.dp)).background(Color(k.color))) },
                         onClick = {
-                            val cs = com.subspace.stickerlab.data.TimeKey.KEY_COLORS
-                            vm.updateKey(k.id) { it.copy(color = cs[(cs.indexOf(it.color) + 1).mod(cs.size)]) }
+                            val cs = com.subspace.stickerlab.data.TimeMarker.KEY_COLORS
+                            vm.updateMarker(k.id) { it.copy(color = cs[(cs.indexOf(it.color) + 1).mod(cs.size)]) }
                         },
                     )
                     HorizontalDivider()
                     DropdownMenuItem(
                         text = { Text("Delete", fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Filled.Delete, null, Modifier.size(18.dp)) },
                         colors = androidx.compose.material3.MenuDefaults.itemColors(textColor = DANGER, leadingIconColor = DANGER),
-                        onClick = { menuFor = null; vm.deleteKey(k.id) },
+                        onClick = { menuFor = null; vm.deleteMarker(k.id) },
                     )
                 }
             }
@@ -512,9 +545,9 @@ private fun KeysRow(doc: AnimDoc, index: State<Int>, frames: Int, vm: EditorView
         var name by remember(k.id) { mutableStateOf(k.name) }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { renaming = null },
-            title = { Text("Key name") },
+            title = { Text("Marker name") },
             text = { androidx.compose.material3.OutlinedTextField(name, { name = it }, singleLine = true) },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { renaming = null; vm.updateKey(k.id) { it.copy(name = name.ifBlank { k.name }) } }) { Text("OK") } },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { renaming = null; vm.updateMarker(k.id) { it.copy(name = name.ifBlank { k.name }) } }) { Text("OK") } },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { renaming = null }) { Text("Cancel") } },
         )
     }

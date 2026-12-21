@@ -62,7 +62,8 @@ class MenuCategoriesTest {
     }
 
     @Test fun everyEffectHasOneCategory() {
-        assertEquals(ModType.entries.size, FxCategories.byCat.values.sumOf { it.size })
+        // the Shader effect needs an imported shader: it is not in the menu
+        assertEquals(ModType.entries.size - 1, FxCategories.byCat.values.sumOf { it.size })
     }
 
     /** Every page of the sub navbar shows something, and no tab or page is crowded. */

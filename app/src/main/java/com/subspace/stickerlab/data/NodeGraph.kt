@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
  * The graph of a Node effect ([ModType.NODE_FX], see docs/node-effects.md): nodes and the links
  * between their sockets. Only the structure lives here; every value of a node (its unlinked
  * inputs and its settings) is kept in the effect's own values ([VisualMod.params] /
- * [VisualMod.colors]) under "<node id>.<key>" ([key]), so links, keyframes, drivers, input fields
+ * [VisualMod.colors]) under "<node id>.<key>" ([key]), so links, drivers, input fields
  * and copy / paste work on them like on any other effect setting.
  */
 @Serializable
@@ -257,7 +257,7 @@ data class GNode(
      * (beside the side ones). Off again: wires on them stay saved and show at the side sockets.
      */
     val ports: Boolean = false,
-    /** Number inputs switched to whole numbers (true) or to fractions (false) on the card (tap a slider's name); missing: by the input's own step. */
+    /** Number inputs switched to whole numbers (true) or to fractions (false) (a switch in the card's settings panel, "Whole numbers"); missing: by the input's own step. */
     val ints: Map<String, Boolean> = emptyMap(),
     /**
      * Math node: its operations, by id, run first to last on the value coming in ("" = the node's
@@ -278,7 +278,14 @@ data class GNode(
      * field is linked (com.subspace.stickerlab.anim.EffectDrives).
      */
     val drive: List<String> = emptyList(),
-)
+    /** Shader node: its GLSL / HLSL source (docs/shader-import.md); its uniforms are the node's inputs. */
+    val shader: ShaderDef? = null,
+    /** The name the user gave it, shown instead of its kind's name ("" = the kind's own). */
+    val name: String = "",
+) {
+    /** What the card is called: [name], or [kind] (its kind's name) when none was given. */
+    fun title(kind: String): String = name.ifBlank { kind }
+}
 
 /**
  * Output [out] of node [from] into input [input] of node [to]. [lane]: where the editor runs the
@@ -329,9 +336,21 @@ data class GGroup(
     val outY: Float = 0f,
 )
 
-/** The graph and values a new Node effect starts with (a slowly swirling color shimmer), and its spec. */
+/** The graph a new Node effect starts with (just the element into the Output), and its spec. */
 object NodeDefaults {
     val graph = NodeGraph(
+        nodes = listOf(
+            GNode("n1", "element", 20f, 40f),
+            GNode("n2", "output", 260f, 40f),
+        ),
+        links = listOf(GLink("n1", "color", "n2", "color")),
+    )
+
+    val params: Map<String, Float> = emptyMap()
+
+    val colors: Map<String, Int> = emptyMap()
+
+    val shimmerGraph = NodeGraph(
         nodes = listOf(
             GNode("n1", "element", 20f, 30f),
             GNode("n2", "noise", 20f, 170f),
@@ -347,13 +366,13 @@ object NodeDefaults {
         ),
     )
 
-    val params: Map<String, Float> = mapOf(
+    val shimmerParams: Map<String, Float> = mapOf(
         "n2.scale" to 2.5f, "n2.detail" to 3f, "n2.loops" to 1f,
         "n3.n" to 3f, "n3.s0" to 0f, "n3.s1" to 0.5f, "n3.s2" to 1f,
         "n4.blend" to 8f, "n4.fac" to 0.75f,
     )
 
-    val colors: Map<String, Int> = mapOf("n3.c0" to 0xFF5B2CFF.toInt(), "n3.c1" to 0xFFFF4FA3.toInt(), "n3.c2" to 0xFFFFD25A.toInt())
+    val shimmerColors: Map<String, Int> = mapOf("n3.c0" to 0xFF5B2CFF.toInt(), "n3.c1" to 0xFFFF4FA3.toInt(), "n3.c2" to 0xFFFFD25A.toInt())
 
     /** [m] (a new Node effect) with the starting graph and values. */
     fun apply(m: VisualMod): VisualMod = m.copy(graph = graph, params = params + m.params, colors = colors + m.colors)
@@ -365,7 +384,7 @@ object NodeDefaults {
 
     val presets: List<Preset> by lazy {
         listOf(
-            Preset("Color shimmer", "A slowly swirling noise in three colors, laid over the element.", graph, params, colors),
+            Preset("Color shimmer", "A slowly swirling noise in three colors, laid over the element.", shimmerGraph, shimmerParams, shimmerColors),
             Preset(
                 "Rainbow sweep", "Rainbow bands sweep across the element once per loop (Wave → Color ramp → Mix: Color).",
                 NodeGraph(

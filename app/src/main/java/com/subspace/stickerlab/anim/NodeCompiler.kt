@@ -16,6 +16,11 @@ internal sealed class NodeStage {
      * [ov]: driven values set for this run ([EffectDrives.apply]).
      */
     class Stack(val src: Int, val out: Int, val node: String, val ov: List<EffectDrives.Override> = emptyList()) : NodeStage()
+    /**
+     * A Shader node ([ShaderNode]): the pictures [srcs] (iChannel0..3, -1 = none) through the node's
+     * shader into image [out]. [unis]: the shader's uniforms as plan values. GPU only (the CPU passes channel 0 on).
+     */
+    class Shader(val srcs: IntArray, val out: Int, val def: com.subspace.stickerlab.data.ShaderDef, val unis: List<ShUni>) : NodeStage()
 }
 
 /**
@@ -278,6 +283,22 @@ internal object NodeCompiler {
             override fun blur(img: Int, rx: Int, ry: Int): Int {
                 val out = ir.image(ImgSrc.Stage(stages.size))
                 stages += NodeStage.Blur(img, out, rx, ry)
+                return out
+            }
+
+            override fun codeSource(key: String): GNode? {
+                var l = link(node.id, key) ?: return null
+                var n = nodes[l.from]
+                var d = 0
+                while (n != null && n.type == NodeLib.REROUTE && d++ < 32) { l = link(n.id, "in") ?: return null; n = nodes[l.from] }
+                return n?.takeIf { it.type == CodeFn.TYPE && it.shader != null && !it.muted }
+            }
+
+            override fun peer(id: String): NB? = nodes[id]?.let { nb(it) }
+
+            override fun shader(srcs: IntArray, def: com.subspace.stickerlab.data.ShaderDef, unis: List<ShUni>): Int {
+                val out = ir.image(ImgSrc.Stage(stages.size))
+                stages += NodeStage.Shader(srcs, out, def, unis)
                 return out
             }
 

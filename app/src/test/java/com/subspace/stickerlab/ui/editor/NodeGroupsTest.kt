@@ -48,7 +48,7 @@ class NodeGroupsTest {
         return IntArray(size * size).also { out.getPixels(it, 0, size, 0, 0, size, size) }
     }
 
-    private fun base() = VisualMod.create(ModType.NODE_FX).copy(id = "fx")
+    private fun base() = VisualMod.create(ModType.NODE_FX).copy(id = "fx", graph = NodeDefaults.shimmerGraph, params = NodeDefaults.shimmerParams, colors = NodeDefaults.shimmerColors)
     private fun prop(m: VisualMod) = { n: String, k: String -> NodePlans.prop(m, n, k) }
     private fun view(m: VisualMod, scope: String? = null) = ScopeView(m.graph!!, scope, { NodeLayout.of(it, prop(m)) }, { Offset.Zero })
 
@@ -186,7 +186,7 @@ class NodeGroupsTest {
         val d = deleteItems(q, g, setOf(newGroup.id))
         assertTrue(d.params.keys.none { it.startsWith("${newNoise.id}.") })
         // (the pasted Mix stays: only the group was deleted)
-        assertEquals(NodeDefaults.graph.nodes.size + 1, d.graph!!.nodes.size)
+        assertEquals(NodeDefaults.shimmerGraph.nodes.size + 1, d.graph!!.nodes.size)
     }
 
     @Test

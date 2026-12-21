@@ -467,6 +467,14 @@ private fun LayerRow(
         MiniButton(if (el.visible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (el.visible) "Hide" else "Show") {
             vm.edit { it.updateElement(el.id) { e -> e.copy(visible = !e.visible) } }
         }
+        if (el.kind.pictured) {
+            // Bone system: grayed out until the element has one; tap adds it and opens the bone screen
+            val hasBones = el.mods.any { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND }
+            MiniButton(
+                Icons.Filled.Accessibility, if (hasBones) "Edit bones" else "Add bone system",
+                tint = if (hasBones) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+            ) { vm.addBones(el.id) }
+        }
         if (arrows) {
             MiniButton(Icons.Filled.ArrowUpward, "Forward") { vm.moveElement(el.id, up = true) }
             MiniButton(Icons.Filled.ArrowDownward, "Backward") { vm.moveElement(el.id, up = false) }
@@ -573,33 +581,30 @@ private fun CameraRow(ui: EditorUi, vm: EditorViewModel) {
 fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel, onAddFromGallery: () -> Unit, onAddFromFiles: () -> Unit) {
     var addParticles by remember { mutableStateOf(false) }
     var addSticker by remember { mutableStateOf(false) }
-    // pairs per row: picture / frame, containers, text / particles, bundles / motion, times
-    @Composable
-    fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
-        DropdownMenuItem(text = { Text(label, maxLines = 1) }, leadingIcon = { Icon(icon, null) }, onClick = { onDismiss(); onClick() }, modifier = Modifier.width(150.dp))
-    DropdownMenu(expanded, onDismiss) {
-        Row {
-            item("Sticker…", Icons.Filled.PhotoLibrary) { addSticker = true }
-            item("Panel", Icons.Filled.Wallpaper) { vm.addBackground() }
-        }
-        Row {
-            item("Empty", Icons.Filled.CenterFocusStrong) { vm.addGroup() }
-            item("Folder", Icons.Filled.CreateNewFolder) { vm.addFolder() }
-        }
-        Row {
-            item("Text", Icons.Filled.TextFields) { vm.addText() }
-            item("Particle…", Icons.Filled.Grain) { addParticles = true }
-        }
-        Row {
-            item("FX Bundle", Icons.Filled.AutoAwesome) { vm.addBundle() }
-            item("Fake Motion", Icons.Filled.Vibration) { vm.addFakeMotion() }
-        }
-        Row {
-            item("Global Time", Icons.Filled.HourglassEmpty) { vm.addFakeTime(global = true) }
-            item("Fake Time", Icons.Filled.HourglassEmpty) { vm.addFakeTime() }
-        }
-        Row { item("Shape", Icons.Filled.Category) { vm.addShape() } }
-    }
+    fun e(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
+        com.subspace.stickerlab.ui.common.CategoryEntry(label, icon, onClick)
+    val cats = listOf(
+        Triple("Content", androidx.compose.ui.graphics.Color(0xFF3F9BD6), listOf(
+            e("Sticker…", Icons.Filled.PhotoLibrary) { addSticker = true },
+            e("Text", Icons.Filled.TextFields) { vm.addText() },
+            e("Shape", Icons.Filled.Category) { vm.addShape() },
+            e("Particle…", Icons.Filled.Grain) { addParticles = true },
+        )),
+        Triple("Structure", androidx.compose.ui.graphics.Color(0xFF8E8E93), listOf(
+            e("Panel", Icons.Filled.Wallpaper) { vm.addBackground() },
+            e("Empty", Icons.Filled.CenterFocusStrong) { vm.addGroup() },
+            e("Folder", Icons.Filled.CreateNewFolder) { vm.addFolder() },
+        )),
+        Triple("Effects", androidx.compose.ui.graphics.Color(0xFFB05FC8), listOf(
+            e("FX Bundle", Icons.Filled.AutoAwesome) { vm.addBundle() },
+            e("Fake Motion", Icons.Filled.Vibration) { vm.addFakeMotion() },
+        )),
+        Triple("Time", androidx.compose.ui.graphics.Color(0xFFE0A23A), listOf(
+            e("Global Time", Icons.Filled.HourglassEmpty) { vm.addFakeTime(global = true) },
+            e("Fake Time", Icons.Filled.HourglassEmpty) { vm.addFakeTime() },
+        )),
+    )
+    com.subspace.stickerlab.ui.common.CategoryMenu(expanded, onDismiss, cats)
     // the source of a Sticker
     DropdownMenu(addSticker, { addSticker = false }) {
         DropdownMenuItem(text = { Text("Gallery", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null) }, onClick = { addSticker = false; onAddFromGallery() })

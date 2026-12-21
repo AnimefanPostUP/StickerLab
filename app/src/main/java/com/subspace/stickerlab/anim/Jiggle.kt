@@ -60,12 +60,21 @@ object Jiggle {
     fun solve(tree: List<TreeBone>, worlds: List<Matrix>, s: Float, amount: Float, stiff: Float, spring: Float, limits: List<Pair<Float, Float>>? = null, fields: List<ForceField> = emptyList()): Array<FloatArray> =
         solveFull(tree, worlds, s, amount, stiff, spring, limits, fields).angles
 
+    /** The animated pose (keyframes of [anim]) of the bones at each of the [N] samples, for [solveFull]'s `posed`. */
+    fun posedSamples(tree: List<TreeBone>, anim: com.subspace.stickerlab.data.RigAnim, s: Float): List<Array<Matrix>> = List(N) { k ->
+        val t = k / N.toFloat()
+        pose(tree, anim.angles(tree, t), s, anim.stretches(tree, t))
+    }
+
     /** [solve] with the stretch of every bone (pushed along itself: squashes; pulled: stretches), by its painted stretch. */
     /**
      * Force fields ([fields], the element's own) pull on the tip of each bone: a steady push over the loop (the element's
      * space; it turns with the element), bending the bones toward / away from them; on top of the motion's.
      */
-    fun solveFull(tree: List<TreeBone>, worlds: List<Matrix>, s: Float, amount: Float, stiff: Float, spring: Float, limits: List<Pair<Float, Float>>? = null, fields: List<ForceField> = emptyList()): JiggleSol {
+    fun solveFull(tree: List<TreeBone>, worlds: List<Matrix>, s: Float, amount: Float, stiff: Float, spring: Float, limits: List<Pair<Float, Float>>? = null, fields: List<ForceField> = emptyList(),
+        /** The bones' animated pose per sample ([posedSamples]): the physics then swings around it, as if it were the rest pose. */
+        posed: List<Array<Matrix>>? = null,
+    ): JiggleSol {
         val n = worlds.size
         val pts = FloatArray(4)
         val fv = FloatArray(2)
@@ -79,6 +88,7 @@ object Jiggle {
             val px = DoubleArray(n); val py = DoubleArray(n); val ang = DoubleArray(n)
             for (k in 0 until n) {
                 pts[0] = fx; pts[1] = fy; pts[2] = fx + dx; pts[3] = fy + dy
+                posed?.getOrNull(k)?.getOrNull(i)?.mapPoints(pts)
                 worlds[k].mapPoints(pts)
                 px[k] = pts[0].toDouble(); py[k] = pts[1].toDouble()
                 ang[k] = atan2((pts[3] - pts[1]).toDouble(), (pts[2] - pts[0]).toDouble())
@@ -230,6 +240,9 @@ object Jiggle {
             v / n
         }
     }
+
+    /** [a] + [b], value by value (a shorter [b] counts as 0 past its end). */
+    fun sum(a: FloatArray, b: FloatArray): FloatArray = FloatArray(a.size) { a[it] + b.getOrElse(it) { 0f } }
 
     /** The angles at loop time [t] (between samples linearly). */
     fun at(sol: Array<FloatArray>, t: Float): FloatArray {

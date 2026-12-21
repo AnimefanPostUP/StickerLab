@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.CropFree
+import androidx.compose.material.icons.filled.Functions
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Cyclone
 import androidx.compose.material.icons.filled.Deblur
 import androidx.compose.material.icons.filled.FilterBAndW
@@ -173,6 +175,8 @@ internal fun nodeLook(d: NodeDef): NodeLook = when (d.id) {
     "pixelate" -> look(Icons.Filled.Apps, 0xFF2EB09A)
     "dilate" -> look(Icons.Filled.OpenInFull, 0xFF2E8FA6)
     NodeLib.EFFECTS -> look(Icons.Filled.Layers, 0xFF7A4FD0)
+    com.subspace.stickerlab.anim.ShaderNode.TYPE -> look(Icons.Filled.Code, 0xFF2E7FB0)
+    com.subspace.stickerlab.anim.CodeFn.TYPE -> look(Icons.Filled.Functions, 0xFF2E9FB0)
     // output / layout
     NodeLib.OUTPUT -> look(Icons.Filled.Output, 0xFF5A5A5A)
     NodeLib.VIEWER -> look(Icons.Filled.Visibility, 0xFF3F9A5A)

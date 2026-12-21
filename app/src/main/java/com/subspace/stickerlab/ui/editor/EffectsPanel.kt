@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.Air
@@ -235,6 +236,10 @@ fun EffectsPanel(
             vm.addMod(ModType.NODE_FX)
             vm.ui.value.selected?.mods?.lastOrNull { it.type == ModType.NODE_FX }?.let { nm -> openNodes?.invoke(el.id, nm.id) }
         }
+        // a Shadertoy-style shader, imported with its settings (docs/shader-import.md)
+        var importing by remember { mutableStateOf(false) }
+        MiniButton(Icons.Filled.Code, "Import a shader (GLSL)") { importing = true }
+        if (importing) ShaderImportDialog(onAdd = { vm.addShader(it); importing = false }, onDismiss = { importing = false })
         FilledTonalButton(onClick = { vm.insertBelow = null; onAdd() }, modifier = Modifier.height(32.dp)) {
             Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Effect", fontSize = 12.sp)
         }
@@ -415,7 +420,7 @@ private fun ModCard(
             .border(1.dp, if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
-        Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Filled.DragIndicator, "Drag to reorder",
                 dragHandle.size(width = 18.dp, height = 30.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
@@ -424,45 +429,36 @@ private fun ModCard(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, null,
                 Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { toggle() },
             )
-            Text(
-                "${count - index}. ${m.title}" + if (linked) " ⛓" else "",
-                Modifier.weight(1f).combinedClickable(onLongClickLabel = "Fold / unfold all settings", onLongClick = toggleAll) { toggle() }, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textDecoration = if (m.on) null else TextDecoration.LineThrough,
-                color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
-            )
-            // the blend mode: tap for the next one, hold for a menu of them (as the add menu's Blend)
+            // the title with the blend mode under it; the square at its end is the button: tap for the next
+            // mode, hold for a menu of them (as the add menu's Blend)
             var blendMenu by remember { mutableStateOf(false) }
-            if (sceneBlend != null) Box {
-                // a Background's first drawn effect: the element's blend over the scene, outlined
-                val bs = com.subspace.stickerlab.data.ElementBlend.entries
-                val pick = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { it.copy(blend = b) } }
-                val chip = RoundedCornerShape(6.dp)
+            val bs = if (sceneBlend != null) null else ModBlend.choices(m.type)
+            val sbs = com.subspace.stickerlab.data.ElementBlend.entries
+            val pickScene = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { it.copy(blend = b) } }
+            com.subspace.stickerlab.ui.common.BlendTitleTab(
+                label = if (sceneBlend != null) "Scene: " + sceneBlend.label else m.blend.label,
+                color = if (sceneBlend != null) SCENE_BLEND_ORANGE else MaterialTheme.colorScheme.primary,
+                onClick = {
+                    if (sceneBlend != null) pickScene(sbs[(sbs.indexOf(sceneBlend) + 1) % sbs.size])
+                    else set(m.copy(blend = bs!![(bs.indexOf(m.blend) + 1) % bs.size]), false)
+                },
+                onLongClick = { blendMenu = true },
+                modifier = Modifier.weight(1f).height(36.dp),
+                squareModifier = Modifier.holdHint(index == 0),
+                clickLabel = if (sceneBlend != null) "Next blend mode of the Panel over the scene" else "Next blend mode",
+                longClickLabel = "All blend modes",
+                menu = {
+                    if (sceneBlend != null) com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, sbs.map { it.label }, sbs.indexOf(sceneBlend), "Blend over the scene") { i -> pickScene(sbs[i]) }
+                    else com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, bs!!.map { it.label }, bs.indexOf(m.blend), "Blend") { i -> set(m.copy(blend = bs[i]), false) }
+                },
+            ) {
                 Text(
-                    "Scene: " + sceneBlend.label + " ▾", fontSize = 10.sp, color = SCENE_BLEND_ORANGE, maxLines = 1,
-                    modifier = Modifier.holdHint(index == 0).clip(chip)
-                        .combinedClickable(
-                            onClickLabel = "Next blend mode of the Panel over the scene", onLongClickLabel = "All blend modes",
-                            onClick = { pick(bs[(bs.indexOf(sceneBlend) + 1) % bs.size]) },
-                            onLongClick = { blendMenu = true },
-                        )
-                        .border(1.5.dp, SCENE_BLEND_ORANGE, chip)
-                        .background(SCENE_BLEND_ORANGE.copy(alpha = 0.10f)).padding(horizontal = 5.dp, vertical = 3.dp),
+                    "${count - index}. ${m.title}" + if (linked) " ⛓" else "",
+                    Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = "Fold / unfold all settings", onLongClick = toggleAll) { toggle() }, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (m.on) null else TextDecoration.LineThrough,
+                    color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                 )
-                com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, bs.map { it.label }, bs.indexOf(sceneBlend), "Blend over the scene") { i -> pick(bs[i]) }
-            } else Box {
-                Text(
-                    m.blend.label + " ▾", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1,
-                    modifier = Modifier.holdHint(index == 0).clip(RoundedCornerShape(6.dp))
-                        .combinedClickable(
-                            onClickLabel = "Next blend mode", onLongClickLabel = "All blend modes",
-                            onClick = { val bs = ModBlend.choices(m.type); set(m.copy(blend = bs[(bs.indexOf(m.blend) + 1) % bs.size]), false) },
-                            onLongClick = { blendMenu = true },
-                        )
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)).padding(horizontal = 5.dp, vertical = 3.dp),
-                )
-                val bs = ModBlend.choices(m.type)
-                com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, bs.map { it.label }, bs.indexOf(m.blend), "Blend") { i -> set(m.copy(blend = bs[i]), false) }
             }
             MiniButton(Icons.Filled.Add, "Add an effect under this one") { vm.insertBelow = m.id; onAddBelow() }
             // up the list = later in the stack (on top), like Layers

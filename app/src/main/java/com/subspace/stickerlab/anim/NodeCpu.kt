@@ -232,6 +232,8 @@ internal object NodeCpu {
             is NodeStage.Field -> tex[st.out] = Tex(field(plan.ir, plan.code(st.v), vals, tex, w, h, env.edge), w, h, true)
             is NodeStage.Blur -> tex[st.out] = blur(fx, env, texOf(st.src), plan.ir.images[st.src], vals[st.rx], vals[st.ry])
             is NodeStage.Stack -> tex[st.out] = stack(fx, env, texOf(st.src), plan.ir.images[st.src], env.stack(st.node, st.ov, vals))
+            // a shader runs on the GPU only: here its first picture passes
+            is NodeStage.Shader -> tex[st.out] = texOf(st.srcs[0])
         }
         val px = if (plan.outImg >= 0) tex[plan.outImg]?.let { t -> if (t.layerLike) t.px else layerOf(env, t).px } else
             field(plan.ir, plan.code(plan.out), vals, tex, w, h, env.edge)

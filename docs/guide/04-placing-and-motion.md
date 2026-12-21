@@ -82,8 +82,27 @@ Bones make parts of a sticker swing and react to motion (ears, antennas, tails, 
    - the bottom half is where you edit,
    - the side rail has the modes: **Bones** (green + / red − joints), **Wire** (one bone),
      **Brush** (paint stiffness, springiness, stretch, limits), **Tune**, **Weight** (paint
-     which bone moves which part),
+     which bone moves which part), **Animate** (keyframes, see below),
    - **✓** at the top right finishes.
+
+**Animate bones (keyframes).** In the bone screen pick **Animate** (or tap **Animate bones** in the Bones tab).
+The split view makes room for a timeline under the rig view and the rig shows its animated pose at the playhead.
+- Tap a bone to pick it. Press **● Record**, then grab a bone and move it: every bone that moves gets a keyframe at the
+  playhead (a red frame shows that recording is on; bones can only be grabbed while recording). The first keyframe of a
+  bone brings a rest pose key at the start with it.
+- **Move** tools (side rail): **Locked** (the bone keeps its length and turns about its root), **Free** (the tip follows
+  the finger: it turns and stretches), **Spread** (the bone keeps its length; it and the bones it hangs on turn in equal shares).
+- **Rest pose** puts every animated bone back to rest at the playhead (as a keyframe). The **Turn** and **Stretch**
+  sliders set the picked bone's values at the playhead exactly.
+- Timeline: ▶ plays, ⏮ ⏭ jump from key to key, **+** keys the picked bone at the playhead, the bin deletes the picked
+  key. Tap a diamond to pick it, drag it to move it in time. For the picked key choose how the movement is blended on its
+  **left ◀** and **right ▶** side: **Bezier** (smooth), **Linear** (straight) or **Constant** (no blending: the value jumps).
+- **Loop** (on by default): the last keyframe blends smoothly into the first one, so the loop has no jump. Off: the bone
+  holds its first / last keyframe.
+- The curves show up in Layers › Timeline under the element (**Bone › name**); tap one to open it here.
+  Keyframes work on top of the floppy physics, and the Bones effect has to be on.
+
+The time marks of the timeline (the flags under the ruler) are called **markers**; they only mark moments of the loop.
 
 **Force fields** (Bones tab › Force fields) pull the floppy bones toward a place, push them away, swirl them or
 blow them along. Add a field, pick its kind, set strength, reach and falloff, and **Place** it by tapping the

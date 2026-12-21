@@ -35,6 +35,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.Animation
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Cable
@@ -169,7 +172,8 @@ fun BoneScreen(
             }
             if (!prefs.boneToolsRight) rail()
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                if (prefs.boneSplit) {
+                val animating = tool.mode == RigMode.ANIMATE
+                if (prefs.boneSplit && !animating) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         TestView(vm, prefs, el, background, custom, matte, testView) { testView = it }
                     }
@@ -206,8 +210,11 @@ fun BoneScreen(
                         }
                     }
                     ModeHint(tool, el.rig, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp, end = 72.dp))
-                    if (!tool.locked) PhysicsKnob(vm, frameRoot.width, Modifier.align(Alignment.BottomEnd).padding(10.dp))
+                    if (!tool.locked && !animating) PhysicsKnob(vm, frameRoot.width, Modifier.align(Alignment.BottomEnd).padding(10.dp))
+                    // recording: a red frame round the view
+                    if (animating && tool.record) Box(Modifier.matchParentSize().border(3.dp, RECORD_RED))
                 }
+                if (animating) BoneTimeline(tool, el, ui.doc, vm)
             }
             if (prefs.boneToolsRight) rail()
         }
@@ -235,7 +242,7 @@ private fun BoxScope.EditViewButtons(tool: RigTool, prefs: AppSettings, vm: Edit
         if (view != PreviewView(zoom = 0.8f)) {
             HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = onFit)
         }
-        HoldIconButton(
+        if (tool.mode != RigMode.ANIMATE) HoldIconButton(
             if (tool.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
             if (tool.locked) "Locked: rest pose (tap for the simulated pose)" else "Simulated pose: drag the handle (tap to lock in the rest pose)",
             tool.locked,
@@ -293,6 +300,8 @@ private fun ModeHint(tool: RigTool, rig: Rig, modifier: Modifier) {
         RigMode.WIRE -> if (tool.selectedBone == null) "Tap a bone to edit it." else "Set the bone's values on the side."
         RigMode.WEIGHT -> if (!rig.weightsOn) "Painted weights are off: switch them on at the side."
         else "Tap a bone to pick it, then paint where it carries the picture."
+        RigMode.ANIMATE -> if (!tool.record) "Tap a bone to pick it. Press record, then grab a bone and move it: it gets a keyframe at the playhead."
+        else "Recording: grab a bone and move it (${tool.moveTool.label}). Every bone that moves gets a keyframe at the playhead."
     }
     Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.5f), contentColor = Color.White, modifier = modifier) {
         Text(text, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
@@ -408,7 +417,7 @@ private fun BoneRail(
     ) {
         // the modes, on top
         // building the rig (Bones, Wire) | setting it up (Brush, Tune, Weight)
-        listOf(listOf(RigMode.BONES, RigMode.CUT), listOf(RigMode.BRUSH, RigMode.WIRE, RigMode.WEIGHT)).forEachIndexed { gi, group ->
+        listOf(listOf(RigMode.BONES, RigMode.CUT), listOf(RigMode.BRUSH, RigMode.WIRE, RigMode.WEIGHT), listOf(RigMode.ANIMATE)).forEachIndexed { gi, group ->
             if (gi > 0) HorizontalDivider(Modifier.padding(vertical = 2.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxItemsInEachRow = 2) {
                 group.forEach { m ->
@@ -416,7 +425,7 @@ private fun BoneRail(
                         when (m) {
                             RigMode.BONES -> Icons.Filled.AccountTree; RigMode.CUT -> Icons.Filled.Cable
                             RigMode.BRUSH -> Icons.Filled.Brush; RigMode.WIRE -> Icons.Filled.Tune
-                            RigMode.WEIGHT -> Icons.Filled.Gradient
+                            RigMode.WEIGHT -> Icons.Filled.Gradient; RigMode.ANIMATE -> Icons.Filled.Animation
                         },
                         m.label, tool.mode == m,
                     ) { onTool { it.copy(mode = m) } }
@@ -452,6 +461,7 @@ private fun BoneRail(
                 }
                 RigMode.WIRE -> WireTools(tool, rig, limit, vm)
                 RigMode.WEIGHT -> WeightTools(tool, el, vm)
+                RigMode.ANIMATE -> AnimateTools(tool, rig, vm)
             }
         }
         // the mode's sliders, upright: two per row, rows added as needed (see [railRows])
@@ -538,6 +548,18 @@ private fun sliderSet(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewMode
                 RailSlider(channelShort(BrushChannel.STRETCH), b.stretch, 0f..1f, channelColor(BrushChannel.STRETCH), { v -> vm.rigEditBone { it.copy(stretch = v, squish = it.squishNow) } }, vm::commit, ::pct),
                 RailSlider(channelShort(BrushChannel.SQUISH), b.squishNow, 0f..1f, channelColor(BrushChannel.SQUISH), { v -> vm.rigEditBone { it.copy(squish = v) } }, vm::commit, ::pct),
                 if (limit != null && b.limit != null) RailSlider(channelShort(BrushChannel.LIMIT), b.limit, 0.05f..1f, channelColor(BrushChannel.LIMIT), { v -> vm.rigEditBone { it.copy(limit = v) } }, vm::commit, ::pct) else null,
+            )
+        }
+        RigMode.ANIMATE -> {
+            val b = rig.bone(tool.selectedBone) ?: return emptyList()
+            val idx by vm.index.collectAsStateWithLifecycle()
+            val tree = rig.tree()
+            val i = tree.indexOfFirst { it.bone.id == b.id }
+            if (i < 0) return emptyList()
+            val t = vm.playTime(idx)
+            listOf(
+                RailSlider("Turn", rig.anim.angles(tree, t)[i], -180f..180f, accent, { v -> vm.animSetHere(b.id, angle = v) }, vm::commit) { v -> "%.0f°".format(v) },
+                RailSlider("Stretch", rig.anim.stretches(tree, t)[i], com.subspace.stickerlab.anim.BoneDrag.MIN_STRETCH..com.subspace.stickerlab.anim.BoneDrag.MAX_STRETCH, Color(0xFF00C853), { v -> vm.animSetHere(b.id, stretch = v) }, vm::commit, ::pct),
             )
         }
         else -> emptyList()
@@ -720,6 +742,27 @@ private fun WireTools(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewMode
             vm.rigEditBone(live = false) { it.copy(limit = if (it.limit == null) limit else null) }
         }
     }
+}
+
+/** Animate mode: record, how a grabbed bone moves, rest pose; the bone picked. */
+@Composable
+private fun AnimateTools(tool: RigTool, rig: Rig, vm: EditorViewModel) {
+    RailChoice("Record", Icons.Filled.FiberManualRecord, tool.record, color = RECORD_RED) { vm.setRecording(!tool.record) }
+    Text("Move", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    com.subspace.stickerlab.anim.BoneMove.entries.forEach { m ->
+        RailChoice(m.label, null, tool.moveTool == m, onPress = true) { vm.setBoneMove(m) }
+    }
+    Text(
+        when (tool.moveTool) {
+            com.subspace.stickerlab.anim.BoneMove.LOCKED -> "Keeps its length: the tip circles its root."
+            com.subspace.stickerlab.anim.BoneMove.FREE -> "The tip follows the finger: turns and stretches."
+            com.subspace.stickerlab.anim.BoneMove.SPREAD -> "Its parents turn with it, in equal shares."
+        },
+        fontSize = 8.sp, lineHeight = 9.sp, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    RailChoice("Rest pose", Icons.Filled.Replay, false) { vm.animRestPose() }
+    val b = rig.bone(tool.selectedBone)
+    Text(b?.let { rig.nameOf(it) } ?: "Tap a bone", fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center)
 }
 
 /** Weight mode: on / off, the brush (Add / Set / Blur / Smear, + / −) and the bone painted. */

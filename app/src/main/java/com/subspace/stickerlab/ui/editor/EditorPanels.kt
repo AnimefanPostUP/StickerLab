@@ -738,10 +738,20 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
         Foldout("transform", "Transform", Icons.Filled.OpenWith) {
             val active = ui.placing?.takeIf { it.id == el.id && it.kind.isElement }?.kind
             Hint(if (active == null) "Transform on the preview: the tool bar at its top left (Free, Move, Rotate, Scale; tap the lit one again to stop)." else transformHint(active))
-            // packed pairs: X/Y, Scale X/Y, Scale/Rotation
-            TRANSFORM_ORDER.mapNotNull { k -> Props.transformSpecs.firstOrNull { it.key == k } }.forEach { spec ->
-                val path = Props.transform(el.id, spec.key)
-                ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
+            // two columns (X, Y | Scale X, Scale Y), then Scale and Rotation in a row of their own
+            val cell: @Composable (String) -> Unit = { k ->
+                Props.transformSpecs.firstOrNull { it.key == k }?.let { spec ->
+                    val path = Props.transform(el.id, spec.key)
+                    ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) { cell("x"); cell("y") }
+                Column(Modifier.weight(1f)) { cell("scaleX"); cell("scaleY") }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) { cell("rotation") }
+                Box(Modifier.weight(1f)) { cell("scale") }
             }
         }
     }
@@ -807,14 +817,6 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
     val el = ui.selected ?: return NoElement()
     val doc = ui.doc
     Foldout("element", el.kind.label, Icons.Filled.Tune) {
-        var name by remember(el.id) { mutableStateOf(el.name) }
-        val rename: (String) -> Unit = { name = it; vm.editSel(live = true) { e -> e.copy(name = it) } }
-        OutlinedTextField(
-            name, rename,
-            singleLine = true, label = { Text("Name (${el.kind.label})") },
-            modifier = Modifier.fillMaxWidth().typeAboveKeyboard("Name (${el.kind.label})", name, rename, onDone = vm::commit),
-            textStyle = MaterialTheme.typography.bodyMedium,
-        )
         Props.transformSpecs.filter { it.key !in TRANSFORM_KEYS }.forEach { spec ->
             if (spec.key == "size" && !el.kind.pictured) return@forEach
             val path = Props.transform(el.id, spec.key)
@@ -1108,6 +1110,7 @@ private val FADE = listOf("opacity", "fadeIn", "fadeOut", "falloff")
 private val SPIN = listOf("spin")
 private val COLOR = listOf("colorMode")
 private val RENDERING = listOf("softness", "blend", "clipToFrame")
+private val TRAIL = listOf("trailLen", "trailWidth", "trailTaper", "trailFade", "trailSteps", "trailColor")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1209,6 +1212,9 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             "Shape" to {
             val shape = ParticleSpecs.param("shape")!!
             ParamControl(shape, el.particle("shape"), { v -> vm.editSel { it.copy(particles = it.particles + ("shape" to v)) } }, {}, Props.particle(el.id, "shape"))
+            androidx.compose.material3.FilledTonalButton(onClick = { vm.openShapeMenu(0) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Browse ${ParticleSpecs.SHAPES.size} shapes & textures…", fontSize = 12.sp)
+            }
             if (el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_STICKER) {
                 val stickers = doc.elements.filter { it.kind == ElementKind.STICKER }
                 if (stickers.isEmpty()) Hint("Add a sticker to the scene to use it as the particle.")
@@ -1250,6 +1256,22 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             "Fade" to { params(FADE) },
             "Size" to { params(SIZE); random("sizeR") },
         ),
+    )
+    menu(
+        "trail", "Trail" + if (el.particle("trail") > 0.5f) " · on" else "", Icons.Filled.Timeline,
+        listOf(
+            "Trail" to {
+                params(listOf("trail"))
+                if (el.particle("trail") > 0.5f) {
+                    androidx.compose.material3.FilledTonalButton(onClick = { vm.openShapeMenu(1) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Texture: ${com.subspace.stickerlab.anim.TrailTextures.names.getOrElse(el.particle("trailTex").roundToInt()) { "?" }} — browse ${com.subspace.stickerlab.anim.TrailTextures.names.size} textures…", fontSize = 12.sp, maxLines = 1)
+                    }
+                    params(TRAIL)
+                    Hint("A ribbon behind every particle, following where it has been over the last part of the loop. The texture is tinted by the particle's color; the particles' blending applies.")
+                } else Hint("Switch the trail on to give every particle a ribbon behind it.")
+            },
+        ),
+        defaultOpen = false,
     )
     menu(
         "other", "Other", Icons.Filled.Layers,
@@ -1492,8 +1514,8 @@ private fun FakeTimeSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
             onApplyAll = null,
             onCopy = { vm.copyCurve(el, "time") },
             onPaste = vm.copiedCurve()?.let { { vm.pasteCurve(el.id, "time") } },
-            keys = doc.keyframes, keyTime = { k -> (k * ft.repeats.coerceAtLeast(1)).let { it - kotlin.math.floor(it) } },
-            onAddKey = { vm.addKey() }, onKey = { id, on -> vm.updateKey(id) { it.copy(on = on) } },
+            keys = doc.markers, keyTime = { k -> (k * ft.repeats.coerceAtLeast(1)).let { it - kotlin.math.floor(it) } },
+            onAddMarker = { vm.addMarker() }, onMarker = { id, on -> vm.updateMarker(id) { it.copy(on = on) } },
         )
         Hint(
             "Time → right, the time its content is drawn at ↑. The ends stay put, so the loop stays seamless: steeper = faster, " +

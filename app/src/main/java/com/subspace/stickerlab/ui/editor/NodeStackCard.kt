@@ -229,7 +229,7 @@ internal fun EffectStackCard(
                 if (def != null) Icon(nodeLook(def).icon, null, Modifier.size(15.dp), tint = if (n.muted) Color.White else catLight(def.cat))
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    (def?.label ?: n.type) + if (mods.isEmpty()) "" else " · ${mods.size}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                    n.title(def?.label ?: n.type) + if (mods.isEmpty()) "" else " · ${mods.size}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = androidx.compose.material3.LocalTextStyle.current.copy(shadow = headShadow),
                     textDecoration = if (n.muted) TextDecoration.LineThrough else null, modifier = Modifier.weight(1f),
@@ -323,7 +323,10 @@ internal fun EffectStackCard(
         error, fontSize = 10.sp, color = Color(0xFFE5484D), maxLines = 3,
         modifier = Modifier.offset { IntOffset(screen.x.roundToInt(), (screen.y + (lay.h + 4f) * density * zoom).roundToInt()) }.width((lay.w * zoom).dp),
     )
-    if (adding) StackEffectPicker(ed, onDismiss = { adding = false }) { t ->
+    if (adding) StackEffectPicker(ed, onDismiss = { adding = false }, onShader = { def ->
+        adding = false
+        edit(false) { it + NodeStack.create(ModType.SHADER_FX).copy(shader = def, label = def.name) }
+    }) { t ->
         adding = false
         edit(false) { it + NodeStack.create(t) }
     }
@@ -356,29 +359,28 @@ private fun StackModCard(
             .padding(horizontal = 4.dp),
     ) {
         // folded: its driven values' sockets sit at this bar
-        Row(Modifier.fillMaxWidth().height(30.dp).then(rowSpot(rows, NodeStack.barKey(fx.id))), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(34.dp).then(rowSpot(rows, NodeStack.barKey(fx.id))), verticalAlignment = Alignment.CenterVertically) {
             StackDragHandle(StackDrag.FX, n.id, fx.id) { to -> ed.setGraph(false) { g -> g.movedEffect(n.id, fx.id, to) } }
             Icon(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Fold" else "Unfold",
                 Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { Folds.set(key, !open) },
             )
-            Text(
-                "${count - shownAt}. ${fx.title}", fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                textDecoration = if (fx.on) null else TextDecoration.LineThrough,
-                modifier = Modifier.weight(1f).clickable { Folds.set(key, !open) },
-            )
-            // the blend mode: tap for the next one, hold for all of them by kind
+            // the title with the blend mode under it; the square at its end is the button: tap for the next
+            // one, hold for all of them by kind
             var blendMenu by remember { mutableStateOf(false) }
-            Box {
-                val bs = ModBlend.choices(fx.type)
+            val bs = ModBlend.choices(fx.type)
+            com.subspace.stickerlab.ui.common.BlendTitleTab(
+                label = fx.blend.label, color = MaterialTheme.colorScheme.primary,
+                onClick = { set(fx.copy(blend = bs[(bs.indexOf(fx.blend) + 1) % bs.size]), false) },
+                onLongClick = { blendMenu = true },
+                modifier = Modifier.weight(1f).height(34.dp),
+                menu = { com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, bs.map { it.label }, bs.indexOf(fx.blend), "Blend") { i -> set(fx.copy(blend = bs[i]), false) } },
+            ) {
                 Text(
-                    fx.blend.label, fontSize = 9.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(5.dp)).combinedClickable(
-                        onClick = { set(fx.copy(blend = bs[(bs.indexOf(fx.blend) + 1) % bs.size]), false) },
-                        onLongClick = { blendMenu = true },
-                    ).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)).padding(horizontal = 4.dp, vertical = 2.dp),
+                    "${count - shownAt}. ${fx.title}", fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (fx.on) null else TextDecoration.LineThrough,
+                    modifier = Modifier.fillMaxWidth().clickable { Folds.set(key, !open) },
                 )
-                com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, bs.map { it.label }, bs.indexOf(fx.blend), "Blend") { i -> set(fx.copy(blend = bs[i]), false) }
             }
             var menu by remember { mutableStateOf(false) }
             Box {
@@ -489,7 +491,9 @@ private fun StackModCard(
 
 /** The effect menu (tabs, search, tiles) to add an effect to a stack. */
 @Composable
-private fun StackEffectPicker(ed: NodeEd, onDismiss: () -> Unit, onPick: (ModType) -> Unit) {
+private fun StackEffectPicker(ed: NodeEd, onDismiss: () -> Unit, onShader: (com.subspace.stickerlab.data.ShaderDef) -> Unit, onPick: (ModType) -> Unit) {
+    var importing by remember { mutableStateOf(false) }
+    if (importing) { ShaderImportDialog(onAdd = onShader, onDismiss = { importing = false }); return }
     val kind = ed.doc.element(ed.elId)?.kind
     var tab by remember { mutableStateOf(defaultFxTab(kind)) }
     var query by remember { mutableStateOf("") }
@@ -499,6 +503,7 @@ private fun StackEffectPicker(ed: NodeEd, onDismiss: () -> Unit, onPick: (ModTyp
             Column(Modifier.padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Add to the stack", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    TextButton({ importing = true }) { Text("Import shader…", fontSize = 12.sp) }
                     FxTabIcons(kind, tab) { tab = it; query = "" }
                 }
                 MenuSearchField(query, { query = it }, "Search effects", Modifier.fillMaxWidth().padding(vertical = 6.dp))

@@ -90,6 +90,7 @@ internal object NodeReach {
             when (val st = plan.stages.getOrNull(src.n)) {
                 is NodeStage.Field -> field(st.v)
                 is NodeStage.Blur -> image(st.src) + 2f * max(vals[st.rx], vals[st.ry])
+                is NodeStage.Shader -> image(st.srcs[0])
                 is NodeStage.Stack -> image(st.src) + EffectReach.of(
                     EffectDrives.apply(m, st.node, (m.graph ?: NodeDefaults.graph).node(st.node)?.mods.orEmpty().filter { it.on && it.opacity > 0f }, st.ov, vals), s, half,
                 )

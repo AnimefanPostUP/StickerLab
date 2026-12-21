@@ -256,8 +256,13 @@ class ParticleDrawer(private val frame: Float) {
         sheetT = t; sheetSeconds = seconds
         val behind0 = systemAt != null && el.particle("leaveBehind") > 0.5f
         val rot0 = MatrixMath.rotation(system)
-        val ps = sim.simulate(el, t, { tb -> if (behind0) MatrixMath.rotation(systemAt!!(tb)) else rot0 }, anchor, gradient)
+        val rotAt = { tb: Float -> if (behind0) MatrixMath.rotation(systemAt!!(tb)) else rot0 }
+        val ps = sim.simulate(el, t, rotAt, anchor, gradient)
         if (ps.isEmpty()) return
+        if (el.particle("trail") > 0.5f) {
+            drawTrails(c, el, ps, t, rotAt, anchor, gradient, system, if (behind0) systemAt else null, com.subspace.stickerlab.data.PARTICLE_BLENDS[com.subspace.stickerlab.data.particleBlendIndex(el)].second)
+            paint.reset()
+        }
         val shape = el.particle("shape").roundToInt()
         val softness = el.particle("softness")
         val blend = com.subspace.stickerlab.data.PARTICLE_BLENDS[com.subspace.stickerlab.data.particleBlendIndex(el)].second
@@ -325,6 +330,96 @@ class ParticleDrawer(private val frame: Float) {
         paint.reset()
     }
 
+    /** Growing vertex data of [drawTrails]. */
+    private var tv = FloatArray(0); private var tt = FloatArray(0); private var tc = IntArray(0); private var ti = ShortArray(0)
+
+    /**
+     * The trail of every particle: a ribbon through where it was over the last Trail length of the loop (the system is
+     * simulated at earlier times and the same particle, born at the same time, is followed), tapering and fading toward its
+     * end, textured along its length ([TrailTextures]), tinted by the particle's color. Drawn under the particles.
+     */
+    private fun drawTrails(
+        c: Canvas, el: Element, ps: List<ParticleSystem.P>, t: Float, rotAt: (Float) -> Float, anchor: PointF?,
+        gradient: List<com.subspace.stickerlab.data.Gradients.Stop>?, system: Matrix, systemAt: ((Float) -> Matrix)?, blend: BlendMode?,
+    ) {
+        val len = el.particle("trailLen"); val steps = el.particle("trailSteps").roundToInt().coerceIn(3, 40)
+        val widthK = el.particle("trailWidth"); val taper = el.particle("trailTaper"); val fade = el.particle("trailFade")
+        val colorMode = el.particle("trailColor").roundToInt()
+        val colB = el.particleColor("b")
+        val n = ps.size
+        // history in system space: point 0 = now
+        val hx = Array(n) { FloatArray(steps + 1) }; val hy = Array(n) { FloatArray(steps + 1) }
+        val cnt = IntArray(n) { 1 }
+        val slot = HashMap<Int, Int>(n * 2)
+        for ((k, p) in ps.withIndex()) { slot[p.index] = k; hx[k][0] = p.x; hy[k][0] = p.y }
+        for (j in 1..steps) {
+            val tj = frac(t - len * j / steps)
+            for (q in sim.simulate(el, tj, rotAt, anchor, gradient)) {
+                val k = slot[q.index] ?: continue
+                if (cnt[k] != j) continue
+                val d = abs(q.born - ps[k].born).let { if (it > 0.5f) 1f - it else it }
+                if (d > 2e-3f) continue
+                hx[k][j] = q.x; hy[k][j] = q.y; cnt[k] = j + 1
+            }
+        }
+        val tex = TrailTextures.bitmap(el.particle("trailTex").roundToInt())
+        val tw = tex.width.toFloat(); val th = tex.height.toFloat()
+        var nv = 0; var ni = 0
+        fun flush() {
+            if (nv == 0) return
+            paint.reset(); paint.isAntiAlias = true; paint.isFilterBitmap = true
+            if (blend != null) paint.blendMode = blend
+            paint.shader = BitmapShader(tex, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            c.drawVertices(Canvas.VertexMode.TRIANGLES, nv * 2, tv, 0, tt, 0, tc, 0, ti, 0, ni, paint)
+            paint.shader = null; nv = 0; ni = 0
+        }
+        val pt = FloatArray(2)
+        for ((k, p) in ps.withIndex()) {
+            val m = cnt[k]
+            if (m < 2) continue
+            val sys = systemAt?.invoke(p.born) ?: system
+            val r = p.size * MatrixMath.scale(sys) * widthK
+            if (r <= 0.05f) continue
+            if (nv + m * 2 > 30000) flush()
+            if (tv.size < (nv + m * 2) * 2) { val s = (nv + m * 2) * 2 * 3 / 2 + 64; tv = tv.copyOf(s); tt = tt.copyOf(s); tc = tc.copyOf(s / 2 + 1); ti = ti.copyOf(s * 3) }
+            // the points in the frame
+            val fx = FloatArray(m); val fy = FloatArray(m)
+            for (i in 0 until m) { pt[0] = hx[k][i]; pt[1] = hy[k][i]; sys.mapPoints(pt); fx[i] = pt[0]; fy[i] = pt[1] }
+            val base = Color.alpha(p.color) * p.alpha
+            val first = nv
+            for (i in 0 until m) {
+                val a = fx[maxOf(i - 1, 0)] - fx[minOf(i + 1, m - 1)]; val b = fy[maxOf(i - 1, 0)] - fy[minOf(i + 1, m - 1)]
+                val l = sqrt(a * a + b * b).coerceAtLeast(1e-4f)
+                val f = i / (m - 1f)
+                val hw = r * (1f - taper * f)
+                val nx = -b / l * hw; val ny = a / l * hw
+                val al = (base * (1f - fade * f)).roundToInt().coerceIn(0, 255)
+                val rgb = when (colorMode) {
+                    1 -> colB
+                    2 -> Color.rgb(
+                        (Color.red(p.color) + (Color.red(colB) - Color.red(p.color)) * f).roundToInt(),
+                        (Color.green(p.color) + (Color.green(colB) - Color.green(p.color)) * f).roundToInt(),
+                        (Color.blue(p.color) + (Color.blue(colB) - Color.blue(p.color)) * f).roundToInt(),
+                    )
+                    else -> p.color
+                }
+                val col = (rgb and 0x00FFFFFF) or (al shl 24)
+                val u = f * (tw - 1f) + 0.5f
+                val v0 = (first + i * 2) * 2
+                tv[v0] = fx[i] + nx; tv[v0 + 1] = fy[i] + ny; tv[v0 + 2] = fx[i] - nx; tv[v0 + 3] = fy[i] - ny
+                tt[v0] = u; tt[v0 + 1] = 0.5f; tt[v0 + 2] = u; tt[v0 + 3] = th - 0.5f
+                tc[first + i * 2] = col; tc[first + i * 2 + 1] = col
+            }
+            nv += m * 2
+            for (i in 0 until m - 1) {
+                val b0 = (first + i * 2).toShort()
+                ti[ni++] = b0; ti[ni++] = (b0 + 1).toShort(); ti[ni++] = (b0 + 2).toShort()
+                ti[ni++] = (b0 + 1).toShort(); ti[ni++] = (b0 + 3).toShort(); ti[ni++] = (b0 + 2).toShort()
+            }
+        }
+        flush()
+    }
+
     private fun drawShape(c: Canvas, shape: Int, r: Float, p: ParticleSystem.P, softness: Float, blend: BlendMode?, sprite: Bitmap?) {
         paint.reset(); paint.isAntiAlias = true; paint.isFilterBitmap = true
         if (blend != null) paint.blendMode = blend
@@ -348,6 +443,19 @@ class ParticleDrawer(private val frame: Float) {
             m.setTranslate(-sprite.width / 2f, -sprite.height / 2f)
             m.postScale(k, k)
             c.drawBitmap(sprite, m, paint)
+            return
+        }
+        // library shapes: their picture tinted (they have soft parts the plain paint would flatten)
+        if (shape >= ParticleShapes.FIRST) {
+            val cl = cell(shape, 0f)
+            val a = (Color.alpha(p.color) * p.alpha).roundToInt().coerceIn(0, 255)
+            paint.reset(); paint.isFilterBitmap = true
+            paint.colorFilter = android.graphics.PorterDuffColorFilter((p.color and 0x00FFFFFF) or (a shl 24), android.graphics.PorterDuff.Mode.SRC_IN)
+            if (blend != null) paint.blendMode = blend
+            c.save(); c.scale(r / CELL_R, r / CELL_R)
+            c.drawBitmap(cl.bmp, -cl.bmp.width / 2f, -cl.bmp.height / 2f, paint)
+            c.restore()
+            paint.colorFilter = null
             return
         }
         // confetti: a flat piece turning in 3D (width follows its rotation)
@@ -388,8 +496,11 @@ class ParticleDrawer(private val frame: Float) {
         9 -> 1f to 0.55f
         12 -> 1.15f to 1.05f
         13 -> 0.9f to 1.35f
-        else -> 1f to 1f
+        else -> if (shape >= ParticleShapes.FIRST) ParticleShapes.extents(shape) else 1f to 1f
     }
+
+    /** Shape [shape] alone in white on a transparent picture (its box, at 64 px per radius): for the shape menu. */
+    fun thumb(shape: Int): Bitmap = cell(shape, 0f).bmp
 
     /** Shape [shape] (a soft dot: [softness]) drawn once in white at [CELL_R], kept for every frame. */
     private fun cell(shape: Int, softness: Float): Cell {
@@ -587,7 +698,7 @@ class ParticleDrawer(private val frame: Float) {
                 c.drawCircle(0f, 0f, r, paint)
                 paint.shader = null
             }
-            else -> c.drawCircle(0f, 0f, r, paint)
+            else -> if (shape >= ParticleShapes.FIRST) ParticleShapes.draw(c, shape, r, paint) else c.drawCircle(0f, 0f, r, paint)
         }
     }
 }

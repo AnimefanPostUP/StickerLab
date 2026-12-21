@@ -91,13 +91,13 @@ fun CurveEditor(
     /** Linear Path: the path itself, drawn small with where the element is on it now. */
     path: com.subspace.stickerlab.data.PathMotion? = null,
     /** The scene's keys, drawn on the graph (those switched on) and listed below it with a switch each. */
-    keys: List<com.subspace.stickerlab.data.TimeKey> = emptyList(),
+    keys: List<com.subspace.stickerlab.data.TimeMarker> = emptyList(),
     /** Where on the graph's time axis (0..1) a key at loop time t is: per cycle or over the whole loop. */
     keyTime: ((Float) -> Float)? = null,
     /** A new key at the frame shown (null = no button). */
-    onAddKey: (() -> Unit)? = null,
+    onAddMarker: (() -> Unit)? = null,
     /** A key switched on / off on the graphs. */
-    onKey: ((String, Boolean) -> Unit)? = null,
+    onMarker: ((String, Boolean) -> Unit)? = null,
 ) {
     val cur by rememberUpdatedState(curve)
     val change by rememberUpdatedState(onChange)
@@ -170,11 +170,11 @@ fun CurveEditor(
                         drawCurve(curve, u, accent, grid, insetPx, markers)
                         // the keys: a line where each is, its name up it, the curve's value there
                         val kx = keyTime ?: { k: Float -> if (curve.perCycle) (k * cycles).let { it - floor(it) } else k }
-                        drawKeys(GraphMap(size.width, size.height, insetPx), keys, kx, { x -> curve.eval(x) }) { x -> "%.0f%%".format(curve.eval(x) * 100f) }
+                        drawMarkers(GraphMap(size.width, size.height, insetPx), keys, kx, { x -> curve.eval(x) }) { x -> "%.0f%%".format(curve.eval(x) * 100f) }
                     }
                 }
             }
-            if (onAddKey != null || keys.isNotEmpty()) KeyBar(keys, onAddKey, onKey)
+            if (onAddMarker != null || keys.isNotEmpty()) MarkerBar(keys, onAddMarker, onMarker)
             if (path != null && path.points.size >= 2) PathMiniMap(path, curve.eval(u), markers)
             Text(
                 "Drag joints from the box onto the graph; they join in order of time. Drag them to shape the timing, " +
@@ -428,9 +428,9 @@ fun TimingRow(curve: TimeCurve, onOpen: () -> Unit) {
  * graph's time axis), its name written up the line at the top, and at the curve ([valueY]: graph
  * height 0..1 at a time) a dot with [valueText] of what the curve reaches there.
  */
-internal fun DrawScope.drawKeys(
+internal fun DrawScope.drawMarkers(
     m: GraphMap,
-    keys: List<com.subspace.stickerlab.data.TimeKey>,
+    keys: List<com.subspace.stickerlab.data.TimeMarker>,
     keyX: (Float) -> Float,
     valueY: (Float) -> Float,
     valueText: (Float) -> String,
@@ -466,24 +466,24 @@ internal fun DrawScope.drawKeys(
     }
 }
 
-/** The scene's keys under a curve graph: each with its color, tap = shown on the graphs or not; + Key at the frame shown. */
+/** The scene's markers under a curve graph: each with its color, tap = shown on the graphs or not; + Marker at the frame shown. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun KeyBar(
-    keys: List<com.subspace.stickerlab.data.TimeKey>,
-    onAddKey: (() -> Unit)?,
-    onKey: ((String, Boolean) -> Unit)?,
+internal fun MarkerBar(
+    keys: List<com.subspace.stickerlab.data.TimeMarker>,
+    onAddMarker: (() -> Unit)?,
+    onMarker: ((String, Boolean) -> Unit)?,
 ) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
-        Text("Keys", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
+        Text("Markers", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
         keys.sortedBy { it.time }.forEach { k ->
             FilterChip(
-                k.on, { onKey?.invoke(k.id, !k.on) },
+                k.on, { onMarker?.invoke(k.id, !k.on) },
                 label = { Text(k.name + "  " + "%.0f%%".format(k.time * 100f), fontSize = 11.sp, maxLines = 1) },
                 leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(Color(k.color).copy(alpha = if (k.on) 1f else 0.35f))) },
                 modifier = Modifier.height(28.dp),
             )
         }
-        onAddKey?.let { add -> TextButton(onClick = add, modifier = Modifier.height(30.dp)) { Text("+ Key here", fontSize = 11.sp) } }
+        onAddMarker?.let { add -> TextButton(onClick = add, modifier = Modifier.height(30.dp)) { Text("+ Marker here", fontSize = 11.sp) } }
     }
 }
