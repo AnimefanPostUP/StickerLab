@@ -89,7 +89,9 @@ data class Placing(
     /** ELEMENT = move, ELEMENT_ROTATE / ELEMENT_SCALE = turn / size the element by dragging around its center. */
     /** PATH_POINT: id = "elementId#index"; RECORD: drag to record the element's movement. */
     /** ELEMENT_FREE = free transform: one finger moves, two fingers move, turn and scale. */
-    enum class Kind { ANCHOR, EFFECT_ANCHOR, ELEMENT, ELEMENT_ROTATE, ELEMENT_SCALE, ELEMENT_FREE, PATH_POINT, PATH_HANDLE, RECORD, PIVOT;
+    enum class Kind { ANCHOR, EFFECT_ANCHOR, ELEMENT, ELEMENT_ROTATE, ELEMENT_SCALE, ELEMENT_FREE, PATH_POINT, PATH_HANDLE, RECORD, PIVOT,
+        /** A force field's place: id = "elementId/fieldId". */
+        FIELD;
         val isElement get() = this == ELEMENT || this == ELEMENT_ROTATE || this == ELEMENT_SCALE || this == ELEMENT_FREE
         /** Placing this needs the anchors on the preview. */
         val showsAnchors get() = this == ANCHOR || this == EFFECT_ANCHOR
@@ -1512,13 +1514,41 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- force fields (particles and bone physics) -------------------------------------------------
+
+    /** A new force field of [kind] ([com.subspace.stickerlab.data.ForceFields.KINDS]) on element [elId], at its center; returns its id. */
+    fun addForceField(elId: String, kind: Int): String {
+        val f = com.subspace.stickerlab.data.ForceField(kind = kind, strength = if (kind == com.subspace.stickerlab.data.ForceFields.TURBULENCE) 0.3f else 0.5f)
+        edit { d -> d.updateElement(elId) { e -> e.copy(forceFields = e.forceFields + f) } }
+        return f.id
+    }
+
+    fun updateForceField(elId: String, id: String, live: Boolean = false, f: (com.subspace.stickerlab.data.ForceField) -> com.subspace.stickerlab.data.ForceField) {
+        val g: (AnimDoc) -> AnimDoc = { d -> d.updateElement(elId) { e -> e.copy(forceFields = e.forceFields.map { if (it.id == id) f(it) else it }) } }
+        if (live) update(g) else edit(g)
+    }
+
+    fun removeForceField(elId: String, id: String) = edit { d -> d.updateElement(elId) { e -> e.copy(forceFields = e.forceFields.filter { it.id != id }) } }
+
     // ---- effects (modifiers) ---------------------------------------------------------------
+
+    /**
+     * Set by an effect's + button: the effect [addMod] / [tryEffect] / [addBackground] add next goes right under
+     * the effect with this id in the list (applied just before it) instead of on top. Cleared when the add menu closes.
+     */
+    @Volatile var insertBelow: String? = null
+
+    /** [mods] with [mod] added: on top (the end), or under [insertBelow]'s effect when that is in the list. */
+    private fun withMod(mods: List<VisualMod>, mod: VisualMod): List<VisualMod> {
+        val at = insertBelow?.let { id -> mods.indexOfFirst { it.id == id } } ?: -1
+        return if (at < 0) mods + mod else mods.toMutableList().apply { add(at, mod) }
+    }
 
     fun addMod(type: ModType) {
         if (type == ModType.BEND) { addBones(); return }
         val el = _ui.value.selected ?: return
         val mod = withNewBlend(VisualMod.create(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m })
-        editSel { it.copy(mods = it.mods + mod) }
+        editSel { it.copy(mods = withMod(it.mods, mod)) }
         // a new effect's card starts open
         com.subspace.stickerlab.ui.common.Folds.set("fx/${el.id}/${mod.id}", true)
         // a new Bend / Jiggle starts with placing the joints
@@ -1553,8 +1583,22 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun addBackground(style: Int) {
         val el = _ui.value.selected ?: return
         val mod = withNewBlend(backgroundMod(style))
-        editSel { it.copy(mods = it.mods + mod) }
+        editSel { it.copy(mods = withMod(it.mods, mod)) }
         com.subspace.stickerlab.ui.common.Folds.set("fx/${el.id}/${mod.id}", true)
+    }
+
+    /** A background variation [style] as an effect of Effect stack node [t]: tried for a look (shown on the preview). */
+    fun tryStackBackground(t: StackTarget, style: Int) {
+        discardTry()
+        val fx = backgroundMod(style).also { com.subspace.stickerlab.ui.common.Folds.set(NodeStack.foldKey(it), true) }
+        update(stackEdit(t) { it + fx })
+        _trying.value = t.elId to "st:${t.modId}/${t.node}/${fx.id}"
+    }
+
+    /** A background variation [style] added to Effect stack node [t] (one undo step). */
+    fun addStackBackground(t: StackTarget, style: Int) {
+        val fx = backgroundMod(style).also { com.subspace.stickerlab.ui.common.Folds.set(NodeStack.foldKey(it), true) }
+        edit(stackEdit(t) { it + fx })
     }
 
     /** Holding a background in the add menu: added for a look (the previous one tried goes). */
@@ -1563,12 +1607,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val el = _ui.value.selected ?: return
         val mod = withNewBlend(backgroundMod(style))
         com.subspace.stickerlab.anim.CpuTry.target = el.id to mod.id
-        update { d -> d.updateElement(el.id) { it.copy(mods = it.mods + mod) } }
+        update { d -> d.updateElement(el.id) { it.copy(mods = withMod(it.mods, mod)) } }
         _trying.value = el.id to "fx:${mod.id}"
     }
 
     /** The background variation being tried (null = none, or another effect). */
-    fun triedBackground(): Int? = _trying.value?.takeIf { it.second.startsWith("fx:") }?.let { (e, w) ->
+    fun triedBackground(): Int? = _trying.value?.let { (e, w) ->
+        if (w.startsWith("st:")) return@let stackTried(e, w)?.let { (t, id) ->
+            _ui.value.doc.element(e)?.mods?.firstOrNull { it.id == t.modId }?.graph?.node(t.node)?.mods?.firstOrNull { it.id == id }
+                ?.takeIf { it.type == ModType.BACKGROUND }?.i("style")
+        }
+        if (!w.startsWith("fx:")) return@let null
         _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.takeIf { it.type == ModType.BACKGROUND }?.i("style")
     }
 
@@ -1609,7 +1658,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val el = _ui.value.selected ?: return
         val mod = withNewBlend(VisualMod.create(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m })
         com.subspace.stickerlab.anim.CpuTry.target = el.id to mod.id
-        update { d -> d.updateElement(el.id) { it.copy(mods = it.mods + mod) } }
+        update { d -> d.updateElement(el.id) { it.copy(mods = withMod(it.mods, mod)) } }
         _trying.value = el.id to "fx:${mod.id}"
     }
 
@@ -1917,7 +1966,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (tree.isEmpty()) { showMessage("Add some bones first"); return }
         val world = currentEval(doc).state(el.id)?.world ?: return
         val size = previewSize(doc).toFloat()
-        val live = com.subspace.stickerlab.anim.Jiggle.Live(tree, size).apply { setWorld(world) }
+        val live = com.subspace.stickerlab.anim.Jiggle.Live(tree, size, el.forceFields).apply { setWorld(world) }
         val limits = rigLimit(el)?.let { com.subspace.stickerlab.anim.Jiggle.limits(tree, it) }
         val st = appPrefs.settings.value
         // the springs count in loops: one loop of the test animation in seconds
@@ -2868,7 +2917,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val p = _ui.value.placing ?: return
         // through the camera: where the finger is in the frame
         val (nx, ny) = unfilm(nx0, ny0, placingElement(p, _ui.value.doc))
-        val relative = p.kind == Placing.Kind.ANCHOR || p.kind == Placing.Kind.EFFECT_ANCHOR || p.kind == Placing.Kind.PIVOT ||
+        val relative = p.kind == Placing.Kind.ANCHOR || p.kind == Placing.Kind.EFFECT_ANCHOR || p.kind == Placing.Kind.PIVOT || p.kind == Placing.Kind.FIELD ||
             p.kind == Placing.Kind.PATH_POINT || p.kind == Placing.Kind.PATH_HANDLE
         // Move tool, relative (setting): the element follows the finger's way from where it is, a tap does nothing
         if (p.kind == Placing.Kind.ELEMENT && appPrefs.settings.value.relativeTransform) {
@@ -2896,6 +2945,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val ov = _overlay.value
                 val markId = when (p.kind) {
                     Placing.Kind.PIVOT -> "pivot:${p.id}"
+                    Placing.Kind.FIELD -> "ff:${p.id}"
                     Placing.Kind.PATH_HANDLE -> "h:${p.id}"
                     else -> p.id
                 }
@@ -2922,6 +2972,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             Placing.Kind.PATH_POINT -> { placePathPoint(p, nx * size, ny * size, final); return }
             Placing.Kind.PATH_HANDLE -> { placePathHandle(p, nx * size, ny * size, final); return }
             Placing.Kind.RECORD -> { record(p, nx * size, ny * size, final); return }
+            Placing.Kind.FIELD -> {
+                val el = d.element(p.id.substringBefore('/')) ?: return
+                val rest = currentEval(d).state(el.id)?.rest ?: return
+                val l = MatrixMath.map(MatrixMath.inverse(rest), nx * size, ny * size)
+                val fid = p.id.substringAfter('/')
+                update { doc -> doc.updateElement(el.id) { e -> e.copy(forceFields = e.forceFields.map { if (it.id == fid) it.copy(x = l.x / size, y = l.y / size) else it }) } }
+                if (final) commit()
+                return
+            }
             Placing.Kind.PIVOT -> {
                 val el = d.element(p.id) ?: return
                 val rest = currentEval(d).state(el.id)?.rest ?: return
@@ -3565,6 +3624,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         Placing.Kind.ANCHOR -> doc.anchor(p.id)?.elementId
         Placing.Kind.EFFECT_ANCHOR -> Props.elementOf(p.id)
         Placing.Kind.PATH_POINT, Placing.Kind.PATH_HANDLE -> p.id.substringBefore('#')
+        Placing.Kind.FIELD -> p.id.substringBefore('/')
         else -> p.id.removePrefix("pivot:").takeIf { doc.element(it) != null } ?: _ui.value.selectedId
     }
 
@@ -3739,7 +3799,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 if (a == h) handleLines.removeAt(handleLines.lastIndex)
             }
         }
-        val ownMarks = pathMarks + handleMarks + listOfNotNull(pivotMark)
+        // the force fields of the selected element (cyan): where they sit
+        val fieldMarks = sel?.forceFields?.filter { it.on }?.mapNotNull { f ->
+            val w = ev.state(sel.id)?.world ?: return@mapNotNull null
+            val p = MatrixMath.map(w, f.x * s, f.y * s)
+            val id = "${sel.id}/${f.id}"
+            AnchorMark("ff:$id", com.subspace.stickerlab.data.ForceFields.KINDS.getOrElse(f.kind) { "Field" }, p.x / s, p.y / s, 0xFF26C6DA.toInt(), u.placing?.kind == Placing.Kind.FIELD && u.placing.id == id)
+        }.orEmpty()
+        val ownMarks = pathMarks + handleMarks + listOfNotNull(pivotMark) + fieldMarks
         if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, pivots = ownMarks, empties = empties, parentLine = parentLine, pathLine = pathLine, handleLines = handleLines)
         val marks = doc.anchors.mapNotNull { a ->
             ev.anchorWorld(a.id)?.let { AnchorMark(a.id, a.name, it.x / s, it.y / s, a.colorArgb, a.id == u.selectedAnchorId) }

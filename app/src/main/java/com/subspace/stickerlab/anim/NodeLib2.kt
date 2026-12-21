@@ -580,8 +580,8 @@ internal object NodeLib2 {
 
             // ---- output / layout ------------------------------------------------------------------
             NodeDef(
-                NodeLib.OUTPUT, "Output", NodeCat.OUTPUT, "The effect's result: the color (with its alpha) drawn where the element is; Alpha, if linked, replaces the alpha.",
-                listOf(cIn("color", "Color", implicit = Implicit.ELEMENT_COLOR), fIn("alpha", "Alpha", 1f, 0f, 1f)),
+                NodeLib.OUTPUT, "Output", NodeCat.OUTPUT, "The effect's result: the color (with its alpha) drawn where the element is; Alpha, if linked, replaces the alpha. Depth shift moves the whole element nearer (−) or further (+) in the camera's field of view, added to its own depth (one value for the element, not per pixel; needs the camera's depth turned on).",
+                listOf(cIn("color", "Color", implicit = Implicit.ELEMENT_COLOR), fIn("alpha", "Alpha", 1f, 0f, 1f), fIn("depth", "Depth shift", 0f, -2f, 2f, uniform = true)),
                 emptyList(),
             ) {},
             NodeDef(

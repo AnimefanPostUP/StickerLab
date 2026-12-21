@@ -1,0 +1,22 @@
+# Effect ideas: 1025 new, unique effects
+
+A backlog of effects that are not in StickerLab yet. Every `ENUM_NAME` was checked against the current
+`ModType` enum (about 1,490 names) and against the other files here: no name is used twice.
+Backgrounds have no enum name; they are new style names for `ModType.BACKGROUND`.
+
+| File | Groups | Count |
+|---|---|---|
+| [01-color.md](01-color.md) | Color | 85 |
+| [02-filter.md](02-filter.md) | Filters | 85 |
+| [03-stylize-material.md](03-stylize-material.md) | Stylize 90, Material 80 | 170 |
+| [04-light-distort.md](04-light-distort.md) | Light & shape 80, Distort 85 | 165 |
+| [05-transition-overlay.md](05-transition-overlay.md) | Transitions 80, Overlay 90 | 170 |
+| [06-camera-reaction-meme.md](06-camera-reaction-meme.md) | Camera 70, Reactions 70, Meme 60 | 200 |
+| [07-text.md](07-text.md) | Text | 70 |
+| [08-background.md](08-background.md) | Backgrounds | 80 |
+
+Each entry reads **Title** · `ENUM_NAME` · kernel kind — description. The kernel kind (recolor, warp, mask, field, pass,
+draw) is a suggestion for the builder in `docs/adding-effects.md`. To build one: append the enum name to the `// ---- ext`
+block in `data/ModSpecs.kt`, add a file in `anim/ext/`, and register it in `ExtRegistry.kt`.
+
+Ideas are sketches. Some will need a smaller scope or a merge with a near neighbor once built.

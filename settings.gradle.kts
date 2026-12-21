@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 rootProject.name = "StickerLab"
 include(":app")
 include(":desktop")
+include(":fxtester")

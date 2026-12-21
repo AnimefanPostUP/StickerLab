@@ -114,6 +114,8 @@ class BitmapShader(private val bitmap: Bitmap, private val tileX: TileMode, priv
     private var filter = true
     private var version = -1L
 
+    companion object { const val FILTER_MODE_DEFAULT = 0; const val FILTER_MODE_NEAREST = 1; const val FILTER_MODE_LINEAR = 2 }
+
     /** android: FILTER_MODE_DEFAULT 0, NEAREST 1, LINEAR 2. */
     var filterMode: Int = 0
         set(v) { field = v; invalidate() }

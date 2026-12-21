@@ -909,11 +909,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             val fxBlend by vm.newFxBlend.collectAsStateWithLifecycle()
             // both add menus closed for a while (not just between two adds): their previews (one
             // strip per effect type, some 200 MB) are let go, and come back from the disk cache
+            // the + of an effect card adds under it: only for that one add menu
+            LaunchedEffect(addEffectOpen) { if (!addEffectOpen) vm.insertBelow = null }
             LaunchedEffect(addEffectOpen || addMotionOpen) {
                 if (!addEffectOpen && !addMotionOpen) { kotlinx.coroutines.delay(20_000); vm.releaseMenuThumbs() }
             }
             // the node editor's values open the property popup, as the Effects tab's do
-            androidx.compose.runtime.CompositionLocalProvider(LocalTriedStackFx provides trying?.second?.takeIf { it.startsWith("st:") }?.substringAfterLast('/'), LocalStackFxMenu provides { t -> vm.discardTry(); fxStack = t; addEffectOpen = true }, LocalStackMotionMenu provides { r -> vm.discardTry(); moStack = r; moTried = null; addMotionOpen = true }, LocalPropHost provides propHost) { NodeEditorHost(
+            androidx.compose.runtime.CompositionLocalProvider(LocalTriedStackFx provides trying?.second?.takeIf { it.startsWith("st:") }?.substringAfterLast('/'), LocalTriedStackMotion provides (if (addMotionOpen) moTried else null), LocalStackFxMenu provides { t -> vm.discardTry(); fxStack = t; addEffectOpen = true }, LocalStackMotionMenu provides { r -> vm.discardTry(); moStack = r; moTried = null; addMotionOpen = true }, LocalPropHost provides propHost) { NodeEditorHost(
                 doc, ui.selected?.id, onSave = { saveNodes = it },
                 set = { _, mod, nm, live -> vm.editSel(live) { it.updateMod(mod) { nm } } },
                 commit = vm::commit, onColor = openPathColor,
@@ -1034,10 +1036,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 ) { AddEffectGrid(
                     fxPreviews, ui.selected?.kind, prefs.pickerColumns, fxNav, tried,
                     onTry = { t -> fxStack?.let { vm.tryStackEffect(it, t) } ?: vm.tryEffect(t) },
-                    bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = { i -> if (fxStack == null) vm.tryBackground(i) },
+                    bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = { i -> fxStack?.let { vm.tryStackBackground(it, i) } ?: vm.tryBackground(i) },
                     onPickBg = { i ->
-                        if (fxStack != null) vm.showMessage("Panels can't go in an Effect stack.")
-                        else { if (i == triedBg) vm.keepTry() else { vm.discardTry(); vm.addBackground(i) }; addEffectOpen = false }
+                        val st = fxStack
+                        if (i == triedBg) vm.keepTry() else { vm.discardTry(); if (st != null) vm.addStackBackground(st, i) else vm.addBackground(i) }
+                        addEffectOpen = false; fxStack = null
                     },
                     onBackgrounds = vm::requestBgThumbs,
                     tab = shownFxTab(fxTab, fxKind),

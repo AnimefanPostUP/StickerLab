@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -571,20 +572,38 @@ private fun CameraRow(ui: EditorUi, vm: EditorViewModel) {
 @Composable
 fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel, onAddFromGallery: () -> Unit, onAddFromFiles: () -> Unit) {
     var addParticles by remember { mutableStateOf(false) }
+    var addSticker by remember { mutableStateOf(false) }
+    // pairs per row: picture / frame, containers, text / particles, bundles / motion, times
+    @Composable
+    fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
+        DropdownMenuItem(text = { Text(label, maxLines = 1) }, leadingIcon = { Icon(icon, null) }, onClick = { onDismiss(); onClick() }, modifier = Modifier.width(150.dp))
     DropdownMenu(expanded, onDismiss) {
-        DropdownMenuItem(text = { Text("Sticker from Gallery") }, leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null) }, onClick = { onDismiss(); onAddFromGallery() })
-        DropdownMenuItem(text = { Text("Sticker from Files (PNG / WebP)") }, leadingIcon = { Icon(Icons.Filled.FileOpen, null) }, onClick = { onDismiss(); onAddFromFiles() })
-        DropdownMenuItem(text = { Text("Text") }, leadingIcon = { Icon(Icons.Filled.TextFields, null) }, onClick = { onDismiss(); vm.addText() })
-        DropdownMenuItem(text = { Text("Shape") }, leadingIcon = { Icon(Icons.Filled.Category, null) }, onClick = { onDismiss(); vm.addShape() })
-        DropdownMenuItem(text = { Text("Particles…") }, leadingIcon = { Icon(Icons.Filled.Grain, null) }, onClick = { onDismiss(); addParticles = true })
-        DropdownMenuItem(text = { Text("Panel") }, leadingIcon = { Icon(Icons.Filled.Wallpaper, null) }, onClick = { onDismiss(); vm.addBackground() })
-        HorizontalDivider()
-        DropdownMenuItem(text = { Text("Folder") }, leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) }, onClick = { onDismiss(); vm.addFolder() })
-        DropdownMenuItem(text = { Text("Empty") }, leadingIcon = { Icon(Icons.Filled.CenterFocusStrong, null) }, onClick = { onDismiss(); vm.addGroup() })
-        DropdownMenuItem(text = { Text("FX Bundle") }, leadingIcon = { Icon(Icons.Filled.AutoAwesome, null) }, onClick = { onDismiss(); vm.addBundle() })
-        DropdownMenuItem(text = { Text("Fake motion") }, leadingIcon = { Icon(Icons.Filled.Vibration, null) }, onClick = { onDismiss(); vm.addFakeMotion() })
-        DropdownMenuItem(text = { Text("Fake time") }, leadingIcon = { Icon(Icons.Filled.HourglassEmpty, null) }, onClick = { onDismiss(); vm.addFakeTime() })
-        DropdownMenuItem(text = { Text("Global time (whole scene)") }, leadingIcon = { Icon(Icons.Filled.HourglassEmpty, null) }, onClick = { onDismiss(); vm.addFakeTime(global = true) })
+        Row {
+            item("Sticker…", Icons.Filled.PhotoLibrary) { addSticker = true }
+            item("Panel", Icons.Filled.Wallpaper) { vm.addBackground() }
+        }
+        Row {
+            item("Empty", Icons.Filled.CenterFocusStrong) { vm.addGroup() }
+            item("Folder", Icons.Filled.CreateNewFolder) { vm.addFolder() }
+        }
+        Row {
+            item("Text", Icons.Filled.TextFields) { vm.addText() }
+            item("Particle…", Icons.Filled.Grain) { addParticles = true }
+        }
+        Row {
+            item("FX Bundle", Icons.Filled.AutoAwesome) { vm.addBundle() }
+            item("Fake Motion", Icons.Filled.Vibration) { vm.addFakeMotion() }
+        }
+        Row {
+            item("Global Time", Icons.Filled.HourglassEmpty) { vm.addFakeTime(global = true) }
+            item("Fake Time", Icons.Filled.HourglassEmpty) { vm.addFakeTime() }
+        }
+        Row { item("Shape", Icons.Filled.Category) { vm.addShape() } }
+    }
+    // the source of a Sticker
+    DropdownMenu(addSticker, { addSticker = false }) {
+        DropdownMenuItem(text = { Text("Gallery", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null) }, onClick = { addSticker = false; onAddFromGallery() })
+        DropdownMenuItem(text = { Text("Files", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.FileOpen, null) }, onClick = { addSticker = false; onAddFromFiles() })
     }
     DropdownMenu(addParticles, { addParticles = false }) {
         DropdownMenuItem(text = { Text("Empty system") }, onClick = { addParticles = false; vm.addParticles(null) })
@@ -627,16 +646,21 @@ fun MiniHierarchy(
     val dragging = FxDragDrop.modId != null
     // rows scrolled away or gone: no stale drop places
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { FxDragDrop.rows.clear() } }
-    androidx.compose.runtime.LaunchedEffect(rows) { FxDragDrop.rows.keys.retainAll(rows.map { it.el.id }.toSet()) }
+    androidx.compose.runtime.LaunchedEffect(rows) { FxDragDrop.rows.keys.retainAll(rows.map { it.el.id }.toSet() + doc.camera.id) }
     Column(
         modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)),
     ) {
     // the camera (not in the element list): selected, then tapped again = camera view on / off
     val camSel = selId == doc.camera.id
+    // an effect dragged from the Effects tab can be dropped on the camera too
+    val camHover = dragging && FxDragDrop.hover == doc.camera.id
+    androidx.compose.runtime.DisposableEffect(doc.camera.id) { onDispose { FxDragDrop.rows.remove(doc.camera.id) } }
     Row(
         Modifier.fillMaxWidth().padding(top = 2.dp).height(24.dp)
-            .background(if (camSel) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .onGloballyPositioned { FxDragDrop.rows[doc.camera.id] = it.boundsInRoot() }
+            .then(if (camHover) Modifier.border(1.5.dp, MaterialTheme.colorScheme.tertiary, RoundedCornerShape(4.dp)) else Modifier)
+            .background(if (camHover) MaterialTheme.colorScheme.tertiaryContainer else if (camSel) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
             .clickable {
                 if (camSel) vm.setCameraView(!ui.cameraView)
                 else { vm.select(doc.camera.id); onPicked(doc.camera) }

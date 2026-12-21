@@ -206,8 +206,26 @@ open class Canvas() {
         val cols32 = colors?.copyOfRange(colorOffset, colorOffset + n)
         val sp = (paint?.sk() ?: SkPaint()).makeClone()
         sp.shader = bitmap.image().makeShader(FilterTileMode.CLAMP, FilterTileMode.CLAMP, sampling(paint), null)
-        draw { drawVertices(VertexMode.TRIANGLES, pos, cols32, tex, idx, org.jetbrains.skia.BlendMode.MODULATE, sp) }
+        draw { drawVertices(org.jetbrains.skia.VertexMode.TRIANGLES, pos, cols32, tex, idx, org.jetbrains.skia.BlendMode.MODULATE, sp) }
         sp.close()
+    }
+
+    enum class VertexMode { TRIANGLES, TRIANGLE_STRIP, TRIANGLE_FAN }
+
+    /** As Android: textured / colored triangles ([verts] and [texs] as x, y pairs; the paint's shader is the texture). */
+    fun drawVertices(
+        mode: VertexMode, vertexCount: Int, verts: FloatArray, vertOffset: Int, texs: FloatArray?, texOffset: Int,
+        colors: IntArray?, colorOffset: Int, indices: ShortArray?, indexOffset: Int, indexCount: Int, paint: Paint,
+    ) {
+        val n = vertexCount / 2
+        if (n <= 0) return
+        val pos = verts.copyOfRange(vertOffset, vertOffset + n * 2)
+        val tex = texs?.copyOfRange(texOffset, texOffset + n * 2)
+        val cols = colors?.copyOfRange(colorOffset, colorOffset + n)
+        val idx = indices?.copyOfRange(indexOffset, indexOffset + indexCount)
+        val sk = when (mode) { VertexMode.TRIANGLES -> org.jetbrains.skia.VertexMode.TRIANGLES; VertexMode.TRIANGLE_STRIP -> org.jetbrains.skia.VertexMode.TRIANGLE_STRIP; VertexMode.TRIANGLE_FAN -> org.jetbrains.skia.VertexMode.TRIANGLE_FAN }
+        val sp = paint.sk()
+        draw { drawVertices(sk, pos, cols, tex, idx, org.jetbrains.skia.BlendMode.MODULATE, sp) }
     }
 
     // ---------------------------------------------------------------- text

@@ -322,6 +322,8 @@ data class Element(
      * x = a uniform random 0..1, y = where in the range it lands); missing = even.
      */
     val particleDist: Map<String, List<CurvePoint>> = emptyMap(),
+    /** Force fields that pull / push / swirl this element's particles and bones (see [ForceFields]). */
+    val forceFields: List<ForceField> = emptyList(),
     /** Hierarchy list: children folded. */
     val collapsed: Boolean = false,
     /**

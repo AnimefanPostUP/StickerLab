@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import com.subspace.stickerlab.ui.common.CompactToggle
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.List
@@ -116,6 +117,10 @@ fun ColumnScope.BonesPanel(ui: EditorUi, vm: EditorViewModel) {
     // the shifts of all bones, the skin (while the bones work)
     if (m.on) Foldout("bones/global", "Global adjustments", Icons.Filled.Tune) {
         params { it != "limits" && it != "limit" }
+    }
+    // force fields: what the floppy bones lean into (they only work while the bones do)
+    if (m.on) Foldout("bones/fields", "Force fields" + if (el.forceFields.isEmpty()) "" else " (${el.forceFields.size})", Icons.Filled.Air, defaultOpen = false) {
+        ForceFieldSection(el, vm, "pull on the floppy bones: each leans toward or away from them")
     }
     if (limitOn) Foldout("bones/limit", "Limit", Icons.Filled.Straighten) {
         params { it == "limit" }

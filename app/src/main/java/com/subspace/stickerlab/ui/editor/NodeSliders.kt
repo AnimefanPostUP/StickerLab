@@ -177,15 +177,15 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
         if (linked) Icon(Icons.Filled.Link, "Linked", Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         else {
         // whole numbers: one down / one up beside the value
-        if (int && !horizontal) IntStep(-1) { ed.setParam(key, (cur - 1f).coerceIn(s.min, s.max), false) }
+        if (int && !horizontal) IntStep(-1) { ed.setParam(key, cur - 1f, false) }
         Text(
             fmt(value, step) + if (linkedHere) "∿" else "", fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = TightText,
             fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
-            color = when { linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
+            color = when { bounded && (value < s.min || value > s.max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
             // only the value takes taps: tap: the property popup, double tap: reset, hold: type a number
             // (the track only drags)
             modifier = Modifier.combinedClickable(
-                onDoubleClick = { ed.setParam(key, def.coerceIn(s.min, s.max), false) },
+                onDoubleClick = { ed.setParam(key, def, false) },
                 onLongClick = { typing = true },
             ) {
                 if (host == null) typing = true else {
@@ -194,7 +194,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
                 }
             },
         )
-        if (int && !horizontal) IntStep(1) { ed.setParam(key, (cur + 1f).coerceIn(s.min, s.max), false) }
+        if (int && !horizontal) IntStep(1) { ed.setParam(key, cur + 1f, false) }
         }
     }
     val shape = RoundedCornerShape(4.dp)
@@ -256,8 +256,8 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
                         snapping = if (horizontal) ch.position.y > size.height + out else ch.position.x > size.width + out
                         val rg = held ?: rangeNow
                         val span = rg.endInclusive - rg.start
-                        v = (v + (if (horizontal) d.x / size.width else -d.y / size.height) * span).coerceIn(s.min, s.max)
-                        val shown = if (snapping && span > 0f) (rg.start + ((v - rg.start) / span * 10f).roundToInt() / 10f * span).coerceIn(s.min, s.max)
+                        v = (v + (if (horizontal) d.x / size.width else -d.y / size.height) * span).coerceIn(rg.start, rg.endInclusive)
+                        val shown = if (snapping && span > 0f) (rg.start + ((v - rg.start) / span * 10f).roundToInt() / 10f * span).coerceIn(rg.start, rg.endInclusive)
                         else if (step > 0f) (v / step).roundToInt() * step else v
                         ed.setParam(key, shown, true)
                     }
@@ -278,9 +278,9 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
             Box(Modifier.height(NodeLayout.H_GAP.dp))
             // whole numbers: − and + at the track's ends
             if (int && !linked) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                IntStep(-1) { ed.setParam(key, (cur - 1f).coerceIn(s.min, s.max), false) }
+                IntStep(-1) { ed.setParam(key, cur - 1f, false) }
                 Box(trackMod.weight(1f).height(NodeLayout.HTRACK.dp))
-                IntStep(1) { ed.setParam(key, (cur + 1f).coerceIn(s.min, s.max), false) }
+                IntStep(1) { ed.setParam(key, cur + 1f, false) }
             } else Box(trackMod.fillMaxWidth().height(NodeLayout.HTRACK.dp))
         }
     } else Column(modifier.width(NodeLayout.COL_W.dp).height(NodeLayout.CELL.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -306,7 +306,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
             modifier = Modifier.clickable { toggleInt(ed, n, listOf(s), listOf(key)) }.height(NodeLayout.LABEL_H.dp).padding(horizontal = 1.dp).wrapContentHeight(Alignment.CenterVertically),
         )
     }
-    if (typing) NumberEntryDialog(s.label, value) { v -> typing = false; if (v != null) ed.setParam(key, (if (int) Math.round(v).toFloat() else v).coerceIn(s.min, s.max), false) }
+    if (typing) NumberEntryDialog(s.label, value, recommended = if (bounded) s.min..s.max else null) { v -> typing = false; if (v != null) ed.setParam(key, if (int) Math.round(v).toFloat() else v, false) }
 }
 
 /** A card's min / max pairs as range sliders ([NodeLayout.pairs]): one track, two handles. */
@@ -363,9 +363,9 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
         else Text(
             fmt(v, if (s === a) stepA else stepB) + if (linkedHere) "∿" else "", fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = TightText,
             fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
-            color = when { linkedHere -> MaterialTheme.colorScheme.tertiary; v != s.def[0] -> primary; else -> MaterialTheme.colorScheme.onSurface },
+            color = when { v < s.min || v > s.max -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; v != s.def[0] -> primary; else -> MaterialTheme.colorScheme.onSurface },
             modifier = Modifier.combinedClickable(
-                onDoubleClick = { ed.setParam(key, s.def[0].coerceIn(s.min, s.max), false) },
+                onDoubleClick = { ed.setParam(key, s.def[0], false) },
                 onLongClick = { typing = s },
             ) {
                 if (host == null) typing = s else {
@@ -426,7 +426,7 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
                             val d = ch.positionChange()
                             if (d == Offset.Zero) continue
                             ch.consume(); moved = true
-                            v = (v + d.x / size.width * span).coerceIn(s.min, s.max)
+                            v = (v + d.x / size.width * span).coerceIn(rg.start, rg.endInclusive)
                             ed.setParam(key, (v / st).roundToInt() * st, true)
                         }
                         held = null
@@ -437,7 +437,7 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
     }
     typing?.let { s ->
         val key = if (s === a) ka else kb
-        NumberEntryDialog(s.label, if (s === a) va else vb) { v -> typing = null; if (v != null) ed.setParam(key, (if (int) Math.round(v).toFloat() else v).coerceIn(s.min, s.max), false) }
+        NumberEntryDialog(s.label, if (s === a) va else vb, recommended = if (hi0 - lo0 <= 1000f && hi0 > lo0) s.min..s.max else null) { v -> typing = null; if (v != null) ed.setParam(key, if (int) Math.round(v).toFloat() else v, false) }
     }
 }
 

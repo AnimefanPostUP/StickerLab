@@ -3,6 +3,8 @@ package com.subspace.stickerlab.anim
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
+import android.graphics.Shader
 import android.graphics.RenderNode
 import android.hardware.HardwareBuffer
 
@@ -30,3 +32,11 @@ typealias GpuEffects = ModRenderer
 
 @Suppress("FunctionName", "UNUSED_PARAMETER")
 fun GpuEffects(w: Int, h: Int, nodes: NodePool): ModRenderer = ModRenderer(w, h)
+
+// Members of the Android GpuEffects the shared code calls after a `this is GpuEffects` check. The
+// desktop never takes those branches' results (the GPU ports return null: no RuntimeShader is
+// ever built), so these are never reached; they only keep the shared code compiling.
+@Suppress("UNUSED_PARAMETER") internal fun ModRenderer.drawShader(src: Layer, shader: RuntimeShader, c: Canvas) = src.draw(c, 0f, 0f, null)
+@Suppress("UNUSED_PARAMETER") internal fun ModRenderer.drawLinked(src: Layer, shader: RuntimeShader, c: Canvas) = src.draw(c, 0f, 0f, null)
+@Suppress("UNUSED_PARAMETER") internal fun ModRenderer.startChain(src: Layer, shader: Shader, c: Canvas): Boolean = false
+@Suppress("UNUSED_PARAMETER") internal fun ModRenderer.nodeSurface(w: Int, h: Int): Surface = throw UnsupportedOperationException("no GPU on the desktop")

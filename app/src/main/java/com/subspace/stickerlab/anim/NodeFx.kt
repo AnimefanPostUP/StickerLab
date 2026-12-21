@@ -37,6 +37,43 @@ internal fun Effects.drawNodeFx(m: VisualMod, ctx: ModContext, c: Canvas): Effec
 }
 
 /**
+ * The Depth shift of [el]'s Node effects (and its parents', as depth is) at loop time [t]: the Output node's
+ * "Depth shift", added to the element's depth for the camera's field of view. Read without drawing: only
+ * what does not depend on a pixel or on other pictures counts (time, settings, motions).
+ */
+internal fun nodeDepthShift(doc: com.subspace.stickerlab.data.AnimDoc, el: com.subspace.stickerlab.data.Element, t: Float, frame: Float): Float {
+    var sum = 0f
+    var cur: com.subspace.stickerlab.data.Element? = el
+    var guard = 0
+    while (cur != null && guard++ < 64) {
+        for (m in cur.mods) if (m.on && m.type == com.subspace.stickerlab.data.ModType.NODE_FX) sum += runCatching { depthOf(m, t, frame) }.getOrDefault(0f)
+        cur = doc.element(cur.parentId)
+    }
+    return sum
+}
+
+private fun depthOf(m: VisualMod, t: Float, frame: Float): Float {
+    val g = m.graph ?: NodeDefaults.graph
+    val plan = NodePlans.of(g, m)
+    if (plan.depth < 0) return 0f
+    val ir = plan.ir
+    val f = frame.coerceAtLeast(1f)
+    val inputs = FloatArray(ir.inputs.size) { i ->
+        when (val s = ir.inputs[i]) {
+            is InSrc.Param -> m.params[s.key] ?: s.def
+            is InSrc.ColorCh -> { val col = m.colors[s.key] ?: s.def; when (s.ch) { 0 -> ((col shr 16) and 0xFF) / 255f; 1 -> ((col shr 8) and 0xFF) / 255f; 2 -> (col and 0xFF) / 255f; else -> (col ushr 24) / 255f } }
+            is InSrc.Motion -> motionMatrix(g.node(s.node)?.motion, t, f, f, f, f)[s.i]
+            is InSrc.ImgSize -> 0f
+            is InSrc.Data -> 0f
+            is InSrc.Builtin -> when (s.b) { NodeBuiltin.TIME -> t; NodeBuiltin.UNIT -> f; NodeBuiltin.ITERS -> 1f; NodeBuiltin.FW, NodeBuiltin.FH, NodeBuiltin.BW, NodeBuiltin.BH -> f; else -> 0f }
+        }
+    }
+    val vals = FloatArray(ir.size)
+    plan.uniformPass(inputs, vals, arrayOfNulls(ir.size))
+    return vals[plan.depth].takeIf { it.isFinite() } ?: 0f
+}
+
+/**
  * Motion stack motions [mo] at loop time [t] as a matrix (a, b, tx, c, d, ty; the moves in units
  * of [unit]), on a box [bw] × [bh] in a frame of [frame] px: as an element's motions run.
  */
@@ -82,7 +119,14 @@ internal class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
         motionMatrix((m.graph ?: NodeDefaults.graph).node(node)?.motion, ctx.t, maxOf(ctx.frame.width(), ctx.frame.height()), bounds.width(), bounds.height(), unit)
     }
 
-    fun picture(id: String): Bitmap? = pics.getOrPut(id) { if (id.isEmpty()) null else NodePictures.current.get()?.invoke(id) }
+    fun picture(id: String): Bitmap? = pics.getOrPut(id) {
+        if (id.isEmpty()) null
+        else if (id.startsWith(NodeData.BONE_PIC)) NodeData.boneWeights(this, id.removePrefix(NodeData.BONE_PIC))
+        else NodePictures.current.get()?.invoke(id)
+    }
+
+    /** What the data nodes worked out this frame ([NodeData]). */
+    val cache = HashMap<String, Any?>()
 
     fun inputs(ir: Ir): FloatArray = FloatArray(ir.inputs.size) { i ->
         when (val s = ir.inputs[i]) {
@@ -92,6 +136,7 @@ internal class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
                 when (s.ch) { 0 -> ((col shr 16) and 0xFF) / 255f; 1 -> ((col shr 8) and 0xFF) / 255f; 2 -> (col and 0xFF) / 255f; else -> (col ushr 24) / 255f }
             }
             is InSrc.Motion -> motion(s.node)[s.i]
+            is InSrc.Data -> NodeData.value(this, s.node, s.i)
             is InSrc.ImgSize -> (ir.images[s.img] as? ImgSrc.Picture)?.let { picture(it.element) }?.let { if (s.comp == 0) it.width.toFloat() else it.height.toFloat() } ?: 0f
             is InSrc.Builtin -> when (s.b) {
                 NodeBuiltin.TIME -> ctx.t

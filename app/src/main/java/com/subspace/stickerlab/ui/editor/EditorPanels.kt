@@ -408,8 +408,10 @@ private fun MotionCard(
             ) {
                 Text(if (over) "= Overwrite" else "+ Additive", fontSize = 10.sp, fontWeight = FontWeight.Medium)
             }
-            MiniButton(Icons.Filled.ArrowUpward, "Earlier (hold: first)", enabled = index > 0, onLongClick = { vm.moveMotionToEnd(name, up = true) }) { vm.moveMotion(name, up = true) }
-            MiniButton(Icons.Filled.ArrowDownward, "Later (hold: last)", enabled = index < count - 1, onLongClick = { vm.moveMotionToEnd(name, up = false) }) { vm.moveMotion(name, up = false) }
+            if (vm.appPrefs.settings.collectAsState().value.fxArrows) {
+                MiniButton(Icons.Filled.ArrowUpward, "Earlier (hold: first)", enabled = index > 0, onLongClick = { vm.moveMotionToEnd(name, up = true) }) { vm.moveMotion(name, up = true) }
+                MiniButton(Icons.Filled.ArrowDownward, "Later (hold: last)", enabled = index < count - 1, onLongClick = { vm.moveMotionToEnd(name, up = false) }) { vm.moveMotion(name, up = false) }
+            }
             MiniButton(if (on) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (on) "Switch off" else "Switch on") { vm.switchMotion(name, !on) }
             MiniButton(Icons.Filled.Delete, "Remove") { vm.removeMotion(name) }
             LocalPropHost.current?.let { h -> MiniButton(Icons.Filled.MoreVert, "Copy / paste this motion") { h.open(Props.motionFx(el.id, name)) } }
@@ -1197,6 +1199,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
         listOf(
             "Forces" to { params(FORCES); spaceInfo("gravitySpace", "Gravity direction") },
             "Behavior" to { params(BEHAVIOR) },
+            "Fields" to { ForceFieldSection(el, vm, "pull on the particles as they fly") },
             "Spin" to { params(SPIN); random("spinR"); random("angleR") },
         ),
     )

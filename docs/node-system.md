@@ -88,6 +88,8 @@ Where definitions live:
 | `MotionNodes.kt` | Motion stack (`motion_stack`: vector → vector + matrix), Transform matrix |
 | `FloatCurve.kt` | Float curve (up to 8 points in hidden inputs `px0..7`/`py0..7`; linear or monotone cubic) |
 | `MathStack.kt` | Math / Vector math as stacks of steps (`GNode.steps`) |
+| `DataNodes.kt` | Edge distance, Bone data, Particle system, Particle data (see §4a) |
+| `NodeData.kt` | the per-frame numbers of the data nodes (`InSrc.Data`) and the bone weight picture |
 
 **Per-node definitions.** `NodeLib.def(type)` is the static definition. `NodeLib.of(node)` is the
 one to use almost everywhere: for a Math / Vector math node with `steps` it returns a definition
@@ -131,6 +133,10 @@ setting's value (an LRU of 24), and compiles on a miss.
 - `convert(out, toType)` does the implicit conversions: Float↔Vector/Color, Color→Float
   (luminance), Color↔Vector (rgb↔xyz), Matrix→Vector (its move), Image→field (an implicit sample
   at this pixel), field→Image (an implicit bake stage).
+- The Output's **Depth shift** (`depth` socket, uniform) is compiled into `NodePlan.depth` (an IR value that is the
+  same everywhere; -1 = none or per pixel). `nodeDepthShift` (NodeFx.kt) evaluates it without drawing (time, settings,
+  motions only) for the element and its parents; `SceneEval.cameraViewFor` adds it to the element's depth, so it moves the
+  element nearer / further in the camera's field of view (needs the camera's depth on).
 - Errors (a loop, a missing picture, a varying value where a uniform one is needed) go into
   `errors` by node id. The effect still draws, using that input's own value.
 
@@ -139,9 +145,32 @@ value depends on the pixel. Building hash-conses equal operations and folds cons
 (`NodeMath`). A `V` is four IR indices (x, y, z, w). A float puts the same index in all four.
 
 Per-frame inputs are `Ir.inputs` (`InSrc`): `Param` (a socket value), `ColorCh`, `Builtin` (time,
-unit, anchor, element box, frame box, seed), `ImgSize`, `Motion` (a Motion stack's matrix entry).
+unit, anchor, element box, frame box, seed), `ImgSize`, `Motion` (a Motion stack's matrix entry), `Data` (a number of a data node, §4a).
 `NodeEnv.inputs` fills them each frame. `NodeEnv.motion(node)` runs the stack's motions through
 `Motion.compute` and caches the result per frame.
+
+### 4a. Data nodes (`anim/DataNodes.kt`, `anim/NodeData.kt`)
+
+Nodes that read the scene rather than the picture. Their `GNode.ref` is picked on the card (`DataRefRow` in
+`NodeCards.kt`): a bone id of this element's rig, or a particle system element.
+
+- **Edge distance** (`edge_distance`): plain IR, no new Op, so the CPU and GPU agree. Per pixel it casts *Directions* rays
+  of *Steps* alpha samples out to *Range* (element units) and takes the nearest crossing of *Threshold*, interpolated
+  between the two samples (so it is smooth, not banded). Outputs Distance (signed per *Side*), Ramp, Glow; a pixel on the
+  side that was not asked for reads Ramp 1 / Glow 0. Cost: Directions × Steps samples per pixel.
+- **Bone data** (`bone_data`): the element's rig through `ModContext.rig` (settings of the element's own Bones effect,
+  `ModContext.rigSettings`) and `ModContext.rigAt` (the same pose at another loop time, for Move / Speed / Spin over the
+  *Window*). Start / End / Angle / Bend / Stretch / Move / Speed / Spin are uniforms (`InSrc.Data`, indices in `NodeData.bone`).
+  Distance / Along / Reach are IR from Start and End. **Weight** reads a 48×48 picture (`NodeData.boneWeights`, image id
+  prefix `NodeData.BONE_PIC`, served by `NodeEnv.picture` like a Picture node: alpha = the bone's share, painted weights
+  when on, else `Jiggle.weights`), taken at each point's *rest* place (not where it has been bent to).
+- **Particle system** (`particle_system`) and **Particle data** (`particle_data`): read `ModContext.particles(id, t)`,
+  which `FrameRenderer.particleView` fills by running the same simulation as `ParticleDrawer` (place, "leave behind",
+  Fake motion) without drawing, in layer pixels. System: alive / total / origin, and per pixel the nearest of up to 48
+  live particles (`Nearest of`, spread over the live ones): Distance, Edge, Glow, Color, Size. Data: one particle, picked
+  by Number, or Number + the Repeat node's pass (`NodeEnv.iter`), so Repeat draws one pass per particle; Valid = 0 when there
+  is none; Velocity compares with the same particle (same birth) one *Window* earlier.
+- Per-frame values are cached in `NodeEnv.cache`. A thing that is missing (no rig, bone or particle) reads as zeros.
 
 **Stages** (`NodeStage`) are where the graph must be cut, because something needs a whole texture:
 
@@ -295,5 +324,5 @@ Every edit goes through `NodeEd` (`NodeEditor.kt`): `change(live, f)`, `setGraph
 - Local functions inside `NodeEditor` must be declared before use (Kotlin local scope).
 - Cards are scaled with `graphicsLayer`. Pointer positions inside a card are card-local; don't mix
   them with `positionInRoot`/`boundsInRoot` (that broke the speed-curve builder in a card).
-- Tests: `test/.../anim/` (`NodeFxTest`, `MathStackTest`, `CurveMatrixTest`, `NodeTimeTest`, `VoronoiPosTest`, `RepeatNodeTest`, `EffectDrivesTest`)
+- Tests: `test/.../anim/` (`NodeFxTest`, `DataNodesTest`, `MathStackTest`, `CurveMatrixTest`, `NodeTimeTest`, `VoronoiPosTest`, `RepeatNodeTest`, `EffectDrivesTest`)
   and `test/.../ui/editor/NodePortsTest` (sides, routing).

@@ -235,7 +235,7 @@ fun EffectsPanel(
             vm.addMod(ModType.NODE_FX)
             vm.ui.value.selected?.mods?.lastOrNull { it.type == ModType.NODE_FX }?.let { nm -> openNodes?.invoke(el.id, nm.id) }
         }
-        FilledTonalButton(onClick = onAdd, modifier = Modifier.height(32.dp)) {
+        FilledTonalButton(onClick = { vm.insertBelow = null; onAdd() }, modifier = Modifier.height(32.dp)) {
             Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Effect", fontSize = 12.sp)
         }
         // all effects as one: copy / paste / link, Pack (as the Motion tab's ⋮)
@@ -316,6 +316,7 @@ fun EffectsPanel(
                     m, i, shown.size, el.id, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace,
                     onMenu = { host?.open(Props.mod(el.id, m.id)) }, onTiming = { onTiming("fx:${m.id}") }, dragHandle = handle,
                     sceneBlend = if (m.id == sceneMixId) el.blend else null,
+                    onAddBelow = onAdd,
                 )
             }
         }
@@ -384,6 +385,8 @@ private fun ModCard(
     dragHandle: Modifier = Modifier,
     /** Set on a Background's first drawn effect: its chip shows and sets the element's blend over the scene. */
     sceneBlend: com.subspace.stickerlab.data.ElementBlend? = null,
+    /** The + on the card: opens the add menu; the new effect goes right under this one. */
+    onAddBelow: () -> Unit = {},
 ) {
     // per element and effect, so it stays put when switching tabs / elements or moving effects
     com.subspace.stickerlab.ui.common.Folds.Init()
@@ -461,16 +464,19 @@ private fun ModCard(
                 val bs = ModBlend.choices(m.type)
                 com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, bs.map { it.label }, bs.indexOf(m.blend), "Blend") { i -> set(m.copy(blend = bs[i]), false) }
             }
+            MiniButton(Icons.Filled.Add, "Add an effect under this one") { vm.insertBelow = m.id; onAddBelow() }
             // up the list = later in the stack (on top), like Layers
             // held: all the way to the top / bottom of the list
-            MiniButton(
-                Icons.Filled.ArrowUpward, "Up (applied later; hold: to the top)", enabled = index > 0,
-                onLongClick = { vm.moveModToEnd(m.id, up = false) },
-            ) { vm.moveMod(m.id, up = false) }
-            MiniButton(
-                Icons.Filled.ArrowDownward, "Down (applied earlier; hold: to the bottom)", enabled = index < count - 1,
-                onLongClick = { vm.moveModToEnd(m.id, up = true) },
-            ) { vm.moveMod(m.id, up = true) }
+            if (vm.appPrefs.settings.collectAsState().value.fxArrows) {
+                MiniButton(
+                    Icons.Filled.ArrowUpward, "Up (applied later; hold: to the top)", enabled = index > 0,
+                    onLongClick = { vm.moveModToEnd(m.id, up = false) },
+                ) { vm.moveMod(m.id, up = false) }
+                MiniButton(
+                    Icons.Filled.ArrowDownward, "Down (applied earlier; hold: to the bottom)", enabled = index < count - 1,
+                    onLongClick = { vm.moveModToEnd(m.id, up = true) },
+                ) { vm.moveMod(m.id, up = true) }
+            }
             // a Node effect: its editor, also while the card is folded
             if (m.type == ModType.NODE_FX) LocalNodeEditor.current?.let { openNodes -> MiniButton(Icons.Filled.AccountTree, "Edit nodes") { openNodes(elId, m.id) } }
             MiniButton(Icons.Filled.MoreVert, "Copy / paste / link / delete", onClick = onMenu)

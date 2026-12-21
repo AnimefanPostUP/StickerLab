@@ -334,6 +334,7 @@ enum class ModType {
     LASER_RINGS, LASER_CAGE, LASER_PYRAMID, LASER_HARP, LASER_BOUNCE, LASER_FIGURE, LASER_HALO, LASER_BLAST,
     LASER_CUTTER, LASER_FLOOR, LASER_STARS, LASER_LIQUID_SKY, LASER_STROBE, LASER_WEB, LASER_CROWN,
     LASER_TRACER,
+    // ---- ext: effects added by agents/contributors (anim/ext/, docs/adding-effects.md). Append new names here. ----
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([ModGroup.TEXT]). */

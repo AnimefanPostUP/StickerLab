@@ -348,7 +348,7 @@ internal class NodeLayout(
             val def = NodeLib.of(n) ?: return NodeLayout(n, null, emptyList(), false, emptyList(), emptyList())
             // the Math stack's settings are on its operations' bars
             val props = if (n.type in MathStack.TYPES) emptyList() else def.props.filter { !((def.id == NodeLib.COLOR_RAMP || def.id == com.subspace.stickerlab.anim.FloatCurve.TYPE) && it.key == "n") }
-            val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE
+            val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES
             // an Effect stack: a socket for every number value; with the inputs off the left edge only the wired ones show
             val ins = def.visibleInputs { k -> prop(n.id, k) }.let { all ->
                 if (n.type == NodeLib.EFFECTS && !NodeStack.socketsInList(n)) all.filter { !NodeStack.isDriveSock(it.key) || wired?.invoke(it.key) == true } else all
@@ -1123,12 +1123,12 @@ internal fun NumField(
             }
             .border(1.dp, border, shape)
             .claimsCanvas()
-            .pointerInput(key, step, min, max) {
+            .pointerInput(key, step, min, max, lo, hi) {
                 var v = 0f
                 detectHorizontalDragGestures(onDragStart = { v = cur }, onDragEnd = { ed.commit() }, onDragCancel = { ed.commit() }) { ch, dx ->
                     ch.consume()
                     // fractions move as finely as before, snapped to their step; whole numbers by their step
-                    v = (v + dx / density * (if (step >= 1f) step * 0.5f else 0.005f)).coerceIn(min, max)
+                    v = (v + dx / density * (if (step >= 1f) step * 0.5f else 0.005f)).let { if (bounded) it.coerceIn(lo, hi) else it }
                     ed.setParam(key, (v / step).roundToInt() * step, true)
                 }
             }
@@ -1137,16 +1137,16 @@ internal fun NumField(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // whole numbers: − at the left end, + at the right end
-            if (step >= 1f) { IntStep(-1) { ed.setParam(key, (cur - step).coerceIn(min, max), false) }; Spacer(Modifier.width(4.dp)) }
+            if (step >= 1f) { IntStep(-1) { ed.setParam(key, cur - step, false) }; Spacer(Modifier.width(4.dp)) }
             Text(label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = halo, modifier = Modifier.weight(1f).then(if (onLabel != null) Modifier.clickable(onClick = onLabel) else Modifier))
             Text(
                 fmt(value, step) + if (linkedHere) " ∿" else "", fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = halo,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                color = when { linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
+                color = when { max - min <= 1000f && (value < min || value > max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
                 textDecoration = TextDecoration.Underline,
                 // only the value takes taps (the field only drags): tap: the property popup, double tap: reset, hold: type a number
                 modifier = Modifier.onSizeChanged { valueW = it.width }.padding(start = 4.dp).combinedClickable(
-                    onDoubleClick = { ed.setParam(key, def.coerceIn(min, max), false) },
+                    onDoubleClick = { ed.setParam(key, def, false) },
                     onLongClick = { typing = true },
                 ) {
                     if (host == null) typing = true else {
@@ -1155,10 +1155,10 @@ internal fun NumField(
                     }
                 },
             )
-            if (step >= 1f) { Spacer(Modifier.width(4.dp)); IntStep(1) { ed.setParam(key, (cur + step).coerceIn(min, max), false) } }
+            if (step >= 1f) { Spacer(Modifier.width(4.dp)); IntStep(1) { ed.setParam(key, cur + step, false) } }
         }
     }
-    if (typing) NumberEntryDialog(label.removeSuffix(" #"), value) { v -> typing = false; if (v != null) { ed.setParam(key, (if (step >= 1f) Math.round(v).toFloat() else v).coerceIn(min, max), false) } }
+    if (typing) NumberEntryDialog(label.removeSuffix(" #"), value, recommended = if (max - min <= 1000f && max > min) min..max else null) { v -> typing = false; if (v != null) { ed.setParam(key, if (step >= 1f) Math.round(v).toFloat() else v, false) } }
 }
 
 /**
@@ -1175,6 +1175,7 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
             for (p in lay.props) PropRow(n, p, ed)
             if (def.id == NodeLib.COLOR_RAMP) RampBar(n.id, m, Modifier.padding(horizontal = 8.dp, vertical = 5.dp).fillMaxWidth().height((NodeLayout.PROP - 10).dp).clickable { onRamp() })
             if (def.id == NodeLib.PICTURE) PictureRow(n, ed)
+            if (def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES) DataRefRow(n, ed)
             val exposed = ed.graph().exposed
             for (s in lay.side) InputRow(n, s, ed, m, s.key in linked, exposed)
         }
@@ -1271,6 +1272,38 @@ private fun PictureRow(n: GNode, ed: NodeEd) {
                 DropdownMenuItem(
                     text = { Text(el.name.ifBlank { el.kind.label }, fontSize = 13.sp) },
                     onClick = { ed.setGraph(false) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(ref = el.id) else it }) }; open = false },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The data nodes' pick: a bone of this element's rig (Bone data; none picked = its first), or a particle
+ * system of the scene (Particle system, Particle data). Stored in [GNode.ref].
+ */
+@Composable
+private fun DataRefRow(n: GNode, ed: NodeEd) {
+    var open by remember { mutableStateOf(false) }
+    val bones = n.type == com.subspace.stickerlab.anim.DataNodes.BONE
+    val rig = ed.doc.element(ed.elId)?.rig
+    val items: List<Pair<String, String>> = if (bones) rig?.tree().orEmpty().map { it.bone.id to rig!!.nameOf(it.bone) }.orEmpty()
+    else ed.doc.elements.filter { it.kind == com.subspace.stickerlab.data.ElementKind.PARTICLES }.map { it.id to it.name.ifBlank { it.kind.label } }
+    val cur = items.firstOrNull { it.first == n.ref }
+    val none = if (bones) "First bone" else "Pick a particle system"
+    Box(Modifier.fillMaxWidth().height(NodeLayout.PROP.dp).padding(horizontal = 8.dp, vertical = 3.dp)) {
+        Text(
+            (cur?.second ?: none) + " ▾", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (cur == null && !bones) Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable { open = true }.padding(horizontal = 6.dp, vertical = 3.dp),
+        )
+        DropdownMenu(open, { open = false }) {
+            if (items.isEmpty()) Text(if (bones) "This element has no bones (Edit bones)" else "No particle systems in the scene", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+            items.forEach { (id, name) ->
+                DropdownMenuItem(
+                    text = { Text(name, fontSize = 13.sp, fontWeight = if (id == n.ref) FontWeight.SemiBold else FontWeight.Normal) },
+                    onClick = { ed.setGraph(false) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(ref = id) else it }) }; open = false },
                 )
             }
         }

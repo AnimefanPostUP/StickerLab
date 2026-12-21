@@ -68,6 +68,8 @@ internal sealed class InSrc {
     data class ImgSize(val img: Int, val comp: Int) : InSrc()
     /** Entry [i] (a, b, tx, c, d, ty; element units) of Motion stack node [node]'s matrix this frame. */
     data class Motion(val node: String, val i: Int) : InSrc()
+    /** Value [i] of data node [node] (Bone data, Particle system, Particle data) this frame: [NodeData]. */
+    data class Data(val node: String, val i: Int) : InSrc()
 }
 
 internal enum class NodeBuiltin {

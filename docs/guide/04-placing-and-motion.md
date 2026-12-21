@@ -85,6 +85,10 @@ Bones make parts of a sticker swing and react to motion (ears, antennas, tails, 
      which bone moves which part),
    - **✓** at the top right finishes.
 
+**Force fields** (Bones tab › Force fields) pull the floppy bones toward a place, push them away, swirl them or
+blow them along. Add a field, pick its kind, set strength, reach and falloff, and **Place** it by tapping the
+preview (cyan marks). Particles have the same fields: Particles › Movement › Fields.
+
 Other elements can hang on a bone: in Layers › Bones, drop an element onto a bone.
 
 Next: [Effects & nodes →](05-effects-and-nodes.md)

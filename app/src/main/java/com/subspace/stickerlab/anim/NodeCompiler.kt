@@ -38,6 +38,8 @@ internal class NodePlan(
     val repeat: Int = -1,
     /** The Repeat node draws its first pass on top (else the last one is on top). */
     val firstOnTop: Boolean = false,
+    /** The Output's Depth shift (an IR value that is the same everywhere); -1 = none. */
+    val depth: Int = -1,
 ) {
     private val codes = HashMap<V, StageCode>()
 
@@ -365,7 +367,12 @@ internal object NodeCompiler {
                     firstOnTop = b.prop("order") == 1
                 }
             }
-            return NodePlan(ir, stages.toList(), out, outImg, errors, repeat, firstOnTop)
+            // the Output's Depth shift: one number per element (not per pixel), read by the camera ([nodeDepthShift])
+            var depth = -1
+            g.nodes.firstOrNull { it.type == NodeLib.OUTPUT }?.let { on ->
+                runCatching { val d = (nb(on) as Impl).f("depth"); if (!ir.vary[d]) depth = d }
+            }
+            return NodePlan(ir, stages.toList(), out, outImg, errors, repeat, firstOnTop, depth)
         }
 
         /**

@@ -34,6 +34,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.ui.draw.alpha
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -114,12 +118,34 @@ internal fun MotionList(lay: NodeLayout, ed: NodeEd) {
         ed.setGraph(live) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(motion = f(it.motion ?: MotionSettings())) else it }) }
     }
     var adding by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().claimsCanvas().onSizeChanged { NodeMotion.measured(n.id, it.height / density) }.padding(horizontal = 6.dp, vertical = 4.dp)) {
+    Column(Modifier.fillMaxWidth().claimsCanvas().onSizeChanged { NodeMotion.measured(n.id, it.height / density) }.stackDropZone(n.id, StackDrag.MOTION).padding(horizontal = 6.dp, vertical = 4.dp)) {
         if (comps.isEmpty()) Text(
             "No motions yet: the vector passes through.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.height(30.dp).padding(horizontal = 4.dp, vertical = 7.dp),
         )
         comps.forEachIndexed { i, name -> key(name) { MotionItem(n, mo, name, i, comps.size, ed, edit) } }
+        // a motion (or all motions) copied from a Motion window or another stack: pasted into this stack
+        val copied = com.subspace.stickerlab.data.LabClipboard.get(androidx.compose.ui.platform.LocalContext.current).slots.collectAsState().value[com.subspace.stickerlab.data.ClipKind.MOTION]
+            ?.firstOrNull()?.let { e ->
+                when {
+                    e.fx != null && e.fxName.isNotEmpty() && e.fxName !in NodeMotion.NOT_IN_STACK -> listOf(e.fxName to e.fx)
+                    e.motion != null -> e.motion.components().filter { it !in NodeMotion.NOT_IN_STACK }.map { it to e.motion.fx(it) }
+                    else -> emptyList()
+                }
+            }.orEmpty()
+        if (copied.isNotEmpty()) Row(
+            Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(RoundedCornerShape(8.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                .clickable {
+                    edit(false) { mo -> copied.fold(mo) { acc, (nm, f) -> (if (nm in acc.components()) acc else acc.added(nm)).withFx(nm, f) } }
+                    copied.forEach { Folds.set(NodeMotion.foldKey(n, it.first), true) }
+                },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(Icons.Filled.ContentPaste, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(4.dp))
+            Text(if (copied.size == 1) "Paste ${NodeMotion.label(copied[0].first)}" else "Paste ${copied.size} motions", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+        }
         Row(
             Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(RoundedCornerShape(8.dp))
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
@@ -155,13 +181,16 @@ private fun MotionItem(n: GNode, mo: MotionSettings, name: String, i: Int, count
     val fx = mo.fx(name)
     val over = mo.blendOf(name) == MotionBlend.OVERWRITE
     val shape = RoundedCornerShape(10.dp)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val tried = LocalTriedStackMotion.current == name
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(shape)
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).alpha(if (StackDrag.item == name) 0.5f else 1f).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (fx.on) 0.55f else 0.25f))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .border(if (tried) 2.dp else 1.dp, if (tried) PreviewOrange else MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 4.dp),
     ) {
         Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+            StackDragHandle(StackDrag.MOTION, n.id, name) { to -> ed.setGraph(false) { g -> g.movedMotion(n.id, name, to) } }
             Icon(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Fold" else "Unfold",
                 Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { Folds.set(fk, !open) },
@@ -190,6 +219,11 @@ private fun MotionItem(n: GNode, mo: MotionSettings, name: String, i: Int, count
                         leadingIcon = { Icon(icon, null, Modifier.size(18.dp), tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else tint) },
                         onClick = { menu = false; run() }, enabled = enabled, modifier = Modifier.height(38.dp),
                     )
+                    item("Copy (paste it in a Motion window or another stack)", Icons.Filled.ContentCopy) {
+                        com.subspace.stickerlab.data.LabClipboard.get(ctx).put(
+                            com.subspace.stickerlab.data.ClipEntry(com.subspace.stickerlab.data.ClipKind.MOTION, NodeMotion.label(name), "", "", fxName = name, fx = fx),
+                        )
+                    }
                     item("Earlier", Icons.Filled.ArrowUpward, i > 0) { edit(false) { it.moved(name, up = true) } }
                     item("Later", Icons.Filled.ArrowDownward, i < count - 1) { edit(false) { it.moved(name, up = false) } }
                     Text(
@@ -223,6 +257,8 @@ internal class MotionStackReq(
 )
 
 /** Opens the Motion tab's add menu for a motion stack (set by the editor screen). */
+/** The motion being tried from the add-motion menu of a Motion stack (marked like the menu's tried motion). */
+internal val LocalTriedStackMotion = androidx.compose.runtime.compositionLocalOf<String?> { null }
 internal val LocalStackMotionMenu = androidx.compose.runtime.compositionLocalOf<((MotionStackReq) -> Unit)?> { null }
 
 /** The motions to add to a stack (as the Motion tab's menu, without previews). */

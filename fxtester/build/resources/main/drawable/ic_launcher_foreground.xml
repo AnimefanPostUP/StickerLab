@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A bouncing sticker: white die-cut blob, tilted, with motion arcs and a rainbow trail. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- rainbow trail -->
+    <path android:strokeColor="#FFFF5C5C" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M28,70 Q36,58 46,62" />
+    <path android:strokeColor="#FFFFC84A" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M28,75 Q37,63 47,67" />
+    <path android:strokeColor="#FF4AD991" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M29,80 Q38,68 48,72" />
+    <path android:strokeColor="#FF5AA8FF" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M30,85 Q39,73 49,77" />
+    <group android:rotation="-14" android:pivotX="60" android:pivotY="50">
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M60,26 C74,26 84,36 84,50 C84,64 74,74 60,74 C46,74 36,64 36,50 C36,36 46,26 60,26 Z" />
+        <path android:fillColor="#FFB78CFF" android:strokeColor="#FF111111" android:strokeWidth="3"
+            android:pathData="M60,31 C71,31 79,39 79,50 C79,61 71,69 60,69 C49,69 41,61 41,50 C41,39 49,31 60,31 Z" />
+        <path android:fillColor="#FF111111" android:pathData="M53,47 a3,4 0 1,0 0.1,0 Z M67,47 a3,4 0 1,0 0.1,0 Z" />
+        <path android:strokeColor="#FF111111" android:strokeWidth="2.5" android:strokeLineCap="round"
+            android:pathData="M53,58 Q60,64 67,58" />
+    </group>
+    <!-- motion arcs -->
+    <path android:strokeColor="#CCFFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round"
+        android:pathData="M84,30 Q89,36 88,44" />
+    <path android:strokeColor="#88FFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round"
+        android:pathData="M89,26 Q95,34 94,44" />
+</vector>

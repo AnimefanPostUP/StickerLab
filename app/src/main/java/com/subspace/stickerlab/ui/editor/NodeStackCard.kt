@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Input
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -43,6 +44,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -249,7 +251,7 @@ internal fun EffectStackCard(
                 // the effects, as in the Effects tab: the top one is applied last (on top)
                 Column(
                     Modifier.fillMaxWidth().claimsCanvas().onSizeChanged { NodeStack.measured(n.id, it.height / density) }
-                        .onGloballyPositioned { rows.list(it) }.padding(horizontal = 6.dp, vertical = 4.dp),
+                        .onGloballyPositioned { rows.list(it) }.stackDropZone(n.id, StackDrag.FX).padding(horizontal = 6.dp, vertical = 4.dp),
                 ) {
                     if (mods.isEmpty()) Text(
                         "No effects yet: the image passes through.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -259,15 +261,31 @@ internal fun EffectStackCard(
                     for ((shownAt, fx) in mods.asReversed().withIndex()) androidx.compose.runtime.key(fx.id) {
                         StackModCard(n, fx, shownAt, count, ed, edit, rows, inList)
                     }
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(RoundedCornerShape(8.dp))
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                            .clickable { stackMenu?.invoke(StackTarget(ed.elId, ed.mod().id, n.id)) ?: run { adding = true } },
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(Icons.Filled.Add, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(4.dp))
-                        Text("Add effect", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                    // the effects copied from an Effects window (or another stack): pasted on top of this stack
+                    val clip = com.subspace.stickerlab.data.LabClipboard.get(androidx.compose.ui.platform.LocalContext.current)
+                    val copied = clip.slots.collectAsState().value[com.subspace.stickerlab.data.ClipKind.EFFECT]?.firstOrNull()
+                        ?.mods?.filter { it.type !in NodeStack.NOT_IN_STACK }.orEmpty()
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                                .clickable { stackMenu?.invoke(StackTarget(ed.elId, ed.mod().id, n.id)) ?: run { adding = true } },
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(Icons.Filled.Add, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Add effect", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                        if (copied.isNotEmpty()) Row(
+                            Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                                .clickable { edit(false) { l -> l + copied.map { NodeStack.fresh(it) } } },
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(Icons.Filled.ContentPaste, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (copied.size == 1) "Paste effect" else "Paste ${copied.size}", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
                 Spacer(Modifier.height(NodeLayout.FOOT.dp))
@@ -329,15 +347,17 @@ private fun StackModCard(
         if (i < 0) l else l.toMutableList().apply { add(to.coerceIn(0, l.size - 1), removeAt(i)) }
     }
     val shape = RoundedCornerShape(10.dp)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val tried = LocalTriedStackFx.current == fx.id
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(shape)
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).alpha(if (StackDrag.item == fx.id) 0.5f else 1f).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (fx.on) 0.55f else 0.25f))
             .border(if (tried) 2.dp else 1.dp, if (tried) PreviewOrange else MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 4.dp),
     ) {
         // folded: its driven values' sockets sit at this bar
         Row(Modifier.fillMaxWidth().height(30.dp).then(rowSpot(rows, NodeStack.barKey(fx.id))), verticalAlignment = Alignment.CenterVertically) {
+            StackDragHandle(StackDrag.FX, n.id, fx.id) { to -> ed.setGraph(false) { g -> g.movedEffect(n.id, fx.id, to) } }
             Icon(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Fold" else "Unfold",
                 Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { Folds.set(key, !open) },
@@ -393,6 +413,11 @@ private fun StackModCard(
                                 }
                             }
                         }
+                    }
+                    item("Copy (paste it in an Effects window or another stack)", Icons.Filled.ContentCopy) {
+                        com.subspace.stickerlab.data.LabClipboard.get(ctx).put(
+                            com.subspace.stickerlab.data.ClipEntry(com.subspace.stickerlab.data.ClipKind.EFFECT, fx.title, "", "", mods = listOf(fx)),
+                        )
                     }
                     item("Duplicate", Icons.Filled.ContentCopy) {
                         edit(false) { l -> l.toMutableList().apply { add(l.indexOfFirst { it.id == fx.id } + 1, NodeStack.fresh(fx)) } }

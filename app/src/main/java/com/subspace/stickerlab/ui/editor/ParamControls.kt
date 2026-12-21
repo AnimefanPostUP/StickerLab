@@ -158,7 +158,7 @@ private fun spec0OrRanged(spec: ParamSpec, path: String?, host: com.subspace.sti
     if (!ownRange || path == null || host == null) return spec
     if (spec.kind != ParamKind.FLOAT && spec.kind != ParamKind.INT) return spec
     val r = host.range(path) ?: return spec
-    return spec.copy(min = r.start, max = r.endInclusive, default = spec.default.coerceIn(r.start, r.endInclusive))
+    return spec.copy(min = r.start, max = r.endInclusive)
 }
 
 /** Red of every remove / delete button. */

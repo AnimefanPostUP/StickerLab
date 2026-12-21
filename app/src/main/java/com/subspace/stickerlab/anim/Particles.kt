@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ModSpace
+import com.subspace.stickerlab.data.ForceFields
 import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.data.VisualMod
 import kotlin.math.abs
@@ -36,6 +37,11 @@ import kotlin.math.sqrt
  * system's rotation at the particle's birth) or from an anchor ("Anchor"), see [ParticleSpecs.SPACES].
  */
 class ParticleSystem(private val frame: Float) {
+    companion object {
+        /** Steps along a particle's life that its force fields are integrated in. */
+        const val FIELD_STEPS = 16
+    }
+
     /** One particle in one frame. */
     class P(
         val index: Int,
@@ -106,6 +112,7 @@ class ParticleSystem(private val frame: Float) {
         val grad = gradient?.sortedBy { it.pos }
         val ca = el.particleColor("a"); val cb = el.particleColor("b")
         val out = ArrayList<P>(n)
+        val fields = el.forceFields.filter { it.on && it.strength != 0f }
         val dk = drag * 5f
         fun travel(a: Float) = if (dk < 0.01f) a else (1f - exp(-dk * a)) / (1f - exp(-dk))
         fun shape(x: Float): Float = when (falloff) {
@@ -155,7 +162,8 @@ class ParticleSystem(private val frame: Float) {
                 }
             }
             val d = dist * distR(r(5))
-            fun pos(aa: Float): PointF {
+            val bo = FloatArray(2)
+            fun base(aa: Float, o: FloatArray) {
                 val tr = travel(aa)
                 var x = ex + cos(dir) * d * tr + pgx * aa * aa
                 var y = ey + sin(dir) * d * tr + pgy * aa * aa
@@ -163,7 +171,24 @@ class ParticleSystem(private val frame: Float) {
                     x += noise * sin(TAU * (noiseF * aa + r(6))) * aa.coerceAtMost(0.3f) / 0.3f
                     y += noise * cos(TAU * (noiseF * 0.8f * aa + r(7))) * aa.coerceAtMost(0.3f) / 0.3f
                 }
-                return PointF(x, y)
+                o[0] = x; o[1] = y
+            }
+            // force fields: the way it flies as above, plus what the fields push it into (integrated along its life,
+            // from where it is: the same for a given particle and age in every frame, so the loop still closes)
+            val fo = FloatArray(2)
+            fun pos(aa: Float): PointF {
+                base(aa, bo)
+                if (fields.isEmpty() || aa <= 0f) return PointF(bo[0], bo[1])
+                val steps = FIELD_STEPS
+                val h = aa / steps
+                var dx = 0f; var dy = 0f; var vx = 0f; var vy = 0f
+                for (j in 0 until steps) {
+                    base(j * h, fo)
+                    ForceFields.total(fields, fo[0] + dx, fo[1] + dy, s, i * 7 + seed * 131 + k, fo)
+                    vx += fo[0] * h; vy += fo[1] * h
+                    dx += vx * h; dy += vy * h
+                }
+                return PointF(bo[0] + dx, bo[1] + dy)
             }
             val p = pos(a)
             val q = pos((a + 0.02f).coerceAtMost(1.02f))

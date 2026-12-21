@@ -83,16 +83,31 @@ class ModContext(
      * Lens effects are placed in it and overlays repeat across it ([Effects.apply]).
      */
     val view: RectF? = null,
+    /** Node effects: the particle system element [id] at loop time [tt] (layer pixels); null = none. */
+    val particles: ((id: String, tt: Float) -> ParticleView?)? = null,
+    /** Node effects: the rig's pose at loop time [tt] (as [rig] gives it for now); null = no rig. */
+    val rigAt: ((tt: Float, amount: Float, stiff: Float, spring: Float, limit: Float) -> RigPose?)? = null,
+    /** The element's Bones effect (floppiness, stiffness shift, springiness shift, limit 0..1 or < 0 = off); the Bone data node follows it. */
+    val rigSettings: FloatArray = floatArrayOf(1f, 0f, 0f, -1f),
 ) {
     /** The same context at loop time [tt] (an effect's speed curve). */
-    fun withTime(tt: Float) = ModContext(w, h, tt, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view)
+    fun withTime(tt: Float) = ModContext(w, h, tt, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view, particles, rigAt, rigSettings)
 
     /** The same context working on another [l]ayer (an effect turned to a free direction). */
-    fun withLayer(l: Layer) = ModContext(w, h, t, unit, l, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view)
+    fun withLayer(l: Layer) = ModContext(w, h, t, unit, l, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view, particles, rigAt, rigSettings)
 
     /** The same context with [f] as its frame (a lens effect placed in what the camera sees). */
-    fun withFrame(f: RectF) = ModContext(w, h, t, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, f, view)
+    fun withFrame(f: RectF) = ModContext(w, h, t, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, f, view, particles, rigAt, rigSettings)
 }
+
+/** One particle of a system in a frame, placed in the layer (pixels; [size] = its radius, [rotation] in degrees, [age] 0..1 of its life, [born] = loop time). */
+class PlacedParticle(
+    val index: Int, val x: Float, val y: Float, val size: Float, val rotation: Float,
+    val alpha: Float, val color: Int, val age: Float, val born: Float, val phase: Float,
+)
+
+/** A particle system in a frame: where its origin is (layer pixels), how it is turned and scaled, how many particles it has, and the live ones. */
+class ParticleView(val x: Float, val y: Float, val rotation: Float, val scale: Float, val total: Int, val list: List<PlacedParticle>)
 
 /** Color matrices shared by the effects. */
 object ColorMatrices {

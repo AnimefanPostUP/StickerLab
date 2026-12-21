@@ -487,6 +487,7 @@ fun CompactSlider(
                     valueText?.invoke(value) ?: format.format(value), fontSize = 11.sp, lineHeight = 12.sp, textAlign = TextAlign.End, maxLines = 1,
                     modifier = valueMod.alpha(dim).padding(start = 6.dp),
                     color = when {
+                        value < range.start - 1e-4f || value > range.endInclusive + 1e-4f -> MaterialTheme.colorScheme.error
                         linked -> MaterialTheme.colorScheme.tertiary
                         changed -> MaterialTheme.colorScheme.primary
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -504,7 +505,7 @@ fun CompactSlider(
             )
         }
     }
-    if (typing) NumberEntryDialog(label, value) { v ->
+    if (typing) NumberEntryDialog(label, value, recommended = range) { v ->
         typing = false
         if (v != null) { if (!enabled) onToggle?.invoke(true); onChange(v); onCommit() }
     }
@@ -515,7 +516,7 @@ fun CompactSlider(
  * the keyboard's Done gives it ([onDone] null = cancelled).
  */
 @Composable
-fun NumberEntryDialog(label: String, value: Float, onDone: (Float?) -> Unit) {
+fun NumberEntryDialog(label: String, value: Float, recommended: ClosedFloatingPointRange<Float>? = null, onDone: (Float?) -> Unit) {
     val start = remember { if (value == Math.round(value).toFloat()) Math.round(value).toString() else "%.4f".format(java.util.Locale.ROOT, value).trimEnd('0').trimEnd('.') }
     var text by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(start, androidx.compose.ui.text.TextRange(0, start.length))) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -533,6 +534,16 @@ fun NumberEntryDialog(label: String, value: Float, onDone: (Float?) -> Unit) {
                     ),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done() }),
                 )
+                // any number goes; outside the usual range it only warns (as the property popup does)
+                if (recommended != null) {
+                    val typed = text.text.replace(',', '.').toFloatOrNull()
+                    val out = typed != null && (typed < recommended.start || typed > recommended.endInclusive)
+                    fun f(v: Float) = if (v == Math.round(v).toFloat()) Math.round(v).toString() else "%.2f".format(java.util.Locale.ROOT, v)
+                    Text(
+                        "Recommended: " + f(recommended.start) + " … " + f(recommended.endInclusive) + if (out) " · past the recommended range" else "",
+                        fontSize = 11.sp, color = if (out) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
                     androidx.compose.material3.TextButton(onClick = { onDone(null) }) { Text("Cancel") }
                     androidx.compose.material3.TextButton(onClick = { done() }) { Text("OK") }

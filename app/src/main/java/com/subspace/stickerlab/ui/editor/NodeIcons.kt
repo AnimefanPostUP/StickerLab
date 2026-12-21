@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.BorderOuter
+import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.BubbleChart
+import androidx.compose.material.icons.filled.Adjust
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Exposure
@@ -107,6 +111,10 @@ internal fun nodeLook(d: NodeDef): NodeLook = when (d.id) {
     "value" -> look(Icons.Filled.Numbers, 0xFF8E8E8E)
     "rgb" -> look(Icons.Filled.Palette, 0xFFE0408A)
     "info" -> look(Icons.Filled.Fingerprint, 0xFFB0413E)
+    com.subspace.stickerlab.anim.DataNodes.EDGE -> look(Icons.Filled.BorderOuter, 0xFF2EA8A0)
+    com.subspace.stickerlab.anim.DataNodes.BONE -> look(Icons.Filled.AccountTree, 0xFFB0413E)
+    com.subspace.stickerlab.anim.DataNodes.PSYS -> look(Icons.Filled.BubbleChart, 0xFFC0509E)
+    com.subspace.stickerlab.anim.DataNodes.PART -> look(Icons.Filled.Adjust, 0xFFD9466F)
     // texture
     "noise" -> look(Icons.Filled.Grain, 0xFFC97B2E)
     "voronoi" -> look(Icons.Filled.Hexagon, 0xFFD99A3A)

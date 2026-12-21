@@ -73,8 +73,11 @@ data class AppSettings(
     val hierarchyTall: Boolean = false,
     /** Anchors listed in the hierarchy under the element they are on (Anchors menu). */
     val anchorsInHierarchy: Boolean = true,
-    /** Hierarchy rows: the forward / backward arrow buttons. */
-    val layerArrows: Boolean = true,
+    /** Hierarchy rows: the forward / backward arrow buttons. Hidden at first (stored as "layerArrowsV2": the first version defaulted to shown, this resets it once). */
+    @kotlinx.serialization.SerialName("layerArrowsV2")
+    val layerArrows: Boolean = false,
+    /** Effect and motion bars: the up / down arrow buttons (dragging an effect by its handle still reorders). */
+    val fxArrows: Boolean = true,
     /** Hierarchy rows: the rename button (rename stays in ⋮). */
     val layerRename: Boolean = true,
     /** Bone screen: its tools on the right side (else the left). */

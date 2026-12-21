@@ -43,7 +43,7 @@ internal object NodeReach {
         val tup = arrayOfNulls<FloatArray>(ir.size)
         val box = floatArrayOf(s / 2 - half, s / 2 - half, s / 2 + half, s / 2 + half)
         fun pass(t: Float, iter: Float, iters: Float) = plan.uniformPass(inputs(ir, m, t, iter, iters, s, box), vals, tup)
-        val moving = ir.inputs.any { it is InSrc.Motion || (it is InSrc.Builtin && it.b == NodeBuiltin.TIME) }
+        val moving = ir.inputs.any { it is InSrc.Motion || it is InSrc.Data || (it is InSrc.Builtin && it.b == NodeBuiltin.TIME) }
         var best = 0f
         for (k in 0 until if (moving) TIMES else 1) {
             val t = k / TIMES.toFloat()
@@ -163,6 +163,7 @@ internal object NodeReach {
                 }
                 is InSrc.Motion -> motions.getOrPut(src.node) { motionMatrix(g.node(src.node)?.motion, t, s, bw, bh, s) }[src.i]
                 is InSrc.ImgSize -> 0f
+                is InSrc.Data -> 0f
                 is InSrc.Builtin -> when (src.b) {
                     NodeBuiltin.TIME -> t
                     NodeBuiltin.UNIT -> s

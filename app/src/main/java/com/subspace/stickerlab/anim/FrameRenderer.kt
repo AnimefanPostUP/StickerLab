@@ -44,7 +44,7 @@ object RigSolver {
         if (busy.get() == true) return null
         val amount = m.p("amount"); val stiff = m.p("stiffness"); val spring = m.p("spring")
         val limit = if (m.p("limits") > 0.5f) m.p("limit") / 100f else -1f
-        val key = "${el.id}/${ev.size}/$amount/$stiff/$spring/$limit"
+        val key = "${el.id}/${ev.size}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}"
         synchronized(this) { cacheOf(ev.base)[key]?.let { return it } }
         val tree = el.rig.tree()
         busy.set(true)
@@ -53,7 +53,7 @@ object RigSolver {
                 val tt = k / Jiggle.N.toFloat()
                 (if (tt == ev.t) ev else SceneEval(ev.base, tt, ev.size, ev.source, ev)).state(el.id)?.felt ?: Matrix()
             }
-            Jiggle.solveFull(tree, worlds, ev.s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit))
+            Jiggle.solveFull(tree, worlds, ev.s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit), el.forceFields)
         } finally {
             busy.set(false)
         }
@@ -389,7 +389,7 @@ class SceneEval(
         val fov = cameraFov
         if (fov <= 0f) return base
         val cam = doc.camera
-        val depth = com.subspace.stickerlab.data.LensSpecs.layerDepth(cam.lensValue("spread"), order) + com.subspace.stickerlab.data.SceneDepth.own(doc, el)
+        val depth = com.subspace.stickerlab.data.LensSpecs.layerDepth(cam.lensValue("spread"), order) + com.subspace.stickerlab.data.SceneDepth.own(doc, el) + nodeDepthShift(doc, el, t, s)
         var k = com.subspace.stickerlab.data.LensSpecs.depthScale(fov, depth, cam.lensValue("focus"))
         // a panel fills the frame: however far, it shrinks to a quarter at most (it still follows
         // the camera less), so its layer needs at most [PANEL_ROOM] frames of room on each side
@@ -1578,6 +1578,13 @@ class FrameRenderer(
             rig = if (el.rig.bones.isEmpty()) null else { amount, stiff, spring, limit ->
                 rigPose(ev, st, amount, stiff, spring, limit)?.let { RigPose(it.tree, mx(it.world), it.bones, it.s, it.skin) }
             },
+            particles = { id, tt -> particleView(ev, id, tt, o) },
+            rigAt = if (el.rig.bones.isEmpty()) null else { tt, amount, stiff, spring, limit ->
+                rigPose(ev, st, amount, stiff, spring, limit, tt)?.let { RigPose(it.tree, mx(it.world), it.bones, it.s, it.skin) }
+            },
+            rigSettings = el.mods.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND }
+                ?.let { floatArrayOf(it.p("amount"), it.p("stiffness"), it.p("spring"), if (it.p("limits") > 0.5f) it.p("limit") / 100f else -1f) }
+                ?: floatArrayOf(1f, 0f, 0f, -1f),
             moveTo = if (el.kind.pictured) { tt -> moveTo(ev, st, tt)?.apply { preTranslate(-o, -o); postTranslate(o, o) } } else null,
             frame = RectF(o, o, o + s, o + s),
             // a background seen through a moving / zooming camera: what it sees (layer pixels)
@@ -1693,26 +1700,75 @@ class FrameRenderer(
     private val jiggleCache = HashMap<String, JiggleSol>()
 
     /** [st]'s rig at the scene's time, its bones turned by the solved floppiness. */
-    private fun rigPose(ev: SceneEval, st: ElementState, amount: Float, stiff: Float, spring: Float, limit: Float): RigPose? {
+    private fun rigPose(ev: SceneEval, st0: ElementState, amount: Float, stiff: Float, spring: Float, limit: Float, tt: Float = ev.t): RigPose? {
+        // another moment: where the element is then, the same solved swing
+        val st = if (tt == ev.t) st0 else evalAt(ev.base, ev.source, tt, ev).state(st0.el.id) ?: return null
         val el = st.el
         val tree = el.rig.tree()
         if (tree.isEmpty()) return null
         val s = size.toFloat()
         val skin = el.rig.painted?.let { Weights.skin(it, tree, s) }
         // the bone screen's live physics, instead of the solved swing
-        ev.base.livePose?.takeIf { it.elementId == el.id && it.angles.size == tree.size }?.let { lp ->
+        ev.base.livePose?.takeIf { tt == ev.t && it.elementId == el.id && it.angles.size == tree.size }?.let { lp ->
             return RigPose(tree, st.world, Jiggle.pose(tree, lp.angles, s, lp.stretch), s, skin)
         }
         if (jiggleDoc !== ev.base) { jiggleDoc = ev.base; jiggleCache.clear() }
-        val key = "${el.id}/$amount/$stiff/$spring/$limit"
+        val key = "${el.id}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}"
         val sol = jiggleCache.getOrPut(key) {
             val worlds = List(Jiggle.N) { k ->
                 if (k == 0 && ev.t == 0f) st.felt
                 else evalAt(ev.base, ev.source, k / Jiggle.N.toFloat(), ev).state(el.id)?.felt ?: st.felt
             }
-            Jiggle.solveFull(tree, worlds, s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit))
+            Jiggle.solveFull(tree, worlds, s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit), el.forceFields)
         }
-        return RigPose(tree, st.world, Jiggle.pose(tree, Jiggle.at(sol.angles, ev.t), s, Jiggle.at(sol.stretch, ev.t)), s, skin)
+        return RigPose(tree, st.world, Jiggle.pose(tree, Jiggle.at(sol.angles, tt), s, Jiggle.at(sol.stretch, tt)), s, skin)
+    }
+
+    private val particleQuery by lazy { ParticleSystem(size.toFloat()) }
+    private var viewsEv: SceneEval? = null
+    private val views = HashMap<String, ParticleView?>()
+
+    /**
+     * Particle system [id] at loop time [tt] with its particles placed in the layer (frame pixels
+     * shifted by [o]): what [ParticleDrawer] draws, without drawing (Node effects' particle nodes).
+     */
+    private fun particleView(ev0: SceneEval, id: String, tt: Float, o: Float): ParticleView? {
+        if (viewsEv !== ev0) { viewsEv = ev0; views.clear() }
+        return views.getOrPut("$id/${tt.toRawBits()}/$o") {
+            val ev = if (tt == ev0.t) ev0 else evalAt(ev0.base, ev0.source, tt, ev0)
+            val el = ev.doc.element(id)?.takeIf { it.kind == ElementKind.PARTICLES } ?: return@getOrPut null
+            val st = ev.state(id) ?: return@getOrPut null
+            val at = HashMap<Int, Matrix>()
+            val anchor = el.particleAnchor.takeIf { it.isNotEmpty() }?.let { ev.anchorWorld(it) }
+                ?.let { w -> MatrixMath.map(MatrixMath.inverse(st.world), w.x, w.y) }
+            fun sysAt(tb: Float): Matrix {
+                val k = (tb * BIRTH_STEPS).roundToInt().mod(BIRTH_STEPS)
+                return at.getOrPut(k) {
+                    val tk = k / BIRTH_STEPS.toFloat()
+                    val m = evalAt(ev.base, ev.source, tk, ev).state(el.id)?.felt ?: st.felt
+                    drift(ev, el.id, tk)?.let { p -> Matrix(m).apply { postTranslate(p.x, p.y) } } ?: m
+                }
+            }
+            val behind = el.particle("leaveBehind") > 0.5f
+            val rot0 = MatrixMath.rotation(st.felt)
+            val ps = particleQuery.simulate(el, tt, { tb -> if (behind) MatrixMath.rotation(sysAt(tb)) else rot0 }, anchor,
+                com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient))
+            // in a Fake motion container: simulated where the system feels it is, then shown where it is
+            val shown = if (st.felt !== st.world) MatrixMath.inverse(st.felt).apply { postConcat(st.world) } else null
+            val pt = FloatArray(2)
+            val list = ps.map { p ->
+                val sys = if (behind) sysAt(p.born) else st.felt
+                pt[0] = p.x; pt[1] = p.y
+                sys.mapPoints(pt)
+                shown?.mapPoints(pt)
+                PlacedParticle(
+                    p.index, pt[0] + o, pt[1] + o, p.size * MatrixMath.scale(sys), p.rotation + MatrixMath.rotation(sys),
+                    p.alpha, p.color, p.age, p.born, p.phase,
+                )
+            }
+            val c0 = MatrixMath.map(st.world, 0f, 0f)
+            ParticleView(c0.x + o, c0.y + o, MatrixMath.rotation(st.world), MatrixMath.scale(st.world), el.particle("count").roundToInt().coerceIn(0, 1000), list)
+        }
     }
 
     /** Loop time [tt] − [t], the short way round the loop (−0.5 … 0.5). */
