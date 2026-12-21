@@ -349,7 +349,10 @@ internal class NodeLayout(
             // the Math stack's settings are on its operations' bars
             val props = if (n.type in MathStack.TYPES) emptyList() else def.props.filter { !((def.id == NodeLib.COLOR_RAMP || def.id == com.subspace.stickerlab.anim.FloatCurve.TYPE) && it.key == "n") }
             val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE
-            val ins = def.visibleInputs { k -> prop(n.id, k) }
+            // an Effect stack: a socket for every number value; with the inputs off the left edge only the wired ones show
+            val ins = def.visibleInputs { k -> prop(n.id, k) }.let { all ->
+                if (n.type == NodeLib.EFFECTS && !NodeStack.socketsInList(n)) all.filter { !NodeStack.isDriveSock(it.key) || wired?.invoke(it.key) == true } else all
+            }
             val w = if (n.type in MathStack.TYPES) ins.filter { wired?.invoke(it.key) == true }.map { it.key }.toSet() else emptySet()
             return NodeLayout(n, def, props, extra, def.outs, ins, w)
         }

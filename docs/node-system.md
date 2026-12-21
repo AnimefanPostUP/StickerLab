@@ -152,8 +152,8 @@ unit, anchor, element box, frame box, seed), `ImgSize`, `Motion` (a Motion stack
   renderer, at most `MAX_NEST` (3, in `ModRenderer.kt`) levels deep. `ov` are driven values set
   for this run (below).
 
-**Driven effect values** (`anim/EffectDrives.kt`). In an Effect stack card, the ⇥ button beside a
-number value of an effect adds it to `GNode.drive`. The node gets an input socket for it: a factor
+**Driven effect values** (`anim/EffectDrives.kt`). Every number value of every effect in an Effect stack card has an input socket (no toggle; `EffectDrives.of`);
+it only does something once wired (`EffectDrives.active`). `GNode.drive` is only read from older files. The socket is a factor
 0..1, where 0 = the effect's own value and 1 = its "to" value (a node value, shown under the effect's
 value while driven). The effects themselves are not changed.
 

@@ -49,7 +49,7 @@ internal fun GenReg.reactionFx() {
     val R = ModGroup.REACTION
     fx(
         ModType.ANGEL_HALO, "Angel halo", R, "A glowing golden halo bobbing above the head.",
-        listOf(size("Halo size", 0.5f), speed("Bobs", 0, 4, 1)),
+        listOf(size("Halo size", 0.5f), speed("Bobs", 0, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val hd = anchorAt(0.5f, 0f); val s = rad * (0.3f + p("size") * 0.5f)
             val y = hd.y - s * 0.35f + (if (sp == 0) 0f else s * 0.08f * osc(sp))
@@ -65,7 +65,7 @@ internal fun GenReg.reactionFx() {
     )
     fx(
         ModType.DEVIL_HORNS, "Devil horns", R, "Little red horns on the head, with a wiggle.",
-        listOf(size("Horn size", 0.4f), speed("Wiggles", 0, 8, 2)),
+        listOf(size("Horn size", 0.4f), speed("Wiggles", 0, 8, 2), lineW(), lineSoft()),
         draw { c, p ->
             val hd = anchorAt(0.5f, 0.02f); val s = rad * (0.12f + p("size") * 0.25f); val cc = col("color")
             for (side in listOf(-1f, 1f)) {
@@ -84,7 +84,7 @@ internal fun GenReg.reactionFx() {
     )
     fx(
         ModType.CROWN, "Crown", R, "A golden crown sitting on top, glinting.",
-        listOf(size("Crown size", 0.4f), speed("Glints", 0, 4, 1)),
+        listOf(size("Crown size", 0.4f), speed("Glints", 0, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val hd = anchorAt(0.5f, 0.02f); val s = rad * (0.25f + p("size") * 0.4f); val cc = col("color")
             val path = Path(); val b = hd.y; val l = hd.x - s; val r = hd.x + s
@@ -104,7 +104,7 @@ internal fun GenReg.reactionFx() {
     )
     fx(
         ModType.STINK_LINES, "Stink lines", R, "Wavy green stink lines rising off the element.",
-        listOf(n("count", "Lines", 1, 8, 3, TrackHint.PLAIN), speed("Rises / loop", 1, 4, 1)),
+        listOf(n("count", "Lines", 1, 8, 3, TrackHint.PLAIN), speed("Rises / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val cc = col("color"); val nl = i("count"); val lh = rad * 0.6f
             for (k in 0 until nl) {
@@ -122,7 +122,7 @@ internal fun GenReg.reactionFx() {
     )
     fx(
         ModType.BUZZING_FLIES, "Buzzing flies", R, "A few flies buzzing in loops around the head.",
-        listOf(n("count", "Flies", 1, 8, 3, TrackHint.PLAIN), speed("Laps", 1, 6, 2), seed()),
+        listOf(n("count", "Flies", 1, 8, 3, TrackHint.PLAIN), speed("Laps", 1, 6, 2), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val hd = anchorAt(0.5f, 0.1f); val r0 = rad * 0.45f
             for (k in 0 until i("count")) {
@@ -159,7 +159,7 @@ internal fun GenReg.reactionFx() {
     )
     fx(
         ModType.IDEA_BULB, "Idea bulb", R, "A light bulb pops on above the head.",
-        listOf(size("Bulb size", 0.4f), speed("Pops / loop", 1, 4, 1)),
+        listOf(size("Bulb size", 0.4f), speed("Pops / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val hd = anchorAt(0.5f, 0f); val s = rad * (0.15f + p("size") * 0.25f)
             val q = fr(sp * t); val on = q > 0.15f
@@ -180,7 +180,7 @@ internal fun GenReg.reactionFx() {
     )
     fx(
         ModType.RAIN_CLOUD, "Personal rain cloud", R, "A gloomy little cloud raining just on the element.",
-        listOf(size("Cloud size", 0.5f), speed("Rain", 1, 8, 2), seed()),
+        listOf(size("Cloud size", 0.5f), speed("Rain", 1, 8, 2), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val hd = anchorAt(0.5f, 0f); val s = rad * (0.7f + p("size") * 0.8f); val y = hd.y - s * 0.4f
             stroke(p, 0xAA6FA8DC.toInt(), u * 0.004f)
@@ -235,7 +235,7 @@ internal fun GenReg.reactionFx() {
     )
     fx(
         ModType.HYPNO_EYES, "Hypno eyes", R, "Spinning hypnosis spirals over the eyes.",
-        listOf(f("spread", "Eye distance", 0f, 1f, 0.35f, TrackHint.WIDTH), size("Eye size", 0.35f), speed("Turns", -8, 8, 2)),
+        listOf(f("spread", "Eye distance", 0f, 1f, 0.35f, TrackHint.WIDTH), size("Eye size", 0.35f), speed("Turns", -8, 8, 2), lineW(), lineSoft()),
         draw { c, p ->
             val ey = anchorAt(0.5f, 0.35f); val dx = rad * p("spread"); val r = rad * (0.08f + p("size") * 0.25f)
             for (side in listOf(-1f, 1f)) {
@@ -252,7 +252,7 @@ internal fun GenReg.reactionFx() {
     )
     fx(
         ModType.THOUGHT_BUBBLE, "Thought bubble", R, "A thought bubble with your text, with little bubbles leading up to it.",
-        listOf(size("Bubble size", 0.5f), speed("Bobs", 0, 4, 1)),
+        listOf(size("Bubble size", 0.5f), speed("Bobs", 0, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val hd = anchorAt(0.75f, 0f); val s = rad * (0.5f + p("size") * 0.6f)
             val bob = if (sp == 0) 0f else s * 0.04f * osc(sp)
@@ -272,7 +272,7 @@ internal fun GenReg.reactionFx() {
     )
     fx(
         ModType.ELECTROCUTED, "Electrocuted", R, "Zapped! The element flashes negative while bolts crackle around it.",
-        listOf(amount(def = 0.8f), speed("Zaps / loop", 1, 16, 8), seed()),
+        listOf(amount(def = 0.8f), speed("Zaps / loop", 1, 16, 8), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val st = step(n * 2); val zap = st % 2 == 0
             if (zap && amt > 0.5f) layerCm(c, p, floatArrayOf(-1f, 0f, 0f, 0f, 255f, 0f, -1f, 0f, 0f, 255f, 0f, 0f, -1f, 0f, 255f, 0f, 0f, 0f, 1f, 0f))
@@ -310,7 +310,7 @@ internal fun GenReg.memeFx() {
     val M = ModGroup.MEME
     fx(
         ModType.WANTED, "Wanted poster", M, "The element on an old wanted poster with your text.",
-        listOf(amount("Age", 0.7f), speed("Sways", 0, 4, 0)),
+        listOf(amount("Age", 0.7f), speed("Sways", 0, 4, 0), lineW(), lineSoft()),
         draw { c, p ->
             val fr0 = RectF(bounds); val pad = rad * 0.25f
             fr0.inset(-pad, -pad * 2.2f); fr0.offset(0f, pad * 0.3f)
@@ -354,7 +354,7 @@ internal fun GenReg.memeFx() {
     )
     fx(
         ModType.LOADING_SPINNER, "Loading...", M, "A loading spinner over the element, which is dimmed while it 'loads'.",
-        listOf(amount("Dim", 0.5f), speed("Turns", 1, 8, 2)),
+        listOf(amount("Dim", 0.5f), speed("Turns", 1, 8, 2), lineW(), lineSoft()),
         draw { c, p ->
             layerCm(c, p, floatArrayOf(1f - amt * 0.6f, 0f, 0f, 0f, 0f, 0f, 1f - amt * 0.6f, 0f, 0f, 0f, 0f, 0f, 1f - amt * 0.6f, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
             val r = rad * 0.25f
@@ -404,7 +404,7 @@ internal fun GenReg.memeFx() {
     )
     fx(
         ModType.STARBURST_BADGE, "Starburst badge", M, "A spinning sale-style badge with your text.",
-        listOf(size("Badge size", 0.4f), speed("Turns", -4, 4, 1)),
+        listOf(size("Badge size", 0.4f), speed("Turns", -4, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val bp = anchorAt(0.9f, 0.1f); val r = rad * (0.2f + p("size") * 0.4f)
             val path = Path(); star(path, bp.x, bp.y, r, 16, 0.82f, TAU * sp * t / 16f)
@@ -418,7 +418,7 @@ internal fun GenReg.memeFx() {
     )
     fx(
         ModType.SECURITY_CAM, "Security camera", M, "Grainy greenish CCTV footage with a timestamp and REC dot.",
-        listOf(amount("Grain", 0.5f), speed("Grain changes", 1, 24, 12), seed()),
+        listOf(amount("Grain", 0.5f), speed("Grain changes", 1, 24, 12), seed(), lineW(), lineSoft()),
         draw { c, p ->
             layerCm(c, p, grayCm(0.85f, 1f, 0.85f, 1.1f, 10f))
             val fr0 = frame; val st = step(n)
@@ -440,7 +440,7 @@ internal fun GenReg.memeFx() {
     )
     fx(
         ModType.SAD_MODE, "Sad mode", M, "Washed-out blue gloom with gentle rain, for those moments.",
-        listOf(amount(def = 0.8f), speed("Rain", 1, 8, 2), seed()),
+        listOf(amount(def = 0.8f), speed("Rain", 1, 8, 2), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val k = amt
             layerCm(c, p, floatArrayOf(
@@ -511,7 +511,7 @@ internal fun GenReg.memeFx() {
     )
     fx(
         ModType.ERROR_POPUP, "Error popup", M, "Old-school error dialogs piling up with your message.",
-        listOf(n("count", "Windows", 1, 10, 4, TrackHint.PLAIN), speed("Piles / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Windows", 1, 10, 4, TrackHint.PLAIN), speed("Piles / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val nw = i("count"); val q = fr(sp * t); val shown = (q * (nw + 2)).toInt().coerceAtMost(nw)
             val ww = rad * 1.1f; val wh = ww * 0.45f; val msg = m.text.ifBlank { "Error" }
@@ -556,7 +556,7 @@ internal fun GenReg.memeFx() {
     )
     fx(
         ModType.CHART_UP, "Stonks", M, "A green chart arrow shooting up behind the element.",
-        listOf(ch("dir", "Direction", 0, "Up", "Down"), speed("Draws / loop", 1, 4, 1), seed()),
+        listOf(ch("dir", "Direction", 0, "Up", "Down"), speed("Draws / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fr0 = frame; val up = i("dir") == 0; val q = fr(sp * t); val e = sm(0f, 0.7f, q)
             val pts = 10; val path = Path(); var lx = 0f; var ly = 0f; var ox = 0f; var oy = 0f

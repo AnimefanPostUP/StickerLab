@@ -91,7 +91,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.DRONE_HUD, "Drone HUD", K,
         "A drone camera's overlay: height, distance, battery, gimbal angle, a tilting horizon line and a center reticle.",
-        listOf(b("horizon", "Horizon line", true), speed("Drifts", 0, 4, 1)),
+        listOf(b("horizon", "Horizon line", true), speed("Drifts", 0, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val pad = mn * 0.04f; val ts = mn * 0.04f; val hc = col("color")
             val lw = max(1f, u * 0.003f); val ox = r.centerX(); val oy = r.centerY()
@@ -129,7 +129,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.HISTOGRAM, "Histogram", K,
         "A live RGB histogram of the picture in a see-through box in a corner, like a camera's exposure display.",
-        listOf(ch("corner", "Corner", 3, "Top left", "Top right", "Bottom left", "Bottom right"), size("Box size", 0.4f), b("lum", "Brightness line", true)),
+        listOf(ch("corner", "Corner", 3, "Top left", "Top right", "Bottom left", "Bottom right"), size("Box size", 0.4f), b("lum", "Brightness line", true), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val bw = mn * (0.3f + 0.35f * p("size")); val bh = bw * 0.55f; val mg = mn * 0.04f
             val corner = i("corner")
@@ -176,7 +176,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.PEEK_FINGERS, "Peeking through fingers", K,
         "Too scary to watch: two hands cover the screen and the fingers spread apart to peek, then close again.",
-        listOf(f("open", "Spread", 0f, 1f, 0.7f), b("blur", "Out of focus", true), speed("Peeks / loop", 1, 6, 2)),
+        listOf(f("open", "Spread", 0f, 1f, 0.7f), b("blur", "Out of focus", true), speed("Peeks / loop", 1, 6, 2), lineW()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val k = p("open") * pulse(n)
             val skin = col("color"); val dark = mix(skin, 0xFF3A2218.toInt(), 0.35f)
@@ -205,7 +205,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.CHAIN_FENCE, "Chain-link fence", K,
         "Seen through a chain-link fence close to the camera: a soft, out-of-focus diamond mesh that sways a little.",
-        listOf(size("Mesh size", 0.4f), f("blur", "Out of focus", 0f, 1f, 0.6f), speed("Sways", 0, 4, 1)),
+        listOf(size("Mesh size", 0.4f), f("blur", "Out of focus", 0f, 1f, 0.6f), speed("Sways", 0, 4, 1), lineW()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val s = mn * (0.06f + 0.14f * p("size")); val wc = col("color")
             val dx = if (sp == 0) 0f else osc(n) * s * 0.2f; val dy = if (sp == 0) 0f else osc(n, 0.25f) * s * 0.08f
@@ -297,7 +297,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.LOCK_SCREEN, "Lock screen", K,
         "A phone's lock screen over the view: a padlock, a big clock and date, notification cards and a swipe-up bar.",
-        listOf(n("count", "Notifications", 0, 3, 2, TrackHint.PLAIN), b("dim", "Darken", true)),
+        listOf(n("count", "Notifications", 0, 3, 2, TrackHint.PLAIN), b("dim", "Darken", true), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val ox = r.centerX(); val pad = mn * 0.05f
             if (p("dim") > 0.5f) { linGrad(p, 0f, r.top, 0f, r.bottom, intArrayOf(0x88000000.toInt(), 0x22000000, 0x66000000)); c.drawRect(r, p); p.shader = null }
@@ -382,7 +382,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.VERSUS_HUD, "Fighting game HUD", K,
         "A fighting game's HUD: two health bars that drain with hits, player names, a round timer and markers, and ROUND 1 / FIGHT! at the start.",
-        listOf(b("intro", "ROUND / FIGHT intro", true), speed("Rounds / loop", 1, 4, 1)),
+        listOf(b("intro", "ROUND / FIGHT intro", true), speed("Rounds / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val q = fr(n * t); val pad = mn * 0.04f; val bh = mn * 0.045f; val tw = mn * 0.14f
             val bw = (r.width() - pad * 2f - tw) / 2f - pad * 0.5f; val hc = col("color"); val ox = r.centerX(); val y0 = r.top + pad
@@ -418,7 +418,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.RACING_HUD, "Racing HUD", K,
         "A racing game's HUD: speedometer with a swinging needle and gear, lap counter, lap time, position and a mini track map.",
-        listOf(b("map", "Track map", true), speed("Laps / loop", 1, 4, 1)),
+        listOf(b("map", "Track map", true), speed("Laps / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val q = fr(n * t); val pad = mn * 0.04f; val ts = mn * 0.045f
             val v = 150f + 90f * osc(n * 2, 0.1f) + 20f * osc(n * 5)
@@ -467,7 +467,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.BATTLE_MENU, "Battle menu", K,
         "A retro role-playing battle: a command box with a moving cursor, the party's HP and MP bars, and a damage number popping up.",
-        listOf(b("damage", "Damage numbers", true), speed("Turns / loop", 1, 6, 2)),
+        listOf(b("damage", "Damage numbers", true), speed("Turns / loop", 1, 6, 2), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val boxH = r.height() * 0.32f; val pad = mn * 0.025f; val bc = col("color")
             val box = RectF(r.left + pad, r.bottom - pad - boxH, r.right - pad, r.bottom - pad)
@@ -505,7 +505,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.HANDHELD_CONSOLE, "Handheld console", K,
         "The view on a handheld game console: a plastic body with a dark bezel, a d-pad, A and B buttons and a power light.",
-        listOf(size("Body", 0.4f), b("led", "Power light", true), speed("Button presses", 0, 8, 2)),
+        listOf(size("Body", 0.4f), b("led", "Power light", true), speed("Button presses", 0, 8, 2), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val side = mn * (0.16f + 0.16f * p("size")); val m0 = mn * 0.06f; val bc = col("color")
             val bez = RectF(r.left + side, r.top + m0 * 0.6f, r.right - side, r.bottom - m0 * 0.8f)
@@ -539,7 +539,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.LAPTOP, "Laptop screen", K,
         "The view on a laptop: a dark bezel with a webcam dot, the hinge and a slice of the keyboard at the bottom.",
-        listOf(size("Bezel", 0.3f), b("keys", "Keyboard", true)),
+        listOf(size("Bezel", 0.3f), b("keys", "Keyboard", true), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val bz = mn * (0.025f + 0.05f * p("size")); val bc = col("color")
             val kb = if (p("keys") > 0.5f) r.height() * 0.2f else bz * 1.5f; val baseTop = r.bottom - kb
@@ -571,7 +571,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.GROUND_GLASS, "Ground glass", K,
         "Looking down into a twin-lens camera: a square, mirrored picture on ground glass with a grid and a bright middle, dark hood around.",
-        listOf(b("mirror", "Mirrored", true), b("grid", "Grid", true), amount("Edge falloff", 0.5f), speed("Sways", 0, 4, 1)),
+        listOf(b("mirror", "Mirrored", true), b("grid", "Grid", true), amount("Edge falloff", 0.5f), speed("Sways", 0, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val s = mn * 0.84f
             val ox = r.centerX() + (if (sp == 0) 0f else osc(n) * mn * 0.01f); val oy = r.centerY() + (if (sp == 0) 0f else osc(n, 0.25f) * mn * 0.006f)
@@ -609,7 +609,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.COCKPIT, "Cockpit window", K,
         "Inside a spaceship cockpit: a window with struts, side panels with blinking lights, and a glowing HUD reticle and readouts.",
-        listOf(b("hud", "HUD", true), speed("Blinks / loop", 1, 12, 4)),
+        listOf(b("hud", "HUD", true), speed("Blinks / loop", 1, 12, 4), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val fc = col("color"); val hc = col("hud")
             val mg = mn * 0.05f; val c0 = mn * 0.15f; val wb = r.bottom - r.height() * 0.25f
@@ -652,7 +652,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.CAR_DASHBOARD, "Driver's view", K,
         "From the driver's seat: windshield pillars and the mirror, the dashboard with two gauges, and the steering wheel, bumping a little.",
-        listOf(b("wheel", "Steering wheel", true), speed("Bumps", 0, 8, 3)),
+        listOf(b("wheel", "Steering wheel", true), speed("Bumps", 0, 8, 3), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val dc = col("color"); val w = r.width(); val h = r.height()
             c.save(); c.translate(0f, if (sp == 0) 0f else osc(n * 2) * mn * 0.004f)
@@ -691,7 +691,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.STORYBOARD, "Storyboard panel", K,
         "The view as a sketched storyboard panel on paper: a pencil frame, scene and shot numbers, a camera arrow and notes.",
-        listOf(b("notes", "Notes", true), speed("Line boil", 0, 12, 6)),
+        listOf(b("notes", "Notes", true), speed("Line boil", 0, 12, 6), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val paper = col("color"); val pencil = 0xFF3D3D40.toInt()
             val hdr = mn * 0.1f; val ftr = if (p("notes") > 0.5f) r.height() * 0.22f else mn * 0.05f; val side = mn * 0.05f
@@ -729,7 +729,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.TRADING_CARD, "Trading card", K,
         "The view as a collectible card: a name banner with HP and a type gem, a stats box, and a shiny holo sheen sweeping over the border.",
-        listOf(b("stats", "Stats box", true), speed("Shines / loop", 1, 4, 1)),
+        listOf(b("stats", "Stats box", true), speed("Shines / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val bw = mn * 0.05f; val top = mn * 0.13f; val bc = col("color")
             val bot = if (p("stats") > 0.5f) r.height() * 0.25f else bw
@@ -825,7 +825,7 @@ internal fun GenReg.thirteenthFxC() {
     fx(
         ModType.EDIT_TIMELINE, "Editing timeline", K,
         "A video editor: the view in the preview window, a timecode, and tracks of clips below with a playhead running across.",
-        listOf(n("tracks", "Tracks", 2, 5, 3, TrackHint.PLAIN), speed("Plays / loop", 1, 4, 1)),
+        listOf(n("tracks", "Tracks", 2, 5, 3, TrackHint.PLAIN), speed("Plays / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val q = fr(n * t); val pad = mn * 0.03f
             fill(p, 0xFF1E1F23.toInt()); c.drawRect(r, p)

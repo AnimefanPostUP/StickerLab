@@ -350,7 +350,7 @@ internal fun GenReg.eleventhFxB() {
     fx(
         ModType.ZOETROPE, "Zoetrope", ModGroup.CAMERA,
         "Copies of the element at different moments spin around a drum and flicker past its slits, like a Victorian zoetrope.",
-        listOf(n("count", "Frames", 6, 24, 12, TrackHint.PLAIN), size("Drum size", 0.5f), b("slits", "Slits", true), speed("Turns / loop", -4, 4, 1)),
+        listOf(n("count", "Frames", 6, 24, 12, TrackHint.PLAIN), size("Drum size", 0.5f), b("slits", "Slits", true), speed("Turns / loop", -4, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val nc = i("count"); val rx = rad * (0.9f + p("size") * 0.9f); val ry = rx * 0.28f
             val sc = (TAU * rx / nc / max(bounds.width(), bounds.height())) * 0.85f
@@ -417,7 +417,7 @@ internal fun GenReg.eleventhFxB() {
     fx(
         ModType.SNOW_GLOBE, "Snow globe", E,
         "Inside a snow globe: shaken, the snow swirls up and settles slowly back down.",
-        listOf(size("Globe size", 0.5f), n("count", "Snowflakes", 10, 200, 70, TrackHint.PLAIN), speed("Shakes / loop", 1, 4, 1), seed()),
+        listOf(size("Globe size", 0.5f), n("count", "Snowflakes", 10, 200, 70, TrackHint.PLAIN), speed("Shakes / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val gr = rad * (1.05f + p("size") * 0.6f)
             val gx = bounds.centerX(); val gy = bounds.bottom - gr * 0.8f
@@ -450,7 +450,7 @@ internal fun GenReg.eleventhFxB() {
     fx(
         ModType.HOLO_PROJECTOR, "Hologram projector", L,
         "Beamed up from a projector: see-through blue light, scan lines, flicker and the odd glitch.",
-        listOf(amount("Flicker", 0.5f), f("lines", "Scan lines", 0f, 1f, 0.5f), b("base", "Projector", true), speed("Glitches / loop", 0, 8, 2)),
+        listOf(amount("Flicker", 0.5f), f("lines", "Scan lines", 0f, 1f, 0.5f), b("base", "Projector", true), speed("Glitches / loop", 0, 8, 2), lineW(), lineSoft()),
         draw { c, p ->
             val hc = col("color"); val bw = bounds.width(); val bh = bounds.height()
             val ex = bounds.centerX(); val ey = bounds.bottom + bh * 0.08f; val ew = bw * 0.22f
@@ -485,7 +485,7 @@ internal fun GenReg.eleventhFxB() {
     fx(
         ModType.TRACTOR_BEAM, "Tractor beam", E,
         "A flying saucer beams the element up, wobbling and stretching, then sets it back down.",
-        listOf(f("lift", "Lift height", 0f, 1f, 0.5f, TrackHint.WIDTH), size("Saucer size", 0.4f), speed("Lifts / loop", 1, 4, 1)),
+        listOf(f("lift", "Lift height", 0f, 1f, 0.5f, TrackHint.WIDTH), size("Saucer size", 0.4f), speed("Lifts / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val bw = bounds.width(); val bh = bounds.height(); val q = fr(n * t)
             val up = sm(0.1f, 0.45f, q) * (1f - sm(0.6f, 0.95f, q))

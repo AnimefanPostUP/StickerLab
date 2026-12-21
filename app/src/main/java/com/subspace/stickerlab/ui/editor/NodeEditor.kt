@@ -1501,7 +1501,7 @@ private fun AddNodePanel(
     fun fitOf(d: NodeDef, t: ST) = if (intoInput) nodeFitOut(d, t) else nodeFit(d, t)
     var query by remember { mutableStateOf("") }
     var cat by remember { mutableStateOf(NodeCat.INPUT) }
-    // opened from a wire dropped on the canvas: only the nodes it can go into (on by default)
+    // opened from a wire dropped on the canvas: the nodes it can not go into are grayed out (on by default)
     var fitOnly by remember { mutableStateOf(true) }
     LaunchedEffect(visible) { if (visible) { query = ""; fitOnly = true } }
     com.subspace.stickerlab.ui.common.HoverPanel(
@@ -1545,8 +1545,9 @@ private fun AddNodePanel(
     ) {
         val list = NodeLib.all.filter { it.id != NodeLib.OUTPUT }.filter {
             if (query.isBlank()) it.cat == cat else it.label.contains(query, true) || it.desc.contains(query, true)
-        }.filter { fromType == null || !fitOnly || fitOf(it, fromType) != NodeFit.NONE }
-        if (list.isEmpty()) Text(if (fromType != null && fitOnly) "No node here fits the wire (turn off the filter for all)." else "No node matches.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
+        }
+        // the filter only grays out what does not fit the wire: nothing is hidden
+        if (list.isEmpty()) Text("No node matches.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
         // sub-headings where a category has them (in their order of first use)
         val sections = if (query.isBlank()) list.groupBy { nodeSubgroup(it.id) }.toList() else listOf(null to list)
         Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -42,7 +42,7 @@ internal fun GenReg.overlayFx() {
     )
     fx(
         ModType.BUBBLES, "Soap bubbles", O, "Shiny bubbles floating up and wobbling.",
-        listOf(cnt(14, 50), size("Bubble size", 0.4f), speed("Rises / loop", 1, 6, 1), seed()),
+        listOf(cnt(14, 50), size("Bubble size", 0.4f), speed("Rises / loop", 1, 6, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fr0 = frame; val s0 = (0.02f + p("size") * 0.06f) * u
             for (k in 0 until i("count")) {
@@ -114,7 +114,7 @@ internal fun GenReg.overlayFx() {
     )
     fx(
         ModType.LENS_DROPS, "Raindrops on lens", O, "Drops of water on the glass, running down now and then.",
-        listOf(cnt(12, 40), size("Drop size", 0.4f), speed("Runs / loop", 1, 4, 1), seed()),
+        listOf(cnt(12, 40), size("Drop size", 0.4f), speed("Runs / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fr0 = frame; val s0 = (0.01f + p("size") * 0.04f) * u
             for (k in 0 until i("count")) {
@@ -134,7 +134,7 @@ internal fun GenReg.overlayFx() {
     )
     fx(
         ModType.BOKEH_LIGHTS, "Bokeh lights", O, "Soft out-of-focus light circles drifting and breathing.",
-        listOf(cnt(12, 40), size("Circle size", 0.5f), speed("Drift", 1, 4, 1), b("rainbow", "Colorful", true), seed()),
+        listOf(cnt(12, 40), size("Circle size", 0.5f), speed("Drift", 1, 4, 1), b("rainbow", "Colorful", true), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fr0 = frame; val s0 = (0.03f + p("size") * 0.1f) * u; val cc = col("color"); val rb = p("rainbow") > 0.5f
             for (k in 0 until i("count")) {
@@ -180,7 +180,7 @@ internal fun GenReg.overlayFx() {
     )
     fx(
         ModType.BALLOONS, "Balloons", O, "Party balloons floating up past the element.",
-        listOf(cnt(6, 20), size("Balloon size", 0.4f), speed("Rises / loop", 1, 4, 1), seed()),
+        listOf(cnt(6, 20), size("Balloon size", 0.4f), speed("Rises / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fr0 = frame; val s = (0.03f + p("size") * 0.07f) * u
             for (k in 0 until i("count")) {
@@ -255,7 +255,7 @@ internal fun GenReg.overlayFx() {
     )
     fx(
         ModType.PAPER_PLANES, "Paper planes", O, "Paper planes gliding by in loops and swoops.",
-        listOf(cnt(3, 10), size("Plane size", 0.4f), speed("Flights", 1, 4, 1), seed()),
+        listOf(cnt(3, 10), size("Plane size", 0.4f), speed("Flights", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fr0 = frame; val s = (0.02f + p("size") * 0.05f) * u
             for (k in 0 until i("count")) {
@@ -319,7 +319,7 @@ internal fun GenReg.overlayFx() {
     )
     fx(
         ModType.RAINBOW_ARC, "Rainbow arc", O, "A rainbow arching behind the element (Shimmer: the colors pulse).",
-        listOf(f("amount", "Opacity", 0f, 1f, 0.8f), size("Size", 0.6f), speed("Shimmer", 0, 4, 0)),
+        listOf(f("amount", "Opacity", 0f, 1f, 0.8f), size("Size", 0.6f), speed("Shimmer", 0, 4, 0), lineW(), lineSoft()),
         draw { c, p ->
             val r = rad * (0.8f + p("size") * 0.8f); val bw = r * 0.06f
             val cols = intArrayOf(0xFFFF4040.toInt(), 0xFFFF9A30.toInt(), 0xFFFFE640.toInt(), 0xFF4CD964.toInt(), 0xFF3AA0FF.toInt(), 0xFF7A5CFF.toInt())
@@ -335,7 +335,7 @@ internal fun GenReg.overlayFx() {
     )
     fx(
         ModType.PULSE_RINGS, "Pulse rings", O, "Rings rippling out from the element like a signal.",
-        listOf(n("count", "Rings", 1, 6, 3, TrackHint.PLAIN), size("Reach", 0.5f), speed("Pulses", 1, 6, 1)),
+        listOf(n("count", "Rings", 1, 6, 3, TrackHint.PLAIN), size("Reach", 0.5f), speed("Pulses", 1, 6, 1), lineW(), lineSoft()),
         draw { c, p ->
             val reach = rad * (1f + p("size") * 1.5f); val cc = col("color"); val nr = i("count")
             for (k in 0 until nr) {
@@ -349,7 +349,7 @@ internal fun GenReg.overlayFx() {
     )
     fx(
         ModType.ATOM_ORBITS, "Atom orbits", O, "Electrons whizzing around the element on tilted orbits.",
-        listOf(n("count", "Orbits", 1, 5, 3, TrackHint.PLAIN), size("Orbit size", 0.5f), speed("Laps", 1, 6, 1)),
+        listOf(n("count", "Orbits", 1, 5, 3, TrackHint.PLAIN), size("Orbit size", 0.5f), speed("Laps", 1, 6, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = rad * (0.8f + p("size") * 0.6f); val cc = col("color"); val no = i("count")
             for (k in 0 until no) {

@@ -63,7 +63,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.FILM_LEADER, "Film leader", K,
         "The countdown before an old movie: big numbers under a sweeping clock hand, then the picture.",
-        listOf(n("count", "Start at", 3, 9, 5, TrackHint.PLAIN), f("length", "Countdown part", 0.2f, 0.9f, 0.5f, TrackHint.WIDTH), speed("Times / loop", 1, 2, 1)),
+        listOf(n("count", "Start at", 3, 9, 5, TrackHint.PLAIN), f("length", "Countdown part", 0.2f, 0.9f, 0.5f, TrackHint.WIDTH), speed("Times / loop", 1, 2, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val ln = p("length"); if (q >= ln) return@draw false
             val start = i("count"); val steps = max(1, start - 1)
@@ -87,7 +87,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.VIEWFINDER, "Camera viewfinder", K,
         "A photo camera's screen: thirds grid, focus brackets that snap onto the element and turn green, battery and settings.",
-        listOf(b("grid", "Thirds grid", true), b("info", "Readouts", true), speed("Focuses / loop", 0, 4, 1)),
+        listOf(b("grid", "Thirds grid", true), b("info", "Readouts", true), speed("Focuses / loop", 0, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val lc = col("color"); val lw = max(1f, u * 0.003f); val mn = min(r.width(), r.height())
             if (p("grid") > 0.5f) {
@@ -128,7 +128,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.VIDEO_CALL, "Video call", K,
         "The view as a video call: a name tag, call timer, a small self view, and mute, camera and red hang-up buttons.",
-        listOf(b("self", "Self view", true), b("buttons", "Call buttons", true), speed("Speaking pulses", 0, 8, 2)),
+        listOf(b("self", "Self view", true), b("buttons", "Call buttons", true), speed("Speaking pulses", 0, 8, 2), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val pad = mn * 0.04f; val ts = mn * 0.045f
             if (sp > 0) {
@@ -169,7 +169,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.STORY_BARS, "Story", K,
         "The view as a social media story: progress bars filling at the top, a round profile picture and name, and a reply bar.",
-        listOf(n("count", "Segments", 1, 8, 3, TrackHint.PLAIN), b("reply", "Reply bar", true), speed("Times / loop", 1, 4, 1)),
+        listOf(n("count", "Segments", 1, 8, 3, TrackHint.PLAIN), b("reply", "Reply bar", true), speed("Times / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val pad = mn * 0.03f; val ns = i("count"); val gap = mn * 0.01f
             linGrad(p, 0f, r.top, 0f, r.top + r.height() * 0.2f, intArrayOf(0x66000000, 0)); c.drawRect(r.left, r.top, r.right, r.top + r.height() * 0.2f, p)
@@ -209,7 +209,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.LIVE_STREAM, "Live stream", K,
         "A live stream: a red LIVE badge and viewer count, chat messages scrolling up and hearts floating up the side.",
-        listOf(b("chat", "Chat", true), b("hearts", "Floating hearts", true), speed("Messages / loop", 1, 12, 4), seed()),
+        listOf(b("chat", "Chat", true), b("hearts", "Floating hearts", true), speed("Messages / loop", 1, 12, 4), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val pad = mn * 0.035f; val ts = mn * 0.042f
             p.reset(); p.textSize = ts; p.typeface = Typeface.DEFAULT_BOLD; val lw = p.measureText("LIVE")
@@ -254,7 +254,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.GAME_HUD, "Game HUD", K,
         "A video game overlay: a score that ticks up, lives, a radar minimap, an ammo counter and an XP bar.",
-        listOf(b("map", "Minimap", true), n("lives", "Lives", 0, 5, 3, TrackHint.PLAIN), b("xp", "XP bar", true), speed("Score ticks", 1, 16, 4)),
+        listOf(b("map", "Minimap", true), n("lives", "Lives", 0, 5, 3, TrackHint.PLAIN), b("xp", "XP bar", true), speed("Score ticks", 1, 16, 4), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val pad = mn * 0.04f; val ts = mn * 0.05f; val q = fr(n * t); val st = step(n)
             lbl(c, p, "SCORE", r.left + pad, r.top + pad + ts * 0.4f, ts * 0.7f, 0xFFFFD23F.toInt())
@@ -298,7 +298,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.TELESCOPE, "Telescope", K,
         "Looking through a telescope: one round, magnified view with a reticle, drifting over the scene, dark all around.",
-        listOf(size("View size", 0.6f), f("zoom", "Zoom", 1f, 3f, 1.6f), b("reticle", "Reticle", true), speed("Drifts", 0, 4, 1)),
+        listOf(size("View size", 0.6f), f("zoom", "Zoom", 1f, 3f, 1.6f), b("reticle", "Reticle", true), speed("Drifts", 0, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val rr = mn * (0.25f + 0.25f * p("size")); val z = p("zoom")
             val sx = r.centerX(); val sy = r.centerY()
@@ -326,7 +326,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.OLD_TV, "Old TV set", K,
         "The view inside a chunky old TV set: rounded screen, cabinet, knobs and a speaker grille, with glare on the glass.",
-        listOf(size("Cabinet", 0.4f), ch("look", "Cabinet", 0, "Wood", "Cream plastic", "Silver"), b("glare", "Glass glare", true)),
+        listOf(size("Cabinet", 0.4f), ch("look", "Cabinet", 0, "Wood", "Cream plastic", "Silver"), b("glare", "Glass glare", true), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val m0 = (0.03f + p("size") * 0.09f) * mn; val side = m0 * 3.2f
             val sc = RectF(r.left + m0, r.top + m0, r.right - side, r.bottom - m0 * 1.2f); val rad = mn * 0.08f
@@ -367,7 +367,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.PHONE_FRAME, "Phone screen", K,
         "The view on a phone: a bezel with rounded corners, a camera notch or hole, a status bar with time, signal and battery, and a home bar.",
-        listOf(size("Bezel", 0.3f), ch("camera", "Camera", 0, "Notch", "Hole", "None"), b("status", "Status bar", true)),
+        listOf(size("Bezel", 0.3f), ch("camera", "Camera", 0, "Notch", "Hole", "None"), b("status", "Status bar", true), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val bz = (0.015f + p("size") * 0.05f) * mn; val bc = col("color")
             val inner = RectF(r.left + bz, r.top + bz, r.right - bz, r.bottom - bz); val rad = bz * 2.5f + mn * 0.03f
@@ -403,7 +403,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.APP_WINDOW, "App window", K,
         "The view in a desktop app window: a title bar with buttons and a file name, and a mouse pointer wandering around.",
-        listOf(ch("look", "Style", 0, "Light", "Dark", "Retro"), b("cursor", "Mouse pointer", true), speed("Pointer moves", 1, 4, 1)),
+        listOf(ch("look", "Style", 0, "Light", "Dark", "Retro"), b("cursor", "Mouse pointer", true), speed("Pointer moves", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val th = mn * 0.07f; val look = i("look"); val title = m.text.ifBlank { "untitled" }
             val bar = when (look) { 0 -> 0xFFE9E9EC.toInt(); 1 -> 0xFF2B2D31.toInt(); else -> 0xFFD4D0C8.toInt() }
@@ -447,7 +447,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.SLIDE_PROJECTOR, "Slide projector", K,
         "A projected slide: warm bulb light, dim edges and a plastic slide mount; now and then it clunks out and the next slide drops in.",
-        listOf(amount("Warm light", 0.6f), b("mount", "Slide mount", true), speed("Slide changes", 0, 4, 1)),
+        listOf(amount("Warm light", 0.6f), b("mount", "Slide mount", true), speed("Slide changes", 0, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val q = if (sp == 0) -1f else fr(n * t); val ww = r.width() * 1.06f
             if (q in 0f..0.2f) { fill(p, 0xFF050505.toInt()); c.drawRect(r, p) }
@@ -492,7 +492,7 @@ internal fun GenReg.twelfthFxB() {
         "A small inset of the view in a corner, zoomed in on the element, like a replay or a streamer's camera.",
         listOf(
             size("Inset size", 0.35f), ch("corner", "Corner", 1, "Top left", "Top right", "Bottom left", "Bottom right"),
-            b("zoom", "Zoom on the element", true), speed("Slides in / loop", 0, 4, 0),
+            b("zoom", "Zoom on the element", true), speed("Slides in / loop", 0, 4, 0), lineW(), lineSoft()
         ),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val iw = r.width() * (0.2f + 0.3f * p("size")); val ih = iw * r.height() / r.width()
@@ -519,7 +519,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.INSTANT_REPLAY, "Instant replay", K,
         "Sports replay graphics: a striped banner wipes across with the word, then a corner badge and slow-motion bars stay.",
-        listOf(b("badge", "Corner badge", true), b("bars", "Slow-motion bars", true), speed("Replays / loop", 1, 4, 1)),
+        listOf(b("badge", "Corner badge", true), b("bars", "Slow-motion bars", true), speed("Replays / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val q = fr(n * t); val mc = col("color"); val ac = col("accent")
             val word = m.text.ifBlank { "REPLAY" }; val ox = r.centerX(); val oy = r.centerY()
@@ -587,7 +587,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.VIDEO_PLAYER, "Video player", K,
         "A video player's controls over the view: a progress bar with a moving playhead, pause, volume, time and fullscreen buttons.",
-        listOf(b("hide", "Hide now and then", false), speed("Plays / loop", 1, 4, 1)),
+        listOf(b("hide", "Hide now and then", false), speed("Plays / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val q = fr(n * t)
             val vis = if (p("hide") > 0.5f) 1f - sm(0.45f, 0.52f, q) * (1f - sm(0.88f, 0.95f, q)) else 1f
@@ -623,7 +623,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.ARCADE_SCREEN, "Arcade screen", K,
         "An arcade cabinet screen: 1UP and HI-SCORE at the top, a blinking INSERT COIN, credits, and a neon bezel.",
-        listOf(b("bezel", "Neon bezel", true), speed("Blinks / loop", 1, 16, 4)),
+        listOf(b("bezel", "Neon bezel", true), speed("Blinks / loop", 1, 16, 4), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val ts = mn * 0.05f; val pad = mn * 0.05f; val nc = col("color")
             var bw = 0f
@@ -694,7 +694,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.PLANE_WINDOW, "Plane window", K,
         "Looking out of an airplane window: the rounded window in the cabin wall, with a shade that slides down and up.",
-        listOf(size("Window size", 0.6f), b("shade", "Window shade", true), speed("Shade moves", 0, 4, 1)),
+        listOf(size("Window size", 0.6f), b("shade", "Window shade", true), speed("Shade moves", 0, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); var ww = r.width() * (0.35f + 0.45f * p("size")); var wh = ww * 1.35f
             if (wh > r.height() * 0.9f) { val k = r.height() * 0.9f / wh; ww *= k; wh *= k }
@@ -722,7 +722,7 @@ internal fun GenReg.twelfthFxB() {
     fx(
         ModType.REARVIEW_MIRROR, "Rear-view mirror", K,
         "A car's rear-view mirror hangs at the top of the screen, showing the view mirrored, swaying a little; fuzzy dice optional.",
-        listOf(size("Mirror size", 0.5f), b("flip", "Mirrored", true), b("dice", "Fuzzy dice", false), speed("Sways", 0, 4, 1)),
+        listOf(size("Mirror size", 0.5f), b("flip", "Mirrored", true), b("dice", "Fuzzy dice", false), speed("Sways", 0, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mw = r.width() * (0.3f + 0.35f * p("size")); val mh = mw * 0.3f
             val mx0 = r.centerX(); val my0 = r.top + r.height() * 0.04f + mh * 0.6f; val fc = col("color")

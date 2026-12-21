@@ -164,7 +164,7 @@ internal fun GenReg.thirteenthFxA() {
     fx(
         ModType.RAINY_WINDOW, "Rainy window light", L,
         "Cool light through a rainy window: shadows of drops and trickles run down over the scene.",
-        listOf(amount(def = 0.6f), n("count", "Drops", 10, 120, 45, TrackHint.PLAIN), size("Drop size", 0.4f), speed("Runs / loop", 1, 4, 1), seed()),
+        listOf(amount(def = 0.6f), n("count", "Drops", 10, 120, 45, TrackHint.PLAIN), size("Drop size", 0.4f), speed("Runs / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val ds = u * (0.008f + p("size") * 0.025f)
             lay(c, p, cm = scaleCm(1f - 0.2f * amt, 1f - 0.1f * amt, 1f + 0.05f * amt))
@@ -249,7 +249,7 @@ internal fun GenReg.thirteenthFxA() {
     fx(
         ModType.CROWD_LIGHTS, "Crowd lights", L,
         "A concert crowd holds up glowing phone lights that sway together along the bottom of the screen.",
-        listOf(amount(def = 0.8f), n("count", "Lights", 4, 40, 14, TrackHint.PLAIN), b("arms", "Arms", true), speed("Sways / loop", 1, 6, 2), seed()),
+        listOf(amount(def = 0.8f), n("count", "Lights", 4, 40, 14, TrackHint.PLAIN), b("arms", "Arms", true), speed("Sways / loop", 1, 6, 2), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val cnt = i("count"); val lc = col("color"); val ac = col("arm"); val mn = min(r.width(), r.height())
             val len = r.height() * 0.28f; val gl = mn * 0.05f
@@ -271,7 +271,7 @@ internal fun GenReg.thirteenthFxA() {
     fx(
         ModType.LIGHT_PAINTING, "Light painting", L,
         "Long-exposure light painting: a glowing point loops across the screen, leaving a fading squiggly trail of light.",
-        listOf(amount(def = 0.85f), n("count", "Trails", 1, 3, 2, TrackHint.PLAIN), f("length", "Trail length", 0.05f, 0.9f, 0.4f, TrackHint.WIDTH), b("rainbow", "Rainbow", true), speed("Loops / loop", 1, 4, 1)),
+        listOf(amount(def = 0.85f), n("count", "Trails", 1, 3, 2, TrackHint.PLAIN), f("length", "Trail length", 0.05f, 0.9f, 0.4f, TrackHint.WIDTH), b("rainbow", "Rainbow", true), speed("Loops / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             if (amt <= 0f) return@draw false
             val r = scr(); val lc = col("color"); val rb = p("rainbow") > 0.5f; val segs = 60; val lw = max(1.5f, u * 0.006f)
@@ -296,7 +296,7 @@ internal fun GenReg.thirteenthFxA() {
     fx(
         ModType.LASER_GRID, "Laser grid", L,
         "Red security lasers criss-cross the screen and slowly slide, glowing in the haze, with bright dots where they meet the edges.",
-        listOf(amount(def = 0.8f), n("count", "Beams", 2, 16, 6, TrackHint.PLAIN), f("haze", "Haze", 0f, 1f, 0.3f), speed("Slides / loop", 1, 4, 1), seed()),
+        listOf(amount(def = 0.8f), n("count", "Beams", 2, 16, 6, TrackHint.PLAIN), f("haze", "Haze", 0f, 1f, 0.3f), speed("Slides / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             if (amt <= 0f) return@draw false
             val r = scr(); val lc = col("color"); val lw = max(1f, u * 0.003f); val nb = i("count")
@@ -346,7 +346,7 @@ internal fun GenReg.thirteenthFxA() {
     fx(
         ModType.MATCH_LIGHT, "Match light", L,
         "In the dark a match strikes with a flare, burns with a warm flicker that lights the scene, then goes out in a wisp of smoke.",
-        listOf(amount("Darkness", 0.85f), f("x", "Match across", 0f, 1f, 0.72f), b("match", "Show the match", true), speed("Matches / loop", 1, 4, 1)),
+        listOf(amount("Darkness", 0.85f), f("x", "Match across", 0f, 1f, 0.72f), b("match", "Show the match", true), speed("Matches / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val lc = col("color"); val mn = min(r.width(), r.height())
             val fl = 0.85f + 0.15f * tnoise(16, 0.4f)
@@ -469,7 +469,7 @@ internal fun GenReg.thirteenthFxA() {
     fx(
         ModType.SONAR_PING, "Sonar ping", L,
         "A submarine's sonar screen: dim green light, a ring sweeping out from the middle with a ping flash, blips lighting up as it passes.",
-        listOf(amount(def = 0.75f), n("count", "Blips", 0, 12, 5, TrackHint.PLAIN), b("grid", "Range rings", true), speed("Pings / loop", 1, 6, 2), seed()),
+        listOf(amount(def = 0.75f), n("count", "Blips", 0, 12, 5, TrackHint.PLAIN), b("grid", "Range rings", true), speed("Pings / loop", 1, 6, 2), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val gc = col("color"); val ox = r.centerX(); val oy = r.centerY()
             val maxR = hypot(r.width(), r.height()) * 0.55f; val rr = q * maxR; val lw = max(1f, u * 0.004f)
@@ -495,7 +495,7 @@ internal fun GenReg.thirteenthFxA() {
     fx(
         ModType.WELDING, "Welding light", L,
         "Harsh blue-white arc light flickers from off to the side while orange sparks fly in.",
-        listOf(amount(def = 0.75f), n("count", "Sparks", 0, 80, 30, TrackHint.PLAIN), ch("side", "From", 0, "Left", "Right"), speed("Bursts / loop", 1, 8, 2), seed()),
+        listOf(amount(def = 0.75f), n("count", "Sparks", 0, 80, 30, TrackHint.PLAIN), ch("side", "From", 0, "Left", "Right"), speed("Bursts / loop", 1, 8, 2), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val lc = col("color"); val sc = col("spark"); val st = step(n * 15) % (n * 15)
             val f = 0.35f + 0.65f * hash(st, 1); val dark = 1f - amt * 0.6f
@@ -555,7 +555,7 @@ internal fun GenReg.thirteenthFxA() {
     fx(
         ModType.TUNNEL_LIGHTS, "Tunnel lights", L,
         "Driving through a tunnel: rows of ceiling lamps streak past from the vanishing point, lighting the scene in rhythm.",
-        listOf(amount(def = 0.7f), n("count", "Lamps in view", 2, 10, 5, TrackHint.PLAIN), speed("Lamps / loop", 1, 8, 3)),
+        listOf(amount(def = 0.7f), n("count", "Lamps in view", 2, 10, 5, TrackHint.PLAIN), speed("Lamps / loop", 1, 8, 3), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val lc = col("color"); val nl = i("count"); val vx = r.centerX(); val vy = r.top + r.height() * 0.42f
             var lit = 0f
@@ -639,7 +639,7 @@ internal fun GenReg.thirteenthFxA() {
     fx(
         ModType.STAR_TRAILS, "Star trails", L,
         "A long-exposure night sky: stars draw circular trails around a point above the screen that grow over the loop, the scene dimmed.",
-        listOf(amount("Night", 0.6f), n("count", "Stars", 20, 300, 120, TrackHint.PLAIN), f("length", "Trail length", 0.1f, 1f, 0.5f), speed("Exposures / loop", 1, 4, 1), seed()),
+        listOf(amount("Night", 0.6f), n("count", "Stars", 20, 300, 120, TrackHint.PLAIN), f("length", "Trail length", 0.1f, 1f, 0.5f), speed("Exposures / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val dk = amt
             lay(c, p, cm = scaleCm(1f - dk * 0.6f, 1f - dk * 0.55f, 1f - dk * 0.35f))

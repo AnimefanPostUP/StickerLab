@@ -207,8 +207,8 @@ internal object NodeLib {
     /** Node [n]'s definition: its type's, or a Math stack's own (its steps' sockets and settings, [MathStack]). */
     fun of(n: GNode): NodeDef? = when {
         n.type in MathStack.TYPES && n.steps.isNotEmpty() -> MathStack.def(n.type, n.steps)
-        // an Effect stack with driven values: their sockets ([EffectDrives])
-        n.type == EFFECTS && n.drive.isNotEmpty() -> EffectDrives.def(n) ?: def(n.type)
+        // an Effect stack: a socket for every number value of its effects ([EffectDrives])
+        n.type == EFFECTS && n.mods.isNotEmpty() -> EffectDrives.def(n) ?: def(n.type)
         else -> def(n.type)
     }
 

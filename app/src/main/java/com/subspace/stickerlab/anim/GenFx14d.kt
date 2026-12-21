@@ -61,7 +61,7 @@ internal fun GenReg.fourteenthFxD() {
     fx(
         ModType.PAPARAZZI, "Paparazzi", L,
         "Camera flashes go off all around, each a quick white starburst that lights up the scene.",
-        listOf(n("count", "Flashes", 2, 30, 10, TrackHint.PLAIN), size("Flash size", 0.4f), speed("Rounds / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Flashes", 2, 30, 10, TrackHint.PLAIN), size("Flash size", 0.4f), speed("Rounds / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val fs = mn * (0.08f + p("size") * 0.25f); var glow = 0f
             for (k in 0 until i("count")) {
@@ -136,7 +136,7 @@ internal fun GenReg.fourteenthFxD() {
     fx(
         ModType.SPOTTED, "Spotted!", L,
         "A big red exclamation mark pops up above the element as the edges flash red, like a guard in a stealth game spotting you.",
-        listOf(size("Mark size", 0.5f), amount("Flash", 0.5f), speed("Times / loop", 1, 4, 1)),
+        listOf(size("Mark size", 0.5f), amount("Flash", 0.5f), speed("Times / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val pop = easeOutBack(sm(0f, 0.15f, q)) * (1f - sm(0.82f, 1f, q))
             val e = exp(-q * 5f) * amt; val red = col("color")
@@ -161,7 +161,7 @@ internal fun GenReg.fourteenthFxD() {
     fx(
         ModType.SANDSTORM, "Sandstorm", O,
         "A sandstorm blows across: drifting clouds of dust and streaks of grit racing sideways.",
-        listOf(amount(def = 0.6f), n("count", "Grit", 10, 200, 80, TrackHint.PLAIN), speed("Gusts / loop", 1, 6, 1), seed()),
+        listOf(amount(def = 0.6f), n("count", "Grit", 10, 200, 80, TrackHint.PLAIN), speed("Gusts / loop", 1, 6, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val sand = col("color"); val mn = min(fl.width(), fl.height())
             fill(p, withA(sand, ink(amt * 0.25f))); c.drawRect(fl, p)
@@ -242,7 +242,7 @@ internal fun GenReg.fourteenthFxD() {
     fx(
         ModType.METEOR_STRIKE, "Meteor strike", O,
         "A blazing meteor streaks down beside the element and hits with a flash, a shockwave and flying debris.",
-        listOf(size("Meteor size", 0.4f), ch("side", "Lands", 0, "Right", "Left"), speed("Strikes / loop", 1, 4, 1), seed()),
+        listOf(size("Meteor size", 0.4f), ch("side", "Lands", 0, "Right", "Left"), speed("Strikes / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val q = fr(n * t); val sg = if (i("side") == 0) 1f else -1f
             val tx = bounds.centerX() + sg * rad * 1.1f; val ty = bounds.bottom
@@ -274,7 +274,7 @@ internal fun GenReg.fourteenthFxD() {
     fx(
         ModType.WINDY_DAY, "Windy day", O,
         "Leaves and paper scraps whip across in the wind, spinning, with swooshing gust lines.",
-        listOf(n("count", "Pieces", 3, 60, 18, TrackHint.PLAIN), size("Piece size", 0.35f), speed("Gusts / loop", 1, 6, 1), seed()),
+        listOf(n("count", "Pieces", 3, 60, 18, TrackHint.PLAIN), size("Piece size", 0.35f), speed("Gusts / loop", 1, 6, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val mn = min(fl.width(), fl.height()); val s0 = mn * (0.012f + p("size") * 0.03f)
             for (k in 0 until 5) {
@@ -300,7 +300,7 @@ internal fun GenReg.fourteenthFxD() {
     fx(
         ModType.TUMBLEWEED, "Tumbleweed", O,
         "Tumbleweeds bounce and roll past along the ground, kicking up little puffs of dust.",
-        listOf(n("count", "Tumbleweeds", 1, 4, 2, TrackHint.PLAIN), size("Size", 0.4f), speed("Rolls / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Tumbleweeds", 1, 4, 2, TrackHint.PLAIN), size("Size", 0.4f), speed("Rolls / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val rr = rad * (0.15f + p("size") * 0.35f); val ground = bounds.bottom
             for (k in 0 until i("count")) {
@@ -365,7 +365,7 @@ internal fun GenReg.fourteenthFxD() {
     fx(
         ModType.SUN_SHOWER, "Sunshower", O,
         "Rain falls through warm sunlight: golden streaks, glinting drops and a glow from the sunny corner.",
-        listOf(n("count", "Drops", 10, 150, 60, TrackHint.PLAIN), amount("Sun glow", 0.6f), speed("Falls / loop", 1, 6, 2), seed()),
+        listOf(n("count", "Drops", 10, 150, 60, TrackHint.PLAIN), amount("Sun glow", 0.6f), speed("Falls / loop", 1, 6, 2), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val mn = min(fl.width(), fl.height()); val gold = col("color")
             radGrad(p, fl.right, fl.top, mn * 1.1f, intArrayOf(withA(gold, ink(amt * 0.55f)), withA(gold, ink(amt * 0.15f)), 0))
@@ -388,7 +388,7 @@ internal fun GenReg.fourteenthFxD() {
     fx(
         ModType.DANDELION_SEEDS, "Dandelion seeds", O,
         "Fluffy dandelion seeds float up and drift sideways on the breeze, gently swaying.",
-        listOf(n("count", "Seeds", 3, 60, 18, TrackHint.PLAIN), size("Seed size", 0.4f), speed("Drifts / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Seeds", 3, 60, 18, TrackHint.PLAIN), size("Seed size", 0.4f), speed("Drifts / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val s0 = min(fl.width(), fl.height()) * (0.02f + p("size") * 0.04f); val lw = max(0.7f, s0 * 0.04f); val cc = col("color")
             for (k in 0 until i("count")) {
@@ -412,7 +412,7 @@ internal fun GenReg.fourteenthFxD() {
     fx(
         ModType.PARTY_POPPERS, "Party poppers", O,
         "Party poppers in the bottom corners go off, blasting confetti and curly streamers up into the air.",
-        listOf(n("count", "Confetti", 10, 150, 60, TrackHint.PLAIN), size("Piece size", 0.3f), speed("Pops / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Confetti", 10, 150, 60, TrackHint.PLAIN), size("Piece size", 0.3f), speed("Pops / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val q = fr(n * t); val mn = min(fl.width(), fl.height()); val s0 = mn * (0.006f + p("size") * 0.015f)
             val fade = 1f - sm(0.75f, 1f, q); val pop = n * 31
@@ -445,7 +445,7 @@ internal fun GenReg.fourteenthFxD() {
     fx(
         ModType.CANDY_RAIN, "Candy rain", O,
         "Wrapped sweets and lollipops tumble down from the sky in bright colors.",
-        listOf(n("count", "Candies", 3, 80, 24, TrackHint.PLAIN), size("Candy size", 0.35f), speed("Falls / loop", 1, 6, 1), seed()),
+        listOf(n("count", "Candies", 3, 80, 24, TrackHint.PLAIN), size("Candy size", 0.35f), speed("Falls / loop", 1, 6, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val s0 = min(fl.width(), fl.height()) * (0.015f + p("size") * 0.035f)
             for (k in 0 until i("count")) {
@@ -473,7 +473,7 @@ internal fun GenReg.fourteenthFxD() {
     fx(
         ModType.JELLYFISH, "Jellyfish", O,
         "See-through glowing jellyfish drift upward, their bells pulsing and their tentacles trailing.",
-        listOf(n("count", "Jellyfish", 1, 20, 6, TrackHint.PLAIN), size("Size", 0.4f), speed("Rises / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Jellyfish", 1, 20, 6, TrackHint.PLAIN), size("Size", 0.4f), speed("Rises / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val s0 = min(fl.width(), fl.height()) * (0.03f + p("size") * 0.07f); val cc = col("color")
             for (k in 0 until i("count")) {
@@ -499,7 +499,7 @@ internal fun GenReg.fourteenthFxD() {
     fx(
         ModType.BIRDS_FLYING, "Flying birds", O,
         "A loose flock of birds flaps across the sky in a V.",
-        listOf(n("count", "Birds", 1, 15, 7, TrackHint.PLAIN), size("Bird size", 0.35f), ch("dir", "Flying", 0, "Right", "Left"), speed("Passes / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Birds", 1, 15, 7, TrackHint.PLAIN), size("Bird size", 0.35f), ch("dir", "Flying", 0, "Right", "Left"), speed("Passes / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val s0 = min(fl.width(), fl.height()) * (0.015f + p("size") * 0.035f); val sg = if (i("dir") == 0) 1f else -1f
             val nb = i("count"); val span = s0 * 3f * (nb + 1)

@@ -51,6 +51,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
@@ -90,7 +91,9 @@ import kotlin.math.roundToInt
  * so links, animation and the property popup work on them as on any effect.
  */
 /** Opens the editor's add-effect menu for an Effect stack node (provided by the editor screen). */
-internal val LocalStackFxMenu = androidx.compose.runtime.compositionLocalOf<((StackTarget) -> Unit)?> { null }
+/** The id of the stack effect being tried from the add-effect menu (marked like the menu's tried effect). */
+internal val LocalTriedStackFx = androidx.compose.runtime.compositionLocalOf<String?> { null }
+internal val LocalStackFxMenu =androidx.compose.runtime.compositionLocalOf<((StackTarget) -> Unit)?> { null }
 
 internal object NodeStack {
     /** The card's width (wider than other nodes: it holds effect cards). */
@@ -326,10 +329,11 @@ private fun StackModCard(
         if (i < 0) l else l.toMutableList().apply { add(to.coerceIn(0, l.size - 1), removeAt(i)) }
     }
     val shape = RoundedCornerShape(10.dp)
+    val tried = LocalTriedStackFx.current == fx.id
     Column(
         Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (fx.on) 0.55f else 0.25f))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .border(if (tried) 2.dp else 1.dp, if (tried) PreviewOrange else MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 4.dp),
     ) {
         // folded: its driven values' sockets sit at this bar
@@ -414,29 +418,28 @@ private fun StackModCard(
             val own: @Composable () -> Unit = { ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key)) }
             if (!EffectDrives.drivable(p)) { own(); return@forEach }
             val d = EffectDrives.Drive(fx.id, p.key)
-            val driven = d.id in n.drive
-            // driven: its socket is on the card's left edge, level with this row
-            Row(if (driven && inList) rowSpot(rows, d.sock) else Modifier, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { own() }
-                // drive from the graph: an input socket on the node (0 = this value, 1 = the "to" value)
-                Icon(
-                    Icons.Filled.Input, if (driven) "Stop driving from the graph" else "Drive from the graph",
-                    Modifier.size(24.dp).clip(CircleShape).clickable { toggleDrive(ed, n.id, d, p, fx) }.padding(3.dp),
-                    tint = if (driven) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                )
-            }
-            if (driven && inList) {
-                // its factor (0 = this value, 1 = the "to" value) while nothing is wired in: as the other nodes' inputs
-                val g = ed.graph()
-                val sock = NodeLib.of(n)?.ins?.firstOrNull { it.key == d.sock }
-                if (sock != null && g.linkInto(n.id, d.sock) == null) InputRow(n, sock, ed, ed.mod(), false, g.exposed, label = "${p.label} · factor")
-            }
-            if (driven) {
+            val g = ed.graph()
+            val linked = g.linkInto(n.id, d.sock) != null
+            // an older file's driven value keeps its factor slider while the factor is not 0
+            val legacy = !linked && d.id in n.drive && (ed.mod().params[NodeGraph.key(n.id, d.sock)] ?: 0f) != 0f
+            // its input socket (0 = this value, 1 = the "to" value) is on the card's left edge, level with this row
+            val spot = if (inList) rowSpot(rows, d.sock) else Modifier
+            if (linked || legacy) {
+                // driven: the original slider shrinks (1/3, grayed) and the "to" slider sits on its right
                 val toKey = NodeGraph.key(n.id, d.to)
-                ParamControl(
-                    p.copy(label = "${p.label} → to"), ed.mod().params[toKey] ?: p.max, { v -> ed.setParam(toKey, v, true) }, ed.commit,
-                    Props.modParam(el, ed.mod().id, toKey),
-                )
+                Row(Modifier.fillMaxWidth().then(spot), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).alpha(0.5f)) { own() }
+                    Box(Modifier.weight(2f)) {
+                        ParamControl(
+                            p.copy(label = "${p.label} → to"), ed.mod().params[toKey] ?: EffectDrives.startTo(p, fx.p(p.key)), { v -> ed.setParam(toKey, v, true) }, ed.commit,
+                            Props.modParam(el, ed.mod().id, toKey),
+                        )
+                    }
+                }
+            } else Box(spot) { own() }
+            if (legacy && inList) {
+                val sock = NodeLib.of(n)?.ins?.firstOrNull { it.key == d.sock }
+                if (sock != null) InputRow(n, sock, ed, ed.mod(), false, g.exposed, label = "${p.label} · factor")
             }
         }
         spec.colors.filter { !it.hidden }.forEach { cs ->
@@ -487,19 +490,3 @@ private fun StackEffectPicker(ed: NodeEd, onDismiss: () -> Unit, onPick: (ModTyp
         }
     }
 }
-
-/**
- * Turns driving value [p] of effect [fx] in Effect stack node [node] on or off ([GNode.drive]): on,
- * its "to" value starts a step away from the effect's own; off, the wire into its socket goes. One
- * edit (see the NodeEd gotcha in docs/node-system.md).
- */
-private fun toggleDrive(ed: NodeEd, node: String, d: EffectDrives.Drive, p: com.subspace.stickerlab.data.ParamSpec, fx: VisualMod) =
-    ed.change(false) { m, g ->
-        val on = g.node(node)?.drive?.contains(d.id) != true
-        val g2 = g.copy(
-            nodes = g.nodes.map { if (it.id == node) it.copy(drive = if (on) it.drive + d.id else it.drive - d.id) else it },
-            links = if (on) g.links else g.links.filter { !(it.to == node && it.input == d.sock) },
-        )
-        val toKey = NodeGraph.key(node, d.to)
-        m.copy(graph = g2, params = if (on && toKey !in m.params) m.params + (toKey to EffectDrives.startTo(p, fx.p(p.key))) else m.params)
-    }

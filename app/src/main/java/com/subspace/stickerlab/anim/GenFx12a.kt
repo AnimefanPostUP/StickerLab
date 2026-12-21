@@ -120,7 +120,7 @@ internal fun GenReg.twelfthFxA() {
         "Thin laser beams fan out from the edge of the screen and sweep through the air, flickering to the beat.",
         listOf(
             amount(def = 0.8f), n("count", "Beams", 2, 24, 10, TrackHint.PLAIN), ch("from", "From", 0, "Bottom", "Top", "Corners"),
-            b("rainbow", "Rainbow", true), speed("Sweeps / loop", 1, 8, 2), seed(),
+            b("rainbow", "Rainbow", true), speed("Sweeps / loop", 1, 8, 2), seed(), lineW(), lineSoft()
         ),
         draw { c, p ->
             if (amt <= 0f) return@draw false
@@ -368,7 +368,7 @@ internal fun GenReg.twelfthFxA() {
     fx(
         ModType.SWINGING_LAMP, "Swinging lamp", L,
         "A bare lamp swings on its cord above, its pool of light swaying back and forth in the dark.",
-        listOf(amount("Darkness", 0.85f), size("Light pool", 0.5f), f("swing", "Swing", 0f, 1f, 0.5f), b("lamp", "Show the lamp", true), speed("Swings / loop", 1, 6, 1)),
+        listOf(amount("Darkness", 0.85f), size("Light pool", 0.5f), f("swing", "Swing", 0f, 1f, 0.5f), b("lamp", "Show the lamp", true), speed("Swings / loop", 1, 6, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val lc = col("color")
             val ang = p("swing") * 35f * osc(n); val a = ang * PIF / 180f
@@ -599,7 +599,7 @@ internal fun GenReg.twelfthFxA() {
     fx(
         ModType.WINDSHIELD_WIPER, "Windshield wipers", F,
         "Raindrops gather on the glass, then a wiper blade sweeps them away.",
-        listOf(n("count", "Drops", 10, 150, 60, TrackHint.PLAIN), size("Drop size", 0.35f), b("two", "Two wipers", true), speed("Wipes / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Drops", 10, 150, 60, TrackHint.PLAIN), size("Drop size", 0.35f), b("two", "Two wipers", true), speed("Wipes / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val bc = col("color"); val sw = 0.32f; val half = sw / 2f
             val wa = when { q < half -> sm(0f, half, q); q < sw -> 1f - sm(half, sw, q); else -> 0f }
@@ -791,7 +791,7 @@ internal fun GenReg.twelfthFxA() {
     fx(
         ModType.LENS_BUG, "Bug on the lens", F,
         "A little bug walks across the glass, big and out of focus, stops to look around, then walks on.",
-        listOf(size("Bug size", 0.5f), f("blur", "Out of focus", 0f, 1f, 0.5f), speed("Crossings / loop", 1, 4, 1), seed()),
+        listOf(size("Bug size", 0.5f), f("blur", "Out of focus", 0f, 1f, 0.5f), speed("Crossings / loop", 1, 4, 1), seed(), lineW()),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val cyc = floor(n * t).toInt() % n; val bc = col("color")
             val s = (0.04f + p("size") * 0.12f) * min(r.width(), r.height())
@@ -827,7 +827,7 @@ internal fun GenReg.twelfthFxA() {
     fx(
         ModType.LENS_SPLAT, "Splat on the lens", F,
         "A blob of paint hits the lens, drips slowly down, then gets wiped off.",
-        listOf(size("Splat size", 0.5f), n("drips", "Drips", 0, 10, 5, TrackHint.PLAIN), b("gloss", "Glossy", true), speed("Splats / loop", 1, 4, 1), seed()),
+        listOf(size("Splat size", 0.5f), n("drips", "Drips", 0, 10, 5, TrackHint.PLAIN), b("gloss", "Glossy", true), speed("Splats / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val cyc = floor(n * t).toInt() % n
             val hit = sm(0f, 0.04f, q); val fade = 1f - sm(0.82f, 0.97f, q); if (hit * fade <= 0.001f) return@draw false

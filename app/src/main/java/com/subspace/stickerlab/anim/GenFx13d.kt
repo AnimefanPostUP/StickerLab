@@ -79,7 +79,7 @@ internal fun GenReg.thirteenthFxD() {
     fx(
         ModType.MULTICAM, "Multicam", K,
         "A control-room grid of four camera feeds at different crops, labeled CAM 1 to 4, the live one outlined in red as it switches.",
-        listOf(b("labels", "Labels", true), speed("Cuts / loop", 1, 8, 4)),
+        listOf(b("labels", "Labels", true), speed("Cuts / loop", 1, 8, 4), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val gap = max(1f, mn * 0.012f)
             val cw = (r.width() - gap) / 2f; val chh = (r.height() - gap) / 2f; val lc = col("color")
@@ -108,7 +108,7 @@ internal fun GenReg.thirteenthFxD() {
     fx(
         ModType.TEST_CARD, "Test card", K,
         "A broadcast test card of color bars with a station label shows for part of the loop, then the picture.",
-        listOf(f("length", "Card part", 0.1f, 0.9f, 0.5f, TrackHint.WIDTH), b("tone", "Tone label", true), speed("Times / loop", 1, 4, 1)),
+        listOf(f("length", "Card part", 0.1f, 0.9f, 0.5f, TrackHint.WIDTH), b("tone", "Tone label", true), speed("Times / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); if (q >= p("length")) return@draw false
             val mn = min(r.width(), r.height()); val w7 = r.width() / 7f
@@ -203,7 +203,7 @@ internal fun GenReg.thirteenthFxD() {
     fx(
         ModType.SELFIE_CAMERA, "Selfie camera", K,
         "A phone camera screen: shutter button, gallery thumbnail, flip button, PHOTO and VIDEO modes and top icons, with a shutter flash now and then.",
-        listOf(b("grid", "Grid", false), speed("Shots / loop", 0, 4, 1)),
+        listOf(b("grid", "Grid", false), speed("Shots / loop", 0, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val q = if (sp == 0) 0.5f else fr(n * t)
             val bh = mn * 0.26f; val th = mn * 0.1f; val ox = r.centerX()
@@ -245,7 +245,7 @@ internal fun GenReg.thirteenthFxD() {
     fx(
         ModType.CODE_SCANNER, "Code scanner", K,
         "A code scanning screen: dark around a bracketed box, a red laser line sweeping it, a label, and a green flash when it finds the code.",
-        listOf(size("Box size", 0.6f), speed("Scans / loop", 1, 4, 1)),
+        listOf(size("Box size", 0.6f), speed("Scans / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val q = fr(n * t); val lc = col("color")
             val bs = mn * (0.4f + 0.4f * p("size")); val box = RectF(r.centerX() - bs / 2f, r.centerY() - bs / 2f, r.centerX() + bs / 2f, r.centerY() + bs / 2f)
@@ -275,7 +275,7 @@ internal fun GenReg.thirteenthFxD() {
     fx(
         ModType.CROP_TOOL, "Crop tool", K,
         "A photo editor's crop overlay: dark outside a crop box with a thirds grid and corner handles, the box being adjusted, an angle dial below.",
-        listOf(speed("Adjusts / loop", 1, 4, 1)),
+        listOf(speed("Adjusts / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height())
             val l = 0.12f + 0.08f * osc(n); val tp = 0.1f + 0.07f * osc(n, 0.3f); val rt = 0.12f + 0.06f * osc(n, 0.6f); val bt = 0.18f + 0.05f * osc(n, 0.15f)
@@ -338,7 +338,7 @@ internal fun GenReg.thirteenthFxD() {
     fx(
         ModType.HEART_MONITOR, "Heart monitor", K,
         "A heart monitor strip along the bottom: a green heartbeat trace running by, the BPM and a blinking heart.",
-        listOf(b("strip", "Dark strip", true), speed("Beats / loop", 1, 16, 6)),
+        listOf(b("strip", "Dark strip", true), speed("Beats / loop", 1, 16, 6), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val tc = col("color")
             val sh = mn * 0.24f; val top = r.bottom - sh; val mid = top + sh * 0.62f
@@ -369,7 +369,7 @@ internal fun GenReg.thirteenthFxD() {
     fx(
         ModType.HELMET_HUD, "Helmet HUD", K,
         "Inside a sci-fi helmet: tinted visor glass, curved arcs at the edges, a compass strip, readouts and a target box on the element.",
-        listOf(b("target", "Target box", true), speed("Scans / loop", 1, 4, 1)),
+        listOf(b("target", "Target box", true), speed("Scans / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val hc = col("color"); val lw = max(1f, mn * 0.005f)
             fill(p, withA(hc, 26)); c.drawRect(r, p)
@@ -436,7 +436,7 @@ internal fun GenReg.thirteenthFxD() {
     fx(
         ModType.SILENT_CARD, "Silent film card", K,
         "An ornate silent-movie title card with the text in the middle shows for part of the loop; the rest is the picture in flickering sepia.",
-        listOf(f("length", "Card part", 0.1f, 0.9f, 0.4f, TrackHint.WIDTH), b("sepia", "Sepia flicker", true), speed("Cards / loop", 1, 4, 1)),
+        listOf(f("length", "Card part", 0.1f, 0.9f, 0.4f, TrackHint.WIDTH), b("sepia", "Sepia flicker", true), speed("Cards / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val q = fr(n * t); val cc = col("color")
             if (q < p("length")) {
@@ -471,7 +471,7 @@ internal fun GenReg.thirteenthFxD() {
     fx(
         ModType.INCOMING_CALL, "Incoming call", K,
         "A phone ringing: the caller's name, an avatar with pulsing rings, red decline and bouncing green accept buttons, and a slide-to-answer hint.",
-        listOf(speed("Rings / loop", 1, 8, 4)),
+        listOf(speed("Rings / loop", 1, 8, 4), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val name = m.text.ifBlank { "Sam" }
             fill(p, 0x66000000); c.drawRect(r, p)
@@ -503,7 +503,7 @@ internal fun GenReg.thirteenthFxD() {
     fx(
         ModType.NAVIGATION, "Navigation", K,
         "A GPS navigation screen: a turn card with the distance counting down, a route line with flowing arrows, a position puck and an ETA bar.",
-        listOf(speed("Turns / loop", 1, 4, 1)),
+        listOf(speed("Turns / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val q = fr(n * t)
             val px = r.centerX(); val py = r.bottom - mn * 0.3f
@@ -613,7 +613,7 @@ internal fun GenReg.thirteenthFxD() {
     fx(
         ModType.FEED_POST, "Feed post", K,
         "The view as a social feed post: avatar and name on top, like, comment, share and save buttons, a like count and caption; a heart pops on a double tap.",
-        listOf(speed("Taps / loop", 0, 4, 1)),
+        listOf(speed("Taps / loop", 0, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val q = if (sp == 0) 1f else fr(n * t)
             val name = m.text.ifBlank { "sunny.days" }; val ink0 = 0xFF111111.toInt()
@@ -649,7 +649,7 @@ internal fun GenReg.thirteenthFxD() {
     fx(
         ModType.SHORT_VIDEO, "Short video", K,
         "A vertical short-video screen: tabs on top, a column of like, comment and share buttons with a spinning disc, and a caption with a scrolling music line.",
-        listOf(speed("Disc turns / loop", 1, 8, 2)),
+        listOf(speed("Disc turns / loop", 1, 8, 2), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val name = m.text.ifBlank { "@your.name" }
             linGrad(p, 0f, r.bottom - r.height() * 0.3f, 0f, r.bottom, intArrayOf(0, 0x88000000.toInt())); c.drawRect(r.left, r.bottom - r.height() * 0.3f, r.right, r.bottom, p); p.shader = null
@@ -687,7 +687,7 @@ internal fun GenReg.thirteenthFxD() {
     fx(
         ModType.SWIPE_CARD, "Swipe card", K,
         "The view as a profile card that tilts and gets swiped away, stamped LIKE or NOPE in turn, with the next card coming up behind.",
-        listOf(speed("Swipes / loop", 1, 4, 2)),
+        listOf(speed("Swipes / loop", 1, 4, 2), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val q = fr(n * t); val cyc = floor(n * t).toInt() % n
             val like = cyc % 2 == 0; val dir = if (like) 1f else -1f
@@ -795,7 +795,7 @@ internal fun GenReg.thirteenthFxD() {
     fx(
         ModType.DOORBELL_CAM, "Doorbell camera", K,
         "A video doorbell's live view: a wide-lens vignette, a location label, a blinking LIVE tag, a timestamp and talk, record and snapshot buttons.",
-        listOf(speed("Blinks / loop", 1, 8, 2)),
+        listOf(speed("Blinks / loop", 1, 8, 2), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height())
             lay(c, p, Matrix().apply { setScale(1.1f, 1.1f, r.centerX(), r.centerY()) })
@@ -824,7 +824,7 @@ internal fun GenReg.thirteenthFxD() {
     fx(
         ModType.BABY_MONITOR, "Baby monitor", K,
         "A baby monitor in night mode: grainy gray-green picture, sound level lights, room temperature, signal bars and a lullaby note.",
-        listOf(amount("Night look", 0.8f), speed("Sound changes", 1, 16, 6)),
+        listOf(amount("Night look", 0.8f), speed("Sound changes", 1, 16, 6), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val a = amt
             val lr = floatArrayOf(0.299f, 0.587f, 0.114f); val tint = floatArrayOf(0.55f, 0.85f, 0.6f)

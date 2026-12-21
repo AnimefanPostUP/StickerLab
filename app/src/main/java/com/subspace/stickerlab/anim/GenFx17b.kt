@@ -115,7 +115,7 @@ internal fun GenReg.seventeenthFxB() {
     fx(
         ModType.NEON_STREET, "Neon street", O,
         "A night street of shop fronts with glowing neon signs in pink and cyan scrolls past, the signs buzzing on and off.",
-        listOf(f("horizon", "Pavement", 0f, 1f, 0.8f, TrackHint.HEIGHT), sp1(), seed()),
+        listOf(f("horizon", "Pavement", 0f, 1f, 0.8f, TrackHint.HEIGHT), sp1(), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val g = fl.top + fl.height() * (0.5f + 0.5f * p("horizon")); val per = fl.width() * 1.6f; val m = 5
             sky(c, p, fl, 0xFF0A0614.toInt(), 0xFF1A0F2E.toInt())
@@ -164,7 +164,7 @@ internal fun GenReg.seventeenthFxB() {
     fx(
         ModType.STREET_CROSSING, "Street crossing", O,
         "A zebra crossing on a busy street: little figures hurry across both ways while the light changes.",
-        listOf(n("count", "People", 1, 12, 5, TrackHint.PLAIN), speed("Crossings / loop", 1, 4, 1), seed()),
+        listOf(n("count", "People", 1, 12, 5, TrackHint.PLAIN), speed("Crossings / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val g = fl.top + fl.height() * 0.55f
             sky(c, p, RectF(fl.left, fl.top, fl.right, g), 0xFFB9D7EE.toInt(), 0xFFE6EEF4.toInt())
@@ -210,7 +210,7 @@ internal fun GenReg.seventeenthFxB() {
     fx(
         ModType.ROOFTOPS, "Rooftop run", O,
         "Rooftops with chimneys, antennas and water towers race past below, as if the element runs over the roofs.",
-        listOf(f("horizon", "Roof level", 0f, 1f, 0.7f, TrackHint.HEIGHT), sp1("Runs / loop"), seed()),
+        listOf(f("horizon", "Roof level", 0f, 1f, 0.7f, TrackHint.HEIGHT), sp1("Runs / loop"), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val base = fl.top + fl.height() * (0.45f + 0.4f * p("horizon")); val per = fl.width() * 1.8f; val m = 5
             sky(c, p, fl, col("sky"), mix(col("sky"), 0xFFFFD9A8.toInt(), 0.6f))
@@ -234,7 +234,7 @@ internal fun GenReg.seventeenthFxB() {
     fx(
         ModType.RAINY_DOWNTOWN, "Rainy downtown", O,
         "A gray downtown in the rain: streaks pour down, lights smear in the wet street and the skyline drifts by.",
-        listOf(n("count", "Rain", 20, 200, 80, TrackHint.PLAIN), sp1(), seed()),
+        listOf(n("count", "Rain", 20, 200, 80, TrackHint.PLAIN), sp1(), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val g = fl.top + fl.height() * 0.72f; val per = fl.width() * 1.5f
             sky(c, p, fl, 0xFF4E5866.toInt(), 0xFF8A949E.toInt())
@@ -255,7 +255,7 @@ internal fun GenReg.seventeenthFxB() {
     fx(
         ModType.SUBWAY_RIDE, "Subway ride", O,
         "Seen from inside a subway car: the tunnel's lights streak past the windows and the car rocks gently.",
-        listOf(n("count", "Lights", 2, 12, 5, TrackHint.PLAIN), speed("Rushes / loop", 1, 8, 3)),
+        listOf(n("count", "Lights", 2, 12, 5, TrackHint.PLAIN), speed("Rushes / loop", 1, 8, 3), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val wall = col("car")
             fill(p, 0xFF0D0E12.toInt()); c.drawRect(fl, p)
@@ -326,7 +326,7 @@ internal fun GenReg.seventeenthFxB() {
     fx(
         ModType.CYBER_CITY, "Cyber city", O,
         "A synthwave city: dark towers outlined in neon over a glowing grid floor that rushes toward you, a striped sun behind.",
-        listOf(f("horizon", "Horizon", 0f, 1f, 0.6f, TrackHint.HEIGHT), sp1("Rushes / loop")),
+        listOf(f("horizon", "Horizon", 0f, 1f, 0.6f, TrackHint.HEIGHT), sp1("Rushes / loop"), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * (0.35f + 0.4f * p("horizon")); val ne = col("neon")
             sky(c, p, RectF(fl.left, fl.top, fl.right, hy), 0xFF14052B.toInt(), 0xFF8A1A6E.toInt())
@@ -354,7 +354,7 @@ internal fun GenReg.seventeenthFxB() {
     fx(
         ModType.SUBURB, "Suburb street", O,
         "Little houses with gardens, fences and trees roll past along a sunny suburban street.",
-        listOf(f("horizon", "Street level", 0f, 1f, 0.75f, TrackHint.HEIGHT), sp1(), seed()),
+        listOf(f("horizon", "Street level", 0f, 1f, 0.75f, TrackHint.HEIGHT), sp1(), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val g = fl.top + fl.height() * (0.45f + 0.45f * p("horizon")); val per = fl.width() * 1.6f; val m = 4
             sky(c, p, fl, 0xFF8FCBF5.toInt(), 0xFFDDF0FB.toInt())
@@ -377,7 +377,7 @@ internal fun GenReg.seventeenthFxB() {
     fx(
         ModType.HARBOR, "Harbor city", O,
         "A harbor skyline mirrored in rippling water, little boats bobbing as they cross.",
-        listOf(f("horizon", "Water line", 0f, 1f, 0.6f, TrackHint.HEIGHT), n("count", "Boats", 0, 5, 2, TrackHint.PLAIN), speed("Crossings / loop", 1, 4, 1)),
+        listOf(f("horizon", "Water line", 0f, 1f, 0.6f, TrackHint.HEIGHT), n("count", "Boats", 0, 5, 2, TrackHint.PLAIN), speed("Crossings / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val wl = fl.top + fl.height() * (0.35f + 0.4f * p("horizon"))
             sky(c, p, RectF(fl.left, fl.top, fl.right, wl), col("sky"), mix(col("sky"), 0xFFFFE0B0.toInt(), 0.6f))
@@ -402,7 +402,7 @@ internal fun GenReg.seventeenthFxB() {
     fx(
         ModType.CONSTRUCTION_SITE, "Construction site", O,
         "Cranes swing steel beams over half-built towers behind the element, a warning light blinking on top.",
-        listOf(n("count", "Cranes", 1, 3, 2, TrackHint.PLAIN), speed("Swings / loop", 1, 4, 1)),
+        listOf(n("count", "Cranes", 1, 3, 2, TrackHint.PLAIN), speed("Swings / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val g = fl.bottom - fl.height() * 0.08f
             sky(c, p, fl, 0xFFA9CDEB.toInt(), 0xFFEFE3CF.toInt())
@@ -429,7 +429,7 @@ internal fun GenReg.seventeenthFxB() {
     fx(
         ModType.SUNSET_CITY, "Sunset city", O,
         "A skyline in black against a burning sunset, the sun sinking and rising behind the towers, birds crossing.",
-        listOf(f("horizon", "Street level", 0f, 1f, 0.8f, TrackHint.HEIGHT), speed("Sunsets / loop", 0, 2, 1)),
+        listOf(f("horizon", "Street level", 0f, 1f, 0.8f, TrackHint.HEIGHT), speed("Sunsets / loop", 0, 2, 1), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val g = fl.top + fl.height() * (0.5f + 0.5f * p("horizon"))
             sky(c, p, fl, 0xFF3B2A6B.toInt(), 0xFFFFC46B.toInt(), 0xFFF2645A.toInt())
@@ -470,7 +470,7 @@ internal fun GenReg.seventeenthFxB() {
     fx(
         ModType.BRIDGE_CROSSING, "Bridge crossing", O,
         "Driving over a suspension bridge: the cables and towers sweep past while the water sparkles below.",
-        listOf(sp1("Towers / loop")),
+        listOf(sp1("Towers / loop"), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val deck = fl.top + fl.height() * 0.72f; val per = fl.width() * 1.4f; val bc = col("bridge")
             sky(c, p, RectF(fl.left, fl.top, fl.right, deck), 0xFF8AC3EE.toInt(), 0xFFDCEFFB.toInt())
@@ -493,7 +493,7 @@ internal fun GenReg.seventeenthFxB() {
     fx(
         ModType.OLD_TOWN, "Old town", O,
         "Crooked old houses with steep roofs, timber frames and flower boxes stroll past on a cobbled lane.",
-        listOf(sp1(), seed()),
+        listOf(sp1(), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val g = fl.top + fl.height() * 0.82f; val per = fl.width() * 1.6f; val m = 5; val gap = per / m
             sky(c, p, fl, 0xFF9BCBEA.toInt(), 0xFFF1E9D8.toInt())
@@ -534,7 +534,7 @@ internal fun GenReg.seventeenthFxB() {
     fx(
         ModType.TAXI_RIDE, "Taxi window", O,
         "The view from a taxi's back seat: the city blurs past, lamp posts flick by close up and the window frame rocks.",
-        listOf(speed("Blocks / loop", 1, 6, 2)),
+        listOf(speed("Blocks / loop", 1, 6, 2), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val per = fl.width() * 1.5f
             sky(c, p, fl, 0xFF6E8FB8.toInt(), 0xFFE0C9A6.toInt())

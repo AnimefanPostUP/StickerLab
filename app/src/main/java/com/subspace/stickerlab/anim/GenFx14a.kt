@@ -271,7 +271,7 @@ internal fun GenReg.fourteenthFxA() {
     fx(
         ModType.MAGNET_FIELD, "Magnetic field", L,
         "Looping field lines curve from pole to pole around the element, with dashes flowing along them.",
-        listOf(n("count", "Lines", 1, 6, 3, TrackHint.PLAIN), size("Spread", 0.4f), ang(def = 0f), speed("Flows / loop", -6, 6, 1)),
+        listOf(n("count", "Lines", 1, 6, 3, TrackHint.PLAIN), size("Spread", 0.4f), ang(def = 0f), speed("Flows / loop", -6, 6, 1), lineW(), lineSoft()),
         draw { c, p ->
             val nl = i("count"); val cc = col("color"); val lw = max(1f, u * 0.006f)
             val dash = max(3f, u * 0.025f); val per = dash * 2f
@@ -301,7 +301,7 @@ internal fun GenReg.fourteenthFxA() {
     fx(
         ModType.PUDDLE_RIPPLES, "Puddle ripples", L,
         "The element stands in a shallow puddle with its rippling reflection and rings spreading from its feet.",
-        listOf(size("Puddle size", 0.5f), amount("Reflection", 0.45f), n("count", "Rings", 1, 5, 3, TrackHint.PLAIN), speed("Rings / loop", 1, 6, 1)),
+        listOf(size("Puddle size", 0.5f), amount("Reflection", 0.45f), n("count", "Rings", 1, 5, 3, TrackHint.PLAIN), speed("Rings / loop", 1, 6, 1), lineW(), lineSoft()),
         draw { c, p ->
             val b = bounds; val pw = b.width() * (0.7f + p("size") * 0.9f); val ph = pw * 0.22f
             val px = b.centerX(); val py = b.bottom
@@ -326,7 +326,7 @@ internal fun GenReg.fourteenthFxA() {
     fx(
         ModType.CHARGE_UP, "Charging up", L,
         "Streaks of energy rush in, a glow builds around the element, then bursts out in a ring.",
-        listOf(n("count", "Streaks", 6, 60, 24, TrackHint.PLAIN), amount("Glow", 0.7f), speed("Charges / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Streaks", 6, 60, 24, TrackHint.PLAIN), amount("Glow", 0.7f), speed("Charges / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val q = fr(n * t); val cc = col("color"); val lw = max(1f, u * 0.006f)
             val g = amt * sm(0f, 0.9f, q) * (if (q > 0.92f) 0f else 1f)
@@ -435,7 +435,7 @@ internal fun GenReg.fourteenthFxA() {
     fx(
         ModType.SMOKE_RINGS, "Smoke rings", L,
         "Round smoke rings puff up from the top of the element, widen and fade.",
-        listOf(n("count", "Rings", 1, 6, 3, TrackHint.PLAIN), size("Ring size", 0.4f), f("rise", "Rise", 0f, 1f, 0.5f, TrackHint.HEIGHT), speed("Puffs / loop", 1, 4, 1)),
+        listOf(n("count", "Rings", 1, 6, 3, TrackHint.PLAIN), size("Ring size", 0.4f), f("rise", "Rise", 0f, 1f, 0.5f, TrackHint.HEIGHT), speed("Puffs / loop", 1, 4, 1), lineW()),
         draw { c, p ->
             val nr = i("count"); val cc = col("color"); val s0 = rad * (0.1f + p("size") * 0.25f)
             for (k in 0 until nr) {
@@ -455,7 +455,7 @@ internal fun GenReg.fourteenthFxA() {
     fx(
         ModType.SPARKLER, "Sparkler", L,
         "A sparkler fizzes at a point, spraying bright sparks that arc, branch and fade.",
-        listOf(n("count", "Sparks", 10, 120, 50, TrackHint.PLAIN), size("Spray size", 0.5f), speed("Bursts / loop", 1, 8, 3), seed()),
+        listOf(n("count", "Sparks", 10, 120, 50, TrackHint.PLAIN), size("Spray size", 0.5f), speed("Bursts / loop", 1, 8, 3), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val cc = col("color"); val reach = rad * (0.3f + p("size") * 1.2f); val lw = max(1f, u * 0.004f)
             val fl = 0.75f + 0.25f * loopNoise(0.3f, 0.7f, n * 3)

@@ -280,7 +280,7 @@ internal object NodeCompiler {
             }
 
             override fun stack(img: Int): Int {
-                val ds = EffectDrives.of(node)
+                val ds = EffectDrives.active(node, g)
                 if (ds.isEmpty()) return stackRun(img, emptyList())
                 fun ov(f: EffectDrives.Found, t: Int) = EffectDrives.Override(f.d.mod, f.d.key, f.d.to, t)
                 val fac = ds.map { ir.clamp01(f(it.d.sock)) }

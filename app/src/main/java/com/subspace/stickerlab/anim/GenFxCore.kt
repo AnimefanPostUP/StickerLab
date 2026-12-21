@@ -363,9 +363,19 @@ internal class Gx(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
 
     fun fill(p: Paint, color: Int): Paint { p.reset(); p.isAntiAlias = true; p.style = Paint.Style.FILL; p.color = color; return p }
 
+    /** The "Line thickness" setting (×, 1 when the effect has none): every [stroke] and [lineW] is scaled by it. */
+    val lineMul: Float = if (m.spec.param("lineW") != null) m.p("lineW") else 1f
+    /** The "Line softness" setting (0..1, 0 when the effect has none): blurs the lines drawn by [stroke]. */
+    val lineSoft: Float = if (m.spec.param("lineSoft") != null) m.p("lineSoft") else 0f
+
+    /** [width] (pixels) as set by the effect's "Line thickness". For effects that set `strokeWidth` themselves. */
+    fun lineW(width: Float): Float = width * lineMul
+
     fun stroke(p: Paint, color: Int, width: Float): Paint {
+        val wd = width * lineMul
         p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.color = color
-        p.strokeWidth = width; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
+        p.strokeWidth = wd; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
+        if (lineSoft > 0.01f) p.maskFilter = android.graphics.BlurMaskFilter(max(0.5f, (wd * 0.5f + u * 0.004f) * lineSoft * 3f), android.graphics.BlurMaskFilter.Blur.NORMAL)
         return p
     }
 }
@@ -379,6 +389,7 @@ internal object GenFx {
             fireFx(); smearFx(); borderFx(); eleventhFxA(); eleventhFxB(); twelfthFxA(); twelfthFxB()
             thirteenthFxA(); thirteenthFxB(); thirteenthFxC(); thirteenthFxD(); fourteenthFxA(); fourteenthFxB(); fourteenthFxC(); fourteenthFxD(); fifteenthFx()
             seventeenthFxA(); seventeenthFxB(); seventeenthFxC(); seventeenthFxD(); seventeenthFxE(); eighteenthFx(); spotlightFx(); laserFx()
+            extFx()
         }.out
     }
     private val byType: Map<ModType, GenDef> by lazy { defs.associateBy { it.spec.type } }
@@ -410,6 +421,9 @@ internal class GenReg {
     fun seed() = n("seed", "Seed", 0, 99, 1, TrackHint.PLAIN)
     fun hold(def: Float = 0.4f) = f("hold", "Hold", 0f, 0.9f, def, TrackHint.WIDTH)
     fun soft(def: Float = 0.2f) = f("soft", "Soft edge", 0f, 1f, def, TrackHint.SOFTNESS)
+    /** The two settings of any effect that draws lines (see [Gx.stroke]): how thick they are, how soft. */
+    fun lineW() = f("lineW", "Line thickness", 0.2f, 4f, 1f, TrackHint.WIDTH, "×%.2f")
+    fun lineSoft() = f("lineSoft", "Line softness", 0f, 1f, 0f, TrackHint.SOFTNESS)
     /** The direction choice of the fire, glow and smear effects ([com.subspace.stickerlab.data.FLAME_DIR]); [def] = the option at first. */
     fun dir(def: Int = 0) = listOf(
         ch("dir", "Direction", def, "Up", "Down", "Left", "Right", "Free"),

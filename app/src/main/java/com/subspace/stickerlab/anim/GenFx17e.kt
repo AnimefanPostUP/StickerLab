@@ -44,7 +44,7 @@ internal fun GenReg.seventeenthFxE() {
     fx(
         ModType.CAMPFIRE, "Campfire", F,
         "A crackling campfire burns at the element's feet: crossed logs, dancing flames, sparks flying up and a warm glow.",
-        listOf(size("Fire size", 0.5f), f("glow", "Glow", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Flickers / loop", 1, 12, 6)),
+        listOf(size("Fire size", 0.5f), f("glow", "Glow", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Flickers / loop", 1, 12, 6), lineW(), lineSoft()),
         draw { c, p ->
             val fx0 = bounds.centerX(); val fy = bounds.bottom; val s = rad * (0.4f + p("size") * 0.8f)
             puff(c, p, fx0, fy - s * 0.3f, s * 2.5f, 0xFFFF8A2A.toInt(), 0.35f * p("glow") * (0.85f + 0.15f * osc(n)))
@@ -149,7 +149,7 @@ internal fun GenReg.seventeenthFxE() {
     fx(
         ModType.WELD_SPARKS, "Welding sparks", F,
         "Bright sparks spray from a point on the element and arc down to the ground, bouncing as they fade.",
-        listOf(cnt("Sparks", 10, 150, 60), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Sprays / loop", 1, 8, 4), seed()),
+        listOf(cnt("Sparks", 10, 150, 60), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Sprays / loop", 1, 8, 4), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val src = anchorAt(0.7f, 0.5f); val floor0 = frame.bottom - frame.height() * 0.05f; val sc = col("spark")
             puff(c, p, src.x, src.y, rad * 0.25f, sc, 0.6f + 0.3f * osc(n * 3))
@@ -301,7 +301,7 @@ internal fun GenReg.seventeenthFxE() {
     fx(
         ModType.EXPLOSION, "Explosion", F,
         "A big explosion goes off behind the element: a flash, a fireball swelling into a smoke cloud, a shockwave ring and flying sparks.",
-        listOf(size("Size", 0.6f), speed("Blasts / loop", 1, 4, 1)),
+        listOf(size("Size", 0.6f), speed("Blasts / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val q = fr(n * t); val r = fmin * (0.2f + p("size") * 0.4f); val x = cx; val y = cy
             if (q < 0.08f) { fill(p, withA(-1, ink(1f - q / 0.08f))); c.drawRect(frame, p) }
@@ -388,7 +388,7 @@ internal fun GenReg.seventeenthFxE() {
     fx(
         ModType.PAPER_STORM, "Paper storm", O,
         "Sheets of paper flutter and flip past on a gusty wind, like an office in a hurricane.",
-        listOf(cnt("Sheets", 3, 40, 14), speed("Passes / loop", 1, 4, 1), seed()),
+        listOf(cnt("Sheets", 3, 40, 14), speed("Passes / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame
             for (k in 0 until i("count")) {
@@ -423,7 +423,7 @@ internal fun GenReg.seventeenthFxE() {
     fx(
         ModType.FLOATING_CRATES, "Floating crates", O,
         "Wooden crates and barrels float and turn slowly around the element, bobbing as if underwater or in space.",
-        listOf(cnt("Objects", 2, 20, 8), size("Size", 0.4f), speed("Bobs / loop", 1, 4, 1), seed()),
+        listOf(cnt("Objects", 2, 20, 8), size("Size", 0.4f), speed("Bobs / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame
             for (k in 0 until i("count")) {
@@ -506,7 +506,7 @@ internal fun GenReg.seventeenthFxE() {
     fx(
         ModType.HOT_AIR_BALLOONS, "Hot air balloons", O,
         "Striped hot air balloons drift up behind the element at different heights, swaying gently.",
-        listOf(cnt("Balloons", 1, 10, 4), size("Size", 0.4f), speed("Rises / loop", 1, 4, 1), seed()),
+        listOf(cnt("Balloons", 1, 10, 4), size("Size", 0.4f), speed("Rises / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame
             for (k in (0 until i("count")).sortedBy { hash(it, 1) }) {
@@ -545,7 +545,7 @@ internal fun GenReg.seventeenthFxE() {
     fx(
         ModType.FREIGHT_TRAIN, "Freight train", O,
         "A long freight train with colorful cars rumbles past along the bottom of the frame, the wheels turning.",
-        listOf(size("Train size", 0.4f), speed("Passes / loop", 1, 4, 1)),
+        listOf(size("Train size", 0.4f), speed("Passes / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val h = fmin * (0.1f + p("size") * 0.15f); val y = fl.bottom - h * 0.25f; val len = fl.width() * 2f
             val x0 = lerp(fl.left - len, fl.right, fr(n * t)); val carW = h * 2.2f; val nc = (len / carW).toInt()
@@ -564,7 +564,7 @@ internal fun GenReg.seventeenthFxE() {
     fx(
         ModType.HELICOPTERS, "Helicopters", O,
         "Helicopters hover and drift across the sky, their rotors a blur, a light blinking on the tail.",
-        listOf(cnt("Helicopters", 1, 4, 2), speed("Passes / loop", 1, 4, 1)),
+        listOf(cnt("Helicopters", 1, 4, 2), speed("Passes / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame
             for (k in 0 until i("count")) {
@@ -584,7 +584,7 @@ internal fun GenReg.seventeenthFxE() {
     fx(
         ModType.KITES, "Kites", O,
         "Diamond kites dance high in the wind behind the element, their tails of bows waving below them.",
-        listOf(cnt("Kites", 1, 6, 3), speed("Dances / loop", 1, 4, 1)),
+        listOf(cnt("Kites", 1, 6, 3), speed("Dances / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame
             for (k in 0 until i("count")) {
@@ -725,7 +725,7 @@ internal fun GenReg.seventeenthFxE() {
     fx(
         ModType.SPINNING_COINS, "Spinning coins", O,
         "Gold coins spin and glint as they float around the element, catching the light as they turn.",
-        listOf(cnt("Coins", 2, 40, 14), size("Coin size", 0.35f), speed("Spins / loop", 1, 8, 2), seed()),
+        listOf(cnt("Coins", 2, 40, 14), size("Coin size", 0.35f), speed("Spins / loop", 1, 8, 2), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame
             for (k in 0 until i("count")) {
@@ -759,7 +759,7 @@ internal fun GenReg.seventeenthFxE() {
     fx(
         ModType.FALLING_FEATHERS, "Drifting feathers", O,
         "Soft white feathers float down, rocking from side to side as they slowly fall past the element.",
-        listOf(cnt("Feathers", 2, 40, 12), size("Size", 0.4f), speed("Falls / loop", 1, 4, 1), seed()),
+        listOf(cnt("Feathers", 2, 40, 12), size("Size", 0.4f), speed("Falls / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame
             for (k in 0 until i("count")) {
@@ -792,7 +792,7 @@ internal fun GenReg.seventeenthFxE() {
     fx(
         ModType.SCRAP_WHIRL, "Scrap whirl", O,
         "Nuts, bolts, springs and little gears whirl around the element like it is a magnet pulling in scrap metal.",
-        listOf(cnt("Pieces", 4, 50, 18), f("dist", "Whirl size", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Whirls / loop", -4, 4, 1), seed()),
+        listOf(cnt("Pieces", 4, 50, 18), f("dist", "Whirl size", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Whirls / loop", -4, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val nk = i("count"); val mc = col("metal")
             fun piece(k: Int, front: Boolean) {

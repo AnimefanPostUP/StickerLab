@@ -432,7 +432,7 @@ internal fun GenReg.seventeenthFxA() {
     fx(
         ModType.FERRIS_WHEEL, "Ferris wheel", D,
         "Copies ride the gondolas of a big turning wheel behind the element, always staying upright.",
-        listOf(n("count", "Gondolas", 4, 16, 8, TrackHint.PLAIN), f("dist", "Wheel size", 0f, 1f, 0.6f, TrackHint.WIDTH), speed("Turns / loop", -3, 3, 1)),
+        listOf(n("count", "Gondolas", 4, 16, 8, TrackHint.PLAIN), f("dist", "Wheel size", 0f, 1f, 0.6f, TrackHint.WIDTH), speed("Turns / loop", -3, 3, 1), lineW(), lineSoft()),
         draw { c, p ->
             val nk = i("count"); val r = fmin * (0.2f + p("dist") * 0.25f); val wx = cx; val wy = cy - r * 0.1f; val wc = col("wheel")
             stroke(p, wc, max(1f, r * 0.025f))
@@ -710,7 +710,7 @@ internal fun GenReg.seventeenthFxA() {
     fx(
         ModType.ESCALATOR, "Escalators", D,
         "Two escalators cross behind the element: copies ride one up and the other down, smaller toward the top.",
-        listOf(n("count", "Per escalator", 2, 10, 5, TrackHint.PLAIN), size("Copy size", 0.35f), speed("Rides / loop", 1, 4, 1)),
+        listOf(n("count", "Per escalator", 2, 10, 5, TrackHint.PLAIN), size("Copy size", 0.35f), speed("Rides / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val nk = i("count"); val s0 = 0.18f + p("size") * 0.4f; val rail = col("rail")
             for (side in intArrayOf(-1, 1)) {

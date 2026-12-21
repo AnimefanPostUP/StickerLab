@@ -47,6 +47,10 @@ On each effect card:
 
 <img src="screens/fx-blend.jpg" width="300"> <img src="screens/fx-menu.jpg" width="300">
 
+Every effect that draws lines (most decals, scenes, overlays, memes and the doodle-like effects, about 370 in all)
+ends its *Look* settings with **Line thickness** (0.2× to 4×, 1× = as before) and **Line softness**
+(0 = crisp, up to a blurred glow). Both are plain sliders, so they can be animated or driven like any other.
+
 Blend modes are grouped: *Normal* (Replace, Over, Behind), *Darken*, *Lighten*, *Contrast*,
 *Difference* and *Color parts* (Color, Hue, Luminosity).
 

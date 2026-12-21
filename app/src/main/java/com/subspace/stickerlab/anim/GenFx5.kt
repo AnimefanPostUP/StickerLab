@@ -393,7 +393,7 @@ internal fun GenReg.fifthFx() {
     // ---- fire, ice & energy ------------------------------------------------------------------------
     fx(
         ModType.ICE_CUBE, "Frozen in ice", L, "Stuck inside a block of ice: cold tint, frosted glass and a glint sliding by.",
-        listOf(amount("Cold", 0.6f), size("Block margin", 0.3f), speed("Glints", 0, 4, 1)),
+        listOf(amount("Cold", 0.6f), size("Block margin", 0.3f), speed("Glints", 0, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             layerDraw(c, p, tintCm(0xFF9FE3FF.toInt(), amt * 0.7f))
             val mg = rad * (0.05f + p("size") * 0.3f)
@@ -429,7 +429,7 @@ internal fun GenReg.fifthFx() {
     )
     fx(
         ModType.SPARK_SHOWER, "Spark shower", L, "Hot sparks spraying out and falling, like from a grinder (put the anchor where they come from).",
-        listOf(n("count", "Sparks", 5, 120, 40, TrackHint.PLAIN), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Bursts / loop", 1, 6, 2), seed()),
+        listOf(n("count", "Sparks", 5, 120, 40, TrackHint.PLAIN), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Bursts / loop", 1, 6, 2), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val src = anchorAt(0.5f, 0.85f); val sp0 = p("spread"); val L0 = rad * 1.2f
             for (k in 0 until i("count")) {
@@ -695,7 +695,7 @@ internal fun GenReg.fifthFx() {
     // ---- decals ------------------------------------------------------------------------------------
     fx(
         ModType.SPEECH_BUBBLE, "Speech bubble", R, "A comic speech bubble with your text, popping up beside the head.",
-        listOf(size("Bubble size", 0.5f), f("side", "Side", -1f, 1f, 1f, TrackHint.WIDTH), speed("Bobs", 0, 4, 1)),
+        listOf(size("Bubble size", 0.5f), f("side", "Side", -1f, 1f, 1f, TrackHint.WIDTH), speed("Bobs", 0, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val hd = anchorAt(0.5f, 0.1f); val s = rad * (0.35f + p("size") * 0.6f)
             val sd = p("side"); val bob = if (sp == 0) 0f else s * 0.04f * osc(sp)
@@ -758,7 +758,7 @@ internal fun GenReg.fifthFx() {
     )
     fx(
         ModType.PARTY_HAT, "Party hat", R, "A striped party hat with a pompom on top of the head, wobbling.",
-        listOf(size("Hat size", 0.4f), ang("tilt", "Tilt", 12f), speed("Wobbles", 0, 8, 2)),
+        listOf(size("Hat size", 0.4f), ang("tilt", "Tilt", 12f), speed("Wobbles", 0, 8, 2), lineW(), lineSoft()),
         draw { c, p ->
             val hd = anchorAt(0.5f, 0.03f); val s = rad * (0.2f + p("size") * 0.4f)
             c.save(); c.rotate(p("tilt") + (if (sp == 0) 0f else 6f * osc(sp)), hd.x, hd.y)
@@ -887,7 +887,7 @@ internal fun GenReg.fifthFx() {
     )
     fx(
         ModType.MONEY_RAIN, "Money rain", O, "Bank notes fluttering down all over.",
-        listOf(n("count", "Notes", 3, 80, 20, TrackHint.PLAIN), size("Note size", 0.35f), speed("Falls / loop", 1, 6, 1), seed()),
+        listOf(n("count", "Notes", 3, 80, 20, TrackHint.PLAIN), size("Note size", 0.35f), speed("Falls / loop", 1, 6, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fr0 = frame; val s = (0.02f + p("size") * 0.05f) * u
             for (k in 0 until i("count")) {
@@ -907,7 +907,7 @@ internal fun GenReg.fifthFx() {
     )
     fx(
         ModType.STREAMERS, "Streamers", O, "Curly party streamers twirling down.",
-        listOf(n("count", "Streamers", 2, 30, 10, TrackHint.PLAIN), size("Length", 0.4f), speed("Falls / loop", 1, 6, 1), seed()),
+        listOf(n("count", "Streamers", 2, 30, 10, TrackHint.PLAIN), size("Length", 0.4f), speed("Falls / loop", 1, 6, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fr0 = frame; val len = (0.06f + p("size") * 0.15f) * u; val path = Path()
             for (k in 0 until i("count")) {

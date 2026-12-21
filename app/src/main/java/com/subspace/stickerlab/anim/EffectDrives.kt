@@ -7,9 +7,10 @@ import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.VisualMod
 
 /**
- * Values of an Effect stack node's effects driven from the graph ([GNode.drive], docs/node-system.md
- * "Driven effect values"). A driven value is an input socket on the node, a factor 0..1: 0 = the
- * effect's own value, 1 = its "to" value (a hidden input of the node, [Drive.to]).
+ * Values of an Effect stack node's effects driven from the graph (docs/node-system.md "Driven
+ * effect values"). Every number value has an input socket on the node, a factor 0..1: 0 = the
+ * effect's own value, 1 = its "to" value (a hidden input of the node, [Drive.to]); it only does
+ * something once a wire is in the socket ([active]).
  *
  * A factor that is the same everywhere just sets the value. A per-pixel one (a texture, a field) is
  * done by running the stack at a few levels of that value (the node's Levels setting) and blending
@@ -45,13 +46,16 @@ internal object EffectDrives {
     /** Values that can be driven: numbers (not choices or switches). */
     fun drivable(p: ParamSpec) = p.kind == ParamKind.FLOAT || p.kind == ParamKind.INT
 
-    /** [n]'s drives whose effect and value still exist, in [GNode.drive] order. */
-    fun of(n: GNode): List<Found> = n.drive.mapNotNull { s ->
-        val d = parse(s) ?: return@mapNotNull null
-        val fx = n.mods.firstOrNull { it.id == d.mod } ?: return@mapNotNull null
-        val p = fx.spec.param(d.key)?.takeIf(::drivable) ?: return@mapNotNull null
-        Found(d, fx, p)
+    /** Every number value of every effect of [n]: each has its input socket at all times. */
+    fun of(n: GNode): List<Found> = n.mods.flatMap { fx ->
+        fx.spec.params.filter(::drivable).map { Found(Drive(fx.id, it.key), fx, it) }
     }
+
+    /**
+     * The ones that do something in [g]: a wire is in their socket (or [GNode.drive] of an older
+     * file lists them: those kept their factor slider).
+     */
+    fun active(n: GNode, g: NodeGraph): List<Found> = of(n).filter { g.linkInto(n.id, it.d.sock) != null || it.d.id in n.drive }
 
     /** The "to" value a drive starts with: a good step away from the effect's value [from]. */
     fun startTo(p: ParamSpec, from: Float): Float {
@@ -62,14 +66,13 @@ internal object EffectDrives {
 
     private val cache = HashMap<List<Any>, NodeDef>()
 
-    /** The Effect stack definition for [n] with its driven values' sockets (null: none driven). */
+    /** The Effect stack definition for [n] with a socket for every number value of its effects (null: no effects). */
     fun def(n: GNode): NodeDef? {
-        val fs = of(n)
-        if (fs.isEmpty()) return null
-        val sig: List<Any> = fs.flatMap { listOf(it.d.id, it.fx.title, it.spec.label, it.spec.min, it.spec.max) }
+        if (n.mods.isEmpty()) return null
+        val sig: List<Any> = n.mods.flatMap { listOf(it.id, it.type, it.title) }
         return synchronized(cache) {
             if (cache.size > 64) cache.clear()
-            cache.getOrPut(sig) { make(fs) }
+            cache.getOrPut(sig) { make(of(n)) }
         }
     }
 
@@ -97,7 +100,7 @@ internal object EffectDrives {
             if (mine.isEmpty()) fx else fx.copy(params = fx.params + mine.mapNotNull { o ->
                 val p = fx.spec.param(o.key) ?: return@mapNotNull null
                 val from = fx.p(o.key)
-                val to = m.params[NodeGraph.key(node, o.to)] ?: p.max
+                val to = m.params[NodeGraph.key(node, o.to)] ?: startTo(p, from)
                 val t = vals.getOrElse(o.t) { 0f }.coerceIn(0f, 1f)
                 val v = from + (to - from) * t
                 o.key to if (p.kind == ParamKind.INT) Math.round(v).toFloat() else v

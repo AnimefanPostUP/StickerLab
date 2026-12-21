@@ -199,7 +199,7 @@ internal fun GenReg.laserFx() {
     fx(
         ModType.LASER_BODY_SCAN, "Laser body scan", L,
         "A laser line scans down over the element and leaves a glowing grid on it that fades away.",
-        listOf(bright(), size("Grid size", 0.3f), width(0.2f), speed("Scans / loop", 1, 4, 1)),
+        listOf(bright(), size("Grid size", 0.3f), width(0.2f), speed("Scans / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val q = fr(n * t); val b = bounds; val y = b.top - b.height() * 0.1f + q * b.height() * 1.2f; val cc = col("color")
             val step = max(3f, rad * (0.08f + p("size") * 0.25f)); val sw = max(0.6f, bw() * 0.5f)
@@ -405,7 +405,7 @@ internal fun GenReg.laserFx() {
     fx(
         ModType.LASER_CUTTER, "Laser cutter", L,
         "A cutting laser from above burns a bright line across the element, throwing sparks.",
-        listOf(bright(), width(0.3f), n("sparks", "Sparks", 0, 40, 16, TrackHint.PLAIN), speed("Cuts / loop", 1, 4, 1), seed()),
+        listOf(bright(), width(0.3f), n("sparks", "Sparks", 0, 40, 16, TrackHint.PLAIN), speed("Cuts / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val b = bounds; val y = b.top + b.height() * 0.45f
             val xq = 0.5f - 0.5f * cos(TAU * q); val x = lerp(b.left + b.width() * 0.1f, b.right - b.width() * 0.1f, xq); val cc = col("color")

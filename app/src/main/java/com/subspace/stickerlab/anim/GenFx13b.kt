@@ -170,7 +170,7 @@ internal fun GenReg.thirteenthFxB() {
     fx(
         ModType.SNOW_ON_LENS, "Snow on the lens", F,
         "Snowflakes land on the glass, sit there as little crystals, then melt into drops that slide away.",
-        listOf(n("count", "Flakes", 4, 60, 18, TrackHint.PLAIN), size("Flake size", 0.4f), speed("Snowfalls / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Flakes", 4, 60, 18, TrackHint.PLAIN), size("Flake size", 0.4f), speed("Snowfalls / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val s0 = (0.015f + p("size") * 0.04f) * u; val fc = col("color")
             for (k in 0 until i("count")) {
@@ -383,7 +383,7 @@ internal fun GenReg.thirteenthFxB() {
     fx(
         ModType.DIGITAL_ZOOM, "Digital zoom", F,
         "The camera zooms in digitally on the element: the picture turns into big blocky pixels, with a zoom readout, then zooms back out.",
-        listOf(f("zoom", "Zoom", 1.5f, 8f, 4f), b("readout", "Zoom readout", true), speed("Zooms / loop", 1, 4, 1)),
+        listOf(f("zoom", "Zoom", 1.5f, 8f, 4f), b("readout", "Zoom readout", true), speed("Zooms / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val k = sm(0.05f, 0.35f, q) * (1f - sm(0.65f, 0.95f, q)); val z = lerp(1f, p("zoom"), k)
             val mx = Matrix(); mx.setScale(z, z, cx, cy)
@@ -406,7 +406,7 @@ internal fun GenReg.thirteenthFxB() {
     fx(
         ModType.NEARSIGHTED, "No glasses", F,
         "Everything is a blur until a pair of glasses slides up into view: inside the lenses it is sharp. Then they slide away again.",
-        listOf(amount("Blur", 0.6f), size("Lens size", 0.5f), speed("Glasses on / loop", 1, 4, 1)),
+        listOf(amount("Blur", 0.6f), size("Lens size", 0.5f), speed("Glasses on / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val bl = fx.blurred(ctx.layer, max(2f, (0.01f + amt * 0.05f) * u), true, true)
             p.reset(); p.isFilterBitmap = true; bl.draw(c, 0f, 0f, p)
@@ -515,7 +515,7 @@ internal fun GenReg.thirteenthFxB() {
     fx(
         ModType.EYE_FLOATERS, "Eye floaters", F,
         "Translucent squiggly strands and clusters of dots drift lazily across the view, lagging behind like floaters in the eye.",
-        listOf(n("count", "Floaters", 2, 20, 8, TrackHint.PLAIN), size("Size", 0.5f), amount("Visibility", 0.5f), speed("Drifts / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Floaters", 2, 20, 8, TrackHint.PLAIN), size("Size", 0.5f), amount("Visibility", 0.5f), speed("Drifts / loop", 1, 4, 1), seed(), lineW()),
         draw { c, p ->
             val r = scr(); val s0 = (0.05f + p("size") * 0.15f) * min(r.width(), r.height()); val lw = max(1f, u * 0.004f)
             val blur = BlurMaskFilter(lw * 0.8f, BlurMaskFilter.Blur.NORMAL)
@@ -749,7 +749,7 @@ internal fun GenReg.thirteenthFxB() {
     fx(
         ModType.BURN_IN, "Screen burn-in", F,
         "Ghostly UI burned into the screen: a status bar, navigation buttons and a channel logo, faintly showing over everything.",
-        listOf(amount("Ghosting", 0.25f), b("status", "Status bar", true), b("nav", "Nav buttons", true), b("logo", "Channel logo", true)),
+        listOf(amount("Ghosting", 0.25f), b("status", "Status bar", true), b("nav", "Nav buttons", true), b("logo", "Channel logo", true), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val tc = withA(col("color"), ink(amt)); val pad = mn * 0.05f; val ts = mn * 0.05f
             val lw = max(1f, ts * 0.12f); var any = false

@@ -105,7 +105,7 @@ internal fun GenReg.seventeenthFxC() {
     fx(
         ModType.OCEAN_WAVES, "Open sea", O,
         "The open sea to the horizon: rows of waves roll toward you, bigger up close, white crests catching the light.",
-        listOf(hz(0.4f), n("rows", "Wave rows", 3, 12, 7, TrackHint.PLAIN), speed("Waves / loop", 1, 6, 1)),
+        listOf(hz(0.4f), n("rows", "Wave rows", 3, 12, 7, TrackHint.PLAIN), speed("Waves / loop", 1, 6, 1), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * (0.2f + 0.5f * p("horizon")); val wc = col("water"); val nr = i("rows")
             sky(c, p, RectF(fl.left, fl.top, fl.right, hy), col("sky"), mix(col("sky"), -1, 0.7f))
@@ -129,7 +129,7 @@ internal fun GenReg.seventeenthFxC() {
     fx(
         ModType.BEACH_SHORE, "Beach", O,
         "A sunny beach: the sea washes up the sand in foamy waves and slides back, palm trees swaying at the side.",
-        listOf(speed("Waves / loop", 1, 4, 2)),
+        listOf(speed("Waves / loop", 1, 4, 2), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * 0.42f; val sand = col("sand")
             sky(c, p, RectF(fl.left, fl.top, fl.right, hy), 0xFF6EC3F2.toInt(), 0xFFD8F1FF.toInt())
@@ -156,7 +156,7 @@ internal fun GenReg.seventeenthFxC() {
     fx(
         ModType.MEADOW, "Flower meadow", O,
         "A meadow full of grass blades and flowers sways in the breeze as it drifts past, butterflies fluttering over it.",
-        listOf(n("count", "Flowers", 5, 80, 30, TrackHint.PLAIN), sp1(), seed()),
+        listOf(n("count", "Flowers", 5, 80, 30, TrackHint.PLAIN), sp1(), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val g = fl.top + fl.height() * 0.6f; val per = fl.width() * 1.5f
             sky(c, p, fl, 0xFF9AD3F5.toInt(), 0xFFF0F9FF.toInt())
@@ -198,7 +198,7 @@ internal fun GenReg.seventeenthFxC() {
     fx(
         ModType.VOLCANO, "Volcano", O,
         "A volcano behind the element puffs dark smoke and spits glowing lava that runs down its sides.",
-        listOf(f("erupt", "Eruption", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Puffs / loop", 1, 6, 2)),
+        listOf(f("erupt", "Eruption", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Puffs / loop", 1, 6, 2), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val top = fl.top + fl.height() * 0.42f; val bx = fl.centerX()
             sky(c, p, fl, 0xFF3A2A3A.toInt(), 0xFFE07A4A.toInt())
@@ -261,7 +261,7 @@ internal fun GenReg.seventeenthFxC() {
     fx(
         ModType.FARM_FIELDS, "Farmland", O,
         "Striped fields, a red barn and a turning windmill roll past under a big sky.",
-        listOf(hz(0.5f), sp1(), seed()),
+        listOf(hz(0.5f), sp1(), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * (0.3f + 0.4f * p("horizon")); val per = fl.width() * 1.8f
             sky(c, p, fl, 0xFF8CC8F0.toInt(), 0xFFEFF8FD.toInt())
@@ -288,7 +288,7 @@ internal fun GenReg.seventeenthFxC() {
     fx(
         ModType.ISLAND, "Desert island", O,
         "A tiny palm island bobs on a calm sea, the sun glittering on the water around it.",
-        listOf(speed("Bobs / loop", 1, 4, 1)),
+        listOf(speed("Bobs / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * 0.5f
             sky(c, p, RectF(fl.left, fl.top, fl.right, hy), 0xFF55B4EC.toInt(), 0xFFCDEBFA.toInt())
@@ -308,7 +308,7 @@ internal fun GenReg.seventeenthFxC() {
     fx(
         ModType.CANYON, "Red canyon", O,
         "Layered red-rock mesas and canyon walls slide past in the warm afternoon light.",
-        listOf(hz(0.55f), sp1(), seed()),
+        listOf(hz(0.55f), sp1(), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * (0.3f + 0.45f * p("horizon")); val per = fl.width() * 2f; val rk = col("rock")
             sky(c, p, fl, 0xFF7FB6E6.toInt(), 0xFFFBE2C0.toInt())
@@ -330,7 +330,7 @@ internal fun GenReg.seventeenthFxC() {
     fx(
         ModType.JUNGLE, "Jungle", O,
         "Dense jungle: big leaves and hanging vines sway around the frame while the green depths drift behind.",
-        listOf(n("count", "Leaves", 4, 30, 14, TrackHint.PLAIN), speed("Sways / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Leaves", 4, 30, 14, TrackHint.PLAIN), speed("Sways / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame
             sky(c, p, fl, 0xFF1E5A3A.toInt(), 0xFF6DB35A.toInt())
@@ -406,7 +406,7 @@ internal fun GenReg.seventeenthFxC() {
     fx(
         ModType.SAVANNA, "Savanna", O,
         "Flat-topped acacia trees stand in golden grass under a huge setting sun, sliding slowly past.",
-        listOf(hz(0.7f), sp1(), seed()),
+        listOf(hz(0.7f), sp1(), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val g = fl.top + fl.height() * (0.45f + 0.45f * p("horizon")); val per = fl.width() * 2f
             sky(c, p, fl, 0xFFF2A65A.toInt(), 0xFFFFE6A8.toInt())
@@ -426,7 +426,7 @@ internal fun GenReg.seventeenthFxC() {
     fx(
         ModType.WIND_FARM, "Wind farm", O,
         "White wind turbines spin on green hills behind the element, smaller ones far back on the ridge.",
-        listOf(n("count", "Turbines", 1, 8, 4, TrackHint.PLAIN), speed("Turns / loop", 1, 8, 2)),
+        listOf(n("count", "Turbines", 1, 8, 4, TrackHint.PLAIN), speed("Turns / loop", 1, 8, 2), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * 0.65f
             sky(c, p, fl, 0xFF8EC9F2.toInt(), 0xFFE9F6FD.toInt())
@@ -444,7 +444,7 @@ internal fun GenReg.seventeenthFxC() {
     fx(
         ModType.TRAIN_WINDOW, "Train window", O,
         "Countryside rushes past a train window: telegraph poles zip by, their wires dipping, fields and hills behind.",
-        listOf(speed("Poles / loop", 1, 8, 3)),
+        listOf(speed("Poles / loop", 1, 8, 3), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * 0.55f; val per = fl.width() * 2f
             sky(c, p, fl, 0xFF8CC4EC.toInt(), 0xFFE6F3FB.toInt())

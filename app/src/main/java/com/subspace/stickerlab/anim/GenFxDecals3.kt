@@ -67,7 +67,7 @@ internal fun GenReg.decalFx3() {
 private fun GenReg.faceDecals3() {
     decal(
         ModType.ANGRY_BROWS, "Angry brows", "Thick furious eyebrows slanting down over the eyes, twitching.",
-        listOf(size("Brow size", 0.4f), gapParam(), speed("Twitches", 0, 8, 2)), "Between the eyes", listOf(col("color", "Brows", 0xFF2A1A10)),
+        listOf(size("Brow size", 0.4f), gapParam(), speed("Twitches", 0, 8, 2), lineW(), lineSoft()), "Between the eyes", listOf(col("color", "Brows", 0xFF2A1A10)),
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val g = dcGap(); val s = rad * (0.07f + p("size") * 0.16f)
         val dy = if (sp == 0) 0f else -s * 0.2f * dcBump(fr(sp * t), 0f, 0.2f)
@@ -77,7 +77,7 @@ private fun GenReg.faceDecals3() {
     }
     decal(
         ModType.WORRIED_BROWS, "Worried brows", "Eyebrows tilted up in the middle, nervously wobbling.",
-        listOf(size("Brow size", 0.4f), gapParam(), speed("Wobbles", 0, 8, 3)), "Between the eyes", listOf(col("color", "Brows", 0xFF2A1A10)),
+        listOf(size("Brow size", 0.4f), gapParam(), speed("Wobbles", 0, 8, 3), lineW(), lineSoft()), "Between the eyes", listOf(col("color", "Brows", 0xFF2A1A10)),
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val g = dcGap(); val s = rad * (0.07f + p("size") * 0.16f); val dy = dcWob(s * 0.1f)
         stroke(p, col("color"), s * 0.3f)
@@ -91,7 +91,7 @@ private fun GenReg.faceDecals3() {
     }
     decal(
         ModType.WHISKERS, "Whiskers", "Cat whiskers on both cheeks, twitching.",
-        listOf(size("Length", 0.4f), gapParam(0.3f, "Distance"), speed("Twitches", 0, 8, 2)), "Nose", listOf(col("color", "Whiskers", 0xFF1A1A1A)),
+        listOf(size("Length", 0.4f), gapParam(0.3f, "Distance"), speed("Twitches", 0, 8, 2), lineW(), lineSoft()), "Nose", listOf(col("color", "Whiskers", 0xFF1A1A1A)),
     ) { c, p ->
         val n0 = anchorAt(0.5f, 0.55f); val g = bounds.width() * (0.05f + p("gap") * 0.2f); val s = rad * (0.2f + p("size") * 0.4f)
         stroke(p, col("color"), u * 0.004f)
@@ -105,7 +105,7 @@ private fun GenReg.faceDecals3() {
     }
     decal(
         ModType.ANIMAL_NOSE, "Animal nose", "A little pink animal nose with a ω mouth, sniffing.",
-        listOf(size("Nose size", 0.4f), speed("Sniffs", 0, 8, 3)), "Nose",
+        listOf(size("Nose size", 0.4f), speed("Sniffs", 0, 8, 3), lineW(), lineSoft()), "Nose",
         listOf(col("color", "Nose", 0xFFFF8FAB), col("ink", "Mouth", 0xFF2A1A1A)),
     ) { c, p ->
         val n0 = anchorAt(0.5f, 0.52f); val s = rad * (0.05f + p("size") * 0.12f); val x = n0.x; val y = n0.y
@@ -124,7 +124,7 @@ private fun GenReg.faceDecals3() {
     }
     decal(
         ModType.SWIRL_CHEEKS, "Swirl cheeks", "Red cartoon swirls on the cheeks, spinning: flustered!",
-        listOf(size("Swirl size", 0.4f), gapParam(0.5f, "Cheek distance"), speed("Spins", 0, 4, 1)), "Between the cheeks",
+        listOf(size("Swirl size", 0.4f), gapParam(0.5f, "Cheek distance"), speed("Spins", 0, 4, 1), lineW(), lineSoft()), "Between the cheeks",
         listOf(col("color", "Swirls", 0xFFFF4D6D)),
     ) { c, p ->
         val e = anchorAt(0.5f, 0.55f); val g = dcGap(); val s = rad * (0.05f + p("size") * 0.12f); val path = Path()
@@ -148,7 +148,7 @@ private fun GenReg.faceDecals3() {
     }
     decal(
         ModType.SHIFTY_EYES, "Shifty eyes", "Suspicious half-closed eyes darting left and right.",
-        listOf(size("Eye size", 0.4f), gapParam(), speed("Darts", 0, 8, 2)), "Between the eyes", listOf(col("lid", "Lids", 0xFFE8B48A)),
+        listOf(size("Eye size", 0.4f), gapParam(), speed("Darts", 0, 8, 2), lineW(), lineSoft()), "Between the eyes", listOf(col("lid", "Lids", 0xFFE8B48A)),
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val g = dcGap(); val s = rad * (0.07f + p("size") * 0.16f)
         val dx = if (sp == 0) s * 0.45f else s * 0.45f * max(-1f, min(1f, osc(sp) * 2.5f))
@@ -166,7 +166,7 @@ private fun GenReg.faceDecals3() {
     }
     decal(
         ModType.SLEEPY_LIDS, "Sleepy eyes", "Heavy eyelids drooping shut and blinking back open.",
-        listOf(size("Eye size", 0.4f), gapParam(), speed("Droops", 0, 4, 1)), "Between the eyes", listOf(col("lid", "Lids", 0xFFE8B48A)),
+        listOf(size("Eye size", 0.4f), gapParam(), speed("Droops", 0, 4, 1), lineW(), lineSoft()), "Between the eyes", listOf(col("lid", "Lids", 0xFFE8B48A)),
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val g = dcGap(); val s = rad * (0.07f + p("size") * 0.16f)
         val droop = if (sp == 0) 0.55f else 0.45f + 0.4f * pulse()
@@ -185,7 +185,7 @@ private fun GenReg.faceDecals3() {
     }
     decal(
         ModType.EYELASHES, "Eyelashes", "Long curly lashes over the eyes, fluttering.",
-        listOf(size("Lash size", 0.4f), gapParam(), speed("Flutters", 0, 8, 3)), "Between the eyes", listOf(col("color", "Lashes", 0xFF141414)),
+        listOf(size("Lash size", 0.4f), gapParam(), speed("Flutters", 0, 8, 3), lineW(), lineSoft()), "Between the eyes", listOf(col("color", "Lashes", 0xFF141414)),
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val g = dcGap(); val s = rad * (0.07f + p("size") * 0.16f)
         val fl = if (sp == 0) 1f else 0.75f + 0.25f * abs(osc(sp)); val path = Path()
@@ -219,7 +219,7 @@ private fun GenReg.faceDecals3() {
     }
     decal(
         ModType.NOSEBLEED, "Nosebleed", "The anime nosebleed: two red streams dripping from the nose.",
-        listOf(size("Size", 0.4f), speed("Drips", 1, 4, 1)), "Nose", listOf(col("color", "Blood", 0xFFE0102A)),
+        listOf(size("Size", 0.4f), speed("Drips", 1, 4, 1), lineW(), lineSoft()), "Nose", listOf(col("color", "Blood", 0xFFE0102A)),
     ) { c, p ->
         val n0 = anchorAt(0.5f, 0.55f); val s = rad * (0.03f + p("size") * 0.06f); val q = fr(sp * t); val a = 1f - sm(0.9f, 1f, q)
         val path = Path()
@@ -250,7 +250,7 @@ private fun GenReg.faceDecals3() {
     }
     decal(
         ModType.BUCK_TEETH, "Buck teeth", "Two big goofy front teeth, chattering.",
-        listOf(size("Teeth size", 0.4f), speed("Chatters", 0, 12, 4)), "Mouth",
+        listOf(size("Teeth size", 0.4f), speed("Chatters", 0, 12, 4), lineW(), lineSoft()), "Mouth",
     ) { c, p ->
         val m0 = anchorAt(0.5f, 0.7f); val s = rad * (0.06f + p("size") * 0.14f); val bob = if (sp == 0) 0f else s * 0.08f * abs(osc(sp))
         for (side in DC_SIDES) {
@@ -263,7 +263,7 @@ private fun GenReg.faceDecals3() {
     }
     decal(
         ModType.SHOCK_MOUTH, "Shocked mouth", "A gaping O mouth stretching in shock.",
-        listOf(size("Mouth size", 0.4f), speed("Gasps", 0, 8, 2)), "Mouth",
+        listOf(size("Mouth size", 0.4f), speed("Gasps", 0, 8, 2), lineW(), lineSoft()), "Mouth",
         listOf(col("color", "Mouth", 0xFF3A0A12), col("tongue", "Tongue", 0xFFFF6F91)),
     ) { c, p ->
         val m0 = anchorAt(0.5f, 0.72f); val s = rad * (0.08f + p("size") * 0.16f)
@@ -276,7 +276,7 @@ private fun GenReg.faceDecals3() {
     }
     decal(
         ModType.CAT_MOUTH, "Cat mouth", "A smug little :3 cat mouth.",
-        listOf(size("Mouth size", 0.4f), speed("Wiggles", 0, 8, 0)), "Mouth", listOf(col("color", "Ink", 0xFF1A1A1A)),
+        listOf(size("Mouth size", 0.4f), speed("Wiggles", 0, 8, 0), lineW(), lineSoft()), "Mouth", listOf(col("color", "Ink", 0xFF1A1A1A)),
     ) { c, p ->
         val m0 = anchorAt(0.5f, 0.7f); val s = rad * (0.06f + p("size") * 0.14f)
         dcScaled(c, 1f, if (sp == 0) 1f else 1f + 0.15f * osc(sp), m0.x, m0.y - s * 0.25f) {
@@ -293,7 +293,7 @@ private fun GenReg.faceDecals3() {
 private fun GenReg.headDecals3() {
     decal(
         ModType.PIRATE_HAT, "Pirate hat", "A black tricorn pirate hat with gold trim and a skull. Arr!",
-        hatParams(tilt = -6f), "Head top", listOf(col("color", "Hat", 0xFF1E1E24), col("trim", "Trim", 0xFFFFC21A)),
+        hatParams(tilt = -6f) + listOf(lineW(), lineSoft()), "Head top", listOf(col("color", "Hat", 0xFF1E1E24), col("trim", "Trim", 0xFFFFC21A)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.05f); val s = rad * (0.25f + p("size") * 0.45f); val x = hd.x; val y = hd.y
         dcTurned(c, p("tilt") + dcWob(4f), x, y) {
@@ -393,7 +393,7 @@ private fun GenReg.headDecals3() {
     }
     decal(
         ModType.BERET, "Beret", "A soft tilted beret with a little stem. Très chic.",
-        hatParams(tilt = -14f), "Head top", listOf(col("color", "Beret", 0xFFB3122E)),
+        hatParams(tilt = -14f) + listOf(lineW(), lineSoft()), "Head top", listOf(col("color", "Beret", 0xFFB3122E)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.08f); val s = rad * (0.22f + p("size") * 0.45f); val x = hd.x; val y = hd.y; val cc = col("color")
         dcTurned(c, p("tilt") + dcWob(3f), x, y) {
@@ -406,7 +406,7 @@ private fun GenReg.headDecals3() {
     }
     decal(
         ModType.FEZ, "Fez", "A little red fez with a swinging black tassel.",
-        hatParams(tilt = 8f), "Head top", listOf(col("color", "Fez", 0xFFC62828), col("tassel", "Tassel", 0xFF1A1A1A)),
+        hatParams(tilt = 8f) + listOf(lineW(), lineSoft()), "Head top", listOf(col("color", "Fez", 0xFFC62828), col("tassel", "Tassel", 0xFF1A1A1A)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.05f); val s = rad * (0.18f + p("size") * 0.35f); val x = hd.x; val y = hd.y; val cc = col("color")
         dcTurned(c, p("tilt"), x, y) {
@@ -422,7 +422,7 @@ private fun GenReg.headDecals3() {
     }
     decal(
         ModType.STRAW_HAT, "Straw hat", "A wide summer straw hat with a red band.",
-        hatParams(tilt = 5f), "Head top", listOf(col("color", "Straw", 0xFFF2C66B), col("band", "Band", 0xFFD7263D)),
+        hatParams(tilt = 5f) + listOf(lineW(), lineSoft()), "Head top", listOf(col("color", "Straw", 0xFFF2C66B), col("band", "Band", 0xFFD7263D)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.07f); val s = rad * (0.25f + p("size") * 0.5f); val x = hd.x; val y = hd.y; val cc = col("color")
         dcTurned(c, p("tilt") + dcWob(4f), x, y) {
@@ -438,7 +438,7 @@ private fun GenReg.headDecals3() {
     }
     decal(
         ModType.HARD_HAT, "Hard hat", "A yellow construction hard hat. Safety first!",
-        hatParams(), "Head top", listOf(col("color", "Hat", 0xFFFFC400)),
+        hatParams() + listOf(lineW(), lineSoft()), "Head top", listOf(col("color", "Hat", 0xFFFFC400)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.07f); val s = rad * (0.22f + p("size") * 0.45f); val x = hd.x; val y = hd.y; val cc = col("color")
         dcTurned(c, p("tilt") + dcWob(3f), x, y) {
@@ -453,7 +453,7 @@ private fun GenReg.headDecals3() {
     }
     decal(
         ModType.NINJA_HEADBAND, "Ninja headband", "A headband across the forehead with its tails fluttering.",
-        listOf(size("Band width", 0.4f), speed("Flutters", 0, 8, 3)), "Forehead",
+        listOf(size("Band width", 0.4f), speed("Flutters", 0, 8, 3), lineW(), lineSoft()), "Forehead",
         listOf(col("color", "Band", 0xFF1F3A93), col("plate", "Plate", 0xFFC9CDD6)),
     ) { c, p ->
         val fh = anchorAt(0.5f, 0.22f); val wd = bounds.width() * 0.42f; val bh = rad * (0.06f + p("size") * 0.08f); val cc = col("color")
@@ -473,7 +473,7 @@ private fun GenReg.headDecals3() {
     }
     decal(
         ModType.SPACE_HELMET, "Space helmet", "A round glass astronaut helmet with a collar ring.",
-        listOf(size("Helmet size", 0.5f), speed("Glints", 0, 4, 1)), "Head", listOf(col("color", "Collar", 0xFFE6E9EE)),
+        listOf(size("Helmet size", 0.5f), speed("Glints", 0, 4, 1), lineW(), lineSoft()), "Head", listOf(col("color", "Collar", 0xFFE6E9EE)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.38f); val r = rad * (0.45f + p("size") * 0.5f)
         p.reset(); p.isAntiAlias = true
@@ -524,7 +524,7 @@ private fun GenReg.headDecals3() {
     }
     decal(
         ModType.HEAD_SPROUT, "Head sprout", "A little sprout growing out of the head, swaying.",
-        listOf(size("Sprout size", 0.4f), speed("Sways", 0, 6, 2)), "Head top", listOf(col("color", "Leaves", 0xFF5DBB63)),
+        listOf(size("Sprout size", 0.4f), speed("Sways", 0, 6, 2), lineW(), lineSoft()), "Head top", listOf(col("color", "Leaves", 0xFF5DBB63)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.03f); val s = rad * (0.12f + p("size") * 0.25f); val cc = col("color")
         dcTurned(c, dcWob(12f), hd.x, hd.y) {
@@ -542,7 +542,7 @@ private fun GenReg.headDecals3() {
     }
     decal(
         ModType.ELF_EARS, "Elf ears", "Long pointy elf ears on the sides of the head, wiggling.",
-        listOf(size("Ear size", 0.4f), gapParam(0.6f, "Ear distance"), speed("Wiggles", 0, 6, 1)), "Head",
+        listOf(size("Ear size", 0.4f), gapParam(0.6f, "Ear distance"), speed("Wiggles", 0, 6, 1), lineW(), lineSoft()), "Head",
         listOf(col("color", "Skin", 0xFFF2C4A0)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.4f); val s = rad * (0.12f + p("size") * 0.25f); val g = bounds.width() * (0.25f + p("gap") * 0.2f); val cc = col("color")
@@ -565,7 +565,7 @@ private fun GenReg.headDecals3() {
 private fun GenReg.wearDecals3() {
     decal(
         ModType.ROUND_GLASSES, "Round glasses", "Thin round golden glasses with a glint.",
-        listOf(size("Lens size", 0.4f), gapParam(), speed("Glints", 0, 4, 1)), "Between the eyes", listOf(col("color", "Frames", 0xFFC9A13A)),
+        listOf(size("Lens size", 0.4f), gapParam(), speed("Glints", 0, 4, 1), lineW(), lineSoft()), "Between the eyes", listOf(col("color", "Frames", 0xFFC9A13A)),
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val g = dcGap(); val s = rad * (0.08f + p("size") * 0.18f); val cc = col("color")
         for (side in DC_SIDES) {
@@ -583,7 +583,7 @@ private fun GenReg.wearDecals3() {
     }
     decal(
         ModType.STAR_GLASSES, "Star glasses", "Party glasses with big star-shaped lenses, pulsing.",
-        listOf(size("Lens size", 0.4f), gapParam(), speed("Pulses", 0, 8, 2)), "Between the eyes",
+        listOf(size("Lens size", 0.4f), gapParam(), speed("Pulses", 0, 8, 2), lineW(), lineSoft()), "Between the eyes",
         listOf(col("color", "Frames", 0xFFFF3DCB), col("lens", "Lenses", 0xFF7A2BFF)),
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val g = dcGap(); val s = rad * (0.09f + p("size") * 0.2f) * (if (sp == 0) 1f else 1f + 0.08f * pulse())
@@ -598,7 +598,7 @@ private fun GenReg.wearDecals3() {
     }
     decal(
         ModType.SKI_GOGGLES, "Ski goggles", "Wide mirrored ski goggles with a strap and a shine sliding over.",
-        listOf(size("Goggle size", 0.5f), speed("Shines", 0, 4, 1)), "Between the eyes",
+        listOf(size("Goggle size", 0.5f), speed("Shines", 0, 4, 1), lineW(), lineSoft()), "Between the eyes",
         listOf(col("a", "Mirror", 0xFFFF7A1A), col("b", "Mirror 2", 0xFF7A2BFF), col("strap", "Strap", 0xFF202028)),
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val wd = bounds.width() * (0.25f + p("size") * 0.2f); val hh = wd * 0.42f
@@ -618,7 +618,7 @@ private fun GenReg.wearDecals3() {
     }
     decal(
         ModType.HERO_MASK, "Hero mask", "A superhero eye mask with cut-out eyes.",
-        listOf(size("Mask size", 0.5f), gapParam(), speed("Flutters", 0, 6, 0)), "Between the eyes", listOf(col("color", "Mask", 0xFF1A1A1A)),
+        listOf(size("Mask size", 0.5f), gapParam(), speed("Flutters", 0, 6, 0), lineW(), lineSoft()), "Between the eyes", listOf(col("color", "Mask", 0xFF1A1A1A)),
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val g = dcGap(); val s = rad * (0.1f + p("size") * 0.15f); val cc = col("color")
         val mask = Path(); mask.moveTo(e.x - g - s * 1.6f, e.y - s * 0.3f)
@@ -634,7 +634,7 @@ private fun GenReg.wearDecals3() {
     }
     decal(
         ModType.VR_HEADSET, "VR headset", "A chunky VR headset over the eyes with glowing lights.",
-        listOf(size("Headset size", 0.5f), speed("Blinks", 0, 8, 2)), "Between the eyes",
+        listOf(size("Headset size", 0.5f), speed("Blinks", 0, 8, 2), lineW(), lineSoft()), "Between the eyes",
         listOf(col("color", "Headset", 0xFFF4F4F8), col("glow", "Lights", 0xFF22D3EE)),
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val wd = bounds.width() * (0.25f + p("size") * 0.2f); val hh = wd * 0.5f; val cc = col("color")
@@ -662,7 +662,7 @@ private fun GenReg.wearDecals3() {
     }
     decal(
         ModType.SCARF, "Scarf", "A striped knitted scarf around the neck, its end swaying.",
-        listOf(size("Scarf size", 0.5f), speed("Sways", 0, 6, 1)), "Neck",
+        listOf(size("Scarf size", 0.5f), speed("Sways", 0, 6, 1), lineW(), lineSoft()), "Neck",
         listOf(col("a", "Scarf", 0xFFD7263D), col("b", "Stripes", 0xFFF4F4F4)),
     ) { c, p ->
         val n0 = anchorAt(0.5f, 0.88f); val wd = bounds.width() * (0.2f + p("size") * 0.2f); val hh = wd * 0.3f
@@ -680,7 +680,7 @@ private fun GenReg.wearDecals3() {
     }
     decal(
         ModType.NECKTIE, "Necktie", "A striped necktie under the chin, flapping.",
-        listOf(size("Tie size", 0.4f), speed("Flaps", 0, 8, 1)), "Neck",
+        listOf(size("Tie size", 0.4f), speed("Flaps", 0, 8, 1), lineW(), lineSoft()), "Neck",
         listOf(col("color", "Tie", 0xFF1F3A93), col("stripe", "Stripes", 0xFFFFC21A)),
     ) { c, p ->
         val n0 = anchorAt(0.5f, 0.9f); val s = rad * (0.15f + p("size") * 0.3f); val cc = col("color")
@@ -697,7 +697,7 @@ private fun GenReg.wearDecals3() {
     }
     decal(
         ModType.NECK_BANDANA, "Neck bandana", "A dotted bandana tied around the neck.",
-        listOf(size("Bandana size", 0.4f), speed("Flutters", 0, 6, 0)), "Neck",
+        listOf(size("Bandana size", 0.4f), speed("Flutters", 0, 6, 0), lineW(), lineSoft()), "Neck",
         listOf(col("color", "Bandana", 0xFFD62828), col("dots", "Dots", 0xFFFFFFFF)),
     ) { c, p ->
         val n0 = anchorAt(0.5f, 0.86f); val s = rad * (0.2f + p("size") * 0.4f); val cc = col("color")
@@ -713,7 +713,7 @@ private fun GenReg.wearDecals3() {
     }
     decal(
         ModType.HOOP_EARRINGS, "Hoop earrings", "Big golden hoop earrings swinging on both sides.",
-        listOf(size("Hoop size", 0.4f), gapParam(0.6f, "Ear distance"), speed("Swings", 0, 6, 2)), "Ears", listOf(col("color", "Gold", 0xFFFFC21A)),
+        listOf(size("Hoop size", 0.4f), gapParam(0.6f, "Ear distance"), speed("Swings", 0, 6, 2), lineW(), lineSoft()), "Ears", listOf(col("color", "Gold", 0xFFFFC21A)),
     ) { c, p ->
         val ea = anchorAt(0.5f, 0.55f); val g = bounds.width() * (0.25f + p("gap") * 0.2f); val r = rad * (0.06f + p("size") * 0.14f)
         for ((ix, side) in DC_SIDES.withIndex()) {
@@ -727,7 +727,7 @@ private fun GenReg.wearDecals3() {
     }
     decal(
         ModType.LOLLIPOP, "Lollipop", "A swirly lollipop held in the mouth, its swirl turning.",
-        listOf(size("Lollipop size", 0.4f), speed("Turns", 0, 4, 1)), "Mouth",
+        listOf(size("Lollipop size", 0.4f), speed("Turns", 0, 4, 1), lineW(), lineSoft()), "Mouth",
         listOf(col("a", "Candy", 0xFFFF4FA0), col("b", "Swirl", 0xFFFFFFFF)),
     ) { c, p ->
         val m0 = anchorAt(0.55f, 0.72f); val s = rad * (0.1f + p("size") * 0.2f)
@@ -741,7 +741,7 @@ private fun GenReg.wearDecals3() {
     }
     decal(
         ModType.SNORKEL, "Snorkel", "A diving mask over the eyes and a snorkel tube, bubbling.",
-        listOf(size("Mask size", 0.5f), speed("Bubbles", 0, 6, 2)), "Between the eyes",
+        listOf(size("Mask size", 0.5f), speed("Bubbles", 0, 6, 2), lineW(), lineSoft()), "Between the eyes",
         listOf(col("color", "Mask", 0xFF22B8CF), col("tube", "Tube", 0xFFFFD23F)),
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val wd = bounds.width() * (0.22f + p("size") * 0.2f); val hh = wd * 0.55f
@@ -773,7 +773,7 @@ private fun GenReg.wearDecals3() {
     }
     decal(
         ModType.CHOKER, "Choker", "A black choker around the neck with a little heart charm.",
-        listOf(size("Charm size", 0.4f), speed("Swings", 0, 6, 1)), "Neck",
+        listOf(size("Charm size", 0.4f), speed("Swings", 0, 6, 1), lineW(), lineSoft()), "Neck",
         listOf(col("color", "Band", 0xFF141414), col("charm", "Charm", 0xFFFF4FA0)),
     ) { c, p ->
         val n0 = anchorAt(0.5f, 0.85f); val wd = bounds.width() * 0.15f; val s = rad * (0.04f + p("size") * 0.08f)
