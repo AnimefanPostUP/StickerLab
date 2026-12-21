@@ -19,4 +19,6 @@ Each entry reads **Title** · `ENUM_NAME` · kernel kind — description. The ke
 draw) is a suggestion for the builder in `docs/adding-effects.md`. To build one: append the enum name to the `// ---- ext`
 block in `data/ModSpecs.kt`, add a file in `anim/ext/`, and register it in `ExtRegistry.kt`.
 
+A ✅ before an entry marks an idea that is built (in `anim/ext/`, with its GPU port).
+
 Ideas are sketches. Some will need a smaller scope or a merge with a near neighbor once built.

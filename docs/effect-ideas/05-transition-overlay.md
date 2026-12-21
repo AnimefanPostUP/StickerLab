@@ -28,26 +28,26 @@ Format: **Title** · `ENUM_NAME` · kernel kind — what it does.
 20. **Wedge Fan Wipe** · `WEDGE_FAN_WIPE` · mask — Wedges open one by one around a point.
 
 ## Organic reveals
-21. **Ink Drops Reveal** · `INK_DROPS_REVEAL` · mask — Ink blots spread and merge to show the element.
-22. **Coffee Stain Reveal** · `COFFEE_STAIN_REVEAL` · mask — Stain rings creep outward and fill.
-23. **Frost Growth Reveal** · `FROST_GROWTH_REVEAL` · mask — Ice-crystal branches spread over the glass to show the element.
-24. **Vine Growth Reveal** · `VINE_GROWTH_REVEAL` · mask — Vines crawl outward, leaving the picture behind them.
-25. **Crack Open Reveal** · `CRACK_OPEN_REVEAL` · mask — Cracks spread then the plates fall away.
-26. **Burn Edge Reveal** · `BURN_EDGE_REVEAL` · mask — A glowing char line eats a blank paper layer away.
-27. **Water Fill Reveal** · `WATER_FILL_REVEAL` · mask — Water rises with a wavy surface, showing the image under it.
-28. **Sand Pour Reveal** · `SAND_POUR_REVEAL` · mask — Sand pours down and settles to form the picture.
-29. **Mold Spread Reveal** · `MOLD_SPREAD_REVEAL` · mask — Fuzzy patches spread to reveal.
-30. **Smoke Clear Reveal** · `SMOKE_CLEAR_REVEAL` · mask — A cloud of smoke drifts off to uncover the image.
-31. **Cloud Part Reveal** · `CLOUD_PART_REVEAL` · mask — Two cloud banks open to show the element.
-32. **Wet Paint Reveal** · `WET_PAINT_REVEAL` · mask — Paint drips down, uncovering the element.
-33. **Leaf Fall Reveal** · `LEAF_FALL_REVEAL` · mask — A pile of leaves blows away.
-34. **Snow Melt Reveal** · `SNOW_MELT_REVEAL` · mask — Snow cover melts in blotches.
-35. **Bubble Burst Reveal** · `BUBBLE_BURST_REVEAL` · mask — A layer of bubbles pops, revealing the element.
-36. **Oil Spill Reveal** · `OIL_SPILL_REVEAL` · mask — A black slick retreats in smooth lobes.
-37. **Moss Creep Reveal** · `MOSS_CREEP_REVEAL` · mask — Green patches spread across, showing the picture in them.
-38. **Lava Flow Reveal** · `LAVA_FLOW_REVEAL` · mask — A glowing flow advances and cools to the image.
-39. **Ripple Dissolve** · `RIPPLE_DISSOLVE` · mask — Ripples across the surface fade the picture in.
-40. **Grain Fade** · `GRAIN_FADE` · mask — Film grain thickens into the image.
+21. ✅ **Ink Drops Reveal** · `INK_DROPS_REVEAL` · mask — Ink blots spread and merge to show the element.
+22. ✅ **Coffee Stain Reveal** · `COFFEE_STAIN_REVEAL` · mask — Stain rings creep outward and fill.
+23. ✅ **Frost Growth Reveal** · `FROST_GROWTH_REVEAL` · mask — Ice-crystal branches spread over the glass to show the element.
+24. ✅ **Vine Growth Reveal** · `VINE_GROWTH_REVEAL` · mask — Vines crawl outward, leaving the picture behind them.
+25. ✅ **Crack Open Reveal** · `CRACK_OPEN_REVEAL` · mask — Cracks spread then the plates fall away.
+26. ✅ **Burn Edge Reveal** · `BURN_EDGE_REVEAL` · mask — A glowing char line eats a blank paper layer away.
+27. ✅ **Water Fill Reveal** · `WATER_FILL_REVEAL` · mask — Water rises with a wavy surface, showing the image under it.
+28. ✅ **Sand Pour Reveal** · `SAND_POUR_REVEAL` · mask — Sand pours down and settles to form the picture.
+29. ✅ **Mold Spread Reveal** · `MOLD_SPREAD_REVEAL` · mask — Fuzzy patches spread to reveal.
+30. ✅ **Smoke Clear Reveal** · `SMOKE_CLEAR_REVEAL` · mask — A cloud of smoke drifts off to uncover the image.
+31. ✅ **Cloud Part Reveal** · `CLOUD_PART_REVEAL` · mask — Two cloud banks open to show the element.
+32. ✅ **Wet Paint Reveal** · `WET_PAINT_REVEAL` · mask — Paint drips down, uncovering the element.
+33. ✅ **Leaf Fall Reveal** · `LEAF_FALL_REVEAL` · mask — A pile of leaves blows away.
+34. ✅ **Snow Melt Reveal** · `SNOW_MELT_REVEAL` · mask — Snow cover melts in blotches.
+35. ✅ **Bubble Burst Reveal** · `BUBBLE_BURST_REVEAL` · mask — A layer of bubbles pops, revealing the element.
+36. ✅ **Oil Spill Reveal** · `OIL_SPILL_REVEAL` · mask — A black slick retreats in smooth lobes.
+37. ✅ **Moss Creep Reveal** · `MOSS_CREEP_REVEAL` · mask — Green patches spread across, showing the picture in them.
+38. ✅ **Lava Flow Reveal** · `LAVA_FLOW_REVEAL` · mask — A glowing flow advances and cools to the image.
+39. ✅ **Ripple Dissolve** · `RIPPLE_DISSOLVE` · mask — Ripples across the surface fade the picture in.
+40. ✅ **Grain Fade** · `GRAIN_FADE` · mask — Film grain thickens into the image.
 
 ## Object and camera transitions
 41. **Card Flip Grid** · `CARD_FLIP_GRID` · warp — Many small cards flip over to show the element.
@@ -67,31 +67,31 @@ Format: **Title** · `ENUM_NAME` · kernel kind — what it does.
 55. **Trampoline Rise** · `TRAMPOLINE_RISE` · warp — Bounces up from below with decreasing hops.
 56. **Parachute Drop** · `PARACHUTE_DROP` · warp — Floats down with a sway and settles.
 57. **Magnet Snap** · `MAGNET_SNAP` · warp — Pieces fly together from all sides.
-58. **Tetris Drop** · `TETRIS_DROP` · mask — Block-shaped pieces fall into place.
-59. **Domino Cascade Reveal** · `DOMINO_CASCADE` · mask — Dominoes topple to uncover the picture.
-60. **Zipper Open** · `ZIPPER_OPEN` · mask — A zipper pulls open across the element.
+58. ✅ **Tetris Drop** · `TETRIS_DROP` · mask — Block-shaped pieces fall into place.
+59. ✅ **Domino Cascade Reveal** · `DOMINO_CASCADE` · mask — Dominoes topple to uncover the picture.
+60. ✅ **Zipper Open** · `ZIPPER_OPEN` · mask — A zipper pulls open across the element.
 
 ## Digital and glitchy
-61. **Data Stream In** · `DATA_STREAM_IN` · mask — Columns of characters resolve into the image.
-62. **Scanline Fill** · `SCANLINE_FILL` · mask — Lines fill one after another, top to bottom.
-63. **Pixel Rain Reveal** · `PIXEL_RAIN_REVEAL` · mask — Pixels fall into position column by column.
-64. **Binary Resolve** · `BINARY_RESOLVE` · mask — Zeros and ones settle into the picture.
-65. **Buffering Reveal** · `BUFFERING_REVEAL` · mask — A spinner stalls, then the picture jumps in.
+61. ✅ **Data Stream In** · `DATA_STREAM_IN` · mask — Columns of characters resolve into the image.
+62. ✅ **Scanline Fill** · `SCANLINE_FILL` · mask — Lines fill one after another, top to bottom.
+63. ✅ **Pixel Rain Reveal** · `PIXEL_RAIN_REVEAL` · mask — Pixels fall into position column by column.
+64. ✅ **Binary Resolve** · `BINARY_RESOLVE` · mask — Zeros and ones settle into the picture.
+65. ✅ **Buffering Reveal** · `BUFFERING_REVEAL` · mask — A spinner stalls, then the picture jumps in.
 66. **Progressive JPEG** · `PROGRESSIVE_JPEG` · pass — The image sharpens from huge blocks to full detail.
-67. **Interlaced GIF Load** · `INTERLACED_LOAD` · mask — Every 8th row appears first and others fill in.
+67. ✅ **Interlaced GIF Load** · `INTERLACED_LOAD` · mask — Every 8th row appears first and others fill in.
 68. **Channel Stagger In** · `CHANNEL_STAGGER_IN` · recolor — Red, green and blue appear at different moments.
-69. **Static Resolve** · `STATIC_RESOLVE` · mask — TV static clears into the element.
+69. ✅ **Static Resolve** · `STATIC_RESOLVE` · mask — TV static clears into the element.
 70. **Wireframe to Solid** · `WIRE_TO_SOLID` · pass — Outline lines appear first and then fill with color.
 71. **Hologram Boot** · `HOLOGRAM_BOOT` · pass — Flickering cyan lines assemble into the picture.
-72. **Teleport Beam** · `TELEPORT_BEAM` · mask — A bright beam sweeps down, materializing the element.
-73. **Dematerialize** · `DEMATERIALIZE` · mask — The element dissolves into sparkling particles and fades.
+72. ✅ **Teleport Beam** · `TELEPORT_BEAM` · mask — A bright beam sweeps down, materializing the element.
+73. ✅ **Dematerialize** · `DEMATERIALIZE` · mask — The element dissolves into sparkling particles and fades.
 74. **Pixel Sort Resolve** · `PIXEL_SORT_RESOLVE` · pass — Sorted streaks gradually return to the original.
 75. **Vector Trace In** · `VECTOR_TRACE_IN` · pass — Lines draw the outline and color fills afterwards.
 76. **Cut-Paper Assemble** · `CUT_PAPER_ASSEMBLE` · warp — Paper shapes slide in and join up.
-77. **Typewriter Stamp In** · `TYPEWRITER_STAMP_IN` · mask — Stamps hit one by one, building the image.
+77. ✅ **Typewriter Stamp In** · `TYPEWRITER_STAMP_IN` · mask — Stamps hit one by one, building the image.
 78. **Zoom Blur Pop** · `ZOOM_BLUR_POP` · warp — Starts as a streaky zoom blur that snaps sharp.
-79. **Flash Bang In** · `FLASHBANG_IN` · mask — A white flash covers the frame and the element is there after it.
-80. **Lens Wipe Smear** · `LENS_WIPE_SMEAR` · mask — A hand wipes fog from a lens, revealing the element.
+79. ✅ **Flash Bang In** · `FLASHBANG_IN` · mask — A white flash covers the frame and the element is there after it.
+80. ✅ **Lens Wipe Smear** · `LENS_WIPE_SMEAR` · mask — A hand wipes fog from a lens, revealing the element.
 
 # Overlay (90)
 

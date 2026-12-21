@@ -41,7 +41,7 @@ Format: **Title** · `ENUM_NAME` · kernel kind — what it does.
 31. **Soft Penumbra** · `SOFT_PENUMBRA` · pass — A shadow that blurs more with distance from the element.
 32. **Cast Silhouette Wall** · `CAST_WALL` · pass — A large dark silhouette projected on a wall behind.
 33. **Reflection Floor Blur** · `FLOOR_REFLECT_BLUR` · pass — A mirrored copy below that fades and blurs with distance.
-34. **Water Reflection Ripple** · `WATER_REFLECT_RIPPLE` · warp — A reflection below with moving ripples.
+34. ✅ **Water Reflection Ripple** · `WATER_REFLECT_RIPPLE` · warp — A reflection below with moving ripples.
 
 ## Volumetric light
 35. **Window Beams Dust** · `BEAMS_DUST` · field — Slanted light shafts with floating bright specks.
@@ -118,59 +118,59 @@ Format: **Title** · `ENUM_NAME` · kernel kind — what it does.
 18. **Moustache Distortion** · `MOUSTACHE_DISTORT` · warp — Mixed barrel and pincushion warp that wavers.
 19. **Tilt-Shift Squash** · `TILTSHIFT_SQUASH` · warp — Vertical squeeze in a band, with the rest steady.
 20. **Fisheye Roam** · `FISHEYE_ROAM` · warp — A fisheye bulge that drifts across the image.
-21. **Pinch Roam** · `PINCH_ROAM` · warp — A pinch that wanders along a loop path.
-22. **Lens Swap** · `LENS_SWAP` · warp — Cycles between wide, normal and telephoto geometry.
-23. **Anamorphic Squeeze** · `ANAMORPHIC_SQUEEZE` · warp — Horizontal squeeze that breathes.
-24. **Panini Projection** · `PANINI_PROJECT` · warp — Wide-angle cylinder-like straightening and bending.
-25. **Stereographic Planet** · `STEREO_PLANET` · warp — The image wrapped into a tiny planet.
-26. **Mirror Ball Warp** · `MIRRORBALL_WARP` · warp — The scene reflected on a sphere.
-27. **Droplet Lens Grid** · `DROPLET_LENS_GRID` · warp — A grid of tiny lenses each flipping the scene.
-28. **Peephole Fish** · `PEEPHOLE_FISH` · warp — Extreme door-viewer distortion with dark rim.
-29. **Water Glass Bend** · `WATER_GLASS_BEND` · warp — Looking through a thick glass of water with refraction.
-30. **Prism Split Shift** · `PRISM_SPLIT_SHIFT` · warp — The image duplicated through a prism, shifting together.
-31. **Cylinder Lens Slide** · `CYL_LENS_SLIDE` · warp — A vertical lens bar sliding across and magnifying.
-32. **Kaleido Zoom** · `KALEIDO_ZOOM` · warp — A kaleidoscope zooming in a loop.
+21. ✅ **Pinch Roam** · `PINCH_ROAM` · warp — A pinch that wanders along a loop path.
+22. ✅ **Lens Swap** · `LENS_SWAP` · warp — Cycles between wide, normal and telephoto geometry.
+23. ✅ **Anamorphic Squeeze** · `ANAMORPHIC_SQUEEZE` · warp — Horizontal squeeze that breathes.
+24. ✅ **Panini Projection** · `PANINI_PROJECT` · warp — Wide-angle cylinder-like straightening and bending.
+25. ✅ **Stereographic Planet** · `STEREO_PLANET` · warp — The image wrapped into a tiny planet.
+26. ✅ **Mirror Ball Warp** · `MIRRORBALL_WARP` · warp — The scene reflected on a sphere.
+27. ✅ **Droplet Lens Grid** · `DROPLET_LENS_GRID` · warp — A grid of tiny lenses each flipping the scene.
+28. ✅ **Peephole Fish** · `PEEPHOLE_FISH` · warp — Extreme door-viewer distortion with dark rim.
+29. ✅ **Water Glass Bend** · `WATER_GLASS_BEND` · warp — Looking through a thick glass of water with refraction.
+30. ✅ **Prism Split Shift** · `PRISM_SPLIT_SHIFT` · warp — The image duplicated through a prism, shifting together.
+31. ✅ **Cylinder Lens Slide** · `CYL_LENS_SLIDE` · warp — A vertical lens bar sliding across and magnifying.
+32. ✅ **Kaleido Zoom** · `KALEIDO_ZOOM` · warp — A kaleidoscope zooming in a loop.
 
 ## Swirls, twists and folds
-33. **Double Twirl** · `DOUBLE_TWIRL` · warp — Two vortices spinning in opposite directions.
-34. **Spiral Zoom Out** · `SPIRAL_ZOOM_OUT` · warp — Spiral rotation with zoom that expands outward.
-35. **Whirlpool Drain** · `WHIRLPOOL_DRAIN` · warp — The image funnels toward the center and disappears.
-36. **Tornado Column** · `TORNADO_COLUMN` · warp — A tall narrow twist that rises from the bottom.
-37. **Twist Bands** · `TWIST_BANDS` · warp — Rows twist by different amounts.
-38. **Page Curl Loop** · `PAGE_CURL_LOOP` · warp — A page curl that continuously rolls across.
-39. **Cylinder Roll** · `CYL_ROLL` · warp — The image rolls around a cylinder, repeating.
-40. **Origami Crease** · `ORIGAMI_CREASE` · warp — Sharp folds divide the image into shifted triangles.
-41. **Cube Corner Fold** · `CUBE_CORNER` · warp — The image bent as if wrapped around a cube corner.
-42. **Fan Fold** · `FAN_FOLD` · warp — Radial pleats like a paper fan.
-43. **Curtain Pleats** · `CURTAIN_PLEATS` · warp — Vertical drapes with soft shading.
-44. **Wrap Around Sphere Slide** · `SPHERE_SLIDE` · warp — Image slides across a spherical surface.
-45. **Rubber Sheet Pull** · `RUBBER_SHEET` · warp — A point pulls away as if on stretchy fabric.
-46. **Pull Pin Pucker** · `PIN_PUCKER` · warp — The image gathers into creases toward a point.
-47. **Bowtie Pinch** · `BOWTIE_PINCH` · warp — Squeezes at the middle into an hourglass shape.
-48. **Egg Shape Bulge** · `EGG_BULGE` · warp — One end swells like an egg that rotates.
+33. ✅ **Double Twirl** · `DOUBLE_TWIRL` · warp — Two vortices spinning in opposite directions.
+34. ✅ **Spiral Zoom Out** · `SPIRAL_ZOOM_OUT` · warp — Spiral rotation with zoom that expands outward.
+35. ✅ **Whirlpool Drain** · `WHIRLPOOL_DRAIN` · warp — The image funnels toward the center and disappears.
+36. ✅ **Tornado Column** · `TORNADO_COLUMN` · warp — A tall narrow twist that rises from the bottom.
+37. ✅ **Twist Bands** · `TWIST_BANDS` · warp — Rows twist by different amounts.
+38. ✅ **Page Curl Loop** · `PAGE_CURL_LOOP` · warp — A page curl that continuously rolls across.
+39. ✅ **Cylinder Roll** · `CYL_ROLL` · warp — The image rolls around a cylinder, repeating.
+40. ✅ **Origami Crease** · `ORIGAMI_CREASE` · warp — Sharp folds divide the image into shifted triangles.
+41. ✅ **Cube Corner Fold** · `CUBE_CORNER` · warp — The image bent as if wrapped around a cube corner.
+42. ✅ **Fan Fold** · `FAN_FOLD` · warp — Radial pleats like a paper fan.
+43. ✅ **Curtain Pleats** · `CURTAIN_PLEATS` · warp — Vertical drapes with soft shading.
+44. ✅ **Wrap Around Sphere Slide** · `SPHERE_SLIDE` · warp — Image slides across a spherical surface.
+45. ✅ **Rubber Sheet Pull** · `RUBBER_SHEET` · warp — A point pulls away as if on stretchy fabric.
+46. ✅ **Pull Pin Pucker** · `PIN_PUCKER` · warp — The image gathers into creases toward a point.
+47. ✅ **Bowtie Pinch** · `BOWTIE_PINCH` · warp — Squeezes at the middle into an hourglass shape.
+48. ✅ **Egg Shape Bulge** · `EGG_BULGE` · warp — One end swells like an egg that rotates.
 
 ## Slicing, shifting and noise
-49. **Venetian Slide** · `VENETIAN_SLIDE` · warp — Horizontal slats slide alternately.
-50. **Column Drop** · `COLUMN_DROP` · warp — Vertical strips fall by different amounts and rise again.
-51. **Staircase Shift** · `STAIRCASE_SHIFT` · warp — Rows offset in a stepped diagonal.
-52. **Shatter Drift** · `SHATTER_DRIFT` · warp — Irregular pieces drift slightly out of alignment.
-53. **Voronoi Slide** · `VORONOI_SLIDE` · warp — Irregular cells each shift in their own direction.
-54. **Tile Rotation** · `TILE_ROTATE` · warp — Grid squares each rotate in a wave.
-55. **Brick Offset** · `BRICK_OFFSET` · warp — Rows shift like bricks in a wall.
-56. **Pixel Drift Up** · `PIXEL_DRIFT_UP` · warp — Pixels slowly rise like they were evaporating.
-57. **Edge Crawl** · `EDGE_CRAWL` · warp — Warp strength follows edges, making outlines wiggle alone.
-58. **Noise Scrub** · `NOISE_SCRUB` · warp — Fine noise warp as if scrubbed with a rough cloth.
-59. **Hand Tremor** · `HAND_TREMOR` · warp — A fine high-frequency twitch with irregular timing.
-60. **Boil Wobble Radial** · `BOIL_RADIAL` · warp — Outward and inward wobble that changes every few frames.
-61. **Paper Crinkle Warp** · `CRINKLE_WARP` · warp — Sharp small folds as if from a crumpled sheet.
-62. **Smoke Warp** · `SMOKE_WARP` · warp — Slow curling displacement from flowing noise.
-63. **Oil Swirl Warp** · `OIL_SWIRL_WARP` · warp — Marbled swirling flows that keep folding.
-64. **Underwater Wobble** · `UNDERWATER_WOBBLE` · warp — Slow low-frequency lens shimmer with caustic-like scale.
-65. **Foggy Glass Warp** · `FOGGY_GLASS_WARP` · warp — Soft frosted refraction with small wavy offsets.
-66. **Reeded Glass Slide** · `REEDED_SLIDE` · warp — Vertical flutes that slide across, bending the view.
-67. **Pebbled Glass** · `PEBBLED_GLASS` · warp — Irregular round bumps refracting the scene.
-68. **Frosted Cathedral Warp** · `CATHEDRAL_WARP` · warp — Textured glass with large rounded distortions.
-69. **Spinning Strips** · `SPINNING_STRIPS` · warp — Each vertical strip rotates like a turning sign.
+49. ✅ **Venetian Slide** · `VENETIAN_SLIDE` · warp — Horizontal slats slide alternately.
+50. ✅ **Column Drop** · `COLUMN_DROP` · warp — Vertical strips fall by different amounts and rise again.
+51. ✅ **Staircase Shift** · `STAIRCASE_SHIFT` · warp — Rows offset in a stepped diagonal.
+52. ✅ **Shatter Drift** · `SHATTER_DRIFT` · warp — Irregular pieces drift slightly out of alignment.
+53. ✅ **Voronoi Slide** · `VORONOI_SLIDE` · warp — Irregular cells each shift in their own direction.
+54. ✅ **Tile Rotation** · `TILE_ROTATE` · warp — Grid squares each rotate in a wave.
+55. ✅ **Brick Offset** · `BRICK_OFFSET` · warp — Rows shift like bricks in a wall.
+56. ✅ **Pixel Drift Up** · `PIXEL_DRIFT_UP` · warp — Pixels slowly rise like they were evaporating.
+57. ✅ **Edge Crawl** · `EDGE_CRAWL` · warp — Warp strength follows edges, making outlines wiggle alone.
+58. ✅ **Noise Scrub** · `NOISE_SCRUB` · warp — Fine noise warp as if scrubbed with a rough cloth.
+59. ✅ **Hand Tremor** · `HAND_TREMOR` · warp — A fine high-frequency twitch with irregular timing.
+60. ✅ **Boil Wobble Radial** · `BOIL_RADIAL` · warp — Outward and inward wobble that changes every few frames.
+61. ✅ **Paper Crinkle Warp** · `CRINKLE_WARP` · warp — Sharp small folds as if from a crumpled sheet.
+62. ✅ **Smoke Warp** · `SMOKE_WARP` · warp — Slow curling displacement from flowing noise.
+63. ✅ **Oil Swirl Warp** · `OIL_SWIRL_WARP` · warp — Marbled swirling flows that keep folding.
+64. ✅ **Underwater Wobble** · `UNDERWATER_WOBBLE` · warp — Slow low-frequency lens shimmer with caustic-like scale.
+65. ✅ **Foggy Glass Warp** · `FOGGY_GLASS_WARP` · warp — Soft frosted refraction with small wavy offsets.
+66. ✅ **Reeded Glass Slide** · `REEDED_SLIDE` · warp — Vertical flutes that slide across, bending the view.
+67. ✅ **Pebbled Glass** · `PEBBLED_GLASS` · warp — Irregular round bumps refracting the scene.
+68. ✅ **Frosted Cathedral Warp** · `CATHEDRAL_WARP` · warp — Textured glass with large rounded distortions.
+69. ✅ **Spinning Strips** · `SPINNING_STRIPS` · warp — Each vertical strip rotates like a turning sign.
 70. **Barber Pole Twist** · `BARBER_TWIST` · warp — Diagonal stripes slide while the image stays curved.
 71. **Gravity Well** · `GRAVITY_WELL` · warp — Pixels sink toward a moving mass.
 72. **Repel Field** · `REPEL_FIELD` · warp — A moving point pushes pixels away.

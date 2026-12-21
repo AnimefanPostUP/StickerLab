@@ -48,10 +48,10 @@ Format: **Title** · `ENUM_NAME` · kernel kind — what it does.
 38. **NES Palette** · `NES_PALETTE` · recolor — Snaps colors to an NES-like palette.
 39. **C64 Palette** · `C64_PALETTE` · recolor — The distinctive muddy 16 colors of the early home computer.
 40. **ZX Spectrum Attribute Clash** · `ZX_CLASH` · pass — Only two colors per 8×8 block, with bright flag bleed.
-41. **CGA Cyan Magenta** · `CGA_CYMA` · recolor — Black, cyan, magenta and white only.
-42. **EGA Sixteen** · `EGA_SIXTEEN` · recolor — A 16-color palette with ordered dither.
-43. **Amber Monitor** · `AMBER_MONITOR` · recolor — Orange phosphor monochrome with slight glow.
-44. **Green Phosphor** · `GREEN_PHOSPHOR` · recolor — Single-color green screen with a faint persistence trail.
+41. ✅ **CGA Cyan Magenta** · `CGA_CYMA` · recolor — Black, cyan, magenta and white only.
+42. ✅ **EGA Sixteen** · `EGA_SIXTEEN` · recolor — A 16-color palette with ordered dither.
+43. ✅ **Amber Monitor** · `AMBER_MONITOR` · recolor — Orange phosphor monochrome with slight glow.
+44. ✅ **Green Phosphor** · `GREEN_PHOSPHOR` · recolor — Single-color green screen with a faint persistence trail.
 45. **Vector Display** · `VECTOR_DISPLAY` · pass — Only bright thin outlines on black, with beam glow.
 46. **Plasma Panel** · `PLASMA_PANEL` · pass — Orange dots on dark, as on an old gas-plasma display.
 47. **VFD Display** · `VFD_DISPLAY` · pass — Cyan-green glowing segments on a dark glass.
@@ -61,39 +61,39 @@ Format: **Title** · `ENUM_NAME` · kernel kind — what it does.
 51. **Fax Machine** · `FAX_MACHINE` · pass — Hard black and white with horizontal line dropouts.
 52. **Teletext Blocks** · `TELETEXT_BLOCKS` · pass — Chunky 2×3 block graphics in eight bright colors.
 53. **Tube TV Bloom** · `TUBE_BLOOM` · pass — Soft bleed around bright shapes and a slightly curved edge.
-54. **Projector Hotspot** · `PROJECTOR_HOTSPOT` · recolor — Bright center that falls off, like an old classroom projector.
-55. **Overhead Transparency** · `OVERHEAD_SHEET` · recolor — Translucent colors with a bright background and slight blur.
+54. ✅ **Projector Hotspot** · `PROJECTOR_HOTSPOT` · recolor — Bright center that falls off, like an old classroom projector.
+55. ✅ **Overhead Transparency** · `OVERHEAD_SHEET` · recolor — Translucent colors with a bright background and slight blur.
 
 ## Artistic grades and moods
-56. **Wes Pastel Symmetry** · `PASTEL_STORYBOOK` · recolor — Soft salmon, mint and mustard palette with flat even light.
-57. **Teal Orange Blockbuster** · `TEAL_ORANGE_BLOCK` · recolor — Teal shadows against orange skin tones, the classic action grade.
-58. **Bleach Noir** · `BLEACH_NOIR` · recolor — Almost monochrome, with hard shadows and a hint of color.
-59. **Faded Postcard** · `FADED_POSTCARD` · recolor — Sun-faded cyan shift and warm paper highlights.
-60. **Vintage Magazine** · `VINTAGE_MAGAZINE` · recolor — Slightly yellowed whites and subtle color misregistration.
+56. ✅ **Wes Pastel Symmetry** · `PASTEL_STORYBOOK` · recolor — Soft salmon, mint and mustard palette with flat even light.
+57. ✅ **Teal Orange Blockbuster** · `TEAL_ORANGE_BLOCK` · recolor — Teal shadows against orange skin tones, the classic action grade.
+58. ✅ **Bleach Noir** · `BLEACH_NOIR` · recolor — Almost monochrome, with hard shadows and a hint of color.
+59. ✅ **Faded Postcard** · `FADED_POSTCARD` · recolor — Sun-faded cyan shift and warm paper highlights.
+60. ✅ **Vintage Magazine** · `VINTAGE_MAGAZINE` · recolor — Slightly yellowed whites and subtle color misregistration.
 61. **Dreamy Haze** · `DREAMY_HAZE` · pass — Soft glow, lifted blacks and a pink-blue cast.
-62. **Gritty Street** · `GRITTY_STREET` · recolor — Desaturated and contrasty with a green shadow tint.
-63. **Dreamscape Pastel** · `DREAMSCAPE_PASTEL` · recolor — Milky colors with lilac shadows and peach highlights.
-64. **Anime Sky Grade** · `ANIME_SKY_GRADE` · recolor — Crisp saturated blues and bright clean whites.
-65. **Cozy Lamp Grade** · `COZY_LAMP` · recolor — Warm yellow with soft shadow orange, as in a lamp-lit room.
-66. **Overcast Mood** · `OVERCAST_MOOD` · recolor — Flat gray-blue light with muted color.
-67. **Studio Ghibli Summer** · `SUMMER_MEADOW_GRADE` · recolor — Lush greens, creamy clouds and warm sunlit yellows.
-68. **Desert Mirage** · `DESERT_MIRAGE` · recolor — Sandy tones and heat shimmer color shift in the highlights.
-69. **Arctic Clean** · `ARCTIC_CLEAN` · recolor — Bright, clean blues and whites with crisp shadows.
-70. **Midnight Blue Wash** · `MIDNIGHT_WASH` · recolor — Everything pulled into deep blue, like moonlit film.
-71. **Candy Shop Grade** · `CANDY_SHOP_GRADE` · recolor — Sugary highlights and lifted pink shadows.
-72. **Apocalypse Orange** · `APOCALYPSE_ORANGE` · recolor — A smoky orange sky color cast with gray shadows.
-73. **Nuclear Winter** · `NUCLEAR_WINTER` · recolor — Cold gray-green with an ashen tone.
-74. **Horror Green** · `HORROR_GREEN` · recolor — Sickly green shadows with cold, drained skin.
-75. **Giallo Red** · `GIALLO_RED` · recolor — Deep saturated reds with theatrical blue fill.
+62. ✅ **Gritty Street** · `GRITTY_STREET` · recolor — Desaturated and contrasty with a green shadow tint.
+63. ✅ **Dreamscape Pastel** · `DREAMSCAPE_PASTEL` · recolor — Milky colors with lilac shadows and peach highlights.
+64. ✅ **Anime Sky Grade** · `ANIME_SKY_GRADE` · recolor — Crisp saturated blues and bright clean whites.
+65. ✅ **Cozy Lamp Grade** · `COZY_LAMP` · recolor — Warm yellow with soft shadow orange, as in a lamp-lit room.
+66. ✅ **Overcast Mood** · `OVERCAST_MOOD` · recolor — Flat gray-blue light with muted color.
+67. ✅ **Studio Ghibli Summer** · `SUMMER_MEADOW_GRADE` · recolor — Lush greens, creamy clouds and warm sunlit yellows.
+68. ✅ **Desert Mirage** · `DESERT_MIRAGE` · recolor — Sandy tones and heat shimmer color shift in the highlights.
+69. ✅ **Arctic Clean** · `ARCTIC_CLEAN` · recolor — Bright, clean blues and whites with crisp shadows.
+70. ✅ **Midnight Blue Wash** · `MIDNIGHT_WASH` · recolor — Everything pulled into deep blue, like moonlit film.
+71. ✅ **Candy Shop Grade** · `CANDY_SHOP_GRADE` · recolor — Sugary highlights and lifted pink shadows.
+72. ✅ **Apocalypse Orange** · `APOCALYPSE_ORANGE` · recolor — A smoky orange sky color cast with gray shadows.
+73. ✅ **Nuclear Winter** · `NUCLEAR_WINTER` · recolor — Cold gray-green with an ashen tone.
+74. ✅ **Horror Green** · `HORROR_GREEN` · recolor — Sickly green shadows with cold, drained skin.
+75. ✅ **Giallo Red** · `GIALLO_RED` · recolor — Deep saturated reds with theatrical blue fill.
 
 ## Display and capture artifacts
 76. **Screen Door Effect** · `SCREEN_DOOR` · pass — A fine visible grid between pixels, like a low-res VR headset.
 77. **Subpixel Stripes** · `SUBPIXEL_STRIPES` · pass — Each pixel shown as red, green and blue vertical stripes.
 78. **OLED Burn Ghost** · `OLED_GHOST` · pass — A faint stuck image remains over the picture.
-79. **Dead Backlight** · `DEAD_BACKLIGHT` · recolor — Very dim image with only faint visible detail.
-80. **Color Banding** · `COLOR_BANDING` · recolor — Smooth gradients break into visible steps.
+79. ✅ **Dead Backlight** · `DEAD_BACKLIGHT` · recolor — Very dim image with only faint visible detail.
+80. ✅ **Color Banding** · `COLOR_BANDING` · recolor — Smooth gradients break into visible steps.
 81. **Over-Compressed Stream** · `OVERCOMPRESSED` · pass — Blocky smoothing and color smear, like a low-bitrate stream.
-82. **Interlace Combing** · `INTERLACE_COMB` · warp — Alternate lines shift horizontally on motion.
-83. **Pull-Down Judder** · `PULLDOWN_JUDDER` · warp — An uneven frame rhythm like 24 fps film on a 60 Hz screen.
-84. **Cathode Ray Warm-Up** · `CRT_WARMUP` · mask — Starts as a bright horizontal line and opens to the full picture.
-85. **Gamma Mismatch** · `GAMMA_MISMATCH` · recolor — The image looks too dark or too light, as on the wrong display profile.
+82. ✅ **Interlace Combing** · `INTERLACE_COMB` · warp — Alternate lines shift horizontally on motion.
+83. ✅ **Pull-Down Judder** · `PULLDOWN_JUDDER` · warp — An uneven frame rhythm like 24 fps film on a 60 Hz screen.
+84. ✅ **Cathode Ray Warm-Up** · `CRT_WARMUP` · mask — Starts as a bright horizontal line and opens to the full picture.
+85. ✅ **Gamma Mismatch** · `GAMMA_MISMATCH` · recolor — The image looks too dark or too light, as on the wrong display profile.
