@@ -2942,6 +2942,43 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         edit { doc -> doc.updateElement(elId) { it.copy(motion = it.motion.withFx("constrain", it.motion.constrain.copy(refX = local.x / s, refY = local.y / s, refSet = true))) } }
     }
 
+    /**
+     * Hooks [elId] onto anchor [anchorId] with the targeted motion [name] (added, or the one it has gets the
+     * new target); null = onto a new anchor in the frame. One that holds on starts where the element is, the others beside
+     * it, being placed. Constrain keeps the element where it is now. One undo step.
+     */
+    fun hookOnto(elId: String, name: String, anchorId: String?) {
+        val d0 = _ui.value.doc
+        val made = if (anchorId != null) null else {
+            val s = previewSize(d0).toFloat()
+            val at = currentEval(d0).state(elId)?.let { com.subspace.stickerlab.anim.MatrixMath.map(it.rest, 0f, 0f) }
+            val x = at?.let { it.x / s } ?: 0.5f; val y = at?.let { it.y / s } ?: 0.5f
+            val holds = name == "constrain" || name == "leash"
+            Anchor(
+                id = Ids.new("an"), name = "Anchor ${d0.anchors.size + 1}", elementId = null,
+                x = x, y = if (holds) y else if (y > 0.3f) y - 0.25f else y + 0.25f,
+                colorArgb = ANCHOR_COLORS[d0.anchors.size % ANCHOR_COLORS.size],
+            )
+        }
+        val target = made?.id ?: anchorId ?: return
+        update { d ->
+            (if (made != null) d.copy(anchors = d.anchors + made) else d).updateElement(elId) { e ->
+                val mo = if (name in e.motion.components()) e.motion.switched(name, true) else e.motion.added(name)
+                val fx = mo.fx(name)
+                e.copy(motion = mo.copy(on = true).withFx(name, fx.copy(anchor = fx.anchor.copy(mode = AnchorMode.NAMED, anchorId = target))))
+            }
+        }
+        if (name == "constrain") setConstrainOffset(elId)
+        commit()
+        com.subspace.stickerlab.ui.common.Folds.set("mo/$elId/$name", true)
+        if (made != null) {
+            val place = name != "constrain" && name != "leash"
+            _ui.update { it.copy(selectedAnchorId = made.id, showAnchors = true, placing = if (place) Placing(Placing.Kind.ANCHOR, made.id, made.name) else it.placing) }
+            if (place) _playing.value = false
+        }
+        showMessage("${com.subspace.stickerlab.data.MotionSpecs.spec(name)?.label ?: name}: hooked onto ${made?.name ?: d0.anchor(target)?.name ?: "the anchor"}")
+    }
+
     // ---- special motion: linear path and recording ----------------------------------------
 
     /** Adds a point to the selected element's path (next to the last one) and starts placing it. */

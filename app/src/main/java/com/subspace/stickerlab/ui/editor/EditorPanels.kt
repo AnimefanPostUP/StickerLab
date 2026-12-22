@@ -1,5 +1,8 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.ArrowDropDown
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Gesture
@@ -729,9 +732,9 @@ val TRANSFORM_TOOLS = listOf(
 )
 
 
-/** Transform tab: where the element sits (X / Y, scale, rotation), edited by sliders or on the preview. */
+/** Transform tab ([onHooked]: the element was hooked onto an anchor, its motion is the next to set): where the element sits (X / Y, scale, rotation), edited by sliders or on the preview. */
 @Composable
-fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Unit, middle: @Composable () -> Unit = {}) {
+fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Unit, onHooked: () -> Unit = {}, middle: @Composable () -> Unit = {}) {
     val el = ui.selected ?: return NoElement()
     val doc = ui.doc
     val parent = doc.element(el.parentId)
@@ -772,6 +775,7 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
     middle()
     if (!el.kind.folderLike && el.kind != ElementKind.BACKGROUND) {
         Foldout("pivot", "Anchor" + if (el.pivot.on) " (own)" else "", Icons.Filled.MyLocation) {
+            HookRow(el, doc, vm, onHooked)
             PivotSection(el, ui, vm, onPlace)
         }
     }
@@ -795,6 +799,56 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
 
 private val TRANSFORM_ORDER = listOf("x", "y", "scaleX", "scaleY", "scale", "rotation")
 private val TRANSFORM_KEYS = setOf("x", "y", "scale", "scaleX", "scaleY", "rotation")
+
+/** What hooking onto an anchor can do: the motions that hold on to a target first, then those that only react to it. */
+private val HOOKS = listOf("constrain", "leash", "hangFrom", "stretchTo", "lookAt", "leanTo", "eyeFollow", "orbitTarget", "attract", "avoid", "proximity")
+
+/**
+ * Hooks [el] onto an anchor of the scene: how (one of the motions with a target, [HOOKS]) and which
+ * anchor. Picking the anchor adds the motion with that target ([onHooked] then shows it in the Motion tab).
+ */
+@Composable
+private fun HookRow(el: Element, doc: AnimDoc, vm: EditorViewModel, onHooked: () -> Unit) {
+    var how by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("constrain") }
+    var pickHow by remember { mutableStateOf(false) }
+    var pickAnchor by remember { mutableStateOf(false) }
+    fun label(n: String) = com.subspace.stickerlab.data.MotionSpecs.spec(n)?.label ?: n
+    @Composable
+    fun drop(text: String, icon: ImageVector, onClick: () -> Unit) {
+        val c = MaterialTheme.colorScheme
+        Row(
+            Modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(8.dp)).background(c.secondaryContainer).clickable(onClick = onClick).padding(start = 8.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, Modifier.size(15.dp), tint = c.onSecondaryContainer)
+            Text(text, Modifier.weight(1f).padding(start = 5.dp), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = c.onSecondaryContainer)
+            Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp), tint = c.onSecondaryContainer)
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.weight(1f)) {
+            drop(label(how), Icons.Filled.Link) { pickHow = true }
+            DropdownMenu(pickHow, { pickHow = false }) {
+                HOOKS.forEach { n -> DropdownMenuItem(text = { Text(label(n)) }, onClick = { how = n; pickHow = false }) }
+            }
+        }
+        Box(Modifier.weight(1f)) {
+            drop("Hook onto anchor", Icons.Filled.MyLocation) { pickAnchor = true }
+            DropdownMenu(pickAnchor, { pickAnchor = false }) {
+                val hook = { id: String? -> pickAnchor = false; vm.hookOnto(el.id, how, id); onHooked() }
+                DropdownMenuItem(text = { Text("New global anchor") }, leadingIcon = { Icon(Icons.Filled.Add, null) }, onClick = { hook(null) })
+                // the scene's own first; none that moves with this element: it would pull itself
+                doc.anchors.filter { a -> a.elementId?.let { !doc.isInside(it, el.id) } != false }.sortedBy { it.elementId != null }.forEach { a ->
+                    val on = doc.element(a.elementId)
+                    DropdownMenuItem(
+                        text = { Text(a.name.ifBlank { "Anchor" } + if (on == null) " (global)" else " (on ${on.name.ifBlank { on.kind.label }})") },
+                        leadingIcon = { Icon(Icons.Filled.MyLocation, null, tint = Color(a.colorArgb)) }, onClick = { hook(a.id) },
+                    )
+                }
+            }
+        }
+    }
+}
 
 /** The element's own anchor: where it turns and scales, and the default point of its effects. */
 @OptIn(ExperimentalLayoutApi::class)

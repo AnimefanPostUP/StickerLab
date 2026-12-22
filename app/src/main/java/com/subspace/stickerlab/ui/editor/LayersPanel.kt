@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.LibraryAdd
 import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Vibration
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,7 +63,6 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -195,11 +194,10 @@ fun LayersPanel(
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
     headerStart()
     Box {
-        FilledTonalButton(onClick = { addMenu = true }, modifier = Modifier.height(34.dp), enabled = !ui.importing, contentPadding = PaddingValues(horizontal = 12.dp)) {
-            Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("New", fontSize = 12.sp)
-        }
+        AddPill(Icons.Filled.Add, "New element", !ui.importing, Modifier.size(width = 42.dp, height = 34.dp)) { addMenu = true }
         AddElementMenu(addMenu, { addMenu = false }, vm, onAddFromGallery, onAddFromFiles)
     }
+    DuplicatePill(ui, vm, Modifier.size(width = 42.dp, height = 34.dp))
     CameraRow(ui, vm, Modifier.weight(1f))
     }
     Spacer(Modifier.height(4.dp))
@@ -617,14 +615,30 @@ fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel
     }
 }
 
-/** Green of the small hierarchy's + (add an element). */
+/** Green of the hierarchies' + (add an element). */
 private val ADD_GREEN = androidx.compose.ui.graphics.Color(0xFF2E7D32)
+
+/** A hierarchy's button for a new element, just its [icon]: white on [color]. */
+@Composable
+private fun AddPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, modifier: Modifier, color: Color = ADD_GREEN, onClick: () -> Unit) {
+    Box(
+        modifier.clip(RoundedCornerShape(17.dp)).background(color.copy(alpha = if (enabled) 1f else 0.35f)).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, Modifier.size(18.dp), tint = Color.White.copy(alpha = if (enabled) 1f else 0.6f)) }
+}
+
+/** Duplicates the selected element with its content (not the Camera), in the color copying has everywhere. */
+@Composable
+private fun DuplicatePill(ui: EditorUi, vm: EditorViewModel, modifier: Modifier) {
+    val sel = ui.selected?.takeIf { it.id != AnimDoc.CAMERA_ID }
+    AddPill(Icons.Filled.LibraryAdd, "Duplicate the selected element", sel != null, modifier, androidx.compose.ui.graphics.lerp(ACT_COPY, Color.Black, 0.3f)) { sel?.let { vm.duplicateElement(it.id) } }
+}
 
 /**
  * A small hierarchy beside the panel: tap a row to select its element, tap the selected one
  * again to show / hide it, hold a row to fold / unfold what is inside it; scrolls. The Camera
  * sits on top: tap it to select it, tap it again to preview through it (View) or not. The green +
- * at the bottom adds an element (the Layers tab's New menu). An effect dragged by its handle in
+ * at the bottom adds an element (the Layers tab's New menu), the button beside it duplicates the selected one. An effect dragged by its handle in
  * the Effects tab can be dropped on a row: the row lights up, and the effect moves to that element
  * ([FxDragDrop]). Nothing else (no dragging of rows or menus: that is the Layers tab).
  */
@@ -736,14 +750,13 @@ fun MiniHierarchy(
             }
         }
     }
-    // add an element
-    Box(Modifier.fillMaxWidth().padding(4.dp), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(14.dp)).background(ADD_GREEN)
-                .clickable(enabled = !ui.importing) { addMenu = true },
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Filled.Add, "Add an element", Modifier.size(18.dp), tint = androidx.compose.ui.graphics.Color.White) }
-        AddElementMenu(addMenu, { addMenu = false }, vm, onAddFromGallery, onAddFromFiles)
+    // add an element, duplicate the selected one
+    Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.weight(1f)) {
+            AddPill(Icons.Filled.Add, "Add an element", !ui.importing, Modifier.fillMaxWidth().height(28.dp)) { addMenu = true }
+            AddElementMenu(addMenu, { addMenu = false }, vm, onAddFromGallery, onAddFromFiles)
+        }
+        DuplicatePill(ui, vm, Modifier.weight(1f).height(28.dp))
     }
     }
 }

@@ -867,7 +867,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                         "finished picture. The camera button on its row in Layers previews through it; the eye switches it off.",
                                 )
                                 CameraLensPanel(ui, vm)
-                            } else TransformPanel(ui, vm, onPlace = vm::startPlacing) {
+                            } else TransformPanel(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }) {
                                 ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia)
                             }
                             EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true }, onBones = { tab = EditorTab.BONES })
