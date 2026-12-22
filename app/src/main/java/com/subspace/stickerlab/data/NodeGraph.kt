@@ -22,7 +22,7 @@ data class NodeGraph(
     val exposed: List<String> = emptyList(),
     /** Packed nodes ([GNode.group]): each group a card of its own with ports (see [GGroup]); only a view, the links stay as they are. */
     val groups: List<GGroup> = emptyList(),
-    /** How the editor draws wires: [WIRE_ROUNDED] (orthogonal, rounded corners), [WIRE_CURVED] or [WIRE_STRAIGHT]. */
+    /** How the editor draws wires: [WIRE_ROUNDED] (orthogonal, rounded corners), [WIRE_CURVED] or [WIRE_STRAIGHT] (one line from end to end). */
     val lineStyle: Int = WIRE_ROUNDED,
     /** Orthogonal wires: their upright part slants by this many degrees off upright where there is room (0 = always upright). */
     val wireSlope: Float = 20f,

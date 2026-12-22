@@ -244,10 +244,11 @@ internal fun connect(g: NodeGraph, scope: String?, src: Src, dst: Dst): NodeGrap
 
 /**
  * The corners a wire from [a] to [b] runs through ([style]: orthogonal ones; curved: just the
- * ends): out sideways to its lane ([lane], else halfway), up or down, in sideways; a wire going
+ * ends; straight: one line between the ends): out sideways to its lane ([lane], else halfway), up or down, in sideways; a wire going
  * back (into a card left of it) runs round below.
  */
 internal fun wireCorners(a: Offset, b: Offset, lane: Float?, style: Int, aSide: Int = NodeSides.RIGHT, bSide: Int = NodeSides.LEFT, slope: Float = 0f): List<Offset> {
+    if (style == NodeGraph.WIRE_STRAIGHT) return listOf(a, b)
     if (aSide != NodeSides.RIGHT || bSide != NodeSides.LEFT) return sideCorners(a, b, lane, style, aSide, bSide, slope)
     if (style == NodeGraph.WIRE_CURVED) return listOf(a, b)
     if (abs(a.y - b.y) < 0.5f && b.x >= a.x) return listOf(a, b)
@@ -318,9 +319,9 @@ private fun sideCorners(a: Offset, b: Offset, lane: Float?, style: Int, aSide: I
 internal fun laneHandle(c: List<Offset>): Offset? =
     if (c.size != 4 || abs(c[0].y - c[1].y) > 0.5f || abs(c[2].y - c[3].y) > 0.5f) null else Offset((c[1].x + c[2].x) / 2f, (c[1].y + c[2].y) / 2f)
 
-/** A wire as a polyline (a curve sampled), for hit tests. */
+/** A wire as a polyline (a curve sampled, a single line with its middle), for hit tests and its handle. */
 internal fun wirePolyline(a: Offset, b: Offset, lane: Float?, style: Int, aSide: Int = NodeSides.RIGHT, bSide: Int = NodeSides.LEFT, slope: Float = 0f): List<Offset> {
-    if (style != NodeGraph.WIRE_CURVED) return wireCorners(a, b, lane, style, aSide, bSide, slope)
+    if (style != NodeGraph.WIRE_CURVED) return wireCorners(a, b, lane, style, aSide, bSide, slope).let { if (it.size == 2) listOf(a, (a + b) / 2f, b) else it }
     val (c1, c2) = curveHandles(wireCorners(a, b, lane, style, aSide, bSide))
     return (0..16).map { i ->
         val t = i / 16f; val u = 1 - t
@@ -349,7 +350,7 @@ internal fun uprightsOf(wires: List<List<Offset>>): Uprights = Uprights(wires.fl
 /**
  * Wire [c] (corners in canvas dp, see [wireCorners]) drawn: [map] = canvas dp → screen px,
  * [scale] = px per dp; rounded corners, a small hop over the upright parts of other wires
- * ([others]) on its level parts. [glow]: a wide soft line under it (wires of the selection).
+ * ([others]) on its level parts (never on a straight wire). [glow]: a wide soft line under it (wires of the selection).
  */
 internal fun DrawScope.drawWire(c: List<Offset>, style: Int, from: Color, to: Color, scale: Float, map: (Offset) -> Offset, others: Uprights?, glow: Color? = null, width: Float = 2.5f, dashed: Boolean = false) {
     val p = Path()
@@ -370,7 +371,7 @@ internal fun DrawScope.drawWire(c: List<Offset>, style: Int, from: Color, to: Co
             val dir = if (segLen > 0f) (cur - prev) / segLen else Offset.Zero
             val end = cur - dir * rr
             // hops on level parts over others' upright parts
-            if (others != null && abs(prev.y - cur.y) < 0.5f && segLen > 2 * hop) {
+            if (others != null && style != NodeGraph.WIRE_STRAIGHT && abs(prev.y - cur.y) < 0.5f && segLen > 2 * hop) {
                 val lo = min(prev.x, cur.x) + max(rr, hop) + 1f; val hi = max(prev.x, cur.x) - max(rr, hop) - 1f
                 val xs = others.list.filter { (x, y0, y1) -> x in lo..hi && cur.y > y0 + 1f && cur.y < y1 - 1f }.map { it.first }.distinct()
                     .sortedBy { if (dir.x >= 0) it else -it }
@@ -477,7 +478,7 @@ internal fun autoSpace(v: ScopeView): NodeGraph {
  * has one shares its lane (they split at one point). [v]: where things are.
  */
 internal fun spaceNewLinks(v: ScopeView, old: NodeGraph, g: NodeGraph, gap: Float = 10f): NodeGraph {
-    if (g.lineStyle == NodeGraph.WIRE_CURVED) return g
+    if (g.lineStyle != NodeGraph.WIRE_ROUNDED) return g
     class Up(val l: GLink, val x: Float, val y0: Float, val y1: Float)
     val placed = old.links.mapNotNull { l ->
         val (a, b) = v.ends(l) ?: return@mapNotNull null

@@ -82,7 +82,7 @@ class NodeSidesTest {
     }
 
     @org.junit.Test fun bottomOutputIntoSideInputBendsOnce() {
-        val c = wireCorners(androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(100f, 80f), null, com.subspace.stickerlab.data.NodeGraph.WIRE_STRAIGHT, S.BOTTOM, S.LEFT)
+        val c = wireCorners(androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(100f, 80f), null, com.subspace.stickerlab.data.NodeGraph.WIRE_ROUNDED, S.BOTTOM, S.LEFT)
         org.junit.Assert.assertEquals(3, c.size)
     }
 }

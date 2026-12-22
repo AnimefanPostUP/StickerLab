@@ -17,6 +17,7 @@ import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.NodeDefaults
 import com.subspace.stickerlab.data.NodeGraph
+import com.subspace.stickerlab.data.NodeSides
 import com.subspace.stickerlab.data.VisualMod
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -196,11 +197,23 @@ class NodeGroupsTest {
         assertEquals(listOf(a, Offset(100f, 0f), Offset(100f, 100f), b), c)
         assertEquals(60f, wireCorners(a, b, 60f, NodeGraph.WIRE_ROUNDED)[1].x, 0f)
         // a wire going back runs round
-        assertEquals(6, wireCorners(Offset(200f, 0f), Offset(0f, 10f), null, NodeGraph.WIRE_STRAIGHT).size)
+        assertEquals(6, wireCorners(Offset(200f, 0f), Offset(0f, 10f), null, NodeGraph.WIRE_ROUNDED).size)
         assertEquals(2, wireCorners(a, b, null, NodeGraph.WIRE_CURVED).size)
         assertTrue(distanceTo(c, Offset(100f, 50f)) < 0.01f)
         assertNotNull(crossing(c, listOf(Offset(50f, -10f), Offset(150f, 10f))))
         assertTrue(insideLasso(listOf(Offset(0f, 0f), Offset(10f, 0f), Offset(10f, 10f), Offset(0f, 10f)), Offset(5f, 5f)))
+    }
+
+    @Test
+    fun straightWiresAreOneLineFromEndToEnd() {
+        val a = Offset(0f, 0f)
+        // forward, back, with a lane, a slope, or other edges: always just the two ends
+        for (b in listOf(Offset(200f, 100f), Offset(-200f, 10f), Offset(5f, 80f))) {
+            assertEquals(listOf(a, b), wireCorners(a, b, 60f, NodeGraph.WIRE_STRAIGHT, slope = 20f))
+            assertEquals(listOf(a, b), wireCorners(a, b, null, NodeGraph.WIRE_STRAIGHT, NodeSides.BOTTOM, NodeSides.TOP))
+            // its handle sits at its middle
+            assertEquals((a + b) / 2f, wirePolyline(a, b, null, NodeGraph.WIRE_STRAIGHT).let { it[it.size / 2] })
+        }
     }
 
     @Test

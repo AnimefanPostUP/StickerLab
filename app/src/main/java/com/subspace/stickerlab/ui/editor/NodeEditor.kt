@@ -926,7 +926,8 @@ internal fun NodeEditorPanel(
             }
             // ---- canvas ----
             val bg = MaterialTheme.colorScheme.surfaceContainerLowest
-            val dot = MaterialTheme.colorScheme.outlineVariant
+            // the grid's dots: half as far off the background as an outline
+            val dot = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             val accent = MaterialTheme.colorScheme.primary
             val plain = MaterialTheme.colorScheme.outline
             val drawing = mode == EdMode.SELECT || (mode == EdMode.CONNECT && connTool != ConnTool.ADJUST)
@@ -1145,7 +1146,7 @@ internal fun NodeEditorPanel(
                     ) { Icon(Icons.Filled.Visibility, "Remove the preview", Modifier.size((11f * zoom).dp), tint = if (on) Color(0xFF21005D) else MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 // a handle on every wire (the normal mode and the Adjust tool): on its upright part
-                // drag = its lane; tap = the wire picked (the Delete button removes it). Curved wires: at their middle, tap only.
+                // drag = its lane; tap = the wire picked (the Delete button removes it). Curved and straight wires: at their middle, tap only.
                 if (mode == EdMode.NORMAL || (mode == EdMode.CONNECT && connTool == ConnTool.ADJUST)) {
                     for ((l, e, c) in routes) {
                         val lane = if (style == NodeGraph.WIRE_CURVED || view.vert(l) != (NodeSides.RIGHT to NodeSides.LEFT)) null else laneHandle(c)
@@ -1484,9 +1485,10 @@ private fun WireActions(graph: NodeGraph, ed: NodeEd, onAutoSpace: () -> Unit, s
                 // the slant of the wires' upright parts (where there is room): tap for the next
                 NodeAction(
                     "Sloped: " + if (graph.wireSlope <= 0f) "off" else "${graph.wireSlope.toInt()}°", Icons.Filled.Polyline, on = graph.wireSlope > 0f,
+                    enabled = graph.lineStyle != NodeGraph.WIRE_STRAIGHT,
                 ) { ed.setGraph(false) { g -> g.copy(wireSlope = SLOPES[(SLOPES.indexOf(g.wireSlope).coerceAtLeast(0) + 1) % SLOPES.size]) } },
                 NodeAction("Wire type colors", Icons.Filled.Palette, YELLOW, on = !graph.plainWires) { ed.setGraph(false) { it.copy(plainWires = !it.plainWires) } },
-                NodeAction("Auto-space parallel wires", Icons.Filled.AlignHorizontalCenter) { onAutoSpace() },
+                NodeAction("Auto-space parallel wires", Icons.Filled.AlignHorizontalCenter, enabled = graph.lineStyle != NodeGraph.WIRE_STRAIGHT) { onAutoSpace() },
                 NodeAction("Reset the wires' lanes", Icons.Filled.Refresh) { ed.setGraph(false) { g -> g.copy(links = g.links.map { it.copy(lane = null) }) } },
                 NodeAction("Disconnect selected", Icons.Filled.LinkOff, RED, enabled = selLink != null) { onDisconnect() },
             ),
