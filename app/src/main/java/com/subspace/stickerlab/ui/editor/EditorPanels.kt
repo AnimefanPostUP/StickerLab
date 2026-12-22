@@ -359,6 +359,9 @@ private fun PartsRow(label: String, parts: com.subspace.stickerlab.data.MotionPa
     }
 }
 
+/** A motion's name as the menus show it (for the add menus' Test split). */
+internal fun motionTitle(name: String) = motionLabel(name)
+
 private fun motionLabel(name: String) = when (name) {
     "bones" -> "Bones"
     "path" -> "Linear Path"
@@ -428,9 +431,17 @@ private fun MotionCard(
 
 /** Settings of a standard motion: its sliders, speed curve and pivot. */
 @Composable
-private fun ColumnScope.FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit) {
+internal fun ColumnScope.FxSettings(
+    spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit,
+    /** A motion being tried in the add menu: changes are live only (no undo step); keeping it makes the one undo step. */
+    trial: Boolean = false,
+) {
     val fx = el.motion.fx(spec.name)
-    val set: (Fx, Boolean) -> Unit = { f, live -> vm.editSel(live) { it.copy(motion = it.motion.withFx(spec.name, f)) } }
+    val set: (Fx, Boolean) -> Unit = { f, live ->
+        if (trial) vm.update { d -> d.updateElement(el.id) { it.copy(motion = it.motion.withFx(spec.name, f)) } }
+        else vm.editSel(live) { it.copy(motion = it.motion.withFx(spec.name, f)) }
+    }
+    val commit: () -> Unit = { if (!trial) vm.commit() }
     val constrain = spec.name == "constrain"
     // motions that react to a target: "Target" instead of "Pivot"; those without cycles have no timing
     val lookAt = spec.name in com.subspace.stickerlab.data.MoreMotionSpecs.TARGETED
@@ -438,10 +449,10 @@ private fun ColumnScope.FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, 
     val sliders: @Composable ColumnScope.() -> Unit = {
         (listOf(spec.main) + spec.subs + com.subspace.stickerlab.data.MoreMotionSpecs.ADDED[spec.name].orEmpty()).forEach { p ->
             if (p.kind == ParamKind.CHOICE || p.kind == ParamKind.BOOL || p.track == com.subspace.stickerlab.data.TrackHint.ANGLE && p.key != "amount") {
-                ParamControl(p, fxGet(fx, p.key, p.default), { v -> set(fxSet(fx, p.key, v), true) }, vm::commit, Props.motion(el.id, spec.name, p.key))
+                ParamControl(p, fxGet(fx, p.key, p.default), { v -> set(fxSet(fx, p.key, v), true) }, commit, Props.motion(el.id, spec.name, p.key))
             } else CompactSlider(
                 p.label, fxGet(fx, p.key, p.default), p.min..p.max, p.default,
-                { v -> set(fxSet(fx, p.key, v), true) }, vm::commit, p.format ?: "%.2f",
+                { v -> set(fxSet(fx, p.key, v), true) }, commit, p.format ?: "%.2f",
                 icon = if (p.key == "speed") Icons.Filled.Speed else null, track = trackOf(p.track),
                 propPath = Props.motion(el.id, spec.name, p.key),
             )
@@ -457,7 +468,7 @@ private fun ColumnScope.FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, 
     // Look at / Constrain have no cycles: nothing for a speed curve to shape
     val timingRows: @Composable ColumnScope.() -> Unit = {
         TimingRow(fx.timing) { onTiming(spec.name) }
-        TimeOffsetRow(fx.offset, { v -> set(fx.copy(offset = v), true) }, vm::commit, Props.motion(el.id, spec.name, "offset"))
+        TimeOffsetRow(fx.offset, { v -> set(fx.copy(offset = v), true) }, commit, Props.motion(el.id, spec.name, "offset"))
     }
     val constrainRows: @Composable ColumnScope.() -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -474,7 +485,7 @@ private fun ColumnScope.FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, 
     // time window, stop-motion, fade over the loop
     val gen = com.subspace.stickerlab.data.MoreMotionSpecs.GENERIC
     val timeWindow: @Composable ColumnScope.() -> Unit = {
-        gen.forEach { p -> ParamControl(p, fx.v(p.key, p.default), { v -> set(fx.withP(p.key, v), true) }, vm::commit, Props.motion(el.id, spec.name, p.key)) }
+        gen.forEach { p -> ParamControl(p, fx.v(p.key, p.default), { v -> set(fx.withP(p.key, v), true) }, commit, Props.motion(el.id, spec.name, p.key)) }
         Hint("Starts at / Ends at: the motion runs only in that part of the loop and rests outside it. Stop-motion holds each pose (choppy, hand-made look). Fade: the motion fades out toward the loop's ends.")
     }
     // how much of the motion's move / turn / scale is used
@@ -484,7 +495,7 @@ private fun ColumnScope.FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, 
             CompactSlider(
                 p.label, v, p.min..p.max, p.default,
                 { x -> set(when (p.key) { "wMove" -> fx.copy(wMove = x); "wRotate" -> fx.copy(wRotate = x); else -> fx.copy(wScale = x) }, true) },
-                vm::commit, p.format ?: "%.2f", track = trackOf(p.track), propPath = Props.motion(el.id, spec.name, p.key),
+                commit, p.format ?: "%.2f", track = trackOf(p.track), propPath = Props.motion(el.id, spec.name, p.key),
             )
         }
         Hint("How much of this motion's position change, rotation and scaling (also squash and lean) is used: 0 = none, 1 = as it is, 2 = double.")

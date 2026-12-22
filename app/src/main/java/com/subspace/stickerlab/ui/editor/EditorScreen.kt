@@ -364,6 +364,20 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var timelineBottom by remember { mutableStateOf(0f) }
     val belowTimeline = with(density) { (screenBounds.bottom - timelineBottom).coerceAtLeast(0f).toDp() }
     var settingsOpen by remember { mutableStateOf(false) }
+    // the add menus' Test split: the preview in the upper half above the menu, the settings of what is tried under it
+    var testSplit by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var fxPanelTop by remember { mutableStateOf<Float?>(null) }
+    var moPanelTop by remember { mutableStateOf<Float?>(null) }
+    val tryingNow by vm.trying.collectAsStateWithLifecycle()
+    // where the open add menu (not one for a stack node) starts: the room above it is split
+    val splitPanelTop = when {
+        !testSplit || ui.rigTool != null -> null
+        addEffectOpen && fxStack == null -> fxPanelTop
+        addMotionOpen && moStack == null -> moPanelTop
+        else -> null
+    }?.takeIf { it > previewBounds.top + 120f }
+    val splitMid = splitPanelTop?.let { previewBounds.top + (it - previewBounds.top) / 2f }
+    val splitPad = with(density) { (if (splitMid == null) 0f else (previewBounds.bottom - splitMid).coerceAtLeast(0f)).toDp() }
     var settingsTab by rememberSaveable { mutableIntStateOf(0) }
     BackHandler(enabled = settingsOpen) { settingsOpen = false }
     BackHandler(enabled = ui.rigTool != null) { vm.stopRig() }
@@ -455,7 +469,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
                 )
             } else Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }) {
+                // (the Test split pads the preview's bottom: the picture moves into the upper half; its bounds stay the whole box)
+                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }.padding(bottom = splitPad)) {
                     LiveScope {
                         PreviewCanvas(
                             // Layers › Debug: the frame debugger's picture (drawn up to the picked element / effect)
@@ -635,12 +650,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // the grip: drag up / down for the bottom panel's height (as the node editor's)
                 val dens = androidx.compose.ui.platform.LocalDensity.current.density
+                val maxPanel = AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp)
                 Box(
-                    Modifier.width(18.dp).height(46.dp).pointerInput(dens) {
+                    Modifier.width(18.dp).height(46.dp).pointerInput(dens, maxPanel) {
                         detectVerticalDragGestures { ch, dy ->
                             ch.consume()
                             val h = (vm.appPrefs.settings.value.panelHeightDp - dy / dens).roundToInt()
-                                .coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.MAX_PANEL_HEIGHT)
+                                .coerceIn(AppSettings.MIN_PANEL_HEIGHT, maxPanel)
                             vm.appPrefs.update { it.copy(panelHeightDp = h) }
                         }
                     },
@@ -680,7 +696,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     }
                 }
                 }
-                val panelHeight = prefs.panelHeightDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.MAX_PANEL_HEIGHT).dp
+                val panelHeight = prefs.panelHeightDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp)).dp
                 Row(Modifier.fillMaxWidth().height(panelHeight)) {
                 // a small hierarchy beside the panel: pick elements without going to Layers
                 if (tab != EditorTab.LAYERS && prefs.miniHierarchy) {
@@ -966,11 +982,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 visible = addMotionOpen,
                 onClose = { closeMotions(true) },
                 onCancel = { closeMotions(false) },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.BottomCenter).onGloballyPositioned { moPanelTop = it.boundsInRoot().top },
                 header = {
                     Text(if (moStack != null) "Add motion → Motion stack" else "Add motion to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
                     MotionTabIcons(moTab) { moTab = it }
                     Spacer(Modifier.width(6.dp))
+                    if (moStack == null) TestSplitButton(testSplit) { testSplit = it }
                     ColumnsButton(prefs.pickerColumns, columnsSetter)
                 },
                 scroll = moNav.scroll,
@@ -1031,11 +1048,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 visible = addEffectOpen,
                 onClose = { vm.keepTry(); addEffectOpen = false; fxStack = null },
                 onCancel = { vm.discardTry(); addEffectOpen = false; fxStack = null },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.BottomCenter).onGloballyPositioned { fxPanelTop = it.boundsInRoot().top },
                 header = {
                     Text(if (fxStack != null) "Fx → Effect stack" else "Fx → ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     FxTabIcons(fxKind, fxTab) { fxTab = it }
                     Spacer(Modifier.width(6.dp))
+                    if (fxStack == null) TestSplitButton(testSplit) { testSplit = it }
                     ColumnsButton(prefs.pickerColumns, columnsSetter)
                 },
                 scroll = fxNav.scroll,
@@ -1089,6 +1107,16 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     if (type == tried) vm.keepTry() else { vm.discardTry(); if (st != null) vm.addStackEffect(st, type) else vm.addMod(type) }
                     addEffectOpen = false; fxStack = null
                 } }
+            }
+            // the Test split: the settings of what is tried, between the preview (upper half) and the add menu
+            if (splitPanelTop != null && splitMid != null) {
+                val gap = with(density) { 6.dp.toPx() }
+                val y = splitMid - screenBounds.top + gap
+                val h = with(density) { (splitPanelTop - splitMid - 2 * gap).coerceAtLeast(0f).toDp() }
+                TriedSettings(
+                    ui, vm, tryingNow?.takeIf { (e, w) -> e == ui.selected?.id && (if (addEffectOpen) w.startsWith("fx:") else w.startsWith("mo:")) },
+                    Modifier.offset { IntOffset(0, y.roundToInt()) }.padding(horizontal = 8.dp).fillMaxWidth().height(h),
+                )
             }
             // the particle shape / trail texture menu (try, ✓ keeps, ✕ puts back)
             run {
@@ -1458,5 +1486,16 @@ private fun PerfOverlay(p: PerfStats, modifier: Modifier = Modifier) {
                 )
             }
         }
+    }
+}
+
+/** The add menus' Test switch: on, the room above the menu is split, the preview on top, the tried effect's / motion's settings under it. */
+@Composable
+private fun TestSplitButton(on: Boolean, onChange: (Boolean) -> Unit) {
+    IconButton(onClick = { onChange(!on) }) {
+        Icon(
+            Icons.Filled.Tune, if (on) "Test mode on: settings of the one tried show above the menu" else "Test mode: show the settings of the one tried above the menu",
+            tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

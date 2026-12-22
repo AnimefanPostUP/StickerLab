@@ -192,7 +192,10 @@ data class AppSettings(
         /** Divisors of the menu previews' 12 frames (12, 6, 4, 3, 2 frames drawn). */
         val PREVIEW_FRAME_DIVISORS = listOf(1, 2, 3, 4, 6)
         const val MIN_PANEL_HEIGHT = 160
-        const val MAX_PANEL_HEIGHT = 380
+        /** The bottom panel goes up to this part of the screen's height. */
+        const val MAX_PANEL_FRACTION = 0.8f
+        /** The bottom panel's greatest height (dp) on a screen [screenHeightDp] high: [MAX_PANEL_FRACTION] of it. */
+        fun maxPanelHeight(screenHeightDp: Int): Int = maxOf(MIN_PANEL_HEIGHT, (screenHeightDp * MAX_PANEL_FRACTION).toInt())
         const val MAX_WORKERS = 16
         const val MIN_CACHE_MB = 256
         const val MAX_CACHE_MB = 10_240

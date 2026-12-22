@@ -50,7 +50,7 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
             Foldout("settings/layout", "Layout", Icons.Filled.ViewDay) {
                 CompactSlider(
                     "Panel height", prefs.panelHeightDp.toFloat(),
-                    AppSettings.MIN_PANEL_HEIGHT.toFloat()..AppSettings.MAX_PANEL_HEIGHT.toFloat(), AppSettings().panelHeightDp.toFloat(),
+                    AppSettings.MIN_PANEL_HEIGHT.toFloat()..AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp).toFloat(), AppSettings().panelHeightDp.toFloat(),
                     { v -> set { it.copy(panelHeightDp = v.roundToInt()) } }, {}, "%.0f", track = Tracks.Width,
                 )
                 CompactSlider(
