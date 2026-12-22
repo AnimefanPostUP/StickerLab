@@ -48,6 +48,16 @@ android {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // as fast as a release (not debuggable), signed with the debug key: to install without the
+        // release key, beside the debug and the release app
+        create("preview") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            resValue("string", "app_name", "Sticker Lab Preview")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
