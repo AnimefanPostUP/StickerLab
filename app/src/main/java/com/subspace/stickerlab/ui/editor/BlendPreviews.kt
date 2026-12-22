@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.subspace.stickerlab.data.ModBlend
 
 /** What a blend menu's previews show: an element's effect, or an effect in an Effect stack node of a Node effect. */
-internal sealed interface BlendTarget {
+sealed interface BlendTarget {
     data class Fx(val elId: String, val modId: String) : BlendTarget
     data class StackFx(val elId: String, val modId: String, val node: String, val fxId: String) : BlendTarget
 }
