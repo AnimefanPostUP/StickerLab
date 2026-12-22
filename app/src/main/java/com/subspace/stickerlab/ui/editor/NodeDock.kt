@@ -7,13 +7,11 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,7 +48,7 @@ import com.subspace.stickerlab.anim.ST
 import kotlin.math.abs
 
 /*
- * A card's sockets as big labelled fields, to connect without aiming at the dots: the dock at the
+ * A card's sockets as a row of big sockets with their names under them, to connect without aiming at the dots: the dock at the
  * canvas's bottom (the card selected) and the panel at its top (the card a wire is held over).
  */
 
@@ -157,24 +155,25 @@ internal fun SockDock(title: String, fields: List<SockField>, spots: SockSpots, 
             Text(title, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f).padding(horizontal = 6.dp))
             if (outs.isNotEmpty()) Text("OUTPUTS", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = dim)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (side in listOf(ins, outs)) if (side.isNotEmpty()) key(side === ins) {
-                SockGrid(SockSpots.DOCK, side, spots, drag, held, Modifier.weight(columnsOf(side.size).coerceAtMost(3).toFloat()))
-            }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (ins.isNotEmpty()) SockRow(SockSpots.DOCK, ins, spots, drag, held, Alignment.CenterStart, Modifier.weight(1f))
+            if (ins.isNotEmpty() && outs.isNotEmpty()) Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 40.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            // the outputs (few) keep their room beside many inputs
+            if (outs.isNotEmpty()) SockRow(SockSpots.DOCK, outs, spots, drag, held, Alignment.CenterEnd, if (ins.isEmpty()) Modifier.weight(1f) else Modifier.width(CELL_MIN * outs.size.coerceAtMost(3)))
         }
     }
 }
 
-/** Fields stand in two rows once there are more than this. */
-private const val ONE_ROW = 2
-private fun columnsOf(n: Int) = if (n > ONE_ROW) (n + 1) / 2 else n.coerceAtLeast(1)
+/** How wide a big socket's cell is: with its name under it, at least and at most. */
+private val CELL_MIN = 54.dp
+private val CELL_MAX = 84.dp
 
 /**
- * [fields] in one or two rows, as wide as there is room; too many scroll sideways (swiped, or with a
- * wire held at the left / right end).
+ * [fields] beside each other in one row, at the side [align]; too many scroll sideways (swiped, or
+ * with a wire held at the left / right end).
  */
 @Composable
-internal fun SockGrid(panel: String, fields: List<SockField>, spots: SockSpots, drag: SockDrag, held: Boolean, modifier: Modifier) {
+internal fun SockRow(panel: String, fields: List<SockField>, spots: SockSpots, drag: SockDrag, held: Boolean, align: Alignment, modifier: Modifier) {
     val scroll = rememberScrollState()
     val density = LocalDensity.current.density
     val box = remember { arrayOf(Rect.Zero) }
@@ -197,19 +196,15 @@ internal fun SockGrid(panel: String, fields: List<SockField>, spots: SockSpots, 
             if (push != 0f) scroll.dispatchRawDelta(push * 420f * density * dt)
         }
     }
-    BoxWithConstraints(modifier.onGloballyPositioned { box[0] = it.boundsInRoot() }) {
-        val cols = columnsOf(fields.size)
-        val gap = 6.dp
-        val w = maxOf(88.dp, (maxWidth - gap * (cols - 1)) / cols)
-        Column(Modifier.horizontalScroll(scroll), verticalArrangement = Arrangement.spacedBy(gap)) {
-            for (row in fields.chunked(cols)) Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                for (f in row) key(f.id) { SockCell(panel, f, spots, drag, scroll, Modifier.width(w)) }
-            }
+    BoxWithConstraints(modifier.onGloballyPositioned { box[0] = it.boundsInRoot() }, contentAlignment = align) {
+        val w = (maxWidth / fields.size.coerceAtLeast(1)).coerceIn(CELL_MIN, CELL_MAX)
+        Row(Modifier.horizontalScroll(scroll)) {
+            for (f in fields) key(f.id) { SockCell(panel, f, spots, drag, scroll, Modifier.width(w)) }
         }
     }
 }
 
-/** One field: its type's color, a dot (filled: wired) on the side of its socket, its name. Dragged: a wire from it. */
+/** One field: a big socket in its type's color (filled: wired), its name small under it; the whole cell counts. Dragged: a wire from it. */
 @Composable
 private fun SockCell(panel: String, f: SockField, spots: SockSpots, drag: SockDrag, scroll: ScrollState, modifier: Modifier) {
     val d by rememberUpdatedState(drag)
@@ -220,11 +215,9 @@ private fun SockCell(panel: String, f: SockField, spots: SockSpots, drag: SockDr
     val fits = finger == null || drag.fits(f)
     val over = finger != null && fits && spots.at(finger)?.id == f.id
     val col = typeColor(f.type)
-    val shape = RoundedCornerShape(10.dp)
-    Row(
-        modifier.height(44.dp).onGloballyPositioned { coords[0] = it; spots.field(panel, f, it.boundsInRoot()) }
-            .alpha(if (fits) 1f else 0.3f).clip(shape).background(col.copy(alpha = if (over) 0.55f else 0.2f))
-            .border(if (over) 2.5.dp else 1.dp, if (over) MaterialTheme.colorScheme.onSurface else col, shape)
+    Column(
+        modifier.onGloballyPositioned { coords[0] = it; spots.field(panel, f, it.boundsInRoot()) }
+            .alpha(if (fits) 1f else 0.3f)
             .pointerInput(panel, f.id) {
                 if (panel != SockSpots.DOCK) return@pointerInput
                 awaitEachGesture {
@@ -250,17 +243,21 @@ private fun SockCell(panel: String, f: SockField, spots: SockSpots, drag: SockDr
                     if (on) d.onEnd()
                 }
             }
-            .padding(horizontal = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        @Composable
-        fun dot() = Box(Modifier.size(12.dp).clip(CircleShape).background(if (f.linked) col else androidx.compose.ui.graphics.Color.Transparent).border(2.dp, col, CircleShape))
-        if (f.input) dot()
+        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+            // the wire over it: bigger, with a ring
+            Box(
+                Modifier.size(if (over) 38.dp else 28.dp).clip(CircleShape).background(col.copy(alpha = if (f.linked || over) 1f else 0.25f))
+                    .border(if (over) 3.dp else 2.5.dp, if (over) MaterialTheme.colorScheme.onSurface else col, CircleShape),
+            )
+        }
+        // (always two lines high: the sockets stay level)
         Text(
-            f.label, fontSize = 13.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            textAlign = if (f.input) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.End,
-            modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+            f.label, fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Medium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = MaterialTheme.colorScheme.onSurface,
+            style = TightText, modifier = Modifier.fillMaxWidth(),
         )
-        if (!f.input) dot()
     }
 }

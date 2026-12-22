@@ -230,10 +230,10 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
             }
             Foldout("settings/nodeeditor", "Node editor", Icons.Filled.AccountTree) {
                 CompactToggle(
-                    "The selected node's inputs and outputs as big labelled fields at the bottom of the node canvas: drag wires out of them or drop wires on them", prefs.nodeDock, title = "Big sockets of the selected node",
+                    "The selected node's inputs and outputs as a row of big sockets at the bottom of the node canvas: drag wires out of them or drop wires on them", prefs.nodeDock, title = "Big sockets of the selected node",
                 ) { v -> set { it.copy(nodeDock = v) } }
                 CompactToggle(
-                    "A wire held over a node for a moment shows that node's sockets as big fields at the top, to drop it on", prefs.nodeHoldFields, title = "Big sockets of a node held over",
+                    "A wire held over a node for a moment shows that node's sockets as a row of big ones at the top, to drop it on", prefs.nodeHoldFields, title = "Big sockets of a node held over",
                 ) { v -> set { it.copy(nodeHoldFields = v) } }
                 CompactToggle(
                     "One finger never moves the view (the node canvas and the unlocked preview), only two do", prefs.twoFingerPan, title = "Pan with two fingers only",

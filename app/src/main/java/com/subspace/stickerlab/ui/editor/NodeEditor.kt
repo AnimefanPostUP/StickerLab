@@ -1471,7 +1471,7 @@ internal fun NodeEditorPanel(
                             cardTitle(id) + if (w.src != null) " · inputs" else " · outputs", fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp),
                         )
-                        key(id) { SockGrid(SockSpots.TOP, fields, spots, sockDrag, true, Modifier.fillMaxWidth()) }
+                        key(id) { SockRow(SockSpots.TOP, fields, spots, sockDrag, true, Alignment.Center, Modifier.fillMaxWidth()) }
                     }
                 }
                 rampFor?.let { id ->
