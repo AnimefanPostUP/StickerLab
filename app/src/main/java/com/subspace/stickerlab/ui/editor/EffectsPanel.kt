@@ -574,9 +574,10 @@ private fun ModCard(
                 // (takes only the room it looks like, over the opacity's number)
                 Switch(m.on, { set(m.copy(on = it), false) }, Modifier.size(width = 36.dp, height = 26.dp).wrapContentSize(unbounded = true).scale(0.65f).height(32.dp))
                 }
+                // (no icon: the bar starts where the blend mode's button does)
                 com.subspace.stickerlab.ui.common.MiniSlider(
                     "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
-                    Icons.Filled.Opacity, { v -> "${Math.round(v * 100f)}%" }, Props.modParam(elId, m.id, "@opacity"), Modifier.fillMaxWidth().height(19.dp),
+                    null, { v -> "${Math.round(v * 100f)}%" }, Props.modParam(elId, m.id, "@opacity"), Modifier.fillMaxWidth().height(19.dp),
                     track = com.subspace.stickerlab.ui.common.Tracks.Overlay,
                 )
             }

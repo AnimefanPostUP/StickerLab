@@ -580,14 +580,14 @@ fun CompactSlider(
 }
 
 /**
- * A small slider beside a title: [icon], a thin bar and the value in a row as big as [modifier] makes
+ * A small slider beside a title: [icon] (null = none: the bar starts at the edge), a thin bar and the value in a row as big as [modifier] makes
  * it, all of it dragged like [CompactSlider]. A tap opens the property popup of [propPath] (none: types a number), a double
  * tap resets it (with that setting on).
  */
 @Composable
 fun MiniSlider(
     label: String, value: Float, range: ClosedFloatingPointRange<Float>, default: Float, onChange: (Float) -> Unit, onCommit: () -> Unit,
-    icon: ImageVector, valueText: (Float) -> String, propPath: String? = null, modifier: Modifier = Modifier, track: SliderTrack = Tracks.Plain,
+    icon: ImageVector?, valueText: (Float) -> String, propPath: String? = null, modifier: Modifier = Modifier, track: SliderTrack = Tracks.Plain,
 ) {
     val host = LocalPropHost.current
     val c = MaterialTheme.colorScheme
@@ -603,9 +603,9 @@ fun MiniSlider(
             .slideBy(value, range, onChange, onCommit, propPath != null && host?.free(propPath) == true),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, label, Modifier.size(11.dp), tint = c.onSurfaceVariant)
+        if (icon != null) Icon(icon, label, Modifier.size(11.dp), tint = c.onSurfaceVariant)
         Box(
-            Modifier.weight(1f).padding(start = 3.dp).height(10.dp).clip(RoundedCornerShape(4.dp)).background(c.surfaceVariant)
+            Modifier.weight(1f).padding(start = if (icon != null) 3.dp else 0.dp).height(10.dp).clip(RoundedCornerShape(4.dp)).background(c.surfaceVariant)
                 .drawBehind { drawSliderBar(track, t, 0f, c.primary, c.surface, c.outline, text = false) },
         )
         val linked = propPath != null && host?.linked(propPath) == true
