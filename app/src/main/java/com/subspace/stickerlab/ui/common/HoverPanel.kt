@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,12 +38,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+/** A bar of a panel's top part ([HoverPanel] with bars): what belongs together on one filled strip. */
+@Composable
+fun MenuBar(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(modifier.menuBar(), verticalAlignment = Alignment.CenterVertically, content = content)
+}
+
+/** The look of a [MenuBar]: the whole width, filled, its padding. */
+@Composable
+fun Modifier.menuBar(): Modifier = fillMaxWidth().clip(RoundedCornerShape(8.dp))
+    .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 4.dp, vertical = 3.dp)
 
 /**
  * A panel hovering over the bottom of the screen (slides in / out). Swipe it down or tap ✕ to
@@ -70,6 +83,8 @@ fun HoverPanel(
     subHeader: (@Composable () -> Unit)? = null,
     /** Set = a sideways swipe on the content calls this: +1 = to the next (swiped left), -1 = back. */
     onSwipe: ((Int) -> Unit)? = null,
+    /** The header on a [MenuBar] (the [subHeader] brings its own), all of them on a block of its own color with a line under it, apart from the content. */
+    bars: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val swipeNow = androidx.compose.runtime.rememberUpdatedState(onSwipe)
@@ -105,21 +120,39 @@ fun HoverPanel(
                     },
                 ),
         ) {
-            Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp)) {
-                // drag handle
+            val handle: @Composable () -> Unit = {
                 Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.width(36.dp).height(4.dp).background(MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)))
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = header)
-                    if (onCancel != null) {
-                        IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, "Close without keeping") }
-                        IconButton(onClick = onClose) { Icon(Icons.Filled.Check, "Keep and close", tint = MaterialTheme.colorScheme.primary) }
-                    } else IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
+            }
+            val title: @Composable RowScope.() -> Unit = {
+                val button = if (bars) Modifier.size(38.dp) else Modifier
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = header)
+                // (closing apart from the tools)
+                if (bars) Box(Modifier.padding(start = 6.dp).size(1.dp, 22.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                if (onCancel != null) {
+                    IconButton(onClick = onCancel, modifier = button) { Icon(Icons.Filled.Close, "Close without keeping") }
+                    IconButton(onClick = onClose, modifier = button) { Icon(Icons.Filled.Check, "Keep and close", tint = MaterialTheme.colorScheme.primary) }
+                } else IconButton(onClick = onClose, modifier = button) { Icon(Icons.Filled.Close, "Close") }
+            }
+            Column(Modifier.padding(bottom = 10.dp)) {
+                if (bars) {
+                    Column(
+                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        handle()
+                        MenuBar(content = title)
+                        subHeader?.invoke()
+                    }
+                    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                } else Column(Modifier.padding(horizontal = 12.dp)) {
+                    handle()
+                    Row(verticalAlignment = Alignment.CenterVertically, content = title)
+                    subHeader?.invoke()
                 }
-                subHeader?.invoke()
                 val sc = scroll ?: rememberScrollState()
-                val area = (if (height != null) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = maxContentHeight)).then(swipe)
+                val area = (if (height != null) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = maxContentHeight)).padding(start = 12.dp, end = 12.dp, top = if (bars) 4.dp else 0.dp).then(swipe)
                 if (side == null) {
                     PackedColumn(area.verticalScroll(sc), content = content)
                 } else androidx.compose.foundation.layout.Row(area) {

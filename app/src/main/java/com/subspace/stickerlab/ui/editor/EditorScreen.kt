@@ -1044,10 +1044,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         }
                     }
                 },
+                bars = true,
                 subHeader = {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         // the kinds of motions beside the search
-                        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        com.subspace.stickerlab.ui.common.MenuBar {
                             MenuSearchField(moQuery, { moQuery = it }, "Search motions", Modifier.weight(1f))
                             Spacer(Modifier.width(6.dp))
                             MotionTabIcons(moTab) { moTab = it }
@@ -1125,8 +1126,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         }
                     }
                 },
+                bars = true,
                 subHeader = {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         AddEffectToolbar(fxQuery, { fxQuery = it }, fxKind, fxTab) { fxTab = it }
                         // the sub navbar: the kinds of effects of this tab (hidden while searching every tab)
                         if (fxQuery.isBlank()) {

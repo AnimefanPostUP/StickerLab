@@ -171,6 +171,7 @@ import com.subspace.stickerlab.data.FxCategories
 import com.subspace.stickerlab.data.FxTab
 import com.subspace.stickerlab.data.Links
 import com.subspace.stickerlab.data.ModBlend
+import com.subspace.stickerlab.ui.common.menuBar
 import com.subspace.stickerlab.data.ModGroup
 import com.subspace.stickerlab.ui.common.SettingBundle
 import com.subspace.stickerlab.ui.common.SettingBundles
@@ -825,7 +826,7 @@ fun MenuPageBar(shorts: List<String>, shown: Int, all: Boolean, onAll: () -> Uni
     val chips = listOf(Chip("All", all, onAll)) + shorts.mapIndexed { i, n -> Chip(n, !all && i == shown) { onPage(i) } }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.menuBar()) {
         val textStyle = androidx.compose.ui.text.TextStyle(fontSize = PAGE_CHIP_TEXT, fontWeight = FontWeight.SemiBold)
         val widths = chips.map { c -> PAGE_CHIP_PAD * 2 + with(density) { measurer.measure(c.label, textStyle, maxLines = 1).size.width.toDp() } }
         val fits = widths.fold(PAGE_CHIP_SPACING * (chips.size - 1)) { a, b -> a + b } <= maxWidth
@@ -1060,8 +1061,9 @@ fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, cell:
  */
 @Composable
 fun AddEffectToolbar(query: String, onQuery: (String) -> Unit, kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    com.subspace.stickerlab.ui.common.MenuBar {
         MenuSearchField(query, onQuery, "Search effects", Modifier.weight(1f))
+        Spacer(Modifier.width(6.dp))
         // six of them: narrower, so the search keeps room
         FxTabIcons(kind, tab, cell = 32.dp, onTab = onTab)
     }
