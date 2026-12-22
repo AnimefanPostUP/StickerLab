@@ -126,6 +126,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -151,6 +152,17 @@ import com.subspace.stickerlab.ui.common.ColorRequest
 import com.subspace.stickerlab.ui.common.FillSlider
 import com.subspace.stickerlab.ui.common.HoverPanel
 import com.subspace.stickerlab.ui.common.Tracks
+
+/** A tab's pastel color (null = plain: the hierarchy stays white). Motion and Effects are close: both are what is put on an element. */
+private fun tabPastel(t: EditorTab): Color? = when (t) {
+    EditorTab.LAYERS -> null
+    EditorTab.ELEMENT -> Color(0xFFFFD6A8) // peach
+    EditorTab.MOTION -> Color(0xFFC9B6FF) // lavender
+    EditorTab.EFFECTS -> Color(0xFFB9C0FF) // periwinkle
+    EditorTab.BONES -> Color(0xFFFFC2D6) // pink
+    EditorTab.RESOURCES -> Color(0xFFF6ECA0) // butter
+    EditorTab.OUTPUT -> Color(0xFFB5EBC8) // mint
+}
 
 /** [isOn] / [toggle]: the effect group that tapping the open tab again switches off / on (of the selected element). */
 private enum class EditorTab(
@@ -729,7 +741,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            // its own color, picked or not (the picked one has its name and the line under it); a deeper shade on a light screen
+                            val tint = tabPastel(t)?.let { c ->
+                                if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) androidx.compose.ui.graphics.lerp(c, Color.Black, 0.5f) else c
+                            } ?: MaterialTheme.colorScheme.onSurface
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(t.icon, t.label + if (groupOn) "" else " (off)", Modifier.size(20.dp), tint = tint)
                                 if (selected) Text(
