@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.Highlight
@@ -102,6 +104,8 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -378,20 +382,20 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectHa
 /** A button in the row under an effect's title: a thin strip to look at, the whole row's height to touch; narrower when the row is short. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, tint: Color = Color.Unspecified, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     Box(
         Modifier.weight(1f, fill = false).widthIn(max = 32.dp).fillMaxWidth().height(26.dp).clip(RoundedCornerShape(6.dp)).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center,
     ) {
-        val ink = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f)
+        val ink = tint.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant }.copy(alpha = if (enabled) 1f else 0.38f)
         Box(
-            Modifier.padding(horizontal = 1.5.dp).fillMaxWidth().height(com.subspace.stickerlab.ui.common.THIN_BUTTON).clip(RoundedCornerShape(5.dp)).background(ink.copy(alpha = if (enabled) 0.12f else 0.05f)),
+            Modifier.padding(horizontal = 1.dp).fillMaxWidth().height(com.subspace.stickerlab.ui.common.THIN_BUTTON).clip(RoundedCornerShape(5.dp)).background(ink.copy(alpha = if (enabled) 0.12f else 0.05f)),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, label, Modifier.size(14.dp), tint = ink) }
     }
 }
 
-/** Under a folded effect's title: a + on a tag whose tip reaches the card's bottom edge ([CARD_FOOT] under the button), at the gap to the next card. */
+/** Under a folded effect's title: the same icon as unfolded on a tag whose tip reaches the card's bottom edge ([CARD_FOOT] under the button), at the gap to the next card. */
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.GapAddButton(label: String, onClick: () -> Unit) {
     val ink = MaterialTheme.colorScheme.primary
@@ -405,7 +409,7 @@ private fun androidx.compose.foundation.layout.RowScope.GapAddButton(label: Stri
             drawPath(tag, ink.copy(alpha = 0.22f))
         }.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.TopCenter,
-    ) { Icon(Icons.Filled.Add, label, Modifier.padding(top = 5.5.dp).size(14.dp), tint = ink) }
+    ) { Icon(com.subspace.stickerlab.ui.common.AppIcons.AddUnder, label, Modifier.padding(top = 5.5.dp).size(14.dp), tint = ink) }
 }
 
 /** What is between an effect card's button row and its bottom edge: the title row's padding and the card's own, 2 dp each. */
@@ -483,6 +487,19 @@ private fun ModCard(
                     val addBelow = { vm.insertBelow = m.id; onAddBelow() }
                     if (open) BarButton(com.subspace.stickerlab.ui.common.AppIcons.AddUnder, "Add an effect under this one", onClick = addBelow)
                     else GapAddButton("Add an effect under this one", addBelow)
+                    // the effect clipboard (the ⋯ menu has all of its entries): copy, the last one pasted, a live link to it
+                    val copied = vm.clipboard.slots.collectAsState().value[com.subspace.stickerlab.data.ClipKind.EFFECT]?.firstOrNull()
+                    val fxPath = Props.mod(elId, m.id)
+                    BarButton(Icons.Filled.ContentCopy, "Copy the effect", tint = ACT_COPY) { vm.copy(fxPath) }
+                    BarButton(
+                        Icons.Filled.ContentPaste, "Paste under this one (hold: over this one)", enabled = copied != null, tint = ACT_COPY,
+                        onLongClick = { if (copied?.mods?.size == 1) vm.paste(copied, fxPath) },
+                    ) { copied?.let { vm.pasteEffectsUnder(it, elId, m.id) } }
+                    val into = Links.into(ui.doc, fxPath)
+                    val canLink = copied != null && copied.sourcePath.isNotEmpty() && Links.compatible(copied.sourcePath, fxPath) && Props.exists(ui.doc, copied.sourcePath)
+                    // (a link of all the element's effects is undone in the menu)
+                    if (into != null) BarButton(Icons.Filled.LinkOff, "Unlink", tint = ACT_LINK) { if (into.target == fxPath) vm.removeLink(into.id) else onMenu() }
+                    else BarButton(Icons.Filled.Link, "Link to the copied effect (live)", enabled = canLink, tint = ACT_LINK) { copied?.let { vm.linkFrom(it, fxPath) } }
                     // up the list = later in the stack (on top), like Layers
                     // held: all the way to the top / bottom of the list
                     if (vm.appPrefs.settings.collectAsState().value.fxArrows) {
@@ -501,7 +518,7 @@ private fun ModCard(
                 }
             }
             // how it is mixed in: the blend mode over how much of it shows
-            Column(Modifier.width(100.dp)) {
+            Column(Modifier.width(92.dp)) {
                 // the blend mode: tap for the menu of them (open / closed; ◀ ▶ in it step through them)
                 var blendMenu by remember { mutableStateOf(false) }
                 val bs = if (sceneBlend != null) null else ModBlend.choices(m.type)
@@ -528,8 +545,8 @@ private fun ModCard(
                     track = com.subspace.stickerlab.ui.common.Tracks.Overlay,
                 )
             }
-            // (not taller than the title and the buttons)
-            Switch(m.on, { set(m.copy(on = it), false) }, Modifier.scale(0.65f).height(32.dp))
+            // (not taller than the title and the buttons, as wide as it looks)
+            Switch(m.on, { set(m.copy(on = it), false) }, Modifier.width(36.dp).wrapContentWidth(unbounded = true).scale(0.65f).height(32.dp))
         }
         if (!open) return@Column
         androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalFoldGroup provides boxKeys) {

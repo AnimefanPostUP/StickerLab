@@ -773,7 +773,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             id = Ids.new("fb"), name = "FX Bundle", kind = ElementKind.FX_BUNDLE, parentId = sel?.id?.takeIf { it != AnimDoc.CAMERA_ID },
             bundle = BundleSettings(target = BundleTarget.PARENT),
         )
-        edit { d -> d.copy(elements = d.elements + b) }
+        edit { d -> com.subspace.stickerlab.data.NewElements.under(d, b, b.parentId, into = true) }
         select(b.id)
     }
 
@@ -901,7 +901,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         updateSourceImage()
     }
 
-    /** Adds another sticker from [uri] (gallery / files) as a new element above the selection. */
+    /** Adds another sticker from [uri] (gallery / files) as a new element under the selected one. */
     fun addSticker(uri: Uri) = importImage(uri) { im ->
         val n = _ui.value.doc.elements.count { it.isSticker } + 1
         val el = Element(
@@ -1172,24 +1172,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /**
-     * A new element above the selected one, or inside it when the selection is a folder or an
-     * empty. Inside a coordinate system it starts on its parent's origin.
-     */
+    /** A new element right underneath the selected one in the hierarchy ([com.subspace.stickerlab.data.NewElements]), selected. */
     private fun insertElement(el: Element) {
-        val sel = _ui.value.selected
-        edit { d ->
-            val container = sel?.takeIf { it.kind.isContainer }
-            val parent = container?.id ?: sel?.parentId
-            var e = if (el.parentId == null && parent != null) el.copy(parentId = parent) else el
-            if (e.parentId != null && d.copy(elements = d.elements + e).spaceParent(e) != null) {
-                e = e.copy(transform = e.transform.copy(x = 0.5f, y = 0.5f))
-            }
-            val list = d.elements.toMutableList()
-            val i = if (container != null) -1 else d.elements.indexOfFirst { it.id == sel?.id }
-            if (i < 0) list += e else list.add(i + 1, e)
-            d.copy(elements = list)
-        }
+        val sel = _ui.value.selected?.id
+        edit { d -> com.subspace.stickerlab.data.NewElements.under(d, el, sel) }
         select(el.id)
     }
 
@@ -1354,9 +1340,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         showMessage("Speed curve used for every motion of this element")
     }
 
-    /** A new Background at the bottom of the scene (top level), selected: empty (its look is added in the FX tab). */
+    /** A new Background under the selected element (nothing selected: at the bottom of the scene), selected: empty (its look is added in the FX tab). */
     fun addBackground() {
         val el = Element(id = Ids.new("bg"), name = "Panel", kind = ElementKind.BACKGROUND)
+        if (_ui.value.doc.elements.any { it.id == _ui.value.selected?.id }) { insertElement(el); return }
         edit { d -> d.copy(elements = listOf(el) + d.elements) }
         select(el.id)
     }
@@ -3378,6 +3365,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun pasteEffectsAsNew(e: ClipEntry, elementId: String) {
         if (e.mods.isEmpty()) return
         edit { it.updateElement(elementId) { el -> el.copy(mods = el.mods + e.mods.map { m -> m.copy(id = Ids.new("fx")) }) } }
+    }
+
+    /** The copied effect(s) as new ones right under effect [modId] of [elementId]. */
+    fun pasteEffectsUnder(e: ClipEntry, elementId: String, modId: String) {
+        if (e.mods.isEmpty()) return
+        edit {
+            it.updateElement(elementId) { el ->
+                val at = el.mods.indexOfFirst { m -> m.id == modId }.coerceAtLeast(0)
+                el.copy(mods = el.mods.take(at) + e.mods.map { m -> m.copy(id = Ids.new("fx")) } + el.mods.drop(at))
+            }
+        }
+        showMessage("Pasted: ${e.label}")
     }
 
     private fun pasteAnchor(e: ClipEntry, path: String) {
