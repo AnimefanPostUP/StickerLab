@@ -16,13 +16,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
@@ -375,12 +375,12 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectHa
     }
 }
 
-/** A button in the row under an effect's title: a thin strip to look at, the whole row's height to touch. */
+/** A button in the row under an effect's title: a thin strip to look at, the whole row's height to touch; narrower when the row is short. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     Box(
-        Modifier.size(width = 32.dp, height = 26.dp).clip(RoundedCornerShape(6.dp)).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
+        Modifier.weight(1f, fill = false).widthIn(max = 32.dp).fillMaxWidth().height(26.dp).clip(RoundedCornerShape(6.dp)).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center,
     ) {
         val ink = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f)
@@ -393,11 +393,11 @@ private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 
 /** Under a folded effect's title: a + on a tag whose tip reaches the card's bottom edge ([CARD_FOOT] under the button), at the gap to the next card. */
 @Composable
-private fun GapAddButton(label: String, onClick: () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.GapAddButton(label: String, onClick: () -> Unit) {
     val ink = MaterialTheme.colorScheme.primary
     val tag = remember { androidx.compose.ui.graphics.Path() }
     Box(
-        Modifier.size(width = 32.dp, height = 26.dp).drawBehind {
+        Modifier.weight(1f, fill = false).widthIn(max = 32.dp).fillMaxWidth().height(26.dp).drawBehind {
             val l = 5.dp.toPx(); val r = size.width - l; val t = 4.dp.toPx(); val b = size.height - 5.dp.toPx(); val c = 4.dp.toPx()
             tag.rewind()
             tag.moveTo(l + c, t); tag.lineTo(r - c, t); tag.quadraticTo(r, t, r, t + c); tag.lineTo(r, b)
@@ -459,7 +459,7 @@ private fun ModCard(
             .border(1.dp, if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
-        // the title over the whole width (just to read), the effect's buttons in a row under it
+        // the title (just to read) with the effect's buttons in a row under it; beside them the blend mode over the opacity
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Filled.DragIndicator, "Drag to reorder",
@@ -471,42 +471,14 @@ private fun ModCard(
                 contentAlignment = Alignment.Center,
             ) { Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Close the settings" else "Open the settings", Modifier.size(20.dp)) }
             Column(Modifier.weight(1f).padding(start = 2.dp)) {
-                // the name, how much of the effect shows beside it
-                Row(Modifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "${count - index}. ${m.title}" + if (linked) " ⛓" else "",
-                    Modifier.weight(1f).padding(start = 2.dp, end = 4.dp), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                    Modifier.fillMaxWidth().height(18.dp).padding(start = 2.dp, end = 4.dp), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textDecoration = if (m.on) null else TextDecoration.LineThrough,
                     color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                 )
-                com.subspace.stickerlab.ui.common.MiniSlider(
-                    "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
-                    Icons.Filled.Opacity, { v -> "${Math.round(v * 100f)}%" }, Props.modParam(elId, m.id, "@opacity"), Modifier.width(100.dp).fillMaxHeight(),
-                    track = com.subspace.stickerlab.ui.common.Tracks.Overlay,
-                )
-                }
                 Row(Modifier.fillMaxWidth().padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // the blend mode: tap for the menu of them (open / closed; ◀ ▶ in it step through them)
-                    var blendMenu by remember { mutableStateOf(false) }
-                    val bs = if (sceneBlend != null) null else ModBlend.choices(m.type)
-                    val sbs = com.subspace.stickerlab.data.ElementBlend.entries
-                    val pickScene = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { it.copy(blend = b) } }
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        com.subspace.stickerlab.ui.common.BlendButton(
-                            label = if (sceneBlend != null) "Scene: " + sceneBlend.label else m.blend.label,
-                            color = if (sceneBlend != null) SCENE_BLEND_ORANGE else MaterialTheme.colorScheme.primary,
-                            clickLabel = if (sceneBlend != null) "Blend modes of the Panel over the scene" else "Blend modes",
-                        ) { blendMenu = !blendMenu }
-                        if (sceneBlend != null) com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, sbs.map { it.label }, sbs.indexOf(sceneBlend), "Blend over the scene") { i -> pickScene(sbs[i]) }
-                        else {
-                            val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.Fx(elId, m.id, bs!!)) else null
-                            com.subspace.stickerlab.ui.common.BlendMenu(
-                                blendMenu, { blendMenu = false }, bs!!.map { it.label }, bs.indexOf(m.blend), "Blend",
-                                previews = pv?.previews, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
-                            ) { i -> set(m.copy(blend = bs[i]), false) }
-                        }
-                    }
                     // the new one goes under this one: folded, right into the gap the + points at; open, the gap is far down
                     val addBelow = { vm.insertBelow = m.id; onAddBelow() }
                     if (open) BarButton(com.subspace.stickerlab.ui.common.AppIcons.AddUnder, "Add an effect under this one", onClick = addBelow)
@@ -527,6 +499,34 @@ private fun ModCard(
                     if (m.type == ModType.NODE_FX) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes") { openNodes(elId, m.id) } }
                     BarButton(Icons.Filled.MoreHoriz, "Copy / paste / link / delete", onClick = onMenu)
                 }
+            }
+            // how it is mixed in: the blend mode over how much of it shows
+            Column(Modifier.width(100.dp)) {
+                // the blend mode: tap for the menu of them (open / closed; ◀ ▶ in it step through them)
+                var blendMenu by remember { mutableStateOf(false) }
+                val bs = if (sceneBlend != null) null else ModBlend.choices(m.type)
+                val sbs = com.subspace.stickerlab.data.ElementBlend.entries
+                val pickScene = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { it.copy(blend = b) } }
+                Box(Modifier.fillMaxWidth().height(26.dp), contentAlignment = Alignment.CenterStart) {
+                    com.subspace.stickerlab.ui.common.BlendButton(
+                        label = if (sceneBlend != null) "Scene: " + sceneBlend.label else m.blend.label,
+                        color = if (sceneBlend != null) SCENE_BLEND_ORANGE else MaterialTheme.colorScheme.primary,
+                        clickLabel = if (sceneBlend != null) "Blend modes of the Panel over the scene" else "Blend modes",
+                    ) { blendMenu = !blendMenu }
+                    if (sceneBlend != null) com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, sbs.map { it.label }, sbs.indexOf(sceneBlend), "Blend over the scene") { i -> pickScene(sbs[i]) }
+                    else {
+                        val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.Fx(elId, m.id, bs!!)) else null
+                        com.subspace.stickerlab.ui.common.BlendMenu(
+                            blendMenu, { blendMenu = false }, bs!!.map { it.label }, bs.indexOf(m.blend), "Blend",
+                            previews = pv?.previews, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
+                        ) { i -> set(m.copy(blend = bs[i]), false) }
+                    }
+                }
+                com.subspace.stickerlab.ui.common.MiniSlider(
+                    "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
+                    Icons.Filled.Opacity, { v -> "${Math.round(v * 100f)}%" }, Props.modParam(elId, m.id, "@opacity"), Modifier.fillMaxWidth().height(19.dp),
+                    track = com.subspace.stickerlab.ui.common.Tracks.Overlay,
+                )
             }
             // (not taller than the title and the buttons)
             Switch(m.on, { set(m.copy(on = it), false) }, Modifier.scale(0.65f).height(32.dp))
