@@ -7,6 +7,7 @@ import android.graphics.RectF
 import com.subspace.stickerlab.data.NodeDefaults
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.VisualMod
+import java.lang.ref.WeakReference
 
 /**
  * The Node effect ([com.subspace.stickerlab.data.ModType.NODE_FX], docs/node-effects.md): its graph
@@ -198,17 +199,25 @@ object NodePictures {
 
 /** Compiled graphs, by structure and settings (node places do not count), most recent kept. */
 object NodePlans {
-    private val cache = object : LinkedHashMap<Any, NodePlan>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, NodePlan>?) = size > 24
+    /** Enough for every node of a big graph: each node's picture in the editor is a plan of its own. */
+    private const val MAX_PLANS = 128
+
+    private val cache = object : LinkedHashMap<Key, NodePlan>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, NodePlan>?) = size > MAX_PLANS
     }
 
-    /** A node setting of [m]: its value, else the setting's default. */
-    fun prop(m: VisualMod, node: String, key: String): Int {
-        val def = (m.graph ?: NodeDefaults.graph).node(node)?.let { NodeLib.of(it) }?.prop(key)
-        return Math.round(m.params[NodeGraph.key(node, key)] ?: def?.def?.toFloat() ?: 0f).let { v -> if (def != null && def.options.isNotEmpty()) v.coerceIn(0, def.options.size - 1) else if (def != null) v.coerceIn(def.min, def.max) else v }
+    /** What a plan depends on: the graph's structure [shape] (its hash worked out once) and its settings' values. */
+    private class Key(val shape: NodeGraph, val shapeHash: Int, val props: List<Int>) {
+        private val hash = shapeHash * 31 + props.hashCode()
+        override fun hashCode() = hash
+        override fun equals(other: Any?) = other is Key && hash == other.hash && shapeHash == other.shapeHash && props == other.props && shape == other.shape
     }
 
-    fun of(g: NodeGraph, m: VisualMod): NodePlan {
+    /**
+     * What [of] needs of a graph, kept with it ([NodeGraph.planMemo]): its [shape], its settings and
+     * the plan it had last (weak: the graphs of the undo history do not hold on to plans).
+     */
+    private class Memo(g: NodeGraph) {
         // an Effect stack node's effects are read per frame ([NodeEnv.stack]): not part of the plan
         // (and the editor's view of it: groups, wire lanes and looks)
         val shape = g.copy(
@@ -216,12 +225,53 @@ object NodePlans {
             links = g.links.map { if (it.lane == null && !it.outBottom && !it.inTop) it else it.copy(lane = null, outBottom = false, inTop = false) },
             exposed = emptyList(), groups = emptyList(), lineStyle = 0, plainWires = false,
         )
-        val props = g.nodes.flatMap { n -> NodeLib.of(n)?.props.orEmpty().map { p -> prop(m, n.id, p.key) } }
-        val key = shape to props
-        synchronized(cache) { cache[key] }?.let { return it }
-        val mm = if (m.graph == null) m.copy(graph = g) else m
-        val plan = NodeCompiler.compile(g) { node, k -> prop(mm, node, k) }
-        synchronized(cache) { cache[key] = plan }
+        val hash = shape.hashCode()
+        val settings: List<Pair<String, Prop>> = g.nodes.flatMap { n -> NodeLib.of(n)?.props.orEmpty().map { p -> NodeGraph.key(n.id, p.key) to p } }
+        @Volatile var last: Pair<List<Int>, WeakReference<NodePlan>>? = null
+    }
+
+    private fun memo(g: NodeGraph): Memo = g.planMemo as? Memo ?: Memo(g).also { g.planMemo = it }
+
+    /** Setting [def]'s value for the stored one [v] (null: none, its default). */
+    private fun value(def: Prop?, v: Float?): Int {
+        val i = Math.round(v ?: def?.def?.toFloat() ?: 0f)
+        return if (def == null) i else if (def.options.isNotEmpty()) i.coerceIn(0, def.options.size - 1) else i.coerceIn(def.min, def.max)
+    }
+
+    /** A node setting of [m]: its value, else the setting's default. */
+    fun prop(m: VisualMod, node: String, key: String): Int =
+        value((m.graph ?: NodeDefaults.graph).node(node)?.let { NodeLib.of(it) }?.prop(key), m.params[NodeGraph.key(node, key)])
+
+    fun of(g: NodeGraph, m: VisualMod): NodePlan {
+        val memo = memo(g)
+        val props = memo.settings.map { (k, p) -> value(p, m.params[k]) }
+        // the same graph with the same settings (every frame of a playing scene): no lookup
+        memo.last?.let { (p, plan) -> if (p == props) plan.get()?.let { return it } }
+        val key = Key(memo.shape, memo.hash, props)
+        val plan = synchronized(cache) { cache[key] } ?: run {
+            val mm = if (m.graph == null) m.copy(graph = g) else m
+            val made = NodeCompiler.compile(g) { node, k -> prop(mm, node, k) }
+            // another thread may have made it meanwhile: one plan for all
+            synchronized(cache) { cache.getOrPut(key) { made } }
+        }
+        memo.last = props to WeakReference(plan)
         return plan
+    }
+
+    /**
+     * Whether Node effect [m] draws the same at every moment of the loop: nothing in its graph reads
+     * the time, a motion, data nodes (bones, particles), other elements' pictures or grab passes, and
+     * the effects of its Effect stacks are still ([stillFx]). Unsure = false.
+     */
+    fun still(m: VisualMod, stillFx: (VisualMod) -> Boolean): Boolean {
+        val g = m.graph ?: NodeDefaults.graph
+        val plan = runCatching { of(g, m) }.getOrNull() ?: return false
+        if (plan.grabs.isNotEmpty()) return false
+        if (plan.ir.inputs.any { it is InSrc.Motion || it is InSrc.Data || (it is InSrc.Builtin && it.b == NodeBuiltin.TIME) }) return false
+        if (plan.ir.images.any { it is ImgSrc.Picture || it is ImgSrc.Grab }) return false
+        return plan.stages.all { st ->
+            // (a driven speed: the effect moves although its own speed is 0)
+            st !is NodeStage.Stack || (st.ov.none { it.key == "speed" } && g.node(st.node)?.mods.orEmpty().all { !it.on || stillFx(it) })
+        }
     }
 }

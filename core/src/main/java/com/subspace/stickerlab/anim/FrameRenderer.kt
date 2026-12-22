@@ -2297,16 +2297,21 @@ class FrameRenderer(
 
         /**
          * True when [el]'s layer with the effects [mods] is the same at every moment of the loop,
-         * wherever the element is ([timePart]): a sticker or text whose effects are all [STILL].
+         * wherever the element is ([timePart]): a sticker or text whose effects are all still ([stillFx]).
          * Particles and backgrounds (patterns move) always change.
          */
         fun still(el: Element, mods: List<com.subspace.stickerlab.data.VisualMod>): Boolean {
             if (el.kind != ElementKind.STICKER && el.kind != ElementKind.TEXT && el.kind != ElementKind.SHAPE) return false
             // moving letters
             if (textMods(el).isNotEmpty()) return false
-            return mods.all { m ->
-                m.type in STILL && m.anchor.mode == AnchorMode.DEFAULT && (m.spec.param("speed") == null || m.i("speed") == 0)
-            }
+            return mods.all(::stillFx)
+        }
+
+        /** Effect [m] looks the same at every moment of the loop ([STILL]; a Node effect: when nothing in its graph moves). */
+        private fun stillFx(m: com.subspace.stickerlab.data.VisualMod): Boolean {
+            if (m.anchor.mode != AnchorMode.DEFAULT) return false
+            if (m.type == com.subspace.stickerlab.data.ModType.NODE_FX) return NodePlans.still(m, ::stillFx)
+            return m.type in STILL && (m.spec.param("speed") == null || m.i("speed") == 0)
         }
 
         /** How many frames draw grab passes for their readers after a copy was lost ([recordFrame]). */

@@ -205,6 +205,21 @@ internal class ScopeView(val g: NodeGraph, val scope: String?, layoutOf: (GNode)
     fun realNodes(items: Set<String>): Set<String> = g.nodes.filter { n -> n.id in items || items.any { g.group(it) != null && g.inGroup(n.id, it) } }.map { it.id }.toSet()
 }
 
+/** A wire shown: link [l], where it starts and ends, its [corners] ([wireCorners]) and its ends' types ([to]: what comes in, for an input of any type). */
+internal data class WireRoute(val l: GLink, val ends: Pair<Offset, Offset>, val corners: List<Offset>, val from: ST, val to: ST)
+
+/** The wires of [v] with where they run; [lane]: a wire whose lane is being dragged, and where to. */
+internal class Wires(v: ScopeView, lane: Pair<GLink, Float>?) {
+    val routes: List<WireRoute> = v.shown().map { (l, e) ->
+        val (a, b) = v.vert(l)
+        val from = NodeCompiler.outType(v.g, l.from, l.out)
+        val to = v.g.node(l.to)?.let { NodeLib.of(it)?.input(l.input)?.type }?.takeIf { it != ST.ANY } ?: from
+        WireRoute(l, e, wireCorners(e.first, e.second, lane?.takeIf { it.first.same(l) }?.second ?: l.lane, v.g.styleOf(l), a, b, v.g.wireSlope), from, to)
+    }
+    /** The upright parts the other wires hop over. */
+    val uprights: Uprights = uprightsOf(routes.filter { v.g.styleOf(it.l) != NodeGraph.WIRE_CURVED }.map { it.corners })
+}
+
 /** [g] with [src] linked to [dst] (shown in [scope]); unchanged when it cannot be. */
 internal fun connect(g: NodeGraph, scope: String?, src: Src, dst: Dst): NodeGraph {
     val here = g.group(scope)
