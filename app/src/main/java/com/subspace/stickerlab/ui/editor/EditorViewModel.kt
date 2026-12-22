@@ -9,6 +9,10 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.subspace.stickerlab.anim.FrameRenderer
@@ -376,6 +380,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val cachedFrames: StateFlow<BooleanArray> = _cachedFrames.asStateFlow()
     private val _playing = MutableStateFlow(true)
     val playing: StateFlow<Boolean> = _playing.asStateFlow()
+    private val _blendFrame = MutableStateFlow<Int?>(null)
+    /** The frame the blend menu's pictures show: where it was last paused (never yet: the one on screen when they were first asked for). */
+    val blendFrame: StateFlow<Int?> = _blendFrame.asStateFlow()
     private val _rendering = MutableStateFlow(false)
     /** A frame is being drawn and the one on screen is older (a small spinner shows it). */
     val rendering: StateFlow<Boolean> = _rendering.asStateFlow()
@@ -523,6 +530,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 last = u.doc; lastImages = imagesVersion
                 requestLayerPreviews(u.doc)
             }
+        }
+        // the blend menu's pictures follow the playhead only while it is paused
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(_index, _playing) { _, _ -> }.collect { if (!_playing.value) _blendFrame.value = _index.value }
         }
         // the GPU rendering switch (Settings); cached frames are redrawn with the new setting
         viewModelScope.launch {
@@ -4259,37 +4270,53 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- blend menu previews (the effect in every blend mode) --------------------------------
 
-    private val _blendPreviews = MutableStateFlow<Pair<BlendTarget, Map<Int, ImageBitmap>>?>(null)
-    /** The blend menu's pictures: whose they are and one per blend mode (filled in as they are drawn). */
-    val blendPreviews: StateFlow<Pair<BlendTarget, Map<Int, ImageBitmap>>?> = _blendPreviews.asStateFlow()
+    private val _blendPreviews = MutableStateFlow<Pair<BlendTarget, Map<Int, Painter>>?>(null)
+    /** The blend menu's pictures: whose they are and one per blend mode (parts of one picture when drawn on the GPU). */
+    val blendPreviews: StateFlow<Pair<BlendTarget, Map<Int, Painter>>?> = _blendPreviews.asStateFlow()
     private var blendJob: Job? = null
     private var blendKey: Any? = null
     private var blendRenderer: FrameRenderer? = null
 
-    /** Draws [t] once in every one of its modes at the paused frame (Settings › Blend mode previews (px)). */
+    /** Draws [t] once in every one of its modes at [blendFrame] (Settings › Blend mode previews (px)). */
     fun requestBlendPreviews(t: BlendTarget) {
         val px = appPrefs.settings.value.blendPx
         val doc = _ui.value.doc
-        val i = _index.value
+        val frames = doc.output.frames.coerceAtLeast(1)
+        val i = (_blendFrame.value ?: _index.value.also { _blendFrame.value = it }).coerceIn(0, frames - 1)
         // the document without the mode chosen: picking another one draws nothing again
         val key = listOf(t, px, withBlend(doc, t, 0) ?: return, i, imagesVersion)
         if (key == blendKey && blendJob?.isActive == true) return
         if (key == blendKey && _blendPreviews.value?.let { it.first == t && it.second.size == t.count } == true) return
         blendKey = key
-        blendJob?.cancel()
+        val before = blendJob
         val kept = _blendPreviews.value?.takeIf { it.first == t }
         blendJob = viewModelScope.launch(Dispatchers.Default) {
+            // one at a time: they share the renderer
+            before?.cancelAndJoin()
             delay(120)
-            val r = blendRenderer?.takeIf { it.size == px } ?: FrameRenderer(px, allowGpu = false).also { blendRenderer = it }
+            val r = blendRenderer?.takeIf { it.size == px } ?: FrameRenderer(px).also { blendRenderer = it }
             val src = StickerCache({ previews }) { el -> ceil(px * el.transform.size * 1.3f).toInt() }
+            val docs = List(t.count) { b -> withBlend(doc, t, b) ?: return@launch }
             // the old pictures stay until each is drawn again
             val have = kept?.second?.toMutableMap() ?: mutableMapOf()
-            for (b in 0 until t.count) {
+            // all in one picture; big ones in a few, to bound the GPU memory
+            for (part in docs.indices.chunked((BLEND_SHEET_PIXELS / (px * px)).coerceAtLeast(4))) {
                 ensureActive()
-                val d = withBlend(doc, t, b) ?: return@launch
-                val bmp = runCatching { r.render(src, d, i, d.output.frames) }.getOrNull() ?: continue
-                have[b] = bmp.asImageBitmap()
-                _blendPreviews.value = t to have.toMap()
+                val cols = ceil(kotlin.math.sqrt(part.size.toFloat())).toInt()
+                val shared = com.subspace.stickerlab.anim.BlendSheet(t.elId, t.modId, sameResult = t is BlendTarget.Fx)
+                val sheet = r.renderSheet(src, part.map { docs[it] }, i, frames, cols, BLEND_SHEET_GAP, shared)?.asImageBitmap()
+                if (sheet != null) {
+                    val step = px + BLEND_SHEET_GAP
+                    part.forEachIndexed { k, b -> have[b] = BitmapPainter(sheet, IntOffset(k % cols * step, k / cols * step), IntSize(px, px)) }
+                    ensureActive()
+                    _blendPreviews.value = t to have.toMap()
+                } else for (b in part) {
+                    // no GPU: one by one
+                    ensureActive()
+                    val bmp = runCatching { r.render(src, docs[b], i, frames) }.getOrNull() ?: continue
+                    have[b] = BitmapPainter(bmp.asImageBitmap())
+                    _blendPreviews.value = t to have.toMap()
+                }
             }
         }
     }
@@ -4569,6 +4596,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val THUMB_FRAMES = 12
         /** Frames the split preview keeps drawn. */
         const val SIDE_CACHE = 24
+        /** The blend menu's pictures drawn together: pixels of them at once (all of them at the usual sizes), and the gap between two. */
+        private const val BLEND_SHEET_PIXELS = 40 * 96 * 96
+        private const val BLEND_SHEET_GAP = 2
         /** The add menus show newly drawn previews at most this often (ns). */
         private const val THUMB_PUBLISH_NS = 150_000_000L
         /** Background variation previews: size (pixels) and frames per loop. */

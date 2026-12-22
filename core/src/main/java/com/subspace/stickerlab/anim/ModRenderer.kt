@@ -326,11 +326,24 @@ abstract class Effects(val w: Int, val h: Int) {
      */
     fun applyNested(mods: List<VisualMod>, ctx: ModContext): Layer? = child?.apply(mods, ctx)
 
+    /** The sheet being drawn (one effect in many blend modes); null = a frame as usual. */
+    var sheet: BlendSheet? = null
+
+    /** The result begun, finished on its own (cut to [layer] when [clip]) to be put onto layers with [putResult]; null = not here (use [endResult]). */
+    protected open fun finishResult(layer: Layer, clip: Boolean): Layer? = null
+
+    /** [layer] with the finished result [res] put onto it. */
+    protected open fun putResult(layer: Layer, res: Layer, blend: ModBlend, opacity: Float): Layer = layer
+
     /** Applies [mods] to [ctx]'s layer, in order; returns the finished layer. */
     fun apply(mods: List<VisualMod>, ctx: ModContext): Layer {
         var cur = ctx
         for (m in mods) {
             if (!m.on || m.opacity <= 0f) continue
+            // a sheet's effect drawn for an earlier cell: only blended here (a border's blend is part of its drawing)
+            val sh = sheet?.takeIf { it.sameResult && it.modId == m.id && !com.subspace.stickerlab.data.BorderSets.isBorder(m.type) }
+            val drawn = sh?.results?.get(cur.layer)
+            if (drawn != null) { cur = cur.withLayer(putResult(cur.layer, drawn, m.blend, m.opacity)); continue }
             val rc = beginResult()
             // the effect's speed curve: its own time, per cycle (speed) or over the loop
             // and its time offset (later in the loop)
@@ -342,7 +355,10 @@ abstract class Effects(val w: Int, val h: Int) {
             if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); debugFx.get()?.invoke(m, System.nanoTime() - t0); continue }
             // a border draws the element itself (cut to its edge) and applies its blend to the border alone
             val blend = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) ModBlend.REPLACE else m.blend
-            val next = endResult(cur.layer, m.clip && o == Out.DRAWN, blend, m.opacity)
+            val clip = m.clip && o == Out.DRAWN
+            val res = if (sh != null) finishResult(cur.layer, clip) else null
+            if (res != null) sh?.results?.put(cur.layer, res)
+            val next = if (res != null) putResult(cur.layer, res, blend, m.opacity) else endResult(cur.layer, clip, blend, m.opacity)
             FramePerf.add("fx ${m.type}", System.nanoTime() - t0)
             debugFx.get()?.invoke(m, System.nanoTime() - t0)
             if (next !== cur.layer) cur = cur.withLayer(next)

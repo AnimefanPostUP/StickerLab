@@ -1004,7 +1004,7 @@ internal fun NodeEditorPanel(
                         if (into != null) Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 5.dp).size(8.dp).clip(CircleShape).background(Color(0xFFFB923C)).border(1.dp, MaterialTheme.colorScheme.surfaceContainer, CircleShape))
                     }
                     // a wire selected: its shape, in a dropdown
-                    into?.let { l -> WireShapeButton(graph, l) { st -> ed.setGraph(false) { g -> g.copy(links = g.links.map { if (it.same(l)) it.copy(style = st) else it }) } } }
+                    into?.let { l -> WireShapeButton(graph, l, onAll = { st -> ed.setGraph(false) { g -> g.copy(lineStyle = st, links = g.links.map { it.copy(style = -1) }) } }) { st -> ed.setGraph(false) { g -> g.copy(links = g.links.map { if (it.same(l)) it.copy(style = st) else it }) } } }
                     ToolButton(Icons.Filled.ContentCopy, when { selSock != null -> "Copy the socket"; mode == EdMode.CONNECT -> "Copy the wire's output"; else -> "Copy" }, BLUE, enabled = selSock != null || if (mode == EdMode.CONNECT) selLink != null else selection.isNotEmpty()) { copySelection() }
                     PasteButton(enabled = NodeClipboard.entries.isNotEmpty()) { paste() }
                     if (mode == EdMode.SELECT) ToolButton(Icons.Filled.Inventory2, "Pack into a group", GROUP_COLOR, enabled = selection.any { it != SCOPE_IN && it != SCOPE_OUT }) { pack(selection) }
@@ -1212,7 +1212,7 @@ internal fun NodeEditorPanel(
                         if (r == null) false else { ed.change(false) { _, _ -> r }; selection = setOf(target.n.id); true }
                     }
                 }
-                CompositionLocalProvider(LocalSockPick provides sockPick, LocalSockQuick provides sockQuick, LocalStepDrop provides stepDrop) {
+                CompositionLocalProvider(LocalSockPick provides sockPick, LocalSockQuick provides sockQuick, LocalStepDrop provides stepDrop, LocalWireLook provides graph.lineStyle) {
                 for (lay in view.nodes) key(lay.n.id) {
                     val n = lay.n
                     NodeCard(
@@ -1229,7 +1229,6 @@ internal fun NodeEditorPanel(
                         picked = mode == EdMode.SELECT && n.id in selection,
                         actions = { actionsFor(n.id) },
                     )
-                }
                 }
                 for (gl in view.groups) key(gl.gr.id) {
                     val gr = gl.gr
@@ -1261,6 +1260,7 @@ internal fun NodeEditorPanel(
                         },
                         onRemove = { k -> ed.setGraph(false) { g -> g.copy(groups = g.groups.map { gr -> if (gr.id != sc) gr else if (id == SCOPE_IN) gr.copy(ins = gr.ins.filterNot { it.key == k }) else gr.copy(outs = gr.outs.filterNot { it.key == k }) }) } },
                     )
+                }
                 }
                 // the preview: a circle on the start of the previewed output's wire (tap: the preview goes)
                 previewMark(graph, view)?.let { (vid, at) ->
@@ -1702,7 +1702,7 @@ private fun ClipboardList(onPaste: (NodeClipboard.Entry) -> Unit) {
 
 /** The selected wire's shape: a button with its name, a dropdown of the shapes (or the canvas's, as the other wires). */
 @Composable
-private fun WireShapeButton(graph: NodeGraph, l: GLink, onStyle: (Int) -> Unit) {
+private fun WireShapeButton(graph: NodeGraph, l: GLink, onAll: (Int) -> Unit, onStyle: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val cur = graph.links.firstOrNull { it.same(l) }?.style ?: -1
     val shown = graph.styleOf(graph.links.firstOrNull { it.same(l) } ?: l)
@@ -1722,6 +1722,12 @@ private fun WireShapeButton(graph: NodeGraph, l: GLink, onStyle: (Int) -> Unit) 
             DropdownMenuItem(
                 text = { Text((if (cur !in 0..2) "● " else "") + "As the other wires (${NodeGraph.WIRE_NAMES[graph.lineStyle.coerceIn(0, 2)]})", fontSize = 13.sp) },
                 onClick = { open = false; onStyle(-1) },
+            )
+            // the canvas's type: every wire, and the nodes' corners with them
+            DropdownMenuItem(
+                text = { Text("Use ${NodeGraph.WIRE_NAMES[shown.coerceIn(0, 2)]} for all wires and nodes", fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Filled.SelectAll, null, Modifier.size(18.dp)) },
+                onClick = { open = false; onAll(shown) },
             )
         }
     }

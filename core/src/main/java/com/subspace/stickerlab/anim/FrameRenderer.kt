@@ -738,7 +738,10 @@ class FrameRenderer(
     private val nodes = shared ?: NodePool()
     private val ownsNodes = shared == null
     private val gpuEffects = HashMap<Int, GpuEffects>()
-    private fun gpuEffects(edge: Int) = gpuEffects.getOrPut(edge) { GpuEffects(edge, edge, nodes) }
+    private fun gpuEffects(edge: Int) = gpuEffects.getOrPut(edge) { GpuEffects(edge, edge, nodes) }.also { it.sheet = sheet }
+
+    /** What the cells of the sheet being recorded share ([renderSheet]); null = a single frame. */
+    private var sheet: BlendSheet? = null
 
     /** True when this frame is drawn on the GPU. */
     private val gpu: Boolean get() = allowGpu && size >= MIN_GPU && GpuFx.available
@@ -862,6 +865,40 @@ class FrameRenderer(
         }
     }
 
+    /**
+     * Frame [index] of each of [docs] (the same scene, differing only in the blend of effect
+     * [shared].modId) as the cells of one picture, [columns] in a row, [gap] pixels between them:
+     * recorded together, drawn on the GPU in one pass and read back once (see [BlendSheet]).
+     * However small the frames. Null = not done (no GPU): render them one by one.
+     */
+    fun renderSheet(src: StickerSource, docs: List<AnimDoc>, index: Int, frames: Int, columns: Int, gap: Int, shared: BlendSheet): Bitmap? {
+        if (!allowGpu || !GpuFx.available || docs.isEmpty()) return null
+        val t = index / frames.coerceAtLeast(1).toFloat()
+        val all = docs.map { Migration.upgrade(it) }
+        val step = size + gap
+        val cols = columns.coerceIn(1, all.size)
+        val rows = (all.size + cols - 1) / cols
+        return NodePictures.around({ id -> all[0].element(id)?.let { el -> runCatching { src.get(el)?.sticker }.getOrNull() } }) {
+            ShaderPool.frame {
+                sheet = shared
+                try {
+                    val cells = all.map { d -> recordFrame(src, d, com.subspace.stickerlab.data.FakeTime.global(d, t), cameraFx = true, cameraView = true) }
+                    GpuFx.render(cols * step - gap, rows * step - gap) { c ->
+                        cells.forEachIndexed { k, cell -> cell.draw(c, (k % cols * step).toFloat(), (k / cols * step).toFloat(), null) }
+                    }
+                } catch (e: Throwable) {
+                    // only the sheet failed: the preview keeps its GPU
+                    android.util.Log.w("StickerLabPerf", "sheet not drawn", e)
+                    null
+                } finally {
+                    sheet = null
+                    gpuEffects.values.forEach { it.sheet = null }
+                    if (ownsNodes) nodes.reset()
+                }
+            }
+        }
+    }
+
     /** One picture for every sticker (tests, single-sticker previews). */
     fun render(p: PreparedSticker, doc: AnimDoc, index: Int, frames: Int = doc.output.frames): Bitmap =
         render({ p }, Migration.upgrade(doc), index, frames)
@@ -947,6 +984,14 @@ class FrameRenderer(
 
     /** The whole frame recorded into render nodes, drawn on the GPU in one pass, read back into a new bitmap. */
     private fun renderGpu(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean): Bitmap = FramePerf.time("frame (gpu) $size") {
+        val frame = recordFrame(src, doc, t, cameraFx, cameraView)
+        val out = FramePerf.time("gpu submit + read back") { GpuFx.render(size, size) { c -> c.drawRenderNode(frame.node) } } ?: throw IllegalStateException("GPU frame not drawn")
+        if (ownsNodes) FramePerf.frameDone()
+        out
+    }
+
+    /** The whole frame recorded into render nodes (drawn when its node is). */
+    private fun recordFrame(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean): NodeLayer {
         val camFx = FramePerf.time("camera fx list") { cameraFx(src, doc, t, cameraFx) }
         val root = nodes.surface(size, size)
         if (camFx.isEmpty()) {
@@ -960,10 +1005,7 @@ class FrameRenderer(
                 EdgeClamp.around(size, size, fillsFrame(ev)) { gpuEffects(size).apply(camFx, ctx) }.draw(root.canvas, 0f, 0f, null)
             }
         }
-        val frame = root.finish() as NodeLayer
-        val out = FramePerf.time("gpu submit + read back") { GpuFx.render(size, size) { c -> c.drawRenderNode(frame.node) } } ?: throw IllegalStateException("GPU frame not drawn")
-        if (ownsNodes) FramePerf.frameDone()
-        out
+        return root.finish() as NodeLayer
     }
 
     /** GPU: the scene at loop time [tt] (no camera effects) drawn into [c] of the frame being recorded. */
@@ -1462,6 +1504,13 @@ class FrameRenderer(
         FramePerf.time("element ${st.el.name}") { drawElementTimed(ev, st, t, gpu, keep) }
 
     private fun drawElementTimed(ev: SceneEval, st: ElementState, t: Float, gpu: Boolean, keep: Boolean): Pair<Layer, Float>? {
+        // a sheet: an element that looks the same in its cells is recorded once
+        val sh = sheet
+        if (sh != null && gpu && !chainable(st.el)) {
+            val key = elementKey(ev, st)
+            sh.elements[key]?.let { return it }
+            return drawElementNow(ev, st, t, gpu)?.also { if (it.first is NodeLayer) sh.elements[key] = it }
+        }
         // a chained background is only a shader: nothing worth keeping
         if (!gpu || !keepLayers || !LayerCache.available || chainable(st.el)) return drawElementNow(ev, st, t, gpu)
         val key = FramePerf.time("layer keys") { elementKey(ev, st) }
@@ -1598,6 +1647,11 @@ class FrameRenderer(
         // the effects before [at] drawn on the GPU, kept in the [LayerCache] when it can
         fun prefixLayer(at: Int): Layer {
             val prefix = active.subList(0, at)
+            sheet?.let { s ->
+                return s.prefixes.getOrPut("${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly") {
+                    EdgeClamp.around(edge, edge, isBg) { effects().apply(prefix, ctx) }
+                }
+            }
             if (!LayerCache.available) return EdgeClamp.around(edge, edge, isBg) { effects().apply(prefix, ctx) }
             val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly"
             return LayerCache.get(key, nodes.pins)?.let { BitmapLayer(it.bitmap) } ?: run {
@@ -1615,9 +1669,11 @@ class FrameRenderer(
         }
         // an effect being edited: the effects before it are kept as they were (only it and those
         // after it are drawn again while its sliders move)
-        val hot = if (gpu && keepLayers && LayerCache.available) LayerHistory.hotEffect(el.id) else null
+        // (a sheet: the effect its cells differ in; the layer before it is the same in all of them)
+        val cells = sheet?.takeIf { gpu && !chainTry && it.elId == el.id }
+        val hot = if (cells != null) cells.modId else if (gpu && keepLayers && LayerCache.available) LayerHistory.hotEffect(el.id) else null
         val split = if (chainTry) -1 else hot?.let { splitAt(el, active, it) } ?: -1
-        if (split >= 1) {
+        if (split >= 1 || (cells != null && split == 0)) {
             val pre = prefixLayer(split)
             if (split == active.size) return pre to o
             return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(split, active.size), ctx.withLayer(pre)) } to o

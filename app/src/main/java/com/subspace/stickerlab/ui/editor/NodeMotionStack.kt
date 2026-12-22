@@ -134,8 +134,8 @@ internal fun MotionList(lay: NodeLayout, ed: NodeEd) {
                 }
             }.orEmpty()
         if (copied.isNotEmpty()) Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(RoundedCornerShape(8.dp))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+            Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(nodeCorners(8f))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
                 .clickable {
                     edit(false) { mo -> copied.fold(mo) { acc, (nm, f) -> (if (nm in acc.components()) acc else acc.added(nm)).withFx(nm, f) } }
                     copied.forEach { Folds.set(NodeMotion.foldKey(n, it.first), true) }
@@ -147,8 +147,8 @@ internal fun MotionList(lay: NodeLayout, ed: NodeEd) {
             Text(if (copied.size == 1) "Paste ${NodeMotion.label(copied[0].first)}" else "Paste ${copied.size} motions", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
         }
         Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(RoundedCornerShape(8.dp))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+            Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(nodeCorners(8f))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
                 .clickable {
                     // the Motion tab's add menu when the editor offers it; else a dialog
                     if (stackMenu != null) stackMenu(MotionStackReq(
@@ -180,7 +180,7 @@ private fun MotionItem(n: GNode, mo: MotionSettings, name: String, i: Int, count
     val open = Folds.isOpen(fk, default = false)
     val fx = mo.fx(name)
     val over = mo.blendOf(name) == MotionBlend.OVERWRITE
-    val shape = RoundedCornerShape(10.dp)
+    val shape = nodeCorners(10f)
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val tried = LocalTriedStackMotion.current == name
     Column(

@@ -563,6 +563,15 @@ private fun ActionCell(a: NodeAction, modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
+/** The canvas's wire type ([NodeGraph.lineStyle]): the cards take their corners from it. */
+internal val LocalWireLook = androidx.compose.runtime.compositionLocalOf { NodeGraph.WIRE_ROUNDED }
+
+/** Corners of a card or a part of it, as the wires turn: [base] dp with rounded wires, rounder with curved ones, square with straight ones. */
+@Composable
+internal fun nodeCorners(base: Float): RoundedCornerShape = RoundedCornerShape(
+    when (LocalWireLook.current) { NodeGraph.WIRE_CURVED -> base * 2f; NodeGraph.WIRE_STRAIGHT -> 0f; else -> base }.dp,
+)
+
 /** The header's look: from the card's surface into the category color. */
 @Composable
 internal fun headerBrush(cat: Color, muted: Boolean): Brush = if (muted) Brush.horizontalGradient(listOf(Color(0xFF3A3A3A), Color.Gray)) else Brush.horizontalGradient(
@@ -767,7 +776,7 @@ internal fun NodeCard(
         return
     }
     if (lay.pill) { PillCard(lay, ed, screen, zoom, selected || picked, onSelect, onMove, onMoveEnd, onWireStart, onWireMove, onWireEnd); return }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = nodeCorners(8f)
     Box(Modifier.cardAt(screen, zoom, density, pad, lay.w)) {
         Column(
             Modifier.padding(horizontal = pad.dp).width(lay.w.dp)
@@ -905,7 +914,7 @@ private fun PillCard(
             ) { Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White)) }
         } else {
             val input = n.type == NodeGraph.JUMP_IN
-            val shape = RoundedCornerShape(12.dp)
+            val shape = nodeCorners(12f)
             val yellow = Color(0xFFFACC15)
             Row(
                 body.shadow(3.dp, shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -1103,7 +1112,7 @@ internal fun NumField(
     val frac = if (bounded) ((value - lo) / (hi - lo)).coerceIn(0f, 1f) else -1f
     val zeroT = if (bounded && lo < 0f && hi > 0f) -lo / (hi - lo) else 0f
     val changed = value != def
-    val shape = RoundedCornerShape(4.dp)
+    val shape = nodeCorners(4f)
     // the value stays readable on any track: a halo in the surface color
     val halo = androidx.compose.material3.LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(dimColor, Offset.Zero, 4f))
     Box(
@@ -1191,7 +1200,7 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
             for (s in lay.side) InputRow(n, s, ed, m, s.key in linked, exposed)
         }
         if (lay.outs.isNotEmpty()) {
-            val shape = RoundedCornerShape(8.dp)
+            val shape = nodeCorners(8f)
             Column(
                 Modifier.padding(start = 4.dp, end = 6.dp).widthIn(min = 52.dp, max = 100.dp).height(lay.outsH.dp).clip(shape)
                     .background(cat.copy(alpha = 0.15f)).border(1.dp, cat.copy(alpha = 0.45f), shape)
@@ -1231,8 +1240,8 @@ private fun PropRow(n: GNode, p: Prop, ed: NodeEd) {
                     val tint = com.subspace.stickerlab.ui.common.BLEND_GROUPS[com.subspace.stickerlab.ui.common.blendGroup(p.options.getOrElse(v) { "" })].second
                     Text(
                         p.options.getOrElse(v) { "?" } + " ▾", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(tint.copy(alpha = 0.18f))
-                            .border(1.dp, tint.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                        modifier = Modifier.fillMaxWidth().clip(nodeCorners(4f)).background(tint.copy(alpha = 0.18f))
+                            .border(1.dp, tint.copy(alpha = 0.5f), nodeCorners(4f))
                             .clickable { open = !open }
                             .padding(horizontal = 6.dp, vertical = 3.dp),
                     )
@@ -1253,7 +1262,7 @@ private fun PropRow(n: GNode, p: Prop, ed: NodeEd) {
                 Box(Modifier.weight(1f)) {
                     Text(
                         p.options.getOrElse(v) { "?" } + " ▾", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        modifier = Modifier.fillMaxWidth().clip(nodeCorners(4f)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .clickable { open = true }.padding(horizontal = 6.dp, vertical = 3.dp),
                     )
                     DropdownMenu(open, { open = false }) {
@@ -1300,7 +1309,7 @@ private fun ShaderRow(n: GNode, ed: NodeEd) {
             },
             fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = if (sd == null || err != null) Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            modifier = Modifier.fillMaxWidth().clip(nodeCorners(4f)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .clickable { open = true }.padding(horizontal = 6.dp, vertical = 3.dp),
         )
     }
@@ -1319,7 +1328,7 @@ private fun PictureRow(n: GNode, ed: NodeEd) {
         Text(
             (cur?.let { it.name.ifBlank { it.kind.label } } ?: "Pick an element") + " ▾", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = if (cur == null) Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            modifier = Modifier.fillMaxWidth().clip(nodeCorners(4f)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .clickable { open = true }.padding(horizontal = 6.dp, vertical = 3.dp),
         )
         DropdownMenu(open, { open = false }) {
@@ -1351,7 +1360,7 @@ private fun DataRefRow(n: GNode, ed: NodeEd) {
         Text(
             (cur?.second ?: none) + " ▾", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = if (cur == null && !bones) Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            modifier = Modifier.fillMaxWidth().clip(nodeCorners(4f)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .clickable { open = true }.padding(horizontal = 6.dp, vertical = 3.dp),
         )
         DropdownMenu(open, { open = false }) {

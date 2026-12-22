@@ -123,11 +123,26 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
             endChained(sh, layer, clip, blend, opacity)?.let { r.finish(); return it }
             ShaderLayer(sh).draw(r.canvas, 0f, 0f, null)
         }
+        return putResult(layer, finished(r, layer, clip), blend, opacity)
+    }
+
+    private fun finished(r: Surface, layer: Layer, clip: Boolean): Layer {
         if (clip) {
             p2.reset(); p2.blendMode = BlendMode.DST_IN
             layer.draw(r.canvas, 0f, 0f, p2)
         }
-        val res = r.finish()
+        return r.finish()
+    }
+
+    override fun finishResult(layer: Layer, clip: Boolean): Layer? {
+        // a chained result is a shader, not a picture: ended as usual
+        if (chained != null) return null
+        val r = result ?: return null
+        result = null
+        return finished(r, layer, clip)
+    }
+
+    override fun putResult(layer: Layer, res: Layer, blend: ModBlend, opacity: Float): Layer {
         val s = surface()
         val lc = s.canvas
         layer.draw(lc, 0f, 0f, null)

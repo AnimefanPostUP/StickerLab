@@ -195,7 +195,7 @@ internal fun EffectStackCard(
     val moveEnd by rememberUpdatedState(onMoveEnd)
     val select by rememberUpdatedState(onSelect)
     val cat = def?.cat?.color?.let { Color(it) } ?: Color(0xFF7A4FD0)
-    val shape = RoundedCornerShape(8.dp)
+    val shape = nodeCorners(8f)
     val mods = n.mods
     // edits the node's effects (the list, applied first to last)
     val edit: (Boolean, (List<VisualMod>) -> List<VisualMod>) -> Unit = { live, f ->
@@ -267,8 +267,8 @@ internal fun EffectStackCard(
                         ?.mods?.filter { it.type !in NodeStack.NOT_IN_STACK }.orEmpty()
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
-                            Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                            Modifier.weight(1f).height(30.dp).clip(nodeCorners(8f))
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
                                 .clickable { stackMenu?.invoke(StackTarget(ed.elId, ed.mod().id, n.id)) ?: run { adding = true } },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                         ) {
@@ -277,8 +277,8 @@ internal fun EffectStackCard(
                             Text("Add effect", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                         }
                         if (copied.isNotEmpty()) Row(
-                            Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                            Modifier.weight(1f).height(30.dp).clip(nodeCorners(8f))
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
                                 .clickable { edit(false) { l -> l + copied.map { NodeStack.fresh(it) } } },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                         ) {
@@ -349,7 +349,7 @@ private fun StackModCard(
         val i = l.indexOfFirst { it.id == fx.id }
         if (i < 0) l else l.toMutableList().apply { add(to.coerceIn(0, l.size - 1), removeAt(i)) }
     }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = nodeCorners(10f)
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val tried = LocalTriedStackFx.current == fx.id
     Column(

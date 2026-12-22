@@ -227,7 +227,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
         if (int && !horizontal) IntStep(1) { ed.setParam(key, cur + 1f, false) }
         }
     }
-    val shape = RoundedCornerShape(4.dp)
+    val shape = nodeCorners(4f)
     // the track: drawn as the Effects tab's (vertical: along its length, bottom to top), the handle
     // a dot and a thin needle across; drag along it
     val trackMod = Modifier.clip(shape)
@@ -409,7 +409,7 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
         )
     }
 
-    val shape = RoundedCornerShape(4.dp)
+    val shape = nodeCorners(4f)
     val dim = MaterialTheme.colorScheme.surfaceContainerLowest
     Column(Modifier.fillMaxWidth().height(NodeLayout.PAIR_H.dp).padding(start = 10.dp, end = 8.dp, top = 6.dp)) {
         Row(Modifier.fillMaxWidth().height(14.dp), verticalAlignment = Alignment.CenterVertically) {

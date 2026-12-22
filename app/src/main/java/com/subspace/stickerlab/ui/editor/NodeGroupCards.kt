@@ -79,7 +79,7 @@ internal fun GroupCard(
     val moveEnd by rememberUpdatedState(onMoveEnd)
     val select by rememberUpdatedState(onSelect)
     val open by rememberUpdatedState(onOpen)
-    val shape = RoundedCornerShape(8.dp)
+    val shape = nodeCorners(8f)
     Box(Modifier.cardAt(screen, zoom, density, pad, gl.w)) {
         Column(
             Modifier.padding(horizontal = pad.dp).width(gl.w.dp)
@@ -166,7 +166,7 @@ internal fun PortCard(
     val pad = 12f
     val move by rememberUpdatedState(onMove)
     val moveEnd by rememberUpdatedState(onMoveEnd)
-    val shape = RoundedCornerShape(8.dp)
+    val shape = nodeCorners(8f)
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     Box(Modifier.cardAt(screen, zoom, density, pad, pl.w)) {
         Column(

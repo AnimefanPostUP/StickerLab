@@ -253,7 +253,7 @@ internal fun MathSteps(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<St
         var adding by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxWidth().height(NodeLayout.ADD_H.dp).padding(horizontal = 6.dp, vertical = 3.dp)) {
             Row(
-                Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp))
+                Modifier.fillMaxSize().clip(nodeCorners(6f)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(6f))
                     .clickable { adding = true },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
@@ -285,7 +285,7 @@ private fun StepBar(
     val op = ed.prop(n.id, "op$x")
     val clamp = ed.prop(n.id, "clamp$x") == 1
     val off = ed.prop(n.id, "off$x") == 1
-    val shape = RoundedCornerShape(6.dp)
+    val shape = nodeCorners(6f)
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val start by rememberUpdatedState(onDragStart); val move by rememberUpdatedState(onDrag); val end by rememberUpdatedState(onDragEnd)
     Row(

@@ -5,22 +5,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.Painter
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.ModBlend
 
 /** What a blend menu sets, with its [count] of modes: what its previews are drawn from. */
 sealed interface BlendTarget {
+    val elId: String
+    val modId: String
     val count: Int
 
     /** An element's effect (a Node effect: its Output node's Blend too). */
-    data class Fx(val elId: String, val modId: String, val modes: List<ModBlend>) : BlendTarget { override val count get() = modes.size }
+    data class Fx(override val elId: String, override val modId: String, val modes: List<ModBlend>) : BlendTarget { override val count get() = modes.size }
 
     /** An effect in an Effect stack node of a Node effect. */
-    data class StackFx(val elId: String, val modId: String, val node: String, val fxId: String, val modes: List<ModBlend>) : BlendTarget { override val count get() = modes.size }
+    data class StackFx(override val elId: String, override val modId: String, val node: String, val fxId: String, val modes: List<ModBlend>) : BlendTarget { override val count get() = modes.size }
 
     /** A node's own Blend setting (Mix): value [key] of the Node effect is the mode's index. */
-    data class NodeProp(val elId: String, val modId: String, val key: String, override val count: Int) : BlendTarget
+    data class NodeProp(override val elId: String, override val modId: String, val key: String, override val count: Int) : BlendTarget
 }
 
 /** [doc] with [t]'s blend set to its mode [i] (null: what it is of is gone). */
@@ -38,7 +40,7 @@ internal fun withBlend(doc: AnimDoc, t: BlendTarget, i: Int): AnimDoc? = when (t
 internal val LocalBlendPreviews = compositionLocalOf<EditorViewModel?> { null }
 
 /** A blend menu's previews: the pictures by mode index, whether they show, and their switch (kept in the settings). */
-internal class BlendPreviewUi(val previews: Map<Int, ImageBitmap>?, val show: Boolean, val setShow: (Boolean) -> Unit)
+internal class BlendPreviewUi(val previews: Map<Int, Painter>?, val show: Boolean, val setShow: (Boolean) -> Unit)
 
 /** The previews of blend menu [open] for [target]: drawn while it is open and they are switched on. */
 @Composable
@@ -47,8 +49,9 @@ internal fun blendPreviewUi(open: Boolean, target: BlendTarget): BlendPreviewUi?
     val prefs by vm.appPrefs.settings.collectAsState()
     val show = prefs.blendPreviews
     val ui by vm.ui.collectAsState()
-    val index by vm.index.collectAsState()
-    if (open && show) LaunchedEffect(target, ui.doc, prefs.blendPx, index) { vm.requestBlendPreviews(target) }
+    // the paused frame: playing does not draw them again
+    val frame by vm.blendFrame.collectAsState()
+    if (open && show) LaunchedEffect(target, ui.doc, prefs.blendPx, frame) { vm.requestBlendPreviews(target) }
     val p by vm.blendPreviews.collectAsState()
     val map = p?.takeIf { it.first == target }?.second
     return BlendPreviewUi(map, show) { v -> vm.appPrefs.update { it.copy(blendPreviews = v) } }

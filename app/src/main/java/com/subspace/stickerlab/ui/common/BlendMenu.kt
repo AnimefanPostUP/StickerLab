@@ -176,7 +176,7 @@ fun blendIcon(label: String): androidx.compose.ui.graphics.vector.ImageVector = 
 @Composable
 fun BlendMenu(
     open: Boolean, onDismiss: () -> Unit, labels: List<String>, current: Int, title: String? = null, first: String? = null,
-    previews: Map<Int, androidx.compose.ui.graphics.ImageBitmap>? = null, showPreviews: Boolean = false, onShowPreviews: ((Boolean) -> Unit)? = null,
+    previews: Map<Int, androidx.compose.ui.graphics.painter.Painter>? = null, showPreviews: Boolean = false, onShowPreviews: ((Boolean) -> Unit)? = null,
     onPick: (Int) -> Unit,
 ) {
     DropdownMenu(open, onDismiss, modifier = Modifier.width(if (showPreviews) 320.dp else 300.dp)) {
@@ -199,7 +199,7 @@ fun BlendMenu(
             }
             val base = MaterialTheme.colorScheme.surfaceContainerHighest
             @Composable
-            fun chip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, tint: Color, pic: androidx.compose.ui.graphics.ImageBitmap?, pick: () -> Unit) {
+            fun chip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, tint: Color, pic: androidx.compose.ui.graphics.painter.Painter?, pick: () -> Unit) {
                 val shape = RoundedCornerShape(7.dp)
                 val bg = Modifier.clip(shape)
                     .background(Brush.linearGradient(0f to base, 0.3f to base, 1f to tint.copy(alpha = if (on) 0.95f else 0.38f), start = Offset.Zero, end = Offset.Infinite))
