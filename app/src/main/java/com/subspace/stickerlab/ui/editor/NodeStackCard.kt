@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.anim.EffectDrives
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.data.GNode
@@ -353,7 +354,7 @@ private fun StackModCard(
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val tried = LocalTriedStackFx.current == fx.id
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).alpha(if (StackDrag.item == fx.id) 0.5f else 1f).clip(shape)
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).grabbed(StackDrag.item == fx.id, shape).alpha(if (StackDrag.item == fx.id) 0.7f else 1f).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (fx.on) 0.55f else 0.25f))
             .border(if (tried) 2.dp else 1.dp, if (tried) PreviewOrange else MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 4.dp),

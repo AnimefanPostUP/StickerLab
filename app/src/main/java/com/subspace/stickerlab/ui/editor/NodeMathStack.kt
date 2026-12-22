@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.anim.MathStack
 import com.subspace.stickerlab.anim.ST
 import com.subspace.stickerlab.anim.NodeLib
@@ -242,7 +243,7 @@ internal fun MathSteps(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<St
     Column(Modifier.fillMaxWidth().padding(top = NodeLayout.M_PAD.dp)) {
         for (row in lay.mrows) key(row.step, row.key) {
             val k = row.key
-            if (k == null) StepBar(n, row, steps, lay, ed, m, opProp, glyphs, shifted(row.step), { dragStep = row.step; dragPx = 0f; dragX = 0f }, { d, root -> dragPx += d.y; dragX += d.x; dragRoot = root }, { drop() })
+            if (k == null) StepBar(n, row, steps, lay, ed, m, opProp, glyphs, shifted(row.step).grabbed(dragStep == row.step, nodeCorners(6f), start = 6.dp, end = 6.dp, vertical = 2.dp), { dragStep = row.step; dragPx = 0f; dragX = 0f }, { d, root -> dragPx += d.y; dragX += d.x; dragRoot = root }, { drop() })
             else lay.ins.firstOrNull { it.key == k }?.let { s ->
                 val off = ed.prop(n.id, "off" + MathStack.sfx(row.step)) == 1
                 Box(shifted(row.step).alpha(if (off) 0.45f else 1f)) {

@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.foundation.background
@@ -196,6 +197,7 @@ import com.subspace.stickerlab.data.VisualMod
 import com.subspace.stickerlab.ui.common.ColorRow
 import com.subspace.stickerlab.ui.common.CompactToggle
 import com.subspace.stickerlab.ui.common.LocalPropHost
+import com.subspace.stickerlab.ui.common.dropSlot
 import com.subspace.stickerlab.ui.common.SectionBox
 
 /**
@@ -339,7 +341,9 @@ fun EffectsPanel(
             }
             Box(
                 Modifier.onGloballyPositioned { heights[m.id] = it.size.height }
-                    .then(if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragY; shadowElevation = 12f; alpha = 0.92f } else Modifier),
+                    // (its place in the list stays marked under it)
+                    .then(if (dragging) Modifier.zIndex(1f).dropSlot(CARD_SHAPE, CARD_GAP).graphicsLayer { translationY = dragY; scaleX = 1.02f; scaleY = 1.02f } else Modifier)
+                    .grabbed(dragging, CARD_SHAPE, vertical = CARD_GAP),
             ) {
                 ModCard(
                     m, i, shown.size, el.id, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace,
@@ -461,6 +465,10 @@ private val BAR_ROW = 30.dp
 /** What is between an effect card's button row and its bottom edge: the title row's padding and the card's own, 2 dp each. */
 private val CARD_FOOT = 4.dp
 
+/** An effect card's corners, and the room over and under it. */
+private val CARD_SHAPE = RoundedCornerShape(12.dp)
+private val CARD_GAP = 3.dp
+
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ModCard(
@@ -502,9 +510,9 @@ private fun ModCard(
     val spec = m.spec
     val set: (VisualMod, Boolean) -> Unit = { nm, live -> vm.editSel(live) { it.updateMod(m.id) { nm } } }
     val linked = Links.into(ui.doc, Props.mod(elId, m.id)) != null
-    val shape = RoundedCornerShape(12.dp)
+    val shape = CARD_SHAPE
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(shape)
+        Modifier.fillMaxWidth().padding(vertical = CARD_GAP).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (m.on) 0.55f else 0.25f))
             .border(1.dp, if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 6.dp, vertical = 2.dp),

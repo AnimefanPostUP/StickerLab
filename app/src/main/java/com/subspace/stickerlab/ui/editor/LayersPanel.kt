@@ -1,6 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
 import androidx.compose.material.icons.filled.LibraryAdd
+import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Vibration
@@ -367,8 +368,9 @@ private fun LayerRow(
             .zIndex(if (dragging) 1f else 0f)
             .graphicsLayer {
                 translationY = dragOffset
-                if (dragging) { shadowElevation = 12f; alpha = 0.92f; scaleX = 1.02f; scaleY = 1.02f }
+                if (dragging) { scaleX = 1.02f; scaleY = 1.02f }
             }
+            .grabbed(dragging, shape, start = indent, vertical = 2.dp)
             .holdHint(holdMark)
             .pointerInput(el.id) {
                 detectDragGesturesAfterLongPress(

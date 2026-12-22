@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.data.Fx
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.MoreMotionSpecs
@@ -184,7 +185,7 @@ private fun MotionItem(n: GNode, mo: MotionSettings, name: String, i: Int, count
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val tried = LocalTriedStackMotion.current == name
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).alpha(if (StackDrag.item == name) 0.5f else 1f).clip(shape)
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).grabbed(StackDrag.item == name && StackDrag.from == n.id, shape).alpha(if (StackDrag.item == name && StackDrag.from == n.id) 0.7f else 1f).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (fx.on) 0.55f else 0.25f))
             .border(if (tried) 2.dp else 1.dp, if (tried) PreviewOrange else MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 4.dp),
