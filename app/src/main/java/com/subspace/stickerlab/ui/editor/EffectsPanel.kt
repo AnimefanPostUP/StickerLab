@@ -816,7 +816,8 @@ fun FxPageBar(tab: Int, shown: FxPage, all: Boolean = false, onAll: () -> Unit =
 
 /**
  * A menu's sub navbar ([FxPageBar], the motion menu's pages): a small All chip, then the pages by
- * their short names [shorts]; page [shown] is lit ([all]: All). Nothing for fewer than two pages.
+ * their short names [shorts], after an arrow from the tab they belong to; page [shown] is lit
+ * ([all]: All) and scrolled into view. Nothing for fewer than two pages.
  */
 @Composable
 fun MenuPageBar(shorts: List<String>, shown: Int, all: Boolean, onAll: () -> Unit, onPage: (Int) -> Unit) {
@@ -825,17 +826,29 @@ fun MenuPageBar(shorts: List<String>, shown: Int, all: Boolean, onAll: () -> Uni
     val chips = listOf(Chip("All", all, onAll)) + shorts.mapIndexed { i, n -> Chip(n, !all && i == shown) { onPage(i) } }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Icon(Icons.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
         val textStyle = androidx.compose.ui.text.TextStyle(fontSize = PAGE_CHIP_TEXT, fontWeight = FontWeight.SemiBold)
         val widths = chips.map { c -> PAGE_CHIP_PAD * 2 + with(density) { measurer.measure(c.label, textStyle, maxLines = 1).size.width.toDp() } }
         val fits = widths.fold(PAGE_CHIP_SPACING * (chips.size - 1)) { a, b -> a + b } <= maxWidth
+        // the lit one in the middle, as far as it goes (another tab's or a swipe's page may be out of sight)
+        val scroll = rememberScrollState()
+        val lit = chips.indexOfFirst { it.on }
+        val view = maxWidth
+        LaunchedEffect(lit, shorts, view, fits) {
+            if (fits || lit < 0) return@LaunchedEffect
+            val before = widths.take(lit).fold(PAGE_CHIP_SPACING * lit) { a, b -> a + b }
+            scroll.animateScrollTo(with(density) { (before + widths[lit] / 2 - view / 2).roundToPx() }.coerceAtLeast(0))
+        }
         Row(
-            if (fits) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState()),
+            if (fits) Modifier.fillMaxWidth() else Modifier.horizontalScroll(scroll),
             horizontalArrangement = Arrangement.spacedBy(PAGE_CHIP_SPACING),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             chips.forEachIndexed { i, c -> PageChip(c, if (fits) Modifier.weight(widths[i].value) else Modifier) }
         }
+    }
     }
 }
 
@@ -897,7 +910,7 @@ fun AddEffectGrid(
     onPickBg: ((Int) -> Unit)? = null,
     /** The Backgrounds tab was opened (its previews are wanted). */
     onBackgrounds: () -> Unit = {},
-    /** The tab shown ([FX_TAB_EFFECTS] …), picked with [FxTabIcons] in the panel's title row. */
+    /** The tab shown ([FX_TAB_EFFECTS] …), picked with [FxTabIcons] over the list. */
     tab: Int = FX_TAB_EFFECTS,
     /** The page of that tab shown ([FxPageBar]; null = its first): only its categories are listed. */
     page: FxPage? = null,
@@ -1047,20 +1060,6 @@ fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, cell:
                 Icon(icon, label, Modifier.size(18.dp), tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-    }
-}
-
-/**
- * The add-effect menu's second row (under its title): a small search field (not blank = the
- * matches of every tab) and the tabs ([tab] for [kind]).
- */
-@Composable
-fun AddEffectToolbar(query: String, onQuery: (String) -> Unit, kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
-    com.subspace.stickerlab.ui.common.MenuBar {
-        MenuSearchField(query, onQuery, "Search effects", Modifier.weight(1f))
-        Spacer(Modifier.width(6.dp))
-        // six of them: narrower, so the search keeps room
-        FxTabIcons(kind, tab, cell = 32.dp, onTab = onTab)
     }
 }
 

@@ -26,7 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.ViewCompact
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -260,9 +259,13 @@ fun ColumnsButton(columns: Int, onChange: (Int) -> Unit) {
     }
 }
 
-/** The row over an add menu's list: the kinds of what it lists ([pages]; [searching]: every kind's matches), the items per row at the right. */
+/**
+ * The row over an add menu's list: its main categories ([tabs]), an arrow to the kinds in the one
+ * picked ([pages]), the items per row at the right. [searching]: every category's matches, so neither.
+ */
 @Composable
-fun RowScope.PickerListHeader(searching: Boolean, columns: Int, onColumns: (Int) -> Unit, pages: @Composable () -> Unit) {
+fun RowScope.PickerListHeader(searching: Boolean, columns: Int, onColumns: (Int) -> Unit, tabs: @Composable () -> Unit, pages: @Composable () -> Unit) {
+    if (!searching) tabs()
     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
         if (searching) Text("Matches", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) else pages()
     }
@@ -276,20 +279,6 @@ private val LocalDenseTiles = compositionLocalOf { false }
 
 /** The "Compact menus" app setting: the add menus' tiles are only their picture, the name written over it, closer together. */
 val LocalCompactTiles = compositionLocalOf { false }
-
-/** Switches the add menus between compact tiles and pictures with the name under them. */
-@Composable
-fun CompactTilesButton(onChange: (Boolean) -> Unit) {
-    val on = LocalCompactTiles.current
-    val c = MaterialTheme.colorScheme
-    Box(
-        Modifier.padding(end = 4.dp).size(30.dp).clip(CircleShape).background(if (on) c.primary else c.surfaceVariant)
-            .combinedClickable(onClickLabel = if (on) "Larger tiles" else "Compact tiles", onClick = { onChange(!on) }),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(Icons.Filled.ViewCompact, if (on) "Compact tiles on" else "Compact tiles off", Modifier.size(17.dp), tint = if (on) c.onPrimary else c.onSurfaceVariant)
-    }
-}
 
 /** [items] in rows of [columns], all cells the same width, [spacing] apart (null: as the add menus' tiles are). */
 @Composable

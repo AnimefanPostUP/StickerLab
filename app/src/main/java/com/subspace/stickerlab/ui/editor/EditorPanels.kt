@@ -568,7 +568,7 @@ internal fun ColumnScope.FxSettings(
     )
 }
 
-/** The add-motion menu's tabs, beside its search: the motions, and the special ones (follow, aim, paths, bones). */
+/** The add-motion menu's tabs, over its list: the motions, and the special ones (follow, aim, paths, bones). */
 @Composable
 fun MotionTabIcons(tab: Int, onTab: (Int) -> Unit) = MenuTabIcons(
     listOf(
