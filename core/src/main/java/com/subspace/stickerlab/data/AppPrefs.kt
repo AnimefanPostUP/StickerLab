@@ -174,6 +174,10 @@ data class AppSettings(
     val nodeGrid: Boolean = false,
     /** Node canvas and unlocked preview: one finger never moves the view, only two do. */
     val twoFingerPan: Boolean = false,
+    /** Node editor: the selected node's inputs and outputs as big fields at the canvas's bottom, to drag wires from and to. */
+    val nodeDock: Boolean = false,
+    /** Node editor: a wire held over a node shows that node's sockets as big fields at the canvas's top. */
+    val nodeHoldFields: Boolean = true,
     /** Node editor: a node put into a wire moves the nodes before it left when there is no room for it. */
     val nodeInsertMoves: Boolean = true,
     /** Node editor: deleting a node between others moves the nodes before it right, closing the gap. */

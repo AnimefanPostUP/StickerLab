@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
@@ -330,6 +332,8 @@ private val GREEN = ACT_LINK
 private const val GRID = 24f
 /** How near the canvas's edge (dp) a held wire scrolls the view, and how fast at the edge (dp per second). */
 private const val AUTO_SCROLL_EDGE = 48f
+/** How long (ms) a wire is held over a card before its big sockets come up. */
+private const val HOLD_FIELDS_MS = 450L
 private const val AUTO_SCROLL_SPEED = 700f
 /** Marks a socket key as the extra socket ([GNode.ports]: top input / bottom output). */
 internal const val ALT = "^"
@@ -433,6 +437,9 @@ internal fun NodeEditorPanel(
     /** In the quarter circle at the canvas's top left, a wire newly drawn is let go into a new node (the add menu). */
     fun inAddZone(s: Offset) = s.getDistance() <= PREVIEW_ZONE_HOT * density
     fun toWorld(s: Offset) = Offset((s.x - pan.x) / (density * zoom), (s.y - pan.y) / (density * zoom))
+    // the big sockets ([SockDock], the card a wire is held over): where they are, the finger holding the wire (root px)
+    val spots = remember { SockSpots() }
+    fun fingerOf(w: WireDrag) = canvasRoot + toScreen(w.end)
     // a wire held near the canvas's edge scrolls the view that way, faster the closer (or past) the edge; not in the preview corner
     val wireHeld = wire != null
     LaunchedEffect(wireHeld) {
@@ -444,15 +451,20 @@ internal fun NodeEditorPanel(
             else -> 0f
         }.coerceIn(-1f, 1f)
         var last = androidx.compose.runtime.withFrameNanos { it }
+        // a wire out of the dock starts at the edge: no scrolling until it has been away from it
+        var away = wire?.let { !spots.over(fingerOf(it)) } ?: true
         while (true) {
             val now = androidx.compose.runtime.withFrameNanos { it }
             val dt = ((now - last) / 1e9f).coerceAtMost(0.05f); last = now
             val w = wire ?: break
             if (size.width == 0 || size.height == 0) continue
             val s = toScreen(w.end)
+            if (spots.over(canvasRoot + s)) continue
             if (inPreviewZone(s) || inAddZone(s)) continue
-            val v = Offset(push(s.x, size.width.toFloat()), push(s.y, size.height.toFloat())) * (AUTO_SCROLL_SPEED * density * dt)
-            if (v == Offset.Zero) continue
+            // the canvas ends where the dock begins
+            val v = Offset(push(s.x, size.width.toFloat()), push(s.y, size.height - spots.panelHeight(SockSpots.DOCK))) * (AUTO_SCROLL_SPEED * density * dt)
+            if (v == Offset.Zero) { away = true; continue }
+            if (!away) continue
             // the view moves, the finger stays: the wire's end moves on under it
             pan += v
             wire = w.copy(end = w.end - v / (density * zoom))
@@ -681,8 +693,34 @@ internal fun NodeEditorPanel(
         return insetNode(ng, l, id, Offset(inAt.x - w - 40f, inAt.y - NodeLayout.HEAD - NodeLayout.ROW / 2))
     }
 
+    /** The card wire [w] comes from (its fields do not take it). */
+    fun ownCard(w: WireDrag): String? = when {
+        w.src is Src.Real -> ed.graph().shownAs(w.src.node, sc)
+        w.src != null -> SCOPE_IN
+        w.dst is Dst.Real -> w.dst.node
+        w.dst is Dst.Group -> w.dst.group
+        else -> SCOPE_OUT
+    }
+    fun fieldFits(w: WireDrag, f: SockField) = takesWire(f, w.src != null, w.type, ownCard(w))
+
+    /** Wire [w] let go on the big socket [f]: linked as if it were let go on the socket itself. */
+    fun dropOn(w: WireDrag, f: SockField) {
+        val v = viewNow()
+        val src = w.src ?: f.src ?: return
+        val dst = w.dst ?: f.dst ?: return
+        val to = dst as? Dst.Real
+        val inAt = to?.let { socketAt(v, it.node, if (it.alt) ALT + it.input else it.input, true) } ?: w.end
+        ed.setGraph(true) { g0 -> colorToVector(spaceNewLinks(v, g0, connect(g0, sc, src, dst)), src, dst, inAt) }
+    }
+
     /** Ends a wire: linked to the socket under its end, the add menu (let go in the top left corner: a new node beside its socket), else nothing. */
     fun drop(w: WireDrag) {
+        // on a panel of big sockets: only its fields take the wire, not what is behind it
+        val finger = fingerOf(w)
+        if (spots.over(finger)) {
+            spots.at(finger)?.takeIf { fieldFits(w, it) }?.let { dropOn(w, it) }
+            commit(); return
+        }
         val v = viewNow()
         val reach = 26f / zoom
         // an output's wire let go in the preview corner (top right): previewed
@@ -1336,6 +1374,18 @@ internal fun NodeEditorPanel(
                                 onClick = { appPrefs.update { it.copy(nodePreviews = !it.nodePreviews) } },
                             )
                             androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Big sockets of the selected node", fontSize = 13.sp) },
+                                leadingIcon = { Icon(Icons.Filled.ViewAgenda, null, Modifier.size(18.dp)) },
+                                trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodeDock, null) },
+                                onClick = { appPrefs.update { it.copy(nodeDock = !it.nodeDock) } },
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Big sockets of a node held over", fontSize = 13.sp) },
+                                leadingIcon = { Icon(Icons.Filled.TouchApp, null, Modifier.size(18.dp)) },
+                                trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodeHoldFields, null) },
+                                onClick = { appPrefs.update { it.copy(nodeHoldFields = !it.nodeHoldFields) } },
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("Pan with two fingers only", fontSize = 13.sp) },
                                 leadingIcon = { Icon(Icons.Filled.OpenWith, null, Modifier.size(18.dp)) },
                                 trailingIcon = { androidx.compose.material3.Checkbox(prefs.twoFingerPan, null) },
@@ -1354,6 +1404,47 @@ internal fun NodeEditorPanel(
                                 onClick = { appPrefs.update { it.copy(nodeDeleteMoves = !it.nodeDeleteMoves) } },
                             )
                         }
+                    }
+                }
+                // ---- the big sockets ----
+                val sockDrag = SockDrag(
+                    finger = { wire?.let(::fingerOf) }, fits = { f -> wire?.let { fieldFits(it, f) } != false },
+                    onStart = { f -> startWire(f.item, f.key, f.input) },
+                    onMove = { p -> wire = wire?.copy(end = toWorld(p - canvasRoot)) },
+                    onEnd = { wire?.let { drop(it) }; wire = null },
+                )
+                fun cardTitle(id: String) = graph.group(id)?.name ?: graph.node(id)?.let { n -> n.title(NodeLib.of(n)?.label ?: "") } ?: ""
+                // the dock: the selected card's; while a wire is held it stays as it was (grabbing a socket selects its card)
+                val docked = remember { arrayOf<List<SockField>>(emptyList()) }
+                if (wire == null) docked[0] = selection.singleOrNull()?.takeIf { prefs.nodeDock }?.let { sockFields(view, it) }.orEmpty()
+                if (docked[0].isNotEmpty() && rampFor == null) SockDock(
+                    cardTitle(docked[0].first().item), docked[0], spots, sockDrag, wireHeld,
+                    Modifier.align(Alignment.BottomCenter).padding(6.dp).fillMaxWidth(),
+                )
+                // a wire held over a card for a moment: that card's sockets that can take it, at the top (until the wire is let go)
+                var heldCard by remember { mutableStateOf<String?>(null) }
+                val under = wire?.takeIf { prefs.nodeHoldFields && !spots.over(fingerOf(it)) }?.let { w ->
+                    val own = ownCard(w)
+                    view.boxes().entries.lastOrNull { (id, r) -> id != own && id != SCOPE_IN && id != SCOPE_OUT && r.inflate(10f).contains(w.end) }?.key
+                }
+                LaunchedEffect(under) {
+                    if (under == null || under == heldCard) return@LaunchedEffect
+                    kotlinx.coroutines.delay(HOLD_FIELDS_MS)
+                    wire?.let { spots.cameUp(fingerOf(it), 24f * density) }
+                    heldCard = under
+                }
+                LaunchedEffect(wireHeld) { if (!wireHeld) heldCard = null }
+                wire?.let { w ->
+                    val id = heldCard ?: return@let
+                    val fields = sockFields(view, id).filter { it.input == (w.src != null) }
+                    if (fields.isEmpty()) return@let
+                    // between the corners (preview, add node), which stay free
+                    SockPanel(SockSpots.TOP, spots, Modifier.align(Alignment.TopCenter).padding(top = 6.dp, start = 66.dp, end = 66.dp).fillMaxWidth()) {
+                        Text(
+                            cardTitle(id) + if (w.src != null) " · inputs" else " · outputs", fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp),
+                        )
+                        key(id) { SockGrid(SockSpots.TOP, fields, spots, sockDrag, true, Modifier.fillMaxWidth()) }
                     }
                 }
                 rampFor?.let { id ->
