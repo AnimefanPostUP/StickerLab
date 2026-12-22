@@ -1136,12 +1136,11 @@ internal fun FxBlendButton(blend: ModBlend?, tried: (List<ModBlend>) -> BlendTar
         val modes = ModBlend.entries.filter { it.general }
         val target = if (open) tried(modes) else null
         val pv = if (target != null) blendPreviewUi(true, target) else null
-        // Default looks as the effect's own mode does
+        // Auto (each effect's own mode) looks as that mode does
         val pics = pv?.previews?.let { p -> p[modes.indexOf(ownBlend)]?.let { own -> p + (-1 to own) } ?: p }
         com.subspace.stickerlab.ui.common.BlendMenu(
             open, { open = false }, modes.map { it.label }, blend?.let { modes.indexOf(it) } ?: -1, "Blend for new effects",
-            // (with pictures the tiles are narrow)
-            first = if (pv?.show == true) "Default" else "Default (each effect's own)",
+            first = "Auto",
             previews = pics, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
         ) { i ->
             onBlend(modes.getOrNull(i))

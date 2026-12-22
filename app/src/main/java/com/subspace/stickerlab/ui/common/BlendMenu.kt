@@ -130,8 +130,8 @@ fun BlendTitleTab(
 /** The kinds of blend modes, each with its color: default, layer placement, math, light, color parts, other. */
 val BLEND_GROUPS: List<Pair<String, Color>> = listOf(
     "Default" to Color(0xFF8E8E93),
-    "Layer" to Color(0xFF3F9BD6),
-    "Math" to Color(0xFF4FB477),
+    "Layer" to Color(0xFF4FB477),
+    "Math" to Color(0xFF3F9BD6),
     "Light" to Color(0xFFE0A23A),
     "Color" to Color(0xFFE0508A),
     "Other" to Color(0xFFB05FC8),
@@ -183,7 +183,7 @@ fun blendIcon(label: String): androidx.compose.ui.graphics.vector.ImageVector = 
  * The blend modes [labels] to pick from, packed as compact buttons (no headings) that flow over the
  * menu's width in the order of [BLEND_GROUPS]; each button's gradient carries its kind's color, like the
  * nodes of the add menu, with the mode's icon ([blendIcon]). [current]: the index chosen (-1: none, or [first] when that is given).
- * [first]: an extra choice before the modes (e.g. "Default"), picked as -1 (its picture: [previews] at -1).
+ * [first]: an extra choice before the modes (e.g. "Auto"), picked as -1 (its picture: [previews] at -1).
  * Picking keeps the menu open (◀ ▶ step through the modes in that order); it closes on a tap outside.
  * [previews] (by index; shown while [showPreviews]): a small picture of each mode; [onShowPreviews]
  * set = the switch for them in the menu.
