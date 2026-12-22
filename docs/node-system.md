@@ -272,6 +272,8 @@ editor shows them in `NodeThumbsLayer` (`NodeEditor.kt`).
 `EditorScreen.kt` hosts `NodeEditorHost` when `nodeEdit` is set ("Edit nodes" on the effect, or the
 Effects tab's "Add a node system" button). It provides:
 
+- `SliderLook.compact` (setting `compactSliders`): every number is one bar with its name and value
+  inside (`drawSliderBar`, `NodeLayout.compact`); off: rows and banks of vertical sliders.
 - `LocalPropHost`: values open the app's property popup (links, curves, slider range…).
 - `LocalStackFxMenu`: an Effect stack's "Add effect" opens the real add-effect panel
   (`fxStack` target; tap = try via `vm.tryStackEffect`, ✓/close = keep, ✕ = discard).

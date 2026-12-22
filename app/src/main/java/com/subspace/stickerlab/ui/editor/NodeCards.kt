@@ -77,6 +77,8 @@ import com.subspace.stickerlab.ui.common.LocalPropHost
 import com.subspace.stickerlab.ui.common.NumberEntryDialog
 import com.subspace.stickerlab.ui.common.detectSliderDrags
 import com.subspace.stickerlab.ui.common.SliderKind
+import com.subspace.stickerlab.ui.common.SliderLook
+import com.subspace.stickerlab.ui.common.drawSliderBar
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -106,6 +108,8 @@ internal class NodeLayout(
     val n: GNode, val def: NodeDef?, val props: List<Prop>, val extra: Boolean, val outs: List<Sock>, val ins: List<Sock>,
     /** Inputs with a wire in (the Math stack's rows depend on them). */
     val wired: Set<String> = emptySet(),
+    /** Every number a one-bar row, its name and value inside ([SliderLook]); else rows of name over track, and the bank. */
+    val compact: Boolean = SliderLook.compact,
 ) {
     /** A junction (Reroute: a dot) or a Jump (a one-row pill): its sockets at its middle height. */
     val pill = n.type == NodeLib.REROUTE || n.type == NodeGraph.JUMP_IN || n.type == NodeGraph.JUMP_OUT
@@ -128,7 +132,7 @@ internal class NodeLayout(
      * those go horizontal, the bank keeps full rows. Under [MIN_BANK] numbers all are horizontal.
      */
     private val loose = when {
-        numbers.size < MIN_BANK -> numbers.size
+        compact || numbers.size < MIN_BANK -> numbers.size
         numbers.size % COLS in 1..2 -> numbers.size % COLS
         else -> 0
     }
@@ -163,7 +167,9 @@ internal class NodeLayout(
             else -> 0f
         }
         val bank = if (sliders.isEmpty()) 0f else 2 * BANK_PAD + COL_W * sliders.size.coerceAtMost(COLS)
-        val rows = if (hsliders.isEmpty() && pairs.isEmpty()) 0f else 136f
+        val rows = if (hsliders.isEmpty() && pairs.isEmpty()) 0f else if (!compact) 136f
+            // the name and value beside each other in the bar (a whole number: its − and + too)
+            else maxOf(140f, hsliders.maxOfOrNull { 80f + it.label.length * 5.4f + (if (isInt(n, it)) 38f else 0f) } ?: 0f)
         val vectors = if (wide.isEmpty()) 0f else 176f
         val picker = if (hasNodePicker(n)) 184f else if (hasCurve(n)) 224f else 0f
         return maxOf(MIN_W, title, leftW + outW + 10f, bank, rows, vectors, picker).coerceAtMost(240f)
@@ -174,10 +180,13 @@ internal class NodeLayout(
     val outsH = if (outs.isEmpty()) 0f else outs.size * ROW + 2 * BOX_PAD
     val topH = if (leftH == 0f && outsH == 0f) 0f else maxOf(leftH, outsH) + 2 * SEC_PAD
     val hTop = HEAD + topH
-    val hH = if (hsliders.isEmpty()) 0f else hsliders.size * HROW + H_GAP
+    /** A horizontal slider's row and a range slider's height. */
+    val hrow = if (compact) BAR_ROW else HROW
+    val pairRow = if (compact) BAR_PAIR else PAIR_H
+    val hH = if (hsliders.isEmpty()) 0f else hsliders.size * hrow + H_GAP
     /** Where the range sliders start, and their height. */
     val pairTop = hTop + hH
-    val pairH = pairs.size * PAIR_H
+    val pairH = pairs.size * pairRow
     val bankTop = pairTop + pairH
     val bankRows = (sliders.size + COLS - 1) / COLS
     val bankH = if (sliders.isEmpty()) 0f else bankRows * CELL + 2 * BANK_PAD
@@ -288,11 +297,11 @@ internal class NodeLayout(
         }
         sliders.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { return Offset(n.x, n.y + sliderY(it)) }
         // a horizontal slider's socket: at its track
-        hsliders.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { return Offset(n.x, n.y + hTop + it * HROW + H_GAP + HVAL + H_GAP + HTRACK / 2) }
+        hsliders.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { return Offset(n.x, n.y + hTop + it * hrow + H_GAP + (if (compact) (BAR_ROW - H_GAP) / 2 else HVAL + H_GAP + HTRACK / 2)) }
         // a range slider: min's socket in its upper half, max's in its lower half
         pairs.indexOfFirst { it.first.key == key || it.second.key == key }.takeIf { it >= 0 }?.let { j ->
             val upper = pairs[j].first.key == key
-            return Offset(n.x, n.y + pairTop + j * PAIR_H + (if (upper) PAIR_H / 4 else PAIR_H * 3 / 4))
+            return Offset(n.x, n.y + pairTop + j * pairRow + (if (upper) pairRow / 4 else pairRow * 3 / 4))
         }
         wide.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { return Offset(n.x, n.y + wideTop + it * ROW + ROW / 2) }
         mrows.firstOrNull { it.key == key || it.inline == key }?.let { return Offset(n.x, n.y + it.top + it.h / 2) }
@@ -331,6 +340,9 @@ internal class NodeLayout(
         const val HVAL = 12f
         const val HTRACK = 13f
         const val HROW = H_GAP + HVAL + H_GAP + HTRACK + 1f
+        /** Compact: a slider's row (the gap over it and its bar), a range slider's. */
+        const val BAR_ROW = 25f
+        const val BAR_PAIR = 40f
         /** A range slider's height: room for its two sockets a row apart. */
         const val PAIR_H = 2 * ROW
         /** Inputs shown as one range slider (min, max) by node type. */
@@ -1093,7 +1105,8 @@ internal fun NumField(
         modifier.height(19.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .then(if (sk.tint != null) Modifier.background(sk.tint.copy(alpha = sk.bg)) else Modifier)
             .drawBehind {
-                if (frac >= 0f) {
+                if (SliderLook.compact) drawSliderBar(track, frac, zeroT, accent, dimColor, outline, 4f)
+                else if (frac >= 0f) {
                     track.paint(this, size, frac, zeroT, accent)
                     if (track.dim) {
                         val a = minOf(frac, zeroT) * size.width; val b = maxOf(frac, zeroT) * size.width

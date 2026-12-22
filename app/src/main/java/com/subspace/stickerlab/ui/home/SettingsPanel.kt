@@ -106,6 +106,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     set { it.copy(doubleTapReset = v) }
                 }
                 CompactToggle(
+                    "One bar with the name and value inside it, in the effect and motion menus and on the node cards (off: name and value over the track, vertical sliders on nodes with many numbers)", prefs.compactSliders, title = "Compact sliders",
+                ) { v -> set { it.copy(compactSliders = v) } }
+                CompactToggle(
                     "Put two sliders side by side in all menus to save space (angle sliders, choices and switches keep the full width)", prefs.packSliders, title = "Pack sliders",
                 ) { v -> set { it.copy(packSliders = v) } }
                 CompactToggle(

@@ -151,6 +151,8 @@ data class AppSettings(
     val relativeTransform: Boolean = true,
     /** Effects tab: number sliders sit two per row (saves space, shows more at once). */
     val packSliders: Boolean = true,
+    /** Sliders are one bar with the name and value inside, in the menus and on the node cards (off: those over the track). */
+    val compactSliders: Boolean = true,
     /**
      * Effect and motion cards: their settings bundled behind one row of category buttons, the
      * picked bundle in a container (false = every group a foldout box, all below each other).

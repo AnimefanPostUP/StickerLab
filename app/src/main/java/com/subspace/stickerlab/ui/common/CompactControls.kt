@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -381,7 +382,8 @@ interface PropHost {
 val LocalPropHost = compositionLocalOf<PropHost?> { null }
 
 /**
- * One parameter row: icon · label · fill slider · value · tiny reset button.
+ * One parameter as a slider: a single bar with icon, label and value in it ([SliderLook.compact]), or
+ * those over the track. Dragging moves the value on from where it is, by the finger's way.
  * [onChange] fires continuously while dragging; [onCommit] once when the gesture ends
  * (used for the undo history).
  * With [onToggle], tapping icon + label switches the effect on/off ([enabled]); while off the
@@ -420,9 +422,74 @@ fun CompactSlider(
     val isDriven = propPath != null && host?.driven(propPath) == true
     val dim = if (enabled) 1f else 0.38f
     val reset = { onChange(default); onCommit() }
+    val resetNow by rememberUpdatedState(reset)
     var typing by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
     val changed = value != default
+    // the value: tap = the property popup, hold = type a number
+    val onValue = { if (propPath != null && host != null) host.open(propPath) else typing = true }
+    val valueColor = when {
+        value < range.start - 1e-4f || value > range.endInclusive + 1e-4f -> MaterialTheme.colorScheme.error
+        linked -> MaterialTheme.colorScheme.tertiary
+        changed -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    if (SliderLook.compact) {
+        val c = MaterialTheme.colorScheme
+        val accent = sk.tint?.let { androidx.compose.ui.graphics.lerp(c.primary, it, sk.mix) } ?: c.primary
+        val span = range.endInclusive - range.start
+        val t = if (span > 0f) ((value - range.start) / span).coerceIn(0f, 1f) else 0f
+        val zeroT = if (range.start < 0f && range.endInclusive > 0f) -range.start / span else 0f
+        Row(
+            Modifier.packable().fillMaxWidth().padding(vertical = 1.dp).height(34.dp).clip(shape)
+                .background(c.surfaceVariant.copy(alpha = 0.45f))
+                .then(if (sk.tint != null) Modifier.background(sk.tint.copy(alpha = sk.bg)) else Modifier)
+                .drawBehind {
+                    drawSliderBar(track, t, zeroT, accent, c.surface, c.outline, 7f, handle = enabled)
+                    // off: faded
+                    if (!enabled) drawRect(c.surface.copy(alpha = 0.6f))
+                }
+                .border(1.dp, sk.tint?.let { androidx.compose.ui.graphics.lerp(c.outlineVariant, it, 0.35f) } ?: c.outlineVariant.copy(alpha = 0.6f), shape)
+                .pointerInput(doubleTap) { if (doubleTap) detectTapGestures(onDoubleTap = { resetNow() }) }
+                .slideBy(value, range, { v -> if (!enabled) onToggle?.invoke(true); onChange(v) }, onCommit),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // the name (a button where it switches or marks something)
+            Row(
+                Modifier.weight(1f).fillMaxHeight()
+                    .then(if (onToggle != null) Modifier.clickable { onToggle(!enabled) } else if (onMark != null) Modifier.clickable { onMark() } else Modifier)
+                    .padding(start = 8.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (icon != null) {
+                    Icon(icon, null, Modifier.size(13.dp), tint = if (marked || (onToggle != null && enabled)) c.primary else c.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.45f))
+                    Spacer(Modifier.width(5.dp))
+                }
+                Text(
+                    label + (if (isDriven) " ∿" else "") + if (isInput) " ✎" else "", fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
+                    color = if (marked) c.primary else c.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
+                    textDecoration = if (enabled) null else TextDecoration.LineThrough, modifier = Modifier.weight(1f, fill = false),
+                )
+                if (marked) Icon(Icons.Filled.Lock, "Stays put", Modifier.padding(start = 3.dp).size(11.dp), tint = c.primary)
+                if (linked) Icon(Icons.Filled.Link, "Linked", Modifier.padding(start = 3.dp).size(12.dp), tint = c.tertiary)
+            }
+            if (!doubleTap && changed) Icon(
+                Icons.Filled.RestartAlt, "Reset $label",
+                Modifier.padding(bottom = 5.dp).size(22.dp).clip(RoundedCornerShape(11.dp)).clickable { reset() }.padding(4.dp), tint = c.onSurfaceVariant,
+            )
+            // the value takes taps over the bar's whole height
+            Box(
+                Modifier.fillMaxHeight().combinedClickable(onClick = onValue, onLongClick = { typing = true }).padding(start = 8.dp, end = 8.dp, bottom = 5.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Text(
+                    valueText?.invoke(value) ?: format.format(value), fontSize = 12.sp, lineHeight = 13.sp, maxLines = 1, fontWeight = FontWeight.Medium,
+                    color = valueColor, textDecoration = if (propPath != null && host != null) TextDecoration.Underline else null, modifier = Modifier.alpha(dim),
+                )
+            }
+        }
+    } else
     // one rounded box: [title + icons ... value] over the slider, full width
     androidx.compose.foundation.layout.Column(
         Modifier.packable().fillMaxWidth().padding(vertical = 2.dp).clip(shape)
@@ -477,20 +544,14 @@ fun CompactSlider(
                 }
                 // the value: far right of the title row
                 Spacer(Modifier.weight(1f))
-                // the value: tap = the property popup, hold = type a number
                 val valueMod = Modifier.clip(RoundedCornerShape(4.dp)).combinedClickable(
-                    onClick = { if (propPath != null && host != null) host.open(propPath) else typing = true },
+                    onClick = onValue,
                     onLongClick = { typing = true },
                 )
                 Text(
                     valueText?.invoke(value) ?: format.format(value), fontSize = 11.sp, lineHeight = 12.sp, textAlign = TextAlign.End, maxLines = 1,
                     modifier = valueMod.alpha(dim).padding(start = 6.dp),
-                    color = when {
-                        value < range.start - 1e-4f || value > range.endInclusive + 1e-4f -> MaterialTheme.colorScheme.error
-                        linked -> MaterialTheme.colorScheme.tertiary
-                        changed -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color = valueColor,
                     textDecoration = if (propPath != null && host != null) TextDecoration.Underline else null,
                 )
             }
@@ -499,7 +560,7 @@ fun CompactSlider(
                 { v -> if (!enabled) onToggle?.invoke(true); onChange(v) },
                 onCommit, track, Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 3.dp, bottom = 1.dp).height(28.dp).alpha(dim),
                 onDoubleTap = if (doubleTap) reset else null,
-                trackDp = 14f,
+                trackDp = 14f, relative = true,
                 fillColor = sk.tint?.let { androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, it, sk.mix) },
             )
         }
@@ -589,6 +650,8 @@ fun FillSlider(
     trackDp: Float = 20f,
     /** Fill color of plain tracks; null = the theme accent. */
     fillColor: Color? = null,
+    /** Dragging moves the value on from where it is ([slideBy]); off: to the finger. */
+    relative: Boolean = false,
 ) {
     val doubleTap by rememberUpdatedState(onDoubleTap)
     var widthPx by remember { mutableIntStateOf(1) }
@@ -615,9 +678,11 @@ fun FillSlider(
                     detectTapGestures { change(valueAt(it.x)); commit() }
                 }
             }
-            .pointerInput(range) {
-                detectSliderDrags(onStart = { change(valueAt(it.x)) }, onEnd = { commit() }) { ch, _ -> change(valueAt(ch.position.x)) }
-            },
+            .then(
+                if (relative) Modifier.slideBy(value, range, onChange, onCommit) else Modifier.pointerInput(range) {
+                    detectSliderDrags(onStart = { change(valueAt(it.x)) }, onEnd = { commit() }) { ch, _ -> change(valueAt(ch.position.x)) }
+                },
+            ),
     ) {
         Canvas(Modifier.matchParentSize()) {
             val h = trackDp * density
