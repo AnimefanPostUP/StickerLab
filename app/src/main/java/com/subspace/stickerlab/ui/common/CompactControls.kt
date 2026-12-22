@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
@@ -442,12 +443,14 @@ fun CompactSlider(
         val span = range.endInclusive - range.start
         val t = if (span > 0f) ((value - range.start) / span).coerceIn(0f, 1f) else 0f
         val zeroT = if (range.start < 0f && range.endInclusive > 0f) -range.start / span else 0f
+        // the name and value stand at the top, partly on the track's picture: with a halo
+        val halo = androidx.compose.material3.LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(c.surface, androidx.compose.ui.geometry.Offset.Zero, 4f))
         Row(
             Modifier.packable().fillMaxWidth().padding(vertical = 1.dp).height(28.dp).clip(shape)
                 .background(c.surfaceVariant.copy(alpha = 0.45f))
                 .then(if (sk.tint != null) Modifier.background(sk.tint.copy(alpha = sk.bg)) else Modifier)
                 .drawBehind {
-                    drawSliderBar(track, t, zeroT, accent, c.surface, c.outline, 5f, handle = enabled)
+                    drawSliderBar(track, t, zeroT, accent, c.surface, c.outline, handle = enabled)
                     // off: faded
                     if (!enabled) drawRect(c.surface.copy(alpha = 0.6f))
                 }
@@ -460,7 +463,7 @@ fun CompactSlider(
             Row(
                 Modifier.weight(1f).fillMaxHeight()
                     .then(if (onToggle != null) Modifier.clickable { onToggle(!enabled) } else if (onMark != null) Modifier.clickable { onMark() } else Modifier)
-                    .padding(start = 7.dp, bottom = 4.dp),
+                    .padding(start = 7.dp, bottom = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(image, null, Modifier.size(14.dp), tint = if (marked || (onToggle != null && enabled)) c.primary else c.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.45f))
@@ -469,23 +472,23 @@ fun CompactSlider(
                     label + (if (isDriven) " ∿" else "") + if (isInput) " ✎" else "", fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
                     color = if (marked) c.primary else c.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
-                    textDecoration = if (enabled) null else TextDecoration.LineThrough, modifier = Modifier.weight(1f, fill = false),
+                    textDecoration = if (enabled) null else TextDecoration.LineThrough, modifier = Modifier.weight(1f, fill = false), style = halo,
                 )
                 if (marked) Icon(Icons.Filled.Lock, "Stays put", Modifier.padding(start = 3.dp).size(11.dp), tint = c.primary)
                 if (linked) Icon(Icons.Filled.Link, "Linked", Modifier.padding(start = 3.dp).size(12.dp), tint = c.tertiary)
             }
             if (!doubleTap && changed) Icon(
                 Icons.Filled.RestartAlt, "Reset $label",
-                Modifier.padding(bottom = 4.dp).size(20.dp).clip(RoundedCornerShape(11.dp)).clickable { reset() }.padding(4.dp), tint = c.onSurfaceVariant,
+                Modifier.padding(bottom = 8.dp).size(20.dp).clip(RoundedCornerShape(11.dp)).clickable { reset() }.padding(4.dp), tint = c.onSurfaceVariant,
             )
             // the value takes taps over the bar's whole height
             Box(
-                Modifier.fillMaxHeight().combinedClickable(onClick = onValue, onLongClick = { typing = true }).padding(start = 8.dp, end = 7.dp, bottom = 4.dp),
+                Modifier.fillMaxHeight().combinedClickable(onClick = onValue, onLongClick = { typing = true }).padding(start = 8.dp, end = 7.dp, bottom = 9.dp),
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Text(
                     valueText?.invoke(value) ?: format.format(value), fontSize = 12.sp, lineHeight = 13.sp, maxLines = 1, fontWeight = FontWeight.Medium,
-                    color = valueColor, textDecoration = if (propPath != null && host != null) TextDecoration.Underline else null, modifier = Modifier.alpha(dim),
+                    color = valueColor, textDecoration = if (propPath != null && host != null) TextDecoration.Underline else null, modifier = Modifier.alpha(dim), style = halo,
                 )
             }
         }
@@ -572,14 +575,14 @@ fun CompactSlider(
 }
 
 /**
- * A small slider beside a title: [icon] and the value in a bar as big as [modifier] makes it, dragged
- * like [CompactSlider]. A tap opens the property popup of [propPath] (none: types a number), a double
+ * A small slider beside a title: [icon], a thin bar and the value in a row as big as [modifier] makes
+ * it, all of it dragged like [CompactSlider]. A tap opens the property popup of [propPath] (none: types a number), a double
  * tap resets it (with that setting on).
  */
 @Composable
 fun MiniSlider(
     label: String, value: Float, range: ClosedFloatingPointRange<Float>, default: Float, onChange: (Float) -> Unit, onCommit: () -> Unit,
-    icon: ImageVector, valueText: (Float) -> String, propPath: String? = null, modifier: Modifier = Modifier,
+    icon: ImageVector, valueText: (Float) -> String, propPath: String? = null, modifier: Modifier = Modifier, track: SliderTrack = Tracks.Plain,
 ) {
     val host = LocalPropHost.current
     val c = MaterialTheme.colorScheme
@@ -590,18 +593,20 @@ fun MiniSlider(
     val span = range.endInclusive - range.start
     val t = if (span > 0f) ((value - range.start) / span).coerceIn(0f, 1f) else 0f
     Row(
-        modifier.clip(RoundedCornerShape(5.dp)).background(c.surfaceVariant)
-            .drawBehind { drawSliderBar(Tracks.Plain, t, 0f, c.primary, c.surface, c.outline, 3f) }
+        modifier
             .pointerInput(doubleTap) { detectTapGestures(onTap = { tap() }, onDoubleTap = if (doubleTap) ({ reset() }) else null) }
-            .slideBy(value, range, onChange, onCommit)
-            .padding(start = 5.dp, end = 5.dp, bottom = 2.dp),
+            .slideBy(value, range, onChange, onCommit),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, label, Modifier.size(11.dp), tint = c.onSurfaceVariant)
-        Spacer(Modifier.weight(1f))
+        Box(
+            Modifier.weight(1f).padding(start = 3.dp).height(10.dp).clip(RoundedCornerShape(4.dp)).background(c.surfaceVariant)
+                .drawBehind { drawSliderBar(track, t, 0f, c.primary, c.surface, c.outline, text = false) },
+        )
         val linked = propPath != null && host?.linked(propPath) == true
         Text(
             valueText(value) + if (propPath != null && host?.driven(propPath) == true) " ∿" else "", fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1, fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 30.dp),
             color = if (linked) c.tertiary else if (value != default) c.primary else c.onSurfaceVariant,
         )
     }

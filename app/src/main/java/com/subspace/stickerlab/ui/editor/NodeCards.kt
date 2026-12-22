@@ -1115,7 +1115,7 @@ internal fun NumField(
         modifier.height(19.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .then(if (sk.tint != null) Modifier.background(sk.tint.copy(alpha = sk.bg)) else Modifier)
             .drawBehind {
-                if (SliderLook.compact) drawSliderBar(track, frac, zeroT, accent, dimColor, outline, 4f)
+                if (SliderLook.compact) drawSliderBar(track, frac, zeroT, accent, dimColor, outline)
                 else if (frac >= 0f) {
                     track.paint(this, size, frac, zeroT, accent)
                     if (track.dim) {

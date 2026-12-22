@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -42,15 +43,18 @@ internal fun Modifier.slideBy(value: Float, range: ClosedFloatingPointRange<Floa
     }
 }
 
+/** How much of a compact slider's height shows what it does (its track's picture). */
+private const val STRIP_PART = 0.7f
+
 /**
  * A compact slider's bar, behind its name and value: a quiet fill from the neutral point ([zeroT])
- * to the value ([t], 0..1), [track]'s picture as a [strip] dp high line along the bottom (so the
- * text stays readable on any of them), a slim handle. [t] < 0: no range to fill, the picture only faintly.
+ * to the value ([t], 0..1), [track]'s picture over most of its height ([STRIP_PART], from the bottom),
+ * a slim handle. [text]: a name and value stand on it, so the picture's upper part fades into [dim]. [t] < 0: no range to fill, the picture only faintly.
  * [ticks]: a scale of tenths over the strip.
  */
-fun DrawScope.drawSliderBar(track: SliderTrack, t: Float, zeroT: Float, accent: Color, dim: Color, mark: Color, strip: Float, handle: Boolean = true, ticks: Boolean = false) {
+fun DrawScope.drawSliderBar(track: SliderTrack, t: Float, zeroT: Float, accent: Color, dim: Color, mark: Color, handle: Boolean = true, ticks: Boolean = false, text: Boolean = true) {
     val w = size.width
-    val h = strip * density
+    val h = size.height * STRIP_PART
     val top = size.height - h
     val a = minOf(t, zeroT) * w; val b = maxOf(t, zeroT) * w
     if (t >= 0f) drawRect(accent.copy(alpha = 0.24f), Offset(a, 0f), Size(b - a, top))
@@ -63,6 +67,10 @@ fun DrawScope.drawSliderBar(track: SliderTrack, t: Float, zeroT: Float, accent: 
                 drawRect(dim.copy(alpha = 0.55f), Offset(b, 0f), Size(w - b, h))
             }
         }
+    }
+    if (text) {
+        val fade = h * 0.6f
+        drawRect(Brush.verticalGradient(listOf(dim.copy(alpha = 0.8f), dim.copy(alpha = 0f)), top, top + fade), Offset(0f, top), Size(w, fade))
     }
     if (t < 0f) return
     if (zeroT > 0f) drawLine(mark.copy(alpha = 0.8f), Offset(zeroT * w, top - 3f * density), Offset(zeroT * w, size.height), 1f * density)

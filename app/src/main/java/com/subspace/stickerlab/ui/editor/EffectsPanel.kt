@@ -482,7 +482,8 @@ private fun ModCard(
                 )
                 com.subspace.stickerlab.ui.common.MiniSlider(
                     "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
-                    Icons.Filled.Opacity, { v -> "${Math.round(v * 100f)}%" }, Props.modParam(elId, m.id, "@opacity"), Modifier.width(94.dp).fillMaxHeight(),
+                    Icons.Filled.Opacity, { v -> "${Math.round(v * 100f)}%" }, Props.modParam(elId, m.id, "@opacity"), Modifier.width(100.dp).fillMaxHeight(),
+                    track = com.subspace.stickerlab.ui.common.Tracks.Overlay,
                 )
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {

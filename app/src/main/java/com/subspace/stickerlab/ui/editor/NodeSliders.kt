@@ -205,6 +205,8 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
     var snapping by remember { mutableStateOf(false) }
     val changed = value != def
     val labelColor = sk.tint?.let { lerp(MaterialTheme.colorScheme.onSurface, it, 0.55f) } ?: MaterialTheme.colorScheme.onSurface
+    // compact: they stand on the track's picture, so with a halo in the surface color
+    val textStyle = if (compact) TightText.copy(shadow = androidx.compose.ui.graphics.Shadow(dimColor, Offset.Zero, 4f)) else TightText
     // the value (and a dot: shown in the Effects tab)
     @Composable
     fun valueText() = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -214,7 +216,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
         // whole numbers: one down / one up beside the value
         if (int && !horizontal) IntStep(-1) { ed.setParam(key, cur - 1f, false) }
         Text(
-            fmt(value, step) + if (linkedHere) "∿" else "", fontSize = if (compact) 10.sp else 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = TightText,
+            fmt(value, step) + if (linkedHere) "∿" else "", fontSize = if (compact) 10.sp else 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = textStyle,
             fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
             color = when { bounded && (value < s.min || value > s.max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
             // only the value takes taps: tap: the property popup, double tap: reset, hold: type a number
@@ -240,7 +242,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
         .then(if (sk.tint != null) Modifier.background(sk.tint.copy(alpha = sk.bg)) else Modifier)
         .drawBehind {
             if (compact) {
-                drawSliderBar(track, frac, zeroT, accent, dimColor, outline, 5f, handle = !linked, ticks = snapping)
+                drawSliderBar(track, frac, zeroT, accent, dimColor, outline, handle = !linked, ticks = snapping)
                 if (linked) drawRect(dimColor.copy(alpha = 0.6f))
                 return@drawBehind
             }
@@ -314,7 +316,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
             Row(trackMod.fillMaxSize().padding(start = if (int) 3.dp else 6.dp, end = if (int) 3.dp else 6.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (int && !linked) { IntStep(-1) { ed.setParam(key, cur - 1f, false) }; Box(Modifier.width(4.dp)) }
                 Icon(icon, null, Modifier.size(10.dp), tint = labelColor.copy(alpha = 0.8f))
-                Text(intLabel(s.label, int), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = labelColor, style = TightText,
+                Text(intLabel(s.label, int), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = labelColor, style = textStyle,
                     modifier = Modifier.padding(start = 3.dp).weight(1f))
                 valueText()
                 if (int && !linked) { Box(Modifier.width(4.dp)); IntStep(1) { ed.setParam(key, cur + 1f, false) } }
