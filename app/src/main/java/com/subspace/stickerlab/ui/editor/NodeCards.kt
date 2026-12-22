@@ -395,8 +395,10 @@ internal class NodeAction(
     val paste: (() -> Unit)? = null,
     /** There is something to paste here. */
     val canPaste: Boolean = true,
-    /** Shown as an icon only, in one row at the top of the panel. */
+    /** Shown as an icon only, in one row at the top of the panel, on one bar with those of its [group]. */
     val compact: Boolean = false,
+    /** A small icon right of the panel's title (renaming it). */
+    val inTitle: Boolean = false,
     /** A switch in the panel's header ([on]: switched on; [run] flips it). */
     val toggle: Boolean = false,
     /** Drawn by itself (full width, under the icon row) instead of as a button. */
@@ -430,12 +432,20 @@ internal fun CardMenu(actions: () -> List<NodeAction>, tint: Color = Color.White
  */
 @Composable
 internal fun ActionsBody(actions0: List<NodeAction>, onDismiss: () -> Unit, columns: Int = 2) {
-    // icon-only actions in one row; the drawn ones under it; switches go in the header
+    // icon-only actions in one row, each kind on its own bar: from the left, the last kind (delete) at the right end;
+    // the drawn ones under it; switches and renaming go in the header
     val icons = actions0.filter { it.compact }
-    if (icons.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (a in icons) IconAction(a, Modifier.weight(1f)) { onDismiss(); a.run() }
+    val bars = icons.groupBy { it.group }.values.toList()
+    if (icons.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        bars.forEachIndexed { i, bar ->
+            if (i > 0 && i == bars.lastIndex) Spacer(Modifier.weight(1f))
+            Row(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) { for (a in bar) IconAction(a, Modifier.width(42.dp)) { onDismiss(); a.run() } }
+        }
     }
-    val actions = actions0.filter { !it.compact && !it.toggle && it.custom == null }
+    val actions = actions0.filter { !it.compact && !it.toggle && !it.inTitle && it.custom == null }
     val customs = actions0.filter { it.custom != null }
     val rows = actions.filter { it.paste != null }
     val rest = actions.filter { it.paste == null }

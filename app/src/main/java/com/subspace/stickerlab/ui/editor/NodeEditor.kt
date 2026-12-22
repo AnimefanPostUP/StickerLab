@@ -833,14 +833,14 @@ internal fun NodeEditorPanel(
         val gr = g.group(id)
         if (gr != null) return listOf(
             NodeAction("Open group", Icons.Filled.OpenInFull) { open(id) },
-            NodeAction("Rename", Icons.Filled.Edit) { renameFor = id },
-            NodeAction("Unpack", Icons.Filled.Unarchive, BLUE) { ed.setGraph(false) { it.unpack(id) }; selection = emptySet() },
+            NodeAction("Rename", Icons.Filled.Edit, inTitle = true) { renameFor = id },
+            NodeAction("Pack into a group", Icons.Filled.Inventory2, GROUP_COLOR, group = 10) { pack(items) },
+            NodeAction("Unpack", Icons.Filled.Unarchive, BLUE, group = 10) { ed.setGraph(false) { it.unpack(id) }; selection = emptySet() },
             NodeAction(
                 "Node", Icons.Filled.Inventory2, BLUE, heading = "Copy · Paste",
                 paste = { paste(NodeClipboard.entries.firstOrNull { it is NodeClipboard.Nodes }) }, canPaste = NodeClipboard.entries.any { it is NodeClipboard.Nodes },
             ) { copyItems(viewNow(), cur, items)?.let { NodeClipboard.add(it) } },
-            NodeAction("Pack into a group", Icons.Filled.Inventory2, GROUP_COLOR) { pack(items) },
-            NodeAction("Delete", Icons.Filled.Delete, RED) { ed.change(false) { mm, gg -> deleted(mm, gg, items) }; selection = emptySet() },
+            NodeAction("Delete", Icons.Filled.Delete, RED, group = 11) { ed.change(false) { mm, gg -> deleted(mm, gg, items) }; selection = emptySet() },
         )
         val n = g.node(id) ?: return emptyList()
         val d = NodeLib.of(n)
@@ -853,7 +853,7 @@ internal fun NodeEditorPanel(
             if (n.type != NodeLib.OUTPUT) add(NodeAction("Enabled", Icons.Filled.Block, on = !n.muted, toggle = true) {
                 ed.setGraph(false) { gg -> gg.copy(nodes = gg.nodes.map { if (it.id in items && it.type != NodeLib.OUTPUT) it.copy(muted = !n.muted) else it }) }
             })
-            // one row of icons: preview, pack, delete
+            // one row of icons by kind: looking at it (previews, its values on the group's card) | into a group, into a wire | delete
             if (firstOut != null) add(NodeAction("Preview", Icons.Filled.Visibility, Color(0xFFB69DF8), on = viewing, compact = true) {
                 viewNow().node(id)?.outPos(firstOut.key)?.let { viewOutput(id, firstOut.key, it) }
             })
@@ -861,13 +861,12 @@ internal fun NodeEditorPanel(
             if (firstOut != null || n.type == NodeLib.OUTPUT) add(NodeAction("Side preview", Icons.Filled.VerticalSplit, Color(0xFFB69DF8), on = sideNode == id, compact = true) {
                 onSideNode(if (sideNode == id) null else id)
             })
-            if (n.type != NodeLib.OUTPUT) add(NodeAction(if (items.size > 1) "Pack ${items.size}" else "Pack", Icons.Filled.Inventory2, GROUP_COLOR, compact = true) { pack(items) })
-            if (n.type != NodeLib.OUTPUT) add(NodeAction("Delete", Icons.Filled.Delete, RED, compact = true) { deleteAsking(items) })
-            // icon-only, in the top row too: the group input, inset into a wire
             if (exposable(g, n, ed::prop).isNotEmpty()) add(NodeAction("Group input", Icons.Filled.PushPin, on = g.exposed.any { it.startsWith("$id.") }, compact = true) { exposeFor = id })
-            if (canInset(n)) add(NodeAction("Inset into a wire", Icons.Filled.Login, YELLOW, on = insetFor == id, compact = true) { insetFor = id; selection = setOf(id) })
-            // the card's own name (shown instead of its kind's)
-            if (n.type != NodeLib.OUTPUT) add(NodeAction("Name", Icons.Filled.Edit, on = n.name.isNotBlank(), compact = true) { nameNodeFor = id })
+            if (n.type != NodeLib.OUTPUT) add(NodeAction(if (items.size > 1) "Pack ${items.size}" else "Pack", Icons.Filled.Inventory2, GROUP_COLOR, group = 10, compact = true) { pack(items) })
+            if (canInset(n)) add(NodeAction("Inset into a wire", Icons.Filled.Login, YELLOW, on = insetFor == id, group = 10, compact = true) { insetFor = id; selection = setOf(id) })
+            if (n.type != NodeLib.OUTPUT) add(NodeAction("Delete", Icons.Filled.Delete, RED, group = 11, compact = true) { deleteAsking(items) })
+            // the card's own name (shown instead of its kind's), beside the title
+            if (n.type != NodeLib.OUTPUT) add(NodeAction("Rename", Icons.Filled.Edit, on = n.name.isNotBlank(), inTitle = true) { nameNodeFor = id })
             // number inputs: whole numbers or fractions, one switch each
             val numSocks = d?.visibleInputs { k -> ed.prop(id, k) }.orEmpty().filter { (it.type == ST.FLOAT || (it.type == ST.VECTOR && it.implicit == Implicit.NONE)) && !it.hidden }
             if (numSocks.isNotEmpty()) add(NodeAction("Whole numbers", Icons.Filled.Numbers, custom = { IntTogglesPanel(ed, id, numSocks) }) {})
@@ -1489,7 +1488,11 @@ internal fun NodeEditorPanel(
         com.subspace.stickerlab.ui.common.HoverPanel(
             visible = actionReq != null, onClose = { actionReq = null }, modifier = modifier,
             header = {
-                Text(r.title ?: "Node actions", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                // the title, renaming it right beside it
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(r.title ?: "Node actions", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    for (a in r.actions().filter { it.inTitle }) IconAction(a, Modifier.padding(start = 6.dp).width(36.dp)) { actionReq = null; a.run() }
+                }
                 // switches (the node on / off) at the top right
                 for (a in r.actions().filter { it.toggle }) androidx.compose.material3.Switch(a.on, { a.run() }, Modifier.scale(0.8f))
             },
