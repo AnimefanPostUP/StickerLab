@@ -378,13 +378,32 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         addMotionOpen && moStack == null -> moPanelTop
         else -> null
     }?.takeIf { it > previewBounds.top + 120f }
+    // its layout: false = the preview on top, the settings under it; true = the preview left, the settings right
+    var testSide by rememberSaveable { mutableStateOf(false) }
     val splitMid = splitPanelTop?.let { previewBounds.top + (it - previewBounds.top) / 2f }
     // the node side preview: the scene in the left half of the upper screen, the node's result in the right half
     val sidePreview by vm.sidePreview.collectAsStateWithLifecycle()
     val sideStrip by vm.sideStrip.collectAsStateWithLifecycle()
     val sideOn = sidePreview != null && nodeEdit != null && ui.rigTool == null
-    val sidePad = with(density) { (if (sideOn) previewBounds.width / 2f else 0f).toDp() }
-    val splitPad = with(density) { (if (splitMid == null) 0f else (previewBounds.bottom - splitMid).coerceAtLeast(0f)).toDp() }
+    // its layout: false = the scene left, the node right; true = the scene on top, the node under it
+    var nodeStacked by rememberSaveable { mutableStateOf(false) }
+    val nodeRoomBottom = minOf(previewBounds.bottom, nodePanelTop ?: previewBounds.bottom)
+    val nodeMid = previewBounds.top + (nodeRoomBottom - previewBounds.top) / 2f
+    val sidePad = with(density) {
+        (when {
+            sideOn && !nodeStacked -> previewBounds.width / 2f
+            splitMid != null && testSide -> previewBounds.width / 2f
+            else -> 0f
+        }).toDp()
+    }
+    val splitPad = with(density) {
+        (when {
+            sideOn && nodeStacked -> previewBounds.bottom - nodeMid
+            splitMid == null || splitPanelTop == null -> 0f
+            testSide -> previewBounds.bottom - splitPanelTop
+            else -> previewBounds.bottom - splitMid
+        }).coerceAtLeast(0f).toDp()
+    }
     var settingsTab by rememberSaveable { mutableIntStateOf(0) }
     BackHandler(enabled = settingsOpen) { settingsOpen = false }
     BackHandler(enabled = ui.rigTool != null) { vm.stopRig() }
@@ -496,7 +515,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             onFrameRect = { frameRoot = it },
                             showRig = !prefs.overlayOff && com.subspace.stickerlab.data.OverlayPart.BONES.name !in prefs.overlayHidden,
                             unlocked = viewUnlocked || ui.rigTool != null, view = previewView, onView = { previewView = it },
-                            coverBottom = nodePanelTop?.takeIf { nodeEdit != null }?.let { top -> (previewBounds.bottom - top).coerceAtLeast(0f) } ?: 0f,
+                            coverBottom = nodePanelTop?.takeIf { nodeEdit != null && !(sideOn && nodeStacked) }?.let { top -> (previewBounds.bottom - top).coerceAtLeast(0f) } ?: 0f,
                             onPlace = { x, y, final -> vm.placeAt(x, y, final) },
                             onTap = { vm.setPlaying(!vm.playing.value) },
                             boneTap = tab == EditorTab.BONES && overlayState.value.rig?.bones?.isNotEmpty() == true,
@@ -1119,26 +1138,29 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             }
             // the node side preview: right half of the room above the node editor
             if (sideOn) {
-                val top = previewBounds.top
-                val bottom = minOf(previewBounds.bottom, nodePanelTop ?: previewBounds.bottom)
-                val w = previewBounds.width / 2f
                 val gap = with(density) { 4.dp.toPx() }
+                val (x0, y0, w0, h0) = if (nodeStacked) listOf(previewBounds.left, nodeMid, previewBounds.width, nodeRoomBottom - nodeMid)
+                else listOf(previewBounds.left + previewBounds.width / 2f, previewBounds.top, previewBounds.width / 2f, nodeRoomBottom - previewBounds.top)
                 NodeSidePreview(
                     sideStrip, indexState, doc.output.frames, sidePreview?.let { p -> doc.element(p.elId)?.mods?.firstOrNull { it.id == p.modId }?.graph?.node(p.node) },
+                    stacked = nodeStacked, onLayout = { nodeStacked = !nodeStacked },
                     onClose = { vm.setSidePreview(null) },
                     modifier = Modifier
-                        .offset { IntOffset((previewBounds.left - screenBounds.left + w + gap).roundToInt(), (top - screenBounds.top + gap).roundToInt()) }
-                        .size(with(density) { (w - 2 * gap).coerceAtLeast(0f).toDp() }, with(density) { (bottom - top - 2 * gap).coerceAtLeast(0f).toDp() }),
+                        .offset { IntOffset((x0 - screenBounds.left + gap).roundToInt(), (y0 - screenBounds.top + gap).roundToInt()) }
+                        .size(with(density) { (w0 - 2 * gap).coerceAtLeast(0f).toDp() }, with(density) { (h0 - 2 * gap).coerceAtLeast(0f).toDp() }),
                 )
             }
             // the Test split: the settings of what is tried, between the preview (upper half) and the add menu
             if (splitPanelTop != null && splitMid != null) {
                 val gap = with(density) { 6.dp.toPx() }
-                val y = splitMid - screenBounds.top + gap
-                val h = with(density) { (splitPanelTop - splitMid - 2 * gap).coerceAtLeast(0f).toDp() }
+                val top = if (testSide) previewBounds.top else splitMid
+                val x = if (testSide) previewBounds.left + previewBounds.width / 2f else previewBounds.left
+                val w = if (testSide) previewBounds.width / 2f else previewBounds.width
                 TriedSettings(
                     ui, vm, tryingNow?.takeIf { (e, w) -> e == ui.selected?.id && (if (addEffectOpen) w.startsWith("fx:") else w.startsWith("mo:")) },
-                    Modifier.offset { IntOffset(0, y.roundToInt()) }.padding(horizontal = 8.dp).fillMaxWidth().height(h),
+                    Modifier.offset { IntOffset((x - screenBounds.left + gap).roundToInt(), (top - screenBounds.top + gap).roundToInt()) }
+                        .size(with(density) { (w - 2 * gap).coerceAtLeast(0f).toDp() }, with(density) { (splitPanelTop - top - 2 * gap).coerceAtLeast(0f).toDp() }),
+                    side = testSide, onLayout = { testSide = !testSide },
                 )
             }
             // the particle shape / trail texture menu (try, ✓ keeps, ✕ puts back)
@@ -1530,7 +1552,7 @@ private fun TestSplitButton(on: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 private fun NodeSidePreview(
     strip: com.subspace.stickerlab.anim.FrameStrip?, index: androidx.compose.runtime.State<Int>, frames: Int,
-    node: com.subspace.stickerlab.data.GNode?, onClose: () -> Unit, modifier: Modifier = Modifier,
+    node: com.subspace.stickerlab.data.GNode?, stacked: Boolean, onLayout: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier,
 ) {
     Surface(modifier, shape = RoundedCornerShape(12.dp), color = Color(0xFF202024), shadowElevation = 4.dp) {
         Box(Modifier.fillMaxSize()) {
@@ -1543,6 +1565,7 @@ private fun NodeSidePreview(
             Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.VerticalSplit, null, Modifier.size(14.dp), tint = Color(0xFFB69DF8))
                 Text(" $name", fontSize = 11.sp, color = Color.White, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                SplitLayoutButton(stacked, onLayout, Color.White)
                 IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Close, "Close the side preview", Modifier.size(16.dp), tint = Color.White) }
             }
         }

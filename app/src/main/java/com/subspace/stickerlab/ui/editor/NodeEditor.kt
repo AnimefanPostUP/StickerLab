@@ -923,6 +923,15 @@ internal fun NodeEditorPanel(
                             if (to != null) ed.setGraph(false) { it.copy(view = to) }
                         }
                     }
+                    // the split preview: the scene and a node's result side by side (the selected node, else the previewed one, else the Output)
+                    ToolButton(
+                        Icons.Filled.VerticalSplit,
+                        if (sideNode != null) "Split preview on (tap: off)" else "Split preview: the scene and the selected node's result side by side",
+                        if (sideNode != null) Color(0xFFB69DF8) else null,
+                    ) {
+                        if (sideNode != null) onSideNode(null)
+                        else listOfNotNull(selOne, graph.view, graph.nodes.firstOrNull { it.type == NodeLib.OUTPUT }?.id).firstOrNull { graph.node(it) != null }?.let { onSideNode(it) }
+                    }
                     // a wire selected: an orange dot, and the new node goes into it
                     val into = selLink?.takeIf { l -> graph.links.any { it.same(l) } }
                     Box {
@@ -1543,10 +1552,9 @@ private fun WireShapeButton(graph: NodeGraph, l: GLink, onStyle: (Int) -> Unit) 
     val cur = graph.links.firstOrNull { it.same(l) }?.style ?: -1
     val shown = graph.styleOf(graph.links.firstOrNull { it.same(l) } ?: l)
     Box {
-        androidx.compose.material3.TextButton(onClick = { open = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp), modifier = Modifier.height(36.dp)) {
-            Icon(when (shown) { NodeGraph.WIRE_CURVED -> Icons.Filled.Gesture; NodeGraph.WIRE_STRAIGHT -> Icons.Filled.Polyline; else -> Icons.Filled.Route }, null, Modifier.size(16.dp))
-            Spacer(Modifier.width(3.dp))
-            Text(NodeGraph.WIRE_NAMES[shown.coerceIn(0, 2)] + " ▾", fontSize = 11.sp, maxLines = 1)
+        androidx.compose.material3.TextButton(onClick = { open = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp), modifier = Modifier.height(36.dp)) {
+            Icon(when (shown) { NodeGraph.WIRE_CURVED -> Icons.Filled.Gesture; NodeGraph.WIRE_STRAIGHT -> Icons.Filled.Polyline; else -> Icons.Filled.Route }, "Wire shape: " + NodeGraph.WIRE_NAMES[shown.coerceIn(0, 2)], Modifier.size(18.dp))
+            Text("▾", fontSize = 10.sp, maxLines = 1)
         }
         DropdownMenu(open, { open = false }) {
             NodeGraph.WIRE_NAMES.forEachIndexed { i, name ->

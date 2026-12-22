@@ -435,6 +435,8 @@ internal fun ColumnScope.FxSettings(
     spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit,
     /** A motion being tried in the add menu: changes are live only (no undo step); keeping it makes the one undo step. */
     trial: Boolean = false,
+    /** The sliders in this many columns (the Test split under the preview: 2). */
+    columns: Int = 1,
 ) {
     val fx = el.motion.fx(spec.name)
     val set: (Fx, Boolean) -> Unit = { f, live ->
@@ -447,7 +449,7 @@ internal fun ColumnScope.FxSettings(
     val lookAt = spec.name in com.subspace.stickerlab.data.MoreMotionSpecs.TARGETED
     val untimed = spec.name in com.subspace.stickerlab.data.MoreMotionSpecs.UNTIMED
     val sliders: @Composable ColumnScope.() -> Unit = {
-        (listOf(spec.main) + spec.subs + com.subspace.stickerlab.data.MoreMotionSpecs.ADDED[spec.name].orEmpty()).forEach { p ->
+        InColumns(columns, (listOf(spec.main) + spec.subs + com.subspace.stickerlab.data.MoreMotionSpecs.ADDED[spec.name].orEmpty()).map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> {
             if (p.kind == ParamKind.CHOICE || p.kind == ParamKind.BOOL || p.track == com.subspace.stickerlab.data.TrackHint.ANGLE && p.key != "amount") {
                 ParamControl(p, fxGet(fx, p.key, p.default), { v -> set(fxSet(fx, p.key, v), true) }, commit, Props.motion(el.id, spec.name, p.key))
             } else CompactSlider(
@@ -456,7 +458,7 @@ internal fun ColumnScope.FxSettings(
                 icon = if (p.key == "speed") Icons.Filled.Speed else null, track = trackOf(p.track),
                 propPath = Props.motion(el.id, spec.name, p.key),
             )
-        }
+        } })
         // quick settings: change amount / speed in one tap
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Quick:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -485,19 +487,19 @@ internal fun ColumnScope.FxSettings(
     // time window, stop-motion, fade over the loop
     val gen = com.subspace.stickerlab.data.MoreMotionSpecs.GENERIC
     val timeWindow: @Composable ColumnScope.() -> Unit = {
-        gen.forEach { p -> ParamControl(p, fx.v(p.key, p.default), { v -> set(fx.withP(p.key, v), true) }, commit, Props.motion(el.id, spec.name, p.key)) }
+        InColumns(columns, gen.map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> { ParamControl(p, fx.v(p.key, p.default), { v -> set(fx.withP(p.key, v), true) }, commit, Props.motion(el.id, spec.name, p.key)) } })
         Hint("Starts at / Ends at: the motion runs only in that part of the loop and rests outside it. Stop-motion holds each pose (choppy, hand-made look). Fade: the motion fades out toward the loop's ends.")
     }
     // how much of the motion's move / turn / scale is used
     val weights: @Composable ColumnScope.() -> Unit = {
-        MotionSpecs.WEIGHTS.forEach { p ->
+        InColumns(columns, MotionSpecs.WEIGHTS.map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> {
             val v = when (p.key) { "wMove" -> fx.wMove; "wRotate" -> fx.wRotate; else -> fx.wScale }
             CompactSlider(
                 p.label, v, p.min..p.max, p.default,
                 { x -> set(when (p.key) { "wMove" -> fx.copy(wMove = x); "wRotate" -> fx.copy(wRotate = x); else -> fx.copy(wScale = x) }, true) },
                 commit, p.format ?: "%.2f", track = trackOf(p.track), propPath = Props.motion(el.id, spec.name, p.key),
             )
-        }
+        } })
         Hint("How much of this motion's position change, rotation and scaling (also squash and lean) is used: 0 = none, 1 = as it is, 2 = double.")
     }
     val anchorPath = Props.motionAnchor(el.id, spec.name)

@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,7 +14,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.HorizontalSplit
 import androidx.compose.material.icons.filled.Opacity
+import androidx.compose.material.icons.filled.VerticalSplit
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +42,11 @@ import com.subspace.stickerlab.ui.common.Tracks
  * effect / motion with them as one step, ✕ drops it.
  */
 @Composable
-internal fun TriedSettings(ui: EditorUi, vm: EditorViewModel, trying: Pair<String, String>?, modifier: Modifier = Modifier) {
+internal fun TriedSettings(
+    ui: EditorUi, vm: EditorViewModel, trying: Pair<String, String>?, modifier: Modifier = Modifier,
+    /** Beside the preview (one column) instead of under it (two columns); [onLayout] switches. */
+    side: Boolean = false, onLayout: () -> Unit = {},
+) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
@@ -59,16 +67,17 @@ internal fun TriedSettings(ui: EditorUi, vm: EditorViewModel, trying: Pair<Strin
                 Icon(Icons.Filled.Tune, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(6.dp))
                 Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (mod != null || motion != null) Text("✓ keeps it with these settings", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                if (!side && (mod != null || motion != null)) Text("✓ keeps it with these settings", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                SplitLayoutButton(!side, onLayout, MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                 when {
                     el == null || what.isEmpty() -> Hint("Tap an effect or a motion below to try it: its settings show here to test it out on the preview.")
-                    mod != null -> TriedEffectSettings(mod, el.id, vm)
+                    mod != null -> TriedEffectSettings(mod, el.id, vm, if (side) 1 else 2)
                     motion != null -> {
                         val spec = MotionSpecs.spec(motion)
                         if (spec == null) Hint("This motion is set up in the Motion tab once it is kept.")
-                        else FxSettings(spec, el, ui.doc, vm, onPlace = {}, onTiming = {}, trial = true)
+                        else FxSettings(spec, el, ui.doc, vm, onPlace = {}, onTiming = {}, trial = true, columns = if (side) 1 else 2)
                     }
                     what.startsWith("st:") -> Hint("An effect tried in an Effect stack is set on its node.")
                     else -> Hint("Tap an effect or a motion below to try it.")
@@ -80,15 +89,41 @@ internal fun TriedSettings(ui: EditorUi, vm: EditorViewModel, trying: Pair<Strin
 
 /** The sliders, choices and colors of tried effect [m] on element [elId]: live changes only. */
 @Composable
-private fun TriedEffectSettings(m: VisualMod, elId: String, vm: EditorViewModel) {
+private fun TriedEffectSettings(m: VisualMod, elId: String, vm: EditorViewModel, columns: Int) {
     val spec = m.spec
     val set: (VisualMod) -> Unit = { nm -> vm.update { d -> d.updateElement(elId) { e -> e.updateMod(m.id) { nm } } } }
     val shown = spec.params.filter { p -> p.visible?.invoke { k -> m.p(k) } != false }
     if (shown.isEmpty() && spec.colors.none { !it.hidden }) Hint("This effect has no settings to change.")
     // no property paths: the effect is only on the element for a look until it is kept
-    shown.forEach { p -> ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v))) }, {}, null) }
+    val items = shown.map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> { ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v))) }, {}, null) } } +
+        listOf<@Composable () -> Unit>({ CompactSlider("Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v)) }, {}, icon = Icons.Filled.Opacity, track = Tracks.Overlay) })
+    InColumns(columns, items)
+    // the colors' swatches need the width: one per row
     spec.colors.filter { !it.hidden }.forEach { cs ->
         ColorRow(cs.label, m.c(cs.key), PATTERN_COLORS, onPick = { v -> set(m.copy(colors = m.colors + (cs.key to v))) }, onCustom = {})
     }
-    CompactSlider("Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v)) }, {}, icon = Icons.Filled.Opacity, track = Tracks.Overlay)
+}
+
+/** [items] laid out in [columns] columns, row by row. */
+@Composable
+internal fun InColumns(columns: Int, items: List<@Composable () -> Unit>) {
+    if (columns <= 1) { items.forEach { it() }; return }
+    items.chunked(columns).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            row.forEach { item -> Box(Modifier.weight(1f)) { item() } }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+/** Switches a split between side by side ([stacked] false) and one above the other. */
+@Composable
+internal fun SplitLayoutButton(stacked: Boolean, onClick: () -> Unit, tint: androidx.compose.ui.graphics.Color) {
+    androidx.compose.material3.IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+        Icon(
+            if (stacked) Icons.Filled.HorizontalSplit else Icons.Filled.VerticalSplit,
+            if (stacked) "Split: one above the other (tap: side by side)" else "Split: side by side (tap: one above the other)",
+            Modifier.size(16.dp), tint = tint,
+        )
+    }
 }

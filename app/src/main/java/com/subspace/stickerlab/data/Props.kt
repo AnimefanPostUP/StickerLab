@@ -55,6 +55,19 @@ object Props {
     fun lens(el: String, key: String) = "e/$el/ln/$key"
     /** A Fake motion container's setting ("panX", "panY"). */
     fun fake(el: String, key: String) = "e/$el/fk/$key"
+    /** A force field's number ("strength", "radius", "x", "y", "angle") of field [field] on [el]. */
+    fun forceField(el: String, field: String, key: String) = "e/$el/ff/$field/$key"
+    private val FIELD_SPECS = listOf(
+        ParamSpec("strength", "Strength", -1f, 1f, 0.5f, track = TrackHint.PLAIN, format = "%+.2f"),
+        ParamSpec("radius", "Reach", 0.05f, 1.5f, 0.4f, track = TrackHint.WIDTH),
+        ParamSpec("x", "X", -0.75f, 0.75f, 0f, track = TrackHint.WIDTH, format = "%+.2f"),
+        ParamSpec("y", "Y", -0.75f, 0.75f, 0f, track = TrackHint.HEIGHT, format = "%+.2f"),
+        ParamSpec("angle", "Direction", -180f, 180f, 0f, track = TrackHint.ANGLE, format = "%.0f°"),
+    )
+    private fun fieldValue(f: ForceField, key: String): Float? = when (key) { "strength" -> f.strength; "radius" -> f.radius; "x" -> f.x; "y" -> f.y; "angle" -> f.angle; else -> null }
+    private fun fieldSet(f: ForceField, key: String, v: Float): ForceField = when (key) {
+        "strength" -> f.copy(strength = v); "radius" -> f.copy(radius = v); "x" -> f.copy(x = v); "y" -> f.copy(y = v); "angle" -> f.copy(angle = v); else -> f
+    }
 
     private val TEXT_SPECS = listOf(
         ParamSpec("outline", "Outline", 0f, 1f, 0.35f, track = TrackHint.WIDTH),
@@ -100,6 +113,7 @@ object Props {
             p[2] == "g" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
             p[2] == "gc" -> Type.COLOR
             p[2] == "sh" || p[2] == "ln" || p[2] == "fk" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
+            p[2] == "ff" -> if (p.size >= 5) Type.NUMBER else Type.OTHER
             p[2] == "shc" -> Type.COLOR
             p[2] == "kc" || p[2] == "xc" || p[2] == "pc" -> Type.COLOR
             p[2] == "xt" -> Type.TEXT
@@ -173,6 +187,7 @@ object Props {
             "t" -> TRANSFORM_SPECS.firstOrNull { it.key == p[3] } ?: LensSpecs.DEPTH.takeIf { p[3] == "depth" }
             "ln" -> LensSpecs.param(p[3])
             "fk" -> FAKE_SPECS.firstOrNull { it.key == p[3] }
+            "ff" -> FIELD_SPECS.firstOrNull { it.key == p.getOrNull(4) }
             "k" -> KEY_SPECS.firstOrNull { it.key == p[3] }
             "c" -> ADJUST_SPECS.firstOrNull { it.key == p[3] }
             "g" -> BACKDROP_SPECS.firstOrNull { it.key == p[3] }
@@ -211,6 +226,7 @@ object Props {
             "sh" -> el.shapeValue(p[3])
             "ln" -> if (LensSpecs.param(p[3]) != null) el.lensValue(p[3]) else null
             "fk" -> when (p[3]) { "panX" -> el.fake.panX; "panY" -> el.fake.panY; else -> null }
+            "ff" -> el.forceFields.firstOrNull { it.id == p[3] }?.let { f -> p.getOrNull(4)?.let { fieldValue(f, it) } }
             "m" -> if (p.size >= 5) {
                 val fx = el.motion.fx(p[3])
                 when (p[4]) {
@@ -258,6 +274,7 @@ object Props {
                 "sh" -> el.copy(shape = el.shape + (p[3] to v))
                 "ln" -> if (LensSpecs.param(p[3]) != null) el.copy(lens = el.lens + (p[3] to v)) else el
                 "fk" -> when (p[3]) { "panX" -> el.copy(fake = el.fake.copy(panX = v)); "panY" -> el.copy(fake = el.fake.copy(panY = v)); else -> el }
+                "ff" -> p.getOrNull(4)?.let { k -> el.copy(forceFields = el.forceFields.map { if (it.id == p[3]) fieldSet(it, k, v) else it }) } ?: el
                 "c" -> el.copy(
                     adjust = with(el.adjust) {
                         when (p[3]) { "brightness" -> copy(brightness = v); "contrast" -> copy(contrast = v); "saturation" -> copy(saturation = v); "hue" -> copy(hue = v); else -> this }
@@ -452,6 +469,7 @@ object Props {
             "gc" -> "Panel › Color " + if (p.getOrNull(3) == "b") "2" else "1"
             "sh" -> "Shape › " + (ShapeSpecs.param(p.getOrNull(3).orEmpty())?.label ?: p.getOrNull(3).orEmpty())
             "shc" -> "Shape › " + (ShapeSpecs.color(p.getOrNull(3).orEmpty())?.label ?: "Color")
+            "ff" -> "Force field ${el?.forceFields?.indexOfFirst { it.id == p.getOrNull(3) }?.takeIf { it >= 0 }?.let { it + 1 } ?: "(deleted)"} › " + (FIELD_SPECS.firstOrNull { it.key == p.getOrNull(4) }?.label ?: p.getOrNull(4).orEmpty())
             "fk" -> "Fake motion › " + (FAKE_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: p.getOrNull(3).orEmpty())
             "m" -> {
                 val ms = p.getOrNull(3)?.let { MotionSpecs.spec(it) }
@@ -497,7 +515,8 @@ object Props {
             "vc" -> Variables.of(doc, p.getOrNull(1))?.stops?.indices?.contains(p.getOrNull(2)?.toIntOrNull() ?: -1) == true
             "e" -> {
                 val el = doc.element(p.getOrNull(1)) ?: return false
-                if (p.getOrNull(2) in listOf("x", "xc", "xt") && p.size >= 4) el.mod(p[3]) != null else true
+                if (p.getOrNull(2) in listOf("x", "xc", "xt") && p.size >= 4) el.mod(p[3]) != null
+                else if (p.getOrNull(2) == "ff" && p.size >= 4) el.forceFields.any { it.id == p[3] } else true
             }
             else -> false
         }

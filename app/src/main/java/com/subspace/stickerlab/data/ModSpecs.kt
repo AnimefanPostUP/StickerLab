@@ -1581,8 +1581,14 @@ object ParticleSpecs {
         col("b", "Color 2", 0xFFFF4D8D),
     )
 
-    fun param(key: String) = params.firstOrNull { it.key == key }
+    /** A setting by its key; also a randomizer's ends ("<key>Lo" / "<key>Hi"), so they can be linked and made inputs. */
+    fun param(key: String) = params.firstOrNull { it.key == key } ?: randomEnd(key)
     fun color(key: String) = colors.firstOrNull { it.key == key }
+    private fun randomEnd(key: String): ParamSpec? {
+        val lo = key.endsWith("Lo"); if (!lo && !key.endsWith("Hi")) return null
+        val rz = randomizer(key.dropLast(2)) ?: return null
+        return ParamSpec(key, "Random ${rz.label} " + (if (lo) "min" else "max"), rz.min, rz.max, if (lo) rz.lo else rz.hi, track = TrackHint.PLAIN)
+    }
 
     /** Ready-made systems (meme / weather), applied as values. */
     val PRESETS: List<Pair<String, Map<String, Float>>> = listOf(

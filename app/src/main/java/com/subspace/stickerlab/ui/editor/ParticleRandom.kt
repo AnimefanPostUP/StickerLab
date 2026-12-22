@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -70,7 +71,22 @@ fun RandomizerControl(el: Element, rz: ParticleSpecs.Randomizer, vm: EditorViewM
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Casino, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
             Text(" Random: " + rz.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1)
-            Text(rz.format.format(lo) + " – " + rz.format.format(hi), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+            // the ends: tapped, the property popup (link, make an input, curve…)
+            val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
+            @Composable
+            fun end(key: String, v: Float) {
+                val path = com.subspace.stickerlab.data.Props.particle(el.id, key)
+                val marks = (if (host?.linked(path) == true) "⛓" else "") + (if (host?.input(path) == true) "✎" else "") + (if (host?.driven(path) == true) "∿" else "")
+                Text(
+                    rz.format.format(v) + marks, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary,
+                    textDecoration = if (host != null) androidx.compose.ui.text.style.TextDecoration.Underline else null,
+                    modifier = if (host != null) Modifier.clip(RoundedCornerShape(4.dp)).clickable { host.open(path) }.padding(horizontal = 2.dp) else Modifier,
+                )
+            }
+            val loFirst = lo0 <= hi0
+            end(if (loFirst) rz.loKey else rz.hiKey, lo)
+            Text(" – ", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+            end(if (loFirst) rz.hiKey else rz.loKey, hi)
         }
         RangeSlider(
             value = lo..hi,
