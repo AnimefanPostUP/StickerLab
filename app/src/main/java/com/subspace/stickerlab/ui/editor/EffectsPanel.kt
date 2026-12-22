@@ -6,7 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -494,7 +494,7 @@ private fun ModCard(
             .border(1.dp, if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
-        // the title (just to read) with the effect's buttons in a row under it; beside them the blend mode over the opacity
+        // the title (just to read) with the effect's buttons in a row under it; beside them the blend mode and the switch over the opacity
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Filled.DragIndicator, "Drag to reorder",
@@ -548,14 +548,15 @@ private fun ModCard(
                     BarButton(Icons.Filled.MoreHoriz, "Copy / paste / link / delete", onClick = onMenu)
                 }
             }
-            // how it is mixed in: the blend mode over how much of it shows
-            Column(Modifier.width(92.dp)) {
+            // how it is mixed in: the blend mode and the on / off switch over how much of it shows
+            Column(Modifier.width(118.dp)) {
                 // the blend mode: tap for the menu of them (open / closed; ◀ ▶ in it step through them)
                 var blendMenu by remember { mutableStateOf(false) }
                 val bs = if (sceneBlend != null) null else ModBlend.choices(m.type)
                 val sbs = com.subspace.stickerlab.data.ElementBlend.entries
                 val pickScene = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { it.copy(blend = b) } }
-                Box(Modifier.fillMaxWidth().height(26.dp), contentAlignment = Alignment.CenterStart) {
+                Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     com.subspace.stickerlab.ui.common.BlendButton(
                         label = if (sceneBlend != null) "Scene: " + sceneBlend.label else m.blend.label,
                         color = if (sceneBlend != null) SCENE_BLEND_ORANGE else MaterialTheme.colorScheme.primary,
@@ -570,14 +571,15 @@ private fun ModCard(
                         ) { i -> set(m.copy(blend = bs[i]), false) }
                     }
                 }
+                // (takes only the room it looks like, over the opacity's number)
+                Switch(m.on, { set(m.copy(on = it), false) }, Modifier.size(width = 36.dp, height = 26.dp).wrapContentSize(unbounded = true).scale(0.65f).height(32.dp))
+                }
                 com.subspace.stickerlab.ui.common.MiniSlider(
                     "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
                     Icons.Filled.Opacity, { v -> "${Math.round(v * 100f)}%" }, Props.modParam(elId, m.id, "@opacity"), Modifier.fillMaxWidth().height(19.dp),
                     track = com.subspace.stickerlab.ui.common.Tracks.Overlay,
                 )
             }
-            // (not taller than the title and the buttons, as wide as it looks)
-            Switch(m.on, { set(m.copy(on = it), false) }, Modifier.width(36.dp).wrapContentWidth(unbounded = true).scale(0.65f).height(32.dp))
         }
         if (!open) return@Column
         androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalFoldGroup provides boxKeys) {
