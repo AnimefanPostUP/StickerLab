@@ -48,7 +48,6 @@ import androidx.compose.material.icons.filled.Input
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
@@ -160,7 +159,7 @@ private enum class EditorTab(
     val isOn: ((EditorUi) -> Boolean)? = null,
     val toggle: ((AnimDoc, String?, Boolean) -> AnimDoc)? = null,
 ) {
-    LAYERS("Layers", Icons.Filled.AccountTree),
+    LAYERS("Layers", AppIcons.Hierarchy),
     ELEMENT("Element", Icons.Filled.Tune),
     MOTION(
         "Motion", Icons.Filled.Animation, { it.selected?.motion?.on ?: true },
@@ -862,7 +861,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Icon(
-                                                Icons.Filled.AccountTree, if (miniOn) "Small hierarchy on" else "Small hierarchy off", Modifier.size(18.dp),
+                                                AppIcons.Hierarchy, if (miniOn) "Small hierarchy on" else "Small hierarchy off", Modifier.size(18.dp),
                                                 tint = if (miniOn) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                             )
                                         }

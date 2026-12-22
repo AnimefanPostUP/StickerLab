@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Accessibility
-import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Anchor
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -234,7 +233,7 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
                 tint = if (source) MaterialTheme.colorScheme.primary else Color.Unspecified,
             ) { vm.setSourceBone(el.id, b.id) }
             LabeledMiniButton(
-                Icons.Filled.AccountTree, "Tree",
+                com.subspace.stickerlab.ui.common.AppIcons.Hierarchy, "Tree",
                 when {
                     hung > 0 -> "In the hierarchy: elements hang on it"
                     listed -> "In the hierarchy (tap to take it out)"

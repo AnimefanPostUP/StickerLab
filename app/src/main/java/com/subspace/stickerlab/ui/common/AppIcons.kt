@@ -23,6 +23,22 @@ object AppIcons {
         }
     }
 
+    /** The layer hierarchy: rows of a thumbnail and a name, two of them indented under the first (no boxes joined by wires: that is the node system's icon). */
+    val Hierarchy: ImageVector by lazy {
+        icon("Hierarchy") {
+            fun box(x0: Float, y0: Float, x1: Float, y1: Float, alpha: Float = 1f) = path(fill = SolidColor(Color.Black), fillAlpha = alpha) {
+                // rounded by 1
+                moveTo(x0 + 1f, y0); lineTo(x1 - 1f, y0); quadTo(x1, y0, x1, y0 + 1f); lineTo(x1, y1 - 1f); quadTo(x1, y1, x1 - 1f, y1)
+                lineTo(x0 + 1f, y1); quadTo(x0, y1, x0, y1 - 1f); lineTo(x0, y0 + 1f); quadTo(x0, y0, x0 + 1f, y0); close()
+            }
+            box(2f, 3f, 7f, 8f); box(9f, 4.25f, 22f, 6.75f)
+            // the indent's guide
+            path(fill = SolidColor(Color.Black), fillAlpha = 0.4f) { moveTo(3.75f, 9.5f); lineTo(5.25f, 9.5f); lineTo(5.25f, 21f); lineTo(3.75f, 21f); close() }
+            box(8f, 10f, 12f, 14f); box(14f, 10.9f, 22f, 13.1f, 0.65f)
+            box(8f, 17f, 12f, 21f); box(14f, 17.9f, 22f, 20.1f, 0.65f)
+        }
+    }
+
     /** A deformed circle (sticker shape) with a lighter outer border around it. */
     val BorderBlob: ImageVector by lazy {
         // closed cubic blob: start point, then (c1, c2, end) triples
