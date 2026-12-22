@@ -583,8 +583,8 @@ fun CompactSlider(
 }
 
 /**
- * A small slider beside a title: [icon] (null = none: the bar starts at the edge), a thin bar and the value in a row as big as [modifier] makes
- * it, all of it dragged like [CompactSlider]. A tap opens the property popup of [propPath] (none: types a number), a double
+ * A small slider beside a title: [icon] (null = none: the bar starts at the edge) and a bar as high as a blend mode's button ([THIN_BUTTON]) with
+ * the value in it, in a row as big as [modifier] makes it, all of it dragged like [CompactSlider]. A tap opens the property popup of [propPath] (none: types a number), a double
  * tap resets it (with that setting on).
  */
 @Composable
@@ -608,15 +608,22 @@ fun MiniSlider(
     ) {
         if (icon != null) Icon(icon, label, Modifier.size(11.dp), tint = c.onSurfaceVariant)
         Box(
-            Modifier.weight(1f).padding(start = if (icon != null) 3.dp else 0.dp).height(10.dp).clip(RoundedCornerShape(4.dp)).background(c.surfaceVariant)
+            Modifier.weight(1f).padding(start = if (icon != null) 3.dp else 0.dp).height(THIN_BUTTON).clip(RoundedCornerShape(5.dp)).background(c.surfaceVariant)
                 .drawBehind { drawSliderBar(track, t, 0f, c.primary, c.surface, c.outline, text = false) },
-        )
-        val linked = propPath != null && host?.linked(propPath) == true
-        Text(
-            valueText(value) + if (propPath != null && host?.driven(propPath) == true) " ∿" else "", fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1, fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 30.dp),
-            color = if (linked) c.tertiary else if (value != default) c.primary else c.onSurfaceVariant,
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            val linked = propPath != null && host?.linked(propPath) == true
+            // (on the track's picture and the handle: with a dark or light edge around it)
+            Text(
+                valueText(value) + if (propPath != null && host?.driven(propPath) == true) " ∿" else "", maxLines = 1, softWrap = false,
+                color = if (linked) c.tertiary else c.onSurface,
+                style = androidx.compose.ui.text.TextStyle(
+                    fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold,
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                    shadow = androidx.compose.ui.graphics.Shadow(c.surface, Offset.Zero, 5f),
+                ),
+            )
+        }
     }
     if (typing) NumberEntryDialog(label, value, recommended = range) { v ->
         typing = false

@@ -426,12 +426,12 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectHa
     }
 }
 
-/** A button in the row under an effect's title: a thin strip to look at, the whole row's height to touch; narrower when the row is short. */
+/** A button in the row under an effect's title: a thin strip to look at, the whole row's height to touch; they share the row's whole width. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, tint: Color = Color.Unspecified, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     Box(
-        Modifier.weight(1f, fill = false).widthIn(max = 40.dp).fillMaxWidth().height(BAR_ROW).clip(RoundedCornerShape(6.dp)).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
+        Modifier.weight(1f).height(BAR_ROW).clip(RoundedCornerShape(6.dp)).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center,
     ) {
         val ink = tint.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant }.copy(alpha = if (enabled) 1f else 0.38f)
@@ -448,11 +448,11 @@ private fun androidx.compose.foundation.layout.RowScope.GapAddButton(label: Stri
     val ink = MaterialTheme.colorScheme.primary
     val tag = remember { androidx.compose.ui.graphics.Path() }
     Box(
-        Modifier.weight(1f, fill = false).widthIn(max = 40.dp).fillMaxWidth().height(BAR_ROW).drawBehind {
-            val l = 5.dp.toPx(); val r = size.width - l; val t = 4.dp.toPx(); val b = size.height - 5.dp.toPx(); val c = 4.dp.toPx()
+        Modifier.weight(1f).height(BAR_ROW).drawBehind {
+            val l = 1.dp.toPx(); val r = size.width - l; val m = size.width / 2f; val tip = minOf(9.dp.toPx(), m - l); val t = 4.dp.toPx(); val b = size.height - 5.dp.toPx(); val c = 4.dp.toPx()
             tag.rewind()
             tag.moveTo(l + c, t); tag.lineTo(r - c, t); tag.quadraticTo(r, t, r, t + c); tag.lineTo(r, b)
-            tag.lineTo(size.width / 2f, size.height + CARD_FOOT.toPx()); tag.lineTo(l, b); tag.lineTo(l, t + c); tag.quadraticTo(l, t, l + c, t); tag.close()
+            tag.lineTo(m + tip, b); tag.lineTo(m, size.height + CARD_FOOT.toPx()); tag.lineTo(m - tip, b); tag.lineTo(l, b); tag.lineTo(l, t + c); tag.quadraticTo(l, t, l + c, t); tag.close()
             drawPath(tag, ink.copy(alpha = 0.22f))
         }.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.TopCenter,
