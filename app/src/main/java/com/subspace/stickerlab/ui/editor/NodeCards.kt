@@ -675,9 +675,8 @@ internal object CanvasFingers {
 }
 
 /**
- * Drag on the header: moves the card (and every card selected with it), once the finger has been
- * down [PAN_WINDOW] ms (what it moved before that is caught up then). A second finger on the
- * canvas meanwhile, or while moving, makes it a pan / zoom: the move is undone and left to the canvas.
+ * Drag on the header: moves the card (and every card selected with it) at once (only wires wait,
+ * [SOCKET_GRAB]). A second finger on the canvas while moving makes it a pan / zoom: the move is undone and left to the canvas.
  */
 internal fun Modifier.headerDrag(key: Any, density: Float, onStart: () -> Unit, onMove: (Offset) -> Unit, onEnd: () -> Unit): Modifier = pointerInput(key) {
     val fingers = CanvasFingers
@@ -685,7 +684,6 @@ internal fun Modifier.headerDrag(key: Any, density: Float, onStart: () -> Unit, 
     run {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            val t0 = down.uptimeMillis
             val slop = viewConfiguration.touchSlop
             var moving = false
             var pending = Offset.Zero
@@ -700,7 +698,7 @@ internal fun Modifier.headerDrag(key: Any, density: Float, onStart: () -> Unit, 
                 val d = ch.positionChange()
                 if (!moving) {
                     pending += d
-                    if (pending.getDistance() > slop && ch.uptimeMillis - t0 >= PAN_WINDOW) {
+                    if (pending.getDistance() > slop) {
                         moving = true; start(); go(pending / density)
                     }
                 } else go(d / density)
@@ -711,15 +709,10 @@ internal fun Modifier.headerDrag(key: Any, density: Float, onStart: () -> Unit, 
                 // a pan / zoom after all: back where it was
                 cancelled -> if (moving) { mv(-moved); end() }
                 moving -> end()
-                // let go within the window after a clear move: still a move
-                pending.getDistance() > slop -> { start(); mv(pending / density); end() }
             }
         }
     }
 }
-
-/** How long a finger on a card's header waits for a second one (a pan / zoom) before it moves the card. */
-internal const val PAN_WINDOW = 300L
 
 /** How long a finger must stay on a socket before dragging it takes a wire (a quicker swipe pans the canvas). */
 internal const val SOCKET_GRAB = 260L

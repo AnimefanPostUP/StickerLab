@@ -497,6 +497,11 @@ internal fun NodeEditorPanel(
         return if (!prefs.nodeInsertMoves || w == null) insetNode(g, l, id, at)
         else insetWithRoom(ScopeView(g, sc, ::layoutOf, ::shift), g, l, id, at, w, if (grid) GRID else 0f)
     }
+    /** Node [id] put into wire [l], moved onto it at [w] (its "…" › Inset). */
+    fun insetInto(l: GLink, id: String, w: Offset) {
+        val at = viewNow().node(id)?.let { Offset(w.x - it.w / 2f, w.y - NodeLayout.HEAD - NodeLayout.ROW / 2f) } ?: w
+        ed.setGraph(false) { g -> inset(g, l, id, at) }
+    }
     /** [g] ready for [items] to be deleted: the gap they leave closed (View options › Delete moves the nodes before). */
     fun closed(g: NodeGraph, items: Set<String>): NodeGraph =
         if (prefs.nodeDeleteMoves) closeGap(ScopeView(g, sc, ::layoutOf, ::shift), items, if (grid) GRID else 0f) else g
@@ -530,6 +535,8 @@ internal fun NodeEditorPanel(
     fun moveEnd() {
         val (ids, off) = moving ?: return
         moving = null
+        // back where it was (a move that turned into a pinch): nothing changed
+        if (off.getDistance() < 0.01f) return
         ed.setGraph(false) { g ->
             g.copy(
                 nodes = g.nodes.map { if (it.id in ids) snapped(it.id, off).let { o -> it.copy(x = it.x + o.x, y = it.y + o.y) } else it },
@@ -1028,7 +1035,7 @@ internal fun NodeEditorPanel(
                 }
             }
             val errorText = errors.entries.firstOrNull()?.let { (id, msg) -> (graph.node(id)?.let { NodeLib.of(it)?.label } ?: "Graph") + ": " + msg }
-            val hint = if (insetFor != null) "Inset: tap a wire to put ${graph.node(insetFor!!)?.let { NodeLib.of(it)?.label } ?: "the node"} into it (tap empty space: cancel)" else when (mode) {
+            val hint = if (insetFor != null) "Inset: tap a wire or its circle to put ${graph.node(insetFor!!)?.let { NodeLib.of(it)?.label } ?: "the node"} into it (tap empty space: cancel)" else when (mode) {
                 EdMode.SELECT -> if (selTool == SelTool.BOX) "Box: drag a box around nodes, tap a node to add or remove it" else "Lasso: draw around nodes, tap a node to add or remove it"
                 EdMode.CONNECT -> connTool.hint + " · Line: " + listOf("Rounded", "Curved", "Straight")[graph.lineStyle.coerceIn(0, 2)]
                 EdMode.NORMAL -> null
@@ -1110,11 +1117,7 @@ internal fun NodeEditorPanel(
                                     val vv = viewNow()
                                     val hit = vv.shown().map { (l, e) -> l to distanceTo(wirePolyline(e.first, e.second, l.lane, g.styleOf(l), vv.vert(l).first, vv.vert(l).second, g.wireSlope), w) }
                                         .filter { it.second <= 16f / zoom && it.first.from != ins && it.first.to != ins }.minByOrNull { it.second }?.first
-                                    if (hit != null) {
-                                        val lay = viewNow().node(ins)
-                                        val at = lay?.let { Offset(w.x - it.w / 2f, w.y - NodeLayout.HEAD - NodeLayout.ROW / 2f) } ?: w
-                                        ed.setGraph(false) { gg -> inset(gg, hit, ins, at) }
-                                    }
+                                    if (hit != null) insetInto(hit, ins, w)
                                     insetFor = null
                                 } else if (mode == EdMode.CONNECT) {
                                     val w = toWorld(p)
@@ -1284,11 +1287,20 @@ internal fun NodeEditorPanel(
                         val h = lane ?: wirePolyline(e.first, e.second, l.lane, graph.styleOf(l), view.vert(l).first, view.vert(l).second, graph.wireSlope).let { it[it.size / 2] }
                         val s = toScreen(h)
                         val on = selLink?.same(l) == true
-                        val small = mode == EdMode.NORMAL && !on
+                        // inset: the circles are targets, so they are bigger
+                        val small = mode == EdMode.NORMAL && !on && insetFor == null
+                        val tapped by androidx.compose.runtime.rememberUpdatedState<() -> Unit>({
+                            val ins = insetFor
+                            if (ins != null) {
+                                // inset: into this wire, as if tapped on the wire itself
+                                if (l.from != ins && l.to != ins) insetInto(l, ins, h)
+                                insetFor = null
+                            } else { selLink = if (selLink?.same(l) == true) null else l; selection = emptySet() }
+                        })
                         Box(
                             Modifier.offset { androidx.compose.ui.unit.IntOffset((s.x - 11 * density).roundToInt(), (s.y - 11 * density).roundToInt()) }.size(22.dp)
                                 .pointerInput(l.from, l.out, l.to, l.input) {
-                                    detectTapGestures { selLink = if (selLink?.same(l) == true) null else l; selection = emptySet() }
+                                    detectTapGestures { tapped() }
                                 }
                                 .pointerInput(l.from, l.out, l.to, l.input, lane != null) {
                                     if (lane == null) return@pointerInput
