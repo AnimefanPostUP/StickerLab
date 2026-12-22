@@ -233,6 +233,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "One finger never moves the view (the node canvas and the unlocked preview), only two do", prefs.twoFingerPan, title = "Pan with two fingers only",
                 ) { v -> set { it.copy(twoFingerPan = v) } }
                 CompactToggle(
+                    "A corner at the bottom right of the node canvas where one finger always moves the view, also with panning set to two fingers", prefs.nodePanZone, title = "One-finger pan corner",
+                ) { v -> set { it.copy(nodePanZone = v) } }
+                CompactToggle(
                     "A node put into a wire moves the nodes before it left when there is no room for it", prefs.nodeInsertMoves, title = "Insert moves the nodes before",
                 ) { v -> set { it.copy(nodeInsertMoves = v) } }
                 CompactToggle(

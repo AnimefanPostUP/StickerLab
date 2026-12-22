@@ -310,6 +310,8 @@ Every edit goes through `NodeEd` (`NodeEditor.kt`): `change(live, f)`, `setGraph
   inset into it.
 - **Sockets**: tap an output of the selected node to preview it. Dragging an output into the
   top-right corner (shown only while dragging) previews it too. Tap an input to pick it for copy/paste.
+- **Pan corner** (`PanZone`, setting `nodePanZone`): a corner at the bottom right where one finger
+  moves the view, also with `twoFingerPan`.
 - **Deleting**: a node with a wire in and out leaves a joint on them (`deleteLeavingJoints`,
   setting `nodeDeleteJoint`, on by default).
 - **Preview**: stored as a `VIEWER` node plus `g.view`, but drawn as a circle on the start of the

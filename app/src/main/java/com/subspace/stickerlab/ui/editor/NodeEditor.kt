@@ -1402,6 +1402,12 @@ internal fun NodeEditorPanel(
                                 onClick = { appPrefs.update { it.copy(twoFingerPan = !it.twoFingerPan) } },
                             )
                             androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("One-finger pan corner", fontSize = 13.sp) },
+                                leadingIcon = { Icon(Icons.Filled.OpenWith, null, Modifier.size(18.dp)) },
+                                trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodePanZone, null) },
+                                onClick = { appPrefs.update { it.copy(nodePanZone = !it.nodePanZone) } },
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("Insert moves the nodes before", fontSize = 13.sp) },
                                 leadingIcon = { Icon(Icons.Filled.Login, null, Modifier.size(18.dp)) },
                                 trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodeInsertMoves, null) },
@@ -1432,11 +1438,16 @@ internal fun NodeEditorPanel(
                 fun cardTitle(id: String) = graph.group(id)?.name ?: graph.node(id)?.let { n -> n.title(NodeLib.of(n)?.label ?: "") } ?: ""
                 // the dock: the selected card's; while a wire is held it stays as it was (grabbing a socket selects its card)
                 val docked = remember { arrayOf<List<SockField>>(emptyList()) }
+                var dockH by remember { mutableStateOf(0) }
                 if (wire == null) docked[0] = selection.singleOrNull()?.takeIf { prefs.nodeDock }?.let { sockFields(view, it) }.orEmpty()
                 if (docked[0].isNotEmpty() && rampFor == null) SockDock(
                     cardTitle(docked[0].first().item), docked[0], spots, sockDrag, wireHeld,
-                    Modifier.align(Alignment.BottomCenter).padding(6.dp).fillMaxWidth(),
+                    Modifier.align(Alignment.BottomCenter).padding(6.dp).fillMaxWidth().onSizeChanged { dockH = it.height },
                 )
+                // the pan corner (bottom right, above the dock): one finger moves the view from there, whatever the mode
+                if (prefs.nodePanZone && rampFor == null) PanZone(
+                    Modifier.align(Alignment.BottomEnd).padding(bottom = if (docked[0].isNotEmpty()) (dockH / density).dp + 12.dp else 0.dp),
+                ) { pan += it }
                 // a wire held over a card for a moment: that card's sockets that can take it, at the top (until the wire is let go)
                 var heldCard by remember { mutableStateOf<String?>(null) }
                 val under = wire?.takeIf { prefs.nodeHoldFields && !spots.over(fingerOf(it)) }?.let { w ->
@@ -1634,6 +1645,45 @@ private fun ToolPill(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
     ) {
         Icon(icon, label, Modifier.size(15.dp), tint = if (on) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.onSurfaceVariant)
         if (on) Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.padding(start = 3.dp))
+    }
+}
+
+/**
+ * The pan corner: a quarter circle in the canvas's bottom right corner. One finger put down in it moves
+ * the view at once ([onPan]), over nodes, with a drawing tool or with panning set to two fingers; a
+ * second finger makes it the canvas's pan / zoom.
+ */
+@Composable
+private fun PanZone(modifier: Modifier, onPan: (Offset) -> Unit) {
+    val move by rememberUpdatedState(onPan)
+    var held by remember { mutableStateOf(false) }
+    val col = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(topStart = 104.dp)
+    Box(
+        modifier.size(104.dp).clip(shape)
+            .background(col.copy(alpha = if (held) 0.26f else 0.10f)).border(1.5.dp, col.copy(alpha = if (held) 1f else 0.45f), shape)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    // ours: no tap or stroke of the canvas under it
+                    down.consume()
+                    held = true
+                    try {
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            // (consumed when let go too: not a tap on the canvas)
+                            if (!ch.pressed) { ch.consume(); break }
+                            if (CanvasFingers.count > 1) break
+                            val d = ch.position - ch.previousPosition
+                            ch.consume()
+                            if (d != Offset.Zero) move(d)
+                        }
+                    } finally { held = false }
+                }
+            },
+    ) {
+        Icon(Icons.Filled.OpenWith, "Move the view with one finger", Modifier.align(Alignment.BottomEnd).padding(end = 22.dp, bottom = 22.dp).size(28.dp), tint = col.copy(alpha = if (held) 1f else 0.6f))
     }
 }
 
