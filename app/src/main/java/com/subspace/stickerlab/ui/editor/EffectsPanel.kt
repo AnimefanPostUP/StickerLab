@@ -219,10 +219,10 @@ fun EffectsPanel(
         Box(Modifier.weight(1f)) { Hint("All effects of this element are switched off (tap the FX tab to switch them on again). Each keeps its own on / off.") }
         androidx.compose.material3.TextButton(onClick = { vm.editSel { it.copy(fxOn = true) } }) { Text("Switch on", fontSize = 12.sp) }
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        // what the list is and its clipboard in one box, what is written as nodes or code in another
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // what the list is and its clipboard over one bracket, what is written as nodes or code over another
         ButtonGroup(ACT_COPY) {
-            com.subspace.stickerlab.ui.common.InfoButton(
+            GroupButton { com.subspace.stickerlab.ui.common.InfoButton(
                 when (el.kind) {
                     ElementKind.CAMERA -> "Camera effects work on the finished picture (everything the camera sees, like a filter on the output), after every element's own effects. Shown with the camera view on and in the export.\n\n"
                     ElementKind.FX_BUNDLE -> "These effects are added to every element the bundle reaches (${el.bundle.target.label.lowercase()}, see Element tab).\n\n"
@@ -233,26 +233,27 @@ fun EffectsPanel(
                     "Change the order with the arrows or drag an effect by its handle (⠿). The + on an effect's bar adds one right under it. " +
                     "Tap the blend mode on the bar to pick how the effect is mixed in. Copy effects to other elements with ⋮ or the copy button.\n\n" +
                     "Pack (in ⋮ beside + Effect, or an effect's own ⋮) moves the effects into an FX Bundle under the element.",
-            )
-            MiniButton(Icons.Filled.ContentCopy, "Copy all effects", enabled = el.mods.isNotEmpty(), tint = ACT_COPY) { vm.copyAllEffects(el.id) }
+            ) }
+            GroupButton { MiniButton(Icons.Filled.ContentCopy, "Copy all effects", enabled = el.mods.isNotEmpty(), tint = ACT_COPY) { vm.copyAllEffects(el.id) } }
             val latest = effectSlot.firstOrNull()
-            MiniButton(Icons.Filled.ContentPaste, "Paste effects as new", enabled = latest != null, tint = ACT_COPY) { latest?.let { vm.pasteEffectsAsNew(it, el.id) } }
+            GroupButton { MiniButton(Icons.Filled.ContentPaste, "Paste effects as new", enabled = latest != null, tint = ACT_COPY) { latest?.let { vm.pasteEffectsAsNew(it, el.id) } } }
         }
         val openNodes = LocalNodeEditor.current
         var importing by remember { mutableStateOf(false) }
         ButtonGroup(CODE_ORANGE) {
             // a Node effect straight away, its editor opened
-            MiniButton(Icons.Filled.AccountTree, "Add a node system", tint = CODE_ORANGE) {
+            GroupButton { MiniButton(Icons.Filled.AccountTree, "Add a node system", tint = CODE_ORANGE) {
                 vm.addMod(ModType.NODE_FX)
                 vm.ui.value.selected?.mods?.lastOrNull { it.type == ModType.NODE_FX }?.let { nm -> openNodes?.invoke(el.id, nm.id) }
-            }
+            } }
             // a Shadertoy-style shader, imported with its settings (docs/shader-import.md)
-            MiniButton(Icons.Filled.Code, "Import a shader (GLSL)", tint = CODE_ORANGE) { importing = true }
+            GroupButton { MiniButton(Icons.Filled.Code, "Import a shader (GLSL)", tint = CODE_ORANGE) { importing = true } }
         }
         if (importing) ShaderImportDialog(onAdd = { vm.addShader(it); importing = false }, onDismiss = { importing = false })
-        Spacer(Modifier.weight(1f))
-        FilledTonalButton(onClick = { vm.insertBelow = null; onAdd() }, modifier = Modifier.height(32.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
-            Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Effect", fontSize = 12.sp)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            FilledTonalButton(onClick = { vm.insertBelow = null; onAdd() }, modifier = Modifier.height(30.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)) {
+                Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Effect", fontSize = 12.sp, maxLines = 1)
+            }
         }
         // all effects as one: copy / paste / link, Pack (as the Motion tab's ⋮)
         if (host != null) MiniButton(Icons.Filled.MoreVert, "${el.name.ifBlank { el.kind.label }}: all effects (copy / paste / link / pack)") {
@@ -343,15 +344,28 @@ fun EffectsPanel(
 /** Orange: effects made of nodes or shader code. */
 private val CODE_ORANGE = Color(0xFFF08A24)
 
-/** Buttons that belong together in one box tinted with their [color]. */
+/** Buttons that belong together ([GroupButton]s): a bracket in their [color] under them. */
 @Composable
 private fun ButtonGroup(color: Color, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
     Row(
-        Modifier.height(32.dp).clip(shape).background(color.copy(alpha = 0.12f)).border(1.dp, color.copy(alpha = 0.5f), shape).padding(horizontal = 1.dp),
-        verticalAlignment = Alignment.CenterVertically, content = content,
+        Modifier.drawBehind {
+            val w = 1.5.dp.toPx(); val x = w / 2 + 1.dp.toPx(); val b = size.height - w / 2; val t = b - 4.dp.toPx(); val c = 3.dp.toPx()
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(x, t); lineTo(x, b - c); quadraticTo(x, b, x + c, b)
+                lineTo(size.width - x - c, b); quadraticTo(size.width - x, b, size.width - x, b - c); lineTo(size.width - x, t)
+            }
+            drawPath(p, color, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }.padding(bottom = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp), content = content,
     )
 }
+
+/** A button's own background in a [ButtonGroup]. */
+@Composable
+private fun GroupButton(content: @Composable () -> Unit) = Box(
+    Modifier.size(width = 28.dp, height = 30.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+    contentAlignment = Alignment.Center,
+) { content() }
 
 /** Light orange: the chip of a Background's first drawn effect, which sets the Background's blend over the scene. */
 private val SCENE_BLEND_ORANGE = Color(0xFFFFB74D)
