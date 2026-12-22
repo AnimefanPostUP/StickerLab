@@ -1099,7 +1099,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 height = addMenuHeight,
                 header = {
                     AddMenuGrip(if (fxStack != null) "Fx → Effect stack" else "Fx → ${ui.selected?.name ?: ""}", vm.appPrefs, Modifier.weight(1f))
-                    FxBlendButton(fxBlend, vm::setNewFxBlend)
+                    // with an effect being tried: its previews in every mode, as in the effects' own blend menus
+                    androidx.compose.runtime.CompositionLocalProvider(LocalBlendPreviews provides vm) {
+                        FxBlendButton(
+                            fxBlend, tried = { modes -> trying?.let { vm.triedBlend(modes) } },
+                            ownBlend = trying?.let { vm.triedEffectType() }?.let { com.subspace.stickerlab.data.ModSpecs.spec(it).blend },
+                            onBlend = vm::setNewFxBlend,
+                        )
+                    }
                     Spacer(Modifier.width(2.dp))
                     TestSplitButton(testSplit) { testSplit = it }
                     ColumnsButton(prefs.pickerColumns, columnsSetter)

@@ -1608,8 +1608,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setNewFxBlend(b: com.subspace.stickerlab.data.ModBlend?) {
         newFxBlend.value = b
         val (elId, what) = _trying.value ?: return
+        // tried in an Effect stack: there
+        triedStackFx()?.let { setTriedStackFx(it.copy(blend = b ?: it.spec.blend)); return }
         if (!what.startsWith("fx:")) return
         update { d -> d.updateElement(elId) { e -> e.updateMod(what.removePrefix("fx:")) { it.copy(blend = b ?: it.spec.blend) } } }
+    }
+
+    /** The effect being tried, as what a menu of the blend [modes] sets (its previews); null = none tried. */
+    fun triedBlend(modes: List<com.subspace.stickerlab.data.ModBlend>): BlendTarget? = _trying.value?.let { (e, w) ->
+        if (w.startsWith("fx:")) BlendTarget.Fx(e, w.removePrefix("fx:"), modes)
+        else stackTried(e, w)?.let { (t, id) -> BlendTarget.StackFx(e, t.modId, t.node, id, modes) }
     }
 
     /** Effects › Backgrounds: adds variation [style] to the selected element (also to a Background: effects stack). */
@@ -1623,14 +1631,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** A background variation [style] as an effect of Effect stack node [t]: tried for a look (shown on the preview). */
     fun tryStackBackground(t: StackTarget, style: Int) {
         discardTry()
-        val fx = backgroundMod(style).also { com.subspace.stickerlab.ui.common.Folds.set(NodeStack.foldKey(it), true) }
+        val fx = withNewBlend(backgroundMod(style)).also { com.subspace.stickerlab.ui.common.Folds.set(NodeStack.foldKey(it), true) }
         update(stackEdit(t) { it + fx })
         _trying.value = t.elId to "st:${t.modId}/${t.node}/${fx.id}"
     }
 
     /** A background variation [style] added to Effect stack node [t] (one undo step). */
     fun addStackBackground(t: StackTarget, style: Int) {
-        val fx = backgroundMod(style).also { com.subspace.stickerlab.ui.common.Folds.set(NodeStack.foldKey(it), true) }
+        val fx = withNewBlend(backgroundMod(style)).also { com.subspace.stickerlab.ui.common.Folds.set(NodeStack.foldKey(it), true) }
         edit(stackEdit(t) { it + fx })
     }
 
@@ -1715,7 +1723,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun tryStackEffect(t: StackTarget, type: ModType) {
         if (type in NodeStack.NOT_IN_STACK) return
         discardTry()
-        val fx = NodeStack.create(type)
+        val fx = withNewBlend(NodeStack.create(type))
         update(stackEdit(t) { it + fx })
         _trying.value = t.elId to "st:${t.modId}/${t.node}/${fx.id}"
     }
@@ -1723,7 +1731,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Effect [type] added to Effect stack node [t] (one undo step). */
     fun addStackEffect(t: StackTarget, type: ModType) {
         if (type in NodeStack.NOT_IN_STACK) { showMessage("Node effects and Bones can't go in an Effect stack."); return }
-        edit(stackEdit(t) { it + NodeStack.create(type) })
+        val fx = withNewBlend(NodeStack.create(type))
+        edit(stackEdit(t) { it + fx })
     }
 
     /** The effect being tried in an Effect stack node (the add menu opened from it), null = none. */
@@ -1784,10 +1793,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The type of the effect being tried (for marking it in the menu). */
     fun triedEffectType(): ModType? = _trying.value?.let { (e, w) ->
-        stackTried(e, w)?.let { (t, id) ->
-            return@let _ui.value.doc.element(e)?.mods?.firstOrNull { it.id == t.modId }?.graph?.node(t.node)?.mods?.firstOrNull { it.id == id }?.type
-        }
-        if (w.startsWith("fx:")) _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.type else null
+        if (w.startsWith("fx:")) _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.type else triedStackFx()?.type
     }
 
     // ---- rig tool (Bones) ---------------------------------------------------------------

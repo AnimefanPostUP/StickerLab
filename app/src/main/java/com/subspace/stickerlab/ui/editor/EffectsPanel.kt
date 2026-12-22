@@ -1098,11 +1098,12 @@ fun MenuSearchField(query: String, onQuery: (String) -> Unit, placeholder: Strin
 
 /**
  * The blend mode every effect added or tried from the add-effect menu gets ([blend]; null = each
- * effect's own), in the menu's title row: a tap opens the menu of them.
+ * effect's own), in the menu's title row: a tap opens the menu of them. [tried]: the effect being
+ * tried for the modes given (null: none), its previews can be switched on in the menu; [ownBlend]: the mode it has by itself.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun FxBlendButton(blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
+internal fun FxBlendButton(blend: ModBlend?, tried: (List<ModBlend>) -> BlendTarget? = { null }, ownBlend: ModBlend? = null, onBlend: (ModBlend?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val on = blend != null
     Box {
@@ -1124,7 +1125,16 @@ fun FxBlendButton(blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
                 .padding(horizontal = 8.dp),
         )
         val modes = ModBlend.entries.filter { it.general }
-        com.subspace.stickerlab.ui.common.BlendMenu(open, { open = false }, modes.map { it.label }, blend?.let { modes.indexOf(it) } ?: -1, "Blend for new effects", first = "Default (each effect's own)") { i ->
+        val target = if (open) tried(modes) else null
+        val pv = if (target != null) blendPreviewUi(true, target) else null
+        // Default looks as the effect's own mode does
+        val pics = pv?.previews?.let { p -> p[modes.indexOf(ownBlend)]?.let { own -> p + (-1 to own) } ?: p }
+        com.subspace.stickerlab.ui.common.BlendMenu(
+            open, { open = false }, modes.map { it.label }, blend?.let { modes.indexOf(it) } ?: -1, "Blend for new effects",
+            // (with pictures the tiles are narrow)
+            first = if (pv?.show == true) "Default" else "Default (each effect's own)",
+            previews = pics, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
+        ) { i ->
             onBlend(modes.getOrNull(i))
         }
     }

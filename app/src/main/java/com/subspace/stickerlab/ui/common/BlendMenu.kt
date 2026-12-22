@@ -167,7 +167,7 @@ fun blendIcon(label: String): androidx.compose.ui.graphics.vector.ImageVector = 
  * The blend modes [labels] to pick from, packed as compact buttons (no headings) that flow over the
  * menu's width in the order of [BLEND_GROUPS]; each button's gradient carries its kind's color, like the
  * nodes of the add menu, with the mode's icon ([blendIcon]). [current]: the index chosen (-1: none, or [first] when that is given).
- * [first]: an extra choice before the modes (e.g. "Default"), picked as -1.
+ * [first]: an extra choice before the modes (e.g. "Default"), picked as -1 (its picture: [previews] at -1).
  * Picking keeps the menu open (◀ ▶ step through the modes in that order); it closes on a tap outside.
  * [previews] (by index; shown while [showPreviews]): a small picture of each mode; [onShowPreviews]
  * set = the switch for them in the menu.
@@ -199,7 +199,7 @@ fun BlendMenu(
             }
             val base = MaterialTheme.colorScheme.surfaceContainerHighest
             @Composable
-            fun chip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, tint: Color, pic: androidx.compose.ui.graphics.painter.Painter?, pick: () -> Unit) {
+            fun chip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, tint: Color, pic: androidx.compose.ui.graphics.painter.Painter?, wait: Boolean = true, pick: () -> Unit) {
                 val shape = RoundedCornerShape(7.dp)
                 val bg = Modifier.clip(shape)
                     .background(Brush.linearGradient(0f to base, 0.3f to base, 1f to tint.copy(alpha = if (on) 0.95f else 0.38f), start = Offset.Zero, end = Offset.Infinite))
@@ -209,6 +209,8 @@ fun BlendMenu(
                 if (showPreviews) Column(bg.width(68.dp).padding(3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(62.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF2A2A2E)), contentAlignment = Alignment.Center) {
                         if (pic != null) androidx.compose.foundation.Image(pic, text, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                        // the extra choice may have none to wait for
+                        else if (!wait) androidx.compose.material3.Icon(icon, null, Modifier.size(22.dp), tint = tint)
                         else androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -225,7 +227,7 @@ fun BlendMenu(
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 for (i in order) {
-                    if (i < 0) chip(first!!, Icons.Filled.AutoAwesome, current < 0, MaterialTheme.colorScheme.primary, null) { onPick(-1) }
+                    if (i < 0) chip(first!!, Icons.Filled.AutoAwesome, current < 0, MaterialTheme.colorScheme.primary, previews?.get(-1), wait = false) { onPick(-1) }
                     else chip(labels[i], blendIcon(labels[i]), i == current, BLEND_GROUPS[blendGroup(labels[i])].second, previews?.get(i)) { onPick(i) }
                 }
             }
