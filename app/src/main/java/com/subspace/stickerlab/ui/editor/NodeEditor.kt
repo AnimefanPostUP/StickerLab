@@ -1052,7 +1052,8 @@ internal fun NodeEditorPanel(
             }
             // ---- canvas ----
             val bg = MaterialTheme.colorScheme.surfaceContainerLowest
-            val dot = MaterialTheme.colorScheme.outlineVariant
+            // (half as far from the background as the outlines: the grid stays behind the nodes)
+            val dot = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             val accent = MaterialTheme.colorScheme.primary
             val plain = MaterialTheme.colorScheme.outline
             val drawing = mode == EdMode.SELECT || (mode == EdMode.CONNECT && connTool != ConnTool.ADJUST)
@@ -1281,7 +1282,7 @@ internal fun NodeEditorPanel(
                 if (mode == EdMode.NORMAL || (mode == EdMode.CONNECT && connTool == ConnTool.ADJUST)) {
                     for ((l, e, c) in routes) {
                         val lane = if (graph.styleOf(l) == NodeGraph.WIRE_CURVED || view.vert(l) != (NodeSides.RIGHT to NodeSides.LEFT)) null else laneHandle(c)
-                        val h = lane ?: wirePolyline(e.first, e.second, l.lane, graph.styleOf(l), view.vert(l).first, view.vert(l).second, graph.wireSlope).let { it[it.size / 2] }
+                        val h = lane ?: wirePolyline(e.first, e.second, l.lane, graph.styleOf(l), view.vert(l).first, view.vert(l).second, graph.wireSlope).let(::polyMiddle)
                         val s = toScreen(h)
                         val on = selLink?.same(l) == true
                         // inset: the circles are targets, so they are bigger
