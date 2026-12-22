@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.Air
@@ -1193,22 +1195,35 @@ fun FxTabIcons(kind: ElementKind?, tab: Int, cell: androidx.compose.ui.unit.Dp =
     MenuTabIcons(tabs, shownFxTab(tab, kind), cell, onTab)
 }
 
-/** A menu's tabs as a pill of icon buttons ([tabs]: index, icon, label); [shown] is lit. */
+/** The pastel colors of an add menu's main categories, in their order. */
+private val TAB_PASTELS = listOf(
+    Color(0xFFC9B6FF), // lavender
+    Color(0xFFFFC2D6), // pink
+    Color(0xFFB0DCFF), // sky
+    Color(0xFFB5EBC8), // mint
+    Color(0xFFFFD6A8), // peach
+    Color(0xFFF6ECA0), // butter
+)
+
+/** A menu's tabs as a pill of icon buttons ([tabs]: index, icon, label), each in its own pastel color; [shown] is filled with it. */
 @Composable
 fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, cell: androidx.compose.ui.unit.Dp = 36.dp, onTab: (Int) -> Unit) {
     Row(
         Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        tabs.forEach { (i, icon, label) ->
+        // pastel icons vanish on a light pill: a deeper shade of them there
+        val light = MaterialTheme.colorScheme.surfaceVariant.luminance() > 0.5f
+        tabs.forEachIndexed { n, (i, icon, label) ->
             val on = i == shown
+            val pastel = TAB_PASTELS[n % TAB_PASTELS.size]
             Box(
                 Modifier.size(width = cell, height = 30.dp).clip(RoundedCornerShape(15.dp))
-                    .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .background(if (on) pastel else Color.Transparent)
                     .clickable { onTab(i) },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, label, Modifier.size(18.dp), tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(icon, label, Modifier.size(18.dp), tint = if (on) lerp(pastel, Color.Black, 0.75f) else if (light) lerp(pastel, Color.Black, 0.5f) else pastel)
             }
         }
     }
