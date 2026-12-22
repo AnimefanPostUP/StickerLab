@@ -21,4 +21,10 @@ class DebugSuiteTest {
         val s = DebugSuite(200)
         (s.benchmarks() + s.effects().take(3)).forEach { assertEquals(it.name, DebugSuite.Status.INFO, it.run().status) }
     }
+
+    @Test fun theNodeBenchmarksRun() {
+        val rows = DebugSuite(200).nodeBenchmarks()
+        assertEquals("names are the baseline's keys", rows.size, rows.map { it.name }.toSet().size)
+        rows.forEach { val r = it.run(); println("${it.name}: ${r.detail}"); assertEquals(it.name, DebugSuite.Status.INFO, r.status) }
+    }
 }

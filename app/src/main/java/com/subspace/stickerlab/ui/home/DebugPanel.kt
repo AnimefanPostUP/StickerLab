@@ -34,6 +34,7 @@ import com.subspace.stickerlab.anim.GpuFx
 import com.subspace.stickerlab.anim.LayerCache
 import com.subspace.stickerlab.anim.NativeCore
 import com.subspace.stickerlab.bench.DebugSuite
+import com.subspace.stickerlab.bench.nodeBenchmarks
 import com.subspace.stickerlab.ui.editor.Foldout
 import androidx.core.content.FileProvider
 import java.io.File
@@ -49,10 +50,12 @@ private class DebugPart(val title: String, val cases: (DebugSuite) -> List<Debug
 private const val TESTS = "Tests"
 private const val BENCH = "Benchmarks"
 private const val EFFECTS = "Every effect"
+private const val NODES = "Node effects"
 
 private val TESTS_PART = DebugPart(TESTS) { it.tests() }
 private val BENCH_PART = DebugPart(BENCH) { it.benchmarks() }
 private val EFFECTS_PART = DebugPart(EFFECTS) { it.effects() }
+private val NODES_PART = DebugPart(NODES) { it.nodeBenchmarks() }
 
 /**
  * The results, kept here (a run goes on while the settings are closed) and in a file, written after
@@ -62,11 +65,15 @@ private object DebugRun {
     var lines by mutableStateOf(listOf<DebugLine>())
     var running by mutableStateOf<String?>(null)
     var header by mutableStateOf("")
+    /** The kept baseline's details by "section/name" (empty = none). */
+    var baseline by mutableStateOf(mapOf<String, String>())
     @Volatile var stop = false
     private val main = Handler(Looper.getMainLooper())
     private var loaded = false
 
     private fun saved(context: Context) = File(context.filesDir, "debug-results.tsv")
+
+    private fun savedBaseline(context: Context) = File(context.filesDir, "debug-baseline.tsv")
 
     private fun flat(t: String) = t.replace('\t', ' ').replace('\n', ' ')
 
@@ -74,6 +81,9 @@ private object DebugRun {
     fun load(context: Context) {
         if (loaded) return
         loaded = true
+        runCatching {
+            baseline = savedBaseline(context).readLines().mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
+        }
         if (running != null) return
         runCatching {
             val all = saved(context).readLines()
@@ -135,6 +145,20 @@ private object DebugRun {
         saved(context).delete()
     }
 
+    /** The benchmark lines shown now are what later runs are compared with (until kept again). */
+    fun keepBaseline(context: Context) {
+        val now = lines.filter { it.status == DebugSuite.Status.INFO }.associate { key(it) to flat(it.detail) }
+        baseline = baseline + now
+        runCatching { savedBaseline(context).writeText(baseline.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }
+    }
+
+    fun dropBaseline(context: Context) {
+        baseline = emptyMap()
+        savedBaseline(context).delete()
+    }
+
+    fun key(l: DebugLine) = "${l.section}/${flat(l.name)}"
+
     private fun header(context: Context): String {
         val app = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
         val heat = context.getSystemService(PowerManager::class.java)?.currentThermalStatus ?: -1
@@ -144,7 +168,7 @@ private object DebugRun {
     }
 
     /** The sections in their order, those that have lines (effects slowest first). */
-    fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, BENCH, EFFECTS).mapNotNull { title ->
+    fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, BENCH, NODES, EFFECTS).mapNotNull { title ->
         val mine = lines.filter { it.section == title }
         if (mine.isEmpty()) null
         else title to if (title == EFFECTS) mine.sortedByDescending { it.detail.substringBefore(' ').replace(',', '.').toFloatOrNull() ?: 0f } else mine
@@ -158,7 +182,10 @@ private object DebugRun {
         for ((title, mine) in sections()) {
             appendLine()
             appendLine("== $title")
-            for (l in mine) appendLine("${if (l.status == DebugSuite.Status.INFO) "" else "${l.status} "}${l.name}: ${l.detail}")
+            for (l in mine) {
+                appendLine("${if (l.status == DebugSuite.Status.INFO) "" else "${l.status} "}${l.name}: ${l.detail}")
+                baseline[key(l)]?.let { appendLine("    baseline: $it") }
+            }
         }
     }
 
@@ -184,12 +211,13 @@ fun DebugSettings() {
         Note("They draw test scenes of their own (your projects are not read). Close other apps and pause the preview for steady numbers; the phone's heat changes them.")
         val busy = DebugRun.running
         FilledTonalButton(
-            { DebugRun.start(context, listOf(TESTS_PART, BENCH_PART, EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth(),
+            { DebugRun.start(context, listOf(TESTS_PART, BENCH_PART, NODES_PART, EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth(),
         ) { Text("Full run: everything (takes several minutes)", fontSize = 12.sp) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton({ DebugRun.start(context, listOf(TESTS_PART)) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Run tests", fontSize = 12.sp) }
             FilledTonalButton({ DebugRun.start(context, listOf(BENCH_PART)) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Benchmarks", fontSize = 12.sp) }
         }
+        FilledTonalButton({ DebugRun.start(context, listOf(NODES_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Node effect benchmarks", fontSize = 12.sp) }
         OutlinedButton({ DebugRun.start(context, listOf(EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Time every effect (takes minutes)", fontSize = 12.sp) }
         if (busy != null) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Running $busy", fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -199,6 +227,10 @@ fun DebugSettings() {
             OutlinedButton({ clipboard.setText(AnnotatedString(DebugRun.report())) }, modifier = Modifier.weight(1f)) { Text("Copy all", fontSize = 12.sp) }
             OutlinedButton({ DebugRun.share(context) }, modifier = Modifier.weight(1f)) { Text("Share file", fontSize = 12.sp) }
             OutlinedButton({ DebugRun.clear(context) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Clear", fontSize = 12.sp) }
+        }
+        if (DebugRun.lines.isNotEmpty() || DebugRun.baseline.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ DebugRun.keepBaseline(context) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Keep as baseline", fontSize = 12.sp) }
+            OutlinedButton({ DebugRun.dropBaseline(context) }, enabled = busy == null && DebugRun.baseline.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("Drop baseline", fontSize = 12.sp) }
         }
     }
     for ((title, mine) in DebugRun.sections()) Foldout("settings/debuglines/$title", "Results: $title (${mine.size})", Icons.Filled.Speed, defaultOpen = title != EFFECTS) {
@@ -213,6 +245,7 @@ fun DebugSettings() {
                 Text("%.1f s".format(l.seconds), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(l.detail, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            DebugRun.baseline[DebugRun.key(l)]?.let { Text("baseline: $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) }
         }
     }
 }

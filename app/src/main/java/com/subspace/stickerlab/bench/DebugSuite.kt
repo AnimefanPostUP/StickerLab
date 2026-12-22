@@ -34,7 +34,7 @@ import com.subspace.stickerlab.data.VisualMod
  * (which the unit tests do not have), and give lines of text to send back. Scenes are made here, so
  * nothing of the user's projects is read.
  */
-class DebugSuite(private val size: Int = 400) {
+class DebugSuite(internal val size: Int = 400) {
     enum class Status { PASS, FAIL, SKIP, INFO }
 
     class Result(val status: Status, val detail: String)
@@ -42,11 +42,11 @@ class DebugSuite(private val size: Int = 400) {
     /** One line of the list: [run] on a background thread. */
     class Case(val name: String, val run: () -> Result)
 
-    private val frames = 12
+    internal val frames = 12
 
     // ---- scenes ----------------------------------------------------------------------------
 
-    private val sticker: StickerSource by lazy {
+    internal val sticker: StickerSource by lazy {
         val b = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -57,16 +57,16 @@ class DebugSuite(private val size: Int = 400) {
         StickerSource { prep }
     }
 
-    private fun shape(id: String, x: Float, mods: List<VisualMod> = emptyList(), visible: Boolean = true, y: Float = 0.5f, sz: Float = 0.3f, motion: MotionSettings = MotionSettings()) = Element(
+    internal fun shape(id: String, x: Float, mods: List<VisualMod> = emptyList(), visible: Boolean = true, y: Float = 0.5f, sz: Float = 0.3f, motion: MotionSettings = MotionSettings()) = Element(
         id = id, kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()),
         transform = Transform(x = x, y = y, size = sz), mods = mods, visible = visible, motion = motion,
     )
 
-    private fun doc(vararg els: Element, camera: List<VisualMod> = emptyList()) = Migration.upgrade(
+    internal fun doc(vararg els: Element, camera: List<VisualMod> = emptyList()) = Migration.upgrade(
         AnimDoc(version = Migration.VERSION, elements = els.toList()).let { d -> d.copy(camera = d.camera.copy(mods = camera)) },
     )
 
-    private fun nodeFx(g: NodeGraph, params: Map<String, Float> = emptyMap()) =
+    internal fun nodeFx(g: NodeGraph, params: Map<String, Float> = emptyMap()) =
         VisualMod.create(ModType.NODE_FX).copy(graph = g, params = params, colors = emptyMap(), blend = ModBlend.REPLACE)
 
     private fun store(below: Boolean = false, name: String = "G") = nodeFx(
@@ -82,7 +82,7 @@ class DebugSuite(private val size: Int = 400) {
 
     private fun getFx(name: String = "G") = VisualMod.create(ModType.GRAB_PASS).copy(text = name, params = mapOf(Grabs.MODE to 1f))
 
-    private fun stacked(vararg mods: VisualMod) = nodeFx(
+    internal fun stacked(vararg mods: VisualMod) = nodeFx(
         NodeGraph(
             listOf(GNode("e", "element"), GNode("x", NodeLib.EFFECTS, mods = mods.toList()), GNode("o", NodeLib.OUTPUT)),
             listOf(GLink("e", "image", "x", "image"), GLink("x", "image", "o", "color")),
@@ -91,9 +91,9 @@ class DebugSuite(private val size: Int = 400) {
 
     // ---- drawing and comparing -------------------------------------------------------------
 
-    private fun fresh() { LayerCache.clear(); LayerHistory.clear() }
+    internal fun fresh() { LayerCache.clear(); LayerHistory.clear() }
 
-    private fun renderer(gpu: Boolean, keep: Boolean = false) = FrameRenderer(size, allowGpu = gpu, keepLayers = keep)
+    internal fun renderer(gpu: Boolean, keep: Boolean = false, size: Int = this.size) = FrameRenderer(size, allowGpu = gpu, keepLayers = keep)
 
     private fun pixels(b: Bitmap): IntArray {
         val soft = if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b
