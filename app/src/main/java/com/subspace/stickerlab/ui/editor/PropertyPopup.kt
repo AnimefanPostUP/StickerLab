@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ControlPointDuplicate
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Inventory2
@@ -182,7 +181,7 @@ fun PropertyPopupContent(
             val all = path.split('/').size == 3
             val modId = path.substringAfterLast('/')
             val iconSize = Modifier.width(48.dp).height(34.dp)
-            if (!all) IconAction(NodeAction("Duplicate", Icons.Filled.ControlPointDuplicate, ACT_COPY) {}, iconSize) { vm.select(elId); vm.duplicateMod(modId) }
+            if (!all) IconAction(NodeAction("Duplicate", Icons.Filled.LibraryAdd, ACT_COPY) {}, iconSize) { vm.select(elId); vm.duplicateMod(modId) }
             // into an FX Bundle under the element (not for a bundle's own effects or the camera's)
             val owner = doc.element(elId)
             if (owner != null && owner.kind != com.subspace.stickerlab.data.ElementKind.FX_BUNDLE && owner.id != com.subspace.stickerlab.data.AnimDoc.CAMERA_ID) {
