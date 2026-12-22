@@ -35,47 +35,104 @@ import com.subspace.stickerlab.anim.LayerCache
 import com.subspace.stickerlab.anim.NativeCore
 import com.subspace.stickerlab.bench.DebugSuite
 import com.subspace.stickerlab.ui.editor.Foldout
+import androidx.core.content.FileProvider
+import java.io.File
 
 /** The Debug tab is in the debug and preview apps, not in a release. */
 fun showsDebugTab(context: Context): Boolean = context.packageName.endsWith(".debug") || context.packageName.endsWith(".preview")
 
-/** A finished line of a run. */
-private class DebugLine(val name: String, val status: DebugSuite.Status, val detail: String, val seconds: Float)
+/** A finished line of a run, of section [section]. */
+private class DebugLine(val section: String, val name: String, val status: DebugSuite.Status, val detail: String, val seconds: Float)
 
-/** The run going on (or the last one): kept here, so it goes on while the settings are closed. */
+private class DebugPart(val title: String, val cases: (DebugSuite) -> List<DebugSuite.Case>)
+
+private const val TESTS = "Tests"
+private const val BENCH = "Benchmarks"
+private const val EFFECTS = "Every effect"
+
+private val TESTS_PART = DebugPart(TESTS) { it.tests() }
+private val BENCH_PART = DebugPart(BENCH) { it.benchmarks() }
+private val EFFECTS_PART = DebugPart(EFFECTS) { it.effects() }
+
+/**
+ * The results, kept here (a run goes on while the settings are closed) and in a file, written after
+ * every line: every section stays until it is run again, also after the app was closed or crashed.
+ */
 private object DebugRun {
-    var title by mutableStateOf("")
     var lines by mutableStateOf(listOf<DebugLine>())
     var running by mutableStateOf<String?>(null)
     var header by mutableStateOf("")
     @Volatile var stop = false
     private val main = Handler(Looper.getMainLooper())
+    private var loaded = false
 
-    fun start(context: Context, name: String, cases: (DebugSuite) -> List<DebugSuite.Case>) {
+    private fun saved(context: Context) = File(context.filesDir, "debug-results.tsv")
+
+    private fun flat(t: String) = t.replace('\t', ' ').replace('\n', ' ')
+
+    /** What was saved last (once). A line left "running" means the app ended in it. */
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
         if (running != null) return
-        stop = false; title = name; lines = emptyList(); running = "Starting…"
+        runCatching {
+            val all = saved(context).readLines()
+            header = all.firstOrNull()?.replace(" | ", "\n").orEmpty()
+            lines = all.drop(1).mapNotNull { l ->
+                val p = l.split('\t')
+                if (p.size < 5) null else DebugLine(p[0], p[1], DebugSuite.Status.valueOf(p[2]), p[3], p[4].toFloat())
+            }
+        }
+    }
+
+    private fun save(context: Context, now: List<DebugLine>) {
+        runCatching {
+            saved(context).writeText(
+                (listOf(header.replace("\n", " | ")) + now.map { "${it.section}\t${flat(it.name)}\t${it.status}\t${flat(it.detail)}\t${it.seconds}" }).joinToString("\n"),
+            )
+        }
+    }
+
+    fun start(context: Context, parts: List<DebugPart>) {
+        if (running != null) return
+        stop = false; running = "Starting…"
         header = header(context)
+        // the sections run again start over; the others stay
+        var all = lines.filter { l -> parts.none { it.title == l.section } }
+        lines = all
         LayerCache.updateBudget(context)
         Thread({
             try {
-                val list = cases(DebugSuite())
-                for ((i, c) in list.withIndex()) {
-                    if (stop) break
-                    main.post { running = "${i + 1}/${list.size}  ${c.name}" }
-                    val t0 = System.nanoTime()
-                    val r = try {
-                        c.run()
-                    } catch (e: Throwable) {
-                        DebugSuite.Result(DebugSuite.Status.FAIL, "${e.javaClass.simpleName}: ${e.message}")
+                val suite = DebugSuite()
+                for (part in parts) {
+                    val list = part.cases(suite)
+                    for ((i, c) in list.withIndex()) {
+                        if (stop) break
+                        main.post { running = "${part.title} ${i + 1}/${list.size}  ${c.name}" }
+                        // on disk before it runs: a crash of the app then names the line it was in
+                        save(context, all + DebugLine(part.title, c.name, DebugSuite.Status.FAIL, "did not finish (the app ended here)", 0f))
+                        val t0 = System.nanoTime()
+                        val r = try {
+                            c.run()
+                        } catch (e: Throwable) {
+                            DebugSuite.Result(DebugSuite.Status.FAIL, "${e.javaClass.simpleName}: ${e.message}")
+                        }
+                        all = all + DebugLine(part.title, c.name, r.status, r.detail, (System.nanoTime() - t0) / 1e9f)
+                        save(context, all)
+                        val now = all
+                        main.post { lines = now }
                     }
-                    val line = DebugLine(c.name, r.status, r.detail, (System.nanoTime() - t0) / 1e9f)
-                    main.post { lines = lines + line }
                 }
             } finally {
                 LayerCache.clear()
                 main.post { running = null }
             }
         }, "debug-run").start()
+    }
+
+    fun clear(context: Context) {
+        lines = emptyList()
+        saved(context).delete()
     }
 
     private fun header(context: Context): String {
@@ -86,47 +143,67 @@ private object DebugRun {
             "native ${NativeCore.available}, layer cache ${LayerCache.available}, heat $heat"
     }
 
-    /** What is sent back: the header and every line (benchmarks of effects slowest first). */
+    /** The sections in their order, those that have lines (effects slowest first). */
+    fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, BENCH, EFFECTS).mapNotNull { title ->
+        val mine = lines.filter { it.section == title }
+        if (mine.isEmpty()) null
+        else title to if (title == EFFECTS) mine.sortedByDescending { it.detail.substringBefore(' ').replace(',', '.').toFloatOrNull() ?: 0f } else mine
+    }
+
+    /** What is sent back: the header and every section. */
     fun report(): String = buildString {
         appendLine(header)
-        appendLine("== $title")
-        val shown = if (title == EFFECTS) lines.sortedByDescending { it.detail.substringBefore(' ').replace(',', '.').toFloatOrNull() ?: 0f } else lines
-        for (l in shown) appendLine("${if (l.status == DebugSuite.Status.INFO) "" else "${l.status} "}${l.name}: ${l.detail}")
-        if (lines.any { it.status == DebugSuite.Status.FAIL }) appendLine("${lines.count { it.status == DebugSuite.Status.FAIL }} FAILED")
+        val failed = lines.count { it.status == DebugSuite.Status.FAIL }
+        appendLine("${lines.count { it.status == DebugSuite.Status.PASS }} passed, $failed failed, ${lines.count { it.status == DebugSuite.Status.SKIP }} skipped")
+        for ((title, mine) in sections()) {
+            appendLine()
+            appendLine("== $title")
+            for (l in mine) appendLine("${if (l.status == DebugSuite.Status.INFO) "" else "${l.status} "}${l.name}: ${l.detail}")
+        }
+    }
+
+    /** The report as a file, for the share sheet. */
+    fun share(context: Context) {
+        runCatching {
+            val file = File(File(context.cacheDir, "share").apply { mkdirs() }, "stickerlab-debug.txt")
+            file.writeText(report())
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(Intent.createChooser(send, "Share results").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 }
-
-private const val TESTS = "Tests"
-private const val BENCH = "Benchmarks"
-private const val EFFECTS = "Every effect"
 
 @Composable
 fun DebugSettings() {
     val context = LocalContext.current.applicationContext
     val clipboard = LocalClipboardManager.current
-    val share = LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { DebugRun.load(context) }
     Foldout("settings/debugrun", "Tests and benchmarks", Icons.Filled.BugReport) {
         Note("They draw test scenes of their own (your projects are not read). Close other apps and pause the preview for steady numbers; the phone's heat changes them.")
         val busy = DebugRun.running
+        FilledTonalButton(
+            { DebugRun.start(context, listOf(TESTS_PART, BENCH_PART, EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth(),
+        ) { Text("Full run: everything (takes several minutes)", fontSize = 12.sp) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton({ DebugRun.start(context, TESTS) { it.tests() } }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Run tests", fontSize = 12.sp) }
-            FilledTonalButton({ DebugRun.start(context, BENCH) { it.benchmarks() } }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Benchmarks", fontSize = 12.sp) }
+            FilledTonalButton({ DebugRun.start(context, listOf(TESTS_PART)) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Run tests", fontSize = 12.sp) }
+            FilledTonalButton({ DebugRun.start(context, listOf(BENCH_PART)) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Benchmarks", fontSize = 12.sp) }
         }
-        OutlinedButton({ DebugRun.start(context, EFFECTS) { it.effects() } }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Time every effect (takes minutes)", fontSize = 12.sp) }
+        OutlinedButton({ DebugRun.start(context, listOf(EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Time every effect (takes minutes)", fontSize = 12.sp) }
         if (busy != null) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Running $busy", fontSize = 12.sp, modifier = Modifier.weight(1f))
             OutlinedButton({ DebugRun.stop = true }) { Text("Stop", fontSize = 12.sp) }
         }
         if (DebugRun.lines.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ clipboard.setText(AnnotatedString(DebugRun.report())) }, modifier = Modifier.weight(1f)) { Text("Copy results", fontSize = 12.sp) }
-            OutlinedButton({
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, DebugRun.report())
-                runCatching { share.startActivity(Intent.createChooser(send, "Share results")) }
-            }, modifier = Modifier.weight(1f)) { Text("Share", fontSize = 12.sp) }
+            OutlinedButton({ clipboard.setText(AnnotatedString(DebugRun.report())) }, modifier = Modifier.weight(1f)) { Text("Copy all", fontSize = 12.sp) }
+            OutlinedButton({ DebugRun.share(context) }, modifier = Modifier.weight(1f)) { Text("Share file", fontSize = 12.sp) }
+            OutlinedButton({ DebugRun.clear(context) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Clear", fontSize = 12.sp) }
         }
     }
-    if (DebugRun.lines.isNotEmpty()) Foldout("settings/debuglines", "Results: ${DebugRun.title}", Icons.Filled.Speed) {
-        for (l in DebugRun.lines) Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+    for ((title, mine) in DebugRun.sections()) Foldout("settings/debuglines/$title", "Results: $title (${mine.size})", Icons.Filled.Speed, defaultOpen = title != EFFECTS) {
+        // (every effect: the slowest here, all of them in the copied / shared results)
+        for (l in if (title == EFFECTS) mine.take(60) else mine) Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (l.status != DebugSuite.Status.INFO) Text(
                     l.status.name, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 6.dp),
