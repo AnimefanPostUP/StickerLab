@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Polyline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.VerticalSplit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Unarchive
@@ -350,6 +351,10 @@ internal fun NodeEditorPanel(
     onThumbs: ((selected: String?) -> Unit)? = null,
     /** Where the panel's top is (root px), as it is dragged. */
     onTop: (Float) -> Unit = {},
+    /** The node shown in the side preview (the upper screen split: the scene left, the node right); null = none of this effect. */
+    sideNode: String? = null,
+    /** The side preview switched to node (id) or off (null). */
+    onSideNode: (String?) -> Unit = {},
 ) {
     val cur by rememberUpdatedState(m)
     val graph = m.graph ?: NodeDefaults.graph
@@ -773,6 +778,10 @@ internal fun NodeEditorPanel(
             // one row of icons: preview, pack, delete
             if (firstOut != null) add(NodeAction("Preview", Icons.Filled.Visibility, Color(0xFFB69DF8), on = viewing, compact = true) {
                 viewNow().node(id)?.outPos(firstOut.key)?.let { viewOutput(id, firstOut.key, it) }
+            })
+            // beside the Preview: the node's result on the right of the upper screen, the scene left of it
+            if (firstOut != null || n.type == NodeLib.OUTPUT) add(NodeAction("Side preview", Icons.Filled.VerticalSplit, Color(0xFFB69DF8), on = sideNode == id, compact = true) {
+                onSideNode(if (sideNode == id) null else id)
             })
             if (n.type != NodeLib.OUTPUT) add(NodeAction(if (items.size > 1) "Pack ${items.size}" else "Pack", Icons.Filled.Inventory2, GROUP_COLOR, compact = true) { pack(items) })
             if (n.type != NodeLib.OUTPUT) add(NodeAction("Delete", Icons.Filled.Delete, RED, compact = true) { deleteAsking(items) })
@@ -1777,6 +1786,9 @@ internal fun NodeEditorHost(
     onPanelTop: (Float) -> Unit = {},
     /** The editor closed while previewing a node: the preview of Node effect (element, effect) is switched off. */
     onPreviewOff: (elId: String, modId: String) -> Unit = { _, _ -> },
+    /** The side preview: what it shows (element, effect, node) and its switch. */
+    side: Triple<String, String, String>? = null,
+    onSide: (Triple<String, String, String>?) -> Unit = {},
 ) {
     val (elId, modId) = open ?: return
     val mod = doc.element(elId)?.mods?.firstOrNull { it.id == modId && it.type == com.subspace.stickerlab.data.ModType.NODE_FX }
@@ -1792,6 +1804,8 @@ internal fun NodeEditorHost(
     NodeEditorPanel(
         mod, elId, doc, { nm, live -> set(elId, modId, nm, live) }, commit, onColor, onClose = { onOpen(null) }, onSave = { onSave(elId to modId) }, modifier = modifier,
         thumbs = thumbs?.value ?: NodeThumbView(), onThumbs = onThumbs?.let { f -> { sel -> f(elId, modId, sel) } }, onTop = onPanelTop,
+        sideNode = side?.takeIf { it.first == elId && it.second == modId }?.third,
+        onSideNode = { node -> onSide(node?.let { Triple(elId, modId, it) }) },
     )
 }
 

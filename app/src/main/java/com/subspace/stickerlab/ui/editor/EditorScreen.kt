@@ -61,6 +61,8 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VerticalSplit
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.FormatColorReset
@@ -377,6 +379,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         else -> null
     }?.takeIf { it > previewBounds.top + 120f }
     val splitMid = splitPanelTop?.let { previewBounds.top + (it - previewBounds.top) / 2f }
+    // the node side preview: the scene in the left half of the upper screen, the node's result in the right half
+    val sidePreview by vm.sidePreview.collectAsStateWithLifecycle()
+    val sideStrip by vm.sideStrip.collectAsStateWithLifecycle()
+    val sideOn = sidePreview != null && nodeEdit != null && ui.rigTool == null
+    val sidePad = with(density) { (if (sideOn) previewBounds.width / 2f else 0f).toDp() }
     val splitPad = with(density) { (if (splitMid == null) 0f else (previewBounds.bottom - splitMid).coerceAtLeast(0f)).toDp() }
     var settingsTab by rememberSaveable { mutableIntStateOf(0) }
     BackHandler(enabled = settingsOpen) { settingsOpen = false }
@@ -470,7 +477,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 )
             } else Column(Modifier.fillMaxSize()) {
                 // (the Test split pads the preview's bottom: the picture moves into the upper half; its bounds stay the whole box)
-                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }.padding(bottom = splitPad)) {
+                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }.padding(bottom = splitPad, end = sidePad)) {
                     LiveScope {
                         PreviewCanvas(
                             // Layers › Debug: the frame debugger's picture (drawn up to the picked element / effect)
@@ -976,6 +983,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 modifier = Modifier.align(Alignment.BottomCenter),
                 thumbs = nodeThumbs, onThumbs = vm::requestNodeThumbs, onThumbsGone = { vm.releaseNodeThumbs(); nodePanelTop = null },
                 onPanelTop = { nodePanelTop = it }, onPreviewOff = vm::nodePreviewOff,
+                side = sidePreview?.let { Triple(it.elId, it.modId, it.node) },
+                onSide = { t -> vm.setSidePreview(t?.let { EditorViewModel.SidePreview(it.first, it.second, it.third) }) },
             ) }
             // the add-motion menu: over the node editor (it also adds to a Motion stack node)
             HoverPanel(
@@ -1107,6 +1116,20 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     if (type == tried) vm.keepTry() else { vm.discardTry(); if (st != null) vm.addStackEffect(st, type) else vm.addMod(type) }
                     addEffectOpen = false; fxStack = null
                 } }
+            }
+            // the node side preview: right half of the room above the node editor
+            if (sideOn) {
+                val top = previewBounds.top
+                val bottom = minOf(previewBounds.bottom, nodePanelTop ?: previewBounds.bottom)
+                val w = previewBounds.width / 2f
+                val gap = with(density) { 4.dp.toPx() }
+                NodeSidePreview(
+                    sideStrip, indexState, doc.output.frames, sidePreview?.let { p -> doc.element(p.elId)?.mods?.firstOrNull { it.id == p.modId }?.graph?.node(p.node) },
+                    onClose = { vm.setSidePreview(null) },
+                    modifier = Modifier
+                        .offset { IntOffset((previewBounds.left - screenBounds.left + w + gap).roundToInt(), (top - screenBounds.top + gap).roundToInt()) }
+                        .size(with(density) { (w - 2 * gap).coerceAtLeast(0f).toDp() }, with(density) { (bottom - top - 2 * gap).coerceAtLeast(0f).toDp() }),
+                )
             }
             // the Test split: the settings of what is tried, between the preview (upper half) and the add menu
             if (splitPanelTop != null && splitMid != null) {
@@ -1497,5 +1520,31 @@ private fun TestSplitButton(on: Boolean, onChange: (Boolean) -> Unit) {
             Icons.Filled.Tune, if (on) "Test mode on: settings of the one tried show above the menu" else "Test mode: show the settings of the one tried above the menu",
             tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/**
+ * The node side preview: node [node]'s result (its loop [strip], in step with the playhead
+ * [index] of [frames]) on the checkerboard, its name and a ✕.
+ */
+@Composable
+private fun NodeSidePreview(
+    strip: com.subspace.stickerlab.anim.FrameStrip?, index: androidx.compose.runtime.State<Int>, frames: Int,
+    node: com.subspace.stickerlab.data.GNode?, onClose: () -> Unit, modifier: Modifier = Modifier,
+) {
+    Surface(modifier, shape = RoundedCornerShape(12.dp), color = Color(0xFF202024), shadowElevation = 4.dp) {
+        Box(Modifier.fillMaxSize()) {
+            if (strip == null) CircularProgressIndicator(Modifier.align(Alignment.Center).size(22.dp), strokeWidth = 2.dp)
+            else LiveScope {
+                val i = ((index.value.toLong() * strip.size) / frames.coerceAtLeast(1)).toInt().mod(strip.size.coerceAtLeast(1))
+                androidx.compose.foundation.Image(strip[i], node?.let { n -> com.subspace.stickerlab.anim.NodeLib.of(n)?.label } ?: "Node", Modifier.fillMaxSize().padding(6.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+            }
+            val name = node?.let { n -> n.name.ifBlank { com.subspace.stickerlab.anim.NodeLib.of(n)?.label ?: n.type } } ?: ""
+            Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.VerticalSplit, null, Modifier.size(14.dp), tint = Color(0xFFB69DF8))
+                Text(" $name", fontSize = 11.sp, color = Color.White, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Close, "Close the side preview", Modifier.size(16.dp), tint = Color.White) }
+            }
+        }
     }
 }

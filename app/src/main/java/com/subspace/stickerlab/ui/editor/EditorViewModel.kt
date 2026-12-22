@@ -71,6 +71,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicIntegerArray
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.coroutines.cancellation.CancellationException
@@ -4225,6 +4226,55 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         nodeThumbArgs = null
         clearNodeThumbs()
         nodeStillRenderer = null; nodeLiveRenderer = null
+        setSidePreview(null)
+    }
+
+    // ---- the node side preview (a node's result beside the scene, the upper screen split) ------
+
+    /** The node shown in the side preview: node [node] of Node effect [modId] on [elId]. */
+    data class SidePreview(val elId: String, val modId: String, val node: String)
+
+    private val _sidePreview = MutableStateFlow<SidePreview?>(null)
+    /** What the side preview shows (the node's "Side preview" switch); null = off, the preview is whole. */
+    val sidePreview: StateFlow<SidePreview?> = _sidePreview.asStateFlow()
+    private val _sideStrip = MutableStateFlow<com.subspace.stickerlab.anim.FrameStrip?>(null)
+    /** The side preview's loop ([THUMB_FRAMES] / the preview divisor frames over the loop); null while it is drawn first. */
+    val sideStrip: StateFlow<com.subspace.stickerlab.anim.FrameStrip?> = _sideStrip.asStateFlow()
+    private var sideJob: Job? = null
+    private var sideKey: Int? = null
+    private var sideRenderer: FrameRenderer? = null
+
+    /** Shows node [t]'s result beside the scene (null: the side preview closes). */
+    fun setSidePreview(t: SidePreview?) {
+        if (_sidePreview.value == t) return
+        _sidePreview.value = t
+        if (t == null) { sideJob?.cancel(); sideJob = null; sideKey = null; _sideStrip.value = null; sideRenderer = null; return }
+        _sideStrip.value = null; sideKey = null
+        if (sideJob?.isActive == true) return
+        sideJob = viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(_sidePreview, _ui, appPrefs.settings) { p, u, st -> Triple(p, u.doc, st.previewDivisor) }
+                .collectLatest { (p, doc, div) ->
+                    if (p == null) return@collectLatest
+                    // a slider being dragged: wait for a short pause
+                    delay(150)
+                    withContext(Dispatchers.Default) {
+                        val nt = com.subspace.stickerlab.anim.NodeThumbs
+                        val m = doc.element(p.elId)?.mods?.firstOrNull { it.id == p.modId }
+                        val g = m?.graph
+                        if (m == null || g == null || g.node(p.node) == null) { withContext(Dispatchers.Main) { setSidePreview(null) }; return@withContext }
+                        val nf = (THUMB_FRAMES / div).coerceAtLeast(1)
+                        val px = SIDE_PREVIEW_PX
+                        val key = listOf(p, nt.signature(m, p.node), nt.baseKey(doc, p.elId, p.modId), imagesVersion, nf).hashCode()
+                        if (key == sideKey && _sideStrip.value != null) return@withContext
+                        val d = nt.doc(doc, p.elId, p.modId, p.node) ?: return@withContext
+                        val r = sideRenderer?.takeIf { it.size == px } ?: FrameRenderer(px).also { sideRenderer = it }
+                        val src = StickerCache({ previews }) { el -> ceil(px * el.transform.size * 1.3f).toInt() }
+                        val strip = runCatching { com.subspace.stickerlab.anim.FrameStrip.of(List(nf) { i -> ensureActive(); r.render(src, d, i, nf) }) }.getOrNull()
+                        ensureActive()
+                        if (strip != null) { _sideStrip.value = strip; sideKey = key }
+                    }
+                }
+        }
     }
 
     /** Renders a short loop of every motion on the selected sticker (or the first one) for the Add motion menu. */
@@ -4436,6 +4486,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         /** Edge of the hierarchy rows' previews. */
         const val LAYER_PREVIEW = 96
         const val THUMB_FRAMES = 12
+        /** The side preview's size (px, square). */
+        const val SIDE_PREVIEW_PX = 512
         /** The add menus show newly drawn previews at most this often (ns). */
         private const val THUMB_PUBLISH_NS = 150_000_000L
         /** Background variation previews: size (pixels) and frames per loop. */
