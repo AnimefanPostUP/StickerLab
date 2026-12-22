@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -134,8 +135,8 @@ fun HoverPanel(
                 // (closing apart from the tools)
                 if (bars) Box(Modifier.padding(start = 6.dp).size(1.dp, 22.dp).background(MaterialTheme.colorScheme.outlineVariant))
                 if (onCancel != null) {
-                    IconButton(onClick = onCancel, modifier = button) { Icon(Icons.Filled.Close, "Close without keeping") }
-                    IconButton(onClick = onClose, modifier = button) { Icon(Icons.Filled.Check, "Keep and close", tint = MaterialTheme.colorScheme.primary) }
+                    IconButton(onClick = onCancel, modifier = button) { Icon(Icons.Filled.Close, "Close without keeping", tint = Color(0xFFE5534B)) }
+                    IconButton(onClick = onClose, modifier = button) { Icon(Icons.Filled.Check, "Keep and close", tint = Color(0xFF43A653)) }
                 } else IconButton(onClick = onClose, modifier = button) { Icon(Icons.Filled.Close, "Close") }
             }
             Column(Modifier.padding(bottom = 10.dp)) {
