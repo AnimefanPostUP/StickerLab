@@ -27,4 +27,21 @@ class DebugSuiteTest {
         assertEquals("names are the baseline's keys", rows.size, rows.map { it.name }.toSet().size)
         rows.forEach { val r = it.run(); println("${it.name}: ${r.detail}"); assertEquals(it.name, DebugSuite.Status.INFO, r.status) }
     }
+
+    @Test fun theProjectBenchmarksRun() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val sticker = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.RED) }
+        val wobble = com.subspace.stickerlab.data.MotionSettings(wobble = com.subspace.stickerlab.data.Fx(true, 0.5f, 3))
+        val doc = com.subspace.stickerlab.data.Migration.upgrade(com.subspace.stickerlab.data.AnimDoc()).let { d ->
+            d.copy(
+                editorSize = 128, output = d.output.copy(frames = 30, size = 160),
+                elements = d.elements.map { it.copy(motion = wobble, mods = listOf(com.subspace.stickerlab.data.VisualMod.create(com.subspace.stickerlab.data.ModType.BLUR))) },
+            )
+        }
+        com.subspace.stickerlab.data.LabStore.create(context, sticker, doc, "Mine")
+        val results = DebugSuite(200).projectBenchmarks(context).map { it.name to it.run() }
+        results.forEach { println("${it.first}: ${it.second.status} ${it.second.detail}") }
+        assertEquals(listOf("Mine: speed", "Mine: what costs", "Mine: loop reuse"), results.map { it.first })
+        assertEquals(listOf(DebugSuite.Status.INFO, DebugSuite.Status.INFO, DebugSuite.Status.PASS), results.map { it.second.status })
+    }
 }

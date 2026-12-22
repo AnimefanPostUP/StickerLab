@@ -89,3 +89,17 @@ numbers**, and there is no GPU here.
 
 Compare **Element → Output**, **One color node**, **Three blurs** and **Four Node effects** on the
 phone first: they show what a stage costs on the GPU and so whether 7 and 8 are worth doing.
+
+## Loop optimizer and project benchmark
+
+`core/.../anim/LoopPeriod.kt` finds what repeats within the loop (an effect with 3 cycles, a motion
+3 times a loop) and draws it once: exports and the editor's frame cache reuse whole frames when the
+scene repeats, and a repeating element reuses its layer when others do not repeat. It only reuses
+what is proven (`LoopProbeTest` draws every effect one period apart; node graphs are compared by
+their per-frame values) and only when the frame count divides: 30 frames with 3 repeats draws 10,
+40 frames with 3 repeats draws 40.
+
+Settings → Debug → "Benchmark your projects" times each project as the editor draws it (frame
+dips included), ranks what taking out each element or effect saves, and checks reused frames on
+the device's graphics chip.
+

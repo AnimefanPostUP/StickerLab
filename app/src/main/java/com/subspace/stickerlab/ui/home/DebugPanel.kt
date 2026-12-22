@@ -35,6 +35,7 @@ import com.subspace.stickerlab.anim.LayerCache
 import com.subspace.stickerlab.anim.NativeCore
 import com.subspace.stickerlab.bench.DebugSuite
 import com.subspace.stickerlab.bench.nodeBenchmarks
+import com.subspace.stickerlab.bench.projectBenchmarks
 import com.subspace.stickerlab.ui.editor.Foldout
 import androidx.core.content.FileProvider
 import java.io.File
@@ -51,11 +52,13 @@ private const val TESTS = "Tests"
 private const val BENCH = "Benchmarks"
 private const val EFFECTS = "Every effect"
 private const val NODES = "Node effects"
+private const val PROJECTS = "Your projects"
 
 private val TESTS_PART = DebugPart(TESTS) { it.tests() }
 private val BENCH_PART = DebugPart(BENCH) { it.benchmarks() }
 private val EFFECTS_PART = DebugPart(EFFECTS) { it.effects() }
 private val NODES_PART = DebugPart(NODES) { it.nodeBenchmarks() }
+private fun projectsPart(context: Context) = DebugPart(PROJECTS) { it.projectBenchmarks(context) }
 
 /**
  * The results, kept here (a run goes on while the settings are closed) and in a file, written after
@@ -168,7 +171,7 @@ private object DebugRun {
     }
 
     /** The sections in their order, those that have lines (effects slowest first). */
-    fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, BENCH, NODES, EFFECTS).mapNotNull { title ->
+    fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, BENCH, PROJECTS, NODES, EFFECTS).mapNotNull { title ->
         val mine = lines.filter { it.section == title }
         if (mine.isEmpty()) null
         else title to if (title == EFFECTS) mine.sortedByDescending { it.detail.substringBefore(' ').replace(',', '.').toFloatOrNull() ?: 0f } else mine
@@ -208,15 +211,16 @@ fun DebugSettings() {
     val clipboard = LocalClipboardManager.current
     androidx.compose.runtime.LaunchedEffect(Unit) { DebugRun.load(context) }
     Foldout("settings/debugrun", "Tests and benchmarks", Icons.Filled.BugReport) {
-        Note("They draw test scenes of their own (your projects are not read). Close other apps and pause the preview for steady numbers; the phone's heat changes them.")
+        Note("They draw test scenes of their own; only the project benchmark reads your projects (never changes them), and its results carry their titles. Close other apps and pause the preview for steady numbers; the phone's heat changes them.")
         val busy = DebugRun.running
         FilledTonalButton(
-            { DebugRun.start(context, listOf(TESTS_PART, BENCH_PART, NODES_PART, EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth(),
+            { DebugRun.start(context, listOf(TESTS_PART, BENCH_PART, projectsPart(context), NODES_PART, EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth(),
         ) { Text("Full run: everything (takes several minutes)", fontSize = 12.sp) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton({ DebugRun.start(context, listOf(TESTS_PART)) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Run tests", fontSize = 12.sp) }
             FilledTonalButton({ DebugRun.start(context, listOf(BENCH_PART)) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Benchmarks", fontSize = 12.sp) }
         }
+        FilledTonalButton({ DebugRun.start(context, listOf(projectsPart(context))) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Benchmark your projects: what costs the most", fontSize = 12.sp) }
         FilledTonalButton({ DebugRun.start(context, listOf(NODES_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Node effect benchmarks", fontSize = 12.sp) }
         OutlinedButton({ DebugRun.start(context, listOf(EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Time every effect (takes minutes)", fontSize = 12.sp) }
         if (busy != null) Row(verticalAlignment = Alignment.CenterVertically) {

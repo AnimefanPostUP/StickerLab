@@ -98,4 +98,34 @@ class LoopPeriodTest {
             assertEquals("frame $i", true, off <= 2)
         }
     }
+
+    @Test fun exportsWithReusedFramesAreTheSame() {
+        val d = doc(30, el(mods = arrayOf(hue(3))).copy(image = "sticker.png")).let { it.copy(output = it.output.copy(size = size)) }
+        assertEquals(10, period(d).scene)
+        val image = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).apply {
+            Canvas(this).drawCircle(48f, 48f, 30f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(230, 90, 60) })
+        }
+        fun export(reuse: Boolean): ByteArray {
+            val f = java.io.File.createTempFile("loop", ".gif")
+            LoopPeriod.enabled = reuse
+            try {
+                LayerCache.clear(); LayerHistory.clear()
+                kotlinx.coroutines.runBlocking {
+                    GifExport.write(mapOf("sticker.png" to image), d, f) {}
+                }
+                return f.readBytes()
+            } finally { LoopPeriod.enabled = true; f.delete() }
+        }
+        run {
+            val a = com.subspace.stickerlab.gif.GifDecoder.decode(export(true)).frames
+            val b = com.subspace.stickerlab.gif.GifDecoder.decode(export(false)).frames
+            assertEquals(30, a.size)
+            assertEquals(30, b.size)
+            for (f in a.indices) {
+                // (the rounding of a later repeat can move a channel by a level)
+                val off = a[f].indices.count { k -> (0..3).any { s -> abs(((a[f][k] ushr s * 8) and 255) - ((b[f][k] ushr s * 8) and 255)) > 3 } }
+                assertEquals("frame $f", true, off <= 2)
+            }
+        }
+    }
 }

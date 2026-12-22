@@ -31,8 +31,8 @@ import com.subspace.stickerlab.data.VisualMod
 
 /**
  * The checks and benchmarks of Settings → Debug: they run on the device, through the graphics chip
- * (which the unit tests do not have), and give lines of text to send back. Scenes are made here, so
- * nothing of the user's projects is read.
+ * (which the unit tests do not have), and give lines of text to send back. Scenes are made here;
+ * only the project benchmark ([projectBenchmarks]) reads the user's projects.
  */
 class DebugSuite(internal val size: Int = 400) {
     enum class Status { PASS, FAIL, SKIP, INFO }
