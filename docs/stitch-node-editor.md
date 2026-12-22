@@ -181,7 +181,7 @@ number keyboard open below, and "Cancel" and "OK" text buttons on the right.
 |---|---|---|
 | Panel | `NodeEditorPanel` | 58 % of the screen height, top corners 16dp, tonal elevation 4dp |
 | Toolbar | `ToolButton` | row 44dp; buttons 38dp, icons 20dp; off = 30 % alpha, on = primary |
-| Canvas | `NodeEditorPanel` | `surfaceContainerLowest`, dot grid every 24dp (dot 1.2dp), zoom 0.3–2× |
+| Canvas | `NodeEditorPanel` | `surfaceContainerLowest`, dot grid every 24dp (dot 1.2dp, `outlineVariant` at 50 %), zoom 0.3–2× |
 | Node card | `NodeCard`, `NodeLayout` | width 176dp (Reroute 84, Preview 112); header 28, setting row 28, socket row 24, foot 6; corners 8dp |
 | Sockets | `NodeCard.socket` | 11dp dot in a 24dp touch target; previewed output: white 2dp ring, 17dp |
 | Type colors | `typeColor` | number #A1A1A1, vector #7B6BE0, color #D9C83A, image #2EC4B6 |

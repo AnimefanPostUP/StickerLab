@@ -157,7 +157,7 @@ internal fun SockDock(title: String, fields: List<SockField>, spots: SockSpots, 
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (ins.isNotEmpty()) SockRow(SockSpots.DOCK, ins, spots, drag, held, Alignment.CenterStart, Modifier.weight(1f))
-            if (ins.isNotEmpty() && outs.isNotEmpty()) Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 40.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            if (ins.isNotEmpty() && outs.isNotEmpty()) Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 26.dp).background(MaterialTheme.colorScheme.outlineVariant))
             // the outputs (few) keep their room beside many inputs
             if (outs.isNotEmpty()) SockRow(SockSpots.DOCK, outs, spots, drag, held, Alignment.CenterEnd, if (ins.isEmpty()) Modifier.weight(1f) else Modifier.width(CELL_MIN * outs.size.coerceAtMost(3)))
         }
@@ -167,6 +167,10 @@ internal fun SockDock(title: String, fields: List<SockField>, spots: SockSpots, 
 /** How wide a big socket's cell is: with its name under it, at least and at most. */
 private val CELL_MIN = 54.dp
 private val CELL_MAX = 84.dp
+
+/** A big socket's dot, and with the wire over it (the finger takes the whole cell, its name too). */
+private val DOT = 7.dp
+private val DOT_OVER = 9.5.dp
 
 /**
  * [fields] beside each other in one row, at the side [align]; too many scroll sideways (swiped, or
@@ -246,11 +250,11 @@ private fun SockCell(panel: String, f: SockField, spots: SockSpots, drag: SockDr
             .padding(horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(DOT_OVER), contentAlignment = Alignment.Center) {
             // the wire over it: bigger, with a ring
             Box(
-                Modifier.size(if (over) 38.dp else 28.dp).clip(CircleShape).background(col.copy(alpha = if (f.linked || over) 1f else 0.25f))
-                    .border(if (over) 3.dp else 2.5.dp, if (over) MaterialTheme.colorScheme.onSurface else col, CircleShape),
+                Modifier.size(if (over) DOT_OVER else DOT).clip(CircleShape).background(col.copy(alpha = if (f.linked || over) 1f else 0.25f))
+                    .border(if (over) 1.5.dp else 1.dp, if (over) MaterialTheme.colorScheme.onSurface else col, CircleShape),
             )
         }
         // (always two lines high: the sockets stay level)
