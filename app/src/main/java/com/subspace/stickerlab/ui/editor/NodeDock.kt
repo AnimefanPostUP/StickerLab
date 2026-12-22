@@ -132,9 +132,8 @@ internal class SockDrag(
     val onStart: (SockField) -> Unit, val onMove: (Offset) -> Unit, val onEnd: () -> Unit,
 )
 
-/** How big a big socket's place is; half of it sticks out of the panel. */
-private val SOCK = 38.dp
-private val STICK = SOCK / 2
+/** How far the big sockets' dots stick out of the panel: half of their place. */
+private val STICK get() = DOT_OVER / 2
 
 /** The panel [name] around the fields, its edge toward the cards (the dock's top, the top panel's bottom) through the sockets' middle: takes the touches on it (the canvas behind neither pans nor deselects). */
 @Composable
@@ -162,7 +161,7 @@ internal fun SockDock(title: String, fields: List<SockField>, spots: SockSpots, 
     SockPanel(SockSpots.DOCK, spots, modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             if (ins.isNotEmpty()) SockRow(SockSpots.DOCK, ins, spots, drag, held, Alignment.CenterStart, Modifier.weight(1f))
-            if (ins.isNotEmpty() && outs.isNotEmpty()) Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 28.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            if (ins.isNotEmpty() && outs.isNotEmpty()) Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 20.dp).background(MaterialTheme.colorScheme.outlineVariant))
             // the outputs (few) keep their room beside many inputs
             if (outs.isNotEmpty()) SockRow(SockSpots.DOCK, outs, spots, drag, held, Alignment.CenterEnd, if (ins.isEmpty()) Modifier.weight(1f) else Modifier.width(CELL_MIN * outs.size.coerceAtMost(3)))
         }
@@ -178,6 +177,10 @@ internal fun SockDock(title: String, fields: List<SockField>, spots: SockSpots, 
 /** How wide a big socket's cell is: with its name, at least and at most. */
 private val CELL_MIN = 54.dp
 private val CELL_MAX = 84.dp
+
+/** A big socket's dot, and with the wire over it (the finger takes the whole cell, its name too). */
+private val DOT = 7.dp
+private val DOT_OVER = 9.5.dp
 
 /**
  * [fields] beside each other in one row, at the side [align]; too many scroll sideways (swiped, or
@@ -260,7 +263,7 @@ private fun SockCell(panel: String, f: SockField, spots: SockSpots, drag: SockDr
         val label = @Composable {
             // (always two lines high: the sockets stay level; the name next to its socket)
             Box(
-                Modifier.fillMaxWidth().height(with(LocalDensity.current) { 20.sp.toDp() }),
+                Modifier.fillMaxWidth().padding(vertical = 2.dp).height(with(LocalDensity.current) { 20.sp.toDp() }),
                 contentAlignment = if (panel == SockSpots.DOCK) Alignment.TopCenter else Alignment.BottomCenter,
             ) {
                 Text(
@@ -271,12 +274,12 @@ private fun SockCell(panel: String, f: SockField, spots: SockSpots, drag: SockDr
             }
         }
         if (panel != SockSpots.DOCK) label()
-        Box(Modifier.size(SOCK), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(DOT_OVER), contentAlignment = Alignment.Center) {
             // the wire over it: bigger, with a ring; a solid back, so the panel's edge does not run through it
             Box(
-                Modifier.size(if (over) SOCK else 28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                Modifier.size(if (over) DOT_OVER else DOT).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .background(col.copy(alpha = if (f.linked || over) 1f else 0.25f))
-                    .border(if (over) 3.dp else 2.5.dp, if (over) MaterialTheme.colorScheme.onSurface else col, CircleShape),
+                    .border(if (over) 1.5.dp else 1.dp, if (over) MaterialTheme.colorScheme.onSurface else col, CircleShape),
             )
         }
         if (panel == SockSpots.DOCK) label()
