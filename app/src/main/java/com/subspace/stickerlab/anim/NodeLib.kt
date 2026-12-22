@@ -21,6 +21,8 @@ internal enum class Implicit { NONE, UV, OBJECT, ELEMENT, ELEMENT_COLOR }
 internal enum class NodeCat(val label: String, val color: Long) {
     INPUT("Input", 0xFFB0413E), TEXTURE("Texture", 0xFFC97B2E), COLOR("Color", 0xFFB8A12C),
     CONVERTER("Converter", 0xFF3E7CB0), VECTOR("Vector", 0xFF6C4FB8), FILTER("Filter", 0xFF2E8F86),
+    /** Nodes that hold others' work (stacks of effects / motions, shaders, code, repeats): a bit special. */
+    SPECIAL("Special", 0xFFB0458F),
     OUTPUT("Output", 0xFF5A5A5A), LAYOUT("Layout", 0xFF4A4A4A),
 }
 

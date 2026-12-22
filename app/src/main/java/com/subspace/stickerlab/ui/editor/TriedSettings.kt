@@ -57,9 +57,12 @@ internal fun TriedSettings(
             val (elId, what) = trying ?: (null to "")
             val el = elId?.let { ui.doc.element(it) }
             val mod = if (el != null && what.startsWith("fx:")) el.mods.firstOrNull { it.id == what.removePrefix("fx:") } else null
+            // one tried in an Effect stack node: it lives in the node
+            val stackFx = if (el != null && what.startsWith("st:")) vm.triedStackFx() else null
             val motion = if (el != null && what.startsWith("mo:")) what.removePrefix("mo:") else null
             val title = when {
                 mod != null -> mod.title
+                stackFx != null -> stackFx.title + " · in the stack"
                 motion != null -> motionTitle(motion)
                 else -> "Test"
             }
@@ -67,19 +70,20 @@ internal fun TriedSettings(
                 Icon(Icons.Filled.Tune, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(6.dp))
                 Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (!side && (mod != null || motion != null)) Text("✓ keeps it with these settings", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                if (!side && (mod != null || motion != null || stackFx != null)) Text("✓ keeps it with these settings", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 SplitLayoutButton(!side, onLayout, MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                 when {
                     el == null || what.isEmpty() -> Hint("Tap an effect or a motion below to try it: its settings show here to test it out on the preview.")
-                    mod != null -> TriedEffectSettings(mod, el.id, vm, if (side) 1 else 2)
+                    mod != null -> TriedEffectSettings(mod, if (side) 1 else 2) { nm -> vm.update { d -> d.updateElement(el.id) { e -> e.updateMod(mod.id) { nm } } } }
+                    stackFx != null -> TriedEffectSettings(stackFx, if (side) 1 else 2) { nm -> vm.setTriedStackFx(nm) }
                     motion != null -> {
                         val spec = MotionSpecs.spec(motion)
                         if (spec == null) Hint("This motion is set up in the Motion tab once it is kept.")
                         else FxSettings(spec, el, ui.doc, vm, onPlace = {}, onTiming = {}, trial = true, columns = if (side) 1 else 2)
                     }
-                    what.startsWith("st:") -> Hint("An effect tried in an Effect stack is set on its node.")
+                    what.startsWith("st:") -> Hint("Tap an effect below to try it in the stack: its settings show here.")
                     else -> Hint("Tap an effect or a motion below to try it.")
                 }
             }
@@ -87,11 +91,10 @@ internal fun TriedSettings(
     }
 }
 
-/** The sliders, choices and colors of tried effect [m] on element [elId]: live changes only. */
+/** The sliders, choices and colors of tried effect [m], changed by [set] (live only). */
 @Composable
-private fun TriedEffectSettings(m: VisualMod, elId: String, vm: EditorViewModel, columns: Int) {
+private fun TriedEffectSettings(m: VisualMod, columns: Int, set: (VisualMod) -> Unit) {
     val spec = m.spec
-    val set: (VisualMod) -> Unit = { nm -> vm.update { d -> d.updateElement(elId) { e -> e.updateMod(m.id) { nm } } } }
     val shown = spec.params.filter { p -> p.visible?.invoke { k -> m.p(k) } != false }
     if (shown.isEmpty() && spec.colors.none { !it.hidden }) Hint("This effect has no settings to change.")
     // no property paths: the effect is only on the element for a look until it is kept

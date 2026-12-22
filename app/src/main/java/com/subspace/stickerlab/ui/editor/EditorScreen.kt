@@ -376,7 +376,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     // where the open add menu (not one for a stack node) starts: the room above it is split
     val splitPanelTop = when {
         !testSplit || ui.rigTool != null -> null
-        addEffectOpen && fxStack == null -> fxPanelTop
+        addEffectOpen -> fxPanelTop
         addMotionOpen && moStack == null -> moPanelTop
         else -> null
     }?.takeIf { it > previewBounds.top + 120f }
@@ -1109,7 +1109,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     Text(if (fxStack != null) "Fx → Effect stack" else "Fx → ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     FxTabIcons(fxKind, fxTab) { fxTab = it }
                     Spacer(Modifier.width(6.dp))
-                    if (fxStack == null) TestSplitButton(testSplit) { testSplit = it }
+                    TestSplitButton(testSplit) { testSplit = it }
                     ColumnsButton(prefs.pickerColumns, columnsSetter)
                 },
                 scroll = fxNav.scroll,
@@ -1171,7 +1171,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 val x = if (testSide) previewBounds.left + previewBounds.width / 2f else previewBounds.left
                 val w = if (testSide) previewBounds.width / 2f else previewBounds.width
                 TriedSettings(
-                    ui, vm, tryingNow?.takeIf { (e, w) -> e == ui.selected?.id && (if (addEffectOpen) w.startsWith("fx:") else w.startsWith("mo:")) },
+                    ui, vm, tryingNow?.takeIf { (e, w) -> e == ui.selected?.id && (if (addEffectOpen) w.startsWith("fx:") || w.startsWith("st:") else w.startsWith("mo:")) },
                     Modifier.offset { IntOffset((x - screenBounds.left + gap).roundToInt(), (top - screenBounds.top + gap).roundToInt()) }
                         .size(with(density) { (w - 2 * gap).coerceAtLeast(0f).toDp() }, with(density) { (splitPanelTop - top - 2 * gap).coerceAtLeast(0f).toDp() }),
                     side = testSide, onLayout = { testSide = !testSide },

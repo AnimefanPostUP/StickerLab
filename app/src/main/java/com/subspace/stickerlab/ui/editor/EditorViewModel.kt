@@ -1715,6 +1715,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         edit(stackEdit(t) { it + NodeStack.create(type) })
     }
 
+    /** The effect being tried in an Effect stack node (the add menu opened from it), null = none. */
+    fun triedStackFx(): VisualMod? = _trying.value?.let { (e, w) ->
+        stackTried(e, w)?.let { (t, id) -> _ui.value.doc.element(e)?.mods?.firstOrNull { it.id == t.modId }?.graph?.node(t.node)?.mods?.firstOrNull { it.id == id } }
+    }
+
+    /** The effect tried in an Effect stack set to [fx] (live: keeping it makes the undo step). */
+    fun setTriedStackFx(fx: VisualMod) {
+        val (e, w) = _trying.value ?: return
+        val (t, id) = stackTried(e, w) ?: return
+        if (id != fx.id) return
+        update(stackEdit(t) { l -> l.map { if (it.id == id) fx else it } })
+    }
+
     /** A tried stack effect's "st:" key: its stack and its id. */
     private fun stackTried(elId: String, what: String): Pair<StackTarget, String>? {
         if (!what.startsWith("st:")) return null

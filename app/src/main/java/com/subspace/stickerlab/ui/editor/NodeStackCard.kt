@@ -441,9 +441,10 @@ private fun StackModCard(
         if (!open) return@Column
         val spec = fx.spec
         val el = ed.elId
-        spec.params.filter { p -> p.visible?.invoke { k -> fx.p(k) } != false }.forEach { p ->
-            val own: @Composable () -> Unit = { ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key)) }
-            if (!EffectDrives.drivable(p)) { own(); return@forEach }
+        // its numbers, then its colors, then its opacity: each number with its input socket
+        @Composable
+        fun driven(p: com.subspace.stickerlab.data.ParamSpec, own: @Composable () -> Unit) {
+            if (!EffectDrives.drivable(p)) { own(); return }
             val d = EffectDrives.Drive(fx.id, p.key)
             val g = ed.graph()
             val linked = g.linkInto(n.id, d.sock) != null
@@ -458,7 +459,7 @@ private fun StackModCard(
                     Box(Modifier.weight(1f).alpha(0.5f)) { own() }
                     Box(Modifier.weight(2f)) {
                         ParamControl(
-                            p.copy(label = "${p.label} → to"), ed.mod().params[toKey] ?: EffectDrives.startTo(p, fx.p(p.key)), { v -> ed.setParam(toKey, v, true) }, ed.commit,
+                            p.copy(label = "${p.label} → to"), ed.mod().params[toKey] ?: EffectDrives.startTo(p, EffectDrives.value(fx, p.key)), { v -> ed.setParam(toKey, v, true) }, ed.commit,
                             Props.modParam(el, ed.mod().id, toKey),
                         )
                     }
@@ -469,6 +470,9 @@ private fun StackModCard(
                 if (sock != null) InputRow(n, sock, ed, ed.mod(), false, g.exposed, label = "${p.label} · factor")
             }
         }
+        spec.params.filter { p -> p.visible?.invoke { k -> fx.p(k) } != false }.forEach { p ->
+            driven(p) { ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key)) }
+        }
         spec.colors.filter { !it.hidden }.forEach { cs ->
             val path = Props.modColor(el, fx.id, cs.key)
             ColorRow(
@@ -477,10 +481,12 @@ private fun StackModCard(
                 onCustom = { ed.onColor("${fx.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path,
             )
         }
-        CompactSlider(
-            "Opacity", fx.opacity, 0f..1f, 1f, { v -> set(fx.copy(opacity = v), true) }, ed.commit,
-            icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(el, fx.id, "@opacity"),
-        )
+        driven(EffectDrives.OPACITY) {
+            CompactSlider(
+                "Opacity", fx.opacity, 0f..1f, 1f, { v -> set(fx.copy(opacity = v), true) }, ed.commit,
+                icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(el, fx.id, "@opacity"),
+            )
+        }
         if (fx.type == ModType.GRADIENT || fx.type == ModType.CURVES || spec.text != null) Text(
             "Its ${if (spec.text != null) "text" else if (fx.type == ModType.CURVES) "curves" else "gradient stops"} are edited in the Effects tab only (here: as made).",
             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp),

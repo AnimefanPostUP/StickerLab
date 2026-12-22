@@ -494,7 +494,7 @@ internal object NodeLib2 {
                 }
             },
             NodeDef(
-                NodeLib.EFFECTS, "Effect stack", NodeCat.FILTER, "Runs effects on an image, in order, as an element's effects run on it (Glow, Outline, Pixelate…). Each has its own settings; with none the image passes as it is.",
+                NodeLib.EFFECTS, "Effect stack", NodeCat.SPECIAL, "Runs effects on an image, in order, as an element's effects run on it (Glow, Outline, Pixelate…). Each has its own settings; with none the image passes as it is.",
                 listOf(iIn()), listOf(iOut()),
             ) {
                 outImg("image") { stack(img("image")) }

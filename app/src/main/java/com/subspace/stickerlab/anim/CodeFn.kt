@@ -164,7 +164,7 @@ internal object CodeFn {
         val ins = if (ok) sig!!.params.filter { !it.uv }.map { sockOf(it) } else emptyList()
         val outs = listOf(Sock("out", if (ok) sig!!.fn else "Result", if (ok) stOf(sig!!.ret, false) else ST.FLOAT), Sock("image", "Image", ST.IMAGE))
         return NodeDef(
-            TYPE, "Code function", NodeCat.FILTER,
+            TYPE, "Code function", NodeCat.SPECIAL,
             "One function written in GLSL or HLSL: its parameters are the inputs, its result the output. Wired to other code functions they are combined into one shader. Runs on the GPU only.",
             ins, outs, emptyList(),
         ) {

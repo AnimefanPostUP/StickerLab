@@ -128,6 +128,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -389,6 +390,8 @@ internal fun NodeEditorPanel(
     var pan by remember { mutableStateOf(Offset.Zero) }
     var zoom by remember { mutableFloatStateOf(0.85f) }
     var size by remember { mutableStateOf(IntSize.Zero) }
+    /** The canvas's top left on screen (root px). */
+    var canvasRoot by remember { mutableStateOf(Offset.Zero) }
     var fitted by remember { mutableStateOf<String?>("-") }
     var wire by remember { mutableStateOf<WireDrag?>(null) }
     var moving by remember { mutableStateOf<Pair<Set<String>, Offset>?>(null) }
@@ -991,6 +994,7 @@ internal fun NodeEditorPanel(
             Box(
                 Modifier.weight(1f).fillMaxWidth().clipToBounds().background(bg)
                     .onSizeChanged { size = it }
+                    .onGloballyPositioned { canvasRoot = it.positionInRoot() }
                     // counts the fingers before the cards see a move (a second one: the cards let the canvas pan / zoom)
                     .pointerInput(Unit) {
                         val fingers = CanvasFingers
@@ -1137,7 +1141,22 @@ internal fun NodeEditorPanel(
                         else addNode(def, AddReq(at + Offset(40f, -(NodeLayout.HEAD + NodeLayout.ROW / 2)), from = node to key))
                     }
                 }
-                CompositionLocalProvider(LocalSockPick provides sockPick, LocalSockQuick provides sockQuick) {
+                // a Math / Vector operation dragged onto another such card: moved there, at the place under the finger
+                val stepDrop: (String, String, Offset) -> Boolean = { from, step, root ->
+                    val w = toWorld(root - canvasRoot)
+                    val v = viewNow()
+                    val target = v.nodes.firstOrNull { l ->
+                        l.n.id != from && l.n.type in com.subspace.stickerlab.anim.MathStack.TYPES && v.boxes()[l.n.id]?.contains(w) == true
+                    }
+                    if (target == null) false else {
+                        val box = v.boxes()[target.n.id]!!
+                        val y = w.y - box.top
+                        val at = target.mrows.filter { it.key == null }.count { it.top + it.h / 2f < y }
+                        val r = MathStackEdit.moveAcross(ed.mod(), ed.graph(), from, step, target.n.id, at)
+                        if (r == null) false else { ed.change(false) { _, _ -> r }; selection = setOf(target.n.id); true }
+                    }
+                }
+                CompositionLocalProvider(LocalSockPick provides sockPick, LocalSockQuick provides sockQuick, LocalStepDrop provides stepDrop) {
                 for (lay in view.nodes) key(lay.n.id) {
                     val n = lay.n
                     NodeCard(

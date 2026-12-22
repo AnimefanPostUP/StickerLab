@@ -107,7 +107,10 @@ internal class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     fun stack(node: String): List<VisualMod> = (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty().filter { it.on && it.opacity > 0f }
 
     /** [stack] with the driven values [ov] set ([vals]: the plan's values this frame). */
-    fun stack(node: String, ov: List<EffectDrives.Override>, vals: FloatArray): List<VisualMod> = EffectDrives.apply(m, node, stack(node), ov, vals)
+    fun stack(node: String, ov: List<EffectDrives.Override>, vals: FloatArray): List<VisualMod> =
+        // a driven opacity can bring an effect at 0 in: the ones at 0 go after the drives
+        if (ov.isEmpty()) stack(node)
+        else EffectDrives.apply(m, node, (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty().filter { it.on }, ov, vals).filter { it.opacity > 0f }
 
     private val motions = HashMap<String, FloatArray>()
 

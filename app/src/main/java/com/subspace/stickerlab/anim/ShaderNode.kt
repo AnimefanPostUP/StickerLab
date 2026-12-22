@@ -89,7 +89,7 @@ internal object ShaderNode {
             props += choice(OUT, "Result", if (tr.usesInput) 1 else 0, "Replace (opaque)", "Keep element shape", "Shader alpha over element")
         }
         NodeDef(
-            TYPE, "Shader", NodeCat.FILTER,
+            TYPE, "Shader", NodeCat.SPECIAL,
             "A GLSL (Shadertoy) or HLSL shader. Its pictures and settings are sockets. Runs on the GPU only.",
             ins, listOf(iOut("image", "Image"), cOut("color", "Color")), props,
         ) {

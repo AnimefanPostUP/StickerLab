@@ -48,8 +48,14 @@ internal object EffectDrives {
 
     /** Every number value of every effect of [n]: each has its input socket at all times. */
     fun of(n: GNode): List<Found> = n.mods.flatMap { fx ->
-        fx.spec.params.filter(::drivable).map { Found(Drive(fx.id, it.key), fx, it) }
+        fx.spec.params.filter(::drivable).map { Found(Drive(fx.id, it.key), fx, it) } + Found(Drive(fx.id, OPACITY.key), fx, OPACITY)
     }
+
+    /** Every effect's opacity, as a value that can be driven too. */
+    val OPACITY = ParamSpec("@opacity", "Opacity", 0f, 1f, 1f, track = com.subspace.stickerlab.data.TrackHint.OPACITY)
+
+    /** [fx]'s value [key] (its opacity for [OPACITY]'s key). */
+    fun value(fx: VisualMod, key: String): Float = if (key == OPACITY.key) fx.opacity else fx.p(key)
 
     /**
      * The ones that do something in [g]: a wire is in their socket (or [GNode.drive] of an older
@@ -97,14 +103,21 @@ internal object EffectDrives {
         if (ov.isEmpty()) return mods
         return mods.map { fx ->
             val mine = ov.filter { it.mod == fx.id }
-            if (mine.isEmpty()) fx else fx.copy(params = fx.params + mine.mapNotNull { o ->
-                val p = fx.spec.param(o.key) ?: return@mapNotNull null
-                val from = fx.p(o.key)
+            if (mine.isEmpty()) return@map fx
+            fun driven(o: Override, p: ParamSpec, from: Float): Float {
                 val to = m.params[NodeGraph.key(node, o.to)] ?: startTo(p, from)
                 val t = vals.getOrElse(o.t) { 0f }.coerceIn(0f, 1f)
                 val v = from + (to - from) * t
-                o.key to if (p.kind == ParamKind.INT) Math.round(v).toFloat() else v
-            })
+                return if (p.kind == ParamKind.INT) Math.round(v).toFloat() else v
+            }
+            val op = mine.firstOrNull { it.key == OPACITY.key }
+            fx.copy(
+                params = fx.params + mine.filter { it.key != OPACITY.key }.mapNotNull { o ->
+                    val p = fx.spec.param(o.key) ?: return@mapNotNull null
+                    o.key to driven(o, p, fx.p(o.key))
+                },
+                opacity = op?.let { driven(it, OPACITY, fx.opacity).coerceIn(0f, 1f) } ?: fx.opacity,
+            )
         }
     }
 }

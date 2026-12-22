@@ -57,6 +57,8 @@ import com.subspace.stickerlab.anim.ST
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.NodeGraph
+import com.subspace.stickerlab.anim.NodePlans
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.subspace.stickerlab.data.VisualMod
 
 
@@ -118,6 +120,68 @@ internal object MathStackEdit {
         return null
     }
 
+    /** Operation [op] of a [from] stack as one of a [to] stack (by its name; Scale ↔ Multiply, modulo ↔ modulo); null = none matches. */
+    fun convertOp(from: String, to: String, op: Int): Int? {
+        if (from == to) return op
+        val names = if (from == MathStack.VTYPE) com.subspace.stickerlab.anim.NodeLib2.VMATH else com.subspace.stickerlab.anim.NodeLib2.MATH
+        val into = if (to == MathStack.VTYPE) com.subspace.stickerlab.anim.NodeLib2.VMATH else com.subspace.stickerlab.anim.NodeLib2.MATH
+        val name = names.getOrNull(op) ?: return null
+        val alias = when (name) {
+            "Scale" -> "Multiply"
+            "Floored modulo", "Truncated modulo" -> "Modulo"
+            "Modulo" -> "Floored modulo"
+            else -> name
+        }
+        return into.indexOf(name).takeIf { it >= 0 } ?: into.indexOf(alias).takeIf { it >= 0 }
+    }
+
+    /**
+     * [m] with operation [step] of node [fromId] moved into stack node [toId] at place [at] (its
+     * settings, values and wires go along; Math ↔ Vector: the operation converted, a number as a
+     * vector of one number and a vector as its x). Null = it cannot (no matching operation, or the
+     * last one of its node).
+     */
+    fun moveAcross(m: VisualMod, g: NodeGraph, fromId: String, step: String, toId: String, at: Int): VisualMod? {
+        val a = g.node(fromId) ?: return null
+        val b = g.node(toId) ?: return null
+        if (a.id == b.id || a.type !in MathStack.TYPES || b.type !in MathStack.TYPES) return null
+        if (MathStack.steps(a).size < 2) return null
+        val x = MathStack.sfx(step)
+        val op = NodePlans.prop(m, a.id, "op$x")
+        val newOp = convertOp(a.type, b.type, op) ?: return null
+        val id = MathStack.newId(b)
+        val to = MathStack.sfx(id)
+        val toKeys = MathStack.stepKeys(b.type).toSet()
+        val toVec = b.type == MathStack.VTYPE
+        val params = m.params.toMutableMap()
+        val ints = b.ints.toMutableMap()
+        for ((k, v) in m.params) {
+            val (base, part) = ownKey(a, k, step) ?: continue
+            if (base !in toKeys || base == "op") continue
+            when {
+                part.isEmpty() && toVec && base in setOf("b", "c") -> { params[NodeGraph.key(b.id, "$base$to.x")] = v; ints[NodeGraph.SINGLE + base + to] = true }
+                part.isNotEmpty() && !toVec -> if (part == ".x") params[NodeGraph.key(b.id, base + to)] = v
+                else -> params[NodeGraph.key(b.id, base + to + part)] = v
+            }
+        }
+        params[NodeGraph.key(b.id, "op$to")] = newOp.toFloat()
+        for (k in MathStack.extraKeys(a.type)) {
+            if (k !in toKeys) continue
+            a.ints[k + x]?.let { ints[k + to] = it }
+            if (a.type == b.type) a.ints[NodeGraph.SINGLE + k + x]?.let { ints[NodeGraph.SINGLE + k + to] = it }
+        }
+        // a vector stack's operation without own values: one number, as a new one
+        if (toVec && a.type != MathStack.VTYPE) for (k in listOf("b", "c")) ints[NodeGraph.SINGLE + k + to] = true
+        val links = g.links.filter { it.to == a.id && MathStack.split(it.input).first == step && MathStack.split(it.input).second in toKeys }
+            .map { it.copy(to = b.id, input = MathStack.split(it.input).second + to, lane = null) }
+        val st = MathStack.steps(b).toMutableList().apply { add(at.coerceIn(0, size), id) }
+        val g1 = withSteps(g, b.id, st).let { gg -> gg.copy(nodes = gg.nodes.map { if (it.id == b.id) it.copy(ints = ints) else it }) }
+        // the old place: gone with its values and wires; the wires come back on the new place
+        val gone = delete(m.copy(graph = g1, params = params), g1, g1.node(a.id)!!, step)
+        val gg = gone.graph ?: return null
+        return gone.copy(graph = gg.copy(links = gg.links + links))
+    }
+
     /** [n]'s operations with [step] moved by [by] places. */
     fun move(g: NodeGraph, n: GNode, step: String, by: Int): NodeGraph {
         val st = MathStack.steps(n).toMutableList()
@@ -144,6 +208,10 @@ internal fun MathSteps(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<St
     val density = LocalDensity.current.density
     var dragStep by remember { mutableStateOf<String?>(null) }
     var dragPx by remember { mutableStateOf(0f) }
+    var dragX by remember { mutableStateOf(0f) }
+    /** Where the finger is (root px), for a drop on another stack card. */
+    var dragRoot by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+    val across = LocalStepDrop.current
     val blocks = steps.map { s -> lay.mrows.filter { it.step == s }.sumOf { it.h.toDouble() }.toFloat() }
     val from = steps.indexOf(dragStep)
     val to = if (from < 0) -1 else run {
@@ -157,7 +225,7 @@ internal fun MathSteps(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<St
         if (from < 0) return Modifier
         val j = steps.indexOf(step)
         val dp = when {
-            j == from -> return Modifier.zIndex(1f).graphicsLayer { translationY = dragPx }
+            j == from -> return Modifier.zIndex(1f).graphicsLayer { translationY = dragPx; translationX = dragX }
             j in (from + 1)..to -> -blocks[from]
             j in to until from -> blocks[from]
             else -> 0f
@@ -166,13 +234,15 @@ internal fun MathSteps(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<St
     }
     val drop by rememberUpdatedState {
         val by = to - from
-        dragStep?.let { st -> if (by != 0) ed.setGraph(false) { g -> g.node(n.id)?.let { MathStackEdit.move(g, it, st, by) } ?: g } }
-        dragStep = null; dragPx = 0f
+        // let go over another Math / Vector card: moved there (converted between the two); else reordered here
+        val moved = dragStep?.let { st -> dragRoot?.let { r -> across?.invoke(n.id, st, r) } } == true
+        if (!moved) dragStep?.let { st -> if (by != 0) ed.setGraph(false) { g -> g.node(n.id)?.let { MathStackEdit.move(g, it, st, by) } ?: g } }
+        dragStep = null; dragPx = 0f; dragX = 0f; dragRoot = null
     }
     Column(Modifier.fillMaxWidth().padding(top = NodeLayout.M_PAD.dp)) {
         for (row in lay.mrows) key(row.step, row.key) {
             val k = row.key
-            if (k == null) StepBar(n, row, steps, lay, ed, m, opProp, glyphs, shifted(row.step), { dragStep = row.step; dragPx = 0f }, { dragPx += it }, { drop() })
+            if (k == null) StepBar(n, row, steps, lay, ed, m, opProp, glyphs, shifted(row.step), { dragStep = row.step; dragPx = 0f; dragX = 0f }, { d, root -> dragPx += d.y; dragX += d.x; dragRoot = root }, { drop() })
             else lay.ins.firstOrNull { it.key == k }?.let { s ->
                 val off = ed.prop(n.id, "off" + MathStack.sfx(row.step)) == 1
                 Box(shifted(row.step).alpha(if (off) 0.45f else 1f)) {
@@ -207,7 +277,7 @@ private fun stepLabel(key: String, label: String) = MathStack.split(key).second.
 private fun StepBar(
     n: GNode, row: MathRow, steps: List<String>, lay: NodeLayout, ed: NodeEd, m: VisualMod,
     opProp: com.subspace.stickerlab.anim.Prop, glyphs: Pair<List<String>, List<Pair<String, IntRange>>>,
-    shift: Modifier, onDragStart: () -> Unit, onDrag: (Float) -> Unit, onDragEnd: () -> Unit,
+    shift: Modifier, onDragStart: () -> Unit, onDrag: (androidx.compose.ui.geometry.Offset, androidx.compose.ui.geometry.Offset?) -> Unit, onDragEnd: () -> Unit,
 ) {
     val st = row.step
     val x = MathStack.sfx(st)
@@ -227,10 +297,15 @@ private fun StepBar(
     ) {
         Row(Modifier.weight(1f).alpha(if (off) 0.45f else 1f), verticalAlignment = Alignment.CenterVertically) {
             // the handle: drag it to move the operation
-            if (steps.size > 1) Icon(
-                Icons.Filled.DragIndicator, "Drag to reorder", tint = dim,
-                modifier = Modifier.size(width = 13.dp, height = 20.dp).pointerInput(st) {
-                    detectDragGestures(onDragStart = { start() }, onDragEnd = { end() }, onDragCancel = { end() }) { ch, d -> ch.consume(); move(d.y) }
+            // (also with one operation: it can go to another Math / Vector card)
+            var handle by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+            Icon(
+                Icons.Filled.DragIndicator, "Drag to reorder, or onto another Math / Vector node to move it there", tint = dim,
+                modifier = Modifier.size(width = 13.dp, height = 20.dp).onGloballyPositioned { handle = it }.pointerInput(st) {
+                    detectDragGestures(onDragStart = { start() }, onDragEnd = { end() }, onDragCancel = { end() }) { ch, d ->
+                        ch.consume()
+                        move(d, handle?.takeIf { it.isAttached }?.localToRoot(ch.position))
+                    }
                 },
             )
             if (steps.size > 1) Text("${i + 1}", fontSize = 9.sp, color = dim, modifier = Modifier.width(10.dp))
@@ -300,3 +375,9 @@ private fun StepMenu(n: GNode, st: String, i: Int, count: Int, clamp: Boolean, o
         }
     }
 }
+
+/**
+ * The node editor's drop of a Math / Vector operation let go away from its card: (node, operation,
+ * finger in root px) → true when it was moved into the stack card there.
+ */
+internal val LocalStepDrop = androidx.compose.runtime.compositionLocalOf<((String, String, androidx.compose.ui.geometry.Offset) -> Boolean)?> { null }

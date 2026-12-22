@@ -15,7 +15,7 @@ internal object ExtraNodes {
     val defs: List<NodeDef> = with(NodeDsl) {
         listOf(
             NodeDef(
-                REPEAT, "Repeat", NodeCat.INPUT,
+                REPEAT, "Repeat", NodeCat.SPECIAL,
                 "Draws the whole node effect Count times, each pass over the ones before. Index: which pass (0, 1, 2 …); Fraction: 0 on the first, 1 on the last. Use them to move, turn, fade or recolor each copy.",
                 listOf(fIn("count", "Count", 3f, 1f, 64f, 1f)),
                 listOf(fOut("index", "Index"), fOut("fraction", "Fraction"), fOut("total", "Count")),

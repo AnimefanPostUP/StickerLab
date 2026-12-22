@@ -27,7 +27,7 @@ internal object MotionNodes {
     val defs: List<NodeDef> = with(NodeDsl) {
         listOf(
             NodeDef(
-                STACK, "Motion stack", NodeCat.VECTOR,
+                STACK, "Motion stack", NodeCat.SPECIAL,
                 "Motions (as in the Motion tab) run on a vector each frame; also gives them as a matrix for Transform matrix nodes.",
                 listOf(vIn("vector", "Vector", implicit = Implicit.OBJECT)),
                 listOf(vOut("vector", "Vector"), mOut("matrix", "Matrix")),
