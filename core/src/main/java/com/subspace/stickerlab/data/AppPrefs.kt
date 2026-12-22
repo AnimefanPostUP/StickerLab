@@ -37,6 +37,30 @@ enum class OverlayPart(val label: String) {
 /** The mark on buttons and tiles that do something when held, so the hold actions can be found. */
 enum class HoldHint(val label: String) { OFF("Off"), HAT("Hat"), DOT("Dot"), SQUARE("Square"), TRIANGLE("Triangle") }
 
+/** What an effect's bar can show besides its name and menu ([on]: shown unless switched off, [AppSettings.fxBar]). */
+enum class FxBarItem(val label: String, val on: Boolean = true) {
+    COLOR("Color bubble", false),
+    BLEND("Blend mode"),
+    OPACITY("Opacity"),
+    SWITCH("On / off"),
+    ADD("Add under"),
+    COPY("Copy"),
+    PASTE("Paste"),
+    LINK("Link"),
+    ARROWS("Arrows"),
+    CAMERA_STATIC("Camera static", false),
+    NODES("Edit nodes"),
+}
+
+/** What a motion's bar can show besides its name and menu ([on]: shown unless switched off, [AppSettings.motionBar]). */
+enum class MotionBarItem(val label: String, val on: Boolean = true) {
+    AMOUNT("Amount", false),
+    BLEND("Additive / Overwrite"),
+    ARROWS("Arrows"),
+    SWITCH("On / off"),
+    DELETE("Remove"),
+}
+
 /** App-wide settings (not per project). */
 @Serializable
 data class AppSettings(
@@ -78,7 +102,7 @@ data class AppSettings(
     /** Hierarchy rows: the forward / backward arrow buttons. Hidden at first (stored as "layerArrowsV2": the first version defaulted to shown, this resets it once). */
     @kotlinx.serialization.SerialName("layerArrowsV2")
     val layerArrows: Boolean = false,
-    /** Effect and motion bars: the up / down arrow buttons (dragging an effect by its handle still reorders). */
+    /** Effect and motion bars: the up / down arrow buttons, as set before each had its own choice ([fxBar], [motionBar]). */
     val fxArrows: Boolean = true,
     /** Hierarchy rows: the rename button (rename stays in ⋮). */
     val layerRename: Boolean = true,
@@ -194,7 +218,16 @@ data class AppSettings(
     val favorites: Set<String> = emptySet(),
     /** Add menus: the favorites are listed first, in a section of their own (off: only marked). */
     val favoritesFirst: Boolean = false,
+    /** What the effects' bars show, where it differs from the default ([FxBarItem] by name). */
+    val fxBar: Map<String, Boolean> = emptyMap(),
+    /** The same for the motions' bars ([MotionBarItem] by name). */
+    val motionBar: Map<String, Boolean> = emptyMap(),
 ) {
+    fun shows(i: FxBarItem): Boolean = fxBar[i.name] ?: if (i == FxBarItem.ARROWS) fxArrows else i.on
+    fun shows(i: MotionBarItem): Boolean = motionBar[i.name] ?: if (i == MotionBarItem.ARROWS) fxArrows else i.on
+    fun toggled(i: FxBarItem): AppSettings = copy(fxBar = fxBar + (i.name to !shows(i)))
+    fun toggled(i: MotionBarItem): AppSettings = copy(motionBar = motionBar + (i.name to !shows(i)))
+
     /** These settings with [key] ([Favorites]) added to the favorites, or taken out when it is one. */
     fun toggleFavorite(key: String): AppSettings = copy(favorites = if (key in favorites) favorites - key else favorites + key)
 

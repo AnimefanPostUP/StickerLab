@@ -404,9 +404,21 @@ private fun MotionCard(
                 "${index + 1}. ${motionLabel(name)}", Modifier.weight(1f).clickable { toggle() },
                 fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            // what the bar shows (chosen in the motions' menus)
+            val bar = vm.appPrefs.settings.collectAsState().value
+            // how strong it is: its main setting
+            val amount = if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.AMOUNT)) MotionSpecs.spec(name)?.main?.takeIf { it.kind == ParamKind.FLOAT || it.kind == ParamKind.INT } else null
+            if (amount != null) {
+                val set = { f: Fx, live: Boolean -> vm.editSel(live) { it.copy(motion = it.motion.withFx(name, f)) } }
+                com.subspace.stickerlab.ui.common.MiniSlider(
+                    amount.label, fxGet(m.fx(name), amount.key, amount.default), amount.min..amount.max, amount.default,
+                    { v -> set(fxSet(m.fx(name), amount.key, v), true) }, vm::commit, null, { v -> (amount.format ?: "%.2f").format(v) },
+                    Props.motion(el.id, name, amount.key), Modifier.weight(0.8f).padding(horizontal = 5.dp).height(30.dp), track = trackOf(amount.track),
+                )
+            }
             // Additive / Overwrite: tap to switch
             val over = blend == com.subspace.stickerlab.data.MotionBlend.OVERWRITE
-            Box(
+            if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.BLEND)) Box(
                 Modifier.height(24.dp).clip(RoundedCornerShape(12.dp))
                     .background(if (over) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer)
                     .clickable { vm.setMotionBlend(name, if (over) com.subspace.stickerlab.data.MotionBlend.ADD else com.subspace.stickerlab.data.MotionBlend.OVERWRITE) }
@@ -415,12 +427,12 @@ private fun MotionCard(
             ) {
                 Text(if (over) "= Overwrite" else "+ Additive", fontSize = 10.sp, fontWeight = FontWeight.Medium)
             }
-            if (vm.appPrefs.settings.collectAsState().value.fxArrows) {
+            if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.ARROWS)) {
                 MiniButton(Icons.Filled.ArrowUpward, "Earlier (hold: first)", enabled = index > 0, onLongClick = { vm.moveMotionToEnd(name, up = true) }) { vm.moveMotion(name, up = true) }
                 MiniButton(Icons.Filled.ArrowDownward, "Later (hold: last)", enabled = index < count - 1, onLongClick = { vm.moveMotionToEnd(name, up = false) }) { vm.moveMotion(name, up = false) }
             }
-            MiniButton(if (on) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (on) "Switch off" else "Switch on") { vm.switchMotion(name, !on) }
-            MiniButton(Icons.Filled.Delete, "Remove") { vm.removeMotion(name) }
+            if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.SWITCH)) MiniButton(if (on) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (on) "Switch off" else "Switch on") { vm.switchMotion(name, !on) }
+            if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.DELETE)) MiniButton(Icons.Filled.Delete, "Remove") { vm.removeMotion(name) }
             LocalPropHost.current?.let { h -> MiniButton(Icons.Filled.MoreVert, "Copy / paste this motion") { h.open(Props.motionFx(el.id, name)) } }
         }
         if (open) Column(Modifier.padding(start = 4.dp, bottom = 4.dp)) {

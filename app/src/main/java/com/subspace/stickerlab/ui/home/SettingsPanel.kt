@@ -94,9 +94,6 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "The forward / backward arrows on each row (dragging still reorders)", prefs.layerArrows, title = "Arrow buttons",
                 ) { v -> set { it.copy(layerArrows = v) } }
                 CompactToggle(
-                    "The up / down arrows on each effect and motion bar (dragging an effect by its handle still reorders)", prefs.fxArrows, title = "Arrows on effects and motions",
-                ) { v -> set { it.copy(fxArrows = v) } }
-                CompactToggle(
                     "The rename button on each row (rename stays in ⋮)", prefs.layerRename, title = "Rename button",
                 ) { v -> set { it.copy(layerRename = v) } }
             }
