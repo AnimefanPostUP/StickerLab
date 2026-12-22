@@ -437,7 +437,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
 
     // typing into a panel's field happens in a box right above the keyboard (it covers the panels)
     val typing = remember { com.subspace.stickerlab.ui.common.TypingHost() }
-    androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalTypingHost provides typing) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.subspace.stickerlab.ui.common.LocalTypingHost provides typing,
+        // the blend menus stay under the picture (over the timeline is fine), wherever the node editor has pushed it
+        com.subspace.stickerlab.ui.common.LocalMenuTop provides remember { { if (nodeEdit != null) minOf(previewBounds.bottom, nodePanelTop ?: previewBounds.bottom) else previewBounds.bottom } },
+    ) {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -999,6 +1003,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             // search in the add-effect menu (the field under its title row), and the blend it adds effects with
             var fxQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
             var moQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+            // the search fields, opened from the menus' title rows (they stay while something is typed in)
+            var fxSearch by remember { mutableStateOf(false) }
+            var moSearch by remember { mutableStateOf(false) }
+            LaunchedEffect(addEffectOpen) { if (!addEffectOpen) fxSearch = false }
+            LaunchedEffect(addMotionOpen) { if (!addMotionOpen) moSearch = false }
             val fxBlend by vm.newFxBlend.collectAsStateWithLifecycle()
             // both add menus closed for a while (not just between two adds): their previews (one
             // strip per effect type, some 200 MB) are let go, and come back from the disk cache
@@ -1029,6 +1038,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 height = addMenuHeight,
                 header = {
                     AddMenuGrip(if (moStack != null) "Add motion → Motion stack" else "Add motion to ${ui.selected?.name ?: ""}", vm.appPrefs, Modifier.weight(1f))
+                    val searching = moSearch || moQuery.isNotEmpty()
+                    MenuSearchButton(searching) { moSearch = !searching; moQuery = "" }
                     if (moStack == null) TestSplitButton(testSplit) { testSplit = it }
                 },
                 scroll = moNav.scroll,
@@ -1045,13 +1056,16 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 },
                 bars = true,
                 subHeader = {
-                    com.subspace.stickerlab.ui.common.MenuBar {
-                        MenuSearchField(moQuery, { moQuery = it }, "Search motions", Modifier.weight(1f))
+                    if (moSearch || moQuery.isNotEmpty()) com.subspace.stickerlab.ui.common.MenuBar {
+                        MenuSearchField(moQuery, { moQuery = it }, "Search motions", Modifier.weight(1f), focus = moSearch) { if (moQuery.isBlank()) { moQuery = ""; moSearch = false } }
                     }
                 },
                 contentHeader = {
                     // the tabs, then the sub navbar: the kinds of motions of the one shown (hidden while searching both tabs)
-                    PickerListHeader(moQuery.isNotBlank(), prefs.pickerColumns, columnsSetter, tabs = { MotionTabIcons(moTab) { moTab = it } }) {
+                    PickerListHeader(
+                        moQuery.isNotBlank(), prefs.pickerColumns, columnsSetter,
+                        favorite = (if (moStack != null) moTried else trying?.second?.takeIf { it.startsWith("mo:") }?.removePrefix("mo:"))?.let { com.subspace.stickerlab.data.Favorites.motion(it) },
+                        onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst, tabs = { MotionTabIcons(moTab) { moTab = it } }) {
                         MotionPageBar(moTab, shownMotionPage(moTab, moPages[moTab]), all = moAll[moTab] == true, onAll = { moAll[moTab] = true }) {
                             moAll[moTab] = false; moPages[moTab] = it
                         }
@@ -1106,6 +1120,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         )
                     }
                     Spacer(Modifier.width(2.dp))
+                    val searching = fxSearch || fxQuery.isNotEmpty()
+                    MenuSearchButton(searching) { fxSearch = !searching; fxQuery = "" }
                     TestSplitButton(testSplit) { testSplit = it }
                 },
                 scroll = fxNav.scroll,
@@ -1122,12 +1138,17 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 },
                 bars = true,
                 subHeader = {
-                    com.subspace.stickerlab.ui.common.MenuBar { MenuSearchField(fxQuery, { fxQuery = it }, "Search effects", Modifier.weight(1f)) }
+                    if (fxSearch || fxQuery.isNotEmpty()) com.subspace.stickerlab.ui.common.MenuBar {
+                        MenuSearchField(fxQuery, { fxQuery = it }, "Search effects", Modifier.weight(1f), focus = fxSearch) { if (fxQuery.isBlank()) { fxQuery = ""; fxSearch = false } }
+                    }
                 },
                 contentHeader = {
                     // the tabs, then the sub navbar: the kinds of effects of the one shown (hidden while searching every tab);
                     // six tabs: narrow, so the kinds keep room
-                    PickerListHeader(fxQuery.isNotBlank(), prefs.pickerColumns, columnsSetter, tabs = { FxTabIcons(fxKind, fxTab, cell = 27.dp) { fxTab = it } }) {
+                    PickerListHeader(
+                        fxQuery.isNotBlank(), prefs.pickerColumns, columnsSetter,
+                        favorite = trying?.let { vm.triedBackground()?.let { i -> com.subspace.stickerlab.data.Favorites.bg(i) } ?: vm.triedEffectType()?.let { t -> com.subspace.stickerlab.data.Favorites.fx(t) } },
+                        onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst, tabs = { FxTabIcons(fxKind, fxTab, cell = 27.dp) { fxTab = it } }) {
                         val t = shownFxTab(fxTab, fxKind)
                         FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }) { fxAll[t] = false; fxPages[t] = it }
                     }
@@ -1172,7 +1193,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     ui, vm, tryingNow?.takeIf { (e, w) -> e == ui.selected?.id && (if (addEffectOpen) w.startsWith("fx:") || w.startsWith("st:") else w.startsWith("mo:")) },
                     Modifier.offset { IntOffset((x - screenBounds.left + gap).roundToInt(), (top - screenBounds.top + gap).roundToInt()) }
                         .size(with(density) { (w - 2 * gap).coerceAtLeast(0f).toDp() }, with(density) { (splitPanelTop - top - 2 * gap).coerceAtLeast(0f).toDp() }),
-                    side = testSide, onLayout = { testSide = !testSide },
+                    side = testSide, onLayout = { testSide = !testSide }, onColor = { openColor(it) },
                 )
             }
             // the particle shape / trail texture menu (try, ✓ keeps, ✕ puts back)
@@ -1543,6 +1564,14 @@ private fun PerfOverlay(p: PerfStats, modifier: Modifier = Modifier) {
                 )
             }
         }
+    }
+}
+
+/** The magnifier in an add menu's title row: opens the search field under it, closes it again ([on]: it is open). */
+@Composable
+private fun MenuSearchButton(on: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+        Icon(Icons.Filled.Search, if (on) "Close the search" else "Search", tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

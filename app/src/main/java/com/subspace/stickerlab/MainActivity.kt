@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
             StickerTheme {
                 val prefs by AppPrefs.get(this).settings.collectAsState()
                 androidx.compose.runtime.SideEffect { com.subspace.stickerlab.ui.common.SliderLook.compact = prefs.compactSliders }
-                CompositionLocalProvider(LocalDoubleTapReset provides prefs.doubleTapReset, com.subspace.stickerlab.ui.common.LocalPackSliders provides prefs.packSliders, com.subspace.stickerlab.ui.editor.LocalCompactTiles provides prefs.compactTiles, com.subspace.stickerlab.ui.common.LocalBundleTabs provides prefs.bundleTabs, LocalHoldHint provides prefs.holdHint) {
+                CompositionLocalProvider(LocalDoubleTapReset provides prefs.doubleTapReset, com.subspace.stickerlab.ui.common.LocalPackSliders provides prefs.packSliders, com.subspace.stickerlab.ui.editor.LocalCompactTiles provides prefs.compactTiles, com.subspace.stickerlab.ui.editor.LocalFavorites provides com.subspace.stickerlab.ui.editor.FavoriteMarks(prefs.favorites, prefs.favoritesFirst), com.subspace.stickerlab.ui.common.LocalBundleTabs provides prefs.bundleTabs, LocalHoldHint provides prefs.holdHint) {
                     AppNav(shared.value) { shared.value = null }
                 }
             }

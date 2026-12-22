@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.material.icons.filled.FilterVintage
@@ -117,6 +118,7 @@ import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.BorderStyle
@@ -1033,11 +1035,12 @@ fun AddEffectGrid(
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
     val bs = com.subspace.stickerlab.anim.BgStyles
+    val marks = LocalFavorites.current
     @Composable
     fun bgTiles(indices: List<Int>) = ColumnGrid(indices, columns) { i ->
         val st = bs.styles[i]
         PickerTile(
-            st.name, preview = i == triedBg, dim = false, picture = Color(st.colors[0]),
+            st.name, favorite = com.subspace.stickerlab.data.Favorites.bg(i) in marks, preview = i == triedBg, dim = false, picture = Color(st.colors[0]),
             onClick = { if (onTryBg == null || i == triedBg) onPickBg?.invoke(i) else onTryBg(i) },
             onHold = null,
         ) {
@@ -1049,6 +1052,19 @@ fun AddEffectGrid(
             }
         }
     }
+    // the favorites among [fx] and [bg] in a section over the others ("Favorites first")
+    @Composable
+    fun favoriteSection(fx: List<com.subspace.stickerlab.data.ModSpec>, bg: List<Int>) {
+        if (fx.isEmpty() && bg.isEmpty()) return
+        PickerSection(0, FAVORITES_TITLE, nav) {
+            if (bg.isNotEmpty()) bgTiles(bg)
+            if (fx.isNotEmpty()) EffectTiles(fx, columns, previews, tick, tried, onTry, onPick)
+        }
+    }
+    fun liftFx(l: List<Pair<FxCat, List<com.subspace.stickerlab.data.ModSpec>>>) =
+        if (marks.first) l.flatMap { it.second }.filter { com.subspace.stickerlab.data.Favorites.fx(it.type) in marks }.distinct() else emptyList()
+    fun liftBg(l: List<Int>) = if (marks.first) l.filter { com.subspace.stickerlab.data.Favorites.bg(it) in marks } else emptyList()
+    val favoriteGroup = listOf(FAVORITES_TITLE to Icons.Filled.Star)
     val q = query.trim().lowercase()
     if (q.isNotEmpty()) {
         // searching: the matches of all tabs, by name or by their group's / category's name
@@ -1057,20 +1073,26 @@ fun AddEffectGrid(
         // a match's category with its page, so it can be found again without searching
         fun found(c: FxCat) = if (FxPage.of(c.tab).size > 1) "${c.page.label} › ${c.label}" else c.label
         val tabNames = mapOf(FxTab.EFFECTS to "Effects", FxTab.BACKGROUNDS to "Backgrounds", FxTab.TEXT to "Text", FxTab.DECALS to "Decals", FxTab.SCREEN to "Screen space", FxTab.BORDERS to "Borders")
-        val fx = menuCats(kind).filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }
+        val fxHits = menuCats(kind).filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }
             .map { (c, l) -> c to l.filter { hit(it.label, c.label, c.page.label, tabNames[c.tab].orEmpty()) } }.filter { it.second.isNotEmpty() }
-        val bgs = bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci && hit(bs.styles[it].name, bs.CATEGORIES[ci]) } }
+        val bgHits = bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci && hit(bs.styles[it].name, bs.CATEGORIES[ci]) } }
             .filter { it.second.isNotEmpty() }
+        val favFx = liftFx(fxHits)
+        val favBg = liftBg(bgHits.flatMap { it.second })
+        val fx = com.subspace.stickerlab.data.Favorites.without(fxHits, favFx)
+        val bgs = com.subspace.stickerlab.data.Favorites.without(bgHits, favBg)
+        val at = if (favFx.isEmpty() && favBg.isEmpty()) 0 else 1
         if (nav != null) androidx.compose.runtime.SideEffect {
-            nav.groups = fx.map { (c, _) -> found(c) to catIcon(c) } + bgs.map { (ci, _) -> bs.CATEGORIES[ci] to bgCategoryIcon(ci) }
+            nav.groups = favoriteGroup.take(at) + fx.map { (c, _) -> found(c) to catIcon(c) } + bgs.map { (ci, _) -> bs.CATEGORIES[ci] to bgCategoryIcon(ci) }
         }
+        favoriteSection(favFx, favBg)
         fx.forEachIndexed { i, (c, specs) ->
-            PickerSection(i, found(c), nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
+            PickerSection(at + i, found(c), nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
         }
         bgs.forEachIndexed { i, (ci, list) ->
-            PickerSection(fx.size + i, bs.CATEGORIES[ci], nav) { bgTiles(list) }
+            PickerSection(at + fx.size + i, bs.CATEGORIES[ci], nav) { bgTiles(list) }
         }
-        if (fx.isEmpty() && bgs.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
+        if (fxHits.isEmpty() && bgHits.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
         return
     }
     // tabs (icons in the title row): the normal effects, the backgrounds and the effects only a text has
@@ -1080,16 +1102,22 @@ fun AddEffectGrid(
     if (bgTab) {
         // the page's Background variations by category, then what fills the frame (pattern, weather, particles, frames)
         val pg = shownFxPage(FxTab.BACKGROUNDS, page)
-        val variations = if (allPages) FxPage.of(FxTab.BACKGROUNDS).flatMap { BgPages.of(it) } else BgPages.of(pg)
-        val own = menuCats(kind).filter { if (allPages) it.first.tab == FxTab.BACKGROUNDS else it.first.page == pg }
+        // (the tab's favorites, whichever page is picked)
+        val every = FxPage.of(FxTab.BACKGROUNDS).flatMap { BgPages.of(it) }
+        val favFx = liftFx(menuCats(kind).filter { it.first.tab == FxTab.BACKGROUNDS })
+        val favBg = liftBg(every.flatMap { ci -> bs.styles.indices.filter { bs.styles[it].cat == ci } })
+        val at = if (favFx.isEmpty() && favBg.isEmpty()) 0 else 1
+        val variations = com.subspace.stickerlab.data.Favorites.without((if (allPages) every else BgPages.of(pg)).map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci } }, favBg)
+        val own = com.subspace.stickerlab.data.Favorites.without(menuCats(kind).filter { if (allPages) it.first.tab == FxTab.BACKGROUNDS else it.first.page == pg }, favFx)
         if (nav != null) androidx.compose.runtime.SideEffect {
-            nav.groups = variations.map { i -> bs.CATEGORIES[i] to bgCategoryIcon(i) } + own.map { (c, _) -> c.label to catIcon(c) }
+            nav.groups = favoriteGroup.take(at) + variations.map { (i, _) -> bs.CATEGORIES[i] to bgCategoryIcon(i) } + own.map { (c, _) -> c.label to catIcon(c) }
         }
-        variations.forEachIndexed { i, ci ->
-            PickerSection(i, bs.CATEGORIES[ci], nav) { bgTiles(bs.styles.indices.filter { bs.styles[it].cat == ci }) }
+        favoriteSection(favFx, favBg)
+        variations.forEachIndexed { i, (ci, list) ->
+            PickerSection(at + i, bs.CATEGORIES[ci], nav) { bgTiles(list) }
         }
         own.forEachIndexed { i, (c, specs) ->
-            PickerSection(variations.size + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
+            PickerSection(at + variations.size + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
         }
         Hint("Backgrounds fill the frame behind the element (Blend: Over lays them on top). Tap one to try it; tap it again or ✓ to keep it.")
         return
@@ -1101,13 +1129,18 @@ fun AddEffectGrid(
     val shownTab = when { textTab -> FxTab.TEXT; decalTab -> FxTab.DECALS; screenTab -> FxTab.SCREEN; borderTab -> FxTab.BORDERS; else -> FxTab.EFFECTS }
     // only the categories of the page picked in the sub navbar
     val pg = shownFxPage(shownTab, page)
-    val groups = if (allPages) {
+    val inPages = if (allPages) {
         val order = FxPage.of(shownTab)
         menuCats(kind).filter { it.first.page in order }.sortedBy { order.indexOf(it.first.page) }
     } else menuCats(kind).filter { it.first.page == pg }
-    if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { (c, _) -> c.label to catIcon(c) } }
+    // (the tab's favorites, whichever page is picked)
+    val favs = liftFx(menuCats(kind).filter { it.first.tab == shownTab })
+    val at = if (favs.isEmpty()) 0 else 1
+    val groups = com.subspace.stickerlab.data.Favorites.without(inPages, favs)
+    if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = favoriteGroup.take(at) + groups.map { (c, _) -> c.label to catIcon(c) } }
+    favoriteSection(favs, emptyList())
     groups.forEachIndexed { i, (c, specs) ->
-        PickerSection(i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
+        PickerSection(at + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
     }
     if (borderTab) Hint("Borders are drawn around the frame and cut off the element outside them (turn off Cut off outside to keep it). Their blend mode applies to the border itself. Tap one to try it; tap it again or ✓ to keep it.")
     else if (screenTab) Hint("Screen space effects sit on the screen, not in the scene: camera moves and zooms do not move or cut them. Tap one to try it; tap it again or ✓ to keep it.")
@@ -1175,7 +1208,15 @@ fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, cell:
 
 /** A small search field for the add menus' second row; [placeholder] shows while it is empty. */
 @Composable
-fun MenuSearchField(query: String, onQuery: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+fun MenuSearchField(
+    query: String, onQuery: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier,
+    /** Typing starts as soon as it shows (it was opened to search). */
+    focus: Boolean = false,
+    /** Typing ended. */
+    onDone: () -> Unit = {},
+) {
+    val focuser = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (focus) LaunchedEffect(Unit) { runCatching { focuser.requestFocus() } }
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier.height(28.dp).clip(RoundedCornerShape(8.dp))
@@ -1191,7 +1232,7 @@ fun MenuSearchField(query: String, onQuery: (String) -> Unit, placeholder: Strin
                 query, onQuery, singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.fillMaxWidth().typeAboveKeyboard(placeholder, query, onQuery),
+                modifier = Modifier.fillMaxWidth().focusRequester(focuser).typeAboveKeyboard(placeholder, query, onQuery, onDone = onDone),
             )
         }
         if (query.isNotEmpty()) {
@@ -1253,7 +1294,7 @@ private fun EffectTiles(
     tried: ModType?, onTry: ((ModType) -> Unit)?, onPick: (ModType) -> Unit,
 ) = ColumnGrid(specs, columns) { s ->
     PickerTile(
-        s.label, preview = s.type == tried, dim = false, picture = Color.Transparent,
+        s.label, favorite = com.subspace.stickerlab.data.Favorites.fx(s.type) in LocalFavorites.current, preview = s.type == tried, dim = false, picture = Color.Transparent,
         // tap = try it (tap it again = keep it); holding does nothing
         onClick = { if (onTry == null || s.type == tried) onPick(s.type) else onTry(s.type) },
         onHold = null,

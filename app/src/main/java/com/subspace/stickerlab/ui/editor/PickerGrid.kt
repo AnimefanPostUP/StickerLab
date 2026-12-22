@@ -26,6 +26,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -235,17 +237,15 @@ fun ColumnsButton(columns: Int, onChange: (Int) -> Unit) {
     val next = if (columns >= max) min else columns + 1
     var menu by remember { mutableStateOf(false) }
     Box {
-        Row(
-            Modifier.height(30.dp).holdHint().clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+        Box(
+            Modifier.size(30.dp).holdHint().clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                 .combinedClickable(
                     onClickLabel = "$next per row", onLongClickLabel = "Choose items per row",
                     onClick = { onChange(next) }, onLongClick = { menu = true },
-                ).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                ),
+            contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Filled.GridView, "Items per row: $columns (tap for $next, hold to choose)", Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("$columns", fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
         DropdownMenu(menu, { menu = false }) {
             Text("Items per row", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
@@ -260,17 +260,60 @@ fun ColumnsButton(columns: Int, onChange: (Int) -> Unit) {
     }
 }
 
+/** The add menus' favorites: the [keys] marked ([com.subspace.stickerlab.data.Favorites]), and if they are listed [first]. */
+data class FavoriteMarks(val keys: Set<String> = emptySet(), val first: Boolean = false) {
+    operator fun contains(key: String) = key in keys
+}
+
+val LocalFavorites = compositionLocalOf { FavoriteMarks() }
+
+/** The star of a favorite. */
+val FavoriteGold = Color(0xFFFFC107)
+
+/** The title of the favorites' own section in the add menus. */
+const val FAVORITES_TITLE = "Favorites"
+
 /**
- * The row over an add menu's list: its main categories ([tabs]), an arrow to the kinds in the one
- * picked ([pages]), the items per row at the right. [searching]: every category's matches, so neither.
+ * The star over an add menu's list: tap = the one being tried is a favorite or not ([on]; null:
+ * nothing tried, [onTap] says so), hold = the favorites listed [first] or only marked.
  */
 @Composable
-fun RowScope.PickerListHeader(searching: Boolean, columns: Int, onColumns: (Int) -> Unit, tabs: @Composable () -> Unit, pages: @Composable () -> Unit) {
+private fun FavoriteButton(on: Boolean?, first: Boolean, onTap: () -> Unit, onFirst: () -> Unit) {
+    Box(
+        Modifier.size(30.dp).holdHint().clip(CircleShape)
+            // lit while the favorites are listed first
+            .background(if (first) FavoriteGold.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant)
+            .combinedClickable(onLongClickLabel = if (first) "Favorites back in their places" else "Favorites first", onClick = onTap, onLongClick = onFirst),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (on == true) Icons.Filled.Star else Icons.Filled.StarBorder,
+            when (on) { true -> "Remove from the favorites"; false -> "Add to the favorites"; null -> "Favorite (try one first)" },
+            Modifier.size(18.dp), tint = if (on != null) FavoriteGold else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        )
+    }
+}
+
+/**
+ * The row over an add menu's list: its main categories ([tabs]), an arrow to the kinds in the one
+ * picked ([pages]); at the right the star of the one being tried ([favorite], [FavoriteButton]) and
+ * the items per row. [searching]: every category's matches, so neither tabs nor kinds.
+ */
+@Composable
+fun RowScope.PickerListHeader(
+    searching: Boolean, columns: Int, onColumns: (Int) -> Unit,
+    /** The key of the one being tried ([com.subspace.stickerlab.data.Favorites]; null = none). */
+    favorite: String?, onFavorite: (String?) -> Unit, onFavoritesFirst: () -> Unit,
+    tabs: @Composable () -> Unit, pages: @Composable () -> Unit,
+) {
     if (!searching) tabs()
     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
         if (searching) Text("Matches", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) else pages()
     }
-    Spacer(Modifier.width(6.dp))
+    Spacer(Modifier.width(2.dp))
+    val marks = LocalFavorites.current
+    FavoriteButton(favorite?.let { it in marks }, marks.first, { onFavorite(favorite) }, onFavoritesFirst)
+    Spacer(Modifier.width(2.dp))
     ColumnsButton(columns, onColumns)
 }
 
@@ -306,6 +349,7 @@ fun <T> ColumnGrid(items: List<T>, columns: Int, spacing: Dp? = null, cell: @Com
  * A tile of an add menu: a square picture and its name. Tap = [onClick]; hold = [onHold]
  * (try it). [preview]: marked as tried (orange outline, "preview" over the picture). Compact
  * ([LocalCompactTiles]): the picture fills the tile, sharper corners, the name over its bottom on a dark gradient.
+ * [favorite]: a star in the picture's corner.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -316,6 +360,7 @@ fun PickerTile(
     picture: Color,
     onClick: (() -> Unit)?,
     onHold: (() -> Unit)?,
+    favorite: Boolean = false,
     image: @Composable BoxScope.() -> Unit,
 ) {
     val compact = LocalCompactTiles.current
@@ -341,6 +386,10 @@ fun PickerTile(
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.85f)))
                     .padding(start = 3.dp, end = 3.dp, top = if (dense) 6.dp else 10.dp, bottom = 3.dp),
             )
+            if (favorite) Box(
+                Modifier.align(Alignment.TopEnd).padding(2.dp).size(if (dense) 12.dp else 16.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.Star, "Favorite", Modifier.size(if (dense) 9.dp else 12.dp), tint = FavoriteGold) }
             if (preview) Text(
                 "preview", fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, color = PreviewOrange,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp)

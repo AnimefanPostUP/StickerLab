@@ -41,6 +41,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -183,12 +188,58 @@ fun blendIcon(label: String): androidx.compose.ui.graphics.vector.ImageVector = 
     }
 }
 
+/** The highest a [LowMenu] may reach (px from the window's top): the editor's picture ends there. */
+val LocalMenuTop = androidx.compose.runtime.staticCompositionLocalOf<() -> Float> { { 0f } }
+
+/** A [LowMenu] gets at least this much room, even when it then covers some of the picture. */
+private val LOW_MENU_MIN = 220.dp
+
+/** [y] of a menu [h] high in [top]..[bottom] at an anchor from [anchorTop] to [anchorBottom]: under it, else over it, else as low as it fits. */
+internal fun lowMenuY(anchorTop: Int, anchorBottom: Int, h: Int, top: Int, bottom: Int): Int = when {
+    anchorBottom >= top && anchorBottom + h <= bottom -> anchorBottom
+    anchorTop <= bottom && anchorTop - h >= top -> anchorTop - h
+    else -> (bottom - h).coerceAtLeast(top)
+}
+
+/**
+ * A dropdown menu that stays under the picture ([LocalMenuTop]) as far as there is room: at its
+ * anchor when it fits there, else moved; taller than the room, its [content] has to scroll. Closes on a tap outside.
+ */
+@Composable
+private fun LowMenu(open: Boolean, onDismiss: () -> Unit, width: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
+    if (!open) return
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val margin = with(density) { 6.dp.roundToPx() }
+    val window = androidx.compose.ui.platform.LocalView.current.rootView.height
+    val bottom = window - androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(density) - margin
+    val status = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(density)
+    val top = minOf(LocalMenuTop.current().toInt() + margin, bottom - with(density) { LOW_MENU_MIN.roundToPx() }).coerceAtLeast(status + margin)
+    val place = androidx.compose.runtime.remember(top, bottom, margin) {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize,
+            ) = androidx.compose.ui.unit.IntOffset(
+                anchorBounds.left.coerceAtMost(windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin),
+                lowMenuY(anchorBounds.top, anchorBounds.bottom, popupContentSize.height, top, bottom),
+            )
+        }
+    }
+    androidx.compose.ui.window.Popup(place, onDismiss, androidx.compose.ui.window.PopupProperties(focusable = true)) {
+        androidx.compose.material3.Surface(
+            shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 6.dp,
+            modifier = Modifier.width(width).heightIn(max = with(density) { (bottom - top).coerceAtLeast(1).toDp() }),
+        ) { content() }
+    }
+}
+
 /**
  * The blend modes [labels] to pick from, packed as compact buttons (no headings) that flow over the
  * menu's width in the order of [BLEND_GROUPS]; each button's gradient carries its kind's color, like the
  * nodes of the add menu, with the mode's icon ([blendIcon]). [current]: the index chosen (-1: none, or [first] when that is given).
  * [first]: an extra choice before the modes (e.g. "Auto"), picked as -1 (its picture: [previews] at -1).
- * Picking keeps the menu open (◀ ▶ step through the modes in that order); it closes on a tap outside.
+ * Picking keeps the menu open (◀ ▶ step through the modes in that order); it closes on a tap outside
+ * or on the mode already chosen (that one is taken). It stays under the picture ([LowMenu]), the modes scroll when there are too many.
  * [previews] (by index; shown while [showPreviews]): a small picture of each mode; [onShowPreviews]
  * set = the switch for them in the menu.
  */
@@ -199,8 +250,10 @@ fun BlendMenu(
     previews: Map<Int, androidx.compose.ui.graphics.painter.Painter>? = null, showPreviews: Boolean = false, onShowPreviews: ((Boolean) -> Unit)? = null,
     onPick: (Int) -> Unit,
 ) {
-    DropdownMenu(open, onDismiss, modifier = Modifier.width(if (showPreviews) 320.dp else 300.dp)) {
-        Column(Modifier.padding(horizontal = 8.dp)) {
+    // with pictures as wide as the screen allows: more in a row, less to scroll
+    val width = if (showPreviews) (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 12.dp).coerceIn(300.dp, 460.dp) else 300.dp
+    LowMenu(open, onDismiss, width) {
+        Column(Modifier.padding(8.dp)) {
             // the order shown: by kind; ◀ ▶ step through it
             val order = (if (first != null) listOf(-1) else emptyList()) + labels.indices.sortedBy { blendGroup(labels[it]) }
             val at = order.indexOf(current).coerceAtLeast(0)
@@ -224,7 +277,7 @@ fun BlendMenu(
                 val bg = Modifier.clip(shape)
                     .background(Brush.linearGradient(0f to base, 0.3f to base, 1f to tint.copy(alpha = if (on) 0.95f else 0.38f), start = Offset.Zero, end = Offset.Infinite))
                     .border(1.dp, if (on) tint else Color.Transparent, shape)
-                    .clickable { pick() }
+                    .clickable { if (on) onDismiss() else pick() }
                 val ink = if (on) Color.White else MaterialTheme.colorScheme.onSurface
                 if (showPreviews) Column(bg.width(68.dp).padding(3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(62.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF2A2A2E)), contentAlignment = Alignment.Center) {
@@ -245,7 +298,7 @@ fun BlendMenu(
                     Text(text, fontSize = 12.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = ink)
                 }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            FlowRow(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 for (i in order) {
                     if (i < 0) chip(first!!, Icons.Filled.AutoAwesome, current < 0, MaterialTheme.colorScheme.primary, previews?.get(-1), wait = false) { onPick(-1) }
                     else chip(labels[i], blendIcon(labels[i]), i == current, BLEND_GROUPS[blendGroup(labels[i])].second, previews?.get(i)) { onPick(i) }

@@ -1659,6 +1659,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.takeIf { it.type == ModType.BACKGROUND }?.i("style")
     }
 
+    /** Marks [key] ([com.subspace.stickerlab.data.Favorites]) as a favorite of the add menus, or no longer; null (nothing tried): says how. */
+    fun toggleFavorite(key: String?) {
+        if (key == null) showMessage("Tap one to try it, then the star makes it a favorite. Hold the star: favorites first.")
+        else appPrefs.update { it.toggleFavorite(key) }
+    }
+
+    /** Add menus: the favorites listed first, or only marked where they are. */
+    fun toggleFavoritesFirst() {
+        appPrefs.update { it.copy(favoritesFirst = !it.favoritesFirst) }
+        showMessage(if (appPrefs.settings.value.favoritesFirst) "Favorites are listed first" else "Favorites are only marked with a star")
+    }
+
     /** Live previews of the background variations (Effects › Backgrounds), by variation. */
     private val _bgThumbs = MutableStateFlow<Map<Int, com.subspace.stickerlab.anim.FrameStrip>>(emptyMap())
     val bgThumbs: StateFlow<Map<Int, com.subspace.stickerlab.anim.FrameStrip>> = _bgThumbs.asStateFlow()

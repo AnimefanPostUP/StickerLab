@@ -608,7 +608,8 @@ fun AddMotionGrid(
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(90); tick++ } }
     val q = query.trim().lowercase()
     val cats = com.subspace.stickerlab.data.MotionCategories.all
-    val groups = if (q.isEmpty()) {
+    val marks = LocalFavorites.current
+    val found = if (q.isEmpty()) {
         val pg = shownMotionPage(tab, page)
         cats.filter { if (allPages) it.tab == tab else it.page == pg }.map { c -> Triple(c.label, motionCatIcon(c.label), c.names) }
     } else {
@@ -618,13 +619,18 @@ fun AddMotionGrid(
             Triple("${c.page.label} › ${c.label}", motionCatIcon(c.label), c.names.filter { n -> hitCat || q in motionLabel(n).lowercase() || q in n.lowercase() })
         }.filter { it.third.isNotEmpty() }
     }
+    // "Favorites first": the tab's favorites (searching: the matches') in a section over the others
+    val favs = if (!marks.first) emptyList() else (if (q.isEmpty()) cats.filter { it.tab == tab }.flatMap { it.names } else found.flatMap { it.third })
+        .filter { com.subspace.stickerlab.data.Favorites.motion(it) in marks }.distinct()
+    val groups = if (favs.isEmpty()) found
+    else listOf(Triple(FAVORITES_TITLE, Icons.Filled.Star, favs)) + found.map { (a, b, l) -> Triple(a, b, l - favs.toSet()) }.filter { it.third.isNotEmpty() }
     if (q.isNotEmpty() && groups.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
     if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { it.first to it.second } }
     groups.forEachIndexed { i, (group, _, names) ->
         PickerSection(i, group, nav) { ColumnGrid(names, columns) { n ->
             val have = n in added
             PickerTile(
-                motionLabel(n) + if (have) " ✓" else "", preview = n == tried, dim = have, picture = Color(0xFF2E2E38),
+                motionLabel(n) + if (have) " ✓" else "", favorite = com.subspace.stickerlab.data.Favorites.motion(n) in marks, preview = n == tried, dim = have, picture = Color(0xFF2E2E38),
                 // tap = try it (tap it again = keep it); Bones can't be tried; holding does nothing
                 onClick = when { have -> null; n == tried || n == "bones" || onTry == null -> ({ onPick(n) }); else -> ({ onTry(n) }) },
                 onHold = null,

@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Link
@@ -179,6 +181,20 @@ fun PropertyPopupContent(
             path in doc.freeSlides || com.subspace.stickerlab.data.Variables.boundTo(doc, path)?.free == true, { vm.toggleFreeSlide(path) },
             label = { Text("⇢ Free slide", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
         )
+        // an effect or a motion: a favorite of the add menus (starred there)
+        val favorite = when {
+            path.split('/').size != 4 -> null
+            type == Props.Type.EFFECT -> doc.element(Props.elementOf(path))?.mod(path.substringAfterLast('/'))?.let { com.subspace.stickerlab.data.Favorites.of(it) }
+            type == Props.Type.MOTION -> com.subspace.stickerlab.data.Favorites.motion(path.substringAfterLast('/'))
+            else -> null
+        }
+        if (favorite != null) {
+            val on = favorite in LocalFavorites.current
+            IconAction(
+                NodeAction(if (on) "Remove from the favorites" else "Add to the favorites", if (on) Icons.Filled.Star else Icons.Filled.StarBorder, FavoriteGold) {},
+                Modifier.width(48.dp).height(34.dp),
+            ) { vm.toggleFavorite(favorite) }
+        }
         if (type == Props.Type.EFFECT) {
             val elId = Props.elementOf(path) ?: ""
             // the whole list (`e/<id>/x`) or one effect

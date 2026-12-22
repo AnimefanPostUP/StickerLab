@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.MotionSpecs
@@ -46,6 +47,8 @@ internal fun TriedSettings(
     ui: EditorUi, vm: EditorViewModel, trying: Pair<String, String>?, modifier: Modifier = Modifier,
     /** Beside the preview (one column) instead of under it (two columns); [onLayout] switches. */
     side: Boolean = false, onLayout: () -> Unit = {},
+    /** Opens the color picker for one of its colors (live only, as the sliders: keeping it makes the undo step). */
+    onColor: (com.subspace.stickerlab.ui.common.ColorRequest) -> Unit = {},
 ) {
     Surface(
         modifier = modifier,
@@ -76,8 +79,15 @@ internal fun TriedSettings(
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                 when {
                     el == null || what.isEmpty() -> Hint("Tap an effect or a motion below to try it: its settings show here to test it out on the preview.")
-                    mod != null -> TriedEffectSettings(mod, if (side) 1 else 2) { nm -> vm.update { d -> d.updateElement(el.id) { e -> e.updateMod(mod.id) { nm } } } }
-                    stackFx != null -> TriedEffectSettings(stackFx, if (side) 1 else 2) { nm -> vm.setTriedStackFx(nm) }
+                    mod != null -> TriedEffectSettings(
+                        mod, if (side) 1 else 2, onColor,
+                        // (from the picker: on it as it is then, only while it is there)
+                        setColor = { key, c -> vm.update { d -> d.updateElement(el.id) { e -> e.updateMod(mod.id) { it.copy(colors = it.colors + (key to c)) } } } },
+                    ) { nm -> vm.update { d -> d.updateElement(el.id) { e -> e.updateMod(mod.id) { nm } } } }
+                    stackFx != null -> TriedEffectSettings(
+                        stackFx, if (side) 1 else 2, onColor,
+                        setColor = { key, c -> vm.triedStackFx()?.takeIf { it.id == stackFx.id }?.let { vm.setTriedStackFx(it.copy(colors = it.colors + (key to c))) } },
+                    ) { nm -> vm.setTriedStackFx(nm) }
                     motion != null -> {
                         val spec = MotionSpecs.spec(motion)
                         if (spec == null) Hint("This motion is set up in the Motion tab once it is kept.")
@@ -93,7 +103,10 @@ internal fun TriedSettings(
 
 /** The sliders, choices and colors of tried effect [m], changed by [set] (live only). */
 @Composable
-private fun TriedEffectSettings(m: VisualMod, columns: Int, set: (VisualMod) -> Unit) {
+private fun TriedEffectSettings(
+    m: VisualMod, columns: Int, onColor: (com.subspace.stickerlab.ui.common.ColorRequest) -> Unit,
+    setColor: (key: String, argb: Int) -> Unit, set: (VisualMod) -> Unit,
+) {
     val spec = m.spec
     val shown = spec.params.filter { p -> p.visible?.invoke { k -> m.p(k) } != false }
     if (shown.isEmpty() && spec.colors.none { !it.hidden }) Hint("This effect has no settings to change.")
@@ -103,7 +116,10 @@ private fun TriedEffectSettings(m: VisualMod, columns: Int, set: (VisualMod) -> 
     InColumns(columns, items)
     // the colors' swatches need the width: one per row
     spec.colors.filter { !it.hidden }.forEach { cs ->
-        ColorRow(cs.label, m.c(cs.key), PATTERN_COLORS, onPick = { v -> set(m.copy(colors = m.colors + (cs.key to v))) }, onCustom = {})
+        ColorRow(
+            cs.label, m.c(cs.key), PATTERN_COLORS, onPick = { v -> setColor(cs.key, v) },
+            onCustom = { onColor(com.subspace.stickerlab.ui.common.ColorRequest(m.title + " › " + cs.label, m.c(cs.key), PATTERN_COLORS.map { it.toArgb() }) { c, _ -> setColor(cs.key, c) }) },
+        )
     }
 }
 

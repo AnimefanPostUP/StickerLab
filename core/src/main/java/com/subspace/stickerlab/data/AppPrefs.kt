@@ -190,7 +190,14 @@ data class AppSettings(
     val nodeDeleteMoves: Boolean = false,
     /** Node editor: a deleted node with a wire in and out leaves a joint, so its wires stay connected. */
     val nodeDeleteJoint: Boolean = true,
+    /** The favorite effects, backgrounds and motions ([Favorites] keys): marked with a star in the add menus. */
+    val favorites: Set<String> = emptySet(),
+    /** Add menus: the favorites are listed first, in a section of their own (off: only marked). */
+    val favoritesFirst: Boolean = false,
 ) {
+    /** These settings with [key] ([Favorites]) added to the favorites, or taken out when it is one. */
+    fun toggleFavorite(key: String): AppSettings = copy(favorites = if (key in favorites) favorites - key else favorites + key)
+
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20
     val livePreview: Int get() = livePreviewPx.coerceIn(MIN_PREVIEW_PX, MAX_PREVIEW_PX)
