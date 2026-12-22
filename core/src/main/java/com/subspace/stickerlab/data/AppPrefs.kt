@@ -39,7 +39,7 @@ enum class HoldHint(val label: String) { OFF("Off"), HAT("Hat"), DOT("Dot"), SQU
 
 /** What an effect's bar can show besides its name and menu ([on]: shown unless switched off, [AppSettings.fxBar]). */
 enum class FxBarItem(val label: String, val on: Boolean = true) {
-    COLOR("Color bubble", false),
+    COLOR("Colors", false),
     BLEND("Blend mode"),
     OPACITY("Opacity"),
     SWITCH("On / off"),

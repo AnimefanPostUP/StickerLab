@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -566,18 +567,18 @@ private fun ModCard(
                     textDecoration = if (m.on) null else TextDecoration.LineThrough,
                     color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                 )
-                // its first color: a tap opens the picker (with bubbles for its other colors)
-                val bubble = if (bar.shows(com.subspace.stickerlab.data.FxBarItem.COLOR)) spec.colors.firstOrNull { !it.hidden } else null
-                if (bubble != null) Box(
-                    Modifier.size(26.dp).clip(CircleShape).clickable(onClickLabel = "${bubble.label}: change") { onColor("${m.title}: ${bubble.label}", Props.modColor(elId, m.id, bubble.key), PATTERN_COLORS) },
+                // its colors as stripes: a tap opens the picker on the first (with bubbles for the others)
+                val colors = if (bar.shows(com.subspace.stickerlab.data.FxBarItem.COLOR)) spec.colors.filter { !it.hidden } else emptyList()
+                if (colors.isNotEmpty()) Box(
+                    Modifier.padding(end = 5.dp).height(26.dp).clip(RoundedCornerShape(9.dp))
+                        .clickable(onClickLabel = "Change the colors") { onColor("${m.title}: ${colors[0].label}", Props.modColor(elId, m.id, colors[0].key), PATTERN_COLORS) },
                     contentAlignment = Alignment.Center,
-                ) { Box(Modifier.size(18.dp).clip(CircleShape).background(CheckerBrush).background(Color(m.c(bubble.key))).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)) }
-                if (bar.shows(com.subspace.stickerlab.data.FxBarItem.BLEND)) Box(Modifier.weight(0.28f), contentAlignment = Alignment.CenterStart) { blendPick() }
-                if (bar.shows(com.subspace.stickerlab.data.FxBarItem.OPACITY)) com.subspace.stickerlab.ui.common.MiniSlider(
-                    "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
-                    null, { v -> "${Math.round(v * 100f)}%" }, Props.modParam(elId, m.id, "@opacity"), Modifier.weight(0.32f).padding(start = 5.dp).height(26.dp),
-                    track = com.subspace.stickerlab.ui.common.Tracks.Overlay,
-                )
+                ) {
+                    val pill = RoundedCornerShape(9.dp)
+                    Row(Modifier.size(width = 36.dp, height = 18.dp).clip(pill).background(CheckerBrush).border(1.dp, MaterialTheme.colorScheme.outline, pill)) {
+                        colors.forEach { cs -> Box(Modifier.weight(1f).fillMaxHeight().background(Color(m.c(cs.key)))) }
+                    }
+                }
                 // (takes only the room it looks like)
                 if (bar.shows(com.subspace.stickerlab.data.FxBarItem.SWITCH)) Switch(m.on, { set(m.copy(on = it), false) }, Modifier.size(width = 36.dp, height = 26.dp).wrapContentSize(unbounded = true).scale(0.65f).height(32.dp))
                 }

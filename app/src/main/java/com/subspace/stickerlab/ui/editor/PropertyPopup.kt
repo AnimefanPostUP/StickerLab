@@ -343,7 +343,7 @@ private fun BarItems(fx: Boolean, vm: EditorViewModel) {
             else com.subspace.stickerlab.data.MotionBarItem.entries.forEach { i -> chip(i.label, prefs.shows(i)) { vm.appPrefs.update { it.toggled(i) } } }
         }
         Hint(
-            if (fx) "For all effects. Color bubble: the effect's first color. Camera static: the camera does not move the effect. A hidden blend mode, opacity or on / off moves into the effect's Mixing settings."
+            if (fx) "For all effects. Colors: the effect's colors as stripes. Camera static: the camera does not move the effect. A hidden blend mode, opacity or on / off moves into the effect's Mixing settings."
             else "For all motions. Amount: the motion's main setting as a small slider.",
         )
     }
