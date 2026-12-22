@@ -192,7 +192,8 @@ fun PickerStrip(nav: PickerNav) {
             }
         }
         Box(Modifier.fillMaxSize().verticalScroll(strip)) {
-            Column(Modifier.fillMaxWidth().padding(start = 5.dp), verticalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
+            // close to the edge of the screen: just the mark fits between
+            Column(Modifier.fillMaxWidth().padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
                 nav.groups.forEachIndexed { i, (name, image) ->
                     val len = lens.getOrNull(i) ?: return@forEachIndexed
                     val on = i == active

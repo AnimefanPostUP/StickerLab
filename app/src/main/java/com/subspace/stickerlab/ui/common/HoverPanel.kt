@@ -48,6 +48,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+/** How wide a [HoverPanel]'s side strip is, from the edge of the screen (its own margin included). */
+private val SIDE_STRIP = 28.dp
+
 /** A bar of a panel's top part ([HoverPanel] with bars): what belongs together on one filled strip. */
 @Composable
 fun MenuBar(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
@@ -74,7 +77,7 @@ fun HoverPanel(
     header: @Composable RowScope.() -> Unit,
     /** The content's scroll (to jump to a part of it from outside); null = its own. */
     scroll: androidx.compose.foundation.ScrollState? = null,
-    /** A narrow strip left of the content, as tall as its view (e.g. jump buttons), not scrolled with it. */
+    /** A narrow strip left of the content, at the edge of the screen, as tall as its view (e.g. jump buttons), not scrolled with it. */
     side: (@Composable () -> Unit)? = null,
     /**
      * Set = the panel confirms: ✓ in place of the ✕ closes with [onClose] (keep), an ✕ left of it
@@ -157,11 +160,11 @@ fun HoverPanel(
                 }
                 contentHeader?.let { Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically, content = it) }
                 val sc = scroll ?: rememberScrollState()
-                val area = (if (height != null) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = maxContentHeight)).padding(start = 12.dp, end = 12.dp, top = if (bars) 4.dp else 0.dp).then(swipe)
+                val area = (if (height != null) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = maxContentHeight)).padding(start = if (side != null) 0.dp else 12.dp, end = 12.dp, top = if (bars) 4.dp else 0.dp).then(swipe)
                 if (side == null) {
                     PackedColumn(area.verticalScroll(sc), content = content)
                 } else androidx.compose.foundation.layout.Row(area) {
-                    Box(Modifier.width(40.dp).fillMaxHeight()) { side() }
+                    Box(Modifier.width(SIDE_STRIP).fillMaxHeight()) { side() }
                     PackedColumn(Modifier.weight(1f).verticalScroll(sc).padding(start = 6.dp), content = content)
                 }
             }
