@@ -802,7 +802,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         .then(if (!ghostOn) Modifier else Modifier.drawWithContent { listLayer.record { this@drawWithContent.drawContent() }; drawLayer(listLayer) })
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    CompositionLocalProvider(LocalPropHost provides propHost) { ProvideNodeEditor({ nodeEdit = it }) {
+                    CompositionLocalProvider(LocalPropHost provides propHost, LocalBlendPreviews provides vm) { ProvideNodeEditor({ nodeEdit = it }) {
                         // which element the tabs edit
                         if (tab in listOf(EditorTab.ELEMENT, EditorTab.MOTION, EditorTab.BONES, EditorTab.EFFECTS)) {
                             ui.selected?.let { sel ->
@@ -1018,7 +1018,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 if (!addEffectOpen && !addMotionOpen) { kotlinx.coroutines.delay(20_000); vm.releaseMenuThumbs() }
             }
             // the node editor's values open the property popup, as the Effects tab's do
-            androidx.compose.runtime.CompositionLocalProvider(LocalTriedStackFx provides trying?.second?.takeIf { it.startsWith("st:") }?.substringAfterLast('/'), LocalTriedStackMotion provides (if (addMotionOpen) moTried else null), LocalStackFxMenu provides { t -> vm.discardTry(); fxStack = t; addEffectOpen = true }, LocalStackMotionMenu provides { r -> vm.discardTry(); moStack = r; moTried = null; addMotionOpen = true }, LocalPropHost provides propHost) { NodeEditorHost(
+            androidx.compose.runtime.CompositionLocalProvider(LocalTriedStackFx provides trying?.second?.takeIf { it.startsWith("st:") }?.substringAfterLast('/'), LocalTriedStackMotion provides (if (addMotionOpen) moTried else null), LocalStackFxMenu provides { t -> vm.discardTry(); fxStack = t; addEffectOpen = true }, LocalStackMotionMenu provides { r -> vm.discardTry(); moStack = r; moTried = null; addMotionOpen = true }, LocalPropHost provides propHost, LocalBlendPreviews provides vm) { NodeEditorHost(
                 doc, ui.selected?.id, onSave = { saveNodes = it },
                 set = { _, mod, nm, live -> vm.editSel(live) { it.updateMod(mod) { nm } } },
                 commit = vm::commit, onColor = openPathColor,

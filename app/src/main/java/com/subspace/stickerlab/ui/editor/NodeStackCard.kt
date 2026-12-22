@@ -365,16 +365,21 @@ private fun StackModCard(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Fold" else "Unfold",
                 Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { Folds.set(key, !open) },
             )
-            // the title with the blend mode under it; the square at its end is the button: tap for the next
-            // one, hold for all of them by kind
+            // the title with the blend mode under it; the square at its end is the button: tap for the menu of
+            // them (open / closed; ◀ ▶ in it step through them)
             var blendMenu by remember { mutableStateOf(false) }
             val bs = ModBlend.choices(fx.type)
             com.subspace.stickerlab.ui.common.BlendTitleTab(
                 label = fx.blend.label, color = MaterialTheme.colorScheme.primary,
-                onClick = { set(fx.copy(blend = bs[(bs.indexOf(fx.blend) + 1) % bs.size]), false) },
-                onLongClick = { blendMenu = true },
+                onClick = { blendMenu = !blendMenu },
                 modifier = Modifier.weight(1f).height(34.dp),
-                menu = { com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, bs.map { it.label }, bs.indexOf(fx.blend), "Blend") { i -> set(fx.copy(blend = bs[i]), false) } },
+                menu = {
+                    val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.StackFx(ed.elId, ed.mod().id, n.id, fx.id), bs) else null
+                    com.subspace.stickerlab.ui.common.BlendMenu(
+                        blendMenu, { blendMenu = false }, bs.map { it.label }, bs.indexOf(fx.blend), "Blend",
+                        previews = pv?.previews, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
+                    ) { i -> set(fx.copy(blend = bs[i]), false) }
+                },
             ) {
                 Text(
                     "${count - shownAt}. ${fx.title}", fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,

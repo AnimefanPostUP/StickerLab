@@ -4243,6 +4243,52 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         setSidePreview(null)
     }
 
+    // ---- blend menu previews (the effect in every blend mode) --------------------------------
+
+    private val _blendPreviews = MutableStateFlow<Pair<BlendTarget, Map<com.subspace.stickerlab.data.ModBlend, ImageBitmap>>?>(null)
+    /** The blend menu's pictures: whose they are and one per blend mode (filled in as they are drawn). */
+    val blendPreviews: StateFlow<Pair<BlendTarget, Map<com.subspace.stickerlab.data.ModBlend, ImageBitmap>>?> = _blendPreviews.asStateFlow()
+    private var blendJob: Job? = null
+    private var blendKey: Any? = null
+    private var blendRenderer: FrameRenderer? = null
+
+    /** Draws [t] once in every mode of [modes] at the paused frame (Settings › Blend mode previews (px)). */
+    fun requestBlendPreviews(t: BlendTarget, modes: List<com.subspace.stickerlab.data.ModBlend>) {
+        val px = appPrefs.settings.value.blendPx
+        val doc = _ui.value.doc
+        val i = _index.value
+        val key = listOf(t, modes, px, System.identityHashCode(doc), i, imagesVersion)
+        if (key == blendKey && blendJob?.isActive == true) return
+        if (key == blendKey && _blendPreviews.value?.second?.size == modes.size) return
+        blendKey = key
+        blendJob?.cancel()
+        val kept = _blendPreviews.value?.takeIf { it.first == t }
+        blendJob = viewModelScope.launch(Dispatchers.Default) {
+            delay(120)
+            val r = blendRenderer?.takeIf { it.size == px } ?: FrameRenderer(px, allowGpu = false).also { blendRenderer = it }
+            val src = StickerCache({ previews }) { el -> ceil(px * el.transform.size * 1.3f).toInt() }
+            // the old pictures stay until each is drawn again
+            val have = kept?.second?.toMutableMap() ?: mutableMapOf()
+            for (b in modes) {
+                ensureActive()
+                val d = withBlend(doc, t, b) ?: return@launch
+                val bmp = runCatching { r.render(src, d, i, d.output.frames) }.getOrNull() ?: continue
+                have[b] = bmp.asImageBitmap()
+                _blendPreviews.value = t to have.toMap()
+            }
+        }
+    }
+
+    /** [doc] with [t]'s effect in blend mode [b] (null: it is gone). */
+    private fun withBlend(doc: AnimDoc, t: BlendTarget, b: com.subspace.stickerlab.data.ModBlend): AnimDoc? = when (t) {
+        is BlendTarget.Fx -> doc.element(t.elId)?.mod(t.modId)?.let { doc.updateElement(t.elId) { e -> e.updateMod(t.modId) { it.copy(blend = b) } } }
+        is BlendTarget.StackFx -> doc.element(t.elId)?.mods?.firstOrNull { it.id == t.modId }?.graph?.let { g ->
+            val n = g.node(t.node) ?: return null
+            if (n.mods.none { it.id == t.fxId }) return null
+            doc.updateElement(t.elId) { e -> e.updateMod(t.modId) { it.copy(graph = g.withNodeMods(t.node, n.mods.map { fx -> if (fx.id == t.fxId) fx.copy(blend = b) else fx })) } }
+        }
+    }
+
     // ---- the node side preview (a node's result beside the scene, the upper screen split) ------
 
     /** The node shown in the side preview: node [node] of Node effect [modId] on [elId]. */

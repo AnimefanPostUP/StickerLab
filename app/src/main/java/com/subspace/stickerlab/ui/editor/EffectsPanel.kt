@@ -429,8 +429,8 @@ private fun ModCard(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, null,
                 Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { toggle() },
             )
-            // the title with the blend mode under it; the square at its end is the button: tap for the next
-            // mode, hold for a menu of them (as the add menu's Blend)
+            // the title with the blend mode under it; the square at its end is the button: tap for the menu of
+            // them (open / closed; ◀ ▶ in it step through them)
             var blendMenu by remember { mutableStateOf(false) }
             val bs = if (sceneBlend != null) null else ModBlend.choices(m.type)
             val sbs = com.subspace.stickerlab.data.ElementBlend.entries
@@ -438,18 +438,18 @@ private fun ModCard(
             com.subspace.stickerlab.ui.common.BlendTitleTab(
                 label = if (sceneBlend != null) "Scene: " + sceneBlend.label else m.blend.label,
                 color = if (sceneBlend != null) SCENE_BLEND_ORANGE else MaterialTheme.colorScheme.primary,
-                onClick = {
-                    if (sceneBlend != null) pickScene(sbs[(sbs.indexOf(sceneBlend) + 1) % sbs.size])
-                    else set(m.copy(blend = bs!![(bs.indexOf(m.blend) + 1) % bs.size]), false)
-                },
-                onLongClick = { blendMenu = true },
+                onClick = { blendMenu = !blendMenu },
                 modifier = Modifier.weight(1f).height(36.dp),
-                squareModifier = Modifier.holdHint(index == 0),
-                clickLabel = if (sceneBlend != null) "Next blend mode of the Panel over the scene" else "Next blend mode",
-                longClickLabel = "All blend modes",
+                clickLabel = if (sceneBlend != null) "Blend modes of the Panel over the scene" else "Blend modes",
                 menu = {
                     if (sceneBlend != null) com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, sbs.map { it.label }, sbs.indexOf(sceneBlend), "Blend over the scene") { i -> pickScene(sbs[i]) }
-                    else com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, bs!!.map { it.label }, bs.indexOf(m.blend), "Blend") { i -> set(m.copy(blend = bs[i]), false) }
+                    else {
+                        val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.Fx(elId, m.id), bs!!) else null
+                        com.subspace.stickerlab.ui.common.BlendMenu(
+                            blendMenu, { blendMenu = false }, bs!!.map { it.label }, bs.indexOf(m.blend), "Blend",
+                            previews = pv?.previews, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
+                        ) { i -> set(m.copy(blend = bs[i]), false) }
+                    }
                 },
             ) {
                 Text(

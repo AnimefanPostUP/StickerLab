@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -14,6 +16,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,13 +37,13 @@ import androidx.compose.ui.unit.sp
 
 /**
  * An effect bar's title with its blend mode: the [title] on top, the [label] of the active blend mode in a
- * strip beneath it that runs into a square at the end. Only that square is the button ([onClick]: next
- * mode, [onLongClick]: all of them); the strip is just to read. [menu] is shown anchored at the square.
+ * strip beneath it that runs into a square at the end. Only that square is the button ([onClick]: the
+ * menu open / closed; [onLongClick] only when given); the strip is just to read. [menu] is shown anchored at the square.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun BlendTitleTab(
-    label: String, color: Color, onClick: () -> Unit, onLongClick: () -> Unit,
+    label: String, color: Color, onClick: () -> Unit, onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier, squareModifier: Modifier = Modifier, clickLabel: String? = null, longClickLabel: String? = null,
     menu: @Composable () -> Unit, title: @Composable () -> Unit,
 ) {
@@ -49,10 +53,21 @@ fun BlendTitleTab(
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) { title() }
             Box(
                 Modifier.fillMaxWidth().height(14.dp)
-                    .clip(RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp)).background(tint).padding(start = 5.dp, end = 5.dp, bottom = 2.dp),
+                    .clip(RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp)).background(tint).padding(start = 5.dp, end = 5.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                Text(label, fontSize = 9.sp, color = color, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                // no font padding: the name sits in the strip's middle (it sat low)
+                Text(
+                    label, fontSize = 9.sp, color = color, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    style = androidx.compose.ui.text.TextStyle(
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                        lineHeight = 10.sp,
+                        lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                            androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+                        ),
+                    ),
+                    modifier = Modifier.offset(y = (-1).dp),
+                )
             }
         }
         Box {
@@ -95,30 +110,60 @@ fun blendGroup(label: String): Int = when (label.lowercase()) {
  * menu's width in the order of [BLEND_GROUPS]; each button's gradient carries its kind's color, like the
  * nodes of the add menu. [current]: the index chosen (-1: none, or [first] when that is given).
  * [first]: an extra choice before the modes (e.g. "Default"), picked as -1.
+ * Picking keeps the menu open (◀ ▶ step through the modes in that order); it closes on a tap outside.
+ * [previews] (by index; shown while [showPreviews]): a small picture of each mode; [onShowPreviews]
+ * set = the switch for them in the menu.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun BlendMenu(open: Boolean, onDismiss: () -> Unit, labels: List<String>, current: Int, title: String? = null, first: String? = null, onPick: (Int) -> Unit) {
-    DropdownMenu(open, onDismiss, modifier = Modifier.width(300.dp)) {
+fun BlendMenu(
+    open: Boolean, onDismiss: () -> Unit, labels: List<String>, current: Int, title: String? = null, first: String? = null,
+    previews: Map<Int, androidx.compose.ui.graphics.ImageBitmap>? = null, showPreviews: Boolean = false, onShowPreviews: ((Boolean) -> Unit)? = null,
+    onPick: (Int) -> Unit,
+) {
+    DropdownMenu(open, onDismiss, modifier = Modifier.width(if (showPreviews) 320.dp else 300.dp)) {
         Column(Modifier.padding(horizontal = 8.dp)) {
-            title?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp, bottom = 4.dp)) }
+            // the order shown: by kind; ◀ ▶ step through it
+            val order = (if (first != null) listOf(-1) else emptyList()) + labels.indices.sortedBy { blendGroup(labels[it]) }
+            val at = order.indexOf(current).coerceAtLeast(0)
+            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title ?: "Blend", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp).weight(1f), maxLines = 1)
+                if (onShowPreviews != null) {
+                    Text("Previews", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.material3.Switch(showPreviews, onShowPreviews, Modifier.size(width = 44.dp, height = 28.dp).padding(horizontal = 2.dp))
+                }
+                androidx.compose.material3.IconButton(onClick = { onPick(order[(at - 1 + order.size) % order.size]) }, modifier = Modifier.size(32.dp)) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous blend mode", Modifier.size(20.dp))
+                }
+                androidx.compose.material3.IconButton(onClick = { onPick(order[(at + 1) % order.size]) }, modifier = Modifier.size(32.dp)) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next blend mode", Modifier.size(20.dp))
+                }
+            }
             val base = MaterialTheme.colorScheme.surfaceContainerHighest
             @Composable
-            fun chip(text: String, on: Boolean, tint: Color, pick: () -> Unit) {
+            fun chip(text: String, on: Boolean, tint: Color, pic: androidx.compose.ui.graphics.ImageBitmap?, pick: () -> Unit) {
                 val shape = RoundedCornerShape(7.dp)
-                Text(
+                val bg = Modifier.clip(shape)
+                    .background(Brush.linearGradient(0f to base, 0.3f to base, 1f to tint.copy(alpha = if (on) 0.95f else 0.38f), start = Offset.Zero, end = Offset.Infinite))
+                    .border(1.dp, if (on) tint else Color.Transparent, shape)
+                    .clickable { pick() }
+                val ink = if (on) Color.White else MaterialTheme.colorScheme.onSurface
+                if (showPreviews) Column(bg.width(68.dp).padding(3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(62.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF2A2A2E)), contentAlignment = Alignment.Center) {
+                        if (pic != null) androidx.compose.foundation.Image(pic, text, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                        else androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp)
+                    }
+                    Text(text, fontSize = 10.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = ink, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                else Text(
                     text, fontSize = 12.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (on) Color.White else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.clip(shape)
-                        .background(Brush.linearGradient(0f to base, 0.3f to base, 1f to tint.copy(alpha = if (on) 0.95f else 0.38f), start = Offset.Zero, end = Offset.Infinite))
-                        .border(1.dp, if (on) tint else Color.Transparent, shape)
-                        .clickable { pick(); onDismiss() }.padding(horizontal = 9.dp, vertical = 5.dp),
+                    color = ink, modifier = bg.padding(horizontal = 9.dp, vertical = 5.dp),
                 )
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (first != null) chip(first, current < 0, MaterialTheme.colorScheme.primary) { onPick(-1) }
-                for (i in labels.indices.sortedBy { blendGroup(labels[it]) }) {
-                    chip(labels[i], i == current, BLEND_GROUPS[blendGroup(labels[i])].second) { onPick(i) }
+                for (i in order) {
+                    if (i < 0) chip(first!!, current < 0, MaterialTheme.colorScheme.primary, null) { onPick(-1) }
+                    else chip(labels[i], i == current, BLEND_GROUPS[blendGroup(labels[i])].second, previews?.get(i)) { onPick(i) }
                 }
             }
         }

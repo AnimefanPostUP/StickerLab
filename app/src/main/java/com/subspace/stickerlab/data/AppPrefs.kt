@@ -160,6 +160,10 @@ data class AppSettings(
     val nodePreviews: Boolean = true,
     /** Node editor: edge (px) of the nodes' pictures (a still of the editor's paused frame). */
     val nodePreviewPx: Int = DEFAULT_NODE_PX,
+    /** The blend menu shows a small picture of the effect in every mode (its switch in the menu). */
+    val blendPreviews: Boolean = false,
+    /** Those pictures' size (px, square). */
+    val blendPreviewPx: Int = DEFAULT_BLEND_PX,
     /** Node editor: edge (px) of the selected node's bigger picture. */
     val nodeSelectedPx: Int = DEFAULT_NODE_SELECTED_PX,
     /** Node editor: the selected node's picture plays the loop (off = a still, like the others). */
@@ -173,6 +177,7 @@ data class AppSettings(
     val cachedPreview: Int get() = cachedPreviewPx.coerceIn(MIN_PREVIEW_PX, MAX_PREVIEW_PX)
     val previewDivisor: Int get() = previewFrameDivisor.takeIf { it in PREVIEW_FRAME_DIVISORS } ?: 1
     val nodePx: Int get() = nodePreviewPx.coerceIn(MIN_NODE_PX, MAX_NODE_PX)
+    val blendPx: Int get() = blendPreviewPx.coerceIn(MIN_BLEND_PX, MAX_BLEND_PX)
     val nodeSelPx: Int get() = nodeSelectedPx.coerceIn(MIN_NODE_SELECTED_PX, MAX_NODE_SELECTED_PX)
 
     companion object {
@@ -186,6 +191,9 @@ data class AppSettings(
         const val MIN_NODE_PX = 32
         const val MAX_NODE_PX = 128
         const val DEFAULT_NODE_PX = 64
+        const val MIN_BLEND_PX = 32
+        const val MAX_BLEND_PX = 192
+        const val DEFAULT_BLEND_PX = 72
         const val MIN_NODE_SELECTED_PX = 64
         const val MAX_NODE_SELECTED_PX = 384
         const val DEFAULT_NODE_SELECTED_PX = 192

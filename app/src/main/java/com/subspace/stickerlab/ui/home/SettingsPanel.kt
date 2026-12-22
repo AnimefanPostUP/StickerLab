@@ -234,6 +234,13 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                         "The selected node's picture plays the loop (off = a still at the paused frame, like the others)", prefs.nodeAnimateSelected, title = "Animate the selected node",
                     ) { v -> set { it.copy(nodeAnimateSelected = v) } }
                 }
+                CompactToggle(
+                    "The blend menu shows the effect in every blend mode, as a small picture (also switched in the menu itself)", prefs.blendPreviews, title = "Blend mode previews",
+                ) { v -> set { it.copy(blendPreviews = v) } }
+                PxSlider("Blend mode previews (px)", prefs.blendPx, AppSettings.MIN_BLEND_PX, AppSettings.MAX_BLEND_PX, AppSettings.DEFAULT_BLEND_PX, 8) { n ->
+                    set { it.copy(blendPreviewPx = n) }
+                }
+                Note("Each mode is drawn once at the paused frame. Lower = drawn faster, less memory.")
             }
         }
         4 -> {
