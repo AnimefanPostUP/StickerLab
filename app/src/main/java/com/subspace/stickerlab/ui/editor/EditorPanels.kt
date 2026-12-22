@@ -568,14 +568,14 @@ internal fun ColumnScope.FxSettings(
     )
 }
 
-/** The add-motion menu's tabs for its title row: the motions, and the special ones (follow, aim, paths, bones). */
+/** The add-motion menu's tabs, beside its search: the motions, and the special ones (follow, aim, paths, bones). */
 @Composable
 fun MotionTabIcons(tab: Int, onTab: (Int) -> Unit) = MenuTabIcons(
     listOf(
         Triple(com.subspace.stickerlab.data.MotionTab.MOTIONS, Icons.Filled.Animation, "Motions"),
         Triple(com.subspace.stickerlab.data.MotionTab.SPECIAL, Icons.Filled.Star, "Special: follow, aim, paths, bones"),
     ),
-    tab, onTab,
+    tab, onTab = onTab,
 )
 
 /**

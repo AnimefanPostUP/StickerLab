@@ -1019,9 +1019,9 @@ fun defaultFxTab(kind: ElementKind?) = if (kind == ElementKind.BACKGROUND) FX_TA
 /** [tab] as shown for [kind] (the Text tab falls back to Effects where texts have no effects). */
 fun shownFxTab(tab: Int, kind: ElementKind?) = if (tab == FX_TAB_TEXT && !textAllowed(kind)) FX_TAB_EFFECTS else tab
 
-/** The add-effect menu's tabs as icon buttons for its title row: Effects, Decals, Backgrounds, Text (where allowed). */
+/** The add-effect menu's tabs as icon buttons ([cell] wide each): Effects, Decals, Backgrounds, Text (where allowed). */
 @Composable
-fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
+fun FxTabIcons(kind: ElementKind?, tab: Int, cell: androidx.compose.ui.unit.Dp = 36.dp, onTab: (Int) -> Unit) {
     val tabs = listOfNotNull(
         Triple(FX_TAB_EFFECTS, Icons.Filled.AutoAwesome, "Effects"),
         Triple(FX_TAB_DECALS, Icons.Filled.EmojiEmotions, "Decals"),
@@ -1030,12 +1030,12 @@ fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
         Triple(FX_TAB_BORDERS, Icons.Filled.BorderOuter, "Borders"),
         if (textAllowed(kind)) Triple(FX_TAB_TEXT, Icons.Filled.TextFields, "Text effects") else null,
     )
-    MenuTabIcons(tabs, shownFxTab(tab, kind), onTab)
+    MenuTabIcons(tabs, shownFxTab(tab, kind), cell, onTab)
 }
 
 /** A menu's tabs as a pill of icon buttons ([tabs]: index, icon, label); [shown] is lit. */
 @Composable
-fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, onTab: (Int) -> Unit) {
+fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, cell: androidx.compose.ui.unit.Dp = 36.dp, onTab: (Int) -> Unit) {
     Row(
         Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
         verticalAlignment = Alignment.CenterVertically,
@@ -1043,7 +1043,7 @@ fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, onTab
         tabs.forEach { (i, icon, label) ->
             val on = i == shown
             Box(
-                Modifier.size(width = 36.dp, height = 30.dp).clip(RoundedCornerShape(15.dp))
+                Modifier.size(width = cell, height = 30.dp).clip(RoundedCornerShape(15.dp))
                     .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
                     .clickable { onTab(i) },
                 contentAlignment = Alignment.Center,
@@ -1056,13 +1056,14 @@ fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, onTab
 
 /**
  * The add-effect menu's second row (under its title): a small search field (not blank = the
- * matches of every tab) and the blend new effects get.
+ * matches of every tab) and the tabs ([tab] for [kind]).
  */
 @Composable
-fun AddEffectToolbar(query: String, onQuery: (String) -> Unit, blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
+fun AddEffectToolbar(query: String, onQuery: (String) -> Unit, kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        MenuSearchField(query, onQuery, "Search effects & backgrounds", Modifier.weight(1f))
-        FxBlendButton(blend, onBlend)
+        MenuSearchField(query, onQuery, "Search effects", Modifier.weight(1f))
+        // six of them: narrower, so the search keeps room
+        FxTabIcons(kind, tab, cell = 32.dp, onTab = onTab)
     }
 }
 

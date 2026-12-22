@@ -365,7 +365,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var timelineBottom by remember { mutableStateOf(0f) }
     val belowTimeline = with(density) { (screenBounds.bottom - timelineBottom).coerceAtLeast(0f).toDp() }
     // the add-effect / add-motion menus: the bottom panel's room (below the timeline), at least enough to pick from
-    val addMenuHeight = if (timelineBottom <= 0f) null else maxOf(belowTimeline, 260.dp)
+    val addMenuHeight = if (timelineBottom <= 0f) null else maxOf(belowTimeline, ADD_MENU_MIN.dp)
     var settingsOpen by remember { mutableStateOf(false) }
     // the add menus' Test split: the preview in the upper half above the menu, the settings of what is tried under it
     var testSplit by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -698,17 +698,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 // icon tabs; tapping the open tab again switches its group off / on
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // the grip: drag up / down for the bottom panel's height (as the node editor's)
-                val dens = androidx.compose.ui.platform.LocalDensity.current.density
-                val maxPanel = AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp)
                 Box(
-                    Modifier.width(18.dp).height(46.dp).pointerInput(dens, maxPanel) {
-                        detectVerticalDragGestures { ch, dy ->
-                            ch.consume()
-                            val h = (vm.appPrefs.settings.value.panelHeightDp - dy / dens).roundToInt()
-                                .coerceIn(AppSettings.MIN_PANEL_HEIGHT, maxPanel)
-                            vm.appPrefs.update { it.copy(panelHeightDp = h) }
-                        }
-                    },
+                    Modifier.width(18.dp).height(46.dp).panelResize(vm.appPrefs),
                     contentAlignment = Alignment.Center,
                 ) { GripDots(MaterialTheme.colorScheme.onSurfaceVariant) }
                 PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.weight(1f)) {
@@ -1036,9 +1027,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 // as tall as the bottom panel under the timeline: the timeline stays in sight
                 height = addMenuHeight,
                 header = {
-                    Text(if (moStack != null) "Add motion → Motion stack" else "Add motion to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
-                    MotionTabIcons(moTab) { moTab = it }
-                    Spacer(Modifier.width(6.dp))
+                    AddMenuGrip(if (moStack != null) "Add motion → Motion stack" else "Add motion to ${ui.selected?.name ?: ""}", vm.appPrefs, Modifier.weight(1f))
                     if (moStack == null) TestSplitButton(testSplit) { testSplit = it }
                     ColumnsButton(prefs.pickerColumns, columnsSetter)
                 },
@@ -1056,7 +1045,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 },
                 subHeader = {
                     Column {
-                        MenuSearchField(moQuery, { moQuery = it }, "Search motions", Modifier.fillMaxWidth().padding(bottom = 4.dp))
+                        // the kinds of motions beside the search
+                        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            MenuSearchField(moQuery, { moQuery = it }, "Search motions", Modifier.weight(1f))
+                            Spacer(Modifier.width(6.dp))
+                            MotionTabIcons(moTab) { moTab = it }
+                        }
                         // the sub navbar: the kinds of motions of this tab (hidden while searching both tabs)
                         if (moQuery.isBlank()) {
                             MotionPageBar(moTab, shownMotionPage(moTab, moPages[moTab]), all = moAll[moTab] == true, onAll = { moAll[moTab] = true }) {
@@ -1104,9 +1098,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 // as tall as the bottom panel under the timeline: the timeline stays in sight
                 height = addMenuHeight,
                 header = {
-                    Text(if (fxStack != null) "Fx → Effect stack" else "Fx → ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    FxTabIcons(fxKind, fxTab) { fxTab = it }
-                    Spacer(Modifier.width(6.dp))
+                    AddMenuGrip(if (fxStack != null) "Fx → Effect stack" else "Fx → ${ui.selected?.name ?: ""}", vm.appPrefs, Modifier.weight(1f))
+                    FxBlendButton(fxBlend, vm::setNewFxBlend)
+                    Spacer(Modifier.width(2.dp))
                     TestSplitButton(testSplit) { testSplit = it }
                     ColumnsButton(prefs.pickerColumns, columnsSetter)
                 },
@@ -1124,7 +1118,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 },
                 subHeader = {
                     Column {
-                        AddEffectToolbar(fxQuery, { fxQuery = it }, fxBlend, vm::setNewFxBlend)
+                        AddEffectToolbar(fxQuery, { fxQuery = it }, fxKind, fxTab) { fxTab = it }
                         // the sub navbar: the kinds of effects of this tab (hidden while searching every tab)
                         if (fxQuery.isBlank()) {
                             val t = shownFxTab(fxTab, fxKind)
@@ -1569,5 +1563,45 @@ private fun NodeSplitBar(node: com.subspace.stickerlab.data.GNode?, loading: Boo
             SplitLayoutButton(stacked, onLayout, Color.White)
             IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Close, "Close the split preview", Modifier.size(16.dp), tint = Color.White) }
         }
+    }
+}
+
+/** The least height of the add-effect / add-motion menus (dp), and of the tab row they cover above the bottom panel. */
+private const val ADD_MENU_MIN = 260
+private const val TAB_ROW_H = 46
+
+/** Dragging up / down sets the bottom panel's height (kept between [min] dp and the most the screen allows). */
+@Composable
+private fun Modifier.panelResize(appPrefs: com.subspace.stickerlab.data.AppPrefs, min: Int = AppSettings.MIN_PANEL_HEIGHT): Modifier {
+    val max = AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp).coerceAtLeast(min)
+    return pointerInput(min, max) {
+        // where the finger has it, not rounded or cut off: slow moves add up, and past an end it stays with the finger
+        var h = 0f
+        detectVerticalDragGestures(onDragStart = { h = appPrefs.settings.value.panelHeightDp.coerceIn(min, max).toFloat() }) { ch, dy ->
+            ch.consume()
+            h -= dy / density
+            val to = h.roundToInt().coerceIn(min, max)
+            if (to != appPrefs.settings.value.panelHeightDp) appPrefs.update { it.copy(panelHeightDp = to) }
+        }
+    }
+}
+
+/**
+ * The add-effect / add-motion menu's title as a grip (as the node editor's): it covers the bottom
+ * panel's own, so dragging it up / down sizes the panel, and the menu over it with it.
+ */
+@Composable
+private fun AddMenuGrip(title: String, appPrefs: com.subspace.stickerlab.data.AppPrefs, modifier: Modifier) {
+    Row(
+        modifier.padding(end = 6.dp).height(40.dp).clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .panelResize(appPrefs, ADD_MENU_MIN - TAB_ROW_H).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GripDots(MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            title, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp),
+        )
     }
 }
