@@ -29,5 +29,10 @@ class SliderDragTest {
         assertEquals(0.0213f, freeTidy(0.021314f, 0.02f), 1e-7f)
         assertEquals(313f, freeTidy(313.4f, 300f), 0f)
     }
+    @Test fun slidingPicksTheButtonUnderTheFinger() {
+        assertEquals(0, buttonAt(10f, 90, 3)); assertEquals(1, buttonAt(31f, 90, 3)); assertEquals(2, buttonAt(89f, 90, 3))
+        // past the ends
+        assertEquals(0, buttonAt(-50f, 90, 3)); assertEquals(2, buttonAt(400f, 90, 3))
+    }
     @Test fun wobbleAndDiagonalsWait() { assertEquals(null, h(4f, 4f)); assertEquals(null, h(12f, 11f)); assertEquals(null, v(11f, 12f)) }
 }

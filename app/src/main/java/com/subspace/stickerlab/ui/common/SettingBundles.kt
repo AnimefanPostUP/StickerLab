@@ -3,6 +3,9 @@ package com.subspace.stickerlab.ui.common
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -16,11 +19,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,7 +54,7 @@ class SettingBundle(val label: String, val icon: ImageVector, val parts: List<Se
 /**
  * The settings of a card in [bundles] (empty ones are left out). Container layout: the category
  * buttons as icons in a column on the left, the picked bundle (remembered under [navKey]) in a box
- * beside them, its parts with small titles when there are several. Foldout layout: every part as its own [SectionBox].
+ * beside them (held, a finger slides over the buttons and picks the one it is on), its parts with small titles when there are several. Foldout layout: every part as its own [SectionBox].
  */
 @Composable
 fun SettingBundles(navKey: String, bundles: List<SettingBundle>) {
@@ -62,7 +70,7 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>) {
     val shape = RoundedCornerShape(8.dp)
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-    if (shown.size > 1) Column(Modifier.clip(shape).background(c.surfaceVariant)) {
+    if (shown.size > 1) Column(Modifier.clip(shape).background(c.surfaceVariant).slidePick(shown.size, i) { Folds.setIndex(navKey, it) }) {
         shown.forEachIndexed { n, b ->
             Box(
                 Modifier.size(width = 30.dp, height = 28.dp).clip(shape).background(if (n == i) c.primary else Color.Transparent)
@@ -87,5 +95,41 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>) {
             PackedColumn(Modifier.fillMaxWidth(), content = p.content)
         }
     }
+    }
+}
+
+/** How long a finger rests on the category buttons before it slides over them (a quicker swipe scrolls the list). */
+private const val SLIDE_HOLD_MS = 180L
+
+/** The button of [count] equally high ones under [y] in a column [height] px high; past the ends: the first / last. */
+internal fun buttonAt(y: Float, height: Int, count: Int): Int =
+    (y / height.coerceAtLeast(1) * count).toInt().coerceIn(0, (count - 1).coerceAtLeast(0))
+
+/** On a column of [count] equally high buttons ([current] picked): held, then moved up and down, the finger picks the button it is at, like a slider. */
+@Composable
+private fun Modifier.slidePick(count: Int, current: Int, onPick: (Int) -> Unit): Modifier {
+    val pick by rememberUpdatedState(onPick)
+    val cur by rememberUpdatedState(current)
+    val haptic = LocalHapticFeedback.current
+    return pointerInput(count) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            // null = the time ran out with the finger still down and still
+            val left = withTimeoutOrNull(SLIDE_HOLD_MS) {
+                while (true) {
+                    val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                    if (ch == null || !ch.pressed || ch.isConsumed || (ch.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                }
+                true
+            }
+            if (left != null) return@awaitEachGesture
+            var at = cur
+            fun to(y: Float) {
+                val n = buttonAt(y, size.height, count)
+                if (n != at) { at = n; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); pick(n) }
+            }
+            to(down.position.y)
+            drag(down.id) { it.consume(); to(it.position.y) }
+        }
     }
 }
