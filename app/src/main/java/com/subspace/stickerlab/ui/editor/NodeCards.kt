@@ -79,6 +79,7 @@ import com.subspace.stickerlab.ui.common.detectSliderDrags
 import com.subspace.stickerlab.ui.common.SliderKind
 import com.subspace.stickerlab.ui.common.SliderLook
 import com.subspace.stickerlab.ui.common.drawSliderBar
+import com.subspace.stickerlab.ui.common.whole
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -1105,6 +1106,8 @@ internal fun NumField(
     val own = host?.range(path)?.takeIf { it.endInclusive > it.start }
     val shownRange = own ?: if (max - min <= 1000f && max > min) min..max else if (step >= 1f) intRange(min, max, value) else null
     val bounded = shownRange != null
+    // whole numbers: the track's curve in steps
+    val track = remember(track, step, shownRange) { if (step >= 1f && shownRange != null) track.whole(shownRange) else track }
     val lo = shownRange?.start ?: min; val hi = shownRange?.endInclusive ?: max
     val frac = if (bounded) ((value - lo) / (hi - lo)).coerceIn(0f, 1f) else -1f
     val zeroT = if (bounded && lo < 0f && hi > 0f) -lo / (hi - lo) else 0f

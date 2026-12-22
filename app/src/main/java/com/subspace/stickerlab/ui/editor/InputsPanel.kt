@@ -192,7 +192,7 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
                 CompactSlider(
                     "Value", if (v.free) v.value else v.value.coerceIn(lo, hi), lo..hi, lo,
                     { x -> vm.updateVariable(v.id, live = true) { it.copy(value = if (int) Math.round(x).toFloat() else x) } },
-                    vm::commit, if (int) "%.0f" else if (v.free && kotlin.math.abs(v.value) < 0.1f) "%.4f" else "%.2f", free = v.free,
+                    vm::commit, if (int) "%.0f" else if (v.free && kotlin.math.abs(v.value) < 0.1f) "%.4f" else "%.2f", free = v.free, whole = int,
                 )
                 // fine adjusting: a wheel that moves the value a tenth as far as the slider would
                 val fineKey = "inputs/var/${v.id}/fine"
@@ -218,7 +218,7 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
                 com.subspace.stickerlab.ui.common.ChoiceBar(CurveShape.entries.toList(), { v.shape == it }, { it.label }) { sh -> vm.updateVariable(v.id) { it.copy(shape = sh) } }
                 CompactSlider(
                     "Repeats", v.repeats.toFloat(), 1f..8f, 1f,
-                    { x -> vm.updateVariable(v.id, live = true) { it.copy(repeats = Math.round(x)) } }, vm::commit, "%.0f× / loop",
+                    { x -> vm.updateVariable(v.id, live = true) { it.copy(repeats = Math.round(x)) } }, vm::commit, "%.0f× / loop", whole = true,
                 )
                 ValueCurveGraph(v.points, v.shape, v.repeats, t, "1", "0") { pts, live -> vm.updateVariable(v.id, live) { it.copy(points = pts) } }
                 com.subspace.stickerlab.ui.common.ChoiceBar(ValueDriver.PRESETS, { v.points == it.second }, { it.first }) { (_, pts) -> vm.updateVariable(v.id) { it.copy(points = pts) } }

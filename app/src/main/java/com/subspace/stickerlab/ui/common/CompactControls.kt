@@ -419,7 +419,10 @@ fun CompactSlider(
     kind: SliderKind? = null,
     /** Slides freely ([slideBy]), past [range] too; else as the property popup says for [propPath] (then within it). */
     free: Boolean = false,
+    /** Whole numbers only: the track's curve is drawn in steps ([SliderTrack.whole]). */
+    whole: Boolean = false,
 ) {
+    val track = remember(track, whole, range) { if (whole) track.whole(range) else track }
     val sk = kind ?: remember(label, format) { sliderKindOf(label, format) }
     val image = icon ?: remember(label) { com.subspace.stickerlab.ui.editor.paramIcon("", label) }
     val doubleTap = LocalDoubleTapReset.current

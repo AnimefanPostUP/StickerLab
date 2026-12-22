@@ -120,7 +120,7 @@ fun DriverSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     if (dr.mode == DriveMode.MULTIPLY) {
         CompactSlider("Gain", dr.gain, 0f..4f, 1f, { v -> set(true) { it.copy(gain = v) } }, vm::commit, "×%.2f", track = LabTracks.Speed)
     }
-    CompactSlider("Repeats", dr.repeats.toFloat(), 1f..8f, 1f, { v -> setCurve(true) { it.copy(repeats = Math.round(v)) } }, vm::commit, "%.0f× / loop", track = Tracks.Plain)
+    CompactSlider("Repeats", dr.repeats.toFloat(), 1f..8f, 1f, { v -> setCurve(true) { it.copy(repeats = Math.round(v)) } }, vm::commit, "%.0f× / loop", track = Tracks.Plain, whole = true)
     TimeOffsetRow(dr.offset, { v -> set(true) { it.copy(offset = v) } }, vm::commit)
 
     val spec = Props.spec(doc, path)

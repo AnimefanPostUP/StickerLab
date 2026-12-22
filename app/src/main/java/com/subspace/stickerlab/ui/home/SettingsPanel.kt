@@ -58,7 +58,7 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "Items per row (add menus)", prefs.pickerColumns.toFloat(),
                     AppSettings.MIN_PICKER_COLUMNS.toFloat()..AppSettings.MAX_PICKER_COLUMNS.toFloat(), AppSettings().pickerColumns.toFloat(),
                     { v -> v.roundToInt().let { n -> if (n != prefs.pickerColumns) set { it.copy(pickerColumns = n) } } }, {}, "%.0f",
-                    icon = Icons.Filled.GridView,
+                    icon = Icons.Filled.GridView, whole = true,
                 )
                 CompactToggle(
                     "Effect, motion and particle shape menus: pictures close together with the name written over them (off: larger cards with the name under the picture)", prefs.compactTiles, title = "Compact menus",
@@ -162,7 +162,7 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 if (prefs.workerCount > 0) {
                     CompactSlider(
                         "Render workers", prefs.workerCount.coerceAtMost(AppSettings.MAX_WORKERS).toFloat(), 1f..AppSettings.MAX_WORKERS.toFloat(), 3f,
-                        { v -> v.roundToInt().let { n -> if (n != prefs.workerCount) set { it.copy(workerCount = n) } } }, {}, "%.0f",
+                        { v -> v.roundToInt().let { n -> if (n != prefs.workerCount) set { it.copy(workerCount = n) } } }, {}, "%.0f", whole = true,
                     )
                     // any count, past the slider's end too (no cap)
                     var typed by androidx.compose.runtime.remember(prefs.workerCount) { androidx.compose.runtime.mutableStateOf(prefs.workerCount.toString()) }

@@ -72,6 +72,7 @@ import com.subspace.stickerlab.ui.common.SliderLook
 import com.subspace.stickerlab.ui.common.drawSliderBar
 import com.subspace.stickerlab.ui.common.awaitSliderDrag
 import com.subspace.stickerlab.ui.common.sliderKindOf
+import com.subspace.stickerlab.ui.common.whole
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -175,7 +176,6 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
     val path = Props.modParam(ed.elId, m.id, key)
     val linkedHere = host?.linked(path) == true || host?.driven(path) == true
     val shown = !linked && exposed.any { it == key }
-    val track = remember(s.key, s.label) { nodeTrack(s.key, s.label) }
     val sk = remember(s.label) { sliderKindOf(s.label) }
     val icon = remember(s.key, s.label) { paramIcon(s.key, s.label) }
     val primary = MaterialTheme.colorScheme.primary
@@ -199,6 +199,8 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
             (if (s.min > -1000f) s.min else -r)..(if (s.max < 1000f) s.max else r)
         }
     }
+    // whole numbers: its curve in steps
+    val track = remember(s.key, s.label, int, range) { nodeTrack(s.key, s.label).let { if (int) it.whole(range) else it } }
     val lo = range.start; val hi = range.endInclusive
     val frac = if (hi > lo) ((value - lo) / (hi - lo)).coerceIn(0f, 1f) else 0f
     val zeroT = if (lo < 0f && hi > 0f) -lo / (hi - lo) else 0f

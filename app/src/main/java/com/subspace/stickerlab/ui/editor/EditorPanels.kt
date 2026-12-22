@@ -1429,14 +1429,14 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
         "Export resolution", exportSizeIdx.toFloat(), 0f..(OUTPUT_SIZES.size - 1f), OUTPUT_SIZES.indexOf(DEF_OUTPUT.size).toFloat(),
         { v -> set { copy(size = OUTPUT_SIZES[v.roundToInt()]) } }, commit,
         icon = Icons.Filled.AspectRatio, track = Tracks.Width,
-        valueText = { v -> "${OUTPUT_SIZES[v.roundToInt().coerceIn(0, OUTPUT_SIZES.lastIndex)]}" },
+        valueText = { v -> "${OUTPUT_SIZES[v.roundToInt().coerceIn(0, OUTPUT_SIZES.lastIndex)]}" }, whole = true,
     )
     val editorSizeIdx = EDITOR_SIZES.indexOf(doc.editorSize).takeIf { it >= 0 } ?: EDITOR_SIZES.indexOf(400)
     CompactSlider(
         "Editor", editorSizeIdx.toFloat(), 0f..(EDITOR_SIZES.size - 1f), EDITOR_SIZES.indexOf(400).toFloat(),
         { v -> vm.update { it.copy(editorSize = EDITOR_SIZES[v.roundToInt().coerceIn(0, EDITOR_SIZES.lastIndex)]) } }, commit,
         icon = Icons.Filled.AspectRatio, track = Tracks.Width,
-        valueText = { v -> "${EDITOR_SIZES[v.roundToInt().coerceIn(0, EDITOR_SIZES.lastIndex)]}" },
+        valueText = { v -> "${EDITOR_SIZES[v.roundToInt().coerceIn(0, EDITOR_SIZES.lastIndex)]}" }, whole = true,
     )
     }
     Foldout("out/timing", "Timing", Icons.Filled.Timer) {
@@ -1445,7 +1445,7 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
     CompactSlider(
         "Frames", o.frames.toFloat(), OutputSettings.MIN_FRAMES.toFloat()..o.maxFrames.toFloat(), DEF_OUTPUT.frames.toFloat(),
         { v -> set { withFrames(v.roundToInt()) } }, commit, "%.0f", icon = Icons.Filled.Layers, track = LabTracks.Speed,
-        marked = o.lock == TimingLock.FRAMES, onMark = { mark(TimingLock.FRAMES) },
+        marked = o.lock == TimingLock.FRAMES, onMark = { mark(TimingLock.FRAMES) }, whole = true,
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
@@ -1457,7 +1457,7 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
                     { v -> set { withFps(v.roundToInt()) } }, commit,
                     icon = Icons.Filled.ShutterSpeed, track = LabTracks.Speed,
                     valueText = { v -> "%d fps".format(v.roundToInt()) },
-                    marked = o.lock == TimingLock.RATE, onMark = { mark(TimingLock.RATE) },
+                    marked = o.lock == TimingLock.RATE, onMark = { mark(TimingLock.RATE) }, whole = true,
                 )
             } else {
                 // faster (shorter delay) to the right: the slider runs over the delays, longest first
@@ -1571,7 +1571,7 @@ private fun FakeTimeSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
         CompactToggle(
             "Turns the time of every element and the camera, not only what is inside it", ft.global, title = "Whole scene (global time)",
         ) { v -> set { it.copy(global = v) } }
-        CompactSlider("Runs per loop", ft.repeats.toFloat(), 1f..8f, 1f, { v -> set(live = true) { it.copy(repeats = Math.round(v)) } }, vm::commit, "%.0f×")
+        CompactSlider("Runs per loop", ft.repeats.toFloat(), 1f..8f, 1f, { v -> set(live = true) { it.copy(repeats = Math.round(v)) } }, vm::commit, "%.0f×", whole = true)
         val index by vm.index.collectAsState()
         val t = index / doc.output.frames.coerceAtLeast(1).toFloat()
         CurveEditor(

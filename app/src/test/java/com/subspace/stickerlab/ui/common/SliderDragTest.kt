@@ -34,5 +34,10 @@ class SliderDragTest {
         // past the ends
         assertEquals(0, buttonAt(-50f, 90, 3)); assertEquals(2, buttonAt(400f, 90, 3))
     }
+    @Test fun wholeNumbersHaveAStepEach() {
+        assertEquals(7, stepsOf(1f..8f)); assertEquals(1, stepsOf(0f..0f)); assertEquals(24, stepsOf(4f..240f))
+        // −4 … 4: highest at both ends, lowest at zero
+        assertEquals(1f, stairAt(0, 8, 0.5f), 0f); assertEquals(0f, stairAt(4, 8, 0.5f), 0f); assertEquals(0.25f, stairAt(5, 8, 0.5f), 1e-6f)
+    }
     @Test fun wobbleAndDiagonalsWait() { assertEquals(null, h(4f, 4f)); assertEquals(null, h(12f, 11f)); assertEquals(null, v(11f, 12f)) }
 }
