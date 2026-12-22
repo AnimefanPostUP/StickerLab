@@ -72,6 +72,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicIntegerArray
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.coroutines.cancellation.CancellationException
@@ -4237,44 +4238,60 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val _sidePreview = MutableStateFlow<SidePreview?>(null)
     /** What the side preview shows (the node's "Side preview" switch); null = off, the preview is whole. */
     val sidePreview: StateFlow<SidePreview?> = _sidePreview.asStateFlow()
-    private val _sideStrip = MutableStateFlow<com.subspace.stickerlab.anim.FrameStrip?>(null)
-    /** The side preview's loop ([THUMB_FRAMES] / the preview divisor frames over the loop); null while it is drawn first. */
-    val sideStrip: StateFlow<com.subspace.stickerlab.anim.FrameStrip?> = _sideStrip.asStateFlow()
+    private val _sideFrame = MutableStateFlow<ImageBitmap?>(null)
+    /** The split preview's picture: the whole frame at the playhead with the Node effect showing the node (as the preview draws it). */
+    val sideFrame: StateFlow<ImageBitmap?> = _sideFrame.asStateFlow()
     private var sideJob: Job? = null
-    private var sideKey: Int? = null
     private var sideRenderer: FrameRenderer? = null
+    /** Frames drawn for the current document and node (a few, so a loop plays back without drawing again). */
+    private val sideCache = java.util.LinkedHashMap<Int, ImageBitmap>(16, 0.75f, true)
+    private var sideCacheKey: Any? = null
+    private var sideCacheDoc: AnimDoc? = null
 
     /** Shows node [t]'s result beside the scene (null: the side preview closes). */
     fun setSidePreview(t: SidePreview?) {
         if (_sidePreview.value == t) return
         _sidePreview.value = t
-        if (t == null) { sideJob?.cancel(); sideJob = null; sideKey = null; _sideStrip.value = null; sideRenderer = null; return }
-        _sideStrip.value = null; sideKey = null
+        if (t == null) { sideJob?.cancel(); sideJob = null; _sideFrame.value = null; sideRenderer = null; synchronized(sideCache) { sideCache.clear() }; return }
         if (sideJob?.isActive == true) return
         sideJob = viewModelScope.launch {
-            kotlinx.coroutines.flow.combine(_sidePreview, _ui, appPrefs.settings) { p, u, st -> Triple(p, u.doc, st.previewDivisor) }
-                .collectLatest { (p, doc, div) ->
-                    if (p == null) return@collectLatest
-                    // a slider being dragged: wait for a short pause
-                    delay(150)
-                    withContext(Dispatchers.Default) {
-                        val nt = com.subspace.stickerlab.anim.NodeThumbs
-                        val m = doc.element(p.elId)?.mods?.firstOrNull { it.id == p.modId }
-                        val g = m?.graph
-                        if (m == null || g == null || g.node(p.node) == null) { withContext(Dispatchers.Main) { setSidePreview(null) }; return@withContext }
-                        val nf = (THUMB_FRAMES / div).coerceAtLeast(1)
-                        val px = SIDE_PREVIEW_PX
-                        val key = listOf(p, nt.signature(m, p.node), nt.baseKey(doc, p.elId, p.modId), imagesVersion, nf).hashCode()
-                        if (key == sideKey && _sideStrip.value != null) return@withContext
-                        val d = nt.doc(doc, p.elId, p.modId, p.node) ?: return@withContext
-                        val r = sideRenderer?.takeIf { it.size == px } ?: FrameRenderer(px).also { sideRenderer = it }
-                        val src = StickerCache({ previews }) { el -> ceil(px * el.transform.size * 1.3f).toInt() }
-                        val strip = runCatching { com.subspace.stickerlab.anim.FrameStrip.of(List(nf) { i -> ensureActive(); r.render(src, d, i, nf) }) }.getOrNull()
-                        ensureActive()
-                        if (strip != null) { _sideStrip.value = strip; sideKey = key }
-                    }
+            // the newest state only, a frame being drawn is finished first (playback is not held up by it)
+            kotlinx.coroutines.flow.combine(_sidePreview, _ui, _index) { p, u, i -> Triple(p, u, i) }
+                .conflate()
+                .collect { (p, u, i) ->
+                    if (p == null) return@collect
+                    val img = withContext(Dispatchers.Default) { sideFrameAt(p, u.doc, i, u.cameraView) }
+                    if (img != null && _sidePreview.value == p) _sideFrame.value = img
+                    else if (_sidePreview.value == p && u.doc.element(p.elId)?.mods?.firstOrNull { it.id == p.modId }?.graph?.node(p.node) == null) setSidePreview(null)
                 }
         }
+    }
+
+    /** The whole frame [i] of [doc] with Node effect [p] showing its node (the Output: as it is). */
+    private fun sideFrameAt(p: SidePreview, doc: AnimDoc, i: Int, cameraView: Boolean): ImageBitmap? {
+        if (previews.isEmpty() && doc.elements.any { it.isSticker }) return null
+        val el = doc.element(p.elId) ?: return null
+        val m = el.mods.firstOrNull { it.id == p.modId } ?: return null
+        val g = m.graph ?: return null
+        val n = g.node(p.node) ?: return null
+        val view = if (n.type == com.subspace.stickerlab.anim.NodeLib.OUTPUT) null else n.id
+        val d = doc.updateElement(p.elId) { e -> e.updateMod(p.modId) { it.copy(on = true, graph = g.copy(view = view)) } }
+        val size = previewSize(doc)
+        // the same document object (no edit since), node and look: the frames drawn still hold
+        val key = listOf(System.identityHashCode(doc), p, size, cameraView, imagesVersion)
+        synchronized(sideCache) {
+            if (key != sideCacheKey || doc !== sideCacheDoc) { sideCache.clear(); sideCacheKey = key; sideCacheDoc = doc }
+            sideCache[i]?.let { return it }
+        }
+        val r = sideRenderer?.takeIf { it.size == size } ?: FrameRenderer(size, allowGpu = false).also { sideRenderer = it }
+        val img = runCatching { r.render(previewCache, d, i, d.output.frames, cameraView).asImageBitmap() }.getOrNull() ?: return null
+        synchronized(sideCache) {
+            if (key == sideCacheKey && doc === sideCacheDoc) {
+                sideCache[i] = img
+                while (sideCache.size > SIDE_CACHE) sideCache.remove(sideCache.keys.first())
+            }
+        }
+        return img
     }
 
     /** Renders a short loop of every motion on the selected sticker (or the first one) for the Add motion menu. */
@@ -4486,8 +4503,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         /** Edge of the hierarchy rows' previews. */
         const val LAYER_PREVIEW = 96
         const val THUMB_FRAMES = 12
-        /** The side preview's size (px, square). */
-        const val SIDE_PREVIEW_PX = 512
+        /** Frames the split preview keeps drawn. */
+        const val SIDE_CACHE = 24
         /** The add menus show newly drawn previews at most this often (ns). */
         private const val THUMB_PUBLISH_NS = 150_000_000L
         /** Background variation previews: size (pixels) and frames per loop. */
