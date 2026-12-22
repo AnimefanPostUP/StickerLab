@@ -72,8 +72,8 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     set { it.copy(bundleTabs = i == 0) }
                 }
                 Note(
-                    "Containers: an effect's or motion's settings sit in bundles (Look, Mix · Color, Motion · Place) behind one row " +
-                        "of buttons; the picked one shows. Foldouts: every group is its own box that folds, all below each other.",
+                    "Containers: an effect's or motion's settings sit in bundles (Look, Mix · Color, Motion · Place) behind icons " +
+                        "on their left; the picked one shows. Foldouts: every group is its own box that folds, all below each other.",
                 )
             }
             Foldout("settings/hierarchy", "Hierarchy", Icons.Filled.ViewDay) {

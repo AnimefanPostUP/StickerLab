@@ -105,7 +105,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Opacity
+import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Tv
@@ -631,13 +633,13 @@ private fun ModCard(
                 com.subspace.stickerlab.ui.common.ChoiceBar(ModSpace.entries.toList(), { it == m.space }, { it.label }) { sp -> set(m.copy(space = sp), false) }
             }
         }
-        // the boxes in bundles behind one row of category buttons (or all as foldouts: app setting)
+        // the boxes in bundles behind category icons on their left (or all as foldouts: app setting)
         SettingBundles(
             "fxtab/${m.type.name}",
             listOf(
-                SettingBundle("Look", listOfNotNull(nodesPart, textPart, lookPart, gradientPart, curvesPart)),
-                SettingBundle("Mix · Color", listOfNotNull(mixPart, colorsPart)),
-                SettingBundle("Motion · Place", listOfNotNull(motionPart, placePart)),
+                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(nodesPart, textPart, lookPart, gradientPart, curvesPart)),
+                SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(mixPart, colorsPart)),
+                SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(motionPart, placePart)),
             ),
         )
         if (m.type == com.subspace.stickerlab.data.ModType.BEND) {

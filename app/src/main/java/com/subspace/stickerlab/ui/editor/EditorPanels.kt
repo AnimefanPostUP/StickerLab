@@ -46,6 +46,7 @@ import com.subspace.stickerlab.ui.common.SettingPart
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -526,17 +527,17 @@ internal fun ColumnScope.FxSettings(
         )
     }
     if (com.subspace.stickerlab.ui.common.LocalBundleTabs.current) {
-        // container layout: the settings in bundles behind one row of category buttons
+        // container layout: the settings in bundles behind category icons on their left
         SettingBundles(
             "motab/${spec.name}",
             listOf(
-                SettingBundle("Settings", listOf(SettingPart("mbox/settings", "Settings", 0, sliders))),
+                SettingBundle("Settings", Icons.Filled.Tune, listOf(SettingPart("mbox/settings", "Settings", 0, sliders))),
                 SettingBundle(
-                    "Timing",
+                    "Timing", Icons.Filled.Schedule,
                     if (untimed) emptyList() else listOf(SettingPart("mbox/timing", "Timing", 0, timingRows), SettingPart("mbox/time", "Time window", 0, timeWindow)),
                 ),
                 SettingBundle(
-                    "$word · Mix",
+                    "$word · Mix", Icons.Filled.MyLocation,
                     listOf(
                         SettingPart("mbox/pivot", word, 0) { pivotHints(); pivot(); if (constrain) constrainRows() },
                         SettingPart("mbox/weights", "Applied", 0, weights),

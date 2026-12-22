@@ -1,22 +1,33 @@
 package com.subspace.stickerlab.ui.common
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
  * The "Settings layout" app setting: true = the settings of an effect / motion card are bundled
- * behind one row of category buttons and the picked bundle shows in a container ([SettingBundles]);
+ * behind category icons down their left side and the picked bundle shows in a container ([SettingBundles]);
  * false = every group is its own foldout box ([SectionBox]), all below each other.
  */
 val LocalBundleTabs = compositionLocalOf { true }
@@ -29,13 +40,13 @@ class SettingPart(
     val content: @Composable ColumnScope.() -> Unit,
 )
 
-/** Several [parts] shown together behind one category button ([label]). */
-class SettingBundle(val label: String, val parts: List<SettingPart>)
+/** Several [parts] shown together behind one category button ([icon]; [label]: its name). */
+class SettingBundle(val label: String, val icon: ImageVector, val parts: List<SettingPart>)
 
 /**
- * The settings of a card in [bundles] (empty ones are left out). Container layout: one row of
- * category buttons, the picked bundle (remembered under [navKey]) in a box below, its parts with
- * small titles when there are several. Foldout layout: every part as its own [SectionBox].
+ * The settings of a card in [bundles] (empty ones are left out). Container layout: the category
+ * buttons as icons in a column on the left, the picked bundle (remembered under [navKey]) in a box
+ * beside them, its parts with small titles when there are several. Foldout layout: every part as its own [SectionBox].
  */
 @Composable
 fun SettingBundles(navKey: String, bundles: List<SettingBundle>) {
@@ -47,13 +58,21 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>) {
     }
     Folds.Init()
     val i = Folds.openIndex(navKey).coerceIn(0, shown.size - 1)
-    if (shown.size > 1) {
-        SegmentedBar(shown.map { it.label }, i, Modifier.fillMaxWidth().padding(top = 2.dp)) { Folds.setIndex(navKey, it) }
-    }
     val parts = shown[i].parts
     val shape = RoundedCornerShape(8.dp)
-    androidx.compose.foundation.layout.Column(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+    if (shown.size > 1) Column(Modifier.clip(shape).background(c.surfaceVariant)) {
+        shown.forEachIndexed { n, b ->
+            Box(
+                Modifier.size(width = 30.dp, height = 32.dp).clip(shape).background(if (n == i) c.primary else Color.Transparent)
+                    .clickable(onClickLabel = b.label) { Folds.setIndex(navKey, n) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(b.icon, b.label, Modifier.size(18.dp), tint = if (n == i) c.onPrimary else c.onSurfaceVariant) }
+        }
+    }
+    Column(
+        Modifier.weight(1f).padding(start = if (shown.size > 1) 4.dp else 0.dp)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), shape)
             .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
@@ -67,5 +86,6 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>) {
             }
             PackedColumn(Modifier.fillMaxWidth(), content = p.content)
         }
+    }
     }
 }
