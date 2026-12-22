@@ -220,7 +220,8 @@ fun EffectsPanel(
         androidx.compose.material3.TextButton(onClick = { vm.editSel { it.copy(fxOn = true) } }) { Text("Switch on", fontSize = 12.sp) }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        // what the list is and its clipboard in one box, what is written as nodes or code in another
+        ButtonGroup(ACT_COPY) {
             com.subspace.stickerlab.ui.common.InfoButton(
                 when (el.kind) {
                     ElementKind.CAMERA -> "Camera effects work on the finished picture (everything the camera sees, like a filter on the output), after every element's own effects. Shown with the camera view on and in the export.\n\n"
@@ -233,21 +234,24 @@ fun EffectsPanel(
                     "Tap the blend mode on the bar to pick how the effect is mixed in. Copy effects to other elements with ⋮ or the copy button.\n\n" +
                     "Pack (in ⋮ beside + Effect, or an effect's own ⋮) moves the effects into an FX Bundle under the element.",
             )
+            MiniButton(Icons.Filled.ContentCopy, "Copy all effects", enabled = el.mods.isNotEmpty(), tint = ACT_COPY) { vm.copyAllEffects(el.id) }
+            val latest = effectSlot.firstOrNull()
+            MiniButton(Icons.Filled.ContentPaste, "Paste effects as new", enabled = latest != null, tint = ACT_COPY) { latest?.let { vm.pasteEffectsAsNew(it, el.id) } }
         }
-        MiniButton(Icons.Filled.ContentCopy, "Copy all effects", enabled = el.mods.isNotEmpty()) { vm.copyAllEffects(el.id) }
-        val latest = effectSlot.firstOrNull()
-        MiniButton(Icons.Filled.ContentPaste, "Paste effects as new", enabled = latest != null) { latest?.let { vm.pasteEffectsAsNew(it, el.id) } }
-        // a Node effect straight away, its editor opened
         val openNodes = LocalNodeEditor.current
-        MiniButton(Icons.Filled.AccountTree, "Add a node system") {
-            vm.addMod(ModType.NODE_FX)
-            vm.ui.value.selected?.mods?.lastOrNull { it.type == ModType.NODE_FX }?.let { nm -> openNodes?.invoke(el.id, nm.id) }
-        }
-        // a Shadertoy-style shader, imported with its settings (docs/shader-import.md)
         var importing by remember { mutableStateOf(false) }
-        MiniButton(Icons.Filled.Code, "Import a shader (GLSL)") { importing = true }
+        ButtonGroup(CODE_ORANGE) {
+            // a Node effect straight away, its editor opened
+            MiniButton(Icons.Filled.AccountTree, "Add a node system", tint = CODE_ORANGE) {
+                vm.addMod(ModType.NODE_FX)
+                vm.ui.value.selected?.mods?.lastOrNull { it.type == ModType.NODE_FX }?.let { nm -> openNodes?.invoke(el.id, nm.id) }
+            }
+            // a Shadertoy-style shader, imported with its settings (docs/shader-import.md)
+            MiniButton(Icons.Filled.Code, "Import a shader (GLSL)", tint = CODE_ORANGE) { importing = true }
+        }
         if (importing) ShaderImportDialog(onAdd = { vm.addShader(it); importing = false }, onDismiss = { importing = false })
-        FilledTonalButton(onClick = { vm.insertBelow = null; onAdd() }, modifier = Modifier.height(32.dp)) {
+        Spacer(Modifier.weight(1f))
+        FilledTonalButton(onClick = { vm.insertBelow = null; onAdd() }, modifier = Modifier.height(32.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
             Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Effect", fontSize = 12.sp)
         }
         // all effects as one: copy / paste / link, Pack (as the Motion tab's ⋮)
@@ -334,6 +338,19 @@ fun EffectsPanel(
         }
     }
     if (shown.size != el.mods.size) Hint("This element has Bones: they are set in the Bones tab.")
+}
+
+/** Orange: effects made of nodes or shader code. */
+private val CODE_ORANGE = Color(0xFFF08A24)
+
+/** Buttons that belong together in one box tinted with their [color]. */
+@Composable
+private fun ButtonGroup(color: Color, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier.height(32.dp).clip(shape).background(color.copy(alpha = 0.12f)).border(1.dp, color.copy(alpha = 0.5f), shape).padding(horizontal = 1.dp),
+        verticalAlignment = Alignment.CenterVertically, content = content,
+    )
 }
 
 /** Light orange: the chip of a Background's first drawn effect, which sets the Background's blend over the scene. */
@@ -513,7 +530,7 @@ private fun ModCard(
                         ) { vm.moveMod(m.id, up = true) }
                     }
                     // a Node effect: its editor, also while the card is folded
-                    if (m.type == ModType.NODE_FX) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes") { openNodes(elId, m.id) } }
+                    if (m.type == ModType.NODE_FX) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes", tint = CODE_ORANGE) { openNodes(elId, m.id) } }
                     BarButton(Icons.Filled.MoreHoriz, "Copy / paste / link / delete", onClick = onMenu)
                 }
             }
