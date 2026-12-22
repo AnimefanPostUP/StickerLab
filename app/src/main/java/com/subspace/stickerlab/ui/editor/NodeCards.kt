@@ -568,8 +568,9 @@ internal fun headerBrush(cat: Color, muted: Boolean): Brush = if (muted) Brush.h
 internal val headShadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.4f), Offset(0f, 1f), 2f)
 
 /**
- * A socket: a dot of its type's color, a finger wide, at [lx], [ly] (card dp, its middle). Drag
- * starts a wire; [onTap] (outputs): preview it; [ring]: the output being previewed.
+ * A socket: a dot of its type's color, a finger wide, at [lx], [ly] (card dp, its middle). Held
+ * [SOCKET_GRAB] ms, then dragged: a wire (a quicker swipe pans the canvas instead); [onTap]
+ * (outputs): preview it; [ring]: the output being previewed.
  */
 @Composable
 internal fun SocketDot(
@@ -585,10 +586,11 @@ internal fun SocketDot(
     val end by rememberUpdatedState(onEnd)
     val tap by rememberUpdatedState(onTap)
     Box(
-        // one gesture: past the touch slop a wire, else (let go) a tap; the canvas does not pan with it
+        // one gesture: held a moment, then past the touch slop a wire; sooner a pan of the canvas; else (let go) a tap
         Modifier.offset((lx - 12f).dp, (ly - 12f).dp).size(24.dp).claimsCanvas().pointerInput(keys) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+                val t0 = down.uptimeMillis
                 val slop = viewConfiguration.touchSlop
                 var dragging = false
                 var pending = Offset.Zero
@@ -605,7 +607,11 @@ internal fun SocketDot(
                         if (d == Offset.Zero) continue
                         ch.consume()
                         pending += d
-                        if (pending.getDistance() > slop) { dragging = true; start(); mv(pending / density); return@withTimeoutOrNull 1 }
+                        if (pending.getDistance() > slop) {
+                            // moved off before it was grabbed: not a wire, the canvas pans with the finger
+                            if (ch.uptimeMillis - t0 < SOCKET_GRAB) { CanvasFingers.claimed = false; return@withTimeoutOrNull 3 }
+                            dragging = true; start(); mv(pending / density); return@withTimeoutOrNull 1
+                        }
                     }
                     @Suppress("UNREACHABLE_CODE") 3
                 }
@@ -709,7 +715,13 @@ internal fun Modifier.headerDrag(key: Any, density: Float, onStart: () -> Unit, 
 }
 
 /** How long a finger on a card's header waits for a second one (a pan / zoom) before it moves the card. */
-internal const val PAN_WINDOW = 180L
+internal const val PAN_WINDOW = 300L
+
+/** How long a finger must stay on a socket before dragging it takes a wire (a quicker swipe pans the canvas). */
+internal const val SOCKET_GRAB = 260L
+
+/** How long one finger on the empty canvas waits (for a second finger: a pinch) before it pans; the move so far is caught up then. */
+internal const val CANVAS_PAN_DELAY = 160L
 
 /** The accent wash and outline over a card picked in the selection mode. */
 @Composable

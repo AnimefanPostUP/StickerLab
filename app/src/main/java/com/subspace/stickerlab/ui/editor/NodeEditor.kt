@@ -321,6 +321,9 @@ private data class WireDrag(val src: Src?, val dst: Dst?, val anchor: Offset, va
 private val GREEN = Color(0xFF3F9A5A)
 /** The canvas's dot grid (dp): node sockets snap to it ([NodeLayout.ROW] apart, so a card's rows line up). */
 private const val GRID = 24f
+/** How near the canvas's edge (dp) a held wire scrolls the view, and how fast at the edge (dp per second). */
+private const val AUTO_SCROLL_EDGE = 48f
+private const val AUTO_SCROLL_SPEED = 700f
 /** Marks a socket key as the extra socket ([GNode.ports]: top input / bottom output). */
 internal const val ALT = "^"
 private val BLUE = Color(0xFF60A5FA)
@@ -409,6 +412,31 @@ internal fun NodeEditorPanel(
     /** In the quarter circle at the canvas's top right, a dropped output is previewed. */
     fun inPreviewZone(s: Offset) = (s - Offset(size.width.toFloat(), 0f)).getDistance() <= PREVIEW_ZONE_HOT * density
     fun toWorld(s: Offset) = Offset((s.x - pan.x) / (density * zoom), (s.y - pan.y) / (density * zoom))
+    // a wire held near the canvas's edge scrolls the view that way, faster the closer (or past) the edge; not in the preview corner
+    val wireHeld = wire != null
+    LaunchedEffect(wireHeld) {
+        if (!wireHeld) return@LaunchedEffect
+        val edge = AUTO_SCROLL_EDGE * density
+        fun push(p: Float, len: Float) = when {
+            p < edge -> (edge - p) / edge
+            p > len - edge -> -(p - (len - edge)) / edge
+            else -> 0f
+        }.coerceIn(-1f, 1f)
+        var last = androidx.compose.runtime.withFrameNanos { it }
+        while (true) {
+            val now = androidx.compose.runtime.withFrameNanos { it }
+            val dt = ((now - last) / 1e9f).coerceAtMost(0.05f); last = now
+            val w = wire ?: break
+            if (size.width == 0 || size.height == 0) continue
+            val s = toScreen(w.end)
+            if (inPreviewZone(s)) continue
+            val v = Offset(push(s.x, size.width.toFloat()), push(s.y, size.height.toFloat())) * (AUTO_SCROLL_SPEED * density * dt)
+            if (v == Offset.Zero) continue
+            // the view moves, the finger stays: the wire's end moves on under it
+            pan += v
+            wire = w.copy(end = w.end - v / (density * zoom))
+        }
+    }
     fun layoutOf(n: GNode): NodeLayout = NodeLayout.of(n, ed::prop) { k -> ed.graph().linkInto(n.id, k) != null }
     /** Where card [id] goes when moved by [d]: with the grid on, snapped so its first socket sits on a grid line. */
     fun snapped(id: String, d: Offset): Offset {
@@ -950,6 +978,7 @@ internal fun NodeEditorPanel(
                         // one finger: pans (or, with a drawing tool, draws its stroke); two: pan and zoom
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
+                            val t0 = down.uptimeMillis
                             val pts = arrayListOf(down.position)
                             var last = down.position
                             var multi = false
@@ -972,8 +1001,9 @@ internal fun NodeEditorPanel(
                                     // a card holds the finger (its header, a socket or a control): no pan, no stroke
                                     if (ch.isConsumed || CanvasFingers.claimed) { stop = true; continue }
                                     if (ch.positionChanged()) {
-                                        if (drawing) { pts += ch.position; stroke = pts.map(::toWorld) } else pan += ch.position - last
-                                        last = ch.position
+                                        if (drawing) { pts += ch.position; stroke = pts.map(::toWorld); last = ch.position }
+                                        // one finger pans only once it has been down a moment (a second one may still come: a pinch); then it catches up
+                                        else if (ch.uptimeMillis - t0 >= CANVAS_PAN_DELAY) { pan += ch.position - last; last = ch.position }
                                         ch.consume()
                                     }
                                 }

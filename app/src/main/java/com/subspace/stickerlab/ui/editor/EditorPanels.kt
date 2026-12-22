@@ -1210,10 +1210,9 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
         "visual", "Visual", Icons.Filled.Palette,
         listOf(
             "Shape" to {
-            val shape = ParticleSpecs.param("shape")!!
-            ParamControl(shape, el.particle("shape"), { v -> vm.editSel { it.copy(particles = it.particles + ("shape" to v)) } }, {}, Props.particle(el.id, "shape"))
+            // the shape is picked in the browser only (no list of buttons here)
             androidx.compose.material3.FilledTonalButton(onClick = { vm.openShapeMenu(0) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Browse ${ParticleSpecs.SHAPES.size} shapes & textures…", fontSize = 12.sp)
+                Text("Shape: ${ParticleSpecs.SHAPES.getOrElse(el.particle("shape").roundToInt()) { "?" }} — browse ${ParticleSpecs.SHAPES.size} shapes & textures…", fontSize = 12.sp, maxLines = 1)
             }
             if (el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_STICKER) {
                 val stickers = doc.elements.filter { it.kind == ElementKind.STICKER }
