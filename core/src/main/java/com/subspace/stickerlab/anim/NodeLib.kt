@@ -260,8 +260,9 @@ object NodeLib1 {
             },
             NodeDef(
                 com.subspace.stickerlab.data.Grabs.STORE, "Grab pass", NodeCat.SPECIAL,
-                "Stores the image it gets under a name, for Grab texture nodes anywhere in the scene: other effects, other elements, the camera. The image also passes through; it need not reach the Output, and the element may be hidden.",
+                "Stores the image it gets under a name, for Grab texture nodes anywhere in the scene: other effects, other elements, the camera. The image also passes through; it need not reach the Output, and the element may be hidden. Take: the image alone, or on top of everything drawn below its element (the whole frame; it still passes through alone).",
                 listOf(iIn()), listOf(iOut()),
+                listOf(choice(com.subspace.stickerlab.data.Grabs.BELOW, "Take", 0, "Element only", "With layers below")),
             ) {
                 outImg("image") { img("image") }
             },

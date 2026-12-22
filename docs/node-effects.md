@@ -342,6 +342,11 @@ element, or the camera's effects (`data/Grabs.kt`, `anim/GrabPass.kt`).
   recorded again without copies.
 - *In the frame*: the image lies where its element is; for the camera, where the camera shows it.
   *Fit element*: the source element's box stretched over the reader's box.
+- **Take** on the Grab pass: *Element only*, or *With layers below*: its image (with the element's
+  blend mode and opacity) over everything drawn below the element, as one picture of the whole frame
+  (so *Fit element* fits the frame). An element below it that reads it is left out of its own copy.
+  The scene is copied at that point while it is drawn (`drawScene`: `cuts`), or drawn again up to the
+  element for a reader that comes earlier.
 - A copied element reads its own grab pass first, else the first of that name in the scene.
 - An element cannot read a grab pass of the camera (the camera films the elements), and a grab that
   reads itself is empty.

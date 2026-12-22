@@ -22,10 +22,17 @@ class Grabbed(val layer: Layer, val pad: Float, val bounds: RectF, val wrapX: Fl
             layer.draw(c, -pad, -pad, SMOOTH)
         } else {
             c.translate(ctx.frame.left, ctx.frame.top)
-            if (onScreen) view?.let { c.concat(it) }
-            layer.draw(c, wrapX - pad, -pad, SMOOTH)
-            if (wrapX != 0f) layer.draw(c, wrapX - kotlin.math.sign(wrapX) * ctx.frame.width() - pad, -pad, SMOOTH)
+            inFrame(c, ctx.frame.width(), onScreen, SMOOTH)
         }
+        c.restoreToCount(n)
+    }
+
+    /** Drawn where it is in a frame [width] wide ([onScreen]: where the camera shows it). */
+    fun inFrame(c: Canvas, width: Float, onScreen: Boolean, paint: Paint) {
+        val n = c.save()
+        if (onScreen) view?.let { c.concat(it) }
+        layer.draw(c, wrapX - pad, -pad, paint)
+        if (wrapX != 0f) layer.draw(c, wrapX - kotlin.math.sign(wrapX) * width - pad, -pad, paint)
         c.restoreToCount(n)
     }
 

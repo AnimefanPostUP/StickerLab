@@ -87,6 +87,29 @@ class GrabPassTest {
         assertEquals(Color.GREEN, b.getPixel(24, 48))
     }
 
+    private fun storeBelow(name: String) = store(name).let { it.copy(params = it.params + ("s.below" to 1f)) }
+
+    @Test fun theLayersBelowAreTakenToo() {
+        val under = shape("u", 0.75f, emptyList())
+        val over = shape("t", 0.5f, emptyList()).let { it.copy(transform = it.transform.copy(y = 0.15f, size = 0.2f)) }
+        fun shot(m: VisualMod, visible: Boolean = true) = render(doc(under, shape("a", 0.25f, listOf(m), visible), over, camera = listOf(read("G"))))
+        val alone = shot(store("G"))
+        assertTrue(alpha(alone, 24) > 200); assertEquals(0, alpha(alone, 72))
+        // copied as the scene is drawn, and drawn apart for a hidden one
+        for (b in listOf(shot(storeBelow("G")), shot(storeBelow("G"), visible = false))) {
+            assertTrue("the element", alpha(b, 24) > 200)
+            assertTrue("the layer below", alpha(b, 72) > 200)
+            assertEquals("not the one above", 0, alpha(b, 48, 14))
+        }
+    }
+
+    @Test fun aLayerBelowReadsItWithoutItself() {
+        // r sits below a and reads a with all below it, r included: no endless loop
+        val b = render(doc(shape("u", 0.75f, emptyList()), shape("r", 0.5f, listOf(read("G"))), shape("a", 0.25f, listOf(storeBelow("G")), visible = false)))
+        assertTrue(alpha(b, 24) > 200)
+        assertTrue(alpha(b, 72) > 200)
+    }
+
     @Test fun missingAndSelfReadingGrabsAreEmpty() {
         assertEquals(0, alpha(render(doc(shape("r", 0.5f, listOf(read("none"))))), 48))
         val loop = fx(NodeGraph(

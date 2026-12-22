@@ -14,6 +14,12 @@ object Grabs {
     /** The Grab pass [node] of Node effect [mod] on [el]. */
     class Source(val el: Element, val mod: VisualMod, val node: GNode)
 
+    /** The setting of [STORE]: 0 = its image alone, 1 = over all that is drawn below its element. */
+    const val BELOW = "below"
+
+    /** Grab pass [node] of [m] takes the layers below its element too. */
+    fun below(m: VisualMod, node: String): Boolean = (m.params[NodeGraph.key(node, BELOW)] ?: 0f) > 0.5f
+
     private fun stores(m: VisualMod): List<GNode> =
         if (m.type != ModType.NODE_FX) emptyList() else m.graph?.nodes.orEmpty().filter { it.type == STORE && it.ref.isNotEmpty() && !it.muted }
 
