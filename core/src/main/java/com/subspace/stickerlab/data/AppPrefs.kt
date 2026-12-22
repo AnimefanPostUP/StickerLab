@@ -153,6 +153,8 @@ data class AppSettings(
     val packSliders: Boolean = true,
     /** Sliders are one bar with the name and value inside, in the menus and on the node cards (off: those over the track). */
     val compactSliders: Boolean = true,
+    /** Add menus: tiles close together, each only its picture with the name written over it (off: the name under it, in a rounded card). */
+    val compactTiles: Boolean = true,
     /**
      * Effect and motion cards: their settings bundled behind one row of category buttons, the
      * picked bundle in a container (false = every group a foldout box, all below each other).

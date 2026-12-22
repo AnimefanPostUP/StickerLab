@@ -1029,6 +1029,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 header = {
                     AddMenuGrip(if (moStack != null) "Add motion → Motion stack" else "Add motion to ${ui.selected?.name ?: ""}", vm.appPrefs, Modifier.weight(1f))
                     if (moStack == null) TestSplitButton(testSplit) { testSplit = it }
+                    CompactTilesButton { on -> vm.appPrefs.update { it.copy(compactTiles = on) } }
                     ColumnsButton(prefs.pickerColumns, columnsSetter)
                 },
                 scroll = moNav.scroll,
@@ -1109,6 +1110,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     }
                     Spacer(Modifier.width(2.dp))
                     TestSplitButton(testSplit) { testSplit = it }
+                    CompactTilesButton { on -> vm.appPrefs.update { it.copy(compactTiles = on) } }
                     ColumnsButton(prefs.pickerColumns, columnsSetter)
                 },
                 scroll = fxNav.scroll,
@@ -1550,7 +1552,7 @@ private fun PerfOverlay(p: PerfStats, modifier: Modifier = Modifier) {
 /** The add menus' Test switch: on, the room above the menu is split, the preview on top, the tried effect's / motion's settings under it. */
 @Composable
 private fun TestSplitButton(on: Boolean, onChange: (Boolean) -> Unit) {
-    IconButton(onClick = { onChange(!on) }) {
+    IconButton(onClick = { onChange(!on) }, modifier = Modifier.size(36.dp)) {
         Icon(
             Icons.Filled.Tune, if (on) "Test mode on: settings of the one tried show above the menu" else "Test mode: show the settings of the one tried above the menu",
             tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,

@@ -61,6 +61,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     icon = Icons.Filled.GridView,
                 )
                 CompactToggle(
+                    "Effect, motion and particle shape menus: pictures close together with the name written over them (off: larger cards with the name under the picture)", prefs.compactTiles, title = "Compact menus",
+                ) { v -> set { it.copy(compactTiles = v) } }
+                CompactToggle(
                     "The preview's buttons (lock, eye, background …) go in a column down the right side and the transform tools down the left, instead of a row along the top",
                     prefs.previewToolsSide, title = "Tools on the sides",
                 ) { v -> set { it.copy(previewToolsSide = v) } }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.ViewCompact
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -91,11 +92,12 @@ class PickerNav {
 /** A category title in an add menu (records its place for [PickerNav]), under a divider line. */
 @Composable
 fun PickerGroupTitle(text: String, nav: PickerNav?) {
-    Column(Modifier.fillMaxWidth().padding(top = 6.dp).onGloballyPositioned { c -> nav?.y?.set(text, c.positionInParent().y) }) {
+    val compact = LocalCompactTiles.current
+    Column(Modifier.fillMaxWidth().padding(top = if (compact) 2.dp else 6.dp).onGloballyPositioned { c -> nav?.y?.set(text, c.positionInParent().y) }) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text(
-            text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+            text, fontSize = if (compact) 11.sp else 12.sp, lineHeight = if (compact) 13.sp else 16.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = if (compact) 2.dp else 4.dp, top = if (compact) 2.dp else 4.dp),
         )
     }
 }
@@ -181,11 +183,32 @@ fun ColumnsButton(columns: Int, onChange: (Int) -> Unit) {
 private const val DENSE_COLUMNS = 6
 private val LocalDenseTiles = compositionLocalOf { false }
 
-/** [items] in rows of [columns], all cells the same width. */
+/** The "Compact menus" app setting: the add menus' tiles are only their picture, the name written over it, closer together. */
+val LocalCompactTiles = compositionLocalOf { false }
+
+/** Switches the add menus between compact tiles and pictures with the name under them. */
 @Composable
-fun <T> ColumnGrid(items: List<T>, columns: Int, spacing: Dp = 6.dp, cell: @Composable (T) -> Unit) {
+fun CompactTilesButton(onChange: (Boolean) -> Unit) {
+    val on = LocalCompactTiles.current
+    val c = MaterialTheme.colorScheme
+    Box(
+        Modifier.padding(end = 4.dp).size(30.dp).clip(CircleShape).background(if (on) c.primary else c.surfaceVariant)
+            .combinedClickable(onClickLabel = if (on) "Larger tiles" else "Compact tiles", onClick = { onChange(!on) }),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Filled.ViewCompact, if (on) "Compact tiles on" else "Compact tiles off", Modifier.size(17.dp), tint = if (on) c.onPrimary else c.onSurfaceVariant)
+    }
+}
+
+/** [items] in rows of [columns], all cells the same width, [spacing] apart (null: as the add menus' tiles are). */
+@Composable
+fun <T> ColumnGrid(items: List<T>, columns: Int, spacing: Dp? = null, cell: @Composable (T) -> Unit) {
     val n = columns.coerceIn(1, 8)
-    val gap = if (n >= DENSE_COLUMNS) spacing * 0.5f else spacing
+    val gap = when {
+        spacing == null && LocalCompactTiles.current -> 3.dp
+        n >= DENSE_COLUMNS -> (spacing ?: 6.dp) * 0.5f
+        else -> spacing ?: 6.dp
+    }
     CompositionLocalProvider(LocalDenseTiles provides (n >= DENSE_COLUMNS)) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
             items.chunked(n).forEach { row ->
@@ -200,7 +223,8 @@ fun <T> ColumnGrid(items: List<T>, columns: Int, spacing: Dp = 6.dp, cell: @Comp
 
 /**
  * A tile of an add menu: a square picture and its name. Tap = [onClick]; hold = [onHold]
- * (try it). [preview]: marked as tried (orange outline, "preview" over the picture).
+ * (try it). [preview]: marked as tried (orange outline, "preview" over the picture). Compact
+ * ([LocalCompactTiles]): the picture fills the tile, sharper corners, the name over its bottom on a dark gradient.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -213,7 +237,8 @@ fun PickerTile(
     onHold: (() -> Unit)?,
     image: @Composable BoxScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val compact = LocalCompactTiles.current
+    val shape = RoundedCornerShape(if (compact) 3.dp else 10.dp)
     val dense = LocalDenseTiles.current
     Column(
         Modifier.fillMaxWidth().clip(shape)
@@ -222,18 +247,26 @@ fun PickerTile(
             .combinedClickable(enabled = onClick != null || onHold != null, onClick = { onClick?.invoke() }, onLongClick = onHold)
             // in a menu: only on the first tile that can be held
             .holdHint(onHold != null && LocalHoldMarks.current?.first(label) != false, inset = 3.5.dp)
-            .padding(if (dense) 2.dp else 4.dp),
+            .padding(if (compact) 0.dp else if (dense) 2.dp else 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)).background(picture), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(if (compact) shape else RoundedCornerShape(8.dp)).background(picture), contentAlignment = Alignment.Center) {
             image()
+            // (white on black, whatever the theme: it is on the picture)
+            if (compact) Text(
+                label, fontSize = if (dense) 8.sp else 10.sp, lineHeight = if (dense) 9.sp else 11.sp, maxLines = 2, textAlign = TextAlign.Center,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = if (dim) 0.6f else 1f),
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.85f)))
+                    .padding(start = 3.dp, end = 3.dp, top = if (dense) 6.dp else 10.dp, bottom = 3.dp),
+            )
             if (preview) Text(
                 "preview", fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, color = PreviewOrange,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp)
                     .background(Color.Black.copy(alpha = 0.2f), RectangleShape).padding(horizontal = 4.dp, vertical = 1.dp),
             )
         }
-        Text(
+        if (!compact) Text(
             label, fontSize = if (dense) 8.sp else 11.sp, lineHeight = if (dense) 9.sp else 12.sp, maxLines = 2, textAlign = TextAlign.Center,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(top = 3.dp),
