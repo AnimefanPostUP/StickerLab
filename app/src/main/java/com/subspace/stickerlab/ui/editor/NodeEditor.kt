@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.AlignHorizontalCenter
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Commit
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.GridOn
@@ -28,6 +27,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Commit
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ViewAgenda
@@ -505,6 +505,11 @@ internal fun NodeEditorPanel(
     /** [g] ready for [items] to be deleted: the gap they leave closed (View options › Delete moves the nodes before). */
     fun closed(g: NodeGraph, items: Set<String>): NodeGraph =
         if (prefs.nodeDeleteMoves) closeGap(ScopeView(g, sc, ::layoutOf, ::shift), items, if (grid) GRID else 0f) else g
+    /** [items] deleted: a node leaves a joint on its wires (View options › Delete leaves a joint); [bridge]: the junctions among them keep theirs joined. */
+    fun deleted(m: VisualMod, g0: NodeGraph, items: Set<String>, bridge: Boolean = false): VisualMod {
+        val g = closed(g0, items).let { if (bridge) bridgeJunctions(it, items) else it }
+        return if (prefs.nodeDeleteJoint) deleteLeavingJoints(m, ScopeView(g, sc, ::layoutOf, ::shift), items) else deleteItems(m, g, items)
+    }
 
     fun fit() {
         val boxes = viewNow().boxes().values
@@ -585,7 +590,8 @@ internal fun NodeEditorPanel(
             val id = g.newId()
             // into an input: the new node left of where the wire was let go (its output there)
             val x = if (req.into != null) req.at.x - NodeLayout.of(GNode(id, def.id, 0f, 0f), ed::prop).w else req.at.x
-            val y = if (req.into != null) req.at.y - NodeLayout.HEAD - NodeLayout.ROW / 2 else req.at.y
+            val y = if (def.id == NodeLib.REROUTE) req.at.y - NodeLayout.of(GNode(id, def.id, 0f, 0f), ed::prop).h / 2f // a joint: level with the wire
+                else if (req.into != null) req.at.y - NodeLayout.HEAD - NodeLayout.ROW / 2 else req.at.y
             var ng = g.copy(nodes = g.nodes + GNode(
                 id, def.id, x, y, group = sc, ref = if (def.id == NodeGraph.JUMP_IN) nextJump(g) else "",
                 // a vector stack's first operation: its vectors as one number (in the bar, no x / y row)
@@ -795,7 +801,7 @@ internal fun NodeEditorPanel(
     /** Deletes [items]; when junctions with wires through them are among them, asks first whether their wires stay joined. */
     fun deleteAsking(items: Set<String>) {
         if (junctionsWired(ed.graph(), items).isNotEmpty()) { deleteAsk = items; return }
-        ed.change(false) { mm, g -> deleteItems(mm, closed(g, items), items) }
+        ed.change(false) { mm, g -> deleted(mm, g, items) }
         selection = emptySet()
     }
 
@@ -830,7 +836,7 @@ internal fun NodeEditorPanel(
                 paste = { paste(NodeClipboard.entries.firstOrNull { it is NodeClipboard.Nodes }) }, canPaste = NodeClipboard.entries.any { it is NodeClipboard.Nodes },
             ) { copyItems(viewNow(), cur, items)?.let { NodeClipboard.add(it) } },
             NodeAction("Pack into a group", Icons.Filled.Inventory2, GROUP_COLOR) { pack(items) },
-            NodeAction("Delete", Icons.Filled.Delete, RED) { ed.change(false) { mm, gg -> deleteItems(mm, closed(gg, items), items) }; selection = emptySet() },
+            NodeAction("Delete", Icons.Filled.Delete, RED) { ed.change(false) { mm, gg -> deleted(mm, gg, items) }; selection = emptySet() },
         )
         val n = g.node(id) ?: return emptyList()
         val d = NodeLib.of(n)
@@ -1188,15 +1194,6 @@ internal fun NodeEditorPanel(
                 }
                 if (!sideActive) NodeThumbsLayer(view.nodes, thumbs, selOne, zoom, ::toScreen, (doc.output.delayCs * doc.output.frames * 10L).coerceAtLeast(200L))
                 val sockPick = SockPick(selSock) { r -> selSock = if (r.input && selSock == r) null else r; selLink = null }
-                // a held Color / Vector socket: a Split / Combine node there, linked
-                val sockQuick: (String, String, Boolean, String) -> Unit = { node, key, input, type ->
-                    val def = NodeLib.def(type)
-                    val at = socketAt(viewNow(), node, key, input)
-                    if (def != null && at != null) {
-                        if (input) addNode(def, AddReq(at - Offset(40f, 0f), into = node to key))
-                        else addNode(def, AddReq(at + Offset(40f, -(NodeLayout.HEAD + NodeLayout.ROW / 2)), from = node to key))
-                    }
-                }
                 // a Math / Vector operation dragged onto another such card: moved there, at the place under the finger
                 val stepDrop: (String, String, Offset) -> Boolean = { from, step, root ->
                     val w = toWorld(root - canvasRoot)
@@ -1212,7 +1209,7 @@ internal fun NodeEditorPanel(
                         if (r == null) false else { ed.change(false) { _, _ -> r }; selection = setOf(target.n.id); true }
                     }
                 }
-                CompositionLocalProvider(LocalSockPick provides sockPick, LocalSockQuick provides sockQuick, LocalStepDrop provides stepDrop, LocalWireLook provides graph.lineStyle) {
+                CompositionLocalProvider(LocalSockPick provides sockPick, LocalStepDrop provides stepDrop, LocalWireLook provides graph.lineStyle) {
                 for (lay in view.nodes) key(lay.n.id) {
                     val n = lay.n
                     NodeCard(
@@ -1410,6 +1407,12 @@ internal fun NodeEditorPanel(
                                 onClick = { appPrefs.update { it.copy(nodeInsertMoves = !it.nodeInsertMoves) } },
                             )
                             androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Delete leaves a joint", fontSize = 13.sp) },
+                                leadingIcon = { Icon(Icons.Filled.Commit, null, Modifier.size(18.dp)) },
+                                trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodeDeleteJoint, null) },
+                                onClick = { appPrefs.update { it.copy(nodeDeleteJoint = !it.nodeDeleteJoint) } },
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("Delete moves the nodes before", fontSize = 13.sp) },
                                 leadingIcon = { Icon(Icons.Filled.Delete, null, Modifier.size(18.dp)) },
                                 trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodeDeleteMoves, null) },
@@ -1508,7 +1511,7 @@ internal fun NodeEditorPanel(
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     deleteAsk = null; selection = emptySet()
-                    ed.change(false) { mm, g -> deleteItems(mm, bridgeJunctions(closed(g, items), items), items) }
+                    ed.change(false) { mm, g -> deleted(mm, g, items, bridge = true) }
                 }) { Text("Keep connections") }
             },
             dismissButton = {
@@ -1516,7 +1519,7 @@ internal fun NodeEditorPanel(
                     androidx.compose.material3.TextButton(onClick = { deleteAsk = null }) { Text("Cancel") }
                     androidx.compose.material3.TextButton(onClick = {
                         deleteAsk = null; selection = emptySet()
-                        ed.change(false) { mm, g -> deleteItems(mm, closed(g, items), items) }
+                        ed.change(false) { mm, g -> deleted(mm, g, items) }
                     }) { Text("Delete them", color = MaterialTheme.colorScheme.error) }
                 }
             },
@@ -1774,7 +1777,7 @@ internal fun GripDots(color: Color) {
  * The add menu, a hover panel over the node editor ([height], as the add-effect menu over the
  * bottom panel): the title with the search, the categories in two rows, the nodes as tiles in two
  * columns ("?" = what one does). [fromType]: opened from a wire (out of an output, or into an
- * input when [intoInput]): the nodes that fit it.
+ * input when [intoInput]): the nodes that fit it, the usual ones ([recommendedNodes]) on top.
  */
 @Composable
 private fun AddNodePanel(
@@ -1837,18 +1840,20 @@ private fun AddNodePanel(
         // the filter only grays out what the wire can not go into (what converts it stays lit, outlined orange): nothing is hidden
         if (list.isEmpty()) Text("No node matches.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
         // sub-headings where a category has them (in their order of first use)
-        val sections = if (query.isBlank()) list.groupBy { nodeSubgroup(it.id) }.toList() else listOf(null to list)
+        val sections: List<Pair<String?, List<NodeDef>>> = if (query.isBlank()) list.groupBy { nodeSubgroup(it.id) }.toList() else listOf(null to list)
+        // for a wire: what is usually put on one like it, above the category
+        val usual = if (query.isBlank() && fromType != null) recommendedNodes(fromType, intoInput) else emptyList()
         Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for ((sub, nodes) in sections) {
+            for ((sub, nodes) in (if (usual.isEmpty()) sections else listOf(RECOMMENDED to usual) + (sections.map { (s, n) -> (s ?: catChip(cat).second) to n }))) {
                 if (sub != null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                    Text(sub.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = catLight(cat))
+                    Text(sub.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = if (nodes === usual) FIT_GREEN else catLight(cat))
                     Box(Modifier.padding(start = 6.dp).weight(1f).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)))
                 }
                 for (pair in nodes.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (d in pair) key(d.id) {
                         val fit = fromType?.let { fitOf(d, it) }
                         Box(Modifier.weight(1f)) {
-                            AddNodeBox(d, showCat = query.isNotBlank(), fit = fit, dim = fitOnly && fit == NodeFit.NONE) { onPick(d) }
+                            AddNodeBox(d, showCat = query.isNotBlank() || nodes === usual, fit = fit, dim = fitOnly && fit == NodeFit.NONE) { onPick(d) }
                         }
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -1856,6 +1861,28 @@ private fun AddNodePanel(
             }
         }
     }
+}
+
+private const val RECOMMENDED = "Recommended"
+
+/** The nodes usually put on a wire of type [t] (out of an output, or into an input when [into]): a joint first, then only what fits. */
+internal fun recommendedNodes(t: ST, into: Boolean): List<NodeDef> {
+    val ids = if (into) when (t) {
+        ST.IMAGE -> listOf("element", NodeLib.PICTURE, NodeLib.EFFECTS, "blur", "filter", "noise", NodeLib.COLOR_RAMP)
+        ST.COLOR -> listOf("rgb", "mix_color", NodeLib.COLOR_RAMP, "combine_color", "hsv", "element", "noise")
+        ST.VECTOR -> listOf("texcoord", "vector", "combine_xyz", "vector_math", "mapping", "polar", "noise")
+        ST.FLOAT -> listOf("value", "math", "time", "loop", "map_range", "noise", "random_value")
+        ST.MATRIX -> listOf(com.subspace.stickerlab.anim.MotionNodes.TRANSFORM, com.subspace.stickerlab.anim.MotionNodes.STACK)
+        ST.ANY -> listOf("value", "rgb", "vector", "math", "mix_color", "element", "noise")
+    } else when (t) {
+        ST.IMAGE -> listOf(NodeLib.EFFECTS, "blur", "filter", "mix_color", "alpha_over", "bright_contrast", "sample")
+        ST.COLOR -> listOf("mix_color", "separate_color", NodeLib.COLOR_RAMP, "hsv", "bright_contrast", "set_alpha", com.subspace.stickerlab.anim.ExtraNodes.COLOR_TO_VECTOR)
+        ST.VECTOR -> listOf("separate_xyz", "vector_math", "mapping", "vector_rotate", "mix_vector", "noise", "sample")
+        ST.FLOAT -> listOf("math", "map_range", NodeLib.COLOR_RAMP, "mix_value", com.subspace.stickerlab.anim.FloatCurve.TYPE, "clamp", "combine_xyz")
+        ST.MATRIX -> listOf(com.subspace.stickerlab.anim.MotionNodes.TRANSFORM, "vector_math", "mapping")
+        ST.ANY -> listOf("math", "vector_math", "mix_color", NodeLib.COLOR_RAMP, "map_range", NodeLib.EFFECTS)
+    }
+    return (listOf(NodeLib.REROUTE) + ids).mapNotNull { NodeLib.def(it) }.filter { (if (into) nodeFitOut(it, t) else nodeFit(it, t)) != NodeFit.NONE }
 }
 
 private val FIT_GREEN = Color(0xFF4ADE80)
@@ -1875,7 +1902,7 @@ internal fun converts(from: ST, to: ST): Boolean = when {
 /** How well a node gives a wire into an input of type [t]: an output of that type, one that converts, none. */
 internal fun nodeFitOut(d: NodeDef, t: ST): NodeFit = when {
     d.outs.isEmpty() -> NodeFit.NONE
-    t == ST.ANY || d.outs.any { it.type == t } -> NodeFit.FIT
+    t == ST.ANY || d.outs.any { it.type == t || it.type == ST.ANY } -> NodeFit.FIT
     d.outs.any { converts(it.type, t) } -> NodeFit.CONNECTABLE
     else -> NodeFit.NONE
 }

@@ -236,6 +236,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "A node put into a wire moves the nodes before it left when there is no room for it", prefs.nodeInsertMoves, title = "Insert moves the nodes before",
                 ) { v -> set { it.copy(nodeInsertMoves = v) } }
                 CompactToggle(
+                    "Deleting a node with a wire in and a wire out leaves a joint in its place, so what came in stays connected to what it went to", prefs.nodeDeleteJoint, title = "Delete leaves a joint",
+                ) { v -> set { it.copy(nodeDeleteJoint = v) } }
+                CompactToggle(
                     "Deleting a node between others moves the nodes before it right, closing the gap", prefs.nodeDeleteMoves, title = "Delete moves the nodes before",
                 ) { v -> set { it.copy(nodeDeleteMoves = v) } }
             }

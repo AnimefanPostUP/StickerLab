@@ -599,7 +599,7 @@ object NodeLib2 {
                 NodeGraph.JUMP_OUT, "Jump out", NodeCat.LAYOUT, "Gives what the Jump in of the same name gets (a link without a long wire).",
                 emptyList(), listOf(Sock("out", "", ST.ANY)),
             ) {},
-            NodeDef(NodeLib.REROUTE, "Reroute", NodeCat.LAYOUT, "Passes a link through (to tidy wires).", listOf(Sock("in", "", ST.ANY)), listOf(Sock("out", "", ST.ANY))) {},
+            NodeDef(NodeLib.REROUTE, "Joint", NodeCat.LAYOUT, "A dot a wire runs through, to tidy or branch it (Reroute, Junction).", listOf(Sock("in", "", ST.ANY)), listOf(Sock("out", "", ST.ANY))) {},
         )
     }
 }

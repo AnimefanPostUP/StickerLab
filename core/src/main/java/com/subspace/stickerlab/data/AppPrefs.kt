@@ -182,6 +182,8 @@ data class AppSettings(
     val nodeInsertMoves: Boolean = true,
     /** Node editor: deleting a node between others moves the nodes before it right, closing the gap. */
     val nodeDeleteMoves: Boolean = false,
+    /** Node editor: a deleted node with a wire in and out leaves a joint, so its wires stay connected. */
+    val nodeDeleteJoint: Boolean = true,
 ) {
     /** [cacheMemoryMb] in bytes. */
     val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20

@@ -588,11 +588,7 @@ internal val headShadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(a
 @Composable
 internal fun SocketDot(
     lx: Float, ly: Float, type: ST, ring: Boolean, keys: Any, onStart: () -> Unit, onMove: (Offset) -> Unit, onEnd: () -> Unit, onTap: (() -> Unit)? = null, visible: Boolean = true, dim: Boolean = false,
-    /** Held without moving: a small menu at the dot (label, action), e.g. a Split / Combine node. */
-    holdMenu: List<Pair<String, () -> Unit>> = emptyList(),
 ) {
-    var menu by remember { mutableStateOf(false) }
-    val hasHold = holdMenu.isNotEmpty()
     val density = LocalDensity.current.density
     val start by rememberUpdatedState(onStart)
     val mv by rememberUpdatedState(onMove)
@@ -608,35 +604,22 @@ internal fun SocketDot(
                 var dragging = false
                 var pending = Offset.Zero
                 var lifted = false
-                // until it is a wire, a tap or (held still) the hold menu: 1 wire, 2 let go, 3 not ours
-                val first = withTimeoutOrNull(if (hasHold) viewConfiguration.longPressTimeoutMillis else Long.MAX_VALUE) {
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull 3
-                        // a second finger: a pan / zoom, not a wire
-                        if (ev.changes.count { it.pressed } > 1) return@withTimeoutOrNull 3
-                        if (!ch.pressed) { lifted = true; if (tap != null) ch.consume(); return@withTimeoutOrNull 2 }
-                        val d = ch.positionChange()
-                        if (d == Offset.Zero) continue
-                        ch.consume()
-                        pending += d
-                        if (pending.getDistance() > slop) {
-                            // moved off before it was grabbed: not a wire, the canvas pans with the finger
-                            if (ch.uptimeMillis - t0 < SOCKET_GRAB) { CanvasFingers.claimed = false; return@withTimeoutOrNull 3 }
-                            dragging = true; start(); mv(pending / density); return@withTimeoutOrNull 1
-                        }
+                // until it is a wire or a tap
+                while (!dragging && !lifted) {
+                    val ev = awaitPointerEvent()
+                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    // a second finger: a pan / zoom, not a wire
+                    if (ev.changes.count { it.pressed } > 1) break
+                    if (!ch.pressed) { lifted = true; if (tap != null) ch.consume(); break }
+                    val d = ch.positionChange()
+                    if (d == Offset.Zero) continue
+                    ch.consume()
+                    pending += d
+                    if (pending.getDistance() > slop) {
+                        // moved off before it was grabbed: not a wire, the canvas pans with the finger
+                        if (ch.uptimeMillis - t0 < SOCKET_GRAB) { CanvasFingers.claimed = false; break }
+                        dragging = true; start(); mv(pending / density)
                     }
-                    @Suppress("UNREACHABLE_CODE") 3
-                }
-                if (first == null) {
-                    // held: the menu; the rest of the touch is spent
-                    menu = true
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        ev.changes.forEach { it.consume() }
-                        if (ev.changes.none { it.pressed }) break
-                    }
-                    return@awaitEachGesture
                 }
                 while (dragging) {
                     val ev = awaitPointerEvent()
@@ -656,12 +639,6 @@ internal fun SocketDot(
         contentAlignment = Alignment.Center,
     ) {
         if (ring) Box(Modifier.size(17.dp).border(2.dp, Color.White, CircleShape))
-        if (menu) DropdownMenu(true, { menu = false }) {
-            for ((label, run) in holdMenu) androidx.compose.material3.DropdownMenuItem(
-                text = { Text(label, fontSize = 13.sp) }, onClick = { menu = false; run() },
-                leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(typeColor(type))) },
-            )
-        }
         // dim: taken on its other socket (greyed out, takes no wire)
         if (visible) Box(
             Modifier.size(if (dim) 9.dp else 11.dp).clip(CircleShape).background(if (dim) Color.Gray.copy(alpha = 0.35f) else typeColor(type))
@@ -847,21 +824,18 @@ internal fun NodeCard(
         if (!n.collapsed) {
             val g = ed.graph()
             val sockPick = LocalSockPick.current
-            val sockQuick = LocalSockQuick.current
             for (o in lay.outs) {
                 val p = lay.outPos(o.key) ?: continue
                 val shown = g.view.let { gv -> gv != null && g.node(gv)?.type == NodeLib.VIEWER && g.linkInto(gv, "in")?.let { it.from == n.id && it.out == o.key } == true }
                 SocketDot(p.x - n.x + pad, p.y - n.y, o.type, shown, n.id to o.key, { onWireStart(o.key, false) }, onWireMove, onWireEnd,
                     // the preview: tapping an output of the selected card (a first tap selects it)
-                    onTap = { if (selected || picked) onOutTap(o.key) else select(); sockPick?.pick?.invoke(SockRef(n.id, o.key, false)) },
-                    holdMenu = sockQuick?.let { q -> quickNodes(o.type, false).map { (label, type) -> label to { q(n.id, o.key, false, type) } } }.orEmpty())
+                    onTap = { if (selected || picked) onOutTap(o.key) else select(); sockPick?.pick?.invoke(SockRef(n.id, o.key, false)) })
             }
             for (i in lay.ins) {
                 val p = lay.inPos(i.key) ?: continue
                 // a tap picks the input (Copy takes it; Paste links to it)
                 SocketDot(p.x - n.x + pad, p.y - n.y, i.type, sockPick?.picked == SockRef(n.id, i.key, true), n.id to "in:" + i.key, { onWireStart(i.key, true) }, onWireMove, onWireEnd,
-                    onTap = sockPick?.let { sp -> { sp.pick(SockRef(n.id, i.key, true)) } }, dim = lay.ports && sideTaken(g, lay, i.key, false),
-                    holdMenu = sockQuick?.let { q -> quickNodes(i.type, true).map { (label, type) -> label to { q(n.id, i.key, true, type) } } }.orEmpty())
+                    onTap = sockPick?.let { sp -> { sp.pick(SockRef(n.id, i.key, true)) } }, dim = lay.ports && sideTaken(g, lay, i.key, false))
             }
             // the extra sockets ([GNode.ports]): inputs on the top edge, outputs on the bottom edge
             if (lay.ports) {
@@ -1530,14 +1504,4 @@ internal fun OpGlyph(text: String, modifier: Modifier, bg: Color, ink: Color) {
     Box(modifier.clip(RoundedCornerShape(4.dp)).background(bg), contentAlignment = Alignment.Center) {
         Text(text, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1, style = TightText)
     }
-}
-
-/** Held socket: adds node [type] at socket ([node], [key], [input]) and links it (set by the editor). */
-internal val LocalSockQuick = androidx.compose.runtime.compositionLocalOf<((node: String, key: String, input: Boolean, type: String) -> Unit)?> { null }
-
-/** The quick nodes of a held socket of type [t]: an output splits, an input is combined into. */
-internal fun quickNodes(t: ST, input: Boolean): List<Pair<String, String>> = when (t) {
-    ST.COLOR -> listOf(if (input) "Combine color" to "combine_color" else "Split: Separate color" to "separate_color")
-    ST.VECTOR -> listOf(if (input) "Combine XYZ" to "combine_xyz" else "Split: Separate XYZ" to "separate_xyz")
-    else -> emptyList()
 }

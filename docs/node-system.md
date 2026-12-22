@@ -290,7 +290,7 @@ Every edit goes through `NodeEd` (`NodeEditor.kt`): `change(live, f)`, `setGraph
 | File | What |
 |---|---|
 | `NodeEditor.kt` | `NodeEditor` (canvas, pan/zoom, toolbar, wires drawing, drops, add menu, node action panel, preview circle), `NodeEd`, `AddReq`, `typeColor`, `ToolButton`, `AddNodePanel` |
-| `NodeCards.kt` | `NodeLayout` (all card geometry: `HEAD 28`, `ROW 24`, `PROP 28`, `FOOT 6`; socket positions; widths), `NodeCard`, `SocketDot` (drag = wire, tap, hold = quick menu), `NodeAction` + `ActionsBody` (the settings panel), `NumField`, `OpPicker`/`OpMenu`, `quickNodes`/`LocalSockQuick` |
+| `NodeCards.kt` | `NodeLayout` (all card geometry: `HEAD 28`, `ROW 24`, `PROP 28`, `FOOT 6`; socket positions; widths), `NodeCard`, `SocketDot` (drag = wire, tap), `NodeAction` + `ActionsBody` (the settings panel), `NumField`, `OpPicker`/`OpMenu` |
 | `NodeView.kt` | `ScopeView` (the laid-out scope: nodes, groups, sockets, link ends; **hides the Preview node**), `connect`, `insetNode`, `junction`, `cutLinks`, `autoSpace`, `spaceNewLinks`, wire routing (`wireCorners`, `sideCorners`, `wirePolyline`, slopes), socket copy/paste |
 | `NodeStackCard.kt` | Effect stack card (the Effects tab's list inside a node); `StackRows` measures where its rows are (driven values' sockets) |
 | `NodeMathStack.kt` | Math / Vector math step list (add, duplicate, move, delete; per-step op picker) |
@@ -304,12 +304,14 @@ Every edit goes through `NodeEd` (`NodeEditor.kt`): `change(live, f)`, `setGraph
 ### Behaviour worth knowing
 
 - **Wires**: drag from a socket. A drop near an input links it (`connect`), and a fresh wire on
-  nothing opens the add menu linked to it. Color → Vector inserts a **Color to vector** node
+  the top-left corner opens the add menu linked to it, the usual nodes for its type on top
+  (`recommendedNodes`, a Joint first). Color → Vector inserts a **Color to vector** node
   (`colorToVector` in `drop`). A selected wire puts an orange dot on Add, and the picked node is
   inset into it.
 - **Sockets**: tap an output of the selected node to preview it. Dragging an output into the
-  top-right corner (shown only while dragging) previews it too. A hold on a Color/Vector socket
-  gives Split/Combine. Tap an input to pick it for copy/paste.
+  top-right corner (shown only while dragging) previews it too. Tap an input to pick it for copy/paste.
+- **Deleting**: a node with a wire in and out leaves a joint on them (`deleteLeavingJoints`,
+  setting `nodeDeleteJoint`, on by default).
 - **Preview**: stored as a `VIEWER` node plus `g.view`, but drawn as a circle on the start of the
   previewed output's wire (`previewMark`). Tapping the circle removes it. `ScopeView` leaves the
   viewer out, so it has no card, wire or hit target.
