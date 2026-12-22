@@ -54,6 +54,22 @@ object AppIcons {
         }
     }
 
+    /** Settings beside a picture: a frame with sliders down its right side, the rest of it lighter. */
+    val SideSettings: ImageVector by lazy {
+        icon("SideSettings") {
+            val ink = SolidColor(Color.Black)
+            fun PathBuilder.box(x0: Float, y0: Float, x1: Float, y1: Float) { moveTo(x0, y0); lineTo(x1, y0); lineTo(x1, y1); lineTo(x0, y1); close() }
+            // the frame, the picture on the left
+            path(stroke = ink, strokeLineWidth = 1.7f, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) { box(2f, 4f, 22f, 20f) }
+            path(fill = ink, fillAlpha = 0.35f) { box(2.8f, 4.8f, 10.5f, 19.2f) }
+            // three sliders, each with its knob
+            for ((y, k) in listOf(8f to 18f, 12f to 14.5f, 16f to 17f)) path(fill = ink) {
+                box(12.5f, y - 0.6f, 20f, y + 0.6f)
+                box(k - 1.1f, y - 1.6f, k + 1.1f, y + 1.6f)
+            }
+        }
+    }
+
     /** A deformed circle (sticker shape) with a lighter outer border around it. */
     val BorderBlob: ImageVector by lazy {
         // closed cubic blob: start point, then (c1, c2, end) triples

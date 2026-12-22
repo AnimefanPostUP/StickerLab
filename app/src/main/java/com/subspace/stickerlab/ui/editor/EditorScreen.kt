@@ -1550,7 +1550,7 @@ private fun PerfOverlay(p: PerfStats, modifier: Modifier = Modifier) {
 private fun TestSplitButton(on: Boolean, onChange: (Boolean) -> Unit) {
     IconButton(onClick = { onChange(!on) }, modifier = Modifier.size(36.dp)) {
         Icon(
-            Icons.Filled.Tune, if (on) "Test mode on: settings of the one tried show above the menu" else "Test mode: show the settings of the one tried above the menu",
+            com.subspace.stickerlab.ui.common.AppIcons.SideSettings, if (on) "Test mode on: settings of the one tried show above the menu" else "Test mode: show the settings of the one tried above the menu",
             tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
