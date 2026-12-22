@@ -83,7 +83,7 @@ fun ParticleShapePanel(
             val was = orig?.second?.get("shape")?.roundToInt()
             val groups = listOf("Basic" to (0 until ParticleShapes.FIRST).toList()) + ParticleShapes.categories
             groups.forEach { (title, ids) ->
-                PickerGroupTitle(title, null)
+                PickerGroupTitle(title)
                 ColumnGrid(ids, columns) { id ->
                     PickerTile(
                         ParticleSpecs.SHAPES.getOrElse(id) { "?" } + if (id == cur && id == was) " ✓" else "", preview = id == cur && id != was, dim = false, picture = picture,
@@ -104,7 +104,7 @@ fun ParticleShapePanel(
             val was = orig?.second?.get("trailTex")?.roundToInt() ?: 0
             val wasOn = (orig?.second?.get("trail") ?: 0f) > 0.5f
             TrailTextures.categories.forEach { (title, ids) ->
-                PickerGroupTitle(title, null)
+                PickerGroupTitle(title)
                 ColumnGrid(ids, columns) { id ->
                     val same = id == cur && on
                     PickerTile(

@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.data.Fx
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.MoreMotionSpecs
@@ -128,14 +129,14 @@ internal fun MotionList(lay: NodeLayout, ed: NodeEd) {
         val copied = com.subspace.stickerlab.data.LabClipboard.get(androidx.compose.ui.platform.LocalContext.current).slots.collectAsState().value[com.subspace.stickerlab.data.ClipKind.MOTION]
             ?.firstOrNull()?.let { e ->
                 when {
-                    e.fx != null && e.fxName.isNotEmpty() && e.fxName !in NodeMotion.NOT_IN_STACK -> listOf(e.fxName to e.fx)
-                    e.motion != null -> e.motion.components().filter { it !in NodeMotion.NOT_IN_STACK }.map { it to e.motion.fx(it) }
+                    e.fx != null && e.fxName.isNotEmpty() && e.fxName !in NodeMotion.NOT_IN_STACK -> listOf(e.fxName to e.fx!!)
+                    e.motion != null -> e.motion!!.let { mo -> mo.components().filter { it !in NodeMotion.NOT_IN_STACK }.map { it to mo.fx(it) } }
                     else -> emptyList()
                 }
             }.orEmpty()
         if (copied.isNotEmpty()) Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(RoundedCornerShape(8.dp))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+            Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(nodeCorners(8f))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
                 .clickable {
                     edit(false) { mo -> copied.fold(mo) { acc, (nm, f) -> (if (nm in acc.components()) acc else acc.added(nm)).withFx(nm, f) } }
                     copied.forEach { Folds.set(NodeMotion.foldKey(n, it.first), true) }
@@ -147,8 +148,8 @@ internal fun MotionList(lay: NodeLayout, ed: NodeEd) {
             Text(if (copied.size == 1) "Paste ${NodeMotion.label(copied[0].first)}" else "Paste ${copied.size} motions", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
         }
         Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(RoundedCornerShape(8.dp))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+            Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(nodeCorners(8f))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
                 .clickable {
                     // the Motion tab's add menu when the editor offers it; else a dialog
                     if (stackMenu != null) stackMenu(MotionStackReq(
@@ -180,11 +181,11 @@ private fun MotionItem(n: GNode, mo: MotionSettings, name: String, i: Int, count
     val open = Folds.isOpen(fk, default = false)
     val fx = mo.fx(name)
     val over = mo.blendOf(name) == MotionBlend.OVERWRITE
-    val shape = RoundedCornerShape(10.dp)
+    val shape = nodeCorners(10f)
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val tried = LocalTriedStackMotion.current == name
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).alpha(if (StackDrag.item == name) 0.5f else 1f).clip(shape)
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).grabbed(StackDrag.item == name && StackDrag.from == n.id, shape).alpha(if (StackDrag.item == name && StackDrag.from == n.id) 0.7f else 1f).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (fx.on) 0.55f else 0.25f))
             .border(if (tried) 2.dp else 1.dp, if (tried) PreviewOrange else MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 4.dp),

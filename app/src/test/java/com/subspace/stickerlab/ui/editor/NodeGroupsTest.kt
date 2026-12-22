@@ -196,7 +196,11 @@ class NodeGroupsTest {
         assertEquals(listOf(a, Offset(100f, 0f), Offset(100f, 100f), b), c)
         assertEquals(60f, wireCorners(a, b, 60f, NodeGraph.WIRE_ROUNDED)[1].x, 0f)
         // a wire going back runs round
-        assertEquals(6, wireCorners(Offset(200f, 0f), Offset(0f, 10f), null, NodeGraph.WIRE_STRAIGHT).size)
+        assertEquals(6, wireCorners(Offset(200f, 0f), Offset(0f, 10f), null, NodeGraph.WIRE_ROUNDED).size)
+        // a straight one is one line, also going back or with a lane from before
+        assertEquals(listOf(a, b), wireCorners(a, b, 60f, NodeGraph.WIRE_STRAIGHT, slope = 20f))
+        assertEquals(listOf(b, a), wireCorners(b, a, null, NodeGraph.WIRE_STRAIGHT))
+        assertEquals(Offset(100f, 50f), polyMiddle(listOf(a, b)))
         assertEquals(2, wireCorners(a, b, null, NodeGraph.WIRE_CURVED).size)
         assertTrue(distanceTo(c, Offset(100f, 50f)) < 0.01f)
         assertNotNull(crossing(c, listOf(Offset(50f, -10f), Offset(150f, 10f))))

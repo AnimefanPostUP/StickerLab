@@ -229,6 +229,7 @@ internal fun catLight(c: com.subspace.stickerlab.anim.NodeCat): Color = when (c)
     com.subspace.stickerlab.anim.NodeCat.CONVERTER -> Color(0xFF60A5FA)
     com.subspace.stickerlab.anim.NodeCat.VECTOR -> Color(0xFFB69DF8)
     com.subspace.stickerlab.anim.NodeCat.FILTER -> Color(0xFF2DD4BF)
+    com.subspace.stickerlab.anim.NodeCat.SPECIAL -> Color(0xFFF472B6)
     com.subspace.stickerlab.anim.NodeCat.OUTPUT -> Color(0xFFD4D4D8)
     com.subspace.stickerlab.anim.NodeCat.LAYOUT -> Color(0xFFA1A1AA)
 }
@@ -241,6 +242,7 @@ internal fun catChip(c: com.subspace.stickerlab.anim.NodeCat): Pair<androidx.com
     com.subspace.stickerlab.anim.NodeCat.CONVERTER -> Icons.Filled.Calculate to "Math"
     com.subspace.stickerlab.anim.NodeCat.VECTOR -> Icons.Filled.Functions to "Vector"
     com.subspace.stickerlab.anim.NodeCat.FILTER -> Icons.Filled.BlurOn to "Filter"
+    com.subspace.stickerlab.anim.NodeCat.SPECIAL -> Icons.Filled.AutoAwesome to "Special"
     com.subspace.stickerlab.anim.NodeCat.OUTPUT -> Icons.Filled.Output to "Output"
     com.subspace.stickerlab.anim.NodeCat.LAYOUT -> Icons.Filled.CropFree to "Layout"
 }

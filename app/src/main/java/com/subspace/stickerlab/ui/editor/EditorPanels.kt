@@ -1,5 +1,8 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.ArrowDropDown
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Gesture
@@ -46,6 +49,7 @@ import com.subspace.stickerlab.ui.common.SettingPart
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -359,6 +363,9 @@ private fun PartsRow(label: String, parts: com.subspace.stickerlab.data.MotionPa
     }
 }
 
+/** A motion's name as the menus show it (for the add menus' Test split). */
+internal fun motionTitle(name: String) = motionLabel(name)
+
 private fun motionLabel(name: String) = when (name) {
     "bones" -> "Bones"
     "path" -> "Linear Path"
@@ -428,24 +435,34 @@ private fun MotionCard(
 
 /** Settings of a standard motion: its sliders, speed curve and pivot. */
 @Composable
-private fun ColumnScope.FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit) {
+internal fun ColumnScope.FxSettings(
+    spec: MotionSpec, el: Element, doc: AnimDoc, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit,
+    /** A motion being tried in the add menu: changes are live only (no undo step); keeping it makes the one undo step. */
+    trial: Boolean = false,
+    /** The sliders in this many columns (the Test split under the preview: 2). */
+    columns: Int = 1,
+) {
     val fx = el.motion.fx(spec.name)
-    val set: (Fx, Boolean) -> Unit = { f, live -> vm.editSel(live) { it.copy(motion = it.motion.withFx(spec.name, f)) } }
+    val set: (Fx, Boolean) -> Unit = { f, live ->
+        if (trial) vm.update { d -> d.updateElement(el.id) { it.copy(motion = it.motion.withFx(spec.name, f)) } }
+        else vm.editSel(live) { it.copy(motion = it.motion.withFx(spec.name, f)) }
+    }
+    val commit: () -> Unit = { if (!trial) vm.commit() }
     val constrain = spec.name == "constrain"
     // motions that react to a target: "Target" instead of "Pivot"; those without cycles have no timing
     val lookAt = spec.name in com.subspace.stickerlab.data.MoreMotionSpecs.TARGETED
     val untimed = spec.name in com.subspace.stickerlab.data.MoreMotionSpecs.UNTIMED
     val sliders: @Composable ColumnScope.() -> Unit = {
-        (listOf(spec.main) + spec.subs + com.subspace.stickerlab.data.MoreMotionSpecs.ADDED[spec.name].orEmpty()).forEach { p ->
+        InColumns(columns, (listOf(spec.main) + spec.subs + com.subspace.stickerlab.data.MoreMotionSpecs.ADDED[spec.name].orEmpty()).map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> {
             if (p.kind == ParamKind.CHOICE || p.kind == ParamKind.BOOL || p.track == com.subspace.stickerlab.data.TrackHint.ANGLE && p.key != "amount") {
-                ParamControl(p, fxGet(fx, p.key, p.default), { v -> set(fxSet(fx, p.key, v), true) }, vm::commit, Props.motion(el.id, spec.name, p.key))
+                ParamControl(p, fxGet(fx, p.key, p.default), { v -> set(fxSet(fx, p.key, v), true) }, commit, Props.motion(el.id, spec.name, p.key))
             } else CompactSlider(
                 p.label, fxGet(fx, p.key, p.default), p.min..p.max, p.default,
-                { v -> set(fxSet(fx, p.key, v), true) }, vm::commit, p.format ?: "%.2f",
+                { v -> set(fxSet(fx, p.key, v), true) }, commit, p.format ?: "%.2f",
                 icon = if (p.key == "speed") Icons.Filled.Speed else null, track = trackOf(p.track),
                 propPath = Props.motion(el.id, spec.name, p.key),
             )
-        }
+        } })
         // quick settings: change amount / speed in one tap
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Quick:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -457,7 +474,7 @@ private fun ColumnScope.FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, 
     // Look at / Constrain have no cycles: nothing for a speed curve to shape
     val timingRows: @Composable ColumnScope.() -> Unit = {
         TimingRow(fx.timing) { onTiming(spec.name) }
-        TimeOffsetRow(fx.offset, { v -> set(fx.copy(offset = v), true) }, vm::commit, Props.motion(el.id, spec.name, "offset"))
+        TimeOffsetRow(fx.offset, { v -> set(fx.copy(offset = v), true) }, commit, Props.motion(el.id, spec.name, "offset"))
     }
     val constrainRows: @Composable ColumnScope.() -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -474,19 +491,19 @@ private fun ColumnScope.FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, 
     // time window, stop-motion, fade over the loop
     val gen = com.subspace.stickerlab.data.MoreMotionSpecs.GENERIC
     val timeWindow: @Composable ColumnScope.() -> Unit = {
-        gen.forEach { p -> ParamControl(p, fx.v(p.key, p.default), { v -> set(fx.withP(p.key, v), true) }, vm::commit, Props.motion(el.id, spec.name, p.key)) }
+        InColumns(columns, gen.map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> { ParamControl(p, fx.v(p.key, p.default), { v -> set(fx.withP(p.key, v), true) }, commit, Props.motion(el.id, spec.name, p.key)) } })
         Hint("Starts at / Ends at: the motion runs only in that part of the loop and rests outside it. Stop-motion holds each pose (choppy, hand-made look). Fade: the motion fades out toward the loop's ends.")
     }
     // how much of the motion's move / turn / scale is used
     val weights: @Composable ColumnScope.() -> Unit = {
-        MotionSpecs.WEIGHTS.forEach { p ->
+        InColumns(columns, MotionSpecs.WEIGHTS.map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> {
             val v = when (p.key) { "wMove" -> fx.wMove; "wRotate" -> fx.wRotate; else -> fx.wScale }
             CompactSlider(
                 p.label, v, p.min..p.max, p.default,
                 { x -> set(when (p.key) { "wMove" -> fx.copy(wMove = x); "wRotate" -> fx.copy(wRotate = x); else -> fx.copy(wScale = x) }, true) },
-                vm::commit, p.format ?: "%.2f", track = trackOf(p.track), propPath = Props.motion(el.id, spec.name, p.key),
+                commit, p.format ?: "%.2f", track = trackOf(p.track), propPath = Props.motion(el.id, spec.name, p.key),
             )
-        }
+        } })
         Hint("How much of this motion's position change, rotation and scaling (also squash and lean) is used: 0 = none, 1 = as it is, 2 = double.")
     }
     val anchorPath = Props.motionAnchor(el.id, spec.name)
@@ -513,17 +530,17 @@ private fun ColumnScope.FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, 
         )
     }
     if (com.subspace.stickerlab.ui.common.LocalBundleTabs.current) {
-        // container layout: the settings in bundles behind one row of category buttons
+        // container layout: the settings in bundles behind category icons on their left
         SettingBundles(
             "motab/${spec.name}",
             listOf(
-                SettingBundle("Settings", listOf(SettingPart("mbox/settings", "Settings", 0, sliders))),
+                SettingBundle("Settings", Icons.Filled.Tune, listOf(SettingPart("mbox/settings", "Settings", 0, sliders))),
                 SettingBundle(
-                    "Timing",
+                    "Timing", Icons.Filled.Schedule,
                     if (untimed) emptyList() else listOf(SettingPart("mbox/timing", "Timing", 0, timingRows), SettingPart("mbox/time", "Time window", 0, timeWindow)),
                 ),
                 SettingBundle(
-                    "$word · Mix",
+                    "$word · Mix", Icons.Filled.MyLocation,
                     listOf(
                         SettingPart("mbox/pivot", word, 0) { pivotHints(); pivot(); if (constrain) constrainRows() },
                         SettingPart("mbox/weights", "Applied", 0, weights),
@@ -555,14 +572,14 @@ private fun ColumnScope.FxSettings(spec: MotionSpec, el: Element, doc: AnimDoc, 
     )
 }
 
-/** The add-motion menu's tabs for its title row: the motions, and the special ones (follow, aim, paths, bones). */
+/** The add-motion menu's tabs, over its list: the motions, and the special ones (follow, aim, paths, bones). */
 @Composable
 fun MotionTabIcons(tab: Int, onTab: (Int) -> Unit) = MenuTabIcons(
     listOf(
         Triple(com.subspace.stickerlab.data.MotionTab.MOTIONS, Icons.Filled.Animation, "Motions"),
         Triple(com.subspace.stickerlab.data.MotionTab.SPECIAL, Icons.Filled.Star, "Special: follow, aim, paths, bones"),
     ),
-    tab, onTab,
+    tab, onTab = onTab,
 )
 
 /**
@@ -591,7 +608,8 @@ fun AddMotionGrid(
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(90); tick++ } }
     val q = query.trim().lowercase()
     val cats = com.subspace.stickerlab.data.MotionCategories.all
-    val groups = if (q.isEmpty()) {
+    val marks = LocalFavorites.current
+    val found = if (q.isEmpty()) {
         val pg = shownMotionPage(tab, page)
         cats.filter { if (allPages) it.tab == tab else it.page == pg }.map { c -> Triple(c.label, motionCatIcon(c.label), c.names) }
     } else {
@@ -601,14 +619,18 @@ fun AddMotionGrid(
             Triple("${c.page.label} › ${c.label}", motionCatIcon(c.label), c.names.filter { n -> hitCat || q in motionLabel(n).lowercase() || q in n.lowercase() })
         }.filter { it.third.isNotEmpty() }
     }
+    // "Favorites first": the tab's favorites (searching: the matches') in a section over the others
+    val favs = if (!marks.first) emptyList() else (if (q.isEmpty()) cats.filter { it.tab == tab }.flatMap { it.names } else found.flatMap { it.third })
+        .filter { com.subspace.stickerlab.data.Favorites.motion(it) in marks }.distinct()
+    val groups = if (favs.isEmpty()) found
+    else listOf(Triple(FAVORITES_TITLE, Icons.Filled.Star, favs)) + found.map { (a, b, l) -> Triple(a, b, l - favs.toSet()) }.filter { it.third.isNotEmpty() }
     if (q.isNotEmpty() && groups.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
     if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { it.first to it.second } }
-    groups.forEach { (group, _, names) ->
-        PickerGroupTitle(group, nav)
-        ColumnGrid(names, columns) { n ->
+    groups.forEachIndexed { i, (group, _, names) ->
+        PickerSection(i, group, nav) { ColumnGrid(names, columns) { n ->
             val have = n in added
             PickerTile(
-                motionLabel(n) + if (have) " ✓" else "", preview = n == tried, dim = have, picture = Color(0xFF2E2E38),
+                motionLabel(n) + if (have) " ✓" else "", favorite = com.subspace.stickerlab.data.Favorites.motion(n) in marks, preview = n == tried, dim = have, picture = Color(0xFF2E2E38),
                 // tap = try it (tap it again = keep it); Bones can't be tried; holding does nothing
                 onClick = when { have -> null; n == tried || n == "bones" || onTry == null -> ({ onPick(n) }); else -> ({ onTry(n) }) },
                 onHold = null,
@@ -617,7 +639,7 @@ fun AddMotionGrid(
                 if (frames == null) Icon(motionIcon(n), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
                 else androidx.compose.foundation.Image(frames[tick % 12 * frames.size / 12], motionLabel(n), Modifier.fillMaxSize().alpha(if (have) 0.4f else 1f))
             }
-        }
+        } }
     }
     if (q.isEmpty() && tab == com.subspace.stickerlab.data.MotionTab.SPECIAL) {
         Hint("Special: not motions of their own. Look at, Constrain, Eyes follow, Shy away, Circle target and the others react to a target (an anchor), Path and Recorded move along a drawn or recorded path, Bones make the element floppy.")
@@ -716,9 +738,9 @@ val TRANSFORM_TOOLS = listOf(
 )
 
 
-/** Transform tab: where the element sits (X / Y, scale, rotation), edited by sliders or on the preview. */
+/** Transform tab ([onHooked]: the element was hooked onto an anchor, its motion is the next to set): where the element sits (X / Y, scale, rotation), edited by sliders or on the preview. */
 @Composable
-fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Unit, middle: @Composable () -> Unit = {}) {
+fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Unit, onHooked: () -> Unit = {}, middle: @Composable () -> Unit = {}) {
     val el = ui.selected ?: return NoElement()
     val doc = ui.doc
     val parent = doc.element(el.parentId)
@@ -759,6 +781,7 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
     middle()
     if (!el.kind.folderLike && el.kind != ElementKind.BACKGROUND) {
         Foldout("pivot", "Anchor" + if (el.pivot.on) " (own)" else "", Icons.Filled.MyLocation) {
+            HookRow(el, doc, vm, onHooked)
             PivotSection(el, ui, vm, onPlace)
         }
     }
@@ -782,6 +805,56 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
 
 private val TRANSFORM_ORDER = listOf("x", "y", "scaleX", "scaleY", "scale", "rotation")
 private val TRANSFORM_KEYS = setOf("x", "y", "scale", "scaleX", "scaleY", "rotation")
+
+/** What hooking onto an anchor can do: the motions that hold on to a target first, then those that only react to it. */
+private val HOOKS = listOf("constrain", "leash", "hangFrom", "stretchTo", "lookAt", "leanTo", "eyeFollow", "orbitTarget", "attract", "avoid", "proximity")
+
+/**
+ * Hooks [el] onto an anchor of the scene: how (one of the motions with a target, [HOOKS]) and which
+ * anchor. Picking the anchor adds the motion with that target ([onHooked] then shows it in the Motion tab).
+ */
+@Composable
+private fun HookRow(el: Element, doc: AnimDoc, vm: EditorViewModel, onHooked: () -> Unit) {
+    var how by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("constrain") }
+    var pickHow by remember { mutableStateOf(false) }
+    var pickAnchor by remember { mutableStateOf(false) }
+    fun label(n: String) = com.subspace.stickerlab.data.MotionSpecs.spec(n)?.label ?: n
+    @Composable
+    fun drop(text: String, icon: ImageVector, onClick: () -> Unit) {
+        val c = MaterialTheme.colorScheme
+        Row(
+            Modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(8.dp)).background(c.secondaryContainer).clickable(onClick = onClick).padding(start = 8.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, Modifier.size(15.dp), tint = c.onSecondaryContainer)
+            Text(text, Modifier.weight(1f).padding(start = 5.dp), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = c.onSecondaryContainer)
+            Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp), tint = c.onSecondaryContainer)
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.weight(1f)) {
+            drop(label(how), Icons.Filled.Link) { pickHow = true }
+            DropdownMenu(pickHow, { pickHow = false }) {
+                HOOKS.forEach { n -> DropdownMenuItem(text = { Text(label(n)) }, onClick = { how = n; pickHow = false }) }
+            }
+        }
+        Box(Modifier.weight(1f)) {
+            drop("Hook onto anchor", Icons.Filled.MyLocation) { pickAnchor = true }
+            DropdownMenu(pickAnchor, { pickAnchor = false }) {
+                val hook = { id: String? -> pickAnchor = false; vm.hookOnto(el.id, how, id); onHooked() }
+                DropdownMenuItem(text = { Text("New global anchor") }, leadingIcon = { Icon(Icons.Filled.Add, null) }, onClick = { hook(null) })
+                // the scene's own first; none that moves with this element: it would pull itself
+                doc.anchors.filter { a -> a.elementId?.let { !doc.isInside(it, el.id) } != false }.sortedBy { it.elementId != null }.forEach { a ->
+                    val on = doc.element(a.elementId)
+                    DropdownMenuItem(
+                        text = { Text(a.name.ifBlank { "Anchor" } + if (on == null) " (global)" else " (on ${on.name.ifBlank { on.kind.label }})") },
+                        leadingIcon = { Icon(Icons.Filled.MyLocation, null, tint = Color(a.colorArgb)) }, onClick = { hook(a.id) },
+                    )
+                }
+            }
+        }
+    }
+}
 
 /** The element's own anchor: where it turns and scales, and the default point of its effects. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -1210,10 +1283,9 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
         "visual", "Visual", Icons.Filled.Palette,
         listOf(
             "Shape" to {
-            val shape = ParticleSpecs.param("shape")!!
-            ParamControl(shape, el.particle("shape"), { v -> vm.editSel { it.copy(particles = it.particles + ("shape" to v)) } }, {}, Props.particle(el.id, "shape"))
+            // the shape is picked in the browser only (no list of buttons here)
             androidx.compose.material3.FilledTonalButton(onClick = { vm.openShapeMenu(0) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Browse ${ParticleSpecs.SHAPES.size} shapes & textures…", fontSize = 12.sp)
+                Text("Shape: ${ParticleSpecs.SHAPES.getOrElse(el.particle("shape").roundToInt()) { "?" }} — browse ${ParticleSpecs.SHAPES.size} shapes & textures…", fontSize = 12.sp, maxLines = 1)
             }
             if (el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_STICKER) {
                 val stickers = doc.elements.filter { it.kind == ElementKind.STICKER }
@@ -1326,19 +1398,19 @@ private fun ParticleGradientPicker(el: Element, doc: AnimDoc, vm: EditorViewMode
 
 /**
  * Element tab: a Background. Its look is its Background effect (Effects tab), changed from
- * Effects › + Effect › Backgrounds; an old document's own pattern was turned into one.
+ * Effects › + › Backgrounds; an old document's own pattern was turned into one.
  */
 @Composable
 fun BackgroundPanel(el: Element, vm: EditorViewModel, onColor: ColorOpener) {
     val bg = el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.ModType.BACKGROUND }
     Text(
-        if (bg != null) "Look: ${bg.title}" else if (el.mods.isEmpty()) "Empty: add its look in Effects › + Effect › Backgrounds" else "No Background effect",
+        if (bg != null) "Look: ${bg.title}" else if (el.mods.isEmpty()) "Empty: add its look in Effects › + › Backgrounds" else "No Background effect",
         fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp, top = 2.dp),
     )
     Hint(
         "Fills the whole frame where it sits in Layers (new ones go to the bottom), so the GIF is no longer transparent. " +
             "Its look is its Background effect: tune colors, speed and size in the Effects tab, or pick another in " +
-            "Effects › + Effect › Backgrounds (added on top of the stack; remove the old one if you want to swap). Other effects work on it like on any element; " +
+            "Effects › + › Backgrounds (added on top of the stack; remove the old one if you want to swap). Other effects work on it like on any element; " +
             "ready-made ones are in Prefabs › Backgrounds.",
     )
 }
@@ -1363,14 +1435,14 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
         "Export resolution", exportSizeIdx.toFloat(), 0f..(OUTPUT_SIZES.size - 1f), OUTPUT_SIZES.indexOf(DEF_OUTPUT.size).toFloat(),
         { v -> set { copy(size = OUTPUT_SIZES[v.roundToInt()]) } }, commit,
         icon = Icons.Filled.AspectRatio, track = Tracks.Width,
-        valueText = { v -> "${OUTPUT_SIZES[v.roundToInt().coerceIn(0, OUTPUT_SIZES.lastIndex)]}" },
+        valueText = { v -> "${OUTPUT_SIZES[v.roundToInt().coerceIn(0, OUTPUT_SIZES.lastIndex)]}" }, whole = true,
     )
     val editorSizeIdx = EDITOR_SIZES.indexOf(doc.editorSize).takeIf { it >= 0 } ?: EDITOR_SIZES.indexOf(400)
     CompactSlider(
         "Editor", editorSizeIdx.toFloat(), 0f..(EDITOR_SIZES.size - 1f), EDITOR_SIZES.indexOf(400).toFloat(),
         { v -> vm.update { it.copy(editorSize = EDITOR_SIZES[v.roundToInt().coerceIn(0, EDITOR_SIZES.lastIndex)]) } }, commit,
         icon = Icons.Filled.AspectRatio, track = Tracks.Width,
-        valueText = { v -> "${EDITOR_SIZES[v.roundToInt().coerceIn(0, EDITOR_SIZES.lastIndex)]}" },
+        valueText = { v -> "${EDITOR_SIZES[v.roundToInt().coerceIn(0, EDITOR_SIZES.lastIndex)]}" }, whole = true,
     )
     }
     Foldout("out/timing", "Timing", Icons.Filled.Timer) {
@@ -1379,7 +1451,7 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
     CompactSlider(
         "Frames", o.frames.toFloat(), OutputSettings.MIN_FRAMES.toFloat()..o.maxFrames.toFloat(), DEF_OUTPUT.frames.toFloat(),
         { v -> set { withFrames(v.roundToInt()) } }, commit, "%.0f", icon = Icons.Filled.Layers, track = LabTracks.Speed,
-        marked = o.lock == TimingLock.FRAMES, onMark = { mark(TimingLock.FRAMES) },
+        marked = o.lock == TimingLock.FRAMES, onMark = { mark(TimingLock.FRAMES) }, whole = true,
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
@@ -1391,7 +1463,7 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
                     { v -> set { withFps(v.roundToInt()) } }, commit,
                     icon = Icons.Filled.ShutterSpeed, track = LabTracks.Speed,
                     valueText = { v -> "%d fps".format(v.roundToInt()) },
-                    marked = o.lock == TimingLock.RATE, onMark = { mark(TimingLock.RATE) },
+                    marked = o.lock == TimingLock.RATE, onMark = { mark(TimingLock.RATE) }, whole = true,
                 )
             } else {
                 // faster (shorter delay) to the right: the slider runs over the delays, longest first
@@ -1505,7 +1577,7 @@ private fun FakeTimeSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
         CompactToggle(
             "Turns the time of every element and the camera, not only what is inside it", ft.global, title = "Whole scene (global time)",
         ) { v -> set { it.copy(global = v) } }
-        CompactSlider("Runs per loop", ft.repeats.toFloat(), 1f..8f, 1f, { v -> set(live = true) { it.copy(repeats = Math.round(v)) } }, vm::commit, "%.0f×")
+        CompactSlider("Runs per loop", ft.repeats.toFloat(), 1f..8f, 1f, { v -> set(live = true) { it.copy(repeats = Math.round(v)) } }, vm::commit, "%.0f×", whole = true)
         val index by vm.index.collectAsState()
         val t = index / doc.output.frames.coerceAtLeast(1).toFloat()
         CurveEditor(

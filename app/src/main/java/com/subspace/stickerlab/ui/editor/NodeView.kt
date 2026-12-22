@@ -243,11 +243,13 @@ internal fun connect(g: NodeGraph, scope: String?, src: Src, dst: Dst): NodeGrap
 // ---- wires ------------------------------------------------------------------------------------------
 
 /**
- * The corners a wire from [a] to [b] runs through ([style]: orthogonal ones; curved: just the
- * ends): out sideways to its lane ([lane], else halfway), up or down, in sideways; a wire going
+ * The corners a wire from [a] to [b] runs through ([style]: curved and straight: just the ends;
+ * rounded: orthogonal ones): out sideways to its lane ([lane], else halfway), up or down, in sideways; a wire going
  * back (into a card left of it) runs round below.
  */
 internal fun wireCorners(a: Offset, b: Offset, lane: Float?, style: Int, aSide: Int = NodeSides.RIGHT, bSide: Int = NodeSides.LEFT, slope: Float = 0f): List<Offset> {
+    // straight: one line from socket to socket, wherever they are
+    if (style == NodeGraph.WIRE_STRAIGHT) return listOf(a, b)
     if (aSide != NodeSides.RIGHT || bSide != NodeSides.LEFT) return sideCorners(a, b, lane, style, aSide, bSide, slope)
     if (style == NodeGraph.WIRE_CURVED) return listOf(a, b)
     if (abs(a.y - b.y) < 0.5f && b.x >= a.x) return listOf(a, b)
@@ -318,6 +320,9 @@ private fun sideCorners(a: Offset, b: Offset, lane: Float?, style: Int, aSide: I
 internal fun laneHandle(c: List<Offset>): Offset? =
     if (c.size != 4 || abs(c[0].y - c[1].y) > 0.5f || abs(c[2].y - c[3].y) > 0.5f) null else Offset((c[1].x + c[2].x) / 2f, (c[1].y + c[2].y) / 2f)
 
+/** The middle of a wire's polyline, for its handle: of its one line, else its middle corner. */
+internal fun polyMiddle(l: List<Offset>): Offset = if (l.size == 2) (l[0] + l[1]) / 2f else l[l.size / 2]
+
 /** A wire as a polyline (a curve sampled), for hit tests. */
 internal fun wirePolyline(a: Offset, b: Offset, lane: Float?, style: Int, aSide: Int = NodeSides.RIGHT, bSide: Int = NodeSides.LEFT, slope: Float = 0f): List<Offset> {
     if (style != NodeGraph.WIRE_CURVED) return wireCorners(a, b, lane, style, aSide, bSide, slope)
@@ -370,7 +375,7 @@ internal fun DrawScope.drawWire(c: List<Offset>, style: Int, from: Color, to: Co
             val dir = if (segLen > 0f) (cur - prev) / segLen else Offset.Zero
             val end = cur - dir * rr
             // hops on level parts over others' upright parts
-            if (others != null && abs(prev.y - cur.y) < 0.5f && segLen > 2 * hop) {
+            if (others != null && style != NodeGraph.WIRE_STRAIGHT && abs(prev.y - cur.y) < 0.5f && segLen > 2 * hop) {
                 val lo = min(prev.x, cur.x) + max(rr, hop) + 1f; val hi = max(prev.x, cur.x) - max(rr, hop) - 1f
                 val xs = others.list.filter { (x, y0, y1) -> x in lo..hi && cur.y > y0 + 1f && cur.y < y1 - 1f }.map { it.first }.distinct()
                     .sortedBy { if (dir.x >= 0) it else -it }
@@ -443,7 +448,7 @@ internal fun insideLasso(poly: List<Offset>, p: Offset): Boolean {
 internal fun crossed(v: ScopeView, stroke: List<Offset>): List<Pair<GLink, Offset>> = v.g.links.mapNotNull { l ->
     val (a, b) = v.ends(l) ?: return@mapNotNull null
     val (dn, up) = v.vert(l)
-    crossing(wirePolyline(a, b, l.lane, v.g.lineStyle, dn, up, v.g.wireSlope), stroke)?.let { l to it }
+    crossing(wirePolyline(a, b, l.lane, v.g.styleOf(l), dn, up, v.g.wireSlope), stroke)?.let { l to it }
 }
 
 /** Every wire shown in [v] given its own lane, so upright parts that would lie on top of each other run side by side. */
@@ -477,16 +482,16 @@ internal fun autoSpace(v: ScopeView): NodeGraph {
  * has one shares its lane (they split at one point). [v]: where things are.
  */
 internal fun spaceNewLinks(v: ScopeView, old: NodeGraph, g: NodeGraph, gap: Float = 10f): NodeGraph {
-    if (g.lineStyle == NodeGraph.WIRE_CURVED) return g
     class Up(val l: GLink, val x: Float, val y0: Float, val y1: Float)
     val placed = old.links.mapNotNull { l ->
         val (a, b) = v.ends(l) ?: return@mapNotNull null
-        val c = wireCorners(a, b, l.lane, g.lineStyle, v.vert(l).first, v.vert(l).second, g.wireSlope)
+        if (g.styleOf(l) != NodeGraph.WIRE_ROUNDED) return@mapNotNull null
+        val c = wireCorners(a, b, l.lane, g.styleOf(l), v.vert(l).first, v.vert(l).second, g.wireSlope)
         if (c.size == 4) Up(l, (c[1].x + c[2].x) / 2f, min(a.y, b.y), max(a.y, b.y)) else null
     }.toMutableList()
     var changed = false
     val links = g.links.map { l ->
-        if (l.lane != null || old.links.any { it.same(l) }) return@map l
+        if (l.lane != null || g.styleOf(l) != NodeGraph.WIRE_ROUNDED || old.links.any { it.same(l) }) return@map l
         val (a, b) = v.ends(l) ?: return@map l
         if (b.x - a.x < 24f || abs(a.y - b.y) < 0.5f) return@map l
         val y0 = min(a.y, b.y); val y1 = max(a.y, b.y)

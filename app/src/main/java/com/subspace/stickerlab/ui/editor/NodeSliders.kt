@@ -7,14 +7,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import com.subspace.stickerlab.anim.ST
+import com.subspace.stickerlab.anim.Implicit
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -44,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.text.font.FontFamily
@@ -58,8 +63,16 @@ import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.VisualMod
 import com.subspace.stickerlab.ui.common.LocalPropHost
+import com.subspace.stickerlab.ui.common.freeLeast
+import com.subspace.stickerlab.ui.common.freeRate
+import com.subspace.stickerlab.ui.common.freeStep
+import com.subspace.stickerlab.ui.common.freeTidy
 import com.subspace.stickerlab.ui.common.NumberEntryDialog
+import com.subspace.stickerlab.ui.common.SliderLook
+import com.subspace.stickerlab.ui.common.drawSliderBar
+import com.subspace.stickerlab.ui.common.awaitSliderDrag
 import com.subspace.stickerlab.ui.common.sliderKindOf
+import com.subspace.stickerlab.ui.common.whole
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -121,9 +134,33 @@ internal fun SliderRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
 }
 
 /**
+ * Two quick taps at one place: [onReset] with where. Takes nothing from the card (its taps, drags and the
+ * buttons on it work as before); goes before the track's own drag, whose moves make it no tap.
+ */
+@Composable
+internal fun Modifier.doubleTapReset(onReset: (Offset) -> Unit): Modifier {
+    val reset by rememberUpdatedState(onReset)
+    return pointerInput(Unit) {
+        var lastAt = 0L
+        var lastPos = Offset.Zero
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            val up = waitForUpOrCancellation()
+            // a drag, a hold or a tap a button took
+            if (up == null || up.uptimeMillis - down.uptimeMillis > viewConfiguration.longPressTimeoutMillis || (up.position - down.position).getDistance() > viewConfiguration.touchSlop) { lastAt = 0L; return@awaitEachGesture }
+            if (lastAt > 0L && down.uptimeMillis - lastAt <= viewConfiguration.doubleTapTimeoutMillis && (down.position - lastPos).getDistance() <= 24.dp.toPx()) {
+                up.consume()
+                lastAt = 0L
+                reset(up.position)
+            } else { lastAt = up.uptimeMillis; lastPos = up.position }
+        }
+    }
+}
+
+/**
  * One number as a slider: vertical (its value on top, the track with its icon and a scale, its
  * name under it) or [horizontal] (a row: icon, name and value over the track). Drag along the
- * track; the value: tap for the property popup (as on the Effects sliders), double tap to reset,
+ * track, double tap it to reset; the value: tap for the property popup (as on the Effects sliders), double tap to reset,
  * hold to type a number. A linked input shows the link instead of its value.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -132,13 +169,13 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
     val key = NodeGraph.key(n.id, s.key)
     val value = m.params[key] ?: s.def[0]
     val def = s.def[0]
+    val compact = horizontal && SliderLook.compact
     val step = stepOf(n, s)
     val int = isInt(n, s)
     val host = LocalPropHost.current
     val path = Props.modParam(ed.elId, m.id, key)
     val linkedHere = host?.linked(path) == true || host?.driven(path) == true
     val shown = !linked && exposed.any { it == key }
-    val track = remember(s.key, s.label) { nodeTrack(s.key, s.label) }
     val sk = remember(s.label) { sliderKindOf(s.label) }
     val icon = remember(s.key, s.label) { paramIcon(s.key, s.label) }
     val primary = MaterialTheme.colorScheme.primary
@@ -162,16 +199,21 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
             (if (s.min > -1000f) s.min else -r)..(if (s.max < 1000f) s.max else r)
         }
     }
+    // whole numbers: its curve in steps
+    val track = remember(s.key, s.label, int, range) { nodeTrack(s.key, s.label).let { if (int) it.whole(range) else it } }
     val lo = range.start; val hi = range.endInclusive
     val frac = if (hi > lo) ((value - lo) / (hi - lo)).coerceIn(0f, 1f) else 0f
     val zeroT = if (lo < 0f && hi > 0f) -lo / (hi - lo) else 0f
     val cur by rememberUpdatedState(value)
     val rangeNow by rememberUpdatedState(range)
+    val free by rememberUpdatedState(host?.free(path) == true)
     var typing by remember { mutableStateOf(false) }
     // dragged out toward the scale: the value snaps to its ticks (tenths of the range), the scale lights up
     var snapping by remember { mutableStateOf(false) }
     val changed = value != def
     val labelColor = sk.tint?.let { lerp(MaterialTheme.colorScheme.onSurface, it, 0.55f) } ?: MaterialTheme.colorScheme.onSurface
+    // compact: they stand on the track's picture, so with a halo in the surface color
+    val textStyle = if (compact) TightText.copy(shadow = androidx.compose.ui.graphics.Shadow(dimColor, Offset.Zero, 4f)) else TightText
     // the value (and a dot: shown in the Effects tab)
     @Composable
     fun valueText() = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -181,12 +223,12 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
         // whole numbers: one down / one up beside the value
         if (int && !horizontal) IntStep(-1) { ed.setParam(key, cur - 1f, false) }
         Text(
-            fmt(value, step) + if (linkedHere) "∿" else "", fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = TightText,
+            fmt(value, step) + if (linkedHere) "∿" else "", fontSize = if (compact) 10.sp else 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = textStyle,
             fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
             color = when { bounded && (value < s.min || value > s.max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
             // only the value takes taps: tap: the property popup, double tap: reset, hold: type a number
-            // (the track only drags)
-            modifier = Modifier.combinedClickable(
+            // (the track drags, and resets with a double tap; compact: over the bar's whole height)
+            modifier = Modifier.then(if (compact) Modifier.fillMaxHeight() else Modifier).combinedClickable(
                 onDoubleClick = { ed.setParam(key, def, false) },
                 onLongClick = { typing = true },
             ) {
@@ -194,18 +236,23 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
                     if (key !in ed.mod().params) ed.setParam(key, cur, false)
                     host.open(path)
                 }
-            },
+            }.then(if (compact) Modifier.padding(start = 8.dp).wrapContentHeight(Alignment.CenterVertically) else Modifier),
         )
         if (int && !horizontal) IntStep(1) { ed.setParam(key, cur + 1f, false) }
         }
     }
-    val shape = RoundedCornerShape(4.dp)
+    val shape = nodeCorners(4f)
     // the track: drawn as the Effects tab's (vertical: along its length, bottom to top), the handle
     // a dot and a thin needle across; drag along it
     val trackMod = Modifier.clip(shape)
         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
         .then(if (sk.tint != null) Modifier.background(sk.tint.copy(alpha = sk.bg)) else Modifier)
         .drawBehind {
+            if (compact) {
+                drawSliderBar(track, frac, zeroT, accent, dimColor, outline, handle = !linked, ticks = snapping)
+                if (linked) drawRect(dimColor.copy(alpha = 0.6f))
+                return@drawBehind
+            }
             val along = if (horizontal) size.width else size.height
             val across = if (horizontal) size.height else size.width
             fun paint() {
@@ -238,12 +285,15 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
         }
         .border(1.dp, border, shape)
         .then(
-            if (linked) Modifier else Modifier.claimsCanvas().pointerInput(key, step, horizontal) {
-                // one finger moves it straight away (no slop: the canvas does not get the move)
+            if (linked) Modifier else Modifier.claimsCanvas().doubleTapReset { ed.setParam(key, def, false) }.pointerInput(key, step, horizontal) {
+                // one finger moves it almost straight away (half the slop, so a tap's wobble moves nothing; the canvas does not get the move)
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    // a swipe across it does not move it
+                    awaitSliderDrag(down, horizontal, viewConfiguration.touchSlop / 2f) ?: return@awaitEachGesture
                     var v = cur
                     held = rangeNow
+                    val rate = freeRate(cur, rangeNow.freeLeast())
                     var moved = false
                     val out = 10.dp.toPx()
                     while (true) {
@@ -258,8 +308,13 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
                         snapping = if (horizontal) ch.position.y > size.height + out else ch.position.x > size.width + out
                         val rg = held ?: rangeNow
                         val span = rg.endInclusive - rg.start
-                        v = (v + (if (horizontal) d.x / size.width else -d.y / size.height) * span).coerceIn(rg.start, rg.endInclusive)
+                        // (freely: past a range that is only made up around the value)
+                        if (free) {
+                            v += if (horizontal) freeStep(rate, d.x, size.width) else freeStep(rate, -d.y, size.height)
+                            if (bounded || own != null) v = v.coerceIn(minOf(rg.start, cur), maxOf(rg.endInclusive, cur))
+                        } else v = (v + (if (horizontal) d.x / size.width else -d.y / size.height) * span).coerceIn(rg.start, rg.endInclusive)
                         val shown = if (snapping && span > 0f) (rg.start + ((v - rg.start) / span * 10f).roundToInt() / 10f * span).coerceIn(rg.start, rg.endInclusive)
+                        else if (free && step < 1f) freeTidy(v, rate)
                         else if (step > 0f) (v / step).roundToInt() * step else v
                         ed.setParam(key, shown, true)
                     }
@@ -268,7 +323,19 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
                 }
             },
         )
-    if (horizontal) {
+    if (compact) {
+        // one bar: the name and value in it (whole numbers: − and + at its ends)
+        Box(modifier.fillMaxWidth().height(NodeLayout.BAR_ROW.dp).padding(start = 10.dp, end = 8.dp, top = NodeLayout.H_GAP.dp)) {
+            Row(trackMod.fillMaxSize().padding(start = if (int) 3.dp else 6.dp, end = if (int) 3.dp else 6.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (int && !linked) { IntStep(-1) { ed.setParam(key, cur - 1f, false) }; Box(Modifier.width(4.dp)) }
+                Icon(icon, null, Modifier.size(10.dp), tint = labelColor.copy(alpha = 0.8f))
+                Text(intLabel(s.label, int), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = labelColor, style = textStyle,
+                    modifier = Modifier.padding(start = 3.dp).weight(1f))
+                valueText()
+                if (int && !linked) { Box(Modifier.width(4.dp)); IntStep(1) { ed.setParam(key, cur + 1f, false) } }
+            }
+        }
+    } else if (horizontal) {
         // a row: the name and value, the track under them
         Column(modifier.fillMaxWidth().height(NodeLayout.HROW.dp).padding(start = 10.dp, end = 8.dp, top = NodeLayout.H_GAP.dp)) {
             Row(Modifier.fillMaxWidth().height(NodeLayout.HVAL.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -320,7 +387,7 @@ internal fun RangeRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<St
 }
 
 /**
- * Min [a] and max [b] on one track: drag near a handle to move it. Each value on its own: tap for
+ * Min [a] and max [b] on one track: drag near a handle to move it, double tap near it to reset it. Each value on its own: tap for
  * the property popup, double tap to reset, hold to type a number. A linked one shows its link and
  * has no handle.
  */
@@ -352,6 +419,7 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
     val rangeNow by rememberUpdatedState(range)
     val curA by rememberUpdatedState(va); val curB by rememberUpdatedState(vb)
     var typing by remember { mutableStateOf<Sock?>(null) }
+    var trackW by remember { mutableStateOf(0) }
     fun frac(v: Float) = if (range.endInclusive > range.start) ((v - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f) else 0f
     val int = isInt(n, a)
     val name = intLabel(a.label.substringBefore(' ').ifBlank { a.label }, int)
@@ -378,24 +446,39 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
         )
     }
 
-    val shape = RoundedCornerShape(4.dp)
+    val shape = nodeCorners(4f)
     val dim = MaterialTheme.colorScheme.surfaceContainerLowest
-    Column(Modifier.fillMaxWidth().height(NodeLayout.PAIR_H.dp).padding(start = 10.dp, end = 8.dp, top = 6.dp)) {
-        Row(Modifier.fillMaxWidth().height(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    val compact = SliderLook.compact
+
+    @Composable
+    fun head(modifier: Modifier) {
+        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(name, fontSize = 9.sp, maxLines = 1, style = TightText, modifier = Modifier.weight(1f))
             value(a, ka, va, aLinked)
             Text(" – ", fontSize = 9.sp, style = TightText, color = MaterialTheme.colorScheme.onSurfaceVariant)
             value(b, kb, vb, bLinked)
         }
-        Box(Modifier.height(5.dp))
+    }
+    // compact: the name and values inside the bar; else over it
+    Column(Modifier.fillMaxWidth().height(if (compact) NodeLayout.BAR_PAIR.dp else NodeLayout.PAIR_H.dp).padding(start = 10.dp, end = 8.dp, top = if (compact) NodeLayout.H_GAP.dp else 6.dp)) {
+        if (!compact) {
+            head(Modifier.height(14.dp))
+            Box(Modifier.height(5.dp))
+        }
         Box(
-            Modifier.fillMaxWidth().height(18.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            Modifier.fillMaxWidth().then(if (compact) Modifier.fillMaxHeight() else Modifier.height(18.dp)).onSizeChanged { trackW = it.width }.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
                 .drawBehind {
                     val xa = frac(va) * size.width; val xb = frac(vb) * size.width
-                    // the stretch between the two values filled
-                    drawRect(accent.copy(alpha = 0.55f), Offset(minOf(xa, xb), 0f), Size(abs(xb - xa).coerceAtLeast(1f), size.height))
-                    drawRect(dim.copy(alpha = 0.35f), Offset.Zero, Size(minOf(xa, xb), size.height))
+                    // the stretch between the two values filled (compact: quietly behind the text, strongly along the bottom)
+                    if (compact) {
+                        val strip = 7.dp.toPx()
+                        val len = abs(xb - xa).coerceAtLeast(1f)
+                        drawRect(accent.copy(alpha = 0.24f), Offset(minOf(xa, xb), 0f), Size(len, size.height - strip))
+                        drawRect(accent.copy(alpha = 0.16f), Offset(0f, size.height - strip), Size(size.width, strip))
+                        drawRect(accent.copy(alpha = 0.75f), Offset(minOf(xa, xb), size.height - strip), Size(len, strip))
+                    } else drawRect(accent.copy(alpha = 0.55f), Offset(minOf(xa, xb), 0f), Size(abs(xb - xa).coerceAtLeast(1f), size.height))
+                    if (!compact) drawRect(dim.copy(alpha = 0.35f), Offset.Zero, Size(minOf(xa, xb), size.height))
                     for ((x, isLinked) in listOf(xa to aLinked, xb to bLinked)) {
                         if (isLinked) continue
                         val cx = x.coerceIn(1.5.dp.toPx(), size.width - 1.5.dp.toPx())
@@ -404,9 +487,15 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
                     }
                 }
                 .claimsCanvas()
+                .doubleTapReset { p ->
+                    val w = trackW
+                    val takeA = when { aLinked -> false; bLinked -> true; else -> abs(p.x - frac(va) * w) <= abs(p.x - frac(vb) * w) }
+                    if (!(aLinked && bLinked)) { if (takeA) ed.setParam(ka, a.def[0], false) else ed.setParam(kb, b.def[0], false) }
+                }
                 .pointerInput(n.id, a.key, b.key, aLinked, bLinked) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        awaitSliderDrag(down, true, viewConfiguration.touchSlop / 2f) ?: return@awaitEachGesture
                         held = rangeNow
                         val rg = rangeNow
                         val span = rg.endInclusive - rg.start
@@ -435,7 +524,7 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
                         if (moved) ed.commit()
                     }
                 },
-        )
+        ) { if (compact) head(Modifier.padding(start = 6.dp, end = 6.dp, bottom = 7.dp).fillMaxHeight()) }
     }
     typing?.let { s ->
         val key = if (s === a) ka else kb
@@ -458,6 +547,20 @@ internal const val FLOAT_SNAP = 0.05f
 
 /** Input [s] of [n] is set in whole numbers: as switched on the card ([GNode.ints]), else by its own step. */
 internal fun isInt(n: GNode, s: Sock): Boolean = n.ints[s.key] ?: (s.step >= 1f)
+
+/** Vector input [s] of [n] is set as one number (x = y = z, its value in "<key>.x"): a switch in the card's settings panel. */
+internal fun isSingle(n: GNode, s: Sock): Boolean = s.type == ST.VECTOR && s.implicit == Implicit.NONE && n.ints[NodeGraph.SINGLE + s.key] == true
+
+/** Switches vector input [s] of [n] between one number and x / y (z): back to parts, y and z take the one number. */
+internal fun toggleSingle(ed: NodeEd, n: GNode, s: Sock) {
+    val one = !isSingle(n, s)
+    val key = NodeGraph.key(n.id, s.key)
+    ed.change(false) { m, g ->
+        val x = m.params["$key.x"] ?: s.def[0]
+        val params = if (one) m.params else m.params + ("$key.y" to x) + ("$key.z" to x)
+        m.copy(graph = g.copy(nodes = g.nodes.map { nn -> if (nn.id == n.id) nn.copy(ints = nn.ints + (NodeGraph.SINGLE + s.key to one)) else nn }), params = params)
+    }
+}
 
 /** The step input [s] of [n] moves by: 1 as whole numbers, else [FLOAT_SNAP] (or its own, coarser, step). */
 internal fun stepOf(n: GNode, s: Sock): Float = if (isInt(n, s)) 1f else if (s.step in FLOAT_SNAP..0.999f) s.step else FLOAT_SNAP
@@ -483,6 +586,15 @@ internal fun IntTogglesPanel(ed: NodeEd, id: String, socks: List<Sock>) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(s.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 androidx.compose.material3.Switch(isInt(n, s), { toggleInt(ed, n, listOf(s), keys) }, modifier = Modifier.scale(0.7f))
+            }
+        }
+        // vectors: set as one number (a float, or whole with the switch above) instead of x and y
+        val vecs = socks.filter { it.type == ST.VECTOR && it.implicit == Implicit.NONE }
+        if (vecs.isNotEmpty()) {
+            Text("One value (x = y = z)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+            for (s in vecs) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(s.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(isSingle(n, s), { toggleSingle(ed, n, s) }, modifier = Modifier.scale(0.7f))
             }
         }
     }

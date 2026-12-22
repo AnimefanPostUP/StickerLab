@@ -6,7 +6,7 @@ node-related. The original design and the full list of the first nodes are in
 [node-effects.md](node-effects.md) (§3 there goes deeper into the GPU dispatch). The editor's look
 and sizes are in [stitch-node-editor.md](stitch-node-editor.md).
 
-Paths below are relative to `app/src/main/java/com/subspace/stickerlab/`.
+Paths below are relative to `core/src/main/java/com/subspace/stickerlab/` (`anim/`, `data/`, `gif/`) and `app/src/main/java/com/subspace/stickerlab/` (`ui/`).
 
 ---
 
@@ -272,6 +272,8 @@ editor shows them in `NodeThumbsLayer` (`NodeEditor.kt`).
 `EditorScreen.kt` hosts `NodeEditorHost` when `nodeEdit` is set ("Edit nodes" on the effect, or the
 Effects tab's "Add a node system" button). It provides:
 
+- `SliderLook.compact` (setting `compactSliders`): every number is one bar with its name and value
+  inside (`drawSliderBar`, `NodeLayout.compact`); off: rows and banks of vertical sliders.
 - `LocalPropHost`: values open the app's property popup (links, curves, slider range…).
 - `LocalStackFxMenu`: an Effect stack's "Add effect" opens the real add-effect panel
   (`fxStack` target; tap = try via `vm.tryStackEffect`, ✓/close = keep, ✕ = discard).
@@ -290,7 +292,7 @@ Every edit goes through `NodeEd` (`NodeEditor.kt`): `change(live, f)`, `setGraph
 | File | What |
 |---|---|
 | `NodeEditor.kt` | `NodeEditor` (canvas, pan/zoom, toolbar, wires drawing, drops, add menu, node action panel, preview circle), `NodeEd`, `AddReq`, `typeColor`, `ToolButton`, `AddNodePanel` |
-| `NodeCards.kt` | `NodeLayout` (all card geometry: `HEAD 28`, `ROW 24`, `PROP 28`, `FOOT 6`; socket positions; widths), `NodeCard`, `SocketDot` (drag = wire, tap, hold = quick menu), `NodeAction` + `ActionsBody` (the settings panel), `NumField`, `OpPicker`/`OpMenu`, `quickNodes`/`LocalSockQuick` |
+| `NodeCards.kt` | `NodeLayout` (all card geometry: `HEAD 28`, `ROW 24`, `PROP 28`, `FOOT 6`; socket positions; widths), `NodeCard`, `SocketDot` (drag = wire, tap), `NodeAction` + `ActionsBody` (the settings panel), `NumField`, `OpPicker`/`OpMenu` |
 | `NodeView.kt` | `ScopeView` (the laid-out scope: nodes, groups, sockets, link ends; **hides the Preview node**), `connect`, `insetNode`, `junction`, `cutLinks`, `autoSpace`, `spaceNewLinks`, wire routing (`wireCorners`, `sideCorners`, `wirePolyline`, slopes), socket copy/paste |
 | `NodeStackCard.kt` | Effect stack card (the Effects tab's list inside a node); `StackRows` measures where its rows are (driven values' sockets) |
 | `NodeMathStack.kt` | Math / Vector math step list (add, duplicate, move, delete; per-step op picker) |
@@ -304,12 +306,16 @@ Every edit goes through `NodeEd` (`NodeEditor.kt`): `change(live, f)`, `setGraph
 ### Behaviour worth knowing
 
 - **Wires**: drag from a socket. A drop near an input links it (`connect`), and a fresh wire on
-  nothing opens the add menu linked to it. Color → Vector inserts a **Color to vector** node
+  the top-left corner opens the add menu linked to it, the usual nodes for its type on top
+  (`recommendedNodes`, a Joint first). Color → Vector inserts a **Color to vector** node
   (`colorToVector` in `drop`). A selected wire puts an orange dot on Add, and the picked node is
   inset into it.
 - **Sockets**: tap an output of the selected node to preview it. Dragging an output into the
-  top-right corner (shown only while dragging) previews it too. A hold on a Color/Vector socket
-  gives Split/Combine. Tap an input to pick it for copy/paste.
+  top-right corner (shown only while dragging) previews it too. Tap an input to pick it for copy/paste.
+- **Pan corner** (`PanZone`, setting `nodePanZone`): a corner at the bottom right where one finger
+  moves the view, also with `twoFingerPan`.
+- **Deleting**: a node with a wire in and out leaves a joint on them (`deleteLeavingJoints`,
+  setting `nodeDeleteJoint`, on by default).
 - **Preview**: stored as a `VIEWER` node plus `g.view`, but drawn as a circle on the start of the
   previewed output's wire (`previewMark`). Tapping the circle removes it. `ScopeView` leaves the
   viewer out, so it has no card, wire or hit target.

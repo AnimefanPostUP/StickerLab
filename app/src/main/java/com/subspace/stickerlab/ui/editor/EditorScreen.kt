@@ -48,7 +48,6 @@ import androidx.compose.material.icons.filled.Input
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
@@ -61,6 +60,8 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VerticalSplit
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.FormatColorReset
@@ -125,6 +126,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -151,6 +153,17 @@ import com.subspace.stickerlab.ui.common.FillSlider
 import com.subspace.stickerlab.ui.common.HoverPanel
 import com.subspace.stickerlab.ui.common.Tracks
 
+/** A tab's pastel color (null = plain: the hierarchy stays white). Motion and Effects are close: both are what is put on an element. */
+private fun tabPastel(t: EditorTab): Color? = when (t) {
+    EditorTab.LAYERS -> null
+    EditorTab.ELEMENT -> Color(0xFFFFD6A8) // peach
+    EditorTab.MOTION -> Color(0xFFC9B6FF) // lavender
+    EditorTab.EFFECTS -> Color(0xFFB9C0FF) // periwinkle
+    EditorTab.BONES -> Color(0xFFFFC2D6) // pink
+    EditorTab.RESOURCES -> Color(0xFFF6ECA0) // butter
+    EditorTab.OUTPUT -> Color(0xFFB5EBC8) // mint
+}
+
 /** [isOn] / [toggle]: the effect group that tapping the open tab again switches off / on (of the selected element). */
 private enum class EditorTab(
     val label: String,
@@ -158,7 +171,7 @@ private enum class EditorTab(
     val isOn: ((EditorUi) -> Boolean)? = null,
     val toggle: ((AnimDoc, String?, Boolean) -> AnimDoc)? = null,
 ) {
-    LAYERS("Layers", Icons.Filled.AccountTree),
+    LAYERS("Layers", AppIcons.Hierarchy),
     ELEMENT("Element", Icons.Filled.Tune),
     MOTION(
         "Motion", Icons.Filled.Animation, { it.selected?.motion?.on ?: true },
@@ -363,7 +376,44 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     // under the timeline (the rig panel leaves the timeline free, so play / scrub still work while drawing bones)
     var timelineBottom by remember { mutableStateOf(0f) }
     val belowTimeline = with(density) { (screenBounds.bottom - timelineBottom).coerceAtLeast(0f).toDp() }
+    // the add-effect / add-motion menus: the bottom panel's room (below the timeline), at least enough to pick from
+    val addMenuHeight = if (timelineBottom <= 0f) null else maxOf(belowTimeline, ADD_MENU_MIN.dp)
     var settingsOpen by remember { mutableStateOf(false) }
+    // the add menus' Test split: the preview in the upper half above the menu, the settings of what is tried under it
+    var testSplit by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var fxPanelTop by remember { mutableStateOf<Float?>(null) }
+    var moPanelTop by remember { mutableStateOf<Float?>(null) }
+    val tryingNow by vm.trying.collectAsStateWithLifecycle()
+    // where the open add menu (not one for a stack node) starts: the room above it is split
+    val splitPanelTop = when {
+        !testSplit || ui.rigTool != null -> null
+        addEffectOpen -> fxPanelTop
+        addMotionOpen && moStack == null -> moPanelTop
+        else -> null
+    }?.takeIf { it > previewBounds.top + 120f }
+    // its layout: false = the preview on top, the settings under it; true = the preview left, the settings right
+    var testSide by rememberSaveable { mutableStateOf(false) }
+    val splitMid = splitPanelTop?.let { previewBounds.top + (it - previewBounds.top) / 2f }
+    // the node side preview: the scene in the left half of the upper screen, the node's result in the right half
+    val sidePreview by vm.sidePreview.collectAsStateWithLifecycle()
+    val sideFrame by vm.sideFrame.collectAsStateWithLifecycle()
+    val sideOn = sidePreview != null && nodeEdit != null && ui.rigTool == null
+    // its layout: false = the scene left, the node right; true = the scene on top, the node under it
+    var nodeStacked by rememberSaveable { mutableStateOf(false) }
+    val nodeRoomBottom = minOf(previewBounds.bottom, nodePanelTop ?: previewBounds.bottom)
+    val nodeMid = previewBounds.top + (nodeRoomBottom - previewBounds.top) / 2f
+    val sidePad = with(density) { (if (splitMid != null && testSide) previewBounds.width / 2f else 0f).toDp() }
+    // the scene's canvas and the node's: halves of the preview, both fitted above the node editor
+    val nodeHalfW = with(density) { (previewBounds.width / 2f).toDp() }
+    val nodeTopH = with(density) { (nodeMid - previewBounds.top).coerceAtLeast(0f).toDp() }
+    val nodeBottomH = with(density) { (previewBounds.bottom - nodeMid).coerceAtLeast(0f).toDp() }
+    val splitPad = with(density) {
+        (when {
+            splitMid == null -> 0f
+            testSide -> previewBounds.bottom - splitPanelTop
+            else -> previewBounds.bottom - splitMid
+        }).coerceAtLeast(0f).toDp()
+    }
     var settingsTab by rememberSaveable { mutableIntStateOf(0) }
     BackHandler(enabled = settingsOpen) { settingsOpen = false }
     BackHandler(enabled = ui.rigTool != null) { vm.stopRig() }
@@ -393,12 +443,17 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             override fun driven(path: String) = doc.drivers.any { it.path == path && it.on }
             override fun rotate(path: String) { rotatePath = path }
             override fun range(path: String) = doc.ranges.lastOrNull { it.path == path }?.let { minOf(it.min, it.max)..maxOf(it.max, it.min + 1e-3f) }
+            override fun free(path: String) = path in doc.freeSlides || com.subspace.stickerlab.data.Variables.boundTo(doc, path)?.free == true
         }
     }
 
     // typing into a panel's field happens in a box right above the keyboard (it covers the panels)
     val typing = remember { com.subspace.stickerlab.ui.common.TypingHost() }
-    androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalTypingHost provides typing) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.subspace.stickerlab.ui.common.LocalTypingHost provides typing,
+        // the blend menus stay under the picture (over the timeline is fine), wherever the node editor has pushed it
+        com.subspace.stickerlab.ui.common.LocalMenuTop provides remember { { if (nodeEdit != null) minOf(previewBounds.bottom, nodePanelTop ?: previewBounds.bottom) else previewBounds.bottom } },
+    ) {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -455,7 +510,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
                 )
             } else Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }) {
+                // (the Test split pads the preview's bottom: the picture moves into the upper half; its bounds stay the whole box)
+                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }.padding(bottom = splitPad, end = sidePad)) {
                     LiveScope {
                         PreviewCanvas(
                             // Layers › Debug: the frame debugger's picture (drawn up to the picked element / effect)
@@ -474,7 +530,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             onFrameRect = { frameRoot = it },
                             showRig = !prefs.overlayOff && com.subspace.stickerlab.data.OverlayPart.BONES.name !in prefs.overlayHidden,
                             unlocked = viewUnlocked || ui.rigTool != null, view = previewView, onView = { previewView = it },
-                            coverBottom = nodePanelTop?.takeIf { nodeEdit != null }?.let { top -> (previewBounds.bottom - top).coerceAtLeast(0f) } ?: 0f,
+                            modifier = when {
+                                !sideOn -> Modifier
+                                nodeStacked -> Modifier.padding(bottom = nodeBottomH)
+                                else -> Modifier.padding(end = nodeHalfW)
+                            },
+                            coverBottom = nodePanelTop?.takeIf { nodeEdit != null && !(sideOn && nodeStacked) }?.let { top -> (previewBounds.bottom - top).coerceAtLeast(0f) } ?: 0f,
                             onPlace = { x, y, final -> vm.placeAt(x, y, final) },
                             onTap = { vm.setPlaying(!vm.playing.value) },
                             boneTap = tab == EditorTab.BONES && overlayState.value.rig?.bones?.isNotEmpty() == true,
@@ -499,6 +560,26 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 }
                             },
                         )
+                    }
+                    // the split preview: the node's result where the scene would be, the same view (zoom, pan) and fit
+                    if (sideOn) LiveScope {
+                        val coverSide = nodePanelTop?.let { top -> (previewBounds.bottom - top).coerceAtLeast(0f) } ?: 0f
+                        Box(if (nodeStacked) Modifier.fillMaxSize().padding(top = nodeTopH) else Modifier.fillMaxSize().padding(start = nodeHalfW)) {
+                            PreviewCanvas(
+                                frame = sideFrame, source = null, eyedrop = false,
+                                background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
+                                onTap = { vm.setPlaying(!vm.playing.value) }, onPick = { _, _ -> },
+                                unlocked = viewUnlocked, view = previewView, onView = { previewView = it },
+                                coverBottom = coverSide,
+                            )
+                            // a thin line between the halves, the node's name, the layout switch and ✕
+                            Box(
+                                if (nodeStacked) Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp).background(Color(0xFFB69DF8).copy(alpha = 0.6f))
+                                else Modifier.align(Alignment.CenterStart).fillMaxHeight().width(1.dp).background(Color(0xFFB69DF8).copy(alpha = 0.6f)),
+                            )
+                            val node = sidePreview?.let { p -> doc.element(p.elId)?.mods?.firstOrNull { it.id == p.modId }?.graph?.node(p.node) }
+                            NodeSplitBar(node, sideFrame == null, nodeStacked, { nodeStacked = !nodeStacked }, { vm.setSidePreview(null) }, Modifier.align(Alignment.TopStart).padding(4.dp))
+                        }
                     }
                     val side = prefs.previewToolsSide
                     val previewButtons: @Composable () -> Unit = {
@@ -634,16 +715,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 // icon tabs; tapping the open tab again switches its group off / on
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // the grip: drag up / down for the bottom panel's height (as the node editor's)
-                val dens = androidx.compose.ui.platform.LocalDensity.current.density
                 Box(
-                    Modifier.width(18.dp).height(46.dp).pointerInput(dens) {
-                        detectVerticalDragGestures { ch, dy ->
-                            ch.consume()
-                            val h = (vm.appPrefs.settings.value.panelHeightDp - dy / dens).roundToInt()
-                                .coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.MAX_PANEL_HEIGHT)
-                            vm.appPrefs.update { it.copy(panelHeightDp = h) }
-                        }
-                    },
+                    Modifier.width(18.dp).height(46.dp).panelResize(vm.appPrefs),
                     contentAlignment = Alignment.Center,
                 ) { GripDots(MaterialTheme.colorScheme.onSurfaceVariant) }
                 PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.weight(1f)) {
@@ -668,7 +741,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            // its own color, picked or not (the picked one has its name and the line under it); a deeper shade on a light screen
+                            val tint = tabPastel(t)?.let { c ->
+                                if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) androidx.compose.ui.graphics.lerp(c, Color.Black, 0.5f) else c
+                            } ?: MaterialTheme.colorScheme.onSurface
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(t.icon, t.label + if (groupOn) "" else " (off)", Modifier.size(20.dp), tint = tint)
                                 if (selected) Text(
@@ -680,7 +756,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     }
                 }
                 }
-                val panelHeight = prefs.panelHeightDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.MAX_PANEL_HEIGHT).dp
+                val panelHeight = prefs.panelHeightDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp)).dp
                 Row(Modifier.fillMaxWidth().height(panelHeight)) {
                 // a small hierarchy beside the panel: pick elements without going to Layers
                 if (tab != EditorTab.LAYERS && prefs.miniHierarchy) {
@@ -736,7 +812,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         .then(if (!ghostOn) Modifier else Modifier.drawWithContent { listLayer.record { this@drawWithContent.drawContent() }; drawLayer(listLayer) })
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    CompositionLocalProvider(LocalPropHost provides propHost) { ProvideNodeEditor({ nodeEdit = it }) {
+                    CompositionLocalProvider(LocalPropHost provides propHost, LocalBlendPreviews provides vm) { ProvideNodeEditor({ nodeEdit = it }) {
                         // which element the tabs edit
                         if (tab in listOf(EditorTab.ELEMENT, EditorTab.MOTION, EditorTab.BONES, EditorTab.EFFECTS)) {
                             ui.selected?.let { sel ->
@@ -786,7 +862,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                         onAddFromFiles = { addFiles.launch(arrayOf("image/*")) },
                                     ) {
                                         // the small hierarchy beside the other tabs: on / off (an icon)
-                                        Spacer(Modifier.weight(1f))
                                         // on: the accent's container with its icon color; off: no fill, a faded icon
                                         val miniOn = prefs.miniHierarchy
                                         Box(
@@ -797,7 +872,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Icon(
-                                                Icons.Filled.AccountTree, if (miniOn) "Small hierarchy on" else "Small hierarchy off", Modifier.size(18.dp),
+                                                AppIcons.Hierarchy, if (miniOn) "Small hierarchy on" else "Small hierarchy off", Modifier.size(18.dp),
                                                 tint = if (miniOn) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                             )
                                         }
@@ -808,10 +883,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 Hint(
                                     "The Camera is the view of the export: it is not placed or drawn. Its motion (Motion tab) moves the " +
                                         "camera, so the scene moves the other way in the picture; its effects (FX tab) work on the " +
-                                        "finished picture. \"View\" on its row in Layers previews through it; the eye switches it off.",
+                                        "finished picture. The camera button on its row in Layers previews through it; the eye switches it off.",
                                 )
                                 CameraLensPanel(ui, vm)
-                            } else TransformPanel(ui, vm, onPlace = vm::startPlacing) {
+                            } else TransformPanel(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }) {
                                 ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia)
                             }
                             EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true }, onBones = { tab = EditorTab.BONES })
@@ -943,6 +1018,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             // search in the add-effect menu (the field under its title row), and the blend it adds effects with
             var fxQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
             var moQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+            // the search fields, opened from the menus' title rows (they stay while something is typed in)
+            var fxSearch by remember { mutableStateOf(false) }
+            var moSearch by remember { mutableStateOf(false) }
+            LaunchedEffect(addEffectOpen) { if (!addEffectOpen) fxSearch = false }
+            LaunchedEffect(addMotionOpen) { if (!addMotionOpen) moSearch = false }
             val fxBlend by vm.newFxBlend.collectAsStateWithLifecycle()
             // both add menus closed for a while (not just between two adds): their previews (one
             // strip per effect type, some 200 MB) are let go, and come back from the disk cache
@@ -952,7 +1032,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 if (!addEffectOpen && !addMotionOpen) { kotlinx.coroutines.delay(20_000); vm.releaseMenuThumbs() }
             }
             // the node editor's values open the property popup, as the Effects tab's do
-            androidx.compose.runtime.CompositionLocalProvider(LocalTriedStackFx provides trying?.second?.takeIf { it.startsWith("st:") }?.substringAfterLast('/'), LocalTriedStackMotion provides (if (addMotionOpen) moTried else null), LocalStackFxMenu provides { t -> vm.discardTry(); fxStack = t; addEffectOpen = true }, LocalStackMotionMenu provides { r -> vm.discardTry(); moStack = r; moTried = null; addMotionOpen = true }, LocalPropHost provides propHost) { NodeEditorHost(
+            androidx.compose.runtime.CompositionLocalProvider(LocalTriedStackFx provides trying?.second?.takeIf { it.startsWith("st:") }?.substringAfterLast('/'), LocalTriedStackMotion provides (if (addMotionOpen) moTried else null), LocalStackFxMenu provides { t -> vm.discardTry(); fxStack = t; addEffectOpen = true }, LocalStackMotionMenu provides { r -> vm.discardTry(); moStack = r; moTried = null; addMotionOpen = true }, LocalPropHost provides propHost, LocalBlendPreviews provides vm) { NodeEditorHost(
                 doc, ui.selected?.id, onSave = { saveNodes = it },
                 set = { _, mod, nm, live -> vm.editSel(live) { it.updateMod(mod) { nm } } },
                 commit = vm::commit, onColor = openPathColor,
@@ -960,18 +1040,22 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 modifier = Modifier.align(Alignment.BottomCenter),
                 thumbs = nodeThumbs, onThumbs = vm::requestNodeThumbs, onThumbsGone = { vm.releaseNodeThumbs(); nodePanelTop = null },
                 onPanelTop = { nodePanelTop = it }, onPreviewOff = vm::nodePreviewOff,
+                side = sidePreview?.let { Triple(it.elId, it.modId, it.node) },
+                onSide = { t -> vm.setSidePreview(t?.let { EditorViewModel.SidePreview(it.first, it.second, it.third) }) },
             ) }
             // the add-motion menu: over the node editor (it also adds to a Motion stack node)
             HoverPanel(
                 visible = addMotionOpen,
                 onClose = { closeMotions(true) },
                 onCancel = { closeMotions(false) },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.BottomCenter).onGloballyPositioned { moPanelTop = it.boundsInRoot().top },
+                // as tall as the bottom panel under the timeline: the timeline stays in sight
+                height = addMenuHeight,
                 header = {
-                    Text(if (moStack != null) "Add motion → Motion stack" else "Add motion to ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
-                    MotionTabIcons(moTab) { moTab = it }
-                    Spacer(Modifier.width(6.dp))
-                    ColumnsButton(prefs.pickerColumns, columnsSetter)
+                    AddMenuGrip(if (moStack != null) "Add motion → Motion stack" else "Add motion to ${ui.selected?.name ?: ""}", vm.appPrefs, Modifier.weight(1f))
+                    val searching = moSearch || moQuery.isNotEmpty()
+                    MenuSearchButton(searching) { moSearch = !searching; moQuery = "" }
+                    if (moStack == null) TestSplitButton(testSplit) { testSplit = it }
                 },
                 scroll = moNav.scroll,
                 side = { PickerStrip(moNav) },
@@ -985,14 +1069,20 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         }
                     }
                 },
+                bars = true,
                 subHeader = {
-                    Column {
-                        MenuSearchField(moQuery, { moQuery = it }, "Search motions", Modifier.fillMaxWidth().padding(bottom = 4.dp))
-                        // the sub navbar: the kinds of motions of this tab (hidden while searching both tabs)
-                        if (moQuery.isBlank()) {
-                            MotionPageBar(moTab, shownMotionPage(moTab, moPages[moTab]), all = moAll[moTab] == true, onAll = { moAll[moTab] = true }) {
-                                moAll[moTab] = false; moPages[moTab] = it
-                            }
+                    if (moSearch || moQuery.isNotEmpty()) com.subspace.stickerlab.ui.common.MenuBar {
+                        MenuSearchField(moQuery, { moQuery = it }, "Search motions", Modifier.weight(1f), focus = moSearch) { if (moQuery.isBlank()) { moQuery = ""; moSearch = false } }
+                    }
+                },
+                contentHeader = {
+                    // the tabs, then the sub navbar: the kinds of motions of the one shown (hidden while searching both tabs)
+                    PickerListHeader(
+                        moQuery.isNotBlank(), prefs.pickerColumns, columnsSetter,
+                        favorite = (if (moStack != null) moTried else trying?.second?.takeIf { it.startsWith("mo:") }?.removePrefix("mo:"))?.let { com.subspace.stickerlab.data.Favorites.motion(it) },
+                        onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst, tabs = { MotionTabIcons(moTab) { moTab = it } }) {
+                        MotionPageBar(moTab, shownMotionPage(moTab, moPages[moTab]), all = moAll[moTab] == true, onAll = { moAll[moTab] = true }) {
+                            moAll[moTab] = false; moPages[moTab] = it
                         }
                     }
                 },
@@ -1031,12 +1121,23 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 visible = addEffectOpen,
                 onClose = { vm.keepTry(); addEffectOpen = false; fxStack = null },
                 onCancel = { vm.discardTry(); addEffectOpen = false; fxStack = null },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.BottomCenter).onGloballyPositioned { fxPanelTop = it.boundsInRoot().top },
+                // as tall as the bottom panel under the timeline: the timeline stays in sight
+                height = addMenuHeight,
                 header = {
-                    Text(if (fxStack != null) "Fx → Effect stack" else "Fx → ${ui.selected?.name ?: ""}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    FxTabIcons(fxKind, fxTab) { fxTab = it }
-                    Spacer(Modifier.width(6.dp))
-                    ColumnsButton(prefs.pickerColumns, columnsSetter)
+                    AddMenuGrip(if (fxStack != null) "Fx → Effect stack" else "Fx → ${ui.selected?.name ?: ""}", vm.appPrefs, Modifier.weight(1f))
+                    // with an effect being tried: its previews in every mode, as in the effects' own blend menus
+                    androidx.compose.runtime.CompositionLocalProvider(LocalBlendPreviews provides vm) {
+                        FxBlendButton(
+                            fxBlend, tried = { modes -> trying?.let { vm.triedBlend(modes) } },
+                            ownBlend = trying?.let { vm.triedEffectType() }?.let { com.subspace.stickerlab.data.ModSpecs.spec(it).blend },
+                            onBlend = vm::setNewFxBlend,
+                        )
+                    }
+                    Spacer(Modifier.width(2.dp))
+                    val searching = fxSearch || fxQuery.isNotEmpty()
+                    MenuSearchButton(searching) { fxSearch = !searching; fxQuery = "" }
+                    TestSplitButton(testSplit) { testSplit = it }
                 },
                 scroll = fxNav.scroll,
                 side = { PickerStrip(fxNav) },
@@ -1050,14 +1151,21 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         }
                     }
                 },
+                bars = true,
                 subHeader = {
-                    Column {
-                        AddEffectToolbar(fxQuery, { fxQuery = it }, fxBlend, vm::setNewFxBlend)
-                        // the sub navbar: the kinds of effects of this tab (hidden while searching every tab)
-                        if (fxQuery.isBlank()) {
-                            val t = shownFxTab(fxTab, fxKind)
-                            FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }) { fxAll[t] = false; fxPages[t] = it }
-                        }
+                    if (fxSearch || fxQuery.isNotEmpty()) com.subspace.stickerlab.ui.common.MenuBar {
+                        MenuSearchField(fxQuery, { fxQuery = it }, "Search effects", Modifier.weight(1f), focus = fxSearch) { if (fxQuery.isBlank()) { fxQuery = ""; fxSearch = false } }
+                    }
+                },
+                contentHeader = {
+                    // the tabs, then the sub navbar: the kinds of effects of the one shown (hidden while searching every tab);
+                    // six tabs: narrow, so the kinds keep room
+                    PickerListHeader(
+                        fxQuery.isNotBlank(), prefs.pickerColumns, columnsSetter,
+                        favorite = trying?.let { vm.triedBackground()?.let { i -> com.subspace.stickerlab.data.Favorites.bg(i) } ?: vm.triedEffectType()?.let { t -> com.subspace.stickerlab.data.Favorites.fx(t) } },
+                        onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst, tabs = { FxTabIcons(fxKind, fxTab, cell = 27.dp) { fxTab = it } }) {
+                        val t = shownFxTab(fxTab, fxKind)
+                        FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }) { fxAll[t] = false; fxPages[t] = it }
                     }
                 },
             ) {
@@ -1089,6 +1197,19 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     if (type == tried) vm.keepTry() else { vm.discardTry(); if (st != null) vm.addStackEffect(st, type) else vm.addMod(type) }
                     addEffectOpen = false; fxStack = null
                 } }
+            }
+            // the Test split: the settings of what is tried, between the preview (upper half) and the add menu
+            if (splitPanelTop != null && splitMid != null) {
+                val gap = with(density) { 6.dp.toPx() }
+                val top = if (testSide) previewBounds.top else splitMid
+                val x = if (testSide) previewBounds.left + previewBounds.width / 2f else previewBounds.left
+                val w = if (testSide) previewBounds.width / 2f else previewBounds.width
+                TriedSettings(
+                    ui, vm, tryingNow?.takeIf { (e, w) -> e == ui.selected?.id && (if (addEffectOpen) w.startsWith("fx:") || w.startsWith("st:") else w.startsWith("mo:")) },
+                    Modifier.offset { IntOffset((x - screenBounds.left + gap).roundToInt(), (top - screenBounds.top + gap).roundToInt()) }
+                        .size(with(density) { (w - 2 * gap).coerceAtLeast(0f).toDp() }, with(density) { (splitPanelTop - top - 2 * gap).coerceAtLeast(0f).toDp() }),
+                    side = testSide, onLayout = { testSide = !testSide }, onColor = { openColor(it) },
+                )
             }
             // the particle shape / trail texture menu (try, ✓ keeps, ✕ puts back)
             run {
@@ -1458,5 +1579,79 @@ private fun PerfOverlay(p: PerfStats, modifier: Modifier = Modifier) {
                 )
             }
         }
+    }
+}
+
+/** The magnifier in an add menu's title row: opens the search field under it, closes it again ([on]: it is open). */
+@Composable
+private fun MenuSearchButton(on: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+        Icon(Icons.Filled.Search, if (on) "Close the search" else "Search", tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The add menus' Test switch: on, the room above the menu is split, the preview on top, the tried effect's / motion's settings under it. */
+@Composable
+private fun TestSplitButton(on: Boolean, onChange: (Boolean) -> Unit) {
+    IconButton(onClick = { onChange(!on) }, modifier = Modifier.size(36.dp)) {
+        Icon(
+            com.subspace.stickerlab.ui.common.AppIcons.SideSettings, if (on) "Test mode on: settings of the one tried show above the menu" else "Test mode: show the settings of the one tried above the menu",
+            tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** The split preview's bar: node [node]'s name (a spinner while [loading]), the layout switch and ✕. */
+@Composable
+private fun NodeSplitBar(node: com.subspace.stickerlab.data.GNode?, loading: Boolean, stacked: Boolean, onLayout: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(10.dp), color = Color(0xCC202024)) {
+        Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (loading) CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = Color(0xFFB69DF8))
+            else Icon(Icons.Filled.VerticalSplit, null, Modifier.size(14.dp), tint = Color(0xFFB69DF8))
+            val name = node?.let { n -> n.name.ifBlank { com.subspace.stickerlab.anim.NodeLib.of(n)?.label ?: n.type } } ?: ""
+            Text(" $name", fontSize = 11.sp, color = Color.White, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
+            SplitLayoutButton(stacked, onLayout, Color.White)
+            IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Close, "Close the split preview", Modifier.size(16.dp), tint = Color.White) }
+        }
+    }
+}
+
+/** The least height of the add-effect / add-motion menus (dp), and of the tab row they cover above the bottom panel. */
+private const val ADD_MENU_MIN = 260
+private const val TAB_ROW_H = 46
+
+/** Dragging up / down sets the bottom panel's height (kept between [min] dp and the most the screen allows). */
+@Composable
+private fun Modifier.panelResize(appPrefs: com.subspace.stickerlab.data.AppPrefs, min: Int = AppSettings.MIN_PANEL_HEIGHT): Modifier {
+    val max = AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp).coerceAtLeast(min)
+    return pointerInput(min, max) {
+        // where the finger has it, not rounded or cut off: slow moves add up, and past an end it stays with the finger
+        var h = 0f
+        detectVerticalDragGestures(onDragStart = { h = appPrefs.settings.value.panelHeightDp.coerceIn(min, max).toFloat() }) { ch, dy ->
+            ch.consume()
+            h -= dy / density
+            val to = h.roundToInt().coerceIn(min, max)
+            if (to != appPrefs.settings.value.panelHeightDp) appPrefs.update { it.copy(panelHeightDp = to) }
+        }
+    }
+}
+
+/**
+ * The add-effect / add-motion menu's title as a grip (as the node editor's): it covers the bottom
+ * panel's own, so dragging it up / down sizes the panel, and the menu over it with it.
+ */
+@Composable
+private fun AddMenuGrip(title: String, appPrefs: com.subspace.stickerlab.data.AppPrefs, modifier: Modifier) {
+    Row(
+        modifier.padding(end = 6.dp).height(40.dp).clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .panelResize(appPrefs, ADD_MENU_MIN - TAB_ROW_H).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GripDots(MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            title, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp),
+        )
     }
 }

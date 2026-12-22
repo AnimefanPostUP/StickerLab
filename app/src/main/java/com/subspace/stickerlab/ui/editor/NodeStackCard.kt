@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.anim.EffectDrives
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.data.GNode
@@ -195,7 +196,7 @@ internal fun EffectStackCard(
     val moveEnd by rememberUpdatedState(onMoveEnd)
     val select by rememberUpdatedState(onSelect)
     val cat = def?.cat?.color?.let { Color(it) } ?: Color(0xFF7A4FD0)
-    val shape = RoundedCornerShape(8.dp)
+    val shape = nodeCorners(8f)
     val mods = n.mods
     // edits the node's effects (the list, applied first to last)
     val edit: (Boolean, (List<VisualMod>) -> List<VisualMod>) -> Unit = { live, f ->
@@ -267,8 +268,8 @@ internal fun EffectStackCard(
                         ?.mods?.filter { it.type !in NodeStack.NOT_IN_STACK }.orEmpty()
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
-                            Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                            Modifier.weight(1f).height(30.dp).clip(nodeCorners(8f))
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
                                 .clickable { stackMenu?.invoke(StackTarget(ed.elId, ed.mod().id, n.id)) ?: run { adding = true } },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                         ) {
@@ -277,8 +278,8 @@ internal fun EffectStackCard(
                             Text("Add effect", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                         }
                         if (copied.isNotEmpty()) Row(
-                            Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                            Modifier.weight(1f).height(30.dp).clip(nodeCorners(8f))
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
                                 .clickable { edit(false) { l -> l + copied.map { NodeStack.fresh(it) } } },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                         ) {
@@ -296,7 +297,7 @@ internal fun EffectStackCard(
             val sockPick = LocalSockPick.current
             for (o in lay.outs) {
                 val p = lay.outPos(o.key) ?: continue
-                val shown = g.view != null && g.node(g.view)?.type == NodeLib.VIEWER && g.linkInto(g.view, "in")?.let { it.from == n.id && it.out == o.key } == true
+                val shown = g.view.let { gv -> gv != null && g.node(gv)?.type == NodeLib.VIEWER && g.linkInto(gv, "in")?.let { it.from == n.id && it.out == o.key } == true }
                 SocketDot(p.x - n.x + pad, p.y - n.y, o.type, shown, n.id to o.key, { onWireStart(o.key, false) }, onWireMove, onWireEnd,
                     onTap = { if (selected || picked) onOutTap(o.key) else select(); sockPick?.pick?.invoke(SockRef(n.id, o.key, false)) })
             }
@@ -349,11 +350,11 @@ private fun StackModCard(
         val i = l.indexOfFirst { it.id == fx.id }
         if (i < 0) l else l.toMutableList().apply { add(to.coerceIn(0, l.size - 1), removeAt(i)) }
     }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = nodeCorners(10f)
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val tried = LocalTriedStackFx.current == fx.id
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).alpha(if (StackDrag.item == fx.id) 0.5f else 1f).clip(shape)
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).grabbed(StackDrag.item == fx.id, shape).alpha(if (StackDrag.item == fx.id) 0.7f else 1f).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (fx.on) 0.55f else 0.25f))
             .border(if (tried) 2.dp else 1.dp, if (tried) PreviewOrange else MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 4.dp),
@@ -365,16 +366,21 @@ private fun StackModCard(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Fold" else "Unfold",
                 Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { Folds.set(key, !open) },
             )
-            // the title with the blend mode under it; the square at its end is the button: tap for the next
-            // one, hold for all of them by kind
+            // the title with the blend mode under it; the square at its end is the button: tap for the menu of
+            // them (open / closed; ◀ ▶ in it step through them)
             var blendMenu by remember { mutableStateOf(false) }
             val bs = ModBlend.choices(fx.type)
             com.subspace.stickerlab.ui.common.BlendTitleTab(
                 label = fx.blend.label, color = MaterialTheme.colorScheme.primary,
-                onClick = { set(fx.copy(blend = bs[(bs.indexOf(fx.blend) + 1) % bs.size]), false) },
-                onLongClick = { blendMenu = true },
+                onClick = { blendMenu = !blendMenu },
                 modifier = Modifier.weight(1f).height(34.dp),
-                menu = { com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, bs.map { it.label }, bs.indexOf(fx.blend), "Blend") { i -> set(fx.copy(blend = bs[i]), false) } },
+                menu = {
+                    val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.StackFx(ed.elId, ed.mod().id, n.id, fx.id, bs)) else null
+                    com.subspace.stickerlab.ui.common.BlendMenu(
+                        blendMenu, { blendMenu = false }, bs.map { it.label }, bs.indexOf(fx.blend), "Blend",
+                        previews = pv?.previews, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
+                    ) { i -> set(fx.copy(blend = bs[i]), false) }
+                },
             ) {
                 Text(
                     "${count - shownAt}. ${fx.title}", fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -441,9 +447,10 @@ private fun StackModCard(
         if (!open) return@Column
         val spec = fx.spec
         val el = ed.elId
-        spec.params.filter { p -> p.visible?.invoke { k -> fx.p(k) } != false }.forEach { p ->
-            val own: @Composable () -> Unit = { ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key)) }
-            if (!EffectDrives.drivable(p)) { own(); return@forEach }
+        // its numbers, then its colors, then its opacity: each number with its input socket
+        @Composable
+        fun driven(p: com.subspace.stickerlab.data.ParamSpec, own: @Composable () -> Unit) {
+            if (!EffectDrives.drivable(p)) { own(); return }
             val d = EffectDrives.Drive(fx.id, p.key)
             val g = ed.graph()
             val linked = g.linkInto(n.id, d.sock) != null
@@ -458,7 +465,7 @@ private fun StackModCard(
                     Box(Modifier.weight(1f).alpha(0.5f)) { own() }
                     Box(Modifier.weight(2f)) {
                         ParamControl(
-                            p.copy(label = "${p.label} → to"), ed.mod().params[toKey] ?: EffectDrives.startTo(p, fx.p(p.key)), { v -> ed.setParam(toKey, v, true) }, ed.commit,
+                            p.copy(label = "${p.label} → to"), ed.mod().params[toKey] ?: EffectDrives.startTo(p, EffectDrives.value(fx, p.key)), { v -> ed.setParam(toKey, v, true) }, ed.commit,
                             Props.modParam(el, ed.mod().id, toKey),
                         )
                     }
@@ -469,6 +476,9 @@ private fun StackModCard(
                 if (sock != null) InputRow(n, sock, ed, ed.mod(), false, g.exposed, label = "${p.label} · factor")
             }
         }
+        spec.params.filter { p -> p.visible?.invoke { k -> fx.p(k) } != false }.forEach { p ->
+            driven(p) { ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key)) }
+        }
         spec.colors.filter { !it.hidden }.forEach { cs ->
             val path = Props.modColor(el, fx.id, cs.key)
             ColorRow(
@@ -477,10 +487,12 @@ private fun StackModCard(
                 onCustom = { ed.onColor("${fx.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path,
             )
         }
-        CompactSlider(
-            "Opacity", fx.opacity, 0f..1f, 1f, { v -> set(fx.copy(opacity = v), true) }, ed.commit,
-            icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(el, fx.id, "@opacity"),
-        )
+        driven(EffectDrives.OPACITY) {
+            CompactSlider(
+                "Opacity", fx.opacity, 0f..1f, 1f, { v -> set(fx.copy(opacity = v), true) }, ed.commit,
+                icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(el, fx.id, "@opacity"),
+            )
+        }
         if (fx.type == ModType.GRADIENT || fx.type == ModType.CURVES || spec.text != null) Text(
             "Its ${if (spec.text != null) "text" else if (fx.type == ModType.CURVES) "curves" else "gradient stops"} are edited in the Effects tab only (here: as made).",
             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp),

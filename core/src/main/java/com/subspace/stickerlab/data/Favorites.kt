@@ -1,0 +1,27 @@
+package com.subspace.stickerlab.data
+
+import com.subspace.stickerlab.anim.BgStyles
+
+/**
+ * The effects, backgrounds and motions marked as favorites ([AppSettings.favorites]): by keys that
+ * stay the same when the menus' order changes.
+ */
+object Favorites {
+    fun fx(type: ModType): String = "fx:${type.name}"
+
+    /** Background variation [i] ([BgStyles.styles]). */
+    fun bg(i: Int): String = "bg:${BgStyles.get(i).name}"
+
+    fun motion(name: String): String = "mo:$name"
+
+    /** The key of an effect on an element: a Background's is its variation, the Bones' the motion menu's. */
+    fun of(mod: VisualMod): String = when (mod.type) {
+        ModType.BACKGROUND -> bg(mod.i("style"))
+        ModType.BEND -> motion("bones")
+        else -> fx(mod.type)
+    }
+
+    /** [groups] without the items that are [lifted] (listed on their own above); groups left empty go. */
+    fun <C, T> without(groups: List<Pair<C, List<T>>>, lifted: Collection<T>): List<Pair<C, List<T>>> =
+        if (lifted.isEmpty()) groups else groups.map { (c, l) -> c to l.filter { it !in lifted } }.filter { it.second.isNotEmpty() }
+}

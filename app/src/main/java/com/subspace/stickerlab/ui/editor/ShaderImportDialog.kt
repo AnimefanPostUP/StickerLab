@@ -195,11 +195,11 @@ internal fun ShaderImportDialog(
                         }
                     }
                     when {
-                        fn?.error != null -> Text(fn.error, fontSize = 12.sp, color = Color(0xFFE5484D))
+                        fn?.error != null -> Text(fn.error!!, fontSize = 12.sp, color = Color(0xFFE5484D))
                         asFunction && tr != null && tr.error == null && compileError == null && fn != null ->
                             Text("Ready: " + CodeFn.summary(fn), fontSize = 12.sp, color = Color(0xFF2E9E5B))
                         tr == null -> {}
-                        tr.error != null -> Text(tr.error, fontSize = 12.sp, color = Color(0xFFE5484D))
+                        tr.error != null -> Text(tr.error!!, fontSize = 12.sp, color = Color(0xFFE5484D))
                         compileError != null -> Text("The phone's shader compiler says: $compileError", fontSize = 12.sp, color = Color(0xFFE5484D))
                         else -> {
                             val names = tr.params.filter { it.comp != 1 }.map { it.label.removeSuffix(" X") } + tr.colors.map { it.label }

@@ -16,12 +16,15 @@ plugins {
 }
 
 val appSrc = "../app/src/main/java"
-val extDir = file("$appSrc/com/subspace/stickerlab/anim/ext")
+// the effects, renderer and data model are the :core module's sources
+val coreSrc = "../core/src/main/java"
+val extDir = file("$coreSrc/com/subspace/stickerlab/anim/ext")
 val selFile = layout.buildDirectory.file("fxtester/selection.txt").get().asFile
 val genDir = layout.buildDirectory.dir("generated/ext").get().asFile
 
 sourceSets.main {
     kotlin.srcDir(appSrc)
+    kotlin.srcDir(coreSrc)
     kotlin.exclude(
         "com/subspace/stickerlab/MainActivity.kt",
         "com/subspace/stickerlab/ui/**",

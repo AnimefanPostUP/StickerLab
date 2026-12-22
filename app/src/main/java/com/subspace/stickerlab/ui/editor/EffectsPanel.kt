@@ -1,11 +1,13 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -22,11 +24,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.Highlight
@@ -101,12 +108,20 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Opacity
+import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.BorderStyle
@@ -155,6 +170,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -181,11 +197,10 @@ import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.VisualMod
 import com.subspace.stickerlab.ui.common.ColorRow
-import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.CompactToggle
 import com.subspace.stickerlab.ui.common.LocalPropHost
+import com.subspace.stickerlab.ui.common.dropSlot
 import com.subspace.stickerlab.ui.common.SectionBox
-import com.subspace.stickerlab.ui.common.Tracks
 
 /**
  * The visual effects of the selected element: a stack of modifiers (any kind, several of a
@@ -212,9 +227,10 @@ fun EffectsPanel(
         Box(Modifier.weight(1f)) { Hint("All effects of this element are switched off (tap the FX tab to switch them on again). Each keeps its own on / off.") }
         androidx.compose.material3.TextButton(onClick = { vm.editSel { it.copy(fxOn = true) } }) { Text("Switch on", fontSize = 12.sp) }
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            com.subspace.stickerlab.ui.common.InfoButton(
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // what the list is and its clipboard over one bracket, what is written as nodes or code over another
+        ButtonGroup(ACT_COPY) {
+            GroupButton { com.subspace.stickerlab.ui.common.InfoButton(
                 when (el.kind) {
                     ElementKind.CAMERA -> "Camera effects work on the finished picture (everything the camera sees, like a filter on the output), after every element's own effects. Shown with the camera view on and in the export.\n\n"
                     ElementKind.FX_BUNDLE -> "These effects are added to every element the bundle reaches (${el.bundle.target.label.lowercase()}, see Element tab).\n\n"
@@ -222,26 +238,38 @@ fun EffectsPanel(
                 } + "Effects are modifiers: add as many as you like (also several of one kind). " +
                     "The list reads like Layers: the bottom effect is applied first, right on the element, and each one above " +
                     "works on the result below it, so the top one is applied last (on top of all the others).\n\n" +
-                    "Change the order with the arrows or drag an effect by its handle (⠿). Tap the blend mode on an effect's bar " +
-                    "to switch to the next way it is mixed in, hold it for the list of all of them. Copy effects to other elements with ⋮ or the copy button.\n\n" +
-                    "Pack (in ⋮ beside + Effect, or an effect's own ⋮) moves the effects into an FX Bundle under the element.",
-            )
+                    "Change the order with the arrows or drag an effect by its handle (⠿). The + on an effect's bar adds one right under it. " +
+                    "Tap the blend mode on the bar to pick how the effect is mixed in. Copy effects to other elements with ⋮ or the copy button.\n\n" +
+                    "Pack (in ⋮ beside +, or an effect's own ⋮) moves the effects into an FX Bundle under the element.",
+            ) }
+            GroupButton { MiniButton(Icons.Filled.ContentCopy, "Copy all effects", enabled = el.mods.isNotEmpty(), tint = ACT_COPY) { vm.copyAllEffects(el.id) } }
+            val latest = effectSlot.firstOrNull()
+            GroupButton { MiniButton(Icons.Filled.ContentPaste, "Paste effects as new", enabled = latest != null, tint = ACT_COPY) { latest?.let { vm.pasteEffectsAsNew(it, el.id) } } }
         }
-        MiniButton(Icons.Filled.ContentCopy, "Copy all effects", enabled = el.mods.isNotEmpty()) { vm.copyAllEffects(el.id) }
-        val latest = effectSlot.firstOrNull()
-        MiniButton(Icons.Filled.ContentPaste, "Paste effects as new", enabled = latest != null) { latest?.let { vm.pasteEffectsAsNew(it, el.id) } }
-        // a Node effect straight away, its editor opened
         val openNodes = LocalNodeEditor.current
-        MiniButton(Icons.Filled.AccountTree, "Add a node system") {
-            vm.addMod(ModType.NODE_FX)
-            vm.ui.value.selected?.mods?.lastOrNull { it.type == ModType.NODE_FX }?.let { nm -> openNodes?.invoke(el.id, nm.id) }
-        }
-        // a Shadertoy-style shader, imported with its settings (docs/shader-import.md)
         var importing by remember { mutableStateOf(false) }
-        MiniButton(Icons.Filled.Code, "Import a shader (GLSL)") { importing = true }
+        ButtonGroup(CODE_ORANGE) {
+            // a Node effect straight away, its editor opened
+            GroupButton { MiniButton(Icons.Filled.AccountTree, "Add a node system", tint = CODE_ORANGE) {
+                vm.addMod(ModType.NODE_FX)
+                vm.ui.value.selected?.mods?.lastOrNull { it.type == ModType.NODE_FX }?.let { nm -> openNodes?.invoke(el.id, nm.id) }
+            } }
+            // a Shadertoy-style shader, imported with its settings (docs/shader-import.md)
+            GroupButton { MiniButton(Icons.Filled.Code, "Import a shader (GLSL)", tint = CODE_ORANGE) { importing = true } }
+        }
         if (importing) ShaderImportDialog(onAdd = { vm.addShader(it); importing = false }, onDismiss = { importing = false })
-        FilledTonalButton(onClick = { vm.insertBelow = null; onAdd() }, modifier = Modifier.height(32.dp)) {
-            Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Effect", fontSize = 12.sp)
+        Spacer(Modifier.weight(1f))
+        // one button for all cards: folds them, or unfolds them when all are folded already
+        com.subspace.stickerlab.ui.common.Folds.Init()
+        val cardKeys = el.mods.filter { it.type != ModType.BEND }.map { "fx/${el.id}/${it.id}" }
+        val anyOpen = cardKeys.any { com.subspace.stickerlab.ui.common.Folds.isOpen(it, default = false) }
+        GroupButton {
+            MiniButton(if (anyOpen) Icons.Filled.UnfoldLess else Icons.Filled.UnfoldMore, if (anyOpen) "Fold all effects" else "Unfold all effects", enabled = cardKeys.isNotEmpty()) {
+                com.subspace.stickerlab.ui.common.setFolds(cardKeys, !anyOpen)
+            }
+        }
+        FilledTonalButton(onClick = { vm.insertBelow = null; onAdd() }, modifier = Modifier.width(44.dp).height(30.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+            Icon(Icons.Filled.Add, "Add an effect", Modifier.size(18.dp))
         }
         // all effects as one: copy / paste / link, Pack (as the Motion tab's ⋮)
         if (host != null) MiniButton(Icons.Filled.MoreVert, "${el.name.ifBlank { el.kind.label }}: all effects (copy / paste / link / pack)") {
@@ -249,7 +277,7 @@ fun EffectsPanel(
         }
     }
     if (el.mods.isEmpty()) {
-        Hint("No effects yet: tap + Effect.")
+        Hint("No effects yet: tap +.")
     }
     // Bones are set in their own tab (they stay in the stack: the effects after them see the bent picture).
     // Shown like Layers: the last one applied on top, the first one at the bottom.
@@ -315,7 +343,9 @@ fun EffectsPanel(
             }
             Box(
                 Modifier.onGloballyPositioned { heights[m.id] = it.size.height }
-                    .then(if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragY; shadowElevation = 12f; alpha = 0.92f } else Modifier),
+                    // (its place in the list stays marked under it)
+                    .then(if (dragging) Modifier.zIndex(1f).dropSlot(CARD_SHAPE, CARD_GAP).graphicsLayer { translationY = dragY; scaleX = 1.02f; scaleY = 1.02f } else Modifier)
+                    .grabbed(dragging, CARD_SHAPE, vertical = CARD_GAP),
             ) {
                 ModCard(
                     m, i, shown.size, el.id, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace,
@@ -328,6 +358,32 @@ fun EffectsPanel(
     }
     if (shown.size != el.mods.size) Hint("This element has Bones: they are set in the Bones tab.")
 }
+
+/** Orange: effects made of nodes or shader code. */
+private val CODE_ORANGE = Color(0xFFF08A24)
+
+/** Buttons that belong together ([GroupButton]s): a bracket in their [color] under them. */
+@Composable
+private fun ButtonGroup(color: Color, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(
+        Modifier.drawBehind {
+            val w = 1.5.dp.toPx(); val x = w / 2 + 1.dp.toPx(); val b = size.height - w / 2; val t = b - 4.dp.toPx(); val c = 3.dp.toPx()
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(x, t); lineTo(x, b - c); quadraticTo(x, b, x + c, b)
+                lineTo(size.width - x - c, b); quadraticTo(size.width - x, b, size.width - x, b - c); lineTo(size.width - x, t)
+            }
+            drawPath(p, color, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }.padding(bottom = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp), content = content,
+    )
+}
+
+/** A button's own background in a [ButtonGroup]. */
+@Composable
+private fun GroupButton(content: @Composable () -> Unit) = Box(
+    Modifier.size(width = 28.dp, height = 30.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+    contentAlignment = Alignment.Center,
+) { content() }
 
 /** Light orange: the chip of a Background's first drawn effect, which sets the Background's blend over the scene. */
 private val SCENE_BLEND_ORANGE = Color(0xFFFFB74D)
@@ -372,6 +428,49 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectHa
     }
 }
 
+/** A button in the row under an effect's title: a thin strip to look at, the whole row's height to touch; they share the row's whole width. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, tint: Color = Color.Unspecified, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    Box(
+        Modifier.weight(1f).height(BAR_ROW).clip(RoundedCornerShape(6.dp)).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        val ink = tint.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant }.copy(alpha = if (enabled) 1f else 0.38f)
+        Box(
+            Modifier.padding(horizontal = 1.dp).fillMaxWidth().height(BAR_ROW - 8.dp).clip(RoundedCornerShape(5.dp)).background(ink.copy(alpha = if (enabled) 0.12f else 0.05f)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, label, Modifier.size(16.dp), tint = ink) }
+    }
+}
+
+/** Under a folded effect's title: the same icon as unfolded on a tag whose tip reaches the card's bottom edge ([CARD_FOOT] under the button), at the gap to the next card. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.GapAddButton(label: String, onClick: () -> Unit) {
+    val ink = MaterialTheme.colorScheme.primary
+    val tag = remember { androidx.compose.ui.graphics.Path() }
+    Box(
+        Modifier.weight(1f).height(BAR_ROW).drawBehind {
+            val l = 1.dp.toPx(); val r = size.width - l; val m = size.width / 2f; val tip = minOf(9.dp.toPx(), m - l); val t = 4.dp.toPx(); val b = size.height - 5.dp.toPx(); val c = 4.dp.toPx()
+            tag.rewind()
+            tag.moveTo(l + c, t); tag.lineTo(r - c, t); tag.quadraticTo(r, t, r, t + c); tag.lineTo(r, b)
+            tag.lineTo(m + tip, b); tag.lineTo(m, size.height + CARD_FOOT.toPx()); tag.lineTo(m - tip, b); tag.lineTo(l, b); tag.lineTo(l, t + c); tag.quadraticTo(l, t, l + c, t); tag.close()
+            drawPath(tag, ink.copy(alpha = 0.22f))
+        }.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick),
+        contentAlignment = Alignment.TopCenter,
+    ) { Icon(com.subspace.stickerlab.ui.common.AppIcons.AddUnder, label, Modifier.padding(top = 6.5.dp).size(16.dp), tint = ink) }
+}
+
+/** How high the row of buttons under an effect's title is (what is touched; the buttons look 8 dp lower). */
+private val BAR_ROW = 30.dp
+
+/** What is between an effect card's button row and its bottom edge: the title row's padding and the card's own, 2 dp each. */
+private val CARD_FOOT = 4.dp
+
+/** An effect card's corners, and the room over and under it. */
+private val CARD_SHAPE = RoundedCornerShape(12.dp)
+private val CARD_GAP = 3.dp
+
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ModCard(
@@ -413,70 +512,97 @@ private fun ModCard(
     val spec = m.spec
     val set: (VisualMod, Boolean) -> Unit = { nm, live -> vm.editSel(live) { it.updateMod(m.id) { nm } } }
     val linked = Links.into(ui.doc, Props.mod(elId, m.id)) != null
-    val shape = RoundedCornerShape(12.dp)
+    val shape = CARD_SHAPE
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(shape)
+        Modifier.fillMaxWidth().padding(vertical = CARD_GAP).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (m.on) 0.55f else 0.25f))
             .border(1.dp, if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
-        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        // the title, blend mode, opacity and switch in one row, the effect's buttons in a row under it
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Filled.DragIndicator, "Drag to reorder",
-                dragHandle.size(width = 18.dp, height = 30.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                dragHandle.size(width = 18.dp, height = 36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             )
-            Icon(
-                if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, null,
-                Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { toggle() },
-            )
-            // the title with the blend mode under it; the square at its end is the button: tap for the next
-            // mode, hold for a menu of them (as the add menu's Blend)
-            var blendMenu by remember { mutableStateOf(false) }
-            val bs = if (sceneBlend != null) null else ModBlend.choices(m.type)
-            val sbs = com.subspace.stickerlab.data.ElementBlend.entries
-            val pickScene = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { it.copy(blend = b) } }
-            com.subspace.stickerlab.ui.common.BlendTitleTab(
-                label = if (sceneBlend != null) "Scene: " + sceneBlend.label else m.blend.label,
-                color = if (sceneBlend != null) SCENE_BLEND_ORANGE else MaterialTheme.colorScheme.primary,
-                onClick = {
-                    if (sceneBlend != null) pickScene(sbs[(sbs.indexOf(sceneBlend) + 1) % sbs.size])
-                    else set(m.copy(blend = bs!![(bs.indexOf(m.blend) + 1) % bs.size]), false)
-                },
-                onLongClick = { blendMenu = true },
-                modifier = Modifier.weight(1f).height(36.dp),
-                squareModifier = Modifier.holdHint(index == 0),
-                clickLabel = if (sceneBlend != null) "Next blend mode of the Panel over the scene" else "Next blend mode",
-                longClickLabel = "All blend modes",
-                menu = {
-                    if (sceneBlend != null) com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, sbs.map { it.label }, sbs.indexOf(sceneBlend), "Blend over the scene") { i -> pickScene(sbs[i]) }
-                    else com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, bs!!.map { it.label }, bs.indexOf(m.blend), "Blend") { i -> set(m.copy(blend = bs[i]), false) }
-                },
-            ) {
+            Box(
+                Modifier.size(width = 26.dp, height = 40.dp).clip(RoundedCornerShape(6.dp))
+                    .combinedClickable(onLongClickLabel = "Fold / unfold all settings", onLongClick = toggleAll) { toggle() },
+                contentAlignment = Alignment.Center,
+            ) { Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Close the settings" else "Open the settings", Modifier.size(20.dp)) }
+            Column(Modifier.weight(1f).padding(start = 2.dp)) {
+                // the name, how it is mixed in (blend mode, opacity) and the on / off switch
+                Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "${count - index}. ${m.title}" + if (linked) " ⛓" else "",
-                    Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = "Fold / unfold all settings", onLongClick = toggleAll) { toggle() }, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                    Modifier.weight(0.4f).padding(start = 2.dp, end = 4.dp), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textDecoration = if (m.on) null else TextDecoration.LineThrough,
                     color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                 )
+                // the blend mode: tap for the menu of them (open / closed; ◀ ▶ in it step through them)
+                var blendMenu by remember { mutableStateOf(false) }
+                val bs = if (sceneBlend != null) null else ModBlend.choices(m.type)
+                val sbs = com.subspace.stickerlab.data.ElementBlend.entries
+                val pickScene = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { it.copy(blend = b) } }
+                Box(Modifier.weight(0.28f), contentAlignment = Alignment.CenterStart) {
+                    com.subspace.stickerlab.ui.common.BlendButton(
+                        label = if (sceneBlend != null) "Scene: " + sceneBlend.label else m.blend.label,
+                        color = if (sceneBlend != null) SCENE_BLEND_ORANGE else MaterialTheme.colorScheme.primary,
+                        clickLabel = if (sceneBlend != null) "Blend modes of the Panel over the scene" else "Blend modes",
+                    ) { blendMenu = !blendMenu }
+                    if (sceneBlend != null) com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, sbs.map { it.label }, sbs.indexOf(sceneBlend), "Blend over the scene") { i -> pickScene(sbs[i]) }
+                    else {
+                        val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.Fx(elId, m.id, bs!!)) else null
+                        com.subspace.stickerlab.ui.common.BlendMenu(
+                            blendMenu, { blendMenu = false }, bs!!.map { it.label }, bs.indexOf(m.blend), "Blend",
+                            previews = pv?.previews, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
+                        ) { i -> set(m.copy(blend = bs[i]), false) }
+                    }
+                }
+                com.subspace.stickerlab.ui.common.MiniSlider(
+                    "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
+                    null, { v -> "${Math.round(v * 100f)}%" }, Props.modParam(elId, m.id, "@opacity"), Modifier.weight(0.32f).padding(start = 5.dp).height(26.dp),
+                    track = com.subspace.stickerlab.ui.common.Tracks.Overlay,
+                )
+                // (takes only the room it looks like)
+                Switch(m.on, { set(m.copy(on = it), false) }, Modifier.size(width = 36.dp, height = 26.dp).wrapContentSize(unbounded = true).scale(0.65f).height(32.dp))
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // the new one goes under this one: folded, right into the gap the + points at; open, the gap is far down
+                    val addBelow = { vm.insertBelow = m.id; onAddBelow() }
+                    if (open) BarButton(com.subspace.stickerlab.ui.common.AppIcons.AddUnder, "Add an effect under this one", onClick = addBelow)
+                    else GapAddButton("Add an effect under this one", addBelow)
+                    // the effect clipboard (the ⋯ menu has all of its entries): copy, the last one pasted, a live link to it
+                    val copied = vm.clipboard.slots.collectAsState().value[com.subspace.stickerlab.data.ClipKind.EFFECT]?.firstOrNull()
+                    val fxPath = Props.mod(elId, m.id)
+                    BarButton(Icons.Filled.ContentCopy, "Copy the effect", tint = ACT_COPY) { vm.copy(fxPath) }
+                    BarButton(
+                        Icons.Filled.ContentPaste, "Paste under this one (hold: over this one)", enabled = copied != null, tint = ACT_COPY,
+                        onLongClick = { if (copied?.mods?.size == 1) vm.paste(copied, fxPath) },
+                    ) { copied?.let { vm.pasteEffectsUnder(it, elId, m.id) } }
+                    val into = Links.into(ui.doc, fxPath)
+                    val canLink = copied != null && copied.sourcePath.isNotEmpty() && Links.compatible(copied.sourcePath, fxPath) && Props.exists(ui.doc, copied.sourcePath)
+                    // (a link of all the element's effects is undone in the menu)
+                    if (into != null) BarButton(Icons.Filled.LinkOff, "Unlink", tint = ACT_LINK) { if (into.target == fxPath) vm.removeLink(into.id) else onMenu() }
+                    else BarButton(Icons.Filled.Link, "Link to the copied effect (live)", enabled = canLink, tint = ACT_LINK) { copied?.let { vm.linkFrom(it, fxPath) } }
+                    // up the list = later in the stack (on top), like Layers
+                    // held: all the way to the top / bottom of the list
+                    if (vm.appPrefs.settings.collectAsState().value.fxArrows) {
+                        BarButton(
+                            Icons.Filled.ArrowUpward, "Up (applied later; hold: to the top)", enabled = index > 0,
+                            onLongClick = { vm.moveModToEnd(m.id, up = false) },
+                        ) { vm.moveMod(m.id, up = false) }
+                        BarButton(
+                            Icons.Filled.ArrowDownward, "Down (applied earlier; hold: to the bottom)", enabled = index < count - 1,
+                            onLongClick = { vm.moveModToEnd(m.id, up = true) },
+                        ) { vm.moveMod(m.id, up = true) }
+                    }
+                    // a Node effect: its editor, also while the card is folded
+                    if (m.type == ModType.NODE_FX) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes", tint = CODE_ORANGE) { openNodes(elId, m.id) } }
+                    BarButton(Icons.Filled.MoreHoriz, "Copy / paste / link / delete", onClick = onMenu)
+                }
             }
-            MiniButton(Icons.Filled.Add, "Add an effect under this one") { vm.insertBelow = m.id; onAddBelow() }
-            // up the list = later in the stack (on top), like Layers
-            // held: all the way to the top / bottom of the list
-            if (vm.appPrefs.settings.collectAsState().value.fxArrows) {
-                MiniButton(
-                    Icons.Filled.ArrowUpward, "Up (applied later; hold: to the top)", enabled = index > 0,
-                    onLongClick = { vm.moveModToEnd(m.id, up = false) },
-                ) { vm.moveMod(m.id, up = false) }
-                MiniButton(
-                    Icons.Filled.ArrowDownward, "Down (applied earlier; hold: to the bottom)", enabled = index < count - 1,
-                    onLongClick = { vm.moveModToEnd(m.id, up = true) },
-                ) { vm.moveMod(m.id, up = true) }
-            }
-            // a Node effect: its editor, also while the card is folded
-            if (m.type == ModType.NODE_FX) LocalNodeEditor.current?.let { openNodes -> MiniButton(Icons.Filled.AccountTree, "Edit nodes") { openNodes(elId, m.id) } }
-            MiniButton(Icons.Filled.MoreVert, "Copy / paste / link / delete", onClick = onMenu)
-            Switch(m.on, { set(m.copy(on = it), false) }, Modifier.scale(0.65f))
         }
         if (!open) return@Column
         androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalFoldGroup provides boxKeys) {
@@ -539,7 +665,7 @@ private fun ModCard(
             if (spec.anchorLabel != null) {
                 val path = Props.modAnchor(elId, m.id)
                 AnchorRow(
-                    spec.anchorLabel.take(8), m.anchor, if (ui.doc.element(elId)?.pivot?.on == true) "element anchor" else "element center", ui.doc.anchors, path,
+                    spec.anchorLabel!!.take(8), m.anchor, if (ui.doc.element(elId)?.pivot?.on == true) "element anchor" else "element center", ui.doc.anchors, path,
                     onChange = { r -> set(m.copy(anchor = r), false) },
                     onPlace = { onPlace(Placing(Placing.Kind.EFFECT_ANCHOR, path, "${m.title}: ${spec.anchorLabel}")) },
                     onNewAnchor = {
@@ -558,14 +684,10 @@ private fun ModCard(
             }
         }
         // how it is combined with the picture
-        // (the blend mode: on the effect's bar)
+        // (the blend mode and the opacity: on the effect's bar)
         val elKind = ui.doc.element(elId)?.kind ?: com.subspace.stickerlab.data.ElementKind.STICKER
-        val mixPart = SettingPart(boxKey("mix"), "Mixing", (if (particles) 3 else 2) + (if (cutParam != null) 1 else 0)) {
+        val mixPart = SettingPart(boxKey("mix"), "Mixing", (if (particles) 2 else 1) + (if (cutParam != null) 1 else 0)) {
             cutParam?.let { params(listOf(it)) }
-            CompactSlider(
-                "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
-                icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(elId, m.id, "@opacity"),
-            )
             var mixInfo by remember { mutableStateOf(false) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.weight(1f)) { CompactToggle("Shape only", m.clip) { v -> set(m.copy(clip = v), false) } }
@@ -594,13 +716,13 @@ private fun ModCard(
                 com.subspace.stickerlab.ui.common.ChoiceBar(ModSpace.entries.toList(), { it == m.space }, { it.label }) { sp -> set(m.copy(space = sp), false) }
             }
         }
-        // the boxes in bundles behind one row of category buttons (or all as foldouts: app setting)
+        // the boxes in bundles behind category icons on their left (or all as foldouts: app setting)
         SettingBundles(
             "fxtab/${m.type.name}",
             listOf(
-                SettingBundle("Look", listOfNotNull(nodesPart, textPart, lookPart, gradientPart, curvesPart)),
-                SettingBundle("Mix · Color", listOfNotNull(mixPart, colorsPart)),
-                SettingBundle("Motion · Place", listOfNotNull(motionPart, placePart)),
+                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(nodesPart, textPart, lookPart, gradientPart, curvesPart)),
+                SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(mixPart, colorsPart)),
+                SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(motionPart, placePart)),
             ),
         )
         if (m.type == com.subspace.stickerlab.data.ModType.BEND) {
@@ -816,7 +938,8 @@ fun FxPageBar(tab: Int, shown: FxPage, all: Boolean = false, onAll: () -> Unit =
 
 /**
  * A menu's sub navbar ([FxPageBar], the motion menu's pages): a small All chip, then the pages by
- * their short names [shorts]; page [shown] is lit ([all]: All). Nothing for fewer than two pages.
+ * their short names [shorts], after an arrow from the tab they belong to; page [shown] is lit
+ * ([all]: All) and scrolled into view. Nothing for fewer than two pages.
  */
 @Composable
 fun MenuPageBar(shorts: List<String>, shown: Int, all: Boolean, onAll: () -> Unit, onPage: (Int) -> Unit) {
@@ -825,17 +948,29 @@ fun MenuPageBar(shorts: List<String>, shown: Int, all: Boolean, onAll: () -> Uni
     val chips = listOf(Chip("All", all, onAll)) + shorts.mapIndexed { i, n -> Chip(n, !all && i == shown) { onPage(i) } }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Icon(Icons.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
         val textStyle = androidx.compose.ui.text.TextStyle(fontSize = PAGE_CHIP_TEXT, fontWeight = FontWeight.SemiBold)
         val widths = chips.map { c -> PAGE_CHIP_PAD * 2 + with(density) { measurer.measure(c.label, textStyle, maxLines = 1).size.width.toDp() } }
         val fits = widths.fold(PAGE_CHIP_SPACING * (chips.size - 1)) { a, b -> a + b } <= maxWidth
+        // the lit one in the middle, as far as it goes (another tab's or a swipe's page may be out of sight)
+        val scroll = rememberScrollState()
+        val lit = chips.indexOfFirst { it.on }
+        val view = maxWidth
+        LaunchedEffect(lit, shorts, view, fits) {
+            if (fits || lit < 0) return@LaunchedEffect
+            val before = widths.take(lit).fold(PAGE_CHIP_SPACING * lit) { a, b -> a + b }
+            scroll.animateScrollTo(with(density) { (before + widths[lit] / 2 - view / 2).roundToPx() }.coerceAtLeast(0))
+        }
         Row(
-            if (fits) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState()),
+            if (fits) Modifier.fillMaxWidth() else Modifier.horizontalScroll(scroll),
             horizontalArrangement = Arrangement.spacedBy(PAGE_CHIP_SPACING),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             chips.forEachIndexed { i, c -> PageChip(c, if (fits) Modifier.weight(widths[i].value) else Modifier) }
         }
+    }
     }
 }
 
@@ -848,10 +983,11 @@ private val PAGE_CHIP_SPACING = 3.dp
 @Composable
 private fun PageChip(c: Chip, modifier: Modifier) {
     Box(
-        modifier.height(26.dp).clip(RoundedCornerShape(13.dp))
+        // (the corners of the sections under them)
+        modifier.height(28.dp).clip(RoundedCornerShape(4.dp))
             .then(
                 if (c.on) Modifier.background(MaterialTheme.colorScheme.primary)
-                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(13.dp)),
+                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp)),
             )
             .clickable(onClick = c.onClick)
             .padding(horizontal = PAGE_CHIP_PAD),
@@ -896,7 +1032,7 @@ fun AddEffectGrid(
     onPickBg: ((Int) -> Unit)? = null,
     /** The Backgrounds tab was opened (its previews are wanted). */
     onBackgrounds: () -> Unit = {},
-    /** The tab shown ([FX_TAB_EFFECTS] …), picked with [FxTabIcons] in the panel's title row. */
+    /** The tab shown ([FX_TAB_EFFECTS] …), picked with [FxTabIcons] over the list. */
     tab: Int = FX_TAB_EFFECTS,
     /** The page of that tab shown ([FxPageBar]; null = its first): only its categories are listed. */
     page: FxPage? = null,
@@ -909,11 +1045,12 @@ fun AddEffectGrid(
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
     val bs = com.subspace.stickerlab.anim.BgStyles
+    val marks = LocalFavorites.current
     @Composable
     fun bgTiles(indices: List<Int>) = ColumnGrid(indices, columns) { i ->
         val st = bs.styles[i]
         PickerTile(
-            st.name, preview = i == triedBg, dim = false, picture = Color(st.colors[0]),
+            st.name, favorite = com.subspace.stickerlab.data.Favorites.bg(i) in marks, preview = i == triedBg, dim = false, picture = Color(st.colors[0]),
             onClick = { if (onTryBg == null || i == triedBg) onPickBg?.invoke(i) else onTryBg(i) },
             onHold = null,
         ) {
@@ -925,6 +1062,19 @@ fun AddEffectGrid(
             }
         }
     }
+    // the favorites among [fx] and [bg] in a section over the others ("Favorites first")
+    @Composable
+    fun favoriteSection(fx: List<com.subspace.stickerlab.data.ModSpec>, bg: List<Int>) {
+        if (fx.isEmpty() && bg.isEmpty()) return
+        PickerSection(0, FAVORITES_TITLE, nav) {
+            if (bg.isNotEmpty()) bgTiles(bg)
+            if (fx.isNotEmpty()) EffectTiles(fx, columns, previews, tick, tried, onTry, onPick)
+        }
+    }
+    fun liftFx(l: List<Pair<FxCat, List<com.subspace.stickerlab.data.ModSpec>>>) =
+        if (marks.first) l.flatMap { it.second }.filter { com.subspace.stickerlab.data.Favorites.fx(it.type) in marks }.distinct() else emptyList()
+    fun liftBg(l: List<Int>) = if (marks.first) l.filter { com.subspace.stickerlab.data.Favorites.bg(it) in marks } else emptyList()
+    val favoriteGroup = listOf(FAVORITES_TITLE to Icons.Filled.Star)
     val q = query.trim().lowercase()
     if (q.isNotEmpty()) {
         // searching: the matches of all tabs, by name or by their group's / category's name
@@ -933,22 +1083,26 @@ fun AddEffectGrid(
         // a match's category with its page, so it can be found again without searching
         fun found(c: FxCat) = if (FxPage.of(c.tab).size > 1) "${c.page.label} › ${c.label}" else c.label
         val tabNames = mapOf(FxTab.EFFECTS to "Effects", FxTab.BACKGROUNDS to "Backgrounds", FxTab.TEXT to "Text", FxTab.DECALS to "Decals", FxTab.SCREEN to "Screen space", FxTab.BORDERS to "Borders")
-        val fx = menuCats(kind).filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }
+        val fxHits = menuCats(kind).filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }
             .map { (c, l) -> c to l.filter { hit(it.label, c.label, c.page.label, tabNames[c.tab].orEmpty()) } }.filter { it.second.isNotEmpty() }
-        val bgs = bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci && hit(bs.styles[it].name, bs.CATEGORIES[ci]) } }
+        val bgHits = bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci && hit(bs.styles[it].name, bs.CATEGORIES[ci]) } }
             .filter { it.second.isNotEmpty() }
+        val favFx = liftFx(fxHits)
+        val favBg = liftBg(bgHits.flatMap { it.second })
+        val fx = com.subspace.stickerlab.data.Favorites.without(fxHits, favFx)
+        val bgs = com.subspace.stickerlab.data.Favorites.without(bgHits, favBg)
+        val at = if (favFx.isEmpty() && favBg.isEmpty()) 0 else 1
         if (nav != null) androidx.compose.runtime.SideEffect {
-            nav.groups = fx.map { (c, _) -> found(c) to catIcon(c) } + bgs.map { (ci, _) -> bs.CATEGORIES[ci] to bgCategoryIcon(ci) }
+            nav.groups = favoriteGroup.take(at) + fx.map { (c, _) -> found(c) to catIcon(c) } + bgs.map { (ci, _) -> bs.CATEGORIES[ci] to bgCategoryIcon(ci) }
         }
-        fx.forEach { (c, specs) ->
-            PickerGroupTitle(found(c), nav)
-            EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
+        favoriteSection(favFx, favBg)
+        fx.forEachIndexed { i, (c, specs) ->
+            PickerSection(at + i, found(c), nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
         }
-        bgs.forEach { (ci, list) ->
-            PickerGroupTitle(bs.CATEGORIES[ci], nav)
-            bgTiles(list)
+        bgs.forEachIndexed { i, (ci, list) ->
+            PickerSection(at + fx.size + i, bs.CATEGORIES[ci], nav) { bgTiles(list) }
         }
-        if (fx.isEmpty() && bgs.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
+        if (fxHits.isEmpty() && bgHits.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
         return
     }
     // tabs (icons in the title row): the normal effects, the backgrounds and the effects only a text has
@@ -958,18 +1112,22 @@ fun AddEffectGrid(
     if (bgTab) {
         // the page's Background variations by category, then what fills the frame (pattern, weather, particles, frames)
         val pg = shownFxPage(FxTab.BACKGROUNDS, page)
-        val variations = if (allPages) FxPage.of(FxTab.BACKGROUNDS).flatMap { BgPages.of(it) } else BgPages.of(pg)
-        val own = menuCats(kind).filter { if (allPages) it.first.tab == FxTab.BACKGROUNDS else it.first.page == pg }
+        // (the tab's favorites, whichever page is picked)
+        val every = FxPage.of(FxTab.BACKGROUNDS).flatMap { BgPages.of(it) }
+        val favFx = liftFx(menuCats(kind).filter { it.first.tab == FxTab.BACKGROUNDS })
+        val favBg = liftBg(every.flatMap { ci -> bs.styles.indices.filter { bs.styles[it].cat == ci } })
+        val at = if (favFx.isEmpty() && favBg.isEmpty()) 0 else 1
+        val variations = com.subspace.stickerlab.data.Favorites.without((if (allPages) every else BgPages.of(pg)).map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci } }, favBg)
+        val own = com.subspace.stickerlab.data.Favorites.without(menuCats(kind).filter { if (allPages) it.first.tab == FxTab.BACKGROUNDS else it.first.page == pg }, favFx)
         if (nav != null) androidx.compose.runtime.SideEffect {
-            nav.groups = variations.map { i -> bs.CATEGORIES[i] to bgCategoryIcon(i) } + own.map { (c, _) -> c.label to catIcon(c) }
+            nav.groups = favoriteGroup.take(at) + variations.map { (i, _) -> bs.CATEGORIES[i] to bgCategoryIcon(i) } + own.map { (c, _) -> c.label to catIcon(c) }
         }
-        variations.forEach { ci ->
-            PickerGroupTitle(bs.CATEGORIES[ci], nav)
-            bgTiles(bs.styles.indices.filter { bs.styles[it].cat == ci })
+        favoriteSection(favFx, favBg)
+        variations.forEachIndexed { i, (ci, list) ->
+            PickerSection(at + i, bs.CATEGORIES[ci], nav) { bgTiles(list) }
         }
-        own.forEach { (c, specs) ->
-            PickerGroupTitle(c.label, nav)
-            EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
+        own.forEachIndexed { i, (c, specs) ->
+            PickerSection(at + variations.size + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
         }
         Hint("Backgrounds fill the frame behind the element (Blend: Over lays them on top). Tap one to try it; tap it again or ✓ to keep it.")
         return
@@ -981,14 +1139,18 @@ fun AddEffectGrid(
     val shownTab = when { textTab -> FxTab.TEXT; decalTab -> FxTab.DECALS; screenTab -> FxTab.SCREEN; borderTab -> FxTab.BORDERS; else -> FxTab.EFFECTS }
     // only the categories of the page picked in the sub navbar
     val pg = shownFxPage(shownTab, page)
-    val groups = if (allPages) {
+    val inPages = if (allPages) {
         val order = FxPage.of(shownTab)
         menuCats(kind).filter { it.first.page in order }.sortedBy { order.indexOf(it.first.page) }
     } else menuCats(kind).filter { it.first.page == pg }
-    if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { (c, _) -> c.label to catIcon(c) } }
-    groups.forEach { (c, specs) ->
-        PickerGroupTitle(c.label, nav)
-        EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
+    // (the tab's favorites, whichever page is picked)
+    val favs = liftFx(menuCats(kind).filter { it.first.tab == shownTab })
+    val at = if (favs.isEmpty()) 0 else 1
+    val groups = com.subspace.stickerlab.data.Favorites.without(inPages, favs)
+    if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = favoriteGroup.take(at) + groups.map { (c, _) -> c.label to catIcon(c) } }
+    favoriteSection(favs, emptyList())
+    groups.forEachIndexed { i, (c, specs) ->
+        PickerSection(at + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
     }
     if (borderTab) Hint("Borders are drawn around the frame and cut off the element outside them (turn off Cut off outside to keep it). Their blend mode applies to the border itself. Tap one to try it; tap it again or ✓ to keep it.")
     else if (screenTab) Hint("Screen space effects sit on the screen, not in the scene: camera moves and zooms do not move or cut them. Tap one to try it; tap it again or ✓ to keep it.")
@@ -1019,9 +1181,9 @@ fun defaultFxTab(kind: ElementKind?) = if (kind == ElementKind.BACKGROUND) FX_TA
 /** [tab] as shown for [kind] (the Text tab falls back to Effects where texts have no effects). */
 fun shownFxTab(tab: Int, kind: ElementKind?) = if (tab == FX_TAB_TEXT && !textAllowed(kind)) FX_TAB_EFFECTS else tab
 
-/** The add-effect menu's tabs as icon buttons for its title row: Effects, Decals, Backgrounds, Text (where allowed). */
+/** The add-effect menu's tabs as icon buttons ([cell] wide each): Effects, Decals, Backgrounds, Text (where allowed). */
 @Composable
-fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
+fun FxTabIcons(kind: ElementKind?, tab: Int, cell: androidx.compose.ui.unit.Dp = 36.dp, onTab: (Int) -> Unit) {
     val tabs = listOfNotNull(
         Triple(FX_TAB_EFFECTS, Icons.Filled.AutoAwesome, "Effects"),
         Triple(FX_TAB_DECALS, Icons.Filled.EmojiEmotions, "Decals"),
@@ -1030,45 +1192,54 @@ fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
         Triple(FX_TAB_BORDERS, Icons.Filled.BorderOuter, "Borders"),
         if (textAllowed(kind)) Triple(FX_TAB_TEXT, Icons.Filled.TextFields, "Text effects") else null,
     )
-    MenuTabIcons(tabs, shownFxTab(tab, kind), onTab)
+    MenuTabIcons(tabs, shownFxTab(tab, kind), cell, onTab)
 }
 
-/** A menu's tabs as a pill of icon buttons ([tabs]: index, icon, label); [shown] is lit. */
+/** The pastel colors of an add menu's main categories, in their order. */
+private val TAB_PASTELS = listOf(
+    Color(0xFFC9B6FF), // lavender
+    Color(0xFFFFC2D6), // pink
+    Color(0xFFB0DCFF), // sky
+    Color(0xFFB5EBC8), // mint
+    Color(0xFFFFD6A8), // peach
+    Color(0xFFF6ECA0), // butter
+)
+
+/** A menu's tabs as a pill of icon buttons ([tabs]: index, icon, label), each in its own pastel color; [shown] is filled with it. */
 @Composable
-fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, onTab: (Int) -> Unit) {
+fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, cell: androidx.compose.ui.unit.Dp = 36.dp, onTab: (Int) -> Unit) {
     Row(
         Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        tabs.forEach { (i, icon, label) ->
+        // pastel icons vanish on a light pill: a deeper shade of them there
+        val light = MaterialTheme.colorScheme.surfaceVariant.luminance() > 0.5f
+        tabs.forEachIndexed { n, (i, icon, label) ->
             val on = i == shown
+            val pastel = TAB_PASTELS[n % TAB_PASTELS.size]
             Box(
-                Modifier.size(width = 36.dp, height = 30.dp).clip(RoundedCornerShape(15.dp))
-                    .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
+                Modifier.size(width = cell, height = 30.dp).clip(RoundedCornerShape(15.dp))
+                    .background(if (on) pastel else Color.Transparent)
                     .clickable { onTab(i) },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, label, Modifier.size(18.dp), tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(icon, label, Modifier.size(18.dp), tint = if (on) lerp(pastel, Color.Black, 0.75f) else if (light) lerp(pastel, Color.Black, 0.5f) else pastel)
             }
         }
     }
 }
 
-/**
- * The add-effect menu's second row (under its title): a small search field (not blank = the
- * matches of every tab) and the blend new effects get.
- */
-@Composable
-fun AddEffectToolbar(query: String, onQuery: (String) -> Unit, blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        MenuSearchField(query, onQuery, "Search effects & backgrounds", Modifier.weight(1f))
-        FxBlendButton(blend, onBlend)
-    }
-}
-
 /** A small search field for the add menus' second row; [placeholder] shows while it is empty. */
 @Composable
-fun MenuSearchField(query: String, onQuery: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+fun MenuSearchField(
+    query: String, onQuery: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier,
+    /** Typing starts as soon as it shows (it was opened to search). */
+    focus: Boolean = false,
+    /** Typing ended. */
+    onDone: () -> Unit = {},
+) {
+    val focuser = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (focus) LaunchedEffect(Unit) { runCatching { focuser.requestFocus() } }
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier.height(28.dp).clip(RoundedCornerShape(8.dp))
@@ -1084,7 +1255,7 @@ fun MenuSearchField(query: String, onQuery: (String) -> Unit, placeholder: Strin
                 query, onQuery, singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.fillMaxWidth().typeAboveKeyboard(placeholder, query, onQuery),
+                modifier = Modifier.fillMaxWidth().focusRequester(focuser).typeAboveKeyboard(placeholder, query, onQuery, onDone = onDone),
             )
         }
         if (query.isNotEmpty()) {
@@ -1097,14 +1268,13 @@ fun MenuSearchField(query: String, onQuery: (String) -> Unit, placeholder: Strin
 
 /**
  * The blend mode every effect added or tried from the add-effect menu gets ([blend]; null = each
- * effect's own), in the menu's title row: tap for the next one, hold for the list.
+ * effect's own), in the menu's title row: a tap opens the menu of them. [tried]: the effect being
+ * tried for the modes given (null: none), its previews can be switched on in the menu; [ownBlend]: the mode it has by itself.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun FxBlendButton(blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
+internal fun FxBlendButton(blend: ModBlend?, tried: (List<ModBlend>) -> BlendTarget? = { null }, ownBlend: ModBlend? = null, onBlend: (ModBlend?) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    // Default, then every mode in order, then Default again
-    val cycle = listOf<ModBlend?>(null) + ModBlend.entries.filter { it.general }
     val on = blend != null
     Box {
         Text(
@@ -1112,21 +1282,28 @@ fun FxBlendButton(blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
             fontSize = 11.sp, maxLines = 1,
             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
             color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.height(28.dp).holdHint().clip(RoundedCornerShape(8.dp))
+            modifier = Modifier.height(28.dp).clip(RoundedCornerShape(8.dp))
                 .then(
                     if (on) Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
                     else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
                 )
                 .combinedClickable(
-                    onClickLabel = "Next blend mode", onLongClickLabel = "All blend modes",
-                    onClick = { onBlend(cycle[(cycle.indexOf(blend) + 1) % cycle.size]) },
-                    onLongClick = { open = true },
+                    onClickLabel = "Blend modes",
+                    onClick = { open = !open },
                 )
                 .wrapContentHeight(Alignment.CenterVertically)
                 .padding(horizontal = 8.dp),
         )
         val modes = ModBlend.entries.filter { it.general }
-        com.subspace.stickerlab.ui.common.BlendMenu(open, { open = false }, modes.map { it.label }, blend?.let { modes.indexOf(it) } ?: -1, "Blend for new effects", first = "Default (each effect's own)") { i ->
+        val target = if (open) tried(modes) else null
+        val pv = if (target != null) blendPreviewUi(true, target) else null
+        // Auto (each effect's own mode) looks as that mode does
+        val pics = pv?.previews?.let { p -> p[modes.indexOf(ownBlend)]?.let { own -> p + (-1 to own) } ?: p }
+        com.subspace.stickerlab.ui.common.BlendMenu(
+            open, { open = false }, modes.map { it.label }, blend?.let { modes.indexOf(it) } ?: -1, "Blend for new effects",
+            first = "Auto",
+            previews = pics, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
+        ) { i ->
             onBlend(modes.getOrNull(i))
         }
     }
@@ -1140,7 +1317,7 @@ private fun EffectTiles(
     tried: ModType?, onTry: ((ModType) -> Unit)?, onPick: (ModType) -> Unit,
 ) = ColumnGrid(specs, columns) { s ->
     PickerTile(
-        s.label, preview = s.type == tried, dim = false, picture = Color.Transparent,
+        s.label, favorite = com.subspace.stickerlab.data.Favorites.fx(s.type) in LocalFavorites.current, preview = s.type == tried, dim = false, picture = Color.Transparent,
         // tap = try it (tap it again = keep it); holding does nothing
         onClick = { if (onTry == null || s.type == tried) onPick(s.type) else onTry(s.type) },
         onHold = null,

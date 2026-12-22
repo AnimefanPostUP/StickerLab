@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Cached
@@ -50,15 +51,21 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
             Foldout("settings/layout", "Layout", Icons.Filled.ViewDay) {
                 CompactSlider(
                     "Panel height", prefs.panelHeightDp.toFloat(),
-                    AppSettings.MIN_PANEL_HEIGHT.toFloat()..AppSettings.MAX_PANEL_HEIGHT.toFloat(), AppSettings().panelHeightDp.toFloat(),
+                    AppSettings.MIN_PANEL_HEIGHT.toFloat()..AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp).toFloat(), AppSettings().panelHeightDp.toFloat(),
                     { v -> set { it.copy(panelHeightDp = v.roundToInt()) } }, {}, "%.0f", track = Tracks.Width,
                 )
                 CompactSlider(
                     "Items per row (add menus)", prefs.pickerColumns.toFloat(),
                     AppSettings.MIN_PICKER_COLUMNS.toFloat()..AppSettings.MAX_PICKER_COLUMNS.toFloat(), AppSettings().pickerColumns.toFloat(),
                     { v -> v.roundToInt().let { n -> if (n != prefs.pickerColumns) set { it.copy(pickerColumns = n) } } }, {}, "%.0f",
-                    icon = Icons.Filled.GridView,
+                    icon = Icons.Filled.GridView, whole = true,
                 )
+                CompactToggle(
+                    "Effect, motion and particle shape menus: pictures close together with the name written over them (off: larger cards with the name under the picture)", prefs.compactTiles, title = "Compact menus",
+                ) { v -> set { it.copy(compactTiles = v) } }
+                CompactToggle(
+                    "Effect and motion menus: favorites in a section of their own at the top (off: only marked with a star where they are)", prefs.favoritesFirst, title = "Favorites first",
+                ) { v -> set { it.copy(favoritesFirst = v) } }
                 CompactToggle(
                     "The preview's buttons (lock, eye, background …) go in a column down the right side and the transform tools down the left, instead of a row along the top",
                     prefs.previewToolsSide, title = "Tools on the sides",
@@ -68,8 +75,8 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     set { it.copy(bundleTabs = i == 0) }
                 }
                 Note(
-                    "Containers: an effect's or motion's settings sit in bundles (Look, Mix · Color, Motion · Place) behind one row " +
-                        "of buttons; the picked one shows. Foldouts: every group is its own box that folds, all below each other.",
+                    "Containers: an effect's or motion's settings sit in bundles (Look, Mix · Color, Motion · Place) behind icons " +
+                        "on their left; the picked one shows. Foldouts: every group is its own box that folds, all below each other.",
                 )
             }
             Foldout("settings/hierarchy", "Hierarchy", Icons.Filled.ViewDay) {
@@ -105,6 +112,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     set { it.copy(doubleTapReset = v) }
                 }
                 CompactToggle(
+                    "One bar with the name and value inside it, in the effect and motion menus and on the node cards (off: name and value over the track, vertical sliders on nodes with many numbers)", prefs.compactSliders, title = "Compact sliders",
+                ) { v -> set { it.copy(compactSliders = v) } }
+                CompactToggle(
                     "Put two sliders side by side in all menus to save space (angle sliders, choices and switches keep the full width)", prefs.packSliders, title = "Pack sliders",
                 ) { v -> set { it.copy(packSliders = v) } }
                 CompactToggle(
@@ -131,6 +141,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "While you hold an effect in the add menu, only it is drawn on the CPU over the GPU layers below, so it shows at once instead of waiting for the GPU to prepare its shader", prefs.cpuTriedEffects, title = "Tried effects on the CPU",
                 ) { v -> set { it.copy(cpuTriedEffects = v) } }
                 CompactToggle(
+                    "While paused, the editor draws only the frame shown; the rest of the loop is drawn once it plays (the first round can stutter)", prefs.powerSave, title = "Power save",
+                ) { v -> set { it.copy(powerSave = v) } }
+                CompactToggle(
                     "Skip blurs and other heavy effects in the editor's preview (unless open in the FX tab; exports draw everything)", prefs.performanceMode, title = "Performance mode",
                 ) { v -> set { it.copy(performanceMode = v) } }
                 CompactToggle(
@@ -152,7 +165,7 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 if (prefs.workerCount > 0) {
                     CompactSlider(
                         "Render workers", prefs.workerCount.coerceAtMost(AppSettings.MAX_WORKERS).toFloat(), 1f..AppSettings.MAX_WORKERS.toFloat(), 3f,
-                        { v -> v.roundToInt().let { n -> if (n != prefs.workerCount) set { it.copy(workerCount = n) } } }, {}, "%.0f",
+                        { v -> v.roundToInt().let { n -> if (n != prefs.workerCount) set { it.copy(workerCount = n) } } }, {}, "%.0f", whole = true,
                     )
                     // any count, past the slider's end too (no cap)
                     var typed by androidx.compose.runtime.remember(prefs.workerCount) { androidx.compose.runtime.mutableStateOf(prefs.workerCount.toString()) }
@@ -218,6 +231,29 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 PreviewPxSlider("Cached previews (px)", prefs.cachedPreview) { n -> set { it.copy(cachedPreviewPx = n) } }
                 Note("The previews kept on disk (on the app logo and a sample text). Changing it draws them again when needed.")
             }
+            Foldout("settings/nodeeditor", "Node editor", Icons.Filled.AccountTree) {
+                CompactToggle(
+                    "The selected node's inputs and outputs as a row of big sockets at the bottom of the node canvas: drag wires out of them or drop wires on them", prefs.nodeDock, title = "Big sockets of the selected node",
+                ) { v -> set { it.copy(nodeDock = v) } }
+                CompactToggle(
+                    "A wire held over a node for a moment shows that node's sockets as a row of big ones at the top, to drop it on", prefs.nodeHoldFields, title = "Big sockets of a node held over",
+                ) { v -> set { it.copy(nodeHoldFields = v) } }
+                CompactToggle(
+                    "One finger never moves the view (the node canvas and the unlocked preview), only two do", prefs.twoFingerPan, title = "Pan with two fingers only",
+                ) { v -> set { it.copy(twoFingerPan = v) } }
+                CompactToggle(
+                    "A corner at the bottom right of the node canvas where one finger always moves the view, also with panning set to two fingers", prefs.nodePanZone, title = "One-finger pan corner",
+                ) { v -> set { it.copy(nodePanZone = v) } }
+                CompactToggle(
+                    "A node put into a wire moves the nodes before it left when there is no room for it", prefs.nodeInsertMoves, title = "Insert moves the nodes before",
+                ) { v -> set { it.copy(nodeInsertMoves = v) } }
+                CompactToggle(
+                    "Deleting a node with a wire in and a wire out leaves a joint in its place, so what came in stays connected to what it went to", prefs.nodeDeleteJoint, title = "Delete leaves a joint",
+                ) { v -> set { it.copy(nodeDeleteJoint = v) } }
+                CompactToggle(
+                    "Deleting a node between others moves the nodes before it right, closing the gap", prefs.nodeDeleteMoves, title = "Delete moves the nodes before",
+                ) { v -> set { it.copy(nodeDeleteMoves = v) } }
+            }
             Foldout("settings/nodepreviews", "Node previews", Icons.Filled.Image) {
                 CompactToggle(
                     "A small picture of each node's result over its card in the node editor", prefs.nodePreviews, title = "Node previews",
@@ -234,6 +270,13 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                         "The selected node's picture plays the loop (off = a still at the paused frame, like the others)", prefs.nodeAnimateSelected, title = "Animate the selected node",
                     ) { v -> set { it.copy(nodeAnimateSelected = v) } }
                 }
+                CompactToggle(
+                    "The blend menu shows the effect in every blend mode, as a small picture (also switched in the menu itself)", prefs.blendPreviews, title = "Blend mode previews",
+                ) { v -> set { it.copy(blendPreviews = v) } }
+                PxSlider("Blend mode previews (px)", prefs.blendPx, AppSettings.MIN_BLEND_PX, AppSettings.MAX_BLEND_PX, AppSettings.DEFAULT_BLEND_PX, 8) { n ->
+                    set { it.copy(blendPreviewPx = n) }
+                }
+                Note("Each mode is drawn once at the paused frame. Lower = drawn faster, less memory.")
             }
         }
         4 -> {

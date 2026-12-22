@@ -25,7 +25,7 @@ GIFs to `app/build/render-check/`.
 ## Windows (desktop)
 
 `desktop/` is Sticker Lab for Windows (Compose for Desktop). It compiles the **same sources** as
-the Android app (`app/src/main/java`, unchanged), so projects, prefabs and project files are the
+the Android app (`app/src/main/java` and `core/src/main/java`, unchanged), so projects, prefabs and project files are the
 same on both. What Android has and the desktop has not lives in `desktop/src/main`:
 
 - `android/…`, `androidx/…`: a compatibility layer: `android.graphics` on Skia (the engine Android

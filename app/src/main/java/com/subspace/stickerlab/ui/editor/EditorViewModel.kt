@@ -9,6 +9,10 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.subspace.stickerlab.anim.FrameRenderer
@@ -71,6 +75,8 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicIntegerArray
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.coroutines.cancellation.CancellationException
@@ -374,6 +380,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val cachedFrames: StateFlow<BooleanArray> = _cachedFrames.asStateFlow()
     private val _playing = MutableStateFlow(true)
     val playing: StateFlow<Boolean> = _playing.asStateFlow()
+    private val _blendFrame = MutableStateFlow<Int?>(null)
+    /** The frame the blend menu's pictures show: where it was last paused (never yet: the one on screen when they were first asked for). */
+    val blendFrame: StateFlow<Int?> = _blendFrame.asStateFlow()
     private val _rendering = MutableStateFlow(false)
     /** A frame is being drawn and the one on screen is older (a small spinner shows it). */
     val rendering: StateFlow<Boolean> = _rendering.asStateFlow()
@@ -521,6 +530,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 last = u.doc; lastImages = imagesVersion
                 requestLayerPreviews(u.doc)
             }
+        }
+        // the blend menu's pictures follow the playhead only while it is paused
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(_index, _playing) { _, _ -> }.collect { if (!_playing.value) _blendFrame.value = _index.value }
         }
         // the GPU rendering switch (Settings); cached frames are redrawn with the new setting
         viewModelScope.launch {
@@ -760,7 +773,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             id = Ids.new("fb"), name = "FX Bundle", kind = ElementKind.FX_BUNDLE, parentId = sel?.id?.takeIf { it != AnimDoc.CAMERA_ID },
             bundle = BundleSettings(target = BundleTarget.PARENT),
         )
-        edit { d -> d.copy(elements = d.elements + b) }
+        edit { d -> com.subspace.stickerlab.data.NewElements.under(d, b, b.parentId, into = true) }
         select(b.id)
     }
 
@@ -888,7 +901,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         updateSourceImage()
     }
 
-    /** Adds another sticker from [uri] (gallery / files) as a new element above the selection. */
+    /** Adds another sticker from [uri] (gallery / files) as a new element under the selected one. */
     fun addSticker(uri: Uri) = importImage(uri) { im ->
         val n = _ui.value.doc.elements.count { it.isSticker } + 1
         val el = Element(
@@ -897,7 +910,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             sheet = sheetOf(im) ?: com.subspace.stickerlab.data.SpriteSheet(),
         )
         insertElement(el)
-        if (im.sheet != null) showMessage("GIF added as a spritesheet: ${im.sheet.count} frames")
+        im.sheet?.let { showMessage("GIF added as a spritesheet: ${it.count} frames") }
     }
 
     /** Spritesheets of pictures imported from GIFs this session: picking one of them for a sticker turns its sheet on. */
@@ -1012,6 +1025,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setInputRange(id: String, min: Float?, max: Float?, live: Boolean = false) {
         val g: (AnimDoc) -> AnimDoc = { d -> d.copy(inputs = d.inputs.map { if (it.id == id) it.copy(min = min, max = max) else it }) }
         if (live) update(g) else edit(g)
+    }
+
+    /** The slider of the value at [path] slides freely, or no more (following a variable: the variable's). */
+    fun toggleFreeSlide(path: String) = edit { d ->
+        val v = com.subspace.stickerlab.data.Variables.boundTo(d, path)
+        when {
+            v != null -> d.copy(variables = d.variables.map { if (it.id == v.id) it.copy(free = !it.free) else it }, freeSlides = d.freeSlides - path)
+            path in d.freeSlides -> d.copy(freeSlides = d.freeSlides - path)
+            else -> d.copy(freeSlides = d.freeSlides + path)
+        }
     }
 
     // ---- slider ranges ----------------------------------------------------------------------
@@ -1149,24 +1172,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /**
-     * A new element above the selected one, or inside it when the selection is a folder or an
-     * empty. Inside a coordinate system it starts on its parent's origin.
-     */
+    /** A new element right underneath the selected one in the hierarchy ([com.subspace.stickerlab.data.NewElements]), selected. */
     private fun insertElement(el: Element) {
-        val sel = _ui.value.selected
-        edit { d ->
-            val container = sel?.takeIf { it.kind.isContainer }
-            val parent = container?.id ?: sel?.parentId
-            var e = if (el.parentId == null && parent != null) el.copy(parentId = parent) else el
-            if (e.parentId != null && d.copy(elements = d.elements + e).spaceParent(e) != null) {
-                e = e.copy(transform = e.transform.copy(x = 0.5f, y = 0.5f))
-            }
-            val list = d.elements.toMutableList()
-            val i = if (container != null) -1 else d.elements.indexOfFirst { it.id == sel?.id }
-            if (i < 0) list += e else list.add(i + 1, e)
-            d.copy(elements = list)
-        }
+        val sel = _ui.value.selected?.id
+        edit { d -> com.subspace.stickerlab.data.NewElements.under(d, el, sel) }
         select(el.id)
     }
 
@@ -1331,9 +1340,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         showMessage("Speed curve used for every motion of this element")
     }
 
-    /** A new Background at the bottom of the scene (top level), selected: empty (its look is added in the FX tab). */
+    /** A new Background under the selected element (nothing selected: at the bottom of the scene), selected: empty (its look is added in the FX tab). */
     fun addBackground() {
         val el = Element(id = Ids.new("bg"), name = "Panel", kind = ElementKind.BACKGROUND)
+        if (_ui.value.doc.elements.any { it.id == _ui.value.selected?.id }) { insertElement(el); return }
         edit { d -> d.copy(elements = listOf(el) + d.elements) }
         select(el.id)
     }
@@ -1595,8 +1605,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setNewFxBlend(b: com.subspace.stickerlab.data.ModBlend?) {
         newFxBlend.value = b
         val (elId, what) = _trying.value ?: return
+        // tried in an Effect stack: there
+        triedStackFx()?.let { setTriedStackFx(it.copy(blend = b ?: it.spec.blend)); return }
         if (!what.startsWith("fx:")) return
         update { d -> d.updateElement(elId) { e -> e.updateMod(what.removePrefix("fx:")) { it.copy(blend = b ?: it.spec.blend) } } }
+    }
+
+    /** The effect being tried, as what a menu of the blend [modes] sets (its previews); null = none tried. */
+    fun triedBlend(modes: List<com.subspace.stickerlab.data.ModBlend>): BlendTarget? = _trying.value?.let { (e, w) ->
+        if (w.startsWith("fx:")) BlendTarget.Fx(e, w.removePrefix("fx:"), modes)
+        else stackTried(e, w)?.let { (t, id) -> BlendTarget.StackFx(e, t.modId, t.node, id, modes) }
     }
 
     /** Effects › Backgrounds: adds variation [style] to the selected element (also to a Background: effects stack). */
@@ -1610,14 +1628,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** A background variation [style] as an effect of Effect stack node [t]: tried for a look (shown on the preview). */
     fun tryStackBackground(t: StackTarget, style: Int) {
         discardTry()
-        val fx = backgroundMod(style).also { com.subspace.stickerlab.ui.common.Folds.set(NodeStack.foldKey(it), true) }
+        val fx = withNewBlend(backgroundMod(style)).also { com.subspace.stickerlab.ui.common.Folds.set(NodeStack.foldKey(it), true) }
         update(stackEdit(t) { it + fx })
         _trying.value = t.elId to "st:${t.modId}/${t.node}/${fx.id}"
     }
 
     /** A background variation [style] added to Effect stack node [t] (one undo step). */
     fun addStackBackground(t: StackTarget, style: Int) {
-        val fx = backgroundMod(style).also { com.subspace.stickerlab.ui.common.Folds.set(NodeStack.foldKey(it), true) }
+        val fx = withNewBlend(backgroundMod(style)).also { com.subspace.stickerlab.ui.common.Folds.set(NodeStack.foldKey(it), true) }
         edit(stackEdit(t) { it + fx })
     }
 
@@ -1639,6 +1657,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (!w.startsWith("fx:")) return@let null
         _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.takeIf { it.type == ModType.BACKGROUND }?.i("style")
+    }
+
+    /** Marks [key] ([com.subspace.stickerlab.data.Favorites]) as a favorite of the add menus, or no longer; null (nothing tried): says how. */
+    fun toggleFavorite(key: String?) {
+        if (key == null) showMessage("Tap one to try it, then the star makes it a favorite. Hold the star: favorites first.")
+        else appPrefs.update { it.toggleFavorite(key) }
+    }
+
+    /** Add menus: the favorites listed first, or only marked where they are. */
+    fun toggleFavoritesFirst() {
+        appPrefs.update { it.copy(favoritesFirst = !it.favoritesFirst) }
+        showMessage(if (appPrefs.settings.value.favoritesFirst) "Favorites are listed first" else "Favorites are only marked with a star")
     }
 
     /** Live previews of the background variations (Effects › Backgrounds), by variation. */
@@ -1702,7 +1732,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun tryStackEffect(t: StackTarget, type: ModType) {
         if (type in NodeStack.NOT_IN_STACK) return
         discardTry()
-        val fx = NodeStack.create(type)
+        val fx = withNewBlend(NodeStack.create(type))
         update(stackEdit(t) { it + fx })
         _trying.value = t.elId to "st:${t.modId}/${t.node}/${fx.id}"
     }
@@ -1710,7 +1740,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Effect [type] added to Effect stack node [t] (one undo step). */
     fun addStackEffect(t: StackTarget, type: ModType) {
         if (type in NodeStack.NOT_IN_STACK) { showMessage("Node effects and Bones can't go in an Effect stack."); return }
-        edit(stackEdit(t) { it + NodeStack.create(type) })
+        val fx = withNewBlend(NodeStack.create(type))
+        edit(stackEdit(t) { it + fx })
+    }
+
+    /** The effect being tried in an Effect stack node (the add menu opened from it), null = none. */
+    fun triedStackFx(): VisualMod? = _trying.value?.let { (e, w) ->
+        stackTried(e, w)?.let { (t, id) -> _ui.value.doc.element(e)?.mods?.firstOrNull { it.id == t.modId }?.graph?.node(t.node)?.mods?.firstOrNull { it.id == id } }
+    }
+
+    /** The effect tried in an Effect stack set to [fx] (live: keeping it makes the undo step). */
+    fun setTriedStackFx(fx: VisualMod) {
+        val (e, w) = _trying.value ?: return
+        val (t, id) = stackTried(e, w) ?: return
+        if (id != fx.id) return
+        update(stackEdit(t) { l -> l.map { if (it.id == id) fx else it } })
     }
 
     /** A tried stack effect's "st:" key: its stack and its id. */
@@ -1758,10 +1802,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The type of the effect being tried (for marking it in the menu). */
     fun triedEffectType(): ModType? = _trying.value?.let { (e, w) ->
-        stackTried(e, w)?.let { (t, id) ->
-            return@let _ui.value.doc.element(e)?.mods?.firstOrNull { it.id == t.modId }?.graph?.node(t.node)?.mods?.firstOrNull { it.id == id }?.type
-        }
-        if (w.startsWith("fx:")) _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.type else null
+        if (w.startsWith("fx:")) _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.type else triedStackFx()?.type
     }
 
     // ---- rig tool (Bones) ---------------------------------------------------------------
@@ -2773,12 +2814,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             // the paths of the effect's values: e/<from>/x|xc|xt/<mod>… → e/<to>/…
             val re = Regex("\"e/" + Regex.escape(from) + "/(x|xc|xt)/" + Regex.escape(modId) + "(?=[\"/])")
             val js = LabStore.json
-            val part = AnimDoc(links = moved.links, inputs = moved.inputs, drivers = moved.drivers, ranges = moved.ranges, markers = moved.markers)
+            val part = AnimDoc(links = moved.links, inputs = moved.inputs, drivers = moved.drivers, ranges = moved.ranges, freeSlides = moved.freeSlides, markers = moved.markers)
             val text = js.encodeToString(AnimDoc.serializer(), part)
             val fixed = re.replace(text) { r -> "\"e/$to/${r.groupValues[1]}/$modId" }
             if (fixed == text) moved else {
                 val p = js.decodeFromString(AnimDoc.serializer(), fixed)
-                moved.copy(links = p.links, inputs = p.inputs, drivers = p.drivers, ranges = p.ranges, markers = p.markers)
+                moved.copy(links = p.links, inputs = p.inputs, drivers = p.drivers, ranges = p.ranges, freeSlides = p.freeSlides, markers = p.markers)
             }
         }
         showMessage("${com.subspace.stickerlab.data.ModSpecs.spec(m.type).label} moved to ${dst.name.ifBlank { dst.kind.label }}")
@@ -2911,6 +2952,43 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val local = com.subspace.stickerlab.anim.MatrixMath.map(com.subspace.stickerlab.anim.MatrixMath.inverse(st.rest), target.x, target.y)
         val s = previewSize(d).toFloat()
         edit { doc -> doc.updateElement(elId) { it.copy(motion = it.motion.withFx("constrain", it.motion.constrain.copy(refX = local.x / s, refY = local.y / s, refSet = true))) } }
+    }
+
+    /**
+     * Hooks [elId] onto anchor [anchorId] with the targeted motion [name] (added, or the one it has gets the
+     * new target); null = onto a new anchor in the frame. One that holds on starts where the element is, the others beside
+     * it, being placed. Constrain keeps the element where it is now. One undo step.
+     */
+    fun hookOnto(elId: String, name: String, anchorId: String?) {
+        val d0 = _ui.value.doc
+        val made = if (anchorId != null) null else {
+            val s = previewSize(d0).toFloat()
+            val at = currentEval(d0).state(elId)?.let { com.subspace.stickerlab.anim.MatrixMath.map(it.rest, 0f, 0f) }
+            val x = at?.let { it.x / s } ?: 0.5f; val y = at?.let { it.y / s } ?: 0.5f
+            val holds = name == "constrain" || name == "leash"
+            Anchor(
+                id = Ids.new("an"), name = "Anchor ${d0.anchors.size + 1}", elementId = null,
+                x = x, y = if (holds) y else if (y > 0.3f) y - 0.25f else y + 0.25f,
+                colorArgb = ANCHOR_COLORS[d0.anchors.size % ANCHOR_COLORS.size],
+            )
+        }
+        val target = made?.id ?: anchorId ?: return
+        update { d ->
+            (if (made != null) d.copy(anchors = d.anchors + made) else d).updateElement(elId) { e ->
+                val mo = if (name in e.motion.components()) e.motion.switched(name, true) else e.motion.added(name)
+                val fx = mo.fx(name)
+                e.copy(motion = mo.copy(on = true).withFx(name, fx.copy(anchor = fx.anchor.copy(mode = AnchorMode.NAMED, anchorId = target))))
+            }
+        }
+        if (name == "constrain") setConstrainOffset(elId)
+        commit()
+        com.subspace.stickerlab.ui.common.Folds.set("mo/$elId/$name", true)
+        if (made != null) {
+            val place = name != "constrain" && name != "leash"
+            _ui.update { it.copy(selectedAnchorId = made.id, showAnchors = true, placing = if (place) Placing(Placing.Kind.ANCHOR, made.id, made.name) else it.placing) }
+            if (place) _playing.value = false
+        }
+        showMessage("${com.subspace.stickerlab.data.MotionSpecs.spec(name)?.label ?: name}: hooked onto ${made?.name ?: d0.anchor(target)?.name ?: "the anchor"}")
     }
 
     // ---- special motion: linear path and recording ----------------------------------------
@@ -3181,8 +3259,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 Placing.Kind.ANCHOR -> {
                     val a = doc.anchor(p.id) ?: return@update doc
                     // stuck to the picture: where it has to rest so it shows under the finger as the picture is bent now
-                    val (bx, by) = if (a.stuck && a.elementId != null && d.element(a.elementId) != null) {
-                        val f = ev.unstickAnchor(a, a.elementId, android.graphics.PointF(fx, fy))
+                    val aEl = a.elementId
+                    val (bx, by) = if (a.stuck && aEl != null && d.element(aEl) != null) {
+                        val f = ev.unstickAnchor(a, aEl, android.graphics.PointF(fx, fy))
                         MatrixMath.map(MatrixMath.inverse(ev.anchorMatrix(a.elementId, a.followMove, a.followScale, a.followRotate)), f.x, f.y)
                             .let { it.x / size to it.y / size }
                     } else local(a.elementId, a.followMove, a.followScale, a.followRotate)
@@ -3304,16 +3383,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val elId = Props.elementOf(path) ?: return
                 val parts = path.split('/')
                 edit {
+                    val eMo = e.motion; val ePath = e.path; val eRec = e.recorded; val eFx = e.fx
                     it.updateElement(elId) { el ->
                         when {
-                            e.motion != null -> el.copy(motion = e.motion, motionSpace = e.motionSpace ?: el.motionSpace)
-                            e.path != null -> el.copy(motion = el.motion.copy(path = e.path))
-                            e.recorded != null -> el.copy(motion = el.motion.copy(recorded = e.recorded))
+                            eMo != null -> el.copy(motion = eMo, motionSpace = e.motionSpace ?: el.motionSpace)
+                            ePath != null -> el.copy(motion = el.motion.copy(path = ePath))
+                            eRec != null -> el.copy(motion = el.motion.copy(recorded = eRec))
                             // a standard motion only onto a standard motion
-                            e.fx != null && parts.size >= 4 && parts[3] in com.subspace.stickerlab.data.MotionSettings.FX_NAMES ->
-                                el.copy(motion = el.motion.withFx(parts[3], e.fx))
-                            e.fx != null && parts.size >= 4 -> el
-                            e.fx != null -> el.copy(motion = el.motion.withFx(e.fxName, e.fx))
+                            eFx != null && parts.size >= 4 && parts[3] in com.subspace.stickerlab.data.MotionSettings.FX_NAMES ->
+                                el.copy(motion = el.motion.withFx(parts[3], eFx))
+                            eFx != null && parts.size >= 4 -> el
+                            eFx != null -> el.copy(motion = el.motion.withFx(e.fxName, eFx))
                             else -> el
                         }
                     }
@@ -3334,6 +3414,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun pasteEffectsAsNew(e: ClipEntry, elementId: String) {
         if (e.mods.isEmpty()) return
         edit { it.updateElement(elementId) { el -> el.copy(mods = el.mods + e.mods.map { m -> m.copy(id = Ids.new("fx")) }) } }
+    }
+
+    /** The copied effect(s) as new ones right under effect [modId] of [elementId]. */
+    fun pasteEffectsUnder(e: ClipEntry, elementId: String, modId: String) {
+        if (e.mods.isEmpty()) return
+        edit {
+            it.updateElement(elementId) { el ->
+                val at = el.mods.indexOfFirst { m -> m.id == modId }.coerceAtLeast(0)
+                el.copy(mods = el.mods.take(at) + e.mods.map { m -> m.copy(id = Ids.new("fx")) } + el.mods.drop(at))
+            }
+        }
+        showMessage("Pasted: ${e.label}")
     }
 
     private fun pasteAnchor(e: ClipEntry, path: String) {
@@ -3648,6 +3740,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         return img
     }
 
+    /** Power save: waits here while playback is paused (Settings › Power save). */
+    private suspend fun awaitAhead() {
+        if (!appPrefs.settings.value.powerSave || _playing.value) return
+        kotlinx.coroutines.flow.combine(appPrefs.settings, _playing) { s, p -> !s.powerSave || p }.first { it }
+    }
+
     /**
      * After a change, fills [fc] ahead of the playhead on background workers (own renderers, other
      * cores), so playback is smooth again long before it has gone round the loop once. Waits until
@@ -3667,6 +3765,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             _ui.first { !it.exporting }
             delay(AHEAD_SETTLE_MS)
             if (frameCache !== fc) return@launch
+            awaitAhead()
+            if (frameCache !== fc) return@launch
             if (fc.windowed) { fillWindow(fc); return@launch }
             val from = _index.value
             val next = AtomicInteger(0)
@@ -3674,6 +3774,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             coroutineScope {
                 for (r in workers) launch {
                     while (isActive && frameCache === fc) {
+                        awaitAhead()
+                        if (frameCache !== fc) break
                         val k = next.getAndIncrement()
                         if (k >= n) break
                         // from the frame after the playhead on, round the loop; stepped: every
@@ -3742,6 +3844,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val n = fc.n
         for (r in aheadRenderers(previewSize(fc.doc))) launch {
             while (isActive && frameCache === fc) {
+                awaitAhead()
+                if (frameCache !== fc) break
                 val at = _index.value
                 var i = -1
                 for (k in 1..fc.window) {
@@ -4127,7 +4231,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val frame0 = nodeStillFrame
         val px = s.nodePx
         val selPx = s.nodeSelPx
-        val animate = s.nodeAnimateSelected
+        val animate = s.nodeAnimateSelected && !s.powerSave
         val nf = (THUMB_FRAMES / s.previewDivisor).coerceAtLeast(1)
         val doc = _ui.value.doc
         val prev = nodeThumbJob
@@ -4197,9 +4301,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     .collect { i -> if (i != null && i != nodeStillFrame) nodeThumbArgs?.let { (e, m, s) -> requestNodeThumbs(e, m, s) } }
             }
             launch {
-                var last = appPrefs.settings.value.let { listOf(it.nodePreviews, it.nodePx, it.nodeSelPx, it.nodeAnimateSelected, it.previewDivisor) }
+                var last = appPrefs.settings.value.let { listOf(it.nodePreviews, it.nodePx, it.nodeSelPx, it.nodeAnimateSelected && !it.powerSave, it.previewDivisor) }
                 appPrefs.settings.collect { st ->
-                    val now = listOf(st.nodePreviews, st.nodePx, st.nodeSelPx, st.nodeAnimateSelected, st.previewDivisor)
+                    val now = listOf(st.nodePreviews, st.nodePx, st.nodeSelPx, st.nodeAnimateSelected && !st.powerSave, st.previewDivisor)
                     if (now != last) { last = now; nodeThumbArgs?.let { (e, m, s) -> requestNodeThumbs(e, m, s) } }
                 }
             }
@@ -4225,6 +4329,124 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         nodeThumbArgs = null
         clearNodeThumbs()
         nodeStillRenderer = null; nodeLiveRenderer = null
+        setSidePreview(null)
+    }
+
+    // ---- blend menu previews (the effect in every blend mode) --------------------------------
+
+    private val _blendPreviews = MutableStateFlow<Pair<BlendTarget, Map<Int, Painter>>?>(null)
+    /** The blend menu's pictures: whose they are and one per blend mode (parts of one picture when drawn on the GPU). */
+    val blendPreviews: StateFlow<Pair<BlendTarget, Map<Int, Painter>>?> = _blendPreviews.asStateFlow()
+    private var blendJob: Job? = null
+    private var blendKey: Any? = null
+    private var blendRenderer: FrameRenderer? = null
+
+    /** Draws [t] once in every one of its modes at [blendFrame] (Settings › Blend mode previews (px)). */
+    fun requestBlendPreviews(t: BlendTarget) {
+        val px = appPrefs.settings.value.blendPx
+        val doc = _ui.value.doc
+        val frames = doc.output.frames.coerceAtLeast(1)
+        val i = (_blendFrame.value ?: _index.value.also { _blendFrame.value = it }).coerceIn(0, frames - 1)
+        // the document without the mode chosen: picking another one draws nothing again
+        val key = listOf(t, px, withBlend(doc, t, 0) ?: return, i, imagesVersion)
+        if (key == blendKey && blendJob?.isActive == true) return
+        if (key == blendKey && _blendPreviews.value?.let { it.first == t && it.second.size == t.count } == true) return
+        blendKey = key
+        val before = blendJob
+        val kept = _blendPreviews.value?.takeIf { it.first == t }
+        blendJob = viewModelScope.launch(Dispatchers.Default) {
+            // one at a time: they share the renderer
+            before?.cancelAndJoin()
+            delay(120)
+            val r = blendRenderer?.takeIf { it.size == px } ?: FrameRenderer(px).also { blendRenderer = it }
+            val src = StickerCache({ previews }) { el -> ceil(px * el.transform.size * 1.3f).toInt() }
+            val docs = List(t.count) { b -> withBlend(doc, t, b) ?: return@launch }
+            // the old pictures stay until each is drawn again
+            val have = kept?.second?.toMutableMap() ?: mutableMapOf()
+            // all in one picture; big ones in a few, to bound the GPU memory
+            for (part in docs.indices.chunked((BLEND_SHEET_PIXELS / (px * px)).coerceAtLeast(4))) {
+                ensureActive()
+                val cols = ceil(kotlin.math.sqrt(part.size.toFloat())).toInt()
+                val shared = com.subspace.stickerlab.anim.BlendSheet(t.elId, t.modId, sameResult = t is BlendTarget.Fx)
+                val sheet = r.renderSheet(src, part.map { docs[it] }, i, frames, cols, BLEND_SHEET_GAP, shared)?.asImageBitmap()
+                if (sheet != null) {
+                    val step = px + BLEND_SHEET_GAP
+                    part.forEachIndexed { k, b -> have[b] = BitmapPainter(sheet, IntOffset(k % cols * step, k / cols * step), IntSize(px, px)) }
+                    ensureActive()
+                    _blendPreviews.value = t to have.toMap()
+                } else for (b in part) {
+                    // no GPU: one by one
+                    ensureActive()
+                    val bmp = runCatching { r.render(src, docs[b], i, frames) }.getOrNull() ?: continue
+                    have[b] = BitmapPainter(bmp.asImageBitmap())
+                    _blendPreviews.value = t to have.toMap()
+                }
+            }
+        }
+    }
+
+    // ---- the node side preview (a node's result beside the scene, the upper screen split) ------
+
+    /** The node shown in the side preview: node [node] of Node effect [modId] on [elId]. */
+    data class SidePreview(val elId: String, val modId: String, val node: String)
+
+    private val _sidePreview = MutableStateFlow<SidePreview?>(null)
+    /** What the side preview shows (the node's "Side preview" switch); null = off, the preview is whole. */
+    val sidePreview: StateFlow<SidePreview?> = _sidePreview.asStateFlow()
+    private val _sideFrame = MutableStateFlow<ImageBitmap?>(null)
+    /** The split preview's picture: the whole frame at the playhead with the Node effect showing the node (as the preview draws it). */
+    val sideFrame: StateFlow<ImageBitmap?> = _sideFrame.asStateFlow()
+    private var sideJob: Job? = null
+    private var sideRenderer: FrameRenderer? = null
+    /** Frames drawn for the current document and node (a few, so a loop plays back without drawing again). */
+    private val sideCache = java.util.LinkedHashMap<Int, ImageBitmap>(16, 0.75f, true)
+    private var sideCacheKey: Any? = null
+    private var sideCacheDoc: AnimDoc? = null
+
+    /** Shows node [t]'s result beside the scene (null: the side preview closes). */
+    fun setSidePreview(t: SidePreview?) {
+        if (_sidePreview.value == t) return
+        _sidePreview.value = t
+        if (t == null) { sideJob?.cancel(); sideJob = null; _sideFrame.value = null; sideRenderer = null; synchronized(sideCache) { sideCache.clear() }; return }
+        if (sideJob?.isActive == true) return
+        sideJob = viewModelScope.launch {
+            // the newest state only, a frame being drawn is finished first (playback is not held up by it)
+            kotlinx.coroutines.flow.combine(_sidePreview, _ui, _index) { p, u, i -> Triple(p, u, i) }
+                .conflate()
+                .collect { (p, u, i) ->
+                    if (p == null) return@collect
+                    val img = withContext(Dispatchers.Default) { sideFrameAt(p, u.doc, i, u.cameraView) }
+                    if (img != null && _sidePreview.value == p) _sideFrame.value = img
+                    else if (_sidePreview.value == p && u.doc.element(p.elId)?.mods?.firstOrNull { it.id == p.modId }?.graph?.node(p.node) == null) setSidePreview(null)
+                }
+        }
+    }
+
+    /** The whole frame [i] of [doc] with Node effect [p] showing its node (the Output: as it is). */
+    private fun sideFrameAt(p: SidePreview, doc: AnimDoc, i: Int, cameraView: Boolean): ImageBitmap? {
+        if (previews.isEmpty() && doc.elements.any { it.isSticker }) return null
+        val el = doc.element(p.elId) ?: return null
+        val m = el.mods.firstOrNull { it.id == p.modId } ?: return null
+        val g = m.graph ?: return null
+        val n = g.node(p.node) ?: return null
+        val view = if (n.type == com.subspace.stickerlab.anim.NodeLib.OUTPUT) null else n.id
+        val d = doc.updateElement(p.elId) { e -> e.updateMod(p.modId) { it.copy(on = true, graph = g.copy(view = view)) } }
+        val size = previewSize(doc)
+        // the same document object (no edit since), node and look: the frames drawn still hold
+        val key = listOf(System.identityHashCode(doc), p, size, cameraView, imagesVersion)
+        synchronized(sideCache) {
+            if (key != sideCacheKey || doc !== sideCacheDoc) { sideCache.clear(); sideCacheKey = key; sideCacheDoc = doc }
+            sideCache[i]?.let { return it }
+        }
+        val r = sideRenderer?.takeIf { it.size == size } ?: FrameRenderer(size, allowGpu = false).also { sideRenderer = it }
+        val img = runCatching { r.render(previewCache, d, i, d.output.frames, cameraView).asImageBitmap() }.getOrNull() ?: return null
+        synchronized(sideCache) {
+            if (key == sideCacheKey && doc === sideCacheDoc) {
+                sideCache[i] = img
+                while (sideCache.size > SIDE_CACHE) sideCache.remove(sideCache.keys.first())
+            }
+        }
+        return img
     }
 
     /** Renders a short loop of every motion on the selected sticker (or the first one) for the Add motion menu. */
@@ -4436,6 +4658,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         /** Edge of the hierarchy rows' previews. */
         const val LAYER_PREVIEW = 96
         const val THUMB_FRAMES = 12
+        /** Frames the split preview keeps drawn. */
+        const val SIDE_CACHE = 24
+        /** The blend menu's pictures drawn together: pixels of them at once (all of them at the usual sizes), and the gap between two. */
+        private const val BLEND_SHEET_PIXELS = 40 * 96 * 96
+        private const val BLEND_SHEET_GAP = 2
         /** The add menus show newly drawn previews at most this often (ns). */
         private const val THUMB_PUBLISH_NS = 150_000_000L
         /** Background variation previews: size (pixels) and frames per loop. */

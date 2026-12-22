@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Link
@@ -138,7 +140,12 @@ fun PropertyPopupContent(
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier.padding(vertical = 4.dp),
     ) {
-        FilledTonalButton(onClick = { vm.copy(path) }, modifier = Modifier.height(34.dp)) {
+        // an effect's actions in the colors the nodes' menus use ([ACT_COPY]…)
+        FilledTonalButton(
+            onClick = { vm.copy(path) }, modifier = Modifier.height(34.dp),
+            colors = if (type != Props.Type.EFFECT) androidx.compose.material3.ButtonDefaults.filledTonalButtonColors()
+            else androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(containerColor = ACT_COPY.copy(alpha = 0.14f), contentColor = ACT_COPY),
+        ) {
             Icon(Icons.Filled.ContentCopy, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Copy", fontSize = 12.sp)
         }
         if (drivable) FilterChip(
@@ -170,20 +177,37 @@ fun PropertyPopupContent(
             },
             label = { Text("↔ Range", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
         )
+        if (ranged) FilterChip(
+            path in doc.freeSlides || com.subspace.stickerlab.data.Variables.boundTo(doc, path)?.free == true, { vm.toggleFreeSlide(path) },
+            label = { Text("⇢ Free slide", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+        )
+        // an effect or a motion: a favorite of the add menus (starred there)
+        val favorite = when {
+            path.split('/').size != 4 -> null
+            type == Props.Type.EFFECT -> doc.element(Props.elementOf(path))?.mod(path.substringAfterLast('/'))?.let { com.subspace.stickerlab.data.Favorites.of(it) }
+            type == Props.Type.MOTION -> com.subspace.stickerlab.data.Favorites.motion(path.substringAfterLast('/'))
+            else -> null
+        }
+        if (favorite != null) {
+            val on = favorite in LocalFavorites.current
+            IconAction(
+                NodeAction(if (on) "Remove from the favorites" else "Add to the favorites", if (on) Icons.Filled.Star else Icons.Filled.StarBorder, FavoriteGold) {},
+                Modifier.width(48.dp).height(34.dp),
+            ) { vm.toggleFavorite(favorite) }
+        }
         if (type == Props.Type.EFFECT) {
             val elId = Props.elementOf(path) ?: ""
             // the whole list (`e/<id>/x`) or one effect
             val all = path.split('/').size == 3
             val modId = path.substringAfterLast('/')
-            if (!all) TextButton(onClick = { vm.select(elId); vm.duplicateMod(modId) }) { Text("Duplicate", fontSize = 12.sp) }
+            val iconSize = Modifier.width(48.dp).height(34.dp)
+            if (!all) IconAction(NodeAction("Duplicate", Icons.Filled.LibraryAdd, ACT_COPY) {}, iconSize) { vm.select(elId); vm.duplicateMod(modId) }
             // into an FX Bundle under the element (not for a bundle's own effects or the camera's)
             val owner = doc.element(elId)
             if (owner != null && owner.kind != com.subspace.stickerlab.data.ElementKind.FX_BUNDLE && owner.id != com.subspace.stickerlab.data.AnimDoc.CAMERA_ID) {
-                TextButton(onClick = { vm.packMods(elId, if (all) null else listOf(modId)); onClose() }) {
-                    Icon(Icons.Filled.Inventory2, null, Modifier.size(16.dp)); Text(if (all) " Pack all" else " Pack", fontSize = 12.sp)
-                }
+                IconAction(NodeAction(if (all) "Pack all" else "Pack", Icons.Filled.Inventory2, GROUP_COLOR) {}, iconSize) { vm.packMods(elId, if (all) null else listOf(modId)); onClose() }
             }
-            if (!all) TextButton(onClick = { vm.select(elId); vm.deleteMod(modId); onClose() }, colors = DangerText()) {
+            if (!all) TextButton(onClick = { vm.select(elId); vm.deleteMod(modId); onClose() }, modifier = Modifier.height(34.dp), colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = ACT_DELETE)) {
                 Icon(Icons.Filled.Delete, null, Modifier.size(16.dp)); Text(" Delete", fontSize = 12.sp)
             }
         }
@@ -217,15 +241,16 @@ fun PropertyPopupContent(
                     Text(preview(e), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (type == Props.Type.EFFECT) {
-                    MiniButton(Icons.Filled.LibraryAdd, "Add as new effect") { vm.pasteEffectsAsNew(e, Props.elementOf(path) ?: return@MiniButton) }
+                    MiniButton(Icons.Filled.LibraryAdd, "Add as new effect", tint = ACT_COPY) { vm.pasteEffectsAsNew(e, Props.elementOf(path) ?: return@MiniButton) }
                 }
                 val pasteLabel = when {
                     type != Props.Type.EFFECT -> "Paste"
                     path.split('/').size == 3 -> "Replace all effects"
                     else -> "Overwrite this effect"
                 }
-                MiniButton(Icons.Filled.ContentPaste, pasteLabel) { vm.paste(e, path) }
-                MiniButton(Icons.Filled.Link, "Link to it (live)", enabled = canLink) { vm.linkFrom(e, path) }
+                val fxTint = { c: Color -> if (type == Props.Type.EFFECT) c else Color.Unspecified }
+                MiniButton(Icons.Filled.ContentPaste, pasteLabel, tint = fxTint(ACT_COPY)) { vm.paste(e, path) }
+                MiniButton(Icons.Filled.Link, "Link to it (live)", enabled = canLink, tint = fxTint(ACT_LINK)) { vm.linkFrom(e, path) }
             }
         }
     }
@@ -282,7 +307,7 @@ fun PropertyPopupContent(
             }
         }
     }
-    val linkSlot = slots[ClipKind.LINK].orEmpty().filter { it.link != null && Links.compatible(it.link.source, path) }
+    val linkSlot = slots[ClipKind.LINK].orEmpty().filter { s -> s.link.let { l -> l != null && Links.compatible(l.source, path) } }
     if (linkSlot.isNotEmpty()) Foldout("pp/cliplinks", "Clipboard: links (${linkSlot.size})", Icons.Filled.Link) {
         linkSlot.forEach { e ->
             Row(verticalAlignment = Alignment.CenterVertically) {

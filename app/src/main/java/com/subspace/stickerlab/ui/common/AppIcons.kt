@@ -23,6 +23,50 @@ object AppIcons {
         }
     }
 
+    /** The layer hierarchy: rows of a thumbnail and a name, two of them indented under the first (no boxes joined by wires: that is the node system's icon). */
+    val Hierarchy: ImageVector by lazy {
+        icon("Hierarchy") {
+            fun box(x0: Float, y0: Float, x1: Float, y1: Float, alpha: Float = 1f) = path(fill = SolidColor(Color.Black), fillAlpha = alpha) {
+                // rounded by 1
+                moveTo(x0 + 1f, y0); lineTo(x1 - 1f, y0); quadTo(x1, y0, x1, y0 + 1f); lineTo(x1, y1 - 1f); quadTo(x1, y1, x1 - 1f, y1)
+                lineTo(x0 + 1f, y1); quadTo(x0, y1, x0, y1 - 1f); lineTo(x0, y0 + 1f); quadTo(x0, y0, x0 + 1f, y0); close()
+            }
+            box(2f, 3f, 7f, 8f); box(9f, 4.25f, 22f, 6.75f)
+            // the indent's guide
+            path(fill = SolidColor(Color.Black), fillAlpha = 0.4f) { moveTo(3.75f, 9.5f); lineTo(5.25f, 9.5f); lineTo(5.25f, 21f); lineTo(3.75f, 21f); close() }
+            box(8f, 10f, 12f, 14f); box(14f, 10.9f, 22f, 13.1f, 0.65f)
+            box(8f, 17f, 12f, 21f); box(14f, 17.9f, 22f, 20.1f, 0.65f)
+        }
+    }
+
+    /** Adding under a card: the card on top, the new one with a plus under it. */
+    val AddUnder: ImageVector by lazy {
+        icon("AddUnder") {
+            val ink = SolidColor(Color.Black)
+            fun PathBuilder.box(x0: Float, y0: Float, x1: Float, y1: Float) { moveTo(x0, y0); lineTo(x1, y0); lineTo(x1, y1); lineTo(x0, y1); close() }
+            path(fill = ink, fillAlpha = 0.55f) { box(2f, 1.5f, 22f, 6.5f) }
+            path(stroke = ink, strokeLineWidth = 1.5f, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) { box(2.75f, 9.75f, 21.25f, 21.75f) }
+            path(fill = ink) { box(11f, 12f, 13f, 19.5f) }
+            path(fill = ink) { box(8.25f, 14.75f, 15.75f, 16.75f) }
+        }
+    }
+
+    /** Settings beside a picture: a frame with sliders down its right side, the rest of it lighter. */
+    val SideSettings: ImageVector by lazy {
+        icon("SideSettings") {
+            val ink = SolidColor(Color.Black)
+            fun PathBuilder.box(x0: Float, y0: Float, x1: Float, y1: Float) { moveTo(x0, y0); lineTo(x1, y0); lineTo(x1, y1); lineTo(x0, y1); close() }
+            // the frame, the picture on the left
+            path(stroke = ink, strokeLineWidth = 1.7f, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) { box(2f, 4f, 22f, 20f) }
+            path(fill = ink, fillAlpha = 0.35f) { box(2.8f, 4.8f, 10.5f, 19.2f) }
+            // three sliders, each with its knob
+            for ((y, k) in listOf(8f to 18f, 12f to 14.5f, 16f to 17f)) path(fill = ink) {
+                box(12.5f, y - 0.6f, 20f, y + 0.6f)
+                box(k - 1.1f, y - 1.6f, k + 1.1f, y + 1.6f)
+            }
+        }
+    }
+
     /** A deformed circle (sticker shape) with a lighter outer border around it. */
     val BorderBlob: ImageVector by lazy {
         // closed cubic blob: start point, then (c1, c2, end) triples

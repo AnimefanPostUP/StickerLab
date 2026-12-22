@@ -1,7 +1,7 @@
 # Adding an effect (quick recipe for agents)
 
 Read `EFFECTS-GUIDE.md` (repo root) for the full rules; this is the short path. Paths are relative to
-`app/src/main/java/com/subspace/stickerlab/`. New effects live in **`anim/ext/`**, apart from the
+`core/src/main/java/com/subspace/stickerlab/` (`anim/`, `data/`, `gif/`) and `app/src/main/java/com/subspace/stickerlab/` (`ui/`). New effects live in **`anim/ext/`**, apart from the
 older `GenFx*.kt` sets.
 
 ## 3 steps

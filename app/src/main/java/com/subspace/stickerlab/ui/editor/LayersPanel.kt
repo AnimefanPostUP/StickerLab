@@ -1,7 +1,8 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.LibraryAdd
+import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.holdHint
-import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.HourglassEmpty
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -62,7 +64,6 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -186,21 +187,21 @@ fun LayersPanel(
     slots: Map<ClipKind, List<ClipEntry>>,
     onAddFromGallery: () -> Unit,
     onAddFromFiles: () -> Unit,
-    headerEnd: @Composable RowScope.() -> Unit = {},
+    /** Left of New: the small hierarchy's switch. */
+    headerStart: @Composable RowScope.() -> Unit = {},
 ) {
     val doc = ui.doc
     var addMenu by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    headerStart()
     Box {
-        FilledTonalButton(onClick = { addMenu = true }, modifier = Modifier.height(34.dp), enabled = !ui.importing) {
-            Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("New", fontSize = 12.sp)
-        }
+        AddPill(Icons.Filled.Add, "New element", !ui.importing, Modifier.size(width = 42.dp, height = 34.dp)) { addMenu = true }
         AddElementMenu(addMenu, { addMenu = false }, vm, onAddFromGallery, onAddFromFiles)
     }
-    headerEnd()
+    DuplicatePill(ui, vm, Modifier.size(width = 42.dp, height = 34.dp))
+    CameraRow(ui, vm, Modifier.weight(1f))
     }
     Spacer(Modifier.height(4.dp))
-    CameraRow(ui, vm)
     val rows = tree(doc)
     // row bounds (top, bottom) in root coordinates, to find the row under the finger
     val bounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
@@ -367,8 +368,9 @@ private fun LayerRow(
             .zIndex(if (dragging) 1f else 0f)
             .graphicsLayer {
                 translationY = dragOffset
-                if (dragging) { shadowElevation = 12f; alpha = 0.92f; scaleX = 1.02f; scaleY = 1.02f }
+                if (dragging) { scaleX = 1.02f; scaleY = 1.02f }
             }
+            .grabbed(dragging, shape, start = indent, vertical = 2.dp)
             .holdHint(holdMark)
             .pointerInput(el.id) {
                 detectDragGesturesAfterLongPress(
@@ -525,51 +527,48 @@ private fun LayerRow(
 }
 
 /**
- * The fixed Camera on top of the list: not moved, deleted or nested. Its motion moves the whole
- * scene, its effects (FX tab) work on the finished picture; the eye switches both off.
+ * The fixed Camera, a short row beside New: not moved, deleted or nested. Its motion moves the whole
+ * scene, its effects (FX tab) work on the finished picture; the camera button previews through it,
+ * the eye switches both off.
  */
 @Composable
-private fun CameraRow(ui: EditorUi, vm: EditorViewModel) {
+private fun CameraRow(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Modifier) {
     val cam = ui.doc.camera
     val selected = ui.selected?.id == cam.id
     val shape = RoundedCornerShape(10.dp)
     val c = MaterialTheme.colorScheme
     val motions = if (cam.motion.on) cam.motion.components().count { cam.motion.isOn(it) } else 0
     val fx = cam.mods.count { it.on } + if (cam.adjust.isDefault) 0 else 1
+    val has = listOfNotNull(
+        if (motions > 0) "$motions motion" + (if (motions > 1) "s" else "") else null,
+        if (fx > 0) "$fx FX" else null,
+    ).joinToString(" · ")
     Row(
-        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp).height(46.dp).clip(shape)
+        modifier.height(34.dp).clip(shape)
             .background(if (selected) c.secondaryContainer else c.surfaceVariant.copy(alpha = 0.3f))
             .border(if (selected) 2.dp else 1.dp, if (selected) c.primary else c.outlineVariant, shape)
             .clickable { vm.select(cam.id) }
-            .padding(horizontal = 8.dp)
+            .padding(start = 8.dp, end = 2.dp)
             .alpha(if (cam.visible) 1f else 0.5f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.Videocam, null, Modifier.size(22.dp), tint = c.primary)
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Camera", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(
-                when {
-                    motions == 0 && fx == 0 -> "The view of the export: its motion and FX"
-                    else -> listOfNotNull(
-                        if (motions > 0) "$motions motion" + (if (motions > 1) "s" else "") else null,
-                        if (fx > 0) "$fx effect" + (if (fx > 1) "s" else "") else null,
-                    ).joinToString(" · ") + if (ui.cameraView) " · previewing" else " · tap View to preview"
-                },
-                fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, color = c.onSurfaceVariant,
-            )
-        }
-        // preview through the camera (as exported) / the scene itself
-        FilterChip(
-            ui.cameraView, { vm.setCameraView(!ui.cameraView) },
-            label = { Text(if (ui.cameraView) "Camera view" else "View", fontSize = 11.sp) },
-            leadingIcon = { Icon(if (ui.cameraView) Icons.Filled.Videocam else Icons.Filled.VideocamOff, null, Modifier.size(14.dp)) },
-            modifier = Modifier.height(28.dp),
+        Text("Camera", fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(
+            has, fontSize = 10.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            color = c.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 6.dp),
         )
-        IconButton(onClick = { vm.edit { it.updateElement(cam.id) { e -> e.copy(visible = !e.visible) } } }) {
-            Icon(if (cam.visible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (cam.visible) "Camera on" else "Camera off", Modifier.size(20.dp))
-        }
+        // preview through the camera (as exported) / the scene itself
+        Icon(
+            if (ui.cameraView) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
+            if (ui.cameraView) "Previewing through the camera" else "Preview through the camera",
+            Modifier.size(30.dp).clip(CircleShape).background(if (ui.cameraView) c.primaryContainer else Color.Transparent)
+                .clickable { vm.setCameraView(!ui.cameraView) }.padding(6.dp),
+            tint = if (ui.cameraView) c.onPrimaryContainer else c.onSurfaceVariant,
+        )
+        Icon(
+            if (cam.visible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (cam.visible) "Camera on" else "Camera off",
+            Modifier.size(30.dp).clip(CircleShape).clickable { vm.edit { it.updateElement(cam.id) { e -> e.copy(visible = !e.visible) } } }.padding(6.dp),
+        )
     }
 }
 
@@ -618,14 +617,30 @@ fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel
     }
 }
 
-/** Green of the small hierarchy's + (add an element). */
+/** Green of the hierarchies' + (add an element). */
 private val ADD_GREEN = androidx.compose.ui.graphics.Color(0xFF2E7D32)
+
+/** A hierarchy's button for a new element, just its [icon]: white on [color]. */
+@Composable
+private fun AddPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, modifier: Modifier, color: Color = ADD_GREEN, onClick: () -> Unit) {
+    Box(
+        modifier.clip(RoundedCornerShape(17.dp)).background(color.copy(alpha = if (enabled) 1f else 0.35f)).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, Modifier.size(18.dp), tint = Color.White.copy(alpha = if (enabled) 1f else 0.6f)) }
+}
+
+/** Duplicates the selected element with its content (not the Camera), in the color copying has everywhere. */
+@Composable
+private fun DuplicatePill(ui: EditorUi, vm: EditorViewModel, modifier: Modifier) {
+    val sel = ui.selected?.takeIf { it.id != AnimDoc.CAMERA_ID }
+    AddPill(Icons.Filled.LibraryAdd, "Duplicate the selected element", sel != null, modifier, androidx.compose.ui.graphics.lerp(ACT_COPY, Color.Black, 0.3f)) { sel?.let { vm.duplicateElement(it.id) } }
+}
 
 /**
  * A small hierarchy beside the panel: tap a row to select its element, tap the selected one
  * again to show / hide it, hold a row to fold / unfold what is inside it; scrolls. The Camera
  * sits on top: tap it to select it, tap it again to preview through it (View) or not. The green +
- * at the bottom adds an element (the Layers tab's New menu). An effect dragged by its handle in
+ * at the bottom adds an element (the Layers tab's New menu), the button beside it duplicates the selected one. An effect dragged by its handle in
  * the Effects tab can be dropped on a row: the row lights up, and the effect moves to that element
  * ([FxDragDrop]). Nothing else (no dragging of rows or menus: that is the Layers tab).
  */
@@ -737,14 +752,13 @@ fun MiniHierarchy(
             }
         }
     }
-    // add an element
-    Box(Modifier.fillMaxWidth().padding(4.dp), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(14.dp)).background(ADD_GREEN)
-                .clickable(enabled = !ui.importing) { addMenu = true },
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Filled.Add, "Add an element", Modifier.size(18.dp), tint = androidx.compose.ui.graphics.Color.White) }
-        AddElementMenu(addMenu, { addMenu = false }, vm, onAddFromGallery, onAddFromFiles)
+    // add an element, duplicate the selected one
+    Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.weight(1f)) {
+            AddPill(Icons.Filled.Add, "Add an element", !ui.importing, Modifier.fillMaxWidth().height(28.dp)) { addMenu = true }
+            AddElementMenu(addMenu, { addMenu = false }, vm, onAddFromGallery, onAddFromFiles)
+        }
+        DuplicatePill(ui, vm, Modifier.weight(1f).height(28.dp))
     }
     }
 }
