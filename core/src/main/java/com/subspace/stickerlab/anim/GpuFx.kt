@@ -98,11 +98,18 @@ object GpuFx {
     }
 
     /**
+     * How often this thread drew nodes on the GPU ([render], [keep]). Each time leaves the nodes it
+     * drew empty, so a node recorded before must not be counted on once this has changed.
+     */
+    val drawn: ThreadLocal<IntArray> = ThreadLocal.withInitial { IntArray(1) }
+
+    /**
      * A new [w] × [h] software bitmap with what [draw] draws (on a transparent GPU canvas), with
      * [effect] applied to all of it; null = not done (draw on the CPU instead). Calls are
      * serialized (one GPU, shared targets).
      */
     fun render(w: Int, h: Int, effect: RenderEffect? = null, draw: (Canvas) -> Unit): Bitmap? {
+        drawn.get()!![0]++
         if (!enabled || broken || w <= 0 || h <= 0) return null
         if (parallel && NativeCore.available && android.os.Build.VERSION.SDK_INT >= 34) {
             return try { renderOwn(w, h, effect, draw) } catch (t: Throwable) { fail(t); null }
@@ -130,6 +137,7 @@ object GpuFx {
      */
     fun keep(node: RenderNode, w: Int, h: Int): Pair<HardwareBuffer, Bitmap>? {
         if (!available || android.os.Build.VERSION.SDK_INT < 34) return null
+        drawn.get()!![0]++
         val t0 = System.nanoTime()
         try { return keepOwn(node, w, h) } finally {
             val took = System.nanoTime() - t0

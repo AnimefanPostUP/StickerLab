@@ -35,10 +35,10 @@ class Grabbed(val layer: Layer, val pad: Float, val bounds: RectF, val wrapX: Fl
 }
 
 /**
- * Gives Grab texture nodes their pictures while a frame is drawn on this thread. A stored picture is
- * drawn when it is asked for (its element with the effects up to the Grab pass node), not when its
- * element happens to be drawn: so it does not matter which comes first, whether the element's layer
- * was kept from an earlier frame, or whether the element is hidden.
+ * Gives Grab texture nodes their pictures while a frame is drawn on this thread. An element drawn
+ * before its picture is read hands a copy of it over ([Lookup.copied]): nothing is drawn twice. Else
+ * (it comes later, is hidden, or its layer was kept from an earlier frame) the picture is drawn when
+ * it is asked for: its element with the effects up to the Grab pass node.
  */
 object GrabPass {
     /** [name] as the element with seed [seed] ([ModContext.seed]) reads it. */
@@ -48,6 +48,10 @@ object GrabPass {
         val onScreen: Boolean
         /** The pictures are recorded for the GPU: a software canvas cannot draw them. */
         val gpu: Boolean
+        /** A copy of what Grab pass [node] of effect [m], running in [ctx], stores is needed. */
+        fun wants(ctx: ModContext, m: com.subspace.stickerlab.data.VisualMod, node: String): Boolean
+        /** That copy: [layer], as big as [ctx]'s. */
+        fun copied(ctx: ModContext, m: com.subspace.stickerlab.data.VisualMod, node: String, layer: Layer)
     }
 
     val current = ThreadLocal<Lookup?>()

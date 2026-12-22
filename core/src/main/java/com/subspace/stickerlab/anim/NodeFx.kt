@@ -23,6 +23,7 @@ fun Effects.drawNodeFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     // a Repeat node: the graph drawn once per pass, each over the ones before
     val passes = if (plan.repeat >= 0) Math.round(vals[plan.repeat]).coerceIn(1, NodeEnv.MAX_PASSES) else 1
     if (passes == 1 && plan.repeat < 0) {
+        env.copies = env.wantedGrabs(plan)
         if (!NodeGpu.run(this, plan, env, vals, c)) NodeCpu.run(this, plan, env, vals, c)
         return Effects.Out.DRAWN
     }
@@ -127,6 +128,19 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
         else if (id.startsWith(NodeData.BONE_PIC)) NodeData.boneWeights(this, id.removePrefix(NodeData.BONE_PIC))
         else NodePictures.current.get()?.invoke(id)
     }
+
+    /** The Grab pass nodes (id → image of the plan) whose pictures are to be copied out of this run ([copied]). */
+    var copies: Map<String, Int> = emptyMap()
+
+    /** The grab passes of [plan] that something in the frame reads and has no copy of yet. */
+    fun wantedGrabs(plan: NodePlan): Map<String, Int> {
+        if (plan.grabs.isEmpty()) return emptyMap()
+        val l = GrabPass.current.get() ?: return emptyMap()
+        return plan.grabs.filterKeys { l.wants(ctx, m, it) }
+    }
+
+    /** Hands over [layer] (this effect's size), what Grab pass [node] stores, as it was drawn for the element. */
+    fun copied(node: String, layer: Layer) { GrabPass.current.get()?.copied(ctx, m, node, layer) }
 
     /** Draws what Grab texture image [g] reads into [c] (layer pixels); nothing when there is no such grab pass. */
     fun drawGrab(c: Canvas, g: ImgSrc.Grab) {

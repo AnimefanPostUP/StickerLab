@@ -65,6 +65,28 @@ class GrabPassTest {
         assertEquals("not where the source is", 0, alpha(b, 24))
     }
 
+    /** Copied while the shape is drawn = drawn again for the reader (the shape hidden). */
+    @Test fun theCopyIsThePictureDrawnApart() {
+        val shown = render(doc(shape("a", 0.25f, listOf(store("G"))), camera = listOf(read("G"))))
+        val apart = render(doc(shape("a", 0.25f, listOf(store("G")), visible = false), camera = listOf(read("G"))))
+        assertTrue(alpha(shown, 24) > 200)
+        for (y in 0 until 96) for (x in 0 until 96) assertTrue("$x,$y", kotlin.math.abs(alpha(shown, x, y) - alpha(apart, x, y)) <= 2)
+    }
+
+    /** A grab pass whose image does not reach the Output is copied too; unread, its stages do not run. */
+    @Test fun aSideBranchIsStored() {
+        val g = NodeGraph(
+            listOf(GNode("c", "rgb"), GNode("s", Grabs.STORE, ref = "G"), GNode("o", NodeLib.OUTPUT)),
+            listOf(GLink("c", "color", "s", "image")),
+        )
+        val m = fx(g).copy(colors = mapOf("c.color" to Color.GREEN))
+        val plan = NodePlans.of(g, m)
+        assertEquals(setOf("s"), plan.grabs.keys)
+        assertTrue(plan.run(false).size < plan.run(true).size)
+        val b = render(doc(shape("a", 0.25f, listOf(m)), camera = listOf(read("G"))))
+        assertEquals(Color.GREEN, b.getPixel(24, 48))
+    }
+
     @Test fun missingAndSelfReadingGrabsAreEmpty() {
         assertEquals(0, alpha(render(doc(shape("r", 0.5f, listOf(read("none"))))), 48))
         val loop = fx(NodeGraph(

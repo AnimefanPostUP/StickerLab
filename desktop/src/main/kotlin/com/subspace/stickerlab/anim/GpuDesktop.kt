@@ -20,6 +20,7 @@ object GpuFx {
 
     val available: Boolean get() = false
 
+    val drawn: ThreadLocal<IntArray> = ThreadLocal.withInitial { IntArray(1) }
     fun render(w: Int, h: Int, effect: RenderEffect? = null, draw: (Canvas) -> Unit): Bitmap? = null
 
     fun keep(node: RenderNode, w: Int, h: Int): Pair<HardwareBuffer, Bitmap>? = null

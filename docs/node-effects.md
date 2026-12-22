@@ -333,8 +333,13 @@ A **Grab pass** node stores the image linked into it under a name ("Grab 1"); **
 of that name give it back anywhere in the scene: a later effect of the same element, another
 element, or the camera's effects (`data/Grabs.kt`, `anim/GrabPass.kt`).
 
-- The picture is drawn when it is read (the element with its effects up to the Grab pass), not when
-  the element is drawn. So the order does not matter, and the element may be hidden.
+- An element drawn before its picture is read (always so for the camera) hands over a copy as its
+  effect runs; nothing is drawn twice. Else (drawn later, hidden, or its layer kept from an earlier
+  frame) the picture is drawn when it is read: the element with its effects up to the Grab pass, kept
+  in the preview's layer cache. So the order does not matter.
+- On the GPU the copy is the element's own render node. Drawing nodes on their own (a read back, a
+  kept layer) empties them (`GpuFx.drawn`): a frame where that happened after a copy was read is
+  recorded again without copies.
 - *In the frame*: the image lies where its element is; for the camera, where the camera shows it.
   *Fit element*: the source element's box stretched over the reader's box.
 - A copied element reads its own grab pass first, else the first of that name in the scene.
