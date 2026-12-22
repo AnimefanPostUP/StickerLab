@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -185,11 +186,9 @@ import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.VisualMod
 import com.subspace.stickerlab.ui.common.ColorRow
-import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.CompactToggle
 import com.subspace.stickerlab.ui.common.LocalPropHost
 import com.subspace.stickerlab.ui.common.SectionBox
-import com.subspace.stickerlab.ui.common.Tracks
 
 /**
  * The visual effects of the selected element: a stack of modifiers (any kind, several of a
@@ -472,13 +471,20 @@ private fun ModCard(
                 contentAlignment = Alignment.Center,
             ) { Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Close the settings" else "Open the settings", Modifier.size(20.dp)) }
             Column(Modifier.weight(1f).padding(start = 2.dp)) {
+                // the name, how much of the effect shows beside it
+                Row(Modifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "${count - index}. ${m.title}" + if (linked) " ⛓" else "",
-                    Modifier.fillMaxWidth().padding(start = 2.dp), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                    Modifier.weight(1f).padding(start = 2.dp, end = 4.dp), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textDecoration = if (m.on) null else TextDecoration.LineThrough,
                     color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                 )
+                com.subspace.stickerlab.ui.common.MiniSlider(
+                    "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
+                    Icons.Filled.Opacity, { v -> "${Math.round(v * 100f)}%" }, Props.modParam(elId, m.id, "@opacity"), Modifier.width(94.dp).fillMaxHeight(),
+                )
+                }
                 Row(Modifier.fillMaxWidth().padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                     // the blend mode: tap for the menu of them (open / closed; ◀ ▶ in it step through them)
                     var blendMenu by remember { mutableStateOf(false) }
@@ -604,14 +610,10 @@ private fun ModCard(
             }
         }
         // how it is combined with the picture
-        // (the blend mode: on the effect's bar)
+        // (the blend mode and the opacity: on the effect's bar)
         val elKind = ui.doc.element(elId)?.kind ?: com.subspace.stickerlab.data.ElementKind.STICKER
-        val mixPart = SettingPart(boxKey("mix"), "Mixing", (if (particles) 3 else 2) + (if (cutParam != null) 1 else 0)) {
+        val mixPart = SettingPart(boxKey("mix"), "Mixing", (if (particles) 2 else 1) + (if (cutParam != null) 1 else 0)) {
             cutParam?.let { params(listOf(it)) }
-            CompactSlider(
-                "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
-                icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(elId, m.id, "@opacity"),
-            )
             var mixInfo by remember { mutableStateOf(false) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.weight(1f)) { CompactToggle("Shape only", m.clip) { v -> set(m.copy(clip = v), false) } }

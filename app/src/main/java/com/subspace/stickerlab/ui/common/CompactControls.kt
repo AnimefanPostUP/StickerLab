@@ -401,6 +401,7 @@ fun CompactSlider(
     onChange: (Float) -> Unit,
     onCommit: () -> Unit,
     format: String = "%.2f",
+    /** null = one fitting the label. */
     icon: ImageVector? = null,
     track: SliderTrack = Tracks.Plain,
     enabled: Boolean = true,
@@ -415,6 +416,7 @@ fun CompactSlider(
     kind: SliderKind? = null,
 ) {
     val sk = kind ?: remember(label, format) { sliderKindOf(label, format) }
+    val image = icon ?: remember(label) { com.subspace.stickerlab.ui.editor.paramIcon("", label) }
     val doubleTap = LocalDoubleTapReset.current
     val host = LocalPropHost.current
     val linked = propPath != null && host?.linked(propPath) == true
@@ -441,11 +443,11 @@ fun CompactSlider(
         val t = if (span > 0f) ((value - range.start) / span).coerceIn(0f, 1f) else 0f
         val zeroT = if (range.start < 0f && range.endInclusive > 0f) -range.start / span else 0f
         Row(
-            Modifier.packable().fillMaxWidth().padding(vertical = 1.dp).height(34.dp).clip(shape)
+            Modifier.packable().fillMaxWidth().padding(vertical = 1.dp).height(28.dp).clip(shape)
                 .background(c.surfaceVariant.copy(alpha = 0.45f))
                 .then(if (sk.tint != null) Modifier.background(sk.tint.copy(alpha = sk.bg)) else Modifier)
                 .drawBehind {
-                    drawSliderBar(track, t, zeroT, accent, c.surface, c.outline, 7f, handle = enabled)
+                    drawSliderBar(track, t, zeroT, accent, c.surface, c.outline, 5f, handle = enabled)
                     // off: faded
                     if (!enabled) drawRect(c.surface.copy(alpha = 0.6f))
                 }
@@ -458,13 +460,11 @@ fun CompactSlider(
             Row(
                 Modifier.weight(1f).fillMaxHeight()
                     .then(if (onToggle != null) Modifier.clickable { onToggle(!enabled) } else if (onMark != null) Modifier.clickable { onMark() } else Modifier)
-                    .padding(start = 8.dp, bottom = 5.dp),
+                    .padding(start = 7.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (icon != null) {
-                    Icon(icon, null, Modifier.size(13.dp), tint = if (marked || (onToggle != null && enabled)) c.primary else c.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.45f))
-                    Spacer(Modifier.width(5.dp))
-                }
+                Icon(image, null, Modifier.size(14.dp), tint = if (marked || (onToggle != null && enabled)) c.primary else c.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.45f))
+                Spacer(Modifier.width(4.dp))
                 Text(
                     label + (if (isDriven) " ∿" else "") + if (isInput) " ✎" else "", fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
@@ -476,11 +476,11 @@ fun CompactSlider(
             }
             if (!doubleTap && changed) Icon(
                 Icons.Filled.RestartAlt, "Reset $label",
-                Modifier.padding(bottom = 5.dp).size(22.dp).clip(RoundedCornerShape(11.dp)).clickable { reset() }.padding(4.dp), tint = c.onSurfaceVariant,
+                Modifier.padding(bottom = 4.dp).size(20.dp).clip(RoundedCornerShape(11.dp)).clickable { reset() }.padding(4.dp), tint = c.onSurfaceVariant,
             )
             // the value takes taps over the bar's whole height
             Box(
-                Modifier.fillMaxHeight().combinedClickable(onClick = onValue, onLongClick = { typing = true }).padding(start = 8.dp, end = 8.dp, bottom = 5.dp),
+                Modifier.fillMaxHeight().combinedClickable(onClick = onValue, onLongClick = { typing = true }).padding(start = 8.dp, end = 7.dp, bottom = 4.dp),
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Text(
@@ -568,6 +568,46 @@ fun CompactSlider(
     if (typing) NumberEntryDialog(label, value, recommended = range) { v ->
         typing = false
         if (v != null) { if (!enabled) onToggle?.invoke(true); onChange(v); onCommit() }
+    }
+}
+
+/**
+ * A small slider beside a title: [icon] and the value in a bar as big as [modifier] makes it, dragged
+ * like [CompactSlider]. A tap opens the property popup of [propPath] (none: types a number), a double
+ * tap resets it (with that setting on).
+ */
+@Composable
+fun MiniSlider(
+    label: String, value: Float, range: ClosedFloatingPointRange<Float>, default: Float, onChange: (Float) -> Unit, onCommit: () -> Unit,
+    icon: ImageVector, valueText: (Float) -> String, propPath: String? = null, modifier: Modifier = Modifier,
+) {
+    val host = LocalPropHost.current
+    val c = MaterialTheme.colorScheme
+    var typing by remember { mutableStateOf(false) }
+    val tap by rememberUpdatedState({ if (propPath != null && host != null) host.open(propPath) else typing = true })
+    val reset by rememberUpdatedState({ onChange(default); onCommit() })
+    val doubleTap = LocalDoubleTapReset.current
+    val span = range.endInclusive - range.start
+    val t = if (span > 0f) ((value - range.start) / span).coerceIn(0f, 1f) else 0f
+    Row(
+        modifier.clip(RoundedCornerShape(5.dp)).background(c.surfaceVariant)
+            .drawBehind { drawSliderBar(Tracks.Plain, t, 0f, c.primary, c.surface, c.outline, 3f) }
+            .pointerInput(doubleTap) { detectTapGestures(onTap = { tap() }, onDoubleTap = if (doubleTap) ({ reset() }) else null) }
+            .slideBy(value, range, onChange, onCommit)
+            .padding(start = 5.dp, end = 5.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, label, Modifier.size(11.dp), tint = c.onSurfaceVariant)
+        Spacer(Modifier.weight(1f))
+        val linked = propPath != null && host?.linked(propPath) == true
+        Text(
+            valueText(value) + if (propPath != null && host?.driven(propPath) == true) " ∿" else "", fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1, fontWeight = FontWeight.Medium,
+            color = if (linked) c.tertiary else if (value != default) c.primary else c.onSurfaceVariant,
+        )
+    }
+    if (typing) NumberEntryDialog(label, value, recommended = range) { v ->
+        typing = false
+        if (v != null) { onChange(v); onCommit() }
     }
 }
 

@@ -65,7 +65,7 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>) {
     if (shown.size > 1) Column(Modifier.clip(shape).background(c.surfaceVariant)) {
         shown.forEachIndexed { n, b ->
             Box(
-                Modifier.size(width = 30.dp, height = 32.dp).clip(shape).background(if (n == i) c.primary else Color.Transparent)
+                Modifier.size(width = 30.dp, height = 28.dp).clip(shape).background(if (n == i) c.primary else Color.Transparent)
                     .clickable(onClickLabel = b.label) { Folds.setIndex(navKey, n) },
                 contentAlignment = Alignment.Center,
             ) { Icon(b.icon, b.label, Modifier.size(18.dp), tint = if (n == i) c.onPrimary else c.onSurfaceVariant) }
