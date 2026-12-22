@@ -155,6 +155,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -222,7 +223,7 @@ fun EffectsPanel(
                 } + "Effects are modifiers: add as many as you like (also several of one kind). " +
                     "The list reads like Layers: the bottom effect is applied first, right on the element, and each one above " +
                     "works on the result below it, so the top one is applied last (on top of all the others).\n\n" +
-                    "Change the order with the arrows or drag an effect by its handle (⠿). The arrow into the gap on an effect's bar adds one right under it. " +
+                    "Change the order with the arrows or drag an effect by its handle (⠿). The + on an effect's bar adds one right under it. " +
                     "Tap the blend mode on the bar to pick how the effect is mixed in. Copy effects to other elements with ⋮ or the copy button.\n\n" +
                     "Pack (in ⋮ beside + Effect, or an effect's own ⋮) moves the effects into an FX Bundle under the element.",
             )
@@ -382,6 +383,26 @@ private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
     ) { Icon(icon, label, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f)) }
 }
 
+/** Under a folded effect's title: a + on a tag whose tip reaches the card's bottom edge ([CARD_FOOT] under the button), at the gap to the next card. */
+@Composable
+private fun GapAddButton(label: String, onClick: () -> Unit) {
+    val ink = MaterialTheme.colorScheme.primary
+    val tag = remember { androidx.compose.ui.graphics.Path() }
+    Box(
+        Modifier.size(width = 32.dp, height = 26.dp).drawBehind {
+            val l = 5.dp.toPx(); val r = size.width - l; val t = 2.dp.toPx(); val b = size.height - 5.dp.toPx(); val c = 4.dp.toPx()
+            tag.rewind()
+            tag.moveTo(l + c, t); tag.lineTo(r - c, t); tag.quadraticTo(r, t, r, t + c); tag.lineTo(r, b)
+            tag.lineTo(size.width / 2f, size.height + CARD_FOOT.toPx()); tag.lineTo(l, b); tag.lineTo(l, t + c); tag.quadraticTo(l, t, l + c, t); tag.close()
+            drawPath(tag, ink.copy(alpha = 0.22f))
+        }.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick),
+        contentAlignment = Alignment.TopCenter,
+    ) { Icon(Icons.Filled.Add, label, Modifier.padding(top = 3.dp).size(18.dp), tint = ink) }
+}
+
+/** What is between an effect card's button row and its bottom edge: the title row's padding and the card's own, 2 dp each. */
+private val CARD_FOOT = 4.dp
+
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ModCard(
@@ -470,8 +491,10 @@ private fun ModCard(
                             ) { i -> set(m.copy(blend = bs[i]), false) }
                         }
                     }
-                    // the new one goes into the gap under this one
-                    BarButton(com.subspace.stickerlab.ui.common.AppIcons.IntoGap, "Add an effect under this one") { vm.insertBelow = m.id; onAddBelow() }
+                    // the new one goes under this one: folded, right into the gap the + points at; open, the gap is far down
+                    val addBelow = { vm.insertBelow = m.id; onAddBelow() }
+                    if (open) BarButton(com.subspace.stickerlab.ui.common.AppIcons.AddUnder, "Add an effect under this one", onClick = addBelow)
+                    else GapAddButton("Add an effect under this one", addBelow)
                     // up the list = later in the stack (on top), like Layers
                     // held: all the way to the top / bottom of the list
                     if (vm.appPrefs.settings.collectAsState().value.fxArrows) {
@@ -489,7 +512,8 @@ private fun ModCard(
                     BarButton(Icons.Filled.MoreVert, "Copy / paste / link / delete", onClick = onMenu)
                 }
             }
-            Switch(m.on, { set(m.copy(on = it), false) }, Modifier.scale(0.65f))
+            // (not taller than the title and the buttons)
+            Switch(m.on, { set(m.copy(on = it), false) }, Modifier.scale(0.65f).height(32.dp))
         }
         if (!open) return@Column
         androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalFoldGroup provides boxKeys) {

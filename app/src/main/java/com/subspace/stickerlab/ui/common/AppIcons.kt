@@ -39,18 +39,15 @@ object AppIcons {
         }
     }
 
-    /** Adding between two bars of a list: an arrow into the gap under the upper one (the lower one lighter). */
-    val IntoGap: ImageVector by lazy {
-        icon("IntoGap") {
-            fun bar(y: Float, alpha: Float) = path(fill = SolidColor(Color.Black), fillAlpha = alpha) {
-                moveTo(3f, y); lineTo(16f, y); quadTo(17f, y, 17f, y + 1f); lineTo(17f, y + 4f); quadTo(17f, y + 5f, 16f, y + 5f)
-                lineTo(3f, y + 5f); quadTo(2f, y + 5f, 2f, y + 4f); lineTo(2f, y + 1f); quadTo(2f, y, 3f, y); close()
-            }
-            bar(2f, 1f); bar(17f, 0.45f)
-            // the arrow, from the right
-            path(fill = SolidColor(Color.Black)) {
-                moveTo(7f, 12f); lineTo(12f, 8.2f); lineTo(12f, 11f); lineTo(22f, 11f); lineTo(22f, 13f); lineTo(12f, 13f); lineTo(12f, 15.8f); close()
-            }
+    /** Adding under a card: the card on top, the new one with a plus under it. */
+    val AddUnder: ImageVector by lazy {
+        icon("AddUnder") {
+            val ink = SolidColor(Color.Black)
+            fun PathBuilder.box(x0: Float, y0: Float, x1: Float, y1: Float) { moveTo(x0, y0); lineTo(x1, y0); lineTo(x1, y1); lineTo(x0, y1); close() }
+            path(fill = ink, fillAlpha = 0.55f) { box(2f, 1.5f, 22f, 6.5f) }
+            path(stroke = ink, strokeLineWidth = 1.5f, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) { box(2.75f, 9.75f, 21.25f, 21.75f) }
+            path(fill = ink) { box(11f, 12f, 13f, 19.5f) }
+            path(fill = ink) { box(8.25f, 14.75f, 15.75f, 16.75f) }
         }
     }
 
