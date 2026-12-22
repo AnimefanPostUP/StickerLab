@@ -103,6 +103,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.OpenWith
@@ -375,14 +376,20 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectHa
     }
 }
 
-/** A button in the row under an effect's title: as [MiniButton], lower and wider. */
+/** A button in the row under an effect's title: a thin strip to look at, the whole row's height to touch. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     Box(
         Modifier.size(width = 32.dp, height = 26.dp).clip(RoundedCornerShape(6.dp)).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f)) }
+    ) {
+        val ink = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f)
+        Box(
+            Modifier.padding(horizontal = 1.5.dp).fillMaxWidth().height(com.subspace.stickerlab.ui.common.THIN_BUTTON).clip(RoundedCornerShape(5.dp)).background(ink.copy(alpha = if (enabled) 0.12f else 0.05f)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, label, Modifier.size(14.dp), tint = ink) }
+    }
 }
 
 /** Under a folded effect's title: a + on a tag whose tip reaches the card's bottom edge ([CARD_FOOT] under the button), at the gap to the next card. */
@@ -392,14 +399,14 @@ private fun GapAddButton(label: String, onClick: () -> Unit) {
     val tag = remember { androidx.compose.ui.graphics.Path() }
     Box(
         Modifier.size(width = 32.dp, height = 26.dp).drawBehind {
-            val l = 5.dp.toPx(); val r = size.width - l; val t = 2.dp.toPx(); val b = size.height - 5.dp.toPx(); val c = 4.dp.toPx()
+            val l = 5.dp.toPx(); val r = size.width - l; val t = 4.dp.toPx(); val b = size.height - 5.dp.toPx(); val c = 4.dp.toPx()
             tag.rewind()
             tag.moveTo(l + c, t); tag.lineTo(r - c, t); tag.quadraticTo(r, t, r, t + c); tag.lineTo(r, b)
             tag.lineTo(size.width / 2f, size.height + CARD_FOOT.toPx()); tag.lineTo(l, b); tag.lineTo(l, t + c); tag.quadraticTo(l, t, l + c, t); tag.close()
             drawPath(tag, ink.copy(alpha = 0.22f))
         }.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.TopCenter,
-    ) { Icon(Icons.Filled.Add, label, Modifier.padding(top = 3.dp).size(18.dp), tint = ink) }
+    ) { Icon(Icons.Filled.Add, label, Modifier.padding(top = 5.5.dp).size(14.dp), tint = ink) }
 }
 
 /** What is between an effect card's button row and its bottom edge: the title row's padding and the card's own, 2 dp each. */
@@ -511,7 +518,7 @@ private fun ModCard(
                     }
                     // a Node effect: its editor, also while the card is folded
                     if (m.type == ModType.NODE_FX) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes") { openNodes(elId, m.id) } }
-                    BarButton(Icons.Filled.MoreVert, "Copy / paste / link / delete", onClick = onMenu)
+                    BarButton(Icons.Filled.MoreHoriz, "Copy / paste / link / delete", onClick = onMenu)
                 }
             }
             // (not taller than the title and the buttons)

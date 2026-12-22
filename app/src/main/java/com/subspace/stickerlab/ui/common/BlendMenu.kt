@@ -62,19 +62,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** A blend mode's button: the active one's name [label] and ▾, a tap ([onClick]) opens / closes its menu. */
+/** How high the buttons in an effect's bar look (their touch area is higher). */
+internal val THIN_BUTTON = 18.dp
+
+/** A blend mode's button, thin to look at: the active one's name [label] and ▾, a tap ([onClick]) opens / closes its menu. */
 @Composable
 fun BlendButton(label: String, color: Color, clickLabel: String? = null, onClick: () -> Unit) {
+    Box(Modifier.height(26.dp).clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = clickLabel, onClick = onClick), contentAlignment = Alignment.Center) {
     Row(
-        Modifier.height(24.dp).clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.14f))
-            .clickable(onClickLabel = clickLabel, onClick = onClick).padding(start = 8.dp, end = 2.dp),
+        Modifier.height(THIN_BUTTON).clip(RoundedCornerShape(5.dp)).background(color.copy(alpha = 0.14f)).padding(start = 7.dp, end = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            label, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, color = color, maxLines = 1,
+            label, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium, color = color, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
         )
-        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp), tint = color)
+        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, null, Modifier.size(16.dp), tint = color)
+    }
     }
 }
 
