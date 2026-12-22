@@ -241,7 +241,9 @@ internal object NodeCompiler {
                     ST.VECTOR -> when (s.implicit) {
                         Implicit.UV -> uv()
                         Implicit.OBJECT -> obj()
-                        else -> ir.vec(ir.input(InSrc.Param("$k.x", s.def[0])), ir.input(InSrc.Param("$k.y", s.def[1])), ir.input(InSrc.Param("$k.z", s.def[2])))
+                        // set as one number (the card's settings): x, y and z all take it
+                        else -> if (node.ints[NodeGraph.SINGLE + s.key] == true) ir.input(InSrc.Param("$k.x", s.def[0])).let { v -> ir.vec(v, v, v) }
+                        else ir.vec(ir.input(InSrc.Param("$k.x", s.def[0])), ir.input(InSrc.Param("$k.y", s.def[1])), ir.input(InSrc.Param("$k.z", s.def[2])))
                     }
                     ST.COLOR -> if (s.implicit == Implicit.ELEMENT_COLOR) here(layerImg()) else
                         V(ir.input(InSrc.ColorCh(k, 0, s.defColor)), ir.input(InSrc.ColorCh(k, 1, s.defColor)), ir.input(InSrc.ColorCh(k, 2, s.defColor)), ir.input(InSrc.ColorCh(k, 3, s.defColor)))
@@ -397,13 +399,26 @@ internal object NodeCompiler {
         }
 
         /**
-         * A previewed field with the Output's default alpha (the element's): numbers and vectors
-         * have none of their own, and a color whose alpha is the same everywhere (an RGB, a
+         * A previewed field with the Output's default alpha (the element's): numbers (signed: below
+         * 0 in blue) and vectors (-1..1 as a normal map) have none of their own, and a color whose alpha is the same everywhere (an RGB, a
          * checker) takes the element's shape too; a color with its own alpha keeps it.
          */
         fun previewed(o: Out.F, layer: Int): V {
-            val c = toColor(o.type, o.v)
             val ea = nb0(layer).w
+            when (o.type) {
+                // a number: 0 → black, 1 → white; below 0 in light blue (as far below), so the sign shows
+                ST.FLOAT -> {
+                    val pos = ir.max(o.v.x, ir.c(0f)); val negv = ir.max(ir.neg(o.v.x), ir.c(0f))
+                    return V(ir.add(pos, ir.mul(negv, ir.c(0.25f))), ir.add(pos, ir.mul(negv, ir.c(0.6f))), ir.add(pos, negv), ea)
+                }
+                // a vector: x, y, z as red, green, blue from -1 → 0 to 1 → 1 (as a normal map), so (0, 0, 0) is mid grey
+                ST.VECTOR -> {
+                    fun signed(a: Int) = ir.add(ir.mul(a, ir.c(0.5f)), ir.c(0.5f))
+                    return V(signed(o.v.x), signed(o.v.y), signed(o.v.z), ea)
+                }
+                else -> {}
+            }
+            val c = toColor(o.type, o.v)
             return when {
                 o.type != ST.COLOR -> V(c.x, c.y, c.z, ea)
                 !ir.vary[c.w] -> V(c.x, c.y, c.z, ir.mul(c.w, ea))

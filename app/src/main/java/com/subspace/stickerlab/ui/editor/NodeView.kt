@@ -443,7 +443,7 @@ internal fun insideLasso(poly: List<Offset>, p: Offset): Boolean {
 internal fun crossed(v: ScopeView, stroke: List<Offset>): List<Pair<GLink, Offset>> = v.g.links.mapNotNull { l ->
     val (a, b) = v.ends(l) ?: return@mapNotNull null
     val (dn, up) = v.vert(l)
-    crossing(wirePolyline(a, b, l.lane, v.g.lineStyle, dn, up, v.g.wireSlope), stroke)?.let { l to it }
+    crossing(wirePolyline(a, b, l.lane, v.g.styleOf(l), dn, up, v.g.wireSlope), stroke)?.let { l to it }
 }
 
 /** Every wire shown in [v] given its own lane, so upright parts that would lie on top of each other run side by side. */
@@ -477,16 +477,16 @@ internal fun autoSpace(v: ScopeView): NodeGraph {
  * has one shares its lane (they split at one point). [v]: where things are.
  */
 internal fun spaceNewLinks(v: ScopeView, old: NodeGraph, g: NodeGraph, gap: Float = 10f): NodeGraph {
-    if (g.lineStyle == NodeGraph.WIRE_CURVED) return g
     class Up(val l: GLink, val x: Float, val y0: Float, val y1: Float)
     val placed = old.links.mapNotNull { l ->
         val (a, b) = v.ends(l) ?: return@mapNotNull null
-        val c = wireCorners(a, b, l.lane, g.lineStyle, v.vert(l).first, v.vert(l).second, g.wireSlope)
+        if (g.styleOf(l) == NodeGraph.WIRE_CURVED) return@mapNotNull null
+        val c = wireCorners(a, b, l.lane, g.styleOf(l), v.vert(l).first, v.vert(l).second, g.wireSlope)
         if (c.size == 4) Up(l, (c[1].x + c[2].x) / 2f, min(a.y, b.y), max(a.y, b.y)) else null
     }.toMutableList()
     var changed = false
     val links = g.links.map { l ->
-        if (l.lane != null || old.links.any { it.same(l) }) return@map l
+        if (l.lane != null || g.styleOf(l) == NodeGraph.WIRE_CURVED || old.links.any { it.same(l) }) return@map l
         val (a, b) = v.ends(l) ?: return@map l
         if (b.x - a.x < 24f || abs(a.y - b.y) < 0.5f) return@map l
         val y0 = min(a.y, b.y); val y1 = max(a.y, b.y)

@@ -411,6 +411,8 @@ internal fun NodeEditorPanel(
     fun toScreen(w: Offset) = Offset(w.x * density * zoom + pan.x, w.y * density * zoom + pan.y)
     /** In the quarter circle at the canvas's top right, a dropped output is previewed. */
     fun inPreviewZone(s: Offset) = (s - Offset(size.width.toFloat(), 0f)).getDistance() <= PREVIEW_ZONE_HOT * density
+    /** In the quarter circle at the canvas's top left, a wire newly drawn is let go into a new node (the add menu). */
+    fun inAddZone(s: Offset) = s.getDistance() <= PREVIEW_ZONE_HOT * density
     fun toWorld(s: Offset) = Offset((s.x - pan.x) / (density * zoom), (s.y - pan.y) / (density * zoom))
     // a wire held near the canvas's edge scrolls the view that way, faster the closer (or past) the edge; not in the preview corner
     val wireHeld = wire != null
@@ -429,7 +431,7 @@ internal fun NodeEditorPanel(
             val w = wire ?: break
             if (size.width == 0 || size.height == 0) continue
             val s = toScreen(w.end)
-            if (inPreviewZone(s)) continue
+            if (inPreviewZone(s) || inAddZone(s)) continue
             val v = Offset(push(s.x, size.width.toFloat()), push(s.y, size.height.toFloat())) * (AUTO_SCROLL_SPEED * density * dt)
             if (v == Offset.Zero) continue
             // the view moves, the finger stays: the wire's end moves on under it
@@ -539,6 +541,8 @@ internal fun NodeEditorPanel(
             val y = if (req.into != null) req.at.y - NodeLayout.HEAD - NodeLayout.ROW / 2 else req.at.y
             var ng = g.copy(nodes = g.nodes + GNode(
                 id, def.id, x, y, group = sc, ref = if (def.id == NodeGraph.JUMP_IN) nextJump(g) else "",
+                // a vector stack's first operation: its vectors as one number (in the bar, no x / y row)
+                ints = if (def.id == com.subspace.stickerlab.anim.MathStack.VTYPE) mapOf(NodeGraph.SINGLE + "b" to true, NodeGraph.SINGLE + "c" to true) else emptyMap(),
                 // a new Shader node starts with a small working shader to edit
                 shader = when (def.id) {
                     com.subspace.stickerlab.anim.ShaderNode.TYPE -> com.subspace.stickerlab.anim.ShaderNode.STARTER.copy(id = com.subspace.stickerlab.data.Ids.new("sh"))
@@ -649,7 +653,7 @@ internal fun NodeEditorPanel(
         return insetNode(ng, l, id, Offset(inAt.x - w - 40f, inAt.y - NodeLayout.HEAD - NodeLayout.ROW / 2))
     }
 
-    /** Ends a wire: linked to the socket under its end, or (an output's wire on nothing) the add menu there. */
+    /** Ends a wire: linked to the socket under its end, the add menu (let go in the top left corner: a new node beside its socket), else nothing. */
     fun drop(w: WireDrag) {
         val v = viewNow()
         val reach = 26f / zoom
@@ -661,13 +665,13 @@ internal fun NodeEditorPanel(
         if (w.src != null) {
             val hit = v.inputs().minByOrNull { (it.first - w.end).getDistance() }?.takeIf { (it.first - w.end).getDistance() <= reach }
             if (hit != null) ed.setGraph(true) { g0 -> colorToVector(spaceNewLinks(v, g0, connect(g0, sc, w.src, hit.second)), w.src, hit.second, hit.first) }
-            // a wire newly drawn out of an output on nothing: the add menu; one taken off a connection: just let go
-            else if (w.src is Src.Real && w.fresh) addReq = AddReq(w.end, w.src.node to w.src.out)
+            // a wire newly drawn out of an output let go in the add corner: the add menu, the new node right of the output; elsewhere just let go
+            else if (w.src is Src.Real && w.fresh && inAddZone(toScreen(w.end))) addReq = AddReq(w.anchor + Offset(70f, 0f), w.src.node to w.src.out)
         } else if (w.dst != null) {
             val hit = v.outputs().minByOrNull { (it.first - w.end).getDistance() }?.takeIf { (it.first - w.end).getDistance() <= reach }
             if (hit != null) ed.setGraph(true) { g0 -> colorToVector(spaceNewLinks(v, g0, connect(g0, sc, hit.second, w.dst)), hit.second, w.dst, socketAt(v, (w.dst as? Dst.Real)?.node ?: "", (w.dst as? Dst.Real)?.input ?: "", true) ?: w.end) }
-            // an input's wire on nothing: the add menu, the new node's output linked into it
-            else if (w.dst is Dst.Real && w.fresh) addReq = AddReq(w.end, into = w.dst.node to w.dst.input)
+            // an input's wire let go in the add corner: the add menu, the new node left of the input, its output linked into it
+            else if (w.dst is Dst.Real && w.fresh && inAddZone(toScreen(w.end))) addReq = AddReq(w.anchor - Offset(40f, 0f), into = w.dst.node to w.dst.input)
         }
         commit()
     }
@@ -913,6 +917,8 @@ internal fun NodeEditorPanel(
                         }
                         if (into != null) Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 5.dp).size(8.dp).clip(CircleShape).background(Color(0xFFFB923C)).border(1.dp, MaterialTheme.colorScheme.surfaceContainer, CircleShape))
                     }
+                    // a wire selected: its shape, in a dropdown
+                    into?.let { l -> WireShapeButton(graph, l) { st -> ed.setGraph(false) { g -> g.copy(links = g.links.map { if (it.same(l)) it.copy(style = st) else it }) } } }
                     ToolButton(Icons.Filled.ContentCopy, when { selSock != null -> "Copy the socket"; mode == EdMode.CONNECT -> "Copy the wire's output"; else -> "Copy" }, BLUE, enabled = selSock != null || if (mode == EdMode.CONNECT) selLink != null else selection.isNotEmpty()) { copySelection() }
                     PasteButton(enabled = NodeClipboard.entries.isNotEmpty()) { paste() }
                     if (mode == EdMode.SELECT) ToolButton(Icons.Filled.Inventory2, "Pack into a group", GROUP_COLOR, enabled = selection.any { it != SCOPE_IN && it != SCOPE_OUT }) { pack(selection) }
@@ -1021,7 +1027,7 @@ internal fun NodeEditorPanel(
                                     val w = toWorld(p)
                                     val g = ed.graph()
                                     val vv = viewNow()
-                                    val hit = vv.shown().map { (l, e) -> l to distanceTo(wirePolyline(e.first, e.second, l.lane, g.lineStyle, vv.vert(l).first, vv.vert(l).second, g.wireSlope), w) }
+                                    val hit = vv.shown().map { (l, e) -> l to distanceTo(wirePolyline(e.first, e.second, l.lane, g.styleOf(l), vv.vert(l).first, vv.vert(l).second, g.wireSlope), w) }
                                         .filter { it.second <= 16f / zoom && it.first.from != ins && it.first.to != ins }.minByOrNull { it.second }?.first
                                     if (hit != null) {
                                         val lay = viewNow().node(ins)
@@ -1033,7 +1039,7 @@ internal fun NodeEditorPanel(
                                     val w = toWorld(p)
                                     val g = ed.graph()
                                     val vv = viewNow()
-                                    selLink = vv.shown().map { (l, e) -> l to distanceTo(wirePolyline(e.first, e.second, l.lane, g.lineStyle, vv.vert(l).first, vv.vert(l).second, g.wireSlope), w) }
+                                    selLink = vv.shown().map { (l, e) -> l to distanceTo(wirePolyline(e.first, e.second, l.lane, g.styleOf(l), vv.vert(l).first, vv.vert(l).second, g.wireSlope), w) }
                                         .filter { it.second <= 12f / zoom }.minByOrNull { it.second }?.first
                                 } else { selection = emptySet(); selLink = null; selSock = null }
                             },
@@ -1045,7 +1051,7 @@ internal fun NodeEditorPanel(
                 val selReal = remember(selection, graph, sc) { view.realNodes(selection) }
                 val routes = view.shown().map { (l, e) ->
                     val lane = laneDrag?.takeIf { it.first.same(l) }?.second ?: l.lane
-                    Triple(l, e, wireCorners(e.first, e.second, lane, style, view.vert(l).first, view.vert(l).second, graph.wireSlope))
+                    Triple(l, e, wireCorners(e.first, e.second, lane, graph.styleOf(l), view.vert(l).first, view.vert(l).second, graph.wireSlope))
                 }
                 Canvas(Modifier.fillMaxSize()) {
                     // the dot grid, moving with the canvas
@@ -1056,7 +1062,7 @@ internal fun NodeEditorPanel(
                             x += step
                         }
                     }
-                    val ups = if (style == NodeGraph.WIRE_CURVED) null else uprightsOf(routes.map { it.third })
+                    val ups = uprightsOf(routes.filter { graph.styleOf(it.first) != NodeGraph.WIRE_CURVED }.map { it.third })
                     for ((l, _, c) in routes) {
                         val from = if (graph.plainWires) plain else typeColor(NodeCompiler.outType(graph, l.from, l.out))
                         val to = if (graph.plainWires) plain else graph.node(l.to)?.let { NodeLib.of(it)?.input(l.input)?.type }?.let { if (it == ST.ANY) null else typeColor(it) } ?: from
@@ -1067,7 +1073,7 @@ internal fun NodeEditorPanel(
                             l.from in selReal || l.to in selReal -> accent
                             else -> null
                         }
-                        drawWire(c, style, if (bad) Color(0xFFE5484D) else from, if (bad) Color(0xFFE5484D) else to, density * zoom, ::toScreen, ups, glow,
+                        drawWire(c, graph.styleOf(l), if (bad) Color(0xFFE5484D) else from, if (bad) Color(0xFFE5484D) else to, density * zoom, ::toScreen, ups, glow,
                             dashed = graph.node(l.to)?.type == NodeLib.VIEWER)
                     }
                     // the preview circle's stub: dotted, from the output to the circle
@@ -1178,8 +1184,8 @@ internal fun NodeEditorPanel(
                 // drag = its lane; tap = the wire picked (the Delete button removes it). Curved wires: at their middle, tap only.
                 if (mode == EdMode.NORMAL || (mode == EdMode.CONNECT && connTool == ConnTool.ADJUST)) {
                     for ((l, e, c) in routes) {
-                        val lane = if (style == NodeGraph.WIRE_CURVED || view.vert(l) != (NodeSides.RIGHT to NodeSides.LEFT)) null else laneHandle(c)
-                        val h = lane ?: wirePolyline(e.first, e.second, l.lane, style, view.vert(l).first, view.vert(l).second, graph.wireSlope).let { it[it.size / 2] }
+                        val lane = if (graph.styleOf(l) == NodeGraph.WIRE_CURVED || view.vert(l) != (NodeSides.RIGHT to NodeSides.LEFT)) null else laneHandle(c)
+                        val h = lane ?: wirePolyline(e.first, e.second, l.lane, graph.styleOf(l), view.vert(l).first, view.vert(l).second, graph.wireSlope).let { it[it.size / 2] }
                         val s = toScreen(h)
                         val on = selLink?.same(l) == true
                         val small = mode == EdMode.NORMAL && !on
@@ -1232,8 +1238,23 @@ internal fun NodeEditorPanel(
                         Icon(Icons.Filled.Visibility, "Drop an output here to preview it", Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(if (over) 20.dp else 16.dp), tint = col)
                     }
                 }
+                // the add corner (top left): a wire newly drawn let go in it opens the add menu for a new node on it
+                wire?.takeIf { w -> w.fresh && (w.src is Src.Real || w.dst is Dst.Real) }?.let { w ->
+                    val over = inAddZone(toScreen(w.end))
+                    val rad by androidx.compose.animation.core.animateDpAsState(if (over) 72.dp else 60.dp, label = "addZone")
+                    val col = if (over) GREEN else GREEN.copy(alpha = 0.7f)
+                    Box(Modifier.align(Alignment.TopStart).size(rad)) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            val r = this.size.width
+                            drawCircle(col.copy(alpha = if (over) 0.30f else 0.14f), r, Offset(0f, 0f))
+                            drawCircle(col, r, Offset(0f, 0f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f * density))
+                        }
+                        Icon(Icons.Filled.Add, "Drop the wire here to add a node on it", Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp).size(if (over) 20.dp else 16.dp), tint = col)
+                    }
+                }
                 // floating: the modes (top left), fit (top right)
-                Row(Modifier.align(Alignment.TopStart).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // (hidden while a new wire is held: the add corner is there)
+                if (wire?.fresh != true) Row(Modifier.align(Alignment.TopStart).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FloatButton(Icons.Filled.SelectAll, "Selection mode (Box / Lasso)", accent, mode == EdMode.SELECT) { mode = if (mode == EdMode.SELECT) EdMode.NORMAL else EdMode.SELECT; selLink = null }
                     FloatButton(Icons.Filled.Cable, "Connection mode (Adjust / Cut / Junction / Jumper)", YELLOW, mode == EdMode.CONNECT) { mode = if (mode == EdMode.CONNECT) EdMode.NORMAL else EdMode.CONNECT }
                 }
@@ -1495,6 +1516,34 @@ private fun ClipboardList(onPaste: (NodeClipboard.Entry) -> Unit) {
                 p.label, fontSize = 11.sp, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer)
                     .clickable { NodeClipboard.priority = p }.padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+/** The selected wire's shape: a button with its name, a dropdown of the shapes (or the canvas's, as the other wires). */
+@Composable
+private fun WireShapeButton(graph: NodeGraph, l: GLink, onStyle: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val cur = graph.links.firstOrNull { it.same(l) }?.style ?: -1
+    val shown = graph.styleOf(graph.links.firstOrNull { it.same(l) } ?: l)
+    Box {
+        androidx.compose.material3.TextButton(onClick = { open = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp), modifier = Modifier.height(36.dp)) {
+            Icon(when (shown) { NodeGraph.WIRE_CURVED -> Icons.Filled.Gesture; NodeGraph.WIRE_STRAIGHT -> Icons.Filled.Polyline; else -> Icons.Filled.Route }, null, Modifier.size(16.dp))
+            Spacer(Modifier.width(3.dp))
+            Text(NodeGraph.WIRE_NAMES[shown.coerceIn(0, 2)] + " ▾", fontSize = 11.sp, maxLines = 1)
+        }
+        DropdownMenu(open, { open = false }) {
+            NodeGraph.WIRE_NAMES.forEachIndexed { i, name ->
+                DropdownMenuItem(
+                    text = { Text((if (cur == i) "● " else "") + name, fontSize = 13.sp) },
+                    leadingIcon = { Icon(when (i) { NodeGraph.WIRE_CURVED -> Icons.Filled.Gesture; NodeGraph.WIRE_STRAIGHT -> Icons.Filled.Polyline; else -> Icons.Filled.Route }, null, Modifier.size(18.dp)) },
+                    onClick = { open = false; onStyle(i) },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text((if (cur !in 0..2) "● " else "") + "As the other wires (${NodeGraph.WIRE_NAMES[graph.lineStyle.coerceIn(0, 2)]})", fontSize = 13.sp) },
+                onClick = { open = false; onStyle(-1) },
             )
         }
     }

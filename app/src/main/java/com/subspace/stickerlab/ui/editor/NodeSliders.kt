@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import com.subspace.stickerlab.anim.ST
+import com.subspace.stickerlab.anim.Implicit
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -459,6 +460,20 @@ internal const val FLOAT_SNAP = 0.05f
 /** Input [s] of [n] is set in whole numbers: as switched on the card ([GNode.ints]), else by its own step. */
 internal fun isInt(n: GNode, s: Sock): Boolean = n.ints[s.key] ?: (s.step >= 1f)
 
+/** Vector input [s] of [n] is set as one number (x = y = z, its value in "<key>.x"): a switch in the card's settings panel. */
+internal fun isSingle(n: GNode, s: Sock): Boolean = s.type == ST.VECTOR && s.implicit == Implicit.NONE && n.ints[NodeGraph.SINGLE + s.key] == true
+
+/** Switches vector input [s] of [n] between one number and x / y (z): back to parts, y and z take the one number. */
+internal fun toggleSingle(ed: NodeEd, n: GNode, s: Sock) {
+    val one = !isSingle(n, s)
+    val key = NodeGraph.key(n.id, s.key)
+    ed.change(false) { m, g ->
+        val x = m.params["$key.x"] ?: s.def[0]
+        val params = if (one) m.params else m.params + ("$key.y" to x) + ("$key.z" to x)
+        m.copy(graph = g.copy(nodes = g.nodes.map { nn -> if (nn.id == n.id) nn.copy(ints = nn.ints + (NodeGraph.SINGLE + s.key to one)) else nn }), params = params)
+    }
+}
+
 /** The step input [s] of [n] moves by: 1 as whole numbers, else [FLOAT_SNAP] (or its own, coarser, step). */
 internal fun stepOf(n: GNode, s: Sock): Float = if (isInt(n, s)) 1f else if (s.step in FLOAT_SNAP..0.999f) s.step else FLOAT_SNAP
 
@@ -483,6 +498,15 @@ internal fun IntTogglesPanel(ed: NodeEd, id: String, socks: List<Sock>) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(s.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 androidx.compose.material3.Switch(isInt(n, s), { toggleInt(ed, n, listOf(s), keys) }, modifier = Modifier.scale(0.7f))
+            }
+        }
+        // vectors: set as one number (a float, or whole with the switch above) instead of x and y
+        val vecs = socks.filter { it.type == ST.VECTOR && it.implicit == Implicit.NONE }
+        if (vecs.isNotEmpty()) {
+            Text("One value (x = y = z)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+            for (s in vecs) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(s.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(isSingle(n, s), { toggleSingle(ed, n, s) }, modifier = Modifier.scale(0.7f))
             }
         }
     }

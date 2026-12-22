@@ -195,11 +195,15 @@ internal class NodeLayout(
         for (st in MathStack.steps(n)) {
             val x = MathStack.sfx(st)
             val extra = MathStack.extraKeys(n.type).map { it + x }.filter { it in shown }
-            // the first extra input sits in the bar while nothing is linked there (numbers only)
-            val inline = extra.firstOrNull()?.takeIf { k -> k !in wired && ins.firstOrNull { it.key == k }?.type == ST.FLOAT }
+            // the first extra input sits in the bar, its socket level with it: linked (its name), a number,
+            // or a vector set as one number (vector stacks' operations start so); a vector set as x / y gets a row
+            val inline = extra.firstOrNull()?.takeIf { k ->
+                val s = ins.firstOrNull { it.key == k }
+                k in wired || s?.type == ST.FLOAT || (s != null && isSingle(n, s))
+            }
             add(MathRow(st, null, inline, y, STEP_H)); y += STEP_H
             for (k in extra) if (k != inline) {
-                val hh = if (k in wired || ins.firstOrNull { it.key == k }?.type != ST.FLOAT) ROW else CROW
+                val hh = ins.firstOrNull { it.key == k }.let { s -> if (k in wired || s == null || (s.type != ST.FLOAT && !isSingle(n, s))) ROW else CROW }
                 add(MathRow(st, k, null, y, hh)); y += hh
             }
         }
@@ -984,7 +988,10 @@ internal fun InputRow(n: GNode, s0: Sock, ed: NodeEd, m: VisualMod, linked: Bool
             s.type == ST.VECTOR -> when (s.implicit) {
                 Implicit.UV -> Text("${s.label} · UV", fontSize = 11.sp, color = dim, maxLines = 1)
                 Implicit.OBJECT -> Text("${s.label} · Object", fontSize = 11.sp, color = dim, maxLines = 1)
-                else -> {
+                // set as one number (the card's settings): one field, x = y = z
+                else -> if (isSingle(n, s)) {
+                    NumField(intLabel(s.label, isInt(n, s)), m.params["$key.x"] ?: s.def[0], s.def[0], stepOf(n, s), -1e4f, 1e4f, "$key.x", ed, m, Modifier.weight(1f), Tracks.Plain, SliderKind.TRANSFORM)
+                } else {
                     Text(s.label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(44.dp))
                     // x and y are whole numbers or fractions together (the card's settings panel)
                     val int = isInt(n, s); val st = stepOf(n, s)

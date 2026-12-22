@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.anim.MathStack
+import com.subspace.stickerlab.anim.ST
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.NodeGraph
@@ -71,7 +72,11 @@ internal object MathStackEdit {
         val st = MathStack.steps(n).toMutableList()
         val at = after?.let { st.indexOf(it) + 1 }?.takeIf { it > 0 } ?: st.size
         st.add(at, id)
-        return m.copy(graph = withSteps(g, n.id, st), params = m.params + (NodeGraph.key(n.id, "op~$id") to op.toFloat()))
+        // a vector stack's new operation: its vector inputs set as one number (in the bar, no x / y row)
+        val g1 = if (n.type != MathStack.VTYPE) g else g.copy(nodes = g.nodes.map { nn ->
+            if (nn.id != n.id) nn else nn.copy(ints = nn.ints + listOf("b", "c").map { NodeGraph.SINGLE + it + MathStack.sfx(id) to true })
+        })
+        return m.copy(graph = withSteps(g1, n.id, st), params = m.params + (NodeGraph.key(n.id, "op~$id") to op.toFloat()))
     }
 
     /** [m] with operation [step] of [n] copied right after it (its settings and own values; not its wires). */
@@ -237,10 +242,19 @@ private fun StepBar(
                 Spacer(Modifier.width(4.dp))
                 val key = NodeGraph.key(n.id, inline.key)
                 val label = stepLabel(inline.key, inline.label)
-                NumField(
-                    intLabel(label, isInt(n, inline)), m.params[key] ?: inline.def[0], inline.def[0], stepOf(n, inline), inline.min, inline.max, key, ed, m,
-                    Modifier.weight(1f),
-                )
+                when {
+                    // linked: its socket is level with the bar, the value comes in
+                    lay.wired.contains(inline.key) -> Text("$label ←", fontSize = 11.sp, maxLines = 1, color = dim, modifier = Modifier.weight(1f))
+                    // a vector set as one number: x = y = z
+                    inline.type == ST.VECTOR -> NumField(
+                        intLabel(label, isInt(n, inline)), m.params["$key.x"] ?: inline.def[0], inline.def[0], stepOf(n, inline), -1e4f, 1e4f, "$key.x", ed, m,
+                        Modifier.weight(1f),
+                    )
+                    else -> NumField(
+                        intLabel(label, isInt(n, inline)), m.params[key] ?: inline.def[0], inline.def[0], stepOf(n, inline), inline.min, inline.max, key, ed, m,
+                        Modifier.weight(1f),
+                    )
+                }
             }
             if (clamp) Text(
                 "0‥1", fontSize = 8.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1,

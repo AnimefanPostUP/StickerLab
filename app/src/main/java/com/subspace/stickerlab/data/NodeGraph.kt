@@ -212,10 +212,17 @@ data class NodeGraph(
     fun withExposed(key: String, on: Boolean): NodeGraph =
         copy(exposed = if (on) (if (key in exposed) exposed else exposed + key) else exposed - key)
 
+    /** The shape link [l] is drawn in: its own, else the graph's. */
+    fun styleOf(l: GLink): Int = if (l.style in WIRE_ROUNDED..WIRE_STRAIGHT) l.style else lineStyle
+
     companion object {
         const val WIRE_ROUNDED = 0
         const val WIRE_CURVED = 1
         const val WIRE_STRAIGHT = 2
+        /** The shapes' names, by their number. */
+        val WIRE_NAMES = listOf("Rounded", "Curved", "Straight")
+        /** In [GNode.ints]: this prefix + a vector input's key = the input is set as one number (x = y = z). */
+        const val SINGLE = "one:"
 
         /** Node types the graph itself knows (wireless links: a Jump Out gives what its Jump In of the same [GNode.ref] gets). */
         const val JUMP_IN = "jump_in"
@@ -298,6 +305,8 @@ data class GLink(
     val outBottom: Boolean = false,
     /** It goes into the input's socket on the card's top edge ([GNode.ports]). */
     val inTop: Boolean = false,
+    /** This wire's own shape ([NodeGraph.WIRE_ROUNDED] …); -1: the graph's ([NodeGraph.lineStyle]). */
+    val style: Int = -1,
 ) {
     /** The same link, whatever its lane. */
     fun same(o: GLink) = from == o.from && out == o.out && to == o.to && input == o.input
