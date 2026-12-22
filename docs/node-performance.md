@@ -5,10 +5,42 @@ run too. Run it on the phone, then **Keep as baseline**: later runs show the kep
 row and in the copied report. Rows are matched by name. A run made after a change to the app shows
 the change's effect; phone heat moves the numbers, so compare runs made under similar conditions.
 
-## Measured (CPU path only)
+## Phone baseline
+
+nubia NX769J (SM8650), Android 16, preview app 0.16.0, 400 px, heat 0, one run. ms/frame.
+
+| Scene | GPU | editor | CPU |
+|---|---|---|---|
+| Sticker without nodes | 2.1 | 1.9 | 1.4 |
+| Element → Output | 2.5 | 2.7 | 3.3 |
+| One color node | 3.9 | 2.7 | 20 |
+| Math chain of 10 / of 80 | 3.0 / 4.0 | 3.1 / 6.1 | 23 / 27 |
+| Noise texture, detail 4 | 3.5 | 4.3 | 172 |
+| Voronoi texture | 3.1 | 4.1 | 84 |
+| Four reads of the element | 4.5 | 5.6 | 154 |
+| One blur / three blurs | 5.0 / 7.9 | 6.0 / 8.8 | 21 / 78 |
+| Repeat 1 × / 8 × a blur | 4.5 / 10.4 | 6.1 / 11.5 | 21 / 152 |
+| Four Node effects on one sticker | 4.5 | 4.5 | 85 |
+| Six shapes with the same graph | 7.7 | 9.9 | 132 |
+| Math chain of 10 at 256 / 512 / 1024 px | 2.4 / 4.2 / 9.5 | 3.9 / 5.4 / 9.7 | 10 / 37 / 145 |
+
+Plan look-up 3 µs (small graph), 142 µs (80 nodes); 30 graphs in turn 170 µs against 16 µs for 20.
+
+What it says:
+
+- **Per-pixel work is cheap on the GPU.** Extra blurs (about 1.5 ms each) and Repeat passes (about
+  0.85 ms each) cost the most. Items 7 and 8 below can save little: four Node effects are only 1.5 ms
+  above one.
+- **The CPU items (1–3) matter only where the CPU draws**: the desktop app, fallbacks and tried effects.
+- **To look into first:** *Grab with layers below* (Benchmarks section) takes 4.9 ms with nothing
+  kept and 17.1 ms as the editor plays it. Not yet explained. A guess from the code: keeping a layer
+  draws on the GPU mid-frame, which voids the copied grab and the picture below it, so both are drawn
+  again (`GrabScope`, `recordFrame`).
+
+## Cloud machine (CPU path only)
 
 Desktop-class JVM under Robolectric, 4 cores, 400 px, 3-frame medians. These are **not phone
-numbers**, and there is no GPU here: the GPU column has to come from a device.
+numbers**, and there is no GPU here.
 
 | Scene | CPU ms/frame |
 |---|---|
