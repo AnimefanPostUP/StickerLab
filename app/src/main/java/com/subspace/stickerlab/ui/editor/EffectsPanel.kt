@@ -941,13 +941,11 @@ fun AddEffectGrid(
         if (nav != null) androidx.compose.runtime.SideEffect {
             nav.groups = fx.map { (c, _) -> found(c) to catIcon(c) } + bgs.map { (ci, _) -> bs.CATEGORIES[ci] to bgCategoryIcon(ci) }
         }
-        fx.forEach { (c, specs) ->
-            PickerGroupTitle(found(c), nav)
-            EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
+        fx.forEachIndexed { i, (c, specs) ->
+            PickerSection(i, found(c), nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
         }
-        bgs.forEach { (ci, list) ->
-            PickerGroupTitle(bs.CATEGORIES[ci], nav)
-            bgTiles(list)
+        bgs.forEachIndexed { i, (ci, list) ->
+            PickerSection(fx.size + i, bs.CATEGORIES[ci], nav) { bgTiles(list) }
         }
         if (fx.isEmpty() && bgs.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
         return
@@ -964,13 +962,11 @@ fun AddEffectGrid(
         if (nav != null) androidx.compose.runtime.SideEffect {
             nav.groups = variations.map { i -> bs.CATEGORIES[i] to bgCategoryIcon(i) } + own.map { (c, _) -> c.label to catIcon(c) }
         }
-        variations.forEach { ci ->
-            PickerGroupTitle(bs.CATEGORIES[ci], nav)
-            bgTiles(bs.styles.indices.filter { bs.styles[it].cat == ci })
+        variations.forEachIndexed { i, ci ->
+            PickerSection(i, bs.CATEGORIES[ci], nav) { bgTiles(bs.styles.indices.filter { bs.styles[it].cat == ci }) }
         }
-        own.forEach { (c, specs) ->
-            PickerGroupTitle(c.label, nav)
-            EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
+        own.forEachIndexed { i, (c, specs) ->
+            PickerSection(variations.size + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
         }
         Hint("Backgrounds fill the frame behind the element (Blend: Over lays them on top). Tap one to try it; tap it again or ✓ to keep it.")
         return
@@ -987,9 +983,8 @@ fun AddEffectGrid(
         menuCats(kind).filter { it.first.page in order }.sortedBy { order.indexOf(it.first.page) }
     } else menuCats(kind).filter { it.first.page == pg }
     if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { (c, _) -> c.label to catIcon(c) } }
-    groups.forEach { (c, specs) ->
-        PickerGroupTitle(c.label, nav)
-        EffectTiles(specs, columns, previews, tick, tried, onTry, onPick)
+    groups.forEachIndexed { i, (c, specs) ->
+        PickerSection(i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
     }
     if (borderTab) Hint("Borders are drawn around the frame and cut off the element outside them (turn off Cut off outside to keep it). Their blend mode applies to the border itself. Tap one to try it; tap it again or ✓ to keep it.")
     else if (screenTab) Hint("Screen space effects sit on the screen, not in the scene: camera moves and zooms do not move or cut them. Tap one to try it; tap it again or ✓ to keep it.")

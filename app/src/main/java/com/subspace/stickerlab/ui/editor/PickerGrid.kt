@@ -10,16 +10,18 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
@@ -28,22 +30,27 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.offset
@@ -57,17 +64,20 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import com.subspace.stickerlab.data.AppSettings
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** Orange: the mark of an effect / motion only tried (held) in an add menu. */
 val PreviewOrange = Color(0xFFFF9800)
 
 /**
- * The categories of an add menu, for the jump strip beside it: each category's title records
- * where it sits in the scrolled content; a tap on its icon scrolls there.
+ * The categories of an add menu, for the jump strip beside it: each category ([PickerSection])
+ * records where it sits in the scrolled content and how tall it is; a tap on its icon scrolls there.
  */
 class PickerNav {
     val scroll = ScrollState(0)
     val y = mutableStateMapOf<String, Float>()
+    /** How tall each category is (px). */
+    val h = mutableStateMapOf<String, Float>()
     var groups by mutableStateOf<List<Pair<String, ImageVector>>>(emptyList())
 
     /**
@@ -89,11 +99,39 @@ class PickerNav {
     }
 }
 
-/** A category title in an add menu (records its place for [PickerNav]), under a divider line. */
+/** The color of an add menu's category [i], for its section and its button in the jump strip. */
+private fun sectionInk(i: Int): Color = Color.hsv((210f + i * 137.5f) % 360f, 0.55f, 0.95f)
+
 @Composable
-fun PickerGroupTitle(text: String, nav: PickerNav?) {
+private fun sectionFill(i: Int): Color = sectionInk(i).copy(alpha = 0.2f).compositeOver(MaterialTheme.colorScheme.surfaceContainerHigh)
+
+/**
+ * Category [i] of an add menu: its title and [content] on its own background, the color of its button
+ * in the jump strip ([PickerStrip]); records its place and height for [nav].
+ */
+@Composable
+fun PickerSection(i: Int, text: String, nav: PickerNav?, content: @Composable () -> Unit) {
     val compact = LocalCompactTiles.current
-    Column(Modifier.fillMaxWidth().padding(top = if (compact) 2.dp else 6.dp).onGloballyPositioned { c -> nav?.y?.set(text, c.positionInParent().y) }) {
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 2.dp).onGloballyPositioned { c ->
+            val y = c.positionInParent().y; val h = c.size.height.toFloat()
+            if (nav != null) { if (nav.y[text] != y) nav.y[text] = y; if (nav.h[text] != h) nav.h[text] = h }
+        }.clip(RoundedCornerShape(4.dp)).background(sectionFill(i)).padding(4.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
+    ) {
+        Text(
+            text, fontSize = if (compact) 11.sp else 12.sp, lineHeight = if (compact) 13.sp else 16.sp, fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 2.dp),
+        )
+        content()
+    }
+}
+
+/** A category title in an add menu without a jump strip, under a divider line. */
+@Composable
+fun PickerGroupTitle(text: String) {
+    val compact = LocalCompactTiles.current
+    Column(Modifier.fillMaxWidth().padding(top = if (compact) 2.dp else 6.dp)) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text(
             text, fontSize = if (compact) 11.sp else 12.sp, lineHeight = if (compact) 13.sp else 16.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary,
@@ -102,45 +140,87 @@ fun PickerGroupTitle(text: String, nav: PickerNav?) {
     }
 }
 
-private val STRIP_BUTTON = 34.dp
-private val STRIP_GAP = 4.dp
+/** The jump strip's shortest button: its icon fits. */
+private val STRIP_MIN = 30.dp
+private val STRIP_ICON = 18.dp
+private val STRIP_GAP = 3.dp
 
 /**
- * The jump strip: one round icon per category (like the small hierarchy). The category scrolled to
- * is highlighted; a small dot beside the buttons follows the scrolling.
+ * How long the jump strip's buttons are for categories [heights] tall: the smallest one [min], the
+ * others longer in proportion; all of them stretched when they leave room in [view] ([gap] between them).
+ */
+internal fun stripLengths(heights: List<Float>, min: Float, gap: Float, view: Float): List<Float> {
+    val least = heights.minOrNull() ?: return emptyList()
+    val lens = heights.map { if (least > 0f) min * it / least else min }
+    val room = view - gap * (heights.size - 1)
+    val sum = lens.sum()
+    return if (sum in 1f..room) lens.map { it * room / sum } else lens
+}
+
+/**
+ * The jump strip: a rectangle per category in its section's color ([PickerSection]), as long as the
+ * section is tall relative to the others. The category scrolled to is outlined, a mark beside it
+ * follows the scrolling; the strip scrolls along with the content. An icon stays in the visible part
+ * of a long button.
  */
 @Composable
-fun ColumnScope.PickerStrip(nav: PickerNav) {
+fun PickerStrip(nav: PickerNav) {
     val scope = rememberCoroutineScope()
-    val pos by remember(nav) { derivedStateOf { nav.position() } }
-    val active = pos.toInt()
-    Box(Modifier.padding(start = 4.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(STRIP_GAP), horizontalAlignment = Alignment.CenterHorizontally) {
-            nav.groups.forEachIndexed { i, (name, icon) ->
-                val on = i == active
-                Box(
-                    Modifier.size(STRIP_BUTTON).clip(RoundedCornerShape(17.dp))
-                        .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer)
-                        .combinedClickable(onClick = {
-                            val y = nav.y[name] ?: return@combinedClickable
-                            scope.launch { nav.scroll.animateScrollTo((y - 4f).toInt().coerceAtLeast(0)) }
-                        }),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        icon, name, Modifier.size(18.dp),
-                        tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
+    val strip = remember(nav) { ScrollState(0) }
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val view = constraints.maxHeight.toFloat()
+        val gap = with(density) { STRIP_GAP.toPx() }
+        val icon = with(density) { STRIP_ICON.toPx() }
+        val min = with(density) { STRIP_MIN.toPx() }
+        // (not measured yet: all the same)
+        val lens by remember(nav, view, density) {
+            derivedStateOf { nav.groups.map { nav.h[it.first] }.let { hs -> stripLengths(if (null in hs) hs.map { 1f } else hs.filterNotNull(), min, gap, view) } }
+        }
+        val tops by remember(nav, view, density) { derivedStateOf { lens.runningFold(0f) { y, l -> y + l + gap } } }
+        val active by remember(nav) { derivedStateOf { nav.position().toInt() } }
+        // where on the strip the content is scrolled to (px from its top)
+        fun at(): Float {
+            val pos = nav.position()
+            val i = pos.toInt().coerceAtMost(lens.lastIndex)
+            return if (i < 0) 0f else tops[i] + lens[i] * (pos - i).coerceIn(0f, 1f)
+        }
+        // the strip follows the content, that place in its middle (raw: a finger scrolling the strip is not fought over)
+        LaunchedEffect(nav, view, density) {
+            snapshotFlow { (at() - view / 2f) to strip.maxValue }.collect { (y, max) ->
+                if (max in 1 until Int.MAX_VALUE) strip.dispatchRawDelta(y.coerceIn(0f, max.toFloat()) - strip.value)
             }
         }
-        if (nav.groups.isNotEmpty()) {
-            // the dot: at a button's top when its category starts, at the next button when it ends
-            val step = STRIP_BUTTON + STRIP_GAP
-            val y = step * pos.coerceIn(0f, nav.groups.size.toFloat()) + 1.dp
-            Box(
-                Modifier.align(Alignment.TopStart).offset(x = (-5).dp, y = y.coerceAtMost(step * nav.groups.size - STRIP_GAP - 4.dp))
-                    .size(4.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+        Box(Modifier.fillMaxSize().verticalScroll(strip)) {
+            Column(Modifier.fillMaxWidth().padding(start = 5.dp), verticalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
+                nav.groups.forEachIndexed { i, (name, image) ->
+                    val len = lens.getOrNull(i) ?: return@forEachIndexed
+                    val on = i == active
+                    Box(
+                        Modifier.fillMaxWidth().height(with(density) { len.toDp() }).clip(RoundedCornerShape(4.dp)).background(sectionFill(i))
+                            .then(if (on) Modifier.border(2.dp, sectionInk(i), RoundedCornerShape(4.dp)) else Modifier)
+                            .combinedClickable(onClick = {
+                                val y = nav.y[name] ?: return@combinedClickable
+                                scope.launch { nav.scroll.animateScrollTo((y - 4f).toInt().coerceAtLeast(0)) }
+                            }),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Icon(
+                            image, name,
+                            Modifier.offset {
+                                val top = tops.getOrElse(i) { 0f }
+                                val from = maxOf(top, strip.value.toFloat()); val to = minOf(top + len, strip.value + view)
+                                IntOffset(0, ((from + to) / 2f - top - icon / 2f).coerceIn(0f, (len - icon).coerceAtLeast(0f)).roundToInt())
+                            }.size(STRIP_ICON),
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (on) 1f else 0.75f),
+                        )
+                    }
+                }
+            }
+            // the mark: at a button's top when its category starts, at its end when it ends
+            if (nav.groups.isNotEmpty()) Box(
+                Modifier.offset { IntOffset(0, (at() - 5.dp.toPx()).coerceIn(0f, ((tops.lastOrNull() ?: 0f) - gap - 10.dp.toPx()).coerceAtLeast(0f)).roundToInt()) }
+                    .size(3.dp, 10.dp).background(MaterialTheme.colorScheme.primary),
             )
         }
     }

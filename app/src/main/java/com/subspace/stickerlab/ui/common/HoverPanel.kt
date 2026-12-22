@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -72,8 +73,8 @@ fun HoverPanel(
     header: @Composable RowScope.() -> Unit,
     /** The content's scroll (to jump to a part of it from outside); null = its own. */
     scroll: androidx.compose.foundation.ScrollState? = null,
-    /** A narrow strip left of the content (e.g. jump buttons), not scrolled with it. */
-    side: (@Composable ColumnScope.() -> Unit)? = null,
+    /** A narrow strip left of the content, as tall as its view (e.g. jump buttons), not scrolled with it. */
+    side: (@Composable () -> Unit)? = null,
     /**
      * Set = the panel confirms: ✓ in place of the ✕ closes with [onClose] (keep), an ✕ left of it
      * with this (throw away).
@@ -156,10 +157,7 @@ fun HoverPanel(
                 if (side == null) {
                     PackedColumn(area.verticalScroll(sc), content = content)
                 } else androidx.compose.foundation.layout.Row(area) {
-                    Column(
-                        Modifier.width(40.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally, content = side,
-                    )
+                    Box(Modifier.width(40.dp).fillMaxHeight()) { side() }
                     PackedColumn(Modifier.weight(1f).verticalScroll(sc).padding(start = 6.dp), content = content)
                 }
             }

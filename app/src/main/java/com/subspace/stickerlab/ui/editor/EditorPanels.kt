@@ -616,9 +616,8 @@ fun AddMotionGrid(
     }
     if (q.isNotEmpty() && groups.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
     if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = groups.map { it.first to it.second } }
-    groups.forEach { (group, _, names) ->
-        PickerGroupTitle(group, nav)
-        ColumnGrid(names, columns) { n ->
+    groups.forEachIndexed { i, (group, _, names) ->
+        PickerSection(i, group, nav) { ColumnGrid(names, columns) { n ->
             val have = n in added
             PickerTile(
                 motionLabel(n) + if (have) " ✓" else "", preview = n == tried, dim = have, picture = Color(0xFF2E2E38),
@@ -630,7 +629,7 @@ fun AddMotionGrid(
                 if (frames == null) Icon(motionIcon(n), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
                 else androidx.compose.foundation.Image(frames[tick % 12 * frames.size / 12], motionLabel(n), Modifier.fillMaxSize().alpha(if (have) 0.4f else 1f))
             }
-        }
+        } }
     }
     if (q.isEmpty() && tab == com.subspace.stickerlab.data.MotionTab.SPECIAL) {
         Hint("Special: not motions of their own. Look at, Constrain, Eyes follow, Shy away, Circle target and the others react to a target (an anchor), Path and Recorded move along a drawn or recorded path, Bones make the element floppy.")
