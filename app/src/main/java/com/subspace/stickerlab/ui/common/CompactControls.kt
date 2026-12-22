@@ -1,7 +1,6 @@
 package com.subspace.stickerlab.ui.common
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -617,11 +616,7 @@ fun FillSlider(
                 }
             }
             .pointerInput(range) {
-                detectHorizontalDragGestures(
-                    onDragStart = { change(valueAt(it.x)) },
-                    onDragEnd = { commit() },
-                    onDragCancel = { commit() },
-                ) { ch, _ -> change(valueAt(ch.position.x)) }
+                detectSliderDrags(onStart = { change(valueAt(it.x)) }, onEnd = { commit() }) { ch, _ -> change(valueAt(ch.position.x)) }
             },
     ) {
         Canvas(Modifier.matchParentSize()) {

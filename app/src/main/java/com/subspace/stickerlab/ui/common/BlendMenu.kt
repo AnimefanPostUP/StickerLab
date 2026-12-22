@@ -3,7 +3,34 @@ package com.subspace.stickerlab.ui.common
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Blender
+import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Difference
+import androidx.compose.material.icons.filled.Flare
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.FlipToBack
+import androidx.compose.material.icons.filled.FlipToFront
+import androidx.compose.material.icons.filled.Highlight
+import androidx.compose.material.icons.filled.InvertColors
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Percent
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.layout.Arrangement
@@ -105,10 +132,41 @@ fun blendGroup(label: String): Int = when (label.lowercase()) {
     else -> 5
 }
 
+/** The icon of the blend mode called [label]. */
+fun blendIcon(label: String): androidx.compose.ui.graphics.vector.ImageVector = with(Icons.Filled) {
+    when (label.lowercase()) {
+        "normal", "replace" -> SwapHoriz
+        "mix" -> Blender
+        "over" -> FlipToFront
+        "behind" -> FlipToBack
+        "mask" -> ContentCut
+        "add", "linear dodge" -> Add
+        "subtract", "linear burn" -> Remove
+        "multiply" -> Close
+        "divide" -> Percent
+        "difference" -> Difference
+        "exclusion" -> RemoveCircleOutline
+        "darken" -> DarkMode
+        "lighten" -> LightMode
+        "screen" -> WbSunny
+        "color dodge" -> Flare
+        "color burn" -> LocalFireDepartment
+        "overlay" -> Layers
+        "soft light" -> WbTwilight
+        "hard light" -> Highlight
+        "linear light", "vivid light", "pin light" -> FlashOn
+        "hue" -> ColorLens
+        "saturation" -> InvertColors
+        "color" -> Palette
+        "value", "luminosity" -> Brightness6
+        else -> Contrast
+    }
+}
+
 /**
  * The blend modes [labels] to pick from, packed as compact buttons (no headings) that flow over the
  * menu's width in the order of [BLEND_GROUPS]; each button's gradient carries its kind's color, like the
- * nodes of the add menu. [current]: the index chosen (-1: none, or [first] when that is given).
+ * nodes of the add menu, with the mode's icon ([blendIcon]). [current]: the index chosen (-1: none, or [first] when that is given).
  * [first]: an extra choice before the modes (e.g. "Default"), picked as -1.
  * Picking keeps the menu open (◀ ▶ step through the modes in that order); it closes on a tap outside.
  * [previews] (by index; shown while [showPreviews]): a small picture of each mode; [onShowPreviews]
@@ -141,7 +199,7 @@ fun BlendMenu(
             }
             val base = MaterialTheme.colorScheme.surfaceContainerHighest
             @Composable
-            fun chip(text: String, on: Boolean, tint: Color, pic: androidx.compose.ui.graphics.ImageBitmap?, pick: () -> Unit) {
+            fun chip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, tint: Color, pic: androidx.compose.ui.graphics.ImageBitmap?, pick: () -> Unit) {
                 val shape = RoundedCornerShape(7.dp)
                 val bg = Modifier.clip(shape)
                     .background(Brush.linearGradient(0f to base, 0.3f to base, 1f to tint.copy(alpha = if (on) 0.95f else 0.38f), start = Offset.Zero, end = Offset.Infinite))
@@ -153,17 +211,22 @@ fun BlendMenu(
                         if (pic != null) androidx.compose.foundation.Image(pic, text, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                         else androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp)
                     }
-                    Text(text, fontSize = 10.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = ink, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Icon(icon, null, Modifier.size(11.dp), tint = if (on) Color.White else tint)
+                        Spacer(Modifier.width(2.dp))
+                        Text(text, fontSize = 10.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = ink, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
                 }
-                else Text(
-                    text, fontSize = 12.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                    color = ink, modifier = bg.padding(horizontal = 9.dp, vertical = 5.dp),
-                )
+                else Row(bg.padding(start = 7.dp, end = 9.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Icon(icon, null, Modifier.size(15.dp), tint = if (on) Color.White else tint)
+                    Spacer(Modifier.width(5.dp))
+                    Text(text, fontSize = 12.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = ink)
+                }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 for (i in order) {
-                    if (i < 0) chip(first!!, current < 0, MaterialTheme.colorScheme.primary, null) { onPick(-1) }
-                    else chip(labels[i], i == current, BLEND_GROUPS[blendGroup(labels[i])].second, previews?.get(i)) { onPick(i) }
+                    if (i < 0) chip(first!!, Icons.Filled.AutoAwesome, current < 0, MaterialTheme.colorScheme.primary, null) { onPick(-1) }
+                    else chip(labels[i], blendIcon(labels[i]), i == current, BLEND_GROUPS[blendGroup(labels[i])].second, previews?.get(i)) { onPick(i) }
                 }
             }
         }

@@ -444,7 +444,7 @@ private fun ModCard(
                 menu = {
                     if (sceneBlend != null) com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, sbs.map { it.label }, sbs.indexOf(sceneBlend), "Blend over the scene") { i -> pickScene(sbs[i]) }
                     else {
-                        val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.Fx(elId, m.id), bs!!) else null
+                        val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.Fx(elId, m.id, bs!!)) else null
                         com.subspace.stickerlab.ui.common.BlendMenu(
                             blendMenu, { blendMenu = false }, bs!!.map { it.label }, bs.indexOf(m.blend), "Blend",
                             previews = pv?.previews, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
@@ -539,7 +539,7 @@ private fun ModCard(
             if (spec.anchorLabel != null) {
                 val path = Props.modAnchor(elId, m.id)
                 AnchorRow(
-                    spec.anchorLabel.take(8), m.anchor, if (ui.doc.element(elId)?.pivot?.on == true) "element anchor" else "element center", ui.doc.anchors, path,
+                    spec.anchorLabel!!.take(8), m.anchor, if (ui.doc.element(elId)?.pivot?.on == true) "element anchor" else "element center", ui.doc.anchors, path,
                     onChange = { r -> set(m.copy(anchor = r), false) },
                     onPlace = { onPlace(Placing(Placing.Kind.EFFECT_ANCHOR, path, "${m.title}: ${spec.anchorLabel}")) },
                     onNewAnchor = {
@@ -1097,14 +1097,12 @@ fun MenuSearchField(query: String, onQuery: (String) -> Unit, placeholder: Strin
 
 /**
  * The blend mode every effect added or tried from the add-effect menu gets ([blend]; null = each
- * effect's own), in the menu's title row: tap for the next one, hold for the list.
+ * effect's own), in the menu's title row: a tap opens the menu of them.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FxBlendButton(blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    // Default, then every mode in order, then Default again
-    val cycle = listOf<ModBlend?>(null) + ModBlend.entries.filter { it.general }
     val on = blend != null
     Box {
         Text(
@@ -1112,15 +1110,14 @@ fun FxBlendButton(blend: ModBlend?, onBlend: (ModBlend?) -> Unit) {
             fontSize = 11.sp, maxLines = 1,
             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
             color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.height(28.dp).holdHint().clip(RoundedCornerShape(8.dp))
+            modifier = Modifier.height(28.dp).clip(RoundedCornerShape(8.dp))
                 .then(
                     if (on) Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
                     else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
                 )
                 .combinedClickable(
-                    onClickLabel = "Next blend mode", onLongClickLabel = "All blend modes",
-                    onClick = { onBlend(cycle[(cycle.indexOf(blend) + 1) % cycle.size]) },
-                    onLongClick = { open = true },
+                    onClickLabel = "Blend modes",
+                    onClick = { open = !open },
                 )
                 .wrapContentHeight(Alignment.CenterVertically)
                 .padding(horizontal = 8.dp),

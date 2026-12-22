@@ -296,7 +296,7 @@ internal fun EffectStackCard(
             val sockPick = LocalSockPick.current
             for (o in lay.outs) {
                 val p = lay.outPos(o.key) ?: continue
-                val shown = g.view != null && g.node(g.view)?.type == NodeLib.VIEWER && g.linkInto(g.view, "in")?.let { it.from == n.id && it.out == o.key } == true
+                val shown = g.view.let { gv -> gv != null && g.node(gv)?.type == NodeLib.VIEWER && g.linkInto(gv, "in")?.let { it.from == n.id && it.out == o.key } == true }
                 SocketDot(p.x - n.x + pad, p.y - n.y, o.type, shown, n.id to o.key, { onWireStart(o.key, false) }, onWireMove, onWireEnd,
                     onTap = { if (selected || picked) onOutTap(o.key) else select(); sockPick?.pick?.invoke(SockRef(n.id, o.key, false)) })
             }
@@ -374,7 +374,7 @@ private fun StackModCard(
                 onClick = { blendMenu = !blendMenu },
                 modifier = Modifier.weight(1f).height(34.dp),
                 menu = {
-                    val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.StackFx(ed.elId, ed.mod().id, n.id, fx.id), bs) else null
+                    val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.StackFx(ed.elId, ed.mod().id, n.id, fx.id, bs)) else null
                     com.subspace.stickerlab.ui.common.BlendMenu(
                         blendMenu, { blendMenu = false }, bs.map { it.label }, bs.indexOf(fx.blend), "Blend",
                         previews = pv?.previews, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,

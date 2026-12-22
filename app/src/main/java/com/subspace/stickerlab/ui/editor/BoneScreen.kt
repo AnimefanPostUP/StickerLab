@@ -547,7 +547,7 @@ private fun sliderSet(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewMode
                 RailSlider(channelShort(BrushChannel.SPRING), b.spring, 0f..1f, channelColor(BrushChannel.SPRING), { v -> vm.rigEditBone { it.copy(spring = v) } }, vm::commit, ::pct),
                 RailSlider(channelShort(BrushChannel.STRETCH), b.stretch, 0f..1f, channelColor(BrushChannel.STRETCH), { v -> vm.rigEditBone { it.copy(stretch = v, squish = it.squishNow) } }, vm::commit, ::pct),
                 RailSlider(channelShort(BrushChannel.SQUISH), b.squishNow, 0f..1f, channelColor(BrushChannel.SQUISH), { v -> vm.rigEditBone { it.copy(squish = v) } }, vm::commit, ::pct),
-                if (limit != null && b.limit != null) RailSlider(channelShort(BrushChannel.LIMIT), b.limit, 0.05f..1f, channelColor(BrushChannel.LIMIT), { v -> vm.rigEditBone { it.copy(limit = v) } }, vm::commit, ::pct) else null,
+                if (limit != null && b.limit != null) RailSlider(channelShort(BrushChannel.LIMIT), b.limit!!, 0.05f..1f, channelColor(BrushChannel.LIMIT), { v -> vm.rigEditBone { it.copy(limit = v) } }, vm::commit, ::pct) else null,
             )
         }
         RigMode.ANIMATE -> {

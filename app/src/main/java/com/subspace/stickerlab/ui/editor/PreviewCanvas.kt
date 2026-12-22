@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -170,7 +171,8 @@ fun PreviewCanvas(
     val accent = MaterialTheme.colorScheme.primary
     val measurer = rememberTextMeasurer()
     // one finger pans only when nothing else listens to it
-    val singlePan = unlocked && !placing && !rigActive && !eyedrop && !freeTransform
+    val prefs by com.subspace.stickerlab.data.AppPrefs.get(androidx.compose.ui.platform.LocalContext.current).settings.collectAsState()
+    val singlePan = unlocked && !prefs.twoFingerPan && !placing && !rigActive && !eyedrop && !freeTransform
     Canvas(
         modifier.fillMaxSize().clipToBounds()
             .pointerInput(freeTransform) {

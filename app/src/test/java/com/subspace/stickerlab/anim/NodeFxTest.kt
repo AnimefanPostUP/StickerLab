@@ -40,10 +40,12 @@ class NodeFxTest {
         return b
     }
 
-    private fun render(m: VisualMod, t: Float, src: Bitmap = sticker()): IntArray {
+    private fun render(m: VisualMod, t: Float, src: Bitmap = sticker()): IntArray = render(listOf(m), t, src)
+
+    private fun render(mods: List<VisualMod>, t: Float, src: Bitmap = sticker()): IntArray {
         val ctx = ModContext(size, size, t, 88f, BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(64f, 67f), 44f, RectF(20f, 26f, 108f, 108f))
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+        ModRenderer(size, size).apply(mods, ctx).draw(Canvas(out), 0f, 0f, null)
         return IntArray(size * size).also { out.getPixels(it, 0, size, 0, 0, size, size) }
     }
 
@@ -311,6 +313,27 @@ class NodeFxTest {
         val glow = VisualMod.create(ModType.GLOW)
         assertEquals(EffectReach.of(glow, 128f), EffectReach.of(stacked(glow), 128f), 1e-4f)
         assertTrue(EffectReach.deep(listOf(stacked(glow))).any { it.type == ModType.GLOW })
+    }
+
+    /** Every blend mode of an effect in an Effect stack node gives what it gives on the element itself (first, and after another effect). */
+    @Test
+    fun effectStackNodeKeepsBlendModes() {
+        val bad = mutableListOf<String>()
+        for (type in listOf(ModType.CHANNEL_SWAP, ModType.GLOW)) {
+            val fx = VisualMod.create(type).copy(id = "in1")
+            val first = VisualMod.create(ModType.CHANNEL_SWAP).copy(id = "in0")
+            val looks = HashSet<Int>()
+            for (b in com.subspace.stickerlab.data.ModBlend.choices(type)) {
+                val m = fx.copy(blend = b)
+                val direct = render(m, 0.3f)
+                looks += direct.contentHashCode()
+                near(direct, render(stacked(m), 0.3f), 3).let { if (it > 0) bad += "$type $b: $it px" }
+                val after = render(listOf(first, m), 0.3f)
+                near(after, render(stacked(first, m), 0.3f), 3).let { if (it > 0) bad += "$type $b second: $it px" }
+            }
+            assertTrue("$type: the modes look different ($looks)", looks.size > 3)
+        }
+        assertEquals(bad.joinToString("\n"), 0, bad.size)
     }
 
     /** Node effects inside Effect stack nodes inside Node effects…: they run a few levels deep, then the image passes. */

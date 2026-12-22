@@ -128,8 +128,8 @@ internal fun MotionList(lay: NodeLayout, ed: NodeEd) {
         val copied = com.subspace.stickerlab.data.LabClipboard.get(androidx.compose.ui.platform.LocalContext.current).slots.collectAsState().value[com.subspace.stickerlab.data.ClipKind.MOTION]
             ?.firstOrNull()?.let { e ->
                 when {
-                    e.fx != null && e.fxName.isNotEmpty() && e.fxName !in NodeMotion.NOT_IN_STACK -> listOf(e.fxName to e.fx)
-                    e.motion != null -> e.motion.components().filter { it !in NodeMotion.NOT_IN_STACK }.map { it to e.motion.fx(it) }
+                    e.fx != null && e.fxName.isNotEmpty() && e.fxName !in NodeMotion.NOT_IN_STACK -> listOf(e.fxName to e.fx!!)
+                    e.motion != null -> e.motion!!.let { mo -> mo.components().filter { it !in NodeMotion.NOT_IN_STACK }.map { it to mo.fx(it) } }
                     else -> emptyList()
                 }
             }.orEmpty()

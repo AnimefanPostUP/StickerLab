@@ -135,7 +135,7 @@ internal fun GroupCard(
         val g = ed.graph()
         for (o in gl.outs) gl.outPos(o.port.key)?.let { pt ->
             val r = o.port.targets.firstOrNull()
-            val shown = r != null && g.view != null && g.linkInto(g.view, "in")?.let { it.from == r.node && it.out == r.key } == true
+            val shown = g.view.let { gv -> r != null && gv != null && g.linkInto(gv, "in")?.let { it.from == r.node && it.out == r.key } == true }
             SocketDot(pt.x - gl.x + pad, pt.y - gl.y, o.sock.type, shown, gr.id to o.port.key, { onWireStart(o.port.key, false) }, onWireMove, onWireEnd, onTap = { if (selected || picked) onOutTap(o.port.key) else select() })
         }
         for (i in gl.ins) gl.inPos(i.port.key)?.let { pt ->

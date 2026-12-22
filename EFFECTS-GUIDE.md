@@ -1,7 +1,7 @@
 # Writing effects and shaders for Sticker Lab
 
 Instructions for AI agents (and people) who add or change visual effects. Read all of it before
-writing code. Paths are relative to `app/src/main/java/com/subspace/stickerlab/`.
+writing code. Paths are relative to `core/src/main/java/com/subspace/stickerlab/` (`anim/`, `data/`, `gif/`) and `app/src/main/java/com/subspace/stickerlab/` (`ui/`).
 
 ---
 

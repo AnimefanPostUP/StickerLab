@@ -1,0 +1,254 @@
+package com.subspace.stickerlab.data
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+
+/** Preview background behind the transparent parts of the animation (not part of the GIF). */
+@Serializable
+enum class PreviewBackground(val label: String) {
+    CHECKER_LIGHT("Light checker"),
+    CHECKER_DARK("Dark checker"),
+    CHAT_LIGHT("Chat light"),
+    CHAT_DARK("Chat dark"),
+    WHITE("White"),
+    BLACK("Black"),
+    GREEN("Green"),
+    MATTE("GIF matte"),
+    CUSTOM("Custom"),
+}
+
+/** The helper drawings over the editor preview that the eye button's menu hides one by one. */
+enum class OverlayPart(val label: String) {
+    BONES("Bones"),
+    ANCHORS("Anchors"),
+    POINTS("Effect anchors & path points"),
+    SELECTION("Selection frame"),
+    EMPTIES("Empties"),
+    PARENT("Parent line"),
+    PATH("Motion path"),
+}
+
+/** The mark on buttons and tiles that do something when held, so the hold actions can be found. */
+enum class HoldHint(val label: String) { OFF("Off"), HAT("Hat"), DOT("Dot"), SQUARE("Square"), TRIANGLE("Triangle") }
+
+/** App-wide settings (not per project). */
+@Serializable
+data class AppSettings(
+    val doubleTapReset: Boolean = false,
+    /**
+     * The mark on things that can be held ([HoldHint]). Stored as "holdMark": the first version
+     * ("holdHint") saved Triangle as its default, the hat replaces it once.
+     */
+    @kotlinx.serialization.SerialName("holdMark")
+    val holdHint: HoldHint = HoldHint.HAT,
+    val panelHeightDp: Int = 236,
+    val background: PreviewBackground = PreviewBackground.CHECKER_LIGHT,
+    val customBackgroundArgb: Int = 0xFF7E57C2.toInt(),
+    val colorPickerView: Int = 0,
+    val colorPickerChannels: Int = 0,
+    /** Output settings new projects start with. */
+    val defaultOutput: OutputSettings = OutputSettings(),
+    val columns: Int = 3,
+    val newOpen: Boolean = true,
+    /** Frames drawn on the GPU (preview and exports; off = always the CPU). */
+    val gpuEffects: Boolean = true,
+    /** An effect tried from the add menu is drawn on the CPU over the GPU layers ([com.subspace.stickerlab.anim.CpuTry]). */
+    val cpuTriedEffects: Boolean = true,
+    /**
+     * The most memory the editor's preview caches may use (MB): finished element layers on the GPU
+     * and rendered frames. The device's free memory can still allow less.
+     */
+    val cacheMemoryMb: Int = DEFAULT_CACHE_MB,
+    /** The editor shows memory use and frame times over the preview. */
+    val showPerf: Boolean = false,
+    /** The small hierarchy beside the bottom panel (pick elements from any tab). */
+    val miniHierarchy: Boolean = true,
+    /** The preview's buttons (lock, eye …) and transform tools sit in columns on the screen's sides instead of a row along the top. */
+    val previewToolsSide: Boolean = true,
+    /** The small hierarchy reaches up past the bottom menu to the top, see-through and faded (over the preview). */
+    val hierarchyTall: Boolean = false,
+    /** Anchors listed in the hierarchy under the element they are on (Anchors menu). */
+    val anchorsInHierarchy: Boolean = true,
+    /** Hierarchy rows: the forward / backward arrow buttons. Hidden at first (stored as "layerArrowsV2": the first version defaulted to shown, this resets it once). */
+    @kotlinx.serialization.SerialName("layerArrowsV2")
+    val layerArrows: Boolean = false,
+    /** Effect and motion bars: the up / down arrow buttons (dragging an effect by its handle still reorders). */
+    val fxArrows: Boolean = true,
+    /** Hierarchy rows: the rename button (rename stays in ⋮). */
+    val layerRename: Boolean = true,
+    /** Bone screen: its tools on the right side (else the left). */
+    val boneToolsRight: Boolean = true,
+    /** Bone screen: split view (the element animated on top, the rig below). */
+    val boneSplit: Boolean = false,
+    /** Bone screen: the rest of the scene shown around the element. */
+    val boneShowScene: Boolean = false,
+    /** Bone screen: the element's children hidden. */
+    val boneHideChildren: Boolean = false,
+    /** Bone screen: the bones drawn over the picture. */
+    val boneShowBones: Boolean = true,
+    /** Bone screen: playback speed and frame count of the test animation (multipliers). */
+    val boneSpeed: Float = 1f,
+    val boneFrames: Float = 1f,
+    /** Bone screen: the test animation ("own" = the element's own motion, else a motion name). */
+    val boneTestMotion: String = "own",
+    /** Bones tab: the names of all bones shown on the preview (not only the selected one's). */
+    val boneAllNames: Boolean = false,
+    /** Bone screen: a dragged joint moves by this share of the finger's way (fine placing). */
+    val boneJointSpeed: Float = 0.25f,
+    /** Pictures per row in the add-effect / add-motion menus and the prefabs ([MIN_PICKER_COLUMNS]..[MAX_PICKER_COLUMNS]). */
+    val pickerColumns: Int = 4,
+    /** Edge (px) of the live previews in the add-effect / add-motion menus (drawn on the selected sticker). */
+    val livePreviewPx: Int = DEFAULT_PREVIEW_PX,
+    /** Edge (px) of the cached menu previews (on the app logo / sample text; backgrounds a bit smaller). */
+    val cachedPreviewPx: Int = DEFAULT_PREVIEW_PX,
+    /** The live menu previews draw only every n-th of their frames (one of [PREVIEW_FRAME_DIVISORS]): faster, choppier. */
+    val previewFrameDivisor: Int = 1,
+    /** Editor preview: the helper drawings (bones, anchors, selection…) all switched off by the eye button. */
+    val overlayOff: Boolean = false,
+    /** Editor preview: the helper drawings hidden one by one (see [OverlayPart], by name). */
+    val overlayHidden: Set<String> = emptySet(),
+    /**
+     * Performance mode: heavy effects (blurs and the like) are skipped in the editor preview, except
+     * the effect open in the Effects tab. Exports always draw everything.
+     */
+    val performanceMode: Boolean = false,
+    /** Power save: the editor renders the loop's frames ahead only while it plays; paused, only the frame shown. */
+    val powerSave: Boolean = false,
+    /** Add-effect menu: every effect shows its cached preview (on the logo), none is drawn on the sticker. */
+    val cachedEffectPreviews: Boolean = false,
+    /** Add-motion menu: every motion shows its cached preview (on the logo), none is drawn on the sticker. */
+    val cachedMotionPreviews: Boolean = false,
+    /**
+     * Experimental: how many frames the editor's ahead workers and the exports draw at once
+     * (1 or more, no cap: the slider goes to [MAX_WORKERS], the number field past it); 0 = automatic (from the cores and the free memory). A fixed count skips
+     * the up-front memory check: exports still thin out on their own when the Java heap fills
+     * (ParallelFrames' HeapGate), the editor's ahead workers do not.
+     */
+    val workerCount: Int = 0,
+    /**
+     * RAM saver: layers that were quick to draw (under 2 ms) are not kept, and when room is needed
+     * the cheapest per byte go first ([com.subspace.stickerlab.anim.LayerCache.ramSaver]).
+     */
+    val ramSaver: Boolean = false,
+    /**
+     * The editor's preview draws distortions exactly, as exports do ([com.subspace.stickerlab.anim.ShaderChain]):
+     * backgrounds without edges under warps and the camera, but redrawn every frame instead of kept.
+     */
+    val exactPreview: Boolean = false,
+    /** The editor combines the elements below and above the one being edited ([com.subspace.stickerlab.anim.LayerHistory.combineAround]). */
+    val combineAround: Boolean = true,
+    /** Stepped rendering: after a change every second frame is drawn first, so playback runs (choppy) sooner. */
+    val steppedRendering: Boolean = true,
+    /** Effects list: the drag handle has to be held a moment before it drags (a quick swipe over it scrolls). */
+    val holdToDrag: Boolean = true,
+    /** Move tool: a drag moves the element by the finger's way (relative), instead of putting it under the finger. */
+    val relativeTransform: Boolean = true,
+    /** Effects tab: number sliders sit two per row (saves space, shows more at once). */
+    val packSliders: Boolean = true,
+    /**
+     * Effect and motion cards: their settings bundled behind one row of category buttons, the
+     * picked bundle in a container (false = every group a foldout box, all below each other).
+     */
+    val bundleTabs: Boolean = true,
+    /** Effect cards: the effect's description at the top of its settings is hidden. */
+    val hideFxDescriptions: Boolean = true,
+    /** Node editor: a small picture of each node's result over its card ([com.subspace.stickerlab.anim.NodeThumbs]). */
+    val nodePreviews: Boolean = true,
+    /** Node editor: edge (px) of the nodes' pictures (a still of the editor's paused frame). */
+    val nodePreviewPx: Int = DEFAULT_NODE_PX,
+    /** The blend menu shows a small picture of the effect in every mode (its switch in the menu). */
+    val blendPreviews: Boolean = false,
+    /** Those pictures' size (px, square). */
+    val blendPreviewPx: Int = DEFAULT_BLEND_PX,
+    /** Node editor: edge (px) of the selected node's bigger picture. */
+    val nodeSelectedPx: Int = DEFAULT_NODE_SELECTED_PX,
+    /** Node editor: the selected node's picture plays the loop (off = a still, like the others). */
+    val nodeAnimateSelected: Boolean = true,
+    /** Node editor: moved nodes snap to the dot grid (by their sockets), wire lanes to a ten times finer one. */
+    val nodeGrid: Boolean = false,
+    /** Node canvas and unlocked preview: one finger never moves the view, only two do. */
+    val twoFingerPan: Boolean = false,
+    /** Node editor: a node put into a wire moves the nodes before it left when there is no room for it. */
+    val nodeInsertMoves: Boolean = true,
+    /** Node editor: deleting a node between others moves the nodes before it right, closing the gap. */
+    val nodeDeleteMoves: Boolean = false,
+) {
+    /** [cacheMemoryMb] in bytes. */
+    val cacheBytes: Long get() = cacheMemoryMb.coerceIn(MIN_CACHE_MB, MAX_CACHE_MB).toLong() shl 20
+    val livePreview: Int get() = livePreviewPx.coerceIn(MIN_PREVIEW_PX, MAX_PREVIEW_PX)
+    val cachedPreview: Int get() = cachedPreviewPx.coerceIn(MIN_PREVIEW_PX, MAX_PREVIEW_PX)
+    val previewDivisor: Int get() = previewFrameDivisor.takeIf { it in PREVIEW_FRAME_DIVISORS } ?: 1
+    val nodePx: Int get() = nodePreviewPx.coerceIn(MIN_NODE_PX, MAX_NODE_PX)
+    val blendPx: Int get() = blendPreviewPx.coerceIn(MIN_BLEND_PX, MAX_BLEND_PX)
+    val nodeSelPx: Int get() = nodeSelectedPx.coerceIn(MIN_NODE_SELECTED_PX, MAX_NODE_SELECTED_PX)
+
+    companion object {
+        const val MIN_PICKER_COLUMNS = 3
+        const val MAX_PICKER_COLUMNS = 8
+        const val MIN_PREVIEW_PX = 64
+        const val MAX_PREVIEW_PX = 256
+        const val DEFAULT_PREVIEW_PX = 128
+        /** The preview resolution sliders move in steps of this many px. */
+        const val PREVIEW_STEP_PX = 16
+        const val MIN_NODE_PX = 32
+        const val MAX_NODE_PX = 128
+        const val DEFAULT_NODE_PX = 64
+        const val MIN_BLEND_PX = 32
+        const val MAX_BLEND_PX = 192
+        const val DEFAULT_BLEND_PX = 72
+        const val MIN_NODE_SELECTED_PX = 64
+        const val MAX_NODE_SELECTED_PX = 384
+        const val DEFAULT_NODE_SELECTED_PX = 192
+        /** Divisors of the menu previews' 12 frames (12, 6, 4, 3, 2 frames drawn). */
+        val PREVIEW_FRAME_DIVISORS = listOf(1, 2, 3, 4, 6)
+        const val MIN_PANEL_HEIGHT = 160
+        /** The bottom panel goes up to this part of the screen's height. */
+        const val MAX_PANEL_FRACTION = 0.8f
+        /** The bottom panel's greatest height (dp) on a screen [screenHeightDp] high: [MAX_PANEL_FRACTION] of it. */
+        fun maxPanelHeight(screenHeightDp: Int): Int = maxOf(MIN_PANEL_HEIGHT, (screenHeightDp * MAX_PANEL_FRACTION).toInt())
+        const val MAX_WORKERS = 16
+        const val MIN_CACHE_MB = 256
+        const val MAX_CACHE_MB = 10_240
+        const val DEFAULT_CACHE_MB = 2_048
+        /** The slider moves in steps of this many MB. */
+        const val CACHE_STEP_MB = 256
+    }
+}
+
+class AppPrefs private constructor(context: Context) {
+    private val file = File(context.filesDir, "app_settings.json")
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    private val _settings = MutableStateFlow(load())
+    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    private fun load(): AppSettings = runCatching {
+        if (file.exists()) json.decodeFromString<AppSettings>(file.readText()) else AppSettings()
+    }.getOrDefault(AppSettings())
+
+    @Synchronized
+    fun update(change: (AppSettings) -> AppSettings) {
+        _settings.update(change)
+        runCatching {
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(json.encodeToString(_settings.value))
+            tmp.renameTo(file)
+        }
+    }
+
+    /** Puts [s] in place of all settings (a restored backup). */
+    fun replace(s: AppSettings) = update { s }
+
+    companion object {
+        @Volatile private var instance: AppPrefs? = null
+
+        fun get(context: Context): AppPrefs =
+            instance ?: synchronized(this) { instance ?: AppPrefs(context.applicationContext).also { instance = it } }
+    }
+}

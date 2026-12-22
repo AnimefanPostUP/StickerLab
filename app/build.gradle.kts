@@ -86,6 +86,8 @@ kotlin {
 }
 
 dependencies {
+    // the effects, the renderer and the data model: their own module, compiled (and dexed) only when they change
+    implementation(project(":core"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

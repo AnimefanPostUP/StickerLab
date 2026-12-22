@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,6 +75,7 @@ import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.VisualMod
 import com.subspace.stickerlab.ui.common.LocalPropHost
 import com.subspace.stickerlab.ui.common.NumberEntryDialog
+import com.subspace.stickerlab.ui.common.detectSliderDrags
 import com.subspace.stickerlab.ui.common.SliderKind
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -536,7 +536,7 @@ private fun CopyPasteRow(a: NodeAction, onDismiss: () -> Unit, compact: Boolean 
 
 /** An icon-only action ([NodeAction.compact]): its name for accessibility, lit when on. */
 @Composable
-private fun IconAction(a: NodeAction, modifier: Modifier, onClick: () -> Unit) {
+internal fun IconAction(a: NodeAction, modifier: Modifier, onClick: () -> Unit) {
     val ink = (a.tint ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = if (a.enabled) 1f else 0.38f)
     Box(
         modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
@@ -848,7 +848,7 @@ internal fun NodeCard(
             val sockQuick = LocalSockQuick.current
             for (o in lay.outs) {
                 val p = lay.outPos(o.key) ?: continue
-                val shown = g.view != null && g.node(g.view)?.type == NodeLib.VIEWER && g.linkInto(g.view, "in")?.let { it.from == n.id && it.out == o.key } == true
+                val shown = g.view.let { gv -> gv != null && g.node(gv)?.type == NodeLib.VIEWER && g.linkInto(gv, "in")?.let { it.from == n.id && it.out == o.key } == true }
                 SocketDot(p.x - n.x + pad, p.y - n.y, o.type, shown, n.id to o.key, { onWireStart(o.key, false) }, onWireMove, onWireEnd,
                     // the preview: tapping an output of the selected card (a first tap selects it)
                     onTap = { if (selected || picked) onOutTap(o.key) else select(); sockPick?.pick?.invoke(SockRef(n.id, o.key, false)) },
@@ -1077,7 +1077,7 @@ private fun Swatch(c: Int, onLongClick: (() -> Unit)? = null, onClick: () -> Uni
  * hue gradient for a hue) and is tinted by its kind ([SliderKind]); a bounded value fills from
  * its neutral point to the value. Drag sideways to scrub (finer when zoomed in). The value on the
  * right: tap for the property popup (animate, link, input field, show in the Effects tab), as on
- * the Effects sliders; double tap to reset to [def]; hold to type a number. Its value is effect
+ * the Effects sliders; double tap it or the track to reset to [def]; hold to type a number. Its value is effect
  * value [key].
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -1140,10 +1140,10 @@ internal fun NumField(
             }
             .border(1.dp, border, shape)
             .claimsCanvas()
+            .doubleTapReset { ed.setParam(key, def, false) }
             .pointerInput(key, step, min, max, lo, hi) {
                 var v = 0f
-                detectHorizontalDragGestures(onDragStart = { v = cur }, onDragEnd = { ed.commit() }, onDragCancel = { ed.commit() }) { ch, dx ->
-                    ch.consume()
+                detectSliderDrags(onStart = { v = cur }, onEnd = { ed.commit() }) { _, dx ->
                     // fractions move as finely as before, snapped to their step; whole numbers by their step
                     v = (v + dx / density * (if (step >= 1f) step * 0.5f else 0.005f)).let { if (bounded) it.coerceIn(lo, hi) else it }
                     ed.setParam(key, (v / step).roundToInt() * step, true)
@@ -1161,7 +1161,7 @@ internal fun NumField(
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 color = when { max - min <= 1000f && (value < min || value > max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
                 textDecoration = TextDecoration.Underline,
-                // only the value takes taps (the field only drags): tap: the property popup, double tap: reset, hold: type a number
+                // only the value takes taps (the field drags, and resets with a double tap): tap: the property popup, double tap: reset, hold: type a number
                 modifier = Modifier.onSizeChanged { valueW = it.width }.padding(start = 4.dp).combinedClickable(
                     onDoubleClick = { ed.setParam(key, def, false) },
                     onLongClick = { typing = true },
@@ -1231,19 +1231,27 @@ private fun PropRow(n: GNode, p: Prop, ed: NodeEd) {
                 (if (v == 1) "☑ " else "☐ ") + p.label, fontSize = 11.sp,
                 modifier = Modifier.weight(1f).clickable { setParam(key, if (v == 1) 0f else 1f, false) },
             )
-            // blend modes: tap for the next one, hold for all of them by kind
+            // blend modes: a tap opens / closes the menu of them (as on the Effects tab), with their previews
             p.options.isNotEmpty() && p.key == "blend" -> {
                 var open by remember { mutableStateOf(false) }
                 Box(Modifier.weight(1f)) {
                     val tint = com.subspace.stickerlab.ui.common.BLEND_GROUPS[com.subspace.stickerlab.ui.common.blendGroup(p.options.getOrElse(v) { "" })].second
                     Text(
-                        p.options.getOrElse(v) { "?" }, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        p.options.getOrElse(v) { "?" } + " ▾", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(tint.copy(alpha = 0.18f))
                             .border(1.dp, tint.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
-                            .combinedClickable(onClick = { setParam(key, ((v + 1) % p.options.size).toFloat(), false) }, onLongClick = { open = true })
+                            .clickable { open = !open }
                             .padding(horizontal = 6.dp, vertical = 3.dp),
                     )
-                    com.subspace.stickerlab.ui.common.BlendMenu(open, { open = false }, p.options, v, p.label) { i -> setParam(key, i.toFloat(), false) }
+                    val pv = if (open) blendPreviewUi(
+                        true,
+                        if (outBlend) BlendTarget.Fx(ed.elId, ed.mod().id, com.subspace.stickerlab.data.ModBlend.entries.filter { it.general })
+                        else BlendTarget.NodeProp(ed.elId, ed.mod().id, key, p.options.size),
+                    ) else null
+                    com.subspace.stickerlab.ui.common.BlendMenu(
+                        open, { open = false }, p.options, v, p.label,
+                        previews = pv?.previews, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
+                    ) { i -> setParam(key, i.toFloat(), false) }
                 }
             }
             p.options.isNotEmpty() && opGlyphs(n.type, p.key) != null -> OpPicker(p, v, opGlyphs(n.type, p.key)!!, Modifier.weight(1f)) { i -> setParam(key, i.toFloat(), false) }

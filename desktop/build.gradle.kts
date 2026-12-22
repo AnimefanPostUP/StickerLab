@@ -4,7 +4,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 /*
  * Sticker Lab for Windows (Compose for Desktop, JVM).
  *
- * It compiles the very same sources as the Android app (app/src/main/java): one code base, the same
+ * It compiles the very same sources as the Android app (app/src/main/java and core/src/main/java): one code base, the same
  * project / prefab / archive formats. What Android offers and the desktop has not lives in
  * src/main/kotlin:
  *  - android/…, androidx/…: a small compatibility layer (android.graphics on Skia, Context,
@@ -31,6 +31,8 @@ val androidOnly = listOf(
 
 sourceSets.main {
     kotlin.srcDir("../app/src/main/java")
+    // the effects, renderer and data model (the Android app's :core module)
+    kotlin.srcDir("../core/src/main/java")
     kotlin.exclude(androidOnly)
     if (project.hasProperty("noUi")) kotlin.exclude("com/subspace/stickerlab/ui/**")
     // Android resources the shared code loads (vector drawables)

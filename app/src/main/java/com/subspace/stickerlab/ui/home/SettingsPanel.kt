@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Cached
@@ -131,6 +132,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "While you hold an effect in the add menu, only it is drawn on the CPU over the GPU layers below, so it shows at once instead of waiting for the GPU to prepare its shader", prefs.cpuTriedEffects, title = "Tried effects on the CPU",
                 ) { v -> set { it.copy(cpuTriedEffects = v) } }
                 CompactToggle(
+                    "While paused, the editor draws only the frame shown; the rest of the loop is drawn once it plays (the first round can stutter)", prefs.powerSave, title = "Power save",
+                ) { v -> set { it.copy(powerSave = v) } }
+                CompactToggle(
                     "Skip blurs and other heavy effects in the editor's preview (unless open in the FX tab; exports draw everything)", prefs.performanceMode, title = "Performance mode",
                 ) { v -> set { it.copy(performanceMode = v) } }
                 CompactToggle(
@@ -217,6 +221,17 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 Note("The live previews draw only every n-th frame (of 12). Higher = drawn faster, less memory, choppier.")
                 PreviewPxSlider("Cached previews (px)", prefs.cachedPreview) { n -> set { it.copy(cachedPreviewPx = n) } }
                 Note("The previews kept on disk (on the app logo and a sample text). Changing it draws them again when needed.")
+            }
+            Foldout("settings/nodeeditor", "Node editor", Icons.Filled.AccountTree) {
+                CompactToggle(
+                    "One finger never moves the view (the node canvas and the unlocked preview), only two do", prefs.twoFingerPan, title = "Pan with two fingers only",
+                ) { v -> set { it.copy(twoFingerPan = v) } }
+                CompactToggle(
+                    "A node put into a wire moves the nodes before it left when there is no room for it", prefs.nodeInsertMoves, title = "Insert moves the nodes before",
+                ) { v -> set { it.copy(nodeInsertMoves = v) } }
+                CompactToggle(
+                    "Deleting a node between others moves the nodes before it right, closing the gap", prefs.nodeDeleteMoves, title = "Delete moves the nodes before",
+                ) { v -> set { it.copy(nodeDeleteMoves = v) } }
             }
             Foldout("settings/nodepreviews", "Node previews", Icons.Filled.Image) {
                 CompactToggle(

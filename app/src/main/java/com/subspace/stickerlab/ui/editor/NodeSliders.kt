@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.text.font.FontFamily
@@ -60,6 +62,7 @@ import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.VisualMod
 import com.subspace.stickerlab.ui.common.LocalPropHost
 import com.subspace.stickerlab.ui.common.NumberEntryDialog
+import com.subspace.stickerlab.ui.common.awaitSliderDrag
 import com.subspace.stickerlab.ui.common.sliderKindOf
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -122,9 +125,33 @@ internal fun SliderRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
 }
 
 /**
+ * Two quick taps at one place: [onReset] with where. Takes nothing from the card (its taps, drags and the
+ * buttons on it work as before); goes before the track's own drag, whose moves make it no tap.
+ */
+@Composable
+internal fun Modifier.doubleTapReset(onReset: (Offset) -> Unit): Modifier {
+    val reset by rememberUpdatedState(onReset)
+    return pointerInput(Unit) {
+        var lastAt = 0L
+        var lastPos = Offset.Zero
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            val up = waitForUpOrCancellation()
+            // a drag, a hold or a tap a button took
+            if (up == null || up.uptimeMillis - down.uptimeMillis > viewConfiguration.longPressTimeoutMillis || (up.position - down.position).getDistance() > viewConfiguration.touchSlop) { lastAt = 0L; return@awaitEachGesture }
+            if (lastAt > 0L && down.uptimeMillis - lastAt <= viewConfiguration.doubleTapTimeoutMillis && (down.position - lastPos).getDistance() <= 24.dp.toPx()) {
+                up.consume()
+                lastAt = 0L
+                reset(up.position)
+            } else { lastAt = up.uptimeMillis; lastPos = up.position }
+        }
+    }
+}
+
+/**
  * One number as a slider: vertical (its value on top, the track with its icon and a scale, its
  * name under it) or [horizontal] (a row: icon, name and value over the track). Drag along the
- * track; the value: tap for the property popup (as on the Effects sliders), double tap to reset,
+ * track, double tap it to reset; the value: tap for the property popup (as on the Effects sliders), double tap to reset,
  * hold to type a number. A linked input shows the link instead of its value.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -186,7 +213,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
             fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
             color = when { bounded && (value < s.min || value > s.max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
             // only the value takes taps: tap: the property popup, double tap: reset, hold: type a number
-            // (the track only drags)
+            // (the track drags, and resets with a double tap)
             modifier = Modifier.combinedClickable(
                 onDoubleClick = { ed.setParam(key, def, false) },
                 onLongClick = { typing = true },
@@ -239,10 +266,12 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
         }
         .border(1.dp, border, shape)
         .then(
-            if (linked) Modifier else Modifier.claimsCanvas().pointerInput(key, step, horizontal) {
-                // one finger moves it straight away (no slop: the canvas does not get the move)
+            if (linked) Modifier else Modifier.claimsCanvas().doubleTapReset { ed.setParam(key, def, false) }.pointerInput(key, step, horizontal) {
+                // one finger moves it almost straight away (half the slop, so a tap's wobble moves nothing; the canvas does not get the move)
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    // a swipe across it does not move it
+                    awaitSliderDrag(down, horizontal, viewConfiguration.touchSlop / 2f) ?: return@awaitEachGesture
                     var v = cur
                     held = rangeNow
                     var moved = false
@@ -321,7 +350,7 @@ internal fun RangeRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<St
 }
 
 /**
- * Min [a] and max [b] on one track: drag near a handle to move it. Each value on its own: tap for
+ * Min [a] and max [b] on one track: drag near a handle to move it, double tap near it to reset it. Each value on its own: tap for
  * the property popup, double tap to reset, hold to type a number. A linked one shows its link and
  * has no handle.
  */
@@ -353,6 +382,7 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
     val rangeNow by rememberUpdatedState(range)
     val curA by rememberUpdatedState(va); val curB by rememberUpdatedState(vb)
     var typing by remember { mutableStateOf<Sock?>(null) }
+    var trackW by remember { mutableStateOf(0) }
     fun frac(v: Float) = if (range.endInclusive > range.start) ((v - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f) else 0f
     val int = isInt(n, a)
     val name = intLabel(a.label.substringBefore(' ').ifBlank { a.label }, int)
@@ -390,7 +420,7 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
         }
         Box(Modifier.height(5.dp))
         Box(
-            Modifier.fillMaxWidth().height(18.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            Modifier.fillMaxWidth().height(18.dp).onSizeChanged { trackW = it.width }.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
                 .drawBehind {
                     val xa = frac(va) * size.width; val xb = frac(vb) * size.width
@@ -405,9 +435,15 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
                     }
                 }
                 .claimsCanvas()
+                .doubleTapReset { p ->
+                    val w = trackW
+                    val takeA = when { aLinked -> false; bLinked -> true; else -> abs(p.x - frac(va) * w) <= abs(p.x - frac(vb) * w) }
+                    if (!(aLinked && bLinked)) { if (takeA) ed.setParam(ka, a.def[0], false) else ed.setParam(kb, b.def[0], false) }
+                }
                 .pointerInput(n.id, a.key, b.key, aLinked, bLinked) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        awaitSliderDrag(down, true, viewConfiguration.touchSlop / 2f) ?: return@awaitEachGesture
                         held = rangeNow
                         val rg = rangeNow
                         val span = rg.endInclusive - rg.start

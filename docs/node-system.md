@@ -6,7 +6,7 @@ node-related. The original design and the full list of the first nodes are in
 [node-effects.md](node-effects.md) (§3 there goes deeper into the GPU dispatch). The editor's look
 and sizes are in [stitch-node-editor.md](stitch-node-editor.md).
 
-Paths below are relative to `app/src/main/java/com/subspace/stickerlab/`.
+Paths below are relative to `core/src/main/java/com/subspace/stickerlab/` (`anim/`, `data/`, `gif/`) and `app/src/main/java/com/subspace/stickerlab/` (`ui/`).
 
 ---
 
