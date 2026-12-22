@@ -852,7 +852,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                         onAddFromFiles = { addFiles.launch(arrayOf("image/*")) },
                                     ) {
                                         // the small hierarchy beside the other tabs: on / off (an icon)
-                                        Spacer(Modifier.weight(1f))
                                         // on: the accent's container with its icon color; off: no fill, a faded icon
                                         val miniOn = prefs.miniHierarchy
                                         Box(
@@ -874,7 +873,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 Hint(
                                     "The Camera is the view of the export: it is not placed or drawn. Its motion (Motion tab) moves the " +
                                         "camera, so the scene moves the other way in the picture; its effects (FX tab) work on the " +
-                                        "finished picture. \"View\" on its row in Layers previews through it; the eye switches it off.",
+                                        "finished picture. The camera button on its row in Layers previews through it; the eye switches it off.",
                                 )
                                 CameraLensPanel(ui, vm)
                             } else TransformPanel(ui, vm, onPlace = vm::startPlacing) {
