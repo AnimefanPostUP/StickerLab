@@ -579,6 +579,12 @@ private fun ModCard(
                         colors.forEach { cs -> Box(Modifier.weight(1f).fillMaxHeight().background(Color(m.c(cs.key)))) }
                     }
                 }
+                if (bar.shows(com.subspace.stickerlab.data.FxBarItem.BLEND)) Box(Modifier.weight(0.28f), contentAlignment = Alignment.CenterStart) { blendPick() }
+                if (bar.shows(com.subspace.stickerlab.data.FxBarItem.OPACITY)) com.subspace.stickerlab.ui.common.MiniSlider(
+                    "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
+                    null, { v -> "${Math.round(v * 100f)}%" }, Props.modParam(elId, m.id, "@opacity"), Modifier.weight(0.32f).padding(start = 5.dp).height(26.dp),
+                    track = com.subspace.stickerlab.ui.common.Tracks.Overlay,
+                )
                 // (takes only the room it looks like)
                 if (bar.shows(com.subspace.stickerlab.data.FxBarItem.SWITCH)) Switch(m.on, { set(m.copy(on = it), false) }, Modifier.size(width = 36.dp, height = 26.dp).wrapContentSize(unbounded = true).scale(0.65f).height(32.dp))
                 }
