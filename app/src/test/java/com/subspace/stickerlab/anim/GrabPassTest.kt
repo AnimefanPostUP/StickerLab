@@ -110,6 +110,37 @@ class GrabPassTest {
         assertTrue(alpha(b, 72) > 200)
     }
 
+    private fun effect(name: String, get: Boolean) =
+        VisualMod.create(ModType.GRAB_PASS).copy(text = name, params = if (get) mapOf("mode" to 1f) else emptyMap())
+
+    /** The effect and the nodes find each other's pictures, and Set leaves the element as it is. */
+    @Test fun theEffectSharesNamesWithTheNodes() {
+        val pairs = listOf(effect("G", false) to effect("G", true), effect("G", false) to read("G"), store("G") to effect("G", true))
+        for ((i, p) in pairs.withIndex()) for (visible in listOf(true, false)) {
+            val b = render(doc(shape("a", 0.25f, listOf(p.first), visible), shape("b", 0.75f, emptyList()), camera = listOf(p.second)))
+            assertTrue("$i $visible stored", alpha(b, 24) > 200)
+            assertEquals("$i $visible only that", 0, alpha(b, 72))
+        }
+        val plain = render(doc(shape("a", 0.25f, emptyList())))
+        val set = render(doc(shape("a", 0.25f, listOf(effect("G", false)))))
+        assertTrue(plain.sameAs(set))
+        // nothing stored under the name: the element stays
+        assertTrue(plain.sameAs(render(doc(shape("a", 0.25f, listOf(effect("nope", true)))))))
+    }
+
+    @Test fun theEffectsNamesFollow() {
+        val d = doc(shape("a", 0.25f, listOf(effect("Grab 1", false))), camera = listOf(effect("Grab 1", true), read("Grab 1")))
+        assertEquals("Grab 2", Grabs.newName(d))
+        val r = Grabs.rename(d, "Grab 1", "Star")
+        assertEquals("Star", r.elements[0].mods[0].text)
+        assertEquals(setOf("Star"), Grabs.read(r.camera.mods))
+        // to Get: the only other grab; back to Set: a free name
+        val other = effect("Mine", false)
+        val got = Grabs.withMode(d, other, 1f)
+        assertEquals("Grab 1", got.text)
+        assertEquals("Grab 2", Grabs.withMode(d, got, 0f).text)
+    }
+
     @Test fun missingAndSelfReadingGrabsAreEmpty() {
         assertEquals(0, alpha(render(doc(shape("r", 0.5f, listOf(read("none"))))), 48))
         val loop = fx(NodeGraph(

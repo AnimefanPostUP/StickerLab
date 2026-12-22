@@ -639,7 +639,7 @@ private fun ModCard(
         val hideDescription = vm.appPrefs.settings.collectAsState().value.hideFxDescriptions
         if (spec.description.isNotEmpty() && !hideDescription) Hint(spec.description)
         // the settings in boxes by what they change (open / closed remembered per effect type)
-        val shownParams = spec.params.filter { p -> p.visible?.invoke { k -> m.p(k) } != false }
+        val shownParams = spec.params.filter { p -> m.type != ModType.GRAB_PASS && p.visible?.invoke { k -> m.p(k) } != false }
         // a border's "Cut off outside": with the mixing options (how it is combined with the frame)
         val cutParam = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) shownParams.firstOrNull { it.key == "cut" } else null
         val bySection = shownParams.filter { it !== cutParam }.groupBy { fxSection(it.key, it.label) }
@@ -675,6 +675,9 @@ private fun ModCard(
         }
         val curvesPart = if (m.type != ModType.CURVES) null else SettingPart(boxKey("curves"), "Curves") {
             CurvesEditor(m, { nm, live -> set(nm, live) }, vm::commit)
+        }
+        val grabPart = if (m.type != ModType.GRAB_PASS) null else SettingPart(boxKey("grab"), "Grab pass") {
+            GrabSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         }
         val nodesPart = if (m.type != ModType.NODE_FX) null else SettingPart(boxKey("nodes"), "Nodes") {
             NodeGraphSummary(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
@@ -755,7 +758,7 @@ private fun ModCard(
         SettingBundles(
             "fxtab/${m.type.name}",
             listOf(
-                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(nodesPart, textPart, lookPart, gradientPart, curvesPart)),
+                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, nodesPart, textPart, lookPart, gradientPart, curvesPart)),
                 SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(mixPart, colorsPart)),
                 SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(motionPart, placePart)),
             ),
@@ -814,6 +817,56 @@ private val COLOR_WORDS = listOf("color", "colour", "hue", "tint", "saturation",
  * Which box a setting goes in, from its key (most effects share key names) and else its label;
  * everything not about colors, where / which way or timing is part of the look.
  */
+/** The Grab pass effect's settings: Set / Get, the name it stores or shows, and how. */
+@Composable
+private fun GrabSettings(m: VisualMod, elId: String, doc: com.subspace.stickerlab.data.AnimDoc, vm: EditorViewModel, set: (VisualMod, Boolean) -> Unit) {
+    val gets = com.subspace.stickerlab.data.Grabs.gets(m)
+    // (its own name, while it stores, is not one to pick)
+    val names = remember(doc, m.id) { com.subspace.stickerlab.data.Grabs.sources(doc).filter { it.mod.id != m.id } }
+    val missing = m.text.isBlank() || (gets && names.none { it.node.ref == m.text })
+    var open by remember(m.id, gets) { mutableStateOf(false) }
+    m.spec.params.forEach { p ->
+        if (p.visible?.invoke { k -> m.p(k) } == false) return@forEach
+        ParamControl(
+            p, m.p(p.key),
+            { v -> set(if (p.key == com.subspace.stickerlab.data.Grabs.MODE) com.subspace.stickerlab.data.Grabs.withMode(doc, m, v) else m.copy(params = m.params + (p.key to v)), true) },
+            vm::commit, Props.modParam(elId, m.id, p.key),
+        )
+        if (p.key == com.subspace.stickerlab.data.Grabs.MODE) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (gets) "Show" else "Name", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
+            Box(Modifier.weight(1f)) {
+                Text(
+                    when { !gets -> m.text.ifBlank { "Name it" }; m.text.isBlank() -> "Pick a grab ▾"; else -> m.text + (if (missing) " (missing)" else "") + " ▾" },
+                    fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    color = if (missing) Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable { open = true }.padding(horizontal = 10.dp, vertical = 8.dp),
+                )
+                if (gets) androidx.compose.material3.DropdownMenu(open, { open = false }) {
+                    if (names.isEmpty()) Text("Nothing is stored yet: add a Grab pass effect (Set) or a Grab pass node", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                    names.distinctBy { it.node.ref }.forEach { s ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(s.node.ref, fontSize = 13.sp)
+                                    Text(s.el.name.ifBlank { s.el.kind.label }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            },
+                            onClick = { set(m.copy(text = s.node.ref), false); open = false },
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (open && !gets) RenameDialog(m.text, "Name of the grab pass", "Get effects and Grab texture nodes find it by this name") { nm ->
+        open = false
+        val to = nm?.trim().orEmpty()
+        // its readers follow
+        if (to.isNotEmpty() && to != m.text) { if (m.text.isBlank()) set(m.copy(text = to), false) else vm.edit { d -> com.subspace.stickerlab.data.Grabs.rename(d, m.text, to) } }
+    }
+}
+
 private fun fxSection(key: String, label: String): FxSection {
     when (key) {
         in COLOR_KEYS -> return FxSection.COLOR

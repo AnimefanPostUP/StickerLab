@@ -1569,7 +1569,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun addMod(type: ModType) {
         if (type == ModType.BEND) { addBones(); return }
         val el = _ui.value.selected ?: return
-        val mod = withNewBlend(VisualMod.create(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m })
+        val mod = withNewBlend(newFx(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m })
         editSel { it.copy(mods = withMod(it.mods, mod)) }
         // a new effect's card starts open
         com.subspace.stickerlab.ui.common.Folds.set("fx/${el.id}/${mod.id}", true)
@@ -1599,6 +1599,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val newFxBlend = MutableStateFlow<com.subspace.stickerlab.data.ModBlend?>(null)
 
     /** [m] with the add menu's blend mode, if one is set. */
+    /** A new effect of [type]; a Grab pass with a name of its own. */
+    private fun newFx(type: ModType): VisualMod = VisualMod.create(type).let {
+        if (type == ModType.GRAB_PASS) it.copy(text = com.subspace.stickerlab.data.Grabs.newName(_ui.value.doc)) else it
+    }
+
     private fun withNewBlend(m: VisualMod): VisualMod = newFxBlend.value?.let { m.copy(blend = it) } ?: m
 
     /** Sets the add menu's blend mode; the effect being tried takes it at once. */
@@ -1712,7 +1717,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (type == ModType.BEND) return
         discardTry()
         val el = _ui.value.selected ?: return
-        val mod = withNewBlend(VisualMod.create(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m })
+        val mod = withNewBlend(newFx(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m })
         com.subspace.stickerlab.anim.CpuTry.target = el.id to mod.id
         update { d -> d.updateElement(el.id) { it.copy(mods = withMod(it.mods, mod)) } }
         _trying.value = el.id to "fx:${mod.id}"
@@ -1739,7 +1744,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Effect [type] added to Effect stack node [t] (one undo step). */
     fun addStackEffect(t: StackTarget, type: ModType) {
-        if (type in NodeStack.NOT_IN_STACK) { showMessage("Node effects and Bones can't go in an Effect stack."); return }
+        if (type in NodeStack.NOT_IN_STACK) { showMessage("Node effects, Grab pass effects and Bones can't go in an Effect stack."); return }
         val fx = withNewBlend(NodeStack.create(type))
         edit(stackEdit(t) { it + fx })
     }

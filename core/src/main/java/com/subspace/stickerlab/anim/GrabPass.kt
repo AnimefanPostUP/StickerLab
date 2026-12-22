@@ -51,6 +51,8 @@ object GrabPass {
     /** [name] as the element with seed [seed] ([ModContext.seed]) reads it. */
     interface Lookup {
         fun grab(name: String, seed: Int): Grabbed?
+        /** There is a grab pass [name] for it. */
+        fun has(name: String, seed: Int): Boolean
         /** The effects running now work on what the camera shows, not on the scene. */
         val onScreen: Boolean
         /** The pictures are recorded for the GPU: a software canvas cannot draw them. */
@@ -74,4 +76,24 @@ object GrabPass {
 
     /** Most grab passes read through one another. */
     const val MAX_DEPTH = 4
+}
+
+/**
+ * The Grab pass effect ([com.subspace.stickerlab.data.Grabs.spec]). Set never changes the picture: it
+ * hands over a copy of the layer when a reader wants it. Get is the Grab texture node; with nothing
+ * stored under its name the element stays as it is.
+ */
+fun Effects.drawGrabPass(m: com.subspace.stickerlab.data.VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+    val l = GrabPass.current.get() ?: return Effects.Out.NONE
+    val n = com.subspace.stickerlab.data.Grabs.nodes(m)
+    if (com.subspace.stickerlab.data.Grabs.gets(m)) return if (l.has(m.text, ctx.seed)) drawNodeFx(n, ctx, c) else Effects.Out.NONE
+    val own = com.subspace.stickerlab.data.Grabs.OWN
+    val layer = ctx.layer
+    // (a layer that is only a shader so far is drawn for its readers instead)
+    if (layer !is ShaderLayer && l.wants(ctx, n, own)) {
+        // the CPU's layers are drawn over by the next effect
+        val soft = layer is BitmapLayer && layer.bitmap.config != android.graphics.Bitmap.Config.HARDWARE
+        l.copied(ctx, n, own, if (soft) BitmapLayer((layer as BitmapLayer).bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, false)) else layer)
+    }
+    return Effects.Out.NONE
 }

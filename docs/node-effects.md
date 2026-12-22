@@ -351,4 +351,7 @@ element, or the camera's effects (`data/Grabs.kt`, `anim/GrabPass.kt`).
 - An element cannot read a grab pass of the camera (the camera films the elements), and a grab that
   reads itself is empty.
 - What a layer reads is part of its cache key (`FrameRenderer.grabKeys`).
+- The **Grab pass** effect (`ModType.GRAB_PASS`) does the same without nodes: *Set* stores the picture
+  up to it, *Get* shows a stored one, under the same names as the nodes. `Grabs.nodes` turns it into
+  the graph that does it; its name is in `VisualMod.text`. It cannot go in an Effect stack node.
 - Grab passes inside an Effect stack node are not found; Grab textures there work.

@@ -1148,8 +1148,10 @@ class FrameRenderer(
             onScreen = true
             camFx = fx
             // on the CPU they change the scene in place: a grab among them starts from the scene as it was
-            camCtx = if (gpu || fx.none { m -> m.graph?.nodes?.any { it.type == com.subspace.stickerlab.data.Grabs.STORE } == true }) ctx else ctx.withLayer(copied(ctx.layer))
+            camCtx = if (gpu || fx.none { m -> com.subspace.stickerlab.data.Grabs.nodes(m).graph?.nodes?.any { it.type == com.subspace.stickerlab.data.Grabs.STORE } == true }) ctx else ctx.withLayer(copied(ctx.layer))
         }
+
+        override fun has(name: String, seed: Int): Boolean = com.subspace.stickerlab.data.Grabs.find(ev.doc, name, readers[seed] ?: "") != null
 
         override fun grab(name: String, seed: Int): Grabbed? {
             val s = com.subspace.stickerlab.data.Grabs.find(ev.doc, name, readers[seed] ?: "") ?: return null
@@ -1232,11 +1234,11 @@ class FrameRenderer(
     }
 
     /** Node effect [m] giving only what its Grab pass [node] stores. */
-    private fun grabbedMod(m: com.subspace.stickerlab.data.VisualMod, node: String) = m.copy(
+    private fun grabbedMod(m0: com.subspace.stickerlab.data.VisualMod, node: String) = com.subspace.stickerlab.data.Grabs.nodes(m0).let { m -> m.copy(
         on = true, opacity = 1f, clip = false, screen = false, blend = com.subspace.stickerlab.data.ModBlend.REPLACE,
         space = if (m.space == ModSpace.PER_PARTICLE) ModSpace.SYSTEM else m.space,
         graph = m.graph?.copy(view = node),
-    )
+    ) }
 
     /** What is drawn below element [id] in the frame of [ev] (the element may be hidden). */
     private fun drawBelow(ev: SceneEval, id: String, cameraView: Boolean, gpu: Boolean): Layer {
