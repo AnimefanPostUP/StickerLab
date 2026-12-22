@@ -313,11 +313,15 @@ internal fun nodeExposable(doc: AnimDoc, path: String): Triple<String, String, S
 /** The editor's modes (the floating buttons): moving and editing, picking many, working on wires. */
 private enum class EdMode { NORMAL, SELECT, CONNECT }
 private enum class SelTool { BOX, LASSO }
-private enum class ConnTool(val label: String, val hint: String) {
-    ADJUST("Adjust", "Adjust: drag a wire's handle to move its lane, tap a wire to pick it"),
-    CUT("Cut", "Cut: drag across wires"),
-    JUNCTION("Junction", "Junction lasso: drag across wires of one output to join them in a junction"),
-    JUMPER("Jumper", "Jumper lasso: drag across wires to make them wireless (Jump in / out)"),
+private enum class ConnTool(val label: String) {
+    /** Drag a wire's handle to move its lane, tap a wire to pick it. */
+    ADJUST("Adjust"),
+    /** Drag across wires. */
+    CUT("Cut"),
+    /** Drag across wires of one output to join them in a junction. */
+    JUNCTION("Junction"),
+    /** Drag across wires to make them wireless (Jump in / out). */
+    JUMPER("Jumper"),
 }
 
 /** A wire being dragged: from [src] (to the finger) or, reversed, to [dst] (from the finger); [anchor] = the socket it started at. */
@@ -1041,14 +1045,11 @@ internal fun NodeEditorPanel(
                 }
             }
             val errorText = errors.entries.firstOrNull()?.let { (id, msg) -> (graph.node(id)?.let { NodeLib.of(it)?.label } ?: "Graph") + ": " + msg }
-            val hint = if (insetFor != null) "Inset: tap a wire or its circle to put ${graph.node(insetFor!!)?.let { NodeLib.of(it)?.label } ?: "the node"} into it (tap empty space: cancel)" else when (mode) {
-                EdMode.SELECT -> if (selTool == SelTool.BOX) "Box: drag a box around nodes, tap a node to add or remove it" else "Lasso: draw around nodes, tap a node to add or remove it"
-                EdMode.CONNECT -> connTool.hint + " · Line: " + listOf("Rounded", "Curved", "Straight")[graph.lineStyle.coerceIn(0, 2)]
-                EdMode.NORMAL -> null
-            }
+            // (the tools say what they are in the bar: no line of text for them, only for the inset under way)
+            val hint = if (insetFor != null) "Inset: tap a wire or its circle to put ${graph.node(insetFor!!)?.let { NodeLib.of(it)?.label } ?: "the node"} into it (tap empty space: cancel)" else null
             when {
                 errorText != null -> Text(errorText, fontSize = 11.sp, color = MaterialTheme.colorScheme.error, maxLines = 2, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
-                hint != null -> Text(hint, fontSize = 11.sp, color = if (insetFor != null) YELLOW else tint ?: MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
+                hint != null -> Text(hint, fontSize = 11.sp, color = YELLOW, maxLines = 2, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
             }
             // ---- canvas ----
             val bg = MaterialTheme.colorScheme.surfaceContainerLowest
