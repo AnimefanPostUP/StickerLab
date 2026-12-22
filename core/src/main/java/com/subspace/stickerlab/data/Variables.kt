@@ -39,6 +39,8 @@ data class InputVariable(
     val shape: CurveShape = CurveShape.SMOOTH,
     val repeats: Int = 1,
     val stops: List<GradientStop> = DEFAULT_STOPS,
+    /** INT / FLOAT: its slider slides freely, by a share of the value at the drag's start, past [min] and [max] too. */
+    val free: Boolean = false,
 ) {
     /** GRADIENT: the stops as the renderer uses them (at least two). */
     val gradient: List<Gradients.Stop>

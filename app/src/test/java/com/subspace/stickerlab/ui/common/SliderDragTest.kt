@@ -19,5 +19,15 @@ class SliderDragTest {
         assertEquals(1.9f, slid(2f, -20f, 200, 0f..1f), 1e-5f)
         assertEquals(2f, slid(2f, 20f, 200, 0f..1f), 0f)
     }
+    @Test fun freeSlidesGoByAShareOfTheStart() {
+        // half the width: once the value it began at
+        assertEquals(0.02f, freeStep(freeRate(0.02f, 0.001f), 100f, 200), 1e-6f)
+        assertEquals(300f, freeStep(freeRate(-300f, 0.001f), 100f, 200), 1e-3f)
+        // 0 gets going
+        assertEquals(0.05f, freeStep(freeRate(0f, (0f..1f).freeLeast()), 100f, 200), 1e-6f)
+        // tidy numbers, as fine as the value is small
+        assertEquals(0.0213f, freeTidy(0.021314f, 0.02f), 1e-7f)
+        assertEquals(313f, freeTidy(313.4f, 300f), 0f)
+    }
     @Test fun wobbleAndDiagonalsWait() { assertEquals(null, h(4f, 4f)); assertEquals(null, h(12f, 11f)); assertEquals(null, v(11f, 12f)) }
 }

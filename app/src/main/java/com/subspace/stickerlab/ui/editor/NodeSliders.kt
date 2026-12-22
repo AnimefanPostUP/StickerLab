@@ -63,6 +63,10 @@ import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.VisualMod
 import com.subspace.stickerlab.ui.common.LocalPropHost
+import com.subspace.stickerlab.ui.common.freeLeast
+import com.subspace.stickerlab.ui.common.freeRate
+import com.subspace.stickerlab.ui.common.freeStep
+import com.subspace.stickerlab.ui.common.freeTidy
 import com.subspace.stickerlab.ui.common.NumberEntryDialog
 import com.subspace.stickerlab.ui.common.SliderLook
 import com.subspace.stickerlab.ui.common.drawSliderBar
@@ -200,6 +204,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
     val zeroT = if (lo < 0f && hi > 0f) -lo / (hi - lo) else 0f
     val cur by rememberUpdatedState(value)
     val rangeNow by rememberUpdatedState(range)
+    val free by rememberUpdatedState(host?.free(path) == true)
     var typing by remember { mutableStateOf(false) }
     // dragged out toward the scale: the value snaps to its ticks (tenths of the range), the scale lights up
     var snapping by remember { mutableStateOf(false) }
@@ -286,6 +291,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
                     awaitSliderDrag(down, horizontal, viewConfiguration.touchSlop / 2f) ?: return@awaitEachGesture
                     var v = cur
                     held = rangeNow
+                    val rate = freeRate(cur, rangeNow.freeLeast())
                     var moved = false
                     val out = 10.dp.toPx()
                     while (true) {
@@ -300,8 +306,13 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
                         snapping = if (horizontal) ch.position.y > size.height + out else ch.position.x > size.width + out
                         val rg = held ?: rangeNow
                         val span = rg.endInclusive - rg.start
-                        v = (v + (if (horizontal) d.x / size.width else -d.y / size.height) * span).coerceIn(rg.start, rg.endInclusive)
+                        // (freely: past a range that is only made up around the value)
+                        if (free) {
+                            v += if (horizontal) freeStep(rate, d.x, size.width) else freeStep(rate, -d.y, size.height)
+                            if (bounded || own != null) v = v.coerceIn(minOf(rg.start, cur), maxOf(rg.endInclusive, cur))
+                        } else v = (v + (if (horizontal) d.x / size.width else -d.y / size.height) * span).coerceIn(rg.start, rg.endInclusive)
                         val shown = if (snapping && span > 0f) (rg.start + ((v - rg.start) / span * 10f).roundToInt() / 10f * span).coerceIn(rg.start, rg.endInclusive)
+                        else if (free && step < 1f) freeTidy(v, rate)
                         else if (step > 0f) (v / step).roundToInt() * step else v
                         ed.setParam(key, shown, true)
                     }

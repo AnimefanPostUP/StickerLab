@@ -28,18 +28,49 @@ object SliderLook {
 internal fun slid(v: Float, dx: Float, width: Int, range: ClosedFloatingPointRange<Float>): Float =
     (v + dx / width.coerceAtLeast(1) * (range.endInclusive - range.start)).coerceIn(minOf(range.start, v), maxOf(range.endInclusive, v))
 
-/** Relative dragging along a horizontal slider: [value] goes on from where it is (a touch alone changes nothing); [onCommit] at the end. */
+/**
+ * A free slide's rate for a drag that starts at [from]: small numbers change little, big ones a lot; at
+ * least [least], so 0 gets going. The slider's whole width is twice this ([freeStep]).
+ */
+internal fun freeRate(from: Float, least: Float): Float = maxOf(kotlin.math.abs(from), least, 1e-4f)
+
+/** What a free slide of [rate] adds when the finger goes [dx] of the slider's [width] px. */
+internal fun freeStep(rate: Float, dx: Float, width: Int): Float = rate * 2f * dx / width.coerceAtLeast(1)
+
+/** [v] of a free slide as a tidy number: about a hundredth of its [rate] fine. */
+internal fun freeTidy(v: Float, rate: Float): Float {
+    val q = Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(rate.toDouble())) - 2)
+    return (Math.round(v / q) * q).toFloat()
+}
+
+/** The least rate ([freeRate]) of a value with this range. */
+internal fun ClosedFloatingPointRange<Float>.freeLeast(): Float = ((endInclusive - start) * 0.05f).coerceAtLeast(0f)
+
+/**
+ * Relative dragging along a horizontal slider: [value] goes on from where it is (a touch alone changes
+ * nothing); [onCommit] at the end. [free]: by a share of what it was when the drag began ([freeRate]);
+ * [limited] false: then past [range] too.
+ */
 @Composable
-internal fun Modifier.slideBy(value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, onCommit: () -> Unit): Modifier {
+internal fun Modifier.slideBy(value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, onCommit: () -> Unit, free: Boolean = false, limited: Boolean = true): Modifier {
     val cur by rememberUpdatedState(value)
     val rangeNow by rememberUpdatedState(range)
     val change by rememberUpdatedState(onChange)
     val commit by rememberUpdatedState(onCommit)
+    val freeNow by rememberUpdatedState(free)
+    val limitedNow by rememberUpdatedState(limited)
     return pointerInput(Unit) {
         // not rounded while dragging: small moves add up to a whole number's next step
         var v = 0f
         var r = rangeNow
-        detectSliderDrags(onStart = { v = cur; r = rangeNow }, onEnd = { commit() }) { _, dx -> v = slid(v, dx, size.width, r); change(v) }
+        var rate = 0f
+        detectSliderDrags(onStart = { v = cur; r = rangeNow; rate = freeRate(cur, rangeNow.freeLeast()) }, onEnd = { commit() }) { _, dx ->
+            if (freeNow) {
+                v += freeStep(rate, dx, size.width)
+                if (limitedNow) v = v.coerceIn(minOf(r.start, cur), maxOf(r.endInclusive, cur))
+                change(freeTidy(v, rate))
+            } else { v = slid(v, dx, size.width, r); change(v) }
+        }
     }
 }
 

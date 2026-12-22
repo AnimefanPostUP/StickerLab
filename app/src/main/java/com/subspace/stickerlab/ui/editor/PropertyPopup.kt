@@ -175,6 +175,10 @@ fun PropertyPopupContent(
             },
             label = { Text("↔ Range", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
         )
+        if (ranged) FilterChip(
+            path in doc.freeSlides || com.subspace.stickerlab.data.Variables.boundTo(doc, path)?.free == true, { vm.toggleFreeSlide(path) },
+            label = { Text("⇢ Free slide", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+        )
         if (type == Props.Type.EFFECT) {
             val elId = Props.elementOf(path) ?: ""
             // the whole list (`e/<id>/x`) or one effect

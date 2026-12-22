@@ -1027,6 +1027,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (live) update(g) else edit(g)
     }
 
+    /** The slider of the value at [path] slides freely, or no more (following a variable: the variable's). */
+    fun toggleFreeSlide(path: String) = edit { d ->
+        val v = com.subspace.stickerlab.data.Variables.boundTo(d, path)
+        when {
+            v != null -> d.copy(variables = d.variables.map { if (it.id == v.id) it.copy(free = !it.free) else it }, freeSlides = d.freeSlides - path)
+            path in d.freeSlides -> d.copy(freeSlides = d.freeSlides - path)
+            else -> d.copy(freeSlides = d.freeSlides + path)
+        }
+    }
+
     // ---- slider ranges ----------------------------------------------------------------------
 
     /** The slider of the value at [path] runs over [min]..[max] wherever it is shown; null = its usual range again. */
@@ -2805,12 +2815,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             // the paths of the effect's values: e/<from>/x|xc|xt/<mod>… → e/<to>/…
             val re = Regex("\"e/" + Regex.escape(from) + "/(x|xc|xt)/" + Regex.escape(modId) + "(?=[\"/])")
             val js = LabStore.json
-            val part = AnimDoc(links = moved.links, inputs = moved.inputs, drivers = moved.drivers, ranges = moved.ranges, markers = moved.markers)
+            val part = AnimDoc(links = moved.links, inputs = moved.inputs, drivers = moved.drivers, ranges = moved.ranges, freeSlides = moved.freeSlides, markers = moved.markers)
             val text = js.encodeToString(AnimDoc.serializer(), part)
             val fixed = re.replace(text) { r -> "\"e/$to/${r.groupValues[1]}/$modId" }
             if (fixed == text) moved else {
                 val p = js.decodeFromString(AnimDoc.serializer(), fixed)
-                moved.copy(links = p.links, inputs = p.inputs, drivers = p.drivers, ranges = p.ranges, markers = p.markers)
+                moved.copy(links = p.links, inputs = p.inputs, drivers = p.drivers, ranges = p.ranges, freeSlides = p.freeSlides, markers = p.markers)
             }
         }
         showMessage("${com.subspace.stickerlab.data.ModSpecs.spec(m.type).label} moved to ${dst.name.ifBlank { dst.kind.label }}")

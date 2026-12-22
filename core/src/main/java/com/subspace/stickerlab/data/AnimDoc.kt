@@ -628,6 +628,8 @@ data class AnimDoc(
     val variables: List<InputVariable> = emptyList(),
     /** Sliders with their own range instead of the value's usual one (by property path). */
     val ranges: List<FieldRange> = emptyList(),
+    /** Values (property paths) whose sliders slide freely: a drag changes them by a share of what they were at its start. */
+    val freeSlides: List<String> = emptyList(),
     /** Markers on moments of the loop (Timeline, curve editors), in no particular order. (Saved as "keyframes": older projects.) */
     @kotlinx.serialization.SerialName("keyframes") val markers: List<TimeMarker> = emptyList(),
     /**

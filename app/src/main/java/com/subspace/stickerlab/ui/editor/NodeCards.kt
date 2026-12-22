@@ -1093,6 +1093,7 @@ internal fun NumField(
     val cur by rememberUpdatedState(value)
     val path = Props.modParam(ed.elId, m.id, key)
     val linkedHere = host?.linked(path) == true || host?.driven(path) == true
+    val free by rememberUpdatedState(host?.free(path) == true)
     val sk = kind ?: remember(label) { sliderKindOf(label) }
     val primary = MaterialTheme.colorScheme.primary
     val accent = sk.tint?.let { lerp(primary, it, sk.mix) } ?: primary
@@ -1142,7 +1143,16 @@ internal fun NumField(
             .doubleTapReset { ed.setParam(key, def, false) }
             .pointerInput(key, step, min, max, lo, hi) {
                 var v = 0f
-                detectSliderDrags(onStart = { v = cur }, onEnd = { ed.commit() }) { _, dx ->
+                var rate = 0f
+                detectSliderDrags(
+                    onStart = { v = cur; rate = com.subspace.stickerlab.ui.common.freeRate(cur, if (bounded) (hi - lo) * 0.05f else if (step >= 1f) 2f else 0.1f) },
+                    onEnd = { ed.commit() },
+                ) { _, dx ->
+                    if (free) {
+                        v = (v + com.subspace.stickerlab.ui.common.freeStep(rate, dx, size.width)).let { if (bounded) it.coerceIn(minOf(lo, cur), maxOf(hi, cur)) else it }
+                        ed.setParam(key, if (step >= 1f) (v / step).roundToInt() * step else com.subspace.stickerlab.ui.common.freeTidy(v, rate), true)
+                        return@detectSliderDrags
+                    }
                     // fractions move as finely as before, snapped to their step; whole numbers by their step
                     v = (v + dx / density * (if (step >= 1f) step * 0.5f else 0.005f)).let { if (bounded) it.coerceIn(lo, hi) else it }
                     ed.setParam(key, (v / step).roundToInt() * step, true)

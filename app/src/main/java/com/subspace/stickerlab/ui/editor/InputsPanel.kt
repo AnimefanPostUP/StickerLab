@@ -190,9 +190,9 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
                 val int = v.type == VarType.INT
                 val lo = minOf(v.min, v.max); val hi = maxOf(v.min, v.max).let { if (it == lo) lo + 1f else it }
                 CompactSlider(
-                    "Value", v.value.coerceIn(lo, hi), lo..hi, lo,
+                    "Value", if (v.free) v.value else v.value.coerceIn(lo, hi), lo..hi, lo,
                     { x -> vm.updateVariable(v.id, live = true) { it.copy(value = if (int) Math.round(x).toFloat() else x) } },
-                    vm::commit, if (int) "%.0f" else "%.2f",
+                    vm::commit, if (int) "%.0f" else if (v.free && kotlin.math.abs(v.value) < 0.1f) "%.4f" else "%.2f", free = v.free,
                 )
                 // fine adjusting: a wheel that moves the value a tenth as far as the slider would
                 val fineKey = "inputs/var/${v.id}/fine"
@@ -207,6 +207,10 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
                         { x -> vm.updateVariable(v.id, live = true) { it.copy(value = if (int) Math.round(x).toFloat() else x) } },
                         vm::commit, Modifier.weight(1f), range = lo..hi,
                     ) else Text("Drag a wheel for 1/10 of the slider's step", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FreeSlideChip(v.free) { vm.updateVariable(v.id) { it.copy(free = !it.free) } }
+                    Text("A drag changes it by a share of what it is: small numbers a little, big ones a lot, past the range too", fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 RangeRow(v.min, v.max, int) { mn, mx -> vm.updateVariable(v.id) { it.copy(min = mn, max = mx) } }
             }
@@ -238,6 +242,11 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
         )
     }
 }
+
+/** Switches a number's slider to sliding freely: by a share of the value at the drag's start. */
+@Composable
+private fun FreeSlideChip(on: Boolean, onToggle: () -> Unit) =
+    FilterChip(on, onToggle, label = { Text("⇢ Free slide", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
 
 /** Min / max of a slider's range as two number fields. */
 @Composable
@@ -347,6 +356,7 @@ private fun InputRow(
                     var open by remember(f.id) { mutableStateOf(custom) }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         FilterChip(open, { open = !open }, label = { Text("Slider range", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+                        FreeSlideChip(path in doc.freeSlides) { vm.toggleFreeSlide(path) }
                         if (custom) TextButton(onClick = { vm.setInputRange(f.id, null, null) }) { Text("Usual range", fontSize = 11.sp) }
                     }
                     if (open) {
@@ -354,7 +364,7 @@ private fun InputRow(
                         Hint("Usual range: " + (spec0.format ?: "%.2f").format(spec0.min) + " … " + (spec0.format ?: "%.2f").format(spec0.max) + ". The slider here runs over your range instead.")
                     }
                 } else if (bound != null) {
-                    Hint("The range is the variable's (set it above).")
+                    Hint("The range and Free slide are the variable's (set them above).")
                 }
             }
             Props.Type.COLOR -> {
