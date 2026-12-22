@@ -259,6 +259,25 @@ object NodeLib1 {
                 outF("alpha") { here(im).w }
             },
             NodeDef(
+                com.subspace.stickerlab.data.Grabs.STORE, "Grab pass", NodeCat.SPECIAL,
+                "Stores the image it gets under a name, for Grab texture nodes anywhere in the scene: other effects, other elements, the camera. The image also passes through; it need not reach the Output, and the element may be hidden.",
+                listOf(iIn()), listOf(iOut()),
+            ) {
+                outImg("image") { img("image") }
+            },
+            NodeDef(
+                com.subspace.stickerlab.data.Grabs.READ, "Grab texture", NodeCat.SPECIAL,
+                "The image a Grab pass of this name stored, as a texture. Place: where it is in the frame, or fitted to this element's box.",
+                emptyList(), listOf(iOut(), cOut("color", "Color"), fOut("alpha", "Alpha")),
+                listOf(choice("place", "Place", 0, "In the frame", "Fit element")),
+            ) {
+                if (node.ref.isEmpty()) error("Pick a grab pass")
+                val im = ir.image(ImgSrc.Grab(node.ref, prop("place") == 1))
+                outImg("image") { im }
+                out("color") { here(im) }
+                outF("alpha") { here(im).w }
+            },
+            NodeDef(
                 "texcoord", "Texture coordinate", NodeCat.INPUT,
                 "Where this pixel is. UV: 0..1 over the element's box. Object: from the anchor, 1 = the element's size. Frame: 0..1 over the frame.",
                 emptyList(), listOf(vOut("uv", "UV"), vOut("object", "Object"), vOut("frame", "Frame")),

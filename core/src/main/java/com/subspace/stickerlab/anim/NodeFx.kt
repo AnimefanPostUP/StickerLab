@@ -128,6 +128,12 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
         else NodePictures.current.get()?.invoke(id)
     }
 
+    /** Draws what Grab texture image [g] reads into [c] (layer pixels); nothing when there is no such grab pass. */
+    fun drawGrab(c: Canvas, g: ImgSrc.Grab) {
+        val l = GrabPass.current.get() ?: return
+        l.grab(g.name, ctx.seed)?.draw(c, ctx, bounds, g.fit, l.onScreen)
+    }
+
     /** What the data nodes worked out this frame ([NodeData]). */
     val cache = HashMap<String, Any?>()
 

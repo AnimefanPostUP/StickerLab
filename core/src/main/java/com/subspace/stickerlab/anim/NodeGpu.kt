@@ -54,7 +54,8 @@ object NodeGpu {
         val s = g.nodeSurface(g.w, g.h)
         val src = plan.ir.images[i]
         if (src is ImgSrc.Picture) env.picture(src.element)?.let { s.canvas.drawBitmap(it, null, env.bounds, Paint(Paint.FILTER_BITMAP_FLAG)) }
-        return s.finish().also { if (src is ImgSrc.Picture) tex[i] = it }
+        if (src is ImgSrc.Grab) env.drawGrab(s.canvas, src)
+        return s.finish().also { if (src is ImgSrc.Picture || src is ImgSrc.Grab) tex[i] = it }
     }
 
     private fun shader(plan: NodePlan, code: StageCode) = synchronized(shaders) { shaders.getOrPut(code) { NodeAgsl.build(plan, code) } }

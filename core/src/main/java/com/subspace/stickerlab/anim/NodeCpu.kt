@@ -222,6 +222,12 @@ object NodeCpu {
             val t = when (val s = plan.ir.images[i]) {
                 ImgSrc.Layer -> Tex(fx.readPixels(env.ctx.layer), w, h, true)
                 is ImgSrc.Picture -> env.picture(s.element)?.let { pictureTex(it) }
+                is ImgSrc.Grab -> {
+                    // an effect run on the CPU inside a GPU frame ([CpuTry]): the picture drawn there and read back
+                    val bmp = (if (GrabPass.current.get()?.gpu == true) GpuFx.render(w, h) { gc -> env.drawGrab(gc, s) } else null)
+                        ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b -> if (GrabPass.current.get()?.gpu != true) env.drawGrab(Canvas(b), s) }
+                    Tex(IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }, w, h, true)
+                }
                 is ImgSrc.Stage -> null
             }
             tex[i] = t

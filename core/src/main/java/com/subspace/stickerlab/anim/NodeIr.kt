@@ -94,6 +94,8 @@ sealed class ImgSrc {
     object Layer : ImgSrc()
     data class Picture(val element: String) : ImgSrc()
     data class Stage(val n: Int) : ImgSrc()
+    /** What the Grab pass node called [name] stored ([GrabPass]), [fit]ted to the element's box or where it is in the frame. */
+    data class Grab(val name: String, val fit: Boolean) : ImgSrc()
 
     /** In layer pixels (the layer, stage results) rather than its own pixels (pictures). */
     val layerLike: Boolean get() = this !is Picture

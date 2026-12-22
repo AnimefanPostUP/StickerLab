@@ -1,0 +1,66 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RectF
+
+/**
+ * A picture stored by a Grab pass node, as it is in the frame being drawn: [layer] with [pad] pixels
+ * of room around the frame; [bounds] = where its element is (frame pixels); [wrapX] = the element's
+ * roll across the frame; [view] = how the camera sees it (null: as it is).
+ */
+class Grabbed(val layer: Layer, val pad: Float, val bounds: RectF, val wrapX: Float = 0f, val view: Matrix? = null) {
+    /**
+     * Drawn as the texture of a Node effect working in [ctx] on the box [box] (layer pixels): fitted
+     * to that box, or where it is in the frame ([onScreen]: where the camera shows it).
+     */
+    fun draw(c: Canvas, ctx: ModContext, box: RectF, fit: Boolean, onScreen: Boolean) {
+        val n = c.save()
+        if (fit) {
+            c.concat(Matrix().apply { setRectToRect(bounds, box, Matrix.ScaleToFit.FILL) })
+            layer.draw(c, -pad, -pad, SMOOTH)
+        } else {
+            c.translate(ctx.frame.left, ctx.frame.top)
+            if (onScreen) view?.let { c.concat(it) }
+            layer.draw(c, wrapX - pad, -pad, SMOOTH)
+            if (wrapX != 0f) layer.draw(c, wrapX - kotlin.math.sign(wrapX) * ctx.frame.width() - pad, -pad, SMOOTH)
+        }
+        c.restoreToCount(n)
+    }
+
+    private companion object {
+        val SMOOTH = Paint(Paint.FILTER_BITMAP_FLAG)
+    }
+}
+
+/**
+ * Gives Grab texture nodes their pictures while a frame is drawn on this thread. A stored picture is
+ * drawn when it is asked for (its element with the effects up to the Grab pass node), not when its
+ * element happens to be drawn: so it does not matter which comes first, whether the element's layer
+ * was kept from an earlier frame, or whether the element is hidden.
+ */
+object GrabPass {
+    /** [name] as the element with seed [seed] ([ModContext.seed]) reads it. */
+    interface Lookup {
+        fun grab(name: String, seed: Int): Grabbed?
+        /** The effects running now work on what the camera shows, not on the scene. */
+        val onScreen: Boolean
+        /** The pictures are recorded for the GPU: a software canvas cannot draw them. */
+        val gpu: Boolean
+    }
+
+    val current = ThreadLocal<Lookup?>()
+
+    /** The grab passes being drawn now, to stop one that reads itself. */
+    val busy: ThreadLocal<ArrayList<String>> = ThreadLocal.withInitial { ArrayList() }
+
+    inline fun <T> around(l: Lookup, block: () -> T): T {
+        val before = current.get()
+        current.set(l)
+        try { return block() } finally { current.set(before) }
+    }
+
+    /** Most grab passes read through one another. */
+    const val MAX_DEPTH = 4
+}

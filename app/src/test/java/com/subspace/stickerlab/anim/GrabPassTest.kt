@@ -1,0 +1,85 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.Element
+import com.subspace.stickerlab.data.ElementKind
+import com.subspace.stickerlab.data.GLink
+import com.subspace.stickerlab.data.GNode
+import com.subspace.stickerlab.data.Grabs
+import com.subspace.stickerlab.data.Migration
+import com.subspace.stickerlab.data.ModBlend
+import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.NodeGraph
+import com.subspace.stickerlab.data.ShapeSpecs
+import com.subspace.stickerlab.data.Transform
+import com.subspace.stickerlab.data.VisualMod
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Grab pass and Grab texture nodes through the whole frame renderer (CPU). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class GrabPassTest {
+    private fun fx(g: NodeGraph, params: Map<String, Float> = emptyMap()) =
+        VisualMod.create(ModType.NODE_FX).copy(graph = g, params = params, colors = emptyMap(), blend = ModBlend.REPLACE)
+
+    /** Stores the element; the element itself still draws as it is. */
+    private fun store(name: String) = fx(NodeGraph(listOf(GNode("s", Grabs.STORE, ref = name), GNode("o", NodeLib.OUTPUT))))
+
+    /** Shows only what [name] stored. */
+    private fun read(name: String, fit: Boolean = false) = fx(
+        NodeGraph(listOf(GNode("r", Grabs.READ, ref = name), GNode("o", NodeLib.OUTPUT)), listOf(GLink("r", "color", "o", "color"))),
+        if (fit) mapOf("r.place" to 1f) else emptyMap(),
+    )
+
+    private fun shape(id: String, x: Float, mods: List<VisualMod>, visible: Boolean = true) = Element(
+        id = id, kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()),
+        transform = Transform(x = x, y = 0.5f, size = 0.3f), mods = mods, visible = visible,
+    )
+
+    private fun doc(vararg els: Element, camera: List<VisualMod> = emptyList()) =
+        AnimDoc(version = Migration.VERSION, elements = els.toList()).let { d -> d.copy(camera = d.camera.copy(mods = camera)) }
+
+    private fun render(d: AnimDoc): Bitmap = FrameRenderer(96, allowGpu = false).render(StickerSource { null }, d, 0, 12)
+
+    private fun alpha(b: Bitmap, x: Int, y: Int = 48) = Color.alpha(b.getPixel(x, y))
+
+    @Test fun theCameraReadsAHiddenShape() {
+        val b = render(doc(shape("a", 0.25f, listOf(store("Grab 1")), visible = false), camera = listOf(read("Grab 1"))))
+        assertTrue("where the shape is: ${alpha(b, 24)}", alpha(b, 24) > 200)
+        assertEquals("nowhere else", 0, alpha(b, 72))
+    }
+
+    @Test fun anElementReadsOneDrawnAfterIt() {
+        // the reader is below its source; fitted to its own box
+        val b = render(doc(shape("r", 0.75f, listOf(read("Grab 1", fit = true))), shape("a", 0.25f, listOf(store("Grab 1")), visible = false)))
+        assertTrue("in the reader's box: ${alpha(b, 72)}", alpha(b, 72) > 200)
+        assertEquals("not where the source is", 0, alpha(b, 24))
+    }
+
+    @Test fun missingAndSelfReadingGrabsAreEmpty() {
+        assertEquals(0, alpha(render(doc(shape("r", 0.5f, listOf(read("none"))))), 48))
+        val loop = fx(NodeGraph(
+            listOf(GNode("r", Grabs.READ, ref = "L"), GNode("s", Grabs.STORE, ref = "L"), GNode("o", NodeLib.OUTPUT)),
+            listOf(GLink("r", "image", "s", "image"), GLink("s", "image", "o", "color")),
+        ))
+        assertEquals(0, alpha(render(doc(shape("r", 0.5f, listOf(loop)))), 48))
+    }
+
+    @Test fun aCopyReadsItsOwnAndNamesFollow() {
+        val d = doc(shape("a", 0.2f, listOf(store("G"))), shape("b", 0.8f, listOf(store("G"), read("G"))))
+        assertEquals("b", Grabs.find(d, "G", "b")!!.el.id)
+        assertEquals("a", Grabs.find(d, "G", "x")!!.el.id)
+        val r = Grabs.rename(d, "G", "New")
+        assertEquals(setOf("New"), Grabs.sources(r).map { it.node.ref }.toSet())
+        assertEquals(setOf("New"), Grabs.read(r.element("b")!!.mods))
+    }
+}

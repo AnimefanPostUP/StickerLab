@@ -163,6 +163,9 @@ import kotlin.math.min
  * when it lifts. Node cards are in NodeCards.kt.
  */
 
+/** Gives a grab pass another name in the whole scene, with the nodes that read it; provided by the editor screen. */
+val LocalGrabRename = compositionLocalOf<((old: String, new: String) -> Unit)?> { null }
+
 /** Opens the node editor of effect (element id, effect id); provided by the editor screen. */
 val LocalNodeEditor = compositionLocalOf<((elId: String, modId: String) -> Unit)?> { null }
 
@@ -597,7 +600,13 @@ internal fun NodeEditorPanel(
             val y = if (def.id == NodeLib.REROUTE) req.at.y - NodeLayout.of(GNode(id, def.id, 0f, 0f), ed::prop).h / 2f // a joint: level with the wire
                 else if (req.into != null) req.at.y - NodeLayout.HEAD - NodeLayout.ROW / 2 else req.at.y
             var ng = g.copy(nodes = g.nodes + GNode(
-                id, def.id, x, y, group = sc, ref = if (def.id == NodeGraph.JUMP_IN) nextJump(g) else "",
+                id, def.id, x, y, group = sc, ref = when (def.id) {
+                    NodeGraph.JUMP_IN -> nextJump(g)
+                    com.subspace.stickerlab.data.Grabs.STORE -> com.subspace.stickerlab.data.Grabs.newName(doc, g)
+                    // the scene's only grab pass is the one meant
+                    com.subspace.stickerlab.data.Grabs.READ -> com.subspace.stickerlab.data.Grabs.sources(doc).map { it.node.ref }.distinct().singleOrNull() ?: ""
+                    else -> ""
+                },
                 // a vector stack's first operation: its vectors as one number (in the bar, no x / y row)
                 ints = if (def.id == com.subspace.stickerlab.anim.MathStack.VTYPE) mapOf(NodeGraph.SINGLE + "b" to true, NodeGraph.SINGLE + "c" to true) else emptyMap(),
                 // a new Shader node starts with a small working shader to edit
@@ -1563,7 +1572,7 @@ internal fun NodeEditorPanel(
 
 /** Asks a group's (or node's) new name. */
 @Composable
-private fun RenameDialog(name: String, title: String = "Rename group", hint: String? = null, onDone: (String?) -> Unit) {
+internal fun RenameDialog(name: String, title: String = "Rename group", hint: String? = null, onDone: (String?) -> Unit) {
     var text by remember { mutableStateOf(name) }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { onDone(null) },
@@ -1923,14 +1932,14 @@ private const val RECOMMENDED = "Recommended"
 /** The nodes usually put on a wire of type [t] (out of an output, or into an input when [into]): a joint first, then only what fits. */
 internal fun recommendedNodes(t: ST, into: Boolean): List<NodeDef> {
     val ids = if (into) when (t) {
-        ST.IMAGE -> listOf("element", NodeLib.PICTURE, NodeLib.EFFECTS, "blur", "filter", "noise", NodeLib.COLOR_RAMP)
+        ST.IMAGE -> listOf("element", NodeLib.PICTURE, com.subspace.stickerlab.data.Grabs.READ, NodeLib.EFFECTS, "blur", "filter", "noise", NodeLib.COLOR_RAMP)
         ST.COLOR -> listOf("rgb", "mix_color", NodeLib.COLOR_RAMP, "combine_color", "hsv", "element", "noise")
         ST.VECTOR -> listOf("texcoord", "vector", "combine_xyz", "vector_math", "mapping", "polar", "noise")
         ST.FLOAT -> listOf("value", "math", "time", "loop", "map_range", "noise", "random_value")
         ST.MATRIX -> listOf(com.subspace.stickerlab.anim.MotionNodes.TRANSFORM, com.subspace.stickerlab.anim.MotionNodes.STACK)
         ST.ANY -> listOf("value", "rgb", "vector", "math", "mix_color", "element", "noise")
     } else when (t) {
-        ST.IMAGE -> listOf(NodeLib.EFFECTS, "blur", "filter", "mix_color", "alpha_over", "bright_contrast", "sample")
+        ST.IMAGE -> listOf(NodeLib.EFFECTS, "blur", "filter", "mix_color", "alpha_over", "bright_contrast", "sample", com.subspace.stickerlab.data.Grabs.STORE)
         ST.COLOR -> listOf("mix_color", "separate_color", NodeLib.COLOR_RAMP, "hsv", "bright_contrast", "set_alpha", com.subspace.stickerlab.anim.ExtraNodes.COLOR_TO_VECTOR)
         ST.VECTOR -> listOf("separate_xyz", "vector_math", "mapping", "vector_rotate", "mix_vector", "noise", "sample")
         ST.FLOAT -> listOf("math", "map_range", NodeLib.COLOR_RAMP, "mix_value", com.subspace.stickerlab.anim.FloatCurve.TYPE, "clamp", "combine_xyz")
