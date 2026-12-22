@@ -1439,7 +1439,11 @@ internal fun RampEditor(id: String, ed: NodeEd, m: VisualMod, onDone: () -> Unit
         val n = NodePlansProp.ramp(mm, id)
         if ((0 until n).any { "$id.c$it" !in mm.colors || "$id.s$it" !in mm.params }) ed.change(false) { x, g -> withRamp(x.copy(graph = g), id, rampStops(x, id)) }
     }
-    Surface(modifier.fillMaxWidth().padding(8.dp), shape = RoundedCornerShape(12.dp), tonalElevation = 8.dp, shadowElevation = 8.dp) {
+    // a finger on it is its own: the node canvas under it neither pans nor deselects
+    Surface(
+        modifier.fillMaxWidth().padding(8.dp).claimsCanvas().pointerInput(Unit) { detectTapGestures { } },
+        shape = RoundedCornerShape(12.dp), tonalElevation = 8.dp, shadowElevation = 8.dp,
+    ) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Color ramp", fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
