@@ -497,6 +497,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         /** Frames a look-ahead worker is rendering (1), so no two render the same one. */
         val claimed = AtomicIntegerArray(n)
         val windowed: Boolean get() = window < n
+        /** The frames repeat after this many ([com.subspace.stickerlab.anim.LoopPeriod]); n = they do not. */
+        @Volatile var period = n
+        /** Keeps [img] as frame [i] and as every frame that looks the same ([keep]: which to fill). */
+        fun put(i: Int, img: ImageBitmap, keep: (Int) -> Boolean) {
+            var j = i % period
+            while (j < n) {
+                if (j == i || keep(j)) frames.compareAndSet(j, null, img)
+                j += period
+            }
+        }
         /** Frame [i] is kept while the playhead is at [at]: at it or within the window ahead of it. */
         fun keeps(i: Int, at: Int) = !windowed || (i - at).mod(n) <= window
         fun matches(d: AnimDoc, v: Int, c: Boolean, g: Boolean): Boolean {
@@ -3741,7 +3751,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             android.util.Log.d("StickerLabPerf", "preview frame %.1f ms (gpu rendering %s)".format(perfNanos / 1e6 / perfCount, if (gpu) "on" else "off"))
             perfNanos = 0L; perfCount = 0
         }
-        if (fc != null && i < fc.frames.length() && fc.keeps(i, _index.value)) fc.frames.compareAndSet(i, null, img)
+        if (fc != null && i < fc.frames.length() && fc.keeps(i, _index.value)) fc.put(i, img) { fc.keeps(it, _index.value) }
         return img
     }
 
@@ -3772,6 +3782,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             if (frameCache !== fc) return@launch
             awaitAhead()
             if (frameCache !== fc) return@launch
+            // frames that repeat are drawn once ([FrameCache.put])
+            fc.period = com.subspace.stickerlab.anim.LoopPeriod.cached(fc.doc, previewSize(fc.doc), previewCache).scene.coerceAtMost(n)
             if (fc.windowed) { fillWindow(fc); return@launch }
             val from = _index.value
             val next = AtomicInteger(0)
@@ -3789,12 +3801,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         val step = if (stepped) (if (k < half) 2 * k else 2 * (k - half) + 1) else k
                         val i = (from + 1 + step) % n
                         if (fc.frames.get(i) != null) continue
+                        // another worker draws the frame this one repeats
+                        if (fc.period < n && !fc.claimed.compareAndSet(i % fc.period, 0, 1)) continue
                         yieldToLive()
                         val t0 = System.nanoTime()
                         // one thread per renderer at a time, whatever happens to the jobs
-                        val img = runCatching { behindLive { synchronized(r) { r.render(previewCache, fc.doc, i, n, fc.cam) } }.asImageBitmap() }.getOrNull() ?: continue
-                        perfMeter.drawnAhead(System.nanoTime() - t0)
-                        fc.frames.compareAndSet(i, null, img)
+                        try {
+                            val img = runCatching { behindLive { synchronized(r) { r.render(previewCache, fc.doc, i, n, fc.cam) } }.asImageBitmap() }.getOrNull() ?: continue
+                            perfMeter.drawnAhead(System.nanoTime() - t0)
+                            fc.put(i, img) { fc.keeps(it, _index.value) }
+                        } finally {
+                            if (fc.period < n) fc.claimed.set(i % fc.period, 0)
+                        }
                     }
                 }
             }
@@ -3866,7 +3884,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val t0 = System.nanoTime()
                     val img = runCatching { behindLive { synchronized(r) { r.render(previewCache, fc.doc, i, n, fc.cam) } }.asImageBitmap() }.getOrNull()
                     if (img != null) perfMeter.drawnAhead(System.nanoTime() - t0)
-                    if (img != null && frameCache === fc && fc.keeps(i, _index.value)) fc.frames.compareAndSet(i, null, img)
+                    if (img != null && frameCache === fc && fc.keeps(i, _index.value)) fc.put(i, img) { fc.keeps(it, _index.value) }
                 } finally {
                     fc.claimed.set(i, 0)
                 }

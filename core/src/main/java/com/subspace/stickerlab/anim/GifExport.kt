@@ -37,6 +37,7 @@ object GifExport {
         val o = doc.output
         // a little more than each sticker's size in the frame (it is scaled up by pulse / bounce)
         val prepared = StickerCache({ images }) { el -> ceil(o.size * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
+        val period = LoopPeriod.of(doc, o.size, prepared).scene
         file.parentFile?.mkdirs()
         file.outputStream().buffered(1 shl 16).use { os ->
             val gif = GifEncoder(os, o.size, o.size)
@@ -58,6 +59,7 @@ object GifExport {
                         gif.addEncoded(bytes)
                         progress((i + 1f) / o.frames)
                     },
+                    period = period,
                 )
                 gif.finish()
                 return@use
@@ -78,6 +80,7 @@ object GifExport {
                     gif.addFrame(indexed, o.delayCs)
                     progress((i + 1f) / o.frames)
                 },
+                period = period,
             )
             gif.finish()
         }
@@ -100,6 +103,7 @@ object GifExport {
         val o = doc.output
         val n = o.size
         val prepared = StickerCache({ images }) { el -> ceil(n * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
+        val period = LoopPeriod.of(doc, n, prepared).scene
         val webp = WebpAnimWriter(file, n, n)
         // transparent with Clip edges: the new alpha per alpha value (the native core takes it as a table)
         val clip = if (o.transparent && o.clipWebp) o.alphaClipMap() else null
@@ -128,6 +132,7 @@ object GifExport {
                     webp.addFrame(f, o.frameMsAt(i))
                     progress((i + 1f) / o.frames)
                 },
+                period = period,
             )
             webp.finish()
             done = true

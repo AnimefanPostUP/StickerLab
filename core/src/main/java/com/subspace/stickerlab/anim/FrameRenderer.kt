@@ -1731,7 +1731,7 @@ class FrameRenderer(
      * picture is drawn, and the bounds, center and anchors the effects work with.
      */
     private fun timePart(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod>): String {
-        if (!still(st.el, mods)) return "t${ev.t.toRawBits()}"
+        if (!still(st.el, mods)) return repeatingTime(ev, st) ?: "t${ev.t.toRawBits()}"
         val v = FloatArray(9)
         st.world.getValues(v)
         val f = FloatArray(9).also { if (st.felt !== st.world) st.felt.getValues(it) }
@@ -1742,6 +1742,20 @@ class FrameRenderer(
             st.pan?.let { append('p').append(it.x.toRawBits()).append(',').append(it.y.toRawBits()) }
             append(st.hw.toRawBits()).append(',').append(st.hh.toRawBits())
         }
+    }
+
+    /**
+     * For an element that repeats within the loop ([LoopPeriod]): where [ev]'s frame is in its
+     * period, so that each repeat finds the layer of the first; null = it does not repeat, or
+     * this moment is not one of the loop's frames.
+     */
+    private fun repeatingTime(ev: SceneEval, st: ElementState): String? {
+        val n = ev.base.output.frames
+        val f = ev.t * n
+        val i = Math.round(f)
+        if (kotlin.math.abs(f - i) > 1e-3f) return null
+        val p = LoopPeriod.cached(ev.base, size, ev.source).element[st.el.id] ?: return null
+        return "r${Math.floorMod(i, p)}/$p/$n"
     }
 
     /**
@@ -1827,7 +1841,8 @@ class FrameRenderer(
         if (LayerCache.isCheap(sig)) return drawElementNow(ev, st, t, gpu)
         val t0 = System.nanoTime()
         val (layer, pad) = drawElementNow(ev, st, t, gpu) ?: return null
-        if (!LayerCache.admit(key)) return layer to pad
+        // (a repeating element's layer is sure to be asked for again: kept at once)
+        if (!LayerCache.admit(key) && repeatingTime(ev, st) == null) return layer to pad
         val e = FramePerf.time("keep layer") { keep(key, layer, size + 2 * pad.roundToInt(), pad, t0 = t0, sig = sig, owners = setOf(st.el.id)) } ?: return layer to pad
         return BitmapLayer(e.bitmap) to pad
     }
@@ -2305,7 +2320,9 @@ class FrameRenderer(
             // moving letters
             if (textMods(el).isNotEmpty()) return false
             return mods.all { m ->
-                m.type in STILL && m.anchor.mode == AnchorMode.DEFAULT && (m.spec.param("speed") == null || m.i("speed") == 0)
+                m.type in STILL && m.anchor.mode == AnchorMode.DEFAULT && (m.spec.param("speed") == null || m.i("speed") == 0) &&
+                    // a rainbow or flickering glow moves without a speed
+                    !(m.type == com.subspace.stickerlab.data.ModType.GLOW && (m.p("rainbow") > 0f || m.p("flicker") > 0f))
             }
         }
 
