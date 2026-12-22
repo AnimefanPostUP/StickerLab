@@ -222,8 +222,8 @@ fun EffectsPanel(
                 } + "Effects are modifiers: add as many as you like (also several of one kind). " +
                     "The list reads like Layers: the bottom effect is applied first, right on the element, and each one above " +
                     "works on the result below it, so the top one is applied last (on top of all the others).\n\n" +
-                    "Change the order with the arrows or drag an effect by its handle (⠿). Tap the blend mode on an effect's bar " +
-                    "to switch to the next way it is mixed in, hold it for the list of all of them. Copy effects to other elements with ⋮ or the copy button.\n\n" +
+                    "Change the order with the arrows or drag an effect by its handle (⠿). The arrow into the gap on an effect's bar adds one right under it. " +
+                    "Tap the blend mode on the bar to pick how the effect is mixed in. Copy effects to other elements with ⋮ or the copy button.\n\n" +
                     "Pack (in ⋮ beside + Effect, or an effect's own ⋮) moves the effects into an FX Bundle under the element.",
             )
         }
@@ -372,6 +372,16 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectHa
     }
 }
 
+/** A button in the row under an effect's title: as [MiniButton], lower and wider. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    Box(
+        Modifier.size(width = 32.dp, height = 26.dp).clip(RoundedCornerShape(6.dp)).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f)) }
+}
+
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ModCard(
@@ -420,62 +430,65 @@ private fun ModCard(
             .border(1.dp, if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
-        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        // the title over the whole width (just to read), the effect's buttons in a row under it
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Filled.DragIndicator, "Drag to reorder",
-                dragHandle.size(width = 18.dp, height = 30.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                dragHandle.size(width = 18.dp, height = 36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             )
-            Icon(
-                if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, null,
-                Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { toggle() },
-            )
-            // the title with the blend mode under it; the square at its end is the button: tap for the menu of
-            // them (open / closed; ◀ ▶ in it step through them)
-            var blendMenu by remember { mutableStateOf(false) }
-            val bs = if (sceneBlend != null) null else ModBlend.choices(m.type)
-            val sbs = com.subspace.stickerlab.data.ElementBlend.entries
-            val pickScene = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { it.copy(blend = b) } }
-            com.subspace.stickerlab.ui.common.BlendTitleTab(
-                label = if (sceneBlend != null) "Scene: " + sceneBlend.label else m.blend.label,
-                color = if (sceneBlend != null) SCENE_BLEND_ORANGE else MaterialTheme.colorScheme.primary,
-                onClick = { blendMenu = !blendMenu },
-                modifier = Modifier.weight(1f).height(36.dp),
-                clickLabel = if (sceneBlend != null) "Blend modes of the Panel over the scene" else "Blend modes",
-                menu = {
-                    if (sceneBlend != null) com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, sbs.map { it.label }, sbs.indexOf(sceneBlend), "Blend over the scene") { i -> pickScene(sbs[i]) }
-                    else {
-                        val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.Fx(elId, m.id, bs!!)) else null
-                        com.subspace.stickerlab.ui.common.BlendMenu(
-                            blendMenu, { blendMenu = false }, bs!!.map { it.label }, bs.indexOf(m.blend), "Blend",
-                            previews = pv?.previews, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
-                        ) { i -> set(m.copy(blend = bs[i]), false) }
-                    }
-                },
-            ) {
+            Box(
+                Modifier.size(width = 26.dp, height = 40.dp).clip(RoundedCornerShape(6.dp))
+                    .combinedClickable(onLongClickLabel = "Fold / unfold all settings", onLongClick = toggleAll) { toggle() },
+                contentAlignment = Alignment.Center,
+            ) { Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Close the settings" else "Open the settings", Modifier.size(20.dp)) }
+            Column(Modifier.weight(1f).padding(start = 2.dp)) {
                 Text(
                     "${count - index}. ${m.title}" + if (linked) " ⛓" else "",
-                    Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = "Fold / unfold all settings", onLongClick = toggleAll) { toggle() }, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                    Modifier.fillMaxWidth().padding(start = 2.dp), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textDecoration = if (m.on) null else TextDecoration.LineThrough,
                     color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                 )
+                Row(Modifier.fillMaxWidth().padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // the blend mode: tap for the menu of them (open / closed; ◀ ▶ in it step through them)
+                    var blendMenu by remember { mutableStateOf(false) }
+                    val bs = if (sceneBlend != null) null else ModBlend.choices(m.type)
+                    val sbs = com.subspace.stickerlab.data.ElementBlend.entries
+                    val pickScene = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { it.copy(blend = b) } }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        com.subspace.stickerlab.ui.common.BlendButton(
+                            label = if (sceneBlend != null) "Scene: " + sceneBlend.label else m.blend.label,
+                            color = if (sceneBlend != null) SCENE_BLEND_ORANGE else MaterialTheme.colorScheme.primary,
+                            clickLabel = if (sceneBlend != null) "Blend modes of the Panel over the scene" else "Blend modes",
+                        ) { blendMenu = !blendMenu }
+                        if (sceneBlend != null) com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, sbs.map { it.label }, sbs.indexOf(sceneBlend), "Blend over the scene") { i -> pickScene(sbs[i]) }
+                        else {
+                            val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.Fx(elId, m.id, bs!!)) else null
+                            com.subspace.stickerlab.ui.common.BlendMenu(
+                                blendMenu, { blendMenu = false }, bs!!.map { it.label }, bs.indexOf(m.blend), "Blend",
+                                previews = pv?.previews, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
+                            ) { i -> set(m.copy(blend = bs[i]), false) }
+                        }
+                    }
+                    // the new one goes into the gap under this one
+                    BarButton(com.subspace.stickerlab.ui.common.AppIcons.IntoGap, "Add an effect under this one") { vm.insertBelow = m.id; onAddBelow() }
+                    // up the list = later in the stack (on top), like Layers
+                    // held: all the way to the top / bottom of the list
+                    if (vm.appPrefs.settings.collectAsState().value.fxArrows) {
+                        BarButton(
+                            Icons.Filled.ArrowUpward, "Up (applied later; hold: to the top)", enabled = index > 0,
+                            onLongClick = { vm.moveModToEnd(m.id, up = false) },
+                        ) { vm.moveMod(m.id, up = false) }
+                        BarButton(
+                            Icons.Filled.ArrowDownward, "Down (applied earlier; hold: to the bottom)", enabled = index < count - 1,
+                            onLongClick = { vm.moveModToEnd(m.id, up = true) },
+                        ) { vm.moveMod(m.id, up = true) }
+                    }
+                    // a Node effect: its editor, also while the card is folded
+                    if (m.type == ModType.NODE_FX) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes") { openNodes(elId, m.id) } }
+                    BarButton(Icons.Filled.MoreVert, "Copy / paste / link / delete", onClick = onMenu)
+                }
             }
-            MiniButton(Icons.Filled.Add, "Add an effect under this one") { vm.insertBelow = m.id; onAddBelow() }
-            // up the list = later in the stack (on top), like Layers
-            // held: all the way to the top / bottom of the list
-            if (vm.appPrefs.settings.collectAsState().value.fxArrows) {
-                MiniButton(
-                    Icons.Filled.ArrowUpward, "Up (applied later; hold: to the top)", enabled = index > 0,
-                    onLongClick = { vm.moveModToEnd(m.id, up = false) },
-                ) { vm.moveMod(m.id, up = false) }
-                MiniButton(
-                    Icons.Filled.ArrowDownward, "Down (applied earlier; hold: to the bottom)", enabled = index < count - 1,
-                    onLongClick = { vm.moveModToEnd(m.id, up = true) },
-                ) { vm.moveMod(m.id, up = true) }
-            }
-            // a Node effect: its editor, also while the card is folded
-            if (m.type == ModType.NODE_FX) LocalNodeEditor.current?.let { openNodes -> MiniButton(Icons.Filled.AccountTree, "Edit nodes") { openNodes(elId, m.id) } }
-            MiniButton(Icons.Filled.MoreVert, "Copy / paste / link / delete", onClick = onMenu)
             Switch(m.on, { set(m.copy(on = it), false) }, Modifier.scale(0.65f))
         }
         if (!open) return@Column

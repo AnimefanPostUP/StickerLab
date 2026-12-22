@@ -62,6 +62,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** A blend mode's button: the active one's name [label] and ▾, a tap ([onClick]) opens / closes its menu. */
+@Composable
+fun BlendButton(label: String, color: Color, clickLabel: String? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.height(24.dp).clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.14f))
+            .clickable(onClickLabel = clickLabel, onClick = onClick).padding(start = 8.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, color = color, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+        )
+        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp), tint = color)
+    }
+}
+
 /**
  * An effect bar's title with its blend mode: the [title] on top, the [label] of the active blend mode in a
  * strip beneath it that runs into a square at the end. Only that square is the button ([onClick]: the

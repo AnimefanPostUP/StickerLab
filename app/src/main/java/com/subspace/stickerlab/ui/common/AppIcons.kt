@@ -39,6 +39,21 @@ object AppIcons {
         }
     }
 
+    /** Adding between two bars of a list: an arrow into the gap under the upper one (the lower one lighter). */
+    val IntoGap: ImageVector by lazy {
+        icon("IntoGap") {
+            fun bar(y: Float, alpha: Float) = path(fill = SolidColor(Color.Black), fillAlpha = alpha) {
+                moveTo(3f, y); lineTo(16f, y); quadTo(17f, y, 17f, y + 1f); lineTo(17f, y + 4f); quadTo(17f, y + 5f, 16f, y + 5f)
+                lineTo(3f, y + 5f); quadTo(2f, y + 5f, 2f, y + 4f); lineTo(2f, y + 1f); quadTo(2f, y, 3f, y); close()
+            }
+            bar(2f, 1f); bar(17f, 0.45f)
+            // the arrow, from the right
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(7f, 12f); lineTo(12f, 8.2f); lineTo(12f, 11f); lineTo(22f, 11f); lineTo(22f, 13f); lineTo(12f, 13f); lineTo(12f, 15.8f); close()
+            }
+        }
+    }
+
     /** A deformed circle (sticker shape) with a lighter outer border around it. */
     val BorderBlob: ImageVector by lazy {
         // closed cubic blob: start point, then (c1, c2, end) triples
