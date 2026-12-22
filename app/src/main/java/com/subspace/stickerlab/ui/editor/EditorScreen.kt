@@ -1030,7 +1030,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     AddMenuGrip(if (moStack != null) "Add motion → Motion stack" else "Add motion to ${ui.selected?.name ?: ""}", vm.appPrefs, Modifier.weight(1f))
                     if (moStack == null) TestSplitButton(testSplit) { testSplit = it }
                     CompactTilesButton { on -> vm.appPrefs.update { it.copy(compactTiles = on) } }
-                    ColumnsButton(prefs.pickerColumns, columnsSetter)
                 },
                 scroll = moNav.scroll,
                 side = { PickerStrip(moNav) },
@@ -1046,18 +1045,18 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 },
                 bars = true,
                 subHeader = {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        // the kinds of motions beside the search
-                        com.subspace.stickerlab.ui.common.MenuBar {
-                            MenuSearchField(moQuery, { moQuery = it }, "Search motions", Modifier.weight(1f))
-                            Spacer(Modifier.width(6.dp))
-                            MotionTabIcons(moTab) { moTab = it }
-                        }
-                        // the sub navbar: the kinds of motions of this tab (hidden while searching both tabs)
-                        if (moQuery.isBlank()) {
-                            MotionPageBar(moTab, shownMotionPage(moTab, moPages[moTab]), all = moAll[moTab] == true, onAll = { moAll[moTab] = true }) {
-                                moAll[moTab] = false; moPages[moTab] = it
-                            }
+                    // the kinds of motions beside the search
+                    com.subspace.stickerlab.ui.common.MenuBar {
+                        MenuSearchField(moQuery, { moQuery = it }, "Search motions", Modifier.weight(1f))
+                        Spacer(Modifier.width(6.dp))
+                        MotionTabIcons(moTab) { moTab = it }
+                    }
+                },
+                contentHeader = {
+                    // the sub navbar: the kinds of motions of this tab (hidden while searching both tabs)
+                    PickerListHeader(moQuery.isNotBlank(), prefs.pickerColumns, columnsSetter) {
+                        MotionPageBar(moTab, shownMotionPage(moTab, moPages[moTab]), all = moAll[moTab] == true, onAll = { moAll[moTab] = true }) {
+                            moAll[moTab] = false; moPages[moTab] = it
                         }
                     }
                 },
@@ -1112,7 +1111,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     Spacer(Modifier.width(2.dp))
                     TestSplitButton(testSplit) { testSplit = it }
                     CompactTilesButton { on -> vm.appPrefs.update { it.copy(compactTiles = on) } }
-                    ColumnsButton(prefs.pickerColumns, columnsSetter)
                 },
                 scroll = fxNav.scroll,
                 side = { PickerStrip(fxNav) },
@@ -1128,13 +1126,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 },
                 bars = true,
                 subHeader = {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        AddEffectToolbar(fxQuery, { fxQuery = it }, fxKind, fxTab) { fxTab = it }
-                        // the sub navbar: the kinds of effects of this tab (hidden while searching every tab)
-                        if (fxQuery.isBlank()) {
-                            val t = shownFxTab(fxTab, fxKind)
-                            FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }) { fxAll[t] = false; fxPages[t] = it }
-                        }
+                    AddEffectToolbar(fxQuery, { fxQuery = it }, fxKind, fxTab) { fxTab = it }
+                },
+                contentHeader = {
+                    // the sub navbar: the kinds of effects of this tab (hidden while searching every tab)
+                    PickerListHeader(fxQuery.isNotBlank(), prefs.pickerColumns, columnsSetter) {
+                        val t = shownFxTab(fxTab, fxKind)
+                        FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }) { fxAll[t] = false; fxPages[t] = it }
                     }
                 },
             ) {

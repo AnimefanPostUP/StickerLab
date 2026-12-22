@@ -171,7 +171,6 @@ import com.subspace.stickerlab.data.FxCategories
 import com.subspace.stickerlab.data.FxTab
 import com.subspace.stickerlab.data.Links
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.ui.common.menuBar
 import com.subspace.stickerlab.data.ModGroup
 import com.subspace.stickerlab.ui.common.SettingBundle
 import com.subspace.stickerlab.ui.common.SettingBundles
@@ -826,7 +825,7 @@ fun MenuPageBar(shorts: List<String>, shown: Int, all: Boolean, onAll: () -> Uni
     val chips = listOf(Chip("All", all, onAll)) + shorts.mapIndexed { i, n -> Chip(n, !all && i == shown) { onPage(i) } }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.menuBar()) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val textStyle = androidx.compose.ui.text.TextStyle(fontSize = PAGE_CHIP_TEXT, fontWeight = FontWeight.SemiBold)
         val widths = chips.map { c -> PAGE_CHIP_PAD * 2 + with(density) { measurer.measure(c.label, textStyle, maxLines = 1).size.width.toDp() } }
         val fits = widths.fold(PAGE_CHIP_SPACING * (chips.size - 1)) { a, b -> a + b } <= maxWidth
@@ -849,10 +848,11 @@ private val PAGE_CHIP_SPACING = 3.dp
 @Composable
 private fun PageChip(c: Chip, modifier: Modifier) {
     Box(
-        modifier.height(26.dp).clip(RoundedCornerShape(13.dp))
+        // (the corners of the sections under them)
+        modifier.height(28.dp).clip(RoundedCornerShape(4.dp))
             .then(
                 if (c.on) Modifier.background(MaterialTheme.colorScheme.primary)
-                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(13.dp)),
+                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp)),
             )
             .clickable(onClick = c.onClick)
             .padding(horizontal = PAGE_CHIP_PAD),

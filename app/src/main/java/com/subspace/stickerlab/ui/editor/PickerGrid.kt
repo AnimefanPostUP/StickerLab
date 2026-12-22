@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -257,6 +258,16 @@ fun ColumnsButton(columns: Int, onChange: (Int) -> Unit) {
             }
         }
     }
+}
+
+/** The row over an add menu's list: the kinds of what it lists ([pages]; [searching]: every kind's matches), the items per row at the right. */
+@Composable
+fun RowScope.PickerListHeader(searching: Boolean, columns: Int, onColumns: (Int) -> Unit, pages: @Composable () -> Unit) {
+    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        if (searching) Text("Matches", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) else pages()
+    }
+    Spacer(Modifier.width(6.dp))
+    ColumnsButton(columns, onColumns)
 }
 
 /** Grids with this many cells per row or more: tiles get a smaller label. */

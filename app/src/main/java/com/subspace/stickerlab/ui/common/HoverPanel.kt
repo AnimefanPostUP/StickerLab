@@ -86,6 +86,8 @@ fun HoverPanel(
     onSwipe: ((Int) -> Unit)? = null,
     /** The header on a [MenuBar] (the [subHeader] brings its own), all of them on a block of its own color with a line under it, apart from the content. */
     bars: Boolean = false,
+    /** A row right over the content, on its background (what the content shows and how), not scrolled with it. */
+    contentHeader: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val swipeNow = androidx.compose.runtime.rememberUpdatedState(onSwipe)
@@ -152,6 +154,7 @@ fun HoverPanel(
                     Row(verticalAlignment = Alignment.CenterVertically, content = title)
                     subHeader?.invoke()
                 }
+                contentHeader?.let { Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically, content = it) }
                 val sc = scroll ?: rememberScrollState()
                 val area = (if (height != null) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = maxContentHeight)).padding(start = 12.dp, end = 12.dp, top = if (bars) 4.dp else 0.dp).then(swipe)
                 if (side == null) {
