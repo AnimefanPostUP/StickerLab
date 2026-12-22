@@ -105,7 +105,7 @@ internal object NodeStack {
     private val measured = mutableStateMapOf<String, Float>()
 
     /** Effect types a stack does not take: no graph inside a graph's stack, no bones. */
-    val NOT_IN_STACK = setOf(ModType.NODE_FX, ModType.BEND)
+    val NOT_IN_STACK = setOf(ModType.NODE_FX, ModType.BEND, ModType.GRAB_PASS)
 
     fun foldKey(fx: VisualMod) = "nodefx/${fx.id}"
 
@@ -520,7 +520,7 @@ private fun StackEffectPicker(ed: NodeEd, onDismiss: () -> Unit, onShader: (com.
                 }
                 MenuSearchField(query, { query = it }, "Search effects", Modifier.fillMaxWidth().padding(vertical = 6.dp))
                 if (refused) Text(
-                    "Node effects and Bones can't go in an Effect stack.", fontSize = 11.sp, color = Color(0xFFE5484D), modifier = Modifier.padding(bottom = 4.dp),
+                    "Node effects, Grab pass effects and Bones can't go in an Effect stack.", fontSize = 11.sp, color = Color(0xFFE5484D), modifier = Modifier.padding(bottom = 4.dp),
                 )
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     AddEffectGrid(kind = kind, tab = shownFxTab(tab, kind), query = query) { t ->

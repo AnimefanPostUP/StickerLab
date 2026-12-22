@@ -53,6 +53,8 @@ in element units, so a graph looks the same at preview, editor and export size.
 | | Value | → Value | Value |
 | | RGB | → Color | RGB |
 | | Element info | → Random, Aspect, Center | Object Info |
+| **Special** | Grab pass | Image (stored under a name) → Image | (Unity: GrabPass) |
+| | Grab texture | (name; place: in the frame / fit element) → Image, Color, Alpha | (Unity: _GrabTexture) |
 | **Texture** | Noise texture | Vector, Scale, Roughness, Lacunarity, Distortion (Detail, Loops) → Fac, Color | Noise Texture |
 | | Voronoi texture | Vector, Scale, Randomness (feature: F1, F2, edge, cells) → Distance, Color, Cell | Voronoi Texture |
 | | Wave texture | Vector, Scale, Distortion, Detail scale, Phase (bands/rings, X/Y/diagonal, sine/saw/triangle) → Fac, Color | Wave Texture |
@@ -324,3 +326,32 @@ animating an inner effect never rebuilds the plan or a shader.
 - Room: `EffectReach` counts a Node effect's farthest stack, and the copies check
   (`EffectReach.deep`) sees copy effects inside it, so glows and afterimages inside a node get the
   same room around the frame as outside.
+
+## Grab passes
+
+A **Grab pass** node stores the image linked into it under a name ("Grab 1"); **Grab texture** nodes
+of that name give it back anywhere in the scene: a later effect of the same element, another
+element, or the camera's effects (`data/Grabs.kt`, `anim/GrabPass.kt`).
+
+- An element drawn before its picture is read (always so for the camera) hands over a copy as its
+  effect runs; nothing is drawn twice. Else (drawn later, hidden, or its layer kept from an earlier
+  frame) the picture is drawn when it is read: the element with its effects up to the Grab pass, kept
+  in the preview's layer cache. So the order does not matter.
+- On the GPU the copy is the element's own render node. Drawing nodes on their own (a read back, a
+  kept layer) empties them (`GpuFx.drawn`): a frame where that happened after a copy was read is
+  recorded again without copies.
+- *In the frame*: the image lies where its element is; for the camera, where the camera shows it.
+  *Fit element*: the source element's box stretched over the reader's box.
+- **Take** on the Grab pass: *Element only*, or *With layers below*: its image (with the element's
+  blend mode and opacity) over everything drawn below the element, as one picture of the whole frame
+  (so *Fit element* fits the frame). An element below it that reads it is left out of its own copy.
+  The scene is copied at that point while it is drawn (`drawScene`: `cuts`), or drawn again up to the
+  element for a reader that comes earlier.
+- A copied element reads its own grab pass first, else the first of that name in the scene.
+- An element cannot read a grab pass of the camera (the camera films the elements), and a grab that
+  reads itself is empty.
+- What a layer reads is part of its cache key (`FrameRenderer.grabKeys`).
+- The **Grab pass** effect (`ModType.GRAB_PASS`) does the same without nodes: *Set* stores the picture
+  up to it, *Get* shows a stored one, under the same names as the nodes. `Grabs.nodes` turns it into
+  the graph that does it; its name is in `VisualMod.text`. It cannot go in an Effect stack node.
+- Grab passes inside an Effect stack node are not found; Grab textures there work.

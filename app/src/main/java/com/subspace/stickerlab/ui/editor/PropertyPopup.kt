@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.LibraryAdd
@@ -36,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -212,6 +214,8 @@ fun PropertyPopupContent(
             }
         }
     }
+    // which buttons and sliders the bars show: the effects' and the motions' each their own
+    if (type == Props.Type.EFFECT || type == Props.Type.MOTION) BarItems(type == Props.Type.EFFECT, vm)
     // the input field: which variable it follows
     if (field != null) Foldout("pp/input", "Input field ✎", Icons.Filled.Edit) {
         InputBindingSection(path, doc, vm)
@@ -322,6 +326,26 @@ fun PropertyPopupContent(
     if (incoming != null) Row(verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.weight(1f))
         com.subspace.stickerlab.ui.common.InfoButton(LINK_INFO)
+    }
+}
+
+/** Chips for what every effect's ([fx]) or motion's bar shows; the name and the menu always stay. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BarItems(fx: Boolean, vm: EditorViewModel) {
+    val prefs = vm.appPrefs.settings.collectAsState().value
+    Foldout(if (fx) "pp/fxbar" else "pp/mobar", if (fx) "Shown on the effect bars" else "Shown on the motion bars", Icons.Filled.Tune, defaultOpen = false) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            @Composable
+            fun chip(label: String, on: Boolean, toggle: () -> Unit) =
+                FilterChip(on, toggle, label = { Text((if (on) "✓ " else "") + label, fontSize = 12.sp) }, modifier = Modifier.height(34.dp))
+            if (fx) com.subspace.stickerlab.data.FxBarItem.entries.forEach { i -> chip(i.label, prefs.shows(i)) { vm.appPrefs.update { it.toggled(i) } } }
+            else com.subspace.stickerlab.data.MotionBarItem.entries.forEach { i -> chip(i.label, prefs.shows(i)) { vm.appPrefs.update { it.toggled(i) } } }
+        }
+        Hint(
+            if (fx) "For all effects. Colors: the effect's colors as stripes. Camera static: the camera does not move the effect. A hidden blend mode, opacity or on / off moves into the effect's Mixing settings."
+            else "For all motions. Amount: the motion's main setting as a small slider.",
+        )
     }
 }
 

@@ -365,7 +365,7 @@ internal class NodeLayout(
             val def = NodeLib.of(n) ?: return NodeLayout(n, null, emptyList(), false, emptyList(), emptyList())
             // the Math stack's settings are on its operations' bars
             val props = if (n.type in MathStack.TYPES) emptyList() else def.props.filter { !((def.id == NodeLib.COLOR_RAMP || def.id == com.subspace.stickerlab.anim.FloatCurve.TYPE) && it.key == "n") }
-            val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES
+            val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ || def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES
             // an Effect stack: a socket for every number value; with the inputs off the left edge only the wired ones show
             val ins = def.visibleInputs { k -> prop(n.id, k) }.let { all ->
                 if (n.type == NodeLib.EFFECTS && !NodeStack.socketsInList(n)) all.filter { !NodeStack.isDriveSock(it.key) || wired?.invoke(it.key) == true } else all
@@ -1204,6 +1204,7 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
             for (p in lay.props) PropRow(n, p, ed)
             if (def.id == NodeLib.COLOR_RAMP) RampBar(n.id, m, Modifier.padding(horizontal = 8.dp, vertical = 5.dp).fillMaxWidth().height((NodeLayout.PROP - 10).dp).clickable { onRamp() })
             if (def.id == NodeLib.PICTURE) PictureRow(n, ed)
+            if (def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ) GrabRow(n, ed)
             if (def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE) ShaderRow(n, ed)
             if (def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES) DataRefRow(n, ed)
             val exposed = ed.graph().exposed
@@ -1353,6 +1354,47 @@ private fun PictureRow(n: GNode, ed: NodeEd) {
     }
 }
 
+/** A grab's name: a Grab pass is renamed by a tap (its readers follow), a Grab texture picks one of the scene's. */
+@Composable
+private fun GrabRow(n: GNode, ed: NodeEd) {
+    var open by remember { mutableStateOf(false) }
+    val store = n.type == com.subspace.stickerlab.data.Grabs.STORE
+    // this graph as it is being edited, and the rest of the scene
+    val names = remember(ed.doc, n.ref) { com.subspace.stickerlab.data.Grabs.sources(ed.doc) }
+    val found = store || names.any { it.node.ref == n.ref }
+    val rename = LocalGrabRename.current
+    Box(Modifier.fillMaxWidth().height(NodeLayout.PROP.dp).padding(horizontal = 8.dp, vertical = 3.dp)) {
+        Text(
+            when { store -> n.ref.ifBlank { "Name it" }; n.ref.isEmpty() -> "Pick a grab ▾"; else -> n.ref + (if (found) "" else " (missing)") + " ▾" },
+            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (found && n.ref.isNotBlank()) MaterialTheme.colorScheme.onSurface else Color(0xFFE5484D),
+            modifier = Modifier.fillMaxWidth().clip(nodeCorners(4f)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable { open = true }.padding(horizontal = 6.dp, vertical = 3.dp),
+        )
+        fun setRef(to: String) = ed.setGraph(false) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(ref = to) else it }) }
+        if (store) {
+            if (open) RenameDialog(n.ref, "Name of the grab pass", "Grab texture nodes find it by this name") { nm ->
+                open = false
+                val to = nm?.trim().orEmpty()
+                if (to.isNotEmpty() && to != n.ref) { if (rename != null && n.ref.isNotEmpty()) rename(n.ref, to) else setRef(to) }
+            }
+        } else DropdownMenu(open, { open = false }) {
+            if (names.isEmpty()) Text("No Grab pass node in the scene yet", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+            names.distinctBy { it.node.ref }.forEach { s ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(s.node.ref, fontSize = 13.sp)
+                            Text(s.el.name.ifBlank { s.el.kind.label }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    onClick = { setRef(s.node.ref); open = false },
+                )
+            }
+        }
+    }
+}
+
 /**
  * The data nodes' pick: a bone of this element's rig (Bone data; none picked = its first), or a particle
  * system of the scene (Particle system, Particle data). Stored in [GNode.ref].
@@ -1439,7 +1481,11 @@ internal fun RampEditor(id: String, ed: NodeEd, m: VisualMod, onDone: () -> Unit
         val n = NodePlansProp.ramp(mm, id)
         if ((0 until n).any { "$id.c$it" !in mm.colors || "$id.s$it" !in mm.params }) ed.change(false) { x, g -> withRamp(x.copy(graph = g), id, rampStops(x, id)) }
     }
-    Surface(modifier.fillMaxWidth().padding(8.dp), shape = RoundedCornerShape(12.dp), tonalElevation = 8.dp, shadowElevation = 8.dp) {
+    // a finger on it is its own: the node canvas under it neither pans nor deselects
+    Surface(
+        modifier.fillMaxWidth().padding(8.dp).claimsCanvas().pointerInput(Unit) { detectTapGestures { } },
+        shape = RoundedCornerShape(12.dp), tonalElevation = 8.dp, shadowElevation = 8.dp,
+    ) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Color ramp", fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))

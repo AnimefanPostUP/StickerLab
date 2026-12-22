@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import com.subspace.stickerlab.ui.common.holdHint
@@ -20,11 +21,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
@@ -513,6 +516,30 @@ private fun ModCard(
     val set: (VisualMod, Boolean) -> Unit = { nm, live -> vm.editSel(live) { it.updateMod(m.id) { nm } } }
     val linked = Links.into(ui.doc, Props.mod(elId, m.id)) != null
     val shape = CARD_SHAPE
+    // what the bar shows (chosen in the effects' menus)
+    val bar = vm.appPrefs.settings.collectAsState().value
+    // the blend mode, on the bar or (hidden there) in the Mixing settings: tap for the menu of them (open / closed; ◀ ▶ in it step through them)
+    val blendPick: @Composable () -> Unit = {
+        var blendMenu by remember { mutableStateOf(false) }
+        val bs = if (sceneBlend != null) null else ModBlend.choices(m.type)
+        val sbs = com.subspace.stickerlab.data.ElementBlend.entries
+        val pickScene = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { it.copy(blend = b) } }
+        Box {
+            com.subspace.stickerlab.ui.common.BlendButton(
+                label = if (sceneBlend != null) "Scene: " + sceneBlend.label else m.blend.label,
+                color = if (sceneBlend != null) SCENE_BLEND_ORANGE else MaterialTheme.colorScheme.primary,
+                clickLabel = if (sceneBlend != null) "Blend modes of the Panel over the scene" else "Blend modes",
+            ) { blendMenu = !blendMenu }
+            if (sceneBlend != null) com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, sbs.map { it.label }, sbs.indexOf(sceneBlend), "Blend over the scene") { i -> pickScene(sbs[i]) }
+            else {
+                val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.Fx(elId, m.id, bs!!)) else null
+                com.subspace.stickerlab.ui.common.BlendMenu(
+                    blendMenu, { blendMenu = false }, bs!!.map { it.label }, bs.indexOf(m.blend), "Blend",
+                    previews = pv?.previews, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
+                ) { i -> set(m.copy(blend = bs[i]), false) }
+            }
+        }
+    }
     Column(
         Modifier.fillMaxWidth().padding(vertical = CARD_GAP).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (m.on) 0.55f else 0.25f))
@@ -540,55 +567,50 @@ private fun ModCard(
                     textDecoration = if (m.on) null else TextDecoration.LineThrough,
                     color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                 )
-                // the blend mode: tap for the menu of them (open / closed; ◀ ▶ in it step through them)
-                var blendMenu by remember { mutableStateOf(false) }
-                val bs = if (sceneBlend != null) null else ModBlend.choices(m.type)
-                val sbs = com.subspace.stickerlab.data.ElementBlend.entries
-                val pickScene = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { it.copy(blend = b) } }
-                Box(Modifier.weight(0.28f), contentAlignment = Alignment.CenterStart) {
-                    com.subspace.stickerlab.ui.common.BlendButton(
-                        label = if (sceneBlend != null) "Scene: " + sceneBlend.label else m.blend.label,
-                        color = if (sceneBlend != null) SCENE_BLEND_ORANGE else MaterialTheme.colorScheme.primary,
-                        clickLabel = if (sceneBlend != null) "Blend modes of the Panel over the scene" else "Blend modes",
-                    ) { blendMenu = !blendMenu }
-                    if (sceneBlend != null) com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, sbs.map { it.label }, sbs.indexOf(sceneBlend), "Blend over the scene") { i -> pickScene(sbs[i]) }
-                    else {
-                        val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.Fx(elId, m.id, bs!!)) else null
-                        com.subspace.stickerlab.ui.common.BlendMenu(
-                            blendMenu, { blendMenu = false }, bs!!.map { it.label }, bs.indexOf(m.blend), "Blend",
-                            previews = pv?.previews, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
-                        ) { i -> set(m.copy(blend = bs[i]), false) }
+                // its colors as stripes: a tap opens the picker on the first (with bubbles for the others)
+                val colors = if (bar.shows(com.subspace.stickerlab.data.FxBarItem.COLOR)) spec.colors.filter { !it.hidden } else emptyList()
+                if (colors.isNotEmpty()) Box(
+                    Modifier.padding(end = 5.dp).height(26.dp).clip(RoundedCornerShape(9.dp))
+                        .clickable(onClickLabel = "Change the colors") { onColor("${m.title}: ${colors[0].label}", Props.modColor(elId, m.id, colors[0].key), PATTERN_COLORS) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val pill = RoundedCornerShape(9.dp)
+                    Row(Modifier.size(width = 36.dp, height = 18.dp).clip(pill).background(CheckerBrush).border(1.dp, MaterialTheme.colorScheme.outline, pill)) {
+                        colors.forEach { cs -> Box(Modifier.weight(1f).fillMaxHeight().background(Color(m.c(cs.key)))) }
                     }
                 }
-                com.subspace.stickerlab.ui.common.MiniSlider(
+                if (bar.shows(com.subspace.stickerlab.data.FxBarItem.BLEND)) Box(Modifier.weight(0.28f), contentAlignment = Alignment.CenterStart) { blendPick() }
+                if (bar.shows(com.subspace.stickerlab.data.FxBarItem.OPACITY)) com.subspace.stickerlab.ui.common.MiniSlider(
                     "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
                     null, { v -> "${Math.round(v * 100f)}%" }, Props.modParam(elId, m.id, "@opacity"), Modifier.weight(0.32f).padding(start = 5.dp).height(26.dp),
                     track = com.subspace.stickerlab.ui.common.Tracks.Overlay,
                 )
                 // (takes only the room it looks like)
-                Switch(m.on, { set(m.copy(on = it), false) }, Modifier.size(width = 36.dp, height = 26.dp).wrapContentSize(unbounded = true).scale(0.65f).height(32.dp))
+                if (bar.shows(com.subspace.stickerlab.data.FxBarItem.SWITCH)) Switch(m.on, { set(m.copy(on = it), false) }, Modifier.size(width = 36.dp, height = 26.dp).wrapContentSize(unbounded = true).scale(0.65f).height(32.dp))
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                     // the new one goes under this one: folded, right into the gap the + points at; open, the gap is far down
                     val addBelow = { vm.insertBelow = m.id; onAddBelow() }
-                    if (open) BarButton(com.subspace.stickerlab.ui.common.AppIcons.AddUnder, "Add an effect under this one", onClick = addBelow)
+                    if (!bar.shows(com.subspace.stickerlab.data.FxBarItem.ADD)) Unit
+                    else if (open) BarButton(com.subspace.stickerlab.ui.common.AppIcons.AddUnder, "Add an effect under this one", onClick = addBelow)
                     else GapAddButton("Add an effect under this one", addBelow)
                     // the effect clipboard (the ⋯ menu has all of its entries): copy, the last one pasted, a live link to it
                     val copied = vm.clipboard.slots.collectAsState().value[com.subspace.stickerlab.data.ClipKind.EFFECT]?.firstOrNull()
                     val fxPath = Props.mod(elId, m.id)
-                    BarButton(Icons.Filled.ContentCopy, "Copy the effect", tint = ACT_COPY) { vm.copy(fxPath) }
-                    BarButton(
+                    if (bar.shows(com.subspace.stickerlab.data.FxBarItem.COPY)) BarButton(Icons.Filled.ContentCopy, "Copy the effect", tint = ACT_COPY) { vm.copy(fxPath) }
+                    if (bar.shows(com.subspace.stickerlab.data.FxBarItem.PASTE)) BarButton(
                         Icons.Filled.ContentPaste, "Paste under this one (hold: over this one)", enabled = copied != null, tint = ACT_COPY,
                         onLongClick = { if (copied?.mods?.size == 1) vm.paste(copied, fxPath) },
                     ) { copied?.let { vm.pasteEffectsUnder(it, elId, m.id) } }
                     val into = Links.into(ui.doc, fxPath)
                     val canLink = copied != null && copied.sourcePath.isNotEmpty() && Links.compatible(copied.sourcePath, fxPath) && Props.exists(ui.doc, copied.sourcePath)
                     // (a link of all the element's effects is undone in the menu)
-                    if (into != null) BarButton(Icons.Filled.LinkOff, "Unlink", tint = ACT_LINK) { if (into.target == fxPath) vm.removeLink(into.id) else onMenu() }
+                    if (!bar.shows(com.subspace.stickerlab.data.FxBarItem.LINK)) Unit
+                    else if (into != null) BarButton(Icons.Filled.LinkOff, "Unlink", tint = ACT_LINK) { if (into.target == fxPath) vm.removeLink(into.id) else onMenu() }
                     else BarButton(Icons.Filled.Link, "Link to the copied effect (live)", enabled = canLink, tint = ACT_LINK) { copied?.let { vm.linkFrom(it, fxPath) } }
                     // up the list = later in the stack (on top), like Layers
                     // held: all the way to the top / bottom of the list
-                    if (vm.appPrefs.settings.collectAsState().value.fxArrows) {
+                    if (bar.shows(com.subspace.stickerlab.data.FxBarItem.ARROWS)) {
                         BarButton(
                             Icons.Filled.ArrowUpward, "Up (applied later; hold: to the top)", enabled = index > 0,
                             onLongClick = { vm.moveModToEnd(m.id, up = false) },
@@ -598,8 +620,16 @@ private fun ModCard(
                             onLongClick = { vm.moveModToEnd(m.id, up = true) },
                         ) { vm.moveMod(m.id, up = true) }
                     }
+                    // on the screen instead of in the scene (lit: on), as in its Mixing settings
+                    if (bar.shows(com.subspace.stickerlab.data.FxBarItem.CAMERA_STATIC)) {
+                        val still = isCameraStatic(m, ui.doc.element(elId))
+                        BarButton(
+                            Icons.Filled.Videocam, if (still) "Camera static: on (the camera does not move it)" else "Camera static: off (moves with the scene)",
+                            tint = if (still) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                        ) { set(withCameraStatic(m, ui.doc.element(elId), !still), false) }
+                    }
                     // a Node effect: its editor, also while the card is folded
-                    if (m.type == ModType.NODE_FX) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes", tint = CODE_ORANGE) { openNodes(elId, m.id) } }
+                    if (m.type == ModType.NODE_FX && bar.shows(com.subspace.stickerlab.data.FxBarItem.NODES)) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes", tint = CODE_ORANGE) { openNodes(elId, m.id) } }
                     BarButton(Icons.Filled.MoreHoriz, "Copy / paste / link / delete", onClick = onMenu)
                 }
             }
@@ -609,7 +639,7 @@ private fun ModCard(
         val hideDescription = vm.appPrefs.settings.collectAsState().value.hideFxDescriptions
         if (spec.description.isNotEmpty() && !hideDescription) Hint(spec.description)
         // the settings in boxes by what they change (open / closed remembered per effect type)
-        val shownParams = spec.params.filter { p -> p.visible?.invoke { k -> m.p(k) } != false }
+        val shownParams = spec.params.filter { p -> m.type != ModType.GRAB_PASS && p.visible?.invoke { k -> m.p(k) } != false }
         // a border's "Cut off outside": with the mixing options (how it is combined with the frame)
         val cutParam = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) shownParams.firstOrNull { it.key == "cut" } else null
         val bySection = shownParams.filter { it !== cutParam }.groupBy { fxSection(it.key, it.label) }
@@ -645,6 +675,9 @@ private fun ModCard(
         }
         val curvesPart = if (m.type != ModType.CURVES) null else SettingPart(boxKey("curves"), "Curves") {
             CurvesEditor(m, { nm, live -> set(nm, live) }, vm::commit)
+        }
+        val grabPart = if (m.type != ModType.GRAB_PASS) null else SettingPart(boxKey("grab"), "Grab pass") {
+            GrabSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         }
         val nodesPart = if (m.type != ModType.NODE_FX) null else SettingPart(boxKey("nodes"), "Nodes") {
             NodeGraphSummary(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
@@ -684,19 +717,24 @@ private fun ModCard(
             }
         }
         // how it is combined with the picture
-        // (the blend mode and the opacity: on the effect's bar)
-        val elKind = ui.doc.element(elId)?.kind ?: com.subspace.stickerlab.data.ElementKind.STICKER
+        // (the blend mode, the opacity and the switch: on the effect's bar; here when hidden there)
         val mixPart = SettingPart(boxKey("mix"), "Mixing", (if (particles) 2 else 1) + (if (cutParam != null) 1 else 0)) {
             cutParam?.let { params(listOf(it)) }
+            if (!bar.shows(com.subspace.stickerlab.data.FxBarItem.SWITCH)) CompactToggle("Effect on", m.on) { v -> set(m.copy(on = v), false) }
+            if (!bar.shows(com.subspace.stickerlab.data.FxBarItem.BLEND)) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Blend", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
+                blendPick()
+            }
+            if (!bar.shows(com.subspace.stickerlab.data.FxBarItem.OPACITY)) CompactSlider(
+                "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
+                track = com.subspace.stickerlab.ui.common.Tracks.Overlay, propPath = Props.modParam(elId, m.id, "@opacity"),
+            )
             var mixInfo by remember { mutableStateOf(false) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.weight(1f)) { CompactToggle("Shape only", m.clip) { v -> set(m.copy(clip = v), false) } }
                 Box(Modifier.weight(1f)) {
                     val el = ui.doc.element(elId)
-                    CompactToggle("Camera static", if (el != null) com.subspace.stickerlab.anim.ScreenDefault.on(m, el) else com.subspace.stickerlab.anim.ScreenDefault.on(m, elKind)) { v ->
-                        val def = if (el != null) com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, el) else com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, elKind)
-                        set(m.copy(screen = if (v == def) null else v), false)
-                    }
+                    CompactToggle("Camera static", isCameraStatic(m, el)) { v -> set(withCameraStatic(m, el, v), false) }
                 }
                 MiniButton(Icons.AutoMirrored.Filled.HelpOutline, "What do these mean?") { mixInfo = true }
             }
@@ -720,7 +758,7 @@ private fun ModCard(
         SettingBundles(
             "fxtab/${m.type.name}",
             listOf(
-                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(nodesPart, textPart, lookPart, gradientPart, curvesPart)),
+                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, nodesPart, textPart, lookPart, gradientPart, curvesPart)),
                 SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(mixPart, colorsPart)),
                 SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(motionPart, placePart)),
             ),
@@ -743,6 +781,16 @@ private fun ModCard(
         }
         Spacer(Modifier.height(4.dp))
     }
+}
+
+/** Effect [m] of [el] sits on the screen: the camera does not move it. */
+private fun isCameraStatic(m: VisualMod, el: com.subspace.stickerlab.data.Element?): Boolean =
+    if (el != null) com.subspace.stickerlab.anim.ScreenDefault.on(m, el) else com.subspace.stickerlab.anim.ScreenDefault.on(m, ElementKind.STICKER)
+
+/** [m] with that set to [on] (nothing stored where it is so by default). */
+private fun withCameraStatic(m: VisualMod, el: com.subspace.stickerlab.data.Element?, on: Boolean): VisualMod {
+    val def = if (el != null) com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, el) else com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, ElementKind.STICKER)
+    return m.copy(screen = if (on == def) null else on)
 }
 
 /** The boxes an effect's settings are sorted into (see [fxSection]). */
@@ -769,6 +817,56 @@ private val COLOR_WORDS = listOf("color", "colour", "hue", "tint", "saturation",
  * Which box a setting goes in, from its key (most effects share key names) and else its label;
  * everything not about colors, where / which way or timing is part of the look.
  */
+/** The Grab pass effect's settings: Set / Get, the name it stores or shows, and how. */
+@Composable
+private fun GrabSettings(m: VisualMod, elId: String, doc: com.subspace.stickerlab.data.AnimDoc, vm: EditorViewModel, set: (VisualMod, Boolean) -> Unit) {
+    val gets = com.subspace.stickerlab.data.Grabs.gets(m)
+    // (its own name, while it stores, is not one to pick)
+    val names = remember(doc, m.id) { com.subspace.stickerlab.data.Grabs.sources(doc).filter { it.mod.id != m.id } }
+    val missing = m.text.isBlank() || (gets && names.none { it.node.ref == m.text })
+    var open by remember(m.id, gets) { mutableStateOf(false) }
+    m.spec.params.forEach { p ->
+        if (p.visible?.invoke { k -> m.p(k) } == false) return@forEach
+        ParamControl(
+            p, m.p(p.key),
+            { v -> set(if (p.key == com.subspace.stickerlab.data.Grabs.MODE) com.subspace.stickerlab.data.Grabs.withMode(doc, m, v) else m.copy(params = m.params + (p.key to v)), true) },
+            vm::commit, Props.modParam(elId, m.id, p.key),
+        )
+        if (p.key == com.subspace.stickerlab.data.Grabs.MODE) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (gets) "Show" else "Name", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
+            Box(Modifier.weight(1f)) {
+                Text(
+                    when { !gets -> m.text.ifBlank { "Name it" }; m.text.isBlank() -> "Pick a grab ▾"; else -> m.text + (if (missing) " (missing)" else "") + " ▾" },
+                    fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    color = if (missing) Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable { open = true }.padding(horizontal = 10.dp, vertical = 8.dp),
+                )
+                if (gets) androidx.compose.material3.DropdownMenu(open, { open = false }) {
+                    if (names.isEmpty()) Text("Nothing is stored yet: add a Grab pass effect (Set) or a Grab pass node", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                    names.distinctBy { it.node.ref }.forEach { s ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(s.node.ref, fontSize = 13.sp)
+                                    Text(s.el.name.ifBlank { s.el.kind.label }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            },
+                            onClick = { set(m.copy(text = s.node.ref), false); open = false },
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (open && !gets) RenameDialog(m.text, "Name of the grab pass", "Get effects and Grab texture nodes find it by this name") { nm ->
+        open = false
+        val to = nm?.trim().orEmpty()
+        // its readers follow
+        if (to.isNotEmpty() && to != m.text) { if (m.text.isBlank()) set(m.copy(text = to), false) else vm.edit { d -> com.subspace.stickerlab.data.Grabs.rename(d, m.text, to) } }
+    }
+}
+
 private fun fxSection(key: String, label: String): FxSection {
     when (key) {
         in COLOR_KEYS -> return FxSection.COLOR

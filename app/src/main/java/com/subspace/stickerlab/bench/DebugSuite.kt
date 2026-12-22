@@ -1,0 +1,291 @@
+package com.subspace.stickerlab.bench
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import com.subspace.stickerlab.anim.FrameRenderer
+import com.subspace.stickerlab.anim.GpuFx
+import com.subspace.stickerlab.anim.LayerCache
+import com.subspace.stickerlab.anim.LayerHistory
+import com.subspace.stickerlab.anim.NodeLib
+import com.subspace.stickerlab.anim.StickerPrep
+import com.subspace.stickerlab.anim.StickerSource
+import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.Element
+import com.subspace.stickerlab.data.ElementKind
+import com.subspace.stickerlab.data.Fx
+import com.subspace.stickerlab.data.GLink
+import com.subspace.stickerlab.data.GNode
+import com.subspace.stickerlab.data.Grabs
+import com.subspace.stickerlab.data.KeySettings
+import com.subspace.stickerlab.data.Migration
+import com.subspace.stickerlab.data.ModBlend
+import com.subspace.stickerlab.data.ModSpecs
+import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.MotionSettings
+import com.subspace.stickerlab.data.NodeGraph
+import com.subspace.stickerlab.data.ShapeSpecs
+import com.subspace.stickerlab.data.Transform
+import com.subspace.stickerlab.data.VisualMod
+
+/**
+ * The checks and benchmarks of Settings → Debug: they run on the device, through the graphics chip
+ * (which the unit tests do not have), and give lines of text to send back. Scenes are made here, so
+ * nothing of the user's projects is read.
+ */
+class DebugSuite(private val size: Int = 400) {
+    enum class Status { PASS, FAIL, SKIP, INFO }
+
+    class Result(val status: Status, val detail: String)
+
+    /** One line of the list: [run] on a background thread. */
+    class Case(val name: String, val run: () -> Result)
+
+    private val frames = 12
+
+    // ---- scenes ----------------------------------------------------------------------------
+
+    private val sticker: StickerSource by lazy {
+        val b = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = Color.rgb(230, 90, 60); c.drawCircle(128f, 128f, 100f, p)
+        p.color = Color.rgb(60, 180, 90); c.drawRect(60f, 110f, 196f, 160f, p)
+        p.color = Color.rgb(50, 90, 220); c.drawCircle(128f, 80f, 34f, p)
+        val prep = StickerPrep.prepare(b, (size * 0.9f).toInt(), KeySettings())
+        StickerSource { prep }
+    }
+
+    private fun shape(id: String, x: Float, mods: List<VisualMod> = emptyList(), visible: Boolean = true, y: Float = 0.5f, sz: Float = 0.3f, motion: MotionSettings = MotionSettings()) = Element(
+        id = id, kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()),
+        transform = Transform(x = x, y = y, size = sz), mods = mods, visible = visible, motion = motion,
+    )
+
+    private fun doc(vararg els: Element, camera: List<VisualMod> = emptyList()) = Migration.upgrade(
+        AnimDoc(version = Migration.VERSION, elements = els.toList()).let { d -> d.copy(camera = d.camera.copy(mods = camera)) },
+    )
+
+    private fun nodeFx(g: NodeGraph, params: Map<String, Float> = emptyMap()) =
+        VisualMod.create(ModType.NODE_FX).copy(graph = g, params = params, colors = emptyMap(), blend = ModBlend.REPLACE)
+
+    private fun store(below: Boolean = false, name: String = "G") = nodeFx(
+        NodeGraph(listOf(GNode("s", Grabs.STORE, ref = name), GNode("o", NodeLib.OUTPUT))),
+        if (below) mapOf("s.below" to 1f) else emptyMap(),
+    )
+
+    private fun read(name: String = "G") = nodeFx(
+        NodeGraph(listOf(GNode("r", Grabs.READ, ref = name), GNode("o", NodeLib.OUTPUT)), listOf(GLink("r", "color", "o", "color"))),
+    )
+
+    private fun setFx(name: String = "G") = VisualMod.create(ModType.GRAB_PASS).copy(text = name)
+
+    private fun getFx(name: String = "G") = VisualMod.create(ModType.GRAB_PASS).copy(text = name, params = mapOf(Grabs.MODE to 1f))
+
+    private fun stacked(vararg mods: VisualMod) = nodeFx(
+        NodeGraph(
+            listOf(GNode("e", "element"), GNode("x", NodeLib.EFFECTS, mods = mods.toList()), GNode("o", NodeLib.OUTPUT)),
+            listOf(GLink("e", "image", "x", "image"), GLink("x", "image", "o", "color")),
+        ),
+    )
+
+    // ---- drawing and comparing -------------------------------------------------------------
+
+    private fun fresh() { LayerCache.clear(); LayerHistory.clear() }
+
+    private fun renderer(gpu: Boolean, keep: Boolean = false) = FrameRenderer(size, allowGpu = gpu, keepLayers = keep)
+
+    private fun pixels(b: Bitmap): IntArray {
+        val soft = if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b
+        return IntArray(size * size).also { soft.getPixels(it, 0, size, 0, 0, size, size) }
+    }
+
+    private fun shot(d: AnimDoc, gpu: Boolean, index: Int = 0): IntArray {
+        fresh()
+        return pixels(renderer(gpu).render(sticker, d, index, frames))
+    }
+
+    /** Share (%) of the pixels that differ by more than [tol] levels in any channel. */
+    private fun differ(a: IntArray, b: IntArray, tol: Int = 24): Float {
+        var n = 0
+        for (k in a.indices) {
+            val x = a[k]; val y = b[k]
+            if (x == y) continue
+            var m = 0
+            var s = 0
+            while (s <= 24) { m = maxOf(m, kotlin.math.abs(((x ushr s) and 255) - ((y ushr s) and 255))); s += 8 }
+            if (m > tol) n++
+        }
+        return n * 100f / a.size
+    }
+
+    private fun alpha(px: IntArray, x: Float, y: Float = 0.5f) = px[(y * size).toInt() * size + (x * size).toInt()] ushr 24
+
+    private fun pct(v: Float) = "%.2f%%".format(v)
+
+    private fun check(ok: Boolean, detail: String) = Result(if (ok) Status.PASS else Status.FAIL, detail)
+
+    /** A check on both paths: the CPU's answer, and the GPU's when there is one. */
+    private fun both(body: (gpu: Boolean) -> Pair<Boolean, String>): Result {
+        val cpu = body(false)
+        if (!GpuFx.available) return Result(if (cpu.first) Status.SKIP else Status.FAIL, "CPU: ${cpu.second}; no GPU here")
+        val gpu = body(true)
+        // a failure inside switches the GPU off: then what was drawn came from the CPU
+        if (!GpuFx.available) return Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
+        return check(cpu.first && gpu.first, "GPU: ${gpu.second} | CPU: ${cpu.second}")
+    }
+
+    /** The GPU's picture against the CPU's (the two differ a little on edges). */
+    private fun paths(d: AnimDoc, limit: Float = 3f): Result {
+        if (!GpuFx.available) return Result(Status.SKIP, "no GPU here")
+        var worst = 0f
+        for (i in intArrayOf(0, 5)) worst = maxOf(worst, differ(shot(d, true, i), shot(d, false, i), 40))
+        if (!GpuFx.available) return Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
+        return check(worst <= limit, "GPU vs CPU differ in ${pct(worst)} of the pixels (allowed ${pct(limit)})")
+    }
+
+    /** Where the shape at x = 0.25 must show, and x = 0.75 must be empty. */
+    private fun grabShows(d: AnimDoc) = both { gpu ->
+        val px = shot(d, gpu)
+        val here = alpha(px, 0.25f); val there = alpha(px, 0.75f)
+        (here > 200 && there < 20) to "shape $here (>200), elsewhere $there (<20)"
+    }
+
+    /** The editor's renderer over several loops: does the grabbed shape ever vanish or change? */
+    private fun steady(d: AnimDoc, drag: Boolean = false) = both { gpu ->
+        fresh()
+        val r = renderer(gpu, keep = true)
+        var missing = 0; var worst = 0f; var total = 0
+        for (loop in 0 until 4) for (i in 0 until frames) {
+            val now = if (!drag) d else d.updateElement("a") { it.copy(transform = it.transform.copy(rotation = (loop * frames + i) * 3f)) }
+            val px = pixels(r.render(sticker, now, i, frames))
+            if (alpha(px, 0.25f) <= 200) missing++
+            if (i % 4 == 0) worst = maxOf(worst, differ(px, pixels(FrameRenderer(size, allowGpu = false).render(sticker, now, i, frames)), 40))
+            total++
+        }
+        (missing == 0 && worst <= 3f) to "$missing of $total frames without the shape, worst difference ${pct(worst)}"
+    }
+
+    /** Every blend mode of [type] in an Effect stack node against the same effect on the element. */
+    private fun stackBlends(type: ModType, afterAnother: Boolean) = both { gpu ->
+        val fx = VisualMod.create(type).copy(id = "in1")
+        val before = if (afterAnother) listOf(VisualMod.create(ModType.CHANNEL_SWAP).copy(id = "in0")) else emptyList()
+        val wrong = ArrayList<String>()
+        val looks = HashSet<Int>()
+        val modes = ModBlend.choices(type)
+        for (b in modes) {
+            val m = fx.copy(blend = b)
+            val direct = shot(doc(shape("a", 0.5f, before + m, sz = 0.6f)), gpu)
+            val inStack = shot(doc(shape("a", 0.5f, listOf(stacked(*(before + m).toTypedArray())), sz = 0.6f)), gpu)
+            looks += direct.contentHashCode()
+            val d = differ(direct, inStack)
+            if (d > 1f) wrong += "${b.label} ${pct(d)}"
+        }
+        (wrong.isEmpty() && looks.size > 2) to
+            "${looks.size} different looks of ${modes.size} modes" + if (wrong.isEmpty()) ", stack = element" else ", stack differs: ${wrong.joinToString()}"
+    }
+
+    // ---- the test rows ---------------------------------------------------------------------
+
+    fun tests(): List<Case> {
+        val a = 0.25f
+        return listOf(
+            Case("Graphics chip in use") {
+                if (!GpuFx.enabled) Result(Status.SKIP, "GPU rendering is off in Settings")
+                else if (!GpuFx.available) Result(Status.SKIP, "not available: ${GpuFx.failReason ?: "no GPU"}")
+                else Result(Status.PASS, "kept layers: ${LayerCache.available}")
+            },
+            Case("Plain scene: GPU = CPU") { paths(doc(shape("a", a), shape("b", 0.75f))) },
+            Case("Sticker with blur and glow: GPU = CPU") {
+                paths(doc(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(VisualMod.create(ModType.BLUR), VisualMod.create(ModType.GLOW)))), limit = 8f)
+            },
+            Case("Grab: camera reads a shown shape") { grabShows(doc(shape("a", a, listOf(store())), shape("b", 0.75f), camera = listOf(read()))) },
+            Case("Grab: camera reads a hidden shape") { grabShows(doc(shape("a", a, listOf(store()), visible = false), shape("b", 0.75f), camera = listOf(read()))) },
+            Case("Grab effect: Set and Get") { grabShows(doc(shape("a", a, listOf(setFx())), shape("b", 0.75f), camera = listOf(getFx()))) },
+            Case("Grab effect to node, node to effect") {
+                val one = grabShows(doc(shape("a", a, listOf(setFx())), shape("b", 0.75f), camera = listOf(read())))
+                val two = grabShows(doc(shape("a", a, listOf(store())), shape("b", 0.75f), camera = listOf(getFx())))
+                Result(if (one.status == Status.FAIL || two.status == Status.FAIL) Status.FAIL else one.status, "${one.detail} || ${two.detail}")
+            },
+            Case("Grab: with the layers below") {
+                val d = doc(shape("u", 0.75f), shape("a", a, listOf(store(below = true))), camera = listOf(read()))
+                both { gpu -> val px = shot(d, gpu); (alpha(px, a) > 200 && alpha(px, 0.75f) > 200) to "element ${alpha(px, a)}, layer below ${alpha(px, 0.75f)}" }
+            },
+            Case("Grab: two readers of one picture") {
+                val d = doc(shape("a", a, listOf(store()), visible = false), shape("r1", 0.75f, listOf(read())), shape("r2", 0.5f, listOf(read()), y = 0.2f))
+                both { gpu -> val px = shot(d, gpu); (alpha(px, a) > 200) to "the picture where it was: ${alpha(px, a)}" }
+            },
+            Case("Grab: steady while playing") { steady(doc(shape("a", a, listOf(store())), camera = listOf(read()))) },
+            Case("Grab: steady with effects after the reader") {
+                steady(doc(shape("a", a, listOf(store())), camera = listOf(read(), VisualMod.create(ModType.BLUR).copy(params = mapOf("amount" to 0.1f)))))
+            },
+            Case("Grab: steady while dragging the shape") { steady(doc(shape("a", a, listOf(store())), camera = listOf(read())), drag = true) },
+            Case("Blend modes: channel swap in an Effect stack") { stackBlends(ModType.CHANNEL_SWAP, afterAnother = false) },
+            Case("Blend modes: glow in an Effect stack") { stackBlends(ModType.GLOW, afterAnother = false) },
+            Case("Blend modes: glow second in the stack") { stackBlends(ModType.GLOW, afterAnother = true) },
+        )
+    }
+
+    // ---- benchmarks ------------------------------------------------------------------------
+
+    private fun ms(nanos: Long, n: Int) = nanos / 1e6 / n
+
+    private fun loop(r: FrameRenderer, d: AnimDoc, n: Int = frames): Double {
+        val t0 = System.nanoTime()
+        for (i in 0 until n) r.render(sticker, d, i, frames)
+        return ms(System.nanoTime() - t0, n)
+    }
+
+    /** One scene: ms per frame on the GPU with nothing kept, as the editor plays it, and on the CPU. */
+    private fun bench(name: String, d: AnimDoc) = Case(name) {
+        fresh()
+        val gpu = if (!GpuFx.available) null else {
+            val r = renderer(true)
+            r.render(sticker, d, 0, frames) // shaders are prepared on the first frame
+            loop(r, d)
+        }
+        fresh()
+        val editor = if (!GpuFx.available) null else {
+            val r = renderer(true, keep = true)
+            loop(r, d); loop(r, d)
+            loop(r, d)
+        }
+        fresh()
+        val cpu = loop(renderer(false), d, 3)
+        fun f(v: Double?) = v?.let { "%.1f".format(it) } ?: "–"
+        Result(Status.INFO, "GPU ${f(gpu)} · editor ${f(editor)} · CPU ${f(cpu)} ms/frame")
+    }
+
+    fun benchmarks(): List<Case> {
+        val move = MotionSettings(wobble = Fx(true, 0.5f, 2), spin = Fx(true, 0.3f, 1))
+        fun three(mods: List<VisualMod> = emptyList()) = arrayOf(
+            shape("a", 0.25f, mods, motion = move), shape("b", 0.75f, motion = move), shape("c", 0.5f, y = 0.25f, motion = move),
+        )
+        val st = Element(id = "s", kind = ElementKind.STICKER, motion = move)
+        return listOf(
+            bench("3 moving shapes", doc(*three())),
+            bench("Sticker, blur + glow + shadow", doc(st.copy(mods = listOf(VisualMod.create(ModType.BLUR), VisualMod.create(ModType.GLOW), VisualMod.create(ModType.SHADOW))))),
+            bench("Sticker, default node effect", doc(st.copy(mods = listOf(VisualMod.create(ModType.NODE_FX))))),
+            bench("Sticker, effect stack of 2 with blend", doc(st.copy(mods = listOf(stacked(VisualMod.create(ModType.GLOW).copy(blend = ModBlend.ADD), VisualMod.create(ModType.CHANNEL_SWAP)))))),
+            bench("No grab (baseline for the next three)", doc(*three())),
+            bench("Grab of a shown shape (copied)", doc(*three(listOf(store())), camera = listOf(read()))),
+            bench("Grab of a hidden shape (drawn apart)", doc(shape("h", 0.25f, listOf(store()), visible = false, motion = move), *three(), camera = listOf(read()))),
+            bench("Grab with layers below", doc(shape("u", 0.5f, sz = 0.8f, motion = move), *three(listOf(store(below = true))), camera = listOf(read()))),
+        )
+    }
+
+    /** Every effect alone on the sticker: minutes; the report sorts them, slowest first. */
+    fun effects(): List<Case> = ModType.entries.filter { it != ModType.SHADER_FX && it != ModType.BEND && it != ModType.GRAB_PASS }.map { type ->
+        Case(ModSpecs.spec(type).label) {
+            val m = VisualMod.create(type).let { if (it.spec.text != null && it.text.isEmpty()) it.copy(text = "HELLO") else it }
+            val kind = if (type.isText) ElementKind.TEXT else ElementKind.STICKER
+            val el = Element(id = "s", kind = kind, mods = listOf(m))
+            val d = doc(el)
+            fresh()
+            val gpu = GpuFx.available
+            val r = renderer(gpu)
+            r.render(sticker, d, 0, frames)
+            Result(Status.INFO, "%.1f ms/frame %s".format(loop(r, d, 4), if (gpu) "GPU" else "CPU"))
+        }
+    }
+}

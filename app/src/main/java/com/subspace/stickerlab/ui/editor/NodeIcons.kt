@@ -107,6 +107,8 @@ internal fun nodeLook(d: NodeDef): NodeLook = when (d.id) {
     // input
     "element" -> look(Icons.Filled.Image, 0xFFE0524D)
     NodeLib.PICTURE -> look(Icons.Filled.Collections, 0xFFD9466F)
+    com.subspace.stickerlab.data.Grabs.STORE -> look(Icons.Filled.Camera, 0xFF2E9E6B)
+    com.subspace.stickerlab.data.Grabs.READ -> look(Icons.Filled.Output, 0xFF2E9E6B)
     "texcoord" -> look(Icons.Filled.GridOn, 0xFF7B6BE0)
     "time" -> look(Icons.Filled.Schedule, 0xFFE0A21F)
     "loop" -> look(Icons.Filled.Loop, 0xFFE5802E)

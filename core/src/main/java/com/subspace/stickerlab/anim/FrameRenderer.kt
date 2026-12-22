@@ -963,9 +963,10 @@ class FrameRenderer(
     private fun renderCpu(src: StickerSource, doc: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean, cameraView: Boolean) {
         val camFx = cameraFx(src, doc, t, cameraFx)
         val into = if (camFx.isEmpty() || out.width != size || out.height != size) out else scene
+        grabbing(src, doc, t, cameraView, gpu = false) { grabs ->
         val oc = Canvas(into)
         oc.drawColor(0, PorterDuff.Mode.CLEAR)
-        val ev = drawScene(oc, src, doc, t, cameraView, gpu = false)
+        val ev = drawScene(oc, src, doc, t, cameraView, gpu = false, target = into.takeIf { it.width == size && it.height == size })
         shrinkRoom()
         if (into === scene) {
             // the camera's effects on the finished picture
@@ -975,10 +976,12 @@ class FrameRenderer(
                 c.drawBitmap(tmp, 0f, 0f, paint)
                 tmp.recycle()
             }
+            grabs.camera(camFx, ctx)
             mods.apply(camFx, ctx)
             val fc = Canvas(out)
             fc.drawColor(0, PorterDuff.Mode.CLEAR)
             fc.drawBitmap(scene, 0f, 0f, null)
+        }
         }
     }
 
@@ -990,10 +993,30 @@ class FrameRenderer(
         out
     }
 
-    /** The whole frame recorded into render nodes (drawn when its node is). */
+    /** Frames left in which grab passes are drawn for their readers instead of copied ([recordFrame]). */
+    private var grabsApart = 0
+
+    /**
+     * The whole frame recorded into render nodes (drawn when its node is). A Grab pass's picture is
+     * the very node its element drew ([GrabScope.copied]); when something was drawn on the GPU after
+     * it was read (an effect read back, a layer kept), that node may be empty: then the frame is
+     * recorded again without copies, and so are the next ones for a while.
+     */
     private fun recordFrame(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean): NodeLayer {
+        if (grabsApart > 0) grabsApart--
+        else {
+            val (frame, spoiled) = recordOnce(src, doc, t, cameraFx, cameraView, copies = true)
+            if (!spoiled) return frame
+            grabsApart = GRABS_APART
+        }
+        return recordOnce(src, doc, t, cameraFx, cameraView, copies = false).first
+    }
+
+    /** The frame, and whether a copied grab in it may have been lost ([GrabScope.spoiled]). */
+    private fun recordOnce(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean, copies: Boolean): Pair<NodeLayer, Boolean> {
         val camFx = FramePerf.time("camera fx list") { cameraFx(src, doc, t, cameraFx) }
         val root = nodes.surface(size, size)
+        val spoiled = grabbing(src, doc, t, cameraView, gpu = true, copies = copies) { grabs ->
         if (camFx.isEmpty()) {
             FramePerf.time("scene") { drawScene(root.canvas, src, doc, t, cameraView, gpu = true) }
         } else {
@@ -1001,22 +1024,286 @@ class FrameRenderer(
             val ev = FramePerf.time("scene") { drawScene(sc.canvas, src, doc, t, cameraView, gpu = true) }
             FramePerf.time("camera fx") {
                 val ctx = cameraContext(ev, sc.finish(), t) { tt, c, paint -> ghost.recordGhost(c, paint, src, doc, tt) }
+                grabs.camera(camFx, ctx)
                 // a scene with a background fills the frame: distortions repeat its edge instead of leaving it blank
                 EdgeClamp.around(size, size, fillsFrame(ev)) { gpuEffects(size).apply(camFx, ctx) }.draw(root.canvas, 0f, 0f, null)
             }
         }
-        return root.finish() as NodeLayer
+        grabs.spoiled
+        }
+        return (root.finish() as NodeLayer) to spoiled
     }
 
     /** GPU: the scene at loop time [tt] (no camera effects) drawn into [c] of the frame being recorded. */
     private fun recordGhost(c: Canvas, paint: Paint, src: StickerSource, doc: AnimDoc, tt: Float) {
         val s = nodes.surface(size, size)
-        drawScene(s.canvas, src, doc, tt, cameraView = true, gpu = true)
+        grabbing(src, doc, tt, cameraView = true, gpu = true, copies = false) { drawScene(s.canvas, src, doc, tt, cameraView = true, gpu = true) }
         s.finish().draw(c, 0f, 0f, paint)
     }
 
-    /** The backdrop and every element, back to front, into [oc]. */
-    private fun drawScene(oc: Canvas, src: StickerSource, doc0: AnimDoc, t: Float, cameraView: Boolean, gpu: Boolean): SceneEval {
+    /** Draws stored pictures ([GrabPass]) while an effect of this renderer runs: one for each depth of grabs reading grabs. */
+    private val grabbers = ArrayList<FrameRenderer>()
+
+    private fun grabber(depth: Int): FrameRenderer {
+        while (grabbers.size <= depth) grabbers += FrameRenderer(size, fixedPad, allowGpu, nodes, keepLayers, exact)
+        return grabbers[depth]
+    }
+
+    /** [block] draws the scene [doc] at [t]: its Grab texture nodes find the scene's grab passes. */
+    private inline fun <T> grabbing(src: StickerSource, doc: AnimDoc, t: Float, cameraView: Boolean, gpu: Boolean, copies: Boolean = true, block: (GrabScope) -> T): T {
+        val scope = GrabScope({ evalAt(doc, src, t) }, cameraView, gpu, copies)
+        return GrabPass.around(scope) { block(scope) }
+    }
+
+    /**
+     * The grab passes of the frame being drawn: copied from their element when it is drawn first
+     * ([copies]), else drawn when read. On the CPU each once; on the GPU for every reader unless it
+     * could be kept ([LayerCache]): a layer read back leaves the nodes it draws empty
+     * ([GpuEffects.readPixels]), so a node shared by two readers could vanish from the other.
+     */
+    private inner class GrabScope(eval: () -> SceneEval, private val cameraView: Boolean, override val gpu: Boolean, private val copies: Boolean) : GrabPass.Lookup {
+        private val ev by lazy(LazyThreadSafetyMode.NONE, eval)
+        private val got = HashMap<String, Grabbed?>()
+        private val readers by lazy(LazyThreadSafetyMode.NONE) { (ev.doc.elements.map { it.id } + ev.doc.camera.id).associateBy { it.hashCode() } }
+        private var camFx: List<com.subspace.stickerlab.data.VisualMod>? = null
+        private var camCtx: ModContext? = null
+        override var onScreen = false
+
+        /** GPU: copies of nodes, with [GpuFx.drawn] when they were taken. */
+        private val nodesOf = HashMap<String, Pair<Grabbed, Int>>()
+        /** [GpuFx.drawn] when a copied node was read last; -1 = none was. */
+        private var sharedAt = -1
+        /** A copied node was read and nodes were drawn on the GPU after that: it may be empty. */
+        val spoiled: Boolean get() = sharedAt >= 0 && GpuFx.drawn.get()!![0] != sharedAt
+
+        /** What the scene's effects read, by name. */
+        private val readNames by lazy(LazyThreadSafetyMode.NONE) {
+            (ev.doc.elements + ev.doc.camera).flatMapTo(HashSet()) { com.subspace.stickerlab.data.Grabs.read(it.mods) }
+        }
+
+        /** What was drawn below an element (by id) as the frame shows it, with [GpuFx.drawn] when it was taken. */
+        private val belowOf = HashMap<String, Pair<Layer, Int>>()
+
+        /** The elements whose grab passes take the layers below them too, and are read. */
+        private val takesBelow: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
+            if (readNames.isEmpty()) emptySet()
+            else com.subspace.stickerlab.data.Grabs.sources(ev.doc)
+                .filter { it.node.ref in readNames && com.subspace.stickerlab.data.Grabs.below(it.mod, it.node.id) }.mapTo(HashSet()) { it.el.id }
+        }
+
+        /** The elements before which [drawScene] hands over what is drawn so far ([takeBelow]). */
+        val cuts: Set<String> get() = if (copies && GrabPass.busy.get()!!.isEmpty()) takesBelow else emptySet()
+
+        fun takeBelow(id: String, layer: Layer) { belowOf[id] = layer to GpuFx.drawn.get()!![0] }
+
+        /** The camera changes nothing: what the frame shows is the scene. */
+        private val stillCamera: Boolean get() = !cameraView || (ev.cameraView == null && ev.cameraFov == 0f)
+
+        /** [g] (element [s]'s picture) over what is drawn below the element: a picture of the frame, for the camera's effects ([screen]) or the scene's. */
+        private fun withBelow(r: FrameRenderer, s: com.subspace.stickerlab.data.Grabs.Source, g: Grabbed, screen: Boolean): Grabbed {
+            val f = size.toFloat()
+            val taken = belowOf[s.el.id]?.takeIf { (_, at) -> (screen || stillCamera) && (!gpu || GpuFx.drawn.get()!![0] == at) }
+            if (gpu && taken != null && sharedAt < 0) sharedAt = taken.second
+            val below = taken?.first ?: r.drawBelow(ev, s.el.id, cameraView && screen, gpu)
+            val sf: Surface = if (gpu) nodes.surface(size, size) else BitmapSurface(Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888))
+            below.draw(sf.canvas, 0f, 0f, null)
+            val p = Paint(Paint.FILTER_BITMAP_FLAG)
+            p.alpha = (ev.doc.opacityOf(s.el) * 255).toInt()
+            p.blendMode = blendOf(s.el.blend)
+            g.inFrame(sf.canvas, f, screen, p)
+            return Grabbed(sf.finish(), 0f, RectF(0f, 0f, f, f))
+        }
+
+        /** Grab pass [node] of effect [m] running in [ctx], when it is the one readers find by its name. */
+        private fun sourceOf(ctx: ModContext, m: com.subspace.stickerlab.data.VisualMod, node: String): com.subspace.stickerlab.data.Grabs.Source? {
+            val name = m.graph?.node(node)?.ref?.takeIf { it in readNames } ?: return null
+            val id = readers[ctx.seed] ?: return null
+            return com.subspace.stickerlab.data.Grabs.find(ev.doc, name, id)?.takeIf { it.el.id == id && it.mod.id == m.id && it.node.id == node }
+        }
+
+        override fun wants(ctx: ModContext, m: com.subspace.stickerlab.data.VisualMod, node: String): Boolean {
+            // (not while a grab is drawn: that is the picture itself)
+            if (!copies || GrabPass.busy.get()!!.isNotEmpty()) return false
+            val s = sourceOf(ctx, m, node) ?: return false
+            // an element's effect on the camera's picture stores that, not the element in the scene
+            return onScreen == (s.el.id == ev.doc.camera.id)
+        }
+
+        override fun copied(ctx: ModContext, m: com.subspace.stickerlab.data.VisualMod, node: String, layer: Layer) {
+            // drawn on the CPU inside a GPU frame, or the other way round: not the same picture
+            if (gpu != (layer !is BitmapLayer || layer.bitmap.config == Bitmap.Config.HARDWARE)) return
+            val s = sourceOf(ctx, m, node) ?: return
+            val g = if (s.el.id == ev.doc.camera.id) Grabbed(layer, 0f, RectF(0f, 0f, size.toFloat(), size.toFloat())) else {
+                val (e, st) = stateOf(ev, s.el) ?: return
+                Grabbed(layer, ctx.frame.left, grabBox(e, st), st.wrapX, if (cameraView) ev.filmedView(s.el.id) else null)
+            }
+            val key = keyOf(s)
+            if (gpu) nodesOf[key] = g to GpuFx.drawn.get()!![0] else got[key] = g
+        }
+
+        private fun keyOf(s: com.subspace.stickerlab.data.Grabs.Source) = "${s.el.id}/${s.mod.id}/${s.node.id}"
+
+        /** From here on the camera's effects [fx] run on the finished scene ([ctx]). */
+        fun camera(fx: List<com.subspace.stickerlab.data.VisualMod>, ctx: ModContext) {
+            onScreen = true
+            camFx = fx
+            // on the CPU they change the scene in place: a grab among them starts from the scene as it was
+            camCtx = if (gpu || fx.none { m -> com.subspace.stickerlab.data.Grabs.nodes(m).graph?.nodes?.any { it.type == com.subspace.stickerlab.data.Grabs.STORE } == true }) ctx else ctx.withLayer(copied(ctx.layer))
+        }
+
+        override fun has(name: String, seed: Int): Boolean = com.subspace.stickerlab.data.Grabs.find(ev.doc, name, readers[seed] ?: "") != null
+
+        override fun grab(name: String, seed: Int): Grabbed? {
+            val s = com.subspace.stickerlab.data.Grabs.find(ev.doc, name, readers[seed] ?: "") ?: return null
+            val key = keyOf(s)
+            // (the camera holds every layer already)
+            if (s.el.id != ev.doc.camera.id && com.subspace.stickerlab.data.Grabs.below(s.mod, s.node.id)) return grabBelow(s, key)
+            return grabAlone(s, key)
+        }
+
+        /** [s] with the layers below it. */
+        private fun grabBelow(s: com.subspace.stickerlab.data.Grabs.Source, key: String): Grabbed? {
+            val screen = onScreen
+            val whole = "$key/below/$screen"
+            if (got.containsKey(whole)) return got[whole]
+            val busy = GrabPass.busy.get()!!
+            if (whole in busy || busy.size >= GrabPass.MAX_DEPTH) return null
+            // an element below it that reads it: without itself, whichever way it is asked for
+            if (busy.any { it.startsWith("$key/below/") }) return null
+            val g = grabAlone(s, key) ?: return null
+            val r = grabber(busy.size)
+            busy += whole
+            try {
+                onScreen = false
+                return withBelow(r, s, g, screen).also { if (!gpu) got[whole] = it }
+            } finally {
+                onScreen = screen
+                busy.removeAt(busy.size - 1)
+            }
+        }
+
+        /** The picture [s] stores, alone. */
+        private fun grabAlone(s: com.subspace.stickerlab.data.Grabs.Source, key: String): Grabbed? {
+            if (got.containsKey(key)) return got[key]
+            nodesOf[key]?.let { (g, at) ->
+                // nothing drawn on the GPU since it was copied: the node is whole
+                if (GpuFx.drawn.get()!![0] == at) { if (sharedAt < 0) sharedAt = at; return g }
+            }
+            val busy = GrabPass.busy.get()!!
+            // read by itself, or too deep: nothing
+            if (key in busy || busy.size >= GrabPass.MAX_DEPTH) return null
+            val screen = onScreen
+            val r = grabber(busy.size)
+            busy += key
+            try {
+                val g = if (s.el.id == ev.doc.camera.id) fromCamera(r, s) else { onScreen = false; keptGrab(r, s) }
+                // the renderer's bitmaps are used again
+                if (gpu) return g
+                return g?.let { Grabbed(copied(it.layer), it.pad, it.bounds, it.wrapX, it.view) }.also { got[key] = it }
+            } finally {
+                onScreen = screen
+                busy.removeAt(busy.size - 1)
+            }
+        }
+
+        /** [s] drawn by [r]; in the editor's preview kept for later frames once it is asked for again, as element layers are. */
+        private fun keptGrab(r: FrameRenderer, s: com.subspace.stickerlab.data.Grabs.Source): Grabbed? {
+            if (!gpu || !keepLayers || !LayerCache.available || ev.base.livePose != null || filmedWithRoom(s.el) || LayerHistory.active(s.el.id)) return r.grabElement(ev, s, cameraView, gpu)
+            val (e, st) = stateOf(ev, s.el) ?: return null
+            val key = "grab|${s.mod.id}/${s.node.id}|${keysOf(e.doc).key(s.el.id)}|${keyTail(e, st, st.el.mods.filter { it.on })}"
+            fun of(k: LayerCache.Entry) = Grabbed(BitmapLayer(k.bitmap), k.pad, grabBox(e, st), st.wrapX, if (cameraView) ev.filmedView(s.el.id) else null)
+            LayerCache.get(key, nodes.pins)?.let { return of(it) }
+            val t0 = System.nanoTime()
+            val g = r.grabElement(ev, s, cameraView, gpu) ?: return null
+            if (!LayerCache.admit(key)) return g
+            return keep(key, g.layer, size + 2 * g.pad.roundToInt(), g.pad, t0 = t0, owners = setOf(s.el.id))?.let(::of) ?: g
+        }
+
+        /** A grab among the camera's effects: only for the camera itself (the elements are drawn before it). */
+        private fun fromCamera(r: FrameRenderer, s: com.subspace.stickerlab.data.Grabs.Source): Grabbed? {
+            val fx = camFx ?: return null
+            val ctx = camCtx ?: return null
+            val i = fx.indexOfFirst { it.id == s.mod.id }
+            if (i < 0) return null
+            val run = fx.subList(0, i) + grabbedMod(fx[i], s.node.id)
+            val out = if (gpu) r.gpuEffects(size).apply(run, ctx) else r.mods.apply(run, ctx.withLayer(copied(ctx.layer)))
+            return Grabbed(out, 0f, RectF(0f, 0f, size.toFloat(), size.toFloat()))
+        }
+
+        private fun copied(l: Layer): Layer = if (l is BitmapLayer) BitmapLayer(l.bitmap.copy(Bitmap.Config.ARGB_8888, true)) else l
+    }
+
+    /** Node effect [m] giving only what its Grab pass [node] stores. */
+    private fun grabbedMod(m0: com.subspace.stickerlab.data.VisualMod, node: String) = com.subspace.stickerlab.data.Grabs.nodes(m0).let { m -> m.copy(
+        on = true, opacity = 1f, clip = false, screen = false, blend = com.subspace.stickerlab.data.ModBlend.REPLACE,
+        space = if (m.space == ModSpace.PER_PARTICLE) ModSpace.SYSTEM else m.space,
+        graph = m.graph?.copy(view = node),
+    ) }
+
+    /** What is drawn below element [id] in the frame of [ev] (the element may be hidden). */
+    private fun drawBelow(ev: SceneEval, id: String, cameraView: Boolean, gpu: Boolean): Layer {
+        val bmp = if (gpu) null else Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val sf: Surface = if (bmp == null) nodes.surface(size, size) else BitmapSurface(bmp)
+        drawScene(sf.canvas, ev.source, ev.base, ev.t, cameraView, gpu, until = id)
+        return sf.finish()
+    }
+
+    /** Element [el] in the scene [ev0], inside a Fake time container at its own time. */
+    private fun stateOf(ev0: SceneEval, el: Element): Pair<SceneEval, ElementState>? {
+        val tl = ev0.localTime(el)
+        val ev = if (tl != ev0.t) ev0.sub(tl) else ev0
+        return ev.state(el.id)?.let { ev to it }
+    }
+
+    /** The box (frame pixels) of [st] that a fitted grab of it shows. */
+    private fun grabBox(ev: SceneEval, st: ElementState): RectF =
+        if (st.el.kind == ElementKind.BACKGROUND) RectF(0f, 0f, size.toFloat(), size.toFloat()) else RectF(ev.bounds(st))
+
+    /** Element [s] at the time of [ev0] with its effects up to the Grab pass, which gives what it stores. */
+    private fun grabElement(ev0: SceneEval, s: com.subspace.stickerlab.data.Grabs.Source, cameraView: Boolean, gpu: Boolean): Grabbed? {
+        val (ev, st) = stateOf(ev0, s.el) ?: return null
+        val i = st.el.mods.indexOfFirst { it.id == s.mod.id }
+        if (i < 0) return null
+        val el = st.el.copy(mods = st.el.mods.subList(0, i) + grabbedMod(st.el.mods[i], s.node.id))
+        val only = ElementState(el, st.rest, st.motion, st.world, st.wrapX, st.hw, st.hh, st.content, st.sticker, st.felt, st.pan)
+        val view = if (cameraView) ev0.filmedView(el.id) else null
+        bgView = if (filmedWithRoom(el)) view else null
+        bgViewParticles = el.kind == ElementKind.PARTICLES
+        val got = try { drawElementNow(ev, only, ev.t, gpu) } finally { bgView = null; shrinkRoom() }
+        val (layer, pad) = got ?: return null
+        return Grabbed(layer, pad, grabBox(ev, st), st.wrapX, view)
+    }
+
+    /** What the pictures that [mods] of [el] read from grab passes depend on ([keyTail]). */
+    private fun grabKeys(ev: SceneEval, el: Element, mods: List<com.subspace.stickerlab.data.VisualMod>, seen: Set<String> = emptySet()): String {
+        val names = com.subspace.stickerlab.data.Grabs.read(mods)
+        if (names.isEmpty()) return ""
+        return buildString {
+            for (n in names) {
+                append("|grab ").append(n).append('=')
+                val s = com.subspace.stickerlab.data.Grabs.find(ev.doc, n, el.id)
+                val st = s?.let { ev.state(it.el.id) }
+                if (s == null || st == null) { append('-'); continue }
+                // the layers below it: any change of the scene counts
+                if (com.subspace.stickerlab.data.Grabs.below(s.mod, s.node.id))
+                    append("below").append(ElementKeys.serial(ev.base)).append(',').append((ev.source as? StickerCache)?.generation ?: 0).append(',').append(ev.t.toRawBits()).append('/')
+                append(keysOf(ev.doc).key(s.el.id)).append('/').append(s.mod.id).append('/').append(s.node.id)
+                if (s.el.id in seen) continue
+                append('|').append(keyTail(ev, st, st.el.mods.filter { it.on }, seen + el.id))
+            }
+        }
+    }
+
+    /**
+     * The backdrop and every element, back to front, into [oc0]; [until]: only what is below that
+     * element. [target] = the bitmap [oc0] draws into (CPU), to copy what is drawn so far for grab
+     * passes that take the layers below them; on the GPU the scene is recorded in pieces for that.
+     */
+    private fun drawScene(oc0: Canvas, src: StickerSource, doc0: AnimDoc, t: Float, cameraView: Boolean, gpu: Boolean, until: String? = null, target: Bitmap? = null): SceneEval {
+        val grabs = GrabPass.current.get() as? GrabScope
+        val cuts = if (until != null || (!gpu && target == null)) emptySet() else grabs?.cuts ?: emptySet()
+        var piece: Surface? = if (gpu && cuts.isNotEmpty()) nodes.surface(size, size) else null
+        var oc = piece?.canvas ?: oc0
         val ev = FramePerf.time("evaluate scene") { evalAt(doc0, src, t) }
         // values driven by curves: as they are at this moment
         val doc = ev.doc
@@ -1027,6 +1314,7 @@ class FrameRenderer(
         val bundling = gpu && keepLayers && LayerCache.available
         val drawn = ArrayList<ElementState>()
         for (el in doc.drawOrder()) {
+            if (el.id == until) break
             if (!el.kind.draws || !doc.shown(el)) continue
             // shown alone: the others only place their children
             if (solo != null && el.id !in solo) continue
@@ -1047,7 +1335,7 @@ class FrameRenderer(
                 t = if (tl != t) tl else null,
                 // screen space effects are drawn per element after the camera: not in a bundle;
                 // nor a border that cuts off what is below it ([cutBelow]: inside a bundle it could not)
-                settled = bundling && screenMods(el).isEmpty() && !cutsBelow(el) && FramePerf.time("bundle check") { settled(ev, el) },
+                settled = bundling && el.id !in cuts && screenMods(el).isEmpty() && !cutsBelow(el) && FramePerf.time("bundle check") { settled(ev, el) },
             )
         }
         var i = 0
@@ -1056,6 +1344,18 @@ class FrameRenderer(
             // ones below it in the run, so only plain (normal blend) elements may join, unless the
             // run is at the very bottom (then nothing else is below them anyway)
             val bottom = i == 0 && !behind
+            if (items[i].st.el.id in cuts) {
+                val done = piece
+                if (done != null) {
+                    // the scene so far is one layer: the grab's, and what the rest is drawn onto
+                    val below = done.finish()
+                    grabs?.takeBelow(items[i].st.el.id, below)
+                    val next = nodes.surface(size, size)
+                    below.draw(next.canvas, 0f, 0f, null)
+                    piece = next
+                    oc = next.canvas
+                } else target?.let { grabs?.takeBelow(items[i].st.el.id, BitmapLayer(it.copy(Bitmap.Config.ARGB_8888, false))) }
+            }
             var j = i
             while (j < items.size && items[j].settled && (bottom || items[j].blend == com.subspace.stickerlab.data.ElementBlend.NORMAL)) j++
             if (j - i >= MIN_BUNDLE) {
@@ -1073,6 +1373,7 @@ class FrameRenderer(
                 i++
             }
         }
+        piece?.finish()?.draw(oc0, 0f, 0f, null)
         // what comes after (the camera's effects) is not one element's
         debugEl = null
         return ev
@@ -1184,7 +1485,10 @@ class FrameRenderer(
             anchor = { ref -> ev.refWorld(el, ref)?.let { p -> floatArrayOf(p.x, p.y).also { a -> item.view?.mapPoints(a) }.let { a -> PointF(a[0], a[1]) } } },
             seed = el.id.hashCode(),
         )
-        val out = if (gpu) gpuEffects(size).apply(screen, ctx) else mods.apply(screen, ctx)
+        val grabs = GrabPass.current.get() as? GrabScope
+        val before = grabs?.onScreen
+        grabs?.onScreen = true
+        val out = try { if (gpu) gpuEffects(size).apply(screen, ctx) else mods.apply(screen, ctx) } finally { if (grabs != null) grabs.onScreen = before == true }
         layerPaint.alpha = item.alpha
         layerPaint.blendMode = blendOf(item.blend)
         out.draw(oc, 0f, 0f, layerPaint)
@@ -1414,9 +1718,9 @@ class FrameRenderer(
      * What else [st]'s layer at the time of [ev] depends on: size, room, its pictures, and the time
      * ([timePart]: or, when [mods] look the same all loop long, only where the element is).
      */
-    private fun keyTail(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod> = activeMods(st.el)): String {
+    private fun keyTail(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod> = activeMods(st.el), grabbedBy: Set<String> = emptySet()): String {
         val sprite = ev.doc.element(st.el.particleSprite)?.let { ev.state(it.id)?.sticker }
-        return "$size|$fixedPad|${timePart(ev, st, mods)}|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}"
+        return "$size|$fixedPad|${timePart(ev, st, mods)}|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}" + grabKeys(ev, st.el, mods, grabbedBy)
     }
 
     /**
@@ -2004,6 +2308,9 @@ class FrameRenderer(
                 m.type in STILL && m.anchor.mode == AnchorMode.DEFAULT && (m.spec.param("speed") == null || m.i("speed") == 0)
             }
         }
+
+        /** How many frames draw grab passes for their readers after a copy was lost ([recordFrame]). */
+        private const val GRABS_APART = 120
 
         /** Effects that copy the element's layer to where it was (need room around the frame). */
         /** Room around the frame for a background with effects that move it (share of the frame). */

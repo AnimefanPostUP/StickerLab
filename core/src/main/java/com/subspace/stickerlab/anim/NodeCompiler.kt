@@ -45,7 +45,14 @@ class NodePlan(
     val firstOnTop: Boolean = false,
     /** The Output's Depth shift (an IR value that is the same everywhere); -1 = none. */
     val depth: Int = -1,
+    /** The image each Grab pass node stores, by node id. */
+    val grabs: Map<String, Int> = emptyMap(),
+    /** The first of the stages only grab passes need (not the result): run only when one of them is read. */
+    val grabStages: Int = Int.MAX_VALUE,
 ) {
+    /** The stages to run ([withGrabs]: those only grab passes need, too). */
+    fun run(withGrabs: Boolean): List<NodeStage> = if (withGrabs || grabStages >= stages.size) stages else stages.subList(0, grabStages)
+
     private val codes = HashMap<V, StageCode>()
 
     /** The stage code of field [v] (made once). */
@@ -395,7 +402,11 @@ object NodeCompiler {
             g.nodes.firstOrNull { it.type == NodeLib.OUTPUT }?.let { on ->
                 runCatching { val d = (nb(on) as Impl).f("depth"); if (!ir.vary[d]) depth = d }
             }
-            return NodePlan(ir, stages.toList(), out, outImg, errors, repeat, firstOnTop, depth)
+            // the grab passes, so what they store can be copied while the effect is drawn
+            val grabStages = stages.size
+            val grabs = HashMap<String, Int>()
+            for (n in g.nodes) if (n.type == com.subspace.stickerlab.data.Grabs.STORE && !n.muted) runCatching { nb(n)?.img("image") }.getOrNull()?.let { grabs[n.id] = it }
+            return NodePlan(ir, stages.toList(), out, outImg, errors, repeat, firstOnTop, depth, grabs, grabStages)
         }
 
         /**

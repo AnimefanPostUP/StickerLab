@@ -69,7 +69,10 @@ object NodeThumbs {
                 transform = el.transform.copy(x = 0.5f, y = 0.5f, size = 0.8f, scale = 1f, rotation = 0f, opacity = 1f),
             ) else it
         }
-        val others = doc.elements.filter { it.id != elId && it.isSticker }.map { it.copy(visible = false, parentId = null, mods = emptyList()) }
+        // (those with a grab pass it reads keep their effects)
+        val grabbed = com.subspace.stickerlab.data.Grabs.needed(doc, elId, mods)
+        val others = doc.elements.filter { it.id != elId && (it.isSticker || it.id in grabbed) }
+            .map { it.copy(visible = false, parentId = null, mods = if (it.id in grabbed) it.mods else emptyList()) }
         return AnimDoc(version = 2, output = doc.output, elements = others + base)
     }
 
@@ -77,6 +80,8 @@ object NodeThumbs {
     fun baseKey(doc: AnimDoc, elId: String, modId: String): Int {
         val el = doc.element(elId) ?: return 0
         val i = el.mods.indexOfFirst { it.id == modId }
-        return listOf(el.copy(mods = el.mods.take(i.coerceAtLeast(0))), doc.output).hashCode()
+        // the elements whose grab passes it reads show in the pictures too
+        val grabbed = com.subspace.stickerlab.data.Grabs.needed(doc, elId, el.mods).filter { it != elId }.map { doc.element(it) }
+        return listOf(el.copy(mods = el.mods.take(i.coerceAtLeast(0))), doc.output, grabbed).hashCode()
     }
 }

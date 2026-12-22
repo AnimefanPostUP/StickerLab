@@ -39,7 +39,8 @@ val SETTINGS_TABS = listOf("Visual", "Interaction", "Performance", "Caching", "B
 /** The settings panel's tab bar (fixed under its title). */
 @Composable
 fun SettingsTabs(tab: Int, onTab: (Int) -> Unit) {
-    SegmentedBar(SETTINGS_TABS, tab, Modifier.fillMaxWidth().padding(bottom = 6.dp), onTab)
+    val debug = showsDebugTab(androidx.compose.ui.platform.LocalContext.current)
+    SegmentedBar(if (debug) SETTINGS_TABS + "Debug" else SETTINGS_TABS, tab, Modifier.fillMaxWidth().padding(bottom = 6.dp), onTab)
 }
 
 /** The settings of tab [tab] ([SETTINGS_TABS]), each group a foldout. */
@@ -93,9 +94,6 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 CompactToggle(
                     "The forward / backward arrows on each row (dragging still reorders)", prefs.layerArrows, title = "Arrow buttons",
                 ) { v -> set { it.copy(layerArrows = v) } }
-                CompactToggle(
-                    "The up / down arrows on each effect and motion bar (dragging an effect by its handle still reorders)", prefs.fxArrows, title = "Arrows on effects and motions",
-                ) { v -> set { it.copy(fxArrows = v) } }
                 CompactToggle(
                     "The rename button on each row (rename stays in ⋮)", prefs.layerRename, title = "Rename button",
                 ) { v -> set { it.copy(layerRename = v) } }
@@ -279,6 +277,7 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 Note("Each mode is drawn once at the paused frame. Lower = drawn faster, less memory.")
             }
         }
+        SETTINGS_TABS.size -> DebugSettings()
         4 -> {
             Foldout("settings/backup", "Presets & backup", Icons.Filled.Backup) {
                 PresetTransferSetting()
@@ -331,7 +330,7 @@ private fun PxSlider(label: String, value: Int, min: Int, max: Int, def: Int, st
 }
 
 @Composable
-private fun Note(text: String) {
+internal fun Note(text: String) {
     Text(
         text, fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(4.dp),

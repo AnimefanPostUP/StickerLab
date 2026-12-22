@@ -787,6 +787,8 @@ enum class ModType {
     TELETEXT_BLOCKS,
     TUBE_BLOOM,
     DREAMY_HAZE,
+    /** Stores or shows a grab pass, as the Grab pass / Grab texture nodes do ([Grabs]). */
+    GRAB_PASS,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([ModGroup.TEXT]). */
@@ -1446,7 +1448,7 @@ object ModSpecs {
             ),
             description = "Letters drop in from above and bounce, then fall away again.",
         ),
-    ).let { it + MoreModSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { AddedSpecs.extend(it) }.associateBy { it.type }
+    ).let { it + MoreModSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + Grabs.spec + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { AddedSpecs.extend(it) }.associateBy { it.type }
 
     fun spec(type: ModType): ModSpec = all.getValue(type)
     val types: List<ModType> get() = ModType.entries

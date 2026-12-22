@@ -44,6 +44,7 @@ object EffectReach {
                 m.graph?.nodes.orEmpty().filter { !it.muted && it.mods.isNotEmpty() }.maxOfOrNull { of(it.mods, s, half) } ?: 0f,
                 NodeReach.of(m, s, half),
             )
+            ModType.GRAB_PASS -> of(com.subspace.stickerlab.data.Grabs.nodes(m), s, half)
             else -> 0f
         }
     }

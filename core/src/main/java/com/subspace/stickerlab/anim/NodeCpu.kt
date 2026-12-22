@@ -222,13 +222,19 @@ object NodeCpu {
             val t = when (val s = plan.ir.images[i]) {
                 ImgSrc.Layer -> Tex(fx.readPixels(env.ctx.layer), w, h, true)
                 is ImgSrc.Picture -> env.picture(s.element)?.let { pictureTex(it) }
+                is ImgSrc.Grab -> {
+                    // an effect run on the CPU inside a GPU frame ([CpuTry]): the picture drawn there and read back
+                    val bmp = (if (GrabPass.current.get()?.gpu == true) GpuFx.render(w, h) { gc -> env.drawGrab(gc, s) } else null)
+                        ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b -> if (GrabPass.current.get()?.gpu != true) env.drawGrab(Canvas(b), s) }
+                    Tex(IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }, w, h, true)
+                }
                 is ImgSrc.Stage -> null
             }
             tex[i] = t
             return t
         }
         for (i in plan.ir.images.indices) if (plan.ir.images[i] !is ImgSrc.Stage) texOf(i)
-        for (st in plan.stages) when (st) {
+        for (st in plan.run(env.copies.isNotEmpty())) when (st) {
             is NodeStage.Field -> tex[st.out] = Tex(field(plan.ir, plan.code(st.v), vals, tex, w, h, env.edge), w, h, true)
             is NodeStage.Blur -> tex[st.out] = blur(fx, env, texOf(st.src), plan.ir.images[st.src], vals[st.rx], vals[st.ry])
             is NodeStage.Stack -> tex[st.out] = stack(fx, env, texOf(st.src), plan.ir.images[st.src], env.stack(st.node, st.ov, vals))
@@ -238,6 +244,9 @@ object NodeCpu {
         val px = if (plan.outImg >= 0) tex[plan.outImg]?.let { t -> if (t.layerLike) t.px else layerOf(env, t).px } else
             field(plan.ir, plan.code(plan.out), vals, tex, w, h, env.edge)
         if (px != null) c.drawBitmap(Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888), 0f, 0f, null)
+        for ((node, i) in env.copies) texOf(i)?.let { t ->
+            env.copied(node, BitmapLayer(Bitmap.createBitmap((if (t.layerLike) t else layerOf(env, t)).px, w, h, Bitmap.Config.ARGB_8888)))
+        }
     }
 
     private val pictures = java.util.WeakHashMap<Bitmap, Tex>()
