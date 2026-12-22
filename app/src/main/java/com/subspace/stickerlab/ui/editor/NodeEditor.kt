@@ -406,7 +406,13 @@ internal fun NodeEditorPanel(
     // the nodes' pictures: drawn again when the effect or the selection changes (the view model keeps what did not)
     val selOne = selection.singleOrNull()?.takeIf { graph.node(it) != null }
     val elNow = doc.element(elId)
-    if (onThumbs != null) LaunchedEffect(m, selOne, elNow) { onThumbs(selOne) }
+    // the side preview replaces the pictures over the cards (none drawn meanwhile) and shows the node selected
+    val sideActive = sideNode != null
+    if (onThumbs != null) LaunchedEffect(m, selOne, elNow, sideActive) { if (!sideActive) onThumbs(selOne) }
+    LaunchedEffect(selOne, sideActive) {
+        val n = selOne?.let { graph.node(it) } ?: return@LaunchedEffect
+        if (sideActive && n.id != sideNode && (n.type == NodeLib.OUTPUT || NodeLib.of(n)?.outs?.isNotEmpty() == true)) onSideNode(n.id)
+    }
 
     // the canvas's own switches (its ⋮ menu): app settings
     val appPrefs = com.subspace.stickerlab.data.AppPrefs.get(androidx.compose.ui.platform.LocalContext.current)
@@ -1111,7 +1117,7 @@ internal fun NodeEditorPanel(
                         }
                     }
                 }
-                NodeThumbsLayer(view.nodes, thumbs, selOne, zoom, ::toScreen, (doc.output.delayCs * doc.output.frames * 10L).coerceAtLeast(200L))
+                if (!sideActive) NodeThumbsLayer(view.nodes, thumbs, selOne, zoom, ::toScreen, (doc.output.delayCs * doc.output.frames * 10L).coerceAtLeast(200L))
                 val sockPick = SockPick(selSock) { r -> selSock = if (r.input && selSock == r) null else r; selLink = null }
                 // a held Color / Vector socket: a Split / Combine node there, linked
                 val sockQuick: (String, String, Boolean, String) -> Unit = { node, key, input, type ->
