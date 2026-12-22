@@ -1392,19 +1392,19 @@ private fun ParticleGradientPicker(el: Element, doc: AnimDoc, vm: EditorViewMode
 
 /**
  * Element tab: a Background. Its look is its Background effect (Effects tab), changed from
- * Effects › + Effect › Backgrounds; an old document's own pattern was turned into one.
+ * Effects › + › Backgrounds; an old document's own pattern was turned into one.
  */
 @Composable
 fun BackgroundPanel(el: Element, vm: EditorViewModel, onColor: ColorOpener) {
     val bg = el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.ModType.BACKGROUND }
     Text(
-        if (bg != null) "Look: ${bg.title}" else if (el.mods.isEmpty()) "Empty: add its look in Effects › + Effect › Backgrounds" else "No Background effect",
+        if (bg != null) "Look: ${bg.title}" else if (el.mods.isEmpty()) "Empty: add its look in Effects › + › Backgrounds" else "No Background effect",
         fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp, top = 2.dp),
     )
     Hint(
         "Fills the whole frame where it sits in Layers (new ones go to the bottom), so the GIF is no longer transparent. " +
             "Its look is its Background effect: tune colors, speed and size in the Effects tab, or pick another in " +
-            "Effects › + Effect › Backgrounds (added on top of the stack; remove the old one if you want to swap). Other effects work on it like on any element; " +
+            "Effects › + › Backgrounds (added on top of the stack; remove the old one if you want to swap). Other effects work on it like on any element; " +
             "ready-made ones are in Prefabs › Backgrounds.",
     )
 }

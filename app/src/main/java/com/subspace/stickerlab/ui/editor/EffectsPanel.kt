@@ -106,6 +106,8 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -232,7 +234,7 @@ fun EffectsPanel(
                     "works on the result below it, so the top one is applied last (on top of all the others).\n\n" +
                     "Change the order with the arrows or drag an effect by its handle (⠿). The + on an effect's bar adds one right under it. " +
                     "Tap the blend mode on the bar to pick how the effect is mixed in. Copy effects to other elements with ⋮ or the copy button.\n\n" +
-                    "Pack (in ⋮ beside + Effect, or an effect's own ⋮) moves the effects into an FX Bundle under the element.",
+                    "Pack (in ⋮ beside +, or an effect's own ⋮) moves the effects into an FX Bundle under the element.",
             ) }
             GroupButton { MiniButton(Icons.Filled.ContentCopy, "Copy all effects", enabled = el.mods.isNotEmpty(), tint = ACT_COPY) { vm.copyAllEffects(el.id) } }
             val latest = effectSlot.firstOrNull()
@@ -250,10 +252,18 @@ fun EffectsPanel(
             GroupButton { MiniButton(Icons.Filled.Code, "Import a shader (GLSL)", tint = CODE_ORANGE) { importing = true } }
         }
         if (importing) ShaderImportDialog(onAdd = { vm.addShader(it); importing = false }, onDismiss = { importing = false })
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            FilledTonalButton(onClick = { vm.insertBelow = null; onAdd() }, modifier = Modifier.height(30.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)) {
-                Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Effect", fontSize = 12.sp, maxLines = 1)
+        Spacer(Modifier.weight(1f))
+        // one button for all cards: folds them, or unfolds them when all are folded already
+        com.subspace.stickerlab.ui.common.Folds.Init()
+        val cardKeys = el.mods.filter { it.type != ModType.BEND }.map { "fx/${el.id}/${it.id}" }
+        val anyOpen = cardKeys.any { com.subspace.stickerlab.ui.common.Folds.isOpen(it, default = false) }
+        GroupButton {
+            MiniButton(if (anyOpen) Icons.Filled.UnfoldLess else Icons.Filled.UnfoldMore, if (anyOpen) "Fold all effects" else "Unfold all effects", enabled = cardKeys.isNotEmpty()) {
+                com.subspace.stickerlab.ui.common.setFolds(cardKeys, !anyOpen)
             }
+        }
+        FilledTonalButton(onClick = { vm.insertBelow = null; onAdd() }, modifier = Modifier.width(44.dp).height(30.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+            Icon(Icons.Filled.Add, "Add an effect", Modifier.size(18.dp))
         }
         // all effects as one: copy / paste / link, Pack (as the Motion tab's ⋮)
         if (host != null) MiniButton(Icons.Filled.MoreVert, "${el.name.ifBlank { el.kind.label }}: all effects (copy / paste / link / pack)") {
@@ -261,7 +271,7 @@ fun EffectsPanel(
         }
     }
     if (el.mods.isEmpty()) {
-        Hint("No effects yet: tap + Effect.")
+        Hint("No effects yet: tap +.")
     }
     // Bones are set in their own tab (they stay in the stack: the effects after them see the bent picture).
     // Shown like Layers: the last one applied on top, the first one at the bottom.
