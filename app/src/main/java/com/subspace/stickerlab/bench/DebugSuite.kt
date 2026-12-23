@@ -53,7 +53,8 @@ import com.subspace.stickerlab.data.VisualMod
 class DebugSuite(internal val size: Int = 400) {
     enum class Status { PASS, FAIL, SKIP, INFO }
 
-    class Result(val status: Status, val detail: String)
+    /** [picture]: what there is to look at besides the text ([Worst.sheet]). */
+    class Result(val status: Status, val detail: String, val picture: Bitmap? = null)
 
     /** One line of the list: [run] on a background thread. */
     class Case(val name: String, val run: () -> Result)
@@ -139,7 +140,8 @@ class DebugSuite(internal val size: Int = 400) {
 
     private fun pct(v: Float) = "%.2f%%".format(v)
 
-    private fun check(ok: Boolean, detail: String) = Result(if (ok) Status.PASS else Status.FAIL, detail)
+    private fun check(ok: Boolean, detail: String, seen: Worst? = null) =
+        Result(if (ok) Status.PASS else Status.FAIL, detail + seen?.note().orEmpty(), seen?.sheet())
 
     /** A check on both paths: the CPU's answer, and the GPU's when there is one. */
     private fun both(body: (gpu: Boolean) -> Pair<Boolean, String>): Result {
@@ -155,9 +157,13 @@ class DebugSuite(internal val size: Int = 400) {
     private fun paths(d: AnimDoc, limit: Float = 3f): Result {
         if (!GpuFx.available) return Result(Status.SKIP, "no GPU here")
         var worst = 0f
-        for (i in intArrayOf(0, 5)) worst = maxOf(worst, differ(shot(d, true, i), shot(d, false, i), 40))
+        val seen = Worst("GPU", "CPU")
+        for (i in intArrayOf(0, 5)) {
+            val a = shot(d, true, i); val b = shot(d, false, i)
+            worst = maxOf(worst, differ(a, b, 40)); seen.offer(a, b, size)
+        }
         if (!GpuFx.available) return Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
-        return check(worst <= limit, "GPU vs CPU differ in ${pct(worst)} of the pixels (allowed ${pct(limit)})")
+        return check(worst <= limit, "GPU vs CPU differ in ${pct(worst)} of the pixels (allowed ${pct(limit)})", seen)
     }
 
     /** Where the shape at x = 0.25 must show, and x = 0.75 must be empty. */
@@ -310,16 +316,17 @@ class DebugSuite(internal val size: Int = 400) {
                 return IntArray(px * px).also { b.getPixels(it, 0, px, 0, 0, px, px) }
             }
             var worst = 0f; var shown = 0
+            val seen = Worst()
             for (i in intArrayOf(0, 5, 9)) {
                 val a = draw(false, i); val b = draw(true, i)
-                worst = maxOf(worst, differ(a, b, tol)); shown = maxOf(shown, b.count { (it ushr 24) > 20 })
+                worst = maxOf(worst, differ(a, b, tol)); seen.offer(a, b, px); shown = maxOf(shown, b.count { (it ushr 24) > 20 })
             }
             val best = DoubleArray(2) { Double.MAX_VALUE }
             val n = if (gpu) frames else 3
             // in turns, each side first as often as the other: the phone speeds up and gets warm while it draws
             repeat(4) { r -> for (on in if (r % 2 == 0) listOf(false, true) else listOf(true, false)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
             if (gpu && !GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
-            check(worst <= limit && shown > 0, "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + if (shown == 0) "; NOTHING DRAWN" else "")
+            check(worst <= limit && shown > 0, "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + if (shown == 0) "; NOTHING DRAWN" else "", seen)
         } finally { switch(rest) }
     }
 

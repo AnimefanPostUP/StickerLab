@@ -155,14 +155,16 @@ private fun DebugSuite.reuse(p: Project): DebugSuite.Result {
     val kept = renderer(gpu, keep = true, size = p.size)
     for (i in 0 until n) if (gpu || i < info.scene) kept.render(p.src, p.doc, i, n)
     var worst = 0f
+    val seen = Worst("drawn", "reused")
     for (i in at) {
         // the editor shows the first repeat's frame for the later ones
         val shown = pixels(kept.render(p.src, p.doc, i % info.scene, n))
         val drawn = pixels(renderer(gpu, size = p.size).render(p.src, p.doc, i, n))
         worst = maxOf(worst, differ(shown, drawn))
+        seen.offer(drawn, shown, p.size)
     }
     val what = if (info.scene < n) "frames repeat every ${info.scene} of $n" else "${info.element.size} elements repeat"
-    return DebugSuite.Result(if (worst <= 1f) DebugSuite.Status.PASS else DebugSuite.Status.FAIL, "$what; worst difference %.2f%% of the pixels".format(worst))
+    return DebugSuite.Result(if (worst <= 1f) DebugSuite.Status.PASS else DebugSuite.Status.FAIL, "$what; worst difference %.2f%% of the pixels".format(worst) + seen.note(), seen.sheet())
 }
 
 fun DebugSuite.projectBenchmarks(context: Context): List<DebugSuite.Case> {

@@ -123,7 +123,11 @@ class ProjectBench(private val dirs: List<File>, private val maxFrames: Int = 24
             val after = Side(p, v.how, v.export, v.doc(p.doc))
             // the first frames prepare shaders and pictures; they also show whether the two look the same
             var off = 0f
-            for (i in setOf(p.frames.first(), p.frames[p.frames.size / 2])) off = maxOf(off, differ(before.frame(i), after.frame(i)))
+            val seen = Worst("before", "now")
+            for (i in setOf(p.frames.first(), p.frames[p.frames.size / 2])) {
+                val x = before.frame(i); val y = after.frame(i)
+                off = maxOf(off, differ(x, y)); seen.offer(x, y, p.size)
+            }
             before.fill(); after.fill()
             MeshMap.inFrame.set(0); MeshMap.apart.set(0)
             val olds = ArrayList<Double>(); val news = ArrayList<Double>()
@@ -139,7 +143,7 @@ class ProjectBench(private val dirs: List<File>, private val maxFrames: Int = 24
                 (if (v.how.mesh && MeshMap.inFrame.get() > 0) "; Bones: ${MeshMap.inFrame.get()} of ${MeshMap.inFrame.get() + MeshMap.apart.get()} meshes inside the frame" else "") +
                 if (broken) "; the GPU failed: ${GpuFx.failReason}" else ""
             val ok = !broken && (!v.same || off <= 0.05f)
-            return DebugSuite.Result(if (ok) DebugSuite.Status.INFO else DebugSuite.Status.FAIL, text)
+            return DebugSuite.Result(if (ok) DebugSuite.Status.INFO else DebugSuite.Status.FAIL, text + seen.note(), seen.sheet())
         } finally {
             was.apply()
             LayerCache.clear(); LayerHistory.clear()
