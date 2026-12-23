@@ -4,12 +4,14 @@ import android.graphics.BlurMaskFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import com.subspace.stickerlab.data.ModBlend
 import com.subspace.stickerlab.data.ModGroup
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
@@ -691,20 +693,28 @@ fun GenReg.fourteenthFxD() {
         listOf(size("Text size", 0.35f), speed("Slides / loop", -4, 4, 1)),
         draw { c, p ->
             val fl = frame; val word = m.text.ifBlank { "STICKER" }.uppercase() + "  "
-            fill(p, col("bg")); c.drawRect(fl, p)
+            // a camera that looks past the frame: the same rows go on over all it sees
+            val v = ctx.view
+            val area = RectF(fl).apply { if (v != null) union(v) }
+            fill(p, col("bg")); c.drawRect(area, p)
             val ts = max(4f, min(fl.width(), fl.height()) * (0.06f + p("size") * 0.14f))
             p.reset(); p.isAntiAlias = true; p.textSize = ts; p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             val tw = p.measureText(word)
             if (tw < 1f) return@draw true
             val rowH = ts * 1.1f; val rows = (fl.height() / rowH).toInt() + 2; val fg = col("fg")
-            for (j in 0 until rows) {
-                val dirn = if (j % 2 == 0) 1f else -1f
+            val first = if (v == null) 0 else min(0, floor((area.top - fl.top) / rowH).toInt() - 1)
+            val end = if (v == null) rows else max(rows, ceil((area.bottom - fl.top) / rowH).toInt() + 1)
+            for (j in first until end) {
+                val even = j.mod(2) == 0
+                val dirn = if (even) 1f else -1f
                 var x = fl.left - tw * 2f + fr(sp * t) * tw * dirn
+                // whole words back, so they stay where they are in the frame
+                if (v != null) while (x > area.left - tw) x -= tw
                 val y = fl.top + (j + 0.85f) * rowH
-                if (j % 2 == 0) { p.style = Paint.Style.FILL } else { p.style = Paint.Style.STROKE; p.strokeWidth = max(1f, ts * 0.04f) }
+                if (even) { p.style = Paint.Style.FILL } else { p.style = Paint.Style.STROKE; p.strokeWidth = max(1f, ts * 0.04f) }
                 p.color = fg
                 var guard = 0
-                while (x < fl.right + tw && guard < 200) { c.drawText(word, x, y, p); x += tw; guard++ }
+                while (x < area.right + tw && guard < 1000) { c.drawText(word, x, y, p); x += tw; guard++ }
             }
             true
         },

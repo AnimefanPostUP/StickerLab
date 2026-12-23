@@ -45,6 +45,13 @@ enum class SceneReach {
             ModType.CANDLES, ModType.GROUND_FIRES, ModType.STEAM_VENTS,
         )
 
+        /**
+         * Overlays that draw all the camera sees ([com.subspace.stickerlab.anim.ModContext.view])
+         * by themselves, so they are never repeated in tiles: speed lines stay one set of lines,
+         * the word wallpaper's rows go on, the blob (bigger than the frame) is there whole.
+         */
+        fun drawsWholeView(t: ModType): Boolean = t == ModType.SPEED_LINES || t == ModType.WORD_WALLPAPER || t == ModType.BLOB_BACKDROP
+
         /** While a [SCATTERED] scene is drawn: [WIDE_SKY] for the first copy, [NO_SKY] for the others; else 0. */
         val skyPass = ThreadLocal<Int>()
         const val WIDE_SKY = 1

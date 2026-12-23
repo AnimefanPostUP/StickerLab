@@ -67,4 +67,16 @@ class SceneReachTest {
         // weather covers everything either way
         assertTrue(outside(frame(ModType.RAIN)) > 0)
     }
+
+    @Test fun wholeViewOverlaysAreNotTiled() {
+        // the wallpaper fills what the camera sees
+        assertTrue(frame(ModType.WORD_WALLPAPER).all { it ushr 24 == 255 })
+        // one blob: nothing of copies in the corners
+        val blob = frame(ModType.BLOB_BACKDROP)
+        assertTrue(listOf(0, n - 1, n * (n - 1), n * n - 1).all { blob[it] ushr 24 == 0 })
+        // one set of focus lines: none cross the free middle
+        val lines = frame(ModType.SPEED_LINES)
+        assertTrue((n * 9 / 20 until n * 11 / 20).all { y -> (n * 9 / 20 until n * 11 / 20).all { lines[y * n + it] ushr 24 == 0 } })
+        assertTrue(lines.any { it ushr 24 > 40 })
+    }
 }

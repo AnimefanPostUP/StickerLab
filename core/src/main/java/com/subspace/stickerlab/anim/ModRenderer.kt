@@ -391,6 +391,7 @@ abstract class Effects(val w: Int, val h: Int) {
             } finally { SceneReach.skyPass.set(0) }
         }
         SceneReach.of(m.type)?.let { return drawScene(m, ctx, c, v, it) }
+        if (SceneReach.drawsWholeView(m.type)) return draw(m, ctx, c)
         if (m.spec.group != ModGroup.OVERLAY || m.spec.blend == ModBlend.REPLACE) return draw(m, ctx, c)
         // borders frame the frame once (they also draw the element: repeating them would repeat it)
         if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) return draw(m, ctx, c)
@@ -535,6 +536,8 @@ abstract class Effects(val w: Int, val h: Int) {
     /** An effect, turned when its direction is free (or a direction made by turning). */
     fun draw(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val d = m.spec.direction ?: return drawEffect(m, ctx, c)
+        // seen by a camera, speed lines turn themselves: a turned picture would end at the layer's edges
+        if (m.type == ModType.SPEED_LINES && ctx.view != null) return drawEffect(m, ctx, c)
         val i = m.i(d.key)
         val deg = if (i == d.free) m.p("rot") else d.fixed[i] ?: return drawEffect(m, ctx, c)
         return rotated(m.copy(params = m.params + (d.key to d.native.toFloat())), ctx, c, deg)
@@ -1318,50 +1321,92 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN_NO_CLIP
     }
 
+    /**
+     * Seen by a camera ([ModContext.view]) the lines are still one set, sized by the frame: focus
+     * lines go on (widening as they do) to what it sees furthest off; straight lines come again
+     * after each pass along, and further lines of the same density fill what is beside the frame.
+     */
     private fun speedLines(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val n = m.i("speed").coerceAtLeast(1)
         val step = floor(ctx.t * n).toInt().mod(n)
-        val rng = Rng(9173 + step * 101 + ctx.seed)
+        val seed = 9173 + step * 101 + ctx.seed
         val count = m.i("count")
         val col = m.c("color")
         paint.reset(); paint.isAntiAlias = true; paint.color = col; paint.style = Paint.Style.FILL
         val thick = (0.002f + m.p("thickness") * 0.03f) * ctx.unit
+        val v = ctx.view
+        // the lines are laid out in the frame (without a camera: in the whole layer)
+        val box = if (v == null) RectF(0f, 0f, w.toFloat(), h.toFloat()) else ctx.frame
         val path = Path()
-        when (m.i("mode")) {
+        when (val mode = m.i("mode")) {
             0 -> {
+                val rng = Rng(seed)
                 val ctr = anchorOr(ctx, m, ctx.center)
-                val outer = hypot(w.toFloat(), h.toFloat())
+                val outer = hypot(box.width(), box.height())
+                // the furthest point the camera sees: the lines end there or beyond
+                val far = if (v == null) 0f else hypot(max(abs(v.left - ctr.x), abs(v.right - ctr.x)), max(abs(v.top - ctr.y), abs(v.bottom - ctr.y)))
                 val inner = m.p("inner") * 0.6f * ctx.unit
                 for (i in 0 until count) {
                     val ang = TAU * (i + rng.range(-0.4f, 0.4f)) / count
                     val r0 = inner * (1f + (1f - m.p("length")) * rng.range(0f, 1.4f)) + rng.range(0f, 0.05f) * ctx.unit
-                    val wd = thick * rng.range(0.4f, 1.6f)
+                    var wd = thick * rng.range(0.4f, 1.6f)
+                    var end = outer
+                    if (far > outer) { wd *= (far - r0) / (outer - r0).coerceAtLeast(1f); end = far }
                     val ca = cos(ang); val sa = sin(ang)
                     path.reset()
                     path.moveTo(ctr.x + ca * r0, ctr.y + sa * r0)
-                    path.lineTo(ctr.x + ca * outer - sa * wd, ctr.y + sa * outer + ca * wd)
-                    path.lineTo(ctr.x + ca * outer + sa * wd, ctr.y + sa * outer - ca * wd)
+                    path.lineTo(ctr.x + ca * end - sa * wd, ctr.y + sa * end + ca * wd)
+                    path.lineTo(ctr.x + ca * end + sa * wd, ctr.y + sa * end - ca * wd)
                     path.close()
                     c.drawPath(path, paint)
                 }
             }
             else -> {
-                val horizontal = m.i("mode") == 1
-                val along = if (horizontal) w.toFloat() else h.toFloat()
-                val across = if (horizontal) h.toFloat() else w.toFloat()
-                val cut = m.p("inner") * 0.5f * ctx.unit
-                for (i in 0 until count) {
-                    val q = rng.range(0f, across)
-                    val len = along * (0.1f + m.p("length") * 0.6f) * rng.range(0.5f, 1.2f)
-                    // lines run through the whole loop: whole frame lengths per loop
-                    val start = frac(rng.next() - ctx.t * n) * (along + len) - len
-                    val wd = thick * rng.range(0.3f, 1.2f)
-                    // keep the area around the element free
-                    val mid = if (horizontal) ctx.center.y else ctx.center.x
-                    if (abs(q - mid) < cut) continue
-                    if (horizontal) c.drawRect(start, q - wd / 2, start + len, q + wd / 2, paint)
-                    else c.drawRect(q - wd / 2, start, q + wd / 2, start + len, paint)
+                val horizontal = mode != 2
+                // free: horizontal lines turned (without a camera the renderer turns the picture)
+                val deg = if (mode == 3) m.p("rot") else 0f
+                var seen = v
+                if (v != null && deg != 0f) {
+                    seen = RectF(v)
+                    Matrix().apply { setRotate(-deg, ctx.center.x, ctx.center.y) }.mapRect(seen)
+                    c.save(); c.rotate(deg, ctx.center.x, ctx.center.y)
                 }
+                val along = if (horizontal) box.width() else box.height()
+                val across = if (horizontal) box.height() else box.width()
+                val a0 = if (horizontal) box.left else box.top
+                val q0 = if (horizontal) box.top else box.left
+                // what is seen along and across the lines, from the box's corner
+                val aLo = if (seen == null) 0f else (if (horizontal) seen.left else seen.top) - a0
+                val aHi = if (seen == null) along else (if (horizontal) seen.right else seen.bottom) - a0
+                val qLo = if (seen == null) 0f else (if (horizontal) seen.top else seen.left) - q0
+                val qHi = if (seen == null) across else (if (horizontal) seen.bottom else seen.right) - q0
+                val cut = m.p("inner") * 0.5f * ctx.unit
+                // keep the area around the element free
+                val mid = if (horizontal) ctx.center.y else ctx.center.x
+                // bands as wide as the box across the lines: 0 is the box's own, at most 3 each side
+                val first = floor(qLo / across).toInt().coerceIn(-3, 0)
+                val last = (kotlin.math.ceil(qHi / across).toInt() - 1).coerceIn(0, 3)
+                for (band in first..last) {
+                    val rng = Rng(seed + band * 7919)
+                    for (i in 0 until count) {
+                        val q = q0 + band * across + rng.range(0f, across)
+                        val len = along * (0.1f + m.p("length") * 0.6f) * rng.range(0.5f, 1.2f)
+                        // lines run through the whole loop: whole frame lengths per loop
+                        val pass = along + len
+                        val start = frac(rng.next() - ctx.t * n) * pass - len
+                        val wd = thick * rng.range(0.3f, 1.2f)
+                        if (abs(q - mid) < cut) continue
+                        // the line once, and again every pass where the camera sees further
+                        val k0 = if (seen == null) 0 else kotlin.math.ceil((aLo - len - start) / pass).toInt()
+                        val k1 = if (seen == null) 0 else floor((aHi - start) / pass).toInt()
+                        for (k in k0..k1) {
+                            val s = a0 + start + k * pass
+                            if (horizontal) c.drawRect(s, q - wd / 2, s + len, q + wd / 2, paint)
+                            else c.drawRect(q - wd / 2, s, q + wd / 2, s + len, paint)
+                        }
+                    }
+                }
+                if (v != null && deg != 0f) c.restore()
             }
         }
         return Out.DRAWN_NO_CLIP
