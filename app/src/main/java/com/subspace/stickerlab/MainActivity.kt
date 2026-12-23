@@ -1,6 +1,7 @@
 package com.subspace.stickerlab
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -27,6 +28,7 @@ import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.AppPrefs
 import com.subspace.stickerlab.data.LabArchive
 import com.subspace.stickerlab.data.LabStore
+import com.subspace.stickerlab.data.ScreenLayout
 import com.subspace.stickerlab.ui.common.LocalDoubleTapReset
 import com.subspace.stickerlab.ui.common.LocalHoldHint
 import com.subspace.stickerlab.ui.editor.EditorScreen
@@ -50,6 +52,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             StickerTheme {
                 val prefs by AppPrefs.get(this).settings.collectAsState()
+                // portrait / landscape as set; Auto: with the device, unless its rotation is locked
+                LaunchedEffect(prefs.screenLayout) {
+                    requestedOrientation = when (prefs.screenLayout) {
+                        ScreenLayout.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                        ScreenLayout.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                        ScreenLayout.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    }
+                }
                 androidx.compose.runtime.SideEffect { com.subspace.stickerlab.ui.common.SliderLook.compact = prefs.compactSliders }
                 CompositionLocalProvider(LocalDoubleTapReset provides prefs.doubleTapReset, com.subspace.stickerlab.ui.common.LocalPackSliders provides prefs.packSliders, com.subspace.stickerlab.ui.editor.LocalCompactTiles provides prefs.compactTiles, com.subspace.stickerlab.ui.editor.LocalFavorites provides com.subspace.stickerlab.ui.editor.FavoriteMarks(prefs.favorites, prefs.favoritesFirst), com.subspace.stickerlab.ui.common.LocalBundleTabs provides prefs.bundleTabs, LocalHoldHint provides prefs.holdHint) {
                     AppNav(shared.value) { shared.value = null }

@@ -34,6 +34,9 @@ enum class OverlayPart(val label: String) {
     PATH("Motion path"),
 }
 
+/** How the screen is laid out: turning with the device, or fixed ([LANDSCAPE]: the editor's preview on the left, its panels on the right). */
+enum class ScreenLayout(val label: String) { AUTO("Auto"), PORTRAIT("Portrait"), LANDSCAPE("Landscape") }
+
 /** The mark on buttons and tiles that do something when held, so the hold actions can be found. */
 enum class HoldHint(val label: String) { OFF("Off"), HAT("Hat"), DOT("Dot"), SQUARE("Square"), TRIANGLE("Triangle") }
 
@@ -72,6 +75,10 @@ data class AppSettings(
     @kotlinx.serialization.SerialName("holdMark")
     val holdHint: HoldHint = HoldHint.HAT,
     val panelHeightDp: Int = 236,
+    /** Portrait or landscape ([ScreenLayout]). */
+    val screenLayout: ScreenLayout = ScreenLayout.AUTO,
+    /** Landscape layout: the width of the panels on the right (see [sidePanelWidth]). */
+    val sidePanelWidthDp: Int = 400,
     val background: PreviewBackground = PreviewBackground.CHECKER_LIGHT,
     val customBackgroundArgb: Int = 0xFF7E57C2.toInt(),
     val colorPickerView: Int = 0,
@@ -95,6 +102,9 @@ data class AppSettings(
     val miniHierarchy: Boolean = true,
     /** The preview's buttons (lock, eye …) and transform tools sit in columns on the screen's sides instead of a row along the top. */
     val previewToolsSide: Boolean = true,
+    /** The preview's transform tools (top left) and its buttons (top right) are shown; each corner has a button for it. */
+    val previewToolsShown: Boolean = true,
+    val previewButtonsShown: Boolean = true,
     /** The small hierarchy reaches up past the bottom menu to the top, see-through and faded (over the preview). */
     val hierarchyTall: Boolean = false,
     /** Anchors listed in the hierarchy under the element they are on (Anchors menu). */
@@ -268,6 +278,13 @@ data class AppSettings(
         const val MAX_PANEL_FRACTION = 0.8f
         /** The bottom panel's greatest height (dp) on a screen [screenHeightDp] high: [MAX_PANEL_FRACTION] of it. */
         fun maxPanelHeight(screenHeightDp: Int): Int = maxOf(MIN_PANEL_HEIGHT, (screenHeightDp * MAX_PANEL_FRACTION).toInt())
+        const val MIN_SIDE_PANEL_WIDTH = 300
+        /** The side panel goes up to this part of the screen's width. */
+        const val MAX_SIDE_PANEL_FRACTION = 0.7f
+        /** The side panel's greatest width (dp) on a screen [screenWidthDp] wide. */
+        fun maxSidePanelWidth(screenWidthDp: Int): Int = (screenWidthDp * MAX_SIDE_PANEL_FRACTION).toInt()
+        /** The side panel's width for the wanted [widthDp] on a screen [screenWidthDp] wide (the preview always keeps some room). */
+        fun sidePanelWidth(widthDp: Int, screenWidthDp: Int): Int = widthDp.coerceAtLeast(MIN_SIDE_PANEL_WIDTH).coerceAtMost(maxSidePanelWidth(screenWidthDp))
         const val MAX_WORKERS = 16
         const val MIN_CACHE_MB = 256
         const val MAX_CACHE_MB = 10_240

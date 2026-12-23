@@ -20,7 +20,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -232,7 +243,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var propPath by remember { mutableStateOf<String?>(null) }
     var nodeEdit by remember { mutableStateOf<Pair<String, String>?>(null) }
     /** Where the node editor's top is (root px) while it is open: a locked preview fits above it. */
-    var nodePanelTop by remember { mutableStateOf<Float?>(null) }
+    var nodeEditorTop by remember { mutableStateOf<Float?>(null) }
+    // landscape: the preview on the left, all panels on the right (the node editor too: it covers nothing of the preview)
+    val landscape = isLandscape(prefs.screenLayout)
+    val nodePanelTop = nodeEditorTop.takeIf { !landscape }
     var saveNodes by remember { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(nodeEdit) { vm.setNodeFocus(nodeEdit) }
     var addEffectOpen by remember { mutableStateOf(false) }
@@ -377,7 +391,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var timelineBottom by remember { mutableStateOf(0f) }
     val belowTimeline = with(density) { (screenBounds.bottom - timelineBottom).coerceAtLeast(0f).toDp() }
     // the add-effect / add-motion menus: the bottom panel's room (below the timeline), at least enough to pick from
-    val addMenuHeight = if (timelineBottom <= 0f) null else maxOf(belowTimeline, ADD_MENU_MIN.dp)
+    // (landscape: the whole right side)
+    val addMenuHeight = if (landscape) with(density) { screenBounds.height.toDp() }.takeIf { it > 0.dp } else if (timelineBottom <= 0f) null else maxOf(belowTimeline, ADD_MENU_MIN.dp)
     var settingsOpen by remember { mutableStateOf(false) }
     // the add menus' Test split: the preview in the upper half above the menu, the settings of what is tried under it
     var testSplit by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -387,6 +402,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     // where the open add menu (not one for a stack node) starts: the room above it is split
     val splitPanelTop = when {
         !testSplit || ui.rigTool != null -> null
+        // landscape: the menu is beside the preview, which is split all the way down
+        landscape && (addEffectOpen || (addMotionOpen && moStack == null)) -> previewBounds.bottom
         addEffectOpen -> fxPanelTop
         addMotionOpen && moStack == null -> moPanelTop
         else -> null
@@ -452,11 +469,21 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     androidx.compose.runtime.CompositionLocalProvider(
         com.subspace.stickerlab.ui.common.LocalTypingHost provides typing,
         // the blend menus stay under the picture (over the timeline is fine), wherever the node editor has pushed it
-        com.subspace.stickerlab.ui.common.LocalMenuTop provides remember { { if (nodeEdit != null) minOf(previewBounds.bottom, nodePanelTop ?: previewBounds.bottom) else previewBounds.bottom } },
+        com.subspace.stickerlab.ui.common.LocalMenuTop provides remember(landscape) {
+            // (landscape: beside the picture, so as high as they like)
+            { if (landscape) 0f else if (nodeEdit != null) minOf(previewBounds.bottom, nodeEditorTop ?: previewBounds.bottom) else previewBounds.bottom }
+        },
+        LocalLandscape provides landscape,
     ) {
+    // clear of the camera cutout as well: at the side in landscape
+    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     Scaffold(
+        contentWindowInsets = insets,
         topBar = {
             CenterAlignedTopAppBar(
+                windowInsets = insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+                // low in landscape, where height is short
+                expandedHeight = if (landscape) 44.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
                 // undo / redo in the middle, away from back and save (as in StickerCreator)
                 title = {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -509,9 +536,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     ui, vm, prefs, frameState.value, overlayState.value, renderingState.value,
                     background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
                 )
-            } else Column(Modifier.fillMaxSize()) {
+            } else EditorPanes(
+                landscape,
+                panelHeight = prefs.panelHeightDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp)).dp,
+                panelWidth = sidePanelWidth(prefs), modifier = Modifier.fillMaxSize(),
+            ) {
                 // (the Test split pads the preview's bottom: the picture moves into the upper half; its bounds stay the whole box)
-                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }.padding(bottom = splitPad, end = sidePad)) {
+                Box(Modifier.fillMaxSize().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }.padding(bottom = splitPad, end = sidePad)) {
                     LiveScope {
                         PreviewCanvas(
                             // Layers › Debug: the frame debugger's picture (drawn up to the picked element / effect)
@@ -644,13 +675,37 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             onClick = { backgroundOpen = !backgroundOpen }, onLongClick = { backgroundOpen = true }, narrow = side,
                         )
                     }
-                    if (side) Column(
-                        Modifier.align(Alignment.TopEnd).padding(6.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) { previewButtons() }
-                    else Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { previewButtons() }
-                    // the transform tools as a bar at the top left, level with the buttons: tap one = on (tap again = off)
-                    TransformToolBar(ui, vm, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 7.dp), vertical = side)
+                    // the buttons in the top corners: show / hide the transform tools (left) and the preview's buttons (right)
+                    val toolsShown = prefs.previewToolsShown
+                    val buttonsShown = prefs.previewButtonsShown
+                    val toolsToggle: @Composable () -> Unit = {
+                        CornerToggle(toolsShown, "transform tools", side, atEnd = false) {
+                            // hidden, no tool stays on unseen
+                            if (toolsShown && ui.placing?.kind?.isElement == true) vm.startPlacing(null)
+                            vm.appPrefs.update { it.copy(previewToolsShown = !toolsShown) }
+                        }
+                    }
+                    val buttonsToggle: @Composable () -> Unit = {
+                        CornerToggle(buttonsShown, "preview buttons", side, atEnd = true) { vm.appPrefs.update { it.copy(previewButtonsShown = !buttonsShown) } }
+                    }
+                    if (side) {
+                        Column(Modifier.align(Alignment.TopStart).padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            toolsToggle()
+                            if (toolsShown) TransformToolBar(ui, vm, vertical = true)
+                        }
+                        Column(Modifier.align(Alignment.TopEnd).padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
+                            buttonsToggle()
+                            if (buttonsShown) Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) { previewButtons() }
+                        }
+                    } else Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        toolsToggle()
+                        if (toolsShown) TransformToolBar(ui, vm)
+                        // (scrolls sideways where the preview is too narrow for all of them)
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                            if (buttonsShown) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) { previewButtons() }
+                        }
+                        buttonsToggle()
+                    }
                     if (prefs.showPerf) LiveScope { perfState.value?.let { PerfOverlay(it, Modifier.align(Alignment.TopStart).padding(start = if (side) 28.dp else 6.dp, top = if (side) 7.dp else 48.dp)) } }
                     pickedName?.let { n ->
                         Surface(
@@ -663,8 +718,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     // loading, or a newer frame still being drawn (the older one stays on screen meanwhile)
                     LiveScope {
                         if (!ui.loaded || frameState.value == null || renderingState.value) {
-                            // right of the transform bar
-                            CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(start = if (side) 50.dp else 172.dp, top = if (side) 14.dp else 14.dp).size(20.dp), strokeWidth = 2.dp)
+                            // right of the transform bar (or of its corner button)
+                            CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(start = if (side) 50.dp else if (toolsShown) 192.dp else 34.dp, top = if (side) 14.dp else 14.dp).size(20.dp), strokeWidth = 2.dp)
                         }
                     }
                     jointGhost?.let { g ->
@@ -715,7 +770,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 }
                 // icon tabs; tapping the open tab again switches its group off / on
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // the grip: drag up / down for the bottom panel's height (as the node editor's)
+                // the grip: drag up / down for the bottom panel's height (as the node editor's); landscape: left / right for its width
                 Box(
                     Modifier.width(18.dp).height(46.dp).panelResize(vm.appPrefs),
                     contentAlignment = Alignment.Center,
@@ -757,8 +812,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     }
                 }
                 }
-                val panelHeight = prefs.panelHeightDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp)).dp
-                Row(Modifier.fillMaxWidth().height(panelHeight)) {
+                Row(Modifier.fillMaxSize()) {
                 // a small hierarchy beside the panel: pick elements without going to Layers
                 if (tab != EditorTab.LAYERS && prefs.miniHierarchy) {
                     MiniHierarchy(
@@ -772,7 +826,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 // Tall hierarchy (Settings): in Layers › Hierarchy the rows scrolled past the panel's top
                 // are drawn again above it, faded out toward the top: a picture only (drawn, never
                 // laid out there), so taps on it reach the preview below
-                val ghostOn = tab == EditorTab.LAYERS && layersMode == 0 && prefs.hierarchyTall
+                val ghostOn = tab == EditorTab.LAYERS && layersMode == 0 && prefs.hierarchyTall && !landscape
                 val panelScroll = key(tab) { rememberScrollState() }
                 val listLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
                 var ghostRoom by remember { mutableFloatStateOf(0f) }
@@ -938,10 +992,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 }
                 }
             }
+            // where the panels hover: over the bottom, in landscape over the panels on the right
+            val panelPlace = if (landscape) Modifier.align(Alignment.BottomEnd).width(sidePanelWidth(prefs)) else Modifier.align(Alignment.BottomCenter)
             HoverPanel(
                 visible = backgroundOpen,
                 onClose = { backgroundOpen = false },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = panelPlace,
                 header = { Text("Preview background", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
             ) {
                 BackgroundGrid(
@@ -954,7 +1010,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             HoverPanel(
                 visible = rotatePath != null,
                 onClose = { vm.commit(); rotatePath = null },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = panelPlace,
                 header = { Text("Rotation: " + (rotatePath?.let { Props.label(doc, it) } ?: ""), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
             ) {
                 rotatePath?.let { p -> RotationPanel(p, doc, vm) }
@@ -963,7 +1019,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             HoverPanel(
                 visible = curveFor != null && curveEl != null,
                 onClose = { curveFor = null },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = panelPlace,
                 header = {
                     val which = curveFor.orEmpty()
                     val name = when {
@@ -1038,9 +1094,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 set = { _, mod, nm, live -> vm.editSel(live) { it.updateMod(mod) { nm } } },
                 commit = vm::commit, onColor = openPathColor,
                 open = nodeEdit, onOpen = { nodeEdit = it },
-                modifier = Modifier.align(Alignment.BottomCenter),
-                thumbs = nodeThumbs, onThumbs = vm::requestNodeThumbs, onThumbsGone = { vm.releaseNodeThumbs(); nodePanelTop = null },
-                onPanelTop = { nodePanelTop = it }, onPreviewOff = vm::nodePreviewOff,
+                modifier = panelPlace,
+                thumbs = nodeThumbs, onThumbs = vm::requestNodeThumbs, onThumbsGone = { vm.releaseNodeThumbs(); nodeEditorTop = null },
+                onPanelTop = { nodeEditorTop = it }, onPreviewOff = vm::nodePreviewOff,
                 side = sidePreview?.let { Triple(it.elId, it.modId, it.node) },
                 onSide = { t -> vm.setSidePreview(t?.let { EditorViewModel.SidePreview(it.first, it.second, it.third) }) },
             ) }
@@ -1049,7 +1105,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 visible = addMotionOpen,
                 onClose = { closeMotions(true) },
                 onCancel = { closeMotions(false) },
-                modifier = Modifier.align(Alignment.BottomCenter).onGloballyPositioned { moPanelTop = it.boundsInRoot().top },
+                modifier = panelPlace.onGloballyPositioned { moPanelTop = it.boundsInRoot().top },
                 // as tall as the bottom panel under the timeline: the timeline stays in sight
                 height = addMenuHeight,
                 header = {
@@ -1122,7 +1178,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 visible = addEffectOpen,
                 onClose = { vm.keepTry(); addEffectOpen = false; fxStack = null },
                 onCancel = { vm.discardTry(); addEffectOpen = false; fxStack = null },
-                modifier = Modifier.align(Alignment.BottomCenter).onGloballyPositioned { fxPanelTop = it.boundsInRoot().top },
+                modifier = panelPlace.onGloballyPositioned { fxPanelTop = it.boundsInRoot().top },
                 // as tall as the bottom panel under the timeline: the timeline stays in sight
                 height = addMenuHeight,
                 header = {
@@ -1218,14 +1274,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 ParticleShapePanel(
                     vm, ui.selected?.takeIf { it.kind == com.subspace.stickerlab.data.ElementKind.PARTICLES }, shapeTab != null, shapeTab ?: 0,
                     onTab = { vm.openShapeMenu(it) }, columns = prefs.pickerColumns, onColumns = columnsSetter,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = panelPlace,
                 )
             }
             // over the node editor (opened from the top bar while it is open)
             HoverPanel(
                 visible = settingsOpen,
                 onClose = { settingsOpen = false },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = panelPlace,
                 header = { Text("Settings", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
                 subHeader = { com.subspace.stickerlab.ui.home.SettingsTabs(settingsTab) { settingsTab = it } },
             ) {
@@ -1234,7 +1290,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             HoverPanel(
                 visible = propPath != null,
                 onClose = { propPath = null },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = panelPlace,
                 header = {
                     Text(
                         propPath?.let { Props.label(doc, it) } ?: "", fontSize = 14.sp, fontWeight = FontWeight.Medium,
@@ -1248,7 +1304,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 ColorPickerPanel(
                     r, colorCur,
                     onDismiss = { colorReq = null; eyedrop = null },
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = panelPlace,
                     // any color can be picked from the sticker (e.g. a Color key's key color)
                     eyedropper = eyedrop === r,
                     onEyedropper = { on -> eyedrop = if (on) r else null },
@@ -1540,6 +1596,18 @@ private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, modifier: Modifi
     ) { tools() }
 }
 
+/** A button in one of the preview's top corners ([atEnd]: the right one): shows / hides the [what] there. */
+@Composable
+private fun CornerToggle(shown: Boolean, what: String, side: Boolean, atEnd: Boolean, onClick: () -> Unit) {
+    // the arrow points where they go: up into the corner or out of it, sideways when they sit in a row
+    val icon = when {
+        side -> if (shown) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown
+        shown == atEnd -> Icons.AutoMirrored.Filled.KeyboardArrowRight
+        else -> Icons.AutoMirrored.Filled.KeyboardArrowLeft
+    }
+    HoldIconButton(icon, (if (shown) "Hide the " else "Show the ") + what, false, onClick = onClick, narrow = true)
+}
+
 /**
  * What actually draws the preview: the Settings switch only asks for the GPU; a failure turns it
  * (or the kept layers) off for the session without the switch showing it.
@@ -1621,9 +1689,10 @@ private fun NodeSplitBar(node: com.subspace.stickerlab.data.GNode?, loading: Boo
 private const val ADD_MENU_MIN = 260
 private const val TAB_ROW_H = 46
 
-/** Dragging up / down sets the bottom panel's height (kept between [min] dp and the most the screen allows). */
+/** Dragging up / down sets the bottom panel's height (kept between [min] dp and the most the screen allows); landscape: left / right, its width. */
 @Composable
 private fun Modifier.panelResize(appPrefs: com.subspace.stickerlab.data.AppPrefs, min: Int = AppSettings.MIN_PANEL_HEIGHT): Modifier {
+    if (LocalLandscape.current) return sidePanelResize(appPrefs)
     val max = AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp).coerceAtLeast(min)
     return pointerInput(min, max) {
         // where the finger has it, not rounded or cut off: slow moves add up, and past an end it stays with the finger

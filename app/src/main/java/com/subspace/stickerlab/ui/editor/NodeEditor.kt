@@ -403,6 +403,8 @@ internal fun NodeEditorPanel(
     val actionPanel: (String?, () -> List<NodeAction>, Boolean) -> Unit = { t, a, c -> actionReq = ActionReq(t, a, c) }
     var stroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var heightFrac by remember { mutableFloatStateOf(0.58f) }
+    // landscape: on the right, as tall as the screen; the grip sets its width
+    val landscape = LocalLandscape.current
     var pan by remember { mutableStateOf(Offset.Zero) }
     var zoom by remember { mutableFloatStateOf(0.85f) }
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -950,7 +952,7 @@ internal fun NodeEditorPanel(
 
     CompositionLocalProvider(LocalActionPanel provides actionPanel) {
     Surface(
-        modifier.fillMaxWidth().fillMaxHeight(heightFrac)
+        modifier.fillMaxWidth().fillMaxHeight(if (landscape) 1f else heightFrac)
             .onGloballyPositioned { onTop(it.boundsInRoot().top) },
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
         tonalElevation = 4.dp, shadowElevation = 12.dp,
@@ -965,12 +967,12 @@ internal fun NodeEditorPanel(
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // the grip (and in the normal mode the title): drag up / down for the panel's height
+                // the grip (and in the normal mode the title): drag up / down for the panel's height (landscape: left / right for its width)
                 val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * density
                 Row(
-                    Modifier.fillMaxHeight().pointerInput(Unit) {
+                    Modifier.fillMaxHeight().then(if (landscape) Modifier.sidePanelResize(com.subspace.stickerlab.data.AppPrefs.get(androidx.compose.ui.platform.LocalContext.current)) else Modifier.pointerInput(Unit) {
                         detectVerticalDragGestures { ch, dy -> ch.consume(); heightFrac = (heightFrac - dy / screenH).coerceIn(0.3f, 0.92f) }
-                    }.padding(start = 2.dp, end = 4.dp),
+                    }).padding(start = 2.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GripDots(MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1530,7 +1532,7 @@ internal fun NodeEditorPanel(
             onPick = { def -> addNode(def, req); addReq = null },
             onDismiss = { if (addReq != null) { addReq = null; if (req.from != null || req.into != null) commit() } },
             modifier = modifier,
-            height = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * heightFrac).dp,
+            height = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * (if (landscape) 1f else heightFrac)).dp,
         )
     }
     deleteAsk?.let { items ->

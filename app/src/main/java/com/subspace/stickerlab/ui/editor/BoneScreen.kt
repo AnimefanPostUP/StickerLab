@@ -147,6 +147,8 @@ fun BoneScreen(
         if (sizeHeld) sizeShown = true else { kotlinx.coroutines.delay(700); sizeShown = false }
     }
 
+    // landscape: the split view's halves side by side
+    val landscape = LocalLandscape.current
     Box(modifier.fillMaxSize().onGloballyPositioned { rootPos = it.positionInRoot() }) {
         Row(Modifier.fillMaxSize()) {
             val rail: @Composable () -> Unit = {
@@ -173,13 +175,20 @@ fun BoneScreen(
             if (!prefs.boneToolsRight) rail()
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 val animating = tool.mode == RigMode.ANIMATE
-                if (prefs.boneSplit && !animating) {
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        TestView(vm, prefs, el, background, custom, matte, testView) { testView = it }
-                    }
+                val split = prefs.boneSplit && !animating
+                val testPane: @Composable (Modifier) -> Unit = { m ->
+                    Box(m) { TestView(vm, prefs, el, background, custom, matte, testView) { testView = it } }
+                }
+                if (split && !landscape) {
+                    testPane(Modifier.weight(1f).fillMaxWidth())
                     HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 }
-                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { editBounds = it.boundsInRoot() }) {
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                if (split && landscape) {
+                    testPane(Modifier.weight(1f).fillMaxHeight())
+                    androidx.compose.material3.VerticalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                }
+                Box(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { editBounds = it.boundsInRoot() }) {
                     PreviewCanvas(
                         frame = frame, source = null, eyedrop = false,
                         background = background, custom = custom, matte = matte,
@@ -214,6 +223,7 @@ fun BoneScreen(
                     // recording: a red frame round the view
                     if (animating && tool.record) Box(Modifier.matchParentSize().border(3.dp, RECORD_RED))
                 }
+                }
                 if (animating) BoneTimeline(tool, el, ui.doc, vm)
             }
             if (prefs.boneToolsRight) rail()
@@ -227,7 +237,7 @@ fun BoneScreen(
         HoverPanel(
             visible = settingsOpen,
             onClose = { settingsOpen = false },
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = if (landscape) Modifier.align(Alignment.BottomEnd).width(sidePanelWidth(prefs)) else Modifier.align(Alignment.BottomCenter),
             header = { Text("Bone screen", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
         ) {
             BoneSettings(prefs, vm, ui.doc)
@@ -366,7 +376,7 @@ private fun TestView(
 /** The settings hover panel of the bone screen. */
 @Composable
 private fun ColumnScope.BoneSettings(prefs: AppSettings, vm: EditorViewModel, doc: com.subspace.stickerlab.data.AnimDoc) {
-    CompactToggle("Split screen (animated on top)", prefs.boneSplit) { v -> vm.appPrefs.update { it.copy(boneSplit = v) } }
+    CompactToggle("Split screen (animated on top, in landscape on the left)", prefs.boneSplit) { v -> vm.appPrefs.update { it.copy(boneSplit = v) } }
     CompactToggle("Show the scene around it", prefs.boneShowScene) { v -> vm.appPrefs.update { it.copy(boneShowScene = v) } }
     CompactToggle("Hide its children", prefs.boneHideChildren) { v -> vm.appPrefs.update { it.copy(boneHideChildren = v) } }
     CompactToggle("Show the bones", prefs.boneShowBones) { v -> vm.appPrefs.update { it.copy(boneShowBones = v) } }
@@ -410,12 +420,7 @@ private fun BoneRail(
 ) {
     val onTool: ((RigTool) -> RigTool) -> Unit = vm::setRigTool
     val rig = el.rig
-    Column(
-        Modifier.width(RAIL).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 4.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        // the modes, on top
+    val modes: @Composable () -> Unit = {
         // building the rig (Bones, Wire) | setting it up (Brush, Tune, Weight)
         listOf(listOf(RigMode.BONES, RigMode.CUT), listOf(RigMode.BRUSH, RigMode.WIRE, RigMode.WEIGHT), listOf(RigMode.ANIMATE)).forEachIndexed { gi, group ->
             if (gi > 0) HorizontalDivider(Modifier.padding(vertical = 2.dp))
@@ -432,7 +437,8 @@ private fun BoneRail(
                 }
             }
         }
-        HorizontalDivider(Modifier.padding(vertical = 2.dp))
+    }
+    val tools: @Composable ColumnScope.() -> Unit = {
         // the mode's tools (scroll when they do not fit)
         Column(
             Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
@@ -485,6 +491,26 @@ private fun BoneRail(
                 }
             }
         }
+    }
+    val rail = Modifier.fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 4.dp, vertical = 6.dp)
+    // the modes on top; in landscape, where height is short, beside the tools
+    if (LocalLandscape.current) Row(Modifier.width(RAIL * 2).then(rail), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) { modes() }
+        Column(
+            Modifier.weight(1f).fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp), content = tools,
+        )
+    } else Column(
+        Modifier.width(RAIL).then(rail),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        modes()
+        HorizontalDivider(Modifier.padding(vertical = 2.dp))
+        tools()
     }
 }
 

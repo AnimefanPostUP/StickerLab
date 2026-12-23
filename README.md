@@ -55,6 +55,11 @@ Each import becomes a project (`filesDir/projects/<id>`: sticker.png, doc.json, 
 
 ## Editor
 
+**Landscape**: turn the device (or fix it in Settings › Visual › Layout › Screen: Auto, Portrait, Landscape) and
+the preview with its timeline is on the left, the tabs, panels and menus on the right; drag the grip beside the
+tabs for their width. The arrows in the preview's top corners hide / show its tools: transform tools on the left,
+view buttons on the right.
+
 A project is a **scene**: several elements in a hierarchy: stickers, particle systems,
 **Empties** (invisible placeholders with position, rotation, scale and motion) and **Folders**
 (organize only). An element inside another one lives in its coordinate system: it moves, turns,

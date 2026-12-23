@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.AppPrefs
 import com.subspace.stickerlab.data.AppSettings
+import com.subspace.stickerlab.data.ScreenLayout
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.CompactToggle
 import com.subspace.stickerlab.ui.common.HoldHintSetting
@@ -50,10 +51,21 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
     when (tab) {
         0 -> {
             Foldout("settings/layout", "Layout", Icons.Filled.ViewDay) {
+                Text("Screen", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+                SegmentedBar(ScreenLayout.entries.map { it.label }, prefs.screenLayout.ordinal, Modifier.fillMaxWidth()) { i ->
+                    set { it.copy(screenLayout = ScreenLayout.entries[i]) }
+                }
+                Note("Landscape: the editor's preview is on the left, its tabs and panels on the right. Auto: turns with the device.")
                 CompactSlider(
                     "Panel height", prefs.panelHeightDp.toFloat(),
                     AppSettings.MIN_PANEL_HEIGHT.toFloat()..AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp).toFloat(), AppSettings().panelHeightDp.toFloat(),
                     { v -> set { it.copy(panelHeightDp = v.roundToInt()) } }, {}, "%.0f", track = Tracks.Width,
+                )
+                val windowWidth = com.subspace.stickerlab.ui.editor.windowWidthDp()
+                if (com.subspace.stickerlab.ui.editor.isLandscape(prefs.screenLayout) && AppSettings.maxSidePanelWidth(windowWidth) > AppSettings.MIN_SIDE_PANEL_WIDTH) CompactSlider(
+                    "Panel width (landscape)", AppSettings.sidePanelWidth(prefs.sidePanelWidthDp, windowWidth).toFloat(),
+                    AppSettings.MIN_SIDE_PANEL_WIDTH.toFloat()..AppSettings.maxSidePanelWidth(windowWidth).toFloat(), AppSettings().sidePanelWidthDp.toFloat(),
+                    { v -> set { it.copy(sidePanelWidthDp = v.roundToInt()) } }, {}, "%.0f", track = Tracks.Width,
                 )
                 CompactSlider(
                     "Items per row (add menus)", prefs.pickerColumns.toFloat(),
