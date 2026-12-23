@@ -370,10 +370,13 @@ fun Effects.stainedGlass(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     val seed = m.i("seed")
     val leadCol = m.c("leadColor")
     val sp = m.i("speed")
-    if (this is GpuEffects) GpuPixelOps.stainedGlass(cs, lead, kind, seed, leadCol, sp, ctx.t, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN }
+    // the panes are placed from the frame's corner
+    val ox = ctx.frame.left.roundToInt(); val oy = ctx.frame.top.roundToInt()
+    if (this is GpuEffects) GpuPixelOps.stainedGlass(cs, lead, kind, seed, leadCol, sp, ctx.t, w, h, ox, oy)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
-        for (y in 0 until h) for (x in 0 until w) {
-            val i = y * w + x
+        for (py0 in 0 until h) for (px0 in 0 until w) {
+            val x = px0 - ox; val y = py0 - oy
+            val i = py0 * w + px0
             val al = Px.a(src[i])
             if (al == 0) continue
             var sx: Float; var sy: Float; var seam: Float
@@ -411,7 +414,7 @@ fun Effects.stainedGlass(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
                     seam = (sqrt(bd2) - sqrt(bd)) / 2
                 }
             }
-            var v = Px.at(src, w, h, sx.toInt(), sy.toInt(), true)
+            var v = Px.at(src, w, h, (sx + ox).toInt(), (sy + oy).toInt(), true)
             if (Px.a(v) == 0) v = src[i]
             if (sp > 0) {
                 // a shimmer of light moving over the panes

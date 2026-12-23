@@ -514,9 +514,10 @@ bool solid(float i, float j) { return i >= 0.0 && j >= 0.0 && i * A.x < wh.x && 
     private const val PACK = PREM + """
 uniform float4 sz;
 uniform float4 og;
+uniform float2 g0;
 float size(int l) { return l == 0 ? sz.x : (l == 1 ? sz.y : (l == 2 ? sz.z : sz.w)); }
 float2 begin(int l) { return float2(0.0, l == 0 ? og.x : (l == 1 ? og.y : (l == 2 ? og.z : og.w))); }
-float2 cells(int l) { return ceil(wh / size(l)); }
+float2 cells(int l) { return ceil((wh - g0) / size(l)); }
 float4 cell(int l, float2 c) {
     float2 n = cells(l);
     if (c.x < 0.0 || c.y < 0.0 || c.x >= n.x || c.y >= n.y) return float4(0.0);
@@ -528,13 +529,14 @@ float4 cell(int l, float2 c) {
     for (int l = 0; l < 4; l++) {
         if (float(l) >= A.x) break;
         float2 c = float2(x, y) - begin(l); float2 n = cells(l);
-        if (c.x >= 0.0 && c.y >= 0.0 && c.x < n.x && c.y < n.y) return half4(prem(blockAvg(c.x * size(l), c.y * size(l), size(l))));
+        if (c.x >= 0.0 && c.y >= 0.0 && c.x < n.x && c.y < n.y) return half4(prem(blockAvg(g0.x + c.x * size(l), g0.y + c.y * size(l), size(l))));
     }
     return half4(0.0);""", PACK)
     private val CIRCLE_PACK = last("""
     for (int l = 0; l < 4; l++) {
         if (float(l) >= A.x) break;
-        float s = size(l); float2 c = floor(float2(x, y) / s);
+        float s = size(l); float2 c = floor((float2(x, y) - g0) / s);
+        float2 fc = c - floor((frameOrg - g0) / s + 0.5);
         float4 g = cell(l, c);
         bool even = a8(g) >= 128.0;
         if (float(l) < A.x - 1.5) {
@@ -552,8 +554,8 @@ float4 cell(int l, float2 c) {
         }
         if (!even) continue;
         float fl = float(l);
-        float br = sp == 0.0 ? 1.0 : 0.92 + 0.08 * sin(T * (sp * t + ghash(c.x, c.y, fl)));
-        float2 m = (c + 0.5) * s + (float2(ghash(c.x, c.y, fl + 7.0), ghash(c.x, c.y, fl + 9.0)) - 0.5) * s * 0.12;
+        float br = sp == 0.0 ? 1.0 : 0.92 + 0.08 * sin(T * (sp * t + ghash(fc.x, fc.y, fl)));
+        float2 m = g0 + (c + 0.5) * s + (float2(ghash(fc.x, fc.y, fl + 7.0), ghash(fc.x, fc.y, fl + 9.0)) - 0.5) * s * 0.12;
         float r = s * 0.5 * (1.0 - A.y * 0.6) * br;
         float2 d = float2(x, y) + 0.5 - m;
         if (length(d) >= r + 0.5) return half4(0.0);
@@ -876,10 +878,13 @@ float lines(float x, float y, float k) {
             val s0 = max(4, ((0.03f + g.p("size") * 0.12f) * g.u).toInt()); val lv = g.i("levels").coerceIn(1, 4)
             val sizes = FloatArray(4) { max(2, s0 shr it).toFloat() }
             // the grids below each other
+            val period = packPeriod(IntArray(lv) { sizes[it].toInt() })
+            val x0 = g.gridStart(g.orgX, period); val y0 = g.gridStart(g.orgY, period)
             val at = FloatArray(4); var y = 0f
-            for (l in 0 until lv) { at[l] = y; y += ceil(g.h / sizes[l]) }
-            val r = Run(st, g) { f4("A", lv.toFloat(), g.p("gap")); setFloatUniform("sz", sizes); setFloatUniform("og", at) }
-            if (y > g.h) null else { r.start(2); r.pass(PACK_CELLS); r.pass(CIRCLE_PACK); r.sheet }
+            for (l in 0 until lv) { at[l] = y; y += ceil((g.h - y0) / sizes[l]) }
+            // (a grid that begins far outside does not fit beside the layer)
+            val r = Run(st, g) { f4("A", lv.toFloat(), g.p("gap")); setFloatUniform("sz", sizes); setFloatUniform("og", at); setFloatUniform("g0", x0.toFloat(), y0.toFloat()) }
+            if (y > g.h || (g.w - x0) / sizes[lv - 1] > g.w) null else { r.start(2); r.pass(PACK_CELLS); r.pass(CIRCLE_PACK); r.sheet }
         }
 
         ModType.DOWNPOUR -> {

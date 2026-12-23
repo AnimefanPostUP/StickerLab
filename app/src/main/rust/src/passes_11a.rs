@@ -115,13 +115,18 @@ impl Cells {
 }
 
 fn cell_grid(src: &[i32], w: i32, h: i32, s: i32) -> Cells {
+    cell_grid_from(src, w, h, s, 0, 0)
+}
+
+/// Gx.cellGrid with the grid's corner at (x0, y0).
+fn cell_grid_from(src: &[i32], w: i32, h: i32, s: i32, x0: i32, y0: i32) -> Cells {
     let ss = s.max(1);
-    let cw = (w + ss - 1) / ss;
-    let chh = (h + ss - 1) / ss;
+    let cw = (w - x0 + ss - 1) / ss;
+    let chh = (h - y0 + ss - 1) / ss;
     let mut out = vec![0i32; (cw * chh) as usize];
     for j in 0..chh {
         for i in 0..cw {
-            out[(j * cw + i) as usize] = block_avg(src, w, h, i * ss, j * ss, ss);
+            out[(j * cw + i) as usize] = block_avg(src, w, h, x0 + i * ss, y0 + j * ss, ss);
         }
     }
     Cells { c: out, cw, ch: chh }
@@ -292,7 +297,12 @@ fn circle_pack(a: &Args, src: &[i32], dst: &mut [i32]) {
     let (gap, t) = (a.f(0), a.f(1));
     let lvu = lv as usize;
     let sizes: Vec<i32> = (0..lv).map(|l| 2.max(s0 >> l)).collect();
-    let grids: Vec<Cells> = (0..lvu).map(|l| cell_grid(src, wi, hi, sizes[l])).collect();
+    fn gcd(a: i32, b: i32) -> i32 { if b == 0 { a } else { gcd(b, a % b) } }
+    let period = sizes.iter().flat_map(|&s| [s, 1.max(s / 2)]).fold(1i32, |p, k| p / gcd(p, k) * k);
+    let start = |o: i32| -> i32 { let m = o.rem_euclid(period); if m == 0 { 0 } else { m - period } };
+    let (ox, oy) = (a.f(2) as i32, a.f(3) as i32);
+    let (x0, y0) = (start(ox), start(oy));
+    let grids: Vec<Cells> = (0..lvu).map(|l| cell_grid_from(src, wi, hi, sizes[l], x0, y0)).collect();
     let even: Vec<Vec<bool>> = (0..lvu)
         .map(|l| {
             let g = &grids[l];
@@ -300,7 +310,7 @@ fn circle_pack(a: &Args, src: &[i32], dst: &mut [i32]) {
             if l == lvu - 1 {
                 (0..n).map(|idx| ca(g.c[idx]) >= 128).collect()
             } else {
-                let q = cell_grid(src, wi, hi, 1.max(sizes[l] / 2));
+                let q = cell_grid_from(src, wi, hi, 1.max(sizes[l] / 2), x0, y0);
                 (0..n)
                     .map(|idx| {
                         if ca(g.c[idx]) < 235 {
@@ -327,16 +337,17 @@ fn circle_pack(a: &Args, src: &[i32], dst: &mut [i32]) {
             for l in 0..lvu {
                 let g = &grids[l];
                 let s = sizes[l];
-                let i = x / s;
-                let j = y / s;
+                let i = (x - x0) / s;
+                let j = (y - y0) / s;
                 if i >= g.cw || j >= g.ch { break; }
                 let idx = (j * g.cw + i) as usize;
                 if !even[l][idx] { if l == lvu - 1 { break; } else { continue; } }
                 let li = l as i32;
-                let br = if sp == 0 { 1.0 } else { 0.92 + 0.08 * ksin(TAU * (sp as f32 * t + gh(seed, i, j, li))) };
+                let (fi, fj) = (i - (ox - x0) / s, j - (oy - y0) / s);
+                let br = if sp == 0 { 1.0 } else { 0.92 + 0.08 * ksin(TAU * (sp as f32 * t + gh(seed, fi, fj, li))) };
                 let sf = s as f32;
-                let ccx = (i as f32 + 0.5) * sf + (gh(seed, i, j, li + 7) - 0.5) * sf * 0.12;
-                let ccy = (j as f32 + 0.5) * sf + (gh(seed, i, j, li + 9) - 0.5) * sf * 0.12;
+                let ccx = x0 as f32 + (i as f32 + 0.5) * sf + (gh(seed, fi, fj, li + 7) - 0.5) * sf * 0.12;
+                let ccy = y0 as f32 + (j as f32 + 0.5) * sf + (gh(seed, fi, fj, li + 9) - 0.5) * sf * 0.12;
                 let r = sf * 0.5 * (1.0 - gap * 0.6) * br;
                 let (xf, yf) = (x as f32, y as f32);
                 let d = ksqrt((xf + 0.5 - ccx) * (xf + 0.5 - ccx) + (yf + 0.5 - ccy) * (yf + 0.5 - ccy));
@@ -507,13 +518,14 @@ fn embroidery(a: &Args, src: &[i32], dst: &mut [i32]) {
     let (w, h) = (a.w, a.h);
     let (sp, seed, bc) = (a.i(0), a.i(1), a.i(2));
     let (sw, sl, bw, a0, shp, rad) = (a.f(0), a.f(1), a.f(2), a.f(3), a.f(4), a.f(5));
+    let (ox, oy) = (a.f(6) as i32, a.f(7) as i32);
     let d = distance(src, w, h, false, bw + 3.0);
     for y in 0..h {
         for x in 0..w {
             let i = y * w + x;
             let s = src[i];
             if ca(s) == 0 { continue; }
-            let (xi, yi) = (x as i32, y as i32);
+            let (xi, yi) = (x as i32 - ox, y as i32 - oy);
             if d[i] < bw {
                 let st = fr((xi + yi) as f32 / (sw * 1.4));
                 let k = 0.65 + 0.4 * ksin(PIF * st);
@@ -644,6 +656,7 @@ fn shrink_wrap(a: &Args, src: &[i32], dst: &mut [i32]) {
     let (w, h) = (a.w, a.h);
     let seed = a.i(0);
     let (mg, sc, lx, ly, amt) = (a.f(0), a.f(1), a.f(2), a.f(3), a.f(4));
+    let (ox, oy) = (a.f(5) as i32, a.f(6) as i32);
     let d_out = distance(src, w, h, true, mg + 2.0);
     for y in 0..h {
         for x in 0..w {
@@ -651,7 +664,7 @@ fn shrink_wrap(a: &Args, src: &[i32], dst: &mut [i32]) {
             let s = src[i];
             let film = if ca(s) > 0 { 1.0 } else { cl(mg - d_out[i] + 0.5) };
             if film <= 0.0 { continue; }
-            let v = vor(seed, x as i32 as f32, y as i32 as f32, sc, 0);
+            let v = vor(seed, (x as i32 - ox) as f32, (y as i32 - oy) as f32, sc, 0);
             let fa = TAU * v[2];
             let ed = v[1];
             let spec = kpow(cl(kcos(fa) * lx + ksin(fa) * ly), 14.0) * amt;

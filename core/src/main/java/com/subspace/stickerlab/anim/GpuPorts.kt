@@ -68,9 +68,10 @@ uniform float sc;
 uniform float a0;
 uniform float2 circle;
 uniform float seed;
+uniform float2 frameOrg;
 """ + NOISE + """
 half4 main(float2 p) {
-    float nx = p.x / sc + circle.x; float ny = p.y / sc + circle.y;
+    float nx = (p.x - frameOrg.x) / sc + circle.x; float ny = (p.y - frameOrg.y) / sc + circle.y;
     float2 s = float2(p.x + a0 * (vnoise(nx, ny, seed) - 0.5) * 2.0, p.y + a0 * (vnoise(nx, ny, seed + 7.0) - 0.5) * 2.0);
     return content.eval(s);
 }"""
@@ -79,13 +80,15 @@ half4 main(float2 p) {
 uniform shader content;
 uniform float dir;
 uniform float line;
+uniform float2 frameOrg;
 half4 main(float2 p) {
+    p -= frameOrg;
     float2 s = p;
     if (dir < 0.5) { if (p.y > line) s.y = line; }
     else if (dir < 1.5) { if (p.y < line) s.y = line; }
     else if (dir < 2.5) { if (p.x < line) s.x = line; }
     else { if (p.x > line) s.x = line; }
-    return content.eval(s);
+    return content.eval(s + frameOrg);
 }"""
 
     /**
@@ -101,6 +104,7 @@ half4 main(float2 p) {
                 setFloatUniform("a0", g.amt * 0.05f * g.u)
                 setFloatUniform("circle", 1.5f * cos(a), 1.5f * sin(a))
                 setFloatUniform("seed", seedF(g.seed))
+                setFloatUniform("frameOrg", g.orgX.toFloat(), g.orgY.toFloat())
             }
         }
         ModType.STRETCH_SMEAR -> {
@@ -110,6 +114,7 @@ half4 main(float2 p) {
             make("stretch smear", STRETCH_SMEAR) {
                 setFloatUniform("dir", d.coerceIn(0, 3).toFloat())
                 setFloatUniform("line", line)
+                setFloatUniform("frameOrg", g.orgX.toFloat(), g.orgY.toFloat())
             }
         }
         else -> GpuWarps.shader(type, g)

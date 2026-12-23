@@ -210,7 +210,7 @@ private fun Effects.rollingBand(m: VisualMod, ctx: ModContext, c: Canvas) {
     paint.reset()
     paint.shader = LinearGradient(0f, y - bh, 0f, y + bh, intArrayOf(0, Color.argb(a, 255, 255, 255), 0), null, Shader.TileMode.CLAMP)
     paint.blendMode = BlendMode.SRC_ATOP
-    c.drawRect(fr, paint)
+    c.drawRect(0f, 0f, ctx.w.toFloat(), ctx.h.toFloat(), paint)
     paint.shader = null; paint.blendMode = null
 }
 

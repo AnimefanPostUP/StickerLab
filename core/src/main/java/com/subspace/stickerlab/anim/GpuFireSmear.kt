@@ -252,7 +252,7 @@ float bayer4(float x, float y) {
         },
         ModType.MELT_SMEAR to fp("""
     float4 s = float4(content.eval(p));
-    float lx = A.x * (0.15 + 0.85 * pow(gnoise(x / A.y + A.z, 0.5 + A.w, 1.0), 1.6));
+    float lx = A.x * (0.15 + 0.85 * pow(gnoise((x - frameOrg.x) / A.y + A.z, 0.5 + A.w, 1.0), 1.6));
     float4 hb = hitBelow(x, y, lx, true);
     float d = hb.x;
     if (d <= 0.0 || d > lx) return half4(s);
@@ -304,7 +304,7 @@ float bayer4(float x, float y) {
     float4 el = float4(0.0);
     float4 s0 = at(x, y);
     if (s0.a > 0.0) {
-        float th = 0.75 * gnoise(x / A.y, y / A.y, 4.0) + 0.25 * ghash(x, y, 5.0);
+        float th = 0.75 * gnoise((x - frameOrg.x) / A.y, (y - frameOrg.y) / A.y, 4.0) + 0.25 * ghash(x - frameOrg.x, y - frameOrg.y, 5.0);
         if (th >= e) el = pm(s0.rgb, s0.a);
     }
     for (int i = 0; i <= $MAX_DRIFT; i++) {
@@ -313,10 +313,10 @@ float bayer4(float x, float y) {
         float sy = y + fi;
         float4 c = at(x, sy);
         if (c.a * 255.0 > 100.5) {
-            float th = 0.75 * gnoise(x / A.y, sy / A.y, 4.0) + 0.25 * ghash(x, sy, 5.0);
+            float th = 0.75 * gnoise((x - frameOrg.x) / A.y, (sy - frameOrg.y) / A.y, 4.0) + 0.25 * ghash(x - frameOrg.x, sy - frameOrg.y, 5.0);
             float g = (e - th) / 0.35;
             if (g >= 0.0 && g <= 1.0) {
-                float off = floor(g * A.x * (0.5 + 0.5 * ghash(x, sy, 6.0)) + 0.5);
+                float off = floor(g * A.x * (0.5 + 0.5 * ghash(x - frameOrg.x, sy - frameOrg.y, 6.0)) + 0.5);
                 if (off == fi) return half4(ovr(el, pm(c.rgb, c.a * (1.0 - g))));
             }
         }
@@ -326,7 +326,7 @@ float bayer4(float x, float y) {
         },
         ModType.GLITCH_DRAG to fp("""
     float4 s = float4(content.eval(p));
-    float j = floor(x / A.y);
+    float j = floor((x - frameOrg.x) / A.y);
     if (ghash(j, A.w, 1.0) >= A.z) return half4(s);
     float lj = A.x * (0.25 + 0.75 * ghash(j, A.w, 2.0));
     float4 hb = hitBelow(x, y, lj, true);

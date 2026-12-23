@@ -24,7 +24,8 @@ import kotlin.math.sin
 object GpuWarps {
     private const val MAIN = """
 half4 main(float2 p) {
-    float4 o = warp(p.x, p.y);
+    float4 o = warp(p.x - frameOrg.x, p.y - frameOrg.y);
+    o.xy += frameOrg;
     if (o.z <= 0.0) return half4(0);
     float4 s = float4(content.eval(o.xy));
     if (s.a < 0.5 / 255.0) return half4(0);

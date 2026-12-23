@@ -265,10 +265,10 @@ fun Effects.displace(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val ph = TAU * sp * ctx.t
     val kind = m.i("pattern")
     val cx = ctx.center.x; val cy = ctx.center.y
-    if (this is GpuEffects) GpuPixelOps.displace(amp, sc, ph, kind, cx, cy, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
+    if (this is GpuEffects) GpuPixelOps.displace(amp, sc, ph, kind, cx, cy, w, h, ctx.frame.left, ctx.frame.top)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
-            val u = x / sc; val v = y / sc
+            val u = (x - ctx.frame.left) / sc; val v = (y - ctx.frame.top) / sc
             val (px, py) = when (kind) {
                 1 -> {
                     // looping noise: moved around a circle in noise space

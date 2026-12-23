@@ -59,6 +59,15 @@ bool opq(float ix, float iy, float s) {
     return a8(blockAvg(ix * s, iy * s, s)) >= 128.0;
 }"""
 
+    /** [OPQ] for the grid that begins at the frame's corner (Pixel art). */
+    private const val OPQ_FRAME = """
+float2 start(float s) { float2 m = mod(frameOrg, s); return m - s * step(0.5, m); }
+bool opf(float ix, float iy, float s) {
+    float2 g = start(s) + float2(ix, iy) * s;
+    if (ix < 0.0 || iy < 0.0 || g.x >= wh.x || g.y >= wh.y) return false;
+    return a8(blockAvg(g.x, g.y, s)) >= 128.0;
+}"""
+
     val PORTS: Map<ModType, Port> = mapOf(
         // ---- GenFxStyle ----
         ModType.CROSS_STITCH to Port("""
@@ -169,15 +178,16 @@ bool opq(float ix, float iy, float s) {
         },
         ModType.PIXEL_ART to Port("""
     float s = A.x; float lv = A.y - 1.0;
-    float ix = floor(x / s); float iy = floor(y / s);
-    float4 cc = blockAvg(ix * s, iy * s, s);
+    float2 g0 = start(s);
+    float ix = floor((x - g0.x) / s); float iy = floor((y - g0.y) / s);
+    float4 cc = blockAvg(g0.x + ix * s, g0.y + iy * s, s);
     if (a8(cc) >= 128.0) {
         float3 vi = floor(cc.rgb * 255.0 + 0.5);
         float3 q = floor(floor(vi / 255.0 * lv + 0.5) * 255.0 / lv + 1e-3);
         return o4(q / 255.0, 1.0);
     }
-    if (A.z > 0.5 && (opq(ix - 1.0, iy, s) || opq(ix + 1.0, iy, s) || opq(ix, iy - 1.0, s) || opq(ix, iy + 1.0, s))) return o4(B.rgb, B.a);
-    return half4(0);""", OPQ) { g ->
+    if (A.z > 0.5 && (opf(ix - 1.0, iy, s) || opf(ix + 1.0, iy, s) || opf(ix, iy - 1.0, s) || opf(ix, iy + 1.0, s))) return o4(B.rgb, B.a);
+    return half4(0);""", OPQ_FRAME) { g ->
             f4("A", g.cellPx(0.008f, 0.05f, 3).toFloat(), g.i("levels").coerceAtLeast(2).toFloat(), b(g.p("outline") > 0.5f))
             color4("B", g.col("outline"))
         },

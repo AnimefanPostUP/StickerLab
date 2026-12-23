@@ -93,6 +93,21 @@ class ModContext(
     /** The same context at loop time [tt] (an effect's speed curve). */
     fun withTime(tt: Float) = ModContext(w, h, tt, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view, particles, rigAt, rigSettings)
 
+    /**
+     * The same context in coordinates where the frame starts at 0,0 (the room around it is at
+     * negative places), for kernels that are asked place by place: their patterns then stay put
+     * whatever the room. Only places are moved, not the layer.
+     */
+    fun atFrame(): ModContext {
+        val dx = frame.left; val dy = frame.top
+        fun pt(p: PointF) = PointF(p.x - dx, p.y - dy)
+        fun rect(r: RectF) = RectF(r.left - dx, r.top - dy, r.right - dx, r.bottom - dy)
+        return ModContext(
+            w, h, t, unit, layer, pt(center), radius, rect(bounds), keyMask, keyMatrix?.let { Matrix(it).apply { postTranslate(-dx, -dy) } },
+            { ref -> anchor(ref)?.let(::pt) }, drawBase, seed, pivot?.let(::pt), rig, moveTo, rect(frame), view?.let(::rect), particles, rigAt, rigSettings,
+        )
+    }
+
     /** The same context working on another [l]ayer (an effect turned to a free direction). */
     fun withLayer(l: Layer) = ModContext(w, h, t, unit, l, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view, particles, rigAt, rigSettings)
 
@@ -593,7 +608,7 @@ abstract class Effects(val w: Int, val h: Int) {
             ModType.RAINBOW -> {
                 val period = u * (0.15f + m.p("width") * 1.2f)
                 paint.reset(); paint.isAntiAlias = true
-                paint.shader = Patterns.stripes(RAINBOW, null, period, m.p("angle"), m.i("speed") * t * period, u)
+                paint.shader = Patterns.stripes(RAINBOW, null, period, m.p("angle"), m.i("speed") * t * period, u, ctx.frame.left, ctx.frame.top)
                 paint.alpha = (m.p("amount") * 255).roundToInt().coerceIn(0, 255)
                 c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
                 paint.shader = null
@@ -649,7 +664,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 // scrolls by whole periods per loop
                 val steps = max(1f, floor(u / period / 8f))
                 val lines = Patterns.stripes(
-                    intArrayOf(dark, dark, 0, 0), floatArrayOf(0f, 0.45f, 0.55f, 1f), period, 90f, -m.i("speed") * t * period * steps, u,
+                    intArrayOf(dark, dark, 0, 0), floatArrayOf(0f, 0.45f, 0.55f, 1f), period, 90f, -m.i("speed") * t * period * steps, u, ctx.frame.left, ctx.frame.top,
                 )
                 paint.reset(); paint.shader = lines
                 c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
@@ -1326,25 +1341,36 @@ abstract class Effects(val w: Int, val h: Int) {
     private fun glitch(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val n = m.i("speed").coerceAtLeast(1)
         val step = floor(ctx.t * n).toInt().mod(n)
-        val rng = Rng(m.i("seed") * 7919 + step * 31 + ctx.seed)
+        val seed = m.i("seed") * 7919 + step * 31 + ctx.seed
         val slices = m.i("slices").coerceAtLeast(2)
         val amt = m.p("amount")
         paint.reset(); paint.isFilterBitmap = false
-        var y = 0
         val src = Rect(); val dst = Rect()
         val tints = intArrayOf(0xFFFF0040.toInt(), 0xFF00FFFF.toInt(), 0xFF40FF00.toInt())
-        while (y < h) {
-            val hh = max(2, (h / slices * rng.range(0.3f, 1.7f)).roundToInt())
-            val shifted = rng.next() < amt
-            val dx = if (shifted) (rng.range(-1f, 1f) * amt * 0.15f * ctx.unit).roundToInt() else 0
-            src.set(0, y, w, min(h, y + hh))
-            dst.set(dx, y, w + dx, min(h, y + hh))
-            paint.colorFilter = if (shifted && rng.next() < 0.35f) {
-                ColorMatrixColorFilter(ColorMatrices.toward(tints[(rng.next() * 3).toInt().coerceIn(0, 2)], 0.45f))
-            } else null
-            ctx.layer.draw(c, src, dst, paint)
-            y += hh
+        val top = ctx.frame.top.roundToInt().coerceIn(0, h)
+        val bottom = ctx.frame.bottom.roundToInt().coerceIn(top, h)
+        val high = ctx.frame.height()
+        // [from]..[to] of the layer in slices; [up]: cut from the bottom, so they start at the frame
+        fun cut(rng: Rng, from: Int, to: Int, up: Boolean) {
+            var done = 0
+            while (done < to - from) {
+                val hh = max(2, (high / slices * rng.range(0.3f, 1.7f)).roundToInt())
+                val shifted = rng.next() < amt
+                val dx = if (shifted) (rng.range(-1f, 1f) * amt * 0.15f * ctx.unit).roundToInt() else 0
+                val y0 = if (up) max(from, to - done - hh) else from + done
+                val y1 = if (up) to - done else min(to, from + done + hh)
+                src.set(0, y0, w, y1)
+                dst.set(dx, y0, w + dx, y1)
+                paint.colorFilter = if (shifted && rng.next() < 0.35f) {
+                    ColorMatrixColorFilter(ColorMatrices.toward(tints[(rng.next() * 3).toInt().coerceIn(0, 2)], 0.45f))
+                } else null
+                ctx.layer.draw(c, src, dst, paint)
+                done += hh
+            }
         }
+        cut(Rng(seed), top, bottom, false)
+        if (top > 0) cut(Rng(seed + 7907), 0, top, true)
+        if (bottom < h) cut(Rng(seed + 15803), bottom, h, false)
         paint.colorFilter = null
         return Out.DRAWN_NO_CLIP
     }
@@ -1753,7 +1779,7 @@ abstract class Effects(val w: Int, val h: Int) {
         if (m.text.isNotBlank()) {
             val b = ctx.bounds
             val barH = max(b.height() * 0.2f, ctx.unit * 0.08f)
-            val top = min(h.toFloat() - barH, b.bottom - barH * 0.6f) + jy * 0.5f
+            val top = min(ctx.frame.bottom - barH, b.bottom - barH * 0.6f) + jy * 0.5f
             paint.reset(); paint.isAntiAlias = true
             paint.color = 0xFFD50000.toInt()
             c.drawRect(b.left + jx, top, b.right + jx, top + barH, paint)
