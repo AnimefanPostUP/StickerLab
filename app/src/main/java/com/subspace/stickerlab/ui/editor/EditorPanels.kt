@@ -752,11 +752,24 @@ val TRANSFORM_TOOLS = listOf(
 
 /** Transform tab ([onHooked]: the element was hooked onto an anchor, its motion is the next to set): where the element sits (X / Y, scale, rotation), edited by sliders or on the preview. */
 @Composable
-fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Unit, onHooked: () -> Unit = {}, middle: @Composable () -> Unit = {}) {
+fun TransformPanel(
+    ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Unit, onHooked: () -> Unit = {},
+    /** The Element tab's view shown: [ELEMENT_TRANSFORM], [ELEMENT_OWN] ([middle]) or [ELEMENT_ANCHOR]. */
+    page: Int = ELEMENT_TRANSFORM,
+    middle: @Composable () -> Unit = {},
+) {
     val el = ui.selected ?: return NoElement()
     val doc = ui.doc
     val parent = doc.element(el.parentId)
     val space = doc.spaceParent(el)
+    if (page == ELEMENT_OWN) { middle(); return }
+    if (page == ELEMENT_ANCHOR) {
+        Foldout("pivot", "Anchor" + if (el.pivot.on) " (own)" else "", Icons.Filled.MyLocation) {
+            HookRow(el, doc, vm, onHooked)
+            PivotSection(el, ui, vm, onPlace)
+        }
+        return
+    }
     if (el.kind == ElementKind.BACKGROUND) {
         Hint("A panel always fills the whole frame: it has no position. It starts empty: give it its look with effects (FX tab › Backgrounds).")
         Foldout("depth", "Depth", Icons.Filled.Layers) {
@@ -789,14 +802,6 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
             }
         }
     }
-    // the Sticker foldout sits right under Transform
-    middle()
-    if (!el.kind.folderLike && el.kind != ElementKind.BACKGROUND) {
-        Foldout("pivot", "Anchor" + if (el.pivot.on) " (own)" else "", Icons.Filled.MyLocation) {
-            HookRow(el, doc, vm, onHooked)
-            PivotSection(el, ui, vm, onPlace)
-        }
-    }
     if (parent != null) {
         Foldout("parent", "Parent: ${parent.name.ifBlank { parent.kind.label }}", Icons.Filled.Layers) {
             if (space != null && !el.kind.folderLike) {
@@ -814,6 +819,11 @@ fun TransformPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Uni
         }
     }
 }
+
+/** The Element tab's views ([TransformPanel]). */
+const val ELEMENT_TRANSFORM = 0
+const val ELEMENT_OWN = 1
+const val ELEMENT_ANCHOR = 2
 
 private val TRANSFORM_ORDER = listOf("x", "y", "scaleX", "scaleY", "scale", "rotation")
 private val TRANSFORM_KEYS = setOf("x", "y", "scale", "scaleX", "scaleY", "rotation")

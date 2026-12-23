@@ -246,6 +246,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var resourceTab by rememberSaveable { mutableStateOf(0) }
     /** Layers tab's view: 0 = Hierarchy, 1 = Depth, 2 = Timeline. */
     var layersMode by rememberSaveable { mutableIntStateOf(0) }
+    /** Element tab's view ([ELEMENT_TRANSFORM]…). */
+    var elementPage by rememberSaveable { mutableIntStateOf(ELEMENT_TRANSFORM) }
     // the Depth view previews through the camera (depth only shows there)
     LaunchedEffect(layersMode, tab) { if (tab == EditorTab.LAYERS && layersMode == 1) vm.setCameraView(true) }
     var propPath by remember { mutableStateOf<String?>(null) }
@@ -784,8 +786,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 ) { GripDots(MaterialTheme.colorScheme.onSurfaceVariant) }
                 PrimaryTabRow(
                     selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.weight(1f),
-                    // Layers draws its own line, by its view switcher
-                    divider = { if (tab != EditorTab.LAYERS) androidx.compose.material3.HorizontalDivider() },
+                    // Layers and Element draw their own line, by their view switcher
+                    divider = { if (tab != EditorTab.LAYERS && tab != EditorTab.ELEMENT) androidx.compose.material3.HorizontalDivider() },
                 ) {
                     val line = MaterialTheme.colorScheme.outlineVariant
                     tabs.forEach { t ->
@@ -884,7 +886,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 ) {
                     CompositionLocalProvider(LocalPropHost provides propHost, LocalBlendPreviews provides vm) { ProvideNodeEditor({ nodeEdit = it }) {
                         // which element the tabs edit
-                        if (tab in listOf(EditorTab.ELEMENT, EditorTab.MOTION, EditorTab.BONES, EditorTab.EFFECTS)) {
+                        // (the small hierarchy beside the panel already shows it: then only on the Element tab)
+                        if (tab == EditorTab.ELEMENT || (!prefs.miniHierarchy && tab in listOf(EditorTab.MOTION, EditorTab.BONES, EditorTab.EFFECTS))) {
                             ui.selected?.let { sel ->
                                 // the Effects tab: how many effects are on, of all (Bones not counted: own tab)
                                 val fx = if (tab == EditorTab.EFFECTS) sel.mods.filter { it.type != com.subspace.stickerlab.data.ModType.BEND } else null
@@ -959,8 +962,20 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                         "finished picture. The camera button on its row in Layers previews through it; the eye switches it off.",
                                 )
                                 CameraLensPanel(ui, vm)
-                            } else TransformPanel(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }) {
-                                ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia)
+                            } else {
+                                val el = ui.selected
+                                // a panel and a folder have no anchor of their own
+                                val anchor = el != null && !el.kind.folderLike && el.kind != ElementKind.BACKGROUND
+                                val names = listOfNotNull("Transform", el?.kind?.label ?: "Element", "Anchor".takeIf { anchor })
+                                val page = elementPage.coerceAtMost(names.lastIndex)
+                                if (el != null) {
+                                    if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
+                                    com.subspace.stickerlab.ui.common.SegmentedBar(names, page, Modifier.fillMaxWidth().padding(bottom = 4.dp)) { elementPage = it }
+                                    if (landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 4.dp))
+                                }
+                                TransformPanel(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }, page = page) {
+                                    ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia)
+                                }
                             }
                             EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true }, onBones = { tab = EditorTab.BONES })
                             EditorTab.BONES -> BonesPanel(ui, vm)
