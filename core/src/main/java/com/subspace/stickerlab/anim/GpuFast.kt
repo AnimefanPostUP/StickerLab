@@ -2,9 +2,9 @@ package com.subspace.stickerlab.anim
 
 /**
  * Newer, shorter ways through the graphics chip. Off until switched on in Settings; Settings →
- * Debug › Speedups compares each with and without, whatever the settings. Two kinds: those that
- * draw the same picture as the way they replace ([on]), and those a little off it ([approximate]),
- * which only the editor uses: an export never does ([exactly]).
+ * Debug › Speedups compares each with and without, whatever the settings. Two settings,
+ * both for the editor and exports alike: the paths that draw the same picture as the way they
+ * replace ([on]), and those a little off it ([approximate]).
  */
 object GpuFast {
     /** The setting of the same-picture paths: what those switches are when nothing is being compared. */
@@ -33,20 +33,6 @@ object GpuFast {
         textures = approximately; mesh = approximately; light = approximately
     }
 
-    private val strict = ThreadLocal<Boolean>()
-
-    /** Runs [body] with the approximate paths off on this thread ([exact]; an export's frames). */
-    fun <T> exactly(exact: Boolean, body: () -> T): T {
-        if (!exact || strict.get() == true) return body()
-        strict.set(true)
-        try { return body() } finally { strict.set(false) }
-    }
-
-    /** [textures], [mesh] and [light] as they apply to the frame this thread is drawing. */
-    val texturesNow get() = textures && strict.get() != true
-    val meshNow get() = mesh && strict.get() != true
-    val lightNow get() = light && strict.get() != true
-
-    /** Behind a kept layer's key: a layer drawn approximately is never handed to an export. */
-    val keyMark get() = if (texturesNow || meshNow || lightNow) "|approx" else ""
+    /** Behind a kept layer's key: a layer drawn one way is not taken for the other. */
+    val keyMark get() = if (textures || mesh || light) "|approx" else ""
 }

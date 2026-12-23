@@ -858,7 +858,7 @@ class FrameRenderer(
     private fun gpuFrame(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean, show: Boolean = false): Bitmap? = ShaderPool.frame {
         try {
             // whole-scene Fake time: the frame's own time turned
-            GpuFast.exactly(exact) { renderGpu(src, doc, com.subspace.stickerlab.data.FakeTime.global(doc, t), cameraFx, cameraView, show) }
+            renderGpu(src, doc, com.subspace.stickerlab.data.FakeTime.global(doc, t), cameraFx, cameraView, show)
         } catch (e: Throwable) {
             GpuFx.fail(e)
             null

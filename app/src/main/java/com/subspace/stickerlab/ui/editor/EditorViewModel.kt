@@ -530,6 +530,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var perfNanos = 0L
     private var perfCount = 0
 
+    /** The fast-path settings the kept preview frames were drawn with. */
+    private var drawnFast = com.subspace.stickerlab.anim.GpuFast.on to com.subspace.stickerlab.anim.GpuFast.approximate
+
     init {
         // the hierarchy previews follow the document (and the pictures)
         viewModelScope.launch {
@@ -568,7 +571,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     com.subspace.stickerlab.anim.LayerCache.clear()
                     imagesVersion++
                 }
-                if (s.fastGpu != com.subspace.stickerlab.anim.GpuFast.on || s.fastApproximate != com.subspace.stickerlab.anim.GpuFast.approximate) {
+                if (s.fastGpu to s.fastApproximate != drawnFast) {
+                    drawnFast = s.fastGpu to s.fastApproximate
                     com.subspace.stickerlab.anim.GpuFast.set(s.fastGpu, s.fastApproximate)
                     // drawn again the other way, so a difference shows at once
                     com.subspace.stickerlab.anim.LayerCache.clear()

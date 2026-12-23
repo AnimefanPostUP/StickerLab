@@ -117,7 +117,7 @@ object NodeGpu {
         val n = ns.cells.size
         val cols = maxOf(1, minOf(n, maxAtlas / w.coerceAtLeast(1)))
         val rows = maxOf(1, (n + cols - 1) / cols)
-        if (rows * h > maxAtlas) return (if (GpuFast.texturesNow) split(g, plan, code, env, vals, tex) else null) ?: onCpu(g, plan, code, env, vals, tex)
+        if (rows * h > maxAtlas) return (if (GpuFast.textures) split(g, plan, code, env, vals, tex) else null) ?: onCpu(g, plan, code, env, vals, tex)
         val rs = GpuPorts.make("nodes", ns.src) {
             set(this, plan, ns, env, vals, w, h)
             for (k in 0 until n) setFloatUniform("cell$k", (k % cols * w).toFloat(), (k / cols * h).toFloat(), w.toFloat(), h.toFloat())
