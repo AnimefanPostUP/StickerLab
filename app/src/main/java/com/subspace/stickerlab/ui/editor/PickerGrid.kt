@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +43,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
@@ -160,10 +165,21 @@ internal fun stripLengths(heights: List<Float>, min: Float, gap: Float, view: Fl
 }
 
 /**
+ * A scrollbar's thumb on a track of [length] px: its top and its height (at least [min]), for content
+ * scrolled to [value] of [max] seen through [view] px; null = all of it is in view.
+ */
+internal fun scrollThumb(value: Int, max: Int, view: Int, length: Float, min: Float): Pair<Float, Float>? {
+    if (max !in 1 until Int.MAX_VALUE || view <= 0 || length <= 0f) return null
+    val h = (length * view / (view.toFloat() + max)).coerceIn(minOf(min, length), length)
+    return (length - h) * (value / max.toFloat()).coerceIn(0f, 1f) to h
+}
+
+/**
  * The jump strip: a rectangle per category in its section's color ([PickerSection]), as long as the
- * section is tall relative to the others. The category scrolled to is outlined, a mark beside it
- * follows the scrolling; the strip scrolls along with the content. An icon stays in the visible part
- * of a long button.
+ * section is tall relative to the others. The category scrolled to is outlined, a line across it
+ * shows how far through it the content is; the strip scrolls along with the content. An icon stays
+ * in the visible part of a long button. At the edge of the screen a scrollbar of the whole content,
+ * which stays where it is.
  */
 @Composable
 fun PickerStrip(nav: PickerNav) {
@@ -180,7 +196,7 @@ fun PickerStrip(nav: PickerNav) {
             derivedStateOf { nav.groups.map { nav.h[it.first] }.let { hs -> stripLengths(if (null in hs) hs.map { 1f } else hs.filterNotNull(), min, gap, view) } }
         }
         val tops by remember(nav, view, density) { derivedStateOf { lens.runningFold(0f) { y, l -> y + l + gap } } }
-        val active by remember(nav) { derivedStateOf { nav.position().toInt() } }
+        val active by remember(nav) { derivedStateOf { nav.position().toInt().coerceAtMost(nav.groups.lastIndex) } }
         // where on the strip the content is scrolled to (px from its top)
         fun at(): Float {
             val pos = nav.position()
@@ -193,8 +209,10 @@ fun PickerStrip(nav: PickerNav) {
                 if (max in 1 until Int.MAX_VALUE) strip.dispatchRawDelta(y.coerceIn(0f, max.toFloat()) - strip.value)
             }
         }
+        val mark = MaterialTheme.colorScheme.onSurface
+        val thumb = MaterialTheme.colorScheme.primary
         Box(Modifier.fillMaxSize().verticalScroll(strip)) {
-            // close to the edge of the screen: just the mark fits between
+            // close to the edge of the screen: just the scrollbar fits between
             Column(Modifier.fillMaxWidth().padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
                 nav.groups.forEachIndexed { i, (name, image) ->
                     val len = lens.getOrNull(i) ?: return@forEachIndexed
@@ -202,6 +220,14 @@ fun PickerStrip(nav: PickerNav) {
                     Box(
                         Modifier.fillMaxWidth().height(with(density) { len.toDp() }).clip(RoundedCornerShape(4.dp)).background(sectionFill(i))
                             .then(if (on) Modifier.border(2.dp, sectionInk(i), RoundedCornerShape(4.dp)) else Modifier)
+                            // the line: at the button's top when its category starts, at its end when it ends (behind the icon)
+                            .drawBehind {
+                                val pos = nav.position()
+                                if (pos.toInt().coerceAtMost(lens.lastIndex) != i) return@drawBehind
+                                // (within the outline)
+                                val h = 3.dp.toPx(); val edge = 2.dp.toPx()
+                                drawRect(mark, Offset(edge, edge + (size.height - 2 * edge - h) * (pos - i).coerceIn(0f, 1f)), Size(size.width - 2 * edge, h))
+                            }
                             .combinedClickable(onClick = {
                                 val y = nav.y[name] ?: return@combinedClickable
                                 scope.launch { nav.scroll.animateScrollTo((y - 4f).toInt().coerceAtLeast(0)) }
@@ -220,12 +246,16 @@ fun PickerStrip(nav: PickerNav) {
                     }
                 }
             }
-            // the mark: at a button's top when its category starts, at its end when it ends
-            if (nav.groups.isNotEmpty()) Box(
-                Modifier.offset { IntOffset(0, (at() - 5.dp.toPx()).coerceIn(0f, ((tops.lastOrNull() ?: 0f) - gap - 10.dp.toPx()).coerceAtLeast(0f)).roundToInt()) }
-                    .size(3.dp, 10.dp).background(MaterialTheme.colorScheme.primary),
-            )
         }
+        // the scrollbar, in the gap at the left
+        Box(
+            Modifier.width(3.dp).fillMaxHeight().drawBehind {
+                val (y, h) = scrollThumb(nav.scroll.value, nav.scroll.maxValue, nav.scroll.viewportSize, size.height, 16.dp.toPx()) ?: return@drawBehind
+                val round = CornerRadius(size.width / 2)
+                drawRoundRect(thumb.copy(alpha = 0.2f), cornerRadius = round)
+                drawRoundRect(thumb, Offset(0f, y), Size(size.width, h), round)
+            },
+        )
     }
 }
 
