@@ -32,9 +32,6 @@ enum class SceneReach {
          */
         fun hasElements(t: ModType): Boolean = t in ELEMENTS
 
-        /** Weather that draws one picture across all of [ModContext.view] itself, instead of being repeated in tiles. */
-        fun drawsWholeView(t: ModType): Boolean = t == ModType.FOG || t == ModType.SUN_SHOWER || t == ModType.SANDSTORM
-
         private val ELEMENTS = setOf(
             ModType.STARFIELD, ModType.BALLOONS, ModType.PAPER_PLANES, ModType.SHOOTING_STARS, ModType.METEOR_STRIKE,
             ModType.TUMBLEWEED, ModType.JELLYFISH, ModType.BIRDS_FLYING, ModType.FISH_SCHOOL, ModType.PARTY_POPPERS,
@@ -51,9 +48,11 @@ enum class SceneReach {
         /**
          * Overlays that draw all the camera sees ([com.subspace.stickerlab.anim.ModContext.view])
          * by themselves, so they are never repeated in tiles: speed lines stay one set of lines,
-         * the word wallpaper's rows go on, the blob (bigger than the frame) is there whole.
+         * the word wallpaper's rows go on, the blob (bigger than the frame) is there whole, fog, sand
+         * and sunlit rain are one picture.
          */
-        fun drawsWholeView(t: ModType): Boolean = t == ModType.SPEED_LINES || t == ModType.WORD_WALLPAPER || t == ModType.BLOB_BACKDROP
+        fun drawsWholeView(t: ModType): Boolean = t == ModType.SPEED_LINES || t == ModType.WORD_WALLPAPER || t == ModType.BLOB_BACKDROP ||
+            t == ModType.FOG || t == ModType.SUN_SHOWER || t == ModType.SANDSTORM
 
         /** While a [SCATTERED] scene is drawn: [WIDE_SKY] for the first copy, [NO_SKY] for the others; else 0. */
         val skyPass = ThreadLocal<Int>()
