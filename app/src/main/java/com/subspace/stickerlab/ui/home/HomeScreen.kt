@@ -1,5 +1,9 @@
 package com.subspace.stickerlab.ui.home
 
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.filled.Search
 import com.subspace.stickerlab.ui.common.holdHint
 import android.graphics.Bitmap
 import android.content.Context
@@ -196,6 +200,7 @@ private const val MASS_DELETE_PHRASE = "YES Delete"
 fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, importing: Boolean) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
     val appPrefs = remember { AppPrefs.get(ctx) }
     val prefs by appPrefs.settings.collectAsState()
     val homePrefs = remember { ctx.getSharedPreferences("home", Context.MODE_PRIVATE) }
@@ -211,6 +216,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     var folders by remember { mutableStateOf<List<String>>(emptyList()) }
     var folderLooks by remember { mutableStateOf<Map<String, FolderLook>>(emptyMap()) }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val searching = query.isNotBlank()
     var viewAll by remember { mutableStateOf(homePrefs.getBoolean("viewAll", false)) }
     fun setViewAll(v: Boolean) { viewAll = v; folder = null; homePrefs.edit().putBoolean("viewAll", v).apply() }
     var sort by remember { mutableStateOf(ProjectSort.from(homePrefs.getString("sort", null))) }
@@ -234,6 +241,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     fun toggle(p: LabItem) { selection = if (p.id in selection) selection - p.id else selection + p.id }
     BackHandler(enabled = settingsOpen || faqOpen) { settingsOpen = false; faqOpen = false }
     BackHandler(enabled = !settingsOpen && !faqOpen && folder != null) { folder = null }
+    BackHandler(enabled = !settingsOpen && !faqOpen && searching) { query = "" }
     BackHandler(enabled = !settingsOpen && !faqOpen && selecting) { endSelect() }
 
     LifecycleResumeEffect(Unit) { reload++; onPauseOrDispose { } }
@@ -399,8 +407,17 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
         if (newOpen) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface, label = "bar",
     )
     val sorted = remember(items, sort) { items.sortedWith(sort.comparator) }
-    val shown = if (viewAll) sorted else sorted.filter { it.meta.folder == folder }
-    val shownFolders = if (viewAll || folder != null) emptyList() else folders
+    // a search looks through every project, whatever folder is open
+    val shown = when {
+        searching -> sorted.filter { found(query, it.meta.title, it.meta.folder) }
+        viewAll -> sorted
+        else -> sorted.filter { it.meta.folder == folder }
+    }
+    val shownFolders = when {
+        searching -> folders.filter { found(query, it) }
+        viewAll || folder != null -> emptyList()
+        else -> folders
+    }
     Scaffold(
         topBar = {
             if (selecting) {
@@ -559,6 +576,20 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                         }) { Icon(Icons.Filled.GridView, "$columns columns – tap for more") }
                     }
                 }
+                if (items.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp),
+                        singleLine = true,
+                        shape = RoundedCornerShape(28.dp),
+                        placeholder = { Text("Search projects", maxLines = 1) },
+                        leadingIcon = { Icon(Icons.Filled.Search, null) },
+                        trailingIcon = if (query.isEmpty()) null else ({ IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear search") } }),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                    )
+                }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
                     modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp),
@@ -586,7 +617,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                         Box(Modifier.dropTarget(drag, "tile:$f", target)) {
                             FolderEntry(
                                 f, count, columns, folderLooks[f], hovered = drag.active && drag.hover == target,
-                                onOpen = { folder = f }, onMenu = { folderMenu = f },
+                                onOpen = { query = ""; focus.clearFocus(); folder = f }, onMenu = { folderMenu = f },
                                 holdMark = f == shownFolders.first(),
                             )
                             DropdownMenu(expanded = folderMenu == f, onDismissRequest = { folderMenu = null }) {
@@ -624,7 +655,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                         )
                         Box {
                             ProjectTile(
-                                p, folderLabel = p.meta.folder.takeIf { viewAll },
+                                p, folderLabel = p.meta.folder.takeIf { viewAll || searching },
                                 holdMark = p === shown.first(),
                                 selected = p.id in selection, selecting = selecting,
                                 dragged = drag.active && p.id in drag.ids, gesture = gesture,
@@ -651,7 +682,17 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             }
                         }
                     }
-                    if (folder != null && shown.isEmpty()) {
+                    if (searching && shown.isEmpty() && shownFolders.isEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                "Nothing is named “${query.trim()}”.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 24.dp, horizontal = 8.dp),
+                            )
+                        }
+                    }
+                    if (!searching && folder != null && shown.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 "This folder is empty. Drag animations onto the folder (long-press, then move) or use " +
