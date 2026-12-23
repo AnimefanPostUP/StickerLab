@@ -142,6 +142,10 @@ data class AppSettings(
      * the effect open in the Effects tab. Exports always draw everything.
      */
     val performanceMode: Boolean = false,
+    /** The editor's preview draws effects made of many copies with fewer of them ([DraftPreview]). Exports never do. */
+    val draftPreview: Boolean = false,
+    /** Experimental: the shorter ways through the graphics chip ([com.subspace.stickerlab.anim.GpuFast]); same pictures. */
+    val fastGpu: Boolean = false,
     /** Power save: the editor renders the loop's frames ahead only while it plays; paused, only the frame shown. */
     val powerSave: Boolean = false,
     /** Add-effect menu: every effect shows its cached preview (on the logo), none is drawn on the sticker. */

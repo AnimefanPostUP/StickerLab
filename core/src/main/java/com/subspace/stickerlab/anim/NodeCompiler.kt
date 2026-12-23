@@ -5,29 +5,35 @@ import com.subspace.stickerlab.data.NodeGraph
 
 /** A step of a [NodePlan] (docs/node-effects.md §3.3). */
 sealed class NodeStage {
+    /** The image the stage draws. */
+    abstract val out: Int
     /** The field [v] (straight rgba) rendered into image [out]. */
-    class Field(val out: Int, val v: V) : NodeStage()
+    class Field(override val out: Int, val v: V) : NodeStage()
     /** Image [src] blurred by [rx] / [ry] px (uniform values) into image [out]. */
-    class Blur(val src: Int, val out: Int, val rx: Int, val ry: Int) : NodeStage()
+    class Blur(val src: Int, override val out: Int, val rx: Int, val ry: Int) : NodeStage()
     /**
      * Image [src] through the effect stack of node [node] into image [out]. The effects are read
      * when the frame is drawn ([NodeEnv.stack]), not compiled in: their values change without a
      * new plan, and the renderer runs them as it runs an element's ([Effects.applyNested]).
      * [ov]: driven values set for this run ([EffectDrives.apply]).
      */
-    class Stack(val src: Int, val out: Int, val node: String, val ov: List<EffectDrives.Override> = emptyList()) : NodeStage()
+    class Stack(val src: Int, override val out: Int, val node: String, val ov: List<EffectDrives.Override> = emptyList()) : NodeStage()
     /**
      * A Shader node ([ShaderNode]): the pictures [srcs] (iChannel0..3, -1 = none) through the node's
      * shader into image [out]. [unis]: the shader's uniforms as plan values. GPU only (the CPU passes channel 0 on).
      */
-    class Shader(val srcs: IntArray, val out: Int, val def: com.subspace.stickerlab.data.ShaderDef, val unis: List<ShUni>) : NodeStage()
+    class Shader(val srcs: IntArray, override val out: Int, val def: com.subspace.stickerlab.data.ShaderDef, val unis: List<ShUni>) : NodeStage()
 }
 
 /**
  * What a field stage runs: the per-pixel instructions it needs ([list], in order), the per-frame
  * values they read ([uniforms]) and the images they sample ([images]).
  */
-class StageCode(val v: V, val list: IntArray, val uniforms: IntArray, val images: IntArray)
+class StageCode(
+    val v: V, val list: IntArray, val uniforms: IntArray, val images: IntArray,
+    /** Every field the code computes, [v] first (more than one only for [NodeViews], on the CPU). */
+    val all: List<V> = listOf(v),
+)
 
 /**
  * A compiled graph: the IR, the stages to run in order, and the result: the field [out] or, when
@@ -49,7 +55,61 @@ class NodePlan(
     val grabs: Map<String, Int> = emptyMap(),
     /** The first of the stages only grab passes need (not the result): run only when one of them is read. */
     val grabStages: Int = Int.MAX_VALUE,
+    /** Other nodes' results as the preview shows them, by node id: a field, or (≥ 0) an image as it is ([NodeViews]). */
+    val views: Map<String, Pair<V, Int>> = emptyMap(),
 ) {
+    /**
+     * The stages whose result differs between the passes of a Repeat node (they read its index,
+     * themselves or through what they read); the others are drawn once for all passes. Data nodes
+     * count as differing (a particle can be picked by the index).
+     */
+    val perPass: BooleanArray by lazy {
+        val stage = BooleanArray(stages.size)
+        val v = BooleanArray(ir.size)
+        fun img(i: Int) = i >= 0 && (ir.images[i] as? ImgSrc.Stage)?.let { stage[it.n] } == true
+        // stages read only earlier ones, and values only earlier values and stages: this settles
+        do {
+            var changed = false
+            for (i in 0 until ir.size) if (!v[i]) {
+                v[i] = when (ir.ops[i]) {
+                    Op.IN -> ir.inputs[ir.aux[i]].let { it is InSrc.Data || (it is InSrc.Builtin && it.b == NodeBuiltin.ITER) }
+                    Op.SAMPLE -> img(ir.aux[i]) || ir.args[i].any { v[it] }
+                    else -> ir.args[i].any { v[it] }
+                }
+                if (v[i]) changed = true
+            }
+            stages.forEachIndexed { k, s ->
+                if (!stage[k] && when (s) {
+                        is NodeStage.Field -> (0 until 4).any { v[s.v[it]] }
+                        is NodeStage.Blur -> img(s.src) || v[s.rx] || v[s.ry]
+                        is NodeStage.Stack -> img(s.src) || s.ov.any { v[it.t] }
+                        is NodeStage.Shader -> s.srcs.any(::img) || s.unis.any { u -> u.idx.any { v[it] } }
+                    }
+                ) { stage[k] = true; changed = true }
+            }
+        } while (changed)
+        stage
+    }
+
+    /** The stages (in order) that images [imgs] and the images fields [fields] read are made by. */
+    fun stagesFor(fields: List<V>, imgs: List<Int>): List<NodeStage> {
+        val need = BooleanArray(stages.size)
+        val todo = ArrayDeque(imgs)
+        for (f in fields) todo.addAll(code(f).images.asList())
+        while (todo.isNotEmpty()) {
+            val n = (ir.images.getOrNull(todo.removeLast()) as? ImgSrc.Stage)?.n ?: continue
+            if (need[n]) continue
+            need[n] = true
+            when (val s = stages[n]) {
+                is NodeStage.Field -> todo.addAll(code(s.v).images.asList())
+                is NodeStage.Blur -> todo += s.src
+                is NodeStage.Stack -> todo += s.src
+                is NodeStage.Shader -> todo.addAll(s.srcs.asList())
+            }
+        }
+        return stages.filterIndexed { i, _ -> need[i] }
+    }
+
     /** The stages to run ([withGrabs]: those only grab passes need, too). */
     fun run(withGrabs: Boolean): List<NodeStage> = if (withGrabs || grabStages >= stages.size) stages else stages.subList(0, grabStages)
 
@@ -58,11 +118,16 @@ class NodePlan(
     /** The stage code of field [v] (made once). */
     fun code(v: V): StageCode = synchronized(codes) { codes.getOrPut(v) { makeCode(v) } }
 
-    private fun makeCode(v: V): StageCode {
+    /** The code of several fields at once: what they share is computed once ([StageCode.all]). */
+    fun code(vs: List<V>): StageCode = makeCode(vs)
+
+    private fun makeCode(v: V): StageCode = makeCode(listOf(v))
+
+    private fun makeCode(vs: List<V>): StageCode {
         val need = BooleanArray(ir.size)
         val uni = LinkedHashSet<Int>()
         val todo = ArrayDeque<Int>()
-        for (i in 0 until 4) todo += v[i]
+        for (v in vs) for (i in 0 until 4) todo += v[i]
         while (todo.isNotEmpty()) {
             val x = todo.removeLast()
             if (!ir.vary[x]) { uni += x; continue }
@@ -72,7 +137,7 @@ class NodePlan(
         }
         val list = (0 until ir.size).filter { need[it] }.toIntArray()
         val images = list.filter { ir.ops[it] == Op.SAMPLE }.map { ir.aux[it] }.distinct().toIntArray()
-        return StageCode(v, list, uni.toIntArray(), images)
+        return StageCode(vs[0], list, uni.toIntArray(), images, vs)
     }
 
     /** The per-frame values: every value that does not vary per pixel (see docs §3.2); [tup]: results of multi-result operations. */
@@ -108,6 +173,9 @@ object NodeCompiler {
      * are listed in [NodePlan.errors] and the plan draws what it can.
      */
     fun compile(g: NodeGraph, prop: (node: String, key: String) -> Int): NodePlan = Build(g, prop).run()
+
+    /** [g] with the results of nodes [views] too ([NodePlan.views]). */
+    fun compile(g: NodeGraph, views: List<String>, prop: (node: String, key: String) -> Int): NodePlan = Build(g, prop).run(views)
 
     /** The type output [out] of node [id] gives (Reroute: what comes in), for the editor's wires. */
     fun outType(g: NodeGraph, id: String, out: String, depth: Int = 0): ST {
@@ -355,11 +423,10 @@ object NodeCompiler {
             override fun error(msg: String) = err(node.id, msg)
         }
 
-        fun run(): NodePlan {
-            val layer = ir.image(ImgSrc.Layer)
+        /** What the plan shows with node [view] previewed (null: the Output): a field, or an image as it is (≥ 0). */
+        fun shown(view: GNode?, layer: Int): Pair<V, Int> {
             var outImg = -1
-            val view = g.view?.let { nodes[it] }
-            val out: V = try {
+            val out: V = run {
                 if (view != null && view.type != NodeLib.OUTPUT) {
                     // the Preview node: what is linked into it; any other node: its first output
                     val o = if (view.type == NodeLib.VIEWER) link(view.id, "in")?.let { outputOf(it.from, it.out) }
@@ -377,14 +444,24 @@ object NodeCompiler {
                         if (b.linked("alpha")) V(cc.x, cc.y, cc.z, b.f("alpha")) else cc
                     }
                 }
-            } catch (e: RuntimeException) {
-                // a node definition failed: show the element unchanged and say so
-                errors["graph"] = "Could not build: ${e.message}"
-                stages.clear(); outImg = -1
-                nb0(layer)
             }
             // only an image as it is: drawn without a last shader
             if (outImg < 0) identity(out)?.let { outImg = it }
+            return out to outImg
+        }
+
+        fun run(viewIds: List<String> = emptyList()): NodePlan {
+            val layer = ir.image(ImgSrc.Layer)
+            val (out, outImg) = try { shown(g.view?.let { nodes[it] }, layer) } catch (e: RuntimeException) {
+                // a node definition failed: show the element unchanged and say so
+                errors["graph"] = "Could not build: ${e.message}"
+                stages.clear()
+                nb0(layer).let { it to (identity(it) ?: -1) }
+            }
+            // (one that fails is left out: drawn on its own then, which says what is wrong)
+            val views = if ("graph" in errors) emptyMap() else viewIds.mapNotNull { id ->
+                nodes[id]?.let { n -> runCatching { id to shown(n, layer) }.getOrNull() }
+            }.toMap()
             // a Repeat node: the whole graph drawn Count times, its Index set for each pass
             var repeat = -1; var firstOnTop = false
             val reps = g.nodes.filter { it.type == ExtraNodes.REPEAT && !it.muted }
@@ -406,7 +483,7 @@ object NodeCompiler {
             val grabStages = stages.size
             val grabs = HashMap<String, Int>()
             for (n in g.nodes) if (n.type == com.subspace.stickerlab.data.Grabs.STORE && !n.muted) runCatching { nb(n)?.img("image") }.getOrNull()?.let { grabs[n.id] = it }
-            return NodePlan(ir, stages.toList(), out, outImg, errors, repeat, firstOnTop, depth, grabs, grabStages)
+            return NodePlan(ir, stages.toList(), out, outImg, errors, repeat, firstOnTop, depth, grabs, grabStages, views)
         }
 
         /**

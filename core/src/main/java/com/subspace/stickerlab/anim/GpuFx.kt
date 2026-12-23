@@ -112,7 +112,7 @@ object GpuFx {
         drawn.get()!![0]++
         if (!enabled || broken || w <= 0 || h <= 0) return null
         if (parallel && NativeCore.available && android.os.Build.VERSION.SDK_INT >= 34) {
-            return try { renderOwn(w, h, effect, draw) } catch (t: Throwable) { fail(t); null }
+            return try { renderOwn(w, h, effect, draw = draw) } catch (t: Throwable) { fail(t); null }
         }
         return try {
             val asked = System.nanoTime()
@@ -243,7 +243,7 @@ object GpuFx {
         )
     }
 
-    private fun giveBack(b: HardwareBuffer) {
+    internal fun giveBack(b: HardwareBuffer) {
         val key = (b.width.toLong() shl 32) or b.height.toLong()
         synchronized(frameBuffers) {
             // the pool follows the current sizes: other sizes go when a new one comes in
@@ -253,8 +253,48 @@ object GpuFx {
         }
     }
 
+    /** What [read] gives: the [pixels], and the same [picture] on the GPU ([buffer] goes to [giveBack] when nothing draws it any more). */
+    class Read(val pixels: Bitmap, val picture: Bitmap, val buffer: HardwareBuffer)
+
+    /** As [render], with the picture kept on the GPU too, so it can be drawn on without an upload; null = not here (use [render]). */
+    fun read(w: Int, h: Int, draw: (Canvas) -> Unit): Read? {
+        if (!available || !parallel || !NativeCore.available || android.os.Build.VERSION.SDK_INT < 34 || w <= 0 || h <= 0) return null
+        drawn.get()!![0]++
+        return try {
+            var kept: HardwareBuffer? = null
+            val px = renderOwn(w, h, null, { kept = it }, draw)
+            val hw = Bitmap.wrapHardwareBuffer(kept!!, ColorSpace.get(ColorSpace.Named.SRGB)) ?: throw IllegalStateException("wrap failed")
+            Read(px, hw, kept!!)
+        } catch (t: Throwable) {
+            fail(t)
+            null
+        }
+    }
+
+    /**
+     * [node] ([w] × [h]) as a finished frame to be shown: a hardware bitmap that owns its memory
+     * (nothing to free), never read back. In turn with the other frames ([gate]), the [live] one
+     * first. Null = not here, or it failed: [node] is empty then, record it again.
+     */
+    fun frame(node: RenderNode, w: Int, h: Int): Bitmap? {
+        if (!available || framesBroken || android.os.Build.VERSION.SDK_INT < 34) return null
+        drawn.get()!![0]++
+        return try {
+            gate.acquire(isLive())
+            val (buffer, bmp) = try { keepOwn(node, w, h) } finally { gate.release() }
+            buffer.close() // the bitmap has its own hold on it
+            bmp
+        } catch (t: Throwable) {
+            framesBroken = true
+            Log.w(TAG, "a frame could not stay on the GPU, reading them back from now on", t)
+            null
+        }
+    }
+    @Volatile private var framesBroken = false
+
+    /** [keep]: takes the buffer drawn into (else it is used again for the next frame). */
     @androidx.annotation.RequiresApi(34)
-    private fun renderOwn(w: Int, h: Int, effect: RenderEffect?, draw: (Canvas) -> Unit): Bitmap {
+    private fun renderOwn(w: Int, h: Int, effect: RenderEffect?, keep: ((HardwareBuffer) -> Unit)? = null, draw: (Canvas) -> Unit): Bitmap {
         val r0 = System.nanoTime()
         val root = RenderNode("frame").apply { setPosition(0, 0, w, h); setRenderEffect(effect) }
         val c = root.beginRecording(w, h)
@@ -284,7 +324,7 @@ object GpuFx {
             }
             return out
         } finally {
-            if (back) giveBack(buffer) else buffer.close()
+            if (!back) buffer.close() else if (keep != null) keep(buffer) else giveBack(buffer)
         }
     }
 

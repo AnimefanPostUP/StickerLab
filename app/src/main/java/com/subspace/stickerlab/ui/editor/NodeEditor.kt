@@ -496,7 +496,20 @@ internal fun NodeEditorPanel(
         return Offset(nx - x, ny - y)
     }
     fun shift(id: String): Offset = moving?.takeIf { id in it.first }?.second?.let { snapped(id, it) } ?: Offset.Zero
-    val view = ScopeView(graph, sc, ::layoutOf, ::shift)
+    // what is shown: made again only when the graph, its settings or a card's measured size change or cards move
+    // (derived: it follows the states the layouts read), not when the view does
+    val viewState = remember(ed, graph, m.params, sc, grid, com.subspace.stickerlab.ui.common.SliderLook.compact) {
+        // the cards that stay put while others move keep their layout (the stacks' sizes are measured: always read)
+        val kept = java.util.IdentityHashMap<GNode, NodeLayout>()
+        val here = graph.nodes.associateBy { it.id }
+        androidx.compose.runtime.derivedStateOf {
+            ScopeView(graph, sc, { n ->
+                if (here[n.id] !== n || n.type == NodeLib.EFFECTS || n.type == com.subspace.stickerlab.anim.MotionNodes.STACK) layoutOf(n)
+                else kept.getOrPut(n) { layoutOf(n) }
+            }, ::shift)
+        }
+    }
+    val view by viewState
     fun viewNow() = ScopeView(ed.graph(), sc, ::layoutOf, ::shift)
     /** [insetNode], with room made for it (View options › Insert moves the nodes before). */
     fun inset(g: NodeGraph, l: GLink, id: String, at: Offset): NodeGraph {
@@ -1149,23 +1162,27 @@ internal fun NodeEditorPanel(
             ) {
                 val style = graph.lineStyle
                 val selReal = remember(selection, graph, sc) { view.realNodes(selection) }
-                val routes = view.shown().map { (l, e) ->
-                    val lane = laneDrag?.takeIf { it.first.same(l) }?.second ?: l.lane
-                    Triple(l, e, wireCorners(e.first, e.second, lane, graph.styleOf(l), view.vert(l).first, view.vert(l).second, graph.wireSlope))
-                }
+                // (the view moves without composing or routing again: only drawing and placing read pan and zoom)
+                val wires by remember(viewState) { androidx.compose.runtime.derivedStateOf { Wires(viewState.value, laneDrag) } }
+                val routes = wires.routes
                 Canvas(Modifier.fillMaxSize()) {
                     // the dot grid, moving with the canvas
                     val step = 24f * density * zoom
                     if (step > 6f) {
+                        val dots = ArrayList<Offset>()
                         var x = pan.x % step; while (x < this.size.width) {
-                            var y = pan.y % step; while (y < this.size.height) { drawCircle(dot, (if (grid) 1.6f else 1.2f) * density, Offset(x, y)); y += step }
+                            var y = pan.y % step; while (y < this.size.height) { dots += Offset(x, y); y += step }
                             x += step
                         }
+                        // all in one go: hundreds of them, every frame the view moves
+                        drawPoints(dots, androidx.compose.ui.graphics.PointMode.Points, dot, strokeWidth = (if (grid) 3.2f else 2.4f) * density, cap = StrokeCap.Round)
                     }
-                    val ups = uprightsOf(routes.filter { graph.styleOf(it.first) != NodeGraph.WIRE_CURVED }.map { it.third })
-                    for ((l, _, c) in routes) {
-                        val from = if (graph.plainWires) plain else typeColor(NodeCompiler.outType(graph, l.from, l.out))
-                        val to = if (graph.plainWires) plain else graph.node(l.to)?.let { NodeLib.of(it)?.input(l.input)?.type }?.let { if (it == ST.ANY) null else typeColor(it) } ?: from
+                    // what of the canvas is on screen, with room for a wire's glow and hops
+                    val sight = Rect(toWorld(Offset.Zero), toWorld(Offset(this.size.width, this.size.height))).inflate(12f)
+                    for ((l, _, c, fromType, toType) in routes) {
+                        if (!wireBox(c, graph.styleOf(l)).overlaps(sight)) continue
+                        val from = if (graph.plainWires) plain else typeColor(fromType)
+                        val to = if (graph.plainWires) plain else typeColor(toType)
                         val bad = l in loops || l.to in errors
                         val glow = when {
                             selLink?.same(l) == true -> YELLOW
@@ -1173,7 +1190,7 @@ internal fun NodeEditorPanel(
                             l.from in selReal || l.to in selReal -> accent
                             else -> null
                         }
-                        drawWire(c, graph.styleOf(l), if (bad) Color(0xFFE5484D) else from, if (bad) Color(0xFFE5484D) else to, density * zoom, ::toScreen, ups, glow,
+                        drawWire(c, graph.styleOf(l), if (bad) Color(0xFFE5484D) else from, if (bad) Color(0xFFE5484D) else to, density * zoom, ::toScreen, wires.uprights, glow,
                             dashed = graph.node(l.to)?.type == NodeLib.VIEWER)
                     }
                     // the preview circle's stub: dotted, from the output to the circle
@@ -1202,7 +1219,7 @@ internal fun NodeEditorPanel(
                         }
                     }
                 }
-                if (!sideActive) NodeThumbsLayer(view.nodes, thumbs, selOne, zoom, ::toScreen, (doc.output.delayCs * doc.output.frames * 10L).coerceAtLeast(200L))
+                if (!sideActive) NodeThumbsLayer(view.nodes, thumbs, selOne, { zoom }, ::toScreen, (doc.output.delayCs * doc.output.frames * 10L).coerceAtLeast(200L))
                 val sockPick = SockPick(selSock) { r -> selSock = if (r.input && selSock == r) null else r; selLink = null }
                 // a Math / Vector operation dragged onto another such card: moved there, at the place under the finger
                 val stepDrop: (String, String, Offset) -> Boolean = { from, step, root ->
@@ -1223,7 +1240,7 @@ internal fun NodeEditorPanel(
                 for (lay in view.nodes) key(lay.n.id) {
                     val n = lay.n
                     NodeCard(
-                        lay, ed, m, toScreen(Offset(n.x, n.y)), zoom, n.id in selection && mode != EdMode.SELECT, errors[n.id],
+                        lay, ed, m, { toScreen(Offset(n.x, n.y)) }, { zoom }, n.id in selection && mode != EdMode.SELECT, errors[n.id],
                         linked = graph.links.filter { it.to == n.id }.map { it.input }.toSet(),
                         onSelect = { tapItem(n.id) },
                         onMove = { d -> moveItem(n.id, d) },
@@ -1240,7 +1257,7 @@ internal fun NodeEditorPanel(
                 for (gl in view.groups) key(gl.gr.id) {
                     val gr = gl.gr
                     GroupCard(
-                        gl, view, ed, m, toScreen(Offset(gl.x, gl.y)), zoom, gr.id in selection && mode != EdMode.SELECT, mode == EdMode.SELECT && gr.id in selection,
+                        gl, view, ed, m, { toScreen(Offset(gl.x, gl.y)) }, { zoom }, gr.id in selection && mode != EdMode.SELECT, mode == EdMode.SELECT && gr.id in selection,
                         error = errors.keys.any { graph.inGroup(it, gr.id) },
                         onSelect = { tapItem(gr.id) },
                         onMove = { d -> moveItem(gr.id, d) },
@@ -1255,7 +1272,7 @@ internal fun NodeEditorPanel(
                 }
                 for ((pl, id) in listOfNotNull(view.inCard?.let { it to SCOPE_IN }, view.outCard?.let { it to SCOPE_OUT })) key(id) {
                     PortCard(
-                        pl, toScreen(Offset(pl.x, pl.y)), zoom,
+                        pl, { toScreen(Offset(pl.x, pl.y)) }, { zoom },
                         onMove = { d -> moveItem(id, d) }, onMoveEnd = { moveEnd() },
                         onWireStart = { k -> startWire(id, k, id == SCOPE_OUT) },
                         onWireMove = { d -> wire = wire?.let { it.copy(end = it.end + d) } },
@@ -1271,20 +1288,10 @@ internal fun NodeEditorPanel(
                 }
                 // the preview: a circle on the start of the previewed output's wire (tap: the preview goes)
                 previewMark(graph, view)?.let { (vid, at) ->
-                    val s = toScreen(at)
-                    val r = 9f * zoom
-                    val on = graph.view == vid
-                    Box(
-                        Modifier.offset { androidx.compose.ui.unit.IntOffset((s.x - r * density).roundToInt(), (s.y - r * density).roundToInt()) }
-                            .size((2 * r).dp).shadow(3.dp, CircleShape).clip(CircleShape)
-                            .background(if (on) Color(0xFFB69DF8) else MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
-                            .clickable {
-                                ed.setGraph(false) { g -> g.without(vid).copy(view = if (g.view == vid) null else g.view) }
-                                if (lastView == vid) lastView = null
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Filled.Visibility, "Remove the preview", Modifier.size((11f * zoom).dp), tint = if (on) Color(0xFF21005D) else MaterialTheme.colorScheme.onSurfaceVariant) }
+                    PreviewMark(graph.view == vid, { toScreen(at) }, { zoom }) {
+                        ed.setGraph(false) { g -> g.without(vid).copy(view = if (g.view == vid) null else g.view) }
+                        if (lastView == vid) lastView = null
+                    }
                 }
                 // a handle on every wire (the normal mode and the Adjust tool): on its upright part
                 // drag = its lane; tap = the wire picked (the Delete button removes it). Curved wires: at their middle, tap only.
@@ -1292,7 +1299,6 @@ internal fun NodeEditorPanel(
                     for ((l, e, c) in routes) {
                         val lane = if (graph.styleOf(l) == NodeGraph.WIRE_CURVED || view.vert(l) != (NodeSides.RIGHT to NodeSides.LEFT)) null else laneHandle(c)
                         val h = lane ?: wirePolyline(e.first, e.second, l.lane, graph.styleOf(l), view.vert(l).first, view.vert(l).second, graph.wireSlope).let(::polyMiddle)
-                        val s = toScreen(h)
                         val on = selLink?.same(l) == true
                         // inset: the circles are targets, so they are bigger
                         val small = mode == EdMode.NORMAL && !on && insetFor == null
@@ -1305,7 +1311,7 @@ internal fun NodeEditorPanel(
                             } else { selLink = if (selLink?.same(l) == true) null else l; selection = emptySet() }
                         })
                         Box(
-                            Modifier.offset { androidx.compose.ui.unit.IntOffset((s.x - 11 * density).roundToInt(), (s.y - 11 * density).roundToInt()) }.size(22.dp)
+                            Modifier.offset { val s = toScreen(h); androidx.compose.ui.unit.IntOffset((s.x - 11 * density).roundToInt(), (s.y - 11 * density).roundToInt()) }.size(22.dp)
                                 .pointerInput(l.from, l.out, l.to, l.input) {
                                     detectTapGestures { tapped() }
                                 }
@@ -2094,7 +2100,7 @@ internal fun ProvideNodeEditor(onOpen: (Pair<String, String>) -> Unit, content: 
  * node's bigger (and, when it is a loop, playing over [loopMs]). Taps pass through to the canvas.
  */
 @Composable
-private fun NodeThumbsLayer(nodes: List<NodeLayout>, thumbs: NodeThumbView, selected: String?, zoom: Float, toScreen: (Offset) -> Offset, loopMs: Long) {
+private fun NodeThumbsLayer(nodes: List<NodeLayout>, thumbs: NodeThumbView, selected: String?, zoom: () -> Float, toScreen: (Offset) -> Offset, loopMs: Long) {
     if (thumbs.stills.isEmpty() && thumbs.live == null) return
     val density = LocalDensity.current.density
     val live = thumbs.live?.takeIf { it.first == selected }?.second
@@ -2111,11 +2117,13 @@ private fun NodeThumbsLayer(nodes: List<NodeLayout>, thumbs: NodeThumbView, sele
         val still = thumbs.stills[id]
         if (still == null && !(sel && live != null)) continue
         val edge = if (sel) max(lay.w * 0.75f, 72f) else 52f
-        val s = toScreen(Offset(lay.n.x, lay.n.y - edge - (if (lay.topUsed) 14f else 4f)))
         Box(
             Modifier
-                .offset { androidx.compose.ui.unit.IntOffset(s.x.roundToInt(), s.y.roundToInt()) }
-                .size((edge * zoom).dp)
+                .offset {
+                    val s = toScreen(Offset(lay.n.x, lay.n.y - edge - (if (lay.topUsed) 14f else 4f)))
+                    androidx.compose.ui.unit.IntOffset(s.x.roundToInt(), s.y.roundToInt())
+                }
+                .size((edge * zoom()).dp)
                 .clip(shape)
                 .background(Color(0xFF202020))
                 .border(if (sel) 1.5.dp else 1.dp, if (sel) accent else frame, shape),
@@ -2125,6 +2133,21 @@ private fun NodeThumbsLayer(nodes: List<NodeLayout>, thumbs: NodeThumbView, sele
             else if (still != null) androidx.compose.foundation.Image(still, null, Modifier.fillMaxSize(), filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
         }
     }
+}
+
+/** The circle on the start of the previewed output's wire, its middle at [at] (px); [on]: the preview is on. */
+@Composable
+private fun PreviewMark(on: Boolean, at: () -> Offset, zoom: () -> Float, onTap: () -> Unit) {
+    val density = LocalDensity.current.density
+    val r = 9f * zoom()
+    Box(
+        Modifier.offset { val s = at(); androidx.compose.ui.unit.IntOffset((s.x - r * density).roundToInt(), (s.y - r * density).roundToInt()) }
+            .size((2 * r).dp).shadow(3.dp, CircleShape).clip(CircleShape)
+            .background(if (on) Color(0xFFB69DF8) else MaterialTheme.colorScheme.surfaceContainerHighest)
+            .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+            .clickable(onClick = onTap),
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Filled.Visibility, "Remove the preview", Modifier.size((11f * zoom()).dp), tint = if (on) Color(0xFF21005D) else MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 
 /** A dark checkerboard behind a picture's transparent parts. */

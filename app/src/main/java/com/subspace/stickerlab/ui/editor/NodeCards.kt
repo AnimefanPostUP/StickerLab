@@ -670,10 +670,13 @@ internal fun SocketDot(
     }
 }
 
-/** A card's place on the screen: at [screen] (px), drawn [zoom] times its size, [pad] dp of room around it for its sockets. */
-internal fun Modifier.cardAt(screen: Offset, zoom: Float, density: Float, pad: Float, w: Float): Modifier = this
-    .offset { IntOffset((screen.x - pad * density * zoom).roundToInt(), screen.y.roundToInt()) }
-    .graphicsLayer { scaleX = zoom; scaleY = zoom; transformOrigin = TransformOrigin(0f, 0f) }
+/**
+ * A card's place on the screen: at [screen] (px), drawn [zoom] times its size, [pad] dp of room around it for its sockets.
+ * Both are read when it is placed and drawn, not when it is composed: moving the view composes nothing again.
+ */
+internal fun Modifier.cardAt(screen: () -> Offset, zoom: () -> Float, density: Float, pad: Float, w: Float): Modifier = this
+    .offset { val s = screen(); IntOffset((s.x - pad * density * zoom()).roundToInt(), s.y.roundToInt()) }
+    .graphicsLayer { scaleX = zoom(); scaleY = zoom(); transformOrigin = TransformOrigin(0f, 0f) }
     .width((w + 2 * pad).dp)
 
 /** How many fingers are on the node canvas (the canvas counts them before its cards see a move; one canvas is shown at a time). */
@@ -746,8 +749,8 @@ internal fun NodeCard(
     lay: NodeLayout,
     ed: NodeEd,
     m: VisualMod,
-    screen: Offset,
-    zoom: Float,
+    screen: () -> Offset,
+    zoom: () -> Float,
     selected: Boolean,
     error: String?,
     linked: Set<String>,
@@ -877,7 +880,7 @@ internal fun NodeCard(
         // the error under the selected card
         Text(
             error, fontSize = 10.sp, color = Color(0xFFE5484D), maxLines = 3,
-            modifier = Modifier.offset { IntOffset(screen.x.roundToInt(), (screen.y + (lay.h + 4f) * density * zoom).roundToInt()) }.width((lay.w * zoom).dp),
+            modifier = Modifier.offset { val s = screen(); IntOffset(s.x.roundToInt(), (s.y + (lay.h + 4f) * density * zoom()).roundToInt()) }.width((lay.w * zoom()).dp),
         )
     }
 }
@@ -888,7 +891,7 @@ internal fun NodeCard(
  */
 @Composable
 private fun PillCard(
-    lay: NodeLayout, ed: NodeEd, screen: Offset, zoom: Float, selected: Boolean,
+    lay: NodeLayout, ed: NodeEd, screen: () -> Offset, zoom: () -> Float, selected: Boolean,
     onSelect: () -> Unit, onMove: (Offset) -> Unit, onMoveEnd: () -> Unit,
     onWireStart: (key: String, input: Boolean) -> Unit, onWireMove: (Offset) -> Unit, onWireEnd: () -> Unit,
 ) {

@@ -57,8 +57,8 @@ internal fun GroupCard(
     v: ScopeView,
     ed: NodeEd,
     m: VisualMod,
-    screen: Offset,
-    zoom: Float,
+    screen: () -> Offset,
+    zoom: () -> Float,
     selected: Boolean,
     picked: Boolean,
     error: Boolean,
@@ -152,8 +152,8 @@ internal fun GroupCard(
 @Composable
 internal fun PortCard(
     pl: PortCardLayout,
-    screen: Offset,
-    zoom: Float,
+    screen: () -> Offset,
+    zoom: () -> Float,
     onMove: (Offset) -> Unit,
     onMoveEnd: () -> Unit,
     onWireStart: (port: String) -> Unit,

@@ -4,14 +4,24 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import com.subspace.stickerlab.anim.EffectDrives
 import com.subspace.stickerlab.anim.FrameRenderer
+import com.subspace.stickerlab.anim.GpuFast
 import com.subspace.stickerlab.anim.GpuFx
 import com.subspace.stickerlab.anim.LayerCache
 import com.subspace.stickerlab.anim.LayerHistory
+import com.subspace.stickerlab.anim.NodeCpu
+import com.subspace.stickerlab.anim.NodeGpu
 import com.subspace.stickerlab.anim.NodeLib
+import com.subspace.stickerlab.anim.NodePlans
+import com.subspace.stickerlab.anim.NodeThumbs
+import com.subspace.stickerlab.anim.NodeViews
+import com.subspace.stickerlab.anim.ShaderChain
 import com.subspace.stickerlab.anim.StickerPrep
 import com.subspace.stickerlab.anim.StickerSource
 import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.DraftPreview
+import com.subspace.stickerlab.data.Drivers
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Fx
@@ -25,8 +35,10 @@ import com.subspace.stickerlab.data.ModSpecs
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.NodeGraph
+import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.ShapeSpecs
 import com.subspace.stickerlab.data.Transform
+import com.subspace.stickerlab.data.ValueDriver
 import com.subspace.stickerlab.data.VisualMod
 
 /**
@@ -271,6 +283,165 @@ class DebugSuite(private val size: Int = 400) {
             bench("Grab of a shown shape (copied)", doc(*three(listOf(store())), camera = listOf(read()))),
             bench("Grab of a hidden shape (drawn apart)", doc(shape("h", 0.25f, listOf(store()), visible = false, motion = move), *three(), camera = listOf(read()))),
             bench("Grab with layers below", doc(shape("u", 0.5f, sz = 0.8f, motion = move), *three(listOf(store(below = true))), camera = listOf(read()))),
+        )
+    }
+
+    // ---- the renderer's shortcuts: with and without ----------------------------------------
+
+    /** Nanoseconds as ms with one digit. */
+    private fun f1(v: Double) = "%.1f".format(v)
+
+    /**
+     * One shortcut of the renderer ([switch] turns it on and off): the frames of [d] must look the
+     * same either way; the time per frame of both (the best of three rounds, taken in turns).
+     */
+    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, switch: (Boolean) -> Unit) = Case(name) {
+        if (gpu && !GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
+        fresh()
+        try {
+            val rs = listOf(false, true).associateWith { FrameRenderer(px, allowGpu = gpu, exact = exact, onScreen = onScreen) }
+            fun draw(on: Boolean, i: Int): IntArray {
+                switch(on)
+                val b = rs.getValue(on).render(sticker, d, i, frames).let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+                return IntArray(px * px).also { b.getPixels(it, 0, px, 0, 0, px, px) }
+            }
+            var worst = 0f; var shown = 0
+            for (i in intArrayOf(0, 5, 9)) {
+                val a = draw(false, i); val b = draw(true, i)
+                worst = maxOf(worst, differ(a, b, tol)); shown = maxOf(shown, b.count { (it ushr 24) > 20 })
+            }
+            val best = DoubleArray(2) { Double.MAX_VALUE }
+            val n = if (gpu) frames else 3
+            repeat(3) { for (on in listOf(false, true)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
+            if (gpu && !GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
+            check(worst <= limit && shown > 0, "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + if (shown == 0) "; NOTHING DRAWN" else "")
+        } finally { switch(rest) }
+    }
+
+    /** Element → [mid] nodes in a row → Output; a Repeat node (when [passes] > 1) brightens each pass. */
+    private fun passes(mid: List<GNode>, passes: Int, size: Float = 0.6f): AnimDoc {
+        val g = NodeGraph(
+            nodes = listOf(GNode("e", "element"), GNode("p", "repeat")) + mid + listOf(GNode("c", "bright_contrast"), GNode("o", NodeLib.OUTPUT)),
+            links = mid.mapIndexed { i, n -> GLink(if (i == 0) "e" else mid[i - 1].id, "image", n.id, "image") } +
+                listOf(GLink(mid.last().id, "image", "c", "color"), GLink("p", "fraction", "c", "bright"), GLink("c", "color", "o", "color")),
+        )
+        return doc(shape("a", 0.5f, listOf(nodeFx(g, mapOf("p.count" to passes.toFloat()))), sz = size))
+    }
+
+    private fun texture(type: String) = doc(shape("a", 0.5f, listOf(nodeFx(NodeGraph(
+        listOf(GNode("e", "element"), GNode("n", type), GNode("c", "bright_contrast"), GNode("o", NodeLib.OUTPUT)),
+        listOf(GLink("e", "color", "c", "color"), GLink("n", "fac", "c", "bright"), GLink("c", "color", "o", "color")),
+    ), mapOf("n.detail" to 6f))), sz = 0.8f))
+
+    /** The node editor's stills of a graph of [n] nodes in a row: each drawn alone, and all from one run. */
+    private fun stills(n: Int) = Case("Node pictures, $n nodes") {
+        val nodes = (0 until n).map { GNode("r$it", "bright_contrast") }
+        val g = NodeGraph(
+            nodes = listOf(GNode("e", "element"), GNode("z", "noise")) + nodes + GNode("o", NodeLib.OUTPUT),
+            links = listOf(GLink("e", "color", "r0", "color"), GLink("z", "fac", "r0", "bright")) + (1 until n).map { GLink("r${it - 1}", "color", "r$it", "color") } + GLink("r${n - 1}", "color", "o", "color"),
+        )
+        val m = nodeFx(g).copy(id = "m")
+        val d = doc(shape("a", 0.5f, listOf(m), sz = 0.8f))
+        val ids = g.nodes.map { it.id }
+        val docs = ids.mapNotNull { NodeThumbs.doc(d, "a", "m", it) }
+        val r = FrameRenderer(96)
+        fun all(one: Boolean): List<IntArray> {
+            val v = NodeViews("m", ids)
+            return docs.map { x ->
+                val b = if (one) NodeViews.around(v) { r.render(sticker, x, 0, frames) } else r.render(sticker, x, 0, frames)
+                IntArray(96 * 96).also { b.getPixels(it, 0, 96, 0, 0, 96, 96) }
+            }
+        }
+        val a = all(false); val b = all(true)
+        val wrong = a.indices.count { !a[it].contentEquals(b[it]) }
+        val best = DoubleArray(2) { Double.MAX_VALUE }
+        repeat(3) { for (k in 0..1) { val t0 = System.nanoTime(); all(k == 1); best[k] = minOf(best[k], (System.nanoTime() - t0) / 1e6) } }
+        check(wrong == 0, "each alone ${f1(best[0])}, one run ${f1(best[1])} ms for all ${ids.size}; $wrong pictures differ")
+    }
+
+    /** What the Draft preview setting saves on [d] and how far its picture is from the full one. */
+    private fun draft(name: String, d: AnimDoc) = Case("Draft preview: $name") {
+        val low = DraftPreview.of(d)
+        val gpu = GpuFx.available
+        val off = differ(shot(d, gpu, 5), shot(low, gpu, 5))
+        fresh()
+        val r = renderer(gpu)
+        loop(r, d, 2); loop(r, low, 2)
+        val best = DoubleArray(2) { Double.MAX_VALUE }
+        repeat(3) { best[0] = minOf(best[0], loop(r, d, 4)); best[1] = minOf(best[1], loop(r, low, 4)) }
+        Result(if (low === d) Status.FAIL else Status.INFO, "full ${f1(best[0])}, draft ${f1(best[1])} ms/frame; ${pct(off)} of the pixels look different (${if (gpu) "GPU" else "CPU"})")
+    }
+
+    /** The newer shortcuts, each against the way it was drawn before: same picture, and how much time it saves. */
+    fun shortcuts(): List<Case> {
+        fun fxNode(vararg t: ModType) = GNode("x", NodeLib.EFFECTS, mods = t.map { VisualMod.create(it) })
+        fun reuse(on: Boolean) { NodePlans.reusePasses = on }
+        val blurs = passes(listOf(GNode("b", "blur"), GNode("b2", "blur")), 6)
+        // an effect whose value changes every frame, before one that cannot join the chain
+        val wave = VisualMod.create(ModType.WAVE)
+        val broken = listOf(wave, VisualMod.create(ModType.GLOW), VisualMod.create(ModType.HUE_CYCLE), VisualMod.create(ModType.BLUR), VisualMod.create(ModType.SHADOW))
+        val move = MotionSettings(wobble = Fx(true, 1f, 2), spin = Fx(true, 0.3f, 1))
+        val driven = doc(Element(id = "s", kind = ElementKind.STICKER, mods = broken)).copy(drivers = listOf(ValueDriver(path = Props.transform("s", "size")), ValueDriver(path = Props.modParam("s", wave.id, EffectDrives.OPACITY.key))))
+        val stackG = NodeGraph(
+            nodes = listOf(GNode("e", "element"), GNode("n", "noise"), GNode("x", NodeLib.EFFECTS, mods = listOf(VisualMod.create(ModType.GLOW).copy(id = "g"))), GNode("o", NodeLib.OUTPUT)),
+            links = listOf(GLink("e", "image", "x", "image"), GLink("n", "fac", "x", EffectDrives.Drive("g", EffectDrives.OPACITY.key).sock), GLink("x", "image", "o", "color")),
+        )
+        return listOf(
+            shortcut("Repeat: 2 blurs shared by 6 passes", blurs, switch = ::reuse),
+            shortcut("Repeat: glow shared by 6 passes", passes(listOf(fxNode(ModType.GLOW)), 6), switch = ::reuse),
+            shortcut("Repeat: glow and blur stack", passes(listOf(fxNode(ModType.GLOW, ModType.BLUR), GNode("b", "blur")), 4), switch = ::reuse),
+            shortcut("Repeat: effects read back from the GPU", passes(listOf(fxNode(ModType.SELF_MOSAIC, ModType.GLOW)), 3), switch = ::reuse),
+            shortcut("Repeat on the CPU", blurs, gpu = false, switch = ::reuse),
+            shortcut("Noise without distortion", texture("noise")) { NodePlans.trimZeros = it },
+            shortcut("Wave without distortion", texture("wave")) { NodePlans.trimZeros = it },
+            shortcut("Nodes on the CPU: several cores", texture("noise"), gpu = false, px = 1024, limit = 0f) { NodeCpu.parallel = it },
+            shortcut("Exact distortions: chain that breaks", driven, exact = true) { ShaderChain.stopEarly = it },
+            shortcut("Curves: kept documents", driven.updateElement("s") { it.copy(motion = move, mods = listOf(VisualMod.create(ModType.MOTION_BLUR), wave)) }) { Drivers.keep = it },
+            stills(5), stills(25),
+            draft("motion blur", doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(VisualMod.create(ModType.MOTION_BLUR).let { it.copy(params = it.params + ("samples" to 16f)) })))),
+            draft("per-pixel Effect stack", doc(shape("a", 0.5f, listOf(nodeFx(stackG)), sz = 0.7f))),
+        )
+    }
+
+    /** The experimental GPU paths ([GpuFast]) one by one, whether or not they are switched on in Settings. */
+    fun fastGpu(): List<Case> {
+        val fast = GpuFast.on
+        val move = MotionSettings(wobble = Fx(true, 0.5f, 2), spin = Fx(true, 0.3f, 1))
+        fun st(vararg t: ModType) = doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = t.map { VisualMod.create(it) }))
+        fun nodes(vararg q: Pair<String, Float>): AnimDoc {
+            // four pictures in one stage: the element and three blurs of it (one of another)
+            val g = NodeGraph(
+                nodes = listOf(GNode("e", "element"), GNode("b1", "blur"), GNode("b2", "blur"), GNode("b3", "blur"), GNode("m1", "mix_color"), GNode("m2", "mix_color"), GNode("m3", "mix_color"), GNode("o", NodeLib.OUTPUT)),
+                links = listOf(
+                    GLink("e", "image", "b1", "image"), GLink("b1", "image", "b2", "image"), GLink("e", "image", "b3", "image"),
+                    GLink("e", "color", "m1", "a"), GLink("b1", "image", "m1", "b"), GLink("m1", "color", "m2", "a"), GLink("b2", "image", "m2", "b"),
+                    GLink("m2", "color", "m3", "a"), GLink("b3", "image", "m3", "b"), GLink("m3", "color", "o", "color"),
+                ),
+            )
+            return doc(shape("a", 0.5f, listOf(nodeFx(g, mapOf(*q))), sz = 0.6f))
+        }
+        val four = nodes("b3.size" to 0.15f, "m1.fac" to 0.5f, "m2.fac" to 0.5f, "m3.fac" to 0.5f)
+        // too small for four pictures: past it a stage runs on the CPU, or reads textures
+        fun small(on: Boolean) { NodeGpu.maxAtlas = if (on) size else NodeGpu.MAX_ATLAS }
+        val readers = st(ModType.SELF_MOSAIC, ModType.GLOW, ModType.ASCII_ART)
+        return listOf(
+            shortcut("Frames stay on the GPU", st(ModType.GLOW), onScreen = true, rest = fast) { GpuFast.frames = it },
+            shortcut("Frames stay on the GPU, 1024 px", st(ModType.GLOW), px = 1024, onScreen = true, rest = fast) { GpuFast.frames = it },
+            shortcut("Replacing effects: no extra layer", st(ModType.WAVE, ModType.HUE_CYCLE, ModType.BLUR, ModType.POSTERIZE, ModType.FISHEYE), rest = fast) { GpuFast.direct = it },
+            shortcut("Replacing effects with glow after", st(ModType.WAVE, ModType.BLUR, ModType.GLOW, ModType.PIXELATE), rest = fast) { GpuFast.direct = it },
+            shortcut("Effects read back: no upload", readers, rest = fast) { GpuFast.reads = it },
+            shortcut("Effects read back, 1024 px", readers, px = 1024, rest = fast) { GpuFast.reads = it },
+            shortcut("Four pictures: textures = atlas", four, limit = 0.5f, tol = 3, rest = false) { small(it); GpuFast.textures = it || fast },
+            Case("Four pictures: textures against the CPU") {
+                small(true)
+                try { shortcut("", four, limit = 3f, tol = 24, rest = fast) { GpuFast.textures = it }.run() } finally { small(false) }
+            },
+            Case("All together") {
+                val all = doc(*four.elements.toTypedArray(), readers.elements[0].copy(id = "s2"), st(ModType.WAVE, ModType.GLOW).elements[0], camera = listOf(VisualMod.create(ModType.WAVE)))
+                try {
+                    shortcut("", all, onScreen = true, rest = fast) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.textures = v }.run()
+                } finally { GpuFast.set(fast) }
+            },
         )
     }
 
