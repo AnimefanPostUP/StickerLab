@@ -51,6 +51,9 @@ import com.subspace.stickerlab.data.VisualMod
  * only the project benchmark ([projectBenchmarks]) reads the user's projects.
  */
 class DebugSuite(internal val size: Int = 400) {
+    /** A step (of 255) that is plainly visible: what an approximate path may only have in a few pixels. */
+    private val CLEARLY = 24
+
     enum class Status { PASS, FAIL, SKIP, INFO }
 
     /** [picture]: what there is to look at besides the text ([Worst.sheet]). */
@@ -305,7 +308,7 @@ class DebugSuite(internal val size: Int = 400) {
      * One shortcut of the renderer ([switch] turns it on and off): the frames of [d] must look the
      * same either way; the time per frame of both (the best of four rounds, taken in turns).
      */
-    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, switch: (Boolean) -> Unit) = Case(name) {
+    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, approximate: Boolean = false, switch: (Boolean) -> Unit) = Case(name) {
         if (gpu && !GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
         fresh()
         try {
@@ -326,7 +329,9 @@ class DebugSuite(internal val size: Int = 400) {
             // in turns, each side first as often as the other: the phone speeds up and gets warm while it draws
             repeat(4) { r -> for (on in if (r % 2 == 0) listOf(false, true) else listOf(true, false)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
             if (gpu && !GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
-            check(worst <= limit && shown > 0, "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + if (shown == 0) "; NOTHING DRAWN" else "", seen)
+            // an approximate path is judged by what can be seen: few pixels far off (it is for the editor only)
+            val same = if (approximate) seen.share(CLEARLY) <= 0.5f else worst <= limit
+            check(same && shown > 0, (if (approximate) "approximate, editor only: " else "") + "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + if (shown == 0) "; NOTHING DRAWN" else "", seen)
         } finally { switch(rest) }
     }
 
@@ -418,6 +423,7 @@ class DebugSuite(internal val size: Int = 400) {
     /** The experimental GPU paths ([GpuFast]) one by one, whether or not they are switched on in Settings. */
     fun fastGpu(): List<Case> {
         val fast = GpuFast.on
+        val near = GpuFast.approximate
         val move = MotionSettings(wobble = Fx(true, 0.5f, 2), spin = Fx(true, 0.3f, 1))
         fun st(vararg t: ModType) = doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = t.map { VisualMod.create(it) }))
         fun nodes(vararg q: Pair<String, Float>): AnimDoc {
@@ -455,25 +461,25 @@ class DebugSuite(internal val size: Int = 400) {
             shortcut("Replacing effects with glow after", st(ModType.WAVE, ModType.BLUR, ModType.GLOW, ModType.PIXELATE), rest = fast) { GpuFast.direct = it },
             shortcut("Effects read back: no upload", readers, rest = fast) { GpuFast.reads = it },
             shortcut("Effects read back, 1024 px", readers, px = 1024, rest = fast) { GpuFast.reads = it },
-            shortcut("Four pictures: textures = atlas", four, limit = 0.5f, tol = 3, rest = false) { small(it); GpuFast.textures = it || fast },
-            shortcut("Bones inside the frame", boned(12f), limit = 0.5f, tol = 6, rest = fast) { GpuFast.mesh = it },
-            shortcut("Bones inside the frame, 1024 px", boned(12f), px = 1024, limit = 0.5f, tol = 6, rest = fast) { GpuFast.mesh = it },
-            shortcut("Bones folded over", boned(75f), limit = 0.5f, tol = 6, rest = fast) { GpuFast.mesh = it },
-            shortcut("Glare in one pass: bloom", glare(0), limit = 0.5f, tol = 6, rest = fast) { GpuFast.light = it },
-            shortcut("Glare in one pass: cross", glare(2), limit = 0.5f, tol = 6, rest = fast) { GpuFast.light = it },
-            shortcut("Glare in one pass: star", glare(3), limit = 0.5f, tol = 6, rest = fast) { GpuFast.light = it },
-            shortcut("Glare in one pass: star, 1024 px", glare(3), px = 1024, limit = 0.5f, tol = 6, rest = fast) { GpuFast.light = it },
+            shortcut("Four pictures: textures = atlas", four, limit = 0.5f, tol = 3, rest = near, approximate = true) { small(it); GpuFast.textures = it || near },
+            shortcut("Bones inside the frame", boned(12f), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.mesh = it },
+            shortcut("Bones inside the frame, 1024 px", boned(12f), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.mesh = it },
+            shortcut("Bones folded over", boned(75f), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.mesh = it },
+            shortcut("Glare in one pass: bloom", glare(0), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
+            shortcut("Glare in one pass: cross", glare(2), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
+            shortcut("Glare in one pass: star", glare(3), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
+            shortcut("Glare in one pass: star, 1024 px", glare(3), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
             // how far apart two equal runs come out: differences below that say nothing
             shortcut("Control: the same twice", st(ModType.GLOW), rest = true) { },
             Case("Four pictures: textures against the CPU") {
                 small(true)
-                try { shortcut("", four, limit = 3f, tol = 24, rest = fast) { GpuFast.textures = it }.run() } finally { small(false) }
+                try { shortcut("", four, limit = 3f, tol = 24, rest = near, approximate = true) { GpuFast.textures = it }.run() } finally { small(false) }
             },
             Case("All together") {
                 val all = doc(*four.elements.toTypedArray(), readers.elements[0].copy(id = "s2"), st(ModType.WAVE, ModType.GLOW).elements[0], camera = listOf(VisualMod.create(ModType.WAVE)))
                 try {
-                    shortcut("", all, onScreen = true, rest = fast) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.textures = v; GpuFast.mesh = v; GpuFast.light = v }.run()
-                } finally { GpuFast.set(fast) }
+                    shortcut("", all, onScreen = true, rest = fast, approximate = true) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.textures = v; GpuFast.mesh = v; GpuFast.light = v }.run()
+                } finally { GpuFast.set(fast, near) }
             },
         )
     }

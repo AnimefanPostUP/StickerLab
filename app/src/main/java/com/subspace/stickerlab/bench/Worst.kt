@@ -24,6 +24,9 @@ class Worst(private val first: String = "without", private val second: String = 
         if (score > (worst?.score ?: 0L)) worst = Pair(a.copyOf(), b.copyOf(), w, seen, score)
     }
 
+    /** Share (%) of the pixels of the most different pair that are off by more than [step] to the eye. */
+    fun share(step: Int): Float = worst?.let { p -> p.seen.count { it > step } * 100f / p.seen.size } ?: 0f
+
     /** Behind a check's detail; empty when nothing can be seen. */
     fun note(): String {
         val p = worst ?: return ""

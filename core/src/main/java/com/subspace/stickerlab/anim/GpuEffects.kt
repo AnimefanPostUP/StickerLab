@@ -361,7 +361,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     }
 
     override fun addLight(c: Canvas, parts: List<LightPart>, cx: Float, cy: Float): Boolean {
-        if (!GpuFast.light) return false
+        if (!GpuFast.lightNow) return false
         val sum = OnePass.sum(this, parts, cx, cy) ?: return false
         sum.draw(c, 0f, 0f, Paint().apply { blendMode = BlendMode.PLUS })
         return true
@@ -409,7 +409,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
      * back (Bend / Jiggle only), then drawn through the mesh in the frame.
      */
     override fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray) {
-        val sheets = if (GpuFast.mesh) MeshMap.sheets(verts, g, MeshMap.SHEETS) else null
+        val sheets = if (GpuFast.meshNow) MeshMap.sheets(verts, g, MeshMap.SHEETS) else null
         if (sheets != null) {
             val idx = meshIndices(g)
             val parts = List(sheets.max() + 1) { MeshMap.part(idx, sheets, it) }
@@ -419,7 +419,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
                 return
             }
         }
-        if (GpuFast.mesh) MeshMap.apart.incrementAndGet()
+        if (GpuFast.meshNow) MeshMap.apart.incrementAndGet()
         // the layer drawn into a picture that stays on the GPU (no read back, not under the GPU
         // lock), the mesh drawn from it: the read back below cost Bones ~30 ms a frame
         if (meshOnGpu) {

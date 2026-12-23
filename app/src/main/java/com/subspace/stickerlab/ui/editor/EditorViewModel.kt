@@ -568,8 +568,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     com.subspace.stickerlab.anim.LayerCache.clear()
                     imagesVersion++
                 }
-                if (s.fastGpu != com.subspace.stickerlab.anim.GpuFast.on) {
-                    com.subspace.stickerlab.anim.GpuFast.set(s.fastGpu)
+                if (s.fastGpu != com.subspace.stickerlab.anim.GpuFast.on || s.fastApproximate != com.subspace.stickerlab.anim.GpuFast.approximate) {
+                    com.subspace.stickerlab.anim.GpuFast.set(s.fastGpu, s.fastApproximate)
                     // drawn again the other way, so a difference shows at once
                     com.subspace.stickerlab.anim.LayerCache.clear()
                     imagesVersion++

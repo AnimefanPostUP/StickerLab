@@ -146,6 +146,8 @@ data class AppSettings(
     val draftPreview: Boolean = false,
     /** Experimental: the shorter ways through the graphics chip ([com.subspace.stickerlab.anim.GpuFast]); same pictures. */
     val fastGpu: Boolean = false,
+    /** Faster, slightly different effects in the editor ([com.subspace.stickerlab.anim.GpuFast.approximate]). */
+    val fastApproximate: Boolean = false,
     /** Power save: the editor renders the loop's frames ahead only while it plays; paused, only the frame shown. */
     val powerSave: Boolean = false,
     /** Add-effect menu: every effect shows its cached preview (on the logo), none is drawn on the sticker. */

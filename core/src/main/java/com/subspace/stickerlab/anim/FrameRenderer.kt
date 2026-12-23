@@ -858,7 +858,7 @@ class FrameRenderer(
     private fun gpuFrame(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean, show: Boolean = false): Bitmap? = ShaderPool.frame {
         try {
             // whole-scene Fake time: the frame's own time turned
-            renderGpu(src, doc, com.subspace.stickerlab.data.FakeTime.global(doc, t), cameraFx, cameraView, show)
+            GpuFast.exactly(exact) { renderGpu(src, doc, com.subspace.stickerlab.data.FakeTime.global(doc, t), cameraFx, cameraView, show) }
         } catch (e: Throwable) {
             GpuFx.fail(e)
             null
@@ -1730,7 +1730,7 @@ class FrameRenderer(
      */
     private fun keyTail(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod> = activeMods(st.el), grabbedBy: Set<String> = emptySet()): String {
         val sprite = ev.doc.element(st.el.particleSprite)?.let { ev.state(it.id)?.sticker }
-        return "$size|$fixedPad|${timePart(ev, st, mods)}|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}" + grabKeys(ev, st.el, mods, grabbedBy)
+        return "$size|$fixedPad${GpuFast.keyMark}|${timePart(ev, st, mods)}|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}" + grabKeys(ev, st.el, mods, grabbedBy)
     }
 
     /**
