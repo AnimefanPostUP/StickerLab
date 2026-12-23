@@ -381,10 +381,27 @@ class SceneEval(
     /** The camera's fake field of view (0 = depth changes nothing). */
     val cameraFov: Float get() = doc.camera.let { if (it.visible) it.lensValue("fov") else 0f }
 
+    /** The depth that counts as zero: the camera's chosen element's (as filmed), else its fixed focus depth. */
+    private val zeroDepth: Float by lazy {
+        val cam = doc.camera
+        val el = cam.zeroAt?.let { doc.element(it) } ?: return@lazy cam.lensValue("focus")
+        val solo = base.solo
+        val filmed = doc.drawOrder().filter { it.kind.draws && it.kind != ElementKind.BACKGROUND && doc.shown(it) && (solo == null || it.id in solo) && state(it.id) != null }
+        val i = filmed.indexOfFirst { it.id == el.id }
+        val place = when {
+            el.kind == ElementKind.BACKGROUND -> com.subspace.stickerlab.data.LensSpecs.layerDepth(cam.lensValue("spread"), 0f)
+            // (hidden, or a group: no place in the order, only its own depth)
+            i < 0 -> 0f
+            else -> com.subspace.stickerlab.data.LensSpecs.layerDepth(cam.lensValue("spread"), if (filmed.size > 1) i / (filmed.size - 1f) else 0.5f)
+        }
+        place + com.subspace.stickerlab.data.SceneDepth.own(doc, el) + nodeDepthShift(doc, el, t, s)
+    }
+
     /**
      * The camera's view of [el] at [order] in the drawing order (0 = the back, 1 = the front):
      * [cameraView], scaled about the frame center by its depth when the camera has a field of
-     * view, so far elements look smaller and follow the camera's moves less (parallax).
+     * view, so far elements look smaller and follow the camera's moves less (parallax). In
+     * parallax mode ([com.subspace.stickerlab.data.LensSpecs.PARALLAX]) only the moves differ.
      */
     fun cameraViewFor(el: Element, order: Float): Matrix? {
         val base = cameraView
@@ -392,7 +409,14 @@ class SceneEval(
         if (fov <= 0f) return base
         val cam = doc.camera
         val depth = com.subspace.stickerlab.data.LensSpecs.layerDepth(cam.lensValue("spread"), order) + com.subspace.stickerlab.data.SceneDepth.own(doc, el) + nodeDepthShift(doc, el, t, s)
-        var k = com.subspace.stickerlab.data.LensSpecs.depthScale(fov, depth, cam.lensValue("focus"))
+        var k = com.subspace.stickerlab.data.LensSpecs.depthScale(fov, depth, zeroDepth)
+        if (com.subspace.stickerlab.data.LensSpecs.parallax(cam.lens)) {
+            // where the camera moved the middle of the picture, followed by the share [k]
+            if (base == null || k == 1f) return base
+            val mid = floatArrayOf(s / 2, s / 2)
+            base.mapPoints(mid)
+            return Matrix(base).apply { postTranslate((mid[0] - s / 2) * (k - 1f), (mid[1] - s / 2) * (k - 1f)) }
+        }
         // a panel fills the frame: however far, it shrinks to a quarter at most (it still follows
         // the camera less), so its layer needs at most [PANEL_ROOM] frames of room on each side
         if (el.kind == ElementKind.BACKGROUND) k = max(k, FrameRenderer.PANEL_MIN_SCALE)

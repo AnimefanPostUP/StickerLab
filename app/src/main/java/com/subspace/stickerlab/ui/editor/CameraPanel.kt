@@ -1,5 +1,17 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.data.ParamSpec
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.Icons
@@ -25,8 +37,8 @@ fun CameraLensPanel(ui: EditorUi, vm: EditorViewModel) {
     Foldout("cameralens", "Lens" + if (changed) " (set)" else "", Icons.Filled.PhotoCamera) {
         LensSpecs.PARAMS.forEach { spec ->
             if (spec.visible?.invoke { cam.lensValue(it) } == false) return@forEach
-            val path = Props.lens(cam.id, spec.key)
-            ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
+            if (spec.key == "fov" && cam.lensValue("fov") > 0f) DepthModeControls(doc, vm)
+            LensControl(spec, doc, vm)
         }
         val lensInfo = (
             if (cam.lensValue("fov") > 0f) {
@@ -42,9 +54,60 @@ fun CameraLensPanel(ui: EditorUi, vm: EditorViewModel) {
             com.subspace.stickerlab.ui.common.InfoButton(lensInfo)
             Spacer(Modifier.weight(1f))
             if (!ui.cameraView) TextButton(onClick = { vm.setCameraView(true) }) { Text("View", fontSize = 12.sp) }
-            if (changed || cam.lensValue("spread") != 0.5f || cam.lensValue("focus") != 0f) {
-                TextButton(onClick = { vm.update { d -> d.updateElement(AnimDoc.CAMERA_ID) { it.copy(lens = emptyMap()) } }; vm.commit() }) {
+            if (changed || cam.lensValue("spread") != 0.5f || cam.lensValue("focus") != 0f || cam.zeroAt != null || LensSpecs.parallax(cam.lens)) {
+                TextButton(onClick = { vm.update { d -> d.updateElement(AnimDoc.CAMERA_ID) { it.copy(lens = emptyMap(), zeroAt = null) } }; vm.commit() }) {
                     Text("Reset", fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+/** One lens setting, named for the depth mode; the fixed zero depth is hidden while an element gives it. */
+@Composable
+fun LensControl(spec: ParamSpec, doc: AnimDoc, vm: EditorViewModel) {
+    val cam = doc.camera
+    if (spec.key == "focus" && doc.element(cam.zeroAt) != null) return
+    val parallax = LensSpecs.parallax(cam.lens)
+    val shown = when {
+        spec.key == "fov" && parallax -> spec.copy(label = "Parallax strength")
+        spec.key == "focus" -> spec.copy(label = "Zero depth")
+        else -> spec
+    }
+    val path = Props.lens(cam.id, spec.key)
+    ParamControl(shown, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
+}
+
+/** Depth or parallax, and what counts as zero depth: a fixed value or an element's depth. */
+@Composable
+fun DepthModeControls(doc: AnimDoc, vm: EditorViewModel) {
+    val cam = doc.camera
+    val parallax = LensSpecs.parallax(cam.lens)
+    fun edit(change: (Element) -> Element) = vm.edit { d -> d.updateElement(AnimDoc.CAMERA_ID, change) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(!parallax, { edit { it.copy(lens = it.lens - LensSpecs.PARALLAX) } }, label = { Text("Depth", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        FilterChip(parallax, { edit { it.copy(lens = it.lens + (LensSpecs.PARALLAX to 1f)) } }, label = { Text("Parallax", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        com.subspace.stickerlab.ui.common.InfoButton(
+            "Depth: far elements look smaller and move less with the camera.\n\n" +
+                "Parallax: every element keeps its size; only how far it moves with the camera depends on its depth.\n\n" +
+                "Zero: the depth that keeps its size and moves exactly with the camera, as a fixed value or taken from an element.",
+        )
+    }
+    val choices = doc.elements.filter { it.kind != ElementKind.CAMERA && !it.kind.folderLike }
+    val chosen = cam.zeroAt?.let { doc.element(it) }
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Zero at", fontSize = 12.sp)
+        FilterChip(chosen == null, { edit { it.copy(zeroAt = null) } }, label = { Text("Fixed value", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        Box {
+            FilterChip(
+                chosen != null, { open = true },
+                label = { Text(chosen?.let { it.name.ifBlank { it.kind.label } } ?: "Element…", fontSize = 11.sp, maxLines = 1) },
+                modifier = Modifier.height(28.dp),
+            )
+            DropdownMenu(open, { open = false }) {
+                choices.forEach { e ->
+                    DropdownMenuItem(text = { Text(e.name.ifBlank { e.kind.label }) }, onClick = { open = false; edit { it.copy(zeroAt = e.id) } })
                 }
             }
         }

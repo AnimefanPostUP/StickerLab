@@ -356,6 +356,8 @@ data class Element(
     val shapeColors: Map<String, Int> = emptyMap(),
     /** CAMERA: its lens values by key (see [LensSpecs]); missing = default. */
     val lens: Map<String, Float> = emptyMap(),
+    /** Camera: the element whose depth counts as zero (null = the fixed "focus" value of [lens]). */
+    val zeroAt: String? = null,
     /**
      * Linked element: everything but its own place (transform, hierarchy, name, visibility) is
      * taken from this element live ([LinkedElements]); null = not linked.
