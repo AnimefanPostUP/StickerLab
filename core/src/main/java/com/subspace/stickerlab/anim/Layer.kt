@@ -28,6 +28,9 @@ interface Layer {
     fun drawPart(c: Canvas, part: Rect?, m: Matrix, paint: Paint?)
 }
 
+/** A layer added to a sum of light: turned by [deg] degrees around the center, [strength] times. */
+class LightPart(val layer: Layer, val deg: Float, val strength: Float)
+
 /** Something to draw into, then used as a [Layer] ([finish]: drawing is over). */
 interface Surface {
     val canvas: Canvas

@@ -360,8 +360,23 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         return Out.DRAWN_NO_CLIP
     }
 
+    override fun addLight(c: Canvas, parts: List<LightPart>, cx: Float, cy: Float): Boolean {
+        if (!GpuFast.light) return false
+        val sum = OnePass.sum(this, parts, cx, cy) ?: return false
+        sum.draw(c, 0f, 0f, Paint().apply { blendMode = BlendMode.PLUS })
+        return true
+    }
+
     /** [g]² cells of [verts] textured with [bmp]'s area [x0], [y0] – [x1], [y1] (as drawBitmapMesh of that crop). */
     private fun meshFrom(c: Canvas, bmp: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray) {
+        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
+        paint.shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        drawCells(c, x0, y0, x1, y1, g, verts, paint)
+        paint.shader = null
+    }
+
+    /** [g]² cells of [verts] drawn with [p], whose shader is asked for layer pixels of the area [x0], [y0] – [x1], [y1]. */
+    private fun drawCells(c: Canvas, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray, p: Paint, idx: ShortArray = meshIndices(g)) {
         val n = (g + 1) * (g + 1)
         val texs = FloatArray(n * 2)
         var k = 0
@@ -369,11 +384,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
             texs[k++] = x0 + (x1 - x0) * xx / g.toFloat()
             texs[k++] = y0 + (y1 - y0) * yy / g.toFloat()
         }
-        val idx = meshIndices(g)
-        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
-        paint.shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        c.drawVertices(Canvas.VertexMode.TRIANGLES, n * 2, verts, 0, texs, 0, null, 0, idx, 0, idx.size, paint)
-        paint.shader = null
+        c.drawVertices(Canvas.VertexMode.TRIANGLES, n * 2, verts, 0, texs, 0, null, 0, idx, 0, idx.size, p)
     }
 
     private var meshIdx: ShortArray? = null
@@ -398,6 +409,17 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
      * back (Bend / Jiggle only), then drawn through the mesh in the frame.
      */
     override fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray) {
+        val sheets = if (GpuFast.mesh) MeshMap.sheets(verts, g, MeshMap.SHEETS) else null
+        if (sheets != null) {
+            val idx = meshIndices(g)
+            val parts = List(sheets.max() + 1) { MeshMap.part(idx, sheets, it) }
+            MeshMap.warp(this, layer, parts.size) { mc, i, p -> drawCells(mc, x0, y0, x1, y1, g, verts, p, parts[i]) }?.let {
+                it.draw(c, 0f, 0f, null)
+                MeshMap.inFrame.incrementAndGet()
+                return
+            }
+        }
+        if (GpuFast.mesh) MeshMap.apart.incrementAndGet()
         // the layer drawn into a picture that stays on the GPU (no read back, not under the GPU
         // lock), the mesh drawn from it: the read back below cost Bones ~30 ms a frame
         if (meshOnGpu) {

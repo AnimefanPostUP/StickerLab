@@ -20,6 +20,10 @@ import com.subspace.stickerlab.anim.ShaderChain
 import com.subspace.stickerlab.anim.StickerPrep
 import com.subspace.stickerlab.anim.StickerSource
 import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.Bone
+import com.subspace.stickerlab.data.Joint
+import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.RigAnim
 import com.subspace.stickerlab.data.DraftPreview
 import com.subspace.stickerlab.data.Drivers
 import com.subspace.stickerlab.data.Element
@@ -424,6 +428,18 @@ class DebugSuite(private val size: Int = 400) {
         val four = nodes("b3.size" to 0.15f, "m1.fac" to 0.5f, "m2.fac" to 0.5f, "m3.fac" to 0.5f)
         // too small for four pictures: past it a stage runs on the CPU, or reads textures
         fun small(on: Boolean) { NodeGpu.maxAtlas = if (on) size else NodeGpu.MAX_ATLAS }
+        fun glare(mode: Int) = VisualMod.create(ModType.GLARE).let { g -> g.copy(params = g.params + mapOf("mode" to mode.toFloat(), "threshold" to 0.2f, "rot" to 20f)) }.let { g ->
+            doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(g)), camera = listOf(g.copy(id = "cam")))
+        }
+        // two bones up the sticker, turned by [deg] and back over the loop
+        fun boned(deg: Float) = doc(Element(
+            id = "s", kind = ElementKind.STICKER, mods = listOf(VisualMod.create(ModType.GLOW), VisualMod.create(ModType.BEND)),
+            rig = Rig(
+                joints = listOf(Joint("a", 0f, 0.15f), Joint("b", 0f, -0.05f), Joint("c", 0f, -0.25f)),
+                bones = listOf(Bone("1", "a", "b"), Bone("2", "b", "c")),
+                anim = RigAnim().withKey("1", 0.1f, deg, 0f).withKey("2", 0.5f, -deg, 0f),
+            ),
+        ))
         val readers = st(ModType.SELF_MOSAIC, ModType.GLOW, ModType.ASCII_ART)
         return listOf(
             shortcut("Frames stay on the GPU", st(ModType.GLOW), onScreen = true, rest = fast) { GpuFast.frames = it },
@@ -433,6 +449,13 @@ class DebugSuite(private val size: Int = 400) {
             shortcut("Effects read back: no upload", readers, rest = fast) { GpuFast.reads = it },
             shortcut("Effects read back, 1024 px", readers, px = 1024, rest = fast) { GpuFast.reads = it },
             shortcut("Four pictures: textures = atlas", four, limit = 0.5f, tol = 3, rest = false) { small(it); GpuFast.textures = it || fast },
+            shortcut("Bones inside the frame", boned(12f), limit = 0.5f, tol = 6, rest = fast) { GpuFast.mesh = it },
+            shortcut("Bones inside the frame, 1024 px", boned(12f), px = 1024, limit = 0.5f, tol = 6, rest = fast) { GpuFast.mesh = it },
+            shortcut("Bones folded over", boned(75f), limit = 0.5f, tol = 6, rest = fast) { GpuFast.mesh = it },
+            shortcut("Glare in one pass: bloom", glare(0), limit = 0.5f, tol = 6, rest = fast) { GpuFast.light = it },
+            shortcut("Glare in one pass: cross", glare(2), limit = 0.5f, tol = 6, rest = fast) { GpuFast.light = it },
+            shortcut("Glare in one pass: star", glare(3), limit = 0.5f, tol = 6, rest = fast) { GpuFast.light = it },
+            shortcut("Glare in one pass: star, 1024 px", glare(3), px = 1024, limit = 0.5f, tol = 6, rest = fast) { GpuFast.light = it },
             // how far apart two equal runs come out: differences below that say nothing
             shortcut("Control: the same twice", st(ModType.GLOW), rest = true) { },
             Case("Four pictures: textures against the CPU") {
@@ -442,7 +465,7 @@ class DebugSuite(private val size: Int = 400) {
             Case("All together") {
                 val all = doc(*four.elements.toTypedArray(), readers.elements[0].copy(id = "s2"), st(ModType.WAVE, ModType.GLOW).elements[0], camera = listOf(VisualMod.create(ModType.WAVE)))
                 try {
-                    shortcut("", all, onScreen = true, rest = fast) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.textures = v }.run()
+                    shortcut("", all, onScreen = true, rest = fast) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.textures = v; GpuFast.mesh = v; GpuFast.light = v }.run()
                 } finally { GpuFast.set(fast) }
             },
         )

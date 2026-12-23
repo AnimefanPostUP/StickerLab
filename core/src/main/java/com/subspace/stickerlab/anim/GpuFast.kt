@@ -18,6 +18,10 @@ object GpuFast {
     @Volatile var direct = false
     /** Node stages with more pictures than fit one atlas read them as textures of their own instead of running on the CPU ([NodeGpu], Android 14+). */
     @Volatile var textures = false
+    /** Bones are drawn inside the frame instead of stopping it to have the layer drawn first ([MeshMap]). */
+    @Volatile var mesh = false
+    /** Glare's streaks are added up by one shader instead of picture by picture ([OnePass]). */
+    @Volatile var light = false
 
-    fun set(v: Boolean) { on = v; frames = v; reads = v; direct = v; textures = v }
+    fun set(v: Boolean) { on = v; frames = v; reads = v; direct = v; textures = v; mesh = v; light = v }
 }
