@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.ui.graphics.Brush
 import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.Canvas
@@ -537,17 +538,30 @@ private fun DrawScope.checker(r: Rect, a: Color, b: Color) {
 @Composable
 fun HoldIconButton(icon: ImageVector, label: String, checked: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, narrow: Boolean = false) {
     val haptic = LocalHapticFeedback.current
-    val bg = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
     val fg = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+    // the finger's area (outer) is larger than the button that shows (inner)
     Box(
-        Modifier.holdHint(onLongClick != null).size(width = if (narrow) 18.dp else 36.dp, height = 36.dp).clip(if (narrow) RoundedCornerShape(9.dp) else CircleShape).background(bg)
+        Modifier.holdHint(onLongClick != null).size(width = if (narrow) 28.dp else 44.dp, height = 44.dp)
             .combinedClickable(
                 onClickLabel = label,
                 onClick = onClick,
                 onLongClick = onLongClick?.let { l -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); l() } },
             ),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, Modifier.size(if (narrow) 15.dp else 20.dp), tint = fg) }
+    ) {
+        Box(
+            Modifier.size(width = if (narrow) 18.dp else 34.dp, height = 34.dp)
+                .clip(if (narrow) RoundedCornerShape(9.dp) else CircleShape).background(previewButtonBrush(checked)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, label, Modifier.size(if (narrow) 15.dp else 19.dp), tint = fg) }
+    }
+}
+
+/** The fill of the buttons over the preview: see-through, fading downwards. */
+@Composable
+fun previewButtonBrush(on: Boolean): Brush {
+    val c = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
+    return Brush.verticalGradient(listOf(c.copy(alpha = if (on) 0.95f else 0.75f), c.copy(alpha = if (on) 0.6f else 0.25f)))
 }
 
 /** 3 × 3 grid of preview backgrounds, and the custom color below it. */
