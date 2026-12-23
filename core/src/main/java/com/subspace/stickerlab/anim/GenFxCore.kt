@@ -103,6 +103,17 @@ class Gx(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     val rad = ctx.radius.coerceAtLeast(1f)
     val bounds: RectF = if (ctx.bounds.width() > 1f && ctx.bounds.height() > 1f) ctx.bounds else RectF(0f, 0f, w.toFloat(), h.toFloat())
     val frame: RectF = ctx.frame
+    /**
+     * The frame together with what the camera sees past it ([ModContext.view], at most three
+     * frames to each side), for weather that draws itself across all of it; null = only the frame.
+     */
+    val seen: RectF? get() = ctx.view?.let { v ->
+        val f = ctx.frame
+        RectF(
+            v.left.coerceIn(f.left - 3 * f.width(), f.left), v.top.coerceIn(f.top - 3 * f.height(), f.top),
+            v.right.coerceIn(f.right, f.right + 3 * f.width()), v.bottom.coerceIn(f.bottom, f.bottom + 3 * f.height()),
+        )
+    }
     val seed = m.i("seed") * 7919 + ctx.seed * 31 + 17
     val amt = m.p("amount")
 
