@@ -7,6 +7,7 @@ import com.subspace.stickerlab.anim.FrameRenderer
 import com.subspace.stickerlab.anim.GpuFx
 import com.subspace.stickerlab.anim.StickerCache
 import com.subspace.stickerlab.data.LabStore
+import com.subspace.stickerlab.data.ModType
 import java.io.File
 import kotlin.math.ceil
 
@@ -27,7 +28,8 @@ private fun pixels(r: FrameRenderer, b: Bitmap): IntArray {
     return IntArray(r.size * r.size).also { soft.getPixels(it, 0, r.size, 0, 0, r.size, r.size) }
 }
 
-private fun compare(dir: File, name: String, px: Int, found: MutableList<Found>): DebugSuite.Result {
+/** [tendrils]: not the fast paths of the settings, but Shadow tendrils drawn on the CPU and by their shader. */
+private fun compare(dir: File, name: String, px: Int, found: MutableList<Found>, tendrils: Boolean = false): DebugSuite.Result {
     if (!GpuFx.available) return DebugSuite.Result(DebugSuite.Status.SKIP, "no GPU here")
     val doc = LabStore.loadDoc(dir)
     val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
@@ -38,7 +40,7 @@ private fun compare(dir: File, name: String, px: Int, found: MutableList<Found>)
     val was = Drawing.now()
     try {
         val exact = Drawing(shortcuts = true)
-        val fast = exact.fast()
+        val fast = if (tendrils) exact.copy(tendrils = true) else exact.fast()
         val renderer = FrameRenderer(px)
         fun draw(how: Drawing, i: Int): Pair<IntArray, Double> {
             how.apply()
@@ -48,7 +50,7 @@ private fun compare(dir: File, name: String, px: Int, found: MutableList<Found>)
             return pixels(renderer, b) to ms
         }
         draw(exact, 0); draw(fast, 0) // shaders and pictures are prepared
-        val seen = Worst("exact", "fast")
+        val seen = if (tendrils) Worst("CPU (used)", "GPU (not used)") else Worst("exact", "fast")
         var largest = 0
         var clear = 0f
         var visible = 0f
@@ -83,17 +85,17 @@ private fun compare(dir: File, name: String, px: Int, found: MutableList<Found>)
         }
         if (!GpuFx.available) return DebugSuite.Result(DebugSuite.Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
         // which path it is: each alone on the worst frame, and the effects there are
-        val why = if (clear <= 0.5f) "" else {
+        val why = if (clear <= 0.5f || tendrils) "" else {
             val a = draw(exact, at).first
             val alone = listOf(
                 "frames" to exact.copy(frames = true), "reads" to exact.copy(reads = true), "direct" to exact.copy(direct = true), "textures" to exact.copy(textures = true),
-                "Bones" to exact.copy(mesh = true), "Glare" to exact.copy(light = true), "Tendrils/Neon/Relight" to exact.copy(passes = true),
+                "Bones" to exact.copy(mesh = true), "Glare" to exact.copy(light = true), "Neon edges/Relight" to exact.copy(passes = true),
             ).map { (what, how) -> val b = draw(how, at).first; what to a.indices.count { Worst.seen(a[it], b[it]) > 8 } * 100f / a.size }.filter { it.second >= 0.05f }
             val effects = (doc.elements.filter { it.visible }.flatMap { it.mods } + doc.camera.mods).filter { it.on }.groupingBy { it.spec.label }.eachCount()
             " · one path alone (off by more than 8): " + alone.joinToString { "${it.first} %.2f%%".format(it.second) }.ifEmpty { "none, only together" } +
                 " · effects: " + effects.entries.joinToString { if (it.value > 1) "${it.value}× ${it.key}" else it.key }
         }
-        found += Found("$name ${px}px", largest, clear, visible)
+        if (!tendrils) found += Found("$name ${px}px", largest, clear, visible)
         val text = "$count of $n frames: largest step $largest of 255; at worst %.2f%% of a frame off by more than 8, %.2f%% by more than 24 (frame $at)".format(visible, clear) +
             " · exact ${"%.1f".format(exactMs / count)}, fast ${"%.1f".format(fastMs / count)} ms/frame" +
             (if (unsteady) " · NOTE: the exact way differs from itself on that frame, so not all of this is the fast paths" else "") + why
@@ -112,7 +114,11 @@ fun projectDifferences(context: Context): List<DebugSuite.Case> {
         val title = runCatching { LabStore.meta(d).title }.getOrDefault("").ifBlank { "Untitled" }
         val times = seen.merge(title, 1, Int::plus)!!
         val name = if (times > 1) "$title ($times)" else title
-        SIZES.map { px -> DebugSuite.Case("$name: ${px}px") { compare(d, name, px, found) } }
+        val doc = runCatching { LabStore.loadDoc(d) }.getOrNull()
+        val tendrils = doc != null && (doc.elements.filter { it.visible }.flatMap { it.mods } + doc.camera.mods).any { it.on && it.type == ModType.SHADOW_TENDRILS }
+        SIZES.map { px -> DebugSuite.Case("$name: ${px}px") { compare(d, name, px, found) } } +
+            // in no setting, so the lines above are without it
+            if (tendrils) SIZES.map { px -> DebugSuite.Case("Shadow tendrils, CPU and GPU, $name: ${px}px") { compare(d, name, px, found, tendrils = true) } } else emptyList()
     }
     return cases + DebugSuite.Case("Biggest differences") {
         if (found.isEmpty()) return@Case DebugSuite.Result(DebugSuite.Status.SKIP, "nothing was compared")

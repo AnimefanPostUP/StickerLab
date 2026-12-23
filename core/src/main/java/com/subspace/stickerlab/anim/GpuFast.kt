@@ -29,8 +29,11 @@ object GpuFast {
     /** The copies of motion blur, trails, afterimages and infinite zoom, and the water reflection's strips, are put together by one shader ([MovedCopies]).
      * In no setting: on the phone it saved nothing that stands out of the noise. Settings → Debug compares it. */
     @Volatile var copies = false
-    /** Shadow tendrils, Neon edges and Relight are drawn by shaders instead of on the CPU ([GpuPassesEdges]). */
+    /** Neon edges and Relight are drawn by shaders instead of on the CPU ([GpuPassesEdges]). */
     @Volatile var passes = false
+    /** Shadow tendrils too. In no setting: in real projects they came out visibly different on the
+     * phone (up to 4% of a frame; the shader agrees with the CPU in the tests) and no faster at 1024 px. */
+    @Volatile var tendrils = false
 
     fun set(same: Boolean, approximately: Boolean) {
         on = same; approximate = approximately
@@ -39,5 +42,5 @@ object GpuFast {
     }
 
     /** Behind a kept layer's key: a layer drawn one way is not taken for the other. */
-    val keyMark get() = if (textures || mesh || light || copies || passes) "|approx" else ""
+    val keyMark get() = if (textures || mesh || light || copies || passes || tendrils) "|approx" else ""
 }

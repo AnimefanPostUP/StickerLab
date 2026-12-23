@@ -109,8 +109,12 @@ float blurLum(float x, float y, float r, float wtd) {
                 GpuPassesEdges.neonEdges(fx, g)?.draw(c, 0f, 0f, null) ?: return null
                 return Effects.Out.DRAWN
             }
-            GpuPassesEdges.DIST[type]?.let { return drawDist(fx, type, it, g, c) }
+            if (type == ModType.RELIGHT) {
+                GpuPassesEdges.relight(fx, g)?.draw(c, 0f, 0f, null) ?: return null
+                return Effects.Out.DRAWN
+            }
         }
+        if (GpuFast.tendrils) GpuPassesEdges.DIST[type]?.let { return drawDist(fx, type, it, g, c) }
         (GpuPassesDist.PORTS[type] ?: EXTRA_DIST[type])?.let { return drawDist(fx, type, it, g, c) }
         val port = GpuPassesPorts.PORTS[type] ?: GpuFireSmear.PORTS[type] ?: EXTRA[type] ?: return null
         val src = synchronized(cache) { cache.getOrPut(type) { src(port) } }

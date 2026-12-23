@@ -11,8 +11,8 @@ import kotlin.math.roundToInt
 
 /**
  * Passes that were drawn on the CPU until [GpuFast.passes]: Shadow tendrils (distances outside and
- * inside), Relight (the bevel of [GpuPassesStyle.HELP]) and Neon edges ([neonEdges]: the edges
- * blurred in passes of their own).
+ * inside; only with [GpuFast.tendrils]), Relight ([relight]) and Neon edges ([neonEdges]): what they
+ * blur is blurred in passes of their own.
  */
 object GpuPassesEdges {
     /** Tendrils at most (the setting's most). */
@@ -67,18 +67,6 @@ float tdist(float x, float y) {
                 if (i % 2 == 1) TAU * g.hash(j, 9) else maxL * (0.4f + 0.6f * g.hash(j, 7)) * (0.8f + 0.2f * g.osc(g.n, g.hash(j, 8)))
             })
         }, outside = true, cap = { reach(this) + 2f }, inner = { rim(this) + 2f }),
-        ModType.RELIGHT to DistPort(Port("""
-    float4 c = here(p);
-    if (none(c)) return half4(0);
-    float3 nv = nrmAt(x, y, A.x, A.x * 0.7);
-    float sq = sqrt(1.0 - 0.55 * 0.55);
-    float3 l = float3(cos(A.y) * sq, sin(A.y) * sq, 0.55);
-    float di = max(0.0, dot(nv, l)) * amt;
-    float sv = pow(max(0.0, dot(nv, normalize(l + float3(0.0, 0.0, 1.0)))), 10.0 + A.w * 40.0) * A.w * amt;
-    return o4(c.rgb * (A.z + di * rlc.rgb * 1.2) + sv * rlc.rgb, c.a);""", GpuPassesStyle.HELP + "uniform float4 rlc;\n") { g ->
-            f4("A", bevel(g), Math.toRadians(((g.p("angle") + 360f * g.sp * g.t) % 360f).toDouble()).toFloat(), g.p("ambient"), g.p("shine"))
-            color4("rlc", g.col("color"))
-        }, outside = false, cap = { bevel(this) * 1.5f + 2f }),
     )
 
     private fun reach(g: Gx) = max(3f, (0.05f + g.p("size") * 0.3f) * g.u)
@@ -130,7 +118,7 @@ half4 main(float2 p) {
     return o4(c.rgb * (1.0 - A.y) + hsv2rgb(fract(x / u * 0.6 + y / u * 0.3 - A.z), 0.9, 1.0) * ev, max(c.a, ev));
 }"""
 
-    fun sources() = mapOf("neon edges" to EDGES, "neon edges across" to ACROSS, "neon edges glow" to NEON)
+    fun sources() = mapOf("relight across" to RELIGHT_ACROSS, "relight down" to RELIGHT_DOWN, "relight" to RELIGHT_LIGHT, "neon edges" to EDGES, "neon edges across" to ACROSS, "neon edges glow" to NEON)
 
     fun setNeon(rs: RuntimeShader, g: Gx) {
         rs.setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
@@ -143,7 +131,87 @@ half4 main(float2 p) {
         val shaders = listOf("neon edges" to EDGES, "neon edges across" to ACROSS, "neon edges glow" to NEON)
             .map { (name, src) -> GpuPorts.make(name, EdgeClamp.wide(src)) { setNeon(this, g) } ?: return null }
         val s = fx.nodeSurface(g.w * 2, g.h)
+        s.canvas.clipRect(0, 0, g.w, g.h)
         g.ctx.layer.draw(s.canvas, 0f, 0f, null)
         return shaders.fold(s.finish() as NodeLayer) { l, sh -> GpuDistance.pass(fx, l, sh) }
+    }
+
+    // ---- relight --------------------------------------------------------------------------------------
+
+    private const val RELIEF = GpuGen.UNIFORMS + "uniform float2 wh;\n" + GpuGen.LIB + GpuPasses.PLIB + GpuDistance.LIB + """
+// a height 0..1 in two of the colors' bytes
+half4 enc1(float v) { float q = floor(clamp(v, 0.0, 1.0) * 65535.0 + 0.5); float hi = floor(q / 256.0); return half4(hi / 255.0, (q - hi * 256.0) / 255.0, 0.0, 1.0); }
+float2 onLayer(float x, float y) { return float2(clamp(x, 0.0, wh.x - 1.0), clamp(y, 0.0, wh.y - 1.0)); }
+float height(float x, float y) {
+    float2 b = floor(float4(content.eval(onLayer(x, y) + float2(0.5 + wh.x, 0.5))).rg * 255.0 + 0.5);
+    return (b.x * 256.0 + b.y) / 65535.0;
+}
+// Gx.heightOf before its blur: a dome over the distance, measured in 8 directions as Px.distance does
+float dome(float x, float y) {
+    float2 q = onLayer(x, y);
+    float2 o = dfDec(float4(content.eval(q + float2(0.5 + wh.x, 0.5))));
+    float d = 1e9;
+    if (o.x > -2047.5) { o = abs(o); d = max(o.x, o.y) + 0.414 * min(o.x, o.y); }
+    d = min(d, min(min(q.x, q.y), min(wh.x - 1.0 - q.x, wh.y - 1.0 - q.y)) + 1.0);
+    float k = 1.0 - clamp(min(d, dfCap) / B.x, 0.0, 1.0);
+    return sqrt(1.0 - k * k);
+}
+"""
+
+    /** Px.blur along one axis (a box of radius B.y twice = a triangle over -2r..2r), at most 97 taps of [of]. */
+    private fun blurOf(of: String, dx: Int, dy: Int) = """
+half4 main(float2 p) {
+    if (p.x < wh.x) return content.eval(p);
+    float x = floor(p.x - wh.x); float y = floor(p.y);
+    float stp = max(1.0, B.y / 24.0); float rw = 2.0 * B.y + 1.0;
+    float sum = 0.0; float ws = 0.0;
+    for (int i = -48; i <= 48; i++) {
+        float o = floor(float(i) * stp + 0.5);
+        float wt = rw - abs(o);
+        if (wt > 0.0) { sum += wt * $of(x + o * $dx.0, y + o * $dy.0); ws += wt; }
+    }
+    return enc1(sum / ws);
+}"""
+
+    /** On a [GpuDistance] pack: the height at the right, blurred along x. */
+    val RELIGHT_ACROSS = RELIEF + blurOf("dome", 1, 0)
+    val RELIGHT_DOWN = RELIEF + blurOf("height", 0, 1)
+
+    val RELIGHT_LIGHT = RELIEF + """
+uniform float4 rlc;
+half4 main(float2 p) {
+    if (p.x >= wh.x) return half4(0.0);
+    float x = floor(p.x); float y = floor(p.y);
+    float4 c = here(p);
+    if (none(c)) return half4(0.0);
+    float dp = B.z * 0.35;
+    float3 nv = normalize(float3((height(x - 1.0, y) - height(x + 1.0, y)) * dp, (height(x, y - 1.0) - height(x, y + 1.0)) * dp, 1.0));
+    float sq = sqrt(1.0 - 0.55 * 0.55);
+    float3 l = float3(cos(A.y) * sq, sin(A.y) * sq, 0.55);
+    float di = max(0.0, dot(nv, l)) * amt;
+    float sv = pow(max(0.0, dot(nv, normalize(l + float3(0.0, 0.0, 1.0)))), 10.0 + A.w * 40.0) * A.w * amt;
+    return o4(c.rgb * (A.z + di * rlc.rgb * 1.2) + sv * rlc.rgb, c.a);
+}"""
+
+    /** How far in the distances reach. */
+    fun reliefReach(g: Gx) = bevel(g) * 1.5f + 2f
+
+    fun setRelight(rs: RuntimeShader, g: Gx, light: Boolean) {
+        val bv = bevel(g); val b = max(1f, bv)
+        rs.setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
+        rs.setFloatUniform("B", b, max(1, (b * 0.15f).roundToInt()).toFloat(), bv, 0f)
+        rs.setFloatUniform("dfCap", reliefReach(g))
+        if (!light) return
+        rs.setFloatUniform("amt", g.amt)
+        rs.setFloatUniform("A", 0f, Math.toRadians(((g.p("angle") + 360f * g.sp * g.t) % 360f).toDouble()).toFloat(), g.p("ambient"), g.p("shine"))
+        rs.color4("rlc", g.col("color"))
+    }
+
+    /** Relight of [g]'s layer, a pack whose left half is the picture; null = the shaders do not compile here. */
+    internal fun relight(fx: GpuEffects, g: Gx): NodeLayer? {
+        val shaders = listOf("relight across" to RELIGHT_ACROSS, "relight down" to RELIGHT_DOWN, "relight" to RELIGHT_LIGHT)
+            .map { (name, src) -> GpuPorts.make(name, EdgeClamp.wide(src)) { setRelight(this, g, name == "relight") } ?: return null }
+        val pack = GpuDistance.pack(fx, g.ctx.layer, false, reliefReach(g), steps8 = true) ?: return null
+        return shaders.fold(pack) { l, sh -> GpuDistance.pass(fx, l, sh) }
     }
 }

@@ -25,8 +25,22 @@ class FastShadersTest {
         Class.forName("android.graphics.BaseCanvas").getDeclaredMethod("setHwFeaturesInSwModeEnabled", Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(it, true)
     }
     private fun bitmap(w: Int = s, draw: (Canvas) -> Unit) = Bitmap.createBitmap(w, s, Bitmap.Config.ARGB_8888).also { draw(soft(it)) }
-    private val picture by lazy {
-        bitmap { c ->
+    /** Thin and slanted parts, a hole, soft and half clear ones, one cut by the frame. */
+    private fun limbs() = bitmap { c ->
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = LinearGradient(30f, 20f, 160f, 150f, intArrayOf(Color.RED, Color.CYAN, Color.YELLOW), null, Shader.TileMode.CLAMP)
+        c.drawOval(58f, 35f, 140f, 117f, p); c.drawRoundRect(78f, 100f, 121f, 172f, 15f, 15f, p)
+        p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND; p.strokeWidth = 11f
+        c.drawLine(86f, 117f, 43f, 148f, p); c.drawLine(117f, 117f, 164f, 90f, p); p.strokeWidth = 5f; c.drawLine(70f, 47f, 47f, 16f, p)
+        p.style = Paint.Style.FILL; p.shader = null
+        p.blendMode = BlendMode.CLEAR; c.drawCircle(100f, 94f, 7f, p); p.blendMode = null
+        p.color = 0x90FF40FF.toInt(); c.drawCircle(156f, 156f, 18f, p)
+        p.color = Color.BLUE; c.drawRect(-10f, 78f, 23f, 129f, p)
+        p.maskFilter = BlurMaskFilter(8f, BlurMaskFilter.Blur.NORMAL); p.color = Color.GREEN; c.drawCircle(43f, 178f, 14f, p)
+    }
+    private var picture = plain()
+    private fun plain(): Bitmap {
+        return bitmap { c ->
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
             p.shader = LinearGradient(30f, 20f, 160f, 150f, intArrayOf(Color.RED, Color.CYAN, Color.YELLOW), null, Shader.TileMode.CLAMP)
             c.drawRoundRect(55f, 45f, 145f, 140f, 20f, 20f, p)
@@ -148,11 +162,28 @@ class FastShadersTest {
         }
     }
 
-    @Test fun relight() {
-        for (t in listOf(0f, 0.4f)) {
-            val g = gx(ModType.RELIGHT, mapOf("bevel" to 0.6f), t)
-            check("relight $t", onCpu(g), onDistances(ModType.RELIGHT, g), 24, 0.5f)
+    private fun relit(g: Gx): Bitmap {
+        var b = pack(false, GpuPassesEdges.reliefReach(g), steps8 = true)
+        for (src in listOf(GpuPassesEdges.RELIGHT_ACROSS, GpuPassesEdges.RELIGHT_DOWN, GpuPassesEdges.RELIGHT_LIGHT)) {
+            b = through(RuntimeShader(EdgeClamp.wide(src)).apply { GpuPassesEdges.setRelight(this, g, src == GpuPassesEdges.RELIGHT_LIGHT) }, b, "content")
         }
+        return cut(b)
+    }
+
+    @Test fun relight() {
+        for (sticker in listOf(false, true)) {
+            if (sticker) picture = limbs()
+            for (bevel in listOf(0.1f, 0.5f, 1f)) {
+                val g = gx(ModType.RELIGHT, mapOf("bevel" to bevel, "shine" to 0.8f), 0.4f)
+                check("relight $bevel $sticker", onCpu(g), relit(g), 6, 0.5f)
+            }
+        }
+    }
+
+    @Test fun tendrilsOfASticker() {
+        picture = limbs()
+        val g = gx(ModType.SHADOW_TENDRILS, mapOf("size" to 0.8f, "count" to 30f), 0.3f)
+        check("tendrils of a sticker", onCpu(g), onDistances(ModType.SHADOW_TENDRILS, g), 24, 0.1f)
     }
 
     @Test fun neonEdges() {

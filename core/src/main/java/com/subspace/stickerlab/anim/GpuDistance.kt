@@ -117,8 +117,12 @@ float distIn(float x, float y) {
             setFloatUniform("W", w.toFloat()); setFloatUniform("outside", if (outside) 1f else 0f)
         } ?: return null
         val s = fx.nodeSurface(w * 2, h)
-        src.draw(s.canvas, 0f, 0f, null)
-        src.draw(s.canvas, w.toFloat(), 0f, null)
+        for (x in floatArrayOf(0f, w.toFloat())) {
+            // a layer may have no edge ([ShaderLayer])
+            s.canvas.save(); s.canvas.clipRect(x, 0f, x + w, h.toFloat())
+            src.draw(s.canvas, x, 0f, null)
+            s.canvas.restore()
+        }
         var l = s.finish() as NodeLayer
         l.node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(seeds, "content"))
         // steps: the largest power of two within reach, halving to 1, then 1 again (fixes the few JFA misses)
