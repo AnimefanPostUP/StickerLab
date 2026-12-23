@@ -26,6 +26,24 @@ import kotlin.math.sin
 /** A frame-filling particle's coordinate: [q] 0..1 across [lo]..[hi] with a [m] margin on both sides. */
 private fun span14(lo: Float, hi: Float, m: Float, q: Float) = lo - m + q * (hi - lo + 2f * m)
 
+/**
+ * The places of one thing that moves along [span14] (at [v] cycles) seen between [from] and [to]:
+ * the path goes on end to end, so nothing pops up or vanishes inside the view. [body] gets the
+ * place and which of [cycle] variants passes there (it travels with the thing; the same after a loop).
+ */
+private inline fun along14(lo: Float, hi: Float, m: Float, v: Float, cycle: Int, from: Float, to: Float, body: (at: Float, variant: Int) -> Unit) {
+    val len = hi - lo + 2f * m
+    val first = span14(lo, hi, m, v - floor(v))
+    val passed = floor(v).toInt()
+    for (q in floor((from - m - first) / len).toInt()..floor((to + m - first) / len).toInt()) {
+        val at = first + q * len
+        if (at >= from - m && at <= to + m) body(at, Math.floorMod(q - passed, cycle))
+    }
+}
+
+/** Added to a particle's number: another particle for each cell / variant (0, 0: the frame's own). */
+private fun salt14(cell: Int, variant: Int = 0) = cell * 7919 + variant * 104729
+
 fun GenReg.fourteenthFxD() {
     val L = ModGroup.LIGHT
     val O = ModGroup.OVERLAY
@@ -164,19 +182,37 @@ fun GenReg.fourteenthFxD() {
         listOf(amount(def = 0.6f), n("count", "Grit", 10, 200, 80, TrackHint.PLAIN), speed("Gusts / loop", 1, 6, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val sand = col("color"); val mn = min(fl.width(), fl.height())
-            fill(p, withA(sand, ink(amt * 0.25f))); c.drawRect(fl, p)
-            p.maskFilter = BlurMaskFilter(max(1f, mn * 0.08f), BlurMaskFilter.Blur.NORMAL)
-            for (k in 0 until 10) {
-                val bw = mn * (0.3f + 0.4f * hash(k, 1)); val x = span14(fl.left, fl.right, bw, fr(n * t * (1 + k % 2) + hash(k, 2)))
-                val y = fl.top + hash(k, 3) * fl.height()
-                fill(p, withA(sand, ink(amt * 0.22f))); c.drawOval(x - bw, y - bw * 0.3f, x + bw, y + bw * 0.3f, p)
+            // past the frame too, when the camera sees there: one storm across all of it, not copies of the frame
+            val see = seen
+            val all = see ?: fl
+            val rows = if (see == null) 0..0 else floor((see.top - fl.top) / fl.height()).toInt() - 1..floor((see.bottom - fl.top) / fl.height()).toInt()
+            fill(p, withA(sand, ink(amt * 0.25f))); c.drawRect(all, p)
+            val blur = max(1f, mn * 0.08f)
+            p.maskFilter = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
+            for (j in rows) for (k0 in 0 until 10) {
+                val k = k0 + salt14(j)
+                val bw = mn * (0.3f + 0.4f * hash(k, 1)); val m = 1 + k0 % 2; val v = n * t * m + hash(k, 2)
+                fill(p, withA(sand, ink(amt * 0.22f)))
+                fun blob(x: Float, a: Int) {
+                    val y = fl.top + (hash(k + salt14(0, a), 3) + j) * fl.height()
+                    if (see != null && (y + bw * 0.3f + blur * 2f < see.top || y - bw * 0.3f - blur * 2f > see.bottom)) return
+                    c.drawOval(x - bw, y - bw * 0.3f, x + bw, y + bw * 0.3f, p)
+                }
+                if (see == null) blob(span14(fl.left, fl.right, bw, fr(v)), 0)
+                else along14(fl.left, fl.right, bw, v, n * m, see.left - blur * 2f, see.right + blur * 2f) { x, a -> blob(x, a) }
             }
             p.maskFilter = null
             val lw = max(1f, mn * 0.003f)
-            for (k in 0 until i("count")) {
-                val x = span14(fl.left, fl.right, mn * 0.1f, fr(n * t * (2 + k % 3) + hash(k, 4))); val y = fl.top + hash(k, 5) * fl.height() + mn * 0.01f * osc(n * 3, hash(k, 6))
-                stroke(p, withA(mix(sand, 0xFF6B4A2A.toInt(), hash(k, 7) * 0.6f), ink(0.7f * amt)), lw)
-                c.drawLine(x, y, x - mn * (0.01f + 0.03f * hash(k, 8)), y, p)
+            for (j in rows) for (k0 in 0 until i("count")) {
+                val k = k0 + salt14(j)
+                val m = 2 + k0 % 3; val v = n * t * m + hash(k, 4)
+                fun grit(x: Float, a: Int) {
+                    val y = fl.top + (hash(k + salt14(0, a), 5) + j) * fl.height() + mn * 0.01f * osc(n * 3, hash(k, 6))
+                    stroke(p, withA(mix(sand, 0xFF6B4A2A.toInt(), hash(k, 7) * 0.6f), ink(0.7f * amt)), lw)
+                    c.drawLine(x, y, x - mn * (0.01f + 0.03f * hash(k, 8)), y, p)
+                }
+                if (see == null) grit(span14(fl.left, fl.right, mn * 0.1f, fr(v)), 0)
+                else along14(fl.left, fl.right, mn * 0.1f, v, n * m, see.left, see.right) { x, a -> grit(x, a) }
             }
             true
         },
@@ -369,14 +405,31 @@ fun GenReg.fourteenthFxD() {
         draw { c, p ->
             val fl = frame; val mn = min(fl.width(), fl.height()); val gold = col("color")
             radGrad(p, fl.right, fl.top, mn * 1.1f, intArrayOf(withA(gold, ink(amt * 0.55f)), withA(gold, ink(amt * 0.15f)), 0))
-            c.drawRect(fl, p); p.shader = null
+            val see = seen
+            c.drawRect(see ?: fl, p); p.shader = null
             val ln = mn * 0.05f; val lw = max(1f, mn * 0.003f); val path = Path()
-            for (k in 0 until i("count")) {
-                val y = span14(fl.top, fl.bottom, ln, fr(n * t + hash(k, 1))); val x = fl.left + hash(k, 2) * fl.width() + (y - fl.top) * 0.15f
+            fun drop(k: Int, x: Float, y: Float) {
                 stroke(p, withA(mix(gold, -1, 0.5f), ink(0.6f)), lw); c.drawLine(x, y, x - ln * 0.15f, y - ln, p)
                 if (hash(k, 3) < 0.15f) {
                     val e = 0.5f + 0.5f * osc(n * 3, hash(k, 4))
                     path.reset(); star(path, x, y, lw * 4f * e, 4, 0.25f); fill(p, withA(-1, ink(e))); c.drawPath(path, p)
+                }
+            }
+            for (k in 0 until i("count")) {
+                val v = n * t + hash(k, 1)
+                if (see == null) {
+                    val y = span14(fl.top, fl.bottom, ln, fr(v))
+                    drop(k, fl.left + hash(k, 2) * fl.width() + (y - fl.top) * 0.15f, y)
+                } else along14(fl.top, fl.bottom, ln, v, n, see.top, see.bottom) { y, a ->
+                    // the slant goes on down the path; a column of rain for every frame width it crosses
+                    val slant = (y - fl.top) * 0.15f
+                    val from = floor((see.left - fl.left - slant) / fl.width()).toInt() - 1
+                    val to = floor((see.right + ln - fl.left - slant) / fl.width()).toInt()
+                    for (col in from..to) {
+                        val s = k + salt14(col, a)
+                        val x = fl.left + (hash(s, 2) + col) * fl.width() + slant
+                        if (x >= see.left - ln && x <= see.right + ln) drop(s, x, y)
+                    }
                 }
             }
             true

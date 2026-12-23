@@ -391,6 +391,8 @@ abstract class Effects(val w: Int, val h: Int) {
             } finally { SceneReach.skyPass.set(0) }
         }
         SceneReach.of(m.type)?.let { return drawScene(m, ctx, c, v, it) }
+        // fog, sand and sunlit rain draw across all the camera sees themselves (copies would show their edges)
+        if (SceneReach.drawsWholeView(m.type)) return draw(m, ctx, c)
         if (m.spec.group != ModGroup.OVERLAY || m.spec.blend == ModBlend.REPLACE) return draw(m, ctx, c)
         // borders frame the frame once (they also draw the element: repeating them would repeat it)
         if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) return draw(m, ctx, c)
@@ -1069,6 +1071,8 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN_NO_CLIP
     }
 
+    private data class FogLayer(val size: Float, val drift: Int, val strength: Float, val turn: Float)
+
     private fun fog(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val dens = m.p("amount")
         if (dens <= 0f) return Out.NONE
@@ -1079,16 +1083,22 @@ abstract class Effects(val w: Int, val h: Int) {
         val fs = tempSurface()
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
         paint.color = m.c("color")
-        // two layers of clouds: the small one drifts twice as fast (both whole tiles per loop: seamless)
-        for ((k, mul) in listOf(1f to 1, 0.47f to 2)) {
+        // the clouds go on over all the camera sees (placed and shaded by the frame / element as before)
+        val area = ctx.view?.let { RectF(rect).apply { union(it) } } ?: rect
+        // two layers of clouds: the small one drifts twice as fast (both whole tiles per loop: seamless).
+        // Past the frame one tile would show as a grid, so there the big one is split in two and each
+        // layer turned (with its drift) its own way: their repeats never line up.
+        val layers = if (ctx.view == null) listOf(FogLayer(1f, 1, 0.85f, 0f), FogLayer(0.47f, 2, 0.6f, 0f))
+            else listOf(FogLayer(1f, 1, 0.6f, -11f), FogLayer(0.73f, 1, 0.55f, 27f), FogLayer(0.47f, 2, 0.45f, -37f))
+        for ((k, mul, strength, turn) in layers) {
             val size = tilePx * k
             val lm = Matrix()
             lm.setScale(size / tile.width, size / tile.height)
-            lm.postTranslate(sp * mul * ctx.t * size + (if (mul == 2) size * 0.37f else 0f), if (mul == 2) size * 0.61f else 0f)
-            lm.postRotate(m.p("angle"), rect.centerX(), rect.centerY())
+            lm.postTranslate(sp * mul * ctx.t * size + (if (k < 1f) size * 0.37f else 0f), if (k < 1f) size * 0.61f else 0f)
+            lm.postRotate(m.p("angle") + turn, rect.centerX(), rect.centerY())
             paint.shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply { setLocalMatrix(lm) }
-            paint.alpha = (dens * (if (mul == 1) 0.85f else 0.6f) * 255).roundToInt().coerceIn(0, 255)
-            fs.canvas.drawRect(rect, paint)
+            paint.alpha = (dens * strength * 255).roundToInt().coerceIn(0, 255)
+            fs.canvas.drawRect(area, paint)
         }
         paint.shader = null
         // thicker toward the bottom
@@ -1097,7 +1107,7 @@ abstract class Effects(val w: Int, val h: Int) {
             p2.reset()
             p2.shader = LinearGradient(0f, rect.top, 0f, rect.bottom, intArrayOf(Color.argb(((1f - g) * 255).roundToInt(), 0, 0, 0), Color.BLACK), null, Shader.TileMode.CLAMP)
             p2.blendMode = BlendMode.DST_IN
-            fs.canvas.drawRect(rect, p2)
+            fs.canvas.drawRect(area, p2)
             p2.shader = null
         }
         fs.finish().draw(c, 0f, 0f, null)

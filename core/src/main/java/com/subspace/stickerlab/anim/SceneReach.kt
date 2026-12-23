@@ -32,6 +32,9 @@ enum class SceneReach {
          */
         fun hasElements(t: ModType): Boolean = t in ELEMENTS
 
+        /** Weather that draws one picture across all of [ModContext.view] itself, instead of being repeated in tiles. */
+        fun drawsWholeView(t: ModType): Boolean = t == ModType.FOG || t == ModType.SUN_SHOWER || t == ModType.SANDSTORM
+
         private val ELEMENTS = setOf(
             ModType.STARFIELD, ModType.BALLOONS, ModType.PAPER_PLANES, ModType.SHOOTING_STARS, ModType.METEOR_STRIKE,
             ModType.TUMBLEWEED, ModType.JELLYFISH, ModType.BIRDS_FLYING, ModType.FISH_SCHOOL, ModType.PARTY_POPPERS,
