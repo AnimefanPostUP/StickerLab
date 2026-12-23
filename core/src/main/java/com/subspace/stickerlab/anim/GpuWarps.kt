@@ -38,7 +38,7 @@ half4 main(float2 p) {
             "float4 warp(float x, float y) {\n    float4 o = float4(x, y, 1.0, 0.0);\n" + port.body + "\n    return o;\n}\n" + MAIN
     }
 
-    private val PORTS: Map<ModType, Port> by lazy { BASE + GpuWarpsGen.PORTS + GpuWarpsExt1.PORTS + GpuRecolorsExt4.WARPS + GpuWarpsExt2.PORTS + GpuWarpsExt3.PORTS + GpuRecolorsExt6.WARPS + GpuWarpsExt4.PORTS + GpuWarpsExt5.PORTS + GpuWarpsExt6.PORTS }
+    private val PORTS: Map<ModType, Port> by lazy { BASE + GpuWarpsGen.PORTS + GpuWarpsExt1.PORTS + GpuRecolorsExt4.WARPS + GpuWarpsExt2.PORTS + GpuWarpsExt3.PORTS + GpuRecolorsExt6.WARPS + GpuWarpsExt4.PORTS + GpuWarpsExt5.PORTS + GpuWarpsExt6.PORTS + GpuBatch1.WARPS + GpuBatch2.WARPS + GpuBatch3.WARPS + GpuBatch4.WARPS + GpuBatch5.WARPS }
 
     private val BASE: Map<ModType, Port> = mapOf(
         // ---- GenFxWarp: distort ----

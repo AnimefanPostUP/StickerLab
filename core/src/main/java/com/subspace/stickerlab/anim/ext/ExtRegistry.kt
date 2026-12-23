@@ -24,5 +24,15 @@ fun GenReg.extFx() {
     distort1Fx()
     trans1Fx()
     overlay1Fx()
+    batch1AFx()
+    batch1BFx()
+    batch2AFx()
+    batch2BFx()
+    batch3AFx()
+    batch3BFx()
+    batch4AFx()
+    batch4BFx()
+    batch5AFx()
+    batch5BFx()
     // myNewFx()   <- one line per file in this folder
 }
