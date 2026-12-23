@@ -265,7 +265,7 @@ fun GenReg.lightFx() {
         k = recolor {
             val s = (0.05f + p("size") * 0.3f) * u; val warm = col("color")
             PixFn { c, x, y ->
-                val v = sm(0.5f, 0.62f, loopNoise(x / s, y / s, sp, 1.2f))
+                val v = sm(0.5f, 0.62f, loopNoise((x - frame.left) / s, (y - frame.top) / s, sp, 1.2f))
                 val k = lerp(1f, 0.55f + 0.7f * v, amt)
                 rgb(A(c), rf(c) * k + rf(warm) * v * 0.12f * amt, gf(c) * k + gf(warm) * v * 0.1f * amt, bf(c) * k)
             }

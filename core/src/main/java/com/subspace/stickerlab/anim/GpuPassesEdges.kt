@@ -130,7 +130,7 @@ half4 main(float2 p) {
     float4 c = here(p);
     float ev = clamp(sobel(x, y) * 1.5 + line(x, y, 0.0, 1.0, A.x) * 3.0, 0.0, 1.0);
     if (ev < 0.01 && none(c)) return half4(0.0);
-    return o4(c.rgb * (1.0 - A.y) + hsv2rgb(fract(x / u * 0.6 + y / u * 0.3 - A.z), 0.9, 1.0) * ev, max(c.a, ev));
+    return o4(c.rgb * (1.0 - A.y) + hsv2rgb(fract((x - B.x) / u * 0.6 + (y - B.y) / u * 0.3 - A.z), 0.9, 1.0) * ev, max(c.a, ev));
 }"""
 
     fun sources() = mapOf("relight across" to RELIGHT_ACROSS, "relight down" to RELIGHT_DOWN, "relight" to RELIGHT_LIGHT, "neon edges" to EDGES, "neon edges across" to ACROSS, "neon edges glow" to NEON)
@@ -139,6 +139,7 @@ half4 main(float2 p) {
         rs.setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
         rs.setFloatUniform("u", g.u)
         rs.setFloatUniform("A", max(1, (g.p("width") * 0.012f * g.u).roundToInt()).toFloat(), g.p("dark"), g.fr(g.sp * g.t), 0f)
+        rs.setFloatUniform("B", g.frame.left, g.frame.top, 0f, 0f)
     }
 
     /** Neon edges of [g]'s layer, a pack whose left half is the picture; null = the shaders do not compile here. */

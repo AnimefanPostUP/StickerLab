@@ -17,11 +17,16 @@ import kotlin.math.sqrt
 /** [p] adds its light to what is already in the layer. */
 fun ltAdd(p: Paint): Paint { p.blendMode = BlendMode.PLUS; return p }
 
+/** A cone narrower at the lamp than this share of its far end counts as coming from a point. */
+const val POINTED = 0.25f
+
 /**
  * A soft cone of light from the lamp at ([ox], [oy]) to ([tx], [ty]): half width [w0] at the lamp,
  * [w1] at the far end, brightest at the lamp. Three layers, each wider and fainter, make the soft edge.
+ * [back]: the beam comes out of nothing that far behind the lamp; [on]: it goes on that far past the
+ * far end. As wide there as at the end it grows from, except a [POINTED] beam's lamp end.
  */
-fun ltCone(c: Canvas, p: Paint, ox: Float, oy: Float, tx: Float, ty: Float, w0: Float, w1: Float, col: Int, a: Float, add: Boolean = false) {
+fun ltCone(c: Canvas, p: Paint, ox: Float, oy: Float, tx: Float, ty: Float, w0: Float, w1: Float, col: Int, a: Float, add: Boolean = false, back: Float = 0f, on: Float = 0f) {
     if (a <= 0.004f) return
     val dx = tx - ox; val dy = ty - oy; val len = max(1f, sqrt(dx * dx + dy * dy))
     val nx = -dy / len; val ny = dx / len
@@ -29,9 +34,17 @@ fun ltCone(c: Canvas, p: Paint, ox: Float, oy: Float, tx: Float, ty: Float, w0: 
     for (layer in 0..2) {
         val k = 1f + layer * 0.4f; val al = a * (if (layer == 0) 0.45f else if (layer == 1) 0.22f else 0.1f)
         path.rewind()
+        val ux = dx / len; val uy = dy / len
         path.moveTo(ox + nx * w0 * k, oy + ny * w0 * k); path.lineTo(tx + nx * w1 * k, ty + ny * w1 * k)
-        path.lineTo(tx - nx * w1 * k, ty - ny * w1 * k); path.lineTo(ox - nx * w0 * k, oy - ny * w0 * k); path.close()
-        linGrad(p, ox, oy, tx, ty, intArrayOf(withA19(col, al), withA19(col, al * 0.3f)))
+        if (on > 0f) { path.lineTo(tx + ux * on + nx * w1 * k, ty + uy * on + ny * w1 * k); path.lineTo(tx + ux * on - nx * w1 * k, ty + uy * on - ny * w1 * k) }
+        path.lineTo(tx - nx * w1 * k, ty - ny * w1 * k); path.lineTo(ox - nx * w0 * k, oy - ny * w0 * k)
+        if (back > 0f) {
+            val bw = if (w0 < w1 * POINTED) 0f else w0 * k // a pointed beam comes to its point out there
+            path.lineTo(ox - ux * back - nx * bw, oy - uy * back - ny * bw); path.lineTo(ox - ux * back + nx * bw, oy - uy * back + ny * bw)
+        }
+        path.close()
+        if (back > 0f) linGrad(p, ox - ux * back, oy - uy * back, tx, ty, intArrayOf(withA19(col, 0f), withA19(col, al), withA19(col, al * 0.3f)), floatArrayOf(0f, back / (back + len), 1f))
+        else linGrad(p, ox, oy, tx, ty, intArrayOf(withA19(col, al), withA19(col, al * 0.3f)))
         if (add) ltAdd(p)
         c.drawPath(path, p)
     }

@@ -235,7 +235,7 @@ fun GenReg.light1Fx() {
             PassFn { src, dst ->
                 val d = Px.distance(src, w, h, outside = true, cap = reach * 5f)
                 outPx(src, d, reach * 4f) { i, x, y, _ ->
-                    val nz = loopNoise(x / sc, y / (sc * 2.2f), n, 1.5f, 3)
+                    val nz = loopNoise((x - frame.left) / sc, (y - frame.top) / (sc * 2.2f), n, 1.5f, 3)
                     val yy = min(h - 1, (y + reach * (0.4f + 1.6f * nz)).toInt())
                     val dd = d[yy * w + x]
                     val k = cl(exp(-dd / (reach * 0.45f)) * (0.6f + 0.8f * nz) - 0.12f) * amt
@@ -455,8 +455,9 @@ fun GenReg.light1Fx() {
                 val d = Px.distance(src, w, h, outside = true, cap = reach * 5f)
                 outPx(src, d, reach * 4f) { i, x, y, dd ->
                     val e = exp(-dd / reach)
-                    val nz = loopNoise(x / sc, y / sc, n, 1.5f, 1)
-                    val bub = sm(0.66f, 0.8f, loopNoise(x / sc2, y / sc2, n, 1.5f, 5))
+                    val fx = x - frame.left; val fy = y - frame.top
+                    val nz = loopNoise(fx / sc, fy / sc, n, 1.5f, 1)
+                    val bub = sm(0.66f, 0.8f, loopNoise(fx / sc2, fy / sc2, n, 1.5f, 5))
                     val k = e * (0.5f + 0.9f * nz + 0.5f * bub) * amt
                     if (k >= 0.01f) dst[i] = withA(mix(cc, -1, bub * 0.55f), ink(k))
                 }

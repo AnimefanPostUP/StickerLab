@@ -104,11 +104,12 @@ float4 grad3(float v, float4 a, float4 b, float4 c) { return v < 0.5 ? mix(a, b,
             color4("fc", g.col("color"))
         },
         ModType.DAPPLED_LIGHT to rc("""
-    float v = sm(0.5, 0.62, gnoise(x / A.x + A.y, y / A.x + A.z, 0.0));
+    float v = sm(0.5, 0.62, gnoise((x - B.x) / A.x + A.y, (y - B.y) / A.x + A.z, 0.0));
     float k = mix(1.0, 0.55 + 0.7 * v, amt);
     return float4(c.rgb * k + wc.rgb * v * float3(0.12, 0.1, 0.0) * amt, c.a);""", "uniform float4 wc;\n") { g ->
             val a = TAU * g.sp * g.t
             f4("A", (0.05f + g.p("size") * 0.3f) * g.u, 1.2f * cos(a), 1.2f * sin(a))
+            f4("B", g.frame.left, g.frame.top)
             color4("wc", g.col("color"))
         },
         ModType.CAMERA_FLASH to rc("""

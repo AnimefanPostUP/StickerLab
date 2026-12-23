@@ -185,13 +185,13 @@ object GpuRecolorsGen {
             color4("stone", g.col("color"))
         },
         ModType.PLASMA_SKIN to rc("""
-    float fx = x / A.x; float fy = y / A.x;
+    float fx = (x - A.z) / A.x; float fy = (y - A.w) / A.x;
     float v = sin(fx + A.y) + sin(fy * 0.8 - A.y) + sin((fx + fy) * 0.6 + A.y) + sin(length(float2(x, y) - ctr) / A.x - A.y);
     float k = clamp(0.5 + 0.125 * v, 0.0, 1.0);
     float core = sm(0.88, 1.0, 1.0 - abs(fract(v * 0.75) - 0.5) * 2.0);
     float3 pc = mix(mix(ca.rgb, cb.rgb, k), float3(1.0), core * 0.8);
     return mixRgb(c, sh14(pc, 0.4 + 0.8 * lum(c.rgb)), amt);""", "uniform float4 ca;\nuniform float4 cb;\n") { g ->
-            f4("A", max(4f, (0.03f + g.p("size") * 0.12f) * g.u), TAU * g.n * g.t)
+            f4("A", max(4f, (0.03f + g.p("size") * 0.12f) * g.u), TAU * g.n * g.t, g.frame.left, g.frame.top)
             color4("ca", g.col("a")); color4("cb", g.col("b"))
         },
         ModType.MOSS to rc("""

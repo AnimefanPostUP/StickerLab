@@ -364,7 +364,7 @@ fun GenReg.fourteenthFxA() {
             val s = max(4f, (0.03f + p("size") * 0.12f) * u); val ca = col("a"); val cb = col("b")
             val ph = TAU * n * t
             PixFn { c, x, y ->
-                val fx = x / s; val fy = y / s
+                val fx = (x - frame.left) / s; val fy = (y - frame.top) / s
                 val v = sin(fx + ph) + sin(fy * 0.8f - ph) + sin((fx + fy) * 0.6f + ph) + sin(hypot(x - cx, y - cy) / s - ph)
                 val k = 0.5f + 0.125f * v
                 val core = sm(0.88f, 1f, 1f - abs(fr(v * 0.75f) - 0.5f) * 2f)
@@ -500,9 +500,11 @@ fun GenReg.fourteenthFxA() {
             PassFn { src, dst ->
                 val d = outDist14(src, gap + s * 1.6f)
                 System.arraycopy(src, 0, dst, 0, src.size)
-                val rows = (h / s).toInt() + 1; val cols = (w / s).toInt() + 2
-                for (j in 0 until rows) for (ii in -1 until cols) {
-                    val bx = (ii + 0.5f + (j and 1) * 0.5f) * s; val by = (j + 0.5f) * s
+                // the grid starts at the frame's corner and goes on over the room around it
+                val fl = frame.left; val ft = frame.top
+                val rows = ((h - ft) / s).toInt() + 1; val cols = ((w - fl) / s).toInt() + 2
+                for (j in -(ft / s).toInt() - 1 until rows) for (ii in -(fl / s).toInt() - 2 until cols) {
+                    val bx = fl + (ii + 0.5f + (j and 1) * 0.5f) * s; val by = ft + (j + 0.5f) * s
                     val xi = bx.toInt(); val yi = by.toInt()
                     if (xi !in 0 until w || yi !in 0 until h) continue
                     val dc = d[yi * w + xi]

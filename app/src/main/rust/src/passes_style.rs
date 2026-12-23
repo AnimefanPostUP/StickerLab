@@ -215,11 +215,12 @@ fn enamel_pin(a: &Args, src: &[i32], dst: &mut [i32]) {
     }
 }
 
-/// NEON_EDGES. ints: glow radius r, speed; floats: dark, u, t.
+/// NEON_EDGES. ints: glow radius r, speed; floats: dark, u, t, the frame's left and top.
 fn neon_edges(a: &Args, src: &[i32], dst: &mut [i32]) {
     let (w, h) = (a.w, a.h);
     let (r, sp) = (a.i(0), a.i(1));
     let (dk, u, t) = (a.f(0), a.f(1), a.f(2));
+    let (fl, ft) = (a.f(3), a.f(4));
     let e = edges(&lums_aw(src), w, h);
     let gl = blur(&e, w, h, r);
     for y in 0..h {
@@ -228,7 +229,7 @@ fn neon_edges(a: &Args, src: &[i32], dst: &mut [i32]) {
             let c = src[i];
             let ev = cl(e[i] * 1.5 + gl[i] * 3.0);
             if ev < 0.01 && ca(c) == 0 { continue; }
-            let neon = from_hsv(x as f32 / u * 0.6 + y as f32 / u * 0.3 - sp as f32 * t, 0.9, 1.0, 255);
+            let neon = from_hsv((x as f32 - fl) / u * 0.6 + (y as f32 - ft) / u * 0.3 - sp as f32 * t, 0.9, 1.0, 255);
             let body = rgb(255, rf(c) * (1.0 - dk), gf(c) * (1.0 - dk), bf(c) * (1.0 - dk));
             let out = rgb(255, rf(body) + rf(neon) * ev, gf(body) + gf(neon) * ev, bf(body) + bf(neon) * ev);
             dst[i] = with_a(out, ca(c).max((ev * 255.0) as i32));

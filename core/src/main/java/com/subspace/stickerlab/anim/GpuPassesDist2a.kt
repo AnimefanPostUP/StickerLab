@@ -57,15 +57,14 @@ float4 ballP(float px, float py, float bx, float by, float r, float3 col, float 
     float4 s = float4(content.eval(p));
     float sz = A.x; float gap = A.y; float sh = A.z;
     float px = x + 0.5; float py = y + 0.5;
-    float j0 = floor(py / sz - 0.5);
+    float j0 = floor((py - B.y) / sz - 0.5);
     for (int jj = 0; jj < 2; jj++) {
         float j = j0 + float(jj);
-        if (j < 0.0) continue;
         float par = mod(j, 2.0);
-        float i0 = floor(px / sz - 0.5 - 0.5 * par);
+        float i0 = floor((px - B.x) / sz - 0.5 - 0.5 * par);
         for (int ik = 0; ik < 2; ik++) {
             float ii = i0 + float(ik);
-            float bx = (ii + 0.5 + par * 0.5) * sz; float by = (j + 0.5) * sz;
+            float bx = B.x + (ii + 0.5 + par * 0.5) * sz; float by = B.y + (j + 0.5) * sz;
             if (bx < 0.0 || bx >= wh.x || by < 0.0 || by >= wh.y) continue;
             float dc = dist(floor(bx), floor(by));
             if (dc < gap + sz * 0.3 || dc > gap + sz * 1.1) continue;
@@ -78,6 +77,7 @@ float4 ballP(float px, float py, float bx, float by, float r, float3 col, float 
     return half4(s);""", LIB2A + "uniform float4 c1;\n") { g ->
             val s = max(3f, (0.015f + g.p("size") * 0.05f) * g.u); val gap = g.p("gap") * s
             f4("A", s, gap, if (g.sp == 0) 0f else 0.25f * g.osc(g.n))
+            f4("B", g.frame.left, g.frame.top)
             color4("c1", c(g, "color"))
         }, outside = true) {
             val s = max(3f, (0.015f + p("size") * 0.05f) * u); p("gap") * s + s * 1.6f

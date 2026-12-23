@@ -147,7 +147,7 @@ $OUT
         ModType.COLD_FIRE_AURA to dist("""
 $OUT
     float a = T * A.w * t;
-    float nz = gnoise(x / A.z + 1.5 * cos(a), y / (A.z * 2.2) + 1.5 * sin(a), 3.0);
+    float nz = gnoise((x - B.x) / A.z + 1.5 * cos(a), (y - B.y) / (A.z * 2.2) + 1.5 * sin(a), 3.0);
     float yy = min(wh.y - 1.0, tr(y + A.x * (0.4 + 1.6 * nz)));
     float d2 = dist(x, yy);
     float k = clamp(exp(-d2 / (A.x * 0.45)) * (0.6 + 0.8 * nz) - 0.12, 0.0, 1.0) * amt;
@@ -155,6 +155,7 @@ $OUT
     return glw3(mix(c1.rgb, c2.rgb, clamp(k * 1.4 - 0.3, 0.0, 1.0)), k * 1.2);""", "uniform float4 c1;\nuniform float4 c2;\n", cap = { reachOf(this, p("size")) * 1.4f * 5f }) { g ->
             val reach = reachOf(g, g.p("size")) * 1.4f
             f4("A", reach, if (g.amt <= 0f) 0f else reach * 4f, max(4f, 0.06f * g.u), g.n.toFloat())
+            f4("B", g.frame.left, g.frame.top)
             color4("c1", g.col("flame")); color4("c2", g.col("core"))
         },
         ModType.HEAT_SHIMMER_GLOW to dist("""
@@ -174,14 +175,14 @@ $OUT
 $OUT
     float a = T * A.w * t;
     float e = exp(-dd / A.x);
-    float nz = gnoise(x / A.z + 1.5 * cos(a), y / A.z + 1.5 * sin(a), 1.0);
-    float bub = sm(0.66, 0.8, gnoise(x / B.x + 1.5 * cos(a), y / B.x + 1.5 * sin(a), 5.0));
+    float nz = gnoise((x - B.y) / A.z + 1.5 * cos(a), (y - B.z) / A.z + 1.5 * sin(a), 1.0);
+    float bub = sm(0.66, 0.8, gnoise((x - B.y) / B.x + 1.5 * cos(a), (y - B.z) / B.x + 1.5 * sin(a), 5.0));
     float k = e * (0.5 + 0.9 * nz + 0.5 * bub) * amt;
     if (k < 0.01) return half4(0);
     return glw3(mix(cc.rgb, float3(1.0), bub * 0.55), k);""", "uniform float4 cc;\n", cap = { reachOf(this, p("size")) * 5f }) { g ->
             val reach = reachOf(g, g.p("size"))
             f4("A", reach, if (g.amt <= 0f) 0f else reach * 4f, max(4f, 0.05f * g.u), g.n.toFloat())
-            f4("B", max(3f, 0.025f * g.u))
+            f4("B", max(3f, 0.025f * g.u), g.frame.left, g.frame.top)
             color4("cc", g.col("color"))
         },
         ModType.SPECTRAL_GLOW to dist("""

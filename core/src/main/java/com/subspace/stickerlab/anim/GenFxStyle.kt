@@ -202,14 +202,15 @@ fun GenReg.stylizeFx() {
         listOf(f("width", "Glow", 0f, 1f, 0.4f, TrackHint.WIDTH), f("dark", "Body darkness", 0f, 1f, 0.85f, TrackHint.OPACITY), speed("Turns", -4, 4, 1)),
         pass {
             val r = max(1, (p("width") * 0.012f * u).roundToInt()); val dk = p("dark")
-            NativePass(NP_NEON_EDGES, intArrayOf(r, sp), floatArrayOf(dk, u, t)) { src, dst ->
+            val fl = frame.left; val ft = frame.top
+            NativePass(NP_NEON_EDGES, intArrayOf(r, sp), floatArrayOf(dk, u, t, fl, ft)) { src, dst ->
                 val e = Px.edges(Px.lums(src, alphaWeighted = true), w, h)
                 val gl = Px.blur(e, w, h, r)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
                     val ev = cl(e[i] * 1.5f + gl[i] * 3f)
                     if (ev < 0.01f && A(c) == 0) continue
-                    val neon = fromHsv(x / u * 0.6f + y / u * 0.3f - sp * t, 0.9f, 1f)
+                    val neon = fromHsv((x - fl) / u * 0.6f + (y - ft) / u * 0.3f - sp * t, 0.9f, 1f)
                     val body = rgb(255, rf(c) * (1f - dk), gf(c) * (1f - dk), bf(c) * (1f - dk))
                     val out = rgb(255, rf(body) + rf(neon) * ev, gf(body) + gf(neon) * ev, bf(body) + bf(neon) * ev)
                     dst[i] = withA(out, max(A(c), (ev * 255).toInt()))
