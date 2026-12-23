@@ -105,8 +105,8 @@ float2 wrapq(float2 q, float2 sz, float ext) {
         return java.lang.Float.toString(v).replace('E', 'e')
     }
 
-    /** [split]: only the first layer image comes in `atlas`, the others as textures of their own, `imgK` ([GpuFast.textures]). */
-    fun build(plan: NodePlan, code: StageCode, split: Boolean = false): NodeShader {
+    /** [split]: only the first layer image comes in `atlas`, the others as textures of their own, `imgK` ([GpuFast.textures]); [own]: which do, by their number. */
+    fun build(plan: NodePlan, code: StageCode, split: Boolean = false, own: Set<Int> = emptySet()): NodeShader {
         val ir = plan.ir
         val uniIdx = HashMap<Int, Int>()
         code.uniforms.filter { ir.ops[it] != Op.CONST }.forEachIndexed { i, id -> uniIdx[id] = i }
@@ -116,7 +116,7 @@ float2 wrapq(float2 q, float2 sz, float ext) {
         val nvec = maxOf(1, (uniIdx.size + 3) / 4)
         sb.append("uniform shader atlas;\nuniform float2 wh;\nuniform float edge;\nuniform float4 U[").append(nvec).append("];\n")
         for (k in cells.indices) sb.append("uniform float4 cell").append(k).append(";\n")
-        if (split) for (k in 1 until cells.size) sb.append("uniform shader img").append(k).append(";\n")
+        for (k in cells.indices) if ((split && k > 0) || k in own) sb.append("uniform shader img").append(k).append(";\n")
         for (j in pics.indices) sb.append("uniform shader pic").append(j).append(";\nuniform float2 picSz").append(j).append(";\n")
         sb.append(LIB)
         // a reader per image: extension, closest, clamped into its cell (no bleeding between cells)
@@ -126,7 +126,7 @@ float2 wrapq(float2 q, float2 sz, float ext) {
                 .append("    if (ext < 0.5 && edge < 0.5 && (q.x < 0.0 || q.y < 0.0 || q.x >= sz.x || q.y >= sz.y)) return float4(0.0);\n")
                 .append("    q = wrapq(q, sz, ext);\n    if (near > 0.5) q = floor(q) + 0.5;\n")
                 .append("    q = clamp(q, float2(0.5), sz - 0.5);\n")
-                .append(if (split && k > 0) "    return unp(img$k.eval(q));\n}\n" else "    return unp(atlas.eval(q + cell$k.xy));\n}\n")
+                .append(if ((split && k > 0) || k in own) "    return unp(img$k.eval(q));\n}\n" else "    return unp(atlas.eval(q + cell$k.xy));\n}\n")
         }
         for (j in pics.indices) {
             sb.append("float4 smp").append(pics[j]).append("(float2 q, float ext, float near) {\n")

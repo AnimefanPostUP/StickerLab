@@ -136,11 +136,59 @@ class OnePassTest {
                 while (left > 0f) { add.alpha = (min(1f, left) * 255).roundToInt(); c.drawBitmap(turned, 0f, 0f, add); left -= 1f }
             }
         }
-        val atlas = bitmap(parts.size * s, s) { c -> parts.forEachIndexed { i, p -> p.layer.draw(c, (i * s).toFloat(), 0f, null) } }
+        val pad = OnePass.pad(parts, s, s, cx, cy)
+        val atlas = bitmap(parts.size * (s + 2 * pad), s) { c -> OnePass.lay(c, parts, s, s, pad) }
         val new = through(RuntimeShader(OnePass.SUM).apply { OnePass.set(this, parts, s, s, cx, cy) }, atlas)
         val d = differ(old, new, 3)
         println("light: $d % differ (against one part: ${differ(old, src, 3)} %)")
         assertTrue("$d", d < 0.5f)
+    }
+
+    /** Faint light added many times over: rounded where the pictures were, not only at the end. */
+    @Test fun faintLightIsRoundedTheSame() {
+        val src = bitmap { c -> c.drawBitmap(picture(), 0f, 0f, Paint().apply { alpha = 22 }) }
+        val parts = listOf(0f, 45f, 90f, 135f).map { LightPart(BitmapLayer(src), it, 4.4f) } + LightPart(BitmapLayer(src), 0f, 0.9f)
+        fun oneByOne(config: Bitmap.Config) = Bitmap.createBitmap(s, s, config).also { b ->
+            val c = soft(b)
+            val add = Paint(Paint.FILTER_BITMAP_FLAG).apply { blendMode = BlendMode.PLUS }
+            for (p in parts) {
+                val turned = Bitmap.createBitmap(s, s, config).also { t -> soft(t).apply { rotate(p.deg, 80f, 76f); drawBitmap(src, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)) } }
+                var left = p.strength
+                while (left > 0f) { add.alpha = (min(1f, left) * 255).roundToInt(); c.drawBitmap(turned, 0f, 0f, add); left -= 1f }
+            }
+        }
+        val old = oneByOne(Bitmap.Config.ARGB_8888)
+        val pad = OnePass.pad(parts, s, s, 80f, 76f)
+        val atlas = bitmap(parts.size * (s + 2 * pad), s) { c -> OnePass.lay(c, parts, s, s, pad) }
+        val new = through(RuntimeShader(OnePass.SUM).apply { OnePass.set(this, parts, s, s, 80f, 76f) }, atlas)
+        println("faint light: ${differ(old, new, 3)} % differ by more than 3, ${differ(old, new, 8)} % by 8; without the rounding ${differ(old, oneByOne(Bitmap.Config.RGBA_F16), 3)} % / ${differ(old, oneByOne(Bitmap.Config.RGBA_F16), 8)} %")
+        assertTrue(differ(old, new, 3) < differ(old, oneByOne(Bitmap.Config.RGBA_F16), 3) / 2)
+        assertTrue(differ(old, new, 8) < 0.1f)
+    }
+
+    /** A streak blurred past the frame's sides (as a GPU layer keeps it) comes back into the corners when it is turned. */
+    @Test fun lightPastTheSidesIsKept() {
+        val far = 80
+        val wide = bitmap(s + 2 * far) { c -> c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, s + 2f * far, 0f, intArrayOf(0, 0x60FFB040, 0x6040B0FF, 0), null, Shader.TileMode.CLAMP) }) }
+        val streak = object : Layer {
+            override fun draw(c: Canvas, x: Float, y: Float, paint: Paint?) = c.drawBitmap(wide, x - far, y, paint)
+            override fun draw(c: Canvas, m: Matrix, paint: Paint?) = throw UnsupportedOperationException()
+            override fun draw(c: Canvas, src: Rect, dst: Rect, paint: Paint?) = throw UnsupportedOperationException()
+            override fun drawPart(c: Canvas, part: Rect?, m: Matrix, paint: Paint?) = throw UnsupportedOperationException()
+        }
+        val parts = listOf(20f, 65f, 110f, 155f).map { LightPart(streak, it, 0.7f) }
+        val old = bitmap { c ->
+            val add = Paint(Paint.FILTER_BITMAP_FLAG).apply { blendMode = BlendMode.PLUS; alpha = (0.7f * 255).roundToInt() }
+            for (p in parts) c.drawBitmap(bitmap { t -> t.rotate(p.deg, 80f, 76f); streak.draw(t, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)) }, 0f, 0f, add)
+        }
+        val pad = OnePass.pad(parts, s, s, 80f, 76f)
+        assertTrue("$pad", pad in 1..far)
+        val atlas = bitmap(parts.size * (s + 2 * pad), s) { c -> OnePass.lay(c, parts, s, s, pad) }
+        val new = through(RuntimeShader(OnePass.SUM).apply { OnePass.set(this, parts, s, s, 80f, 76f) }, atlas)
+        val cut = through(RuntimeShader(OnePass.SUM).apply { OnePass.set(this, parts, s, s, 80f, 76f); setFloatUniform("pad", 0f) }, atlas)
+        println("light past the sides: ${differ(old, new, 8)} % differ by more than 8, cut at the sides ${differ(old, cut, 8)} %")
+        assertTrue(differ(old, cut, 8) > 5f)
+        assertTrue(differ(old, new, 8) < 1f)
     }
 
     /** The mesh Bones make of two bones up a sticker, the lower turned by [deg], the upper back (as `bend`). */

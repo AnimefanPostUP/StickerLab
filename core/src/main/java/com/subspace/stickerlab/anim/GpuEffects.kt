@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
@@ -295,17 +296,77 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         shaded(src, GpuShaders.blocks(w, h, block, 0)).draw(c, 0f, 0f, null)
     }
 
+    /** This frame's distance searches ([GpuDistance.pack]). */
+    internal val searches get() = nodes.searches
+
+    /** Layer [to] has the outline of [from], as far as [n] effects that keep it leave it ([GpuDistance.keepsOutline]). */
+    private fun sameOutline(from: Layer, to: Layer, n: Int) { if (GpuFast.share) nodes.searches.same(from, to, n) }
+
+    override fun put(m: VisualMod, clip: Boolean, from: Layer, to: Layer) { if (GpuFast.share && GpuDistance.keepsOutline(m, clip)) sameOutline(from, to, 1) }
+
+    // ---- color effects in one shader ([GpuFuse]) ---------------------------------------------------
+
+    /** Effects are asked for their [GpuFuse.Part] instead of being drawn. */
+    var collecting = false
+        private set
+    private var part: GpuFuse.Part? = null
+
+    /** The answer of the effect asked ([collecting]). */
+    fun gives(p: GpuFuse.Part?): Out { part = p; return Out.DRAWN }
+
+    private val nowhere by lazy { Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)) }
+
+    override fun together(mods: List<VisualMod>, i: Int, ctx: ModContext): Pair<Layer, Int>? {
+        // (what a camera sees of a background: some are repeated across it, see drawInView)
+        if (!GpuFast.fuse || ctx.view != null || (ShaderChain.active && ctx.layer is ShaderLayer) || !GpuFuse.may(mods[i])) return null
+        val (steps, end) = steps(mods, i, ctx)
+        if (steps.size < 2) return null
+        val t0 = System.nanoTime()
+        val sh = GpuFuse.shader(steps) ?: return null
+        val l = shaded(ctx.layer, sh)
+        val run = mods.subList(i, end).filter { it.on && it.opacity > 0f }
+        if (run.all { GpuDistance.keepsOutline(it, it.clip) }) sameOutline(ctx.layer, l, run.size)
+        FramePerf.add("fx colors in one", System.nanoTime() - t0)
+        return l to end
+    }
+
+    /** The color effects of [mods] from [i] on that can go into one shader, and the index after them. */
+    fun steps(mods: List<VisualMod>, i: Int, ctx: ModContext): Pair<List<GpuFuse.Step>, Int> {
+        val out = ArrayList<GpuFuse.Step>()
+        var end = i
+        // (a second one is needed for it to be worth asking the first)
+        if ((i + 1 until mods.size).firstOrNull { mods[it].on && mods[it].opacity > 0f }?.let { GpuFuse.may(mods[it]) } != true) return out to i
+        val blind = ctx.withLayer(GpuFuse.Unread)
+        while (end < mods.size && out.size < GpuFuse.MOST) {
+            val m = mods[end]
+            if (!m.on || m.opacity <= 0f) { end++; continue }
+            if (!GpuFuse.may(m)) break
+            part = null; collecting = true
+            val o = try { drawEffect(m, ownTime(m, blind), nowhere) } catch (e: Throwable) { null } finally { collecting = false }
+            if (o == Out.NONE) { end++; continue }
+            val p = part?.takeIf { o != null } ?: break
+            out += GpuFuse.Step(p, m.clip && o == Out.DRAWN, m.blend, m.opacity)
+            end++
+        }
+        return out to end
+    }
+
+    override fun filtered(c: Canvas, ctx: ModContext, cm: ColorMatrix): Out = if (collecting) gives(GpuFuse.matrix(cm)) else super.filtered(c, ctx, cm)
+
     override fun posterize(ctx: ModContext, c: Canvas, n: Int): Out {
+        if (collecting) return gives(GpuFuse.levels(n))
         drawLinked(ctx.layer, GpuShaders.blocks(w, h, 0f, n), c)
         return Out.DRAWN
     }
 
     override fun lutMap(ctx: ModContext, c: Canvas, lut: IntArray): Out {
+        if (collecting) return gives(GpuShaders.lutPart(lut, 1f, 0, 1f))
         drawLinked(ctx.layer, GpuShaders.lut(lut, 1f, 0, 1f), c)
         return Out.DRAWN
     }
 
     override fun curvesMap(ctx: ModContext, c: Canvas, tables: Array<IntArray>): Out {
+        if (collecting) return gives(GpuShaders.curvesPart(tables))
         drawLinked(ctx.layer, GpuShaders.curves(tables), c)
         return Out.DRAWN
     }
@@ -366,6 +427,9 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         sum.draw(c, 0f, 0f, Paint().apply { blendMode = BlendMode.PLUS })
         return true
     }
+
+    override fun copies(layer: Layer, copies: List<CopyAt>, plus: Boolean): Layer? =
+        if (GpuFast.copies) MovedCopies.draw(this, layer, copies, plus) else null
 
     /** [g]² cells of [verts] textured with [bmp]'s area [x0], [y0] – [x1], [y1] (as drawBitmapMesh of that crop). */
     private fun meshFrom(c: Canvas, bmp: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray) {
@@ -507,10 +571,12 @@ half4 main(float2 p) {
     return half4(clamp(o, 0.0, 1.0) * c.a, c.a);
 }"""
 
-    fun lut(colors: IntArray, amount: Float, period: Int, dark: Float): RuntimeShader {
+    fun lut(colors: IntArray, amount: Float, period: Int, dark: Float): RuntimeShader = lutPart(colors, amount, period, dark).let { EdgeClamp.shader(it.src).apply(it.set) }
+
+    fun lutPart(colors: IntArray, amount: Float, period: Int, dark: Float): GpuFuse.Part {
         val bmp = Bitmap.createBitmap(IntArray(256) { colors[it] or (0xFF shl 24) }, 256, 1, Bitmap.Config.ARGB_8888)
         val lutShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_NEAREST }
-        return EdgeClamp.shader(LUT).apply {
+        return GpuFuse.Part(LUT) {
             setInputShader("lut", lutShader)
             setFloatUniform("amount", amount)
             setFloatUniform("period", period.toFloat())
@@ -532,11 +598,13 @@ half4 main(float2 p) {
     return half4(half3(r, g, b) * c.a, c.a);
 }"""
 
-    fun curves(tables: Array<IntArray>): RuntimeShader {
+    fun curves(tables: Array<IntArray>): RuntimeShader = curvesPart(tables).let { EdgeClamp.shader(it.src).apply(it.set) }
+
+    fun curvesPart(tables: Array<IntArray>): GpuFuse.Part {
         val px = IntArray(256) { (0xFF shl 24) or (tables[0][it].coerceIn(0, 255) shl 16) or (tables[1][it].coerceIn(0, 255) shl 8) or tables[2][it].coerceIn(0, 255) }
         val bmp = Bitmap.createBitmap(px, 256, 1, Bitmap.Config.ARGB_8888)
         val lutShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_NEAREST }
-        return EdgeClamp.shader(CURVES).apply { setInputShader("lut", lutShader) }
+        return GpuFuse.Part(CURVES) { setInputShader("lut", lutShader) }
     }
 
     /** Distortions (see [Warp.source]): fisheye / bulge, twirl, ripple within a radius. */

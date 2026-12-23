@@ -1,0 +1,357 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.*
+import com.subspace.stickerlab.anim.GpuGen.common
+import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.VisualMod
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The shaders of [MovedCopies] and [GpuPassesEdges], run in software against what they replace. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class FastShadersTest {
+    private val s = 200
+    private fun soft(b: Bitmap) = Canvas(b).also {
+        Class.forName("android.graphics.BaseCanvas").getDeclaredMethod("setHwFeaturesInSwModeEnabled", Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(it, true)
+    }
+    private fun bitmap(w: Int = s, draw: (Canvas) -> Unit) = Bitmap.createBitmap(w, s, Bitmap.Config.ARGB_8888).also { draw(soft(it)) }
+    /** Thin and slanted parts, a hole, soft and half clear ones, one cut by the frame. */
+    private fun limbs() = bitmap { c ->
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = LinearGradient(30f, 20f, 160f, 150f, intArrayOf(Color.RED, Color.CYAN, Color.YELLOW), null, Shader.TileMode.CLAMP)
+        c.drawOval(58f, 35f, 140f, 117f, p); c.drawRoundRect(78f, 100f, 121f, 172f, 15f, 15f, p)
+        p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND; p.strokeWidth = 11f
+        c.drawLine(86f, 117f, 43f, 148f, p); c.drawLine(117f, 117f, 164f, 90f, p); p.strokeWidth = 5f; c.drawLine(70f, 47f, 47f, 16f, p)
+        p.style = Paint.Style.FILL; p.shader = null
+        p.blendMode = BlendMode.CLEAR; c.drawCircle(100f, 94f, 7f, p); p.blendMode = null
+        p.color = 0x90FF40FF.toInt(); c.drawCircle(156f, 156f, 18f, p)
+        p.color = Color.BLUE; c.drawRect(-10f, 78f, 23f, 129f, p)
+        p.maskFilter = BlurMaskFilter(8f, BlurMaskFilter.Blur.NORMAL); p.color = Color.GREEN; c.drawCircle(43f, 178f, 14f, p)
+    }
+    private var picture = plain()
+    private fun plain(): Bitmap {
+        return bitmap { c ->
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            p.shader = LinearGradient(30f, 20f, 160f, 150f, intArrayOf(Color.RED, Color.CYAN, Color.YELLOW), null, Shader.TileMode.CLAMP)
+            c.drawRoundRect(55f, 45f, 145f, 140f, 20f, 20f, p)
+            p.shader = null; p.color = Color.WHITE
+            c.drawCircle(90f, 90f, 20f, p)
+        }
+    }
+
+    /** Share of pixels off by more than [tol] in a premultiplied channel. */
+    private fun differ(a: Bitmap, b: Bitmap, tol: Int): Float {
+        var n = 0
+        for (y in 0 until s) for (x in 0 until s) {
+            val p = a.getPixel(x, y); val q = b.getPixel(x, y)
+            val pa = p ushr 24; val qa = q ushr 24
+            if (abs(pa - qa) > tol || listOf(0, 8, 16).any { abs(((p shr it) and 255) * pa / 255 - ((q shr it) and 255) * qa / 255) > tol }) n++
+        }
+        return n * 100f / (s * s)
+    }
+
+    private fun through(sh: RuntimeShader, src: Bitmap, input: String) = bitmap(src.width) { c ->
+        sh.setInputShader(input, BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR })
+        c.drawPaint(Paint().apply { shader = sh })
+    }
+
+    private fun check(what: String, old: Bitmap, new: Bitmap, tol: Int, most: Float, changes: Float = 3f) {
+        val d = differ(old, new, tol)
+        println("$what: $d % differ by more than $tol (the picture itself: ${differ(old, picture, tol)} %)")
+        assertTrue("$what changes nothing", differ(old, picture, tol) > changes)
+        assertTrue("$what: $d", d <= most)
+    }
+
+    // ---- copies -------------------------------------------------------------------------------------
+
+    private fun move(k: Int) = Matrix().apply { setRotate(7f * k, 100f, 100f); postScale(1f - 0.05f * k, 1f - 0.05f * k, 80f, 100f); postTranslate(5.3f * k, -3.7f * k) }
+
+    private fun copies(what: String, list: List<CopyAt>, plus: Boolean) {
+        val colors = list.any { it.cm != null }
+        // one by one in half floats: in bytes every copy added is rounded, 16 of them up to 8 steps off
+        val old = Bitmap.createBitmap(s, s, Bitmap.Config.RGBA_F16).also { b ->
+            val c = soft(b)
+            val p = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+            if (plus) p.blendMode = BlendMode.PLUS
+            for (k in list) { p.alpha = (k.alpha * 255).roundToInt(); p.colorFilter = k.cm?.let { ColorMatrixColorFilter(it) }; c.drawBitmap(picture, k.m, p) }
+        }
+        val n = MovedCopies.room(list.size)!!
+        val rs = RuntimeShader(MovedCopies.source(n, colors))
+        assertTrue(MovedCopies.set(rs, list, n, colors, plus, s, s))
+        check(what, old, through(rs, picture, "atlas"), 3, 0.1f)
+    }
+
+    @Test fun copiesInOneShaderAreTheSame() {
+        copies("trail", (6 downTo 1).map { CopyAt(move(it), (0.8f * (1 - it / 8f) * 255).roundToInt() / 255f) }, false)
+        copies("motion blur", (0 until 16).map { CopyAt(move(it), 16 / 255f) }, true)
+        copies("colored copies", (10 downTo 1).map { k ->
+            CopyAt(move(k), 0.6f, ColorMatrices.hueRotation(30f * k).apply { postConcat(ColorMatrices.toward(Color.MAGENTA, 0.4f)) })
+        }, false)
+        copies("32 copies", (32 downTo 1).map { CopyAt(move(it / 4), 26 / 255f, ColorMatrices.toward(Color.GREEN, 0.3f)) }, true)
+        assertEquals(null, MovedCopies.room(MovedCopies.MOST + 1))
+        val tilted = Matrix().apply { setValues(floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0.001f, 0f, 1f)) }
+        assertTrue(!MovedCopies.set(RuntimeShader(MovedCopies.source(8, false)), listOf(CopyAt(tilted, 1f)), 8, false, false, s, s))
+    }
+
+    private fun context(m: VisualMod, t: Float) = ModContext(s, s, t, s.toFloat(), BitmapLayer(picture), PointF(100f, 92f), 65f, RectF(55f, 45f, 145f, 140f))
+
+    @Test fun theReflectionIsTheSame() {
+        for (tint in listOf(0, 0x603060FF)) {
+            val m = VisualMod.create(ModType.REFLECTION).let { it.copy(params = it.params + mapOf("ripple" to 0.6f, "fade" to 0.5f), colors = it.colors + ("tint" to tint)) }
+            val ctx = context(m, 0.3f)
+            val old = bitmap { c -> ModRenderer(s, s).reflection(m, ctx, c) }
+            val u = s.toFloat(); val gap = m.p("gap") * 0.1f * u
+            val rs = RuntimeShader(MovedCopies.REFLECTION)
+            MovedCopies.setReflection(rs, s, s, 140f + gap / 2, gap, (0.1f + m.p("fade")) * 95f, m.p("ripple") * 0.02f * u, TAU / (0.06f * u), TAU * m.i("speed") * ctx.t, m.p("amount"), m.c("tint"))
+            check("reflection", old, through(rs, picture, "atlas"), 4, 0.5f)
+        }
+    }
+
+    // ---- passes that were on the CPU ------------------------------------------------------------------
+
+    private fun gx(type: ModType, params: Map<String, Float>, t: Float): Gx {
+        val m = VisualMod.create(type).let { it.copy(params = it.params + params) }
+        return Gx(ModRenderer(s, s), m, context(m, t))
+    }
+
+    private fun onCpu(g: Gx) = bitmap { c -> assertTrue(g.fx.draw(g.m, g.ctx, c) != Effects.Out.NONE) }
+
+    /** [GpuDistance.pack] in software. */
+    private fun pack(outside: Boolean, reach: Float, steps8: Boolean = false, outline: Boolean = false): Bitmap {
+        var b = bitmap(2 * s) { c -> c.drawBitmap(picture, 0f, 0f, null); c.drawBitmap(picture, s.toFloat(), 0f, null) }
+        b = through(RuntimeShader(EdgeClamp.wide(GpuDistance.SEEDS)).apply { setFloatUniform("W", s.toFloat()); setFloatUniform("H", s.toFloat()); setFloatUniform("outside", if (outline) 2f else if (outside) 1f else 0f) }, b, "content")
+        var st = Integer.highestOneBit(kotlin.math.ceil(reach).toInt())
+        val steps = ArrayList<Int>()
+        while (st >= 1) { steps += st; st /= 2 }
+        for (k in steps + 1) b = through(RuntimeShader(EdgeClamp.wide(GpuDistance.STEP)).apply { setFloatUniform("W", s.toFloat()); setFloatUniform("H", s.toFloat()); setFloatUniform("stp", k.toFloat()); setFloatUniform("steps8", if (steps8) 1f else 0f) }, b, "content")
+        return b
+    }
+
+    private fun cut(b: Bitmap) = Bitmap.createBitmap(b, 0, 0, s, s)
+
+    private fun onDistances(type: ModType, g: Gx, d: GpuPassesDist.DistPort = GpuPassesEdges.DIST.getValue(type)): Bitmap {
+        val cap = d.cap(g)
+        val b = pack(d.outside, cap, steps8 = d.outline, outline = d.outline)
+        val rs = RuntimeShader(GpuPasses.distSrc(d)).apply {
+            common(g, d.port)
+            setFloatUniform("wh", s.toFloat(), s.toFloat()); setFloatUniform("dfCap", cap); setFloatUniform("dfIn", if (d.outside) 0f else 1f)
+        }
+        return cut(through(rs, b, "content"))
+    }
+
+    @Test fun shadowTendrils() {
+        for (t in listOf(0f, 0.37f)) {
+            val g = gx(ModType.SHADOW_TENDRILS, mapOf("size" to 0.6f, "count" to 14f, "speed" to 2f), t)
+            check("tendrils $t", onCpu(g), onDistances(ModType.SHADOW_TENDRILS, g), 8, 0.2f)
+        }
+    }
+
+    private fun relit(g: Gx): Bitmap {
+        var b = pack(false, GpuPassesEdges.reliefReach(g), steps8 = true)
+        for (src in listOf(GpuPassesEdges.RELIGHT_ACROSS, GpuPassesEdges.RELIGHT_DOWN, GpuPassesEdges.RELIGHT_LIGHT)) {
+            b = through(RuntimeShader(EdgeClamp.wide(src)).apply { GpuPassesEdges.setRelight(this, g, src == GpuPassesEdges.RELIGHT_LIGHT) }, b, "content")
+        }
+        return cut(b)
+    }
+
+    @Test fun relight() {
+        for (sticker in listOf(false, true)) {
+            if (sticker) picture = limbs()
+            for (bevel in listOf(0.1f, 0.5f, 1f)) {
+                val g = gx(ModType.RELIGHT, mapOf("bevel" to bevel, "shine" to 0.8f), 0.4f)
+                check("relight $bevel $sticker", onCpu(g), relit(g), 6, 0.5f)
+            }
+        }
+    }
+
+    // ---- chains of passes ([GpuChains]) and the materials' surface ----------------------------------------
+
+    /** [GpuChains.Stage] in software. */
+    private inner class Soft : GpuChains.Stage {
+        override fun sheet(w: Int, h: Int, draw: (Canvas) -> Unit): Layer = BitmapLayer(bitmap(w, draw))
+        override fun pass(l: Layer, w: Int, h: Int, name: String, src: String, set: RuntimeShader.() -> Unit): Layer =
+            BitmapLayer(through(try { RuntimeShader(src) } catch (e: Exception) { throw AssertionError("$name: ${e.message}") }.apply(set), (l as BitmapLayer).bitmap, "content"))
+        override fun distances(l: Layer, outside: Boolean, reach: Float, outline: Boolean): Layer {
+            val was = picture
+            picture = (l as BitmapLayer).bitmap
+            try { return BitmapLayer(pack(outside, reach, steps8 = true, outline = outline)) } finally { picture = was }
+        }
+    }
+
+    /** [type] by its chain against the CPU; [most] % may be off by more than 8 (null: its grain is another one, the average color is compared). */
+    private fun chain(type: ModType, params: Map<String, Float>, t: Float, most: Float?) {
+        val g = gx(type, params, t)
+        val old = onCpu(g); val new = cut((GpuChains.run(Soft(), type, g) as BitmapLayer).bitmap)
+        if (most != null) return check("$type $params $t", old, new, 8, most, changes = 1.5f)
+        val a = mean(old); val b = mean(new)
+        println("$type: average ${a.joinToString { "%.1f".format(it) }} on the CPU, ${b.joinToString { "%.1f".format(it) }} on the GPU, ${differ(old, new, 8)} % differ")
+        assertTrue("$type changes nothing", differ(new, picture, 8) > 1.5f)
+        for (i in 0..3) assertEquals("$type channel $i", a[i], b[i], 6f)
+    }
+
+    /** Average alpha and premultiplied red, green, blue. */
+    private fun mean(b: Bitmap): FloatArray {
+        val sum = DoubleArray(4)
+        for (y in 0 until s) for (x in 0 until s) { val p = b.getPixel(x, y); val a = p ushr 24; sum[0] += a.toDouble(); for (i in 1..3) sum[i] += ((p shr (24 - 8 * i)) and 255) * a / 255.0 }
+        return FloatArray(4) { (sum[it] / (s * s)).toFloat() }
+    }
+
+    private fun bothPictures(block: () -> Unit) { block(); picture = limbs(); block() }
+
+    @Test fun chainInflate() = bothPictures { for (round in listOf(0f, 0.5f, 1f)) chain(ModType.INFLATE, mapOf("round" to round), 0.35f, 2f) }
+    @Test fun chainOscilloscope() = bothPictures { for (screen in 0..1) chain(ModType.OSCILLOSCOPE, mapOf("screen" to screen.toFloat()), 0.3f, 2f) }
+    @Test fun chainAnamorphic() = bothPictures { for (len in listOf(0.1f, 0.5f, 1f)) chain(ModType.ANAMORPHIC, mapOf("length" to len, "threshold" to 0.5f), 0.3f, 1f) }
+    @Test fun chainMorph() = bothPictures { for (k in 0..4) chain(ModType.MORPH_SHAPE, mapOf("shape" to k.toFloat(), "fill" to (k % 2).toFloat()), 0.2f, 2f) }
+    @Test fun chainGooey() = bothPictures { for (n in listOf(5f, 16f)) chain(ModType.GOOEY, mapOf("count" to n, "reach" to 1f), 0.3f, 2f) }
+    @Test fun chainEInk() = bothPictures { for (t in listOf(0.01f, 0.03f, 0.3f)) chain(ModType.E_INK, mapOf("speed" to 2f), t, 2f) }
+    @Test fun chainInterlace() = bothPictures { chain(ModType.INTERLACE, mapOf("lines" to 0.5f), 0.3f, 2f) }
+    @Test fun chainPaper() = bothPictures { chain(ModType.PAPER_LAYERS, mapOf("layers" to 5f), 0.3f, 6f) }
+    @Test fun chainFlow() = bothPictures { chain(ModType.FLOW_LINES, emptyMap(), 0.3f, null) }
+    @Test fun chainSnow() = bothPictures { chain(ModType.SNOW_PILE, mapOf("lumps" to 0f, "speed" to 0f), 0.3f, 1f); chain(ModType.SNOW_PILE, emptyMap(), 0.3f, null) }
+    @Test fun chainFrayed() = bothPictures { for (v in 0..1) chain(ModType.FRAYED_EDGES, mapOf("speed" to v.toFloat(), "length" to 1f), 0.3f, null) }
+    @Test fun chainStencil() = bothPictures { chain(ModType.STENCIL_SPRAY, mapOf("drips" to 1f), 0.3f, null) }
+    @Test fun chainBokeh() = bothPictures { for (k in 0..3) chain(ModType.SHAPED_BOKEH, mapOf("shape" to k.toFloat(), "threshold" to 0.5f, "speed" to 0f), 0.3f, 5f) }
+
+    @Test fun chainPixelOutline() = bothPictures { for (d in 0..1) chain(ModType.PIXEL_OUTLINE, mapOf("double" to d.toFloat(), "speed" to 2f), 0.3f, 0.5f) }
+    @Test fun chainCircles() = bothPictures { for (n in listOf(1f, 3f)) chain(ModType.CIRCLE_PACK, mapOf("levels" to n), 0.3f, null) }
+    @Test fun chainDownpour() = bothPictures { chain(ModType.DOWNPOUR, mapOf("dense" to 1f), 0.05f, null) }
+    @Test fun chainSketch() = bothPictures { chain(ModType.SKETCH_LAYERS, mapOf("rough" to 0f, "speed" to 0f), 0.3f, 2f); chain(ModType.SKETCH_LAYERS, emptyMap(), 0.4f, null) }
+
+    @Test fun chainNeonSign() = bothPictures { for (w in listOf(0f, 0.3f, 1f)) chain(ModType.NEON_TUBE, mapOf("width" to w), 0.3f, 0.5f) }
+
+    @Test fun smolder() = bothPictures {
+        val g = gx(ModType.SMOLDER, emptyMap(), 0.3f)
+        val a = mean(onCpu(g)); val b = mean(onDistances(ModType.SMOLDER, g, GpuPassesEdges.OUTLINED.getValue(ModType.SMOLDER)))
+        println("SMOLDER ${a.toList()} ${b.toList()}")
+        for (i in 0..3) assertEquals(a[i], b[i], 5f)
+    }
+
+    /** The materials on a surface blurred in passes of its own: nearer to the CPU than worked out at each pixel. */
+    @Test fun materials() = bothPictures {
+        for (type in listOf(ModType.GOLD, ModType.PLASTIC, ModType.HARD_CANDY, ModType.PUFFY)) {
+            val g = gx(type, emptyMap(), 0.3f)
+            val ports = GpuPassesStyle.PORTS + GpuPassesExt3.PORTS; val d = ports.getValue(type); val cap = d.cap(g)
+            var b = pack(false, cap, steps8 = true)
+            for (src in listOf(GpuPassesEdges.RELIGHT_ACROSS, GpuPassesEdges.RELIGHT_DOWN)) {
+                b = through(RuntimeShader(EdgeClamp.wide(src)).apply { GpuPassesEdges.setRelief(this, g, GpuPassesEdges.bevelOf(cap), cap) }, b, "content")
+            }
+            val new = cut(through(RuntimeShader(GpuPassesEdges.onRelief(d)!!).apply { common(g, d.port); setFloatUniform("wh", s.toFloat(), s.toFloat()) }, b, "content"))
+            val old = onCpu(g)
+            println("$type at each pixel: ${differ(old, onDistances(type, g, d), 8)} % off by more than 8")
+            check("$type", old, new, 8, 1f)
+        }
+    }
+
+    @Test fun everyShaderCompiles() {
+        val bad = GpuPasses.sources().mapNotNull { (n, src) -> runCatching { RuntimeShader(src) }.exceptionOrNull()?.let { "$n: ${it.message}" } }
+        assertTrue(bad.joinToString("\n"), bad.isEmpty())
+    }
+
+    @Test fun tendrilsOfASticker() {
+        picture = limbs()
+        val g = gx(ModType.SHADOW_TENDRILS, mapOf("size" to 0.8f, "count" to 30f), 0.3f)
+        check("tendrils of a sticker", onCpu(g), onDistances(ModType.SHADOW_TENDRILS, g), 8, 0.2f)
+    }
+
+    @Test fun neonEdges() {
+        for (width in listOf(0f, 0.4f, 1f)) {
+            val g = gx(ModType.NEON_EDGES, mapOf("width" to width), 0.3f)
+            var b = bitmap(2 * s) { c -> c.drawBitmap(picture, 0f, 0f, null) }
+            for (src in listOf(GpuPassesEdges.EDGES, GpuPassesEdges.ACROSS, GpuPassesEdges.NEON)) {
+                b = through(RuntimeShader(EdgeClamp.wide(src)).apply { GpuPassesEdges.setNeon(this, g) }, b, "content")
+            }
+            check("neon edges $width", onCpu(g), cut(b), 6, 0.5f)
+        }
+    }
+
+    // ---- on the CPU --------------------------------------------------------------------------------------
+
+    /** Weights kept from an earlier frame give the same mesh, and another place or blend other ones. */
+    @Test fun keptWeights() {
+        val rig = com.subspace.stickerlab.data.Rig(
+            joints = listOf(com.subspace.stickerlab.data.Joint("a", 0f, 0.15f), com.subspace.stickerlab.data.Joint("b", 0f, -0.05f), com.subspace.stickerlab.data.Joint("c", 0f, -0.25f)),
+            bones = listOf(com.subspace.stickerlab.data.Bone("1", "a", "b"), com.subspace.stickerlab.data.Bone("2", "b", "c")),
+        )
+        val m = VisualMod.create(ModType.BEND)
+        fun frame(deg: Float, dx: Float, smooth: Float): IntArray {
+            val tree = rig.tree()
+            val pose = RigPose(tree, Matrix().apply { setTranslate(100f + dx, 92f) }, Jiggle.pose(tree, floatArrayOf(deg, -deg), s.toFloat(), FloatArray(2)), s.toFloat())
+            val c0 = context(m, 0f)
+            val ctx = ModContext(s, s, 0f, c0.unit, c0.layer, c0.center, c0.radius, c0.bounds, rig = { _, _, _, _ -> pose })
+            val b = bitmap { c -> ModRenderer(s, s).drawEffect(m.copy(params = m.params + ("smooth" to smooth)), ctx, c) }
+            return IntArray(s * s).also { b.getPixels(it, 0, s, 0, 0, s, s) }
+        }
+        val was = MeshWeights.on
+        try {
+            for ((deg, dx, smooth) in listOf(Triple(10f, 0f, 0.5f), Triple(25f, 0f, 0.5f), Triple(25f, 6f, 0.5f), Triple(25f, 0f, 1f), Triple(10f, 0f, 0.5f))) {
+                MeshWeights.on = false; val a = frame(deg, dx, smooth)
+                MeshWeights.on = true; val b = frame(deg, dx, smooth)
+                assertArrayEquals("$deg $dx $smooth", a, b)
+                assertTrue(a.any { it != 0 })
+            }
+        } finally { MeshWeights.on = was }
+    }
+
+    private fun steps(vararg mods: VisualMod): List<GpuFuse.Step> {
+        val (steps, end) = GpuEffects(s, s, NodePool()).steps(mods.toList(), 0, context(mods[0], 0.3f))
+        assertEquals("all of them", mods.size, end)
+        return steps
+    }
+
+    /** [steps] each drawn, cut and put on by itself, as [GpuEffects] does. */
+    private fun oneByOne(steps: List<GpuFuse.Step>) = steps.fold(picture) { was, st ->
+        val r = through(RuntimeShader(st.part.src).apply(st.part.set), was, "content")
+        if (st.clip) Canvas(r).drawBitmap(was, 0f, 0f, Paint().apply { blendMode = BlendMode.DST_IN })
+        val a = (st.opacity * 255).roundToInt()
+        bitmap { c ->
+            c.drawBitmap(was, 0f, 0f, null)
+            val p = Paint().apply { alpha = a }
+            if (st.blend == com.subspace.stickerlab.data.ModBlend.REPLACE) { c.drawColor(Color.argb(255 - a, 0, 0, 0), BlendMode.DST_IN); p.blendMode = BlendMode.PLUS } else p.blendMode = Effects.blendModeOf(st.blend)
+            c.drawBitmap(r, 0f, 0f, p)
+        }
+    }
+
+    @Test fun colorsInOneShader() = bothPictures {
+        fun m(t: ModType, vararg p: Pair<String, Float>) = VisualMod.create(t).let { it.copy(params = it.params + p) }
+        val B = com.subspace.stickerlab.data.ModBlend.OVER
+        for (run in listOf(
+            listOf(m(ModType.HUE_CYCLE), m(ModType.ADJUST, "contrast" to 0.3f, "saturation" to -0.4f)),
+            listOf(m(ModType.GRADIENT_MAP).copy(opacity = 0.6f), m(ModType.CURVES), m(ModType.STROBE).copy(blend = B, opacity = 0.7f), m(ModType.HUE_CYCLE).copy(clip = false)),
+            listOf(m(ModType.ADJUST, "hue" to 40f).copy(blend = com.subspace.stickerlab.data.ModBlend.SCREEN), m(ModType.THRESHOLD, "soft" to 1f).copy(blend = com.subspace.stickerlab.data.ModBlend.MULTIPLY), m(ModType.INVERT_FLASH)),
+        )) {
+            val st = steps(*run.toTypedArray())
+            assertTrue(st.size >= 2)
+            check("${run.map { it.type }}", oneByOne(st), through(GpuFuse.shader(st)!!, picture, "content"), 6, 0.1f)
+        }
+    }
+
+    /** Every color effect goes into one shader with another, and looks as on its own. */
+    @Test fun everyColorEffectFuses() {
+        val hue = VisualMod.create(ModType.ADJUST).let { it.copy(params = it.params + ("hue" to 50f)) }
+        val alone = ArrayList<ModType>(); val wrong = ArrayList<String>(); var n = 0
+        for (t in ModType.entries) {
+            val m = VisualMod.create(t)
+            if (!GpuFuse.may(m) || t == ModType.ADJUST) continue
+            val (st, _) = GpuEffects(s, s, NodePool()).steps(listOf(hue, m, hue), 0, context(m, 0.3f))
+            if (st.size < 3) { alone += t; continue }
+            val sh = GpuFuse.shader(st)
+            if (sh == null) { wrong += "$t does not compile"; continue }
+            n++
+            val off = differ(oneByOne(st), through(sh, picture, "content"), 10)
+            // (hard steps may fall one level elsewhere)
+            if (off > 2f) wrong += "$t $off"
+        }
+        assertTrue("only $n, not $alone", n > 300)
+        assertTrue("$wrong", wrong.isEmpty())
+    }
+}

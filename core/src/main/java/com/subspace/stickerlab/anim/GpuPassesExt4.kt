@@ -23,10 +23,6 @@ float3 qc3(float3 c, float lv) { float s = max(lv - 1.0, 1.0); return floor(c * 
 float3 inkMx(float3 pap, float3 ink, float d) { return mix(pap, ink, clamp(d, 0.0, 1.0)); }
 float lb(float x, float y, float r) { return blurLum(clamp(x, 0.0, wh.x - 1.0), clamp(y, 0.0, wh.y - 1.0), r, 0.0); }
 float lbw(float x, float y, float r) { return blurLum(clamp(x, 0.0, wh.x - 1.0), clamp(y, 0.0, wh.y - 1.0), r, 1.0); }
-// Px.edges of a blurred field: the Sobel of a smooth field is 4 x its central difference
-float edgeB(float x, float y, float r) {
-    return 4.0 * length(float2(lbw(x + 1.0, y, r) - lbw(x - 1.0, y, r), lbw(x, y + 1.0, r) - lbw(x, y - 1.0, r)));
-}
 float cl1(float v) { return clamp(v, 0.0, 1.0); }
 """
     private fun fb(x: String, y: String, s: Int) =
@@ -382,25 +378,6 @@ float rid(float x, float y) {
                 2f, 6f, 2f, 2f, 7f, 7f, 1f, 7f, 4f, 7f, 7f, 1f, 7f, 1f, 7f, 5f, 5f, 7f, 1f, 1f, 7f, 4f, 7f, 1f, 7f,
                 7f, 4f, 7f, 5f, 7f, 7f, 1f, 2f, 2f, 2f, 7f, 5f, 7f, 5f, 7f, 7f, 5f, 7f, 1f, 7f))
             color4("ink", g.col("ink")); color4("pap", g.col("paper"))
-        },
-        ModType.SKETCH_LAYERS to p("""
-    float4 s = here(p);
-    float al = s.a * 255.0;
-    float dx = (${ln("x / A.x", "y / A.x", "A.z", "1.0", 1)} - 0.5) * u * 0.03 * A.y;
-    float dy = (${ln("x / A.x", "y / A.x", "A.z", "1.0", 2)} - 0.5) * u * 0.03 * A.y;
-    float v1 = edgeB(tr(x + dx), tr(y + dy), B.y); float v2 = edgeB(tr(x - dy), tr(y + dx), B.y);
-    float rl = max(cl1(v1 * 2.5 - 0.35), cl1(v2 * 2.5 - 0.35)) * A.w;
-    float cl0 = cl1(edgeB(x, y, B.x) * 3.0 - 0.4) * B.z;
-    float line = max(rl * 0.7, cl0);
-    float a = al > 0.5 ? s.a : floor(line * 255.0) / 255.0;
-    if (a <= 0.0) return half4(0);
-    float3 c = bg.rgb;
-    c = mix(c, rc.rgb, clamp(rl * 0.7, 0.0, 1.0));
-    c = mix(c, cc.rgb, clamp(cl0, 0.0, 1.0));
-    return o4(c, a);""", "uniform float4 bg;\nuniform float4 rc;\nuniform float4 cc;\n") { g ->
-            f4("A", max(2f, g.u * 0.05f), g.p("rough"), g.sp.toFloat(), g.p("construct"))
-            f4("B", max(1, (g.u * 0.003f).toInt()).toFloat(), max(2, (g.u * 0.012f).toInt()).toFloat(), if (g.sp == 0) 1f else g.sm(0.2f, 0.7f, g.pulse(g.sp)))
-            color4("bg", g.col("paper")); color4("rc", g.col("rough")); color4("cc", g.col("clean"))
         },
     )
 

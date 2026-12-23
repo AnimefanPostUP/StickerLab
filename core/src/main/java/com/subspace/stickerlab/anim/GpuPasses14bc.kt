@@ -12,7 +12,7 @@ import kotlin.math.sin
 /**
  * GenFx14b / GenFx14c pass ports. Not here (they need the distance to the edge, which only a
  * [GpuPassesDist.DistPort] has): FUR, FEATHER_EDGES, LETTERPRESS, COLORING_BOOK, TORN_PAPER.
- * FRAYED_EDGES (stateful threads) is not ported.
+ * FRAYED_EDGES is in [GpuChains].
  */
 object GpuPasses14bc {
     private const val BLIB = """

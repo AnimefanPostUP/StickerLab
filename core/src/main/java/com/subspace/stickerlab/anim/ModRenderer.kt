@@ -338,11 +338,29 @@ abstract class Effects(val w: Int, val h: Int) {
     /** [parts] added into [c] at once ([OnePass]); false = not here (add them one by one). */
     protected open fun addLight(c: Canvas, parts: List<LightPart>, cx: Float, cy: Float): Boolean = false
 
+    /** [copies] of [layer], the first at the bottom or added up ([plus]), at once ([MovedCopies]); null = not here (draw them one by one). */
+    protected open fun copies(layer: Layer, copies: List<CopyAt>, plus: Boolean): Layer? = null
+
+    /** The effects of [mods] from [i] on drawn as one: the layer after them and the index of the next one; null = not here. */
+    protected open fun together(mods: List<VisualMod>, i: Int, ctx: ModContext): Pair<Layer, Int>? = null
+
+    /** Effect [m] turned layer [from] into [to]. */
+    protected open fun put(m: VisualMod, clip: Boolean, from: Layer, to: Layer) {}
+
+    /** [ctx] at the time effect [m] is at: its speed curve and time offset. */
+    protected fun ownTime(m: VisualMod, ctx: ModContext): ModContext = if (m.spec.timed && (!m.timing.isLinear || m.offset != 0f)) {
+        ctx.withTime(m.timing.warp(shifted(ctx.t, m.offset), kotlin.math.abs(m.i("speed")).coerceAtLeast(1)))
+    } else ctx
+
     /** Applies [mods] to [ctx]'s layer, in order; returns the finished layer. */
     fun apply(mods: List<VisualMod>, ctx: ModContext): Layer {
         var cur = ctx
-        for (m in mods) {
-            if (!m.on || m.opacity <= 0f) continue
+        var next0 = 0
+        for ((i, m) in mods.withIndex()) {
+            if (i < next0 || !m.on || m.opacity <= 0f) continue
+            // several at once (not while each is timed or kept for other cells)
+            if (sheet == null && debugFx.get() == null) together(mods, i, cur)?.let { (l, end) -> cur = cur.withLayer(l); next0 = end }
+            if (i < next0) continue
             // a sheet's effect drawn for an earlier cell: only blended here (a border's blend is part of its drawing)
             val sh = sheet?.takeIf { it.sameResult && it.modId == m.id && !com.subspace.stickerlab.data.BorderSets.isBorder(m.type) }
             val drawn = sh?.results?.get(cur.layer)
@@ -350,9 +368,7 @@ abstract class Effects(val w: Int, val h: Int) {
             val rc = beginResult()
             // the effect's speed curve: its own time, per cycle (speed) or over the loop
             // and its time offset (later in the loop)
-            val mc = if (m.spec.timed && (!m.timing.isLinear || m.offset != 0f)) {
-                cur.withTime(m.timing.warp(shifted(cur.t, m.offset), kotlin.math.abs(m.i("speed")).coerceAtLeast(1)))
-            } else cur
+            val mc = ownTime(m, cur)
             val t0 = System.nanoTime()
             val o = runCatching { drawInView(m, mc, rc) }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
             if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); debugFx.get()?.invoke(m, System.nanoTime() - t0); continue }
@@ -368,7 +384,7 @@ abstract class Effects(val w: Int, val h: Int) {
             // comes after it ([FrameRenderer]); those effects need not be recorded for nothing (not in an
             // Effect stack node's effects: a grab pass may keep their result)
             if (ShaderChain.stopEarly && depth == 0 && ShaderChain.active && cur.layer is ShaderLayer && next !is ShaderLayer) return next
-            if (next !== cur.layer) cur = cur.withLayer(next)
+            if (next !== cur.layer) { put(m, clip, cur.layer, next); cur = cur.withLayer(next) }
         }
         return cur.layer
     }
@@ -472,7 +488,7 @@ abstract class Effects(val w: Int, val h: Int) {
 
     // ---- helpers ---------------------------------------------------------------------------------
 
-    fun filtered(c: Canvas, ctx: ModContext, cm: ColorMatrix): Out {
+    open fun filtered(c: Canvas, ctx: ModContext, cm: ColorMatrix): Out {
         paint.reset(); paint.isFilterBitmap = true
         paint.colorFilter = ColorMatrixColorFilter(cm)
         ctx.layer.draw(c, 0f, 0f, paint)
@@ -1216,6 +1232,7 @@ abstract class Effects(val w: Int, val h: Int) {
         }
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
         // biggest first, the smaller ones on top (each nested inside the one before)
+        val all = ArrayList<CopyAt>()
         for (i in -1..n) {
             // level position on the log scale: 0 = full size, 1 = one level bigger, -n = the smallest
             val v = u - i
@@ -1226,12 +1243,14 @@ abstract class Effects(val w: Int, val h: Int) {
             }
             if (alpha <= 0.003f) continue
             val k = z.toDouble().pow(v.toDouble()).toFloat()
-            paint.alpha = (alpha * 255).roundToInt()
+            all += CopyAt(Matrix().apply { setTranslate(-ctr.x, -ctr.y); postScale(k, k); postRotate(m.p("turn") * v); postTranslate(ctr.x, ctr.y) }, (alpha * 255).roundToInt() / 255f)
+        }
+        val at = copies(ctx.layer, if (m.p("keep") > 0.5f) all + CopyAt(Matrix(), 1f) else all, false)
+        if (at != null) { at.draw(c, 0f, 0f, null); return Out.DRAWN_NO_CLIP }
+        for (k in all) {
+            paint.alpha = (k.alpha * 255).roundToInt()
             c.save()
-            c.translate(ctr.x, ctr.y)
-            c.rotate(m.p("turn") * v)
-            c.scale(k, k)
-            c.translate(-ctr.x, -ctr.y)
+            c.concat(k.m)
             ctx.layer.draw(c, 0f, 0f, paint)
             c.restore()
         }
@@ -1511,17 +1530,27 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN_NO_CLIP
     }
 
+    /** The copies [of] gives for [list] put together at once ([copies]); null = not here, or one of them is not the moved layer. */
+    private fun moved(ctx: ModContext, list: List<Int>, plus: Boolean, of: (Int) -> CopyAt?): Layer? {
+        if (this !is GpuEffects || !GpuFast.copies || ctx.moveTo == null) return null
+        return copies(ctx.layer, list.map { of(it) ?: return null }, plus)
+    }
+
     private fun trail(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val base = ctx.drawBase ?: return Out.NONE
         val n = m.i("count")
         val dt = 0.01f + m.p("spacing") * 0.06f
         val col = m.c("color")
-        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
-        if (Color.alpha(col) > 0) paint.colorFilter = ColorMatrixColorFilter(ColorMatrices.toward(col, Color.alpha(col) / 255f))
+        fun strength(k: Int) = (255 * (1f - m.p("fade") * k / (n + 0.5f)).coerceIn(0.05f, 1f) * 0.8f).roundToInt()
+        val cm = if (Color.alpha(col) > 0) ColorMatrices.toward(col, Color.alpha(col) / 255f) else null
         val move = ctx.moveTo
+        moved(ctx, (n downTo 1).toList(), false) { k -> move?.invoke(frac(ctx.t - k * dt))?.let { CopyAt(it, strength(k) / 255f, cm) } }
+            ?.let { it.draw(c, 0f, 0f, null); return Out.DRAWN_NO_CLIP }
+        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
+        if (cm != null) paint.colorFilter = ColorMatrixColorFilter(cm)
         val area = if (move != null) contentRect(ctx.layer) else null
         for (k in n downTo 1) {
-            paint.alpha = (255 * (1f - m.p("fade") * k / (n + 0.5f)).coerceIn(0.05f, 1f) * 0.8f).roundToInt()
+            paint.alpha = strength(k)
             val tt = frac(ctx.t - k * dt)
             // the layer as it is now (color, glow, afterimages…) where the element was; else the bare element
             val mm = move?.invoke(tt)
@@ -1541,14 +1570,17 @@ abstract class Effects(val w: Int, val h: Int) {
         val win = m.p("shutter") * 0.08f
         if (win <= 0f) return Out.NONE
         val centered = m.i("align") == 1
+        val move = ctx.moveTo
+        val each = (255f / n).roundToInt().coerceAtLeast(1)
+        fun time(k: Int): Float { val f = k / (n - 1f); return frac(ctx.t + if (centered) (f - 0.5f) * win else -f * win) }
+        moved(ctx, (0 until n).toList(), true) { k -> move?.invoke(time(k))?.let { CopyAt(it, each / 255f) } }
+            ?.let { it.draw(c, 0f, 0f, null); return Out.DRAWN_NO_CLIP }
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
         paint.blendMode = BlendMode.PLUS
-        paint.alpha = (255f / n).roundToInt().coerceAtLeast(1)
-        val move = ctx.moveTo
+        paint.alpha = each
         val area = if (move != null) contentRect(ctx.layer) else null
         for (k in 0 until n) {
-            val f = k / (n - 1f)
-            val tt = frac(ctx.t + if (centered) (f - 0.5f) * win else -f * win)
+            val tt = time(k)
             // the layer as it is now (with earlier effects) moved along the motion; else the bare element
             val mm = move?.invoke(tt)
             if (mm != null) drawMoved(c, ctx.layer, mm, area, paint) else base(tt, c, paint)
@@ -1577,31 +1609,37 @@ abstract class Effects(val w: Int, val h: Int) {
         val step = m.p("drift") * 0.12f * ctx.unit
         val dx = (cos(ang) * step).toFloat(); val dy = (sin(ang) * step).toFloat()
         val grow = m.p("grow") * 0.08f
-        val ss = scratchSurface()
-        val sc = ss.canvas
-        paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
-        if (m.p("additive") > 0.5f) paint.blendMode = BlendMode.PLUS
+        val additive = m.p("additive") > 0.5f
         val snap = floor(ctx.t * rate)
-        val area = if (ctx.moveTo != null) contentRect(ctx.layer) else null
-        for (k in n downTo 1) {
-            val f = if (n == 1) 0f else (k - 1) / (n - 1f)
-            val col = lerpColor(ca, cb, f)
-            val cm = ColorMatrices.hueRotation(hue * k / n)
-            cm.postConcat(ColorMatrices.toward(col, tint))
-            paint.colorFilter = ColorMatrixColorFilter(cm)
-            paint.alpha = (255 * (1f - fade * k / (n + 1f)).coerceIn(0f, 1f) * Color.alpha(col) / 255f).roundToInt()
-            val tt = if (frozen) frac((snap - k * gap) / rate) else frac(ctx.t - k * gap / rate.toFloat())
-            sc.save()
-            sc.translate(dx * k, dy * k)
-            val g = (1f + grow * k).coerceAtLeast(0.05f)
-            sc.scale(g, g, ctx.center.x, ctx.center.y)
-            // the layer as it is now (color, glow, earlier effects) where the element was; else the bare element
-            val mm = ctx.moveTo?.invoke(tt)
-            if (mm != null) drawMoved(sc, ctx.layer, mm, area, paint) else base(tt, sc, paint)
-            sc.restore()
+        fun time(k: Int) = if (frozen) frac((snap - k * gap) / rate) else frac(ctx.t - k * gap / rate.toFloat())
+        fun size(k: Int) = (1f + grow * k).coerceAtLeast(0.05f)
+        fun color(k: Int) = lerpColor(ca, cb, if (n == 1) 0f else (k - 1) / (n - 1f))
+        fun strength(k: Int) = (255 * (1f - fade * k / (n + 1f)).coerceIn(0f, 1f) * Color.alpha(color(k)) / 255f).roundToInt()
+        fun colors(k: Int) = ColorMatrices.hueRotation(hue * k / n).apply { postConcat(ColorMatrices.toward(color(k), tint)) }
+        val once = moved(ctx, (n downTo 1).toList(), additive) { k ->
+            ctx.moveTo?.invoke(time(k))?.let { mm ->
+                CopyAt(Matrix(mm).apply { postScale(size(k), size(k), ctx.center.x, ctx.center.y); postTranslate(dx * k, dy * k) }, strength(k) / 255f, colors(k))
+            }
         }
-        paint.reset()
-        val sl = ss.finish()
+        val sl = once ?: scratchSurface().also { ss ->
+            val sc = ss.canvas
+            paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
+            if (additive) paint.blendMode = BlendMode.PLUS
+            val area = if (ctx.moveTo != null) contentRect(ctx.layer) else null
+            for (k in n downTo 1) {
+                paint.colorFilter = ColorMatrixColorFilter(colors(k))
+                paint.alpha = strength(k)
+                val tt = time(k)
+                sc.save()
+                sc.translate(dx * k, dy * k)
+                sc.scale(size(k), size(k), ctx.center.x, ctx.center.y)
+                // the layer as it is now (color, glow, earlier effects) where the element was; else the bare element
+                val mm = ctx.moveTo?.invoke(tt)
+                if (mm != null) drawMoved(sc, ctx.layer, mm, area, paint) else base(tt, sc, paint)
+                sc.restore()
+            }
+            paint.reset()
+        }.finish()
         val glow = m.p("glow")
         if (glow > 0f) {
             // colored glow: the copies blurred smoothly, a tight and a wide halo. (Not by scaling down
@@ -1635,7 +1673,8 @@ abstract class Effects(val w: Int, val h: Int) {
         val g = MESH
         val verts = FloatArray((g + 1) * (g + 1) * 2)
         val inv = Matrix().also { if (!pose.world.invert(it)) return Out.NONE }
-        val wt = FloatArray(pose.tree.size + 1)
+        val nb = pose.tree.size + 1
+        val wt = FloatArray(nb)
         val p = FloatArray(2); val q = FloatArray(2)
         val smooth = m.p("smooth")
         // affine matrices (always, unless a lens bends the view): mapped here instead of one JNI
@@ -1645,19 +1684,29 @@ abstract class Effects(val w: Int, val h: Int) {
         val bv = Array(pose.tree.size) { FloatArray(9).also { v -> pose.bones[it].getValues(v) } }
         fun affine(v: FloatArray) = v[6] == 0f && v[7] == 0f && v[8] == 1f
         if (affine(iv) && affine(wv) && bv.all { affine(it) }) {
-            var k = 0
-            for (yy in 0..g) for (xx in 0..g) {
-                val gx = x0 + (x1 - x0) * xx / g.toFloat(); val gy = y0 + (y1 - y0) * yy / g.toFloat()
-                val px = iv[0] * gx + iv[1] * gy + iv[2]; val py = iv[3] * gx + iv[4] * gy + iv[5]
-                if (pose.skin != null) pose.skin.weights(px, py, wt) else Jiggle.weights(pose.tree, px, py, pose.s, smooth, wt)
+            // the points and their weights: the same in every frame while the element stays where it is
+            val at = MeshWeights.of(pose, smooth, floatArrayOf(x0.toFloat(), y0.toFloat(), x1.toFloat(), y1.toFloat(), *iv)) { FloatArray((g + 1) * (g + 1) * (nb + 2)).also { all ->
+                var i = 0
+                for (yy in 0..g) for (xx in 0..g) {
+                    val gx = x0 + (x1 - x0) * xx / g.toFloat(); val gy = y0 + (y1 - y0) * yy / g.toFloat()
+                    val px = iv[0] * gx + iv[1] * gy + iv[2]; val py = iv[3] * gx + iv[4] * gy + iv[5]
+                    if (pose.skin != null) pose.skin.weights(px, py, wt) else Jiggle.weights(pose.tree, px, py, pose.s, smooth, wt)
+                    all[i++] = px; all[i++] = py
+                    for (v in wt) all[i++] = v
+                }
+            } }
+            var k = 0; var o = 0
+            repeat((g + 1) * (g + 1)) {
+                val px = at[o]; val py = at[o + 1]
                 var dx = 0f; var dy = 0f
                 for (b in bv.indices) {
-                    val wb = wt[b]
+                    val wb = at[o + 2 + b]
                     if (wb <= 0f) continue
                     val v = bv[b]
                     dx += (v[0] * px + v[1] * py + v[2] - px) * wb
                     dy += (v[3] * px + v[4] * py + v[5] - py) * wb
                 }
+                o += nb + 2
                 val qx = px + dx; val qy = py + dy
                 verts[k++] = wv[0] * qx + wv[1] * qy + wv[2]; verts[k++] = wv[3] * qx + wv[4] * qy + wv[5]
             }

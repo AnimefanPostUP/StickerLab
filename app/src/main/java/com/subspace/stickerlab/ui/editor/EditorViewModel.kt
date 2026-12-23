@@ -497,6 +497,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         /** Frames a look-ahead worker is rendering (1), so no two render the same one. */
         val claimed = AtomicIntegerArray(n)
         val windowed: Boolean get() = window < n
+        /** The cache shown before with the most frames: those the edit left as they were are taken from it ([takeUnchanged]). */
+        @Volatile var from: FrameCache? = null
+        fun drawn() = (0 until n).count { frames.get(it) != null }
         /** The frames repeat after this many ([com.subspace.stickerlab.anim.LoopPeriod]); n = they do not. */
         @Volatile var period = n
         /** Keeps [img] as frame [i] and as every frame that looks the same ([keep]: which to fill). */
@@ -3678,7 +3681,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             // of the process, which has only about 65 000 of them)
             val fit = (frameBytes / bytesPerFrame).toInt().coerceIn(1, MAX_FRAMES)
             // the one shown so far stays at hand (undo, a value set back), as far as memory allows
-            if (fc != null && !fc.windowed && fc.n > 0) recentCaches.addLast(fc)
+            // (one without a frame, as a dragged slider leaves many, would only push those with frames out)
+            if (fc != null && !fc.windowed && fc.drawn() > 0) recentCaches.addLast(fc)
             val again = recentCaches.lastOrNull { it.matches(doc, imagesVersion, cameraView, gpu) }
             if (again != null) recentCaches.remove(again)
             var keepBytes = min(frameBytes, MAX_FRAMES.toLong() * bytesPerFrame) - min(n, fit).toLong() * bytesPerFrame
@@ -3693,7 +3697,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
             // the whole loop when it fits, else a window ahead of the playhead
             val window = if (n <= fit) n else fit - 1
-            fc = again ?: FrameCache(doc, imagesVersion, cameraView, gpu, n, window)
+            fc = again ?: FrameCache(doc, imagesVersion, cameraView, gpu, n, window).also { new ->
+                if (!new.windowed) new.from = recentCaches.filter { it.n == n && it.cam == cameraView && it.gpu == gpu && it.version == imagesVersion && previewSize(it.doc) == previewSize(doc) }
+                    .maxByOrNull { it.drawn() }
+            }
             frameCache = fc
             renderAhead(fc)
         }
@@ -3754,6 +3761,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         return img
     }
 
+    /** Frames of [fc] that look as they did before the edit ([com.subspace.stickerlab.anim.FrameReuse]) are not drawn again. */
+    private fun takeUnchanged(fc: FrameCache) {
+        val old = fc.from ?: return
+        fc.from = null
+        val same = com.subspace.stickerlab.anim.FrameReuse.same(old.doc, fc.doc, previewSize(fc.doc), previewCache) ?: return
+        for (i in same.indices) if (same[i]) old.frames.get(i)?.let { fc.frames.compareAndSet(i, null, it) }
+    }
+
     /** Power save: waits here while playback is paused (Settings › Power save). */
     private suspend fun awaitAhead() {
         if (!appPrefs.settings.value.powerSave || _playing.value) return
@@ -3779,11 +3794,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             _ui.first { !it.exporting }
             delay(AHEAD_SETTLE_MS)
             if (frameCache !== fc) return@launch
+            takeUnchanged(fc)
             awaitAhead()
             if (frameCache !== fc) return@launch
             // frames that repeat are drawn once ([FrameCache.put])
             fc.period = com.subspace.stickerlab.anim.LoopPeriod.cached(fc.doc, previewSize(fc.doc), previewCache).scene.coerceAtMost(n)
             if (fc.windowed) { fillWindow(fc); return@launch }
+            // something held in an add menu for a look: only what is about to be shown; the rest of
+            // the loop once it is kept (most are let go of again)
+            if (_trying.value != null) fillWindow(fc, TRY_AHEAD.coerceAtMost(n - 1)) { _trying.value != null }
+            if (frameCache !== fc) return@launch
             val from = _index.value
             val next = AtomicInteger(0)
             val workers = aheadRenderers(previewSize(fc.doc))
@@ -3860,17 +3880,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      * Loops too long to keep whole: the workers keep the [FrameCache.window] frames after the
      * playhead rendered, nearest first, as long as [fc] is shown. Playback then only picks up
      * finished frames instead of waiting for each one to be drawn; when the window is full they
-     * wait for the playhead to move.
+     * wait for the playhead to move. Shorter loops too with their own [window], as long as [go].
      */
-    private suspend fun fillWindow(fc: FrameCache) = coroutineScope {
+    private suspend fun fillWindow(fc: FrameCache, window: Int = fc.window, go: () -> Boolean = { true }) = coroutineScope {
         val n = fc.n
         for (r in aheadRenderers(previewSize(fc.doc))) launch {
-            while (isActive && frameCache === fc) {
+            while (isActive && frameCache === fc && go()) {
                 awaitAhead()
                 if (frameCache !== fc) break
                 val at = _index.value
                 var i = -1
-                for (k in 1..fc.window) {
+                for (k in 1..window) {
                     val j = (at + k) % n
                     if (fc.frames.get(j) == null && fc.claimed.compareAndSet(j, 0, 1)) { i = j; break }
                 }
@@ -4698,6 +4718,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val AHEAD_PRIORITY = 4
         /** How long the document must stay unchanged before frames are rendered ahead (ms). */
         const val AHEAD_SETTLE_MS = 120L
+        /** Frames drawn ahead of the playhead while an effect or motion is only tried. */
+        const val TRY_AHEAD = 10
         /** Size of the bone screen's animated split view (smaller than the preview: many frames are kept). */
         const val TEST_SIZE = 256
         /** The split view keeps its frames up to this many (longer loops are drawn as they play). */

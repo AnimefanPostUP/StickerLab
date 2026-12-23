@@ -466,6 +466,7 @@ fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return when (k) {
         is GenK.Recolor -> {
             val f = k.make(g) ?: return Effects.Out.NONE
+            if (this is GpuEffects && collecting) return gives(GpuRecolors.part(m.type, g))
             if (this is GpuEffects) GpuRecolors.recolor(m.type, g)?.let { drawLinked(ctx.layer, it, c); return Effects.Out.DRAWN }
             pixelOp(ctx, c) { src, dst ->
                 for (y in 0 until h) {
@@ -500,6 +501,7 @@ fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
         }
         is GenK.Mask -> {
             val f = k.make(g) ?: return Effects.Out.NONE
+            if (this is GpuEffects && collecting) return gives(GpuRecolors.part(m.type, g))
             if (this is GpuEffects) GpuRecolors.mask(m.type, g)?.let { drawLinked(ctx.layer, it, c); return Effects.Out.DRAWN }
             pixelOp(ctx, c) { src, dst ->
                 for (y in 0 until h) {
@@ -526,6 +528,8 @@ fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
             Effects.Out.DRAWN
         }
         is GenK.Pass -> {
+            // (before [make]: some of these draw pictures there that only the CPU needs)
+            if (this is GpuEffects && GpuFast.passes) GpuChains.draw(this, m.type, g, c)?.let { return it }
             val f = k.make(g) ?: return Effects.Out.NONE
             if (this is GpuEffects) GpuPasses.draw(this, m.type, g, c)?.let { return it }
             try {

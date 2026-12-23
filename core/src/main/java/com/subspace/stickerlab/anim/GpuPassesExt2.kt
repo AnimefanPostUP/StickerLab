@@ -76,7 +76,7 @@ half4 glowUnder(float4 s, float4 c, float k) {
     if (dd > A.y) return half4(0);"""
 
     private fun dist(body: String, decl: String = "", outside: Boolean = true, cap: Gx.() -> Float, set: android.graphics.RuntimeShader.(Gx) -> Unit) =
-        DistPort(Port(body, LIB + decl, set), outside, cap)
+        DistPort(Port(body, LIB + decl, set), outside, cap = cap)
 
     /** A rim port: the body of the light (lx, ly in A.x, A.y). */
     val DIST: Map<ModType, DistPort> = mapOf(

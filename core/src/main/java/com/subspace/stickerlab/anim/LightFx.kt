@@ -254,6 +254,11 @@ fun Effects.reflection(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val fadeLen = max(4f, (0.1f + m.p("fade")) * b.height())
     val rip = m.p("ripple") * 0.02f * ctx.unit
     val sp = m.i("speed")
+    if (this is GpuEffects && GpuFast.copies) {
+        GpuPorts.make("reflection", MovedCopies.REFLECTION) {
+            MovedCopies.setReflection(this, w, h, axis, gap, fadeLen, rip, TAU / (0.06f * ctx.unit), TAU * sp * ctx.t, m.p("amount"), m.c("tint"))
+        }?.let { MovedCopies.through(this, ctx.layer, it).draw(c, 0f, 0f, null); return Effects.Out.DRAWN_NO_CLIP }
+    }
     val surf = tempSurface()
     val sc = surf.canvas
     // the mirrored copy in strips, each pushed sideways by the ripple

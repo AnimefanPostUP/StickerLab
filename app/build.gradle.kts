@@ -21,6 +21,11 @@ android {
         targetSdk = 36
         versionCode = 16
         versionName = "0.16.0"
+        // the commit it was built from ("+" = with changes since), for the Debug tab's report
+        val build = runCatching {
+            providers.exec { commandLine("git", "describe", "--always", "--dirty=+", "--exclude=*") }.standardOutput.asText.get().trim()
+        }.getOrDefault("")
+        resValue("string", "build_id", build.ifEmpty { "unknown" })
     }
 
     // release signing: from keystore.properties (git-ignored; the key itself lives outside the repo).

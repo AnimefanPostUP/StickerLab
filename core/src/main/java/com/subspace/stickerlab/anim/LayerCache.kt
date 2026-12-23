@@ -131,6 +131,14 @@ object LayerCache {
         return e
     }
 
+    /** Like [get], for looking whether one of several is kept: not finding it is no miss. */
+    @Synchronized
+    fun find(key: String, pins: MutableList<Entry>): Entry? = if (key in map) get(key, pins) else null
+
+    /** Some layer of element [id] alone is kept (so that it is worth making keys to look for). */
+    @Synchronized
+    fun holds(id: String): Boolean = map.values.any { it.owners.size == 1 && id in it.owners }
+
     /**
      * Layer keys asked for once and not kept (most recent last). Guarded by `this`. A layer is
      * only kept when it is asked for again ([admit]): many are drawn once (a moment of an animated
@@ -368,6 +376,12 @@ object LayerHistory {
      */
     @Volatile var combineAround: Boolean = true
 
+    /**
+     * An effect added to an element is drawn onto the layer kept from before (its finished layer,
+     * or the start of its effect stack); off = the effects below it are drawn again (to compare).
+     */
+    @Volatile var ontoKept: Boolean = true
+
     private fun now() = System.nanoTime() / 1_000_000
 
     /**
@@ -458,10 +472,31 @@ class ElementKeys(private val doc: AnimDoc) {
      * except [prefix], so a change to a later one keeps the key.
      */
     fun prefixKey(id: String, prefix: List<com.subspace.stickerlab.data.VisualMod>): String {
+        prefixes[id]?.let { (of, key) -> if (of == prefix) return key }
+        return newPrefixKey(id, prefix).also { prefixes[id] = prefix.toList() to it }
+    }
+
+    /** The [prefixKey] made last for each element. */
+    private val prefixes = java.util.concurrent.ConcurrentHashMap<String, Pair<List<com.subspace.stickerlab.data.VisualMod>, String>>()
+
+    private fun newPrefixKey(id: String, prefix: List<com.subspace.stickerlab.data.VisualMod>): String {
         val el = doc.element(id) ?: return key(id)
         val bare = textOf(el.copy(mods = emptyList(), adjust = com.subspace.stickerlab.data.ColorAdjust()), cache = false)
         val pre = prefix.joinToString("\n") { json.encodeToString(com.subspace.stickerlab.data.VisualMod.serializer(), it) }
         return digest(id, build(id, Text(bare.text, bare.refs + literals(pre))) + "\nprefix\n" + hash(pre))
+    }
+
+    /**
+     * The [key] element [id] would have without the effects [later] ("adjust" = the color
+     * adjustment): its finished layer from before they were added is what they are drawn onto.
+     * Null = not known (one of them is not the element's own but an FX Bundle's).
+     */
+    fun keyWithout(id: String, later: Set<String>): String? {
+        val el = doc.element(id) ?: return null
+        val adjust = "adjust" in later
+        if (el.mods.count { it.id in later } != later.size - (if (adjust) 1 else 0)) return null
+        val before = el.copy(mods = el.mods.filter { it.id !in later }, adjust = if (adjust) com.subspace.stickerlab.data.ColorAdjust() else el.adjust)
+        return digest(id, build(id, textOf(before, cache = false)))
     }
 
     /** [id]'s key, [own] in place of its own text (null = as it is). */

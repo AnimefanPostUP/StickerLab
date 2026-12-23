@@ -1752,9 +1752,9 @@ class FrameRenderer(
      * What else [st]'s layer at the time of [ev] depends on: size, room, its pictures, and the time
      * ([timePart]: or, when [mods] look the same all loop long, only where the element is).
      */
-    private fun keyTail(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod> = activeMods(st.el), grabbedBy: Set<String> = emptySet()): String {
+    private fun keyTail(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod> = activeMods(st.el), grabbedBy: Set<String> = emptySet(), time: String = timePart(ev, st, mods)): String {
         val sprite = ev.doc.element(st.el.particleSprite)?.let { ev.state(it.id)?.sticker }
-        return "$size|$fixedPad${GpuFast.keyMark}|${timePart(ev, st, mods)}|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}" + grabKeys(ev, st.el, mods, grabbedBy)
+        return "$size|$fixedPad${GpuFast.keyMark}|$time|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}" + grabKeys(ev, st.el, mods, grabbedBy)
     }
 
     /**
@@ -1776,6 +1776,21 @@ class FrameRenderer(
             st.pan?.let { append('p').append(it.x.toRawBits()).append(',').append(it.y.toRawBits()) }
             append(st.hw.toRawBits()).append(',').append(st.hh.toRawBits())
         }
+    }
+
+    /**
+     * The [timePart]s a layer of [st] with only its effects [mods] may have been kept under: this
+     * moment, or, if it repeated before more effects came on top (they may not repeat), its place
+     * in any period that divides the loop.
+     */
+    private fun timeParts(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod>): List<String> {
+        val now = timePart(ev, st, mods)
+        if (still(st.el, mods)) return listOf(now)
+        val n = ev.base.output.frames
+        val f = ev.t * n
+        val i = Math.round(f)
+        if (kotlin.math.abs(f - i) > 1e-3f) return listOf(now)
+        return (listOf(now, "t${ev.t.toRawBits()}") + (1 until n).filter { n % it == 0 }.map { "r${Math.floorMod(i, it)}/$it/$n" }).distinct()
     }
 
     /**
@@ -1830,7 +1845,11 @@ class FrameRenderer(
 
     /** The [LayerCache] key of [st]'s finished layer at loop time [t] of [ev]. */
     private fun elementKey(ev: SceneEval, st: ElementState): String =
-        "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}" + (if (filmedWithRoom(st.el)) "|cam${camRoom()}" else "") + (particleView?.let { v -> FloatArray(9).also { v.getValues(it) }.joinToString(",", "|pv") { it.toRawBits().toString() } } ?: "") + (ev.base.livePose?.let { "|live${System.identityHashCode(it)}" } ?: "")
+        "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}" + keyEnd(ev, st)
+
+    /** The end of an [elementKey]: the room for the camera, the view it is drawn through, a live pose. */
+    private fun keyEnd(ev: SceneEval, st: ElementState): String =
+        (if (filmedWithRoom(st.el)) "|cam${camRoom()}" else "") + (particleView?.let { v -> FloatArray(9).also { v.getValues(it) }.joinToString(",", "|pv") { it.toRawBits().toString() } } ?: "") + (ev.base.livePose?.let { "|live${System.identityHashCode(it)}" } ?: "")
 
     /** [layer] ([edge]² with [pad] room) kept in the [LayerCache] as [key] ([protectFor]: see [LayerCache.Entry]); null = could not be kept. */
     /**
@@ -1875,6 +1894,8 @@ class FrameRenderer(
         if (LayerCache.isCheap(sig)) return drawElementNow(ev, st, t, gpu)
         val t0 = System.nanoTime()
         val (layer, pad) = drawElementNow(ev, st, t, gpu) ?: return null
+        // drawn as a layer kept already (the start of a stack that is all of it now): not kept twice
+        if ((layer as? BitmapLayer)?.bitmap?.config == Bitmap.Config.HARDWARE) return layer to pad
         // (a repeating element's layer is sure to be asked for again: kept at once)
         if (!LayerCache.admit(key) && repeatingTime(ev, st) == null) return layer to pad
         val e = FramePerf.time("keep layer") { keep(key, layer, size + 2 * pad.roundToInt(), pad, t0 = t0, sig = sig, owners = setOf(st.el.id)) } ?: return layer to pad
@@ -1997,6 +2018,34 @@ class FrameRenderer(
             // a background seen through a moving / zooming camera: what it sees (layer pixels)
             view = if (isBg) bgView?.let { v -> RectF(0f, 0f, s, s).also { MatrixMath.inverse(v).mapRect(it); it.offset(o, o) } } else null,
         )
+        // the element after only its first [at] effects, when that is kept: as the start of its
+        // stack, or as its finished layer from before the others were added
+        fun kept(at: Int): Layer? {
+            val prefix = active.subList(0, at)
+            val later = active.subList(at, active.size)
+            val keys = keysOf(ev.doc)
+            // (Bones bend with settings other effects read; particles in global space sit elsewhere)
+            val finished = if (later.any { it.type == com.subspace.stickerlab.data.ModType.BEND } || (global && globalSpaceOnly != prefix.all { it.space == ModSpace.GLOBAL })) null
+            else keys.keyWithout(el.id, later.mapTo(HashSet()) { it.id })
+            val start = keys.prefixKey(el.id, prefix)
+            val end = keyEnd(ev, st)
+            for (time in timeParts(ev, st, prefix)) {
+                val tail = keyTail(ev, st, prefix, time = time)
+                LayerCache.find("prefix|$start|$tail|$pad|$globalSpaceOnly", nodes.pins)?.let { return BitmapLayer(it.bitmap) }
+                val e = finished?.let { LayerCache.find("$it|$tail$end", nodes.pins) } ?: continue
+                if (e.pad == o) return BitmapLayer(e.bitmap)
+                // kept with more room than needed now: its middle (with less, what is out there is missing)
+                if (e.pad > o) return nodes.surface(edge, edge).let { sf -> BitmapLayer(e.bitmap).draw(sf.canvas, o - e.pad, o - e.pad, null); sf.finish() }
+            }
+            return null
+        }
+        val mayReuse = gpu && keepLayers && !chainTry && sheet == null && LayerHistory.ontoKept && LayerCache.available && !LayerCache.paused
+        // the most of the first [most] effects that is kept already, and how many those are
+        fun longestKept(most: Int): Pair<Layer, Int>? {
+            if (!mayReuse || most < 1 || !LayerCache.holds(el.id)) return null
+            for (k in most downTo 1) kept(k)?.let { return it to k }
+            return null
+        }
         // the effects before [at] drawn on the GPU, kept in the [LayerCache] when it can
         fun prefixLayer(at: Int): Layer {
             val prefix = active.subList(0, at)
@@ -2009,8 +2058,14 @@ class FrameRenderer(
             val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly"
             return LayerCache.get(key, nodes.pins)?.let { BitmapLayer(it.bitmap) } ?: run {
                 val t0 = System.nanoTime()
-                val l = EdgeClamp.around(edge, edge, isBg) { effects().apply(prefix, ctx) }
-                if (!LayerCache.admit(key)) l else keep(key, l, edge, o, protectFor = el.id, t0 = t0, owners = setOf(el.id))?.let { BitmapLayer(it.bitmap) } ?: l
+                val had = longestKept(at)
+                if (had != null && had.second == at) return had.first
+                val l = EdgeClamp.around(edge, edge, isBg) {
+                    if (had == null) effects().apply(prefix, ctx) else effects().apply(prefix.subList(had.second, at), ctx.withLayer(had.first))
+                }
+                // the selected element: the next change of the effect on top (or another one tried) needs it again
+                val again = mayReuse && !LayerCache.ramSaver && el.id == LayerHistory.focus
+                if (!LayerCache.admit(key) && !again) l else keep(key, l, edge, o, protectFor = el.id, t0 = t0, owners = setOf(el.id))?.let { BitmapLayer(it.bitmap) } ?: l
             }
         }
         // an effect tried from the add menu: the effects below it from the GPU, only it (and any
@@ -2031,8 +2086,27 @@ class FrameRenderer(
             if (split == active.size) return pre to o
             return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(split, active.size), ctx.withLayer(pre)) } to o
         }
+        longestKept(active.size)?.let { (pre, k) ->
+            if (k == active.size) return pre to o
+            return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(k, active.size), ctx.withLayer(pre)) } to o
+        }
+        // the start of the stack looks the same all loop long and the element stays where it is:
+        // drawn once for all frames (this place was asked for in the frame before too)
+        if (gpu && keepLayers && !chainTry && sheet == null && GpuFast.still && !LayerCache.ramSaver && LayerCache.available && !LayerHistory.active(el.id)) {
+            val k = active.indexOfFirst { !stillFx(it) }
+            if (k >= 1 && still(el, active.subList(0, k))) {
+                val place = timePart(ev, st, active.subList(0, k))
+                if (places.put(el.id, place) == place) {
+                    val pre = prefixLayer(k)
+                    return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(k, active.size), ctx.withLayer(pre)) } to o
+                }
+            }
+        }
         return ShaderChain.around(chainTry) { EdgeClamp.around(edge, edge, isBg && !chainTry) { effects().apply(active, ctx) } } to o
     }
+
+    /** Where each element with a still start was in the last frame this drew ([timePart]). */
+    private val places = HashMap<String, String>()
 
     /** CPU effects per layer edge, for [cpuTail]. */
     private val cpuTryMods = HashMap<Int, ModRenderer>()

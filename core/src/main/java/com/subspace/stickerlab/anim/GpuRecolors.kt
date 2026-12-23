@@ -45,6 +45,13 @@ half4 main(float2 p) {
     fun sources(): Map<String, String> =
         RECOLORS.entries.associate { (k, v) -> "recolor $k" to recolorSrc(v) } + MASKS.entries.associate { (k, v) -> "mask $k" to maskSrc(v) }
 
+    /** [type]'s recolor or mask with [g]'s settings, to go into one shader with others ([GpuFuse]); null = not ported. */
+    fun part(type: ModType, g: Gx): GpuFuse.Part? {
+        val port = RECOLORS[type]?.takeIf { GenFx.kernel(type) is GenK.Recolor } ?: MASKS[type] ?: return null
+        val src = synchronized(cache) { cache.getOrPut(type) { if (GenFx.kernel(type) is GenK.Recolor) recolorSrc(port) else maskSrc(port) } }
+        return GpuFuse.Part(src) { common(g, port) }
+    }
+
     /** [type]'s recolor as a shader with [g]'s settings; null = not ported (or does not compile). */
     fun recolor(type: ModType, g: Gx): RuntimeShader? {
         val port = RECOLORS[type] ?: return null

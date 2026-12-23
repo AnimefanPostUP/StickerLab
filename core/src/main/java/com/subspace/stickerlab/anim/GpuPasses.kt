@@ -83,8 +83,8 @@ float blurLum(float x, float y, float r, float wtd) {
         "half4 main(float2 p) {\n    float x = floor(p.x); float y = floor(p.y);\n" + port.body + "\n}\n"
 
     /** A pass reading a [GpuDistance] pack: nothing on the pack's right half (the field). */
-    private fun distSrc(port: Port): String = GpuGen.UNIFORMS + "uniform float2 wh;\n" + GpuGen.LIB + PLIB + GpuDistance.LIB + port.decl + "\n" +
-        "half4 main(float2 p) {\n    if (p.x >= wh.x) return half4(0);\n    float x = floor(p.x); float y = floor(p.y);\n" + port.body + "\n}\n"
+    fun distSrc(d: GpuPassesDist.DistPort): String = d.port.let { port -> EdgeClamp.wide(GpuGen.UNIFORMS) + "uniform float2 wh;\n" + GpuGen.LIB + PLIB + GpuDistance.LIB + (if (d.outline) GpuDistance.OUTLINE else "") + port.decl + "\n" +
+        "half4 main(float2 p) {\n    if (p.x >= wh.x) return half4(0);\n    float x = floor(p.x); float y = floor(p.y);\n" + port.body + "\n}\n" }
 
     private val cache = HashMap<ModType, String>()
 
@@ -97,12 +97,27 @@ float blurLum(float x, float y, float r, float wtd) {
 
     fun sources(): Map<String, String> = GpuPassesPorts.PORTS.entries.associate { (k, v) -> "pass $k" to src(v) } +
         EXTRA.entries.associate { (k, v) -> "pass $k" to src(v) } +
-        EXTRA_DIST.entries.associate { (k, v) -> "pass $k" to distSrc(v.port) } +
+        EXTRA_DIST.entries.associate { (k, v) -> "pass $k" to distSrc(v) } +
         GpuFireSmear.PORTS.entries.associate { (k, v) -> "pass $k" to src(v) } +
-        GpuPassesDist.PORTS.entries.associate { (k, v) -> "pass $k" to distSrc(v.port) } + GpuDistance.sources()
+        GpuPassesDist.PORTS.entries.associate { (k, v) -> "pass $k" to distSrc(v) } + GpuDistance.sources() +
+        (GpuPassesEdges.DIST + GpuPassesEdges.OUTLINED).entries.associate { (k, v) -> "pass $k" to distSrc(v) } + GpuPassesEdges.sources() +
+        EXTRA_DIST.entries.mapNotNull { (k, v) -> GpuPassesEdges.onRelief(v)?.let { "relief $k" to it } } + GpuChains.sources()
 
     /** Draws [type]'s pass of the layer into [c] on the GPU; null = not ported (drawn on the CPU). */
     fun draw(fx: GpuEffects, type: ModType, g: Gx, c: Canvas): Effects.Out? {
+        if (GpuFast.passes) {
+            if (type == ModType.NEON_EDGES) {
+                GpuPassesEdges.neonEdges(fx, g)?.draw(c, 0f, 0f, null) ?: return null
+                return Effects.Out.DRAWN
+            }
+            if (type == ModType.RELIGHT) {
+                GpuPassesEdges.relight(fx, g)?.draw(c, 0f, 0f, null) ?: return null
+                return Effects.Out.DRAWN
+            }
+            GpuPassesEdges.OUTLINED[type]?.let { return drawDist(fx, type, it, g, c) }
+            EXTRA_DIST[type]?.let { d -> drawRelief(fx, type, d, g, c)?.let { return it } }
+        }
+        if (GpuFast.tendrils) GpuPassesEdges.DIST[type]?.let { return drawDist(fx, type, it, g, c) }
         (GpuPassesDist.PORTS[type] ?: EXTRA_DIST[type])?.let { return drawDist(fx, type, it, g, c) }
         val port = GpuPassesPorts.PORTS[type] ?: GpuFireSmear.PORTS[type] ?: EXTRA[type] ?: return null
         val src = synchronized(cache) { cache.getOrPut(type) { src(port) } }
@@ -114,8 +129,26 @@ float blurLum(float x, float y, float r, float wtd) {
         return Effects.Out.DRAWN
     }
 
+    /** A material look on a surface blurred in passes of its own; null = it has no surface, or its shaders do not compile here. */
+    private fun drawRelief(fx: GpuEffects, type: ModType, d: GpuPassesDist.DistPort, g: Gx, c: Canvas): Effects.Out? {
+        // Wigglegram's depth is the brightness instead
+        if (type == ModType.WIGGLEGRAM && g.i("depth") == 1) return null
+        val src = synchronized(reliefs) { reliefs.getOrPut(type) { GpuPassesEdges.onRelief(d) ?: "" } }
+        if (src.isEmpty()) return null
+        val cap = d.cap(g)
+        val sh = GpuPorts.make("relief ${type.name.lowercase()}", src) {
+            common(g, d.port)
+            setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
+        } ?: return null
+        val pack = GpuPassesEdges.relief(fx, g, cap) ?: return null
+        GpuDistance.pass(fx, pack, sh).draw(c, 0f, 0f, null)
+        return Effects.Out.DRAWN
+    }
+
+    private val reliefs = HashMap<ModType, String>()
+
     private fun drawDist(fx: GpuEffects, type: ModType, d: GpuPassesDist.DistPort, g: Gx, c: Canvas): Effects.Out? {
-        val src = synchronized(cache) { cache.getOrPut(type) { distSrc(d.port) } }
+        val src = synchronized(cache) { cache.getOrPut(type) { distSrc(d) } }
         val cap = d.cap(g)
         val sh = GpuPorts.make("pass ${type.name.lowercase()}", src) {
             common(g, d.port)
@@ -123,7 +156,7 @@ float blurLum(float x, float y, float r, float wtd) {
             setFloatUniform("dfCap", cap)
             setFloatUniform("dfIn", if (d.outside) 0f else 1f)
         } ?: return null
-        val pack = GpuDistance.pack(fx, g.ctx.layer, d.outside, cap) ?: return null
+        val pack = GpuDistance.pack(fx, g.ctx.layer, d.outside, cap, steps8 = d.outline, outline = d.outline) ?: return null
         GpuDistance.pass(fx, pack, sh).draw(c, 0f, 0f, null)
         return Effects.Out.DRAWN
     }

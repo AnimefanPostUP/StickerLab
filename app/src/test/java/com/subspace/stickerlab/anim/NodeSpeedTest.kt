@@ -69,6 +69,16 @@ class NodeSpeedTest {
         try { assertArrayEquals(render(m, 256), many) } finally { NodeCpu.parallel = true }
     }
 
+    @Test fun theElementCopiedIsTheElementSampled() {
+        // see-through pixels too: the picture has half clear and antialiased ones
+        val g = NodeGraph(listOf(GNode("e", "element"), GNode("c", "bright_contrast"), GNode("o", NodeLib.OUTPUT)), listOf(GLink("e", "color", "c", "color"), GLink("c", "color", "o", "color")))
+        for (m in listOf(fx(g), fx(g, mapOf("c.bright" to 0.2f)), fx(chain()))) {
+            val copied = render(m, 256)
+            NodeCpu.texels = false
+            try { assertArrayEquals(render(m, 256), copied) } finally { NodeCpu.texels = true }
+        }
+    }
+
     @Test fun allNodesInOneRunLookAsOnTheirOwn() {
         val g = chain()
         val ids = g.nodes.map { it.id }

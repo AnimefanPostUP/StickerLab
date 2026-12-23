@@ -26,6 +26,9 @@ object EdgeClamp {
 
     private const val DECL = "uniform shader content;"
 
+    /** [src] as it is even while [on]: for shaders of nodes wider than the layer ([GpuDistance]'s packs), which clamp what they read themselves. */
+    fun wide(src: String) = src.replace(DECL, "uniform shader content ;")
+
     /** [src] reading its content clamped to the layer while [on] (same source otherwise). */
     fun source(src: String): String {
         if (!on || !src.contains(DECL)) return src

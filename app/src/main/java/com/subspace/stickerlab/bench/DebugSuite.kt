@@ -10,6 +10,7 @@ import com.subspace.stickerlab.anim.GpuFast
 import com.subspace.stickerlab.anim.GpuFx
 import com.subspace.stickerlab.anim.LayerCache
 import com.subspace.stickerlab.anim.LayerHistory
+import com.subspace.stickerlab.anim.MeshWeights
 import com.subspace.stickerlab.anim.NodeCpu
 import com.subspace.stickerlab.anim.NodeGpu
 import com.subspace.stickerlab.anim.NodeLib
@@ -306,9 +307,10 @@ class DebugSuite(internal val size: Int = 400) {
 
     /**
      * One shortcut of the renderer ([switch] turns it on and off): the frames of [d] must look the
-     * same either way; the time per frame of both (the best of four rounds, taken in turns).
+     * same either way; the time per frame of both (the best of ten rounds, taken in turns). [grain]:
+     * its random parts fall elsewhere (the GPU's noise is another one), so the average color is compared.
      */
-    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, approximate: Boolean = false, switch: (Boolean) -> Unit) = Case(name) {
+    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, approximate: Boolean = false, grain: Boolean = false, switch: (Boolean) -> Unit) = Case(name) {
         if (gpu && !GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
         fresh()
         try {
@@ -319,20 +321,55 @@ class DebugSuite(internal val size: Int = 400) {
                 return IntArray(px * px).also { b.getPixels(it, 0, px, 0, 0, px, px) }
             }
             var worst = 0f; var shown = 0
-            val seen = Worst()
+            val seen = Worst(); var tone = 0f
             for (i in intArrayOf(0, 5, 9)) {
                 val a = draw(false, i); val b = draw(true, i)
+                if (grain) tone = maxOf(tone, toneOff(a, b))
                 worst = maxOf(worst, differ(a, b, tol)); seen.offer(a, b, px); shown = maxOf(shown, b.count { (it ushr 24) > 20 })
             }
             val best = DoubleArray(2) { Double.MAX_VALUE }
             val n = if (gpu) frames else 3
             // in turns, each side first as often as the other: the phone speeds up and gets warm while it draws
-            repeat(4) { r -> for (on in if (r % 2 == 0) listOf(false, true) else listOf(true, false)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
+            repeat(if (gpu) 10 else 4) { r -> for (on in if (r % 2 == 0) listOf(false, true) else listOf(true, false)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
             if (gpu && !GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
             // an approximate path is judged by what can be seen: few pixels far off (it is for the editor only)
-            val same = if (approximate) seen.share(CLEARLY) <= 0.5f else worst <= limit
-            check(same && shown > 0, (if (approximate) "approximate: " else "") + "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + if (shown == 0) "; NOTHING DRAWN" else "", seen)
+            val same = if (grain) tone <= 3f else if (approximate) seen.share(CLEARLY) <= 0.5f else worst <= limit
+            check(same && shown > 0, (if (approximate) "approximate: " else "") + "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + (if (grain) " (its random parts fall elsewhere), the average color by ${f1(tone.toDouble())} of 255" else "") + if (shown == 0) "; NOTHING DRAWN" else "", seen)
         } finally { switch(rest) }
+    }
+
+    /** How far apart the average colors of two frames are (premultiplied, the channel furthest off, 0..255). */
+    private fun toneOff(a: IntArray, b: IntArray): Float {
+        val sum = LongArray(4)
+        for ((px, sign) in listOf(a to 1, b to -1)) for (v in px) {
+            val al = v ushr 24; sum[0] += (sign * al).toLong()
+            for (k in 1..3) sum[k] += (sign * (((v shr (24 - 8 * k)) and 255) * al / 255)).toLong()
+        }
+        return sum.maxOf { kotlin.math.abs(it) } / a.size.toFloat()
+    }
+
+    /**
+     * The effects drawn by chains of shaders with "faster, slightly different" ([GpuChains],
+     * [com.subspace.stickerlab.anim.GpuPassesEdges]) against the CPU, and some materials against
+     * their surface worked out at each pixel.
+     */
+    fun gpuEffects(): List<Case> {
+        val near = GpuFast.approximate
+        val move = MotionSettings(wobble = Fx(true, 0.5f, 2), spin = Fx(true, 0.3f, 1))
+        // these have no random parts, or the CPU's own
+        val exact = listOf(
+            ModType.INFLATE, ModType.GOOEY, ModType.MORPH_SHAPE, ModType.ANAMORPHIC, ModType.OSCILLOSCOPE, ModType.E_INK, ModType.INTERLACE, ModType.PIXEL_OUTLINE, ModType.NEON_TUBE,
+        )
+        val grainy = listOf(
+            ModType.SMOLDER, ModType.SNOW_PILE, ModType.FRAYED_EDGES, ModType.STENCIL_SPRAY, ModType.FLOW_LINES, ModType.PAPER_LAYERS, ModType.SHAPED_BOKEH,
+            ModType.CIRCLE_PACK, ModType.DOWNPOUR, ModType.SKETCH_LAYERS,
+        )
+        val materials = listOf(ModType.GOLD, ModType.GUMMY, ModType.PUFFY)
+        fun row(t: ModType, px: Int = size) = shortcut(
+            ModSpecs.spec(t).label + if (px == size) "" else ", $px px", doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(VisualMod.create(t)))),
+            px = px, tol = 6, rest = near, approximate = true, grain = t !in exact,
+        ) { GpuFast.passes = it }
+        return (exact + grainy + materials).map { row(it) } + listOf(ModType.GOOEY, ModType.MORPH_SHAPE, ModType.SNOW_PILE, ModType.GOLD).map { row(it, 1024) }
     }
 
     /** Element → [mid] nodes in a row → Output; a Repeat node (when [passes] > 1) brightens each pass. */
@@ -349,6 +386,63 @@ class DebugSuite(internal val size: Int = 400) {
         listOf(GNode("e", "element"), GNode("n", type), GNode("c", "bright_contrast"), GNode("o", NodeLib.OUTPUT)),
         listOf(GLink("e", "color", "c", "color"), GLink("n", "fac", "c", "bright"), GLink("c", "color", "o", "color")),
     ), mapOf("n.detail" to 6f))), sz = 0.8f))
+
+    /**
+     * Effects put on top of a selected sticker with some already ([LayerHistory.ontoKept]): the loop
+     * is drawn as the editor does, once before ([kept]: until its layers are kept), then once with
+     * each of [added] on top; the time per frame of those.
+     */
+    private fun adding(name: String, move: MotionSettings, kept: Boolean, vararg added: ModType) = Case(name) {
+        if (!GpuFx.available || !LayerCache.available) return@Case Result(Status.SKIP, "no kept layers here")
+        val before = doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(ModType.OUTLINE, ModType.RELIGHT, ModType.BLUR, ModType.SHADOW).map { VisualMod.create(it) }))
+        val after = added.map { t -> val m = VisualMod.create(t); before.updateElement("s") { it.copy(mods = it.mods + m) } }
+        val focus = LayerHistory.focus
+        fun run(on: Boolean): Pair<Double, IntArray> {
+            LayerHistory.ontoKept = on
+            fresh(); LayerHistory.focus = "s"
+            val r = renderer(true, keep = true)
+            // (nothing is kept of an element changed a moment ago)
+            r.render(sticker, before, 0, frames); Thread.sleep(LayerHistory.ACTIVE_MS + 50)
+            repeat(if (kept) 2 else 1) { loop(r, before) }
+            val took = after.sumOf { loop(r, it) } / after.size
+            return took to pixels(r.render(sticker, after.last(), 5, frames))
+        }
+        try {
+            run(false) // shaders are prepared the first time
+            val best = DoubleArray(2) { Double.MAX_VALUE }
+            val seen = Worst(); var worst = 0f; var shown = 0
+            repeat(4) { k ->
+                val (a, b) = if (k % 2 == 0) run(false).let { it to run(true) } else run(true).let { run(false) to it }
+                best[0] = minOf(best[0], a.first); best[1] = minOf(best[1], b.first)
+                worst = maxOf(worst, differ(a.second, b.second, 2)); seen.offer(a.second, b.second, size); shown = maxOf(shown, b.second.count { (it ushr 24) > 20 })
+            }
+            check(seen.share(CLEARLY) <= 0.5f && shown > 0, "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + if (shown == 0) "; NOTHING DRAWN" else "", seen)
+        } finally { LayerHistory.ontoKept = true; LayerHistory.focus = focus; fresh() }
+    }
+
+    /** The loop drawn once as after an edit, with nothing kept at first but what [switch] lets it keep; the time per frame. */
+    private fun oneLoop(name: String, d: AnimDoc, px: Int = size, rest: Boolean, switch: (Boolean) -> Unit) = Case(name) {
+        if (!GpuFx.available || !LayerCache.available) return@Case Result(Status.SKIP, "no kept layers here")
+        fun run(on: Boolean): Pair<Double, IntArray> {
+            switch(on); fresh()
+            val r = renderer(true, keep = true, size = px)
+            // (nothing is kept of an element changed a moment ago)
+            r.render(sticker, d, 0, frames); Thread.sleep(LayerHistory.ACTIVE_MS + 50)
+            val took = loop(r, d)
+            val b = r.render(sticker, d, 5, frames).let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+            return took to IntArray(px * px).also { b.getPixels(it, 0, px, 0, 0, px, px) }
+        }
+        try {
+            run(false); run(true) // shaders are prepared the first time
+            val best = DoubleArray(2) { Double.MAX_VALUE }; var worst = 0f; var shown = 0; val seen = Worst()
+            repeat(4) { k ->
+                val (a, b) = if (k % 2 == 0) run(false).let { it to run(true) } else run(true).let { run(false) to it }
+                best[0] = minOf(best[0], a.first); best[1] = minOf(best[1], b.first)
+                worst = maxOf(worst, differ(a.second, b.second, 2)); seen.offer(a.second, b.second, px); shown = maxOf(shown, b.second.count { (it ushr 24) > 20 })
+            }
+            check(seen.share(CLEARLY) <= 0.5f && shown > 0, "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + if (shown == 0) "; NOTHING DRAWN" else "", seen)
+        } finally { switch(rest); fresh() }
+    }
 
     /** The node editor's stills of a graph of [n] nodes in a row: each drawn alone, and all from one run. */
     private fun stills(n: Int) = Case("Node pictures, $n nodes") {
@@ -389,6 +483,16 @@ class DebugSuite(internal val size: Int = 400) {
         Result(if (low === d) Status.FAIL else Status.INFO, "full ${f1(best[0])}, draft ${f1(best[1])} ms/frame; ${pct(off)} of the pixels look different (${if (gpu) "GPU" else "CPU"})")
     }
 
+    /** Two bones up the sticker, turned by [deg] and back over the loop. */
+    private fun boned(deg: Float) = doc(Element(
+        id = "s", kind = ElementKind.STICKER, mods = listOf(VisualMod.create(ModType.GLOW), VisualMod.create(ModType.BEND)),
+        rig = Rig(
+            joints = listOf(Joint("a", 0f, 0.15f), Joint("b", 0f, -0.05f), Joint("c", 0f, -0.25f)),
+            bones = listOf(Bone("1", "a", "b"), Bone("2", "b", "c")),
+            anim = RigAnim().withKey("1", 0.1f, deg, 0f).withKey("2", 0.5f, -deg, 0f),
+        ),
+    ))
+
     /** The newer shortcuts, each against the way it was drawn before: same picture, and how much time it saves. */
     fun shortcuts(): List<Case> {
         fun fxNode(vararg t: ModType) = GNode("x", NodeLib.EFFECTS, mods = t.map { VisualMod.create(it) })
@@ -412,8 +516,13 @@ class DebugSuite(internal val size: Int = 400) {
             shortcut("Noise without distortion", texture("noise")) { NodePlans.trimZeros = it },
             shortcut("Wave without distortion", texture("wave")) { NodePlans.trimZeros = it },
             shortcut("Nodes on the CPU: several cores", texture("noise"), gpu = false, px = 1024, limit = 0f) { NodeCpu.parallel = it },
+            shortcut("Nodes on the CPU: element copied", passes(listOf(GNode("r", "bright_contrast")), 1), gpu = false, limit = 0f) { NodeCpu.texels = it },
+            shortcut("Bones: weights kept", boned(12f)) { MeshWeights.on = it },
             shortcut("Exact distortions: chain that breaks", driven, exact = true) { ShaderChain.stopEarly = it },
             shortcut("Curves: kept documents", driven.updateElement("s") { it.copy(motion = move, mods = listOf(VisualMod.create(ModType.MOTION_BLUR), wave)) }) { Drivers.keep = it },
+            adding("Add an effect to a still sticker", MotionSettings(), true, ModType.GLOW),
+            adding("Add an effect to a moving sticker", move, true, ModType.WAVE),
+            adding("Try three effects one after the other", move, false, ModType.GLOW, ModType.WAVE, ModType.HUE_CYCLE),
             stills(5), stills(25),
             draft("motion blur", doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(VisualMod.create(ModType.MOTION_BLUR).let { it.copy(params = it.params + ("samples" to 16f)) })))),
             draft("per-pixel Effect stack", doc(shape("a", 0.5f, listOf(nodeFx(stackG)), sz = 0.7f))),
@@ -444,17 +553,22 @@ class DebugSuite(internal val size: Int = 400) {
         fun glare(mode: Int) = VisualMod.create(ModType.GLARE).let { g -> g.copy(params = g.params + mapOf("mode" to mode.toFloat(), "threshold" to 0.2f, "rot" to 20f)) }.let { g ->
             doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(g)), camera = listOf(g.copy(id = "cam")))
         }
-        // two bones up the sticker, turned by [deg] and back over the loop
-        fun boned(deg: Float) = doc(Element(
-            id = "s", kind = ElementKind.STICKER, mods = listOf(VisualMod.create(ModType.GLOW), VisualMod.create(ModType.BEND)),
-            rig = Rig(
-                joints = listOf(Joint("a", 0f, 0.15f), Joint("b", 0f, -0.05f), Joint("c", 0f, -0.25f)),
-                bones = listOf(Bone("1", "a", "b"), Bone("2", "b", "c")),
-                anim = RigAnim().withKey("1", 0.1f, deg, 0f).withKey("2", 0.5f, -deg, 0f),
-            ),
-        ))
         val readers = st(ModType.SELF_MOSAIC, ModType.GLOW, ModType.ASCII_ART)
+        val outlined = st(ModType.GOLD, ModType.HUE_CYCLE, ModType.PUFFY, ModType.RELIGHT)
+        val colors = st(ModType.HUE_CYCLE, ModType.POSTERIZE, ModType.TINT_PULSE, ModType.ADJUST, ModType.GRADIENT_MAP, ModType.INVERT_FLASH).updateElement("s") { e ->
+            e.copy(mods = e.mods.filter { it.type != ModType.TINT_PULSE }.map { if (it.type == ModType.ADJUST) it.copy(params = it.params + ("contrast" to 0.3f)) else if (it.type == ModType.GRADIENT_MAP) it.copy(opacity = 0.5f) else it })
+        }
+        // still effects, then one that moves, on a sticker that stays in place
+        val stillStart = doc(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(ModType.OUTLINE, ModType.GLOW, ModType.SHADOW, ModType.WAVE).map { VisualMod.create(it).let { m -> if (it == ModType.WAVE) m else m.copy(params = m.params + ("speed" to 0f)) } }))
+        val stillNode = four.updateElement("a") { it.copy(mods = listOf(VisualMod.create(ModType.OUTLINE), VisualMod.create(ModType.WAVE)) + it.mods) }
         return listOf(
+            shortcut("Colors in one shader: 5 effects", colors, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
+            shortcut("Colors in one shader, 1024 px", colors, px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
+            shortcut("One outline search for 3 effects", outlined, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.share = it },
+            shortcut("One outline search, 1024 px", outlined, px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.share = it },
+            oneLoop("Still effects drawn once", stillStart, rest = fast) { GpuFast.still = it },
+            oneLoop("Still effects drawn once, 1024 px", stillStart, px = 1024, rest = fast) { GpuFast.still = it },
+            oneLoop("Node effect over kept pictures", stillNode, rest = fast) { GpuFast.still = it },
             shortcut("Frames stay on the GPU", st(ModType.GLOW), onScreen = true, rest = fast) { GpuFast.frames = it },
             shortcut("Frames stay on the GPU, 1024 px", st(ModType.GLOW), px = 1024, onScreen = true, rest = fast) { GpuFast.frames = it },
             shortcut("Replacing effects: no extra layer", st(ModType.WAVE, ModType.HUE_CYCLE, ModType.BLUR, ModType.POSTERIZE, ModType.FISHEYE), rest = fast) { GpuFast.direct = it },
@@ -469,6 +583,21 @@ class DebugSuite(internal val size: Int = 400) {
             shortcut("Glare in one pass: cross", glare(2), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
             shortcut("Glare in one pass: star", glare(3), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
             shortcut("Glare in one pass: star, 1024 px", glare(3), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
+            shortcut("Motion blur in one pass", st(ModType.MOTION_BLUR), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Trail in one pass", st(ModType.TRAIL), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Afterimages in one pass", st(ModType.AFTERIMAGE), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Infinite zoom in one pass", st(ModType.INFINITE_ZOOM), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Water reflection in one pass", st(ModType.REFLECTION), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Water reflection, 1024 px", st(ModType.REFLECTION), px = 1024, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Shadow tendrils on the GPU", st(ModType.SHADOW_TENDRILS), limit = 0.5f, tol = 6, approximate = true) { GpuFast.tendrils = it },
+            shortcut("Shadow tendrils, 1024 px", st(ModType.SHADOW_TENDRILS), px = 1024, limit = 0.5f, tol = 6, approximate = true) { GpuFast.tendrils = it },
+            // where projects differed: after flames
+            shortcut("Shadow tendrils after Burning up", st(ModType.BURNING_UP, ModType.SHADOW_TENDRILS), limit = 0.5f, tol = 6, approximate = true) { GpuFast.tendrils = it },
+            shortcut("Neon edges on the GPU", st(ModType.NEON_EDGES), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
+            shortcut("Relight on the GPU", st(ModType.RELIGHT), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
+            shortcut("Relight, 1024 px", st(ModType.RELIGHT), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
+            // later effects that make small differences large
+            shortcut("Glare in one pass, then Neon colors", doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(glare(3).elements[0].mods[0], VisualMod.create(ModType.NEONIZE)))), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
             // how far apart two equal runs come out: differences below that say nothing
             shortcut("Control: the same twice", st(ModType.GLOW), rest = true) { },
             Case("Four pictures: textures against the CPU") {
@@ -478,15 +607,18 @@ class DebugSuite(internal val size: Int = 400) {
             Case("All together") {
                 val all = doc(*four.elements.toTypedArray(), readers.elements[0].copy(id = "s2"), st(ModType.WAVE, ModType.GLOW).elements[0], camera = listOf(VisualMod.create(ModType.WAVE)))
                 try {
-                    shortcut("", all, onScreen = true, rest = fast, approximate = true) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.textures = v; GpuFast.mesh = v; GpuFast.light = v }.run()
+                    shortcut("", all, onScreen = true, rest = fast, approximate = true) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.textures = v; GpuFast.mesh = v; GpuFast.light = v; GpuFast.passes = v }.run()
                 } finally { GpuFast.set(fast, near) }
             },
         )
     }
 
+    /** Effects that share their name with another one. */
+    private val twins by lazy { ModType.entries.groupBy { ModSpecs.spec(it).label }.values.filter { it.size > 1 }.flatten().toSet() }
+
     /** Every effect alone on the sticker: minutes; the report sorts them, slowest first. */
     fun effects(): List<Case> = ModType.entries.filter { it != ModType.SHADER_FX && it != ModType.BEND && it != ModType.GRAB_PASS }.map { type ->
-        Case(ModSpecs.spec(type).label) {
+        Case(ModSpecs.spec(type).label + if (type in twins) " (${type.name.lowercase()})" else "") {
             val m = VisualMod.create(type).let { if (it.spec.text != null && it.text.isEmpty()) it.copy(text = "HELLO") else it }
             val kind = if (type.isText) ElementKind.TEXT else ElementKind.STICKER
             val el = Element(id = "s", kind = kind, mods = listOf(m))

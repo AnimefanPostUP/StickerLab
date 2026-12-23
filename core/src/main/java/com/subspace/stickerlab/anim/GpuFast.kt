@@ -10,7 +10,7 @@ object GpuFast {
     /** The setting of the same-picture paths: what those switches are when nothing is being compared. */
     @Volatile var on = false
         private set
-    /** The setting of the slightly different ones (textures, mesh, light). */
+    /** The setting of the slightly different ones (textures, mesh, light, passes, fuse, share). */
     @Volatile var approximate = false
         private set
 
@@ -26,13 +26,27 @@ object GpuFast {
     @Volatile var mesh = false
     /** Glare's streaks are added up by one shader instead of picture by picture ([OnePass]). */
     @Volatile var light = false
+    /** The copies of motion blur, trails, afterimages and infinite zoom, and the water reflection's strips, are put together by one shader ([MovedCopies]).
+     * In no setting: on the phone it saved nothing that stands out of the noise. Settings → Debug compares it. */
+    @Volatile var copies = false
+    /** Neon edges, Relight and the effects of [GpuChains] are drawn by shaders instead of on the CPU, and the materials get a finer surface ([GpuPassesEdges]). */
+    @Volatile var passes = false
+    /** Color effects one after the other are drawn by one shader ([GpuFuse]). */
+    @Volatile var fuse = false
+    /** A distance search is used again by later effects of a stack as long as the outline stays ([GpuDistance.pack]). */
+    @Volatile var share = false
+    /** The start of an effect stack that looks the same all loop long is drawn once ([FrameRenderer]), and Node stages read kept pictures where they are instead of copying them ([NodeGpu]). */
+    @Volatile var still = false
+    /** Shadow tendrils are drawn on the GPU. Always on, like most effects'; off only to compare (Settings → Debug). */
+    @Volatile var tendrils = true
 
     fun set(same: Boolean, approximately: Boolean) {
         on = same; approximate = approximately
-        frames = same; reads = same; direct = same
-        textures = approximately; mesh = approximately; light = approximately
+        frames = same; reads = same; direct = same; still = same
+        textures = approximately; mesh = approximately; light = approximately; passes = approximately
+        fuse = approximately; share = approximately
     }
 
     /** Behind a kept layer's key: a layer drawn one way is not taken for the other. */
-    val keyMark get() = if (textures || mesh || light) "|approx" else ""
+    val keyMark get() = (if (textures || mesh || light || copies || passes || fuse || share) "|approx" else "") + if (tendrils) "" else "|cpu"
 }
