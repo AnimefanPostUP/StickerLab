@@ -1,0 +1,39 @@
+package com.subspace.stickerlab.anim
+
+import com.subspace.stickerlab.data.Drivers
+
+/**
+ * Every switch of the renderer that changes how fast it draws, together, for comparing them on the
+ * device (Settings → Debug): [apply] sets them all, [now] is how they are.
+ */
+data class Drawing(
+    /** The shortcuts that are always on in the app ([NodePlans.reusePasses] and so on). */
+    val shortcuts: Boolean,
+    val frames: Boolean = false,
+    val reads: Boolean = false,
+    val direct: Boolean = false,
+    val textures: Boolean = false,
+    /** The editor draws exact distortions ([ShaderChain.preview]). */
+    val exact: Boolean = false,
+) {
+    /** With every [GpuFast] path. */
+    fun fast() = copy(frames = true, reads = true, direct = true, textures = true)
+
+    fun apply() {
+        NodePlans.reusePasses = shortcuts
+        NodePlans.trimZeros = shortcuts
+        NodeCpu.parallel = shortcuts
+        ShaderChain.stopEarly = shortcuts
+        Drivers.keep = shortcuts
+        SharedWork.on = shortcuts
+        GpuFast.frames = frames
+        GpuFast.reads = reads
+        GpuFast.direct = direct
+        GpuFast.textures = textures
+        ShaderChain.preview = exact
+    }
+
+    companion object {
+        fun now() = Drawing(NodePlans.reusePasses, GpuFast.frames, GpuFast.reads, GpuFast.direct, GpuFast.textures, ShaderChain.preview)
+    }
+}

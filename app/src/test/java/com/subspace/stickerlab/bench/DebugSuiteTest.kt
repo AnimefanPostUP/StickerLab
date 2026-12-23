@@ -18,7 +18,7 @@ class DebugSuiteTest {
     }
 
     @Test fun theSpeedupsDrawTheSame() {
-        val all = DebugSuite(240).shortcuts().map { it.name to it.run() }
+        val all = DebugSuite(240).let { it.shortcuts() + it.fastGpu() }.map { it.name to it.run() }
         all.forEach { println("${it.first}: ${it.second.status} ${it.second.detail}") }
         val bad = all.filter { it.second.status == DebugSuite.Status.FAIL }
         assertEquals(bad.joinToString("\n") { "${it.first}: ${it.second.detail}" }, 0, bad.size)

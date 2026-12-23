@@ -18,6 +18,13 @@ object DraftPreview {
         return if (any) d.copy(elements = els) else d
     }
 
+    /** Performance mode ([AppSettings.performanceMode]): the heavy effects switched off, except those in [keep] (open in the Effects tab). */
+    fun withoutHeavy(d: AnimDoc, keep: Set<String> = emptySet()): AnimDoc {
+        fun skip(m: VisualMod) = m.on && m.type in ModSpecs.HEAVY && m.id !in keep
+        if (d.elements.none { e -> e.mods.any(::skip) }) return d
+        return d.copy(elements = d.elements.map { e -> if (e.mods.none(::skip)) e else e.copy(mods = e.mods.map { if (skip(it)) it.copy(on = false) else it }) })
+    }
+
     private fun mods(l: List<VisualMod>): List<VisualMod> {
         val out = l.map(::mod)
         return if (out.indices.all { out[it] === l[it] }) l else out

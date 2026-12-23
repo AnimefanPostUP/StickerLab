@@ -702,6 +702,8 @@ class FrameRenderer(
     private val keepLayers: Boolean = false,
     /** Exact distortions ([ShaderChain]): exports; the preview only when set in Settings. */
     private val exact: Boolean = false,
+    /** Its frames are only shown, never read: they may stay on the GPU as hardware bitmaps ([GpuFast.frames]; the editor's preview). */
+    private val onScreen: Boolean = false,
 ) {
     private val chainMode: Boolean get() = exact || ShaderChain.preview
 
@@ -846,17 +848,17 @@ class FrameRenderer(
     fun render(src: StickerSource, doc: AnimDoc, index: Int, frames: Int = doc.output.frames, cameraView: Boolean = true): Bitmap {
         val t = index / frames.coerceAtLeast(1).toFloat()
         // on the GPU the frame read back is handed out as it is (no second copy)
-        if (gpu) gpuFrame(src, Migration.upgrade(doc), t, cameraView, cameraView)?.let { return it }
+        if (gpu) gpuFrame(src, Migration.upgrade(doc), t, cameraView, cameraView, show = onScreen && GpuFast.frames)?.let { return it }
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         render(src, doc, t, out, cameraFx = cameraView, cameraView = cameraView)
         return out
     }
 
     /** The frame drawn on the GPU into a new bitmap; null = the GPU failed (now off: draw on the CPU). */
-    private fun gpuFrame(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean): Bitmap? = ShaderPool.frame {
+    private fun gpuFrame(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean, show: Boolean = false): Bitmap? = ShaderPool.frame {
         try {
             // whole-scene Fake time: the frame's own time turned
-            renderGpu(src, doc, com.subspace.stickerlab.data.FakeTime.global(doc, t), cameraFx, cameraView)
+            renderGpu(src, doc, com.subspace.stickerlab.data.FakeTime.global(doc, t), cameraFx, cameraView, show)
         } catch (e: Throwable) {
             GpuFx.fail(e)
             null
@@ -986,7 +988,15 @@ class FrameRenderer(
     }
 
     /** The whole frame recorded into render nodes, drawn on the GPU in one pass, read back into a new bitmap. */
-    private fun renderGpu(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean): Bitmap = FramePerf.time("frame (gpu) $size") {
+    private fun renderGpu(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean, show: Boolean = false): Bitmap = FramePerf.time("frame (gpu) $size") {
+        if (show) {
+            val f = recordFrame(src, doc, t, cameraFx, cameraView)
+            val shown = FramePerf.time("gpu submit") { GpuFx.frame(f.node, size, size) }
+            if (shown != null) {
+                if (ownsNodes) FramePerf.frameDone()
+                return@time shown
+            }
+        }
         val frame = recordFrame(src, doc, t, cameraFx, cameraView)
         val out = FramePerf.time("gpu submit + read back") { GpuFx.render(size, size) { c -> c.drawRenderNode(frame.node) } } ?: throw IllegalStateException("GPU frame not drawn")
         if (ownsNodes) FramePerf.frameDone()
@@ -1661,7 +1671,7 @@ class FrameRenderer(
         // live physics: every frame is new
         if (base.livePose != null) return false
         if (baseKeysDoc !== base) {
-            baseKeys = if (keysDoc === base) keys else ElementKeys(base)
+            baseKeys = if (keysDoc === base) keys else SharedWork.keys(base)
             baseKeysDoc = base
         }
         val be = base.element(el.id) ?: return false
@@ -1710,7 +1720,7 @@ class FrameRenderer(
      * texts are mostly shared with the last ones anyway ([ElementKeys]).
      */
     private fun keysOf(doc: AnimDoc): ElementKeys {
-        if (keysDoc !== doc) { keys = if (baseKeysDoc === doc) baseKeys else ElementKeys(doc); keysDoc = doc }
+        if (keysDoc !== doc) { keys = if (baseKeysDoc === doc) baseKeys else SharedWork.keys(doc); keysDoc = doc }
         return keys!!
     }
 
@@ -2080,14 +2090,14 @@ class FrameRenderer(
         if (jiggleDoc !== ev.base) { jiggleDoc = ev.base; jiggleCache.clear() }
         val keyedPhysics = el.rig.anim.takeIf { it.active && it.physics }
         val key = "${el.id}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}"
-        val sol = jiggleCache.getOrPut(key) {
+        val sol = jiggleCache.getOrPut(key) { SharedWork.solution(ev.base, ev.source, size, key) {
             val worlds = List(Jiggle.N) { k ->
                 if (k == 0 && ev.t == 0f) st.felt
                 else evalAt(ev.base, ev.source, k / Jiggle.N.toFloat(), ev).state(el.id)?.felt ?: st.felt
             }
             Jiggle.solveFull(tree, worlds, s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit), el.forceFields,
                 keyedPhysics?.let { Jiggle.posedSamples(tree, it, s) })
-        }
+        } }
         // the keyframes of the bones (Bone screen › Animate) on top of the solved swing
         val keyed = el.rig.anim.takeIf { it.active }
         val ang = Jiggle.at(sol.angles, tt).let { a -> if (keyed == null) a else Jiggle.sum(a, keyed.angles(tree, tt)) }

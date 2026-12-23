@@ -444,7 +444,8 @@ class ElementKeys(private val doc: AnimDoc) {
         .filter { it.motionTarget == MotionTarget.OTHER && it.motion.anyOn && it.motion.targetId != it.id && doc.element(it.motion.targetId) != null && doc.shown(it) }
         .groupBy { it.motion.targetId }
     private val allIds = (doc.elements.map { it.id } + doc.camera.id).toHashSet()
-    private val keys = HashMap<String, String>()
+    /** (Asked for by several render threads, see [SharedWork].) */
+    private val keys = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val global = "${doc.version}|${doc.motion}|${doc.color}|${doc.key}"
 
     /** The key of [id]'s layer (without time, size and pictures): its id and a [digest] of its text. */

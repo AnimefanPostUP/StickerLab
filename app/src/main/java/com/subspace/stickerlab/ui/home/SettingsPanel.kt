@@ -148,6 +148,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "Motion blur with fewer copies, and per-pixel values in Effect stack nodes with fewer steps, in the editor's preview: faster, a bit coarser (exports draw everything)", prefs.draftPreview, title = "Draft preview",
                 ) { v -> set { it.copy(draftPreview = v) } }
                 CompactToggle(
+                    "Experimental: finished frames stay on the graphics chip, fewer copies between effects. Should look exactly the same; check with Debug > Speedups first", prefs.fastGpu, title = "Fast GPU paths",
+                ) { v -> set { it.copy(fastGpu = v) } }
+                CompactToggle(
                     "Stickers under warps drawn in the preview as exports draw them: sharper, no cut edges (slower; exports always do)", prefs.exactPreview, title = "Exact distortions",
                 ) { v -> set { it.copy(exactPreview = v) } }
                 CompactToggle(

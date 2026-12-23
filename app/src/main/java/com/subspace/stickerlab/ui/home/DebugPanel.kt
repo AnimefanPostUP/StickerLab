@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -20,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,9 +37,13 @@ import com.subspace.stickerlab.anim.GpuFx
 import com.subspace.stickerlab.anim.LayerCache
 import com.subspace.stickerlab.anim.NativeCore
 import com.subspace.stickerlab.bench.DebugSuite
+import com.subspace.stickerlab.bench.ProjectBench
+import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.ui.editor.Foldout
 import androidx.core.content.FileProvider
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The Debug tab is in the debug and preview apps, not in a release. */
 fun showsDebugTab(context: Context): Boolean = context.packageName.endsWith(".debug") || context.packageName.endsWith(".preview")
@@ -49,11 +56,12 @@ private class DebugPart(val title: String, val cases: (DebugSuite) -> List<Debug
 private const val TESTS = "Tests"
 private const val BENCH = "Benchmarks"
 private const val SHORTCUTS = "Speedups"
+private const val PROJECTS = "My projects"
 private const val EFFECTS = "Every effect"
 
 private val TESTS_PART = DebugPart(TESTS) { it.tests() }
 private val BENCH_PART = DebugPart(BENCH) { it.benchmarks() }
-private val SHORTCUTS_PART = DebugPart(SHORTCUTS) { it.shortcuts() }
+private val SHORTCUTS_PART = DebugPart(SHORTCUTS) { it.shortcuts() + it.fastGpu() }
 private val EFFECTS_PART = DebugPart(EFFECTS) { it.effects() }
 
 /**
@@ -146,7 +154,7 @@ private object DebugRun {
     }
 
     /** The sections in their order, those that have lines (effects slowest first). */
-    fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, SHORTCUTS, BENCH, EFFECTS).mapNotNull { title ->
+    fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, SHORTCUTS, PROJECTS, BENCH, EFFECTS).mapNotNull { title ->
         val mine = lines.filter { it.section == title }
         if (mine.isEmpty()) null
         else title to if (title == EFFECTS) mine.sortedByDescending { it.detail.substringBefore(' ').replace(',', '.').toFloatOrNull() ?: 0f } else mine
@@ -174,6 +182,40 @@ private object DebugRun {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             context.startActivity(Intent.createChooser(send, "Share results").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
+    }
+}
+
+/** Real projects drawn with one setting after the other ([ProjectBench]): which ones, and start. */
+@Composable
+private fun ProjectBenchmark(context: Context) {
+    // folder, title; the last edited first
+    var projects by remember { mutableStateOf(listOf<Pair<File, String>>()) }
+    var picked by remember { mutableStateOf(setOf<File>()) }
+    var all by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        projects = withContext(Dispatchers.IO) {
+            LabStore.list(context).sortedByDescending { File(it, LabStore.DOC).lastModified() }.map { it to LabStore.meta(it).title.ifBlank { it.name } }
+        }
+        picked = projects.take(1).mapTo(HashSet()) { it.first }
+    }
+    Foldout("settings/projectbench", "Benchmark my projects", Icons.Filled.Speed) {
+        Note("Draws up to 24 frames of each project at its preview size, as the editor does after an edit: with every speed setting, each against the way it was drawn before. About a minute or two per project; nothing is changed or saved in them. Their names are in the results.")
+        if (projects.isEmpty()) Note("No projects yet.")
+        val busy = DebugRun.running != null
+        for ((dir, title) in if (all) projects else projects.take(8)) Row(
+            Modifier.fillMaxWidth().clickable(enabled = !busy) { picked = if (dir in picked) picked - dir else picked + dir }, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(dir in picked, null, enabled = !busy, modifier = Modifier.padding(6.dp))
+            Text(title, fontSize = 12.sp, maxLines = 1)
+        }
+        if (projects.size > 8) OutlinedButton({ all = !all }, modifier = Modifier.fillMaxWidth()) { Text(if (all) "Show fewer" else "Show all ${projects.size} projects", fontSize = 12.sp) }
+        FilledTonalButton(
+            {
+                val dirs = projects.map { it.first }.filter { it in picked }
+                DebugRun.start(context, listOf(DebugPart(PROJECTS) { ProjectBench(dirs).cases() }))
+            },
+            enabled = !busy && picked.isNotEmpty(), modifier = Modifier.fillMaxWidth(),
+        ) { Text("Benchmark ${picked.size} project${if (picked.size == 1) "" else "s"} with every setting", fontSize = 12.sp) }
     }
 }
 
@@ -206,6 +248,7 @@ fun DebugSettings() {
             OutlinedButton({ DebugRun.clear(context) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Clear", fontSize = 12.sp) }
         }
     }
+    ProjectBenchmark(context)
     for ((title, mine) in DebugRun.sections()) Foldout("settings/debuglines/$title", "Results: $title (${mine.size})", Icons.Filled.Speed, defaultOpen = title != EFFECTS) {
         // (every effect: the slowest here, all of them in the copied / shared results)
         for (l in if (title == EFFECTS) mine.take(60) else mine) Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {

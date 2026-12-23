@@ -143,10 +143,12 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     }
 
     override fun putResult(layer: Layer, res: Layer, blend: ModBlend, opacity: Float): Layer {
+        val a = (opacity.coerceIn(0f, 1f) * 255).roundToInt()
+        // layer × 0 + result × 1
+        if (GpuFast.direct && blend == ModBlend.REPLACE && a == 255) return res
         val s = surface()
         val lc = s.canvas
         layer.draw(lc, 0f, 0f, null)
-        val a = (opacity.coerceIn(0f, 1f) * 255).roundToInt()
         p2.reset(); p2.isFilterBitmap = true
         if (blend == ModBlend.REPLACE) {
             // crossfade: layer × (1 − o) + result × o
@@ -211,17 +213,25 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
 
     /** The layer drawn on the GPU on its own and read back (CPU pixel effects; like [drawMesh]). */
     override fun readBitmap(layer: Layer): Bitmap? {
+        if (GpuFast.reads) {
+            nodes.reads[layer]?.let { return it }
+            GpuFx.read(w, h) { gc -> layer.draw(gc, 0f, 0f, null) }?.let { r ->
+                nodes.hold(r.picture, r.buffer, GpuFx::giveBack)
+                refill(layer, r.picture, 0, 0)
+                nodes.reads[layer] = r.pixels
+                return r.pixels
+            }
+        }
         val bmp = GpuFx.render(w, h) { gc -> layer.draw(gc, 0f, 0f, null) } ?: return null
         refill(layer, bmp, 0, 0)
+        if (GpuFast.reads) nodes.reads[layer] = bmp
         return bmp
     }
 
     override fun readPixels(layer: Layer, out0: IntArray?): IntArray {
-        val bmp = GpuFx.render(w, h) { gc -> layer.draw(gc, 0f, 0f, null) }
-            ?: throw IllegalStateException("GPU: could not read the layer back")
+        val bmp = readBitmap(layer) ?: throw IllegalStateException("GPU: could not read the layer back")
         val out = out0 ?: IntArray(w * h)
         bmp.getPixels(out, 0, w, 0, 0, w, h)
-        refill(layer, bmp, 0, 0)
         return out
     }
 
@@ -237,6 +247,24 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         node.setRenderEffect(null)
         val c = node.beginRecording(layer.w, layer.h)
         try { c.drawBitmap(bmp, x.toFloat(), y.toFloat(), null) } finally { node.endRecording() }
+    }
+
+    /**
+     * [layers] as pictures on the GPU (see [GpuFx.keep]), freed after the frame; null = not
+     * possible. Every one of them stays usable: they may draw each other, and a node drawn on its
+     * own leaves those it draws empty, so all are recorded again from their pictures at the end.
+     */
+    internal fun pictures(layers: List<Layer>): Map<Layer, Bitmap>? {
+        val out = java.util.IdentityHashMap<Layer, Bitmap>()
+        for (l in layers) {
+            if (l in out) continue
+            val n = l as? NodeLayer ?: (surface().also { l.draw(it.canvas, 0f, 0f, null) }.finish() as NodeLayer)
+            val (buffer, hw) = try { GpuFx.keep(n.node, n.w, n.h) } catch (e: Throwable) { null } ?: break
+            nodes.hold(hw, buffer)
+            out[l] = hw
+        }
+        for ((l, hw) in out) refill(l, hw, 0, 0)
+        return out.takeIf { m -> layers.all { it in m } }
     }
 
     override fun blocks(src: Layer, c: Canvas, block: Float) {
