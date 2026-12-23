@@ -781,10 +781,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // the grip: drag up / down for the bottom panel's height (as the node editor's); landscape: left / right for its width
                 Box(
-                    Modifier.width(18.dp).height(46.dp).panelResize(vm.appPrefs),
+                    Modifier.width(18.dp).height(TAB_ROW_H.dp).panelResize(vm.appPrefs),
                     contentAlignment = Alignment.Center,
                 ) { GripDots(MaterialTheme.colorScheme.onSurfaceVariant) }
                 PrimaryTabRow(
+                    // the picked tab is filled with a gradient instead (below)
+                    indicator = {},
                     selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.weight(1f),
                     // Layers and Element draw their own line, by their view switcher
                     divider = { if (tab != EditorTab.LAYERS && tab != EditorTab.ELEMENT) androidx.compose.material3.HorizontalDivider() },
@@ -796,7 +798,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         // a group that is off is shown faded (only when it has something to switch)
                         // tap = open (again: on / off); hold = fold up every menu in it
                         Box(
-                            Modifier.height(46.dp).fillMaxWidth()
+                            Modifier.height(TAB_ROW_H.dp).fillMaxWidth()
+                                .then(if (selected) Modifier.background(tabHighlight(tabPastel(t) ?: MaterialTheme.colorScheme.primary)) else Modifier)
                                 // a tiny line between the tabs
                                 .drawBehind { if (t != tabs.first()) tabDivider(line) }
                                 .alpha(if (groupOn || t.toggle == null) 1f else 0.4f)
@@ -1539,6 +1542,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
 @Composable
 private fun LiveScope(content: @Composable () -> Unit) = content()
 
+/** The fill of the picked tab: nothing at the top, strongest at the bottom. */
+private fun tabHighlight(color: Color) =
+    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, color.copy(alpha = 0.45f)))
+
 /** The tiny line left of a tab, rising from the bottom edge. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.tabDivider(color: Color) =
     drawLine(color, Offset(0f, size.height), Offset(0f, size.height * 0.4f), 1.dp.toPx())
@@ -1548,10 +1555,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.tabDivider(color: C
 @Composable
 private fun SubTabs(names: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val line = MaterialTheme.colorScheme.outlineVariant
-    PrimaryTabRow(selectedTabIndex = selected, modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp), containerColor = Color.Transparent, divider = {}) {
+    PrimaryTabRow(selectedTabIndex = selected, modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp), containerColor = Color.Transparent, divider = {}, indicator = {}) {
         names.forEachIndexed { i, name ->
             Box(
-                Modifier.height(34.dp).fillMaxWidth().drawBehind { if (i > 0) tabDivider(line) }.clickable { onSelect(i) },
+                Modifier.height(28.dp).fillMaxWidth()
+                    .then(if (i == selected) Modifier.background(tabHighlight(MaterialTheme.colorScheme.primary)) else Modifier)
+                    .drawBehind { if (i > 0) tabDivider(line) }.clickable { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -1755,7 +1764,7 @@ private fun NodeSplitBar(node: com.subspace.stickerlab.data.GNode?, loading: Boo
 
 /** The least height of the add-effect / add-motion menus (dp), and of the tab row they cover above the bottom panel. */
 private const val ADD_MENU_MIN = 260
-private const val TAB_ROW_H = 46
+private const val TAB_ROW_H = 34
 
 /** Dragging up / down sets the bottom panel's height (kept between [min] dp and the most the screen allows); landscape: left / right, its width. */
 @Composable
