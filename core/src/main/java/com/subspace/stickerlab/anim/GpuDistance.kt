@@ -131,6 +131,65 @@ float distIn(float x, float y) {
      * to the shape's outline, from both sides ([OUTLINE]); null = the shaders do not compile here.
      */
     fun pack(fx: GpuEffects, src: Layer, outside: Boolean, reach: Float, steps8: Boolean = false, outline: Boolean = false): NodeLayer? {
+        if (!GpuFast.share) return search(fx, src, outside, reach, steps8, outline)
+        val kind = (if (outline) 2 else if (outside) 1 else 0) + if (steps8) 4 else 0
+        fx.searches.find(src, fx.w, fx.h, kind, reach)?.let { old ->
+            if (old.of === src) return old.pack
+            // the same distances beside the picture as it is now
+            val s = fx.nodeSurface(fx.w * 2, fx.h)
+            s.canvas.save(); s.canvas.clipRect(0, 0, fx.w, fx.h); src.draw(s.canvas, 0f, 0f, null); s.canvas.restore()
+            s.canvas.save(); s.canvas.clipRect(fx.w, 0, fx.w * 2, fx.h); old.pack.draw(s.canvas, 0f, 0f, null); s.canvas.restore()
+            return s.finish() as NodeLayer
+        }
+        return search(fx, src, outside, reach, steps8, outline)?.also { fx.searches.add(src, fx.w, fx.h, kind, reach, it) }
+    }
+
+    /**
+     * The searches of one frame and which layers share an outline: an effect works on what the
+     * one before it left, but color and material effects only repaint it, so the distances found
+     * for the first hold for the next. After [MOST_KEPT] such effects it is searched again (each
+     * cuts its result to the layer, which thins a soft edge a little).
+     */
+    internal class Searches {
+        class Search(val of: Layer, val w: Int, val h: Int, val kind: Int, val reach: Float, val pack: NodeLayer, val drawn: Int)
+
+        private val all = ArrayList<Search>()
+        /** Layer → the layer whose outline it has, and the effects since. */
+        private val outline = java.util.IdentityHashMap<Layer, Pair<Layer, Int>>()
+
+        private fun root(l: Layer) = outline[l]?.first ?: l
+
+        fun same(from: Layer, to: Layer, n: Int) {
+            if (from === to) return
+            val (root, k) = outline[from] ?: (from to 0)
+            if (k + n <= MOST_KEPT) outline[to] = root to k + n
+        }
+
+        /** A search from the outline of [l] at least as far as [reach]. One recorded before this thread drew on its own is empty by now ([GpuFx.drawn]). */
+        fun find(l: Layer, w: Int, h: Int, kind: Int, reach: Float): Search? {
+            val r = root(l); val now = GpuFx.drawn.get()!![0]
+            return all.firstOrNull { it.w == w && it.h == h && it.kind == kind && it.reach >= reach && it.drawn == now && it.of === l }
+                ?: all.firstOrNull { it.w == w && it.h == h && it.kind == kind && it.reach >= reach && it.drawn == now && root(it.of) === r }
+        }
+
+        fun add(of: Layer, w: Int, h: Int, kind: Int, reach: Float, pack: NodeLayer) { all += Search(of, w, h, kind, reach, pack, GpuFx.drawn.get()!![0]) }
+
+        fun clear() { all.clear(); outline.clear() }
+    }
+
+    private const val MOST_KEPT = 3
+
+    /** [m] only repaints its layer: what was the shape (alpha of a half and more) stays it. */
+    fun keepsOutline(m: com.subspace.stickerlab.data.VisualMod, clip: Boolean): Boolean =
+        clip && m.blend != com.subspace.stickerlab.data.ModBlend.ADD && m.blend != com.subspace.stickerlab.data.ModBlend.MASK && m.type in REPAINT
+
+    /** The effects that do ([OutlineKeptTest] draws them all to see). */
+    val REPAINT: Set<com.subspace.stickerlab.data.ModType> by lazy {
+        val by = com.subspace.stickerlab.data.ModType.entries.associateBy { it.name }
+        REPAINT_NAMES.split(' ').mapNotNullTo(HashSet()) { by[it] }
+    }
+
+    private fun search(fx: GpuEffects, src: Layer, outside: Boolean, reach: Float, steps8: Boolean, outline: Boolean): NodeLayer? {
         val w = fx.w; val h = fx.h
         val r = reach.coerceIn(1f, 2046f)
         val seeds = GpuPorts.make("distance seeds", EdgeClamp.wide(SEEDS)) {
@@ -213,3 +272,38 @@ half4 main(float2 p) {
         }
     }
 }
+
+/** See [GpuDistance.REPAINT]. */
+internal const val REPAINT_NAMES =
+    "ACRYLIC_IMPASTO ALBUMEN_PRINT ALT_FRAME_INVERT AMBER_FOSSIL AMBER_MONITOR AMETHYST_CLUSTER ANALOGOUS_DRIFT ANIME_SKY_GRADE ANTIQUE_PHOTO " +
+    "APOCALYPSE_ORANGE ARCTIC_CLEAN AUTOCHROME AUTO_SHARPEN_CRUNCH BACKROOMS_HUM BALLPOINT_SCRIBBLE BASKET_WEAVE BEAUTY_SMOOTH BIT_CRUSH BLACKLIGHT " +
+    "BLACK_POINT_SLIDE BLEACH_BYPASS BLEACH_NOIR BLEED_RIGHT BLEED_UP BLUEPRINT BLUEPRINT_FADE BLUE_DRAIN BRASS_POLISH BRIGHT_WAVE BRUSHED_METAL " +
+    "BRUSH_STROKES BURST_TINT BW_FILM C64_PALETTE CAMERA_FLASH CAM_CHARCOAL CAM_CHILLY CAM_CRISP CAM_DESERT CAM_DRAMATIC CAM_DRAMATIC_COOL " +
+    "CAM_DRAMATIC_WARM CAM_ESPRESSO CAM_FOREST CAM_INSTANT CAM_LAVENDER CAM_MINT CAM_MONO CAM_MOODY CAM_MUTED CAM_NIGHT_OUT CAM_OCEAN CAM_PASTEL CAM_PEACHY " +
+    "CAM_PORTRAIT_FILM CAM_ROSY CAM_SEVENTIES CAM_SILVERTONE CAM_SLIDE_FILM CAM_SOFT_GLOW CAM_SUNNY CAM_TASTY CAM_VIVID CAM_VIVID_COOL CAM_VIVID_WARM " +
+    "CANDLELIGHT CANDY_COLORS CANDY_RAMP CANDY_SHOP_GRADE CARDBOARD CCD_COMPACT CEL_SHADE_HARD CGA_CYMA CHALK CHANNEL_ROLL CHANNEL_SWAP CHARCOAL_SMUDGE " +
+    "CHROMA_SUBSAMPLE CHROME_LIQUID CINESTILL_HALO CLAY CMYK_HALFTONE COLD_OPEN COLORED_PENCIL COLORING_BOOK COLOR_BANDING COLOR_DRIP_DOWN COLOR_FOCUS " +
+    "COLOR_POP COLOR_QUAKE COLOR_TEMP_DIAL COMPLEMENT_FLIP CONCRETE CONTOUR_LINES CONTOUR_RAINBOW CONTRAST_BREATH COPPER_PATINA COZY_LAMP CRAQUELURE " +
+    "CRAYON_WAX CROSS_PROCESS CROSS_STITCH CRUMPLED CRYSTAL CYANOTYPE DAGUERREOTYPE DAPPLED_LIGHT DARK_ONLY_TINT DAWN_BRIGHTEN DAY_NIGHT DEAD_BACKLIGHT " +
+    "DEAD_INSIDE DENIM DESERT_MIRAGE DETAIL_COLOR_POP DIGITAL_MUSH DOT_MATRIX_PRINT DREAMSCAPE_PASTEL DREAMY_HAZE DUOTONE DUSK_DIM ECLIPSE_TINT EDGE_TINT " +
+    "EGA_SIXTEEN EKTACHROME_BLUE EMBER_RAMP EMBROIDERY EMERALD_CUT ENAMEL_PIN ENGRAVING ETCHING_PLATE EXPIRED_FILM EXPOSURE_STEPS E_INK FABRIC " +
+    "FADED_POSTCARD FAX_MACHINE FAX_PRINT FEVER_DREAM FILM_STOCK_SWAP FILTER_SPIN FIRELIGHT FIVE_TONE_POSTER FLASHBULB_FADE FLASH_FALLOFF FLAT_AREA_TINT " +
+    "FLOW_LINES FOLIAGE_SWAP FOREST_RAMP FRESCO_PLASTER GAMMA_MISMATCH GAMMA_WOBBLE GB_GREEN GB_POCKET GEL_FILTERS GEL_FLASH_RIM GIALLO_RED GLOW_IN_DARK " +
+    "GOLD GOLDEN_HOUR GOLD_SILVER_RAMP GOUACHE_FLAT GRADIENT GRADIENT_SWEEP GRANITE GRAY_BREATH GREEN_PHOSPHOR GREEN_SCREEN_WASH GRITTY_STREET GUILLOCHE " +
+    "GUNMETAL HAMMERED_METAL HARD_CANDY HDR_OVERCOOK HEAT_MAP HIGHLIGHT_CRUSH HOLGA_LEAK HOLO_FOIL HORROR_GREEN HOT_PIXEL_FIELD HUE_AROUND HUE_BY_DISTANCE " +
+    "HUE_BY_ROW HUE_CELLS HUE_CHECKER HUE_FREEZE_BAND HUE_MIRROR HUE_PINGPONG HUE_QUANTIZE HUE_RIPPLE HUE_SCAN_BAR HUE_STEPS HUE_STROBE_SYNC HUE_WAVE " +
+    "ICE_RAMP INFRARED INK_WASH INNER_GLOW INSTAX_SNAP ISOLATE_BLUE ISOLATE_RED ISOLATE_YELLOW JADE_CARVED JIGSAW KNIT KODA_MEMORY LAPIS_LAZULI LAVA_ROCK " +
+    "LEATHER LED LENS_CAP_PEEK LETTERPRESS LIGHT_INVERT LIGHT_ONLY_TINT LIMINAL_FLUORESCENT LINOCUT_PRINT LIQUID_FILL LOFI LOMO_BURN LOW_KEY " +
+    "LOW_LIGHT_GRAIN LOW_POLY LUMA_ONLY_PULSE LUMA_RAINBOW MARBLE MARKER_BLEED MATTE_FADE MERCURY_POOL METEORITE MIDNIGHT_WASH MIDTONE_SQUEEZE MIMEOGRAPH " +
+    "MOIRE MOLTEN_METAL MOOD_SWING MOONLIGHT MOSAIC_TESSERAE MOSS MUTED_POP NAUSEA_TINT ND_FADE NEGATIVE_FILM NEONIZE NEON_NOIR NES_PALETTE NEWSREEL_16 " +
+    "NIGHT_CITY NIGHT_MODE_MUSH NIXIE_GLOW NOISE NUCLEAR_WINTER OBSIDIAN OCEAN_RAMP OPAL OVERCAST_MOOD OVERHEAD_SHEET PAINT_BY_NUMBERS PALETTE_FADE_LOCK " +
+    "PALETTE_GLITCH PALETTE_KNIFE PALETTE_SHUFFLE PAPER_CUTOUT PAPER_LAYERS PASTELIZE PASTEL_CHALK PASTEL_STORYBOOK PEARL_NACRE PEG_LIGHTS PEN_INK_STIPPLE " +
+    "PETRIFY PHOTOCOPY PHOTO_BURST_FLASH PHOTO_DEVELOP PIN_ART PIXEL_CENSOR PIXEL_STAIN PLASMA_PANEL PLASMA_SKIN PLASTIC PLATINUM_PRINT POCKET_LCD " +
+    "POINTILLISM POLAROID_FADE PORTRAIT_MODE_FAKE PRISM_RIM_COLORS PROJECTOR_HOTSPOT PUFFY RAINBOW RAINBOW_POSTERIZE RAMP_BY_POSITION RAMP_CYCLE_FAST " +
+    "RECEIPT_PRINT REDSCALE_FILM RED_EYE_FLASH RED_HOT RED_ONLY_PULSE RELIGHT RIM_LIGHT ROLLING_BANDING ROSE_GOLD ROTATING_RAMP RUST RUSTED_SHEET SAT_GATE " +
+    "SAT_PULSE SAT_WAVE_V SCALES SCANLINES SENSOR_DUST SEPIA_BURN SEQUIN_FLIP SHADOW_LIFT_PULSE SIGNAL_LOSS SKETCH_LAYERS SKIN_WARMTH SKY_SWAP SOLARIZE " +
+    "SPLIT_TONE SPOT_COLOR_CYCLE SPRAY_PAINT_FADE STIPPLE STITCH_OUTLINE SUMMER_MEADOW_GRADE SUNSET_RAMP SUN_BLEACHED SUPER8_HOME TEAL_ORANGE_BLOCK " +
+    "TECHNICOLOR_3 TELETEXT_BLOCKS TEMP_SWEEP TERMINAL_GREEN TETRAD_POP THERMAL_PRINTER THREE_TONE_POSTER TIMELAPSE_FLICKER TIMELAPSE_RAMP TINTYPE " +
+    "TINT_PULSE TITANIUM_ANODIZED TOXIC_RAMP TREE_BARK TRIAD_ROTATE TURING_PATTERN TWO_STRIP UKIYOE_PRINT UNDERLIGHT UNDERWATER_TINT VALUE_QUANTIZE " +
+    "VAMPIRE_RAMP VECTOR_DISPLAY VFD_DISPLAY VIBRANCE_BOOST VIGNETTE VINTAGE_MAGAZINE WARM_COOL_SPLIT WARM_MEMORY WATERCOLOR_BLOOM WET_GLOSS " +
+    "WHITE_POINT_SLIDE WOOD WOODCUT WROUGHT_IRON XOR_GLITCH YOU_DIED ZX_CLASH"

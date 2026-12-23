@@ -97,6 +97,19 @@ the frame than the new effect needs. Moments of a moving element are drawn once 
 each costs graphics memory), so there the first effect tried draws the ones below it once more and
 keeps them for the next. Settings -> Debug: "Add an effect ..." and "Try three effects ...".
 
+### Less work per frame and per edit
+
+- `GpuFast.fuse`: color effects one after the other go into one shader (`GpuFuse`, at most 6): the
+  recolor and mask ports and the color matrices, blended by Replace, Over, Multiply or Screen.
+- `GpuFast.share`: a distance search serves later effects of the stack while those in between only
+  repaint the layer (`GpuDistance.REPAINT`, checked by `OutlineKeptTest`), at most 3 of them. Every
+  effect starts from the result of the one before, so outlines, glows and warps end the sharing.
+- `GpuFast.still`: the start of a stack that looks the same all loop long, on an element that stays in
+  place, is drawn once; Node stages read kept pictures in place instead of copying them to the atlas.
+- `FrameReuse`: after an edit, frames in which the changed elements are not seen before or after are
+  kept, when nothing else depends on them.
+- An effect or motion held in an add menu: only the next 10 frames are drawn ahead until it is kept.
+
 ## Loop optimizer and project benchmark
 
 `core/.../anim/LoopPeriod.kt` finds what repeats within the loop (an effect with 3 cycles, a motion

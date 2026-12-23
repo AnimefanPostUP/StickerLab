@@ -2066,8 +2066,23 @@ class FrameRenderer(
             if (k == active.size) return pre to o
             return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(k, active.size), ctx.withLayer(pre)) } to o
         }
+        // the start of the stack looks the same all loop long and the element stays where it is:
+        // drawn once for all frames (this place was asked for in the frame before too)
+        if (gpu && keepLayers && !chainTry && sheet == null && GpuFast.still && !LayerCache.ramSaver && LayerCache.available && !LayerHistory.active(el.id)) {
+            val k = active.indexOfFirst { !stillFx(it) }
+            if (k >= 1 && still(el, active.subList(0, k))) {
+                val place = timePart(ev, st, active.subList(0, k))
+                if (places.put(el.id, place) == place) {
+                    val pre = prefixLayer(k)
+                    return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(k, active.size), ctx.withLayer(pre)) } to o
+                }
+            }
+        }
         return ShaderChain.around(chainTry) { EdgeClamp.around(edge, edge, isBg && !chainTry) { effects().apply(active, ctx) } } to o
     }
+
+    /** Where each element with a still start was in the last frame this drew ([timePart]). */
+    private val places = HashMap<String, String>()
 
     /** CPU effects per layer edge, for [cpuTail]. */
     private val cpuTryMods = HashMap<Int, ModRenderer>()

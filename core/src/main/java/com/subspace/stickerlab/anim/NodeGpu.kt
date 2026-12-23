@@ -24,6 +24,9 @@ object NodeGpu {
     /** Those with their images as textures ([split]). */
     private val splitShaders = java.util.WeakHashMap<StageCode, NodeShader>()
 
+    /** Those with some images as textures: by which ([kept]). */
+    private val ownShaders = java.util.WeakHashMap<StageCode, HashMap<Set<Int>, NodeShader>>()
+
     private val empty: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
 
     /** Draws [plan] into [c]; false = not on the GPU here (draw it on the CPU). */
@@ -111,9 +114,47 @@ object NodeGpu {
         return l
     }
 
-    private fun field(g: GpuEffects, plan: NodePlan, code: StageCode, env: NodeEnv, vals: FloatArray, tex: Array<Layer?>): Layer {
-        val ns = shader(plan, code)
+    /** [l] as the picture on the GPU it is, when it is one of the layer's size; else null. */
+    private fun kept(l: Layer, w: Int, h: Int): Bitmap? = (l as? BitmapLayer)?.bitmap?.takeIf { it.config == Bitmap.Config.HARDWARE && it.width == w && it.height == h }
+
+    /** A field whose images [own] (numbers of its cells) are read where they are; null = not here. */
+    private fun mixed(g: GpuEffects, plan: NodePlan, code: StageCode, own: Set<Int>, env: NodeEnv, vals: FloatArray, tex: Array<Layer?>): Layer? {
+        val ns = synchronized(ownShaders) { ownShaders.getOrPut(code) { HashMap() }.getOrPut(own) { NodeAgsl.build(plan, code, own = own) } }
         val w = g.w; val h = g.h
+        val rest = ns.cells.indices.filter { it !in own }
+        val cols = maxOf(1, minOf(rest.size, maxAtlas / w.coerceAtLeast(1)))
+        val rows = (rest.size + cols - 1) / cols
+        if (rows * h > maxAtlas) return null
+        val rs = GpuPorts.make("nodes own", ns.src) {
+            set(this, plan, ns, env, vals, w, h)
+            for (k in ns.cells.indices) {
+                val at = rest.indexOf(k)
+                setFloatUniform("cell$k", if (at < 0) 0f else (at % cols * w).toFloat(), if (at < 0) 0f else (at / cols * h).toFloat(), w.toFloat(), h.toFloat())
+                if (at < 0) setInputShader("img$k", BitmapShader(kept(layerOf(g, plan, ns.cells[k], env, tex), w, h)!!, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR })
+            }
+        } ?: return null
+        val s = g.nodeSurface(cols * w, rows * h)
+        rest.forEachIndexed { at, k ->
+            val ox = (at % cols * w).toFloat(); val oy = (at / cols * h).toFloat()
+            s.canvas.save()
+            s.canvas.clipRect(ox, oy, ox + w, oy + h)
+            layerOf(g, plan, ns.cells[k], env, tex).draw(s.canvas, ox, oy, null)
+            s.canvas.restore()
+        }
+        val l = s.finish() as NodeLayer
+        l.node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(rs, "atlas"))
+        return l
+    }
+
+    private fun field(g: GpuEffects, plan: NodePlan, code: StageCode, env: NodeEnv, vals: FloatArray, tex: Array<Layer?>): Layer {
+        val all = shader(plan, code)
+        val w = g.w; val h = g.h
+        // images that are pictures on the GPU already (kept layers) are read where they are; the
+        // others side by side in the atlas, which needs at least one
+        val own = if (!GpuFast.still || all.cells.size < 2) emptySet() else all.cells.indices.filterTo(LinkedHashSet()) { kept(layerOf(g, plan, all.cells[it], env, tex), w, h) != null }
+            .also { if (it.size == all.cells.size) it.remove(0) }
+        if (own.isNotEmpty()) mixed(g, plan, code, own, env, vals, tex)?.let { return it }
+        val ns = all
         val n = ns.cells.size
         val cols = maxOf(1, minOf(n, maxAtlas / w.coerceAtLeast(1)))
         val rows = maxOf(1, (n + cols - 1) / cols)

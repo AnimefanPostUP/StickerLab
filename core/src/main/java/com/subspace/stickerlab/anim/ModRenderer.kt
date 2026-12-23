@@ -341,11 +341,26 @@ abstract class Effects(val w: Int, val h: Int) {
     /** [copies] of [layer], the first at the bottom or added up ([plus]), at once ([MovedCopies]); null = not here (draw them one by one). */
     protected open fun copies(layer: Layer, copies: List<CopyAt>, plus: Boolean): Layer? = null
 
+    /** The effects of [mods] from [i] on drawn as one: the layer after them and the index of the next one; null = not here. */
+    protected open fun together(mods: List<VisualMod>, i: Int, ctx: ModContext): Pair<Layer, Int>? = null
+
+    /** Effect [m] turned layer [from] into [to]. */
+    protected open fun put(m: VisualMod, clip: Boolean, from: Layer, to: Layer) {}
+
+    /** [ctx] at the time effect [m] is at: its speed curve and time offset. */
+    protected fun ownTime(m: VisualMod, ctx: ModContext): ModContext = if (m.spec.timed && (!m.timing.isLinear || m.offset != 0f)) {
+        ctx.withTime(m.timing.warp(shifted(ctx.t, m.offset), kotlin.math.abs(m.i("speed")).coerceAtLeast(1)))
+    } else ctx
+
     /** Applies [mods] to [ctx]'s layer, in order; returns the finished layer. */
     fun apply(mods: List<VisualMod>, ctx: ModContext): Layer {
         var cur = ctx
-        for (m in mods) {
-            if (!m.on || m.opacity <= 0f) continue
+        var next0 = 0
+        for ((i, m) in mods.withIndex()) {
+            if (i < next0 || !m.on || m.opacity <= 0f) continue
+            // several at once (not while each is timed or kept for other cells)
+            if (sheet == null && debugFx.get() == null) together(mods, i, cur)?.let { (l, end) -> cur = cur.withLayer(l); next0 = end }
+            if (i < next0) continue
             // a sheet's effect drawn for an earlier cell: only blended here (a border's blend is part of its drawing)
             val sh = sheet?.takeIf { it.sameResult && it.modId == m.id && !com.subspace.stickerlab.data.BorderSets.isBorder(m.type) }
             val drawn = sh?.results?.get(cur.layer)
@@ -353,9 +368,7 @@ abstract class Effects(val w: Int, val h: Int) {
             val rc = beginResult()
             // the effect's speed curve: its own time, per cycle (speed) or over the loop
             // and its time offset (later in the loop)
-            val mc = if (m.spec.timed && (!m.timing.isLinear || m.offset != 0f)) {
-                cur.withTime(m.timing.warp(shifted(cur.t, m.offset), kotlin.math.abs(m.i("speed")).coerceAtLeast(1)))
-            } else cur
+            val mc = ownTime(m, cur)
             val t0 = System.nanoTime()
             val o = runCatching { drawInView(m, mc, rc) }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
             if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); debugFx.get()?.invoke(m, System.nanoTime() - t0); continue }
@@ -371,7 +384,7 @@ abstract class Effects(val w: Int, val h: Int) {
             // comes after it ([FrameRenderer]); those effects need not be recorded for nothing (not in an
             // Effect stack node's effects: a grab pass may keep their result)
             if (ShaderChain.stopEarly && depth == 0 && ShaderChain.active && cur.layer is ShaderLayer && next !is ShaderLayer) return next
-            if (next !== cur.layer) cur = cur.withLayer(next)
+            if (next !== cur.layer) { put(m, clip, cur.layer, next); cur = cur.withLayer(next) }
         }
         return cur.layer
     }
@@ -405,7 +418,7 @@ abstract class Effects(val w: Int, val h: Int) {
 
     // ---- helpers ---------------------------------------------------------------------------------
 
-    fun filtered(c: Canvas, ctx: ModContext, cm: ColorMatrix): Out {
+    open fun filtered(c: Canvas, ctx: ModContext, cm: ColorMatrix): Out {
         paint.reset(); paint.isFilterBitmap = true
         paint.colorFilter = ColorMatrixColorFilter(cm)
         ctx.layer.draw(c, 0f, 0f, paint)

@@ -301,4 +301,57 @@ class FastShadersTest {
             }
         } finally { MeshWeights.on = was }
     }
+
+    private fun steps(vararg mods: VisualMod): List<GpuFuse.Step> {
+        val (steps, end) = GpuEffects(s, s, NodePool()).steps(mods.toList(), 0, context(mods[0], 0.3f))
+        assertEquals("all of them", mods.size, end)
+        return steps
+    }
+
+    /** [steps] each drawn, cut and put on by itself, as [GpuEffects] does. */
+    private fun oneByOne(steps: List<GpuFuse.Step>) = steps.fold(picture) { was, st ->
+        val r = through(RuntimeShader(st.part.src).apply(st.part.set), was, "content")
+        if (st.clip) Canvas(r).drawBitmap(was, 0f, 0f, Paint().apply { blendMode = BlendMode.DST_IN })
+        val a = (st.opacity * 255).roundToInt()
+        bitmap { c ->
+            c.drawBitmap(was, 0f, 0f, null)
+            val p = Paint().apply { alpha = a }
+            if (st.blend == com.subspace.stickerlab.data.ModBlend.REPLACE) { c.drawColor(Color.argb(255 - a, 0, 0, 0), BlendMode.DST_IN); p.blendMode = BlendMode.PLUS } else p.blendMode = Effects.blendModeOf(st.blend)
+            c.drawBitmap(r, 0f, 0f, p)
+        }
+    }
+
+    @Test fun colorsInOneShader() = bothPictures {
+        fun m(t: ModType, vararg p: Pair<String, Float>) = VisualMod.create(t).let { it.copy(params = it.params + p) }
+        val B = com.subspace.stickerlab.data.ModBlend.OVER
+        for (run in listOf(
+            listOf(m(ModType.HUE_CYCLE), m(ModType.ADJUST, "contrast" to 0.3f, "saturation" to -0.4f)),
+            listOf(m(ModType.GRADIENT_MAP).copy(opacity = 0.6f), m(ModType.CURVES), m(ModType.STROBE).copy(blend = B, opacity = 0.7f), m(ModType.HUE_CYCLE).copy(clip = false)),
+            listOf(m(ModType.ADJUST, "hue" to 40f).copy(blend = com.subspace.stickerlab.data.ModBlend.SCREEN), m(ModType.THRESHOLD, "soft" to 1f).copy(blend = com.subspace.stickerlab.data.ModBlend.MULTIPLY), m(ModType.INVERT_FLASH)),
+        )) {
+            val st = steps(*run.toTypedArray())
+            assertTrue(st.size >= 2)
+            check("${run.map { it.type }}", oneByOne(st), through(GpuFuse.shader(st)!!, picture, "content"), 6, 0.1f)
+        }
+    }
+
+    /** Every color effect goes into one shader with another, and looks as on its own. */
+    @Test fun everyColorEffectFuses() {
+        val hue = VisualMod.create(ModType.ADJUST).let { it.copy(params = it.params + ("hue" to 50f)) }
+        val alone = ArrayList<ModType>(); val wrong = ArrayList<String>(); var n = 0
+        for (t in ModType.entries) {
+            val m = VisualMod.create(t)
+            if (!GpuFuse.may(m) || t == ModType.ADJUST) continue
+            val (st, _) = GpuEffects(s, s, NodePool()).steps(listOf(hue, m, hue), 0, context(m, 0.3f))
+            if (st.size < 3) { alone += t; continue }
+            val sh = GpuFuse.shader(st)
+            if (sh == null) { wrong += "$t does not compile"; continue }
+            n++
+            val off = differ(oneByOne(st), through(sh, picture, "content"), 10)
+            // (hard steps may fall one level elsewhere)
+            if (off > 2f) wrong += "$t $off"
+        }
+        assertTrue("only $n, not $alone", n > 300)
+        assertTrue("$wrong", wrong.isEmpty())
+    }
 }

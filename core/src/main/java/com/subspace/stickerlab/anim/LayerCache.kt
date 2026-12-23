@@ -472,6 +472,14 @@ class ElementKeys(private val doc: AnimDoc) {
      * except [prefix], so a change to a later one keeps the key.
      */
     fun prefixKey(id: String, prefix: List<com.subspace.stickerlab.data.VisualMod>): String {
+        prefixes[id]?.let { (of, key) -> if (of == prefix) return key }
+        return newPrefixKey(id, prefix).also { prefixes[id] = prefix.toList() to it }
+    }
+
+    /** The [prefixKey] made last for each element. */
+    private val prefixes = java.util.concurrent.ConcurrentHashMap<String, Pair<List<com.subspace.stickerlab.data.VisualMod>, String>>()
+
+    private fun newPrefixKey(id: String, prefix: List<com.subspace.stickerlab.data.VisualMod>): String {
         val el = doc.element(id) ?: return key(id)
         val bare = textOf(el.copy(mods = emptyList(), adjust = com.subspace.stickerlab.data.ColorAdjust()), cache = false)
         val pre = prefix.joinToString("\n") { json.encodeToString(com.subspace.stickerlab.data.VisualMod.serializer(), it) }

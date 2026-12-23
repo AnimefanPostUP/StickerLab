@@ -50,10 +50,10 @@ object ShaderPool {
     }
 
     /** A shader of [src]: one not used yet in this frame, else a new one. */
-    fun get(src: String): RuntimeShader {
+    fun get(src: String, make: (String) -> RuntimeShader = ::RuntimeShader): RuntimeShader {
         val s = state.get()!!
-        if (s.depth == 0 || !enabled) return RuntimeShader(src)
-        val sh = s.free[src]?.removeLastOrNull() ?: RuntimeShader(src)
+        if (s.depth == 0 || !enabled) return make(src)
+        val sh = s.free[src]?.removeLastOrNull() ?: make(src)
         s.used += src to sh
         return sh
     }

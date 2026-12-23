@@ -162,6 +162,7 @@ class NodePool {
         held.clear()
         reads.clear()
         pictures.clear()
+        searches.clear()
     }
 
     /** GPU pictures the frame being recorded draws ([GpuEffects.drawMesh]): freed after it is drawn ([reset]). */
@@ -174,6 +175,9 @@ class NodePool {
 
     /** The layers of the frame being recorded that were read back, with their pixels ([GpuEffects.readBitmap]). */
     val reads = java.util.IdentityHashMap<Layer, android.graphics.Bitmap>()
+
+    /** The distance searches of the frame being recorded. */
+    internal val searches = GpuDistance.Searches()
 
     /** The layers of the frame being recorded that were made pictures on the GPU ([GpuEffects.pictures]). */
     val pictures = java.util.IdentityHashMap<Layer, android.graphics.Bitmap>()

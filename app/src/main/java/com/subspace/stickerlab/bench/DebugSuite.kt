@@ -420,6 +420,30 @@ class DebugSuite(internal val size: Int = 400) {
         } finally { LayerHistory.ontoKept = true; LayerHistory.focus = focus; fresh() }
     }
 
+    /** The loop drawn once as after an edit, with nothing kept at first but what [switch] lets it keep; the time per frame. */
+    private fun oneLoop(name: String, d: AnimDoc, px: Int = size, rest: Boolean, switch: (Boolean) -> Unit) = Case(name) {
+        if (!GpuFx.available || !LayerCache.available) return@Case Result(Status.SKIP, "no kept layers here")
+        fun run(on: Boolean): Pair<Double, IntArray> {
+            switch(on); fresh()
+            val r = renderer(true, keep = true, size = px)
+            // (nothing is kept of an element changed a moment ago)
+            r.render(sticker, d, 0, frames); Thread.sleep(LayerHistory.ACTIVE_MS + 50)
+            val took = loop(r, d)
+            val b = r.render(sticker, d, 5, frames).let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+            return took to IntArray(px * px).also { b.getPixels(it, 0, px, 0, 0, px, px) }
+        }
+        try {
+            run(false); run(true) // shaders are prepared the first time
+            val best = DoubleArray(2) { Double.MAX_VALUE }; var worst = 0f; var shown = 0; val seen = Worst()
+            repeat(4) { k ->
+                val (a, b) = if (k % 2 == 0) run(false).let { it to run(true) } else run(true).let { run(false) to it }
+                best[0] = minOf(best[0], a.first); best[1] = minOf(best[1], b.first)
+                worst = maxOf(worst, differ(a.second, b.second, 2)); seen.offer(a.second, b.second, px); shown = maxOf(shown, b.second.count { (it ushr 24) > 20 })
+            }
+            check(seen.share(CLEARLY) <= 0.5f && shown > 0, "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + if (shown == 0) "; NOTHING DRAWN" else "", seen)
+        } finally { switch(rest); fresh() }
+    }
+
     /** The node editor's stills of a graph of [n] nodes in a row: each drawn alone, and all from one run. */
     private fun stills(n: Int) = Case("Node pictures, $n nodes") {
         val nodes = (0 until n).map { GNode("r$it", "bright_contrast") }
@@ -530,7 +554,21 @@ class DebugSuite(internal val size: Int = 400) {
             doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(g)), camera = listOf(g.copy(id = "cam")))
         }
         val readers = st(ModType.SELF_MOSAIC, ModType.GLOW, ModType.ASCII_ART)
+        val outlined = st(ModType.GOLD, ModType.HUE_CYCLE, ModType.PUFFY, ModType.RELIGHT)
+        val colors = st(ModType.HUE_CYCLE, ModType.POSTERIZE, ModType.TINT_PULSE, ModType.ADJUST, ModType.GRADIENT_MAP, ModType.INVERT_FLASH).updateElement("s") { e ->
+            e.copy(mods = e.mods.filter { it.type != ModType.TINT_PULSE }.map { if (it.type == ModType.ADJUST) it.copy(params = it.params + ("contrast" to 0.3f)) else if (it.type == ModType.GRADIENT_MAP) it.copy(opacity = 0.5f) else it })
+        }
+        // still effects, then one that moves, on a sticker that stays in place
+        val stillStart = doc(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(ModType.OUTLINE, ModType.GLOW, ModType.SHADOW, ModType.WAVE).map { VisualMod.create(it).let { m -> if (it == ModType.WAVE) m else m.copy(params = m.params + ("speed" to 0f)) } }))
+        val stillNode = four.updateElement("a") { it.copy(mods = listOf(VisualMod.create(ModType.OUTLINE), VisualMod.create(ModType.WAVE)) + it.mods) }
         return listOf(
+            shortcut("Colors in one shader: 5 effects", colors, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
+            shortcut("Colors in one shader, 1024 px", colors, px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
+            shortcut("One outline search for 3 effects", outlined, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.share = it },
+            shortcut("One outline search, 1024 px", outlined, px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.share = it },
+            oneLoop("Still effects drawn once", stillStart, rest = fast) { GpuFast.still = it },
+            oneLoop("Still effects drawn once, 1024 px", stillStart, px = 1024, rest = fast) { GpuFast.still = it },
+            oneLoop("Node effect over kept pictures", stillNode, rest = fast) { GpuFast.still = it },
             shortcut("Frames stay on the GPU", st(ModType.GLOW), onScreen = true, rest = fast) { GpuFast.frames = it },
             shortcut("Frames stay on the GPU, 1024 px", st(ModType.GLOW), px = 1024, onScreen = true, rest = fast) { GpuFast.frames = it },
             shortcut("Replacing effects: no extra layer", st(ModType.WAVE, ModType.HUE_CYCLE, ModType.BLUR, ModType.POSTERIZE, ModType.FISHEYE), rest = fast) { GpuFast.direct = it },
