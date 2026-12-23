@@ -16,18 +16,26 @@ import android.graphics.Shader
  */
 object NodeGpu {
     /** Widest / tallest atlas (every GPU since GLES 3 takes 8192). */
-    private const val MAX_ATLAS = 8192
+    const val MAX_ATLAS = 8192
+    /** The biggest atlas side used: [MAX_ATLAS], less only to try what happens past it (Settings → Debug). */
+    @Volatile var maxAtlas = MAX_ATLAS
 
     private val shaders = java.util.WeakHashMap<StageCode, NodeShader>()
+    /** Those with their images as textures ([split]). */
+    private val splitShaders = java.util.WeakHashMap<StageCode, NodeShader>()
 
     private val empty: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
 
     /** Draws [plan] into [c]; false = not on the GPU here (draw it on the CPU). */
     fun run(fx: Effects, plan: NodePlan, env: NodeEnv, vals: FloatArray, c: Canvas): Boolean {
         val g = fx as? GpuEffects ?: return false
-        val tex = arrayOfNulls<Layer>(plan.ir.images.size)
+        // the layers of a Repeat node's earlier passes, but not once this thread drew on the GPU on its
+        // own (an effect read back): that leaves the recorded layers empty ([GpuFx.drawn])
+        val drawn = GpuFx.drawn.get()!![0]
+        val tex = env.gpuTex?.takeIf { env.gpuTexAt == drawn } ?: arrayOfNulls<Layer>(plan.ir.images.size).also { env.gpuTex = it }
+        env.gpuTexAt = drawn
         plan.ir.images.forEachIndexed { i, s -> if (s == ImgSrc.Layer) tex[i] = env.ctx.layer }
-        for (st in plan.run(env.copies.isNotEmpty())) when (st) {
+        for (st in plan.run(env.copies.isNotEmpty())) if (tex[st.out] == null || !NodePlans.reusePasses || plan.perPass[(plan.ir.images[st.out] as ImgSrc.Stage).n]) when (st) {
             is NodeStage.Field -> tex[st.out] = field(g, plan, plan.code(st.v), env, vals, tex)
             is NodeStage.Blur -> {
                 var l = layerOf(g, plan, st.src, env, tex)
@@ -45,6 +53,7 @@ object NodeGpu {
         }
         val res = if (plan.outImg >= 0) layerOf(g, plan, plan.outImg, env, tex) else field(g, plan, plan.code(plan.out), env, vals, tex)
         res.draw(c, 0f, 0f, null)
+        if (GpuFx.drawn.get()!![0] != drawn) env.gpuTex = null
         for ((node, i) in env.copies) env.copied(node, layerOf(g, plan, i, env, tex))
         return true
     }
@@ -61,25 +70,53 @@ object NodeGpu {
 
     private fun shader(plan: NodePlan, code: StageCode) = synchronized(shaders) { shaders.getOrPut(code) { NodeAgsl.build(plan, code) } }
 
+    /** What every version of a field's shader reads, but where its layer images are. */
+    private fun set(rs: android.graphics.RuntimeShader, plan: NodePlan, ns: NodeShader, env: NodeEnv, vals: FloatArray, w: Int, h: Int) {
+        rs.setFloatUniform("wh", w.toFloat(), h.toFloat())
+        rs.setFloatUniform("edge", if (env.edge) 1f else 0f)
+        val u = FloatArray(ns.vec4s * 4)
+        for (k in ns.uniforms.indices) u[k] = vals[ns.uniforms[k]]
+        rs.setFloatUniform("U", u)
+        for (j in ns.pictures.indices) {
+            val bmp = (plan.ir.images[ns.pictures[j]] as? ImgSrc.Picture)?.let { env.picture(it.element) }
+            rs.setInputShader("pic$j", BitmapShader(bmp ?: empty, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+            rs.setFloatUniform("picSz$j", bmp?.width?.toFloat() ?: 0f, bmp?.height?.toFloat() ?: 0f)
+        }
+    }
+
+    /**
+     * A field whose layer images do not fit one atlas: each drawn into a texture of its own first.
+     * That empties the nodes they draw, so every image made so far (the element's layer and the
+     * earlier stages) becomes such a picture. Null = not possible here.
+     */
+    private fun split(g: GpuEffects, plan: NodePlan, code: StageCode, env: NodeEnv, vals: FloatArray, tex: Array<Layer?>): Layer? {
+        val ns = synchronized(splitShaders) { splitShaders.getOrPut(code) { NodeAgsl.build(plan, code, split = true) } }
+        val cells = ns.cells.map { layerOf(g, plan, it, env, tex) }
+        val hw = g.pictures(tex.filterNotNull() + cells) ?: return null
+        val rs = GpuPorts.make("nodes split", ns.src) {
+            set(this, plan, ns, env, vals, g.w, g.h)
+            cells.forEachIndexed { k, l ->
+                setFloatUniform("cell$k", 0f, 0f, g.w.toFloat(), g.h.toFloat())
+                if (k > 0) setInputShader("img$k", BitmapShader(hw.getValue(l), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR })
+            }
+        } ?: return null
+        val s = g.nodeSurface(g.w, g.h)
+        s.canvas.drawBitmap(hw.getValue(cells[0]), 0f, 0f, null)
+        val l = s.finish() as NodeLayer
+        l.node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(rs, "atlas"))
+        return l
+    }
+
     private fun field(g: GpuEffects, plan: NodePlan, code: StageCode, env: NodeEnv, vals: FloatArray, tex: Array<Layer?>): Layer {
         val ns = shader(plan, code)
         val w = g.w; val h = g.h
         val n = ns.cells.size
-        val cols = maxOf(1, minOf(n, MAX_ATLAS / w.coerceAtLeast(1)))
+        val cols = maxOf(1, minOf(n, maxAtlas / w.coerceAtLeast(1)))
         val rows = maxOf(1, (n + cols - 1) / cols)
-        if (rows * h > MAX_ATLAS) return onCpu(g, plan, code, env, vals, tex)
+        if (rows * h > maxAtlas) return (if (GpuFast.textures) split(g, plan, code, env, vals, tex) else null) ?: onCpu(g, plan, code, env, vals, tex)
         val rs = GpuPorts.make("nodes", ns.src) {
-            setFloatUniform("wh", w.toFloat(), h.toFloat())
-            setFloatUniform("edge", if (env.edge) 1f else 0f)
-            val u = FloatArray(ns.vec4s * 4)
-            for (k in ns.uniforms.indices) u[k] = vals[ns.uniforms[k]]
-            setFloatUniform("U", u)
+            set(this, plan, ns, env, vals, w, h)
             for (k in 0 until n) setFloatUniform("cell$k", (k % cols * w).toFloat(), (k / cols * h).toFloat(), w.toFloat(), h.toFloat())
-            for (j in ns.pictures.indices) {
-                val bmp = (plan.ir.images[ns.pictures[j]] as? ImgSrc.Picture)?.let { env.picture(it.element) }
-                setInputShader("pic$j", BitmapShader(bmp ?: empty, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-                setFloatUniform("picSz$j", bmp?.width?.toFloat() ?: 0f, bmp?.height?.toFloat() ?: 0f)
-            }
         } ?: return onCpu(g, plan, code, env, vals, tex)
         val s = g.nodeSurface(if (n <= 1) w else cols * w, if (n <= 1) h else rows * h)
         for (k in 0 until n) {
@@ -106,9 +143,9 @@ object NodeGpu {
         val w = g.w; val h = g.h
         val bound = (0..3).filter { st.srcs[it] >= 0 }
         val n = bound.size
-        val cols = maxOf(1, minOf(n, MAX_ATLAS / w.coerceAtLeast(1)))
+        val cols = maxOf(1, minOf(n, maxAtlas / w.coerceAtLeast(1)))
         val rows = maxOf(1, (n + cols - 1) / cols)
-        if (rows * h > MAX_ATLAS) return first
+        if (rows * h > maxAtlas) return first
         val rs = GpuPorts.make("shader node", tr.agsl) {
             setFloatUniform("iResolution", w.toFloat(), h.toFloat(), 1f)
             setFloatUniform("iMouse", 0f, 0f, 0f, 0f)

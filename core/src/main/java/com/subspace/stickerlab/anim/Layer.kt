@@ -155,12 +155,19 @@ class NodePool {
         }
         used = 0
         if (pins.isNotEmpty()) LayerCache.release(pins)
-        for (b in held) { runCatching { b.first.recycle() }; runCatching { b.second.close() } }
+        for ((bitmap, buffer, done) in held) { runCatching { bitmap.recycle() }; runCatching { done(buffer) } }
         held.clear()
+        reads.clear()
     }
 
     /** GPU pictures the frame being recorded draws ([GpuEffects.drawMesh]): freed after it is drawn ([reset]). */
-    private val held = ArrayList<Pair<android.graphics.Bitmap, android.hardware.HardwareBuffer>>()
+    private val held = ArrayList<Triple<android.graphics.Bitmap, android.hardware.HardwareBuffer, (android.hardware.HardwareBuffer) -> Unit>>()
 
-    fun hold(bitmap: android.graphics.Bitmap, buffer: android.hardware.HardwareBuffer) { held += bitmap to buffer }
+    /** [done]: what becomes of the buffer then (closed, or back to where it came from). */
+    fun hold(bitmap: android.graphics.Bitmap, buffer: android.hardware.HardwareBuffer, done: (android.hardware.HardwareBuffer) -> Unit = { it.close() }) {
+        held += Triple(bitmap, buffer, done)
+    }
+
+    /** The layers of the frame being recorded that were read back, with their pixels ([GpuEffects.readBitmap]). */
+    val reads = java.util.IdentityHashMap<Layer, android.graphics.Bitmap>()
 }

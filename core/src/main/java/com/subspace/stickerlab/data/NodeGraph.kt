@@ -29,6 +29,11 @@ data class NodeGraph(
     /** Wires in one neutral color instead of their type's. */
     val plainWires: Boolean = false,
 ) {
+    /** What the compiled plans need of this graph, worked out once ([com.subspace.stickerlab.anim.NodePlans]); not part of the graph. */
+    @kotlinx.serialization.Transient
+    @Volatile
+    internal var planMemo: Any? = null
+
     fun node(id: String?): GNode? = nodes.firstOrNull { it.id == id }
 
     fun group(id: String?): GGroup? = groups.firstOrNull { it.id == id }

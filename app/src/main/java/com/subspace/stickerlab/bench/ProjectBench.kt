@@ -1,185 +1,165 @@
 package com.subspace.stickerlab.bench
 
-import android.content.Context
 import android.graphics.Bitmap
+import com.subspace.stickerlab.anim.Drawing
 import com.subspace.stickerlab.anim.FrameRenderer
 import com.subspace.stickerlab.anim.GpuFx
-import com.subspace.stickerlab.anim.LoopPeriod
+import com.subspace.stickerlab.anim.LayerCache
+import com.subspace.stickerlab.anim.LayerHistory
+import com.subspace.stickerlab.anim.ParallelFrames
 import com.subspace.stickerlab.anim.StickerCache
 import com.subspace.stickerlab.data.AnimDoc
-import com.subspace.stickerlab.data.Element
+import com.subspace.stickerlab.data.DraftPreview
 import com.subspace.stickerlab.data.LabStore
-import com.subspace.stickerlab.data.VisualMod
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.ceil
 
-/*
- * Settings → Debug → Your projects: each project drawn as its editor draws it (only read, never
- * saved). How long its frames take, which of them dip, what costs the time, and whether the loop
- * optimizer's reused frames are the drawn ones. Projects are named in the results by their titles.
+/**
+ * Settings → Debug › My projects: the loop of real projects drawn with one setting after the other,
+ * each against the way everything was drawn before the newer shortcuts. Projects are only read.
+ *
+ * A round is what the editor does after an edit: nothing kept, its look-ahead workers fill the loop
+ * at the project's preview size. Both sides take turns (before, setting, setting, before, …), so a
+ * phone that gets warmer slows both alike.
  */
-
-private class Project(val doc: AnimDoc, val src: StickerCache, val size: Int)
-
-private fun load(dir: File): Project {
-    val doc = LabStore.loadDoc(dir)
-    val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
-    val images = names.mapNotNull { n -> runCatching { n to LabStore.loadImage(dir, n) }.getOrNull() }.toMap()
-    val size = doc.editorSize.coerceIn(128, 2048)
-    // the editor's picture sizes
-    val src = StickerCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
-    return Project(doc, src, size)
-}
-
-private fun ms(v: Double) = "%.1f".format(v)
-
-private fun timed(body: () -> Unit): Double {
-    val t0 = System.nanoTime()
-    body()
-    return (System.nanoTime() - t0) / 1e6
-}
-
-/** "mean 12.0, worst 31.0 (frame 7)", and how many frames take over twice the usual time. */
-private fun spread(times: List<Pair<Int, Double>>): String {
-    val sorted = times.map { it.second }.sorted()
-    val median = sorted[sorted.size / 2]
-    val worst = times.maxBy { it.second }
-    val dips = sorted.count { it > 2 * median && it > median + 4 }
-    return "mean ${ms(sorted.average())}, worst ${ms(worst.second)} (frame ${worst.first})" + if (dips > 0) ", $dips dips" else ""
-}
-
-/** Up to [count] frame numbers spread over a loop of [n]. */
-private fun sample(n: Int, count: Int) = if (n <= count) (0 until n).toList() else (0 until count).map { it * n / count }
-
-private fun DebugSuite.speed(p: Project): DebugSuite.Result {
-    val gpu = GpuFx.available
-    val n = p.doc.output.frames
-    val at = sample(n, if (gpu) 120 else 4)
-    fun play(r: FrameRenderer) = at.map { i -> i to timed { r.render(p.src, p.doc, i, n) } }
-    fresh()
-    val first = timed { renderer(gpu, size = p.size).render(p.src, p.doc, 0, n) }
-    fresh()
-    val plain = play(renderer(gpu, size = p.size))
-    fresh()
-    val editor = renderer(gpu, keep = true, size = p.size)
-    val cold = play(editor)
-    val warm = play(editor)
-    val info = LoopPeriod.of(p.doc, p.size, p.src)
-    val export = p.doc.output.size
-    val exported = if (export == p.size) null else {
-        fresh()
-        val r = renderer(gpu, size = export)
-        r.render(p.src, p.doc, 0, n)
-        timed { r.render(p.src, p.doc, n / 2, n) }
-    }
-    val repeats = if (info.scene < n) "draws ${info.scene} of $n frames" else {
-        val some = info.element.size
-        if (some > 0) "$some elements repeat within the loop" else "nothing repeats"
-    }
-    return DebugSuite.Result(
-        DebugSuite.Status.INFO,
-        "${if (gpu) "GPU" else "CPU"} ${p.size}px, $n frames · nothing kept: ${spread(plain)} ms · editor 1st loop: ${spread(cold)} · " +
-            "2nd loop: ${spread(warm)} · very first frame ${ms(first)}" +
-            (exported?.let { " · export ${export}px: ${ms(it)} ms/frame" } ?: "") + " · $repeats",
+class ProjectBench(private val dirs: List<File>, private val maxFrames: Int = 24, private val rounds: Int = 3) {
+    /** One way to draw: [doc] = what the setting makes of the document; [same] = it must look as before. */
+    private class Variant(
+        val name: String, val how: Drawing, val same: Boolean = true, val export: Boolean = false,
+        val doc: (AnimDoc) -> AnimDoc = { it },
     )
-}
 
-/** One thing that can be taken out of a project to see what it costs. */
-private class Part(val name: String, val without: AnimDoc)
+    private val variants = run {
+        val now = Drawing(shortcuts = true)
+        listOf(
+            Variant("New shortcuts (always on)", now),
+            Variant("+ frames stay on the GPU", now.copy(frames = true)),
+            Variant("+ no upload after read back", now.copy(reads = true)),
+            Variant("+ no extra layers", now.copy(direct = true)),
+            Variant("+ all Fast GPU paths", now.fast()),
+            Variant("+ all, Draft preview", now.fast(), same = false) { DraftPreview.of(it) },
+            Variant("+ all, Performance mode", now.fast(), same = false) { DraftPreview.withoutHeavy(it) },
+            Variant("+ all, Exact distortions", now.fast().copy(exact = true), same = false),
+            Variant("Export, all Fast GPU paths", now.fast(), export = true),
+        )
+    }
 
-private fun nameOf(el: Element) = el.name.ifBlank { el.kind.label }
+    private class Project(val doc: AnimDoc, val src: StickerCache, val size: Int, val frames: List<Int>)
 
-private fun nameOf(m: VisualMod) = m.label.ifBlank { m.spec.label }
+    /** The project being measured (its pictures are let go with the next one). */
+    private var open: Pair<File, Project>? = null
 
-private fun parts(d: AnimDoc): List<Part> {
-    val out = ArrayList<Part>()
-    for (el in d.elements) {
-        if (!d.shown(el)) continue
-        if (el.kind.draws) out += Part("element \"${nameOf(el)}\"", d.updateElement(el.id) { it.copy(visible = false) })
-        for (m in el.mods) if (m.on) {
-            out += Part("${nameOf(m)} on \"${nameOf(el)}\"", d.updateElement(el.id) { e -> e.copy(mods = e.mods.map { if (it.id == m.id) it.copy(on = false) else it }) })
+    private fun load(d: File): Project {
+        open?.takeIf { it.first == d }?.let { return it.second }
+        open = null
+        val doc = LabStore.loadDoc(d)
+        val names = (LabStore.images(d) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
+        val images = names.mapNotNull { n -> runCatching { n to LabStore.loadImage(d, n) }.getOrNull() }.toMap()
+        val size = doc.editorSize.coerceIn(LOW, HIGH)
+        val src = StickerCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+        val n = doc.output.frames.coerceAtLeast(1)
+        val some = minOf(n, maxFrames)
+        return Project(doc, src, size, List(some) { it * n / some }).also { open = d to it }
+    }
+
+    /** One side of a comparison: its renderers, one per worker as the editor (or an export) has them. */
+    private inner class Side(val p: Project, val how: Drawing, val export: Boolean, val doc: AnimDoc) {
+        private val workers = List(ParallelFrames.workers(p.size).coerceIn(1, WORKERS)) {
+            FrameRenderer(p.size, keepLayers = true, exact = export, onScreen = !export)
+        }
+        private val total = doc.output.frames.coerceAtLeast(1)
+
+        fun frame(i: Int): IntArray {
+            how.apply()
+            val b = workers[0].render(p.src, doc, i, total).let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+            return IntArray(p.size * p.size).also { b.getPixels(it, 0, p.size, 0, 0, p.size, p.size) }
+        }
+
+        /** The loop filled once from nothing: ms per frame. */
+        fun fill(): Double {
+            how.apply()
+            LayerCache.clear(); LayerHistory.clear()
+            // a document object of its own: nothing worked out for it in an earlier round is found again
+            val d = doc.copy()
+            val next = AtomicInteger(0)
+            val failed = AtomicReference<Throwable?>()
+            val t0 = System.nanoTime()
+            workers.map { r ->
+                Thread {
+                    try {
+                        while (failed.get() == null) {
+                            val k = next.getAndIncrement()
+                            if (k >= p.frames.size) break
+                            r.render(p.src, d, p.frames[k], total)
+                        }
+                    } catch (e: Throwable) { failed.compareAndSet(null, e) }
+                }.apply { start() }
+            }.forEach { it.join() }
+            failed.get()?.let { throw it }
+            return (System.nanoTime() - t0) / 1e6 / p.frames.size
         }
     }
-    for (m in d.camera.mods) if (m.on) {
-        out += Part("camera ${nameOf(m)}", d.copy(camera = d.camera.copy(mods = d.camera.mods.map { if (it.id == m.id) it.copy(on = false) else it })))
+
+    private fun differ(a: IntArray, b: IntArray): Float {
+        var n = 0
+        for (k in a.indices) {
+            val x = a[k]; val y = b[k]
+            if (x == y) continue
+            for (s in intArrayOf(0, 8, 16, 24)) if (kotlin.math.abs(((x ushr s) and 255) - ((y ushr s) and 255)) > 2) { n++; break }
+        }
+        return n * 100f / a.size
     }
-    return out
-}
 
-private fun DebugSuite.costs(p: Project): DebugSuite.Result {
-    val gpu = GpuFx.available
-    val n = p.doc.output.frames
-    val at = sample(n, if (gpu) 8 else 2)
-    /** Each sampled frame's time, nothing kept: the lower of two tries. */
-    fun times(d: AnimDoc): List<Double> {
-        fresh()
-        val r = renderer(gpu, size = p.size)
-        r.render(p.src, d, 0, n)
-        val tries = List(2) { at.map { i -> timed { r.render(p.src, d, i, n) } } }
-        return at.indices.map { minOf(tries[0][it], tries[1][it]) }
+    private fun measure(d: File, v: Variant): DebugSuite.Result {
+        val was = Drawing.now()
+        try {
+            val p = load(d)
+            val before = Side(p, Drawing(shortcuts = false), v.export, p.doc)
+            val after = Side(p, v.how, v.export, v.doc(p.doc))
+            // the first frames prepare shaders and pictures; they also show whether the two look the same
+            var off = 0f
+            for (i in setOf(p.frames.first(), p.frames[p.frames.size / 2])) off = maxOf(off, differ(before.frame(i), after.frame(i)))
+            before.fill(); after.fill()
+            val olds = ArrayList<Double>(); val news = ArrayList<Double>()
+            repeat(rounds) { olds += before.fill(); news += after.fill(); news += after.fill(); olds += before.fill() }
+            fun median(l: List<Double>) = l.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
+            val a = median(olds); val b = median(news)
+            // how much rounds of the same setting differ: a gain below that says nothing
+            val spread = maxOf(olds.max() - olds.min(), news.max() - news.min()) * 100 / a
+            val broken = GpuFx.enabled && !GpuFx.available && GpuFx.failReason != null
+            val gain = (a - b) * 100 / a
+            val text = "before %.1f, now %.1f ms/frame (%s %.0f%%, rounds vary by %.0f%%)".format(a, b, if (gain >= 0) "faster by" else "SLOWER by", kotlin.math.abs(gain), spread) +
+                (if (v.same) "; %.2f%% of the pixels differ".format(off) else "; looks different in %.2f%% of the pixels (expected)".format(off)) +
+                if (broken) "; the GPU failed: ${GpuFx.failReason}" else ""
+            val ok = !broken && (!v.same || off <= 0.05f)
+            return DebugSuite.Result(if (ok) DebugSuite.Status.INFO else DebugSuite.Status.FAIL, text)
+        } finally {
+            was.apply()
+            LayerCache.clear(); LayerHistory.clear()
+        }
     }
-    val full = times(p.doc)
-    val all = full.average()
-    val slow = full.indices.maxBy { full[it] }
-    val found = parts(p.doc).take(60).map { part -> part to times(part.without) }
-    fun top(cost: (List<Double>) -> Double, whole: Double, count: Int) = found.map { it.first.name to cost(it.second) }
-        .filter { it.second > maxOf(0.3, whole * 0.03) }.sortedByDescending { it.second }.take(count)
-        .joinToString { "${it.first} ${ms(it.second)} ms (${(it.second * 100 / whole).toInt()}%)" }
-        .ifEmpty { "nothing stands out" }
-    return DebugSuite.Result(
-        DebugSuite.Status.INFO,
-        "frame ${ms(all)} ms · saved by taking out: ${top({ all - it.average() }, all, 6)} · " +
-            "slowest sampled frame ${at[slow]} (${ms(full[slow])} ms): ${top({ full[slow] - it[slow] }, full[slow], 3)}",
-    )
-}
 
-private fun pixels(b: Bitmap): IntArray {
-    val soft = if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b
-    return IntArray(soft.width * soft.height).also { soft.getPixels(it, 0, soft.width, 0, 0, soft.width, soft.height) }
-}
-
-private fun differ(a: IntArray, b: IntArray): Float {
-    var n = 0
-    for (k in a.indices) if (a[k] != b[k] && (0..24 step 8).any { s -> kotlin.math.abs(((a[k] ushr s) and 255) - ((b[k] ushr s) and 255)) > 24 }) n++
-    return n * 100f / a.size
-}
-
-/** What the loop optimizer reuses, against the same frames drawn with nothing kept. */
-private fun DebugSuite.reuse(p: Project): DebugSuite.Result {
-    val n = p.doc.output.frames
-    val info = LoopPeriod.of(p.doc, p.size, p.src)
-    if (info.scene >= n && info.element.isEmpty()) return DebugSuite.Result(DebugSuite.Status.SKIP, "nothing in it repeats within the loop")
-    val gpu = GpuFx.available
-    val at = sample(n, if (gpu) 8 else 3)
-    fresh()
-    val kept = renderer(gpu, keep = true, size = p.size)
-    for (i in 0 until n) if (gpu || i < info.scene) kept.render(p.src, p.doc, i, n)
-    var worst = 0f
-    for (i in at) {
-        // the editor shows the first repeat's frame for the later ones
-        val shown = pixels(kept.render(p.src, p.doc, i % info.scene, n))
-        val drawn = pixels(renderer(gpu, size = p.size).render(p.src, p.doc, i, n))
-        worst = maxOf(worst, differ(shown, drawn))
-    }
-    val what = if (info.scene < n) "frames repeat every ${info.scene} of $n" else "${info.element.size} elements repeat"
-    return DebugSuite.Result(if (worst <= 1f) DebugSuite.Status.PASS else DebugSuite.Status.FAIL, "$what; worst difference %.2f%% of the pixels".format(worst))
-}
-
-fun DebugSuite.projectBenchmarks(context: Context): List<DebugSuite.Case> {
-    val dirs = LabStore.list(context).sortedByDescending { runCatching { LabStore.meta(it).changedAt }.getOrDefault(0L) }
-    if (dirs.isEmpty()) return listOf(DebugSuite.Case("Your projects") { DebugSuite.Result(DebugSuite.Status.SKIP, "there are none") })
-    // only the last one stays in memory
-    var loaded: Pair<File, Project>? = null
-    fun project(d: File) = loaded?.takeIf { it.first == d }?.second ?: load(d).also { loaded = d to it }
-    val seen = HashMap<String, Int>()
-    return dirs.flatMap { d ->
-        val title = runCatching { LabStore.meta(d).title }.getOrDefault("").ifBlank { "Untitled" }
-        val times = seen.merge(title, 1, Int::plus)!!
-        val name = if (times > 1) "$title ($times)" else title
+    fun cases(): List<DebugSuite.Case> = dirs.flatMapIndexed { k, d ->
+        val name = "${k + 1}. ${LabStore.meta(d).title.ifBlank { "Project" }}"
         listOf(
-            DebugSuite.Case("$name: speed") { speed(project(d)) },
-            DebugSuite.Case("$name: what costs") { costs(project(d)) },
-            DebugSuite.Case("$name: loop reuse") { reuse(project(d)) },
-        )
+            DebugSuite.Case("$name: what it is") {
+                val p = load(d)
+                val fx = p.doc.elements.flatMap { e -> e.mods.filter { it.on } } + p.doc.camera.mods.filter { it.on }
+                DebugSuite.Result(
+                    DebugSuite.Status.INFO,
+                    "${p.size} px, ${p.doc.elements.size} elements, ${fx.size} effects (${fx.map { it.type.name.lowercase() }.distinct().take(12).joinToString()}), " +
+                        "${p.doc.drivers.size} curves, ${p.doc.output.frames} frames (${p.frames.size} drawn), ${ParallelFrames.workers(p.size).coerceIn(1, WORKERS)} workers",
+                )
+            },
+        ) + variants.map { v -> DebugSuite.Case("$name: ${v.name}") { measure(d, v) } }
+    }
+
+    private companion object {
+        const val LOW = 128
+        const val HIGH = 2048
+        /** As the editor's look-ahead workers. */
+        const val WORKERS = 5
     }
 }

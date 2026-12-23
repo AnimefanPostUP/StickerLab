@@ -482,7 +482,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // no cap here: the worker count (automatic, or the custom one from the settings) limits it
     private val aheadThreads = com.subspace.stickerlab.anim.ParallelFrames.workerThreads(Int.MAX_VALUE)
     private var rendererSize = PREVIEW
-    private var renderer = FrameRenderer(rendererSize, keepLayers = true)
+    private var renderer = FrameRenderer(rendererSize, keepLayers = true, onScreen = true)
     private val previewCache = StickerCache({ images }) { el -> previewEdge(el) }
     /**
      * The preview frames of one document, as rendered so far (on demand and ahead of playback).
@@ -568,6 +568,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     com.subspace.stickerlab.anim.LayerCache.clear()
                     imagesVersion++
                 }
+                if (s.fastGpu != com.subspace.stickerlab.anim.GpuFast.on) {
+                    com.subspace.stickerlab.anim.GpuFast.set(s.fastGpu)
+                    // drawn again the other way, so a difference shows at once
+                    com.subspace.stickerlab.anim.LayerCache.clear()
+                    imagesVersion++
+                }
                 stepped = s.steppedRendering
                 val wc = s.workerCount.coerceAtLeast(0)
                 if (wc != com.subspace.stickerlab.anim.ParallelFrames.custom) {
@@ -605,7 +611,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             // as many as the free Java heap holds at this size (each needs its own working memory)
             val pf = com.subspace.stickerlab.anim.ParallelFrames
             aheadRendererList = List(if (pf.custom > 0) pf.custom else pf.workers(size).coerceIn(1, AHEAD_WORKERS)) {
-                FrameRenderer(size, keepLayers = true)
+                FrameRenderer(size, keepLayers = true, onScreen = true)
             }
         }
         return aheadRendererList
@@ -627,7 +633,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun editorRenderer(size: Int): FrameRenderer {
         if (rendererSize != size) {
             rendererSize = size
-            renderer = FrameRenderer(size, keepLayers = true)
+            renderer = FrameRenderer(size, keepLayers = true, onScreen = true)
         }
         return renderer
     }
@@ -1957,11 +1963,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun previewDoc(u: EditorUi): AnimDoc {
         val tool = u.rigTool
         val st = appPrefs.settings.value
-        if (tool == null && !u.solo && !st.performanceMode && u.nodeFocus == null) return u.doc
+        if (tool == null && !u.solo && !st.performanceMode && !st.draftPreview && u.nodeFocus == null) return u.doc
         val sel = u.selected?.id?.takeIf { it != AnimDoc.CAMERA_ID }
         val key = arrayOf<Any?>(
             u.doc, tool?.elementId, tool?.locked, tool?.mode == RigMode.ANIMATE, st.boneShowScene, st.boneHideChildren, if (tool == null && u.solo) sel else null,
-            st.performanceMode, if (st.performanceMode) u.openEffects else null, u.nodeFocus,
+            st.performanceMode, if (st.performanceMode) u.openEffects else null, u.nodeFocus, st.draftPreview,
         )
         synchronized(this) {
             val k0 = pvKey
@@ -1973,21 +1979,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             u.solo && sel != null -> u.doc.copy(solo = setOf(sel) + descendants(u.doc, sel))
             else -> u.doc
         }
-        val out = if (st.performanceMode) withoutHeavy(base, u.openEffects) else base
+        val full = if (st.performanceMode) com.subspace.stickerlab.data.DraftPreview.withoutHeavy(base, u.openEffects) else base
+        val out = if (st.draftPreview) com.subspace.stickerlab.data.DraftPreview.of(full) else full
         synchronized(this) { pvKey = key; pvDoc = out }
         return out
-    }
-
-    /** Performance mode: the heavy effects switched off, except those in [keep] (open in the Effects tab). */
-    private fun withoutHeavy(d: AnimDoc, keep: Set<String>): AnimDoc {
-        val heavy = com.subspace.stickerlab.data.ModSpecs.HEAVY
-        if (d.elements.none { e -> e.mods.any { it.on && it.type in heavy && it.id !in keep } }) return d
-        return d.copy(
-            elements = d.elements.map { e ->
-                if (e.mods.none { it.on && it.type in heavy && it.id !in keep }) e
-                else e.copy(mods = e.mods.map { if (it.on && it.type in heavy && it.id !in keep) it.copy(on = false) else it })
-            },
-        )
     }
 
     /** The effects open in the Effects tab (drawn even in Performance mode). */
@@ -4299,12 +4294,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val r = nodeStillRenderer?.takeIf { it.size == px } ?: FrameRenderer(px).also { nodeStillRenderer = it }
             val srcSmall = StickerCache({ previews }) { el -> ceil(px * el.transform.size * 1.3f).toInt() }
             var shown = System.nanoTime()
-            for (id in ids) {
+            val stillKeys = ids.associateWith { id -> listOf(nt.signature(m, id), base, px, frame, frames).hashCode() }
+            val redraw = ids.filter { id -> nodeStillKeys[id] != stillKeys[id] || id !in stills }
+            // the graph runs once for all of them
+            val views = com.subspace.stickerlab.anim.NodeViews(modId, redraw)
+            for (id in redraw) {
                 kotlinx.coroutines.yield()
-                val key = listOf(nt.signature(m, id), base, px, frame, frames).hashCode()
-                if (nodeStillKeys[id] == key && id in stills) continue
+                val key = stillKeys.getValue(id)
                 val d = nt.doc(doc, elId, modId, id) ?: continue
-                val bmp = runCatching { r.render(srcSmall, d, frame, frames) }.getOrNull() ?: continue
+                val bmp = runCatching { com.subspace.stickerlab.anim.NodeViews.around(views) { r.render(srcSmall, d, frame, frames) } }.getOrNull() ?: continue
                 stills[id] = bmp.asImageBitmap()
                 nodeStillKeys[id] = key
                 val now = System.nanoTime()

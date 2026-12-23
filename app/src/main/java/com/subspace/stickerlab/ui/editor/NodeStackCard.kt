@@ -182,7 +182,7 @@ private fun rowSpot(rows: StackRows, key: String): Modifier {
 
 @Composable
 internal fun EffectStackCard(
-    lay: NodeLayout, ed: NodeEd, screen: Offset, zoom: Float, selected: Boolean, picked: Boolean, error: String?,
+    lay: NodeLayout, ed: NodeEd, screen: () -> Offset, zoom: () -> Float, selected: Boolean, picked: Boolean, error: String?,
     onSelect: () -> Unit, onMove: (Offset) -> Unit, onMoveEnd: () -> Unit,
     onWireStart: (key: String, input: Boolean) -> Unit, onWireMove: (Offset) -> Unit, onWireEnd: () -> Unit,
     onOutTap: (key: String) -> Unit, actions: () -> List<NodeAction>,
@@ -322,7 +322,7 @@ internal fun EffectStackCard(
     }
     if (error != null && selected) Text(
         error, fontSize = 10.sp, color = Color(0xFFE5484D), maxLines = 3,
-        modifier = Modifier.offset { IntOffset(screen.x.roundToInt(), (screen.y + (lay.h + 4f) * density * zoom).roundToInt()) }.width((lay.w * zoom).dp),
+        modifier = Modifier.offset { val s = screen(); IntOffset(s.x.roundToInt(), (s.y + (lay.h + 4f) * density * zoom()).roundToInt()) }.width((lay.w * zoom()).dp),
     )
     if (adding) StackEffectPicker(ed, onDismiss = { adding = false }, onShader = { def ->
         adding = false

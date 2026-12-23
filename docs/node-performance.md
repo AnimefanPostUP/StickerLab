@@ -99,7 +99,7 @@ what is proven (`LoopProbeTest` draws every effect one period apart; node graphs
 their per-frame values) and only when the frame count divides: 30 frames with 3 repeats draws 10,
 40 frames with 3 repeats draws 40.
 
-Settings → Debug → "Benchmark your projects" times each project as the editor draws it (frame
+Settings → Debug → "Benchmark your projects: what costs the most" times each project as the editor draws it (frame
 dips included), ranks what taking out each element or effect saves, and checks reused frames on
 the device's graphics chip.
 

@@ -22,6 +22,9 @@ object ShaderChain {
     /** The editor's preview draws exact distortions too (Settings). */
     @Volatile var preview: Boolean = false
 
+    /** An attempt to chain ends at the first effect that cannot join. Debug switch for A/B runs. */
+    @Volatile var stopEarly = true
+
     private val on = ThreadLocal<Boolean>()
 
     /** True while effects may chain on this thread ([around]). */

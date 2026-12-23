@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -20,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,9 +39,13 @@ import com.subspace.stickerlab.anim.NativeCore
 import com.subspace.stickerlab.bench.DebugSuite
 import com.subspace.stickerlab.bench.nodeBenchmarks
 import com.subspace.stickerlab.bench.projectBenchmarks
+import com.subspace.stickerlab.bench.ProjectBench
+import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.ui.editor.Foldout
 import androidx.core.content.FileProvider
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The Debug tab is in the debug and preview apps, not in a release. */
 fun showsDebugTab(context: Context): Boolean = context.packageName.endsWith(".debug") || context.packageName.endsWith(".preview")
@@ -50,15 +57,18 @@ private class DebugPart(val title: String, val cases: (DebugSuite) -> List<Debug
 
 private const val TESTS = "Tests"
 private const val BENCH = "Benchmarks"
+private const val SHORTCUTS = "Speedups"
+private const val PROJECTS = "My projects"
 private const val EFFECTS = "Every effect"
 private const val NODES = "Node effects"
-private const val PROJECTS = "Your projects"
+private const val COSTS = "Project costs"
 
 private val TESTS_PART = DebugPart(TESTS) { it.tests() }
 private val BENCH_PART = DebugPart(BENCH) { it.benchmarks() }
+private val SHORTCUTS_PART = DebugPart(SHORTCUTS) { it.shortcuts() + it.fastGpu() }
 private val EFFECTS_PART = DebugPart(EFFECTS) { it.effects() }
 private val NODES_PART = DebugPart(NODES) { it.nodeBenchmarks() }
-private fun projectsPart(context: Context) = DebugPart(PROJECTS) { it.projectBenchmarks(context) }
+private fun costsPart(context: Context) = DebugPart(COSTS) { it.projectBenchmarks(context) }
 
 /**
  * The results, kept here (a run goes on while the settings are closed) and in a file, written after
@@ -171,7 +181,7 @@ private object DebugRun {
     }
 
     /** The sections in their order, those that have lines (effects slowest first). */
-    fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, BENCH, PROJECTS, NODES, EFFECTS).mapNotNull { title ->
+    fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, SHORTCUTS, PROJECTS, COSTS, BENCH, NODES, EFFECTS).mapNotNull { title ->
         val mine = lines.filter { it.section == title }
         if (mine.isEmpty()) null
         else title to if (title == EFFECTS) mine.sortedByDescending { it.detail.substringBefore(' ').replace(',', '.').toFloatOrNull() ?: 0f } else mine
@@ -205,22 +215,59 @@ private object DebugRun {
     }
 }
 
+/** Real projects drawn with one setting after the other ([ProjectBench]): which ones, and start. */
+@Composable
+private fun ProjectBenchmark(context: Context) {
+    // folder, title; the last edited first
+    var projects by remember { mutableStateOf(listOf<Pair<File, String>>()) }
+    var picked by remember { mutableStateOf(setOf<File>()) }
+    var all by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        projects = withContext(Dispatchers.IO) {
+            LabStore.list(context).sortedByDescending { File(it, LabStore.DOC).lastModified() }.map { it to LabStore.meta(it).title.ifBlank { it.name } }
+        }
+        picked = projects.take(1).mapTo(HashSet()) { it.first }
+    }
+    Foldout("settings/projectbench", "Benchmark my projects", Icons.Filled.Speed) {
+        Note("Draws up to 24 frames of each project at its preview size, as the editor does after an edit: with every speed setting, each against the way it was drawn before. About a minute or two per project; nothing is changed or saved in them. Their names are in the results.")
+        if (projects.isEmpty()) Note("No projects yet.")
+        val busy = DebugRun.running != null
+        for ((dir, title) in if (all) projects else projects.take(8)) Row(
+            Modifier.fillMaxWidth().clickable(enabled = !busy) { picked = if (dir in picked) picked - dir else picked + dir }, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(dir in picked, null, enabled = !busy, modifier = Modifier.padding(6.dp))
+            Text(title, fontSize = 12.sp, maxLines = 1)
+        }
+        if (projects.size > 8) OutlinedButton({ all = !all }, modifier = Modifier.fillMaxWidth()) { Text(if (all) "Show fewer" else "Show all ${projects.size} projects", fontSize = 12.sp) }
+        FilledTonalButton(
+            {
+                val dirs = projects.map { it.first }.filter { it in picked }
+                DebugRun.start(context, listOf(DebugPart(PROJECTS) { ProjectBench(dirs).cases() }))
+            },
+            enabled = !busy && picked.isNotEmpty(), modifier = Modifier.fillMaxWidth(),
+        ) { Text("Benchmark ${picked.size} project${if (picked.size == 1) "" else "s"} with every setting", fontSize = 12.sp) }
+    }
+}
+
 @Composable
 fun DebugSettings() {
     val context = LocalContext.current.applicationContext
     val clipboard = LocalClipboardManager.current
     androidx.compose.runtime.LaunchedEffect(Unit) { DebugRun.load(context) }
     Foldout("settings/debugrun", "Tests and benchmarks", Icons.Filled.BugReport) {
-        Note("They draw test scenes of their own; only the project benchmark reads your projects (never changes them), and its results carry their titles. Close other apps and pause the preview for steady numbers; the phone's heat changes them.")
+        Note("They draw test scenes of their own; only the project benchmarks read your projects (never changes them), and its results carry their titles. Close other apps and pause the preview for steady numbers; the phone's heat changes them.")
         val busy = DebugRun.running
         FilledTonalButton(
-            { DebugRun.start(context, listOf(TESTS_PART, BENCH_PART, projectsPart(context), NODES_PART, EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth(),
+            { DebugRun.start(context, listOf(TESTS_PART, SHORTCUTS_PART, BENCH_PART, costsPart(context), NODES_PART, EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth(),
         ) { Text("Full run: everything (takes several minutes)", fontSize = 12.sp) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton({ DebugRun.start(context, listOf(TESTS_PART)) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Run tests", fontSize = 12.sp) }
             FilledTonalButton({ DebugRun.start(context, listOf(BENCH_PART)) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Benchmarks", fontSize = 12.sp) }
         }
-        FilledTonalButton({ DebugRun.start(context, listOf(projectsPart(context))) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Benchmark your projects: what costs the most", fontSize = 12.sp) }
+        FilledTonalButton(
+            { DebugRun.start(context, listOf(SHORTCUTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth(),
+        ) { Text("Test the new speedups (same picture? how much faster?)", fontSize = 12.sp) }
+        FilledTonalButton({ DebugRun.start(context, listOf(costsPart(context))) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Benchmark your projects: what costs the most", fontSize = 12.sp) }
         FilledTonalButton({ DebugRun.start(context, listOf(NODES_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Node effect benchmarks", fontSize = 12.sp) }
         OutlinedButton({ DebugRun.start(context, listOf(EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Time every effect (takes minutes)", fontSize = 12.sp) }
         if (busy != null) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -237,6 +284,7 @@ fun DebugSettings() {
             OutlinedButton({ DebugRun.dropBaseline(context) }, enabled = busy == null && DebugRun.baseline.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("Drop baseline", fontSize = 12.sp) }
         }
     }
+    ProjectBenchmark(context)
     for ((title, mine) in DebugRun.sections()) Foldout("settings/debuglines/$title", "Results: $title (${mine.size})", Icons.Filled.Speed, defaultOpen = title != EFFECTS) {
         // (every effect: the slowest here, all of them in the copied / shared results)
         for (l in if (title == EFFECTS) mine.take(60) else mine) Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {

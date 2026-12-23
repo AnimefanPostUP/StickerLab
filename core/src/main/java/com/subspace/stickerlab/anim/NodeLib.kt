@@ -60,6 +60,8 @@ class NodeDef(
     val shown: ((prop: (String) -> Int) -> Set<String>)? = null,
     /** Output labels for these settings (Separate color: H, S, V in HSV mode). */
     val outLabel: ((key: String, prop: (String) -> Int) -> String?)? = null,
+    /** Number inputs whose own value 0 switches something off that is left out of the shader then ([NB.off]): the plan depends on whether they are 0. */
+    val zero: List<String> = emptyList(),
     val build: NB.() -> Unit,
 ) {
     fun input(key: String) = ins.firstOrNull { it.key == key }
@@ -172,6 +174,9 @@ abstract class NB(val ir: Ir, val node: GNode) {
     }
 
     fun deg(v: Int) = ir.mul(v, c(Math.PI.toFloat() / 180f))
+
+    /** Number input [key] ([NodeDef.zero]) has no wire and is 0: what it scales need not be computed. */
+    fun off(key: String): Boolean = !linked(key) && prop(NodePlans.ZERO + key) == 1
 
     /** Fractal value noise (as Blender's Noise texture, 2D): [octaves], [rough]ness, [lac]unarity. */
     fun fbm(x: Int, y: Int, octaves: Int, rough: Int, lac: Int, s: Int): Int {
@@ -351,6 +356,7 @@ object NodeLib1 {
                 ),
                 listOf(fOut("fac", "Fac"), cOut("color", "Color"), vOut("vector", "Vector")),
                 listOf(count("detail", "Detail", 2, 0, 8), count("loops", "Loops", 0, 0, 8)),
+                zero = listOf("distort"),
             ) {
                 val p = vscale(v("vector"), f("scale"))
                 var x = p.x; var y = p.y
@@ -360,10 +366,12 @@ object NodeLib1 {
                     x = ir.add(x, ir.mul(c(1.5f), ir.cos(a))); y = ir.add(y, ir.mul(c(1.5f), ir.sin(a)))
                 }
                 // Blender's distortion: the point moved by noise of itself
-                val d = f("distort")
-                val dx = ir.sub(ir.mul(ir.vnoise(ir.add(x, c(5.3f)), y, ir.add(seed, c(71f))), c(2f)), c(1f))
-                val dy = ir.sub(ir.mul(ir.vnoise(x, ir.add(y, c(9.1f)), ir.add(seed, c(83f))), c(2f)), c(1f))
-                x = ir.add(x, ir.mul(dx, d)); y = ir.add(y, ir.mul(dy, d))
+                if (!off("distort")) {
+                    val d = f("distort")
+                    val dx = ir.sub(ir.mul(ir.vnoise(ir.add(x, c(5.3f)), y, ir.add(seed, c(71f))), c(2f)), c(1f))
+                    val dy = ir.sub(ir.mul(ir.vnoise(x, ir.add(y, c(9.1f)), ir.add(seed, c(83f))), c(2f)), c(1f))
+                    x = ir.add(x, ir.mul(dx, d)); y = ir.add(y, ir.mul(dy, d))
+                }
                 val oct = prop("detail") + 1
                 val r = f("rough"); val l = f("lac")
                 outF("fac") { fbm(x, y, oct, r, l, seed) }
@@ -406,6 +414,7 @@ object NodeLib1 {
                     choice("type", "Type", 0, "Bands", "Rings"), choice("dir", "Direction", 0, "X", "Y", "Diagonal"),
                     choice("profile", "Profile", 0, "Sine", "Saw", "Triangle"), count("loops", "Loops", 0, -8, 8),
                 ),
+                zero = listOf("distort"),
             ) {
                 val p = vscale(v("vector"), f("scale"))
                 var n = if (prop("type") == 1) ir.mul(len(ir.vec(p.x, p.y)), c(20f)) else when (prop("dir")) {
@@ -413,9 +422,11 @@ object NodeLib1 {
                     2 -> ir.mul(ir.add(p.x, p.y), c(10f))
                     else -> ir.mul(p.x, c(20f))
                 }
-                val ds = f("dscale")
-                val fb = fbm(ir.mul(p.x, ds), ir.mul(p.y, ds), 2, c(0.5f), c(2f), ir.add(seed, c(5f)))
-                n = ir.add(n, ir.mul(f("distort"), ir.sub(ir.mul(fb, c(2f)), c(1f))))
+                if (!off("distort")) {
+                    val ds = f("dscale")
+                    val fb = fbm(ir.mul(p.x, ds), ir.mul(p.y, ds), 2, c(0.5f), c(2f), ir.add(seed, c(5f)))
+                    n = ir.add(n, ir.mul(f("distort"), ir.sub(ir.mul(fb, c(2f)), c(1f))))
+                }
                 n = ir.add(n, f("phase"))
                 val loops = prop("loops")
                 if (loops != 0) n = ir.sub(n, ir.mul(c(TAU * loops), time))
