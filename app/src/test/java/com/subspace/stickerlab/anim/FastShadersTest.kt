@@ -113,13 +113,13 @@ class FastShadersTest {
     private fun onCpu(g: Gx) = bitmap { c -> assertTrue(g.fx.draw(g.m, g.ctx, c) != Effects.Out.NONE) }
 
     /** [GpuDistance.pack] in software. */
-    private fun pack(outside: Boolean, reach: Float): Bitmap {
+    private fun pack(outside: Boolean, reach: Float, steps8: Boolean = false): Bitmap {
         var b = bitmap(2 * s) { c -> c.drawBitmap(picture, 0f, 0f, null); c.drawBitmap(picture, s.toFloat(), 0f, null) }
         b = through(RuntimeShader(EdgeClamp.wide(GpuDistance.SEEDS)).apply { setFloatUniform("W", s.toFloat()); setFloatUniform("outside", if (outside) 1f else 0f) }, b, "content")
         var st = Integer.highestOneBit(kotlin.math.ceil(reach).toInt())
         val steps = ArrayList<Int>()
         while (st >= 1) { steps += st; st /= 2 }
-        for (k in steps + 1) b = through(RuntimeShader(EdgeClamp.wide(GpuDistance.STEP)).apply { setFloatUniform("W", s.toFloat()); setFloatUniform("H", s.toFloat()); setFloatUniform("stp", k.toFloat()) }, b, "content")
+        for (k in steps + 1) b = through(RuntimeShader(EdgeClamp.wide(GpuDistance.STEP)).apply { setFloatUniform("W", s.toFloat()); setFloatUniform("H", s.toFloat()); setFloatUniform("stp", k.toFloat()); setFloatUniform("steps8", if (steps8) 1f else 0f) }, b, "content")
         return b
     }
 
@@ -128,7 +128,7 @@ class FastShadersTest {
     private fun onDistances(type: ModType, g: Gx): Bitmap {
         val d = GpuPassesEdges.DIST.getValue(type)
         val cap = d.cap(g); val inner = d.inner?.invoke(g)
-        var b = pack(d.outside, cap)
+        var b = pack(d.outside, cap, steps8 = inner != null)
         if (inner != null) {
             val a = b; val i = pack(false, inner)
             b = bitmap(3 * s) { c -> c.drawBitmap(a, 0f, 0f, null); c.drawBitmap(i, Rect(s, 0, 2 * s, s), Rect(2 * s, 0, 3 * s, s), null) }
@@ -144,7 +144,7 @@ class FastShadersTest {
     @Test fun shadowTendrils() {
         for (t in listOf(0f, 0.37f)) {
             val g = gx(ModType.SHADOW_TENDRILS, mapOf("size" to 0.6f, "count" to 14f, "speed" to 2f), t)
-            check("tendrils $t", onCpu(g), onDistances(ModType.SHADOW_TENDRILS, g), 24, 0.5f)
+            check("tendrils $t", onCpu(g), onDistances(ModType.SHADOW_TENDRILS, g), 24, 0.1f)
         }
     }
 

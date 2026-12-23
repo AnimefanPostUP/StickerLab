@@ -15,13 +15,13 @@ import kotlin.math.roundToInt
  * blurred in passes of their own).
  */
 object GpuPassesEdges {
-    /** Tendrils at most (the setting's 40, one more on each side). */
-    private const val TENDRILS = 44
+    /** Tendrils at most (the setting's most). */
+    private const val TENDRILS = 40
 
     /** `tdist`: the distance outside, going in 8 directions as [Px.distance] does (tendrils end where the CPU's do). */
     private const val TENDRIL_DECL = """
 uniform float4 tdc;
-uniform float4 tdl[${TENDRILS / 4}];
+uniform float2 tdl[$TENDRILS];
 float tdist(float x, float y) {
     float2 o = dfDec(float4(content.eval(float2(x + 0.5 + wh.x, y + 0.5))));
     if (o.x < -2047.5) return dfCap;
@@ -41,29 +41,31 @@ float tdist(float x, float y) {
     float maxL = A.x; float dd = tdist(x, y);
     if (dd > 0.0 && dd <= maxL) {
         float a0 = turnsOf(y + 0.5 - ctr.y, x + 0.5 - ctr.x) * A.z;
-        float a = a0 + 0.35 * sin(T * (1.6 * dd / maxL - A.w) + floor(a0));
-        float j = floor(a);
-        // tendril j's own length
-        float lj = 0.0;
-        for (int i = 0; i < ${TENDRILS / 4}; i++) {
-            float k = j + 1.0 - float(i) * 4.0;
-            if (k >= -0.5 && k < 3.5) lj = k < 0.5 ? tdl[i].x : k < 1.5 ? tdl[i].y : k < 2.5 ? tdl[i].z : tdl[i].w;
-        }
-        if (dd <= lj) {
-            float wdt = 0.45 * (1.0 - dd / lj);
-            float off = abs(a - j - 0.5);
-            if (off <= wdt) {
-                float k = clamp((wdt - off) * 6.0, 0.0, 1.0) * (1.0 - 0.6 * dd / lj) * tdc.a;
-                o = float4(tdc.rgb * k, k) + o * (1.0 - k);
+        float j0 = floor(a0); float k = 0.0;
+        // a tendril sways into its neighbors' room: the strongest of the three that can be here
+        for (int i = 0; i < $TENDRILS; i++) {
+            float lj = tdl[i].x;
+            float jj = float(i);
+            if (jj < j0 - 1.5) jj += A.z;
+            if (jj > j0 + 1.5) jj -= A.z;
+            if (float(i) < A.z && abs(jj - j0) < 1.5 && dd <= lj) {
+                float wdt = 0.45 * (1.0 - dd / lj);
+                float off = abs(a0 + 0.35 * sin(T * (1.6 * dd / maxL - A.w) + tdl[i].y) - jj - 0.5);
+                if (off <= wdt) k = max(k, clamp((wdt - off) * 6.0, 0.0, 1.0) * (1.0 - 0.6 * dd / lj));
             }
         }
+        k *= tdc.a;
+        o = float4(tdc.rgb * k, k) + o * (1.0 - k);
     }
     return half4(o);""", TENDRIL_DECL) { g ->
             val maxL = reach(g); val k = g.i("count")
             f4("A", maxL, rim(g), k.toFloat(), g.fr(g.n * g.t))
             color4("tdc", g.col("color"))
-            // the CPU's own lengths: the same tendrils
-            setFloatUniform("tdl", FloatArray(TENDRILS) { i -> val j = i - 1; maxL * (0.4f + 0.6f * g.hash(j, 7)) * (0.8f + 0.2f * g.osc(g.n, g.hash(j, 8))) })
+            // the CPU's own lengths and curls: the same tendrils
+            setFloatUniform("tdl", FloatArray(2 * TENDRILS) { i ->
+                val j = i / 2
+                if (i % 2 == 1) TAU * g.hash(j, 9) else maxL * (0.4f + 0.6f * g.hash(j, 7)) * (0.8f + 0.2f * g.osc(g.n, g.hash(j, 8)))
+            })
         }, outside = true, cap = { reach(this) + 2f }, inner = { rim(this) + 2f }),
         ModType.RELIGHT to DistPort(Port("""
     float4 c = here(p);

@@ -82,10 +82,21 @@ private fun compare(dir: File, name: String, px: Int, found: MutableList<Found>)
             seen.offer(a.first, b.first, px)
         }
         if (!GpuFx.available) return DebugSuite.Result(DebugSuite.Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
+        // which path it is: each alone on the worst frame, and the effects there are
+        val why = if (clear <= 0.5f) "" else {
+            val a = draw(exact, at).first
+            val alone = listOf(
+                "frames" to exact.copy(frames = true), "reads" to exact.copy(reads = true), "direct" to exact.copy(direct = true), "textures" to exact.copy(textures = true),
+                "Bones" to exact.copy(mesh = true), "Glare" to exact.copy(light = true), "Tendrils/Neon/Relight" to exact.copy(passes = true),
+            ).map { (what, how) -> val b = draw(how, at).first; what to a.indices.count { Worst.seen(a[it], b[it]) > 8 } * 100f / a.size }.filter { it.second >= 0.05f }
+            val effects = (doc.elements.filter { it.visible }.flatMap { it.mods } + doc.camera.mods).filter { it.on }.groupingBy { it.spec.label }.eachCount()
+            " · one path alone (off by more than 8): " + alone.joinToString { "${it.first} %.2f%%".format(it.second) }.ifEmpty { "none, only together" } +
+                " · effects: " + effects.entries.joinToString { if (it.value > 1) "${it.value}× ${it.key}" else it.key }
+        }
         found += Found("$name ${px}px", largest, clear, visible)
         val text = "$count of $n frames: largest step $largest of 255; at worst %.2f%% of a frame off by more than 8, %.2f%% by more than 24 (frame $at)".format(visible, clear) +
             " · exact ${"%.1f".format(exactMs / count)}, fast ${"%.1f".format(fastMs / count)} ms/frame" +
-            if (unsteady) " · NOTE: the exact way differs from itself on that frame, so not all of this is the fast paths" else ""
+            (if (unsteady) " · NOTE: the exact way differs from itself on that frame, so not all of this is the fast paths" else "") + why
         return DebugSuite.Result(if (clear <= 0.5f) DebugSuite.Status.PASS else DebugSuite.Status.FAIL, text, seen.sheet())
     } finally {
         was.apply()

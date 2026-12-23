@@ -10,7 +10,7 @@ object GpuFast {
     /** The setting of the same-picture paths: what those switches are when nothing is being compared. */
     @Volatile var on = false
         private set
-    /** The setting of the slightly different ones (textures, mesh, light, copies, passes). */
+    /** The setting of the slightly different ones (textures, mesh, light, passes). */
     @Volatile var approximate = false
         private set
 
@@ -26,7 +26,8 @@ object GpuFast {
     @Volatile var mesh = false
     /** Glare's streaks are added up by one shader instead of picture by picture ([OnePass]). */
     @Volatile var light = false
-    /** The copies of motion blur, trails, afterimages and infinite zoom, and the water reflection's strips, are put together by one shader ([MovedCopies]). */
+    /** The copies of motion blur, trails, afterimages and infinite zoom, and the water reflection's strips, are put together by one shader ([MovedCopies]).
+     * In no setting: on the phone it saved nothing that stands out of the noise. Settings → Debug compares it. */
     @Volatile var copies = false
     /** Shadow tendrils, Neon edges and Relight are drawn by shaders instead of on the CPU ([GpuPassesEdges]). */
     @Volatile var passes = false
@@ -34,7 +35,7 @@ object GpuFast {
     fun set(same: Boolean, approximately: Boolean) {
         on = same; approximate = approximately
         frames = same; reads = same; direct = same
-        textures = approximately; mesh = approximately; light = approximately; copies = approximately; passes = approximately
+        textures = approximately; mesh = approximately; light = approximately; passes = approximately
     }
 
     /** Behind a kept layer's key: a layer drawn one way is not taken for the other. */

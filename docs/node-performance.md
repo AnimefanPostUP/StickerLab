@@ -101,9 +101,11 @@ loop shows how it plays once everything worth keeping is kept.
 
 ## One shader instead of many pictures
 
-Approximate paths (Settings: "Fast approximate effects"), each with a row in Debug > Speedups. The
-shaders' output is tested in software (`OnePassTest`, `FastShadersTest`); **their speed has not been
-measured on a phone yet**.
+Approximate paths (Settings: "Fast approximate effects", except `copies`), each with a row in Debug > Speedups. The
+shaders' output is tested in software (`OnePassTest`, `FastShadersTest`). On the phone (0.16.0-preview,
+400 px, ms/frame): Neon edges 12.3 to 6.3, Relight 13.0 to 10.4, Shadow tendrils 19.1 to 12.7. **`copies`
+is in no setting**: it saved nothing beyond the noise (afterimages 8.0 to 9.8, reflection 3.2 to 3.1,
+two equal runs 3.5 and 4.4), so it only runs in Debug > Speedups.
 
 | Switch (`GpuFast`) | What | Instead of |
 |---|---|---|

@@ -44,6 +44,7 @@ uniform shader content;
 uniform float W;
 uniform float H;
 uniform float stp;
+uniform float steps8;
 """ + CODE + """
 half4 main(float2 p) {
     if (p.x < W) return content.eval(p);
@@ -56,7 +57,9 @@ half4 main(float2 p) {
             float2 o = dfDec(float4(content.eval(s)));
             if (o.x < -2047.5) continue;
             o += s - q;
-            float d = dot(o, o);
+            // nearest in a straight line, or going in 8 directions as [Px.distance] does
+            float2 b = abs(o);
+            float d = steps8 > 0.5 ? max(b.x, b.y) + 0.414 * min(b.x, b.y) : dot(o, o);
             if (d < best && abs(o.x) < 2047.0 && abs(o.y) < 2047.0) { best = d; bo = o; }
         }
     }
@@ -105,9 +108,9 @@ float distIn(float x, float y) {
 
     /**
      * The pack of [src] (see above) with distances to the shape ([outside]) or to what is not the
-     * shape, reaching [reach] px (farther: not found); null = the shaders do not compile here.
+     * shape, reaching [reach] px (farther: not found), the nearest one by the CPU's 8 directions when [steps8]; null = the shaders do not compile here.
      */
-    fun pack(fx: GpuEffects, src: Layer, outside: Boolean, reach: Float): NodeLayer? {
+    fun pack(fx: GpuEffects, src: Layer, outside: Boolean, reach: Float, steps8: Boolean = false): NodeLayer? {
         val w = fx.w; val h = fx.h
         val r = reach.coerceIn(1f, 2046f)
         val seeds = GpuPorts.make("distance seeds", EdgeClamp.wide(SEEDS)) {
@@ -125,17 +128,17 @@ float distIn(float x, float y) {
         steps += 1
         for (k in steps) {
             val sh = GpuPorts.make("distance step", EdgeClamp.wide(STEP)) {
-                setFloatUniform("W", w.toFloat()); setFloatUniform("H", h.toFloat()); setFloatUniform("stp", k.toFloat())
+                setFloatUniform("W", w.toFloat()); setFloatUniform("H", h.toFloat()); setFloatUniform("stp", k.toFloat()); setFloatUniform("steps8", if (steps8) 1f else 0f)
             } ?: return null
             l = pass(fx, l, sh)
         }
         return l
     }
 
-    /** Three wide: [src], the distances outside the shape (reaching [out] px), those inside it (reaching [inn] px). */
+    /** Three wide: [src], the distances outside the shape (by 8 directions, reaching [out] px), those inside it (reaching [inn] px). */
     fun both(fx: GpuEffects, src: Layer, out: Float, inn: Float): NodeLayer? {
         if (!OnePass.fits(fx.w * 3, fx.h)) return null
-        val a = pack(fx, src, true, out) ?: return null
+        val a = pack(fx, src, true, out, steps8 = true) ?: return null
         val b = pack(fx, src, false, inn) ?: return null
         val w = fx.w.toFloat(); val h = fx.h.toFloat()
         val s = fx.nodeSurface(fx.w * 3, fx.h)

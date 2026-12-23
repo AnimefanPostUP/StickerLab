@@ -21,7 +21,7 @@ data class Drawing(
     val exact: Boolean = false,
 ) {
     /** With every [GpuFast] path. */
-    fun fast() = copy(frames = true, reads = true, direct = true, textures = true, mesh = true, light = true, copies = true, passes = true)
+    fun fast() = copy(frames = true, reads = true, direct = true, textures = true, mesh = true, light = true, passes = true)
 
     fun apply() {
         NodePlans.reusePasses = shortcuts

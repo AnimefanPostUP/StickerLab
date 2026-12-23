@@ -181,6 +181,9 @@ fun GenReg.fourteenthFxA() {
         pass {
             val maxL = max(3f, (0.05f + p("size") * 0.3f) * u); val k = i("count"); val rim = max(2f, u * 0.05f)
             val sc = col("color")
+            // tendril j's length and where in its curl it is
+            val len = FloatArray(k) { j -> maxL * (0.4f + 0.6f * hash(j, 7)) * (0.8f + 0.2f * osc(n, hash(j, 8))) }
+            val turn = FloatArray(k) { j -> TAU * hash(j, 9) }
             PassFn { src, dst ->
                 val dOut = outDist14(src, maxL + 2f); val dIn = inDist14(src, rim + 2f)
                 for (i in src.indices) {
@@ -194,14 +197,18 @@ fun GenReg.fourteenthFxA() {
                     val dd = dOut[i]
                     if (dd <= 0f || dd > maxL) continue
                     val a0 = turn14(x + 0.5f, y + 0.5f) * k
-                    val a = a0 + 0.35f * sin(TAU * (1.6f * dd / maxL - n * t) + floor(a0))
-                    val j = floor(a).toInt(); val s = a - j
-                    val lj = maxL * (0.4f + 0.6f * hash(j, 7)) * (0.8f + 0.2f * osc(n, hash(j, 8)))
-                    if (dd > lj) continue
-                    val wdt = 0.45f * (1f - dd / lj)
-                    val off = abs(s - 0.5f)
-                    if (off > wdt) continue
-                    val a1 = cl((wdt - off) * 6f) * (1f - 0.6f * dd / lj)
+                    // a tendril sways into its neighbors' room: the strongest of the three that can be here
+                    var a1 = 0f
+                    val j0 = floor(a0).toInt()
+                    for (jj in j0 - 1..j0 + 1) {
+                        val j = Math.floorMod(jj, k)
+                        val lj = len[j]
+                        if (dd > lj) continue
+                        val wdt = 0.45f * (1f - dd / lj)
+                        val off = abs(a0 + 0.35f * sin(TAU * (1.6f * dd / maxL - n * t) + turn[j]) - jj - 0.5f)
+                        if (off <= wdt) a1 = max(a1, cl((wdt - off) * 6f) * (1f - 0.6f * dd / lj))
+                    }
+                    if (a1 <= 0f) continue
                     over14(dst, i, withA(sc, ink(a1 * (A(sc) / 255f))))
                 }
             }

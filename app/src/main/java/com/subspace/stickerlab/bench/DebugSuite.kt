@@ -307,7 +307,7 @@ class DebugSuite(internal val size: Int = 400) {
 
     /**
      * One shortcut of the renderer ([switch] turns it on and off): the frames of [d] must look the
-     * same either way; the time per frame of both (the best of four rounds, taken in turns).
+     * same either way; the time per frame of both (the best of ten rounds, taken in turns).
      */
     private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, approximate: Boolean = false, switch: (Boolean) -> Unit) = Case(name) {
         if (gpu && !GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
@@ -328,7 +328,7 @@ class DebugSuite(internal val size: Int = 400) {
             val best = DoubleArray(2) { Double.MAX_VALUE }
             val n = if (gpu) frames else 3
             // in turns, each side first as often as the other: the phone speeds up and gets warm while it draws
-            repeat(4) { r -> for (on in if (r % 2 == 0) listOf(false, true) else listOf(true, false)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
+            repeat(if (gpu) 10 else 4) { r -> for (on in if (r % 2 == 0) listOf(false, true) else listOf(true, false)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
             if (gpu && !GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
             // an approximate path is judged by what can be seen: few pixels far off (it is for the editor only)
             val same = if (approximate) seen.share(CLEARLY) <= 0.5f else worst <= limit
@@ -473,12 +473,12 @@ class DebugSuite(internal val size: Int = 400) {
             shortcut("Glare in one pass: cross", glare(2), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
             shortcut("Glare in one pass: star", glare(3), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
             shortcut("Glare in one pass: star, 1024 px", glare(3), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
-            shortcut("Motion blur in one pass", st(ModType.MOTION_BLUR), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.copies = it },
-            shortcut("Trail in one pass", st(ModType.TRAIL), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.copies = it },
-            shortcut("Afterimages in one pass", st(ModType.AFTERIMAGE), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.copies = it },
-            shortcut("Infinite zoom in one pass", st(ModType.INFINITE_ZOOM), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.copies = it },
-            shortcut("Water reflection in one pass", st(ModType.REFLECTION), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.copies = it },
-            shortcut("Water reflection, 1024 px", st(ModType.REFLECTION), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.copies = it },
+            shortcut("Motion blur in one pass", st(ModType.MOTION_BLUR), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Trail in one pass", st(ModType.TRAIL), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Afterimages in one pass", st(ModType.AFTERIMAGE), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Infinite zoom in one pass", st(ModType.INFINITE_ZOOM), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Water reflection in one pass", st(ModType.REFLECTION), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Water reflection, 1024 px", st(ModType.REFLECTION), px = 1024, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
             shortcut("Shadow tendrils on the GPU", st(ModType.SHADOW_TENDRILS), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
             shortcut("Shadow tendrils, 1024 px", st(ModType.SHADOW_TENDRILS), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
             shortcut("Neon edges on the GPU", st(ModType.NEON_EDGES), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
@@ -492,7 +492,7 @@ class DebugSuite(internal val size: Int = 400) {
             Case("All together") {
                 val all = doc(*four.elements.toTypedArray(), readers.elements[0].copy(id = "s2"), st(ModType.WAVE, ModType.GLOW).elements[0], camera = listOf(VisualMod.create(ModType.WAVE)))
                 try {
-                    shortcut("", all, onScreen = true, rest = fast, approximate = true) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.textures = v; GpuFast.mesh = v; GpuFast.light = v; GpuFast.copies = v; GpuFast.passes = v }.run()
+                    shortcut("", all, onScreen = true, rest = fast, approximate = true) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.textures = v; GpuFast.mesh = v; GpuFast.light = v; GpuFast.passes = v }.run()
                 } finally { GpuFast.set(fast, near) }
             },
         )
