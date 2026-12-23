@@ -1585,7 +1585,7 @@ internal fun RenameDialog(name: String, title: String = "Rename group", hint: St
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { onDone(null) },
         title = { Text(title, fontSize = 16.sp) },
-        text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("Name") }, supportingText = hint?.let { { Text(it) } }) },
+        text = { com.subspace.stickerlab.ui.common.SelectAllField(text, { text = it }, open = true, label = { Text("Name") }, supportingText = hint?.let { { Text(it) } }) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { onDone(text) }) { Text("OK") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
     )

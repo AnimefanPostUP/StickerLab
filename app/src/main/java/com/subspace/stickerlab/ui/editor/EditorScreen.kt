@@ -94,7 +94,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -919,7 +918,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                     androidx.compose.material3.AlertDialog(
                                         onDismissRequest = { renaming = false },
                                         title = { Text("Name") },
-                                        text = { androidx.compose.material3.OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text(sel.kind.label) }) },
+                                        text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, placeholder = { Text(sel.kind.label) }) },
                                         confirmButton = { TextButton(onClick = { renaming = false; vm.rename(sel.id, name) }) { Text("OK") } },
                                         dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
                                     )
@@ -1507,7 +1506,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text("Stickers become placeholders: your sticker fills them when the prefab is used.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
+                    com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, label = { Text("Name") })
                 }
             },
             confirmButton = {

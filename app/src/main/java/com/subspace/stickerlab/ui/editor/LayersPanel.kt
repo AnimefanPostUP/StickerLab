@@ -67,7 +67,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -519,7 +518,7 @@ private fun LayerRow(
         AlertDialog(
             onDismissRequest = { renaming = false },
             title = { Text("Name") },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text(el.kind.label) }) },
+            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, placeholder = { Text(el.kind.label) }) },
             confirmButton = { TextButton(onClick = { renaming = false; vm.rename(el.id, name) }) { Text("OK") } },
             dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
         )

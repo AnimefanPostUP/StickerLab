@@ -211,20 +211,20 @@ object Prefabs {
                 val mods = p.elements.flatMap { it.mods }
                 if (target != null) doc.updateElement(target.id) { it.copy(mods = it.mods + mods) } to target.id
                 else {
-                    val els = roots.map { it.copy(parentId = null) }
+                    val els = NewElements.named(doc, roots.map { it.copy(parentId = null) })
                     doc.copy(elements = doc.elements + els) to els.firstOrNull()?.id
                 }
             }
             PrefabKind.FX_BUNDLE -> {
                 // the bundle goes into the selected element (and applies to it)
                 val els = p.elements.map { e -> if (e in roots) e.copy(parentId = sel?.id?.takeIf { it != AnimDoc.CAMERA_ID }) else e }
-                    .map { fill(it, image) }
+                    .map { fill(it, image) }.let { NewElements.named(doc, it) }
                 doc.copy(elements = doc.elements + els, anchors = doc.anchors + p.anchors, links = doc.links + p.links) to roots.firstOrNull()?.id
             }
             PrefabKind.GROUP, PrefabKind.PARTICLES -> {
                 val container = sel?.takeIf { it.kind.isContainer }
                 val parent = container?.id ?: sel?.parentId
-                var els = p.elements.map { e -> if (e in roots) e.copy(parentId = parent) else e }.map { fill(it, image) }
+                var els = p.elements.map { e -> if (e in roots) e.copy(parentId = parent) else e }.map { fill(it, image) }.let { NewElements.named(doc, it) }
                 val probe = doc.copy(elements = doc.elements + els)
                 els = els.map { e ->
                     if (e.parentId == parent && roots.any { it.id == e.id } && probe.spaceParent(e) != null) e.copy(transform = e.transform.copy(x = 0.5f, y = 0.5f)) else e
