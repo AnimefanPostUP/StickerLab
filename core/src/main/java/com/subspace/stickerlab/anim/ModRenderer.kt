@@ -1784,14 +1784,6 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
      */
     override fun rotated(m: VisualMod, ctx: ModContext, c: Canvas, deg: Float): Out {
         val cx = ctx.center.x; val cy = ctx.center.y
-        // things drawn over what the camera sees are repeated: turn the canvas, as the clear and
-        // copy below would wipe the copies drawn before
-        if (ctx.view != null && m.spec.group == ModGroup.OVERLAY && m.spec.blend != ModBlend.REPLACE) {
-            c.save(); c.rotate(deg, cx, cy)
-            val o = drawEffect(m, ctx, c)
-            c.restore()
-            return o
-        }
         val lc = Canvas(rotLayer)
         lc.drawColor(0, PorterDuff.Mode.CLEAR)
         lc.save(); lc.rotate(-deg, cx, cy); lc.drawBitmap(ctx.layer.bitmap, 0f, 0f, rotPaint); lc.restore()

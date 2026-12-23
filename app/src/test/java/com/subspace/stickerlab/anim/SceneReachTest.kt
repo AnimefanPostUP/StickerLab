@@ -79,17 +79,4 @@ class SceneReachTest {
         assertTrue((n * 9 / 20 until n * 11 / 20).all { y -> (n * 9 / 20 until n * 11 / 20).all { lines[y * n + it] ushr 24 == 0 } })
         assertTrue(lines.any { it ushr 24 > 40 })
     }
-
-    @Test fun slantedRainKeepsItsCopies() {
-        val d = VisualMod.create(ModType.RAIN).spec.direction!!
-        val m = VisualMod.create(ModType.RAIN).let { it.copy(screen = false, params = it.params + (d.key to d.free.toFloat()) + ("rot" to 30f)) }
-        val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-        val e = Element(id = "p", kind = ElementKind.BACKGROUND, mods = listOf(m), transform = Transform(depth = 0.35f))
-        FrameRenderer(n).render({ null }, AnimDoc(version = 2, elements = listOf(e), camera = cam), 0.3f, out, cameraView = true)
-        // drops in every quarter of the picture, not only around the last copy drawn
-        for (qx in 0..1) for (qy in 0..1) {
-            val wet = (0 until n / 2).sumOf { y -> (0 until n / 2).count { x -> out.getPixel(qx * n / 2 + x, qy * n / 2 + y) ushr 24 > 20 } }
-            assertTrue("quarter $qx,$qy has $wet pixels of rain", wet > 20)
-        }
-    }
 }
