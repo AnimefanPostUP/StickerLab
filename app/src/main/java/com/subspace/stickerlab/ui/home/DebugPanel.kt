@@ -54,6 +54,7 @@ import com.subspace.stickerlab.anim.NativeCore
 import com.subspace.stickerlab.bench.DebugSuite
 import com.subspace.stickerlab.bench.nodeBenchmarks
 import com.subspace.stickerlab.bench.projectBenchmarks
+import com.subspace.stickerlab.bench.projectDifferences
 import com.subspace.stickerlab.bench.ProjectBench
 import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.ui.editor.Foldout
@@ -81,12 +82,14 @@ private const val PROJECTS = "My projects"
 private const val EFFECTS = "Every effect"
 private const val NODES = "Node effects"
 private const val COSTS = "Project costs"
+private const val DIFFS = "Exact vs fast"
 
 private val TESTS_PART = DebugPart(TESTS) { it.tests() }
 private val BENCH_PART = DebugPart(BENCH) { it.benchmarks() }
 private val SHORTCUTS_PART = DebugPart(SHORTCUTS) { it.shortcuts() + it.fastGpu() }
 private val EFFECTS_PART = DebugPart(EFFECTS) { it.effects() }
 private val NODES_PART = DebugPart(NODES) { it.nodeBenchmarks() }
+private fun diffsPart(context: Context) = DebugPart(DIFFS) { projectDifferences(context) }
 private fun costsPart(context: Context) = DebugPart(COSTS) { it.projectBenchmarks(context) }
 
 /**
@@ -220,7 +223,7 @@ private object DebugRun {
     }
 
     /** The sections in their order, those that have lines (effects slowest first). */
-    fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, SHORTCUTS, PROJECTS, COSTS, BENCH, NODES, EFFECTS).mapNotNull { title ->
+    fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, SHORTCUTS, DIFFS, PROJECTS, COSTS, BENCH, NODES, EFFECTS).mapNotNull { title ->
         val mine = lines.filter { it.section == title }
         if (mine.isEmpty()) null
         else title to if (title == EFFECTS) mine.sortedByDescending { it.detail.substringBefore(' ').replace(',', '.').toFloatOrNull() ?: 0f } else mine
@@ -347,6 +350,7 @@ fun DebugSettings() {
             { DebugRun.start(context, listOf(SHORTCUTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth(),
         ) { Text("Test the new speedups (same picture? how much faster?)", fontSize = 12.sp) }
         FilledTonalButton({ DebugRun.start(context, listOf(costsPart(context))) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Benchmark your projects: what costs the most", fontSize = 12.sp) }
+        FilledTonalButton({ DebugRun.start(context, listOf(diffsPart(context))) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Compare my projects: exact vs fast (512 and 1024 px)", fontSize = 12.sp) }
         FilledTonalButton({ DebugRun.start(context, listOf(NODES_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Node effect benchmarks", fontSize = 12.sp) }
         OutlinedButton({ DebugRun.start(context, listOf(EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Time every effect (takes minutes)", fontSize = 12.sp) }
         if (busy != null) Row(verticalAlignment = Alignment.CenterVertically) {

@@ -51,4 +51,14 @@ class DebugSuiteTest {
         assertEquals(listOf("Mine: speed", "Mine: what costs", "Mine: loop reuse"), results.map { it.first })
         assertEquals(listOf(DebugSuite.Status.INFO, DebugSuite.Status.INFO, DebugSuite.Status.PASS), results.map { it.second.status })
     }
+
+    @Test fun theProjectComparisonListsEveryProjectAtBothSizes() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val sticker = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.RED) }
+        com.subspace.stickerlab.data.LabStore.create(context, sticker, com.subspace.stickerlab.data.AnimDoc(), "Compared")
+        val cases = projectDifferences(context)
+        assertEquals(listOf("Compared: 512px", "Compared: 1024px", "Biggest differences"), cases.map { it.name })
+        // (no GPU here: nothing to compare)
+        assertEquals(cases.map { DebugSuite.Status.SKIP }, cases.map { it.run().status })
+    }
 }
