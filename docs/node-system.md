@@ -235,6 +235,11 @@ if (!NodeGpu.run(this, plan, env, vals, c)) NodeCpu.run(this, plan, env, vals, c
   builtins `ITER` / `ITERS` set (`NodeEnv.iter` / `iters`). Each pass draws over the previous ones
   on the effect's canvas. The plan is the same for every pass: only uniforms change. Cost is linear
   in Count.
+  When the Output's **Depth shift** differs between the passes and the camera's depth is on, the copies
+  are parallax layers: `NodeCopies` (NodeFx.kt) makes one `DrawItem` per pass, each drawing only its
+  pass (`NodeCopies.PASS`) through the camera's view at that depth. Effects after it then run on each
+  copy by itself. They keep the order the Repeat node says (On top), whatever their depths; the
+  element itself (blends other than Replace) is drawn with one of them.
 - **Room around the element** (`anim/NodeReach.kt`, used by `EffectReach` for `NODE_FX`): how far
   the graph moves the element's picture. For every read of a layer-like image it tries to write
   the read coordinate as an affine function of the pixel (with this pass's uniform values),

@@ -30,8 +30,11 @@ fun Effects.drawNodeFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
         return Effects.Out.DRAWN
     }
     env.iters = passes.toFloat()
+    // (drawn apart from the others, at its own depth: [NodeCopies])
+    val only = m.params[NodeCopies.PASS]?.toInt()
     for (k in 0 until passes) {
         val i = if (plan.firstOnTop) passes - 1 - k else k
+        if (only != null && i != only) continue
         env.iter = i.toFloat()
         plan.uniformPass(env.inputs(plan.ir), vals, arrayOfNulls(n))
         if (!NodeGpu.run(this, plan, env, vals, c)) NodeCpu.run(this, plan, env, vals, c)
@@ -49,31 +52,72 @@ fun nodeDepthShift(doc: com.subspace.stickerlab.data.AnimDoc, el: com.subspace.s
     var cur: com.subspace.stickerlab.data.Element? = el
     var guard = 0
     while (cur != null && guard++ < 64) {
-        for (m in cur.mods) if (m.on && m.type == com.subspace.stickerlab.data.ModType.NODE_FX) sum += runCatching { depthOf(m, t, frame) }.getOrDefault(0f)
+        for (m in cur.mods) if (m.on && m.type == com.subspace.stickerlab.data.ModType.NODE_FX) sum += runCatching { depthsOf(m, t, frame, all = false)?.get(0) }.getOrNull() ?: 0f
         cur = doc.element(cur.parentId)
     }
     return sum
 }
 
-private fun depthOf(m: VisualMod, t: Float, frame: Float): Float {
+/**
+ * The copies a Repeat node draws at depths of their own: when the Output's Depth shift differs
+ * between its passes, [FrameRenderer] draws the element once per pass, each with only that pass
+ * ([PASS]) and seen by the camera at that pass's depth. They stay together at the element's place in
+ * the drawing order, one over the other as the Repeat node says.
+ */
+object NodeCopies {
+    /** A value of the drawn effect only (never saved): the one pass to draw. */
+    const val PASS = "#pass"
+
+    /** One copy: the element with only this pass, and what its depth adds to [nodeDepthShift]. */
+    class Copy(val el: com.subspace.stickerlab.data.Element, val shift: Float)
+
+    /** The pass [mods] are limited to, for keys of what is drawn; null = none is. */
+    fun pass(mods: List<VisualMod>): Int? = mods.firstNotNullOfOrNull { it.params[PASS]?.toInt() }
+
+    /** [el]'s copies in the order they are drawn (the first is below the others); null = drawn as one. */
+    fun of(el: com.subspace.stickerlab.data.Element, t: Float, frame: Float): List<Copy>? {
+        for (m in el.mods) {
+            if (!m.on || m.opacity <= 0f || m.type != com.subspace.stickerlab.data.ModType.NODE_FX) continue
+            val plan = NodePlans.of(m.graph ?: NodeDefaults.graph, m)
+            if (plan.repeat < 0 || plan.depth < 0) continue
+            val d = runCatching { depthsOf(m, t, frame, all = true) }.getOrNull() ?: continue
+            if (d.size < 2 || d.all { it == d[0] }) continue
+            val order = if (plan.firstOnTop) d.indices.reversed() else d.indices
+            // the element itself, where the effect leaves it, is drawn with one of them only
+            val with = if (m.blend == com.subspace.stickerlab.data.ModBlend.BEHIND) order.last() else order.first()
+            return order.map { k ->
+                val one = m.copy(params = m.params + (PASS to k.toFloat()), blend = if (k == with) m.blend else com.subspace.stickerlab.data.ModBlend.REPLACE)
+                Copy(el.copy(mods = el.mods.map { if (it === m) one else it }), d[k] - d[0])
+            }
+        }
+        return null
+    }
+}
+
+/** The Depth shift of Node effect [m] in each pass of its Repeat node ([all]; else only the first); null = it has none. */
+private fun depthsOf(m: VisualMod, t: Float, frame: Float, all: Boolean): FloatArray? {
     val g = m.graph ?: NodeDefaults.graph
     val plan = NodePlans.of(g, m)
-    if (plan.depth < 0) return 0f
+    if (plan.depth < 0) return null
     val ir = plan.ir
     val f = frame.coerceAtLeast(1f)
-    val inputs = FloatArray(ir.inputs.size) { i ->
+    fun inputs(iter: Float, iters: Float) = FloatArray(ir.inputs.size) { i ->
         when (val s = ir.inputs[i]) {
             is InSrc.Param -> m.params[s.key] ?: s.def
             is InSrc.ColorCh -> { val col = m.colors[s.key] ?: s.def; when (s.ch) { 0 -> ((col shr 16) and 0xFF) / 255f; 1 -> ((col shr 8) and 0xFF) / 255f; 2 -> (col and 0xFF) / 255f; else -> (col ushr 24) / 255f } }
             is InSrc.Motion -> motionMatrix(g.node(s.node)?.motion, t, f, f, f, f)[s.i]
             is InSrc.ImgSize -> 0f
             is InSrc.Data -> 0f
-            is InSrc.Builtin -> when (s.b) { NodeBuiltin.TIME -> t; NodeBuiltin.UNIT -> f; NodeBuiltin.ITERS -> 1f; NodeBuiltin.FW, NodeBuiltin.FH, NodeBuiltin.BW, NodeBuiltin.BH -> f; else -> 0f }
+            is InSrc.Builtin -> when (s.b) { NodeBuiltin.TIME -> t; NodeBuiltin.UNIT -> f; NodeBuiltin.ITER -> iter; NodeBuiltin.ITERS -> iters; NodeBuiltin.FW, NodeBuiltin.FH, NodeBuiltin.BW, NodeBuiltin.BH -> f; else -> 0f }
         }
     }
     val vals = FloatArray(ir.size)
-    plan.uniformPass(inputs, vals, arrayOfNulls(ir.size))
-    return vals[plan.depth].takeIf { it.isFinite() } ?: 0f
+    plan.uniformPass(inputs(0f, 1f), vals, arrayOfNulls(ir.size))
+    val passes = if (plan.repeat >= 0) Math.round(vals[plan.repeat]).coerceIn(1, NodeEnv.MAX_PASSES) else 1
+    return FloatArray(if (all) passes else 1) { k ->
+        if (passes > 1) plan.uniformPass(inputs(k.toFloat(), passes.toFloat()), vals, arrayOfNulls(ir.size))
+        vals[plan.depth].takeIf { it.isFinite() } ?: 0f
+    }
 }
 
 /**
