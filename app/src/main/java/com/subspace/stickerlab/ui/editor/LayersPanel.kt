@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.material.icons.filled.LibraryAdd
 import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.holdHint
@@ -642,7 +643,8 @@ private fun DuplicatePill(ui: EditorUi, vm: EditorViewModel, modifier: Modifier)
  * sits on top: tap it to select it, tap it again to preview through it (View) or not. The green +
  * at the bottom adds an element (the Layers tab's New menu), the button beside it duplicates the selected one. An effect dragged by its handle in
  * the Effects tab can be dropped on a row: the row lights up, and the effect moves to that element
- * ([FxDragDrop]). Nothing else (no dragging of rows or menus: that is the Layers tab).
+ * ([FxDragDrop]). A row dragged to the right is picked up: the finger's height then says where it
+ * goes (upper / lower edge of a row = next to it, its middle = into it). No menus (Layers tab).
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -667,6 +669,18 @@ fun MiniHierarchy(
     // rows scrolled away or gone: no stale drop places
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { FxDragDrop.rows.clear() } }
     androidx.compose.runtime.LaunchedEffect(rows) { FxDragDrop.rows.keys.retainAll(rows.map { it.el.id }.toSet() + doc.camera.id) }
+    // a row picked up (dragged to the right): its id and the finger's height on screen
+    var moving by remember { mutableStateOf<Pair<String, Float>?>(null) }
+    val docNow by androidx.compose.runtime.rememberUpdatedState(doc)
+    val rowsNow by androidx.compose.runtime.rememberUpdatedState(rows)
+    fun dropAt(id: String, y: Float): Pair<String, DropZone>? {
+        val cand = rowsNow.filter { !docNow.isInside(it.el.id, id) }.mapNotNull { r -> FxDragDrop.rows[r.el.id]?.let { r.el.id to it } }
+        if (cand.isEmpty()) return null
+        val (to, b) = cand.firstOrNull { y >= it.second.top && y < it.second.bottom } ?: if (y < cand.first().second.top) cand.first() else cand.last()
+        val f = (y - b.top) / b.height.coerceAtLeast(1f)
+        return to to if (f < 0.3f) DropZone.ABOVE else if (f > 0.7f) DropZone.BELOW else DropZone.INTO
+    }
+    val drop = moving?.let { dropAt(it.first, it.second) }
     Column(
         modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)),
@@ -713,13 +727,47 @@ fun MiniHierarchy(
             val sel = el.id == selId
             // an effect dragged from the Effects tab is over this row: dropping it moves the effect here
             val hover = dragging && FxDragDrop.hover == el.id
+            val zone = drop?.takeIf { it.first == el.id }?.second
+            val mark = MaterialTheme.colorScheme.tertiary
             androidx.compose.runtime.DisposableEffect(el.id) { onDispose { FxDragDrop.rows.remove(el.id) } }
             Row(
                 Modifier.fillMaxWidth().height(22.dp)
                     .onGloballyPositioned { FxDragDrop.rows[el.id] = it.boundsInRoot() }
-                    .then(if (hover) Modifier.border(1.5.dp, MaterialTheme.colorScheme.tertiary, RoundedCornerShape(4.dp)) else Modifier)
+                    .then(if (hover || zone == DropZone.INTO) Modifier.border(1.5.dp, mark, RoundedCornerShape(4.dp)) else Modifier)
+                    // where the picked up row would land: a line at the upper / lower edge
+                    .drawWithContent {
+                        drawContent()
+                        if (zone == DropZone.ABOVE || zone == DropZone.BELOW) {
+                            val y = if (zone == DropZone.ABOVE) 1.dp.toPx() else size.height - 1.dp.toPx()
+                            drawLine(mark, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 2.dp.toPx())
+                        }
+                    }
+                    // dragged to the right: picked up, then moved by height
+                    .pointerInput(el.id) {
+                        var at: Float? = null
+                        var side = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { at = null; side = 0f },
+                            onDragEnd = {
+                                val m = moving
+                                moving = null
+                                if (m != null) dropAt(m.first, m.second)?.let { (to, z) -> vm.dropOn(m.first, to, z) }
+                            },
+                            onDragCancel = { moving = null },
+                        ) { change, dx ->
+                            side += dx
+                            val top = FxDragDrop.rows[el.id]?.top
+                            // to the left first: not a pick up
+                            if (top != null && (at != null || side > 0f)) {
+                                at = top + change.position.y
+                                moving = el.id to at!!
+                                change.consume()
+                            }
+                        }
+                    }
                     .background(
                         when {
+                            moving?.first == el.id -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
                             hover -> MaterialTheme.colorScheme.tertiaryContainer
                             sel -> MaterialTheme.colorScheme.primaryContainer
                             else -> androidx.compose.ui.graphics.Color.Transparent

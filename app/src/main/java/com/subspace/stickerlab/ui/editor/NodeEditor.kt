@@ -364,6 +364,9 @@ internal fun NodeEditorPanel(
     onClose: () -> Unit,
     onSave: () -> Unit = {},
     modifier: Modifier = Modifier,
+    /** Set = docked at this height (under the timeline); [dockResize] is then the grip's drag. */
+    dockHeight: androidx.compose.ui.unit.Dp? = null,
+    dockResize: Modifier = Modifier,
     thumbs: com.subspace.stickerlab.ui.editor.NodeThumbView = com.subspace.stickerlab.ui.editor.NodeThumbView(),
     onThumbs: ((selected: String?) -> Unit)? = null,
     /** Where the panel's top is (root px), as it is dragged. */
@@ -952,7 +955,7 @@ internal fun NodeEditorPanel(
 
     CompositionLocalProvider(LocalActionPanel provides actionPanel) {
     Surface(
-        modifier.fillMaxWidth().fillMaxHeight(if (landscape) 1f else heightFrac)
+        modifier.fillMaxWidth().then(if (dockHeight != null) Modifier.height(dockHeight) else Modifier.fillMaxHeight(if (landscape) 1f else heightFrac))
             .onGloballyPositioned { onTop(it.boundsInRoot().top) },
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
         tonalElevation = 4.dp, shadowElevation = 12.dp,
@@ -970,7 +973,7 @@ internal fun NodeEditorPanel(
                 // the grip (and in the normal mode the title): drag up / down for the panel's height (landscape: left / right for its width)
                 val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * density
                 Row(
-                    Modifier.fillMaxHeight().then(if (landscape) Modifier.sidePanelResize(com.subspace.stickerlab.data.AppPrefs.get(androidx.compose.ui.platform.LocalContext.current)) else Modifier.pointerInput(Unit) {
+                    Modifier.fillMaxHeight().then(if (landscape) Modifier.sidePanelResize(com.subspace.stickerlab.data.AppPrefs.get(androidx.compose.ui.platform.LocalContext.current)) else if (dockHeight != null) dockResize else Modifier.pointerInput(Unit) {
                         detectVerticalDragGestures { ch, dy -> ch.consume(); heightFrac = (heightFrac - dy / screenH).coerceIn(0.3f, 0.92f) }
                     }).padding(start = 2.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1532,7 +1535,7 @@ internal fun NodeEditorPanel(
             onPick = { def -> addNode(def, req); addReq = null },
             onDismiss = { if (addReq != null) { addReq = null; if (req.from != null || req.into != null) commit() } },
             modifier = modifier,
-            height = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * (if (landscape) 1f else heightFrac)).dp,
+            height = dockHeight ?: (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * (if (landscape) 1f else heightFrac)).dp,
         )
     }
     deleteAsk?.let { items ->
@@ -2061,6 +2064,8 @@ internal fun NodeEditorHost(
     open: Pair<String, String>?,
     onOpen: (Pair<String, String>?) -> Unit,
     modifier: Modifier = Modifier,
+    dockHeight: androidx.compose.ui.unit.Dp? = null,
+    dockResize: Modifier = Modifier,
     onSave: (Pair<String, String>) -> Unit = {},
     thumbs: androidx.compose.runtime.State<NodeThumbView>? = null,
     onThumbs: ((elId: String, modId: String, selected: String?) -> Unit)? = null,
@@ -2085,6 +2090,7 @@ internal fun NodeEditorHost(
     }
     NodeEditorPanel(
         mod, elId, doc, { nm, live -> set(elId, modId, nm, live) }, commit, onColor, onClose = { onOpen(null) }, onSave = { onSave(elId to modId) }, modifier = modifier,
+        dockHeight = dockHeight, dockResize = dockResize,
         thumbs = thumbs?.value ?: NodeThumbView(), onThumbs = onThumbs?.let { f -> { sel -> f(elId, modId, sel) } }, onTop = onPanelTop,
         sideNode = side?.takeIf { it.first == elId && it.second == modId }?.third,
         onSideNode = { node -> onSide(node?.let { Triple(elId, modId, it) }) },

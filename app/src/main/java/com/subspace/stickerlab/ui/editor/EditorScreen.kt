@@ -1,5 +1,13 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material.icons.filled.UnfoldLess
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import com.subspace.stickerlab.ui.common.rememberHoldMarks
 import com.subspace.stickerlab.ui.common.LocalHoldMarks
 import com.subspace.stickerlab.ui.common.holdHint
@@ -238,6 +246,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var resourceTab by rememberSaveable { mutableStateOf(0) }
     /** Layers tab's view: 0 = Hierarchy, 1 = Depth, 2 = Timeline. */
     var layersMode by rememberSaveable { mutableIntStateOf(0) }
+    /** Element tab's view ([ELEMENT_TRANSFORM]…). */
+    var elementPage by rememberSaveable { mutableIntStateOf(ELEMENT_TRANSFORM) }
     // the Depth view previews through the camera (depth only shows there)
     LaunchedEffect(layersMode, tab) { if (tab == EditorTab.LAYERS && layersMode == 1) vm.setCameraView(true) }
     var propPath by remember { mutableStateOf<String?>(null) }
@@ -390,9 +400,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     // under the timeline (the rig panel leaves the timeline free, so play / scrub still work while drawing bones)
     var timelineBottom by remember { mutableStateOf(0f) }
     val belowTimeline = with(density) { (screenBounds.bottom - timelineBottom).coerceAtLeast(0f).toDp() }
-    // the add-effect / add-motion menus: the bottom panel's room (below the timeline), at least enough to pick from
-    // (landscape: the whole right side)
-    val addMenuHeight = if (landscape) with(density) { screenBounds.height.toDp() }.takeIf { it > 0.dp } else if (timelineBottom <= 0f) null else maxOf(belowTimeline, ADD_MENU_MIN.dp)
+    // the add menus, the settings and the node editor dock right under the timeline
+    val dockHeight = belowTimeline.takeIf { !landscape && timelineBottom > 0f && it > 0.dp }
+    // the add-effect / add-motion menus: under the timeline (landscape: the whole right side)
+    val addMenuHeight = if (landscape) with(density) { screenBounds.height.toDp() }.takeIf { it > 0.dp } else dockHeight
     var settingsOpen by remember { mutableStateOf(false) }
     // the add menus' Test split: the preview in the upper half above the menu, the settings of what is tried under it
     var testSplit by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -487,6 +498,15 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 // undo / redo in the middle, away from back and save (as in StickerCreator)
                 title = {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // one switch for the buttons over the preview (transform tools and view buttons)
+                        if (ui.rigTool == null) {
+                            val shown = prefs.previewToolsShown || prefs.previewButtonsShown
+                            IconButton(onClick = {
+                                // hidden, no tool stays on unseen
+                                if (shown && ui.placing?.kind?.isElement == true) vm.startPlacing(null)
+                                vm.appPrefs.update { it.copy(previewToolsShown = !shown, previewButtonsShown = !shown) }
+                            }) { Icon(if (shown) Icons.Filled.UnfoldLess else Icons.Filled.UnfoldMore, if (shown) "Hide the preview's buttons" else "Show the preview's buttons") }
+                        }
                         IconButton(onClick = vm::undo, enabled = ui.canUndo) { Icon(Icons.AutoMirrored.Filled.Undo, "Undo") }
                         IconButton(onClick = vm::redo, enabled = ui.canRedo) { Icon(Icons.AutoMirrored.Filled.Redo, "Redo") }
                     }
@@ -675,42 +695,24 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             onClick = { backgroundOpen = !backgroundOpen }, onLongClick = { backgroundOpen = true }, narrow = side,
                         )
                     }
-                    // the buttons in the top corners: show / hide the transform tools (left) and the preview's buttons (right)
+                    // the buttons in the top corners: the transform tools (left) and the preview's buttons (right)
                     val toolsShown = prefs.previewToolsShown
                     val buttonsShown = prefs.previewButtonsShown
-                    val toolsToggle: @Composable () -> Unit = {
-                        CornerToggle(toolsShown, "transform tools", side, atEnd = false) {
-                            // hidden, no tool stays on unseen
-                            if (toolsShown && ui.placing?.kind?.isElement == true) vm.startPlacing(null)
-                            vm.appPrefs.update { it.copy(previewToolsShown = !toolsShown) }
-                        }
-                    }
-                    val buttonsToggle: @Composable () -> Unit = {
-                        CornerToggle(buttonsShown, "preview buttons", side, atEnd = true) { vm.appPrefs.update { it.copy(previewButtonsShown = !buttonsShown) } }
-                    }
                     if (side) {
-                        Column(Modifier.align(Alignment.TopStart).padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            toolsToggle()
-                            if (toolsShown) TransformToolBar(ui, vm, vertical = true)
-                        }
-                        Column(Modifier.align(Alignment.TopEnd).padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
-                            buttonsToggle()
-                            if (buttonsShown) Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) { previewButtons() }
-                        }
-                    } else Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        toolsToggle()
+                        if (toolsShown) Box(Modifier.align(Alignment.TopStart).padding(2.dp)) { TransformToolBar(ui, vm, vertical = true) }
+                        if (buttonsShown) Column(Modifier.align(Alignment.TopEnd).padding(2.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.End) { previewButtons() }
+                    } else Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (toolsShown) TransformToolBar(ui, vm)
                         // (scrolls sideways where the preview is too narrow for all of them)
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                            if (buttonsShown) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) { previewButtons() }
+                            if (buttonsShown) Row(Modifier.horizontalScroll(rememberScrollState())) { previewButtons() }
                         }
-                        buttonsToggle()
                     }
-                    if (prefs.showPerf) LiveScope { perfState.value?.let { PerfOverlay(it, Modifier.align(Alignment.TopStart).padding(start = if (side) 28.dp else 6.dp, top = if (side) 7.dp else 48.dp)) } }
+                    if (prefs.showPerf) LiveScope { perfState.value?.let { PerfOverlay(it, Modifier.align(Alignment.TopStart).padding(start = if (side) 34.dp else 6.dp, top = if (side) 7.dp else 48.dp)) } }
                     pickedName?.let { n ->
                         Surface(
                             shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.65f), contentColor = Color.White,
-                            modifier = Modifier.align(Alignment.TopStart).padding(start = if (side) 28.dp else 6.dp, top = if (side) 7.dp else 46.dp),
+                            modifier = Modifier.align(Alignment.TopStart).padding(start = if (side) 34.dp else 6.dp, top = if (side) 7.dp else 46.dp),
                         ) {
                             Text(n, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                         }
@@ -719,7 +721,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     LiveScope {
                         if (!ui.loaded || frameState.value == null || renderingState.value) {
                             // right of the transform bar (or of its corner button)
-                            CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(start = if (side) 50.dp else if (toolsShown) 192.dp else 34.dp, top = if (side) 14.dp else 14.dp).size(20.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(start = if (side) 34.dp else if (toolsShown) 180.dp else 10.dp, top = if (side) 14.dp else 14.dp).size(20.dp), strokeWidth = 2.dp)
                         }
                     }
                     jointGhost?.let { g ->
@@ -764,8 +766,15 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     Timeline(
                         playing = playing, index = indexState.value, frames = doc.output.frames, cached = cachedState.value,
                         onPlay = vm::setPlaying, onSeek = vm::seek,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(38.dp)
-                            .onGloballyPositioned { timelineBottom = it.boundsInRoot().bottom },
+                        // a thin line in the layout; what takes the finger reaches further up, over the preview
+                        modifier = Modifier.fillMaxWidth().onGloballyPositioned { timelineBottom = it.boundsInRoot().bottom }
+                            .layout { measurable, constraints ->
+                                val touch = TIMELINE_TOUCH.dp.roundToPx()
+                                val visible = TIMELINE_H.dp.roundToPx()
+                                val p = measurable.measure(constraints.copy(minHeight = touch, maxHeight = touch))
+                                layout(p.width, visible) { p.place(0, visible - touch) }
+                            }
+                            .padding(horizontal = 6.dp),
                     )
                 }
                 // icon tabs; tapping the open tab again switches its group off / on
@@ -775,14 +784,22 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     Modifier.width(18.dp).height(46.dp).panelResize(vm.appPrefs),
                     contentAlignment = Alignment.Center,
                 ) { GripDots(MaterialTheme.colorScheme.onSurfaceVariant) }
-                PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.weight(1f)) {
+                PrimaryTabRow(
+                    selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.weight(1f),
+                    // Layers and Element draw their own line, by their view switcher
+                    divider = { if (tab != EditorTab.LAYERS && tab != EditorTab.ELEMENT) androidx.compose.material3.HorizontalDivider() },
+                ) {
+                    val line = MaterialTheme.colorScheme.outlineVariant
                     tabs.forEach { t ->
                         val selected = tab == t
                         val groupOn = t.isOn?.invoke(ui) ?: true
                         // a group that is off is shown faded (only when it has something to switch)
                         // tap = open (again: on / off); hold = fold up every menu in it
                         Box(
-                            Modifier.height(46.dp).fillMaxWidth().alpha(if (groupOn || t.toggle == null) 1f else 0.4f)
+                            Modifier.height(46.dp).fillMaxWidth()
+                                // a tiny line between the tabs
+                                .drawBehind { if (t != tabs.first()) drawLine(line, Offset(0f, size.height * 0.25f), Offset(0f, size.height * 0.75f), 1.dp.toPx()) }
+                                .alpha(if (groupOn || t.toggle == null) 1f else 0.4f)
                                 .holdHint(t == tabs.first())
                                 .combinedClickable(
                                     onClick = {
@@ -869,7 +886,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 ) {
                     CompositionLocalProvider(LocalPropHost provides propHost, LocalBlendPreviews provides vm) { ProvideNodeEditor({ nodeEdit = it }) {
                         // which element the tabs edit
-                        if (tab in listOf(EditorTab.ELEMENT, EditorTab.MOTION, EditorTab.BONES, EditorTab.EFFECTS)) {
+                        // (the small hierarchy beside the panel already shows it: then only on the Element tab)
+                        if (tab == EditorTab.ELEMENT || (!prefs.miniHierarchy && tab in listOf(EditorTab.MOTION, EditorTab.BONES, EditorTab.EFFECTS))) {
                             ui.selected?.let { sel ->
                                 // the Effects tab: how many effects are on, of all (Bones not counted: own tab)
                                 val fx = if (tab == EditorTab.EFFECTS) sel.mods.filter { it.type != com.subspace.stickerlab.data.ModType.BEND } else null
@@ -904,9 +922,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         com.subspace.stickerlab.ui.common.Folds.scope = tab.name
                         when (tab) {
                             EditorTab.LAYERS -> {
+                                // the view switcher: under a tiny line, in landscape with the line under it
+                                if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
                                 com.subspace.stickerlab.ui.common.SegmentedBar(
                                     listOf("Hierarchy", "Depth", "Timeline", "Debug"), layersMode, Modifier.fillMaxWidth().padding(bottom = 4.dp),
                                 ) { layersMode = it }
+                                if (landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 4.dp))
                                 when (layersMode) {
                                     1 -> DepthPanel(ui, vm)
                                     3 -> FrameDebugPanel(ui, vm, indexState)
@@ -941,8 +962,20 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                         "finished picture. The camera button on its row in Layers previews through it; the eye switches it off.",
                                 )
                                 CameraLensPanel(ui, vm)
-                            } else TransformPanel(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }) {
-                                ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia)
+                            } else {
+                                val el = ui.selected
+                                // a panel and a folder have no anchor of their own
+                                val anchor = el != null && !el.kind.folderLike && el.kind != ElementKind.BACKGROUND
+                                val names = listOfNotNull("Transform", el?.kind?.label ?: "Element", "Anchor".takeIf { anchor })
+                                val page = elementPage.coerceAtMost(names.lastIndex)
+                                if (el != null) {
+                                    if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
+                                    com.subspace.stickerlab.ui.common.SegmentedBar(names, page, Modifier.fillMaxWidth().padding(bottom = 4.dp)) { elementPage = it }
+                                    if (landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 4.dp))
+                                }
+                                TransformPanel(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }, page = page) {
+                                    ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia)
+                                }
                             }
                             EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true }, onBones = { tab = EditorTab.BONES })
                             EditorTab.BONES -> BonesPanel(ui, vm)
@@ -1095,6 +1128,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 commit = vm::commit, onColor = openPathColor,
                 open = nodeEdit, onOpen = { nodeEdit = it },
                 modifier = panelPlace,
+                dockHeight = dockHeight, dockResize = Modifier.panelResize(vm.appPrefs),
                 thumbs = nodeThumbs, onThumbs = vm::requestNodeThumbs, onThumbsGone = { vm.releaseNodeThumbs(); nodeEditorTop = null },
                 onPanelTop = { nodeEditorTop = it }, onPreviewOff = vm::nodePreviewOff,
                 side = sidePreview?.let { Triple(it.elId, it.modId, it.node) },
@@ -1282,6 +1316,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 visible = settingsOpen,
                 onClose = { settingsOpen = false },
                 modifier = panelPlace,
+                height = dockHeight,
                 header = { Text("Settings", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
                 subHeader = { com.subspace.stickerlab.ui.home.SettingsTabs(settingsTab) { settingsTab = it } },
             ) {
@@ -1509,8 +1544,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
 private fun LiveScope(content: @Composable () -> Unit) = content()
 
 /**
- * Play / pause, a scrubber over the frames and the frame number; a thin yellow bar under the
- * scrubber marks the frames rendered already ([cached], one flag per frame).
+ * Play / pause, the frames as a thin line to scrub along and the frame number. The line lies at the
+ * bottom of [modifier]'s height, everything above it takes the finger too. Yellow parts of the line
+ * are rendered already ([cached], one flag per frame).
  */
 @Composable
 private fun Timeline(
@@ -1522,38 +1558,55 @@ private fun Timeline(
     onSeek: (Int) -> Unit,
     modifier: Modifier,
 ) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onPlay(!playing) }, modifier = Modifier.size(36.dp)) {
-            Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play")
-        }
-        Box(Modifier.weight(1f).height(38.dp).padding(horizontal = 6.dp)) {
-            FillSlider(
-                index.toFloat(), 0f..(frames - 1).coerceAtLeast(1).toFloat(),
-                onChange = { v -> onSeek(Math.round(v)) }, onCommit = {},
-                track = Tracks.Plain, modifier = Modifier.fillMaxSize(),
-            )
-            // the rendered frames: runs of cached frames as segments, just under the track
-            if (cached.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
-                val n = cached.size
-                val seg = size.width / n
-                val top = (size.height + 20f * density) / 2 + 2f * density
-                val h = 3f * density
-                val color = Color(0xFFFFD600).copy(alpha = 0.5f)
-                var j = 0
-                while (j < n) {
-                    if (!cached[j]) { j++; continue }
-                    val start = j
-                    while (j < n && cached[j]) j++
-                    drawRect(color, Offset(start * seg, top), Size((j - start) * seg, h))
-                }
+    val last = (frames - 1).coerceAtLeast(1)
+    val seek by androidx.compose.runtime.rememberUpdatedState(onSeek)
+    val accent = MaterialTheme.colorScheme.primary
+    val rest = MaterialTheme.colorScheme.outlineVariant
+    Row(modifier, verticalAlignment = Alignment.Bottom) {
+        Box(
+            Modifier.width(40.dp).fillMaxHeight().clickable(onClickLabel = if (playing) "Pause" else "Play") { onPlay(!playing) },
+            contentAlignment = Alignment.BottomCenter,
+        ) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", Modifier.size(TIMELINE_H.dp)) }
+        Canvas(
+            Modifier.weight(1f).fillMaxHeight().padding(horizontal = 6.dp)
+                .pointerInput(last) {
+                    fun at(x: Float) = seek(Math.round((x / size.width).coerceIn(0f, 1f) * last))
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        at(down.position.x)
+                        down.consume()
+                        do {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { if (it.pressed) { at(it.position.x); it.consume() } }
+                        } while (event.changes.any { it.pressed })
+                    }
+                },
+        ) {
+            val y = size.height - TIMELINE_H.dp.toPx() / 2
+            val h = 2.dp.toPx()
+            val x = size.width * index.coerceIn(0, last) / last
+            drawRect(rest, Offset(0f, y - h / 2), Size(size.width, h))
+            drawRect(accent, Offset(0f, y - h / 2), Size(x, h))
+            // the rendered frames: runs of cached frames, just under the line
+            val n = cached.size
+            var j = 0
+            while (j < n) {
+                if (!cached[j]) { j++; continue }
+                val start = j
+                while (j < n && cached[j]) j++
+                drawRect(Color(0xFFFFD600).copy(alpha = 0.6f), Offset(size.width * start / n, y + h / 2), Size(size.width * (j - start) / n, h))
             }
+            drawCircle(accent, 5.dp.toPx(), Offset(x, y))
         }
-        Text(
-            "${index + 1}/$frames", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(48.dp),
-        )
+        Box(Modifier.width(48.dp).height(TIMELINE_H.dp), contentAlignment = Alignment.Center) {
+            Text("${index + 1}/$frames", fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
+
+/** The timeline's height in the layout, and with the room above it that takes the finger too (dp). */
+private const val TIMELINE_H = 14
+private const val TIMELINE_TOUCH = 34
 
 /**
  * The transform tools over the preview as one bar (Free, Move, Rotate, Scale): tap one to use it on
@@ -1563,13 +1616,13 @@ private fun Timeline(
 private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Modifier, vertical: Boolean = false) {
     val el = ui.selected?.takeIf { !it.kind.folderLike && it.kind != ElementKind.BACKGROUND && it.kind != ElementKind.CAMERA }
     val active = ui.placing?.takeIf { it.kind.isElement && it.id == el?.id }?.kind
-    val shape = modifier.alpha(if (el == null) 0.4f else 1f)
+    val fill = previewButtonBrush(false)
     val tools: @Composable () -> Unit = {
         TRANSFORM_TOOLS.forEach { (k, label, icon) ->
             val on = k == active
+            // the finger's area (outer) is larger than what shows (inner)
             Box(
-                Modifier.size(width = if (vertical) 15.dp else 38.dp, height = 30.dp).clip(RoundedCornerShape(15.dp))
-                    .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
+                Modifier.size(width = if (vertical) 30.dp else 40.dp, height = if (vertical) 36.dp else 44.dp)
                     .clickable(enabled = el != null, onClickLabel = if (on) "Stop $label" else label) {
                         val e = el ?: return@clickable
                         if (on) vm.startPlacing(null) else {
@@ -1579,33 +1632,27 @@ private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, modifier: Modifi
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    icon, "$label tool", Modifier.size(if (vertical) 14.dp else 18.dp),
-                    tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
-                )
+                Box(
+                    Modifier.size(width = if (vertical) 16.dp else 36.dp, height = 28.dp).clip(RoundedCornerShape(14.dp))
+                        .background(if (on) previewButtonBrush(true) else SolidColor(Color.Transparent)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        icon, "$label tool", Modifier.size(if (vertical) 14.dp else 18.dp),
+                        tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
             }
         }
     }
-    if (vertical) Column(
-        shape.width(19.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) { tools() }
-    else Row(
-        shape.height(34.dp).clip(RoundedCornerShape(17.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) { tools() }
-}
-
-/** A button in one of the preview's top corners ([atEnd]: the right one): shows / hides the [what] there. */
-@Composable
-private fun CornerToggle(shown: Boolean, what: String, side: Boolean, atEnd: Boolean, onClick: () -> Unit) {
-    // the arrow points where they go: up into the corner or out of it, sideways when they sit in a row
-    val icon = when {
-        side -> if (shown) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown
-        shown == atEnd -> Icons.AutoMirrored.Filled.KeyboardArrowRight
-        else -> Icons.AutoMirrored.Filled.KeyboardArrowLeft
+    // one bar behind the tools, only as large as they look
+    val shape = modifier.alpha(if (el == null) 0.4f else 1f).drawBehind {
+        val w = if (vertical) 19.dp.toPx() else size.width - 4.dp.toPx()
+        val h = if (vertical) size.height - 6.dp.toPx() else 32.dp.toPx()
+        drawRoundRect(fill, Offset((size.width - w) / 2, (size.height - h) / 2), Size(w, h), CornerRadius(minOf(w, h) / 2))
     }
-    HoldIconButton(icon, (if (shown) "Hide the " else "Show the ") + what, false, onClick = onClick, narrow = true)
+    if (vertical) Column(shape.width(30.dp), horizontalAlignment = Alignment.CenterHorizontally) { tools() }
+    else Row(shape.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) { tools() }
 }
 
 /**
