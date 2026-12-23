@@ -15,6 +15,7 @@ import java.lang.ref.WeakReference
  * the plan dispatched to the GPU as a whole ([NodeGpu]) or run on the CPU ([NodeCpu]).
  */
 fun Effects.drawNodeFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+    if (NodeViews.current.get()?.draw(this, m, ctx, c) == true) return Effects.Out.DRAWN
     val g = m.graph ?: NodeDefaults.graph
     val plan = NodePlans.of(g, m)
     val env = NodeEnv(this, m, ctx)
@@ -104,6 +105,12 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     /** The Repeat node's pass now and how many there are ([drawNodeFx]). */
     var iter = 0f
     var iters = 1f
+
+    /** The images made so far, kept from pass to pass (what does not differ per pass is drawn once: [NodePlan.perPass]). */
+    internal var cpuTex: Array<NodeCpu.Tex?>? = null
+    internal var gpuTex: Array<Layer?>? = null
+    /** [GpuFx.drawn] when [gpuTex] was recorded. */
+    internal var gpuTexAt = 0
 
     /** The effects of Effect stack node [node] that are on (none: its image passes as it is). */
     fun stack(node: String): List<VisualMod> = (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty().filter { it.on && it.opacity > 0f }
@@ -207,10 +214,10 @@ object NodePlans {
     }
 
     /** What a plan depends on: the graph's structure [shape] (its hash worked out once) and its settings' values. */
-    private class Key(val shape: NodeGraph, val shapeHash: Int, val props: List<Int>) {
-        private val hash = shapeHash * 31 + props.hashCode()
+    private class Key(val shape: NodeGraph, val shapeHash: Int, val props: List<Int>, val views: List<String> = emptyList()) {
+        private val hash = (shapeHash * 31 + props.hashCode()) * 31 + views.hashCode()
         override fun hashCode() = hash
-        override fun equals(other: Any?) = other is Key && hash == other.hash && shapeHash == other.shapeHash && props == other.props && shape == other.shape
+        override fun equals(other: Any?) = other is Key && hash == other.hash && shapeHash == other.shapeHash && props == other.props && views == other.views && shape == other.shape
     }
 
     /**
@@ -227,6 +234,9 @@ object NodePlans {
         )
         val hash = shape.hashCode()
         val settings: List<Pair<String, Prop>> = g.nodes.flatMap { n -> NodeLib.of(n)?.props.orEmpty().map { p -> NodeGraph.key(n.id, p.key) to p } }
+        /** Values a node is built simpler for while they are 0 ([NodeDef.zero]): key and default. */
+        val zeros: List<Pair<String, Float>> = g.nodes.flatMap { n -> NodeLib.of(n)?.let { d -> d.zero.map { k -> NodeGraph.key(n.id, k) to (d.input(k)?.def?.get(0) ?: 0f) } }.orEmpty() }
+        fun props(m: VisualMod): List<Int> = settings.map { (k, p) -> value(p, m.params[k]) } + zeros.map { (k, d) -> if ((m.params[k] ?: d) == 0f) 1 else 0 }
         @Volatile var last: Pair<List<Int>, WeakReference<NodePlan>>? = null
     }
 
@@ -239,23 +249,41 @@ object NodePlans {
     }
 
     /** A node setting of [m]: its value, else the setting's default. */
-    fun prop(m: VisualMod, node: String, key: String): Int =
-        value((m.graph ?: NodeDefaults.graph).node(node)?.let { NodeLib.of(it) }?.prop(key), m.params[NodeGraph.key(node, key)])
+    fun prop(m: VisualMod, node: String, key: String): Int {
+        val def = (m.graph ?: NodeDefaults.graph).node(node)?.let { NodeLib.of(it) }
+        // whether a value is 0 now ([NodeDef.zero])
+        if (key.startsWith(ZERO)) {
+            val k = key.removePrefix(ZERO)
+            return if ((m.params[NodeGraph.key(node, k)] ?: def?.input(k)?.def?.get(0)) == 0f) 1 else 0
+        }
+        return value(def?.prop(key), m.params[NodeGraph.key(node, key)])
+    }
+
+    /** Before an input's key: asks [prop] whether its own value is 0. */
+    const val ZERO = "0?"
 
     fun of(g: NodeGraph, m: VisualMod): NodePlan {
         val memo = memo(g)
-        val props = memo.settings.map { (k, p) -> value(p, m.params[k]) }
+        val props = memo.props(m)
         // the same graph with the same settings (every frame of a playing scene): no lookup
         memo.last?.let { (p, plan) -> if (p == props) plan.get()?.let { return it } }
         val key = Key(memo.shape, memo.hash, props)
-        val plan = synchronized(cache) { cache[key] } ?: run {
-            val mm = if (m.graph == null) m.copy(graph = g) else m
-            val made = NodeCompiler.compile(g) { node, k -> prop(mm, node, k) }
-            // another thread may have made it meanwhile: one plan for all
-            synchronized(cache) { cache.getOrPut(key) { made } }
-        }
+        val plan = find(key, g, m)
         memo.last = props to WeakReference(plan)
         return plan
+    }
+
+    /** The plan of [g] that gives the results of nodes [views] too ([NodePlan.views]). */
+    fun ofViews(g: NodeGraph, m: VisualMod, views: List<String>): NodePlan {
+        val memo = memo(g)
+        return find(Key(memo.shape, memo.hash, memo.props(m), views), g, m)
+    }
+
+    private fun find(key: Key, g: NodeGraph, m: VisualMod): NodePlan = synchronized(cache) { cache[key] } ?: run {
+        val mm = if (m.graph == null) m.copy(graph = g) else m
+        val made = NodeCompiler.compile(g, key.views) { node, k -> prop(mm, node, k) }
+        // another thread may have made it meanwhile: one plan for all
+        synchronized(cache) { cache.getOrPut(key) { made } }
     }
 
     /**

@@ -421,6 +421,13 @@ internal fun DrawScope.drawWire(c: List<Offset>, style: Int, from: Color, to: Co
     drawPath(p, brush, style = Stroke(width = width * scale, cap = StrokeCap.Round, pathEffect = dots))
 }
 
+/** The box (canvas dp) wire [c] stays inside, a little bigger: a level or upright wire has a size too. */
+internal fun wireBox(c: List<Offset>, style: Int): Rect {
+    // a curve stays inside the box of its ends and handles
+    val pts = if (style == NodeGraph.WIRE_CURVED) curveHandles(c).let { (a, b) -> listOf(c.first(), a, b, c.last()) } else c
+    return Rect(pts.minOf { it.x }, pts.minOf { it.y }, pts.maxOf { it.x }, pts.maxOf { it.y }).inflate(1f)
+}
+
 /** The distance from [p] to polyline [l]. */
 internal fun distanceTo(l: List<Offset>, p: Offset): Float = l.zipWithNext().minOfOrNull { (a, b) -> segDist(a, b, p) } ?: Float.MAX_VALUE
 

@@ -436,10 +436,10 @@ object LayerHistory {
  */
 class ElementKeys(private val doc: AnimDoc) {
     private val bundles = Bundles(doc)
-    private val anchorText = doc.anchors.associate { a ->
+    private val anchorText: Map<String, Text> = lastAnchors?.takeIf { it.first === doc.anchors }?.second ?: doc.anchors.associate { a ->
         val t = json.encodeToString(com.subspace.stickerlab.data.Anchor.serializer(), a)
         a.id to Text(hash(t), literals(t))
-    }
+    }.also { lastAnchors = doc.anchors to it }
     private val motionFrom: Map<String, List<Element>> = doc.elements
         .filter { it.motionTarget == MotionTarget.OTHER && it.motion.anyOn && it.motion.targetId != it.id && doc.element(it.motion.targetId) != null && doc.shown(it) }
         .groupBy { it.motion.targetId }
@@ -509,6 +509,8 @@ class ElementKeys(private val doc: AnimDoc) {
     private class Text(val text: String, val refs: Set<String>)
 
     companion object {
+        /** The anchors' texts made last: a document with curves is a new one every frame, its anchors mostly the same list. */
+        @Volatile private var lastAnchors: Pair<List<com.subspace.stickerlab.data.Anchor>, Map<String, Text>>? = null
         private val json = Json { encodeDefaults = true }
 
         private val sha = ThreadLocal.withInitial { java.security.MessageDigest.getInstance("SHA-256") }

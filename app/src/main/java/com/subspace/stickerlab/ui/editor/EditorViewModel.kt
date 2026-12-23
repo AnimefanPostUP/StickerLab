@@ -1947,11 +1947,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun previewDoc(u: EditorUi): AnimDoc {
         val tool = u.rigTool
         val st = appPrefs.settings.value
-        if (tool == null && !u.solo && !st.performanceMode && u.nodeFocus == null) return u.doc
+        if (tool == null && !u.solo && !st.performanceMode && !st.draftPreview && u.nodeFocus == null) return u.doc
         val sel = u.selected?.id?.takeIf { it != AnimDoc.CAMERA_ID }
         val key = arrayOf<Any?>(
             u.doc, tool?.elementId, tool?.locked, tool?.mode == RigMode.ANIMATE, st.boneShowScene, st.boneHideChildren, if (tool == null && u.solo) sel else null,
-            st.performanceMode, if (st.performanceMode) u.openEffects else null, u.nodeFocus,
+            st.performanceMode, if (st.performanceMode) u.openEffects else null, u.nodeFocus, st.draftPreview,
         )
         synchronized(this) {
             val k0 = pvKey
@@ -1963,7 +1963,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             u.solo && sel != null -> u.doc.copy(solo = setOf(sel) + descendants(u.doc, sel))
             else -> u.doc
         }
-        val out = if (st.performanceMode) withoutHeavy(base, u.openEffects) else base
+        val full = if (st.performanceMode) withoutHeavy(base, u.openEffects) else base
+        val out = if (st.draftPreview) com.subspace.stickerlab.data.DraftPreview.of(full) else full
         synchronized(this) { pvKey = key; pvDoc = out }
         return out
     }
@@ -4281,12 +4282,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val r = nodeStillRenderer?.takeIf { it.size == px } ?: FrameRenderer(px).also { nodeStillRenderer = it }
             val srcSmall = StickerCache({ previews }) { el -> ceil(px * el.transform.size * 1.3f).toInt() }
             var shown = System.nanoTime()
-            for (id in ids) {
+            val stillKeys = ids.associateWith { id -> listOf(nt.signature(m, id), base, px, frame, frames).hashCode() }
+            val redraw = ids.filter { id -> nodeStillKeys[id] != stillKeys[id] || id !in stills }
+            // the graph runs once for all of them
+            val views = com.subspace.stickerlab.anim.NodeViews(modId, redraw)
+            for (id in redraw) {
                 kotlinx.coroutines.yield()
-                val key = listOf(nt.signature(m, id), base, px, frame, frames).hashCode()
-                if (nodeStillKeys[id] == key && id in stills) continue
+                val key = stillKeys.getValue(id)
                 val d = nt.doc(doc, elId, modId, id) ?: continue
-                val bmp = runCatching { r.render(srcSmall, d, frame, frames) }.getOrNull() ?: continue
+                val bmp = runCatching { com.subspace.stickerlab.anim.NodeViews.around(views) { r.render(srcSmall, d, frame, frames) } }.getOrNull() ?: continue
                 stills[id] = bmp.asImageBitmap()
                 nodeStillKeys[id] = key
                 val now = System.nanoTime()

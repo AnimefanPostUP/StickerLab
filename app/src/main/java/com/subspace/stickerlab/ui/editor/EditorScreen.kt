@@ -633,6 +633,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                         onClick = { vm.appPrefs.update(flip) },
                                     )
                                 item("Performance mode", prefs.performanceMode) { it.copy(performanceMode = !it.performanceMode) }
+                                item("Draft preview", prefs.draftPreview) { it.copy(draftPreview = !it.draftPreview) }
                                 item("Performance overlay", prefs.showPerf) { it.copy(showPerf = !it.showPerf) }
                                 item("Layer Pre Merging", prefs.combineAround) { it.copy(combineAround = !it.combineAround) }
                                 item("Exact distortions", prefs.exactPreview) { it.copy(exactPreview = !it.exactPreview) }

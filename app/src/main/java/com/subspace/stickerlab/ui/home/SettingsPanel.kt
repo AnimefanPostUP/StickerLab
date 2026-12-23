@@ -145,6 +145,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "Skip blurs and other heavy effects in the editor's preview (unless open in the FX tab; exports draw everything)", prefs.performanceMode, title = "Performance mode",
                 ) { v -> set { it.copy(performanceMode = v) } }
                 CompactToggle(
+                    "Motion blur with fewer copies, and per-pixel values in Effect stack nodes with fewer steps, in the editor's preview: faster, a bit coarser (exports draw everything)", prefs.draftPreview, title = "Draft preview",
+                ) { v -> set { it.copy(draftPreview = v) } }
+                CompactToggle(
                     "Stickers under warps drawn in the preview as exports draw them: sharper, no cut edges (slower; exports always do)", prefs.exactPreview, title = "Exact distortions",
                 ) { v -> set { it.copy(exactPreview = v) } }
                 CompactToggle(

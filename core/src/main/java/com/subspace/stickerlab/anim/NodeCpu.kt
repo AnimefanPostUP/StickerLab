@@ -38,7 +38,7 @@ object NodeCpu {
         val pos = HashMap<Int, Int>(list.size * 2).apply { list.forEachIndexed { i, id -> put(id, i) } }
         val last = IntArray(list.size) { -1 }
         for ((i, id) in list.withIndex()) for (a in ir.args[id]) pos[a]?.let { last[it] = maxOf(last[it], i) }
-        for (k in 0 until 4) pos[code.v[k]]?.let { last[it] = Int.MAX_VALUE }
+        for (v in code.all) for (k in 0 until 4) pos[v[k]]?.let { last[it] = Int.MAX_VALUE }
         // a projection keeps its operation's registers
         for (i in list.indices.reversed()) {
             val id = list[i]
@@ -75,8 +75,34 @@ object NodeCpu {
      * Field stage [code] over [w] × [h] pixels: straight ARGB. [vals] = the per-frame values,
      * [tex] = the images by index (null = transparent), [edge] = layer images clamp at their edge.
      */
-    fun field(ir: Ir, code: StageCode, vals: FloatArray, tex: Array<Tex?>, w: Int, h: Int, edge: Boolean): IntArray {
+    fun field(ir: Ir, code: StageCode, vals: FloatArray, tex: Array<Tex?>, w: Int, h: Int, edge: Boolean): IntArray =
+        fields(ir, code, vals, tex, w, h, edge)[0]
+
+    /** Pixels a thread gets at least: smaller pictures (the node cards' stills) are not worth handing out. */
+    private const val MIN_PART = 8 * TILE
+
+    /** Big pictures on several cores ([fields]). Debug switch (tests compare both). */
+    @Volatile var parallel = true
+
+    /** [field] for every field of [code] ([StageCode.all]), the picture shared out over the cores. */
+    fun fields(ir: Ir, code: StageCode, vals: FloatArray, tex: Array<Tex?>, w: Int, h: Int, edge: Boolean): List<IntArray> {
         val al = alloc(ir, code)
+        val res = code.all.map { IntArray(w * h) }
+        val total = w * h
+        val parts = minOf(total / MIN_PART, Runtime.getRuntime().availableProcessors())
+        if (parts < 2 || !parallel) part(ir, code, al, vals, tex, w, edge, res, 0, total)
+        else {
+            // whole tiles each; the shared pool: frames drawn at the same time do not add threads
+            val tiles = (total + TILE - 1) / TILE
+            java.util.stream.IntStream.range(0, parts).parallel().forEach { k ->
+                part(ir, code, al, vals, tex, w, edge, res, tiles * k / parts * TILE, minOf(tiles * (k + 1) / parts * TILE, total))
+            }
+        }
+        return res
+    }
+
+    /** The pixels [from] until [until] of [fields], on this thread. */
+    private fun part(ir: Ir, code: StageCode, al: Alloc, vals: FloatArray, tex: Array<Tex?>, w: Int, edge: Boolean, res: List<IntArray>, from: Int, until: Int) {
         val regs = Array(al.count) { FloatArray(TILE) }
         val bc = HashMap<Int, FloatArray>()
         fun uni(id: Int) = bc.getOrPut(id) { FloatArray(TILE).also { it.fill(vals[id]) } }
@@ -95,13 +121,11 @@ object NodeCpu {
                 else -> arrayOf(regs[al.reg[i]])
             }
         }
-        val outs = Array(4) { arr(code.v[it]) }
-        val res = IntArray(w * h)
+        val outs = code.all.map { v -> Array(4) { arr(v[it]) } }
         val tmp = FloatArray(4)
-        val total = w * h
-        var start = 0
-        while (start < total) {
-            val cnt = minOf(TILE, total - start)
+        var start = from
+        while (start < until) {
+            val cnt = minOf(TILE, until - start)
             for (i in 0 until n) {
                 val id = code.list[i]
                 val o = ir.ops[id]
@@ -110,15 +134,17 @@ object NodeCpu {
                 val out = outArr[i]
                 run(o, id, ir, a, out, cnt, start, w, tex, edge, tmp)
             }
-            val r = outs[0]; val g = outs[1]; val b = outs[2]; val aa = outs[3]
-            for (k in 0 until cnt) {
-                val alpha = clamp01(aa[k])
-                if (alpha <= 0f) { res[start + k] = 0; continue }
-                res[start + k] = (ch(alpha) shl 24) or (ch(clamp01(r[k])) shl 16) or (ch(clamp01(g[k])) shl 8) or ch(clamp01(b[k]))
+            for ((j, o) in outs.withIndex()) {
+                val px = res[j]
+                val r = o[0]; val g = o[1]; val b = o[2]; val aa = o[3]
+                for (k in 0 until cnt) {
+                    val alpha = clamp01(aa[k])
+                    if (alpha <= 0f) { px[start + k] = 0; continue }
+                    px[start + k] = (ch(alpha) shl 24) or (ch(clamp01(r[k])) shl 16) or (ch(clamp01(g[k])) shl 8) or ch(clamp01(b[k]))
+                }
             }
             start += cnt
         }
-        return res
     }
 
     private fun clamp01(v: Float) = if (v.isNaN() || v < 0f) 0f else if (v > 1f) 1f else v
@@ -216,7 +242,37 @@ object NodeCpu {
     /** [plan] on the CPU into [c]. */
     fun run(fx: Effects, plan: NodePlan, env: NodeEnv, vals: FloatArray, c: Canvas) {
         val w = fx.w; val h = fx.h
+        val tex = env.cpuTex ?: arrayOfNulls<Tex>(plan.ir.images.size).also { env.cpuTex = it }
+        stages(fx, plan, env, vals, tex, plan.run(env.copies.isNotEmpty()))
+        val px = if (plan.outImg >= 0) tex[plan.outImg]?.let { t -> if (t.layerLike) t.px else layerOf(env, t).px } else
+            field(plan.ir, plan.code(plan.out), vals, tex, w, h, env.edge)
+        if (px != null) c.drawBitmap(Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888), 0f, 0f, null)
+        for ((node, i) in env.copies) tex[i]?.let { t ->
+            env.copied(node, BitmapLayer(Bitmap.createBitmap((if (t.layerLike) t else layerOf(env, t)).px, w, h, Bitmap.Config.ARGB_8888)))
+        }
+    }
+
+    /** The results of [plan]'s [NodePlan.views] as pixels, by node id: every stage once, the fields in one go. */
+    fun views(fx: Effects, plan: NodePlan, env: NodeEnv, vals: FloatArray): Map<String, IntArray> {
+        val w = fx.w; val h = fx.h
         val tex = arrayOfNulls<Tex>(plan.ir.images.size)
+        val (images, fields) = plan.views.entries.partition { it.value.second >= 0 }
+        stages(fx, plan, env, vals, tex, plan.stagesFor(fields.map { it.value.first }, images.map { it.value.second }))
+        val out = HashMap<String, IntArray>()
+        for ((id, v) in images) out[id] = tex[v.second]?.let { t -> if (t.layerLike) t.px else layerOf(env, t).px } ?: IntArray(w * h)
+        if (fields.isNotEmpty()) {
+            val px = fields(plan.ir, plan.code(fields.map { it.value.first }), vals, tex, w, h, env.edge)
+            fields.forEachIndexed { i, (id, _) -> out[id] = px[i] }
+        }
+        return out
+    }
+
+    /**
+     * The images of [plan] read and its stages [run] drawn into [tex]. What [tex] holds from an
+     * earlier pass of a Repeat node stays, unless it differs per pass ([NodePlan.perPass]).
+     */
+    private fun stages(fx: Effects, plan: NodePlan, env: NodeEnv, vals: FloatArray, tex: Array<Tex?>, run: List<NodeStage>) {
+        val w = fx.w; val h = fx.h
         fun texOf(i: Int): Tex? {
             tex[i]?.let { return it }
             val t = when (val s = plan.ir.images[i]) {
@@ -234,18 +290,12 @@ object NodeCpu {
             return t
         }
         for (i in plan.ir.images.indices) if (plan.ir.images[i] !is ImgSrc.Stage) texOf(i)
-        for (st in plan.run(env.copies.isNotEmpty())) when (st) {
+        for (st in run) if (tex[st.out] == null || plan.perPass[(plan.ir.images[st.out] as ImgSrc.Stage).n]) when (st) {
             is NodeStage.Field -> tex[st.out] = Tex(field(plan.ir, plan.code(st.v), vals, tex, w, h, env.edge), w, h, true)
             is NodeStage.Blur -> tex[st.out] = blur(fx, env, texOf(st.src), plan.ir.images[st.src], vals[st.rx], vals[st.ry])
             is NodeStage.Stack -> tex[st.out] = stack(fx, env, texOf(st.src), plan.ir.images[st.src], env.stack(st.node, st.ov, vals))
             // a shader runs on the GPU only: here its first picture passes
             is NodeStage.Shader -> tex[st.out] = texOf(st.srcs[0])
-        }
-        val px = if (plan.outImg >= 0) tex[plan.outImg]?.let { t -> if (t.layerLike) t.px else layerOf(env, t).px } else
-            field(plan.ir, plan.code(plan.out), vals, tex, w, h, env.edge)
-        if (px != null) c.drawBitmap(Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888), 0f, 0f, null)
-        for ((node, i) in env.copies) texOf(i)?.let { t ->
-            env.copied(node, BitmapLayer(Bitmap.createBitmap((if (t.layerLike) t else layerOf(env, t)).px, w, h, Bitmap.Config.ARGB_8888)))
         }
     }
 

@@ -1169,12 +1169,18 @@ internal fun NodeEditorPanel(
                     // the dot grid, moving with the canvas
                     val step = 24f * density * zoom
                     if (step > 6f) {
+                        val dots = ArrayList<Offset>()
                         var x = pan.x % step; while (x < this.size.width) {
-                            var y = pan.y % step; while (y < this.size.height) { drawCircle(dot, (if (grid) 1.6f else 1.2f) * density, Offset(x, y)); y += step }
+                            var y = pan.y % step; while (y < this.size.height) { dots += Offset(x, y); y += step }
                             x += step
                         }
+                        // all in one go: hundreds of them, every frame the view moves
+                        drawPoints(dots, androidx.compose.ui.graphics.PointMode.Points, dot, strokeWidth = (if (grid) 3.2f else 2.4f) * density, cap = StrokeCap.Round)
                     }
+                    // what of the canvas is on screen, with room for a wire's glow and hops
+                    val sight = Rect(toWorld(Offset.Zero), toWorld(Offset(this.size.width, this.size.height))).inflate(12f)
                     for ((l, _, c, fromType, toType) in routes) {
+                        if (!wireBox(c, graph.styleOf(l)).overlaps(sight)) continue
                         val from = if (graph.plainWires) plain else typeColor(fromType)
                         val to = if (graph.plainWires) plain else typeColor(toType)
                         val bad = l in loops || l.to in errors

@@ -25,9 +25,13 @@ object NodeGpu {
     /** Draws [plan] into [c]; false = not on the GPU here (draw it on the CPU). */
     fun run(fx: Effects, plan: NodePlan, env: NodeEnv, vals: FloatArray, c: Canvas): Boolean {
         val g = fx as? GpuEffects ?: return false
-        val tex = arrayOfNulls<Layer>(plan.ir.images.size)
+        // the layers of a Repeat node's earlier passes, but not once this thread drew on the GPU on its
+        // own (an effect read back): that leaves the recorded layers empty ([GpuFx.drawn])
+        val drawn = GpuFx.drawn.get()!![0]
+        val tex = env.gpuTex?.takeIf { env.gpuTexAt == drawn } ?: arrayOfNulls<Layer>(plan.ir.images.size).also { env.gpuTex = it }
+        env.gpuTexAt = drawn
         plan.ir.images.forEachIndexed { i, s -> if (s == ImgSrc.Layer) tex[i] = env.ctx.layer }
-        for (st in plan.run(env.copies.isNotEmpty())) when (st) {
+        for (st in plan.run(env.copies.isNotEmpty())) if (tex[st.out] == null || plan.perPass[(plan.ir.images[st.out] as ImgSrc.Stage).n]) when (st) {
             is NodeStage.Field -> tex[st.out] = field(g, plan, plan.code(st.v), env, vals, tex)
             is NodeStage.Blur -> {
                 var l = layerOf(g, plan, st.src, env, tex)
@@ -45,6 +49,7 @@ object NodeGpu {
         }
         val res = if (plan.outImg >= 0) layerOf(g, plan, plan.outImg, env, tex) else field(g, plan, plan.code(plan.out), env, vals, tex)
         res.draw(c, 0f, 0f, null)
+        if (GpuFx.drawn.get()!![0] != drawn) env.gpuTex = null
         for ((node, i) in env.copies) env.copied(node, layerOf(g, plan, i, env, tex))
         return true
     }

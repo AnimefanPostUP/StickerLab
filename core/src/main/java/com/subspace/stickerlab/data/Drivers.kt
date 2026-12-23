@@ -111,6 +111,29 @@ object Drivers {
      */
     fun apply(doc: AnimDoc, t: Float): AnimDoc {
         if (doc.drivers.isEmpty()) return doc
+        // the same moment of the same document is asked for again and again (each render thread, the
+        // blur and trail copies of every frame): one result, so what is kept per document instance
+        // (layer keys, evaluations) is reused
+        val k = t.toRawBits()
+        synchronized(kept) {
+            if (keptOf?.get() !== doc) { kept.clear(); keptOf = java.lang.ref.WeakReference(doc) }
+            kept[k]?.let { return it }
+        }
+        val out = driven(doc, t)
+        synchronized(kept) {
+            if (keptOf?.get() !== doc) return out
+            return kept.getOrPut(k) { out }
+        }
+    }
+
+    /** The moments of the document asked for last ([keptOf]), the most recent [MAX_KEPT] of them. */
+    private val kept = object : LinkedHashMap<Int, AnimDoc>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, AnimDoc>?) = size > MAX_KEPT
+    }
+    private var keptOf: java.lang.ref.WeakReference<AnimDoc>? = null
+    private const val MAX_KEPT = 256
+
+    private fun driven(doc: AnimDoc, t: Float): AnimDoc {
         var d = doc.copy(drivers = emptyList())
         var any = false
         for (dr in doc.drivers) {

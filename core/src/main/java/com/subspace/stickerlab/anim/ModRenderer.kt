@@ -361,6 +361,10 @@ abstract class Effects(val w: Int, val h: Int) {
             val next = if (res != null) putResult(cur.layer, res, blend, m.opacity) else endResult(cur.layer, clip, blend, m.opacity)
             FramePerf.add("fx ${m.type}", System.nanoTime() - t0)
             debugFx.get()?.invoke(m, System.nanoTime() - t0)
+            // an effect that cannot join the chain: the element is drawn again as a picture, whatever
+            // comes after it ([FrameRenderer]); those effects need not be recorded for nothing (not in an
+            // Effect stack node's effects: a grab pass may keep their result)
+            if (depth == 0 && ShaderChain.active && cur.layer is ShaderLayer && next !is ShaderLayer) return next
             if (next !== cur.layer) cur = cur.withLayer(next)
         }
         return cur.layer
