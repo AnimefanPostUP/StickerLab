@@ -548,6 +548,8 @@ data class VisualMod(
     val gradientVar: String? = null,
     /** On the screen: drawn after the camera, not moved or zoomed by it ([ScreenSpace]); null = as its type is by default. */
     val screen: Boolean? = null,
+    /** Its things (stars, rocks, balloons) repeat over all the camera sees ([com.subspace.stickerlab.anim.SceneReach.hasElements]). */
+    val repeat: Boolean = false,
     /** Node effect ([ModType.NODE_FX]): its graph (null = [NodeDefaults.graph]); its values are in [params] / [colors]. */
     val graph: NodeGraph? = null,
     /** Imported shader effect ([ModType.SHADER_FX]): the Shadertoy-style GLSL it runs and which constants it exposes; its settings are in [params] / [colors]. */

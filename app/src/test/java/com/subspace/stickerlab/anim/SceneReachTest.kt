@@ -24,9 +24,9 @@ class SceneReachTest {
     private val n = 200
     private val cam = Element(id = AnimDoc.CAMERA_ID, kind = ElementKind.CAMERA, lens = mapOf("fov" to 0.8f, "spread" to 0.5f))
 
-    private fun frame(t: ModType, zoomed: Boolean = true): IntArray {
+    private fun frame(t: ModType, zoomed: Boolean = true, repeat: Boolean = false): IntArray {
         val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-        val e = Element(id = "p", kind = ElementKind.BACKGROUND, mods = listOf(VisualMod.create(t).copy(screen = false)), transform = Transform(depth = if (zoomed) 0.35f else 0f))
+        val e = Element(id = "p", kind = ElementKind.BACKGROUND, mods = listOf(VisualMod.create(t).copy(screen = false, repeat = repeat)), transform = Transform(depth = if (zoomed) 0.35f else 0f))
         val camera = if (zoomed) cam else Element(id = AnimDoc.CAMERA_ID, kind = ElementKind.CAMERA)
         FrameRenderer(n).render({ null }, AnimDoc(version = 2, elements = listOf(e), camera = camera), 0.3f, out, cameraView = true)
         // to look at
@@ -52,5 +52,19 @@ class SceneReachTest {
         // one sky colour across the top, not rows of copies
         assertTrue((0 until n).all { apart(px[n + it], px[n + n / 2]) <= 3 })
         assertTrue((0 until n / 4).all { apart(px[it * n + n / 2], px[n + n / 2]) <= 3 })
+    }
+
+    @Test fun thingsRepeatOnlyWhenAsked() {
+        // the old frame, as the camera shows it from further off
+        val k = com.subspace.stickerlab.data.LensSpecs.depthScale(0.8f, 0.85f, 0f)
+        val lo = (n / 2f - n * k / 2).toInt() - 12; val hi = (n / 2f + n * k / 2).toInt() + 12
+        fun outside(px: IntArray) = (0 until n * n).count { (it % n !in lo..hi || it / n !in lo..hi) && px[it] ushr 24 > 40 }
+        for (t in listOf(ModType.BALLOONS, ModType.STARFIELD, ModType.LOWPOLY_ROCKS)) {
+            assertTrue("$t repeats by itself", outside(frame(t)) < outside(frame(t, repeat = true)) / 2)
+        }
+        // the sea and the sky of the ships go on without more ships
+        assertTrue(frame(ModType.SHIPS_SAILING).all { it ushr 24 == 255 })
+        // weather covers everything either way
+        assertTrue(outside(frame(ModType.RAIN)) > 0)
     }
 }

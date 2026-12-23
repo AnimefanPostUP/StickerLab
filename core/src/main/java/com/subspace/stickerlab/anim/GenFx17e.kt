@@ -528,7 +528,10 @@ fun GenReg.seventeenthFxE() {
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * (0.3f + 0.5f * p("horizon"))
             sky(c, p, RectF(fl.left, fl.top, fl.right, hy), 0xFF8FC8F0.toInt(), 0xFFE8F5FC.toInt())
-            fill(p, 0xFF2F7AB0.toInt()); c.drawRect(fl.left, hy, fl.right, fl.bottom, p)
+            // ships once: the sea goes on as far as the camera sees
+            val wide = ctx.view?.takeIf { SceneReach.skyPass.get() == SceneReach.WIDE_SKY }
+            val sea = if (wide == null) RectF(fl.left, hy, fl.right, fl.bottom) else RectF(min(wide.left, fl.left), hy, max(wide.right, fl.right), max(wide.bottom, fl.bottom))
+            fill(p, 0xFF2F7AB0.toInt()); c.drawRect(sea, p)
             for (k in 0 until i("count")) {
                 val q = fr(n * t + k.toFloat() / i("count")); val dir = if (k % 2 == 0) 1f else -1f; val s = fmin * (0.05f + 0.04f * (k % 3))
                 val x = if (dir > 0) lerp(fl.left - s * 2, fl.right + s * 2, q) else lerp(fl.right + s * 2, fl.left - s * 2, q); val y = hy + s * 0.3f + (k % 3) * fl.height() * 0.05f

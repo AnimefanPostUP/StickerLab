@@ -25,6 +25,26 @@ enum class SceneReach {
     companion object {
         fun of(t: ModType): SceneReach? = BY_TYPE[t]
 
+        /**
+         * Effects made of single things, which repeat only when asked
+         * ([com.subspace.stickerlab.data.VisualMod.repeat]). Weather and the like (rain, snow,
+         * confetti) always covers all the camera sees.
+         */
+        fun hasElements(t: ModType): Boolean = t in ELEMENTS
+
+        private val ELEMENTS = setOf(
+            ModType.STARFIELD, ModType.BALLOONS, ModType.PAPER_PLANES, ModType.SHOOTING_STARS, ModType.METEOR_STRIKE,
+            ModType.TUMBLEWEED, ModType.JELLYFISH, ModType.BIRDS_FLYING, ModType.FISH_SCHOOL, ModType.PARTY_POPPERS,
+            ModType.FIREWORKS, ModType.DRIFTING_CLOUDS, ModType.FLYING_DEBRIS, ModType.RUBBLE_FALL, ModType.GLASS_BURST,
+            ModType.PAPER_STORM, ModType.FLOATING_CRATES, ModType.FLYING_BOOKS, ModType.TORNADO, ModType.CARS_PASSING,
+            ModType.PLANES_FLYBY, ModType.HOT_AIR_BALLOONS, ModType.SHIPS_SAILING, ModType.FREIGHT_TRAIN,
+            ModType.HELICOPTERS, ModType.KITES, ModType.FLOATING_ISLANDS, ModType.GEARS, ModType.SKY_LANTERNS,
+            ModType.FLOATING_SHAPES, ModType.LOWPOLY_ROCKS, ModType.TOY_BLOCKS, ModType.SPINNING_COINS,
+            ModType.BOUNCING_BALLS, ModType.ASTEROID_BELT, ModType.SPACE_DEBRIS, ModType.COMET_FLYBY,
+            ModType.ROCKET_FLYBY, ModType.UFO_FLYBY, ModType.METEOR_SHOWER, ModType.WARP_SPEED, ModType.POPCORN,
+            ModType.CANDLES, ModType.GROUND_FIRES, ModType.STEAM_VENTS,
+        )
+
         /** While a [SCATTERED] scene is drawn: [WIDE_SKY] for the first copy, [NO_SKY] for the others; else 0. */
         val skyPass = ThreadLocal<Int>()
         const val WIDE_SKY = 1

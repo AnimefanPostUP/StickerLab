@@ -382,6 +382,14 @@ abstract class Effects(val w: Int, val h: Int) {
      */
     private fun drawInView(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val v = ctx.view ?: return draw(m, ctx, c)
+        if (!m.repeat && SceneReach.hasElements(m.type)) {
+            // its things once; a sky of its own still goes on as far as the camera sees
+            // (Sailing ships carries its sky and sea on itself)
+            try {
+                SceneReach.skyPass.set(SceneReach.WIDE_SKY)
+                return draw(m, ctx, c)
+            } finally { SceneReach.skyPass.set(0) }
+        }
         SceneReach.of(m.type)?.let { return drawScene(m, ctx, c, v, it) }
         if (m.spec.group != ModGroup.OVERLAY || m.spec.blend == ModBlend.REPLACE) return draw(m, ctx, c)
         // borders frame the frame once (they also draw the element: repeating them would repeat it)
