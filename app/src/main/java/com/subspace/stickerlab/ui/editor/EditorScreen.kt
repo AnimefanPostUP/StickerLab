@@ -327,7 +327,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var colorCur by remember { mutableIntStateOf(0) }
     var eyedrop by remember { mutableStateOf<ColorRequest?>(null) }
     fun openColor(r: ColorRequest) {
-        if (colorReq != null && colorReq !== r) vm.commit()
+        // (between the colors of an effect being tried: no undo step until it is kept)
+        if (colorReq != null && colorReq !== r && r.siblings == null) vm.commit()
         colorCur = r.original; colorReq = r; eyedrop = null
     }
     fun cancelColor() { colorReq?.let { it.apply(it.original, true) }; colorReq = null; eyedrop = null }
@@ -344,6 +345,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     }
     /** The bubbles of the colors that go with [r]'s (live: in their colors now). */
     fun siblingsOf(r: ColorRequest): List<com.subspace.stickerlab.ui.common.ColorSibling> {
+        r.siblings?.let { return it() }
         val path = r.path ?: return emptyList()
         val group = Props.colorGroup(doc, path)
         if (group.size < 2) return emptyList()
