@@ -111,4 +111,24 @@ class ElementKeysTest {
         val pre = { d: AnimDoc -> ElementKeys(d).prefixKey("c", d.element("c")!!.mods.take(1)) }
         assertNotEquals(pre(base), pre(base.edit("a") { it.copy(transform = it.transform.copy(x = 0.9f)) }))
     }
+
+    @Test
+    fun theFinishedLayerFromBeforeAnEffectWasAddedIsFound() {
+        // B with a glow; then an outline is added on top, or below it
+        val glow = base.edit("b") { it.copy(mods = listOf(VisualMod("g", ModType.GLOW))) }
+        assertEquals(keys(glow)["b"], ElementKeys(stack).keyWithout("b", setOf("o")))
+        assertEquals(keys(base)["b"], ElementKeys(stack).keyWithout("b", setOf("g", "o")))
+        assertNotEquals(keys(glow)["b"], ElementKeys(stack).keyWithout("b", setOf("g")))
+        // the color adjustment, added after
+        val bright = glow.edit("b") { it.copy(adjust = com.subspace.stickerlab.data.ColorAdjust(brightness = 0.4f)) }
+        assertEquals(keys(glow)["b"], ElementKeys(bright).keyWithout("b", setOf("adjust")))
+        // A, which others follow and hang on, and C, anchored to it
+        val a = base.edit("a") { it.copy(mods = listOf(VisualMod("s", ModType.WAVE))) }
+        assertEquals(keys(base)["a"], ElementKeys(a).keyWithout("a", setOf("s")))
+        // moved as well: another layer
+        val moved = stack.edit("b") { it.copy(transform = it.transform.copy(x = 0.1f)) }
+        assertNotEquals(keys(glow)["b"], ElementKeys(moved).keyWithout("b", setOf("o")))
+        // an effect that is not its own (an FX Bundle's): not known
+        assertEquals(null, ElementKeys(stack).keyWithout("b", setOf("o", "other")))
+    }
 }

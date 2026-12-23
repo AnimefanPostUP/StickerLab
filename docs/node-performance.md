@@ -88,6 +88,15 @@ runtime shader may not grow past a fixed size with its loops written out ("progr
 Circle packing, Downpour, Pixel outline and Sketch layers had one that never compiled and were
 drawn on the CPU; they are chains now. `FastShadersTest.everyShaderCompiles` finds such a shader.
 
+### An effect added on top
+
+The editor draws an added or tried effect onto what is kept of the element (`FrameRenderer.kept`):
+its finished layer from before (`ElementKeys.keyWithout`), or the longest start of its effect stack.
+The effects below run again only when none of that is kept, or when it was kept with less room around
+the frame than the new effect needs. Moments of a moving element are drawn once and not kept (keeping
+each costs graphics memory), so there the first effect tried draws the ones below it once more and
+keeps them for the next. Settings -> Debug: "Add an effect ..." and "Try three effects ...".
+
 ## Loop optimizer and project benchmark
 
 `core/.../anim/LoopPeriod.kt` finds what repeats within the loop (an effect with 3 cycles, a motion

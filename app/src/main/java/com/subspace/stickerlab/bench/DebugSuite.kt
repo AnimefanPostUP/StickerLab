@@ -387,6 +387,39 @@ class DebugSuite(internal val size: Int = 400) {
         listOf(GLink("e", "color", "c", "color"), GLink("n", "fac", "c", "bright"), GLink("c", "color", "o", "color")),
     ), mapOf("n.detail" to 6f))), sz = 0.8f))
 
+    /**
+     * Effects put on top of a selected sticker with some already ([LayerHistory.ontoKept]): the loop
+     * is drawn as the editor does, once before ([kept]: until its layers are kept), then once with
+     * each of [added] on top; the time per frame of those.
+     */
+    private fun adding(name: String, move: MotionSettings, kept: Boolean, vararg added: ModType) = Case(name) {
+        if (!GpuFx.available || !LayerCache.available) return@Case Result(Status.SKIP, "no kept layers here")
+        val before = doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(ModType.OUTLINE, ModType.RELIGHT, ModType.BLUR, ModType.SHADOW).map { VisualMod.create(it) }))
+        val after = added.map { t -> val m = VisualMod.create(t); before.updateElement("s") { it.copy(mods = it.mods + m) } }
+        val focus = LayerHistory.focus
+        fun run(on: Boolean): Pair<Double, IntArray> {
+            LayerHistory.ontoKept = on
+            fresh(); LayerHistory.focus = "s"
+            val r = renderer(true, keep = true)
+            // (nothing is kept of an element changed a moment ago)
+            r.render(sticker, before, 0, frames); Thread.sleep(LayerHistory.ACTIVE_MS + 50)
+            repeat(if (kept) 2 else 1) { loop(r, before) }
+            val took = after.sumOf { loop(r, it) } / after.size
+            return took to pixels(r.render(sticker, after.last(), 5, frames))
+        }
+        try {
+            run(false) // shaders are prepared the first time
+            val best = DoubleArray(2) { Double.MAX_VALUE }
+            val seen = Worst(); var worst = 0f; var shown = 0
+            repeat(4) { k ->
+                val (a, b) = if (k % 2 == 0) run(false).let { it to run(true) } else run(true).let { run(false) to it }
+                best[0] = minOf(best[0], a.first); best[1] = minOf(best[1], b.first)
+                worst = maxOf(worst, differ(a.second, b.second, 2)); seen.offer(a.second, b.second, size); shown = maxOf(shown, b.second.count { (it ushr 24) > 20 })
+            }
+            check(seen.share(CLEARLY) <= 0.5f && shown > 0, "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + if (shown == 0) "; NOTHING DRAWN" else "", seen)
+        } finally { LayerHistory.ontoKept = true; LayerHistory.focus = focus; fresh() }
+    }
+
     /** The node editor's stills of a graph of [n] nodes in a row: each drawn alone, and all from one run. */
     private fun stills(n: Int) = Case("Node pictures, $n nodes") {
         val nodes = (0 until n).map { GNode("r$it", "bright_contrast") }
@@ -463,6 +496,9 @@ class DebugSuite(internal val size: Int = 400) {
             shortcut("Bones: weights kept", boned(12f)) { MeshWeights.on = it },
             shortcut("Exact distortions: chain that breaks", driven, exact = true) { ShaderChain.stopEarly = it },
             shortcut("Curves: kept documents", driven.updateElement("s") { it.copy(motion = move, mods = listOf(VisualMod.create(ModType.MOTION_BLUR), wave)) }) { Drivers.keep = it },
+            adding("Add an effect to a still sticker", MotionSettings(), true, ModType.GLOW),
+            adding("Add an effect to a moving sticker", move, true, ModType.WAVE),
+            adding("Try three effects one after the other", move, false, ModType.GLOW, ModType.WAVE, ModType.HUE_CYCLE),
             stills(5), stills(25),
             draft("motion blur", doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(VisualMod.create(ModType.MOTION_BLUR).let { it.copy(params = it.params + ("samples" to 16f)) })))),
             draft("per-pixel Effect stack", doc(shape("a", 0.5f, listOf(nodeFx(stackG)), sz = 0.7f))),
