@@ -58,20 +58,23 @@ object Weights {
         }
         val sx = res / (m.x1 - m.x0).coerceAtLeast(1e-4f)
         val sy = res / (m.y1 - m.y0).coerceAtLeast(1e-4f)
-        return Skin { x, y, out ->
-            out.fill(0f)
-            val gx = ((x / s - m.x0) * sx - 0.5f).coerceIn(0f, res - 1f)
-            val gy = ((y / s - m.y0) * sy - 0.5f).coerceIn(0f, res - 1f)
-            val ix = gx.toInt().coerceAtMost(maxOf(0, res - 2)); val iy = gy.toInt().coerceAtMost(maxOf(0, res - 2))
-            val fx = gx - ix; val fy = gy - iy
-            for ((cx, cy, w) in arrayOf(Triple(ix, iy, (1 - fx) * (1 - fy)), Triple(ix + 1, iy, fx * (1 - fy)), Triple(ix, iy + 1, (1 - fx) * fy), Triple(ix + 1, iy + 1, fx * fy))) {
-                if (w <= 0f || cx >= res || cy >= res) continue
-                val base = (cy * res + cx) * ch
-                for (c in 0 until ch) out[idx[c]] += f[base + c] * w
+        return object : Skin {
+            override val key = m to s
+            override fun weights(x: Float, y: Float, out: FloatArray) {
+                out.fill(0f)
+                val gx = ((x / s - m.x0) * sx - 0.5f).coerceIn(0f, res - 1f)
+                val gy = ((y / s - m.y0) * sy - 0.5f).coerceIn(0f, res - 1f)
+                val ix = gx.toInt().coerceAtMost(maxOf(0, res - 2)); val iy = gy.toInt().coerceAtMost(maxOf(0, res - 2))
+                val fx = gx - ix; val fy = gy - iy
+                for ((cx, cy, w) in arrayOf(Triple(ix, iy, (1 - fx) * (1 - fy)), Triple(ix + 1, iy, fx * (1 - fy)), Triple(ix, iy + 1, (1 - fx) * fy), Triple(ix + 1, iy + 1, fx * fy))) {
+                    if (w <= 0f || cx >= res || cy >= res) continue
+                    val base = (cy * res + cx) * ch
+                    for (c in 0 until ch) out[idx[c]] += f[base + c] * w
+                }
+                var sum = 0f
+                for (v in out) sum += v
+                if (sum <= 1e-5f) { out.fill(0f); out[body] = 1f } else for (i in out.indices) out[i] /= sum
             }
-            var sum = 0f
-            for (v in out) sum += v
-            if (sum <= 1e-5f) { out.fill(0f); out[body] = 1f } else for (i in out.indices) out[i] /= sum
         }
     }
 

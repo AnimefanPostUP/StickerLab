@@ -367,6 +367,9 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         return true
     }
 
+    override fun copies(layer: Layer, copies: List<CopyAt>, plus: Boolean): Layer? =
+        if (GpuFast.copies) MovedCopies.draw(this, layer, copies, plus) else null
+
     /** [g]² cells of [verts] textured with [bmp]'s area [x0], [y0] – [x1], [y1] (as drawBitmapMesh of that crop). */
     private fun meshFrom(c: Canvas, bmp: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray) {
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true

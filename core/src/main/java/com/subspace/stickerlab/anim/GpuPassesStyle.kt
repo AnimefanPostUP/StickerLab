@@ -12,8 +12,8 @@ import com.subspace.stickerlab.data.ModType
  * by a bevel height map built from the inside distance as [Gx.heightOf] does (dome profile, then a
  * small blur: here 3 x 3 taps), its normal from finite differences of that height.
  *
- * Not ported: NEON_TUBE (needs the distance both inside and outside, a pack holds only one) and
- * NEON_EDGES (a wide blur of the edge map: no faithful sparse version).
+ * Not ported: NEON_TUBE (needs the distance both inside and outside: [GpuDistance.both] has them now).
+ * NEON_EDGES is in [GpuPassesEdges].
  */
 object GpuPassesStyle {
     /** Height map, normal, light and gradient helpers shared by the material looks (bodies use [dist] inside). */

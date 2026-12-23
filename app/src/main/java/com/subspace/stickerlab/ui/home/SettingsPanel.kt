@@ -151,7 +151,7 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "Finished frames stay on the graphics chip, fewer copies between effects. Looks exactly the same; Debug > Speedups compares", prefs.fastGpu, title = "Fast GPU paths",
                 ) { v -> set { it.copy(fastGpu = v) } }
                 CompactToggle(
-                    "Glare, Bones and large Node effects take shorter ways that can differ faintly (mostly on edges and glows), in the editor and in exports", prefs.fastApproximate, title = "Fast approximate effects",
+                    "Glare, Bones, motion blur, trails, reflections, Shadow tendrils, Neon edges, Relight and large Node effects take shorter ways that can differ faintly (mostly on edges and glows), in the editor and in exports", prefs.fastApproximate, title = "Fast approximate effects",
                 ) { v -> set { it.copy(fastApproximate = v) } }
                 CompactToggle(
                     "Stickers under warps drawn in the preview as exports draw them: sharper, no cut edges (slower; exports always do)", prefs.exactPreview, title = "Exact distortions",

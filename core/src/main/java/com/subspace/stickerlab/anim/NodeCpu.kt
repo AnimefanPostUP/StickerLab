@@ -83,6 +83,8 @@ object NodeCpu {
 
     /** Big pictures on several cores ([fields]). Debug switch (tests compare both). */
     @Volatile var parallel = true
+    /** The element read at the pixel's own place is copied, not sampled. Debug switch for A/B runs. */
+    @Volatile var texels = true
 
     /** [field] for every field of [code] ([StageCode.all]), the picture shared out over the cores. */
     fun fields(ir: Ir, code: StageCode, vals: FloatArray, tex: Array<Tex?>, w: Int, h: Int, edge: Boolean): List<IntArray> {
@@ -199,6 +201,17 @@ object NodeCpu {
             Op.SAMPLE -> {
                 val t = tex.getOrNull(ir.aux[id])
                 val mode = ir.aux2[id]
+                // the pixel's own place in a picture of the frame's size: read as it is ([sample] gives just that there)
+                if (texels && t != null && t.w == w && start + n <= t.px.size && ir.ops[ir.args[id][0]] == Op.X && ir.ops[ir.args[id][1]] == Op.Y) {
+                    val o0 = out[0]; val o1 = out[1]; val o2 = out[2]; val o3 = out[3]
+                    for (i in 0 until n) {
+                        val c = t.px[start + i]
+                        if ((c ushr 24) == 0) { o0[i] = 0f; o1[i] = 0f; o2[i] = 0f; o3[i] = 0f; continue }
+                        val al = (c ushr 24) / 255f
+                        o0[i] = ((c shr 16) and 0xFF) / 255f * al / al; o1[i] = ((c shr 8) and 0xFF) / 255f * al / al; o2[i] = (c and 0xFF) / 255f * al / al; o3[i] = al
+                    }
+                    return
+                }
                 for (i in 0 until n) {
                     if (t == null) { for (k in 0 until 4) out[k][i] = 0f; continue }
                     sample(t, a[0][i], a[1][i], mode shr 1, (mode and 1) == 1, edge && t.layerLike, tmp)

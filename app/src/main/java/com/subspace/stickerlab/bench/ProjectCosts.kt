@@ -64,6 +64,8 @@ private fun DebugSuite.speed(p: Project): DebugSuite.Result {
     val editor = renderer(gpu, keep = true, size = p.size)
     val cold = play(editor)
     val warm = play(editor)
+    // what the second loop kept is there now: this is how it goes on playing
+    val steady = play(editor)
     val info = LoopPeriod.of(p.doc, p.size, p.src)
     val export = p.doc.output.size
     val exported = if (export == p.size) null else {
@@ -79,7 +81,7 @@ private fun DebugSuite.speed(p: Project): DebugSuite.Result {
     return DebugSuite.Result(
         DebugSuite.Status.INFO,
         "${if (gpu) "GPU" else "CPU"} ${p.size}px, $n frames · nothing kept: ${spread(plain)} ms · editor 1st loop: ${spread(cold)} · " +
-            "2nd loop: ${spread(warm)} · very first frame ${ms(first)}" +
+            "2nd loop: ${spread(warm)} · 3rd loop: ${spread(steady)} · very first frame ${ms(first)}" +
             (exported?.let { " · export ${export}px: ${ms(it)} ms/frame" } ?: "") + " · $repeats",
     )
 }
@@ -110,26 +112,40 @@ private fun DebugSuite.costs(p: Project): DebugSuite.Result {
     val gpu = GpuFx.available
     val n = p.doc.output.frames
     val at = sample(n, if (gpu) 8 else 2)
-    /** Each sampled frame's time, nothing kept: the lower of two tries. */
-    fun times(d: AnimDoc): List<Double> {
-        fresh()
+    /** Each sampled frame's time once, nothing kept. */
+    fun once(r: FrameRenderer, d: AnimDoc): List<Double> { fresh(); return at.map { i -> timed { r.render(p.src, d, i, n) } } }
+    fun median(l: List<Double>) = l.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
+    // the phone speeds up and gets warm meanwhile: every part is timed right between two runs of the
+    // whole project, and what it saves is the difference to those
+    val fulls = ArrayList<List<Double>>()
+    val whole = renderer(gpu, size = p.size)
+    whole.render(p.src, p.doc, 0, n)
+    /** What each sampled frame saves without [part]. */
+    fun saved(part: Part): List<Double> {
         val r = renderer(gpu, size = p.size)
-        r.render(p.src, d, 0, n)
-        val tries = List(2) { at.map { i -> timed { r.render(p.src, d, i, n) } } }
-        return at.indices.map { minOf(tries[0][it], tries[1][it]) }
+        r.render(p.src, part.without, 0, n)
+        val rounds = List(if (gpu) 3 else 1) {
+            val a = once(whole, p.doc); val without = once(r, part.without); val b = once(whole, p.doc)
+            fulls += a; fulls += b
+            at.indices.map { (a[it] + b[it]) / 2 - without[it] }
+        }
+        return at.indices.map { k -> median(rounds.map { it[k] }) }
     }
-    val full = times(p.doc)
+    val found = parts(p.doc).take(60).map { part -> part to saved(part) }
+    if (fulls.isEmpty()) fulls += once(whole, p.doc)
+    val full = at.indices.map { k -> median(fulls.map { it[k] }) }
     val all = full.average()
     val slow = full.indices.maxBy { full[it] }
-    val found = parts(p.doc).take(60).map { part -> part to times(part.without) }
+    // how far apart runs of the same project come out: differences about that big say nothing
+    val runs = fulls.map { it.average() }.sorted()
     fun top(cost: (List<Double>) -> Double, whole: Double, count: Int) = found.map { it.first.name to cost(it.second) }
         .filter { it.second > maxOf(0.3, whole * 0.03) }.sortedByDescending { it.second }.take(count)
         .joinToString { "${it.first} ${ms(it.second)} ms (${(it.second * 100 / whole).toInt()}%)" }
         .ifEmpty { "nothing stands out" }
     return DebugSuite.Result(
         DebugSuite.Status.INFO,
-        "frame ${ms(all)} ms · saved by taking out: ${top({ all - it.average() }, all, 6)} · " +
-            "slowest sampled frame ${at[slow]} (${ms(full[slow])} ms): ${top({ full[slow] - it[slow] }, full[slow], 3)}",
+        "frame ${ms(all)} ms (equal runs ${ms(runs.first())} to ${ms(runs.last())}) · saved by taking out: ${top({ it.average() }, all, 6)} · " +
+            "slowest sampled frame ${at[slow]} (${ms(full[slow])} ms): ${top({ it[slow] }, full[slow], 3)}",
     )
 }
 

@@ -15,16 +15,20 @@ data class Drawing(
     val textures: Boolean = false,
     val mesh: Boolean = false,
     val light: Boolean = false,
+    val copies: Boolean = false,
+    val passes: Boolean = false,
     /** The editor draws exact distortions ([ShaderChain.preview]). */
     val exact: Boolean = false,
 ) {
     /** With every [GpuFast] path. */
-    fun fast() = copy(frames = true, reads = true, direct = true, textures = true, mesh = true, light = true)
+    fun fast() = copy(frames = true, reads = true, direct = true, textures = true, mesh = true, light = true, copies = true, passes = true)
 
     fun apply() {
         NodePlans.reusePasses = shortcuts
         NodePlans.trimZeros = shortcuts
         NodeCpu.parallel = shortcuts
+        NodeCpu.texels = shortcuts
+        MeshWeights.on = shortcuts
         ShaderChain.stopEarly = shortcuts
         Drivers.keep = shortcuts
         SharedWork.on = shortcuts
@@ -34,10 +38,12 @@ data class Drawing(
         GpuFast.textures = textures
         GpuFast.mesh = mesh
         GpuFast.light = light
+        GpuFast.copies = copies
+        GpuFast.passes = passes
         ShaderChain.preview = exact
     }
 
     companion object {
-        fun now() = Drawing(NodePlans.reusePasses, GpuFast.frames, GpuFast.reads, GpuFast.direct, GpuFast.textures, GpuFast.mesh, GpuFast.light, ShaderChain.preview)
+        fun now() = Drawing(NodePlans.reusePasses, GpuFast.frames, GpuFast.reads, GpuFast.direct, GpuFast.textures, GpuFast.mesh, GpuFast.light, GpuFast.copies, GpuFast.passes, ShaderChain.preview)
     }
 }

@@ -28,6 +28,8 @@ class RigPose(
 /** Skin weights of a local point (pixels): per tree bone, the body (does not move) last. */
 fun interface Skin {
     fun weights(x: Float, y: Float, out: FloatArray)
+    /** Equal for skins that give the same weights; null = not known ([MeshWeights]). */
+    val key: Any? get() = null
 }
 
 /** Bend angles (degrees) and stretches (share of the length) of every tree bone at the [Jiggle.N] samples. */

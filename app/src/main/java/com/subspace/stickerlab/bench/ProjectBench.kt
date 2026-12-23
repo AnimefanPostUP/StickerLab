@@ -41,6 +41,8 @@ class ProjectBench(private val dirs: List<File>, private val maxFrames: Int = 24
             Variant("+ no extra layers", now.copy(direct = true)),
             Variant("+ Bones inside the frame", now.copy(mesh = true)),
             Variant("+ Glare in one pass", now.copy(light = true)),
+            Variant("+ copies and reflections in one pass", now.copy(copies = true)),
+            Variant("+ Tendrils, Neon edges, Relight on the GPU", now.copy(passes = true)),
             Variant("+ all Fast GPU paths", now.fast()),
             Variant("+ all, Draft preview", now.fast(), same = false) { DraftPreview.of(it) },
             Variant("+ all, Performance mode", now.fast(), same = false) { DraftPreview.withoutHeavy(it) },

@@ -1,0 +1,147 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.RuntimeShader
+import com.subspace.stickerlab.anim.GpuGen.Port
+import com.subspace.stickerlab.anim.GpuGen.color4
+import com.subspace.stickerlab.anim.GpuGen.f4
+import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
+import com.subspace.stickerlab.data.ModType
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Passes that were drawn on the CPU until [GpuFast.passes]: Shadow tendrils (distances outside and
+ * inside), Relight (the bevel of [GpuPassesStyle.HELP]) and Neon edges ([neonEdges]: the edges
+ * blurred in passes of their own).
+ */
+object GpuPassesEdges {
+    /** Tendrils at most (the setting's 40, one more on each side). */
+    private const val TENDRILS = 44
+
+    /** `tdist`: the distance outside, going in 8 directions as [Px.distance] does (tendrils end where the CPU's do). */
+    private const val TENDRIL_DECL = """
+uniform float4 tdc;
+uniform float4 tdl[${TENDRILS / 4}];
+float tdist(float x, float y) {
+    float2 o = dfDec(float4(content.eval(float2(x + 0.5 + wh.x, y + 0.5))));
+    if (o.x < -2047.5) return dfCap;
+    o = abs(o);
+    return min(max(o.x, o.y) + 0.414 * min(o.x, o.y), dfCap);
+}
+"""
+
+    val DIST: Map<ModType, DistPort> = mapOf(
+        ModType.SHADOW_TENDRILS to DistPort(Port("""
+    float4 s = here(p);
+    float4 o = float4(0.0);
+    if (!none(s)) {
+        float e = amt * 0.8 * (1.0 - clamp(distIn(x, y) / A.y, 0.0, 1.0));
+        o = float4(mix(s.rgb, tdc.rgb, clamp(e, 0.0, 1.0)) * s.a, s.a);
+    }
+    float maxL = A.x; float dd = tdist(x, y);
+    if (dd > 0.0 && dd <= maxL) {
+        float a0 = turnsOf(y + 0.5 - ctr.y, x + 0.5 - ctr.x) * A.z;
+        float a = a0 + 0.35 * sin(T * (1.6 * dd / maxL - A.w) + floor(a0));
+        float j = floor(a);
+        // tendril j's own length
+        float lj = 0.0;
+        for (int i = 0; i < ${TENDRILS / 4}; i++) {
+            float k = j + 1.0 - float(i) * 4.0;
+            if (k >= -0.5 && k < 3.5) lj = k < 0.5 ? tdl[i].x : k < 1.5 ? tdl[i].y : k < 2.5 ? tdl[i].z : tdl[i].w;
+        }
+        if (dd <= lj) {
+            float wdt = 0.45 * (1.0 - dd / lj);
+            float off = abs(a - j - 0.5);
+            if (off <= wdt) {
+                float k = clamp((wdt - off) * 6.0, 0.0, 1.0) * (1.0 - 0.6 * dd / lj) * tdc.a;
+                o = float4(tdc.rgb * k, k) + o * (1.0 - k);
+            }
+        }
+    }
+    return half4(o);""", TENDRIL_DECL) { g ->
+            val maxL = reach(g); val k = g.i("count")
+            f4("A", maxL, rim(g), k.toFloat(), g.fr(g.n * g.t))
+            color4("tdc", g.col("color"))
+            // the CPU's own lengths: the same tendrils
+            setFloatUniform("tdl", FloatArray(TENDRILS) { i -> val j = i - 1; maxL * (0.4f + 0.6f * g.hash(j, 7)) * (0.8f + 0.2f * g.osc(g.n, g.hash(j, 8))) })
+        }, outside = true, cap = { reach(this) + 2f }, inner = { rim(this) + 2f }),
+        ModType.RELIGHT to DistPort(Port("""
+    float4 c = here(p);
+    if (none(c)) return half4(0);
+    float3 nv = nrmAt(x, y, A.x, A.x * 0.7);
+    float sq = sqrt(1.0 - 0.55 * 0.55);
+    float3 l = float3(cos(A.y) * sq, sin(A.y) * sq, 0.55);
+    float di = max(0.0, dot(nv, l)) * amt;
+    float sv = pow(max(0.0, dot(nv, normalize(l + float3(0.0, 0.0, 1.0)))), 10.0 + A.w * 40.0) * A.w * amt;
+    return o4(c.rgb * (A.z + di * rlc.rgb * 1.2) + sv * rlc.rgb, c.a);""", GpuPassesStyle.HELP + "uniform float4 rlc;\n") { g ->
+            f4("A", bevel(g), Math.toRadians(((g.p("angle") + 360f * g.sp * g.t) % 360f).toDouble()).toFloat(), g.p("ambient"), g.p("shine"))
+            color4("rlc", g.col("color"))
+        }, outside = false, cap = { bevel(this) * 1.5f + 2f }),
+    )
+
+    private fun reach(g: Gx) = max(3f, (0.05f + g.p("size") * 0.3f) * g.u)
+    private fun rim(g: Gx) = max(2f, g.u * 0.05f)
+    private fun bevel(g: Gx) = (0.02f + g.p("bevel") * 0.12f) * g.u
+
+    // ---- neon edges -----------------------------------------------------------------------------------
+
+    private const val HEAD = GpuGen.UNIFORMS + "uniform float2 wh;\n" + GpuGen.LIB + GpuPasses.PLIB + """
+// a number 0..8 in two of the colors' bytes (alpha 1: nothing is premultiplied away)
+half4 enc8(float v) { float q = floor(clamp(v / 8.0, 0.0, 1.0) * 65535.0 + 0.5); float hi = floor(q / 256.0); return half4(hi / 255.0, (q - hi * 256.0) / 255.0, 0.0, 1.0); }
+float dec8(float4 c) { float2 b = floor(c.rg * 255.0 + 0.5); return (b.x * 256.0 + b.y) / 65535.0 * 8.0; }
+float field(float x, float y) { return dec8(float4(content.eval(float2(clamp(x, 0.0, wh.x - 1.0) + 0.5 + wh.x, clamp(y, 0.0, wh.y - 1.0) + 0.5)))); }
+// Px.blur of the field along one axis (a box of radius r twice = a triangle over -2r..2r), at most 49 taps
+float line(float x, float y, float dx, float dy, float r) {
+    float stp = max(1.0, r / 12.0); float rw = 2.0 * r + 1.0;
+    float sum = 0.0; float ws = 0.0;
+    for (int i = -24; i <= 24; i++) {
+        float o = floor(float(i) * stp + 0.5);
+        float wt = rw - abs(o);
+        if (wt > 0.0) { sum += wt * field(x + o * dx, y + o * dy); ws += wt; }
+    }
+    return sum / ws;
+}
+"""
+
+    /** On a pack like [GpuDistance]'s: the layer at the left, at the right how strong the edge is there. */
+    const val EDGES = HEAD + """
+half4 main(float2 p) {
+    if (p.x < wh.x) return content.eval(p);
+    return enc8(sobel(floor(p.x - wh.x), floor(p.y)));
+}"""
+
+    /** The right half blurred along x. */
+    const val ACROSS = HEAD + """
+half4 main(float2 p) {
+    if (p.x < wh.x) return content.eval(p);
+    return enc8(line(floor(p.x - wh.x), floor(p.y), 1.0, 0.0, A.x));
+}"""
+
+    /** Blurred along y, and the glowing picture. */
+    const val NEON = HEAD + """
+half4 main(float2 p) {
+    if (p.x >= wh.x) return half4(0.0);
+    float x = floor(p.x); float y = floor(p.y);
+    float4 c = here(p);
+    float ev = clamp(sobel(x, y) * 1.5 + line(x, y, 0.0, 1.0, A.x) * 3.0, 0.0, 1.0);
+    if (ev < 0.01 && none(c)) return half4(0.0);
+    return o4(c.rgb * (1.0 - A.y) + hsv2rgb(fract(x / u * 0.6 + y / u * 0.3 - A.z), 0.9, 1.0) * ev, max(c.a, ev));
+}"""
+
+    fun sources() = mapOf("neon edges" to EDGES, "neon edges across" to ACROSS, "neon edges glow" to NEON)
+
+    fun setNeon(rs: RuntimeShader, g: Gx) {
+        rs.setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
+        rs.setFloatUniform("u", g.u)
+        rs.setFloatUniform("A", max(1, (g.p("width") * 0.012f * g.u).roundToInt()).toFloat(), g.p("dark"), g.fr(g.sp * g.t), 0f)
+    }
+
+    /** Neon edges of [g]'s layer, a pack whose left half is the picture; null = the shaders do not compile here. */
+    internal fun neonEdges(fx: GpuEffects, g: Gx): NodeLayer? {
+        val shaders = listOf("neon edges" to EDGES, "neon edges across" to ACROSS, "neon edges glow" to NEON)
+            .map { (name, src) -> GpuPorts.make(name, EdgeClamp.wide(src)) { setNeon(this, g) } ?: return null }
+        val s = fx.nodeSurface(g.w * 2, g.h)
+        g.ctx.layer.draw(s.canvas, 0f, 0f, null)
+        return shaders.fold(s.finish() as NodeLayer) { l, sh -> GpuDistance.pass(fx, l, sh) }
+    }
+}

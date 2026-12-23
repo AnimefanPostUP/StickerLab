@@ -10,6 +10,7 @@ import com.subspace.stickerlab.anim.GpuFast
 import com.subspace.stickerlab.anim.GpuFx
 import com.subspace.stickerlab.anim.LayerCache
 import com.subspace.stickerlab.anim.LayerHistory
+import com.subspace.stickerlab.anim.MeshWeights
 import com.subspace.stickerlab.anim.NodeCpu
 import com.subspace.stickerlab.anim.NodeGpu
 import com.subspace.stickerlab.anim.NodeLib
@@ -389,6 +390,16 @@ class DebugSuite(internal val size: Int = 400) {
         Result(if (low === d) Status.FAIL else Status.INFO, "full ${f1(best[0])}, draft ${f1(best[1])} ms/frame; ${pct(off)} of the pixels look different (${if (gpu) "GPU" else "CPU"})")
     }
 
+    /** Two bones up the sticker, turned by [deg] and back over the loop. */
+    private fun boned(deg: Float) = doc(Element(
+        id = "s", kind = ElementKind.STICKER, mods = listOf(VisualMod.create(ModType.GLOW), VisualMod.create(ModType.BEND)),
+        rig = Rig(
+            joints = listOf(Joint("a", 0f, 0.15f), Joint("b", 0f, -0.05f), Joint("c", 0f, -0.25f)),
+            bones = listOf(Bone("1", "a", "b"), Bone("2", "b", "c")),
+            anim = RigAnim().withKey("1", 0.1f, deg, 0f).withKey("2", 0.5f, -deg, 0f),
+        ),
+    ))
+
     /** The newer shortcuts, each against the way it was drawn before: same picture, and how much time it saves. */
     fun shortcuts(): List<Case> {
         fun fxNode(vararg t: ModType) = GNode("x", NodeLib.EFFECTS, mods = t.map { VisualMod.create(it) })
@@ -412,6 +423,8 @@ class DebugSuite(internal val size: Int = 400) {
             shortcut("Noise without distortion", texture("noise")) { NodePlans.trimZeros = it },
             shortcut("Wave without distortion", texture("wave")) { NodePlans.trimZeros = it },
             shortcut("Nodes on the CPU: several cores", texture("noise"), gpu = false, px = 1024, limit = 0f) { NodeCpu.parallel = it },
+            shortcut("Nodes on the CPU: element copied", passes(listOf(GNode("r", "bright_contrast")), 1), gpu = false, limit = 0f) { NodeCpu.texels = it },
+            shortcut("Bones: weights kept", boned(12f)) { MeshWeights.on = it },
             shortcut("Exact distortions: chain that breaks", driven, exact = true) { ShaderChain.stopEarly = it },
             shortcut("Curves: kept documents", driven.updateElement("s") { it.copy(motion = move, mods = listOf(VisualMod.create(ModType.MOTION_BLUR), wave)) }) { Drivers.keep = it },
             stills(5), stills(25),
@@ -444,15 +457,6 @@ class DebugSuite(internal val size: Int = 400) {
         fun glare(mode: Int) = VisualMod.create(ModType.GLARE).let { g -> g.copy(params = g.params + mapOf("mode" to mode.toFloat(), "threshold" to 0.2f, "rot" to 20f)) }.let { g ->
             doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(g)), camera = listOf(g.copy(id = "cam")))
         }
-        // two bones up the sticker, turned by [deg] and back over the loop
-        fun boned(deg: Float) = doc(Element(
-            id = "s", kind = ElementKind.STICKER, mods = listOf(VisualMod.create(ModType.GLOW), VisualMod.create(ModType.BEND)),
-            rig = Rig(
-                joints = listOf(Joint("a", 0f, 0.15f), Joint("b", 0f, -0.05f), Joint("c", 0f, -0.25f)),
-                bones = listOf(Bone("1", "a", "b"), Bone("2", "b", "c")),
-                anim = RigAnim().withKey("1", 0.1f, deg, 0f).withKey("2", 0.5f, -deg, 0f),
-            ),
-        ))
         val readers = st(ModType.SELF_MOSAIC, ModType.GLOW, ModType.ASCII_ART)
         return listOf(
             shortcut("Frames stay on the GPU", st(ModType.GLOW), onScreen = true, rest = fast) { GpuFast.frames = it },
@@ -469,6 +473,16 @@ class DebugSuite(internal val size: Int = 400) {
             shortcut("Glare in one pass: cross", glare(2), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
             shortcut("Glare in one pass: star", glare(3), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
             shortcut("Glare in one pass: star, 1024 px", glare(3), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
+            shortcut("Motion blur in one pass", st(ModType.MOTION_BLUR), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.copies = it },
+            shortcut("Trail in one pass", st(ModType.TRAIL), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.copies = it },
+            shortcut("Afterimages in one pass", st(ModType.AFTERIMAGE), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.copies = it },
+            shortcut("Infinite zoom in one pass", st(ModType.INFINITE_ZOOM), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.copies = it },
+            shortcut("Water reflection in one pass", st(ModType.REFLECTION), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.copies = it },
+            shortcut("Water reflection, 1024 px", st(ModType.REFLECTION), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.copies = it },
+            shortcut("Shadow tendrils on the GPU", st(ModType.SHADOW_TENDRILS), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
+            shortcut("Shadow tendrils, 1024 px", st(ModType.SHADOW_TENDRILS), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
+            shortcut("Neon edges on the GPU", st(ModType.NEON_EDGES), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
+            shortcut("Relight on the GPU", st(ModType.RELIGHT), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
             // how far apart two equal runs come out: differences below that say nothing
             shortcut("Control: the same twice", st(ModType.GLOW), rest = true) { },
             Case("Four pictures: textures against the CPU") {
@@ -478,7 +492,7 @@ class DebugSuite(internal val size: Int = 400) {
             Case("All together") {
                 val all = doc(*four.elements.toTypedArray(), readers.elements[0].copy(id = "s2"), st(ModType.WAVE, ModType.GLOW).elements[0], camera = listOf(VisualMod.create(ModType.WAVE)))
                 try {
-                    shortcut("", all, onScreen = true, rest = fast, approximate = true) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.textures = v; GpuFast.mesh = v; GpuFast.light = v }.run()
+                    shortcut("", all, onScreen = true, rest = fast, approximate = true) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.textures = v; GpuFast.mesh = v; GpuFast.light = v; GpuFast.copies = v; GpuFast.passes = v }.run()
                 } finally { GpuFast.set(fast, near) }
             },
         )

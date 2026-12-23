@@ -12,8 +12,11 @@ import kotlin.math.max
  * `content` at x < wh.x is the layer as usual.
  */
 object GpuPassesDist {
-    /** A port that needs distances: outside the shape or inside it, reaching [cap] px (as the CPU's cap). */
-    class DistPort(val port: Port, val outside: Boolean, val cap: Gx.() -> Float)
+    /**
+     * A port that needs distances: outside the shape or inside it, reaching [cap] px (as the CPU's cap).
+     * With [inner] both: `dist` outside it and `distIn` inside it, that one reaching [inner] px.
+     */
+    class DistPort(val port: Port, val outside: Boolean, val inner: (Gx.() -> Float)? = null, val cap: Gx.() -> Float)
 
     /** Premultiplied [s] over the straight color [c] faded by [k]. */
     private const val OVER = """

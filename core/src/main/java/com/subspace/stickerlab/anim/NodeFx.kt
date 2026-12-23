@@ -244,6 +244,8 @@ object NodePlans {
         val zeros: List<Pair<String, Float>> = g.nodes.flatMap { n -> NodeLib.of(n)?.let { d -> d.zero.map { k -> NodeGraph.key(n.id, k) to (d.input(k)?.def?.get(0) ?: 0f) } }.orEmpty() }
         fun props(m: VisualMod): List<Int> = settings.map { (k, p) -> value(p, m.params[k]) } + zeros.map { (k, d) -> if (trimZeros && (m.params[k] ?: d) == 0f) 1 else 0 }
         @Volatile var last: Pair<List<Int>, WeakReference<NodePlan>>? = null
+        /** The settings map [of] was asked with last (compared by object), [trimZeros] then, and its plan. */
+        @Volatile var same: Triple<Map<String, Float>, Boolean, WeakReference<NodePlan>>? = null
     }
 
     private fun memo(g: NodeGraph): Memo = g.planMemo as? Memo ?: Memo(g).also { g.planMemo = it }
@@ -270,12 +272,15 @@ object NodePlans {
 
     fun of(g: NodeGraph, m: VisualMod): NodePlan {
         val memo = memo(g)
+        // the very same settings map (nothing of it animated): the plan it had
+        memo.same?.let { (p, trim, plan) -> if (p === m.params && trim == trimZeros) plan.get()?.let { return it } }
         val props = memo.props(m)
         // the same graph with the same settings (every frame of a playing scene): no lookup
-        memo.last?.let { (p, plan) -> if (p == props) plan.get()?.let { return it } }
+        memo.last?.let { (p, plan) -> if (p == props) plan.get()?.let { memo.same = Triple(m.params, trimZeros, plan); return it } }
         val key = Key(memo.shape, memo.hash, props)
         val plan = find(key, g, m)
         memo.last = props to WeakReference(plan)
+        memo.same = Triple(m.params, trimZeros, WeakReference(plan))
         return plan
     }
 

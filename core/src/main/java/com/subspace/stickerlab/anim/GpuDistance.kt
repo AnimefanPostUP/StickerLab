@@ -28,7 +28,7 @@ half4 dfEnc(float2 o) {
 """
 
     /** Seeds: the shape's pixels (alpha ≥ 128, as the CPU) for distances outside it, the others for inside. */
-    private const val SEEDS = """
+    const val SEEDS = """
 uniform shader content;
 uniform float W;
 uniform float outside;
@@ -39,7 +39,7 @@ half4 main(float2 p) {
     return ins == (outside > 0.5) ? dfEnc(float2(0.0)) : dfEnc(float2(-2048.0));
 }"""
 
-    private const val STEP = """
+    const val STEP = """
 uniform shader content;
 uniform float W;
 uniform float H;
@@ -81,6 +81,17 @@ float dist(float x, float y) {
 }
 """
 
+    /** With [both]: the distance inside the shape, at most `dfCap2` (after [LIB]). */
+    const val INNER = """
+uniform float dfCap2;
+float distIn(float x, float y) {
+    float2 q = float2(clamp(x, 0.0, wh.x - 1.0) + 0.5 + 2.0 * wh.x, clamp(y, 0.0, wh.y - 1.0) + 0.5);
+    float2 o = dfDec(float4(content.eval(q)));
+    float d = o.x < -2047.5 ? 1e9 : length(o);
+    return min(min(d, min(min(x, y), min(wh.x - 1.0 - x, wh.y - 1.0 - y)) + 1.0), dfCap2);
+}
+"""
+
     fun sources(): Map<String, String> = mapOf("distance seeds" to SEEDS, "distance step" to STEP)
 
     /** [src] drawn into a new node of its own size with [shader] over it. */
@@ -99,7 +110,7 @@ float dist(float x, float y) {
     fun pack(fx: GpuEffects, src: Layer, outside: Boolean, reach: Float): NodeLayer? {
         val w = fx.w; val h = fx.h
         val r = reach.coerceIn(1f, 2046f)
-        val seeds = GpuPorts.make("distance seeds", SEEDS) {
+        val seeds = GpuPorts.make("distance seeds", EdgeClamp.wide(SEEDS)) {
             setFloatUniform("W", w.toFloat()); setFloatUniform("outside", if (outside) 1f else 0f)
         } ?: return null
         val s = fx.nodeSurface(w * 2, h)
@@ -113,12 +124,27 @@ float dist(float x, float y) {
         while (st >= 1) { steps += st; st /= 2 }
         steps += 1
         for (k in steps) {
-            val sh = GpuPorts.make("distance step", STEP) {
+            val sh = GpuPorts.make("distance step", EdgeClamp.wide(STEP)) {
                 setFloatUniform("W", w.toFloat()); setFloatUniform("H", h.toFloat()); setFloatUniform("stp", k.toFloat())
             } ?: return null
             l = pass(fx, l, sh)
         }
         return l
+    }
+
+    /** Three wide: [src], the distances outside the shape (reaching [out] px), those inside it (reaching [inn] px). */
+    fun both(fx: GpuEffects, src: Layer, out: Float, inn: Float): NodeLayer? {
+        if (!OnePass.fits(fx.w * 3, fx.h)) return null
+        val a = pack(fx, src, true, out) ?: return null
+        val b = pack(fx, src, false, inn) ?: return null
+        val w = fx.w.toFloat(); val h = fx.h.toFloat()
+        val s = fx.nodeSurface(fx.w * 3, fx.h)
+        a.draw(s.canvas, 0f, 0f, null)
+        s.canvas.save()
+        s.canvas.clipRect(2 * w, 0f, 3 * w, h)
+        b.draw(s.canvas, w, 0f, null)
+        s.canvas.restore()
+        return s.finish() as NodeLayer
     }
 
     private const val SHOW = """

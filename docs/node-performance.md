@@ -56,26 +56,17 @@ numbers**, and there is no GPU here.
 
 ## CPU path (desktop app, CPU fallback, tried effects, small previews)
 
-1. **Field stages run on one thread** (`NodeCpu.field`). Splitting the rows over the cores, tried as
-   a throwaway patch: noise 155 → 47 ms, Voronoi 43 → 16 ms, four reads 86 → 31 ms. Light graphs
-   did not gain reliably, so give it a threshold. Exports already draw frames in parallel, so there
-   it should stay single-threaded.
-2. **Reading the element at the pixel's own place goes through the bilinear sampler**
-   (`NodeCpu.sample`). Copying the texel when the coordinates are plain X, Y, tried the same way:
-   math chain 16.1 → 9.4 ms. Small change, same picture.
+1. Done: field stages run on several cores (`NodeCpu.parallel`).
+2. Done: the element read at the pixel's own place is copied, not sampled (`NodeCpu.texels`).
 3. Each stage allocates a new pixel array and bitmap every frame, and a blur converts pixels →
    bitmap → pixels. `ScratchPool` would avoid the arrays. Not measured.
 
 ## Both paths
 
-4. **Repeat redraws everything in every pass**, also stages that do not depend on the pass
-   (`drawNodeFx`): the blur in the Repeat rows above costs about 12 ms per extra pass. Stages whose
-   inputs do not use `ITER` could be drawn once and reused.
-5. **The plan look-up builds its key each time** (`NodePlans.of` copies every node and link, then
-   hashes them): 3 µs for a small graph, 87 µs for 80 nodes, per effect per frame, and again for the
-   depth shift and reach. Remembering the key per graph instance removes it. A small gain.
-6. **The plan cache holds 24 graphs.** A scene with more distinct ones compiles them again every
-   frame (30 graphs in turn: 89 µs per look-up against 16 µs for 20). A larger limit is a one-line fix.
+4. Done: Repeat draws what does not depend on the pass once (`NodePlans.reusePasses`).
+5. Done: the plan look-up keeps its key with the graph, and goes by the settings map itself while
+   nothing in it is animated (`NodePlans.of`).
+6. Done: the plan cache holds 128 graphs (it was 24).
 
 ## GPU path (from reading the code, not measured)
 
@@ -103,3 +94,25 @@ Settings → Debug → "Benchmark your projects: what costs the most" times each
 dips included), ranks what taking out each element or effect saves, and checks reused frames on
 the device's graphics chip.
 
+Each part is timed between two runs of the whole project, and the figure is the median of three such
+rounds, because the phone's speed drifts by more than most parts cost. "equal runs a to b" in the
+result is how far the whole project came out apart: savings smaller than that say nothing. The third
+loop shows how it plays once everything worth keeping is kept.
+
+## One shader instead of many pictures
+
+Approximate paths (Settings: "Fast approximate effects"), each with a row in Debug > Speedups. The
+shaders' output is tested in software (`OnePassTest`, `FastShadersTest`); **their speed has not been
+measured on a phone yet**.
+
+| Switch (`GpuFast`) | What | Instead of |
+|---|---|---|
+| `copies` | Motion blur, trail, afterimages, infinite zoom (`MovedCopies`) | one blended picture per copy |
+| `copies` | Water reflection | one clipped picture per 3 px of height |
+| `passes` | Shadow tendrils, Neon edges, Relight (`GpuPassesEdges`) | read back, drawn on the CPU, uploaded |
+
+Bones keep the weights of their mesh between frames (`MeshWeights`): this helps while the element
+stays in place and only its bones turn; a moving element works them out per frame as before.
+
+Shaders that need the distance both outside and inside the shape can use `GpuDistance.both` (Neon
+sign is still on the CPU and could).
