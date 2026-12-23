@@ -479,10 +479,10 @@ class DebugSuite(internal val size: Int = 400) {
             shortcut("Infinite zoom in one pass", st(ModType.INFINITE_ZOOM), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
             shortcut("Water reflection in one pass", st(ModType.REFLECTION), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
             shortcut("Water reflection, 1024 px", st(ModType.REFLECTION), px = 1024, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
-            shortcut("Shadow tendrils on the GPU", st(ModType.SHADOW_TENDRILS), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.tendrils = it },
-            shortcut("Shadow tendrils, 1024 px", st(ModType.SHADOW_TENDRILS), px = 1024, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.tendrils = it },
+            shortcut("Shadow tendrils on the GPU", st(ModType.SHADOW_TENDRILS), limit = 0.5f, tol = 6, approximate = true) { GpuFast.tendrils = it },
+            shortcut("Shadow tendrils, 1024 px", st(ModType.SHADOW_TENDRILS), px = 1024, limit = 0.5f, tol = 6, approximate = true) { GpuFast.tendrils = it },
             // where projects differed: after flames
-            shortcut("Shadow tendrils after Burning up", st(ModType.BURNING_UP, ModType.SHADOW_TENDRILS), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.tendrils = it },
+            shortcut("Shadow tendrils after Burning up", st(ModType.BURNING_UP, ModType.SHADOW_TENDRILS), limit = 0.5f, tol = 6, approximate = true) { GpuFast.tendrils = it },
             shortcut("Neon edges on the GPU", st(ModType.NEON_EDGES), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
             shortcut("Relight on the GPU", st(ModType.RELIGHT), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
             shortcut("Relight, 1024 px", st(ModType.RELIGHT), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },

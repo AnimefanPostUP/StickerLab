@@ -31,9 +31,8 @@ object GpuFast {
     @Volatile var copies = false
     /** Neon edges and Relight are drawn by shaders instead of on the CPU ([GpuPassesEdges]). */
     @Volatile var passes = false
-    /** Shadow tendrils too. In no setting: in real projects they came out visibly different on the
-     * phone (up to 4% of a frame; the shader agrees with the CPU in the tests) and no faster at 1024 px. */
-    @Volatile var tendrils = false
+    /** Shadow tendrils are drawn on the GPU. Always on, like most effects'; off only to compare (Settings → Debug). */
+    @Volatile var tendrils = true
 
     fun set(same: Boolean, approximately: Boolean) {
         on = same; approximate = approximately
@@ -42,5 +41,5 @@ object GpuFast {
     }
 
     /** Behind a kept layer's key: a layer drawn one way is not taken for the other. */
-    val keyMark get() = if (textures || mesh || light || copies || passes || tendrils) "|approx" else ""
+    val keyMark get() = (if (textures || mesh || light || copies || passes) "|approx" else "") + if (tendrils) "" else "|cpu"
 }

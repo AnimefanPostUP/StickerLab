@@ -14,9 +14,9 @@ import kotlin.math.max
 object GpuPassesDist {
     /**
      * A port that needs distances: outside the shape or inside it, reaching [cap] px (as the CPU's cap).
-     * With [inner] both: `dist` outside it and `distIn` inside it, that one reaching [inner] px.
+     * With [outline] both, from one search: `distOut` and `distIn` ([GpuDistance.OUTLINE]).
      */
-    class DistPort(val port: Port, val outside: Boolean, val inner: (Gx.() -> Float)? = null, val cap: Gx.() -> Float)
+    class DistPort(val port: Port, val outside: Boolean, val outline: Boolean = false, val cap: Gx.() -> Float)
 
     /** Premultiplied [s] over the straight color [c] faded by [k]. */
     private const val OVER = """

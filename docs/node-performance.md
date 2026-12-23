@@ -101,11 +101,11 @@ loop shows how it plays once everything worth keeping is kept.
 
 ## One shader instead of many pictures
 
-Approximate paths (Settings: "Fast approximate effects", except `copies` and `tendrils`), each with a row in Debug > Speedups. The
+Approximate paths (Settings: "Fast approximate effects", except `copies`), each with a row in Debug > Speedups. The
 shaders' output is tested in software (`OnePassTest`, `FastShadersTest`). On the phone (0.16.0-preview,
 400 px, ms/frame): Neon edges 12.3 to 6.3, Relight 13.0 to 10.4 (before its height was
-blurred in passes of its own; not measured since). **`tendrils`** (Shadow tendrils, 19.1 to 12.7) is in no setting either: two real
-projects came out visibly different on the phone and no faster at 1024 px, although shader and CPU agree in the tests. **`copies`
+blurred in passes of its own; not measured since). Shadow tendrils (`GpuFast.tendrils`) are always on the GPU, like most
+effects: one search from the shape's outline gives the distances outside and inside; the switch is there to compare. **`copies`
 is in no setting**: it saved nothing beyond the noise (afterimages 8.0 to 9.8, reflection 3.2 to 3.1,
 two equal runs 3.5 and 4.4), so it only runs in Debug > Speedups.
 

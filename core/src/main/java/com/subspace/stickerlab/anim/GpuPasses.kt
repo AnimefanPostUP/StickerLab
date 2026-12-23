@@ -83,7 +83,7 @@ float blurLum(float x, float y, float r, float wtd) {
         "half4 main(float2 p) {\n    float x = floor(p.x); float y = floor(p.y);\n" + port.body + "\n}\n"
 
     /** A pass reading a [GpuDistance] pack: nothing on the pack's right half (the field). */
-    fun distSrc(d: GpuPassesDist.DistPort): String = d.port.let { port -> EdgeClamp.wide(GpuGen.UNIFORMS) + "uniform float2 wh;\n" + GpuGen.LIB + PLIB + GpuDistance.LIB + (if (d.inner != null) GpuDistance.INNER else "") + port.decl + "\n" +
+    fun distSrc(d: GpuPassesDist.DistPort): String = d.port.let { port -> EdgeClamp.wide(GpuGen.UNIFORMS) + "uniform float2 wh;\n" + GpuGen.LIB + PLIB + GpuDistance.LIB + (if (d.outline) GpuDistance.OUTLINE else "") + port.decl + "\n" +
         "half4 main(float2 p) {\n    if (p.x >= wh.x) return half4(0);\n    float x = floor(p.x); float y = floor(p.y);\n" + port.body + "\n}\n" }
 
     private val cache = HashMap<ModType, String>()
@@ -134,9 +134,8 @@ float blurLum(float x, float y, float r, float wtd) {
             setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
             setFloatUniform("dfCap", cap)
             setFloatUniform("dfIn", if (d.outside) 0f else 1f)
-            d.inner?.let { setFloatUniform("dfCap2", it(g)) }
         } ?: return null
-        val pack = (d.inner?.let { GpuDistance.both(fx, g.ctx.layer, cap, it(g)) } ?: if (d.inner == null) GpuDistance.pack(fx, g.ctx.layer, d.outside, cap) else null) ?: return null
+        val pack = GpuDistance.pack(fx, g.ctx.layer, d.outside, cap, steps8 = d.outline, outline = d.outline) ?: return null
         GpuDistance.pass(fx, pack, sh).draw(c, 0f, 0f, null)
         return Effects.Out.DRAWN
     }

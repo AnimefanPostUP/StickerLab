@@ -10,24 +10,17 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Passes that were drawn on the CPU until [GpuFast.passes]: Shadow tendrils (distances outside and
- * inside; only with [GpuFast.tendrils]), Relight ([relight]) and Neon edges ([neonEdges]): what they
- * blur is blurred in passes of their own.
+ * Shadow tendrils (distances outside and inside the shape; always, [GpuFast.tendrils]), and with
+ * [GpuFast.passes] Relight ([relight]) and Neon edges ([neonEdges]): what those blur is blurred in
+ * passes of their own.
  */
 object GpuPassesEdges {
     /** Tendrils at most (the setting's most). */
     private const val TENDRILS = 40
 
-    /** `tdist`: the distance outside, going in 8 directions as [Px.distance] does (tendrils end where the CPU's do). */
     private const val TENDRIL_DECL = """
 uniform float4 tdc;
 uniform float2 tdl[$TENDRILS];
-float tdist(float x, float y) {
-    float2 o = dfDec(float4(content.eval(float2(x + 0.5 + wh.x, y + 0.5))));
-    if (o.x < -2047.5) return dfCap;
-    o = abs(o);
-    return min(max(o.x, o.y) + 0.414 * min(o.x, o.y), dfCap);
-}
 """
 
     val DIST: Map<ModType, DistPort> = mapOf(
@@ -38,7 +31,7 @@ float tdist(float x, float y) {
         float e = amt * 0.8 * (1.0 - clamp(distIn(x, y) / A.y, 0.0, 1.0));
         o = float4(mix(s.rgb, tdc.rgb, clamp(e, 0.0, 1.0)) * s.a, s.a);
     }
-    float maxL = A.x; float dd = tdist(x, y);
+    float maxL = A.x; float dd = distOut(x, y);
     if (dd > 0.0 && dd <= maxL) {
         float a0 = turnsOf(y + 0.5 - ctr.y, x + 0.5 - ctr.x) * A.z;
         float j0 = floor(a0); float k = 0.0;
@@ -66,7 +59,7 @@ float tdist(float x, float y) {
                 val j = i / 2
                 if (i % 2 == 1) TAU * g.hash(j, 9) else maxL * (0.4f + 0.6f * g.hash(j, 7)) * (0.8f + 0.2f * g.osc(g.n, g.hash(j, 8)))
             })
-        }, outside = true, cap = { reach(this) + 2f }, inner = { rim(this) + 2f }),
+        }, outside = true, outline = true, cap = { max(reach(this), rim(this)) + 2f }),
     )
 
     private fun reach(g: Gx) = max(3f, (0.05f + g.p("size") * 0.3f) * g.u)

@@ -127,9 +127,9 @@ class FastShadersTest {
     private fun onCpu(g: Gx) = bitmap { c -> assertTrue(g.fx.draw(g.m, g.ctx, c) != Effects.Out.NONE) }
 
     /** [GpuDistance.pack] in software. */
-    private fun pack(outside: Boolean, reach: Float, steps8: Boolean = false): Bitmap {
+    private fun pack(outside: Boolean, reach: Float, steps8: Boolean = false, outline: Boolean = false): Bitmap {
         var b = bitmap(2 * s) { c -> c.drawBitmap(picture, 0f, 0f, null); c.drawBitmap(picture, s.toFloat(), 0f, null) }
-        b = through(RuntimeShader(EdgeClamp.wide(GpuDistance.SEEDS)).apply { setFloatUniform("W", s.toFloat()); setFloatUniform("outside", if (outside) 1f else 0f) }, b, "content")
+        b = through(RuntimeShader(EdgeClamp.wide(GpuDistance.SEEDS)).apply { setFloatUniform("W", s.toFloat()); setFloatUniform("H", s.toFloat()); setFloatUniform("outside", if (outline) 2f else if (outside) 1f else 0f) }, b, "content")
         var st = Integer.highestOneBit(kotlin.math.ceil(reach).toInt())
         val steps = ArrayList<Int>()
         while (st >= 1) { steps += st; st /= 2 }
@@ -141,16 +141,11 @@ class FastShadersTest {
 
     private fun onDistances(type: ModType, g: Gx): Bitmap {
         val d = GpuPassesEdges.DIST.getValue(type)
-        val cap = d.cap(g); val inner = d.inner?.invoke(g)
-        var b = pack(d.outside, cap, steps8 = inner != null)
-        if (inner != null) {
-            val a = b; val i = pack(false, inner)
-            b = bitmap(3 * s) { c -> c.drawBitmap(a, 0f, 0f, null); c.drawBitmap(i, Rect(s, 0, 2 * s, s), Rect(2 * s, 0, 3 * s, s), null) }
-        }
+        val cap = d.cap(g)
+        val b = pack(d.outside, cap, steps8 = d.outline, outline = d.outline)
         val rs = RuntimeShader(GpuPasses.distSrc(d)).apply {
             common(g, d.port)
             setFloatUniform("wh", s.toFloat(), s.toFloat()); setFloatUniform("dfCap", cap); setFloatUniform("dfIn", if (d.outside) 0f else 1f)
-            inner?.let { setFloatUniform("dfCap2", it) }
         }
         return cut(through(rs, b, "content"))
     }
@@ -158,7 +153,7 @@ class FastShadersTest {
     @Test fun shadowTendrils() {
         for (t in listOf(0f, 0.37f)) {
             val g = gx(ModType.SHADOW_TENDRILS, mapOf("size" to 0.6f, "count" to 14f, "speed" to 2f), t)
-            check("tendrils $t", onCpu(g), onDistances(ModType.SHADOW_TENDRILS, g), 24, 0.1f)
+            check("tendrils $t", onCpu(g), onDistances(ModType.SHADOW_TENDRILS, g), 8, 0.2f)
         }
     }
 
@@ -183,7 +178,7 @@ class FastShadersTest {
     @Test fun tendrilsOfASticker() {
         picture = limbs()
         val g = gx(ModType.SHADOW_TENDRILS, mapOf("size" to 0.8f, "count" to 30f), 0.3f)
-        check("tendrils of a sticker", onCpu(g), onDistances(ModType.SHADOW_TENDRILS, g), 24, 0.1f)
+        check("tendrils of a sticker", onCpu(g), onDistances(ModType.SHADOW_TENDRILS, g), 8, 0.2f)
     }
 
     @Test fun neonEdges() {

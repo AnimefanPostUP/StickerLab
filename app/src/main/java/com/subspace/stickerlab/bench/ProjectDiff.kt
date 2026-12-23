@@ -28,7 +28,7 @@ private fun pixels(r: FrameRenderer, b: Bitmap): IntArray {
     return IntArray(r.size * r.size).also { soft.getPixels(it, 0, r.size, 0, 0, r.size, r.size) }
 }
 
-/** [tendrils]: not the fast paths of the settings, but Shadow tendrils drawn on the CPU and by their shader. */
+/** [tendrils]: not the fast paths of the settings, but Shadow tendrils on the CPU, as they were, and on the GPU, as they are drawn. */
 private fun compare(dir: File, name: String, px: Int, found: MutableList<Found>, tendrils: Boolean = false): DebugSuite.Result {
     if (!GpuFx.available) return DebugSuite.Result(DebugSuite.Status.SKIP, "no GPU here")
     val doc = LabStore.loadDoc(dir)
@@ -39,7 +39,7 @@ private fun compare(dir: File, name: String, px: Int, found: MutableList<Found>,
     val count = minOf(n, FRAMES)
     val was = Drawing.now()
     try {
-        val exact = Drawing(shortcuts = true)
+        val exact = Drawing(shortcuts = true, tendrils = !tendrils)
         val fast = if (tendrils) exact.copy(tendrils = true) else exact.fast()
         val renderer = FrameRenderer(px)
         fun draw(how: Drawing, i: Int): Pair<IntArray, Double> {
@@ -50,7 +50,7 @@ private fun compare(dir: File, name: String, px: Int, found: MutableList<Found>,
             return pixels(renderer, b) to ms
         }
         draw(exact, 0); draw(fast, 0) // shaders and pictures are prepared
-        val seen = if (tendrils) Worst("CPU (used)", "GPU (not used)") else Worst("exact", "fast")
+        val seen = if (tendrils) Worst("CPU (before)", "GPU (now)") else Worst("exact", "fast")
         var largest = 0
         var clear = 0f
         var visible = 0f
@@ -117,7 +117,7 @@ fun projectDifferences(context: Context): List<DebugSuite.Case> {
         val doc = runCatching { LabStore.loadDoc(d) }.getOrNull()
         val tendrils = doc != null && (doc.elements.filter { it.visible }.flatMap { it.mods } + doc.camera.mods).any { it.on && it.type == ModType.SHADOW_TENDRILS }
         SIZES.map { px -> DebugSuite.Case("$name: ${px}px") { compare(d, name, px, found) } } +
-            // in no setting, so the lines above are without it
+            // always on the GPU: the same in both of the lines above
             if (tendrils) SIZES.map { px -> DebugSuite.Case("Shadow tendrils, CPU and GPU, $name: ${px}px") { compare(d, name, px, found, tendrils = true) } } else emptyList()
     }
     return cases + DebugSuite.Case("Biggest differences") {

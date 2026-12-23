@@ -17,7 +17,8 @@ data class Drawing(
     val light: Boolean = false,
     val copies: Boolean = false,
     val passes: Boolean = false,
-    val tendrils: Boolean = false,
+    /** Shadow tendrils on the GPU ([GpuFast.tendrils]; always on in the app). */
+    val tendrils: Boolean = true,
     /** The editor draws exact distortions ([ShaderChain.preview]). */
     val exact: Boolean = false,
 ) {

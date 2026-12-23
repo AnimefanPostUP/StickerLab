@@ -121,7 +121,7 @@ class ProjectBench(private val dirs: List<File>, private val maxFrames: Int = 24
         val was = Drawing.now()
         try {
             val p = load(d)
-            val before = Side(p, Drawing(shortcuts = false), v.export, p.doc)
+            val before = Side(p, Drawing(shortcuts = false, tendrils = false), v.export, p.doc)
             val after = Side(p, v.how, v.export, v.doc(p.doc))
             // the first frames prepare shaders and pictures; they also show whether the two look the same
             var off = 0f

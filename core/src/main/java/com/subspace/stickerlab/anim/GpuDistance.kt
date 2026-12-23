@@ -32,10 +32,20 @@ half4 dfEnc(float2 o) {
 uniform shader content;
 uniform float W;
 uniform float outside;
+uniform float H;
 """ + CODE + """
 half4 main(float2 p) {
     if (p.x < W) return content.eval(p);
     bool ins = float(content.eval(p).a) * 255.0 >= 127.5;
+    if (outside > 1.5) {
+        // the outline: pixels of the shape next to one that is not
+        bool edge = false;
+        if (ins) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            float2 s = p + float2(float(i), float(j));
+            if (s.x > W && s.x < 2.0 * W && s.y > 0.0 && s.y < H && float(content.eval(s).a) * 255.0 < 127.5) edge = true;
+        }
+        return edge ? dfEnc(float2(0.0)) : dfEnc(float2(-2048.0));
+    }
     return ins == (outside > 0.5) ? dfEnc(float2(0.0)) : dfEnc(float2(-2048.0));
 }"""
 
@@ -84,14 +94,23 @@ float dist(float x, float y) {
 }
 """
 
-    /** With [both]: the distance inside the shape, at most `dfCap2` (after [LIB]). */
-    const val INNER = """
-uniform float dfCap2;
+    /**
+     * On a pack of the outline (`outside` = 2; after [LIB]), both going in 8 directions as
+     * [Px.distance] does: `distOut` = how far a pixel is from the shape (0 on it), `distIn` = how
+     * far inside it (0 outside; the frame's edge counts as outside), each at most `dfCap`.
+     */
+    const val OUTLINE = """
+float distEdge(float x, float y) {
+    float2 o = dfDec(float4(content.eval(float2(x + 0.5 + wh.x, y + 0.5))));
+    if (o.x < -2047.5) return dfCap;
+    o = abs(o);
+    return max(o.x, o.y) + 0.414 * min(o.x, o.y);
+}
+bool onShape(float x, float y) { return float(content.eval(float2(x + 0.5, y + 0.5)).a) * 255.0 >= 127.5; }
+float distOut(float x, float y) { return onShape(x, y) ? 0.0 : min(distEdge(x, y), dfCap); }
 float distIn(float x, float y) {
-    float2 q = float2(clamp(x, 0.0, wh.x - 1.0) + 0.5 + 2.0 * wh.x, clamp(y, 0.0, wh.y - 1.0) + 0.5);
-    float2 o = dfDec(float4(content.eval(q)));
-    float d = o.x < -2047.5 ? 1e9 : length(o);
-    return min(min(d, min(min(x, y), min(wh.x - 1.0 - x, wh.y - 1.0 - y)) + 1.0), dfCap2);
+    if (!onShape(x, y)) return 0.0;
+    return min(min(distEdge(x, y), min(min(x, y), min(wh.x - 1.0 - x, wh.y - 1.0 - y))) + 1.0, dfCap);
 }
 """
 
@@ -108,13 +127,14 @@ float distIn(float x, float y) {
 
     /**
      * The pack of [src] (see above) with distances to the shape ([outside]) or to what is not the
-     * shape, reaching [reach] px (farther: not found), the nearest one by the CPU's 8 directions when [steps8]; null = the shaders do not compile here.
+     * shape, reaching [reach] px (farther: not found), the nearest one by the CPU's 8 directions when [steps8]; [outline]:
+     * to the shape's outline, from both sides ([OUTLINE]); null = the shaders do not compile here.
      */
-    fun pack(fx: GpuEffects, src: Layer, outside: Boolean, reach: Float, steps8: Boolean = false): NodeLayer? {
+    fun pack(fx: GpuEffects, src: Layer, outside: Boolean, reach: Float, steps8: Boolean = false, outline: Boolean = false): NodeLayer? {
         val w = fx.w; val h = fx.h
         val r = reach.coerceIn(1f, 2046f)
         val seeds = GpuPorts.make("distance seeds", EdgeClamp.wide(SEEDS)) {
-            setFloatUniform("W", w.toFloat()); setFloatUniform("outside", if (outside) 1f else 0f)
+            setFloatUniform("W", w.toFloat()); setFloatUniform("H", h.toFloat()); setFloatUniform("outside", if (outline) 2f else if (outside) 1f else 0f)
         } ?: return null
         val s = fx.nodeSurface(w * 2, h)
         for (x in floatArrayOf(0f, w.toFloat())) {
@@ -137,21 +157,6 @@ float distIn(float x, float y) {
             l = pass(fx, l, sh)
         }
         return l
-    }
-
-    /** Three wide: [src], the distances outside the shape (by 8 directions, reaching [out] px), those inside it (reaching [inn] px). */
-    fun both(fx: GpuEffects, src: Layer, out: Float, inn: Float): NodeLayer? {
-        if (!OnePass.fits(fx.w * 3, fx.h)) return null
-        val a = pack(fx, src, true, out, steps8 = true) ?: return null
-        val b = pack(fx, src, false, inn) ?: return null
-        val w = fx.w.toFloat(); val h = fx.h.toFloat()
-        val s = fx.nodeSurface(fx.w * 3, fx.h)
-        a.draw(s.canvas, 0f, 0f, null)
-        s.canvas.save()
-        s.canvas.clipRect(2 * w, 0f, 3 * w, h)
-        b.draw(s.canvas, w, 0f, null)
-        s.canvas.restore()
-        return s.finish() as NodeLayer
     }
 
     private const val SHOW = """
