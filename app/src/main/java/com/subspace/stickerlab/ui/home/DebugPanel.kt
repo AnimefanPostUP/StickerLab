@@ -71,6 +71,8 @@ private class DebugLine(
     val section: String, val name: String, val status: DebugSuite.Status, val detail: String, val seconds: Float,
     /** File name of its picture in [DebugRun.shots]; empty = none. */
     val picture: String = "",
+    /** The build that made it ([DebugRun.build]); empty = one from before that was kept. */
+    val build: String = "",
 )
 
 private class DebugPart(val title: String, val cases: (DebugSuite) -> List<DebugSuite.Case>)
@@ -142,7 +144,7 @@ private object DebugRun {
             header = all.firstOrNull()?.replace(" | ", "\n").orEmpty()
             lines = all.drop(1).mapNotNull { l ->
                 val p = l.split('\t')
-                if (p.size < 5) null else DebugLine(p[0], p[1], DebugSuite.Status.valueOf(p[2]), p[3], p[4].toFloat(), p.getOrElse(5) { "" })
+                if (p.size < 5) null else DebugLine(p[0], p[1], DebugSuite.Status.valueOf(p[2]), p[3], p[4].toFloat(), p.getOrElse(5) { "" }, p.getOrElse(6) { "" })
             }
         }
     }
@@ -150,7 +152,7 @@ private object DebugRun {
     private fun save(context: Context, now: List<DebugLine>) {
         runCatching {
             saved(context).writeText(
-                (listOf(header.replace("\n", " | ")) + now.map { "${it.section}\t${flat(it.name)}\t${it.status}\t${flat(it.detail)}\t${it.seconds}\t${it.picture}" }).joinToString("\n"),
+                (listOf(header.replace("\n", " | ")) + now.map { "${it.section}\t${flat(it.name)}\t${it.status}\t${flat(it.detail)}\t${it.seconds}\t${it.picture}\t${it.build}" }).joinToString("\n"),
             )
         }
     }
@@ -159,6 +161,7 @@ private object DebugRun {
         if (running != null) return
         stop = false; running = "Starting…"
         header = header(context)
+        val build = build(context)
         // the sections run again start over; the others stay
         var all = lines.filter { l -> parts.none { it.title == l.section } }
         drop(context, lines - all.toSet())
@@ -173,7 +176,7 @@ private object DebugRun {
                         if (stop) break
                         main.post { running = "${part.title} ${i + 1}/${list.size}  ${c.name}" }
                         // on disk before it runs: a crash of the app then names the line it was in
-                        save(context, all + DebugLine(part.title, c.name, DebugSuite.Status.FAIL, "did not finish (the app ended here)", 0f))
+                        save(context, all + DebugLine(part.title, c.name, DebugSuite.Status.FAIL, "did not finish (the app ended here)", 0f, build = build))
                         val t0 = System.nanoTime()
                         val r = try {
                             c.run()
@@ -181,7 +184,7 @@ private object DebugRun {
                             DebugSuite.Result(DebugSuite.Status.FAIL, "${e.javaClass.simpleName}: ${e.message}")
                         }
                         val seconds = (System.nanoTime() - t0) / 1e9f
-                        all = all + DebugLine(part.title, c.name, r.status, r.detail, seconds, keep(context, part.title, c.name, r.picture))
+                        all = all + DebugLine(part.title, c.name, r.status, r.detail, seconds, keep(context, part.title, c.name, r.picture), build)
                         save(context, all)
                         val now = all
                         main.post { lines = now }
@@ -214,10 +217,19 @@ private object DebugRun {
 
     fun key(l: DebugLine) = "${l.section}/${flat(l.name)}"
 
+    /** The commit this app was built from. */
+    fun build(context: Context): String = context.getString(com.subspace.stickerlab.R.string.build_id)
+
+    /** Results stay when the app is updated: what to say about [mine] when not all of them are of build [now]; empty = they are. */
+    fun older(mine: List<DebugLine>, now: String): String {
+        val others = mine.filter { it.build != now }.map { it.build.ifEmpty { "an older build" } }.distinct()
+        return if (others.isEmpty()) "" else "OLD RESULTS, made by ${others.joinToString()}, not by this app ($now): run it again"
+    }
+
     private fun header(context: Context): String {
         val app = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
         val heat = context.getSystemService(PowerManager::class.java)?.currentThermalStatus ?: -1
-        return "Sticker Lab $app, ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (${android.os.Build.SOC_MODEL}), Android ${android.os.Build.VERSION.RELEASE}\n" +
+        return "Sticker Lab $app, build ${build(context)}, ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (${android.os.Build.SOC_MODEL}), Android ${android.os.Build.VERSION.RELEASE}\n" +
             "cores ${Runtime.getRuntime().availableProcessors()}, GPU ${GpuFx.available}${GpuFx.failReason?.let { " ($it)" } ?: ""}, " +
             "native ${NativeCore.available}, layer cache ${LayerCache.available}, heat $heat"
     }
@@ -230,13 +242,15 @@ private object DebugRun {
     }
 
     /** What is sent back: the header and every section. */
-    fun report(): String = buildString {
+    fun report(context: Context): String = buildString {
+        val now = build(context)
         appendLine(header)
         val failed = lines.count { it.status == DebugSuite.Status.FAIL }
         appendLine("${lines.count { it.status == DebugSuite.Status.PASS }} passed, $failed failed, ${lines.count { it.status == DebugSuite.Status.SKIP }} skipped")
         for ((title, mine) in sections()) {
             appendLine()
             appendLine("== $title")
+            older(mine, now).let { if (it.isNotEmpty()) appendLine(it) }
             for (l in mine) {
                 appendLine("${if (l.status == DebugSuite.Status.INFO) "" else "${l.status} "}${l.name}: ${l.detail}")
                 baseline[key(l)]?.let { appendLine("    baseline: $it") }
@@ -262,7 +276,7 @@ private object DebugRun {
     fun share(context: Context) {
         runCatching {
             val file = File(File(context.cacheDir, "share").apply { mkdirs() }, "stickerlab-debug.txt")
-            file.writeText(report())
+            file.writeText(report(context))
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -358,7 +372,7 @@ fun DebugSettings() {
             OutlinedButton({ DebugRun.stop = true }) { Text("Stop", fontSize = 12.sp) }
         }
         if (DebugRun.lines.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ clipboard.setText(AnnotatedString(DebugRun.report())) }, modifier = Modifier.weight(1f)) { Text("Copy all", fontSize = 12.sp) }
+            OutlinedButton({ clipboard.setText(AnnotatedString(DebugRun.report(context))) }, modifier = Modifier.weight(1f)) { Text("Copy all", fontSize = 12.sp) }
             OutlinedButton({ DebugRun.share(context) }, modifier = Modifier.weight(1f)) { Text("Share file", fontSize = 12.sp) }
             OutlinedButton({ DebugRun.clear(context) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Clear", fontSize = 12.sp) }
         }
@@ -371,6 +385,7 @@ fun DebugSettings() {
     }
     ProjectBenchmark(context)
     for ((title, mine) in DebugRun.sections()) Foldout("settings/debuglines/$title", "Results: $title (${mine.size})", Icons.Filled.Speed, defaultOpen = title != EFFECTS) {
+        DebugRun.older(mine, DebugRun.build(context)).let { if (it.isNotEmpty()) Text(it, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE5484D)) }
         // (every effect: the slowest here, all of them in the copied / shared results)
         for (l in if (title == EFFECTS) mine.take(60) else mine) Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
