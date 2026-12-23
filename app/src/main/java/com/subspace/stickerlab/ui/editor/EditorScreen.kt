@@ -477,58 +477,63 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     ) {
     // clear of the camera cutout as well: at the side in landscape
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    // upright (and on the bone screen) across the screen; landscape: only over the preview, so the panel beside it is as tall as the screen
+    val barOverPreview = landscape && ui.rigTool == null
+    val topBar: @Composable (Boolean) -> Unit = { overPreview ->
+        // over a narrow preview the (at most seven) buttons are narrower, so all of them fit
+        val button = if (!overPreview) Modifier else Modifier.width(((windowWidthDp().dp - sidePanelWidth(prefs) - 16.dp) / 7).coerceIn(30.dp, 48.dp))
+        CenterAlignedTopAppBar(
+            windowInsets = if (overPreview) WindowInsets(0) else insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+            // low in landscape, where height is short
+            expandedHeight = if (landscape) 44.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
+            // undo / redo in the middle, away from back and save (as in StickerCreator)
+            title = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(modifier = button, onClick = vm::undo, enabled = ui.canUndo) { Icon(Icons.AutoMirrored.Filled.Undo, "Undo") }
+                    IconButton(modifier = button, onClick = vm::redo, enabled = ui.canRedo) { Icon(Icons.AutoMirrored.Filled.Redo, "Redo") }
+                }
+            },
+            navigationIcon = {
+                if (ui.rigTool != null) IconButton(modifier = button, onClick = vm::stopRig) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close the bone screen") }
+                else IconButton(modifier = button, onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            },
+            actions = {
+                if (ui.rigTool != null) {
+                    val rigEl = doc.element(ui.rigTool?.elementId)
+                    Text(
+                        "Bones: " + (rigEl?.name?.ifBlank { rigEl.kind.label } ?: ""), fontSize = 13.sp,
+                        maxLines = 1, modifier = Modifier.widthIn(max = 120.dp),
+                    )
+                    IconButton(modifier = button, onClick = vm::stopRig) { Icon(Icons.Filled.Check, "Done") }
+                    return@CenterAlignedTopAppBar
+                }
+                ui.exportedUri?.let { uri ->
+                    IconButton(modifier = button, onClick = {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = ctx.contentResolver.getType(uri) ?: "image/gif"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        ctx.startActivity(Intent.createChooser(send, "Share"))
+                    }) { Icon(Icons.Filled.Share, "Share the last saved file") }
+                }
+                if (ui.snapping) {
+                    CircularProgressIndicator(Modifier.size(24.dp).padding(horizontal = 2.dp))
+                } else {
+                    IconButton(modifier = button, onClick = vm::snapshotFrame, enabled = ui.loaded && !ui.exporting) { Icon(Icons.Filled.PhotoCamera, "Save this frame as a picture") }
+                }
+                if (ui.exporting) {
+                    CircularProgressIndicator(Modifier.size(24.dp).padding(end = 4.dp))
+                } else {
+                    IconButton(modifier = button, onClick = { saveDialog = true }, enabled = ui.loaded) { Icon(Icons.Filled.Save, "Save GIF / video") }
+                }
+                IconButton(modifier = button, onClick = { settingsOpen = !settingsOpen }) { Icon(Icons.Filled.Settings, "Settings") }
+            },
+        )
+    }
     Scaffold(
         contentWindowInsets = insets,
-        topBar = {
-            CenterAlignedTopAppBar(
-                windowInsets = insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
-                // low in landscape, where height is short
-                expandedHeight = if (landscape) 44.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
-                // undo / redo in the middle, away from back and save (as in StickerCreator)
-                title = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        IconButton(onClick = vm::undo, enabled = ui.canUndo) { Icon(Icons.AutoMirrored.Filled.Undo, "Undo") }
-                        IconButton(onClick = vm::redo, enabled = ui.canRedo) { Icon(Icons.AutoMirrored.Filled.Redo, "Redo") }
-                    }
-                },
-                navigationIcon = {
-                    if (ui.rigTool != null) IconButton(onClick = vm::stopRig) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close the bone screen") }
-                    else IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                },
-                actions = {
-                    if (ui.rigTool != null) {
-                        val rigEl = doc.element(ui.rigTool?.elementId)
-                        Text(
-                            "Bones: " + (rigEl?.name?.ifBlank { rigEl.kind.label } ?: ""), fontSize = 13.sp,
-                            maxLines = 1, modifier = Modifier.widthIn(max = 120.dp),
-                        )
-                        IconButton(onClick = vm::stopRig) { Icon(Icons.Filled.Check, "Done") }
-                        return@CenterAlignedTopAppBar
-                    }
-                    ui.exportedUri?.let { uri ->
-                        IconButton(onClick = {
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = ctx.contentResolver.getType(uri) ?: "image/gif"
-                                putExtra(Intent.EXTRA_STREAM, uri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            ctx.startActivity(Intent.createChooser(send, "Share"))
-                        }) { Icon(Icons.Filled.Share, "Share the last saved file") }
-                    }
-                    if (ui.snapping) {
-                        CircularProgressIndicator(Modifier.size(24.dp).padding(horizontal = 2.dp))
-                    } else {
-                        IconButton(onClick = vm::snapshotFrame, enabled = ui.loaded && !ui.exporting) { Icon(Icons.Filled.PhotoCamera, "Save this frame as a picture") }
-                    }
-                    if (ui.exporting) {
-                        CircularProgressIndicator(Modifier.size(24.dp).padding(end = 4.dp))
-                    } else {
-                        IconButton(onClick = { saveDialog = true }, enabled = ui.loaded) { Icon(Icons.Filled.Save, "Save GIF / video") }
-                    }
-                    IconButton(onClick = { settingsOpen = !settingsOpen }) { Icon(Icons.Filled.Settings, "Settings") }
-                },
-            )
-        },
+        topBar = { if (!barOverPreview) topBar(false) },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).onGloballyPositioned { screenBounds = it.boundsInRoot() }) {
             if (ui.rigTool != null) LiveScope {
@@ -541,6 +546,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 panelHeight = prefs.panelHeightDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp)).dp,
                 panelWidth = sidePanelWidth(prefs), modifier = Modifier.fillMaxSize(),
             ) {
+                Box { if (barOverPreview) topBar(true) }
                 // (the Test split pads the preview's bottom: the picture moves into the upper half; its bounds stay the whole box)
                 Box(Modifier.fillMaxSize().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }.padding(bottom = splitPad, end = sidePad)) {
                     LiveScope {
@@ -769,48 +775,67 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     )
                 }
                 // icon tabs; tapping the open tab again switches its group off / on
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // the grip: drag up / down for the bottom panel's height (as the node editor's); landscape: left / right for its width
-                Box(
-                    Modifier.width(18.dp).height(46.dp).panelResize(vm.appPrefs),
-                    contentAlignment = Alignment.Center,
-                ) { GripDots(MaterialTheme.colorScheme.onSurfaceVariant) }
-                PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.weight(1f)) {
-                    tabs.forEach { t ->
-                        val selected = tab == t
-                        val groupOn = t.isOn?.invoke(ui) ?: true
-                        // a group that is off is shown faded (only when it has something to switch)
-                        // tap = open (again: on / off); hold = fold up every menu in it
-                        Box(
-                            Modifier.height(46.dp).fillMaxWidth().alpha(if (groupOn || t.toggle == null) 1f else 0.4f)
-                                .holdHint(t == tabs.first())
-                                .combinedClickable(
-                                    onClick = {
-                                        val tg = t.toggle
-                                        if (selected && tg != null) vm.edit { tg(it, ui.selected?.id, !groupOn) } else tab = t
-                                    },
-                                    onLongClick = {
-                                        tab = t
-                                        com.subspace.stickerlab.ui.common.Folds.collapse(t.name)
-                                        vm.showMessage("${t.label}: all menus folded up")
-                                    },
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            // its own color, picked or not (the picked one has its name and the line under it); a deeper shade on a light screen
-                            val tint = tabPastel(t)?.let { c ->
-                                if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) androidx.compose.ui.graphics.lerp(c, Color.Black, 0.5f) else c
-                            } ?: MaterialTheme.colorScheme.onSurface
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(t.icon, t.label + if (groupOn) "" else " (off)", Modifier.size(20.dp), tint = tint)
-                                if (selected) Text(
-                                    if (groupOn) t.label else "${t.label} off", fontSize = 8.sp, lineHeight = 9.sp, maxLines = 1, softWrap = false, color = tint,
-                                    textDecoration = if (groupOn) null else TextDecoration.LineThrough,
-                                )
-                            }
+                val tabCell: @Composable (EditorTab, Modifier) -> Unit = { t, size ->
+                    val selected = tab == t
+                    val groupOn = t.isOn?.invoke(ui) ?: true
+                    // a group that is off is shown faded (only when it has something to switch)
+                    // tap = open (again: on / off); hold = fold up every menu in it
+                    Box(
+                        size.alpha(if (groupOn || t.toggle == null) 1f else 0.4f)
+                            .holdHint(t == tabs.first())
+                            .combinedClickable(
+                                onClick = {
+                                    val tg = t.toggle
+                                    if (selected && tg != null) vm.edit { tg(it, ui.selected?.id, !groupOn) } else tab = t
+                                },
+                                onLongClick = {
+                                    tab = t
+                                    com.subspace.stickerlab.ui.common.Folds.collapse(t.name)
+                                    vm.showMessage("${t.label}: all menus folded up")
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        // its own color, picked or not (the picked one has its name and the line under it); a deeper shade on a light screen
+                        val tint = tabPastel(t)?.let { c ->
+                            if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) androidx.compose.ui.graphics.lerp(c, Color.Black, 0.5f) else c
+                        } ?: MaterialTheme.colorScheme.onSurface
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(t.icon, t.label + if (groupOn) "" else " (off)", Modifier.size(20.dp), tint = tint)
+                            if (selected) Text(
+                                if (groupOn) t.label else "${t.label} off", fontSize = 8.sp, lineHeight = 9.sp, maxLines = 1, softWrap = false, color = tint,
+                                textDecoration = if (groupOn) null else TextDecoration.LineThrough,
+                            )
                         }
                     }
                 }
+                if (landscape) {
+                    // a column at the panel's left edge, a line beside the open one; the grip on top: drag left / right for the panel's width
+                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.fillMaxWidth().height(28.dp).panelResize(vm.appPrefs), contentAlignment = Alignment.Center) { GripDots(MaterialTheme.colorScheme.onSurfaceVariant) }
+                        val line = MaterialTheme.colorScheme.primary
+                        tabs.forEach { t ->
+                            tabCell(
+                                t,
+                                Modifier.weight(1f, fill = false).height(56.dp).fillMaxWidth().then(
+                                    if (tab != t) Modifier else Modifier.drawWithContent {
+                                        drawContent()
+                                        val w = 3.dp.toPx(); val h = minOf(28.dp.toPx(), size.height)
+                                        drawRoundRect(line, androidx.compose.ui.geometry.Offset(0f, (size.height - h) / 2f), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(w / 2f))
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    // the grip: drag up / down for the bottom panel's height (as the node editor's)
+                    Box(
+                        Modifier.width(18.dp).height(46.dp).panelResize(vm.appPrefs),
+                        contentAlignment = Alignment.Center,
+                    ) { GripDots(MaterialTheme.colorScheme.onSurfaceVariant) }
+                    PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.weight(1f)) {
+                        tabs.forEach { t -> tabCell(t, Modifier.height(46.dp).fillMaxWidth()) }
+                    }
                 }
                 Row(Modifier.fillMaxSize()) {
                 // a small hierarchy beside the panel: pick elements without going to Layers

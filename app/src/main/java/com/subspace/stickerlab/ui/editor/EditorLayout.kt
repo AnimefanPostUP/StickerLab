@@ -16,7 +16,7 @@ import com.subspace.stickerlab.data.AppSettings
 import com.subspace.stickerlab.data.ScreenLayout
 import kotlin.math.roundToInt
 
-/** The editor is in its landscape layout: the panels are a column on the right, as tall as the screen. */
+/** The editor is in its landscape layout: the tabs and panels are on the right, as tall as the screen. */
 val LocalLandscape = staticCompositionLocalOf { false }
 
 /** Whether the landscape layout shows: as chosen in the settings, else when the window is wider than it is tall. */
@@ -51,32 +51,45 @@ internal fun Modifier.sidePanelResize(appPrefs: AppPrefs): Modifier {
     }
 }
 
+/** The width of the tabs in the landscape layout: a column at the left edge of the panel. */
+internal val TAB_RAIL = 48.dp
+
 /**
- * The editor's parts, [content] = exactly four: the preview, the timeline, the tab bar and the panel.
- * Upright they are stacked, the panel [panelHeight] high. In [landscape] the preview and the timeline
- * are on the left, the tab bar and the panel on the right, [panelWidth] wide. (One layout for both:
- * turning the device keeps the state of all parts.)
+ * The editor's parts, [content] = exactly five: the top bar (empty upright, where it spans the
+ * screen above all this), the preview, the timeline, the tabs and the panel. Upright they are
+ * stacked, the panel [panelHeight] high. In [landscape] the top bar, the preview and the timeline
+ * are on the left; on the right, [panelWidth] wide and as tall as the screen, the tabs in a column
+ * and the panel beside them. (One layout for both: turning the device keeps the state of all parts.)
  */
 @Composable
 internal fun EditorPanes(landscape: Boolean, panelHeight: Dp, panelWidth: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Layout(content, modifier) { parts, c ->
-        val (preview, timeline, tabs, panel) = parts
+        val (topBar, preview, timeline, tabs, panel) = parts
         val w = c.maxWidth
         val h = c.maxHeight
         val right = if (landscape) panelWidth.roundToPx().coerceIn(0, w) else w
         val left = if (landscape) w - right else w
+        val head = topBar.measure(Constraints(minWidth = left, maxWidth = left, maxHeight = h))
         val time = timeline.measure(Constraints(minWidth = left, maxWidth = left, maxHeight = h))
-        val bar = tabs.measure(Constraints(minWidth = right, maxWidth = right, maxHeight = h))
-        val panelH = if (landscape) (h - bar.height).coerceAtLeast(0) else panelHeight.roundToPx().coerceIn(0, (h - bar.height - time.height).coerceAtLeast(0))
-        val body = panel.measure(Constraints.fixed(right, panelH))
-        val previewH = (h - time.height - if (landscape) 0 else bar.height + panelH).coerceAtLeast(0)
+        val bar = tabs.measure(
+            if (landscape) Constraints.fixed(TAB_RAIL.roundToPx().coerceAtMost(right), h) else Constraints(minWidth = right, maxWidth = right, maxHeight = h),
+        )
+        val panelH = if (landscape) h else panelHeight.roundToPx().coerceIn(0, (h - bar.height - time.height - head.height).coerceAtLeast(0))
+        val body = panel.measure(Constraints.fixed(if (landscape) right - bar.width else right, panelH))
+        val previewH = (h - head.height - time.height - if (landscape) 0 else bar.height + panelH).coerceAtLeast(0)
         val top = preview.measure(Constraints.fixed(left, previewH))
         layout(w, h) {
-            top.place(0, 0)
-            time.place(0, previewH)
-            val barY = if (landscape) 0 else previewH + time.height
-            bar.place(w - right, barY)
-            body.place(w - right, barY + bar.height)
+            head.place(0, 0)
+            top.place(0, head.height)
+            val under = head.height + previewH
+            time.place(0, under)
+            if (landscape) {
+                bar.place(left, 0)
+                body.place(left + bar.width, 0)
+            } else {
+                bar.place(0, under + time.height)
+                body.place(0, under + time.height + bar.height)
+            }
         }
     }
 }
