@@ -290,7 +290,7 @@ object NodeCpu {
             return t
         }
         for (i in plan.ir.images.indices) if (plan.ir.images[i] !is ImgSrc.Stage) texOf(i)
-        for (st in run) if (tex[st.out] == null || plan.perPass[(plan.ir.images[st.out] as ImgSrc.Stage).n]) when (st) {
+        for (st in run) if (tex[st.out] == null || !NodePlans.reusePasses || plan.perPass[(plan.ir.images[st.out] as ImgSrc.Stage).n]) when (st) {
             is NodeStage.Field -> tex[st.out] = Tex(field(plan.ir, plan.code(st.v), vals, tex, w, h, env.edge), w, h, true)
             is NodeStage.Blur -> tex[st.out] = blur(fx, env, texOf(st.src), plan.ir.images[st.src], vals[st.rx], vals[st.ry])
             is NodeStage.Stack -> tex[st.out] = stack(fx, env, texOf(st.src), plan.ir.images[st.src], env.stack(st.node, st.ov, vals))

@@ -31,7 +31,7 @@ object NodeGpu {
         val tex = env.gpuTex?.takeIf { env.gpuTexAt == drawn } ?: arrayOfNulls<Layer>(plan.ir.images.size).also { env.gpuTex = it }
         env.gpuTexAt = drawn
         plan.ir.images.forEachIndexed { i, s -> if (s == ImgSrc.Layer) tex[i] = env.ctx.layer }
-        for (st in plan.run(env.copies.isNotEmpty())) if (tex[st.out] == null || plan.perPass[(plan.ir.images[st.out] as ImgSrc.Stage).n]) when (st) {
+        for (st in plan.run(env.copies.isNotEmpty())) if (tex[st.out] == null || !NodePlans.reusePasses || plan.perPass[(plan.ir.images[st.out] as ImgSrc.Stage).n]) when (st) {
             is NodeStage.Field -> tex[st.out] = field(g, plan, plan.code(st.v), env, vals, tex)
             is NodeStage.Blur -> {
                 var l = layerOf(g, plan, st.src, env, tex)

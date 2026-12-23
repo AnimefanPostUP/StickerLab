@@ -209,6 +209,12 @@ object NodePlans {
     /** Enough for every node of a big graph: each node's picture in the editor is a plan of its own. */
     private const val MAX_PLANS = 128
 
+    /** A Repeat node's passes share the images that are the same in all of them ([NodePlan.perPass]). Debug switch for A/B runs. */
+    @Volatile var reusePasses = true
+
+    /** Nodes are built simpler while a value is 0 ([NodeDef.zero]). Debug switch for A/B runs. */
+    @Volatile var trimZeros = true
+
     private val cache = object : LinkedHashMap<Key, NodePlan>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, NodePlan>?) = size > MAX_PLANS
     }
@@ -236,7 +242,7 @@ object NodePlans {
         val settings: List<Pair<String, Prop>> = g.nodes.flatMap { n -> NodeLib.of(n)?.props.orEmpty().map { p -> NodeGraph.key(n.id, p.key) to p } }
         /** Values a node is built simpler for while they are 0 ([NodeDef.zero]): key and default. */
         val zeros: List<Pair<String, Float>> = g.nodes.flatMap { n -> NodeLib.of(n)?.let { d -> d.zero.map { k -> NodeGraph.key(n.id, k) to (d.input(k)?.def?.get(0) ?: 0f) } }.orEmpty() }
-        fun props(m: VisualMod): List<Int> = settings.map { (k, p) -> value(p, m.params[k]) } + zeros.map { (k, d) -> if ((m.params[k] ?: d) == 0f) 1 else 0 }
+        fun props(m: VisualMod): List<Int> = settings.map { (k, p) -> value(p, m.params[k]) } + zeros.map { (k, d) -> if (trimZeros && (m.params[k] ?: d) == 0f) 1 else 0 }
         @Volatile var last: Pair<List<Int>, WeakReference<NodePlan>>? = null
     }
 
@@ -254,7 +260,7 @@ object NodePlans {
         // whether a value is 0 now ([NodeDef.zero])
         if (key.startsWith(ZERO)) {
             val k = key.removePrefix(ZERO)
-            return if ((m.params[NodeGraph.key(node, k)] ?: def?.input(k)?.def?.get(0)) == 0f) 1 else 0
+            return if (trimZeros && (m.params[NodeGraph.key(node, k)] ?: def?.input(k)?.def?.get(0)) == 0f) 1 else 0
         }
         return value(def?.prop(key), m.params[NodeGraph.key(node, key)])
     }

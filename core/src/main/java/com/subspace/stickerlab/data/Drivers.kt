@@ -114,6 +114,7 @@ object Drivers {
         // the same moment of the same document is asked for again and again (each render thread, the
         // blur and trail copies of every frame): one result, so what is kept per document instance
         // (layer keys, evaluations) is reused
+        if (!keep) return driven(doc, t)
         val k = t.toRawBits()
         synchronized(kept) {
             if (keptOf?.get() !== doc) { kept.clear(); keptOf = java.lang.ref.WeakReference(doc) }
@@ -125,6 +126,9 @@ object Drivers {
             return kept.getOrPut(k) { out }
         }
     }
+
+    /** Keep them ([kept]). Debug switch for A/B runs. */
+    @Volatile var keep = true
 
     /** The moments of the document asked for last ([keptOf]), the most recent [MAX_KEPT] of them. */
     private val kept = object : LinkedHashMap<Int, AnimDoc>(64, 0.75f, true) {

@@ -364,7 +364,7 @@ abstract class Effects(val w: Int, val h: Int) {
             // an effect that cannot join the chain: the element is drawn again as a picture, whatever
             // comes after it ([FrameRenderer]); those effects need not be recorded for nothing (not in an
             // Effect stack node's effects: a grab pass may keep their result)
-            if (depth == 0 && ShaderChain.active && cur.layer is ShaderLayer && next !is ShaderLayer) return next
+            if (ShaderChain.stopEarly && depth == 0 && ShaderChain.active && cur.layer is ShaderLayer && next !is ShaderLayer) return next
             if (next !== cur.layer) cur = cur.withLayer(next)
         }
         return cur.layer
