@@ -782,14 +782,22 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     Modifier.width(18.dp).height(46.dp).panelResize(vm.appPrefs),
                     contentAlignment = Alignment.Center,
                 ) { GripDots(MaterialTheme.colorScheme.onSurfaceVariant) }
-                PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.weight(1f)) {
+                PrimaryTabRow(
+                    selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.weight(1f),
+                    // Layers draws its own line, by its view switcher
+                    divider = { if (tab != EditorTab.LAYERS) androidx.compose.material3.HorizontalDivider() },
+                ) {
+                    val line = MaterialTheme.colorScheme.outlineVariant
                     tabs.forEach { t ->
                         val selected = tab == t
                         val groupOn = t.isOn?.invoke(ui) ?: true
                         // a group that is off is shown faded (only when it has something to switch)
                         // tap = open (again: on / off); hold = fold up every menu in it
                         Box(
-                            Modifier.height(46.dp).fillMaxWidth().alpha(if (groupOn || t.toggle == null) 1f else 0.4f)
+                            Modifier.height(46.dp).fillMaxWidth()
+                                // a tiny line between the tabs
+                                .drawBehind { if (t != tabs.first()) drawLine(line, Offset(0f, size.height * 0.25f), Offset(0f, size.height * 0.75f), 1.dp.toPx()) }
+                                .alpha(if (groupOn || t.toggle == null) 1f else 0.4f)
                                 .holdHint(t == tabs.first())
                                 .combinedClickable(
                                     onClick = {
@@ -911,9 +919,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         com.subspace.stickerlab.ui.common.Folds.scope = tab.name
                         when (tab) {
                             EditorTab.LAYERS -> {
+                                // the view switcher: under a tiny line, in landscape with the line under it
+                                if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
                                 com.subspace.stickerlab.ui.common.SegmentedBar(
                                     listOf("Hierarchy", "Depth", "Timeline", "Debug"), layersMode, Modifier.fillMaxWidth().padding(bottom = 4.dp),
                                 ) { layersMode = it }
+                                if (landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 4.dp))
                                 when (layersMode) {
                                     1 -> DepthPanel(ui, vm)
                                     3 -> FrameDebugPanel(ui, vm, indexState)
