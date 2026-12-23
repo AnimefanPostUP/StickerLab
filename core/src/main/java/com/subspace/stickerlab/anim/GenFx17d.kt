@@ -10,8 +10,10 @@ import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /*
  * The seventeenth set, part four (20): space: planets with rings and moons, solar systems,
@@ -22,8 +24,22 @@ import kotlin.math.sin
 
 /** Deep space over [fl]: [bg] with a few twinkling stars. */
 private fun Gx.space(c: Canvas, p: Paint, fl: RectF, bg: Int, stars: Int = 70) {
-    sky(c, p, fl, bg, mix(bg, 0xFF2A1A4A.toInt(), 0.5f))
-    starsIn(c, p, fl, stars, fmin * 0.0045f)
+    // one subject seen from further off: its sky and stars go on as far as the camera sees
+    val v = ctx.view?.takeIf { SceneReach.of(m.type) == SceneReach.ONCE }
+    if (v == null) {
+        sky(c, p, fl, bg, mix(bg, 0xFF2A1A4A.toInt(), 0.5f))
+        starsIn(c, p, fl, stars, fmin * 0.0045f)
+        return
+    }
+    linGrad(p, 0f, fl.top, 0f, fl.bottom, intArrayOf(bg, mix(bg, 0xFF2A1A4A.toInt(), 0.5f)))
+    c.drawRect(RectF(v).apply { union(fl) }, p); p.shader = null
+    val x0 = floor((v.left - fl.left) / fl.width()).toInt().coerceIn(-3, 0); val x1 = floor((v.right - fl.left) / fl.width()).toInt().coerceIn(0, 3)
+    val y0 = floor((v.top - fl.top) / fl.height()).toInt().coerceIn(-3, 0); val y1 = floor((v.bottom - fl.top) / fl.height()).toInt().coerceIn(0, 3)
+    // other stars in every frame-sized part around (the middle one as ever)
+    for (j in y0..y1) for (i in x0..x1) {
+        val part = RectF(fl).apply { offset(i * fl.width(), j * fl.height()) }
+        starsIn(c, p, part, stars, fmin * 0.0045f, s = if (i == 0 && j == 0) 0 else (j + 3) * 7 + i + 4)
+    }
 }
 
 /** A ring around a planet at ([x], [y]): an ellipse [rx] × [ry] tilted [deg]; [front] = only the near half. */
@@ -168,6 +184,14 @@ fun GenReg.seventeenthFxD() {
             puff(c, p, fl.centerX(), py, r * 1.25f, col("planet"), 0.3f)
             ball(c, p, fl.centerX(), py, r, col("planet"), 0.3f, -0.7f, 0.15f)
             fill(p, col("ground")); c.drawOval(fl.left - fl.width() * 0.5f, g, fl.right + fl.width() * 0.5f, g + fl.height() * 0.8f, p)
+            // further than the frame: the horizon goes on level from where the curve leaves it
+            ctx.view?.let { v ->
+                val edge = g + fl.height() * 0.4f * (1f - sqrt(0.75f))
+                if (v.left < fl.left) c.drawRect(v.left, edge, fl.left, v.bottom, p)
+                if (v.right > fl.right) c.drawRect(fl.right, edge, v.right, v.bottom, p)
+                if (v.bottom > fl.bottom) c.drawRect(fl.left, fl.bottom, fl.right, v.bottom, p)
+                if (v.bottom > g + fl.height() * 0.4f) c.drawRect(fl.left, g + fl.height() * 0.4f, fl.right, v.bottom, p)
+            }
             radGrad(p, fl.centerX(), g, fl.width() * 0.6f, intArrayOf(withA(col("planet"), 80), 0)); c.drawRect(fl.left, g - fl.height() * 0.05f, fl.right, g + fl.height() * 0.1f, p); p.shader = null
             true
         },

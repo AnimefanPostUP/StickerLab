@@ -377,10 +377,12 @@ abstract class Effects(val w: Int, val h: Int) {
      * [m] drawn for what the camera sees ([ModContext.view]) (lens effects are screen space,
      * [com.subspace.stickerlab.data.ScreenSpace], drawn after the camera): an overlay
      * that adds to the layer (not Replace) repeated in frame-sized tiles across the view, so it
-     * covers all of it (its things already wrap around the frame); anything else as it is.
+     * covers all of it (its things already wrap around the frame); scenes with a ground, a sky or
+     * one subject grow their own way ([SceneReach]); anything else as it is.
      */
     private fun drawInView(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val v = ctx.view ?: return draw(m, ctx, c)
+        SceneReach.of(m.type)?.let { return drawScene(m, ctx, c, v, it) }
         if (m.spec.group != ModGroup.OVERLAY || m.spec.blend == ModBlend.REPLACE) return draw(m, ctx, c)
         // borders frame the frame once (they also draw the element: repeating them would repeat it)
         if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) return draw(m, ctx, c)
@@ -395,6 +397,43 @@ abstract class Effects(val w: Int, val h: Int) {
             if (i == 0 && j == 0) continue
             c.save(); c.translate(i * fw, j * fh)
             runCatching { draw(m, ctx, c) }.onFailure { onError(m, it) }
+            c.restore()
+        }
+        return out
+    }
+
+    /** A scene grown to what the camera sees ([v]) as its [reach] says. */
+    private fun drawScene(m: VisualMod, ctx: ModContext, c: Canvas, v: RectF, reach: SceneReach): Out {
+        val f = ctx.frame
+        val fw = f.width().coerceAtLeast(1f); val fh = f.height().coerceAtLeast(1f)
+        // one subject: not cut to the frame (a big planet is there whole); its sky helper goes on by itself
+        if (reach == SceneReach.ONCE) return draw(m, ctx, c)
+        val down = reach == SceneReach.ALL_ROUND
+        // the sky at the top of the frame goes on upward, the ground at its bottom downward
+        // (a see-through scene has nothing to go on)
+        val top = if (down) 0 else SceneReach.rowColor(f.left, f.right, f.top) { draw(m, ctx, it) }
+        if (android.graphics.Color.alpha(top) > 200) {
+            val bottom = SceneReach.rowColor(f.left, f.right, f.bottom - 1f) { draw(m, ctx, it) }
+            paint.reset()
+            paint.color = top
+            if (v.top < f.top) c.drawRect(v.left, v.top, v.right, f.top, paint)
+            paint.color = bottom
+            if (v.bottom > f.bottom) c.drawRect(v.left, f.bottom, v.right, v.bottom, paint)
+        }
+        // at most 7 across (and down)
+        val x0 = kotlin.math.floor((v.left - f.left) / fw).toInt().coerceIn(-3, 0)
+        val x1 = kotlin.math.floor((v.right - f.left - 0.01f) / fw).toInt().coerceIn(0, 3)
+        val y0 = if (down) kotlin.math.floor((v.top - f.top) / fh).toInt().coerceIn(-3, 0) else 0
+        val y1 = if (down) kotlin.math.floor((v.bottom - f.top - 0.01f) / fh).toInt().coerceIn(0, 3) else 0
+        var out = Out.NONE
+        for (j in y0..y1) for (i in x0..x1) {
+            c.save()
+            c.translate(i * fw, j * fh)
+            c.clipRect(f)
+            // every second copy mirrored: its edge is the neighbour's edge
+            c.scale(if (i % 2 == 0) 1f else -1f, if (j % 2 == 0) 1f else -1f, f.centerX(), f.centerY())
+            val o = runCatching { draw(m, ctx, c) }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
+            if (o != Out.NONE) out = o
             c.restore()
         }
         return out

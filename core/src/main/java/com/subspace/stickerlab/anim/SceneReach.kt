@@ -1,0 +1,58 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import com.subspace.stickerlab.data.ModType
+
+/**
+ * How a scene drawn in the scene (not "Camera static") grows past the frame when the camera looks
+ * further than it ([ModContext.view]). Scenes not listed here repeat in frame-sized tiles
+ * (overlays) or stay as they are.
+ */
+enum class SceneReach {
+    /** Land and city: copies to the sides, every second one mirrored (they join without a step); sky above and ground below go on in their colour. */
+    SIDEWAYS,
+    /** Seen from above (or all over): mirrored copies to the sides and up and down. */
+    ALL_ROUND,
+    /** One subject (a planet, a station): drawn once, its sky goes on around it. */
+    ONCE;
+
+    companion object {
+        fun of(t: ModType): SceneReach? = BY_TYPE[t]
+
+        private val BY_TYPE: Map<ModType, SceneReach> = buildMap {
+            for (t in listOf(
+                ModType.CITY_SKYLINE, ModType.CITY_NIGHTS, ModType.NEON_STREET, ModType.HIGHWAY, ModType.STREET_CROSSING,
+                ModType.ELEVATED_TRAIN, ModType.ROOFTOPS, ModType.RAINY_DOWNTOWN, ModType.SUBWAY_RIDE, ModType.CYBER_CITY,
+                ModType.SUBURB, ModType.HARBOR, ModType.CONSTRUCTION_SITE, ModType.SUNSET_CITY, ModType.BRIDGE_CROSSING,
+                ModType.OLD_TOWN, ModType.TAXI_RIDE, ModType.FLYING_CARS,
+                ModType.ROLLING_HILLS, ModType.MOUNTAIN_RANGE, ModType.PINE_FOREST, ModType.DESERT_DUNES, ModType.OCEAN_WAVES,
+                ModType.BEACH_SHORE, ModType.MEADOW, ModType.SNOWY_PEAKS, ModType.VOLCANO, ModType.WATERFALL,
+                ModType.FARM_FIELDS, ModType.ISLAND, ModType.CANYON, ModType.AUTUMN_PARK, ModType.NIGHT_LAKE, ModType.ICEBERGS,
+                ModType.SAVANNA, ModType.WIND_FARM, ModType.TRAIN_WINDOW, ModType.CLOUD_SEA,
+                ModType.MOON_SURFACE, ModType.ALIEN_PLANET, ModType.FIRE_WALL, ModType.INFERNO,
+            )) put(t, SIDEWAYS)
+            for (t in listOf(ModType.CITY_FLYOVER, ModType.RIVER_FLOW, ModType.JUNGLE)) put(t, ALL_ROUND)
+            for (t in listOf(
+                ModType.RINGED_PLANET, ModType.SOLAR_SYSTEM, ModType.GAS_GIANT, ModType.PLANET_RISE, ModType.SPACE_STATION,
+                ModType.ACCRETION_DISK, ModType.BINARY_STARS, ModType.PULSAR, ModType.SPIRAL_GALAXY,
+            )) put(t, ONCE)
+        }
+
+        /** The colour of most of the row [y] of the scene [draw] draws (between [left] and [right]): stars, rain or snow in it do not count. */
+        fun rowColor(left: Float, right: Float, y: Float, draw: (Canvas) -> Unit): Int {
+            val n = 64
+            val row = Bitmap.createBitmap(n, 1, Bitmap.Config.ARGB_8888)
+            val c = Canvas(row)
+            c.scale(n / (right - left).coerceAtLeast(1f), 1f)
+            c.translate(-left, -y)
+            draw(c)
+            val px = IntArray(n)
+            row.getPixels(px, 0, n, 0, 0, n, 1)
+            row.recycle()
+            fun mid(shift: Int) = IntArray(n) { (px[it] ushr shift) and 255 }.also { it.sort() }[n / 2]
+            return Color.argb(mid(24), mid(16), mid(8), mid(0))
+        }
+    }
+}
