@@ -11,8 +11,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * GenFx13b pass ports (lens & film). Not ported: SHAPED_BOKEH (draws blurred hearts / stars / hexagons
- * from a cell grid with paths and a mask filter: no faithful per-pixel form).
+ * GenFx13b pass ports (lens & film). SHAPED_BOKEH is in [GpuChains].
  */
 object GpuPasses13 {
     private const val FX = """

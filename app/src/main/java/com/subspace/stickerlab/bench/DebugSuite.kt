@@ -307,9 +307,10 @@ class DebugSuite(internal val size: Int = 400) {
 
     /**
      * One shortcut of the renderer ([switch] turns it on and off): the frames of [d] must look the
-     * same either way; the time per frame of both (the best of ten rounds, taken in turns).
+     * same either way; the time per frame of both (the best of ten rounds, taken in turns). [grain]:
+     * its random parts fall elsewhere (the GPU's noise is another one), so the average color is compared.
      */
-    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, approximate: Boolean = false, switch: (Boolean) -> Unit) = Case(name) {
+    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, approximate: Boolean = false, grain: Boolean = false, switch: (Boolean) -> Unit) = Case(name) {
         if (gpu && !GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
         fresh()
         try {
@@ -320,9 +321,10 @@ class DebugSuite(internal val size: Int = 400) {
                 return IntArray(px * px).also { b.getPixels(it, 0, px, 0, 0, px, px) }
             }
             var worst = 0f; var shown = 0
-            val seen = Worst()
+            val seen = Worst(); var tone = 0f
             for (i in intArrayOf(0, 5, 9)) {
                 val a = draw(false, i); val b = draw(true, i)
+                if (grain) tone = maxOf(tone, toneOff(a, b))
                 worst = maxOf(worst, differ(a, b, tol)); seen.offer(a, b, px); shown = maxOf(shown, b.count { (it ushr 24) > 20 })
             }
             val best = DoubleArray(2) { Double.MAX_VALUE }
@@ -331,9 +333,43 @@ class DebugSuite(internal val size: Int = 400) {
             repeat(if (gpu) 10 else 4) { r -> for (on in if (r % 2 == 0) listOf(false, true) else listOf(true, false)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
             if (gpu && !GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
             // an approximate path is judged by what can be seen: few pixels far off (it is for the editor only)
-            val same = if (approximate) seen.share(CLEARLY) <= 0.5f else worst <= limit
-            check(same && shown > 0, (if (approximate) "approximate: " else "") + "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + if (shown == 0) "; NOTHING DRAWN" else "", seen)
+            val same = if (grain) tone <= 3f else if (approximate) seen.share(CLEARLY) <= 0.5f else worst <= limit
+            check(same && shown > 0, (if (approximate) "approximate: " else "") + "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + (if (grain) " (its random parts fall elsewhere), the average color by ${f1(tone.toDouble())} of 255" else "") + if (shown == 0) "; NOTHING DRAWN" else "", seen)
         } finally { switch(rest) }
+    }
+
+    /** How far apart the average colors of two frames are (premultiplied, the channel furthest off, 0..255). */
+    private fun toneOff(a: IntArray, b: IntArray): Float {
+        val sum = LongArray(4)
+        for ((px, sign) in listOf(a to 1, b to -1)) for (v in px) {
+            val al = v ushr 24; sum[0] += (sign * al).toLong()
+            for (k in 1..3) sum[k] += (sign * (((v shr (24 - 8 * k)) and 255) * al / 255)).toLong()
+        }
+        return sum.maxOf { kotlin.math.abs(it) } / a.size.toFloat()
+    }
+
+    /**
+     * The effects drawn by chains of shaders with "faster, slightly different" ([GpuChains],
+     * [com.subspace.stickerlab.anim.GpuPassesEdges]) against the CPU, and some materials against
+     * their surface worked out at each pixel.
+     */
+    fun gpuEffects(): List<Case> {
+        val near = GpuFast.approximate
+        val move = MotionSettings(wobble = Fx(true, 0.5f, 2), spin = Fx(true, 0.3f, 1))
+        // these have no random parts, or the CPU's own
+        val exact = listOf(
+            ModType.INFLATE, ModType.GOOEY, ModType.MORPH_SHAPE, ModType.ANAMORPHIC, ModType.OSCILLOSCOPE, ModType.E_INK, ModType.INTERLACE, ModType.PIXEL_OUTLINE, ModType.NEON_TUBE,
+        )
+        val grainy = listOf(
+            ModType.SMOLDER, ModType.SNOW_PILE, ModType.FRAYED_EDGES, ModType.STENCIL_SPRAY, ModType.FLOW_LINES, ModType.PAPER_LAYERS, ModType.SHAPED_BOKEH,
+            ModType.CIRCLE_PACK, ModType.DOWNPOUR, ModType.SKETCH_LAYERS,
+        )
+        val materials = listOf(ModType.GOLD, ModType.GUMMY, ModType.PUFFY)
+        fun row(t: ModType, px: Int = size) = shortcut(
+            ModSpecs.spec(t).label + if (px == size) "" else ", $px px", doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(VisualMod.create(t)))),
+            px = px, tol = 6, rest = near, approximate = true, grain = t !in exact,
+        ) { GpuFast.passes = it }
+        return (exact + grainy + materials).map { row(it) } + listOf(ModType.GOOEY, ModType.MORPH_SHAPE, ModType.SNOW_PILE, ModType.GOLD).map { row(it, 1024) }
     }
 
     /** Element → [mid] nodes in a row → Output; a Repeat node (when [passes] > 1) brightens each pass. */
@@ -503,9 +539,12 @@ class DebugSuite(internal val size: Int = 400) {
         )
     }
 
+    /** Effects that share their name with another one. */
+    private val twins by lazy { ModType.entries.groupBy { ModSpecs.spec(it).label }.values.filter { it.size > 1 }.flatten().toSet() }
+
     /** Every effect alone on the sticker: minutes; the report sorts them, slowest first. */
     fun effects(): List<Case> = ModType.entries.filter { it != ModType.SHADER_FX && it != ModType.BEND && it != ModType.GRAB_PASS }.map { type ->
-        Case(ModSpecs.spec(type).label) {
+        Case(ModSpecs.spec(type).label + if (type in twins) " (${type.name.lowercase()})" else "") {
             val m = VisualMod.create(type).let { if (it.spec.text != null && it.text.isEmpty()) it.copy(text = "HELLO") else it }
             val kind = if (type.isText) ElementKind.TEXT else ElementKind.STICKER
             val el = Element(id = "s", kind = kind, mods = listOf(m))

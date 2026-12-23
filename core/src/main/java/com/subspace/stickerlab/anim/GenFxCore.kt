@@ -515,6 +515,8 @@ fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
             Effects.Out.DRAWN
         }
         is GenK.Pass -> {
+            // (before [make]: some of these draw pictures there that only the CPU needs)
+            if (this is GpuEffects && GpuFast.passes) GpuChains.draw(this, m.type, g, c)?.let { return it }
             val f = k.make(g) ?: return Effects.Out.NONE
             if (this is GpuEffects) GpuPasses.draw(this, m.type, g, c)?.let { return it }
             try {

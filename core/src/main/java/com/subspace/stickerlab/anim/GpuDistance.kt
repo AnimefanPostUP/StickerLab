@@ -15,7 +15,7 @@ import android.graphics.RuntimeShader
  */
 object GpuDistance {
     /** Offsets ±2047 px in r, g, b: high 8 bits of x in r, of y in g, the low 4 of each in b. */
-    private const val CODE = """
+    const val CODE = """
 float2 dfDec(float4 v) {
     float3 b = floor(v.rgb * 255.0 + 0.5);
     float lx = floor(b.b / 16.0); float ly = b.b - lx * 16.0;

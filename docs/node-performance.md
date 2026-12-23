@@ -81,6 +81,13 @@ numbers**, and there is no GPU here.
 Compare **Element → Output**, **One color node**, **Three blurs** and **Four Node effects** on the
 phone first: they show what a stage costs on the GPU and so whether 7 and 8 are worth doing.
 
+### Effects on the CPU still
+
+Of the pixel effects (`GenK.Pass`) only Crumble has no shader: its grains land on each other. A
+runtime shader may not grow past a fixed size with its loops written out ("program is too large"):
+Circle packing, Downpour, Pixel outline and Sketch layers had one that never compiled and were
+drawn on the CPU; they are chains now. `FastShadersTest.everyShaderCompiles` finds such a shader.
+
 ## Loop optimizer and project benchmark
 
 `core/.../anim/LoopPeriod.kt` finds what repeats within the loop (an effect with 3 cycles, a motion
@@ -113,7 +120,8 @@ two equal runs 3.5 and 4.4), so it only runs in Debug > Speedups.
 |---|---|---|
 | `copies` | Motion blur, trail, afterimages, infinite zoom (`MovedCopies`) | one blended picture per copy |
 | `copies` | Water reflection | one clipped picture per 3 px of height |
-| `passes` | Neon edges, Relight (`GpuPassesEdges`) | read back, drawn on the CPU, uploaded |
+| `passes` | Neon edges, Relight, Smoldering edges (`GpuPassesEdges`); 18 effects that need several passes (`GpuChains`: Inflate, Gooey, Morph to shape, Neon sign, Snow-covered, Frayed edges, ...) | read back, drawn on the CPU, uploaded |
+| `passes` | the surface of the materials (Gold, Plastic, Clay, ...) and Wigglegram's shape depth, blurred once (`GpuPassesEdges.relief`) | about 100 distances read per pixel, up to 1.4 % of the pixels visibly off (`FastShadersTest.materials`) |
 
 Bones keep the weights of their mesh between frames (`MeshWeights`): this helps while the element
 stays in place and only its bones turn; a moving element works them out per frame as before.

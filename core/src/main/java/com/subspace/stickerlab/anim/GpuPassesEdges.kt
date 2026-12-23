@@ -12,7 +12,8 @@ import kotlin.math.roundToInt
 /**
  * Shadow tendrils (distances outside and inside the shape; always, [GpuFast.tendrils]), and with
  * [GpuFast.passes] Relight ([relight]) and Neon edges ([neonEdges]): what those blur is blurred in
- * passes of their own.
+ * passes of their own, as is the surface of the material looks ([relief]); Smoldering edges
+ * ([OUTLINED]).
  */
 object GpuPassesEdges {
     /** Tendrils at most (the setting's most). */
@@ -61,6 +62,27 @@ uniform float2 tdl[$TENDRILS];
             })
         }, outside = true, outline = true, cap = { max(reach(this), rim(this)) + 2f }),
     )
+
+    /** On the outline's distances too, but with [GpuFast.passes]: on the CPU without. */
+    val OUTLINED: Map<ModType, DistPort> = mapOf(
+        ModType.SMOLDER to DistPort(Port("""
+    float4 s = here(p);
+    float fl = 0.6 + 0.4 * gnoise(x / A.y + 1.5 * cos(T * A.z * t), y / A.y + 1.5 * sin(T * A.z * t), 4.0);
+    if (!none(s)) {
+        float rr = A.x * (0.6 + 0.8 * (gnoise(x / A.y, y / A.y, 3.0) * 0.65 + gnoise(x / A.y * 2.1, y / A.y * 2.1, 8.0) * 0.35));
+        float k = 1.0 - clamp(distIn(x, y) / rr, 0.0, 1.0);
+        float3 o = mix(s.rgb, float3(28.0, 18.0, 12.0) / 255.0, sm(0.0, 0.7, k));
+        return o4(mix(o, hot.rgb, clamp(sm(0.65, 1.0, k) * amt * fl, 0.0, 1.0)), s.a);
+    }
+    float dd = distOut(x, y); float r2 = A.x * 0.6;
+    if (dd <= 0.0 || dd >= r2) return half4(0.0);
+    return o4(hot.rgb, amt * fl * 0.6 * (1.0 - dd / r2));""", "uniform float4 hot;\n") { g ->
+            f4("A", burn(g), max(3f, g.u * 0.03f), g.n.toFloat())
+            color4("hot", g.col("hot"))
+        }, outside = true, outline = true, cap = { burn(this) * 2f + 2f }),
+    )
+
+    private fun burn(g: Gx) = max(2f, (0.01f + g.p("size") * 0.08f) * g.u)
 
     private fun reach(g: Gx) = max(3f, (0.05f + g.p("size") * 0.3f) * g.u)
     private fun rim(g: Gx) = max(2f, g.u * 0.05f)
@@ -186,14 +208,38 @@ half4 main(float2 p) {
     return o4(c.rgb * (A.z + di * rlc.rgb * 1.2) + sv * rlc.rgb, c.a);
 }"""
 
+    /** [d]'s shader with the height read instead of worked out ([GpuPassesStyle.HEIGHT]); null = it has none. */
+    fun onRelief(d: DistPort): String? = GpuPasses.distSrc(d).takeIf { GpuPassesStyle.HEIGHT in it }?.replace(GpuPassesStyle.HEIGHT, """
+float hbl(float x, float y, float bv) {
+    float2 b = floor(float4(content.eval(float2(clamp(x, 0.0, wh.x - 1.0) + 0.5 + wh.x, clamp(y, 0.0, wh.y - 1.0) + 0.5))).rg * 255.0 + 0.5);
+    return (b.x * 256.0 + b.y) / 65535.0;
+}
+""")
+
+    /** The height passes of a bevel [bv] px wide ([Gx.heightOf]) over distances reaching [cap] px. */
+    fun setRelief(rs: RuntimeShader, g: Gx, bv: Float, cap: Float) {
+        val b = max(1f, bv)
+        rs.setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
+        rs.setFloatUniform("B", b, max(1, (b * 0.15f).roundToInt()).toFloat(), bv, 0f)
+        rs.setFloatUniform("dfCap", cap)
+    }
+
+    /** The bevel of a material reaching [cap] px ([Gx.heightOf] reaches 1.5 bevels + 2). */
+    fun bevelOf(cap: Float) = (cap - 2f) / 1.5f
+
+    /** [g]'s layer beside its height for a bevel reaching [cap] px; null = the shaders do not compile here. */
+    internal fun relief(fx: GpuEffects, g: Gx, cap: Float): NodeLayer? {
+        val shaders = listOf("relight across" to RELIGHT_ACROSS, "relight down" to RELIGHT_DOWN)
+            .map { (name, src) -> GpuPorts.make(name, EdgeClamp.wide(src)) { setRelief(this, g, bevelOf(cap), cap) } ?: return null }
+        val pack = GpuDistance.pack(fx, g.ctx.layer, false, cap, steps8 = true) ?: return null
+        return shaders.fold(pack) { l, sh -> GpuDistance.pass(fx, l, sh) }
+    }
+
     /** How far in the distances reach. */
     fun reliefReach(g: Gx) = bevel(g) * 1.5f + 2f
 
     fun setRelight(rs: RuntimeShader, g: Gx, light: Boolean) {
-        val bv = bevel(g); val b = max(1f, bv)
-        rs.setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
-        rs.setFloatUniform("B", b, max(1, (b * 0.15f).roundToInt()).toFloat(), bv, 0f)
-        rs.setFloatUniform("dfCap", reliefReach(g))
+        setRelief(rs, g, bevel(g), reliefReach(g))
         if (!light) return
         rs.setFloatUniform("amt", g.amt)
         rs.setFloatUniform("A", 0f, Math.toRadians(((g.p("angle") + 360f * g.sp * g.t) % 360f).toDouble()).toFloat(), g.p("ambient"), g.p("shine"))
@@ -202,9 +248,7 @@ half4 main(float2 p) {
 
     /** Relight of [g]'s layer, a pack whose left half is the picture; null = the shaders do not compile here. */
     internal fun relight(fx: GpuEffects, g: Gx): NodeLayer? {
-        val shaders = listOf("relight across" to RELIGHT_ACROSS, "relight down" to RELIGHT_DOWN, "relight" to RELIGHT_LIGHT)
-            .map { (name, src) -> GpuPorts.make(name, EdgeClamp.wide(src)) { setRelight(this, g, name == "relight") } ?: return null }
-        val pack = GpuDistance.pack(fx, g.ctx.layer, false, reliefReach(g), steps8 = true) ?: return null
-        return shaders.fold(pack) { l, sh -> GpuDistance.pass(fx, l, sh) }
+        val light = GpuPorts.make("relight", EdgeClamp.wide(RELIGHT_LIGHT)) { setRelight(this, g, true) } ?: return null
+        return GpuDistance.pass(fx, relief(fx, g, reliefReach(g)) ?: return null, light)
     }
 }

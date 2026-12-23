@@ -18,10 +18,16 @@ class DebugSuiteTest {
     }
 
     @Test fun theSpeedupsDrawTheSame() {
-        val all = DebugSuite(240).let { it.shortcuts() + it.fastGpu() }.map { it.name to it.run() }
+        val all = DebugSuite(240).let { it.shortcuts() + it.fastGpu() + it.gpuEffects() }.map { it.name to it.run() }
         all.forEach { println("${it.first}: ${it.second.status} ${it.second.detail}") }
         val bad = all.filter { it.second.status == DebugSuite.Status.FAIL }
         assertEquals(bad.joinToString("\n") { "${it.first}: ${it.second.detail}" }, 0, bad.size)
+    }
+
+    /** The ticks name runs by section and name: no two of a section share one. */
+    @Test fun everyRunHasItsOwnName() {
+        val s = DebugSuite(200)
+        for (l in listOf(s.tests(), s.shortcuts() + s.fastGpu(), s.gpuEffects(), s.benchmarks(), s.effects())) assertEquals(l.map { it.name }.groupBy { it }.filter { it.value.size > 1 }.keys, emptySet<String>())
     }
 
     @Test fun theBenchmarksRun() {

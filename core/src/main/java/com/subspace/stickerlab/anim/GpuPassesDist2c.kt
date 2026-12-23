@@ -12,11 +12,6 @@ import kotlin.math.sin
 
 /**
  * distance-based passes of GenFx14b / GenFx14c (FUR, FEATHER_EDGES, LETTERPRESS, COLORING_BOOK, TORN_PAPER).
- *
- * Not ported: NEON_TUBE (GenFxStyle) needs the distance inside AND outside the shape (signed distance);
- * a pack holds only one of them. It would need GpuPasses.drawDist to build both packs (e.g. a DistPort
- * with `both = true`: an inside pack and an outside pack side by side, so `dist` reads one and a second
- * reader `distOut` the other), which is a framework change in GpuDistance / GpuPasses.
  */
 object GpuPassesDist2c {
     private const val TAU = 6.2831855f

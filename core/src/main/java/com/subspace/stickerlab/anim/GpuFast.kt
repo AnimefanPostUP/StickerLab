@@ -29,7 +29,7 @@ object GpuFast {
     /** The copies of motion blur, trails, afterimages and infinite zoom, and the water reflection's strips, are put together by one shader ([MovedCopies]).
      * In no setting: on the phone it saved nothing that stands out of the noise. Settings → Debug compares it. */
     @Volatile var copies = false
-    /** Neon edges and Relight are drawn by shaders instead of on the CPU ([GpuPassesEdges]). */
+    /** Neon edges, Relight and the effects of [GpuChains] are drawn by shaders instead of on the CPU, and the materials get a finer surface ([GpuPassesEdges]). */
     @Volatile var passes = false
     /** Shadow tendrils are drawn on the GPU. Always on, like most effects'; off only to compare (Settings → Debug). */
     @Volatile var tendrils = true

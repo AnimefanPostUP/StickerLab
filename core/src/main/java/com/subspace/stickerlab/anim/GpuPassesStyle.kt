@@ -12,12 +12,14 @@ import com.subspace.stickerlab.data.ModType
  * by a bevel height map built from the inside distance as [Gx.heightOf] does (dome profile, then a
  * small blur: here 3 x 3 taps), its normal from finite differences of that height.
  *
- * Not ported: NEON_TUBE (needs the distance both inside and outside: [GpuDistance.both] has them now).
- * NEON_EDGES is in [GpuPassesEdges].
+ * NEON_TUBE is in [GpuChains], NEON_EDGES in [GpuPassesEdges].
  */
 object GpuPassesStyle {
-    /** Height map, normal, light and gradient helpers shared by the material looks (bodies use [dist] inside). */
-    const val HELP = """
+    /**
+     * The height at a pixel, worked out there from 25 distances: with [GpuFast.passes] replaced by
+     * one read of a height blurred in passes of its own ([GpuPassesEdges.relief]).
+     */
+    const val HEIGHT = """
 float hraw(float x, float y, float bv) {
     float k = clamp(dist(x, y) / max(bv, 1.0), 0.0, 1.0);
     return sqrt(1.0 - (1.0 - k) * (1.0 - k));
@@ -35,6 +37,10 @@ float hbl(float x, float y, float bv) {
     }
     return sum / 81.0;
 }
+"""
+
+    /** Height map, normal, light and gradient helpers shared by the material looks (bodies use [dist] inside). */
+    const val HELP = HEIGHT + """
 float3 nrmAt(float x, float y, float bv, float depth) {
     float xl = hbl(x - 1.0, y, bv); float xr = hbl(x + 1.0, y, bv);
     float yu = hbl(x, y - 1.0, bv); float yd = hbl(x, y + 1.0, bv);

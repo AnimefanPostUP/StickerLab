@@ -13,10 +13,8 @@ import kotlin.math.sin
 /**
  * GenFx11b / GenFx12a / GenFx12b / GenFx14d pass ports.
  *
- * Not ported (CPU): INFLATE (gradient of a wide blur of the alpha), GOOEY (ray search + blobs per pixel),
- * MORPH_SHAPE (signed distances of two shapes), WIGGLEGRAM (height map from a distance + blur),
- * CRUMBLE_PILE (stacking of grid cells), ANAMORPHIC (recursive filter along each row), SHAPE_RIPPLES
- * (distance field; needs a DistPort).
+ * Not ported (CPU): CRUMBLE_PILE (every grain lands on top of the ones below it: stacking of grid cells).
+ * INFLATE, GOOEY, MORPH_SHAPE, ANAMORPHIC and DOWNPOUR are in [GpuChains], WIGGLEGRAM and SHAPE_RIPPLES in [GpuPassesDist2b].
  */
 object GpuPasses12 {
     /** Bilinear read that is transparent outside the layer (as the CPU's sample). */
@@ -26,7 +24,8 @@ float4 smz(float x, float y) {
     return smp(x, y);
 }"""
 
-    private const val BALL = """
+    /** A shaded ball lit from the top left (premultiplied). */
+    const val BALL = """
 float4 ballPx(float px, float py, float bx, float by, float r, float3 col, float ca, float alpha, float gloss) {
     if (r < 0.5 || alpha <= 0.0) return float4(0.0);
     float dx = (px - bx) / r; float dy = (py - by) / r; float d2 = dx * dx + dy * dy;
@@ -268,62 +267,6 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
             }
             setFloatUniform("rd", rd)
             f4("A", cs, nr.toFloat(), cs * 0.28f)
-        },
-        ModType.DOWNPOUR to Port("""
-    float4 c = here(p);
-    float4 o = none(c) ? float4(0.0) : float4(clamp(c.rgb * (1.0 - 0.18 * amt), 0.0, 1.0) * c.a, c.a);
-    if (mod(x, A.x) < 0.5) {
-        for (int d = 0; d < 2; d++) {
-            if (ghash(x, float(d), 1.0) > amt) continue;
-            float y0 = fract(C.y + ghash(x, float(d), 2.0)) * (wh.y + A.y) - A.y;
-            float k = y - floor(y0);
-            if (k >= 0.0 && k < floor(A.y)) {
-                float a = 0.45 * k / A.y;
-                o = float4(B.rgb * a, a) + o * (1.0 - a);
-            }
-        }
-    }
-    float cell = A.z; float sr = A.w; float rr = max(0.8, sr * 0.12);
-    float reach = sr * 1.2 + rr + 1.0;
-    float ciLo = floor((x - reach) / cell);
-    for (int q = 0; q < 8; q++) {
-        float ci = ciLo + float(q);
-        if (ci < 0.0) continue;
-        float xc = floor(ci * cell + cell * 0.5);
-        if (xc >= wh.x || abs(xc - x) > reach) continue;
-        float ys = max(1.0, floor(y - rr - 1.0));
-        float prev = a8(at(xc, ys - 1.0));
-        for (int r = 0; r < 72; r++) {
-            float ye = ys + float(r);
-            if (ye > y + sr * 0.9 + rr + 1.0 || ye >= wh.y) break;
-            float cur = a8(at(xc, ye));
-            if (cur > 128.5 && prev <= 128.5) {
-                float key = floor(ye / 6.0);
-                if (ghash(ci, key, 3.0) <= C.x) {
-                    float ph = fract(C.y + ghash(ci, key, 4.0));
-                    if (ph <= 0.3) {
-                        float e = ph / 0.3;
-                        for (int si = 0; si < 2; si++) {
-                            float sg = si == 0 ? -1.0 : 1.0;
-                            for (int j = 0; j < 3; j++) {
-                                float px = xc + sg * e * sr * (0.6 + float(j) * 0.3);
-                                float py = ye - sin(PI * e) * sr * (0.9 - float(j) * 0.2);
-                                float4 bp = ballPx(x + 0.5, y + 0.5, px, py, rr, B.rgb, 1.0, (1.0 - e) * 0.9, 0.5);
-                                o = bp + o * (1.0 - bp.a);
-                            }
-                        }
-                    }
-                }
-            }
-            prev = cur;
-        }
-    }
-    return half4(o);""", BALL) { g ->
-            val gap = max(2, (g.u * 0.012f).toInt()).toFloat(); val ln = max(4f, g.u * 0.06f)
-            val cell = max(3f, g.u * 0.03f); val sr = max(2f, g.u * 0.025f)
-            f4("A", gap, ln, cell, sr)
-            color4("B", g.col("color"))
-            f4("C", g.p("dense"), g.n * g.t * 3f)
         },
         ModType.COLOR_BACKDROP to Port("""
     float4 c = float4(content.eval(p));

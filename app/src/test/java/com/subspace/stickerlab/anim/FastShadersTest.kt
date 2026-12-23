@@ -65,10 +65,10 @@ class FastShadersTest {
         c.drawPaint(Paint().apply { shader = sh })
     }
 
-    private fun check(what: String, old: Bitmap, new: Bitmap, tol: Int, most: Float) {
+    private fun check(what: String, old: Bitmap, new: Bitmap, tol: Int, most: Float, changes: Float = 3f) {
         val d = differ(old, new, tol)
         println("$what: $d % differ by more than $tol (the picture itself: ${differ(old, picture, tol)} %)")
-        assertTrue("$what changes nothing", differ(old, picture, tol) > 3f)
+        assertTrue("$what changes nothing", differ(old, picture, tol) > changes)
         assertTrue("$what: $d", d <= most)
     }
 
@@ -139,8 +139,7 @@ class FastShadersTest {
 
     private fun cut(b: Bitmap) = Bitmap.createBitmap(b, 0, 0, s, s)
 
-    private fun onDistances(type: ModType, g: Gx): Bitmap {
-        val d = GpuPassesEdges.DIST.getValue(type)
+    private fun onDistances(type: ModType, g: Gx, d: GpuPassesDist.DistPort = GpuPassesEdges.DIST.getValue(type)): Bitmap {
         val cap = d.cap(g)
         val b = pack(d.outside, cap, steps8 = d.outline, outline = d.outline)
         val rs = RuntimeShader(GpuPasses.distSrc(d)).apply {
@@ -173,6 +172,89 @@ class FastShadersTest {
                 check("relight $bevel $sticker", onCpu(g), relit(g), 6, 0.5f)
             }
         }
+    }
+
+    // ---- chains of passes ([GpuChains]) and the materials' surface ----------------------------------------
+
+    /** [GpuChains.Stage] in software. */
+    private inner class Soft : GpuChains.Stage {
+        override fun sheet(w: Int, h: Int, draw: (Canvas) -> Unit): Layer = BitmapLayer(bitmap(w, draw))
+        override fun pass(l: Layer, w: Int, h: Int, name: String, src: String, set: RuntimeShader.() -> Unit): Layer =
+            BitmapLayer(through(try { RuntimeShader(src) } catch (e: Exception) { throw AssertionError("$name: ${e.message}") }.apply(set), (l as BitmapLayer).bitmap, "content"))
+        override fun distances(l: Layer, outside: Boolean, reach: Float, outline: Boolean): Layer {
+            val was = picture
+            picture = (l as BitmapLayer).bitmap
+            try { return BitmapLayer(pack(outside, reach, steps8 = true, outline = outline)) } finally { picture = was }
+        }
+    }
+
+    /** [type] by its chain against the CPU; [most] % may be off by more than 8 (null: its grain is another one, the average color is compared). */
+    private fun chain(type: ModType, params: Map<String, Float>, t: Float, most: Float?) {
+        val g = gx(type, params, t)
+        val old = onCpu(g); val new = cut((GpuChains.run(Soft(), type, g) as BitmapLayer).bitmap)
+        if (most != null) return check("$type $params $t", old, new, 8, most, changes = 1.5f)
+        val a = mean(old); val b = mean(new)
+        println("$type: average ${a.joinToString { "%.1f".format(it) }} on the CPU, ${b.joinToString { "%.1f".format(it) }} on the GPU, ${differ(old, new, 8)} % differ")
+        assertTrue("$type changes nothing", differ(new, picture, 8) > 1.5f)
+        for (i in 0..3) assertEquals("$type channel $i", a[i], b[i], 6f)
+    }
+
+    /** Average alpha and premultiplied red, green, blue. */
+    private fun mean(b: Bitmap): FloatArray {
+        val sum = DoubleArray(4)
+        for (y in 0 until s) for (x in 0 until s) { val p = b.getPixel(x, y); val a = p ushr 24; sum[0] += a.toDouble(); for (i in 1..3) sum[i] += ((p shr (24 - 8 * i)) and 255) * a / 255.0 }
+        return FloatArray(4) { (sum[it] / (s * s)).toFloat() }
+    }
+
+    private fun bothPictures(block: () -> Unit) { block(); picture = limbs(); block() }
+
+    @Test fun chainInflate() = bothPictures { for (round in listOf(0f, 0.5f, 1f)) chain(ModType.INFLATE, mapOf("round" to round), 0.35f, 2f) }
+    @Test fun chainOscilloscope() = bothPictures { for (screen in 0..1) chain(ModType.OSCILLOSCOPE, mapOf("screen" to screen.toFloat()), 0.3f, 2f) }
+    @Test fun chainAnamorphic() = bothPictures { for (len in listOf(0.1f, 0.5f, 1f)) chain(ModType.ANAMORPHIC, mapOf("length" to len, "threshold" to 0.5f), 0.3f, 1f) }
+    @Test fun chainMorph() = bothPictures { for (k in 0..4) chain(ModType.MORPH_SHAPE, mapOf("shape" to k.toFloat(), "fill" to (k % 2).toFloat()), 0.2f, 2f) }
+    @Test fun chainGooey() = bothPictures { for (n in listOf(5f, 16f)) chain(ModType.GOOEY, mapOf("count" to n, "reach" to 1f), 0.3f, 2f) }
+    @Test fun chainEInk() = bothPictures { for (t in listOf(0.01f, 0.03f, 0.3f)) chain(ModType.E_INK, mapOf("speed" to 2f), t, 2f) }
+    @Test fun chainInterlace() = bothPictures { chain(ModType.INTERLACE, mapOf("lines" to 0.5f), 0.3f, 2f) }
+    @Test fun chainPaper() = bothPictures { chain(ModType.PAPER_LAYERS, mapOf("layers" to 5f), 0.3f, 6f) }
+    @Test fun chainFlow() = bothPictures { chain(ModType.FLOW_LINES, emptyMap(), 0.3f, null) }
+    @Test fun chainSnow() = bothPictures { chain(ModType.SNOW_PILE, mapOf("lumps" to 0f, "speed" to 0f), 0.3f, 1f); chain(ModType.SNOW_PILE, emptyMap(), 0.3f, null) }
+    @Test fun chainFrayed() = bothPictures { for (v in 0..1) chain(ModType.FRAYED_EDGES, mapOf("speed" to v.toFloat(), "length" to 1f), 0.3f, null) }
+    @Test fun chainStencil() = bothPictures { chain(ModType.STENCIL_SPRAY, mapOf("drips" to 1f), 0.3f, null) }
+    @Test fun chainBokeh() = bothPictures { for (k in 0..3) chain(ModType.SHAPED_BOKEH, mapOf("shape" to k.toFloat(), "threshold" to 0.5f, "speed" to 0f), 0.3f, 5f) }
+
+    @Test fun chainPixelOutline() = bothPictures { for (d in 0..1) chain(ModType.PIXEL_OUTLINE, mapOf("double" to d.toFloat(), "speed" to 2f), 0.3f, 0.5f) }
+    @Test fun chainCircles() = bothPictures { for (n in listOf(1f, 3f)) chain(ModType.CIRCLE_PACK, mapOf("levels" to n), 0.3f, null) }
+    @Test fun chainDownpour() = bothPictures { chain(ModType.DOWNPOUR, mapOf("dense" to 1f), 0.05f, null) }
+    @Test fun chainSketch() = bothPictures { chain(ModType.SKETCH_LAYERS, mapOf("rough" to 0f, "speed" to 0f), 0.3f, 2f); chain(ModType.SKETCH_LAYERS, emptyMap(), 0.4f, null) }
+
+    @Test fun chainNeonSign() = bothPictures { for (w in listOf(0f, 0.3f, 1f)) chain(ModType.NEON_TUBE, mapOf("width" to w), 0.3f, 0.5f) }
+
+    @Test fun smolder() = bothPictures {
+        val g = gx(ModType.SMOLDER, emptyMap(), 0.3f)
+        val a = mean(onCpu(g)); val b = mean(onDistances(ModType.SMOLDER, g, GpuPassesEdges.OUTLINED.getValue(ModType.SMOLDER)))
+        println("SMOLDER ${a.toList()} ${b.toList()}")
+        for (i in 0..3) assertEquals(a[i], b[i], 5f)
+    }
+
+    /** The materials on a surface blurred in passes of its own: nearer to the CPU than worked out at each pixel. */
+    @Test fun materials() = bothPictures {
+        for (type in listOf(ModType.GOLD, ModType.PLASTIC, ModType.HARD_CANDY, ModType.PUFFY)) {
+            val g = gx(type, emptyMap(), 0.3f)
+            val ports = GpuPassesStyle.PORTS + GpuPassesExt3.PORTS; val d = ports.getValue(type); val cap = d.cap(g)
+            var b = pack(false, cap, steps8 = true)
+            for (src in listOf(GpuPassesEdges.RELIGHT_ACROSS, GpuPassesEdges.RELIGHT_DOWN)) {
+                b = through(RuntimeShader(EdgeClamp.wide(src)).apply { GpuPassesEdges.setRelief(this, g, GpuPassesEdges.bevelOf(cap), cap) }, b, "content")
+            }
+            val new = cut(through(RuntimeShader(GpuPassesEdges.onRelief(d)!!).apply { common(g, d.port); setFloatUniform("wh", s.toFloat(), s.toFloat()) }, b, "content"))
+            val old = onCpu(g)
+            println("$type at each pixel: ${differ(old, onDistances(type, g, d), 8)} % off by more than 8")
+            check("$type", old, new, 8, 1f)
+        }
+    }
+
+    @Test fun everyShaderCompiles() {
+        val bad = GpuPasses.sources().mapNotNull { (n, src) -> runCatching { RuntimeShader(src) }.exceptionOrNull()?.let { "$n: ${it.message}" } }
+        assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
 
     @Test fun tendrilsOfASticker() {

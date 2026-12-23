@@ -15,30 +15,13 @@ import kotlin.math.sin
 /**
  * Distance-based passes of GenFx11a / GenFx11b / GenFx14d: EMBROIDERY, SHRINK_WRAP, SILHOUETTE, WIGGLEGRAM, SHAPE_RIPPLES.
  *
- * Not ported: STENCIL_SPRAY (its ink mask is a luminance threshold of the layer, but the distance
- * pack is made from the alpha; and the drips are an unbounded scan down each column).
+ * STENCIL_SPRAY is in [GpuChains].
  */
 object GpuPassesDist2b {
     private const val TAU = 6.2831855f
 
     /** Gx.heightOf (dome of the inside distance, blurred 5 x 5 taps) for WIGGLEGRAM's "Shape" depth. */
-    private const val HEIGHT = """
-float hraw(float x, float y, float bv) {
-    float k = clamp(dist(x, y) / max(bv, 1.0), 0.0, 1.0);
-    return sqrt(1.0 - (1.0 - k) * (1.0 - k));
-}
-float hbl(float x, float y, float bv) {
-    float r = max(1.0, floor(max(bv, 1.0) * 0.15 + 0.5));
-    float s = r > 1.5 ? max(1.0, floor(r * 0.71 + 0.5)) : 1.0;
-    float sum = 0.0;
-    for (int j = -2; j <= 2; j++) {
-        for (int i = -2; i <= 2; i++) {
-            float wt = (3.0 - abs(float(i))) * (3.0 - abs(float(j)));
-            sum += wt * hraw(x + float(i) * s, y + float(j) * s, bv);
-        }
-    }
-    return sum / 81.0;
-}
+    private const val HEIGHT = GpuPassesStyle.HEIGHT + """
 float depthAt(float x, float y) {
     float cx0 = clamp(x, 0.0, wh.x - 1.0); float cy0 = clamp(y, 0.0, wh.y - 1.0);
     if (B.x > 0.5) return lum(atc(cx0, cy0).rgb);

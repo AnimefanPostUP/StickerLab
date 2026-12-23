@@ -11,10 +11,9 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * GenFx11a.kt pass ports. Not ported: E_INK and INTERLACE (read the element at another loop time),
- * OSCILLOSCOPE (an edge map blurred, per pixel), FLOW_LINES (traced flow field of a blurred picture),
- * EMBROIDERY, STENCIL_SPRAY, SHRINK_WRAP, SILHOUETTE (distance transforms), PAPER_LAYERS (whole-picture
- * per-level averages), RELIGHT (bevel height map).
+ * GenFx11a.kt pass ports.
+ * Those that need more than one pass (E_INK, INTERLACE, OSCILLOSCOPE, FLOW_LINES, STENCIL_SPRAY, PAPER_LAYERS, CIRCLE_PACK)
+ * are in [GpuChains], those with distances in the GpuPassesDist files, RELIGHT in [GpuPassesEdges].
  */
 object GpuPasses11 {
     private const val TWO_PI = 6.2831855f
@@ -91,47 +90,6 @@ float q11bayer(float x, float y) {
             val yp = if (g.sp == 0) 1e9f else g.bounds.top + g.cl(g.fr(g.n * g.t) * 1.35f) * g.bounds.height()
             f4("A", cs.toFloat(), g.p("fade"), yp, max(1f, g.bounds.width() / 2f))
             color4("q11ink", g.col("ink")); color4("q11pap", g.col("paper"))
-        },
-        ModType.CIRCLE_PACK to Port("""
-    float lv = B.x; float gap = B.y;
-    for (int l = 0; l < 4; l++) {
-        if (float(l) >= lv) break;
-        float s = l == 0 ? A.x : (l == 1 ? A.y : (l == 2 ? A.z : A.w));
-        float gi = floor(x / s); float gj = floor(y / s);
-        if (gi >= ceil(wh.x / s) || gj >= ceil(wh.y / s)) break;
-        float4 g = blockAvg(gi * s, gj * s, s);
-        bool last = float(l) > lv - 1.5;
-        bool ev;
-        if (last) { ev = a8(g) >= 128.0; }
-        else {
-            ev = a8(g) >= 235.0;
-            if (ev) {
-                float hs = max(1.0, floor(s / 2.0));
-                float mn = 9.0; float mx = -9.0;
-                for (int jj = 0; jj < 2; jj++) for (int ii = 0; ii < 2; ii++) {
-                    float4 q = blockAvg((gi * 2.0 + float(ii)) * hs, (gj * 2.0 + float(jj)) * hs, hs);
-                    if (a8(q) < 200.0) ev = false; else { mn = min(mn, lum(q.rgb)); mx = max(mx, lum(q.rgb)); }
-                }
-                if (mx - mn >= 0.1) ev = false;
-            }
-        }
-        if (!ev) { if (last) break; else continue; }
-        float br = B.z < 0.5 ? 1.0 : 0.92 + 0.08 * sin(T * (B.z * t + ghash(gi, gj, float(l))));
-        float ccx = (gi + 0.5) * s + (ghash(gi, gj, float(l) + 7.0) - 0.5) * s * 0.12;
-        float ccy = (gj + 0.5) * s + (ghash(gi, gj, float(l) + 9.0) - 0.5) * s * 0.12;
-        float r = s * 0.5 * (1.0 - gap * 0.6) * br;
-        float d = length(float2(x + 0.5 - ccx, y + 0.5 - ccy));
-        if (d < r + 0.5) {
-            float sh = 1.05 - 0.15 * ((x + 0.5 - ccx + y + 0.5 - ccy) / max(1.0, r) + 1.0) * 0.5;
-            return o4(g.rgb * sh, clamp(r + 0.5 - d, 0.0, 1.0));
-        }
-        return half4(0);
-    }
-    return half4(0);""") { g ->
-            val s0 = max(4, ((0.03f + g.p("size") * 0.12f) * g.u).toInt())
-            val lv = g.i("levels").coerceIn(1, 4)
-            f4("A", max(2, s0).toFloat(), max(2, s0 shr 1).toFloat(), max(2, s0 shr 2).toFloat(), max(2, s0 shr 3).toFloat())
-            f4("B", lv.toFloat(), g.p("gap"), g.sp.toFloat())
         },
         ModType.RIDGELINES to Port("""
     float nl = A.x; float sp0 = A.y; float hh = A.z; float lw = A.w;

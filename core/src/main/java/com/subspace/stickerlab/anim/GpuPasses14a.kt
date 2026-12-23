@@ -9,10 +9,10 @@ import kotlin.math.floor
 import kotlin.math.max
 
 /**
- * GenFx14a pass ports (ICICLES, GOO_BUBBLES, COMET_TAIL, PIXEL_OUTLINE).
+ * GenFx14a pass ports (ICICLES, GOO_BUBBLES, COMET_TAIL).
  * Not ported (need the distance to the edge: use the distance pack): CRYSTAL_SPIKES SHADOW_TENDRILS SMOLDER
  * PEARL_OUTLINE ZIGZAG_OUTLINE STITCH_OUTLINE BRUSH_OUTLINE RAINBOW_OUTLINE BULB_OUTLINE OUTLINE_RIPPLE.
- * Not ported (search range too large): SNOW_PILE.
+ * SNOW_PILE and PIXEL_OUTLINE are in [GpuChains].
  */
 object GpuPasses14a {
     private const val LIB14 = """
@@ -87,13 +87,6 @@ float hit14(float x, float y, float2 dir, float len) {
         }
     }
     return 1e9;
-}
-"""
-
-    private const val PIX_LIB = """
-bool cellSolid(float ci, float cj, float s) {
-    if (ci < 0.0 || cj < 0.0 || ci * s >= wh.x || cj * s >= wh.y) return false;
-    return a8(blockAvg(ci * s, cj * s, s)) > 100.0;
 }
 """
 
@@ -197,29 +190,6 @@ bool cellSolid(float ci, float cj, float s) {
             val sc = max(3f, g.u * (0.02f + 0.04f * (1f - g.p("rough"))))
             f4("A", len, sc, (g.n * g.t) - floor(g.n * g.t), g.i("dir").toFloat())
             color4("B", g.col("a")); color4("C", g.col("b")); color4("D", g.col("c"))
-        },
-        ModType.PIXEL_OUTLINE to Port("""
-    float4 srcP = float4(content.eval(p));
-    float s = A.x;
-    float ii = floor(x / s); float j = floor(y / s);
-    if (cellSolid(ii, j, s)) return half4(srcP);
-    float ring = 0.0;
-    for (int dj = -2; dj <= 2; dj++) {
-        for (int di = -2; di <= 2; di++) {
-            if (di == 0 && dj == 0) continue;
-            float r = max(abs(float(di)), abs(float(dj)));
-            if (r > 1.5 && A.z < 0.5) continue;
-            if (ring > 0.5 && ring < 1.5) continue;
-            if (ring > 1.5 && r > 1.5) continue;
-            if (cellSolid(ii + float(di), j + float(dj), s)) ring = r;
-        }
-    }
-    if (ring < 0.5) return half4(srcP);
-    float4 cc = (ring > 1.5 || (A.w > 0.5 && mod(ii + j + A.y, 2.0) < 0.5)) ? C : B;
-    return half4(ovr(srcP, pm(cc.rgb, cc.a)));""", LIB14 + PIX_LIB) { g ->
-            val s = max(2, ((0.006f + g.p("size") * 0.025f) * g.u + 0.5f).toInt())
-            f4("A", s.toFloat(), (if (g.sp == 0) 0 else g.step(g.n * 2)).toFloat(), b(g.i("double") == 1), b(g.sp != 0))
-            color4("B", g.col("a")); color4("C", g.col("b"))
         },
     )
 }

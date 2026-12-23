@@ -100,7 +100,8 @@ float blurLum(float x, float y, float r, float wtd) {
         EXTRA_DIST.entries.associate { (k, v) -> "pass $k" to distSrc(v) } +
         GpuFireSmear.PORTS.entries.associate { (k, v) -> "pass $k" to src(v) } +
         GpuPassesDist.PORTS.entries.associate { (k, v) -> "pass $k" to distSrc(v) } + GpuDistance.sources() +
-        GpuPassesEdges.DIST.entries.associate { (k, v) -> "pass $k" to distSrc(v) } + GpuPassesEdges.sources()
+        (GpuPassesEdges.DIST + GpuPassesEdges.OUTLINED).entries.associate { (k, v) -> "pass $k" to distSrc(v) } + GpuPassesEdges.sources() +
+        EXTRA_DIST.entries.mapNotNull { (k, v) -> GpuPassesEdges.onRelief(v)?.let { "relief $k" to it } } + GpuChains.sources()
 
     /** Draws [type]'s pass of the layer into [c] on the GPU; null = not ported (drawn on the CPU). */
     fun draw(fx: GpuEffects, type: ModType, g: Gx, c: Canvas): Effects.Out? {
@@ -113,6 +114,8 @@ float blurLum(float x, float y, float r, float wtd) {
                 GpuPassesEdges.relight(fx, g)?.draw(c, 0f, 0f, null) ?: return null
                 return Effects.Out.DRAWN
             }
+            GpuPassesEdges.OUTLINED[type]?.let { return drawDist(fx, type, it, g, c) }
+            EXTRA_DIST[type]?.let { d -> drawRelief(fx, type, d, g, c)?.let { return it } }
         }
         if (GpuFast.tendrils) GpuPassesEdges.DIST[type]?.let { return drawDist(fx, type, it, g, c) }
         (GpuPassesDist.PORTS[type] ?: EXTRA_DIST[type])?.let { return drawDist(fx, type, it, g, c) }
@@ -125,6 +128,24 @@ float blurLum(float x, float y, float r, float wtd) {
         fx.drawShader(g.ctx.layer, sh, c)
         return Effects.Out.DRAWN
     }
+
+    /** A material look on a surface blurred in passes of its own; null = it has no surface, or its shaders do not compile here. */
+    private fun drawRelief(fx: GpuEffects, type: ModType, d: GpuPassesDist.DistPort, g: Gx, c: Canvas): Effects.Out? {
+        // Wigglegram's depth is the brightness instead
+        if (type == ModType.WIGGLEGRAM && g.i("depth") == 1) return null
+        val src = synchronized(reliefs) { reliefs.getOrPut(type) { GpuPassesEdges.onRelief(d) ?: "" } }
+        if (src.isEmpty()) return null
+        val cap = d.cap(g)
+        val sh = GpuPorts.make("relief ${type.name.lowercase()}", src) {
+            common(g, d.port)
+            setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
+        } ?: return null
+        val pack = GpuPassesEdges.relief(fx, g, cap) ?: return null
+        GpuDistance.pass(fx, pack, sh).draw(c, 0f, 0f, null)
+        return Effects.Out.DRAWN
+    }
+
+    private val reliefs = HashMap<ModType, String>()
 
     private fun drawDist(fx: GpuEffects, type: ModType, d: GpuPassesDist.DistPort, g: Gx, c: Canvas): Effects.Out? {
         val src = synchronized(cache) { cache.getOrPut(type) { distSrc(d) } }
