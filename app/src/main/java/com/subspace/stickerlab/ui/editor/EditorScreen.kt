@@ -798,7 +798,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         Box(
                             Modifier.height(46.dp).fillMaxWidth()
                                 // a tiny line between the tabs
-                                .drawBehind { if (t != tabs.first()) drawLine(line, Offset(0f, size.height * 0.25f), Offset(0f, size.height * 0.75f), 1.dp.toPx()) }
+                                .drawBehind { if (t != tabs.first()) tabDivider(line) }
                                 .alpha(if (groupOn || t.toggle == null) 1f else 0.4f)
                                 .holdHint(t == tabs.first())
                                 .combinedClickable(
@@ -924,9 +924,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             EditorTab.LAYERS -> {
                                 // the view switcher: under a tiny line, in landscape with the line under it
                                 if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
-                                com.subspace.stickerlab.ui.common.SegmentedBar(
-                                    listOf("Hierarchy", "Depth", "Timeline", "Debug"), layersMode, Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                                ) { layersMode = it }
+                                SubTabs(listOf("Hierarchy", "Depth", "Timeline", "Debug"), layersMode) { layersMode = it }
                                 if (landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 4.dp))
                                 when (layersMode) {
                                     1 -> DepthPanel(ui, vm)
@@ -970,7 +968,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 val page = elementPage.coerceAtMost(names.lastIndex)
                                 if (el != null) {
                                     if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
-                                    com.subspace.stickerlab.ui.common.SegmentedBar(names, page, Modifier.fillMaxWidth().padding(bottom = 4.dp)) { elementPage = it }
+                                    SubTabs(names, page) { elementPage = it }
                                     if (landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 4.dp))
                                 }
                                 TransformPanel(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }, page = page) {
@@ -988,9 +986,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 )
                             }
                             EditorTab.RESOURCES -> {
-                                com.subspace.stickerlab.ui.common.SegmentedBar(
-                                    listOf("Media", "Anchors", "Inputs", "Prefabs"), resourceTab, Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                                ) { resourceTab = it }
+                                SubTabs(listOf("Media", "Anchors", "Inputs", "Prefabs"), resourceTab) { resourceTab = it }
                                 when (resourceTab) {
                                     0 -> MediaPanel(ui, vm, imageThumbs, importMedia)
                                     1 -> AnchorsPanel(ui, vm, slots[ClipKind.ANCHOR].orEmpty(), onPlace = vm::startPlacing)
@@ -1542,6 +1538,31 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
  */
 @Composable
 private fun LiveScope(content: @Composable () -> Unit) = content()
+
+/** The tiny line left of a tab, rising from the bottom edge. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.tabDivider(color: Color) =
+    drawLine(color, Offset(0f, size.height), Offset(0f, size.height * 0.4f), 1.dp.toPx())
+
+/** A panel's views (Layers: Hierarchy, Depth…) as a row of tabs in the style of the main ones. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SubTabs(names: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val line = MaterialTheme.colorScheme.outlineVariant
+    PrimaryTabRow(selectedTabIndex = selected, modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp), containerColor = Color.Transparent, divider = {}) {
+        names.forEachIndexed { i, name ->
+            Box(
+                Modifier.height(34.dp).fillMaxWidth().drawBehind { if (i > 0) tabDivider(line) }.clickable { onSelect(i) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    name, fontSize = 12.sp, maxLines = 1,
+                    fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (i == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
 
 /**
  * Play / pause, the frames as a thin line to scrub along and the frame number. The line lies at the
