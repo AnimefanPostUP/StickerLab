@@ -251,20 +251,44 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
 
     /**
      * [layers] as pictures on the GPU (see [GpuFx.keep]), freed after the frame; null = not
-     * possible. Every one of them stays usable: they may draw each other, and a node drawn on its
-     * own leaves those it draws empty, so all are recorded again from their pictures at the end.
+     * possible. In the order they were made: a layer may draw those before it, and drawing it on
+     * its own leaves them empty, so they are recorded again from their pictures each time. All
+     * can be drawn afterwards, and none needs another any more.
      */
     internal fun pictures(layers: List<Layer>): Map<Layer, Bitmap>? {
         val out = java.util.IdentityHashMap<Layer, Bitmap>()
+        val made = ArrayList<Layer>()
+        fun again() { for (l in made) refill(l, out.getValue(l), 0, 0) }
+        var whole = true
         for (l in layers) {
             if (l in out) continue
-            val n = l as? NodeLayer ?: (surface().also { l.draw(it.canvas, 0f, 0f, null) }.finish() as NodeLayer)
-            val (buffer, hw) = try { GpuFx.keep(n.node, n.w, n.h) } catch (e: Throwable) { null } ?: break
-            nodes.hold(hw, buffer)
+            var hw = nodes.pictures[l]
+            if (hw == null) {
+                again()
+                val n = l as? NodeLayer ?: (surface().also { l.draw(it.canvas, 0f, 0f, null) }.finish() as NodeLayer)
+                val kept = try { GpuFx.keep(n.node, n.w, n.h) } catch (e: Throwable) { null }
+                if (kept == null) { whole = false; break }
+                nodes.hold(kept.second, kept.first)
+                hw = kept.second
+                nodes.pictures[l] = hw
+            }
             out[l] = hw
+            made += l
         }
-        for ((l, hw) in out) refill(l, hw, 0, 0)
-        return out.takeIf { m -> layers.all { it in m } }
+        again()
+        return out.takeIf { whole }
+    }
+
+    /** Makes [layers] (in the order they were made) independent of each other, so each can be read back without emptying the others. */
+    internal fun detach(layers: List<Layer>) {
+        val all = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Layer, Boolean>()).let { s -> layers.filter { s.add(it) } }
+        if (all.size < 2 || pictures(all) != null) return
+        // no pictures on the GPU here (before Android 14): through memory
+        val read = ArrayList<Pair<Layer, Bitmap>>()
+        for (l in all) {
+            read += l to (readBitmap(l) ?: return)
+            for ((d, bmp) in read) refill(d, bmp, 0, 0)
+        }
     }
 
     override fun blocks(src: Layer, c: Canvas, block: Float) {

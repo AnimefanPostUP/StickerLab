@@ -293,7 +293,7 @@ class DebugSuite(private val size: Int = 400) {
 
     /**
      * One shortcut of the renderer ([switch] turns it on and off): the frames of [d] must look the
-     * same either way; the time per frame of both (the best of three rounds, taken in turns).
+     * same either way; the time per frame of both (the best of four rounds, taken in turns).
      */
     private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, switch: (Boolean) -> Unit) = Case(name) {
         if (gpu && !GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
@@ -312,7 +312,8 @@ class DebugSuite(private val size: Int = 400) {
             }
             val best = DoubleArray(2) { Double.MAX_VALUE }
             val n = if (gpu) frames else 3
-            repeat(3) { for (on in listOf(false, true)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
+            // in turns, each side first as often as the other: the phone speeds up and gets warm while it draws
+            repeat(4) { r -> for (on in if (r % 2 == 0) listOf(false, true) else listOf(true, false)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
             if (gpu && !GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
             check(worst <= limit && shown > 0, "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + if (shown == 0) "; NOTHING DRAWN" else "")
         } finally { switch(rest) }
@@ -432,6 +433,8 @@ class DebugSuite(private val size: Int = 400) {
             shortcut("Effects read back: no upload", readers, rest = fast) { GpuFast.reads = it },
             shortcut("Effects read back, 1024 px", readers, px = 1024, rest = fast) { GpuFast.reads = it },
             shortcut("Four pictures: textures = atlas", four, limit = 0.5f, tol = 3, rest = false) { small(it); GpuFast.textures = it || fast },
+            // how far apart two equal runs come out: differences below that say nothing
+            shortcut("Control: the same twice", st(ModType.GLOW), rest = true) { },
             Case("Four pictures: textures against the CPU") {
                 small(true)
                 try { shortcut("", four, limit = 3f, tol = 24, rest = fast) { GpuFast.textures = it }.run() } finally { small(false) }

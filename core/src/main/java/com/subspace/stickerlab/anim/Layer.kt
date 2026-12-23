@@ -158,6 +158,7 @@ class NodePool {
         for ((bitmap, buffer, done) in held) { runCatching { bitmap.recycle() }; runCatching { done(buffer) } }
         held.clear()
         reads.clear()
+        pictures.clear()
     }
 
     /** GPU pictures the frame being recorded draws ([GpuEffects.drawMesh]): freed after it is drawn ([reset]). */
@@ -170,4 +171,7 @@ class NodePool {
 
     /** The layers of the frame being recorded that were read back, with their pixels ([GpuEffects.readBitmap]). */
     val reads = java.util.IdentityHashMap<Layer, android.graphics.Bitmap>()
+
+    /** The layers of the frame being recorded that were made pictures on the GPU ([GpuEffects.pictures]). */
+    val pictures = java.util.IdentityHashMap<Layer, android.graphics.Bitmap>()
 }
