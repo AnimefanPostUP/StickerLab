@@ -335,6 +335,9 @@ abstract class Effects(val w: Int, val h: Int) {
     /** [layer] with the finished result [res] put onto it. */
     protected open fun putResult(layer: Layer, res: Layer, blend: ModBlend, opacity: Float): Layer = layer
 
+    /** [parts] added into [c] at once ([OnePass]); false = not here (add them one by one). */
+    protected open fun addLight(c: Canvas, parts: List<LightPart>, cx: Float, cy: Float): Boolean = false
+
     /** Applies [mods] to [ctx]'s layer, in order; returns the finished layer. */
     fun apply(mods: List<VisualMod>, ctx: ModContext): Layer {
         var cur = ctx
@@ -767,44 +770,45 @@ abstract class Effects(val w: Int, val h: Int) {
         paint.colorFilter = null
         val bright = bs.finish()
         val len = (0.02f + m.p("length") * 0.3f) * ctx.unit
+        val mode = m.i("mode")
+        val cx = ctx.center.x; val cy = ctx.center.y
+        val rp = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        val parts = if (mode == 0) listOf(
+            LightPart(blurred(bright, len * 0.5f, true, true), 0f, s * 1.5f),
+            LightPart(blurred(bright, len * 0.12f, true, true), 0f, s * 0.6f),
+        ) else {
+            val rot = m.p("rot")
+            val angles = when (mode) {
+                1 -> listOf(rot)
+                2 -> listOf(rot, rot + 90f)
+                else -> listOf(rot, rot + 45f, rot + 90f, rot + 135f)
+            }
+            angles.map { deg ->
+                // turned so the streak runs along x, blurred along x only (turned back when it is added)
+                val ts = tempSurface()
+                ts.canvas.save(); ts.canvas.rotate(-deg, cx, cy)
+                bright.draw(ts.canvas, 0f, 0f, rp)
+                ts.canvas.restore()
+                LightPart(blurred(ts.finish(), len, true, false), deg, s * 2.5f)
+            } + LightPart(blurred(bright, len * 0.08f, true, true), 0f, s * 0.5f) // a small soft core where the light is
+        }
+        if (addLight(c, parts, cx, cy)) return Out.DRAWN_NO_CLIP
         val add = Paint(Paint.FILTER_BITMAP_FLAG).apply { blendMode = BlendMode.PLUS }
-        fun addTimes(l: Layer, strength: Float) {
-            var left = strength
+        for (p in parts) {
+            val l = if (p.deg == 0f) p.layer else {
+                val ss = tempSurface()
+                ss.canvas.save(); ss.canvas.rotate(p.deg, cx, cy)
+                p.layer.draw(ss.canvas, 0f, 0f, rp)
+                ss.canvas.restore()
+                ss.finish()
+            }
+            var left = p.strength
             while (left > 0f) {
                 add.alpha = (min(1f, left) * 255).roundToInt()
                 l.draw(c, 0f, 0f, add)
                 left -= 1f
             }
         }
-        val mode = m.i("mode")
-        if (mode == 0) {
-            addTimes(blurred(bright, len * 0.5f, true, true), s * 1.5f)
-            addTimes(blurred(bright, len * 0.12f, true, true), s * 0.6f)
-            return Out.DRAWN_NO_CLIP
-        }
-        val rot = m.p("rot")
-        val angles = when (mode) {
-            1 -> listOf(rot)
-            2 -> listOf(rot, rot + 90f)
-            else -> listOf(rot, rot + 45f, rot + 90f, rot + 135f)
-        }
-        val cx = ctx.center.x; val cy = ctx.center.y
-        val rp = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-        for (deg in angles) {
-            // turned so the streak runs along x, blurred along x only, turned back
-            val ts = tempSurface()
-            ts.canvas.save(); ts.canvas.rotate(-deg, cx, cy)
-            bright.draw(ts.canvas, 0f, 0f, rp)
-            ts.canvas.restore()
-            val streak = blurred(ts.finish(), len, true, false)
-            val ss = tempSurface()
-            ss.canvas.save(); ss.canvas.rotate(deg, cx, cy)
-            streak.draw(ss.canvas, 0f, 0f, rp)
-            ss.canvas.restore()
-            addTimes(ss.finish(), s * 2.5f)
-        }
-        // a small soft core where the light is
-        addTimes(blurred(bright, len * 0.08f, true, true), s * 0.5f)
         return Out.DRAWN_NO_CLIP
     }
 
