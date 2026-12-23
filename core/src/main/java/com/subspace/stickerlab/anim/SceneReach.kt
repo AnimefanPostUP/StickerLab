@@ -16,10 +16,19 @@ enum class SceneReach {
     /** Seen from above (or all over): mirrored copies to the sides and up and down. */
     ALL_ROUND,
     /** One subject (a planet, a station): drawn once, its sky goes on around it. */
-    ONCE;
+    ONCE,
+    /** A picture on a plain backdrop: drawn once, the backdrop's colour goes on around it. */
+    BACKDROP,
+    /** Things scattered in a sky: the sky is painted once across everything, the things repeat (not mirrored). */
+    SCATTERED;
 
     companion object {
         fun of(t: ModType): SceneReach? = BY_TYPE[t]
+
+        /** While a [SCATTERED] scene is drawn: [WIDE_SKY] for the first copy, [NO_SKY] for the others; else 0. */
+        val skyPass = ThreadLocal<Int>()
+        const val WIDE_SKY = 1
+        const val NO_SKY = 2
 
         private val BY_TYPE: Map<ModType, SceneReach> = buildMap {
             for (t in listOf(
@@ -32,8 +41,17 @@ enum class SceneReach {
                 ModType.FARM_FIELDS, ModType.ISLAND, ModType.CANYON, ModType.AUTUMN_PARK, ModType.NIGHT_LAKE, ModType.ICEBERGS,
                 ModType.SAVANNA, ModType.WIND_FARM, ModType.TRAIN_WINDOW, ModType.CLOUD_SEA,
                 ModType.MOON_SURFACE, ModType.ALIEN_PLANET, ModType.FIRE_WALL, ModType.INFERNO,
+                // things along a band or the ground
+                ModType.SHIPS_SAILING, ModType.CARS_PASSING, ModType.FREIGHT_TRAIN, ModType.POPCORN, ModType.AURORA_SKY,
+                ModType.CANDLES, ModType.GROUND_FIRES, ModType.FOG_BANK, ModType.SMOKE_SCREEN, ModType.STEAM_VENTS,
+                ModType.STUDIO_BACKDROP,
             )) put(t, SIDEWAYS)
             for (t in listOf(ModType.CITY_FLYOVER, ModType.RIVER_FLOW, ModType.JUNGLE)) put(t, ALL_ROUND)
+            for (t in listOf(
+                ModType.NEBULA, ModType.ASTEROID_BELT, ModType.SPACE_DEBRIS, ModType.COMET_FLYBY, ModType.UFO_FLYBY,
+                ModType.ROCKET_FLYBY, ModType.METEOR_SHOWER, ModType.SKY_LANTERNS, ModType.FLOATING_ISLANDS,
+            )) put(t, SCATTERED)
+            for (t in listOf(ModType.RIDGELINES, ModType.STRING_ART)) put(t, BACKDROP)
             for (t in listOf(
                 ModType.RINGED_PLANET, ModType.SOLAR_SYSTEM, ModType.GAS_GIANT, ModType.PLANET_RISE, ModType.SPACE_STATION,
                 ModType.ACCRETION_DISK, ModType.BINARY_STARS, ModType.PULSAR, ModType.SPIRAL_GALAXY,

@@ -24,21 +24,22 @@ import kotlin.math.sqrt
 
 /** Deep space over [fl]: [bg] with a few twinkling stars. */
 private fun Gx.space(c: Canvas, p: Paint, fl: RectF, bg: Int, stars: Int = 70) {
-    // one subject seen from further off: its sky and stars go on as far as the camera sees
-    val v = ctx.view?.takeIf { SceneReach.of(m.type) == SceneReach.ONCE }
-    if (v == null) {
-        sky(c, p, fl, bg, mix(bg, 0xFF2A1A4A.toInt(), 0.5f))
-        starsIn(c, p, fl, stars, fmin * 0.0045f)
-        return
-    }
+    val pass = SceneReach.skyPass.get()
+    if (pass == SceneReach.NO_SKY) return
+    // one subject, or things scattered in space, seen from further off: the sky and stars go on
+    // as far as the camera sees
+    val v = ctx.view?.takeIf { pass == SceneReach.WIDE_SKY || SceneReach.of(m.type) == SceneReach.ONCE }
     linGrad(p, 0f, fl.top, 0f, fl.bottom, intArrayOf(bg, mix(bg, 0xFF2A1A4A.toInt(), 0.5f)))
-    c.drawRect(RectF(v).apply { union(fl) }, p); p.shader = null
+    c.drawRect(if (v == null) fl else RectF(v).apply { union(fl) }, p); p.shader = null
+    starsIn(c, p, fl, stars, fmin * 0.0045f)
+    if (v == null) return
     val x0 = floor((v.left - fl.left) / fl.width()).toInt().coerceIn(-3, 0); val x1 = floor((v.right - fl.left) / fl.width()).toInt().coerceIn(0, 3)
     val y0 = floor((v.top - fl.top) / fl.height()).toInt().coerceIn(-3, 0); val y1 = floor((v.bottom - fl.top) / fl.height()).toInt().coerceIn(0, 3)
-    // other stars in every frame-sized part around (the middle one as ever)
+    // other stars in every frame-sized part around
     for (j in y0..y1) for (i in x0..x1) {
+        if (i == 0 && j == 0) continue
         val part = RectF(fl).apply { offset(i * fl.width(), j * fl.height()) }
-        starsIn(c, p, part, stars, fmin * 0.0045f, s = if (i == 0 && j == 0) 0 else (j + 3) * 7 + i + 4)
+        starsIn(c, p, part, stars, fmin * 0.0045f, s = (j + 3) * 7 + i + 4)
     }
 }
 

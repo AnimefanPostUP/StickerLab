@@ -408,7 +408,16 @@ abstract class Effects(val w: Int, val h: Int) {
         val fw = f.width().coerceAtLeast(1f); val fh = f.height().coerceAtLeast(1f)
         // one subject: not cut to the frame (a big planet is there whole); its sky helper goes on by itself
         if (reach == SceneReach.ONCE) return draw(m, ctx, c)
-        val down = reach == SceneReach.ALL_ROUND
+        if (reach == SceneReach.BACKDROP) {
+            // the backdrop's colour from the frame's top row, then the picture itself over it
+            val around = SceneReach.rowColor(f.left, f.right, f.bottom - 1f) { draw(m, ctx, it) }
+            paint.reset()
+            paint.color = around
+            c.drawRect(v, paint)
+            return draw(m, ctx, c)
+        }
+        val scattered = reach == SceneReach.SCATTERED
+        val down = reach == SceneReach.ALL_ROUND || scattered
         // the sky at the top of the frame goes on upward, the ground at its bottom downward
         // (a see-through scene has nothing to go on)
         val top = if (down) 0 else SceneReach.rowColor(f.left, f.right, f.top) { draw(m, ctx, it) }
@@ -425,17 +434,29 @@ abstract class Effects(val w: Int, val h: Int) {
         val x1 = kotlin.math.floor((v.right - f.left - 0.01f) / fw).toInt().coerceIn(0, 3)
         val y0 = if (down) kotlin.math.floor((v.top - f.top) / fh).toInt().coerceIn(-3, 0) else 0
         val y1 = if (down) kotlin.math.floor((v.bottom - f.top - 0.01f) / fh).toInt().coerceIn(0, 3) else 0
+        // see-through above and below: nothing is cut off there (only the sides are joined)
+        val open = !down && android.graphics.Color.alpha(top) <= 200
         var out = Out.NONE
-        for (j in y0..y1) for (i in x0..x1) {
+        fun copy(i: Int, j: Int) {
             c.save()
             c.translate(i * fw, j * fh)
-            c.clipRect(f)
+            // scattered things are not cut at all (only one copy paints a sky, so none hides another)
+            if (!scattered) if (open) c.clipRect(f.left, v.top, f.right, v.bottom) else c.clipRect(f)
             // every second copy mirrored: its edge is the neighbour's edge
-            c.scale(if (i % 2 == 0) 1f else -1f, if (j % 2 == 0) 1f else -1f, f.centerX(), f.centerY())
+            if (!scattered) c.scale(if (i % 2 == 0) 1f else -1f, if (j % 2 == 0) 1f else -1f, f.centerX(), f.centerY())
             val o = runCatching { draw(m, ctx, c) }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
             if (o != Out.NONE) out = o
             c.restore()
         }
+        if (scattered) {
+            // the middle one first, with the sky across everything; then the things around it
+            try {
+                SceneReach.skyPass.set(SceneReach.WIDE_SKY)
+                copy(0, 0)
+                SceneReach.skyPass.set(SceneReach.NO_SKY)
+                for (j in y0..y1) for (i in x0..x1) if (i != 0 || j != 0) copy(i, j)
+            } finally { SceneReach.skyPass.set(0) }
+        } else for (j in y0..y1) for (i in x0..x1) copy(i, j)
         return out
     }
 
