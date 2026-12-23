@@ -226,9 +226,13 @@ fun Gx.starsIn(c: Canvas, p: Paint, r: RectF, count: Int, size: Float, col: Int 
 
 /** A vertical sky gradient over [r]: [top] to [bottom]. */
 fun Gx.sky(c: Canvas, p: Paint, r: RectF, top: Int, bottom: Int, mid: Int? = null) {
+    val pass = SceneReach.skyPass.get()
+    if (pass == SceneReach.NO_SKY) return
     if (mid != null) linGrad(p, 0f, r.top, 0f, r.bottom, intArrayOf(top, mid, bottom), floatArrayOf(0f, 0.55f, 1f))
     else linGrad(p, 0f, r.top, 0f, r.bottom, intArrayOf(top, bottom))
-    c.drawRect(r, p); p.shader = null
+    // once across all the camera sees, in the same colours as in the frame
+    val wide = ctx.view?.takeIf { pass == SceneReach.WIDE_SKY }
+    c.drawRect(if (wide == null) r else RectF(wide).apply { union(r) }, p); p.shader = null
 }
 
 /** The shorter side of the frame. */

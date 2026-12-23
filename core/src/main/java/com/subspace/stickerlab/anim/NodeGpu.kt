@@ -68,6 +68,10 @@ object NodeGpu {
         return s.finish().also { if (src is ImgSrc.Picture || src is ImgSrc.Grab) tex[i] = it }
     }
 
+    /** The images of [plan] made so far, each after those it draws: what comes from outside, then the stages as they ran. */
+    private fun made(plan: NodePlan, tex: Array<Layer?>): List<Layer> =
+        tex.indices.filter { plan.ir.images[it] !is ImgSrc.Stage }.mapNotNull { tex[it] } + plan.run(true).mapNotNull { tex[it.out] }
+
     private fun shader(plan: NodePlan, code: StageCode) = synchronized(shaders) { shaders.getOrPut(code) { NodeAgsl.build(plan, code) } }
 
     /** What every version of a field's shader reads, but where its layer images are. */
@@ -92,7 +96,7 @@ object NodeGpu {
     private fun split(g: GpuEffects, plan: NodePlan, code: StageCode, env: NodeEnv, vals: FloatArray, tex: Array<Layer?>): Layer? {
         val ns = synchronized(splitShaders) { splitShaders.getOrPut(code) { NodeAgsl.build(plan, code, split = true) } }
         val cells = ns.cells.map { layerOf(g, plan, it, env, tex) }
-        val hw = g.pictures(tex.filterNotNull() + cells) ?: return null
+        val hw = g.pictures(made(plan, tex) + cells) ?: return null
         val rs = GpuPorts.make("nodes split", ns.src) {
             set(this, plan, ns, env, vals, g.w, g.h)
             cells.forEachIndexed { k, l ->
@@ -174,6 +178,9 @@ object NodeGpu {
     /** A stage the GPU cannot run: its images read back, run on the CPU, drawn into the frame as a picture. */
     private fun onCpu(g: GpuEffects, plan: NodePlan, code: StageCode, env: NodeEnv, vals: FloatArray, tex: Array<Layer?>): Layer {
         val t = arrayOfNulls<NodeCpu.Tex>(plan.ir.images.size)
+        // reading one back empties those it draws (the element, an earlier blur), which this stage or a later one still needs
+        for (i in code.images) if (plan.ir.images[i] !is ImgSrc.Picture) layerOf(g, plan, i, env, tex)
+        g.detach(made(plan, tex))
         for (i in code.images) {
             val src = plan.ir.images[i]
             t[i] = if (src is ImgSrc.Picture) env.picture(src.element)?.let { NodeCpu.pictureTex(it) }

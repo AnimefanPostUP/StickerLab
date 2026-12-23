@@ -6,6 +6,7 @@ import com.subspace.stickerlab.anim.FrameRenderer
 import com.subspace.stickerlab.anim.GpuFx
 import com.subspace.stickerlab.anim.LayerCache
 import com.subspace.stickerlab.anim.LayerHistory
+import com.subspace.stickerlab.anim.MeshMap
 import com.subspace.stickerlab.anim.ParallelFrames
 import com.subspace.stickerlab.anim.StickerCache
 import com.subspace.stickerlab.data.AnimDoc
@@ -38,6 +39,8 @@ class ProjectBench(private val dirs: List<File>, private val maxFrames: Int = 24
             Variant("+ frames stay on the GPU", now.copy(frames = true)),
             Variant("+ no upload after read back", now.copy(reads = true)),
             Variant("+ no extra layers", now.copy(direct = true)),
+            Variant("+ Bones inside the frame", now.copy(mesh = true)),
+            Variant("+ Glare in one pass", now.copy(light = true)),
             Variant("+ all Fast GPU paths", now.fast()),
             Variant("+ all, Draft preview", now.fast(), same = false) { DraftPreview.of(it) },
             Variant("+ all, Performance mode", now.fast(), same = false) { DraftPreview.withoutHeavy(it) },
@@ -120,8 +123,13 @@ class ProjectBench(private val dirs: List<File>, private val maxFrames: Int = 24
             val after = Side(p, v.how, v.export, v.doc(p.doc))
             // the first frames prepare shaders and pictures; they also show whether the two look the same
             var off = 0f
-            for (i in setOf(p.frames.first(), p.frames[p.frames.size / 2])) off = maxOf(off, differ(before.frame(i), after.frame(i)))
+            val seen = Worst("before", "now")
+            for (i in setOf(p.frames.first(), p.frames[p.frames.size / 2])) {
+                val x = before.frame(i); val y = after.frame(i)
+                off = maxOf(off, differ(x, y)); seen.offer(x, y, p.size)
+            }
             before.fill(); after.fill()
+            MeshMap.inFrame.set(0); MeshMap.apart.set(0)
             val olds = ArrayList<Double>(); val news = ArrayList<Double>()
             repeat(rounds) { olds += before.fill(); news += after.fill(); news += after.fill(); olds += before.fill() }
             fun median(l: List<Double>) = l.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
@@ -132,9 +140,10 @@ class ProjectBench(private val dirs: List<File>, private val maxFrames: Int = 24
             val gain = (a - b) * 100 / a
             val text = "before %.1f, now %.1f ms/frame (%s %.0f%%, rounds vary by %.0f%%)".format(a, b, if (gain >= 0) "faster by" else "SLOWER by", kotlin.math.abs(gain), spread) +
                 (if (v.same) "; %.2f%% of the pixels differ".format(off) else "; looks different in %.2f%% of the pixels (expected)".format(off)) +
+                (if (v.how.mesh && MeshMap.inFrame.get() > 0) "; Bones: ${MeshMap.inFrame.get()} of ${MeshMap.inFrame.get() + MeshMap.apart.get()} meshes inside the frame" else "") +
                 if (broken) "; the GPU failed: ${GpuFx.failReason}" else ""
             val ok = !broken && (!v.same || off <= 0.05f)
-            return DebugSuite.Result(if (ok) DebugSuite.Status.INFO else DebugSuite.Status.FAIL, text)
+            return DebugSuite.Result(if (ok) DebugSuite.Status.INFO else DebugSuite.Status.FAIL, text + seen.note(), seen.sheet())
         } finally {
             was.apply()
             LayerCache.clear(); LayerHistory.clear()

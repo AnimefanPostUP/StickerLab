@@ -1,5 +1,20 @@
 package com.subspace.stickerlab.ui.home
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -37,6 +52,9 @@ import com.subspace.stickerlab.anim.GpuFx
 import com.subspace.stickerlab.anim.LayerCache
 import com.subspace.stickerlab.anim.NativeCore
 import com.subspace.stickerlab.bench.DebugSuite
+import com.subspace.stickerlab.bench.nodeBenchmarks
+import com.subspace.stickerlab.bench.projectBenchmarks
+import com.subspace.stickerlab.bench.projectDifferences
 import com.subspace.stickerlab.bench.ProjectBench
 import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.ui.editor.Foldout
@@ -49,7 +67,11 @@ import kotlinx.coroutines.withContext
 fun showsDebugTab(context: Context): Boolean = context.packageName.endsWith(".debug") || context.packageName.endsWith(".preview")
 
 /** A finished line of a run, of section [section]. */
-private class DebugLine(val section: String, val name: String, val status: DebugSuite.Status, val detail: String, val seconds: Float)
+private class DebugLine(
+    val section: String, val name: String, val status: DebugSuite.Status, val detail: String, val seconds: Float,
+    /** File name of its picture in [DebugRun.shots]; empty = none. */
+    val picture: String = "",
+)
 
 private class DebugPart(val title: String, val cases: (DebugSuite) -> List<DebugSuite.Case>)
 
@@ -58,11 +80,17 @@ private const val BENCH = "Benchmarks"
 private const val SHORTCUTS = "Speedups"
 private const val PROJECTS = "My projects"
 private const val EFFECTS = "Every effect"
+private const val NODES = "Node effects"
+private const val COSTS = "Project costs"
+private const val DIFFS = "Exact vs fast"
 
 private val TESTS_PART = DebugPart(TESTS) { it.tests() }
 private val BENCH_PART = DebugPart(BENCH) { it.benchmarks() }
 private val SHORTCUTS_PART = DebugPart(SHORTCUTS) { it.shortcuts() + it.fastGpu() }
 private val EFFECTS_PART = DebugPart(EFFECTS) { it.effects() }
+private val NODES_PART = DebugPart(NODES) { it.nodeBenchmarks() }
+private fun diffsPart(context: Context) = DebugPart(DIFFS) { projectDifferences(context) }
+private fun costsPart(context: Context) = DebugPart(COSTS) { it.projectBenchmarks(context) }
 
 /**
  * The results, kept here (a run goes on while the settings are closed) and in a file, written after
@@ -72,11 +100,32 @@ private object DebugRun {
     var lines by mutableStateOf(listOf<DebugLine>())
     var running by mutableStateOf<String?>(null)
     var header by mutableStateOf("")
+    /** The kept baseline's details by "section/name" (empty = none). */
+    var baseline by mutableStateOf(mapOf<String, String>())
     @Volatile var stop = false
     private val main = Handler(Looper.getMainLooper())
     private var loaded = false
 
     private fun saved(context: Context) = File(context.filesDir, "debug-results.tsv")
+
+    private fun savedBaseline(context: Context) = File(context.filesDir, "debug-baseline.tsv")
+
+    /** Where the lines' pictures are kept. */
+    fun shots(context: Context) = File(context.filesDir, "debug-shots")
+
+    private fun keep(context: Context, section: String, name: String, picture: android.graphics.Bitmap?): String {
+        if (picture == null) return ""
+        return runCatching {
+            val safe = "$section $name".replace(Regex("[^A-Za-z0-9]+"), "_").take(80) + "_" + Integer.toHexString("$section/$name".hashCode()) + ".png"
+            File(shots(context).apply { mkdirs() }, safe).outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            picture.recycle()
+            safe
+        }.getOrDefault("")
+    }
+
+    private fun drop(context: Context, lines: List<DebugLine>) {
+        for (l in lines) if (l.picture.isNotEmpty()) File(shots(context), l.picture).delete()
+    }
 
     private fun flat(t: String) = t.replace('\t', ' ').replace('\n', ' ')
 
@@ -84,13 +133,16 @@ private object DebugRun {
     fun load(context: Context) {
         if (loaded) return
         loaded = true
+        runCatching {
+            baseline = savedBaseline(context).readLines().mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
+        }
         if (running != null) return
         runCatching {
             val all = saved(context).readLines()
             header = all.firstOrNull()?.replace(" | ", "\n").orEmpty()
             lines = all.drop(1).mapNotNull { l ->
                 val p = l.split('\t')
-                if (p.size < 5) null else DebugLine(p[0], p[1], DebugSuite.Status.valueOf(p[2]), p[3], p[4].toFloat())
+                if (p.size < 5) null else DebugLine(p[0], p[1], DebugSuite.Status.valueOf(p[2]), p[3], p[4].toFloat(), p.getOrElse(5) { "" })
             }
         }
     }
@@ -98,7 +150,7 @@ private object DebugRun {
     private fun save(context: Context, now: List<DebugLine>) {
         runCatching {
             saved(context).writeText(
-                (listOf(header.replace("\n", " | ")) + now.map { "${it.section}\t${flat(it.name)}\t${it.status}\t${flat(it.detail)}\t${it.seconds}" }).joinToString("\n"),
+                (listOf(header.replace("\n", " | ")) + now.map { "${it.section}\t${flat(it.name)}\t${it.status}\t${flat(it.detail)}\t${it.seconds}\t${it.picture}" }).joinToString("\n"),
             )
         }
     }
@@ -109,6 +161,7 @@ private object DebugRun {
         header = header(context)
         // the sections run again start over; the others stay
         var all = lines.filter { l -> parts.none { it.title == l.section } }
+        drop(context, lines - all.toSet())
         lines = all
         LayerCache.updateBudget(context)
         Thread({
@@ -127,7 +180,8 @@ private object DebugRun {
                         } catch (e: Throwable) {
                             DebugSuite.Result(DebugSuite.Status.FAIL, "${e.javaClass.simpleName}: ${e.message}")
                         }
-                        all = all + DebugLine(part.title, c.name, r.status, r.detail, (System.nanoTime() - t0) / 1e9f)
+                        val seconds = (System.nanoTime() - t0) / 1e9f
+                        all = all + DebugLine(part.title, c.name, r.status, r.detail, seconds, keep(context, part.title, c.name, r.picture))
                         save(context, all)
                         val now = all
                         main.post { lines = now }
@@ -143,7 +197,22 @@ private object DebugRun {
     fun clear(context: Context) {
         lines = emptyList()
         saved(context).delete()
+        shots(context).deleteRecursively()
     }
+
+    /** The benchmark lines shown now are what later runs are compared with (until kept again). */
+    fun keepBaseline(context: Context) {
+        val now = lines.filter { it.status == DebugSuite.Status.INFO }.associate { key(it) to flat(it.detail) }
+        baseline = baseline + now
+        runCatching { savedBaseline(context).writeText(baseline.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }
+    }
+
+    fun dropBaseline(context: Context) {
+        baseline = emptyMap()
+        savedBaseline(context).delete()
+    }
+
+    fun key(l: DebugLine) = "${l.section}/${flat(l.name)}"
 
     private fun header(context: Context): String {
         val app = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
@@ -154,7 +223,7 @@ private object DebugRun {
     }
 
     /** The sections in their order, those that have lines (effects slowest first). */
-    fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, SHORTCUTS, PROJECTS, BENCH, EFFECTS).mapNotNull { title ->
+    fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, SHORTCUTS, DIFFS, PROJECTS, COSTS, BENCH, NODES, EFFECTS).mapNotNull { title ->
         val mine = lines.filter { it.section == title }
         if (mine.isEmpty()) null
         else title to if (title == EFFECTS) mine.sortedByDescending { it.detail.substringBefore(' ').replace(',', '.').toFloatOrNull() ?: 0f } else mine
@@ -168,7 +237,24 @@ private object DebugRun {
         for ((title, mine) in sections()) {
             appendLine()
             appendLine("== $title")
-            for (l in mine) appendLine("${if (l.status == DebugSuite.Status.INFO) "" else "${l.status} "}${l.name}: ${l.detail}")
+            for (l in mine) {
+                appendLine("${if (l.status == DebugSuite.Status.INFO) "" else "${l.status} "}${l.name}: ${l.detail}")
+                baseline[key(l)]?.let { appendLine("    baseline: $it") }
+            }
+        }
+    }
+
+    /** The lines' pictures, for the share sheet. */
+    fun sharePictures(context: Context) {
+        runCatching {
+            val dir = File(context.cacheDir, "share/pictures").apply { deleteRecursively(); mkdirs() }
+            val uris = ArrayList(lines.filter { it.picture.isNotEmpty() }.map { File(shots(context), it.picture) }.filter { it.exists() }.map {
+                FileProvider.getUriForFile(context, "${context.packageName}.files", it.copyTo(File(dir, it.name), overwrite = true))
+            })
+            if (uris.isEmpty()) return
+            val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/png").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(Intent.createChooser(send, "Share pictures").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
@@ -219,16 +305,42 @@ private fun ProjectBenchmark(context: Context) {
     }
 }
 
+/** A line's difference picture; a tap shows it large, to scroll around in. */
+@Composable
+private fun DebugPicture(file: File, name: String, run: Float) {
+    var image by remember(file, run) { mutableStateOf<ImageBitmap?>(null) }
+    var large by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(file, run) {
+        image = withContext(Dispatchers.IO) { android.graphics.BitmapFactory.decodeFile(file.path)?.asImageBitmap() }
+    }
+    val shown = image ?: return
+    Image(shown, "Differences of $name", Modifier.fillMaxWidth().padding(top = 4.dp).clickable { large = true }, contentScale = ContentScale.FillWidth)
+    if (large) Dialog({ large = false }, DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Color.Black).verticalScroll(rememberScrollState())) {
+            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                OutlinedButton({ large = false }) { Text("Close", fontSize = 12.sp) }
+            }
+            // every pixel of the sheet on two of the screen, unfiltered
+            val width = with(LocalDensity.current) { (shown.width * 2).toDp() }
+            val height = with(LocalDensity.current) { (shown.height * 2).toDp() }
+            Box(Modifier.horizontalScroll(rememberScrollState())) {
+                Image(shown, null, Modifier.requiredSize(width, height), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.None)
+            }
+        }
+    }
+}
+
 @Composable
 fun DebugSettings() {
     val context = LocalContext.current.applicationContext
     val clipboard = LocalClipboardManager.current
     androidx.compose.runtime.LaunchedEffect(Unit) { DebugRun.load(context) }
     Foldout("settings/debugrun", "Tests and benchmarks", Icons.Filled.BugReport) {
-        Note("They draw test scenes of their own (your projects are not read). Close other apps and pause the preview for steady numbers; the phone's heat changes them.")
+        Note("They draw test scenes of their own; only the project benchmarks read your projects (never changes them), and its results carry their titles. Close other apps and pause the preview for steady numbers; the phone's heat changes them.")
         val busy = DebugRun.running
         FilledTonalButton(
-            { DebugRun.start(context, listOf(TESTS_PART, SHORTCUTS_PART, BENCH_PART, EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth(),
+            { DebugRun.start(context, listOf(TESTS_PART, SHORTCUTS_PART, BENCH_PART, costsPart(context), NODES_PART, EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth(),
         ) { Text("Full run: everything (takes several minutes)", fontSize = 12.sp) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton({ DebugRun.start(context, listOf(TESTS_PART)) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Run tests", fontSize = 12.sp) }
@@ -237,6 +349,9 @@ fun DebugSettings() {
         FilledTonalButton(
             { DebugRun.start(context, listOf(SHORTCUTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth(),
         ) { Text("Test the new speedups (same picture? how much faster?)", fontSize = 12.sp) }
+        FilledTonalButton({ DebugRun.start(context, listOf(costsPart(context))) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Benchmark your projects: what costs the most", fontSize = 12.sp) }
+        FilledTonalButton({ DebugRun.start(context, listOf(diffsPart(context))) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Compare my projects: exact vs fast (512 and 1024 px)", fontSize = 12.sp) }
+        FilledTonalButton({ DebugRun.start(context, listOf(NODES_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Node effect benchmarks", fontSize = 12.sp) }
         OutlinedButton({ DebugRun.start(context, listOf(EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Time every effect (takes minutes)", fontSize = 12.sp) }
         if (busy != null) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Running $busy", fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -246,6 +361,12 @@ fun DebugSettings() {
             OutlinedButton({ clipboard.setText(AnnotatedString(DebugRun.report())) }, modifier = Modifier.weight(1f)) { Text("Copy all", fontSize = 12.sp) }
             OutlinedButton({ DebugRun.share(context) }, modifier = Modifier.weight(1f)) { Text("Share file", fontSize = 12.sp) }
             OutlinedButton({ DebugRun.clear(context) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Clear", fontSize = 12.sp) }
+        }
+        val pictures = DebugRun.lines.count { it.picture.isNotEmpty() }
+        if (pictures > 0) OutlinedButton({ DebugRun.sharePictures(context) }, modifier = Modifier.fillMaxWidth()) { Text("Share the difference pictures ($pictures)", fontSize = 12.sp) }
+        if (DebugRun.lines.isNotEmpty() || DebugRun.baseline.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ DebugRun.keepBaseline(context) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Keep as baseline", fontSize = 12.sp) }
+            OutlinedButton({ DebugRun.dropBaseline(context) }, enabled = busy == null && DebugRun.baseline.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("Drop baseline", fontSize = 12.sp) }
         }
     }
     ProjectBenchmark(context)
@@ -261,6 +382,8 @@ fun DebugSettings() {
                 Text("%.1f s".format(l.seconds), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(l.detail, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            DebugRun.baseline[DebugRun.key(l)]?.let { Text("baseline: $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) }
+            if (l.picture.isNotEmpty()) DebugPicture(File(DebugRun.shots(context), l.picture), l.name, l.seconds)
         }
     }
 }

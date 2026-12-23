@@ -381,10 +381,27 @@ class SceneEval(
     /** The camera's fake field of view (0 = depth changes nothing). */
     val cameraFov: Float get() = doc.camera.let { if (it.visible) it.lensValue("fov") else 0f }
 
+    /** The depth that counts as zero: the camera's chosen element's (as filmed), else its fixed focus depth. */
+    private val zeroDepth: Float by lazy {
+        val cam = doc.camera
+        val el = cam.zeroAt?.let { doc.element(it) } ?: return@lazy cam.lensValue("focus")
+        val solo = base.solo
+        val filmed = doc.drawOrder().filter { it.kind.draws && it.kind != ElementKind.BACKGROUND && doc.shown(it) && (solo == null || it.id in solo) && state(it.id) != null }
+        val i = filmed.indexOfFirst { it.id == el.id }
+        val place = when {
+            el.kind == ElementKind.BACKGROUND -> com.subspace.stickerlab.data.LensSpecs.layerDepth(cam.lensValue("spread"), 0f)
+            // (hidden, or a group: no place in the order, only its own depth)
+            i < 0 -> 0f
+            else -> com.subspace.stickerlab.data.LensSpecs.layerDepth(cam.lensValue("spread"), if (filmed.size > 1) i / (filmed.size - 1f) else 0.5f)
+        }
+        place + com.subspace.stickerlab.data.SceneDepth.own(doc, el) + nodeDepthShift(doc, el, t, s)
+    }
+
     /**
      * The camera's view of [el] at [order] in the drawing order (0 = the back, 1 = the front):
      * [cameraView], scaled about the frame center by its depth when the camera has a field of
-     * view, so far elements look smaller and follow the camera's moves less (parallax).
+     * view, so far elements look smaller and follow the camera's moves less (parallax). In
+     * parallax mode ([com.subspace.stickerlab.data.LensSpecs.PARALLAX]) only the moves differ.
      */
     fun cameraViewFor(el: Element, order: Float): Matrix? {
         val base = cameraView
@@ -392,7 +409,14 @@ class SceneEval(
         if (fov <= 0f) return base
         val cam = doc.camera
         val depth = com.subspace.stickerlab.data.LensSpecs.layerDepth(cam.lensValue("spread"), order) + com.subspace.stickerlab.data.SceneDepth.own(doc, el) + nodeDepthShift(doc, el, t, s)
-        var k = com.subspace.stickerlab.data.LensSpecs.depthScale(fov, depth, cam.lensValue("focus"))
+        var k = com.subspace.stickerlab.data.LensSpecs.depthScale(fov, depth, zeroDepth)
+        if (com.subspace.stickerlab.data.LensSpecs.parallax(cam.lens)) {
+            // where the camera moved the middle of the picture, followed by the share [k]
+            if (base == null || k == 1f) return base
+            val mid = floatArrayOf(s / 2, s / 2)
+            base.mapPoints(mid)
+            return Matrix(base).apply { postTranslate((mid[0] - s / 2) * (k - 1f), (mid[1] - s / 2) * (k - 1f)) }
+        }
         // a panel fills the frame: however far, it shrinks to a quarter at most (it still follows
         // the camera less), so its layer needs at most [PANEL_ROOM] frames of room on each side
         if (el.kind == ElementKind.BACKGROUND) k = max(k, FrameRenderer.PANEL_MIN_SCALE)
@@ -1730,7 +1754,7 @@ class FrameRenderer(
      */
     private fun keyTail(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod> = activeMods(st.el), grabbedBy: Set<String> = emptySet()): String {
         val sprite = ev.doc.element(st.el.particleSprite)?.let { ev.state(it.id)?.sticker }
-        return "$size|$fixedPad|${timePart(ev, st, mods)}|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}" + grabKeys(ev, st.el, mods, grabbedBy)
+        return "$size|$fixedPad${GpuFast.keyMark}|${timePart(ev, st, mods)}|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}" + grabKeys(ev, st.el, mods, grabbedBy)
     }
 
     /**
@@ -1741,7 +1765,7 @@ class FrameRenderer(
      * picture is drawn, and the bounds, center and anchors the effects work with.
      */
     private fun timePart(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod>): String {
-        if (!still(st.el, mods)) return "t${ev.t.toRawBits()}"
+        if (!still(st.el, mods)) return repeatingTime(ev, st) ?: "t${ev.t.toRawBits()}"
         val v = FloatArray(9)
         st.world.getValues(v)
         val f = FloatArray(9).also { if (st.felt !== st.world) st.felt.getValues(it) }
@@ -1752,6 +1776,20 @@ class FrameRenderer(
             st.pan?.let { append('p').append(it.x.toRawBits()).append(',').append(it.y.toRawBits()) }
             append(st.hw.toRawBits()).append(',').append(st.hh.toRawBits())
         }
+    }
+
+    /**
+     * For an element that repeats within the loop ([LoopPeriod]): where [ev]'s frame is in its
+     * period, so that each repeat finds the layer of the first; null = it does not repeat, or
+     * this moment is not one of the loop's frames.
+     */
+    private fun repeatingTime(ev: SceneEval, st: ElementState): String? {
+        val n = ev.base.output.frames
+        val f = ev.t * n
+        val i = Math.round(f)
+        if (kotlin.math.abs(f - i) > 1e-3f) return null
+        val p = LoopPeriod.cached(ev.base, size, ev.source).element[st.el.id] ?: return null
+        return "r${Math.floorMod(i, p)}/$p/$n"
     }
 
     /**
@@ -1837,7 +1875,8 @@ class FrameRenderer(
         if (LayerCache.isCheap(sig)) return drawElementNow(ev, st, t, gpu)
         val t0 = System.nanoTime()
         val (layer, pad) = drawElementNow(ev, st, t, gpu) ?: return null
-        if (!LayerCache.admit(key)) return layer to pad
+        // (a repeating element's layer is sure to be asked for again: kept at once)
+        if (!LayerCache.admit(key) && repeatingTime(ev, st) == null) return layer to pad
         val e = FramePerf.time("keep layer") { keep(key, layer, size + 2 * pad.roundToInt(), pad, t0 = t0, sig = sig, owners = setOf(st.el.id)) } ?: return layer to pad
         return BitmapLayer(e.bitmap) to pad
     }
@@ -2321,6 +2360,8 @@ class FrameRenderer(
         private fun stillFx(m: com.subspace.stickerlab.data.VisualMod): Boolean {
             if (m.anchor.mode != AnchorMode.DEFAULT) return false
             if (m.type == com.subspace.stickerlab.data.ModType.NODE_FX) return NodePlans.still(m, ::stillFx)
+            // a rainbow or flickering glow moves without a speed
+            if (m.type == com.subspace.stickerlab.data.ModType.GLOW && (m.p("rainbow") > 0f || m.p("flicker") > 0f)) return false
             return m.type in STILL && (m.spec.param("speed") == null || m.i("speed") == 0)
         }
 

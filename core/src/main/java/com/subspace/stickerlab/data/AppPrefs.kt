@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -154,8 +155,12 @@ data class AppSettings(
     val performanceMode: Boolean = false,
     /** The editor's preview draws effects made of many copies with fewer of them ([DraftPreview]). Exports never do. */
     val draftPreview: Boolean = false,
-    /** Experimental: the shorter ways through the graphics chip ([com.subspace.stickerlab.anim.GpuFast]); same pictures. */
-    val fastGpu: Boolean = false,
+    /** The shorter ways through the graphics chip ([com.subspace.stickerlab.anim.GpuFast]); same pictures. */
+    // (saved under a new name when it became on by default: every setting is saved, so the old
+    // "off" of an install would have stayed)
+    @SerialName("gpuPaths") val fastGpu: Boolean = true,
+    /** Faster, slightly different effects, in the editor and in exports ([com.subspace.stickerlab.anim.GpuFast.approximate]). */
+    @SerialName("gpuApproximate") val fastApproximate: Boolean = true,
     /** Power save: the editor renders the loop's frames ahead only while it plays; paused, only the frame shown. */
     val powerSave: Boolean = false,
     /** Add-effect menu: every effect shows its cached preview (on the logo), none is drawn on the sticker. */

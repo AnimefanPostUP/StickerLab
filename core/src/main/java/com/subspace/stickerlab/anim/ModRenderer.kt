@@ -335,6 +335,9 @@ abstract class Effects(val w: Int, val h: Int) {
     /** [layer] with the finished result [res] put onto it. */
     protected open fun putResult(layer: Layer, res: Layer, blend: ModBlend, opacity: Float): Layer = layer
 
+    /** [parts] added into [c] at once ([OnePass]); false = not here (add them one by one). */
+    protected open fun addLight(c: Canvas, parts: List<LightPart>, cx: Float, cy: Float): Boolean = false
+
     /** Applies [mods] to [ctx]'s layer, in order; returns the finished layer. */
     fun apply(mods: List<VisualMod>, ctx: ModContext): Layer {
         var cur = ctx
@@ -374,10 +377,22 @@ abstract class Effects(val w: Int, val h: Int) {
      * [m] drawn for what the camera sees ([ModContext.view]) (lens effects are screen space,
      * [com.subspace.stickerlab.data.ScreenSpace], drawn after the camera): an overlay
      * that adds to the layer (not Replace) repeated in frame-sized tiles across the view, so it
-     * covers all of it (its things already wrap around the frame); anything else as it is.
+     * covers all of it (its things already wrap around the frame); scenes with a ground, a sky or
+     * one subject grow their own way ([SceneReach]); anything else as it is.
      */
     private fun drawInView(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val v = ctx.view ?: return draw(m, ctx, c)
+        if (!m.repeat && SceneReach.hasElements(m.type)) {
+            // its things once; a sky of its own still goes on as far as the camera sees
+            // (Sailing ships carries its sky and sea on itself)
+            try {
+                SceneReach.skyPass.set(SceneReach.WIDE_SKY)
+                return draw(m, ctx, c)
+            } finally { SceneReach.skyPass.set(0) }
+        }
+        SceneReach.of(m.type)?.let { return drawScene(m, ctx, c, v, it) }
+        // these draw across all the camera sees themselves (tiles would cross, overlap or show their edges)
+        if (SceneReach.drawsWholeView(m.type)) return draw(m, ctx, c)
         if (m.spec.group != ModGroup.OVERLAY || m.spec.blend == ModBlend.REPLACE) return draw(m, ctx, c)
         // borders frame the frame once (they also draw the element: repeating them would repeat it)
         if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) return draw(m, ctx, c)
@@ -394,6 +409,64 @@ abstract class Effects(val w: Int, val h: Int) {
             runCatching { draw(m, ctx, c) }.onFailure { onError(m, it) }
             c.restore()
         }
+        return out
+    }
+
+    /** A scene grown to what the camera sees ([v]) as its [reach] says. */
+    private fun drawScene(m: VisualMod, ctx: ModContext, c: Canvas, v: RectF, reach: SceneReach): Out {
+        val f = ctx.frame
+        val fw = f.width().coerceAtLeast(1f); val fh = f.height().coerceAtLeast(1f)
+        // one subject: not cut to the frame (a big planet is there whole); its sky helper goes on by itself
+        if (reach == SceneReach.ONCE) return draw(m, ctx, c)
+        if (reach == SceneReach.BACKDROP) {
+            // the backdrop's colour from the frame's top row, then the picture itself over it
+            val around = SceneReach.rowColor(f.left, f.right, f.bottom - 1f) { draw(m, ctx, it) }
+            paint.reset()
+            paint.color = around
+            c.drawRect(v, paint)
+            return draw(m, ctx, c)
+        }
+        val scattered = reach == SceneReach.SCATTERED
+        val down = reach == SceneReach.ALL_ROUND || scattered
+        // the sky at the top of the frame goes on upward, the ground at its bottom downward
+        // (a see-through scene has nothing to go on)
+        val top = if (down) 0 else SceneReach.rowColor(f.left, f.right, f.top) { draw(m, ctx, it) }
+        if (android.graphics.Color.alpha(top) > 200) {
+            val bottom = SceneReach.rowColor(f.left, f.right, f.bottom - 1f) { draw(m, ctx, it) }
+            paint.reset()
+            paint.color = top
+            if (v.top < f.top) c.drawRect(v.left, v.top, v.right, f.top, paint)
+            paint.color = bottom
+            if (v.bottom > f.bottom) c.drawRect(v.left, f.bottom, v.right, v.bottom, paint)
+        }
+        // at most 7 across (and down)
+        val x0 = kotlin.math.floor((v.left - f.left) / fw).toInt().coerceIn(-3, 0)
+        val x1 = kotlin.math.floor((v.right - f.left - 0.01f) / fw).toInt().coerceIn(0, 3)
+        val y0 = if (down) kotlin.math.floor((v.top - f.top) / fh).toInt().coerceIn(-3, 0) else 0
+        val y1 = if (down) kotlin.math.floor((v.bottom - f.top - 0.01f) / fh).toInt().coerceIn(0, 3) else 0
+        // see-through above and below: nothing is cut off there (only the sides are joined)
+        val open = !down && android.graphics.Color.alpha(top) <= 200
+        var out = Out.NONE
+        fun copy(i: Int, j: Int) {
+            c.save()
+            c.translate(i * fw, j * fh)
+            // scattered things are not cut at all (only one copy paints a sky, so none hides another)
+            if (!scattered) if (open) c.clipRect(f.left, v.top, f.right, v.bottom) else c.clipRect(f)
+            // every second copy mirrored: its edge is the neighbour's edge
+            if (!scattered) c.scale(if (i % 2 == 0) 1f else -1f, if (j % 2 == 0) 1f else -1f, f.centerX(), f.centerY())
+            val o = runCatching { draw(m, ctx, c) }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
+            if (o != Out.NONE) out = o
+            c.restore()
+        }
+        if (scattered) {
+            // the middle one first, with the sky across everything; then the things around it
+            try {
+                SceneReach.skyPass.set(SceneReach.WIDE_SKY)
+                copy(0, 0)
+                SceneReach.skyPass.set(SceneReach.NO_SKY)
+                for (j in y0..y1) for (i in x0..x1) if (i != 0 || j != 0) copy(i, j)
+            } finally { SceneReach.skyPass.set(0) }
+        } else for (j in y0..y1) for (i in x0..x1) copy(i, j)
         return out
     }
 
@@ -464,6 +537,8 @@ abstract class Effects(val w: Int, val h: Int) {
     /** An effect, turned when its direction is free (or a direction made by turning). */
     fun draw(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val d = m.spec.direction ?: return drawEffect(m, ctx, c)
+        // seen by a camera, speed lines turn themselves: a turned picture would end at the layer's edges
+        if (m.type == ModType.SPEED_LINES && ctx.view != null) return drawEffect(m, ctx, c)
         val i = m.i(d.key)
         val deg = if (i == d.free) m.p("rot") else d.fixed[i] ?: return drawEffect(m, ctx, c)
         return rotated(m.copy(params = m.params + (d.key to d.native.toFloat())), ctx, c, deg)
@@ -767,44 +842,45 @@ abstract class Effects(val w: Int, val h: Int) {
         paint.colorFilter = null
         val bright = bs.finish()
         val len = (0.02f + m.p("length") * 0.3f) * ctx.unit
+        val mode = m.i("mode")
+        val cx = ctx.center.x; val cy = ctx.center.y
+        val rp = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        val parts = if (mode == 0) listOf(
+            LightPart(blurred(bright, len * 0.5f, true, true), 0f, s * 1.5f),
+            LightPart(blurred(bright, len * 0.12f, true, true), 0f, s * 0.6f),
+        ) else {
+            val rot = m.p("rot")
+            val angles = when (mode) {
+                1 -> listOf(rot)
+                2 -> listOf(rot, rot + 90f)
+                else -> listOf(rot, rot + 45f, rot + 90f, rot + 135f)
+            }
+            angles.map { deg ->
+                // turned so the streak runs along x, blurred along x only (turned back when it is added)
+                val ts = tempSurface()
+                ts.canvas.save(); ts.canvas.rotate(-deg, cx, cy)
+                bright.draw(ts.canvas, 0f, 0f, rp)
+                ts.canvas.restore()
+                LightPart(blurred(ts.finish(), len, true, false), deg, s * 2.5f)
+            } + LightPart(blurred(bright, len * 0.08f, true, true), 0f, s * 0.5f) // a small soft core where the light is
+        }
+        if (addLight(c, parts, cx, cy)) return Out.DRAWN_NO_CLIP
         val add = Paint(Paint.FILTER_BITMAP_FLAG).apply { blendMode = BlendMode.PLUS }
-        fun addTimes(l: Layer, strength: Float) {
-            var left = strength
+        for (p in parts) {
+            val l = if (p.deg == 0f) p.layer else {
+                val ss = tempSurface()
+                ss.canvas.save(); ss.canvas.rotate(p.deg, cx, cy)
+                p.layer.draw(ss.canvas, 0f, 0f, rp)
+                ss.canvas.restore()
+                ss.finish()
+            }
+            var left = p.strength
             while (left > 0f) {
                 add.alpha = (min(1f, left) * 255).roundToInt()
                 l.draw(c, 0f, 0f, add)
                 left -= 1f
             }
         }
-        val mode = m.i("mode")
-        if (mode == 0) {
-            addTimes(blurred(bright, len * 0.5f, true, true), s * 1.5f)
-            addTimes(blurred(bright, len * 0.12f, true, true), s * 0.6f)
-            return Out.DRAWN_NO_CLIP
-        }
-        val rot = m.p("rot")
-        val angles = when (mode) {
-            1 -> listOf(rot)
-            2 -> listOf(rot, rot + 90f)
-            else -> listOf(rot, rot + 45f, rot + 90f, rot + 135f)
-        }
-        val cx = ctx.center.x; val cy = ctx.center.y
-        val rp = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-        for (deg in angles) {
-            // turned so the streak runs along x, blurred along x only, turned back
-            val ts = tempSurface()
-            ts.canvas.save(); ts.canvas.rotate(-deg, cx, cy)
-            bright.draw(ts.canvas, 0f, 0f, rp)
-            ts.canvas.restore()
-            val streak = blurred(ts.finish(), len, true, false)
-            val ss = tempSurface()
-            ss.canvas.save(); ss.canvas.rotate(deg, cx, cy)
-            streak.draw(ss.canvas, 0f, 0f, rp)
-            ss.canvas.restore()
-            addTimes(ss.finish(), s * 2.5f)
-        }
-        // a small soft core where the light is
-        addTimes(blurred(bright, len * 0.08f, true, true), s * 0.5f)
         return Out.DRAWN_NO_CLIP
     }
 
@@ -997,6 +1073,8 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN_NO_CLIP
     }
 
+    private data class FogLayer(val size: Float, val drift: Int, val strength: Float, val turn: Float)
+
     private fun fog(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val dens = m.p("amount")
         if (dens <= 0f) return Out.NONE
@@ -1007,16 +1085,22 @@ abstract class Effects(val w: Int, val h: Int) {
         val fs = tempSurface()
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
         paint.color = m.c("color")
-        // two layers of clouds: the small one drifts twice as fast (both whole tiles per loop: seamless)
-        for ((k, mul) in listOf(1f to 1, 0.47f to 2)) {
+        // the clouds go on over all the camera sees (placed and shaded by the frame / element as before)
+        val area = ctx.view?.let { RectF(rect).apply { union(it) } } ?: rect
+        // two layers of clouds: the small one drifts twice as fast (both whole tiles per loop: seamless).
+        // Past the frame one tile would show as a grid, so there the big one is split in two and each
+        // layer turned (with its drift) its own way: their repeats never line up.
+        val layers = if (ctx.view == null) listOf(FogLayer(1f, 1, 0.85f, 0f), FogLayer(0.47f, 2, 0.6f, 0f))
+            else listOf(FogLayer(1f, 1, 0.6f, -11f), FogLayer(0.73f, 1, 0.55f, 27f), FogLayer(0.47f, 2, 0.45f, -37f))
+        for ((k, mul, strength, turn) in layers) {
             val size = tilePx * k
             val lm = Matrix()
             lm.setScale(size / tile.width, size / tile.height)
-            lm.postTranslate(sp * mul * ctx.t * size + (if (mul == 2) size * 0.37f else 0f), if (mul == 2) size * 0.61f else 0f)
-            lm.postRotate(m.p("angle"), rect.centerX(), rect.centerY())
+            lm.postTranslate(sp * mul * ctx.t * size + (if (k < 1f) size * 0.37f else 0f), if (k < 1f) size * 0.61f else 0f)
+            lm.postRotate(m.p("angle") + turn, rect.centerX(), rect.centerY())
             paint.shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply { setLocalMatrix(lm) }
-            paint.alpha = (dens * (if (mul == 1) 0.85f else 0.6f) * 255).roundToInt().coerceIn(0, 255)
-            fs.canvas.drawRect(rect, paint)
+            paint.alpha = (dens * strength * 255).roundToInt().coerceIn(0, 255)
+            fs.canvas.drawRect(area, paint)
         }
         paint.shader = null
         // thicker toward the bottom
@@ -1025,7 +1109,7 @@ abstract class Effects(val w: Int, val h: Int) {
             p2.reset()
             p2.shader = LinearGradient(0f, rect.top, 0f, rect.bottom, intArrayOf(Color.argb(((1f - g) * 255).roundToInt(), 0, 0, 0), Color.BLACK), null, Shader.TileMode.CLAMP)
             p2.blendMode = BlendMode.DST_IN
-            fs.canvas.drawRect(rect, p2)
+            fs.canvas.drawRect(area, p2)
             p2.shader = null
         }
         fs.finish().draw(c, 0f, 0f, null)
@@ -1246,50 +1330,92 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN_NO_CLIP
     }
 
+    /**
+     * Seen by a camera ([ModContext.view]) the lines are still one set, sized by the frame: focus
+     * lines go on (widening as they do) to what it sees furthest off; straight lines come again
+     * after each pass along, and further lines of the same density fill what is beside the frame.
+     */
     private fun speedLines(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val n = m.i("speed").coerceAtLeast(1)
         val step = floor(ctx.t * n).toInt().mod(n)
-        val rng = Rng(9173 + step * 101 + ctx.seed)
+        val seed = 9173 + step * 101 + ctx.seed
         val count = m.i("count")
         val col = m.c("color")
         paint.reset(); paint.isAntiAlias = true; paint.color = col; paint.style = Paint.Style.FILL
         val thick = (0.002f + m.p("thickness") * 0.03f) * ctx.unit
+        val v = ctx.view
+        // the lines are laid out in the frame (without a camera: in the whole layer)
+        val box = if (v == null) RectF(0f, 0f, w.toFloat(), h.toFloat()) else ctx.frame
         val path = Path()
-        when (m.i("mode")) {
+        when (val mode = m.i("mode")) {
             0 -> {
+                val rng = Rng(seed)
                 val ctr = anchorOr(ctx, m, ctx.center)
-                val outer = hypot(w.toFloat(), h.toFloat())
+                val outer = hypot(box.width(), box.height())
+                // the furthest point the camera sees: the lines end there or beyond
+                val far = if (v == null) 0f else hypot(max(abs(v.left - ctr.x), abs(v.right - ctr.x)), max(abs(v.top - ctr.y), abs(v.bottom - ctr.y)))
                 val inner = m.p("inner") * 0.6f * ctx.unit
                 for (i in 0 until count) {
                     val ang = TAU * (i + rng.range(-0.4f, 0.4f)) / count
                     val r0 = inner * (1f + (1f - m.p("length")) * rng.range(0f, 1.4f)) + rng.range(0f, 0.05f) * ctx.unit
-                    val wd = thick * rng.range(0.4f, 1.6f)
+                    var wd = thick * rng.range(0.4f, 1.6f)
+                    var end = outer
+                    if (far > outer) { wd *= (far - r0) / (outer - r0).coerceAtLeast(1f); end = far }
                     val ca = cos(ang); val sa = sin(ang)
                     path.reset()
                     path.moveTo(ctr.x + ca * r0, ctr.y + sa * r0)
-                    path.lineTo(ctr.x + ca * outer - sa * wd, ctr.y + sa * outer + ca * wd)
-                    path.lineTo(ctr.x + ca * outer + sa * wd, ctr.y + sa * outer - ca * wd)
+                    path.lineTo(ctr.x + ca * end - sa * wd, ctr.y + sa * end + ca * wd)
+                    path.lineTo(ctr.x + ca * end + sa * wd, ctr.y + sa * end - ca * wd)
                     path.close()
                     c.drawPath(path, paint)
                 }
             }
             else -> {
-                val horizontal = m.i("mode") == 1
-                val along = if (horizontal) w.toFloat() else h.toFloat()
-                val across = if (horizontal) h.toFloat() else w.toFloat()
-                val cut = m.p("inner") * 0.5f * ctx.unit
-                for (i in 0 until count) {
-                    val q = rng.range(0f, across)
-                    val len = along * (0.1f + m.p("length") * 0.6f) * rng.range(0.5f, 1.2f)
-                    // lines run through the whole loop: whole frame lengths per loop
-                    val start = frac(rng.next() - ctx.t * n) * (along + len) - len
-                    val wd = thick * rng.range(0.3f, 1.2f)
-                    // keep the area around the element free
-                    val mid = if (horizontal) ctx.center.y else ctx.center.x
-                    if (abs(q - mid) < cut) continue
-                    if (horizontal) c.drawRect(start, q - wd / 2, start + len, q + wd / 2, paint)
-                    else c.drawRect(q - wd / 2, start, q + wd / 2, start + len, paint)
+                val horizontal = mode != 2
+                // free: horizontal lines turned (without a camera the renderer turns the picture)
+                val deg = if (mode == 3) m.p("rot") else 0f
+                var seen = v
+                if (v != null && deg != 0f) {
+                    seen = RectF(v)
+                    Matrix().apply { setRotate(-deg, ctx.center.x, ctx.center.y) }.mapRect(seen)
+                    c.save(); c.rotate(deg, ctx.center.x, ctx.center.y)
                 }
+                val along = if (horizontal) box.width() else box.height()
+                val across = if (horizontal) box.height() else box.width()
+                val a0 = if (horizontal) box.left else box.top
+                val q0 = if (horizontal) box.top else box.left
+                // what is seen along and across the lines, from the box's corner
+                val aLo = if (seen == null) 0f else (if (horizontal) seen.left else seen.top) - a0
+                val aHi = if (seen == null) along else (if (horizontal) seen.right else seen.bottom) - a0
+                val qLo = if (seen == null) 0f else (if (horizontal) seen.top else seen.left) - q0
+                val qHi = if (seen == null) across else (if (horizontal) seen.bottom else seen.right) - q0
+                val cut = m.p("inner") * 0.5f * ctx.unit
+                // keep the area around the element free
+                val mid = if (horizontal) ctx.center.y else ctx.center.x
+                // bands as wide as the box across the lines: 0 is the box's own, at most 3 each side
+                val first = floor(qLo / across).toInt().coerceIn(-3, 0)
+                val last = (kotlin.math.ceil(qHi / across).toInt() - 1).coerceIn(0, 3)
+                for (band in first..last) {
+                    val rng = Rng(seed + band * 7919)
+                    for (i in 0 until count) {
+                        val q = q0 + band * across + rng.range(0f, across)
+                        val len = along * (0.1f + m.p("length") * 0.6f) * rng.range(0.5f, 1.2f)
+                        // lines run through the whole loop: whole frame lengths per loop
+                        val pass = along + len
+                        val start = frac(rng.next() - ctx.t * n) * pass - len
+                        val wd = thick * rng.range(0.3f, 1.2f)
+                        if (abs(q - mid) < cut) continue
+                        // the line once, and again every pass where the camera sees further
+                        val k0 = if (seen == null) 0 else kotlin.math.ceil((aLo - len - start) / pass).toInt()
+                        val k1 = if (seen == null) 0 else floor((aHi - start) / pass).toInt()
+                        for (k in k0..k1) {
+                            val s = a0 + start + k * pass
+                            if (horizontal) c.drawRect(s, q - wd / 2, s + len, q + wd / 2, paint)
+                            else c.drawRect(q - wd / 2, s, q + wd / 2, s + len, paint)
+                        }
+                    }
+                }
+                if (v != null && deg != 0f) c.restore()
             }
         }
         return Out.DRAWN_NO_CLIP

@@ -738,13 +738,17 @@ private fun ModCard(
                 }
                 MiniButton(Icons.AutoMirrored.Filled.HelpOutline, "What do these mean?") { mixInfo = true }
             }
+            if (com.subspace.stickerlab.anim.SceneReach.hasElements(m.type) && !isCameraStatic(m, ui.doc.element(elId))) {
+                CompactToggle("Repeat elements", m.repeat) { v -> set(m.copy(repeat = v), false) }
+            }
             if (mixInfo) androidx.compose.material3.AlertDialog(
                 onDismissRequest = { mixInfo = false },
                 title = { Text("Mixing options") },
                 text = {
                     Text(
                         "Shape only: the effect shows only on the element's own shape and does not spill past its edges.\n\n" +
-                            "Camera static: the effect sits on the screen. The camera does not move, zoom or cut it.",
+                            "Camera static: the effect sits on the screen. The camera does not move, zoom or cut it.\n\n" +
+                            "Repeat elements: when the camera sees past the frame, the effect's things (stars, rocks, balloons) repeat there too.",
                     )
                 },
                 confirmButton = { androidx.compose.material3.TextButton(onClick = { mixInfo = false }) { Text("OK") } },

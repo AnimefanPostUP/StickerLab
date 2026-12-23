@@ -27,6 +27,14 @@ object LensSpecs {
 
     fun param(key: String) = PARAMS.firstOrNull { it.key == key }
 
+    /**
+     * Lens key: 1 = parallax instead of depth. Elements keep their size; their depth only changes
+     * how much of the camera's movement they follow.
+     */
+    const val PARALLAX = "parallax"
+
+    fun parallax(lens: Map<String, Float>) = (lens[PARALLAX] ?: 0f) > 0.5f
+
     /** True when the lens changes nothing (no zoom, stretch, framing, roll or depth). */
     fun isDefault(lens: Map<String, Float>) = PARAMS.all { p -> p.key in DEPTH_ONLY || (lens[p.key] ?: p.default) == p.default }
 
@@ -53,6 +61,12 @@ object LensSpecs {
  * The same as the renderer uses, for showing and editing depth (Layers › Depth).
  */
 object SceneDepth {
+    /**
+     * The depth the camera takes as zero (its own size and movement): the chosen element's
+     * ([Element.zeroAt] of the camera), else the fixed "focus" value.
+     */
+    fun zero(doc: AnimDoc): Float = doc.camera.zeroAt?.let { id -> all(doc)[id] } ?: doc.camera.lensValue("focus")
+
     /** [el]'s own depth plus its parents' (a group's depth carries its content). */
     fun own(doc: AnimDoc, el: Element): Float {
         var d = 0f

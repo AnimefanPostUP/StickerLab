@@ -1,13 +1,17 @@
 package com.subspace.stickerlab.anim
 
 /**
- * Newer, shorter ways through the graphics chip, each drawing the same picture as the way it
- * replaces. Off until they are proven on real phones: one switch in Settings ([set]); Settings →
- * Debug › Speedups compares each with and without, whatever the setting.
+ * Newer, shorter ways through the graphics chip. Off until switched on in Settings; Settings →
+ * Debug › Speedups compares each with and without, whatever the settings. Two settings,
+ * both for the editor and exports alike: the paths that draw the same picture as the way they
+ * replace ([on]), and those a little off it ([approximate]).
  */
 object GpuFast {
-    /** The setting: what the switches are when nothing is being compared. */
+    /** The setting of the same-picture paths: what those switches are when nothing is being compared. */
     @Volatile var on = false
+        private set
+    /** The setting of the slightly different ones (textures, mesh, light). */
+    @Volatile var approximate = false
         private set
 
     /** The editor's frames stay on the GPU as hardware bitmaps instead of being read back and uploaded again to be shown ([FrameRenderer], Android 14+). */
@@ -18,6 +22,17 @@ object GpuFast {
     @Volatile var direct = false
     /** Node stages with more pictures than fit one atlas read them as textures of their own instead of running on the CPU ([NodeGpu], Android 14+). */
     @Volatile var textures = false
+    /** Bones are drawn inside the frame instead of stopping it to have the layer drawn first ([MeshMap]). */
+    @Volatile var mesh = false
+    /** Glare's streaks are added up by one shader instead of picture by picture ([OnePass]). */
+    @Volatile var light = false
 
-    fun set(v: Boolean) { on = v; frames = v; reads = v; direct = v; textures = v }
+    fun set(same: Boolean, approximately: Boolean) {
+        on = same; approximate = approximately
+        frames = same; reads = same; direct = same
+        textures = approximately; mesh = approximately; light = approximately
+    }
+
+    /** Behind a kept layer's key: a layer drawn one way is not taken for the other. */
+    val keyMark get() = if (textures || mesh || light) "|approx" else ""
 }

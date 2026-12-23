@@ -61,6 +61,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 androidx.compose.runtime.SideEffect { com.subspace.stickerlab.ui.common.SliderLook.compact = prefs.compactSliders }
+                // here and not in the editor alone: exports from the home screen draw the same way
+                androidx.compose.runtime.LaunchedEffect(prefs.fastGpu, prefs.fastApproximate) {
+                    com.subspace.stickerlab.anim.GpuFast.set(prefs.fastGpu, prefs.fastApproximate)
+                    com.subspace.stickerlab.anim.LayerCache.clear()
+                }
                 CompositionLocalProvider(LocalDoubleTapReset provides prefs.doubleTapReset, com.subspace.stickerlab.ui.common.LocalPackSliders provides prefs.packSliders, com.subspace.stickerlab.ui.editor.LocalCompactTiles provides prefs.compactTiles, com.subspace.stickerlab.ui.editor.LocalFavorites provides com.subspace.stickerlab.ui.editor.FavoriteMarks(prefs.favorites, prefs.favoritesFirst), com.subspace.stickerlab.ui.common.LocalBundleTabs provides prefs.bundleTabs, LocalHoldHint provides prefs.holdHint) {
                     AppNav(shared.value) { shared.value = null }
                 }

@@ -25,6 +25,8 @@ val androidOnly = listOf(
     "com/subspace/stickerlab/anim/GpuFx.kt",
     "com/subspace/stickerlab/anim/GpuEffects.kt",
     "com/subspace/stickerlab/anim/NodeGpu.kt",
+    "com/subspace/stickerlab/anim/MeshMap.kt",
+    "com/subspace/stickerlab/anim/OnePass.kt",
     "com/subspace/stickerlab/anim/VideoExport.kt",
     "com/subspace/stickerlab/ui/home/AnimatedThumb.kt",
 )

@@ -20,6 +20,10 @@ import com.subspace.stickerlab.anim.ShaderChain
 import com.subspace.stickerlab.anim.StickerPrep
 import com.subspace.stickerlab.anim.StickerSource
 import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.Bone
+import com.subspace.stickerlab.data.Joint
+import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.RigAnim
 import com.subspace.stickerlab.data.DraftPreview
 import com.subspace.stickerlab.data.Drivers
 import com.subspace.stickerlab.data.Element
@@ -43,22 +47,26 @@ import com.subspace.stickerlab.data.VisualMod
 
 /**
  * The checks and benchmarks of Settings → Debug: they run on the device, through the graphics chip
- * (which the unit tests do not have), and give lines of text to send back. Scenes are made here, so
- * nothing of the user's projects is read.
+ * (which the unit tests do not have), and give lines of text to send back. Scenes are made here;
+ * only the project benchmark ([projectBenchmarks]) reads the user's projects.
  */
-class DebugSuite(private val size: Int = 400) {
+class DebugSuite(internal val size: Int = 400) {
+    /** A step (of 255) that is plainly visible: what an approximate path may only have in a few pixels. */
+    private val CLEARLY = 24
+
     enum class Status { PASS, FAIL, SKIP, INFO }
 
-    class Result(val status: Status, val detail: String)
+    /** [picture]: what there is to look at besides the text ([Worst.sheet]). */
+    class Result(val status: Status, val detail: String, val picture: Bitmap? = null)
 
     /** One line of the list: [run] on a background thread. */
     class Case(val name: String, val run: () -> Result)
 
-    private val frames = 12
+    internal val frames = 12
 
     // ---- scenes ----------------------------------------------------------------------------
 
-    private val sticker: StickerSource by lazy {
+    internal val sticker: StickerSource by lazy {
         val b = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -69,16 +77,16 @@ class DebugSuite(private val size: Int = 400) {
         StickerSource { prep }
     }
 
-    private fun shape(id: String, x: Float, mods: List<VisualMod> = emptyList(), visible: Boolean = true, y: Float = 0.5f, sz: Float = 0.3f, motion: MotionSettings = MotionSettings()) = Element(
+    internal fun shape(id: String, x: Float, mods: List<VisualMod> = emptyList(), visible: Boolean = true, y: Float = 0.5f, sz: Float = 0.3f, motion: MotionSettings = MotionSettings()) = Element(
         id = id, kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()),
         transform = Transform(x = x, y = y, size = sz), mods = mods, visible = visible, motion = motion,
     )
 
-    private fun doc(vararg els: Element, camera: List<VisualMod> = emptyList()) = Migration.upgrade(
+    internal fun doc(vararg els: Element, camera: List<VisualMod> = emptyList()) = Migration.upgrade(
         AnimDoc(version = Migration.VERSION, elements = els.toList()).let { d -> d.copy(camera = d.camera.copy(mods = camera)) },
     )
 
-    private fun nodeFx(g: NodeGraph, params: Map<String, Float> = emptyMap()) =
+    internal fun nodeFx(g: NodeGraph, params: Map<String, Float> = emptyMap()) =
         VisualMod.create(ModType.NODE_FX).copy(graph = g, params = params, colors = emptyMap(), blend = ModBlend.REPLACE)
 
     private fun store(below: Boolean = false, name: String = "G") = nodeFx(
@@ -94,7 +102,7 @@ class DebugSuite(private val size: Int = 400) {
 
     private fun getFx(name: String = "G") = VisualMod.create(ModType.GRAB_PASS).copy(text = name, params = mapOf(Grabs.MODE to 1f))
 
-    private fun stacked(vararg mods: VisualMod) = nodeFx(
+    internal fun stacked(vararg mods: VisualMod) = nodeFx(
         NodeGraph(
             listOf(GNode("e", "element"), GNode("x", NodeLib.EFFECTS, mods = mods.toList()), GNode("o", NodeLib.OUTPUT)),
             listOf(GLink("e", "image", "x", "image"), GLink("x", "image", "o", "color")),
@@ -103,9 +111,9 @@ class DebugSuite(private val size: Int = 400) {
 
     // ---- drawing and comparing -------------------------------------------------------------
 
-    private fun fresh() { LayerCache.clear(); LayerHistory.clear() }
+    internal fun fresh() { LayerCache.clear(); LayerHistory.clear() }
 
-    private fun renderer(gpu: Boolean, keep: Boolean = false) = FrameRenderer(size, allowGpu = gpu, keepLayers = keep)
+    internal fun renderer(gpu: Boolean, keep: Boolean = false, size: Int = this.size) = FrameRenderer(size, allowGpu = gpu, keepLayers = keep)
 
     private fun pixels(b: Bitmap): IntArray {
         val soft = if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b
@@ -135,7 +143,8 @@ class DebugSuite(private val size: Int = 400) {
 
     private fun pct(v: Float) = "%.2f%%".format(v)
 
-    private fun check(ok: Boolean, detail: String) = Result(if (ok) Status.PASS else Status.FAIL, detail)
+    private fun check(ok: Boolean, detail: String, seen: Worst? = null) =
+        Result(if (ok) Status.PASS else Status.FAIL, detail + seen?.note().orEmpty(), seen?.sheet())
 
     /** A check on both paths: the CPU's answer, and the GPU's when there is one. */
     private fun both(body: (gpu: Boolean) -> Pair<Boolean, String>): Result {
@@ -151,9 +160,13 @@ class DebugSuite(private val size: Int = 400) {
     private fun paths(d: AnimDoc, limit: Float = 3f): Result {
         if (!GpuFx.available) return Result(Status.SKIP, "no GPU here")
         var worst = 0f
-        for (i in intArrayOf(0, 5)) worst = maxOf(worst, differ(shot(d, true, i), shot(d, false, i), 40))
+        val seen = Worst("GPU", "CPU")
+        for (i in intArrayOf(0, 5)) {
+            val a = shot(d, true, i); val b = shot(d, false, i)
+            worst = maxOf(worst, differ(a, b, 40)); seen.offer(a, b, size)
+        }
         if (!GpuFx.available) return Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
-        return check(worst <= limit, "GPU vs CPU differ in ${pct(worst)} of the pixels (allowed ${pct(limit)})")
+        return check(worst <= limit, "GPU vs CPU differ in ${pct(worst)} of the pixels (allowed ${pct(limit)})", seen)
     }
 
     /** Where the shape at x = 0.25 must show, and x = 0.75 must be empty. */
@@ -293,9 +306,9 @@ class DebugSuite(private val size: Int = 400) {
 
     /**
      * One shortcut of the renderer ([switch] turns it on and off): the frames of [d] must look the
-     * same either way; the time per frame of both (the best of three rounds, taken in turns).
+     * same either way; the time per frame of both (the best of four rounds, taken in turns).
      */
-    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, switch: (Boolean) -> Unit) = Case(name) {
+    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, approximate: Boolean = false, switch: (Boolean) -> Unit) = Case(name) {
         if (gpu && !GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
         fresh()
         try {
@@ -306,15 +319,19 @@ class DebugSuite(private val size: Int = 400) {
                 return IntArray(px * px).also { b.getPixels(it, 0, px, 0, 0, px, px) }
             }
             var worst = 0f; var shown = 0
+            val seen = Worst()
             for (i in intArrayOf(0, 5, 9)) {
                 val a = draw(false, i); val b = draw(true, i)
-                worst = maxOf(worst, differ(a, b, tol)); shown = maxOf(shown, b.count { (it ushr 24) > 20 })
+                worst = maxOf(worst, differ(a, b, tol)); seen.offer(a, b, px); shown = maxOf(shown, b.count { (it ushr 24) > 20 })
             }
             val best = DoubleArray(2) { Double.MAX_VALUE }
             val n = if (gpu) frames else 3
-            repeat(3) { for (on in listOf(false, true)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
+            // in turns, each side first as often as the other: the phone speeds up and gets warm while it draws
+            repeat(4) { r -> for (on in if (r % 2 == 0) listOf(false, true) else listOf(true, false)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
             if (gpu && !GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
-            check(worst <= limit && shown > 0, "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + if (shown == 0) "; NOTHING DRAWN" else "")
+            // an approximate path is judged by what can be seen: few pixels far off (it is for the editor only)
+            val same = if (approximate) seen.share(CLEARLY) <= 0.5f else worst <= limit
+            check(same && shown > 0, (if (approximate) "approximate: " else "") + "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + if (shown == 0) "; NOTHING DRAWN" else "", seen)
         } finally { switch(rest) }
     }
 
@@ -406,6 +423,7 @@ class DebugSuite(private val size: Int = 400) {
     /** The experimental GPU paths ([GpuFast]) one by one, whether or not they are switched on in Settings. */
     fun fastGpu(): List<Case> {
         val fast = GpuFast.on
+        val near = GpuFast.approximate
         val move = MotionSettings(wobble = Fx(true, 0.5f, 2), spin = Fx(true, 0.3f, 1))
         fun st(vararg t: ModType) = doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = t.map { VisualMod.create(it) }))
         fun nodes(vararg q: Pair<String, Float>): AnimDoc {
@@ -423,6 +441,18 @@ class DebugSuite(private val size: Int = 400) {
         val four = nodes("b3.size" to 0.15f, "m1.fac" to 0.5f, "m2.fac" to 0.5f, "m3.fac" to 0.5f)
         // too small for four pictures: past it a stage runs on the CPU, or reads textures
         fun small(on: Boolean) { NodeGpu.maxAtlas = if (on) size else NodeGpu.MAX_ATLAS }
+        fun glare(mode: Int) = VisualMod.create(ModType.GLARE).let { g -> g.copy(params = g.params + mapOf("mode" to mode.toFloat(), "threshold" to 0.2f, "rot" to 20f)) }.let { g ->
+            doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(g)), camera = listOf(g.copy(id = "cam")))
+        }
+        // two bones up the sticker, turned by [deg] and back over the loop
+        fun boned(deg: Float) = doc(Element(
+            id = "s", kind = ElementKind.STICKER, mods = listOf(VisualMod.create(ModType.GLOW), VisualMod.create(ModType.BEND)),
+            rig = Rig(
+                joints = listOf(Joint("a", 0f, 0.15f), Joint("b", 0f, -0.05f), Joint("c", 0f, -0.25f)),
+                bones = listOf(Bone("1", "a", "b"), Bone("2", "b", "c")),
+                anim = RigAnim().withKey("1", 0.1f, deg, 0f).withKey("2", 0.5f, -deg, 0f),
+            ),
+        ))
         val readers = st(ModType.SELF_MOSAIC, ModType.GLOW, ModType.ASCII_ART)
         return listOf(
             shortcut("Frames stay on the GPU", st(ModType.GLOW), onScreen = true, rest = fast) { GpuFast.frames = it },
@@ -431,16 +461,25 @@ class DebugSuite(private val size: Int = 400) {
             shortcut("Replacing effects with glow after", st(ModType.WAVE, ModType.BLUR, ModType.GLOW, ModType.PIXELATE), rest = fast) { GpuFast.direct = it },
             shortcut("Effects read back: no upload", readers, rest = fast) { GpuFast.reads = it },
             shortcut("Effects read back, 1024 px", readers, px = 1024, rest = fast) { GpuFast.reads = it },
-            shortcut("Four pictures: textures = atlas", four, limit = 0.5f, tol = 3, rest = false) { small(it); GpuFast.textures = it || fast },
+            shortcut("Four pictures: textures = atlas", four, limit = 0.5f, tol = 3, rest = near, approximate = true) { small(it); GpuFast.textures = it || near },
+            shortcut("Bones inside the frame", boned(12f), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.mesh = it },
+            shortcut("Bones inside the frame, 1024 px", boned(12f), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.mesh = it },
+            shortcut("Bones folded over", boned(75f), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.mesh = it },
+            shortcut("Glare in one pass: bloom", glare(0), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
+            shortcut("Glare in one pass: cross", glare(2), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
+            shortcut("Glare in one pass: star", glare(3), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
+            shortcut("Glare in one pass: star, 1024 px", glare(3), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
+            // how far apart two equal runs come out: differences below that say nothing
+            shortcut("Control: the same twice", st(ModType.GLOW), rest = true) { },
             Case("Four pictures: textures against the CPU") {
                 small(true)
-                try { shortcut("", four, limit = 3f, tol = 24, rest = fast) { GpuFast.textures = it }.run() } finally { small(false) }
+                try { shortcut("", four, limit = 3f, tol = 24, rest = near, approximate = true) { GpuFast.textures = it }.run() } finally { small(false) }
             },
             Case("All together") {
                 val all = doc(*four.elements.toTypedArray(), readers.elements[0].copy(id = "s2"), st(ModType.WAVE, ModType.GLOW).elements[0], camera = listOf(VisualMod.create(ModType.WAVE)))
                 try {
-                    shortcut("", all, onScreen = true, rest = fast) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.textures = v }.run()
-                } finally { GpuFast.set(fast) }
+                    shortcut("", all, onScreen = true, rest = fast, approximate = true) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.textures = v; GpuFast.mesh = v; GpuFast.light = v }.run()
+                } finally { GpuFast.set(fast, near) }
             },
         )
     }

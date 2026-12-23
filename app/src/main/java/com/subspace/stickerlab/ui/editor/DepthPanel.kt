@@ -83,8 +83,8 @@ fun DepthPanel(ui: EditorUi, vm: EditorViewModel) {
     listOf("fov", "spread", "focus").forEach { key ->
         val spec = LensSpecs.param(key) ?: return@forEach
         if (key != "fov" && fov <= 0f) return@forEach
-        val path = Props.lens(cam.id, key)
-        ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
+        if (key == "fov" && fov > 0f) DepthModeControls(doc, vm)
+        LensControl(spec, doc, vm)
     }
     val sel = ui.selected?.takeIf { it.kind != ElementKind.CAMERA && !it.kind.folderLike }
     if (sel != null && fov > 0f) {
@@ -110,7 +110,7 @@ fun DepthPanel(ui: EditorUi, vm: EditorViewModel) {
 
     val depths = remember(doc) { SceneDepth.all(doc) }
     val rows = remember(doc) { tree(doc, bones = false) }
-    val focus = cam.lensValue("focus")
+    val focus = remember(doc) { SceneDepth.zero(doc) }
     val spread = cam.lensValue("spread")
     // the axis: symmetric about 0, wide enough for every depth and the focus (in steps of 0.5)
     val reach = (depths.values.maxOfOrNull { abs(it) } ?: 0f).coerceAtLeast(abs(focus)).coerceAtLeast(abs(spread))

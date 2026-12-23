@@ -126,14 +126,18 @@ object ParallelFrames {
         state: () -> S,
         finish: (S, Bitmap) -> T,
         use: suspend (Int, T) -> Unit,
+        /** The frames repeat after this many ([LoopPeriod]): only those are drawn, then used again. */
+        period: Int = n,
     ) = coroutineScope {
+        val drawn = period.coerceIn(1, maxOf(n, 1))
+        val again = if (drawn < n) ArrayList<T>(drawn) else null
         // let go of each slot once its frame is written (else every frame of the export stays in memory)
-        val results = arrayOfNulls<CompletableDeferred<T>>(n).also { for (i in 0 until n) it[i] = CompletableDeferred() }
+        val results = arrayOfNulls<CompletableDeferred<T>>(drawn).also { for (i in 0 until drawn) it[i] = CompletableDeferred() }
         val next = AtomicInteger(0)
         // frames ahead of the one being written: bounds the memory
         val ahead = Semaphore(workers + 1)
         val gate = HeapGate()
-        val count = workers.coerceAtMost(n.coerceAtLeast(1))
+        val count = workers.coerceAtMost(drawn)
         val threads = workerThreads(count)
         val jobs = List(count) {
             launch(threads) {
@@ -143,7 +147,7 @@ object ParallelFrames {
                 while (true) {
                     ahead.acquire()
                     val i = next.getAndIncrement()
-                    if (i >= n) { ahead.release(); break }
+                    if (i >= drawn) { ahead.release(); break }
                     coroutineContext.ensureActive()
                     val res = gate.run { runCatching { draw(r, i, out); finish(st, out) } }
                     val d = results[i] ?: break
@@ -152,9 +156,9 @@ object ParallelFrames {
             }
         }
         for (i in 0 until n) {
-            val v = results[i]!!.await()
-            results[i] = null
-            ahead.release()
+            val v = if (i < drawn) {
+                results[i]!!.await().also { results[i] = null; ahead.release(); again?.add(it) }
+            } else again!![i % drawn]
             use(i, v)
             if (i % LOG_EVERY == 0 || i == n - 1) logMemory(i, n, workers)
         }
