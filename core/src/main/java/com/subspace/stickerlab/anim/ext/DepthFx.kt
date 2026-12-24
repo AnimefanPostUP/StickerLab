@@ -369,7 +369,7 @@ internal fun DepthReg.depthLight() {
         ModType.DEPTH_SCAN, "Depth scan", "A sheet of light passes through the scene from back to front and leaves a fading grid.",
         listOf(s.amount("Brightness", 0.9f), s.cycles("Scans / loop", 1, 6, 1), s.f("tilt", "Tilt", 0f, 1f, 0.45f, TrackHint.WIDTH), s.size("Grid", 0.4f)),
         listOf(s.col("color", "Light", 0xFF39FFC8)), clip = false,
-        plan = { pl -> pl.a(1.5f - 2.2f * fr(n * t), amt, p("tilt") * 0.5f / frame.height(), max(3f, (0.02f + p("size") * 0.08f) * u)); pl.b(frame.centerY()); pl.c1 = col("color"); amt > 0f },
+        plan = { pl -> pl.a(1.35f - 2.05f * fr(n * t), amt, p("tilt") * 0.5f / frame.height(), max(3f, (0.02f + p("size") * 0.08f) * u)); pl.b(frame.centerY()); pl.c1 = col("color"); amt > 0f },
         agsl = """
     float q = d + (p.y - B.x) * A.z - A.x;
     float line = exp(-q * q * 900.0);
@@ -685,15 +685,15 @@ internal fun DepthReg.depthMoves() {
     fx(
         ModType.DEPTH_SHOCKWAVE, "Depth shockwave", "A wave runs from the front to the back and bends each layer as it passes.",
         listOf(s.amount("Bend", 0.6f), s.size("Ripple size", 0.35f), s.cycles("Waves / loop", 1, 6, 1)), listOf(s.col("color", "Shine", 0xFFFFFFFF)), clip = false, anchor = "Center",
-        plan = { pl -> pl.a(-0.4f + 1.8f * fr(n * t), amt * 0.05f * u, TAU / ((0.05f + p("size") * 0.3f) * u), TAU * 3 * n * t); pl.c1 = col("color"); amt > 0f },
+        plan = { pl -> pl.a(-0.35f + 1.75f * fr(n * t), amt * 0.05f * u, TAU / ((0.05f + p("size") * 0.3f) * u), TAU * 3 * n * t); pl.c1 = col("color"); amt > 0f },
         agsl = """
-    float q = (d - A.x) / 0.13; float k = exp(-q * q);
+    float q = (d - A.x) / 0.2; float k = exp(-q * q);
     float2 v = p - ctr; float l = max(1.0, length(v));
     float wv = sin(l * A.z - A.w);
     float4 o = S(p + v / l * wv * A.y * k);
     return tint(o, c1.rgb, max(0.0, wv) * k * 0.35);""",
     ) {
-        val q = (d - a[0]) / 0.13f; val k = exp(-q * q)
+        val q = (d - a[0]) / 0.2f; val k = exp(-q * q)
         val vx = x - g.cx; val vy = y - g.cy; val l = max(1f, sqrt(vx * vx + vy * vy))
         val wv = sin(l * a[2] - a[3])
         take(x + vx / l * wv * a[1] * k, y + vy / l * wv * a[1] * k)
