@@ -121,6 +121,6 @@ fun Effects.drawShaderFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
             if (col.alpha) setFloatUniform(col.uniform, r, gr, b, (v ushr 24) / 255f) else setFloatUniform(col.uniform, r, gr, b)
         }
     } ?: return Effects.Out.NONE
-    g.drawShader(ctx.layer, sh, c)
+    g.drawInPlace(ctx.layer, sh, c)
     return Effects.Out.DRAWN
 }

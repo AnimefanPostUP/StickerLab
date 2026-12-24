@@ -29,9 +29,19 @@ object EdgeClamp {
     /** [src] as it is even while [on]: for shaders of nodes wider than the layer ([GpuDistance]'s packs), which clamp what they read themselves. */
     fun wide(src: String) = src.replace(DECL, "uniform shader content ;")
 
+    /** What [source] made of each source while [on]: the long texts are rewritten once, and are the same object after (their hash is known, comparing them ends at once). */
+    private val rewritten = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private const val MOST = 512
+
     /** [src] reading its content clamped to the layer while [on] (same source otherwise). */
     fun source(src: String): String {
         if (!on || !src.contains(DECL)) return src
+        rewritten[src]?.let { return it }
+        if (rewritten.size >= MOST) rewritten.clear()
+        return clamped(src).also { rewritten[src] = it }
+    }
+
+    private fun clamped(src: String): String {
         return src.replace("content.eval(", "edgeEval_(").replace(
             DECL,
             "$DECL\nuniform float2 edgeMax_;\nhalf4 edgeEval_(float2 p) { return content.eval(clamp(p, float2(0.5), edgeMax_)); }\n",

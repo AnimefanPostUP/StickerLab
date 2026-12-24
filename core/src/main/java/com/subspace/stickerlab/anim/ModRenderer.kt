@@ -246,6 +246,15 @@ abstract class Effects(val w: Int, val h: Int) {
     /** Starts the result of the next effect: a cleared canvas of the layer's size. */
     abstract fun beginResult(): Canvas
 
+    /**
+     * The effect about to be drawn into the result works on [layer]; [cut]: what it draws outside
+     * [layer]'s shape is taken away again, if it says so ([Out.DRAWN]); [tiled]: it may be repeated across a camera's view.
+     */
+    protected open fun begins(layer: Layer, cut: Boolean, tiled: Boolean) {}
+
+    /** All the effect drew into [c] is [mask], moved by [reach] pixels at most. */
+    protected open fun drewOnly(c: Canvas, ctx: ModContext, mask: Layer, reach: Float) {}
+
     /** The effect drew nothing: its result is dropped. */
     abstract fun dropResult()
 
@@ -386,6 +395,7 @@ abstract class Effects(val w: Int, val h: Int) {
             val drawn = sh?.results?.get(cur.layer)
             if (drawn != null) { cur = cur.withLayer(putResult(cur.layer, drawn, m.blend, m.opacity)); continue }
             val rc = beginResult()
+            begins(cur.layer, m.clip, cur.view != null)
             // the effect's speed curve: its own time, per cycle (speed) or over the loop
             // and its time offset (later in the loop)
             val mc = ownTime(m, cur)
@@ -633,6 +643,7 @@ abstract class Effects(val w: Int, val h: Int) {
                     drawTinted(c, al, 0f, 0f, col, alphaOf(col, min(1f, s)))
                     s -= 1f
                 }
+                drewOnly(c, ctx, al.layer, 0f)
                 Out.DRAWN_NO_CLIP
             }
             ModType.OUTLINE -> {
@@ -649,6 +660,7 @@ abstract class Effects(val w: Int, val h: Int) {
                         drawTinted(c, al, rr * cos(ang), rr * sin(ang), col, Color.alpha(col))
                     }
                 }
+                drewOnly(c, ctx, al.layer, wd)
                 Out.DRAWN_NO_CLIP
             }
             ModType.SHADOW -> {
@@ -660,6 +672,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 val al = alphaMask(ctx.layer, m.p("blur") * 0.05f * u)
                 val col = m.c("color")
                 drawTinted(c, al, dist * cos(ang), dist * sin(ang), col, alphaOf(col, m.p("strength")))
+                drewOnly(c, ctx, al.layer, dist)
                 Out.DRAWN_NO_CLIP
             }
             ModType.SHINE -> shine(m, ctx, c)
@@ -709,8 +722,9 @@ abstract class Effects(val w: Int, val h: Int) {
                 val pulse = if (m.i("speed") == 0) 1f else 0.5f - 0.5f * cos(TAU * m.i("speed") * t)
                 val r = m.p("radius") * 0.06f * u * pulse
                 val dir = m.i("direction")
-                if (r < 0.5f) ctx.layer.draw(c, 0f, 0f, null)
-                else blurred(ctx.layer, r, dir != 2, dir != 1).draw(c, 0f, 0f, blurPaint)
+                val soft = if (r < 0.5f) ctx.layer else blurred(ctx.layer, r, dir != 2, dir != 1)
+                soft.draw(c, 0f, 0f, if (r < 0.5f) null else blurPaint)
+                drewOnly(c, ctx, soft, 0f)
                 Out.DRAWN_NO_CLIP
             }
             ModType.ZOOM_BLUR -> {

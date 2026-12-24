@@ -134,19 +134,22 @@ object GpuFx {
      * Not under the lock of [render]: every call has its own buffer and renderer and draws only
      * the caller's nodes, so the render threads no longer wait for each other's layers (the GPU
      * still takes the requests one after the other).
+     *
+     * [part]: only that part of it, in a buffer as big as the part.
      */
-    fun keep(node: RenderNode, w: Int, h: Int): Pair<HardwareBuffer, Bitmap>? {
+    fun keep(node: RenderNode, w: Int, h: Int, part: android.graphics.Rect? = null): Pair<HardwareBuffer, Bitmap>? {
         if (!available || android.os.Build.VERSION.SDK_INT < 34) return null
         drawn.get()!![0]++
         val t0 = System.nanoTime()
-        try { return keepOwn(node, w, h) } finally {
+        try { return keepOwn(node, w, h, part) } finally {
             val took = System.nanoTime() - t0
             synchronized(Stats) { Stats.keeps++; Stats.keepTime += took }
         }
     }
 
     @androidx.annotation.RequiresApi(34)
-    private fun keepOwn(node: RenderNode, w: Int, h: Int): Pair<HardwareBuffer, Bitmap> {
+    private fun keepOwn(node: RenderNode, w0: Int, h0: Int, part: android.graphics.Rect? = null): Pair<HardwareBuffer, Bitmap> {
+        val w = part?.width() ?: w0; val h = part?.height() ?: h0
         val buffer = HardwareBuffer.create(w, h, HardwareBuffer.RGBA_8888, 1, HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT)
         var ok = false
         try {
@@ -154,17 +157,29 @@ object GpuFx {
             val c = root.beginRecording(w, h)
             try {
                 c.drawColor(Color.TRANSPARENT, BlendMode.CLEAR)
+                if (part != null) c.translate(-part.left.toFloat(), -part.top.toFloat())
                 c.drawRenderNode(node)
             } finally {
                 root.endRecording()
             }
-            try { drawInto(buffer, root) } finally { root.discardDisplayList() }
+            try { flat(node) { drawInto(buffer, root) } } finally { root.discardDisplayList() }
             val bmp = Bitmap.wrapHardwareBuffer(buffer, ColorSpace.get(ColorSpace.Named.SRGB)) ?: throw IllegalStateException("wrap failed")
             ok = true
             return buffer to bmp
         } finally {
             if (!ok) buffer.close()
         }
+    }
+
+    /**
+     * While [block] draws a picture that is [node] and nothing else: [node] is drawn straight into
+     * it. As a layer of its own, like every other node, it was a texture as big as the picture,
+     * then copied into it. (A node with a [RenderEffect] stays a layer, Android sees to that.)
+     */
+    fun <T> flat(node: RenderNode?, block: () -> T): T {
+        if (node == null || !GpuFast.flat) return block()
+        node.setUseCompositingLayer(false, null)
+        try { return block() } finally { node.setUseCompositingLayer(true, null) }
     }
 
     /**

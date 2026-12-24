@@ -561,6 +561,10 @@ class DebugSuite(internal val size: Int = 400) {
         // still effects, then one that moves, on a sticker that stays in place
         val stillStart = doc(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(ModType.OUTLINE, ModType.GLOW, ModType.SHADOW, ModType.WAVE).map { VisualMod.create(it).let { m -> if (it == ModType.WAVE) m else m.copy(params = m.params + ("speed" to 0f)) } }))
         val stillNode = four.updateElement("a") { it.copy(mods = listOf(VisualMod.create(ModType.OUTLINE), VisualMod.create(ModType.WAVE)) + it.mods) }
+        // small pictures with effects, each on a layer as big as the frame
+        val smallFx = listOf(ModType.OUTLINE, ModType.HALFTONE, ModType.HUE_CYCLE, ModType.GLOW, ModType.SHADOW).map { VisualMod.create(it) }
+        val smalls = doc(*Array(6) { k -> shape("p$k", 0.2f + 0.3f * (k % 3), smallFx, y = 0.3f + 0.4f * (k / 3), sz = 0.2f, motion = move) })
+        val unseen = doc(shape("a", 0.5f), *Array(4) { k -> shape("f$k", 0.3f, smallFx).let { it.copy(transform = it.transform.copy(opacity = 0f)) } }, *Array(2) { k -> shape("o$k", 1.6f, listOf(VisualMod.create(ModType.HUE_CYCLE))) })
         return listOf(
             shortcut("Colors in one shader: 5 effects", colors, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
             shortcut("Colors in one shader, 1024 px", colors, px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
@@ -571,6 +575,13 @@ class DebugSuite(internal val size: Int = 400) {
             oneLoop("Node effect over kept pictures", stillNode, rest = fast) { GpuFast.still = it },
             shortcut("Frames stay on the GPU", st(ModType.GLOW), onScreen = true, rest = fast) { GpuFast.frames = it },
             shortcut("Frames stay on the GPU, 1024 px", st(ModType.GLOW), px = 1024, onScreen = true, rest = fast) { GpuFast.frames = it },
+            shortcut("Frame drawn straight into its buffer", st(ModType.GLOW), rest = fast) { GpuFast.flat = it },
+            shortcut("Frame drawn straight into its buffer, camera effect, 1024 px", st(ModType.GLOW).let { d -> d.copy(camera = d.camera.copy(mods = listOf(VisualMod.create(ModType.WAVE)))) }, px = 1024, onScreen = true, rest = fast) { GpuFast.flat = it },
+            shortcut("Only where the picture is: 6 small stickers", smalls, limit = 0.5f, rest = fast) { GpuFast.areas = it },
+            shortcut("Only where the picture is, 1024 px", smalls, px = 1024, limit = 0.5f, rest = fast) { GpuFast.areas = it },
+            shortcut("Only where the picture is: one large sticker, 1024 px", st(ModType.OUTLINE, ModType.HALFTONE, ModType.GLOW, ModType.SHADOW), px = 1024, limit = 0.5f, rest = fast) { GpuFast.areas = it },
+            oneLoop("Only where the picture is: layers kept", smalls, rest = fast) { GpuFast.areas = it },
+            shortcut("Elements that cannot be seen left out", unseen, rest = fast) { GpuFast.cull = it },
             shortcut("Replacing effects: no extra layer", st(ModType.WAVE, ModType.HUE_CYCLE, ModType.BLUR, ModType.POSTERIZE, ModType.FISHEYE), rest = fast) { GpuFast.direct = it },
             shortcut("Replacing effects with glow after", st(ModType.WAVE, ModType.BLUR, ModType.GLOW, ModType.PIXELATE), rest = fast) { GpuFast.direct = it },
             shortcut("Effects read back: no upload", readers, rest = fast) { GpuFast.reads = it },
@@ -607,7 +618,7 @@ class DebugSuite(internal val size: Int = 400) {
             Case("All together") {
                 val all = doc(*four.elements.toTypedArray(), readers.elements[0].copy(id = "s2"), st(ModType.WAVE, ModType.GLOW).elements[0], camera = listOf(VisualMod.create(ModType.WAVE)))
                 try {
-                    shortcut("", all, onScreen = true, rest = fast, approximate = true) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.textures = v; GpuFast.mesh = v; GpuFast.light = v; GpuFast.passes = v }.run()
+                    shortcut("", all, onScreen = true, rest = fast, approximate = true) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.flat = v; GpuFast.areas = v; GpuFast.cull = v; GpuFast.textures = v; GpuFast.mesh = v; GpuFast.light = v; GpuFast.passes = v }.run()
                 } finally { GpuFast.set(fast, near) }
             },
         )

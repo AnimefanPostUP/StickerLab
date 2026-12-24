@@ -294,7 +294,7 @@ fun Effects.caustics(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val col = m.c("color")
     val amt = m.p("amount")
     val tint = m.p("tint")
-    if (this is GpuEffects) GpuPixelOps.caustics(f, ph, col, amt, tint, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN }
+    if (this is GpuEffects) GpuPixelOps.caustics(f, ph, col, amt, tint, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val i = y * w + x
