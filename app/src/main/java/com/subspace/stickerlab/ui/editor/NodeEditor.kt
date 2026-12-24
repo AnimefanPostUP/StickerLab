@@ -1006,21 +1006,15 @@ internal fun NodeEditorPanel(
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // the grip (and in the normal mode the title): drag up / down for the panel's height (landscape: left / right for its width)
+                // the grip: drag up / down for the panel's height (landscape: left / right for its width)
                 val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * density
                 Row(
                     Modifier.fillMaxHeight().then(if (landscape) Modifier.sidePanelResize(com.subspace.stickerlab.data.AppPrefs.get(androidx.compose.ui.platform.LocalContext.current)) else if (dockHeight != null) dockResize else Modifier.pointerInput(Unit) {
                         detectVerticalDragGestures { ch, dy -> ch.consume(); heightFrac = (heightFrac - dy / screenH).coerceIn(0.3f, 0.92f) }
-                    }).padding(start = 2.dp, end = 4.dp),
+                    }).padding(start = 2.dp, end = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GripDots(MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (mode == EdMode.NORMAL) Text(
-                        // the selected node's (or group's) name; none: the group shown, else "Nodes"
-                        selection.singleOrNull()?.let { id -> graph.node(id)?.let { NodeLib.of(it)?.label } ?: graph.group(id)?.name }
-                            ?: sc?.let { graph.group(it)?.name } ?: elNow?.name?.takeIf { it.isNotBlank() } ?: "Nodes",
-                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp),
-                    )
                 }
                 when (mode) {
                     EdMode.NORMAL -> {}
@@ -1414,6 +1408,15 @@ internal fun NodeEditorPanel(
                         Icon(Icons.Filled.Add, "Drop the wire here to add a node on it", Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp).size(if (over) 20.dp else 16.dp), tint = col)
                     }
                 }
+                // what is edited, small at the top center (under the big sockets: they are drawn after it):
+                // the selected node's (or group's) name; none: the group shown, else the element's
+                Text(
+                    selection.singleOrNull()?.let { id -> graph.node(id)?.let { NodeLib.of(it)?.label } ?: graph.group(id)?.name }
+                        ?: sc?.let { graph.group(it)?.name } ?: elNow?.name?.takeIf { it.isNotBlank() } ?: "Nodes",
+                    fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp, start = 100.dp, end = 100.dp),
+                )
                 // floating: the modes (top left), fit (top right)
                 // (hidden while a new wire is held: the add corner is there)
                 if (wire?.fresh != true) Row(Modifier.align(Alignment.TopStart).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
