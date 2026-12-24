@@ -69,6 +69,13 @@ class FxVariantsTest {
         assertTrue("look as the plain one: $same", same.size <= FxVariants.families.size / 4)
     }
 
+    @Test fun typedWordsStayAcrossVariants() {
+        val type = ModType.entries.first { ModSpecs.spec(it).text?.isNotEmpty() == true }
+        val typed = VisualMod.create(type).copy(text = "my words")
+        assertEquals("my words", FxVariants.apply(typed, FxVariant("x", type)).text)
+        assertEquals(ModSpecs.spec(type).text, FxVariants.apply(VisualMod.create(type), FxVariant("x", type)).text)
+    }
+
     @Test fun savedVariantsComeBack() {
         val file = File.createTempFile("fxp", ".json").also { it.delete() }
         val m = VisualMod.create(ModType.GLOW).let { it.copy(opacity = 0.5f, params = mapOf(it.spec.params[0].key to it.spec.params[0].max)) }

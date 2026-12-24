@@ -74,6 +74,8 @@ object FxVariants {
             blend = if (current.blend == was.blend) spec.blend else current.blend,
             clip = if (current.clip == was.clip) spec.clip else current.clip,
             params = to.params, colors = to.colors,
+            // words the user typed stay (a bubble, a sign); the old entry's own words give way to the new one's
+            text = if (spec.text != null && current.text.isNotEmpty() && current.text != was.text.orEmpty()) current.text else spec.text.orEmpty(),
         )
     }
 
