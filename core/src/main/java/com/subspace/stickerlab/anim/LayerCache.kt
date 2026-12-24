@@ -309,8 +309,8 @@ object LayerCache {
         override fun onTrimMemory(level: Int) {
             if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) ScratchPool.clear()
             when {
-                level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> clear()
-                level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> clear()
+                level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> { clear(); com.subspace.stickerlab.art.ArtPictures.clear() }
+                level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> { clear(); com.subspace.stickerlab.art.ArtPictures.clear() }
                 level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> synchronized(this@LayerCache) { trimTo(used / 2) }
                 level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> synchronized(this@LayerCache) { trimTo(used * 3 / 4) }
             }
@@ -614,6 +614,8 @@ class ElementKeys(private val doc: AnimDoc) {
             val plain = el.copy(
                 name = "", visible = true, blend = com.subspace.stickerlab.data.ElementBlend.NORMAL,
                 transform = el.transform.copy(opacity = 1f), zOffset = 0, behindParent = false,
+                // a drawing can hold megabytes of pixels: named instead of written out
+                art = el.art?.let { com.subspace.stickerlab.art.ArtDoc(x = serial(it).toFloat()) },
             )
             val t = json.encodeToString(Element.serializer(), plain)
             val text = Text(hash(t), literals(t))
