@@ -37,64 +37,64 @@
 30. ✅ **Vertigo Spiral** · `VERTIGO_SPIRAL` · warp — A spiral-in zoom with rotation.
 
 ## Lens and focus
-31. **Rack Focus Bounce** · `RACK_FOCUS_BOUNCE` · pass — Focus alternates between near and far areas.
-32. **Soft Focus Bloom Pull** · `SOFTFOCUS_PULL` · pass — A dreamy blur that sharpens on cue.
-33. **Macro Depth** · `MACRO_DEPTH` · pass — Very shallow depth of field with strong blur.
-34. **Tilt Shift Miniature** · `TILTSHIFT_MINI` · pass — Blurred top and bottom bands that sweep.
-35. **Swirly Bokeh Lens** · `SWIRLY_BOKEH` · pass — Edge blur twisted into a spinning swirl.
-36. **Cat Eye Bokeh** · `CATEYE_BOKEH` · pass — Out-of-focus lights shaped like lens-clipped ellipses.
-37. **Anamorphic Streaks Blue** · `ANAMORPHIC_STREAKS` · pass — Horizontal blue flares from bright points.
-38. **Starfilter Lens** · `STARFILTER` · pass — Bright points get cross-shaped spikes.
-39. **Diffusion Filter** · `DIFFUSION_FILTER` · pass — Glow halos around highlights with softened contrast.
-40. **Pro-Mist Bloom** · `PROMIST_BLOOM` · pass — Gentle milky glow with a low-contrast feel.
-41. **Vintage Lens Swirl** · `VINTAGE_SWIRL` · pass — Edge sharpness drops with subtle swirl.
-42. **Chromatic Edge Pull** · `CHROMA_EDGE_PULL` · pass — Edge color fringes growing toward corners.
+31. ✅ **Rack Focus Bounce** · `RACK_FOCUS_BOUNCE` · pass — Focus alternates between near and far areas.
+32. ✅ **Soft Focus Bloom Pull** · `SOFTFOCUS_PULL` · pass — A dreamy blur that sharpens on cue.
+33. ✅ **Macro Depth** · `MACRO_DEPTH` · pass — Very shallow depth of field with strong blur.
+34. ✅ **Tilt Shift Miniature** · `TILTSHIFT_MINI` · pass — Blurred top and bottom bands that sweep.
+35. ✅ **Swirly Bokeh Lens** · `SWIRLY_BOKEH` · pass — Edge blur twisted into a spinning swirl.
+36. ✅ **Cat Eye Bokeh** · `CATEYE_BOKEH` · pass — Out-of-focus lights shaped like lens-clipped ellipses.
+37. ✅ **Anamorphic Streaks Blue** · `ANAMORPHIC_STREAKS` · pass — Horizontal blue flares from bright points.
+38. ✅ **Starfilter Lens** · `STARFILTER` · pass — Bright points get cross-shaped spikes.
+39. ✅ **Diffusion Filter** · `DIFFUSION_FILTER` · pass — Glow halos around highlights with softened contrast.
+40. ✅ **Pro-Mist Bloom** · `PROMIST_BLOOM` · pass — Gentle milky glow with a low-contrast feel.
+41. ✅ **Vintage Lens Swirl** · `VINTAGE_SWIRL` · pass — Edge sharpness drops with subtle swirl.
+42. ✅ **Chromatic Edge Pull** · `CHROMA_EDGE_PULL` · pass — Edge color fringes growing toward corners.
 43. ✅ **Lens Breathing** · `LENS_BREATHING` · warp — The scene scales slightly as focus changes.
-44. **Focus Hunting** · `FOCUS_HUNTING` · pass — Sharpness wavers in and out, searching for focus.
-45. **Iris Pulse** · `IRIS_PULSE` · pass — Exposure and depth of field pulse with the aperture.
-46. **Lens Cleaning Wipe** · `LENS_CLEAN_WIPE` · mask — A cloth wipes a smudge from the lens in an arc.
+44. ✅ **Focus Hunting** · `FOCUS_HUNTING` · pass — Sharpness wavers in and out, searching for focus.
+45. ✅ **Iris Pulse** · `IRIS_PULSE` · pass — Exposure and depth of field pulse with the aperture.
+46. ✅ **Lens Cleaning Wipe** · `LENS_CLEAN_WIPE` · mask — A cloth wipes a smudge from the lens in an arc.
 47. ✅ **Filter Spin** · `FILTER_SPIN` · recolor — A polarizer rotates, shifting reflections and sky tone.
 48. ✅ **Gel Flash Rim** · `GEL_FLASH_RIM` · recolor — Edges flash with colored gel light on a beat.
 49. ✅ **ND Fade** · `ND_FADE` · recolor — A graduated gray filter darkens the sky, sliding.
-50. **Soft Edge Focus Ring** · `FOCUS_RING` · pass — A visible rotating focus ring with ticks near the edge.
+50. ✅ **Soft Edge Focus Ring** · `FOCUS_RING` · pass — A visible rotating focus ring with ticks near the edge.
 
 ## Capture and recording
 51. ✅ **Exposure Ramp Time-Lapse** · `TIMELAPSE_RAMP` · recolor — Light shifts quickly as in day-to-night time-lapses.
-52. **Slow Shutter Drag** · `SLOW_SHUTTER_DRAG` · pass — Motion trails stretch behind bright movement.
-53. **Rear Curtain Flash** · `REAR_CURTAIN` · pass — Streaks first and a sharp image at the end.
-54. **Strobe Photo** · `STROBE_PHOTO` · pass — Several sharp ghost copies at fixed intervals.
-55. **Long Exposure Stars** · `LONG_EXPOSURE_STARS` · pass — Star trails in circles on the sky.
-56. **Freeze Frame Border** · `FREEZE_BORDER` · draw — A white border and cut that holds a frame.
+52. ✅ **Slow Shutter Drag** · `SLOW_SHUTTER_DRAG` · pass — Motion trails stretch behind bright movement.
+53. ✅ **Rear Curtain Flash** · `REAR_CURTAIN` · pass — Streaks first and a sharp image at the end.
+54. ✅ **Strobe Photo** · `STROBE_PHOTO` · pass — Several sharp ghost copies at fixed intervals.
+55. ✅ **Long Exposure Stars** · `LONG_EXPOSURE_STARS` · pass — Star trails in circles on the sky.
+56. ✅ **Freeze Frame Border** · `FREEZE_BORDER` · draw — A white border and cut that holds a frame.
 57. ✅ **Photo Burst Flash** · `PHOTO_BURST_FLASH` · recolor — Rapid flashes with a shutter-blade wipe.
-58. **Autofocus Brackets** · `AF_BRACKETS` · draw — Green focus boxes hop between spots.
-59. **Face Detect Box** · `FACE_DETECT_BOX` · draw — A yellow tracking square follows and snaps to the element.
+58. ✅ **Autofocus Brackets** · `AF_BRACKETS` · draw — Green focus boxes hop between spots.
+59. ✅ **Face Detect Box** · `FACE_DETECT_BOX` · draw — A yellow tracking square follows and snaps to the element.
 60. ✅ **Record Pause Freeze** · `PAUSE_FREEZE` · warp — The picture holds, jitters and resumes.
 61. ✅ **Rewind Scrub** · `REWIND_SCRUB` · warp — The image runs back with tracking-line noise.
 62. ✅ **Fast Forward Skim** · `FASTFORWARD_SKIM` · warp — Jumpy motion with an overlaid double arrow.
-63. **Slow Motion Smear** · `SLOWMO_SMEAR` · pass — Motion trails with smooth ease.
-64. **Bullet Freeze** · `BULLET_FREEZE` · pass — Everything stops while a ripple travels through.
-65. **Reverse Echo** · `REVERSE_ECHO` · pass — A ghost that plays backward behind the element.
+63. ✅ **Slow Motion Smear** · `SLOWMO_SMEAR` · pass — The element glides from side to side, trailing a smooth smear.
+64. ✅ **Bullet Freeze** · `BULLET_FREEZE` · pass — Time stops while a bullet crosses, leaving ripples in the air.
+65. ✅ **Reverse Echo** · `REVERSE_ECHO` · pass — Ghost copies rewind from outside and collapse into the element.
 66. ✅ **Jump Cut Pair** · `JUMP_CUT_PAIR` · warp — The framing snaps to a slightly different scale and position.
 67. ✅ **Match Cut Spin** · `MATCH_CUT_SPIN` · warp — A spin that ends where the next section starts.
-68. **Split Diopter Blur** · `DIOPTER_BLUR` · pass — A soft diagonal boundary with sharp and blurred sides.
+68. ✅ **Split Diopter Blur** · `DIOPTER_BLUR` · pass — A soft diagonal boundary with sharp and blurred sides.
 69. ✅ **Selfie Stick Sway** · `SELFIE_STICK_SWAY` · warp — A close-up wobbling in a small circle.
 70. ✅ **Body Cam Pulse** · `BODYCAM_PULSE` · warp — Breathing bob with periodic bumps and a wide lens.
 
 # Reactions (70)
 
 ## Emotion overlays
-1. **Shocked Jaw Drop** · `SHOCK_JAW_DROP` · draw — The element stretches downward as lines shake out.
-2. **Blushing Steam** · `BLUSH_STEAM` · draw — Pink cheeks and little steam puffs rising.
-3. **Rage Veins** · `RAGE_VEINS` · draw — Red tint, throbbing marks and puff clouds.
-4. **Tears of Joy Spray** · `JOY_TEARS` · draw — Streams of tears shooting sideways.
-5. **Nervous Sweat Flood** · `SWEAT_FLOOD` · draw — Many drops sliding down with a shake.
-6. **Heartbroken Crack** · `HEARTBREAK_CRACK` · draw — A crack runs through a heart over the element.
-7. **Lovestruck Bounce** · `LOVESTRUCK_BOUNCE` · draw — Hearts rise as the element bounces.
-8. **Awkward Silence** · `AWKWARD_SILENCE` · draw — Dots and a crickets-style tumbleweed pass by.
-9. **Evil Grin Aura** · `EVIL_GRIN_AURA` · draw — A dark purple glow with sharp eyes flashes.
-10. **Cold Shoulder Frost** · `COLD_SHOULDER_FROST` · draw — Frost creeps in from the edges with a shiver.
-11. **Brain Fog** · `BRAIN_FOG` · draw — Soft clouds swirl around the element, dimming it.
-12. **Eureka Spark** · `EUREKA_SPARK` · draw — A flash with radiating lines and a ringing glint.
+1. ✅ **Shocked Jaw Drop** · `SHOCK_JAW_DROP` · draw — The element stretches downward as lines shake out.
+2. ✅ **Blushing Steam** · `BLUSH_STEAM` · draw — Pink cheeks and little steam puffs rising.
+3. ✅ **Rage Veins** · `RAGE_VEINS` · draw — Red tint, throbbing marks and puff clouds.
+4. ✅ **Tears of Joy Spray** · `JOY_TEARS` · draw — Streams of tears shooting sideways.
+5. ✅ **Nervous Sweat Flood** · `SWEAT_FLOOD` · draw — Many drops sliding down with a shake.
+6. ✅ **Heartbroken Crack** · `HEARTBREAK_CRACK` · draw — A crack runs through a heart over the element.
+7. ✅ **Lovestruck Bounce** · `LOVESTRUCK_BOUNCE` · draw — Hearts rise as the element bounces.
+8. ✅ **Awkward Silence** · `AWKWARD_SILENCE` · draw — Dots and a crickets-style tumbleweed pass by.
+9. ✅ **Evil Grin Aura** · `EVIL_GRIN_AURA` · draw — A dark purple glow with sharp eyes flashes.
+10. ✅ **Cold Shoulder Frost** · `COLD_SHOULDER_FROST` · draw — Frost creeps in from the edges with a shiver.
+11. ✅ **Brain Fog** · `BRAIN_FOG` · draw — Soft clouds swirl around the element, dimming it.
+12. ✅ **Eureka Spark** · `EUREKA_SPARK` · draw — A flash with radiating lines and a ringing glint.
 13. **Facepalm Slap** · `FACEPALM_SLAP` · draw — A hand slaps the element with an impact star.
 14. **Mic Drop Thud** · `MIC_DROP_THUD` · draw — A microphone drops, causing a shake and dust.
 15. **Wow Sparkle Eyes** · `WOW_SPARKLE_EYES` · draw — Big shiny glints bloom in the eyes.
