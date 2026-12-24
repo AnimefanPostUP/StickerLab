@@ -83,7 +83,7 @@ import com.subspace.stickerlab.anim.Implicit
 import com.subspace.stickerlab.anim.Sock
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.Props
-import com.subspace.stickerlab.ui.common.ColorRow
+import com.subspace.stickerlab.ui.common.HueRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -227,9 +227,8 @@ internal fun NodeGraphSummary(m: VisualMod, elId: String, set: (VisualMod, Boole
         if (pin.color) {
             val cs = fx.spec.colors.firstOrNull { it.key == pin.param } ?: continue
             val path = Props.modColor(elId, fx.id, cs.key)
-            ColorRow(
-                label + cs.label, fx.c(cs.key), PATTERN_COLORS,
-                onPick = { v -> put(fx.copy(colors = fx.colors + (cs.key to v)), false) },
+            HueRow(
+                label + cs.label, fx.c(cs.key), { v -> put(fx.copy(colors = fx.colors + (cs.key to v)), true) }, commit,
                 onCustom = { onColor(label + cs.label, path, PATTERN_COLORS) }, propPath = path,
             )
         } else {
@@ -242,9 +241,8 @@ internal fun NodeGraphSummary(m: VisualMod, elId: String, set: (VisualMod, Boole
         when (f.sock.type) {
             ST.COLOR -> {
                 val path = Props.modColor(elId, m.id, f.key)
-                ColorRow(
-                    f.label, m.colors[f.key] ?: f.sock.defColor, PATTERN_COLORS,
-                    onPick = { v -> set(m.copy(colors = m.colors + (f.key to v)), false) },
+                HueRow(
+                    f.label, m.colors[f.key] ?: f.sock.defColor, { v -> set(m.copy(colors = m.colors + (f.key to v)), true) }, commit,
                     onCustom = {
                         if (f.key !in m.colors) set(m.copy(colors = m.colors + (f.key to f.sock.defColor)), false)
                         onColor("${m.title}: ${f.label}", path, PATTERN_COLORS)
@@ -1992,7 +1990,7 @@ internal fun recommendedNodes(t: ST, into: Boolean): List<NodeDef> {
         ST.IMAGE -> listOf(NodeLib.EFFECTS, "blur", "filter", "mix_color", "alpha_over", "bright_contrast", "sample", com.subspace.stickerlab.data.Grabs.STORE)
         ST.COLOR -> listOf("mix_color", "separate_color", NodeLib.COLOR_RAMP, "hsv", "bright_contrast", "set_alpha", com.subspace.stickerlab.anim.ExtraNodes.COLOR_TO_VECTOR)
         ST.VECTOR -> listOf("separate_xyz", "vector_math", "mapping", "vector_rotate", "mix_vector", "noise", "sample")
-        ST.FLOAT -> listOf("math", "map_range", NodeLib.COLOR_RAMP, "mix_value", com.subspace.stickerlab.anim.FloatCurve.TYPE, "clamp", "combine_xyz")
+        ST.FLOAT -> listOf("math", "map_range", NodeLib.COLOR_RAMP, "mix_value", com.subspace.stickerlab.anim.FloatCurve.TYPE, "clamp", "combine_xyz", NodeLib.DEPTH_OUT)
         ST.MATRIX -> listOf(com.subspace.stickerlab.anim.MotionNodes.TRANSFORM, "vector_math", "mapping")
         ST.ANY -> listOf("math", "vector_math", "mix_color", NodeLib.COLOR_RAMP, "map_range", NodeLib.EFFECTS)
     }

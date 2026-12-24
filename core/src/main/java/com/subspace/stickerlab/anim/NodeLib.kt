@@ -229,6 +229,8 @@ object NodeLib {
     }
 
     const val OUTPUT = "output"
+    /** Draws into the depth picture ([DepthOut]). */
+    const val DEPTH_OUT = "depth_out"
     const val REROUTE = "reroute"
     /** The Preview node: what is linked into it is shown alone (made by tapping an output's socket). */
     const val VIEWER = "viewer"
@@ -267,32 +269,50 @@ object NodeLib1 {
             },
             NodeDef(
                 NodeLib.DEPTH, "Depth", NodeCat.INPUT,
-                "How far away what is at this pixel is: 0 = near, 1 = far. On the camera: each layer's distance (Layers › Depth); on an element: as if it were round. " +
+                "How far away what is at this pixel is: 0 = near, 1 = far. Of: the scene (each layer's distance, see Layers › Depth), only the layers below this element, or the element as if it were round. On the camera always the scene. " +
                     "Near at / Far at: the distances that give 0 and 1 (swapped: near is 1). Out of focus: 0 at the focus distance, up to 1 away from it. Image: the depth as a gray picture, to blur or to sample.",
                 listOf(fIn("near", "Near at", 0f, 0f, 1f), fIn("far", "Far at", 1f, 0f, 1f), fIn("focus", "Focus", 0.5f, 0f, 1f), fIn("range", "Sharp range", 0.05f, 0f, 1f)),
                 listOf(fOut("depth", "Depth"), fOut("blur", "Out of focus"), iOut()),
+                listOf(choice("of", "Of", ImgSrc.Depth.SCENE, "Scene", "Layers below", "Element, as if round")),
             ) {
-                val im = ir.image(ImgSrc.Depth)
+                val im = ir.image(ImgSrc.Depth(prop("of")))
                 outF("depth") { ir.clamp01(ir.div(ir.sub(here(im).x, f("near")), ir.sub(f("far"), f("near")))) }
                 outF("blur") { ir.clamp01(ir.mul(ir.sub(ir.abs(ir.sub(here(im).x, f("focus"))), f("range")), c(4f))) }
                 outImg("image") { im }
             },
             NodeDef(
+                NodeLib.DEPTH_OUT, "Depth output", NodeCat.OUTPUT,
+                "Draws into the scene's depth picture, which the camera's depth effects and Depth nodes read; no pixels are drawn. Depth: 0 = near, 1 = far. " +
+                    "Mask: where it is drawn (not linked: the element's shape), so it also works where the Output is transparent. Added to the layer's: 0.5 = the layer's own distance, less = nearer (a relief). It needs no link to the Output.",
+                listOf(fIn("depth", "Depth", 0.5f, 0f, 1f), fIn("mask", "Mask", 1f, 0f, 1f)), listOf(iOut()),
+                listOf(choice("add", "Depth is", 0, "As given", "Added to the layer's")),
+            ) {
+                outImg("image") {
+                    val d = ir.clamp01(f("depth"))
+                    val m = ir.clamp01(f("mask"))
+                    bake(rgba(d, d, d, if (linked("mask")) m else ir.mul(m, here(layerImg()).w)))
+                }
+            },
+            NodeDef(
                 com.subspace.stickerlab.data.Grabs.STORE, "Grab pass", NodeCat.SPECIAL,
-                "Stores the image it gets under a name, for Grab texture nodes anywhere in the scene: other effects, other elements, the camera. The image also passes through; it need not reach the Output, and the element may be hidden. Take: the image alone, or on top of everything drawn below its element (the whole frame; it still passes through alone).",
+                "Stores the image it gets under a name, for Grab texture nodes anywhere in the scene: other effects, other elements, the camera. The image also passes through; it need not reach the Output, and the element may be hidden. Take: the image alone, or on top of everything drawn below its element (the whole frame; it still passes through alone). " +
+                    "Picture of: this frame, the last frame (Frames apart: how many frames ago), or all previous frames of the loop on top of each other (every how manieth; Older ones fade: 10 = the oldest is gone). Read by the same element before it is stored, the last frame echoes itself.",
                 listOf(iIn()), listOf(iOut()),
-                listOf(choice(com.subspace.stickerlab.data.Grabs.BELOW, "Take", 0, "Element only", "With layers below")),
+                listOf(choice(com.subspace.stickerlab.data.Grabs.BELOW, "Take", 0, "Element only", "With layers below"),
+                    Prop(com.subspace.stickerlab.data.Grabs.WHEN, "Picture of", 0, com.subspace.stickerlab.data.Grabs.WHENS),
+                    count(com.subspace.stickerlab.data.Grabs.APART, "Frames apart", 1, 1, 60),
+                    count(com.subspace.stickerlab.data.Grabs.FADE, "Older ones fade", 0, 0, 10)),
             ) {
                 outImg("image") { img("image") }
             },
             NodeDef(
                 com.subspace.stickerlab.data.Grabs.READ, "Grab texture", NodeCat.SPECIAL,
-                "The image a Grab pass of this name stored, as a texture. Place: where it is in the frame, or fitted to this element's box.",
+                "The image a Grab pass of this name stored, as a texture. Place: where it is in the frame, or fitted to this element's box (from where the source is at rest, so its motion is seen; held still: without its own motion).",
                 emptyList(), listOf(iOut(), cOut("color", "Color"), fOut("alpha", "Alpha")),
-                listOf(choice("place", "Place", 0, "In the frame", "Fit element")),
+                listOf(Prop("place", "Place", 0, com.subspace.stickerlab.data.Grabs.PLACES)),
             ) {
                 if (node.ref.isEmpty()) error("Pick a grab pass")
-                val im = ir.image(ImgSrc.Grab(node.ref, prop("place") == 1))
+                val im = ir.image(ImgSrc.Grab(node.ref, prop("place")))
                 outImg("image") { im }
                 out("color") { here(im) }
                 outF("alpha") { here(im).w }

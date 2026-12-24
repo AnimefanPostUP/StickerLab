@@ -89,6 +89,12 @@ On a single element they work as if the element were round: nearest in its middl
 **Depth in your own effects:** the **Depth** node (Input) tells how far away each pixel is: 0 near, 1 far.
 Put the Node effect on the **camera** and use Depth as the *Factor* of a Mix color to color the
 distance, or *Out of focus* to blend between the picture and a blurred copy of it.
+It works on **any element** too: *Of* chooses the whole scene, only the layers below, or the element as if
+it were round. **Depth output** (Output) goes the other way: it draws into the depth without drawing
+pixels, for example an invisible wall for the fog, or a relief on a flat sticker.
+
+**Pictures from earlier frames:** a **Grab pass** (effect or node) can give back this frame, the *last frame*
+or *all previous frames*: *Picture of*. Show it with a Grab pass set to *Get* or a Grab texture node.
 
 For the full node reference see [docs/node-system.md](../node-system.md).
 

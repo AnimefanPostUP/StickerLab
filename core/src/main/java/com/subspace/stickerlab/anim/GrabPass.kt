@@ -7,23 +7,47 @@ import android.graphics.RectF
 
 /**
  * A picture stored by a Grab pass node, as it is in the frame being drawn: [layer] with [pad] pixels
- * of room around the frame; [bounds] = where its element is (frame pixels); [wrapX] = the element's
- * roll across the frame; [view] = how the camera sees it (null: as it is).
+ * of room around the frame; [bounds] = where its element is (frame pixels), [rest] = where it is
+ * without any motion; [wrapX] = the element's roll across the frame; [view] = how the camera sees it
+ * (null: as it is); [deep] = the part of that which its motions in depth make; [alpha] = how much
+ * its motions leave to see.
  */
-class Grabbed(val layer: Layer, val pad: Float, val bounds: RectF, val wrapX: Float = 0f, val view: Matrix? = null) {
+class Grabbed(
+    val layer: Layer, val pad: Float, val bounds: RectF, val rest: RectF = bounds, val wrapX: Float = 0f, val view: Matrix? = null,
+    val deep: Matrix? = null, val alpha: Float = 1f,
+) {
+    fun with(l: Layer) = Grabbed(l, pad, bounds, rest, wrapX, view, deep, alpha)
+
     /**
-     * Drawn as the texture of a Node effect working in [ctx] on the box [box] (layer pixels): fitted
-     * to that box, or where it is in the frame ([onScreen]: where the camera shows it).
+     * Drawn as the texture of a Node effect working in [ctx] on the box [box] (layer pixels). [place]
+     * ([com.subspace.stickerlab.data.Grabs.PLACES]) 0 = where it is in the frame ([onScreen]: where the camera shows it; else so
+     * that it is seen there, [reader] being the way back from the camera's picture to the scene as the
+     * reading element is in it), 1 = its place at rest fitted to that box, 2 = its place now.
      */
-    fun draw(c: Canvas, ctx: ModContext, box: RectF, fit: Boolean, onScreen: Boolean) {
+    fun draw(c: Canvas, ctx: ModContext, box: RectF, place: Int, onScreen: Boolean, reader: Matrix?) {
         val n = c.save()
-        if (fit) {
-            c.concat(Matrix().apply { setRectToRect(bounds, box, Matrix.ScaleToFit.FILL) })
-            layer.draw(c, -pad, -pad, SMOOTH)
+        val p = if (alpha >= 1f) SMOOTH else Paint(SMOOTH).also { it.alpha = (alpha * 255).toInt() }
+        if (place > 0) {
+            c.concat(Matrix().apply { setRectToRect(if (place == 2) bounds else rest, box, Matrix.ScaleToFit.FILL) })
+            inScene(c, ctx.frame.width(), place == 1, p)
         } else {
             c.translate(ctx.frame.left, ctx.frame.top)
-            inFrame(c, ctx.frame.width(), onScreen, SMOOTH)
+            if (onScreen) inFrame(c, ctx.frame.width(), true, p)
+            else {
+                // (at the same depth as the reader nothing is left of the two: drawn sharp)
+                val m = Matrix(view ?: Matrix()).apply { if (reader != null) postConcat(reader) }
+                if (!still(m)) c.concat(m)
+                inFrame(c, ctx.frame.width(), false, p)
+            }
         }
+        c.restoreToCount(n)
+    }
+
+    /** Drawn in the scene (not through the camera) in a frame [width] wide, moved in depth too if [moved]. */
+    fun inScene(c: Canvas, width: Float, moved: Boolean, paint: Paint) {
+        val n = c.save()
+        if (moved) deep?.let { c.concat(it) }
+        inFrame(c, width, false, paint)
         c.restoreToCount(n)
     }
 
@@ -38,6 +62,12 @@ class Grabbed(val layer: Layer, val pad: Float, val bounds: RectF, val wrapX: Fl
 
     private companion object {
         val SMOOTH = Paint(Paint.FILTER_BITMAP_FLAG)
+
+        fun still(m: Matrix): Boolean {
+            val v = FloatArray(9).also { m.getValues(it) }
+            val id = FloatArray(9).also { Matrix().getValues(it) }
+            return (0 until 9).all { kotlin.math.abs(v[it] - id[it]) < if (it == 2 || it == 5) 0.01f else 1e-5f }
+        }
     }
 }
 
@@ -50,7 +80,10 @@ class Grabbed(val layer: Layer, val pad: Float, val bounds: RectF, val wrapX: Fl
 object GrabPass {
     /** [name] as the element with seed [seed] ([ModContext.seed]) reads it. */
     interface Lookup {
-        fun grab(name: String, seed: Int): Grabbed?
+        /** ([fit]: to be fitted to a box, not shown where it is in the frame.) */
+        fun grab(name: String, seed: Int, fit: Boolean): Grabbed?
+        /** From the camera's picture back to the scene as the camera sees that element; null = they are the same. */
+        fun readerView(seed: Int): Matrix?
         /** There is a grab pass [name] for it. */
         fun has(name: String, seed: Int): Boolean
         /** The effects running now work on what the camera shows, not on the scene. */
@@ -76,6 +109,14 @@ object GrabPass {
 
     /** Most grab passes read through one another. */
     const val MAX_DEPTH = 4
+
+    /** In [busy]: an earlier frame is being drawn for a grab pass; [PAST_ALL]: one of all of them. */
+    const val PAST = "past|"
+    const val PAST_ALL = "past|all|"
+
+    /** Most earlier frames put together for one picture: an element's; a whole scene's. A longer loop leaves some out. */
+    const val MAX_PAST = 120
+    const val MAX_PAST_SCENES = 24
 }
 
 /**

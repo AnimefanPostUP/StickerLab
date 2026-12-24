@@ -93,7 +93,10 @@ class ModContext(
     /** The depth picture of what the layer shows (gray, 0 near .. 1 far; see [DepthPicture]), as big as the layer: the camera's effects; null = none. */
     var depth: (() -> Layer?)? = null
 
-    private fun deep(from: ModContext): ModContext { depth = from.depth; return this }
+    /** The same for an element's effects: of the whole scene, or ([below]) of the layers below the element, placed in the element's layer. */
+    var sceneDepth: ((below: Boolean) -> Layer?)? = null
+
+    private fun deep(from: ModContext): ModContext { depth = from.depth; sceneDepth = from.sceneDepth; return this }
 
     /** The same context at loop time [tt] (an effect's speed curve). */
     fun withTime(tt: Float) = ModContext(w, h, tt, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view, particles, rigAt, rigSettings).deep(this)

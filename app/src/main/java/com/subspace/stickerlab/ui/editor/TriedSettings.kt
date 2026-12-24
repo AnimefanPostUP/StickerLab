@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.MotionSpecs
 import com.subspace.stickerlab.data.VisualMod
-import com.subspace.stickerlab.ui.common.ColorRow
+import com.subspace.stickerlab.ui.common.HueRow
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.Tracks
 
@@ -118,10 +118,10 @@ private fun TriedEffectSettings(
     val items = shown.map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> { ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v))) }, {}, null) } } +
         listOf<@Composable () -> Unit>({ CompactSlider("Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v)) }, {}, icon = Icons.Filled.Opacity, track = Tracks.Overlay) })
     InColumns(columns, items)
-    // the colors' swatches need the width: one per row
+    // the colors' sliders need the width: one per row
     spec.colors.filter { !it.hidden }.forEach { cs ->
-        ColorRow(
-            cs.label, m.c(cs.key), PATTERN_COLORS, onPick = { v -> setColor(cs.key, v) },
+        HueRow(
+            cs.label, m.c(cs.key), { v -> setColor(cs.key, v) }, {},
             onCustom = { onColor(triedColor(m, cs.key, now, onColor, setColor)) },
         )
     }

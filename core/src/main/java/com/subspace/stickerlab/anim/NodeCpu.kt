@@ -297,7 +297,7 @@ object NodeCpu {
                         ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b -> if (GrabPass.current.get()?.gpu != true) env.drawGrab(Canvas(b), s) }
                     Tex(IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }, w, h, true)
                 }
-                ImgSrc.Depth -> Tex(DepthPicture.pixels(fx, env.ctx), w, h, true)
+                is ImgSrc.Depth -> Tex(DepthPicture.pixels(fx, env.ctx, s.of), w, h, true)
                 is ImgSrc.Stage -> null
             }
             tex[i] = t

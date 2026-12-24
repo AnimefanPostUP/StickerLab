@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -541,5 +542,44 @@ fun ColorRow(
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Filled.Colorize, "Pick $label from the image", Modifier.size(18.dp)) }
         }
+    }
+}
+
+/** The hue a color shows (0..360), and [argb] turned to hue [h]: gray becomes a full color, black a bright one; how see-through it is stays. */
+internal fun withHue(argb: Int, h: Float): Int {
+    val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(argb, it) }
+    if (hsv[2] < 0.05f) hsv[2] = 1f
+    if (hsv[1] < 0.05f) hsv[1] = 1f
+    hsv[0] = h.coerceIn(0f, 359.9f)
+    return android.graphics.Color.HSVToColor(argb ushr 24, hsv)
+}
+
+/** The rainbow a hue slider runs through (0 to 360 degrees). */
+private val HUE_TRACK = SliderTrack(dim = false) { s, _, _, _ ->
+    drawRect(Brush.horizontalGradient((0..6).map { Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f % 360f, 0.9f, 1f))) }, endX = s.width))
+}
+
+/**
+ * A color in the effect and node menus: a hue slider, and the color itself as a swatch that opens the
+ * color picker ([onCustom]: the wheel, the preset colors). [onChange] fires while the slider moves,
+ * [onCommit] once when it is let go. [propPath]: a tap on the hue opens the copy / paste / link popup.
+ */
+@Composable
+fun HueRow(label: String, selected: Int, onChange: (Int) -> Unit, onCommit: () -> Unit, onCustom: () -> Unit, propPath: String? = null) {
+    val hsv = remember(selected) { FloatArray(3).also { android.graphics.Color.colorToHSV(selected, it) } }
+    // (red is at both ends: the slider stays at the one it was moved to)
+    var kept by remember { androidx.compose.runtime.mutableFloatStateOf(hsv[0]) }
+    val h = if (withHue(selected, kept) == selected) kept else hsv[0]
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            CompactSlider(
+                label, h, 0f..360f, h, { v -> kept = v; onChange(withHue(selected, v)) }, onCommit, format = "%.0f°",
+                icon = Icons.Filled.Palette, track = HUE_TRACK, propPath = propPath,
+            )
+        }
+        Box(
+            Modifier.padding(start = 6.dp, end = 2.dp).size(26.dp).background(Color(selected), CircleShape)
+                .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape).clip(CircleShape).clickable(onClickLabel = "Choose $label", onClick = onCustom),
+        )
     }
 }

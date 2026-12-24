@@ -49,7 +49,7 @@ import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.VisualMod
 import com.subspace.stickerlab.ui.common.BlendButton
 import com.subspace.stickerlab.ui.common.BlendMenu
-import com.subspace.stickerlab.ui.common.ColorRow
+import com.subspace.stickerlab.ui.common.HueRow
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.CompactToggle
 import com.subspace.stickerlab.ui.common.SectionBox
@@ -142,8 +142,8 @@ private fun FxSettings(fx: VisualMod, set: (VisualMod, Boolean) -> Unit, studio:
     )
     if (fx.type == ModType.CURVES) CurvesEditor(fx, set, studio::commit)
     spec.colors.filter { !it.hidden }.forEach { cs ->
-        ColorRow(
-            cs.label, fx.c(cs.key), PATTERN_COLORS, onPick = { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), false) },
+        HueRow(
+            cs.label, fx.c(cs.key), { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), true) }, studio::commit,
             onCustom = { ask("${fx.title}: ${cs.label}", fx.c(cs.key)) { c, done -> now().let { m -> set(m.copy(colors = m.colors + (cs.key to c)), !done) } } },
         )
     }

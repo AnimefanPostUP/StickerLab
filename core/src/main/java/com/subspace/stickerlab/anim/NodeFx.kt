@@ -212,7 +212,7 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     /** Draws what Grab texture image [g] reads into [c] (layer pixels); nothing when there is no such grab pass. */
     fun drawGrab(c: Canvas, g: ImgSrc.Grab) {
         val l = GrabPass.current.get() ?: return
-        l.grab(g.name, ctx.seed)?.draw(c, ctx, bounds, g.fit, l.onScreen)
+        l.grab(g.name, ctx.seed, g.place > 0)?.draw(c, ctx, bounds, g.place, l.onScreen, l.readerView(ctx.seed))
     }
 
     /** What the data nodes worked out this frame ([NodeData]). */
@@ -358,7 +358,7 @@ object NodePlans {
 
     /**
      * Whether Node effect [m] draws the same at every moment of the loop: nothing in its graph reads
-     * the time, a motion, data nodes (bones, particles), other elements' pictures or grab passes, and
+     * the time, a motion, data nodes (bones, particles), other elements' pictures, depth or grab passes, and
      * the effects of its Effect stacks are still ([stillFx]). Unsure = false.
      */
     fun still(m: VisualMod, stillFx: (VisualMod) -> Boolean): Boolean {
@@ -366,7 +366,7 @@ object NodePlans {
         val plan = runCatching { of(g, m) }.getOrNull() ?: return false
         if (plan.grabs.isNotEmpty()) return false
         if (plan.ir.inputs.any { it is InSrc.Motion || it is InSrc.Data || (it is InSrc.Builtin && it.b == NodeBuiltin.TIME) }) return false
-        if (plan.ir.images.any { it is ImgSrc.Picture || it is ImgSrc.Grab }) return false
+        if (plan.ir.images.any { it is ImgSrc.Picture || it is ImgSrc.Grab || (it is ImgSrc.Depth && it.of != ImgSrc.Depth.ROUND) }) return false
         return plan.stages.all { st ->
             // (a driven speed: the effect moves although its own speed is 0)
             st !is NodeStage.Stack || (st.ov.none { it.key == "speed" || it.key == EffectDrives.ON.key } && g.node(st.node)?.mods.orEmpty().all { !it.on || stillFx(it) })

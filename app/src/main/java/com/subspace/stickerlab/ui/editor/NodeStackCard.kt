@@ -91,7 +91,7 @@ import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.VisualMod
-import com.subspace.stickerlab.ui.common.ColorRow
+import com.subspace.stickerlab.ui.common.HueRow
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.Folds
 import com.subspace.stickerlab.ui.common.Tracks
@@ -551,9 +551,8 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
         spec.colors.filter { !it.hidden }.forEach { cs ->
             add(StackCell(null, true) {
                 val path = Props.modColor(el, fx.id, cs.key)
-                ColorRow(
-                    cs.label, fx.c(cs.key), PATTERN_COLORS,
-                    onPick = { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), false) },
+                HueRow(
+                    cs.label, fx.c(cs.key), { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), true) }, ed.commit,
                     onCustom = { ed.onColor("${fx.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path,
                 )
             })

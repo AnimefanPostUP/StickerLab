@@ -47,6 +47,7 @@ in element units, so a graph looks the same at preview, editor and export size.
 |---|---|---|---|
 | **Input** | Element | → Image, Color, Alpha | Render Layers / Image |
 | | Picture | (element of the scene) → Image, Color, Alpha | Image (input texture) |
+| | Depth output | Depth, Mask → Image (into the depth picture) | |
 | | Depth | Near at, Far at, Focus, Sharp range → Depth (0 near .. 1 far), Out of focus, Image | Z pass |
 | | Texture coordinate | → UV, Object, Frame | Texture Coordinate |
 | | Time | → Time (0..1 over the loop) | Scene Time |
@@ -55,7 +56,7 @@ in element units, so a graph looks the same at preview, editor and export size.
 | | RGB | → Color | RGB |
 | | Element info | → Random, Aspect, Center | Object Info |
 | **Special** | Grab pass | Image (stored under a name) → Image | (Unity: GrabPass) |
-| | Grab texture | (name; place: in the frame / fit element) → Image, Color, Alpha | (Unity: _GrabTexture) |
+| | Grab texture | (name; place: in the frame / fit element / fit, held still) → Image, Color, Alpha | (Unity: _GrabTexture) |
 | **Texture** | Noise texture | Vector, Scale, Roughness, Lacunarity, Distortion (Detail, Loops) → Fac, Color | Noise Texture |
 | | Voronoi texture | Vector, Scale, Randomness (feature: F1, F2, edge, cells) → Distance, Color, Cell | Voronoi Texture |
 | | Wave texture | Vector, Scale, Distortion, Detail scale, Phase (bands/rings, X/Y/diagonal, sine/saw/triangle) → Fac, Color | Wave Texture |
@@ -330,10 +331,21 @@ animating an inner effect never rebuilds the plan or a shader.
 
 ## Depth
 
-The **Depth** node reads the same depth picture as the depth effects (`ImgSrc.Depth`, `DepthPicture`):
-on the camera the scene's (drawn along with it while a camera effect wants it, `DepthFx.wanted`), on
-an element the element as if it were round. The image is sampled at the pixel; its *Image* output can
-be sampled elsewhere, blurred or sent through an Effect stack.
+The **Depth** node reads a depth picture (`ImgSrc.Depth`, `DepthPicture`), sampled at the pixel; its
+*Image* output can be sampled elsewhere, blurred or sent through an Effect stack. *Of*:
+
+- **Scene** (default): how far away what is seen at this pixel is. On the camera it is the picture the
+  depth effects use (drawn along with the scene while a camera effect wants it, `DepthFx.wanted`). On
+  an element the scene is drawn once more for it (`FrameRenderer.elementDepth`), so it costs about a
+  scene per element that reads it. The element itself counts with its plain
+  shape, without its effects. Depth nodes of others met while that happens read the round one.
+- **Layers below**: only what lies below the element.
+- **Element, as if round**: the element alone (what the depth effects on an element use).
+
+The **Depth output** node (`anim/DepthOut.kt`) draws into the depth picture without drawing pixels:
+*Depth* where its *Mask* is (not linked: the element's shape), over the element's own depth, or added
+to it (0.5 = no change). It is only worked out when something reads the depth picture, and is drawn in
+the order of the layers: elements above cover it.
 
 ## Grab passes
 
@@ -349,7 +361,15 @@ element, or the camera's effects (`data/Grabs.kt`, `anim/GrabPass.kt`).
   kept layer) empties them (`GpuFx.drawn`): a frame where that happened after a copy was read is
   recorded again without copies.
 - *In the frame*: the image lies where its element is; for the camera, where the camera shows it.
-  *Fit element*: the source element's box stretched over the reader's box.
+  An element that reads it gets it so that it is seen where the camera shows the source, also when the
+  two are at different depths. *Fit element*: the box the source has at rest (no motions, no curves)
+  stretched over the reader's box, so its motion is seen in it; *Fit, held still*: the box it has now.
+- **Picture of** on the Grab pass: *This frame*, *Last frame* (*Frames apart*: how many frames ago) or
+  *All previous frames* of the loop over each other (every how manieth; *Older ones fade*). Earlier
+  frames are drawn anew (`GrabScope.grabPast`), not remembered: every frame can be drawn on its own
+  and the loop has no seam. An effect that reads its own last frame echoes up to 8 frames (with the
+  layers below, or on the camera: 3). All previous frames: at most 120 pictures (24 of whole scenes),
+  spread over a longer loop; this costs one drawing of the element (or scene) each.
 - **Take** on the Grab pass: *Element only*, or *With layers below*: its image (with the element's
   blend mode and opacity) over everything drawn below the element, as one picture of the whole frame
   (so *Fit element* fits the frame). An element below it that reads it is left out of its own copy.

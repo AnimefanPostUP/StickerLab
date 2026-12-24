@@ -94,11 +94,13 @@ sealed class ImgSrc {
     object Layer : ImgSrc()
     data class Picture(val element: String) : ImgSrc()
     data class Stage(val n: Int) : ImgSrc()
-    /** What the Grab pass node called [name] stored ([GrabPass]), [fit]ted to the element's box or where it is in the frame. */
-    data class Grab(val name: String, val fit: Boolean) : ImgSrc()
+    /** What the Grab pass node called [name] stored ([GrabPass]): where it is in the frame, or fitted to the element's box ([place]: [com.subspace.stickerlab.data.Grabs.PLACES]). */
+    data class Grab(val name: String, val place: Int) : ImgSrc()
 
-    /** How far away what the layer shows is, as gray ([DepthPicture]). */
-    object Depth : ImgSrc()
+    /** How far away what is seen there is, as gray ([DepthPicture]): [of] the scene, the layers below the element, or the element as if round. */
+    data class Depth(val of: Int) : ImgSrc() {
+        companion object { const val SCENE = 0; const val BELOW = 1; const val ROUND = 2 }
+    }
 
     /** In layer pixels (the layer, stage results) rather than its own pixels (pictures). */
     val layerLike: Boolean get() = this !is Picture

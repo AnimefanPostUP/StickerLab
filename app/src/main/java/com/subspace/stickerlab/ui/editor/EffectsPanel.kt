@@ -199,7 +199,7 @@ import com.subspace.stickerlab.data.ModSpecs
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.VisualMod
-import com.subspace.stickerlab.ui.common.ColorRow
+import com.subspace.stickerlab.ui.common.HueRow
 import com.subspace.stickerlab.ui.common.CompactToggle
 import com.subspace.stickerlab.ui.common.LocalPropHost
 import com.subspace.stickerlab.ui.common.dropSlot
@@ -690,9 +690,8 @@ private fun ModCard(
             params(colorParams)
             colorRows.forEach { cs ->
                 val path = Props.modColor(elId, m.id, cs.key)
-                ColorRow(
-                    cs.label, m.c(cs.key), PATTERN_COLORS,
-                    onPick = { v -> set(m.copy(colors = m.colors + (cs.key to v)), false) },
+                HueRow(
+                    cs.label, m.c(cs.key), { v -> set(m.copy(colors = m.colors + (cs.key to v)), true) }, vm::commit,
                     onCustom = { onColor("${m.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path,
                 )
             }
