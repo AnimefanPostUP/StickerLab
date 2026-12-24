@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.common
 
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,7 +71,7 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>) {
     val shape = RoundedCornerShape(8.dp)
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-    if (shown.size > 1) Column(Modifier.clip(shape).background(c.surfaceVariant).slidePick(shown.size, i) { Folds.setIndex(navKey, it) }) {
+    if (shown.size > 1) Column(Modifier.zIndex(1f).clip(shape).background(c.surfaceVariant).slidePick(shown.size, i) { Folds.setIndex(navKey, it) }) {
         shown.forEachIndexed { n, b ->
             Box(
                 Modifier.size(width = 30.dp, height = 28.dp).clip(shape).background(if (n == i) c.primary else Color.Transparent)

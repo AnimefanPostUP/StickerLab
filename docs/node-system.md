@@ -188,7 +188,7 @@ Nodes that read the scene rather than the picture. Their `GNode.ref` is picked o
   for this run (below).
   An imported shader (`ModType.SHADER_FX`, `docs/shader-import.md`) can sit in a stack like any effect: its settings come from `VisualMod.spec` (dynamic per mod), so they get driven-value sockets too; it is picked with "Import shader…" in the stack's add dialog.
 
-The card shows each effect's settings in the Effects tab's groups, two to a row (text, gradient, curves, placement,
+The card shows each effect's settings behind the Effects tab's category buttons, two to a row (text, gradient, curves, placement,
 timing, time offset, mixing). Camera static is the whole Node effect's; "Works on" is left out, as a stack runs on
 an image. Switches have sockets too (on while the input is over 0.5): the effect's own, Effect on, Shape only and
 Repeat elements.

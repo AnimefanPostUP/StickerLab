@@ -1,5 +1,11 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Tune
+import com.subspace.stickerlab.ui.common.SettingPart
+import com.subspace.stickerlab.ui.common.SettingBundles
+import com.subspace.stickerlab.ui.common.SettingBundle
 import androidx.compose.ui.draw.drawBehind
 import com.subspace.stickerlab.data.AnchorMode
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
@@ -168,6 +174,9 @@ internal class StackRows(private val node: String, private val density: Float) {
 
     fun list(c: androidx.compose.ui.layout.LayoutCoordinates) { list = c; for ((k, rc) in seen) place(k, rc) }
     fun row(key: String, c: androidx.compose.ui.layout.LayoutCoordinates) { seen[key] = c; place(key, c) }
+    /** How far [c] is from the list's left edge (px in the card's own units), null = not placed yet. */
+    fun left(c: androidx.compose.ui.layout.LayoutCoordinates): Float? = list?.takeIf { it.isAttached && c.isAttached }?.localPositionOf(c, Offset.Zero)?.x
+
     fun gone(key: String) { seen.remove(key); NodeStack.dropRow(node, key) }
 
     private fun place(key: String, c: androidx.compose.ui.layout.LayoutCoordinates) {
@@ -534,10 +543,12 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
         // the camera takes or leaves the node's whole picture, so this is the Node effect's setting
         val element = ed.doc.element(el)
         add(StackCell(null, false) {
-            CompactToggle("Static (whole node)", isCameraStatic(ed.mod(), element)) { v ->
+            CompactToggle("Camera static", isCameraStatic(ed.mod(), element)) { v ->
                 ed.change(false) { m, graph -> withCameraStatic(m.copy(graph = graph), element, v) }
             }
         })
+    }
+    val colors = buildList {
         by[FxSection.COLOR].orEmpty().forEach { add(param(it)) }
         spec.colors.filter { !it.hidden }.forEach { cs ->
             add(StackCell(null, true) {
@@ -556,50 +567,67 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
             add(StackCell(null, true) { StackTiming(fx, set, ed, tools) })
             add(cell(EffectDrives.OFFSET) { TimeOffsetRow(fx.offset, { v -> set(fx.copy(offset = v), true) }, ed.commit, Props.modParam(el, fx.id, "@offset")) })
         }
+    }
+    val place = buildList {
         by[FxSection.PLACE].orEmpty().forEach { add(param(it)) }
         if (spec.anchorLabel != null && tools != null) add(StackCell(null, true) { StackAnchor(fx, el, set, ed, tools) })
     }
-    StackGroup("Look", look, rows, inList)
-    StackGroup("Mix · Color", mix, rows, inList)
-    StackGroup("Motion · Place", motion, rows, inList)
+    // behind the category buttons of the Effects tab, its boxes in them
+    fun part(key: String, title: String, cells: List<StackCell>) =
+        if (cells.isEmpty()) null else SettingPart("fxbox/${fx.type.name}/$key", title) { StackGrid(key, cells, rows, inList) }
+    SettingBundles(
+        "nodetab/${fx.type.name}",
+        listOf(
+            SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(part("look", "Look", look))),
+            SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(part("mix", "Mixing", mix), part("colors", "Colors", colors))),
+            SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(part("motion", "Motion", motion), part("place", "Placement", place))),
+        ),
+    )
 }
 
+/** [cells] two to a row (where sliders are packed), each with its wire to its socket. */
 @Composable
-private fun StackGroup(title: String, cells: List<StackCell>, rows: StackRows, inList: Boolean) {
-    if (cells.isEmpty()) return
+private fun StackGrid(group: String, cells: List<StackCell>, rows: StackRows, inList: Boolean) {
     val pack = com.subspace.stickerlab.ui.common.LocalPackSliders.current
-    Text(title, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
-    var i = 0
-    while (i < cells.size) {
-        val a = cells[i]
-        val b = cells.getOrNull(i + 1)?.takeIf { pack && !a.full && !it.full }
-        val at = i
-        i += if (b == null) 1 else 2
-        androidx.compose.runtime.key(a.sock ?: "$title$at") {
-            val spot = if (inList && a.sock != null) rowSpot(rows, a.sock) else Modifier
-            Row(Modifier.fillMaxWidth().then(spot), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.weight(1f)) { a.body() }
-                if (b != null) Box(Modifier.weight(1f)) { b.body() } else if (pack && !a.full) Spacer(Modifier.weight(1f))
+    Column(Modifier.fillMaxWidth()) {
+        var i = 0
+        while (i < cells.size) {
+            val a = cells[i]
+            val b = cells.getOrNull(i + 1)?.takeIf { pack && !a.full && !it.full }
+            val at = i
+            i += if (b == null) 1 else 2
+            androidx.compose.runtime.key(a.sock ?: "$group$at") {
+                val spot = if (inList && a.sock != null) rowSpot(rows, a.sock).then(wire(rows, false)) else Modifier
+                Row(Modifier.fillMaxWidth().then(spot), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.weight(1f)) { a.body() }
+                    if (b != null) Box(Modifier.weight(1f)) { b.body() } else if (pack && !a.full) Spacer(Modifier.weight(1f))
+                }
+            }
+            val second = b?.sock
+            // the second one's socket: in the gap under the row
+            if (inList && second != null) androidx.compose.runtime.key(second) {
+                Box(Modifier.fillMaxWidth().height(10.dp).then(rowSpot(rows, second)).then(wire(rows, true)))
             }
         }
-        val second = b?.sock
-        if (inList && second != null) androidx.compose.runtime.key(second) { StackWire(rowSpot(rows, second)) }
     }
 }
 
-/** The gap under a row of two, with the wire from the card's left edge to the second setting. */
+/**
+ * The wire from the card's left edge (its socket) to a setting: to the row it is level with, or
+ * ([up]) along the gap under a row and up into its second setting.
+ */
 @Composable
-private fun StackWire(spot: Modifier) {
+private fun wire(rows: StackRows, up: Boolean): Modifier {
     val color = MaterialTheme.colorScheme.outline
-    Box(
-        Modifier.fillMaxWidth().height(10.dp).then(spot).drawBehind {
-            val y = size.height / 2
-            val x = size.width / 2 + 14.dp.toPx()
-            val w = 1.dp.toPx()
-            drawLine(color, androidx.compose.ui.geometry.Offset(-10.dp.toPx(), y), androidx.compose.ui.geometry.Offset(x, y), w)
-            drawLine(color, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Offset(x, 0f), w)
-        },
-    )
+    var coords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null, androidx.compose.runtime.neverEqualPolicy()) }
+    return Modifier.onGloballyPositioned { coords = it }.drawBehind {
+        val from = -(coords?.let(rows::left) ?: return@drawBehind)
+        val y = size.height / 2
+        val x = if (up) size.width / 2 + 14.dp.toPx() else 0f
+        val w = 1.dp.toPx()
+        drawLine(color, androidx.compose.ui.geometry.Offset(from, y), androidx.compose.ui.geometry.Offset(x, y), w)
+        if (up) drawLine(color, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Offset(x, 0f), w)
+    }
 }
 
 /** What a stacked effect's settings need of the editor: its anchors, speed curves and the frame shown. */
