@@ -1,5 +1,9 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.data.AnchorMode
+import com.subspace.stickerlab.ui.common.typeAboveKeyboard
+import com.subspace.stickerlab.ui.common.CompactToggle
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -447,6 +451,10 @@ private fun StackModCard(
         if (!open) return@Column
         val spec = fx.spec
         val el = ed.elId
+        val tools = LocalStackFxTools.current
+        if (spec.description.isNotEmpty() && tools?.vm?.appPrefs?.settings?.collectAsState()?.value?.hideFxDescriptions != true) Hint(spec.description)
+        // what the Effects tab has besides numbers and colors: its text, gradient or curves
+        StackFxContent(fx, el, set, ed, tools)
         // its numbers, then its colors, then its opacity: each number with its input socket
         @Composable
         fun driven(p: com.subspace.stickerlab.data.ParamSpec, own: @Composable () -> Unit) {
@@ -493,12 +501,76 @@ private fun StackModCard(
                 icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(el, fx.id, "@opacity"),
             )
         }
-        if (fx.type == ModType.GRADIENT || fx.type == ModType.CURVES || spec.text != null) Text(
-            "Its ${if (spec.text != null) "text" else if (fx.type == ModType.CURVES) "curves" else "gradient stops"} are edited in the Effects tab only (here: as made).",
-            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp),
-        )
+        // placement, timing and mixing, as on the Effects tab
+        StackFxRest(fx, el, set, ed, tools)
         Spacer(Modifier.height(4.dp))
     }
+}
+
+/** What a stacked effect's settings need of the editor: its anchors, speed curves and the frame shown. */
+internal class StackFxTools(val vm: EditorViewModel, val time: () -> Float)
+
+internal val LocalStackFxTools = androidx.compose.runtime.compositionLocalOf<StackFxTools?> { null }
+
+/** A stacked effect's text, gradient stops or curves (the parts of its Effects tab card that are no numbers). */
+@Composable
+private fun StackFxContent(fx: VisualMod, el: String, set: (VisualMod, Boolean) -> Unit, ed: NodeEd, tools: StackFxTools?) {
+    if (fx.spec.text != null) {
+        OutlinedTextField(
+            fx.text, { set(fx.copy(text = it), true) }, label = { Text("Text (new line = ↵)") },
+            textStyle = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.fillMaxWidth().typeAboveKeyboard("Text of the effect", fx.text, { set(fx.copy(text = it), true) }, singleLine = false, onDone = ed.commit),
+        )
+    }
+    if (fx.type == ModType.GRADIENT) {
+        if (tools != null) GradientVariableRow(fx, el, tools.vm)
+        GradientEditor(fx, el, set, ed.commit, ed.onColor)
+    }
+    if (fx.type == ModType.CURVES) CurvesEditor(fx, set, ed.commit)
+}
+
+/**
+ * A stacked effect's placement, timing and mixing. Camera static and a particle effect's "Works on"
+ * are not here: a stack runs on the node's image, where they do nothing.
+ */
+@Composable
+private fun StackFxRest(fx: VisualMod, el: String, set: (VisualMod, Boolean) -> Unit, ed: NodeEd, tools: StackFxTools?) {
+    val spec = fx.spec
+    if (spec.anchorLabel != null && tools != null) {
+        val path = Props.modAnchor(el, fx.id)
+        AnchorRow(
+            spec.anchorLabel!!.take(8), fx.anchor, if (ed.doc.element(el)?.pivot?.on == true) "element anchor" else "element center", ed.doc.anchors, path,
+            onChange = { r -> set(fx.copy(anchor = r), false) },
+            onPlace = { tools.vm.startPlacing(Placing(Placing.Kind.EFFECT_ANCHOR, path, "${fx.title}: ${spec.anchorLabel}")) },
+            onNewAnchor = {
+                val id = tools.vm.addAnchor("${fx.title} ${spec.anchorLabel}", scene = false)
+                tools.vm.edit { d -> Props.setAnchorRef(d, path, fx.anchor.copy(mode = AnchorMode.NAMED, anchorId = id)) }
+            },
+        )
+    }
+    if (spec.timed && fx.i("speed") != 0) {
+        var curve by remember(fx.id) { mutableStateOf(false) }
+        TimingRow(fx.timing) { curve = tools != null }
+        TimeOffsetRow(fx.offset, { v -> set(fx.copy(offset = v), true) }, ed.commit, Props.modParam(el, fx.id, "@offset"))
+        // (a dialog: the editor's curve panel would sit behind the node editor)
+        if (curve && tools != null) Dialog({ curve = false }) {
+            Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp, modifier = Modifier.fillMaxWidth().heightIn(max = 620.dp)) {
+                Column(Modifier.padding(12.dp).verticalScroll(rememberScrollState())) {
+                    Text("Speed curve: ${fx.title}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    CurveEditor(
+                        fx.timing, kotlin.math.abs(fx.i("speed")).coerceAtLeast(1), tools.time(),
+                        onChange = { c, live -> set(fx.copy(timing = c), live) },
+                        onApplyAll = null,
+                        keys = ed.doc.markers,
+                        onAddMarker = { tools.vm.addMarker() }, onMarker = { id, on -> tools.vm.updateMarker(id) { it.copy(on = on) } },
+                    )
+                    TextButton({ curve = false }, Modifier.align(Alignment.End)) { Text("Close") }
+                }
+            }
+        }
+    }
+    CompactToggle("Shape only (no spill past the edges)", fx.clip) { v -> set(fx.copy(clip = v), false) }
+    if (com.subspace.stickerlab.anim.SceneReach.hasElements(fx.type)) CompactToggle("Repeat elements", fx.repeat) { v -> set(fx.copy(repeat = v), false) }
 }
 
 /** The effect menu (tabs, search, tiles) to add an effect to a stack. */

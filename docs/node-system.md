@@ -188,6 +188,9 @@ Nodes that read the scene rather than the picture. Their `GNode.ref` is picked o
   for this run (below).
   An imported shader (`ModType.SHADER_FX`, `docs/shader-import.md`) can sit in a stack like any effect: its settings come from `VisualMod.spec` (dynamic per mod), so they get driven-value sockets too; it is picked with "Import shader…" in the stack's add dialog.
 
+The card shows each effect's settings as the Effects tab does (text, gradient, curves, placement, timing, time
+offset, Shape only, Repeat elements); Camera static and "Works on" are left out, as a stack runs on an image.
+
 **Driven effect values** (`anim/EffectDrives.kt`). Every number value of every effect in an Effect stack card has an input socket (no toggle; `EffectDrives.of`);
 it only does something once wired (`EffectDrives.active`). `GNode.drive` is only read from older files. The socket is a factor
 0..1, where 0 = the effect's own value and 1 = its "to" value (a node value, shown under the effect's

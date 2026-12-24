@@ -1481,7 +1481,7 @@ private val CheckerBrush = androidx.compose.ui.graphics.Brush.linearGradient(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GradientVariableRow(m: com.subspace.stickerlab.data.VisualMod, elId: String, vm: EditorViewModel) {
+internal fun GradientVariableRow(m: com.subspace.stickerlab.data.VisualMod, elId: String, vm: EditorViewModel) {
     val doc = vm.ui.collectAsState().value.doc
     val vars = doc.variables.filter { it.type == com.subspace.stickerlab.data.VarType.GRADIENT }
     val global = vars.firstOrNull { it.id == m.gradientVar }

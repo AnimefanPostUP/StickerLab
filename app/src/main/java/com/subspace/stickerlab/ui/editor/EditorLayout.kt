@@ -51,15 +51,15 @@ internal fun Modifier.sidePanelResize(appPrefs: AppPrefs): Modifier {
     }
 }
 
-/** The width of the tabs in the landscape layout: a column at the left edge of the panel. */
+/** The width of the tabs in the landscape layout: a column at the right edge of the screen. */
 internal val TAB_RAIL = 48.dp
 
 /**
  * The editor's parts, [content] = exactly five: the top bar (empty upright, where it spans the
  * screen above all this), the preview, the timeline, the tabs and the panel. Upright they are
  * stacked, the panel [panelHeight] high. In [landscape] the top bar, the preview and the timeline
- * are on the left; on the right, [panelWidth] wide and as tall as the screen, the tabs in a column
- * and the panel beside them. (One layout for both: turning the device keeps the state of all parts.)
+ * are on the left; on the right, [panelWidth] wide and as tall as the screen, the panel and, at the
+ * screen's edge, the tabs in a column. (One layout for both: turning the device keeps the state of all parts.)
  */
 @Composable
 internal fun EditorPanes(landscape: Boolean, panelHeight: Dp, panelWidth: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -84,8 +84,8 @@ internal fun EditorPanes(landscape: Boolean, panelHeight: Dp, panelWidth: Dp, mo
             val under = head.height + previewH
             time.place(0, under)
             if (landscape) {
-                bar.place(left, 0)
-                body.place(left + bar.width, 0)
+                body.place(left, 0)
+                bar.place(left + body.width, 0)
             } else {
                 bar.place(0, under + time.height)
                 body.place(0, under + time.height + bar.height)
