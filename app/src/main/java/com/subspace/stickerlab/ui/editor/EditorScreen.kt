@@ -785,7 +785,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     contentAlignment = Alignment.Center,
                 ) { GripDots(MaterialTheme.colorScheme.onSurfaceVariant) }
                 PrimaryTabRow(
-                    // the picked tab is filled with a gradient instead (below)
+                    // the picked tab is filled instead (below)
                     indicator = {},
                     selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.weight(1f),
                     // Layers and Element draw their own line, by their view switcher
@@ -799,7 +799,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         // tap = open (again: on / off); hold = fold up every menu in it
                         Box(
                             Modifier.height(TAB_ROW_H.dp).fillMaxWidth()
-                                .then(if (selected) Modifier.background(tabHighlight(tabPastel(t) ?: MaterialTheme.colorScheme.primary)) else Modifier)
+                                // the picked one: a flat, slightly brighter fill
+                                .then(if (selected) Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)) else Modifier)
                                 // a tiny line between the tabs
                                 .drawBehind { if (t != tabs.first()) tabDivider(line) }
                                 .alpha(if (groupOn || t.toggle == null) 1f else 0.4f)
@@ -1515,10 +1516,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
 @Composable
 private fun LiveScope(content: @Composable () -> Unit) = content()
 
-/** The fill of the picked tab: nothing at the top, strongest at the bottom. */
-private fun tabHighlight(color: Color) =
-    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, color.copy(alpha = 0.45f)))
-
 /** The element being edited, by name, with its rename button. [countFx]: how many effects are on, of all. */
 @Composable
 private fun EditingHeader(sel: com.subspace.stickerlab.data.Element, doc: AnimDoc, vm: EditorViewModel, countFx: Boolean = false) {
@@ -1561,12 +1558,16 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.tabDivider(color: C
 @Composable
 private fun SubTabs(names: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val line = MaterialTheme.colorScheme.outlineVariant
+    val mark = MaterialTheme.colorScheme.primary
     PrimaryTabRow(selectedTabIndex = selected, modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp), containerColor = Color.Transparent, divider = {}, indicator = {}) {
         names.forEachIndexed { i, name ->
             Box(
                 Modifier.height(28.dp).fillMaxWidth()
-                    .then(if (i == selected) Modifier.background(tabHighlight(MaterialTheme.colorScheme.primary)) else Modifier)
-                    .drawBehind { if (i > 0) tabDivider(line) }.clickable { onSelect(i) },
+                    .drawBehind {
+                        if (i > 0) tabDivider(line)
+                        // the picked one: a thin line under it
+                        if (i == selected) drawRect(mark, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx()))
+                    }.clickable { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
