@@ -126,7 +126,7 @@ float blurLum(float x, float y, float r, float wtd) {
             common(g, port)
             setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
         } ?: return null
-        fx.drawShader(g.ctx.layer, sh, c)
+        fx.drawInPlace(g.ctx.layer, sh, c)
         return Effects.Out.DRAWN
     }
 
@@ -158,7 +158,7 @@ float blurLum(float x, float y, float r, float wtd) {
             setFloatUniform("dfIn", if (d.outside) 0f else 1f)
         } ?: return null
         val pack = GpuDistance.pack(fx, g.ctx.layer, d.outside, cap, steps8 = d.outline, outline = d.outline) ?: return null
-        GpuDistance.pass(fx, pack, sh).draw(c, 0f, 0f, null)
+        fx.inPlace(c) { GpuDistance.pass(fx, pack, sh).draw(c, 0f, 0f, null) }
         return Effects.Out.DRAWN
     }
 }

@@ -36,6 +36,45 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
 
     private var result: Surface? = null
 
+    /** The part of the current effect's result that will be left of it ([begins]); null = all of it may be. */
+    private var cutTo: Rect? = null
+    /** The part of the current result with anything in it, when the effect told ([drewOnly]). */
+    private var drewIn: Rect? = null
+    /** The current effect may be repeated across a camera's view: there is more than one of it says. */
+    private var tiled = false
+
+    override fun begins(layer: Layer, cut: Boolean, tiled: Boolean) { cutTo = if (cut && !tiled && GpuFast.areas) layer.area else null; this.tiled = tiled }
+
+    override fun drewOnly(c: Canvas, ctx: ModContext, mask: Layer, reach: Float) {
+        if (GpuFast.areas && c === result?.canvas) drewIn = Areas.grown(mask.area, reach + 1f)
+    }
+
+    /**
+     * [block] draws into [c] for an effect that ends with [Out.DRAWN]: when [c] is its result, only
+     * where the layer it is cut to has anything. Its shader is then worked out there only.
+     */
+    fun inPlace(c: Canvas, block: () -> Unit) {
+        val a = cutTo?.takeIf { c === result?.canvas } ?: return block()
+        val n = c.save()
+        c.clipRect(a)
+        block()
+        c.restoreToCount(n)
+    }
+
+    /** What is drawn into [c] now lies where [src] has something. */
+    private fun onIt(src: Layer, c: Canvas) { if (GpuFast.areas && c === result?.canvas) drewIn = src.area }
+
+    /** [drawShader] for a [shader] that leaves clear pixels clear, whatever is around them (a recolor): worked out only where [src] has something. */
+    fun drawOnIt(src: Layer, shader: RuntimeShader, c: Canvas) {
+        val l = shaded(src, shader)
+        if (GpuFast.areas) (l as? NodeLayer)?.area = src.area
+        l.draw(c, 0f, 0f, null)
+        onIt(src, c)
+    }
+
+    /** [drawShader] for an effect that ends with [Out.DRAWN] ([inPlace]). */
+    fun drawInPlace(src: Layer, shader: RuntimeShader, c: Canvas) = inPlace(c) { drawShader(src, shader, c) }
+
     /** A failing effect on the GPU (e.g. a shader the driver will not compile) is logged once per type. */
     override fun onError(m: VisualMod, e: Throwable) {
         if (logged.add(m.type)) android.util.Log.w("GpuEffects", "effect ${m.type} failed on the GPU", e)
@@ -70,15 +109,16 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
      * [src] through [shader] into [c], or, while [ShaderChain.active] and [src] is a
      * [ShaderLayer], [shader] plugged onto it as this effect's result (no picture drawn). Only
      * for shaders that read `content` by position and nothing else (no layer size inside).
+     * [cut]: the effect ends with [Out.DRAWN] ([inPlace]); [onIt]: it leaves clear pixels clear ([drawOnIt]).
      */
-    fun drawLinked(src: Layer, shader: RuntimeShader, c: Canvas) {
+    fun drawLinked(src: Layer, shader: RuntimeShader, c: Canvas, cut: Boolean = false, onIt: Boolean = false) {
         val from = (src as? ShaderLayer)?.shader
         if (ShaderChain.active && from != null && c === result?.canvas && chained == null) {
             shader.setInputShader("content", from)
             chained = shader
             return
         }
-        shaded(src, shader).draw(c, 0f, 0f, null)
+        if (onIt) drawOnIt(src, shader, c) else if (cut) drawInPlace(src, shader, c) else shaded(src, shader).draw(c, 0f, 0f, null)
     }
 
     /** This effect's result is [shader] (layer pixels, no edge) when chaining; false = draw it as usual. */
@@ -91,7 +131,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     /** The current effect's result as a shader ([drawLinked], [startChain]); null = drawn into [result]. */
     private var chained: Shader? = null
 
-    override fun beginResult(): Canvas = surface().also { result = it; chained = null }.canvas
+    override fun beginResult(): Canvas = surface().also { result = it; chained = null; cutTo = null; drewIn = null; tiled = false }.canvas
 
     override fun dropResult() {
         result?.finish()
@@ -128,11 +168,16 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     }
 
     private fun finished(r: Surface, layer: Layer, clip: Boolean): Layer {
+        val a = layer.area?.takeIf { clip && GpuFast.areas }
         if (clip) {
+            // where the layer has nothing the result is cleared, the rest is cut to its shape
+            if (a != null) { Areas.clearAround(r.canvas, a, w, h); r.canvas.clipRect(a) }
             p2.reset(); p2.blendMode = BlendMode.DST_IN
             layer.draw(r.canvas, 0f, 0f, p2)
         }
-        return r.finish()
+        val out = r.finish()
+        (out as? NodeLayer)?.area = a ?: drewIn.takeIf { !tiled }
+        return out
     }
 
     override fun finishResult(layer: Layer, clip: Boolean): Layer? {
@@ -149,6 +194,9 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         if (GpuFast.direct && blend == ModBlend.REPLACE && a == 255) return res
         val s = surface()
         val lc = s.canvas
+        // both have nothing outside this
+        val area = if (GpuFast.areas) Areas.union(layer.area, res.area) else null
+        area?.let { lc.clipRect(it) }
         layer.draw(lc, 0f, 0f, null)
         p2.reset(); p2.isFilterBitmap = true
         if (blend == ModBlend.REPLACE) {
@@ -161,7 +209,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
             p2.blendMode = blendModeOf(blend)
         }
         res.draw(lc, 0f, 0f, p2)
-        return s.finish()
+        return s.finish().also { (it as? NodeLayer)?.area = area }
     }
 
     override fun scratchSurface(): Surface = surface()
@@ -192,7 +240,12 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         val rx = if (horiz) GpuShaders.blurRadius(sigma) else 0f
         val ry = if (vert) GpuShaders.blurRadius(sigma) else 0f
         if (rx <= 0f && ry <= 0f) return src
-        return withEffect(src, GpuShaders.blur(rx, ry))
+        return withEffect(src, GpuShaders.blur(rx, ry)).also { spread(it, src, rx, ry) }
+    }
+
+    /** [l] is [src] blurred by the radii [rx], [ry]: its area (none known when the edge is repeated past the layer). */
+    private fun spread(l: Layer, src: Layer, rx: Float, ry: Float) {
+        if (GpuFast.areas && !EdgeClamp.on) (l as? NodeLayer)?.area = Areas.grown(src.area, Areas.blurReach(rx), Areas.blurReach(ry))
     }
 
     private val white = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
@@ -201,6 +254,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         // the shape in white; blurred like a blur mask filter of that radius
         val p = Paint().apply { colorFilter = white }
         val l = withEffect(src, if (radius >= 0.5f) GpuShaders.blur(radius, radius) else null, p)
+        spread(l, src, if (radius >= 0.5f) radius else 0f, if (radius >= 0.5f) radius else 0f)
         return Mask(l, 0f, 0f)
     }
 
@@ -208,7 +262,12 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         paint.reset()
         paint.colorFilter = PorterDuffColorFilter(color or (0xFF shl 24), PorterDuff.Mode.SRC_IN)
         paint.alpha = a.coerceIn(0, 255)
+        // (this filter leaves clear pixels clear)
+        val a = mask.layer.area?.takeIf { GpuFast.areas }
+        val n = c.save()
+        a?.let { c.clipRect(it.left + mask.x + dx, it.top + mask.y + dy, it.right + mask.x + dx, it.bottom + mask.y + dy) }
         mask.layer.draw(c, mask.x + dx, mask.y + dy, paint)
+        c.restoreToCount(n)
         paint.colorFilter = null
     }
 
@@ -216,14 +275,14 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     override fun readBitmap(layer: Layer): Bitmap? {
         if (GpuFast.reads) {
             nodes.reads[layer]?.let { return it }
-            GpuFx.read(w, h) { gc -> layer.draw(gc, 0f, 0f, null) }?.let { r ->
+            GpuFx.flat((layer as? NodeLayer)?.node) { GpuFx.read(w, h) { gc -> layer.draw(gc, 0f, 0f, null) } }?.let { r ->
                 nodes.hold(r.picture, r.buffer, GpuFx::giveBack)
                 refill(layer, r.picture, 0, 0)
                 nodes.reads[layer] = r.pixels
                 return r.pixels
             }
         }
-        val bmp = GpuFx.render(w, h) { gc -> layer.draw(gc, 0f, 0f, null) } ?: return null
+        val bmp = GpuFx.flat((layer as? NodeLayer)?.node) { GpuFx.render(w, h) { gc -> layer.draw(gc, 0f, 0f, null) } } ?: return null
         refill(layer, bmp, 0, 0)
         if (GpuFast.reads) nodes.reads[layer] = bmp
         return bmp
@@ -293,7 +352,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     }
 
     override fun blocks(src: Layer, c: Canvas, block: Float) {
-        shaded(src, GpuShaders.blocks(w, h, block, 0)).draw(c, 0f, 0f, null)
+        drawInPlace(src, GpuShaders.blocks(w, h, block, 0), c)
     }
 
     /** This frame's distance searches ([GpuDistance.pack]). */
@@ -324,6 +383,8 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         val t0 = System.nanoTime()
         val sh = GpuFuse.shader(steps) ?: return null
         val l = shaded(ctx.layer, sh)
+        // each only recolors what is there: nothing is added around it
+        if (GpuFast.areas) (l as? NodeLayer)?.area = ctx.layer.area
         val run = mods.subList(i, end).filter { it.on && it.opacity > 0f }
         if (run.all { GpuDistance.keepsOutline(it, it.clip) }) sameOutline(ctx.layer, l, run.size)
         FramePerf.add("fx colors in one", System.nanoTime() - t0)
@@ -351,23 +412,33 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         return out to end
     }
 
-    override fun filtered(c: Canvas, ctx: ModContext, cm: ColorMatrix): Out = if (collecting) gives(GpuFuse.matrix(cm)) else super.filtered(c, ctx, cm)
+    override fun filtered(c: Canvas, ctx: ModContext, cm: ColorMatrix): Out = if (collecting) gives(GpuFuse.matrix(cm)) else {
+        // (one that leaves alpha alone leaves clear pixels clear; else the whole layer may be filled)
+        val a = cm.array
+        val clear = GpuFast.areas && a[15] == 0f && a[16] == 0f && a[17] == 0f && a[19] == 0f
+        val n = c.save()
+        if (clear) ctx.layer.area?.let { c.clipRect(it) }
+        super.filtered(c, ctx, cm)
+        c.restoreToCount(n)
+        if (clear) onIt(ctx.layer, c)
+        Out.DRAWN
+    }
 
     override fun posterize(ctx: ModContext, c: Canvas, n: Int): Out {
         if (collecting) return gives(GpuFuse.levels(n))
-        drawLinked(ctx.layer, GpuShaders.blocks(w, h, 0f, n), c)
+        drawLinked(ctx.layer, GpuShaders.blocks(w, h, 0f, n), c, onIt = true)
         return Out.DRAWN
     }
 
     override fun lutMap(ctx: ModContext, c: Canvas, lut: IntArray): Out {
         if (collecting) return gives(GpuShaders.lutPart(lut, 1f, 0, 1f))
-        drawLinked(ctx.layer, GpuShaders.lut(lut, 1f, 0, 1f), c)
+        drawLinked(ctx.layer, GpuShaders.lut(lut, 1f, 0, 1f), c, onIt = true)
         return Out.DRAWN
     }
 
     override fun curvesMap(ctx: ModContext, c: Canvas, tables: Array<IntArray>): Out {
         if (collecting) return gives(GpuShaders.curvesPart(tables))
-        drawLinked(ctx.layer, GpuShaders.curves(tables), c)
+        drawLinked(ctx.layer, GpuShaders.curves(tables), c, onIt = true)
         return Out.DRAWN
     }
 
@@ -394,7 +465,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         val n = m.i("speed")
         val step = if (n == 0) 0 else floor(ctx.t * n).toInt().mod(n)
         val levels = (12 - (a * 7).toInt()).coerceAtLeast(3)
-        drawLinked(ctx.layer, GpuShaders.deepFry(deepFryMatrix(a), m.p("noise") * 70f, levels, step), c)
+        drawLinked(ctx.layer, GpuShaders.deepFry(deepFryMatrix(a), m.p("noise") * 70f, levels, step), c, onIt = true)
         return Out.DRAWN
     }
 
@@ -402,13 +473,13 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         val lines = m.p("lines")
         val period = max(2, (h / 90f).roundToInt() * 2)
         val sh = GpuShaders.lut(vaporLut(m.i("speed") * ctx.t), m.p("amount"), if (lines > 0f) period else 0, 1f - lines * 0.6f)
-        shaded(ctx.layer, sh).draw(c, 0f, 0f, null)
+        drawOnIt(ctx.layer, sh, c)
         return Out.DRAWN
     }
 
     override fun jpeg(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val block = 1.5f + m.p("amount") * 0.035f * ctx.unit
-        shaded(ctx.layer, GpuShaders.blocks(w, h, block, m.i("levels").coerceAtLeast(2))).draw(c, 0f, 0f, null)
+        drawInPlace(ctx.layer, GpuShaders.blocks(w, h, block, m.i("levels").coerceAtLeast(2)), c)
         return Out.DRAWN
     }
 

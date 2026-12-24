@@ -71,7 +71,7 @@ private fun Effects.adjustMore(m: VisualMod, ctx: ModContext, c: Canvas): Effect
     )))
     val vib = m.p("vibrance"); val gam = m.p("gamma")
     if (vib == 0f && gam == 0f) return filtered(c, ctx, cm)
-    if (this is GpuEffects) GpuPixelOps.adjust(cm, 2f.pow(-gam), vib, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN }
+    if (this is GpuEffects) GpuPixelOps.adjust(cm, 2f.pow(-gam), vib, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     val s = tempSurface()
     paint.reset(); paint.isFilterBitmap = true; paint.colorFilter = ColorMatrixColorFilter(cm)
     ctx.layer.draw(s.canvas, 0f, 0f, paint)
@@ -113,7 +113,7 @@ private val BAYER4 = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 1
 private fun Effects.thresholdDither(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val lv = m.p("level"); val d = m.c("dark"); val l = m.c("light")
     val spread = 0.25f + m.p("soft")
-    if (this is GpuEffects) GpuPixelOps.thresholdDither(lv, spread, d, l, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN }
+    if (this is GpuEffects) GpuPixelOps.thresholdDither(lv, spread, d, l, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val v = src[y * w + x]
@@ -220,7 +220,7 @@ private fun Effects.pixelCells(m: VisualMod, ctx: ModContext, c: Canvas): Effect
     val shape = m.i("shape")
     val gap = m.p("gap") * 0.45f
     val sq3 = sqrt(3f)
-    if (this is GpuEffects) GpuPixelOps.pixelCells(cell, shape, gap, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN }
+    if (this is GpuEffects) GpuPixelOps.pixelCells(cell, shape, gap, w, h)?.let { drawInPlace(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val px = x + 0.5f; val py = y + 0.5f

@@ -37,12 +37,18 @@ object GpuFast {
     @Volatile var share = false
     /** The start of an effect stack that looks the same all loop long is drawn once ([FrameRenderer]), and Node stages read kept pictures where they are instead of copying them ([NodeGpu]). */
     @Volatile var still = false
+    /** A finished frame and a layer being kept are drawn straight into their buffer, not into a texture that is then copied into it ([GpuFx.flat]); the camera's result is the frame. */
+    @Volatile var flat = false
+    /** Layers know the part with anything in it ([Layer.area]): effects, blends and kept layers work on that part, not on the whole frame. */
+    @Volatile var areas = false
+    /** Elements with nothing to see in the frame (faded out, or outside it) are not drawn ([FrameRenderer]). On the CPU too. */
+    @Volatile var cull = false
     /** Shadow tendrils are drawn on the GPU. Always on, like most effects'; off only to compare (Settings → Debug). */
     @Volatile var tendrils = true
 
     fun set(same: Boolean, approximately: Boolean) {
         on = same; approximate = approximately
-        frames = same; reads = same; direct = same; still = same
+        frames = same; reads = same; direct = same; still = same; flat = same; areas = same; cull = same
         textures = approximately; mesh = approximately; light = approximately; passes = approximately
         fuse = approximately; share = approximately
     }

@@ -35,6 +35,9 @@ object GpuFuse {
         ModType.ADJUST, ModType.HUE_CYCLE, ModType.STROBE, ModType.INVERT_FLASH, ModType.POSTERIZE, ModType.GRADIENT_MAP, ModType.THRESHOLD, ModType.CURVES,
     )
 
+    /** [t] draws nothing but its layer in other colors. */
+    fun colors(t: ModType) = t in COLORS
+
     /** [m] may be part of a run (whether it really can is seen when it is asked for its [Part]). */
     fun may(m: VisualMod): Boolean = m.blend in BLENDS && m.spec.direction == null &&
         // (a strobe in a color draws that over the picture)
