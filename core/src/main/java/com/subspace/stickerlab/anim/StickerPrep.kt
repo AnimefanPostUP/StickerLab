@@ -10,14 +10,26 @@ import kotlin.math.sqrt
  * The sticker ready for drawing: [sticker] with the color key applied, and [keyMask] (alpha =
  * what the key removed) for patterns shown in the keyed-out area. Both have the same size.
  */
-class PreparedSticker(
-    val sticker: Bitmap, val keyMask: Bitmap?,
-    /** Text pictures: the long edge they were drawn for ([TextPictures.layout]). */ val edge: Int = 0,
+class PreparedSticker private constructor(
+    private val made: Lazy<Bitmap>, val width: Int, val height: Int, val keyMask: Bitmap?,
+    /** Text pictures: the long edge they were drawn for ([TextPictures.layout]). */ val edge: Int,
     /** A frame cut out of a spritesheet ([SpriteSheets.frame]): the whole prepared sheet (particles pick their own cells). */
-    val sheetOf: PreparedSticker? = null,
+    val sheetOf: PreparedSticker?,
     /** The sheet's grid and timing when this is one of its frames. */
-    val sheet: com.subspace.stickerlab.data.SpriteSheet? = null,
-)
+    val sheet: com.subspace.stickerlab.data.SpriteSheet?,
+) {
+    constructor(
+        sticker: Bitmap, keyMask: Bitmap?, edge: Int = 0, sheetOf: PreparedSticker? = null,
+        sheet: com.subspace.stickerlab.data.SpriteSheet? = null,
+    ) : this(lazyOf(sticker), sticker.width, sticker.height, keyMask, edge, sheetOf, sheet)
+
+    /** A picture of a known size that is only drawn ([make]) when it is first used ([com.subspace.stickerlab.art.ArtPictures]). */
+    constructor(width: Int, height: Int, edge: Int, make: () -> Bitmap) : this(lazy(make), width, height, null, edge, null, null)
+
+    val sticker: Bitmap get() = made.value
+    /** [sticker] exists already. */
+    val drawn: Boolean get() = made.isInitialized()
+}
 
 object StickerPrep {
     /**
