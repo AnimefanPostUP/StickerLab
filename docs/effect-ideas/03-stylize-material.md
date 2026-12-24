@@ -140,89 +140,89 @@
 # Material (80)
 
 ## Metals and minerals
-1. **Copper Patina** · `COPPER_PATINA` · pass — Orange copper with turquoise oxidation in the crevices.
-2. **Brass Polish** · `BRASS_POLISH` · pass — Warm yellow metal with sharp streak reflections.
-3. **Chrome Liquid** · `CHROME_LIQUID` · pass — Mirror metal that ripples as if molten.
-4. **Gunmetal** · `GUNMETAL` · pass — Dark bluish steel with subtle sheen.
-5. **Titanium Anodized** · `TITANIUM_ANODIZED` · pass — Rainbow-tinted metal from thin-film color.
-6. **Rose Gold** · `ROSE_GOLD` · pass — Soft pink metallic with bright specular edges.
-7. **Hammered Metal** · `HAMMERED_METAL` · pass — Dimpled metal surface with small bright dents.
-8. **Wrought Iron** · `WROUGHT_IRON` · pass — Black scrolled iron with a rough surface.
-9. **Rusted Steel Sheet** · `RUSTED_SHEET` · pass — Rust patches growing across a steel sheet over the loop.
-10. **Molten Metal** · `MOLTEN_METAL` · pass — Bright orange liquid with cooling black crust.
-11. **Mercury Pool** · `MERCURY_POOL` · pass — Quick-moving silver drops that merge and split.
-12. **Opal** · `OPAL` · pass — Milky stone with shifting rainbow flecks inside.
-13. **Obsidian** · `OBSIDIAN` · pass — Black volcanic glass with curved sharp reflections.
-14. **Amethyst Cluster** · `AMETHYST_CLUSTER` · pass — Purple crystal facets with bright points.
-15. **Emerald Cut** · `EMERALD_CUT` · pass — Deep green gem faces with step-cut reflections.
-16. **Lapis Lazuli** · `LAPIS_LAZULI` · pass — Deep blue stone with gold pyrite flecks.
-17. **Jade Carved** · `JADE_CARVED` · pass — Translucent green stone with soft inner glow.
-18. **Pearl Nacre** · `PEARL_NACRE` · pass — Soft iridescent shell sheen with pink and green shifts.
-19. **Amber Fossil** · `AMBER_FOSSIL` · pass — Honey translucent resin with tiny trapped specks.
-20. **Meteorite** · `METEORITE` · pass — Dark metal with a crystal Widmanstätten pattern.
+1. ✅ **Copper Patina** · `COPPER_PATINA` · pass — Orange copper with turquoise oxidation in the crevices.
+2. ✅ **Brass Polish** · `BRASS_POLISH` · pass — Warm yellow metal with sharp streak reflections.
+3. ✅ **Chrome Liquid** · `CHROME_LIQUID` · pass — Mirror metal that ripples as if molten.
+4. ✅ **Gunmetal** · `GUNMETAL` · pass — Dark bluish steel with subtle sheen.
+5. ✅ **Titanium Anodized** · `TITANIUM_ANODIZED` · pass — Rainbow-tinted metal from thin-film color.
+6. ✅ **Rose Gold** · `ROSE_GOLD` · pass — Soft pink metallic with bright specular edges.
+7. ✅ **Hammered Metal** · `HAMMERED_METAL` · pass — Dimpled metal surface with small bright dents.
+8. ✅ **Wrought Iron** · `WROUGHT_IRON` · pass — Black scrolled iron with a rough surface.
+9. ✅ **Rusted Steel Sheet** · `RUSTED_SHEET` · pass — Rust patches growing across a steel sheet over the loop.
+10. ✅ **Molten Metal** · `MOLTEN_METAL` · pass — Bright orange liquid with cooling black crust.
+11. ✅ **Mercury Pool** · `MERCURY_POOL` · pass — Quick-moving silver drops that merge and split.
+12. ✅ **Opal** · `OPAL` · pass — Milky stone with shifting rainbow flecks inside.
+13. ✅ **Obsidian** · `OBSIDIAN` · pass — Black volcanic glass with curved sharp reflections.
+14. ✅ **Amethyst Cluster** · `AMETHYST_CLUSTER` · pass — Purple crystal facets with bright points.
+15. ✅ **Emerald Cut** · `EMERALD_CUT` · pass — Deep green gem faces with step-cut reflections.
+16. ✅ **Lapis Lazuli** · `LAPIS_LAZULI` · pass — Deep blue stone with gold pyrite flecks.
+17. ✅ **Jade Carved** · `JADE_CARVED` · pass — Translucent green stone with soft inner glow.
+18. ✅ **Pearl Nacre** · `PEARL_NACRE` · pass — Soft iridescent shell sheen with pink and green shifts.
+19. ✅ **Amber Fossil** · `AMBER_FOSSIL` · pass — Honey translucent resin with tiny trapped specks.
+20. ✅ **Meteorite** · `METEORITE` · pass — Dark metal with a crystal Widmanstätten pattern.
 
 ## Soft and organic
-21. **Velvet** · `VELVET` · pass — Deep soft cloth with edge-bright rim light.
-22. **Satin** · `SATIN` · pass — Smooth fabric with long flowing sheen.
-23. **Corduroy** · `CORDUROY` · pass — Vertical ridged fabric with soft shading.
-24. **Burlap** · `BURLAP` · pass — Coarse woven sack texture with loose threads.
-25. **Wool Yarn** · `WOOL_YARN` · pass — Fuzzy twisted threads following the shape.
-26. **Crochet** · `CROCHET` · pass — Looped yarn stitches in rows with little gaps.
-27. **Terry Towel** · `TERRY_TOWEL` · pass — Loops of cotton with soft shadow between them.
-28. **Suede** · `SUEDE` · pass — Matte napped leather that changes shade when brushed.
-29. **Snakeskin** · `SNAKESKIN` · pass — Overlapping diamond scales with sheen.
-30. **Crocodile Leather** · `CROC_LEATHER` · pass — Embossed square plates with dark seams.
-31. **Cork Board** · `CORK_BOARD` · pass — Speckled tan cork with small holes.
-32. **Bamboo** · `BAMBOO` · pass — Pale green stalks with ring nodes and vertical grain.
-33. **Straw Weave** · `STRAW_WEAVE` · pass — Woven pale yellow strands with gaps.
-34. **Moss Fur** · `MOSS_FUR` · pass — Soft green tufts with a velvety top light.
-35. **Coral Reef** · `CORAL_REEF` · pass — Branching porous pink and orange surface.
-36. **Seashell Ridge** · `SEASHELL_RIDGE` · pass — Radial ridges with pearly shading.
-37. **Bone** · `BONE_MATERIAL` · pass — Pale porous surface with yellowed shadow areas.
-38. **Eggshell** · `EGGSHELL` · pass — Smooth speckled shell with hairline cracks.
-39. **Honeycomb** · `HONEYCOMB_MAT` · pass — Hex wax cells, partly filled with glowing honey.
-40. **Spider Silk** · `SPIDER_SILK` · pass — Fine glistening threads with tiny dew drops.
+21. ✅ **Velvet** · `VELVET` · pass — Deep soft cloth with edge-bright rim light.
+22. ✅ **Satin** · `SATIN` · pass — Smooth fabric with long flowing sheen.
+23. ✅ **Corduroy** · `CORDUROY` · pass — Vertical ridged fabric with soft shading.
+24. ✅ **Burlap** · `BURLAP` · pass — Coarse woven sack texture with loose threads.
+25. ✅ **Wool Yarn** · `WOOL_YARN` · pass — Fuzzy twisted threads following the shape.
+26. ✅ **Crochet** · `CROCHET` · pass — Looped yarn stitches in rows with little gaps.
+27. ✅ **Terry Towel** · `TERRY_TOWEL` · pass — Loops of cotton with soft shadow between them, with a flat woven band (Ruffles: the loops sway).
+28. ✅ **Suede** · `SUEDE` · pass — Matte napped leather that changes shade when brushed.
+29. ✅ **Snakeskin** · `SNAKESKIN` · pass — Overlapping diamond scales with sheen.
+30. ✅ **Crocodile Leather** · `CROC_LEATHER` · pass — Embossed square plates with dark seams.
+31. ✅ **Cork Board** · `CORK_BOARD` · pass — Speckled tan cork with small holes.
+32. ✅ **Bamboo** · `BAMBOO` · pass — Pale green stalks with ring nodes and vertical grain.
+33. ✅ **Straw Weave** · `STRAW_WEAVE` · pass — Woven pale yellow strands with gaps.
+34. ✅ **Moss Fur** · `MOSS_FUR` · pass — Soft green tufts with a velvety top light.
+35. ✅ **Coral Reef** · `CORAL_REEF` · pass — Branching porous pink and orange surface.
+36. ✅ **Seashell Ridge** · `SEASHELL_RIDGE` · pass — Radial ridges with pearly shading.
+37. ✅ **Bone** · `BONE_MATERIAL` · pass — Pale porous surface with yellowed shadow areas.
+38. ✅ **Eggshell** · `EGGSHELL` · pass — Smooth speckled shell with hairline cracks.
+39. ✅ **Honeycomb** · `HONEYCOMB_MAT` · pass — Hex wax cells, partly filled with glowing honey.
+40. ✅ **Spider Silk** · `SPIDER_SILK` · pass — Fine glistening threads with tiny dew drops.
 
 ## Plastics, glass and liquids
-41. **Matte Rubber** · `MATTE_RUBBER` · pass — Soft dark rubber with no gloss and slight squishy edges.
-42. **Silicone Soft** · `SILICONE_SOFT` · pass — Smooth translucent flexible surface.
-43. **Vinyl Record** · `VINYL_RECORD` · pass — Black grooved disc with rotating reflections.
-44. **Lego Plastic** · `LEGO_PLASTIC` · pass — Shiny hard ABS with crisp small highlights.
-45. **Frosted Acrylic** · `FROSTED_ACRYLIC` · pass — Translucent colored plastic with a blur inside.
-46. **Stained Glass Lead** · `STAINED_LEAD` · pass — Colored glass panes separated by dark lead lines.
-47. **Lava Glass** · `LAVA_GLASS` · pass — Glass with slow glowing swirls inside.
-48. **Blown Glass** · `BLOWN_GLASS` · pass — Thin curved glass with swirled color and bright rim.
-49. **Sea Glass** · `SEA_GLASS` · pass — Frosted, softly colored tumbled glass.
-50. **Jelly Cube** · `JELLY_CUBE` · pass — Wobbling translucent gel with inner glow.
-51. **Gelatin Wobble** · `GELATIN_WOBBLE` · warp — Gel surface that jiggles with a bright top.
-52. **Water Droplet Skin** · `WATER_DROPLET_SKIN` · pass — Beads of water refracting the image beneath.
-53. **Oil Slick** · `OIL_SLICK` · pass — Rainbow swirls on dark water.
-54. **Milk Pour** · `MILK_POUR` · pass — Creamy flow with soft lighting and folds.
-55. **Chocolate Melt** · `CHOCOLATE_MELT` · pass — Dark glossy chocolate with slowly sliding highlights.
-56. **Caramel Drip** · `CARAMEL_DRIP` · pass — Amber sauce running over the shape.
-57. **Wax Candle** · `WAX_CANDLE` · pass — Soft translucent wax with a warm inner glow.
-58. **Ice Cracked** · `ICE_CRACKED` · pass — Clear ice with white fracture lines and trapped bubbles.
-59. **Snow Powder** · `SNOW_POWDER` · pass — Soft white dusting in the upward-facing parts.
-60. **Cotton Candy** · `COTTON_CANDY` · pass — Fluffy pastel fibers with a feathery edge.
+41. ✅ **Matte Rubber** · `MATTE_RUBBER` · pass — Soft dark rubber with no gloss and slight squishy edges.
+42. ✅ **Silicone Soft** · `SILICONE_SOFT` · pass — Smooth translucent flexible surface.
+43. ✅ **Vinyl Record** · `VINYL_RECORD` · pass — Black grooved disc with rotating reflections.
+44. ✅ **Lego Plastic** · `LEGO_PLASTIC` · pass — Shiny hard ABS with crisp small highlights.
+45. ✅ **Frosted Acrylic** · `FROSTED_ACRYLIC` · pass — Translucent colored plastic with a blur inside.
+46. ✅ **Stained Glass Lead** · `STAINED_LEAD` · pass — Colored glass panes separated by dark lead lines.
+47. ✅ **Lava Glass** · `LAVA_GLASS` · pass — Glass with slow glowing swirls inside.
+48. ✅ **Blown Glass** · `BLOWN_GLASS` · pass — Thin curved glass with swirled color and bright rim.
+49. ✅ **Sea Glass** · `SEA_GLASS` · pass — Frosted, softly colored tumbled glass.
+50. ✅ **Jelly Cube** · `JELLY_CUBE` · pass — Wobbling translucent gel with inner glow.
+51. ✅ **Gelatin Wobble** · `GELATIN_WOBBLE` · warp — Gel surface that jiggles with a bright top.
+52. ✅ **Water Droplet Skin** · `WATER_DROPLET_SKIN` · pass — Beads of water refracting the image beneath.
+53. ✅ **Oil Slick** · `OIL_SLICK` · pass — Rainbow swirls on dark water.
+54. ✅ **Milk Pour** · `MILK_POUR` · pass — Creamy flow with soft lighting and folds.
+55. ✅ **Chocolate Melt** · `CHOCOLATE_MELT` · pass — Dark glossy chocolate with slowly sliding highlights.
+56. ✅ **Caramel Drip** · `CARAMEL_DRIP` · pass — Amber sauce running over the shape.
+57. ✅ **Wax Candle** · `WAX_CANDLE` · pass — Soft translucent wax with a warm inner glow.
+58. ✅ **Ice Cracked** · `ICE_CRACKED` · pass — Clear ice with white fracture lines and trapped bubbles.
+59. ✅ **Snow Powder** · `SNOW_POWDER` · pass — Soft white dusting in the upward-facing parts.
+60. ✅ **Cotton Candy** · `COTTON_CANDY` · pass — Fluffy pastel fibers with a feathery edge.
 
 ## Man-made surfaces
-61. **Cardboard Corrugated** · `CARDBOARD_CORRUGATED` · pass — Ridged brown board with torn layers showing.
-62. **Brick Wall** · `BRICK_WALL` · pass — Rows of brick and mortar tinted by the image.
-63. **Tile Floor** · `TILE_FLOOR` · pass — Ceramic square tiles with grout lines.
-64. **Asphalt Road** · `ASPHALT_ROAD` · pass — Dark gravelly surface with faded lane paint.
-65. **Chain Link Weave** · `CHAIN_LINK_WEAVE` · pass — Diamond wire mesh with highlights on each link.
-66. **Chainmail** · `CHAINMAIL` · pass — Small interlocked metal rings.
-67. **Carbon Fiber** · `CARBON_FIBER` · pass — Black woven twill with a shifting glossy sheen.
-68. **Circuit Silicon** · `SILICON_WAFER` · pass — Rainbow-reflective chip surface with tiny geometry.
-69. **Neon Acrylic Sign** · `NEON_ACRYLIC` · pass — Edge-lit transparent plastic with a glowing outline.
-70. **LED Strip Wrap** · `LED_STRIP_WRAP` · pass — Rows of tiny lit LEDs on a dark base.
-71. **Paper Bag** · `PAPER_BAG` · pass — Crinkled kraft paper with soft folds.
-72. **Tissue Paper** · `TISSUE_PAPER` · pass — Thin translucent layers with crumpled lines.
-73. **Origami Foil** · `ORIGAMI_FOIL` · pass — Folded shiny paper with sharp creases.
-74. **Wallpaper Peeling** · `WALLPAPER_PEEL` · pass — Faded printed paper curling from the walls.
-75. **Graffiti Wall** · `GRAFFITI_WALL` · pass — Rough concrete with layered spray tags.
-76. **Chalk Pavement** · `CHALK_PAVEMENT` · pass — Bright chalk lines on gray concrete.
-77. **Embossed Seal** · `EMBOSSED_SEAL` · pass — Paper stamped with raised shapes and no ink.
-78. **Debossed Leather** · `DEBOSSED_LEATHER` · pass — Pressed-in image on brown leather with dark edges.
-79. **Gold Leaf** · `GOLD_LEAF` · pass — Thin cracked gold flakes with uneven coverage.
-80. **Porcelain** · `PORCELAIN` · pass — Smooth white glaze with fine crackle and blue painted accents.
+61. ✅ **Cardboard Corrugated** · `CARDBOARD_CORRUGATED` · pass — Ridged brown board with torn layers showing.
+62. ✅ **Brick Wall** · `BRICK_WALL` · pass — Rows of brick and mortar tinted by the image.
+63. ✅ **Tile Floor** · `TILE_FLOOR` · pass — Ceramic square tiles with grout lines.
+64. ✅ **Asphalt Road** · `ASPHALT_ROAD` · pass — Dark gravelly surface with faded lane paint.
+65. ✅ **Chain Link Weave** · `CHAIN_LINK_WEAVE` · pass — Diamond wire mesh with highlights on each link.
+66. ✅ **Chainmail** · `CHAINMAIL` · pass — Small interlocked metal rings.
+67. ✅ **Carbon Fiber** · `CARBON_FIBER` · pass — Black woven twill with a shifting glossy sheen.
+68. ✅ **Circuit Silicon** · `SILICON_WAFER` · pass — Rainbow-reflective chip surface with tiny geometry.
+69. ✅ **Neon Acrylic Sign** · `NEON_ACRYLIC` · pass — Edge-lit transparent plastic with a glowing outline.
+70. ✅ **LED Strip Wrap** · `LED_STRIP_WRAP` · pass — Rows of tiny lit LEDs on a dark base.
+71. ✅ **Paper Bag** · `PAPER_BAG` · pass — Crinkled kraft paper with soft folds.
+72. ✅ **Tissue Paper** · `TISSUE_PAPER` · pass — Thin translucent layers with crumpled lines.
+73. ✅ **Origami Foil** · `ORIGAMI_FOIL` · pass — Folded shiny paper with sharp creases.
+74. ✅ **Wallpaper Peeling** · `WALLPAPER_PEEL` · pass — Faded printed paper curling from the walls.
+75. ✅ **Graffiti Wall** · `GRAFFITI_WALL` · pass — Rough concrete with layered spray tags.
+76. ✅ **Chalk Pavement** · `CHALK_PAVEMENT` · pass — Bright chalk lines on gray concrete (Boil: how often the strokes are redrawn).
+77. ✅ **Embossed Seal** · `EMBOSSED_SEAL` · pass — Paper stamped with raised shapes and no ink (Light: how often the light rocks).
+78. ✅ **Debossed Leather** · `DEBOSSED_LEATHER` · pass — Pressed-in image on brown leather with dark edges.
+79. ✅ **Gold Leaf** · `GOLD_LEAF` · pass — Thin cracked gold flakes with uneven coverage.
+80. ✅ **Porcelain** · `PORCELAIN` · pass — Smooth white glaze with fine crackle and blue painted accents.
