@@ -404,3 +404,12 @@ scene for a write on the camera), on the CPU, and are kept per document and size
 preview does not wait for them: until they are done, each frame reads what the one before it wrote.
 Memory: one frame-sized picture per buffer and frame.
 
+**Trail** is that loop in one node; it keeps a buffer of its own per element.
+
+## The element as data
+
+**Element info** also gives where the element is now (Position, Rotation, Scale, Size, Opacity) and
+its Index / Count among the scene's elements; **Element motion** gives how it moved over a window
+(Move, Speed, Direction, Spin, Growth). Effects using these are drawn anew every frame.
+**Displace** pushes an image by another one: its red / green, or its brightness slopes.
+

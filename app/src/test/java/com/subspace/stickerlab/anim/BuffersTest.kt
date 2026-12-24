@@ -99,4 +99,57 @@ class BuffersTest {
         val was = shot(doc(emptyList()), 2)
         assertEquals(0, differ(shot(d, 3), was).let { if (it < 40) 0 else it })
     }
+
+    private fun out(g: List<GNode>, l: List<GLink>) = NodeGraph(g + GNode("o", NodeLib.OUTPUT), l)
+
+    @Test fun theTrailNodeDoesItInOne() {
+        val g = out(listOf(GNode("t", NodeLib.TRAIL)), listOf(GLink("t", "color", "o", "color")))
+        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, blend = ModBlend.REPLACE, clip = false)
+        val plain = covered(shot(doc(emptyList()), 3))
+        val with = covered(shot(doc(listOf(m)), 3))
+        assertTrue("$plain < $with", with > plain * 1.5)
+        // a copy of the element keeps its own: neither shows the other's trail
+        val one = doc(listOf(m)).elements[0]
+        val still = one.copy(id = "b", motion = MotionSettings(), transform = Transform(x = 0.15f, y = 0.15f, size = 0.1f))
+        val both = doc(listOf(m)).copy(elements = listOf(one, still))
+        val alone = doc(listOf(m)).copy(elements = listOf(still))
+        val a = shot(both, 3); val b = shot(alone, 3)
+        for (y in 0 until n / 4) for (x in 0 until n / 4) assertEquals(Color.alpha(b.getPixel(x, y)), Color.alpha(a.getPixel(x, y)))
+    }
+
+    @Test fun displacePushesTheImage() {
+        // a plain red map: everything moves right by half of Strength
+        val g = out(
+            listOf(GNode("e", "element"), GNode("c", "rgb"), GNode("b", "bake"), GNode("d", NodeLib.DISPLACE)),
+            listOf(GLink("e", "color", "d", "image"), GLink("c", "color", "b", "color"), GLink("b", "image", "d", "map"), GLink("d", "color", "o", "color")),
+        )
+        val m = VisualMod.create(ModType.NODE_FX).copy(
+            graph = g, blend = ModBlend.REPLACE, clip = false, params = mapOf("d.x" to 0.25f, "d.y" to 0f), colors = mapOf("c.color" to 0xFFFF8080.toInt()),
+        )
+        fun left(bm: Bitmap): Int { for (x in 0 until n) for (y in 0 until n) if (Color.alpha(bm.getPixel(x, y)) > 128) return x; return n }
+        val moved = left(shot(doc(listOf(m)), 0)) - left(shot(doc(emptyList()), 0))
+        assertTrue("moved $moved", moved in 22..26)
+    }
+
+    @Test fun theElementTellsWhereItIsAndHowItMoves() {
+        // the color says: red = x in the frame, green = how far it moved
+        val g = out(
+            listOf(GNode("i", ElementNow.INFO), GNode("mv", ElementNow.MOTION), GNode("sx", "separate_xyz"), GNode("c", "combine_color"), GNode("e", "element"), GNode("a", "set_alpha")),
+            listOf(
+                GLink("i", "position", "sx", "vector"), GLink("sx", "x", "c", "r"), GLink("mv", "speed", "c", "g"),
+                GLink("c", "color", "a", "color"), GLink("e", "alpha", "a", "alpha"), GLink("a", "color", "o", "color"),
+            ),
+        )
+        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, blend = ModBlend.REPLACE, clip = false)
+        fun seen(bm: Bitmap): Pair<Float, Int> {
+            var sx = 0L; var c = 0; var col = 0
+            for (y in 0 until n) for (x in 0 until n) if (Color.alpha(bm.getPixel(x, y)) > 250) { sx += x; c++; col = bm.getPixel(x, y) }
+            return sx / c.toFloat() / n to col
+        }
+        for (i in listOf(0, 2, 5)) {
+            val (x, col) = seen(shot(doc(listOf(m)), i))
+            assertEquals("x of frame $i", x, Color.red(col) / 255f, 0.06f)
+            assertTrue("speed of frame $i: ${Color.green(col)}", Color.green(col) > 5)
+        }
+    }
 }

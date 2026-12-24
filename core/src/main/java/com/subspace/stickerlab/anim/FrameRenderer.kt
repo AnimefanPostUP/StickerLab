@@ -1180,6 +1180,15 @@ class FrameRenderer(
     }
 
     /** The camera's effects context on the finished scene [layer]. */
+    private fun elementNow(ev: SceneEval, el: Element): ElementNow {
+        val shown = ev.doc.elements.filter { ev.doc.shown(it) }
+        return ElementNow(el.id, shown.indexOfFirst { it.id == el.id }.coerceAtLeast(0), shown.size) { tt ->
+            val e = if (tt == ev.t) ev else SceneEval(ev.base, tt, ev.size, ev.source, ev, ev.warped)
+            val st = e.state(el.id) ?: return@ElementNow null
+            ElementNow.values(st.world, st.rest, st.hw, st.hh, e.s, e.doc.opacityOf(st.el))
+        }
+    }
+
     private fun cameraContext(ev: SceneEval, layer: Layer, t: Float, drawBase: (Float, Canvas, Paint) -> Unit): ModContext {
         val s = inner.toFloat()
         val o = over.toFloat()
@@ -1193,7 +1202,7 @@ class FrameRenderer(
             seed = cam.id.hashCode(),
             pivot = if (cam.pivot.on) PointF(o + cam.pivot.x * s, o + cam.pivot.y * s) else null,
             frame = frame,
-        )
+        ).also { it.element = ElementNow(cam.id) }
     }
 
     private fun renderCpu(src: StickerSource, doc: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean, cameraView: Boolean) {
@@ -2008,6 +2017,7 @@ class FrameRenderer(
             frame = RectF(o, o, o + f, o + f),
         )
         ctx.need = over / f
+        ctx.element = elementNow(ev, el)
         ctx.sceneDepth = { below -> elementDepth(ev, el.id, below, gpu, edge, q.toFloat(), onScreen = true) }
         val grabs = GrabPass.current.get() as? GrabScope
         val before = grabs?.onScreen
@@ -2212,7 +2222,7 @@ class FrameRenderer(
         // the document as edited: curve-driven values differ at every time but are no edit
         val base = ev.base
         // live physics: every frame is new
-        if (base.livePose != null || Buffers.reads(el.mods)) return false
+        if (base.livePose != null || Buffers.fresh(el.mods)) return false
         if (baseKeysDoc !== base) {
             baseKeys = if (keysDoc === base) keys else SharedWork.keys(base)
             baseKeysDoc = base
@@ -2404,7 +2414,7 @@ class FrameRenderer(
             return drawElementNow(ev, st, t, gpu)?.also { if (it.first is NodeLayer) sh.elements[key] = it }
         }
         // a chained background is only a shader: nothing worth keeping
-        if (!gpu || !keepLayers || !LayerCache.available || chainable(st.el) || Buffers.reads(st.el.mods)) return drawElementNow(ev, st, t, gpu)
+        if (!gpu || !keepLayers || !LayerCache.available || chainable(st.el) || Buffers.fresh(st.el.mods)) return drawElementNow(ev, st, t, gpu)
         val key = FramePerf.time("layer keys") { elementKey(ev, st) }
         LayerCache.get(key, nodes.pins)?.let { return it.layer to it.pad }
         // being changed right now (a slider dragged): the next change makes it stale before any
@@ -2554,6 +2564,7 @@ class FrameRenderer(
             // seen through a moving / zooming camera: what it sees (layer pixels)
             view = if (isBg || (camRoom > 0 && el.kind.pictured)) bgView?.let { v -> RectF(0f, 0f, s, s).also { MatrixMath.inverse(v).mapRect(it); it.offset(o, o) } } else null,
         )
+        ctx.element = elementNow(ev, el)
         ctx.need = screenNeed / inner.toFloat()
         ctx.sceneDepth = { below -> elementDepth(ev, el.id, below, gpu, edge, o) }
         // the element after only its first [at] effects, when that is kept: as the start of its
@@ -2578,7 +2589,7 @@ class FrameRenderer(
             return null
         }
         // (kept starts of the stack were drawn without what the effects on top read past the frame)
-        val mayReuse = gpu && keepLayers && !chainTry && !Buffers.reads(active) && sampled == 0 && sheet == null && LayerHistory.ontoKept && LayerCache.available && !LayerCache.paused
+        val mayReuse = gpu && keepLayers && !chainTry && !Buffers.fresh(active) && sampled == 0 && sheet == null && LayerHistory.ontoKept && LayerCache.available && !LayerCache.paused
         // the most of the first [most] effects that is kept already, and how many those are
         fun longestKept(most: Int): Pair<Layer, Int>? {
             if (!mayReuse || most < 1 || !LayerCache.holds(el.id)) return null

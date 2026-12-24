@@ -234,6 +234,9 @@ object NodeLib {
     /** Keep a picture for the next frame, and give it back there ([Buffers]). */
     const val BUFFER_WRITE = "buffer_write"
     const val BUFFER_READ = "buffer_read"
+    /** A buffer and what is done with it in one node. */
+    const val TRAIL = "trail"
+    const val DISPLACE = "displace"
     const val REROUTE = "reroute"
     /** The Preview node: what is linked into it is shown alone (made by tapping an output's socket). */
     const val VIEWER = "viewer"
@@ -295,6 +298,54 @@ object NodeLib1 {
                     val m = ir.clamp01(f("mask"))
                     bake(rgba(d, d, d, if (linked("mask")) m else ir.mul(m, here(layerImg()).w)))
                 }
+            },
+            NodeDef(
+                ElementNow.MOTION, "Element motion", NodeCat.INPUT,
+                "How the element moved over the Window. Move: by how much (element units), Speed: how far, Direction: which way in degrees (0 = right, 90 = down), Spin: degrees turned, Growth: change of scale.",
+                emptyList(), listOf(vOut("move", "Move"), fOut("speed", "Speed"), fOut("angle", "Direction"), fOut("spin", "Spin"), fOut("growth", "Growth")),
+                listOf(choice("window", "Window", 1, "1/48 loop", "1/24 loop", "1/12 loop", "1/6 loop")),
+            ) {
+                fun d(i: Int) = ir.input(InSrc.Data(node.id, i))
+                out("move") { ir.vec(d(0), d(1)) }
+                outF("speed") { d(2) }
+                outF("angle") { d(3) }
+                outF("spin") { d(4) }
+                outF("growth") { d(5) }
+            },
+            NodeDef(
+                NodeLib.TRAIL, "Trail", NodeCat.SPECIAL,
+                "Leaves the image behind: what it showed the frame before, moved, grown, turned, blurred and faded, with the image on top. Keep: how much stays each frame. " +
+                    "Move: per frame, in element units. The loop is run once before the one that is shown, so it starts where it ends. Plug Element motion in to shape it by how the element moves.",
+                listOf(
+                    iIn(), fIn("keep", "Keep", 0.8f, 0f, 0.99f), vIn("move", "Move"), fIn("grow", "Grow", 0f, -0.5f, 0.5f, 0.005f),
+                    fIn("turn", "Turn", 0f, -180f, 180f, 0.5f), fIn("blur", "Blur", 0f, 0f, 0.3f, 0.002f, uniform = true),
+                ),
+                listOf(iOut(), cOut("color", "Color"), fOut("alpha", "Alpha")),
+                listOf(choice("mix", "Mix", 0, "Image on top", "Add (glow)")),
+            ) {
+                val mixed by lazy {
+                    var before = ir.image(ImgSrc.Buffer(Buffers.TRAIL + node.id))
+                    val r = ir.mul(uni("blur"), unit)
+                    if (linked("blur") || f("blur") != c(0f)) before = blur(before, r, r)
+                    // where this pixel's color was the frame before
+                    val move = v("move")
+                    val x = ir.sub(ir.sub(px, b(NodeBuiltin.CX)), ir.mul(move.x, unit))
+                    val y = ir.sub(ir.sub(py, b(NodeBuiltin.CY)), ir.mul(move.y, unit))
+                    val (rx, ry) = rot(x, y, deg(ir.sub(c(0f), f("turn"))))
+                    val z = ir.max(ir.add(c(1f), f("grow")), c(0.05f))
+                    val (ix, iy) = layerToImg(before, ir.add(b(NodeBuiltin.CX), ir.div(rx, z)), ir.add(b(NodeBuiltin.CY), ir.div(ry, z)))
+                    val old = sample(before, ix, iy)
+                    val new = here(img("image"))
+                    val oa = ir.mul(old.w, ir.clamp01(f("keep")))
+                    val add = prop("mix") == 1
+                    val ba = if (add) oa else ir.mul(oa, ir.sub(c(1f), new.w))
+                    val a = ir.add(new.w, ba)
+                    fun ch(n: Int, o: Int) = ir.div(ir.add(ir.mul(n, new.w), ir.mul(o, ba)), ir.max(a, c(1e-4f)))
+                    V(ch(new.x, old.x), ch(new.y, old.y), ch(new.z, old.z), ir.clamp01(a))
+                }
+                outImg("image") { bake(mixed) }
+                out("color") { mixed }
+                outF("alpha") { mixed.w }
             },
             NodeDef(
                 NodeLib.BUFFER_WRITE, "Buffer write", NodeCat.SPECIAL,
@@ -388,9 +439,24 @@ object NodeLib1 {
                 out("color") { col("color") }
             },
             NodeDef(
-                "info", "Element info", NodeCat.INPUT, "Random: a number 0..1 that differs per element and particle. Aspect: width / height of the element. Center: the anchor in UV.",
-                emptyList(), listOf(fOut("random", "Random"), fOut("aspect", "Aspect"), vOut("center", "Center")),
+                "info", "Element info", NodeCat.INPUT,
+                "Random: a number 0..1 that differs per element and particle. Aspect: width / height of the element. Center: the anchor in UV. " +
+                    "As it is now: Position (of its anchor) and Size as shares of the frame, Rotation in degrees, Scale of its motion (1 = as placed), Opacity. " +
+                    "Index / Count: its place among the scene's elements (0 = the lowest) and how many there are. These are 0 on the camera.",
+                emptyList(), listOf(
+                    fOut("random", "Random"), fOut("aspect", "Aspect"), vOut("center", "Center"),
+                    vOut("position", "Position"), fOut("rotation", "Rotation"), fOut("scale", "Scale"), vOut("size", "Size"),
+                    fOut("opacity", "Opacity"), fOut("index", "Index"), fOut("count", "Count"),
+                ),
             ) {
+                fun d(i: Int) = ir.input(InSrc.Data(node.id, i))
+                out("position") { ir.vec(d(0), d(1)) }
+                outF("rotation") { d(2) }
+                outF("scale") { d(3) }
+                out("size") { ir.vec(d(4), d(5)) }
+                outF("opacity") { d(6) }
+                outF("index") { d(7) }
+                outF("count") { d(8) }
                 outF("random") { ir.hash(seed, c(7.31f), c(1.7f)) }
                 outF("aspect") { ir.div(b(NodeBuiltin.BW), b(NodeBuiltin.BH)) }
                 out("center") {

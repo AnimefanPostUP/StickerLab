@@ -101,6 +101,10 @@ frame before. Read it, make it a little fainter, put the element on top (**Alpha
 again: the element leaves a trail, and the loop has no jump. While the finished version is being worked
 out, the editor shows a first pass.
 
+The **Trail** node does the same in one step. **Displace** bends a picture by another one (heat haze,
+water, shockwaves). **Element motion** and **Element info** tell an effect where the element is and how
+it moves, for example to smear it only while it is fast.
+
 For the full node reference see [docs/node-system.md](../node-system.md).
 
 Next: [Reuse →](06-reuse.md)

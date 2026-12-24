@@ -510,6 +510,42 @@ object NodeLib2 {
                 outImg("image") { bake(col("color")) }
             },
             NodeDef(
+                NodeLib.DISPLACE, "Displace", NodeCat.FILTER,
+                "Pushes the image around by another one (Map; Strength in element units). Color: red moves it right, green down, 50% gray not at all. " +
+                    "Slope: along the map's brightness slopes, for glass, water and shockwaves (Detail: how wide a slope is looked at).",
+                listOf(
+                    iIn(), iIn("map", "Map"), fIn("x", "Strength X", 0.1f, -2f, 2f, 0.005f), fIn("y", "Strength Y", 0.1f, -2f, 2f, 0.005f),
+                    fIn("detail", "Detail", 0.02f, 0.002f, 0.3f, 0.002f, uniform = true),
+                ),
+                listOf(iOut(), cOut("color", "Color"), fOut("alpha", "Alpha")),
+                listOf(choice("kind", "Map as", 0, "Color", "Slope")),
+            ) {
+                val pushed by lazy {
+                    val map = img("map")
+                    fun at(dx: Int, dy: Int): V { val (x, y) = layerToImg(map, ir.add(px, dx), ir.add(py, dy)); return sample(map, x, y) }
+                    val ox: Int
+                    val oy: Int
+                    if (prop("kind") == 1) {
+                        val d = ir.max(ir.mul(uni("detail"), unit), c(1f))
+                        fun height(dx: Int, dy: Int): Int { val s = at(dx, dy); return ir.mul(ir.add(ir.add(ir.mul(s.x, c(0.299f)), ir.mul(s.y, c(0.587f))), ir.mul(s.z, c(0.114f))), s.w) }
+                        val zero = c(0f); val back = ir.sub(zero, d)
+                        ox = ir.sub(height(d, zero), height(back, zero))
+                        oy = ir.sub(height(zero, d), height(zero, back))
+                    } else {
+                        val s = at(c(0f), c(0f))
+                        ox = ir.mul(ir.sub(ir.mul(s.x, c(2f)), c(1f)), s.w)
+                        oy = ir.mul(ir.sub(ir.mul(s.y, c(2f)), c(1f)), s.w)
+                    }
+                    // the color comes from the other side, so that the image moves along the offset
+                    val im = img("image")
+                    val (x, y) = layerToImg(im, ir.sub(px, ir.mul(ir.mul(ox, f("x")), unit)), ir.sub(py, ir.mul(ir.mul(oy, f("y")), unit)))
+                    sample(im, x, y)
+                }
+                outImg("image") { bake(pushed) }
+                out("color") { pushed }
+                outF("alpha") { pushed.w }
+            },
+            NodeDef(
                 "filter", "Filter", NodeCat.FILTER, "3 × 3 filters: edges (Sobel, Laplace), sharpen, emboss, soften. Distance: how far apart the taps are.",
                 listOf(iIn(), fIn("dist", "Distance", 0.006f, 0f, 0.2f, 0.001f, uniform = true), fIn("fac", "Factor", 1f, 0f, 1f)),
                 listOf(cOut("color", "Color")),

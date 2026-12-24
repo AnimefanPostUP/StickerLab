@@ -28,26 +28,35 @@ object Buffers {
     class Write(val name: String, val el: Element)
 
     fun writes(el: Element): List<Write> {
-        if (el.mods.none { has(it, NodeLib.BUFFER_WRITE) }) return emptyList()
+        if (el.mods.none(::writing)) return emptyList()
         // (in the scene: screen space effects are drawn apart, and what is stored is the element's own picture)
         val mods = el.mods.map { it.copy(screen = false) }
         return mods.flatMapIndexed { i, m ->
-            if (!has(m, NodeLib.BUFFER_WRITE)) emptyList()
-            else m.graph!!.nodes.filter { it.type == NodeLib.BUFFER_WRITE && !it.muted && it.ref.isNotBlank() }.map { n ->
+            if (!writing(m)) emptyList()
+            else m.graph!!.nodes.filter { !it.muted && (it.type == NodeLib.TRAIL || it.type == NodeLib.BUFFER_WRITE && it.ref.isNotBlank()) }.map { n ->
                 val only = m.copy(
                     opacity = 1f, clip = false, blend = ModBlend.REPLACE,
                     space = if (m.space == ModSpace.PER_PARTICLE) ModSpace.SYSTEM else m.space, graph = m.graph.copy(view = n.id),
                 )
-                Write(n.ref, el.copy(mods = mods.subList(0, i) + only))
+                Write(if (n.type == NodeLib.TRAIL) trail(el.id, m.id, n.id) else n.ref, el.copy(mods = mods.subList(0, i) + only))
             }
         }
     }
 
     private fun has(m: VisualMod, type: String) = m.on && m.type == ModType.NODE_FX && m.graph?.nodes?.any { it.type == type && !it.muted } == true
 
-    fun reads(mods: List<VisualMod>) = mods.any { has(it, NodeLib.BUFFER_READ) }
+    private fun writing(m: VisualMod) = has(m, NodeLib.BUFFER_WRITE) || has(m, NodeLib.TRAIL)
 
-    fun used(doc: AnimDoc) = (doc.elements + doc.camera).any { el -> el.mods.any { has(it, NodeLib.BUFFER_WRITE) } }
+    /** The buffer a Trail node keeps for itself (its own per element, so a copied element has its own). */
+    fun trail(element: String, mod: String, node: String) = "$TRAIL$element/$mod/$node"
+    const val TRAIL = "\u0001trail:"
+
+    fun reads(mods: List<VisualMod>) = mods.any { has(it, NodeLib.BUFFER_READ) || has(it, NodeLib.TRAIL) }
+
+    /** What these draw is new every frame, though no setting changes: no layer of it is kept. */
+    fun fresh(mods: List<VisualMod>) = reads(mods) || ElementNow.followed(mods)
+
+    fun used(doc: AnimDoc) = (doc.elements + doc.camera).any { el -> el.mods.any(::writing) }
 
     /** The Buffer write names of the scene, for the read node's pick. */
     fun names(doc: AnimDoc): List<Pair<String, Element>> = (doc.elements + doc.camera).flatMap { el ->

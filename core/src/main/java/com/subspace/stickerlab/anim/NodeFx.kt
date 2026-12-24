@@ -218,7 +218,9 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
 
     /** Draws what Buffer read image [name] gives into [c] (layer pixels); nothing when nothing was written. */
     fun drawBuffer(c: Canvas, name: String) {
-        val b = Buffers.reading.get()?.get(name) ?: return
+        // (a Trail node's own: by the element and effect it is on)
+        val of = if (name.startsWith(Buffers.TRAIL)) Buffers.trail(ctx.element?.id.orEmpty(), m.id, name.removePrefix(Buffers.TRAIL)) else name
+        val b = Buffers.reading.get()?.get(of) ?: return
         c.drawBitmap(b, null, ctx.frame, Paint(Paint.FILTER_BITMAP_FLAG))
     }
 
