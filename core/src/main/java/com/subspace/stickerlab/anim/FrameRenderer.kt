@@ -1925,7 +1925,7 @@ class FrameRenderer(
 
     /** How far past the frame (px) the screen effects [screen] of [el] read it. */
     private fun screenReach(el: Element, screen: List<com.subspace.stickerlab.data.VisualMod>): Int =
-        if (screen.isEmpty()) 0 else ceil(SampleReach.of(screen, { SampleReach.Area.frame(el.id.hashCode()) }) * inner / 8f).toInt() * 8
+        if (screen.isEmpty() || el.kind.pictured && el.mods.none(::paintsAround)) 0 else ceil(SampleReach.of(screen, { SampleReach.Area.frame(el.id.hashCode()) }) * inner / 8f).toInt() * 8
 
     /**
      * [item]'s finished layer [drawn] put through the camera's view into a frame-sized picture,
