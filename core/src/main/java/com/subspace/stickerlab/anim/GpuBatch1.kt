@@ -1,0 +1,64 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.RuntimeShader
+import com.subspace.stickerlab.anim.GpuGen.Port
+import com.subspace.stickerlab.anim.GpuGen.color4
+import com.subspace.stickerlab.anim.GpuGen.f4
+import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
+import com.subspace.stickerlab.data.ModType
+
+/** The GPU ports of `ext/Batch1AFx.kt` and `ext/Batch1BFx.kt` (the CPU kernels are the reference). */
+object GpuBatch1 {
+    val RECOLORS: Map<ModType, Port> by lazy { GpuBatch1_A.RECOLORS + GpuBatch1_B.RECOLORS }
+    val MASKS: Map<ModType, Port> = emptyMap()
+    val WARPS: Map<ModType, Port> = emptyMap()
+    val PASS: Map<ModType, Port> by lazy { GpuBatch1_A.PASS + GpuBatch1_B.PASS }
+    val DIST: Map<ModType, DistPort> = emptyMap()
+
+    /** Puts a kernel's per-frame values into A, B and C. */
+    internal fun RuntimeShader.pk(v: FloatArray) {
+        fun at(i: Int) = v.getOrElse(i) { 0f }
+        f4("A", at(0), at(1), at(2), at(3))
+        if (v.size > 4) f4("B", at(4), at(5), at(6), at(7))
+        if (v.size > 8) f4("C", at(8), at(9), at(10), at(11))
+    }
+
+    /** A port whose uniforms are the values [v] and the colors named [colors] (uniform "c_<key>"). */
+    internal fun port(body: String, colors: List<String> = emptyList(), decl: String = "", v: Gx.() -> FloatArray): Port =
+        Port(body, colors.joinToString("") { "uniform float4 c_$it;\n" } + decl) { g ->
+            pk(g.v())
+            for (k in colors) color4("c_$k", g.col(k))
+        }
+
+    /** Pass helpers: the pixel, or leave; the strength mix; the size of the layer's digits. */
+    internal const val FIN = """
+half4 fin(float4 s, float4 look, float k) {
+    float4 o = mix(s, look, clamp(k, 0.0, 1.0));
+    return o4(o.rgb, o.a);
+}
+float cl1(float v) { return clamp(v, 0.0, 1.0); }
+"""
+    /** The 3 × 5 digits (works in any kind of shader). */
+    internal const val DIG = """
+float dig(float d, float cx, float cy) {
+    if (cx < -0.5 || cx > 2.5 || cy < -0.5 || cy > 4.5) return 0.0;
+    float code = 31599.0;
+    if (d > 0.5) code = 11415.0;
+    if (d > 1.5) code = 29671.0;
+    if (d > 2.5) code = 29647.0;
+    if (d > 3.5) code = 23497.0;
+    if (d > 4.5) code = 31183.0;
+    if (d > 5.5) code = 31215.0;
+    if (d > 6.5) code = 29330.0;
+    if (d > 7.5) code = 31727.0;
+    if (d > 8.5) code = 31695.0;
+    float pw = floor(exp2((4.0 - cy) * 3.0 + (2.0 - cx)) + 0.5);
+    return mod(floor(code / pw), 2.0);
+}
+"""
+    internal const val H = FIN + DIG
+    internal const val SKIP = """
+    float4 s = here(p);
+    if (none(s)) return half4(0);
+"""
+}
