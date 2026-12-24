@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.ui.zIndex
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.ui.layout.layout
@@ -846,8 +848,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     }
                 }
                 Row(Modifier.fillMaxSize()) {
-                // landscape: the grip at the panel's left edge, drag left / right for its width
-                if (landscape) Box(Modifier.width(14.dp).fillMaxHeight().panelResize(vm.appPrefs), contentAlignment = Alignment.Center) { GripDots(MaterialTheme.colorScheme.onSurfaceVariant) }
+                // landscape: a thin line at the panel's left edge, dragged left / right for its width (what
+                // takes the finger is wider than what it takes up)
+                if (landscape) Box(Modifier.zIndex(1f).width(5.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.requiredWidth(20.dp).fillMaxHeight().panelResize(vm.appPrefs), contentAlignment = Alignment.Center) {
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.7f)))
+                    }
+                }
                 // a small hierarchy beside the panel: pick elements without going to Layers
                 if (tab != EditorTab.LAYERS && prefs.miniHierarchy) {
                     MiniHierarchy(

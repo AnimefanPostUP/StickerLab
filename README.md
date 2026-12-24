@@ -57,7 +57,7 @@ Each import becomes a project (`filesDir/projects/<id>`: sticker.png, doc.json, 
 
 **Landscape**: turn the device (or fix it in Settings › Visual › Layout › Screen: Auto, Portrait, Landscape) and
 the preview is on the left, the top bar over it and the timeline under it; on the right, as tall as the screen, are
-the panels and menus, with the tabs in a column at the screen's right edge. Drag the grip at the panel's left edge
+the panels and menus, with the tabs in a column at the screen's right edge. Drag the thin line at the panel's left edge
 for the width. The arrows in the preview's top corners hide / show its tools: transform tools on the left,
 view buttons on the right.
 
