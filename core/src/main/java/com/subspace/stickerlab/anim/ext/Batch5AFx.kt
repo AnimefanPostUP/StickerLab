@@ -1,0 +1,905 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import com.subspace.stickerlab.data.ModBlend
+import com.subspace.stickerlab.data.ModGroup
+import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.TrackHint
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/*
+ * Batch 5 A: twenty stylize looks (dot art, tiles, mosaics, paper, weaving, ...). Sizes follow the
+ * element's bounds (not the frame), so a zoomed-out element keeps the same look with a pixel floor.
+ * The GPU ports are in GpuBatch5*.kt and use the per-frame helpers declared here.
+ */
+
+/** The element's size: the longer side of its bounds. */
+internal val Gx.el5: Float get() = max(8f, max(bounds.width(), bounds.height()))
+
+/** A cell of [a] + [b] × "size" element sizes, at least [lo] px. */
+internal fun Gx.cell5(lo: Float, a: Float, b: Float) = max(lo, el5 * (a + b * p("size")))
+
+internal fun Gx.mixP5(s: Int, c: Int, k: Float): Int {
+    val sa = A(s) / 255f; val ca = A(c) / 255f
+    val a = sa + (ca - sa) * k
+    if (a <= 0.002f) return 0
+    val ws = sa * (1f - k) / a; val wc = ca * k / a
+    return rgb((a * 255f + 0.5f).toInt(), rf(s) * ws + rf(c) * wc, gf(s) * ws + gf(c) * wc, bf(s) * ws + bf(c) * wc)
+}
+
+/** A pass that computes a styled color per pixel and mixes it over the source by "amount". */
+private fun Gx.style5(f: (IntArray, Int, Int, Int) -> Int) = PassFn { src, dst ->
+    val k = cl(amt)
+    for (y in 0 until h) for (x in 0 until w) {
+        val i = y * w + x
+        dst[i] = mixP5(src[i], f(src, x, y, src[i]), k)
+    }
+}
+
+/** Alpha-weighted average of five taps [r] px apart. */
+private fun Gx.av5(src: IntArray, x: Float, y: Float, r: Float): Int {
+    var sa = 0f; var sr = 0f; var sg = 0f; var sb = 0f
+    for (k in 0 until 5) {
+        val ox = if (k == 1) -r else if (k == 2) r else 0f
+        val oy = if (k == 3) -r else if (k == 4) r else 0f
+        val v = sample(src, x + ox, y + oy); val a = A(v) / 255f
+        sa += a; sr += rf(v) * a; sg += gf(v) * a; sb += bf(v) * a
+    }
+    if (sa <= 0.01f) return 0
+    return rgb((sa / 5f * 255f + 0.5f).toInt(), sr / sa, sg / sa, sb / sa)
+}
+
+/** [top] (alpha [a]) over [under], straight colors. */
+private fun Gx.over5(under: Int, r: Float, g: Float, b: Float, a: Float): Int {
+    val ta = cl(a); if (ta <= 0f) return under
+    val ua = A(under) / 255f; val oa = ta + ua * (1f - ta)
+    val wt = ta / oa; val wu = 1f - wt
+    return rgb((oa * 255f + 0.5f).toInt(), r * wt + rf(under) * wu, g * wt + gf(under) * wu, b * wt + bf(under) * wu)
+}
+
+private fun Gx.over5(under: Int, c: Int, a: Float) = over5(under, rf(c), gf(c), bf(c), a * A(c) / 255f)
+
+/** Whether a die / domino face with [n] pips has one at grid place ([gx], [gy]) of 3 x 3. */
+private fun pip5(n: Int, gx: Int, gy: Int): Boolean = when {
+    gx == 0 && gy == 0 -> n % 2 == 1
+    gx == gy -> n >= 2
+    gx == -gy -> n >= 4
+    gy == 0 -> n == 6
+    else -> false
+}
+
+/** Coverage of the pips of [n] at local ([px], [py]) (face half size 1), pip radius [r], [aa] = px per unit. */
+private fun pips5(n: Int, px: Float, py: Float, r: Float, aa: Float): Float {
+    val gx = (px / 0.52f).roundToInt().coerceIn(-1, 1); val gy = (py / 0.52f).roundToInt().coerceIn(-1, 1)
+    if (!pip5(n, gx, gy)) return 0f
+    val dx = px - gx * 0.52f; val dy = py - gy * 0.52f
+    return ((r - sqrt(dx * dx + dy * dy)) * aa + 0.5f).coerceIn(0f, 1f)
+}
+
+// ---- per-frame values shared with the GPU ports --------------------------------------------------
+
+/** Dot trails: ring gap. */
+internal fun Gx.dotGap5() = cell5(4.5f, 0.04f, 0.06f)
+
+/** Flip book: the rock of drawing [k] of [steps] (radians). */
+internal fun Gx.flipAngle5(k: Int): Float {
+    val steps = n * 8
+    return if (sp == 0) 0f else sin(TAU * (((k % steps) + steps) % steps) / steps) * p("swing") * 0.5f
+}
+
+/** Stencil layers: the offset (x, y) of layer [k] now. */
+internal fun Gx.stencilOff5(k: Int): Pair<Float, Float> {
+    val q = fr(t * n + 0.08f)
+    val e = sm(k * 0.17f, k * 0.17f + 0.22f, q)
+    val f = (1f - e * (1f - sm(0.86f, 1f, q))) * el5 * (0.08f + 0.2f * p("size"))
+    val a = floatArrayOf(2.6f, 0.4f, -1.2f)[k]
+    return cos(a) * f to sin(a) * f
+}
+
+fun GenReg.batch5AFx() {
+    val S = ModGroup.STYLIZE
+
+    fx(
+        ModType.DOT_TRAILS, "Dot trails", S,
+        "Concentric trails of round dots that follow the outline and march along it.",
+        listOf(amount(def = 1f), n("rings", "Outer rings", 1, 6, 3, TrackHint.PLAIN), size("Dot size", 0.35f), speed("March", -8, 8, 2)),
+        pass {
+            if (amt <= 0f) return@pass null
+            val gap = dotGap5(); val rings = i("rings"); val c1 = col("first"); val c2 = col("second"); val el = el5
+            PassFn { src, dst ->
+                val dOut = Px.distance(src, w, h, outside = true, cap = gap * (rings + 1))
+                val dIn = Px.distance(src, w, h, outside = false, cap = el)
+                style5 { _, x, y, s ->
+                    val i = y * w + x
+                    val inside = A(s) >= 128
+                    val d = if (inside) dIn[i] else dOut[i]
+                    val k = floor(d / gap).toInt()
+                    var out = if (inside) over5(s, 0.12f, 0.06f, 0.05f, 0.82f * A(s) / 255f) else s
+                    if (inside || k < rings) {
+                        val dk = (k + 0.5f) * gap
+                        val dx = x + 0.5f - cx; val dy = y + 0.5f - cy
+                        val ln = max(6, (TAU * max(gap, if (inside) el * 0.4f - dk else el * 0.4f + dk) / gap).roundToInt())
+                        val a = turnsOf(dy, dx) * ln - sp * t * (if (k % 2 == 0) 1f else -1f)
+                        val da = (fr(a) - 0.5f) * TAU * sqrt(dx * dx + dy * dy) / ln
+                        val dd = sqrt(da * da + (d - dk) * (d - dk))
+                        val rr = gap * if (inside) 0.43f else 0.4f * (1f - 0.45f * k / rings)
+                        val cov = cl(rr - dd + 0.5f)
+                        out = if (inside) over5(out, mixRgb(s, -1, 0.12f), cov * A(s) / 255f)
+                        else over5(out, if (k % 2 == 0) c1 else c2, cov)
+                    }
+                    out
+                }.run(src, dst)
+            }
+        },
+        colors = listOf(col("first", "Dots", 0xFFFFF1D0), col("second", "Other dots", 0xFFFF7A2E)), clip = false,
+    )
+
+    fx(
+        ModType.BYZANTINE_ICON, "Byzantine gold icon", S,
+        "Flat figures on tiny gold leaf tiles that catch a moving glint.",
+        listOf(amount(def = 1f), size("Tile size", 0.45f), speed("Glints", -6, 6, 1), seed()),
+        pass {
+            if (amt <= 0f) return@pass null
+            val tile = cell5(3f, 0.015f, 0.035f); val bcx = bounds.centerX()
+            val hw = bounds.width() * 0.66f; val top = bounds.top - bounds.height() * 0.16f
+            val bot = bounds.bottom + bounds.height() * 0.1f; val arch = top + hw
+            val e = max(1f, el5 * 0.012f)
+            fun Gx.q(v: Int): Int = if (A(v) < 128) -1 else ((lum(v) * 3f).roundToInt() * 64 + (rf(v) * 2f).roundToInt() * 16 + (gf(v) * 2f).roundToInt() * 4 + (bf(v) * 2f).roundToInt())
+            style5 { src, x, y, s ->
+                val px = x + 0.5f; val py = y + 0.5f
+                val ix = floor((px - bcx) / tile).toInt(); val iy = floor((py - top) / tile).toInt()
+                val gx = fr((px - bcx) / tile); val gy = fr((py - top) / tile)
+                val grout = if (min(gx, gy) < max(0.12f, 0.8f / tile)) 0.62f else 1f
+                if (A(s) >= 128) {
+                    val c = sample(src, px, py)
+                    val a = q(c)
+                    if (q(sample(src, px + e, py)) != a || q(sample(src, px, py + e)) != a || q(sample(src, px - e, py)) != a || q(sample(src, px, py - e)) != a)
+                        rgb(255, 0.2f, 0.07f, 0.04f)
+                    else {
+                        val v = (0.93f + 0.07f * grout)
+                        rgb(255, (floor(rf(c) * 3f + 0.5f) / 3f * 0.85f + 0.12f) * v, (floor(gf(c) * 3f + 0.5f) / 3f * 0.78f + 0.08f) * v, (floor(bf(c) * 3f + 0.5f) / 3f * 0.66f + 0.06f) * v)
+                    }
+                } else {
+                    val dx = abs(px - bcx)
+                    val edge = if (py < arch) hw - sqrt((px - bcx) * (px - bcx) + (py - arch) * (py - arch)) else min(hw - dx, bot - py)
+                    if (edge <= 0f) 0
+                    else if (edge < max(2.5f, tile * 1.5f)) {
+                        if (hash(ix, iy, 4) > 0.7f) rgb(255, 0.95f * grout, 0.76f * grout, 0.3f * grout) else rgb(255, 0.5f * grout, 0.09f * grout, 0.07f * grout)
+                    } else {
+                        val ph = fr((ix + iy * 0.6f) / 17f + hash(ix, iy, 2) * 0.12f - sp * t)
+                        val gl = cl(1f - abs(ph - 0.5f) * 6f)
+                        val v = (0.72f + 0.34f * hash(ix, iy, 1)) * grout
+                        rgb(255, 0.84f * v + gl * 0.35f, 0.64f * v + gl * 0.33f, 0.2f * v + gl * 0.26f)
+                    }
+                }
+            }
+        },
+        clip = false,
+    )
+
+    fx(
+        ModType.ROSEMALING, "Rosemaling flourish", S,
+        "Painted folk scrolls and petals curl over the edges of the shape.",
+        listOf(amount(def = 1f), n("count", "Flourishes", 3, 10, 5, TrackHint.PLAIN), size("Size", 0.5f), speed("Sway / loop", 0, 6, 1)),
+        draw { c, p -> rosemaling5(c, p) },
+        colors = listOf(col("scroll", "Scrolls", 0xFF1F6E78), col("petal", "Petals", 0xFFC8342B), col("light", "Highlights", 0xFFF5E2B0)),
+        blend = ModBlend.OVER, clip = false,
+    )
+
+    fx(
+        ModType.AZULEJO_TILES, "Azulejo tiles", S,
+        "Blue-and-white glazed square tiles with a painted corner motif.",
+        listOf(amount(def = 1f), size("Tile size", 0.4f), speed("Glaze sweeps", -6, 6, 1)),
+        pass {
+            if (amt <= 0f) return@pass null
+            val tl = cell5(9f, 0.14f, 0.16f); val el = el5; val ink = col("ink")
+            style5 { src, x, y, s ->
+                if (A(s) == 0) return@style5 0
+                val px = x + 0.5f - cx; val py = y + 0.5f - cy
+                val lx = fr(px / tl); val ly = fr(py / tl)
+                var v = cl((1f - lum(s)) * 1.8f - 0.25f)
+                v = floor(v * 3f + 0.5f) / 3f
+                var c = mix(rgb(255, 0.95f, 0.95f, 0.93f), ink, v)
+                val ax = min(lx, 1f - lx); val ay = min(ly, 1f - ly)
+                val d = sqrt(ax * ax + ay * ay)
+                val an = atan2(ay, ax)
+                val petal = 0.2f + 0.16f * abs(sin(an * 4f))
+                val dm = abs(lx - 0.5f) + abs(ly - 0.5f)
+                val aa = tl * 1f
+                var m = cl((0.09f - d) * aa + 0.5f)
+                m = max(m, cl((d - 0.14f) * aa + 0.5f) * cl((petal - d) * aa + 0.5f))
+                m = max(m, cl((0.022f - abs(d - 0.42f)) * aa + 0.5f))
+                m = max(m, cl((0.02f - abs(dm - 0.13f)) * aa + 0.5f))
+                c = mix(c, if (v > 0.55f) rgb(255, 0.96f, 0.96f, 0.92f) else ink, m * if (v > 0.8f) 0.4f else 0.8f)
+                val g = fr((px + py) / (el * 1.4f) - sp * t) - 0.5f
+                val glaze = cl(1f - abs(g) * 7f) * 0.35f
+                val bev = if (min(lx, ly) < 0.07f) 0.16f else if (max(lx, ly) > 0.93f) -0.14f else 0f
+                var out = rgb(255, rf(c) + glaze + bev, gf(c) + glaze + bev, bf(c) + glaze + bev)
+                if (min(ax, ay) * tl < max(0.6f, tl * 0.02f)) out = rgb(255, 0.62f, 0.6f, 0.55f)
+                withA(out, A(s))
+            }
+        },
+        colors = listOf(col("ink", "Glaze blue", 0xFF12389A)),
+    )
+
+    fx(
+        ModType.STENCIL_LAYERS_POP, "Stencil layers pop", S,
+        "Three hard stencil layers that slide into register one after another.",
+        listOf(amount(def = 1f), size("Slide", 0.4f), speed("Pops / loop", 1, 6, 1)),
+        pass {
+            if (amt <= 0f) return@pass null
+            val o0 = stencilOff5(0); val o1 = stencilOff5(1); val o2 = stencilOff5(2)
+            val c0 = col("base"); val c1 = col("mid"); val c2 = col("dark"); val br = max(5f, el5 * 0.17f)
+            style5 { src, x, y, _ ->
+                var out = 0
+                for (k in 2 downTo 0) {
+                    val o = if (k == 0) o0 else if (k == 1) o1 else o2
+                    val sx = x + 0.5f - o.first; val sy = y + 0.5f - o.second
+                    val v = sample(src, sx, sy)
+                    if (A(v) < 128) continue
+                    if (k == 1 && (lum(v) > 0.66f || fr((sx + sy - cx - cy) / br) < 0.07f)) continue
+                    if (k == 2 && (lum(v) > 0.38f || fr((sx - sy - cx + cy) / br) < 0.07f)) continue
+                    out = if (k == 0) c0 else if (k == 1) c1 else c2
+                    break
+                }
+                out
+            }
+        },
+        colors = listOf(col("base", "Light layer", 0xFFFFD23C), col("mid", "Middle layer", 0xFFE8435A), col("dark", "Dark layer", 0xFF231B4D)),
+        clip = false,
+    )
+
+    fx(
+        ModType.WAX_RELIEF, "Wax seal relief", S,
+        "The picture stamped as a single-color relief into glossy sealing wax.",
+        listOf(amount(def = 1f), size("Seal size", 0.5f), f("depth", "Depth", 0f, 1f, 0.6f), speed("Light sways", 0, 6, 1), seed()),
+        pass {
+            if (amt <= 0f) return@pass null
+            val rr = el5 * (0.46f + 0.2f * p("size")); val bx = bounds.centerX(); val by = bounds.centerY()
+            val e = max(1f, el5 * 0.014f); val depth = 1f + 3.5f * p("depth")
+            val la = -2.3f + 0.8f * sin(TAU * sp * t); val wax = col("wax")
+            val lx = cos(la) * 0.714f; val ly = sin(la) * 0.714f
+            PassFn { src, dst ->
+                val v = FloatArray(w * h) { i -> (0.3f + 0.7f * lum(src[i])) * A(src[i]) / 255f }
+                fun vv(x: Float, y: Float) = v[y.toInt().coerceIn(0, h - 1) * w + x.toInt().coerceIn(0, w - 1)]
+                fun hg(x: Float, y: Float): Float {
+                    val dx = x - bx; val dy = y - by
+                    val q = sqrt(dx * dx + dy * dy) / rr
+                    val rim = cl(1f - (q - 0.87f) * (q - 0.87f) / 0.0121f)
+                    val pic = (vv(x, y) + vv(x - e, y) + vv(x + e, y) + vv(x, y - e) + vv(x, y + e)) * 0.2f
+                    return max(sqrt(rim) * 0.9f, if (q < 0.78f) pic * 0.8f else 0f)
+                }
+                style5 { _, x, y, _ ->
+                    val px = x + 0.5f; val py = y + 0.5f
+                    val dx = px - bx; val dy = py - by
+                    val d = sqrt(dx * dx + dy * dy)
+                    val ux = dx / max(d, 1e-3f); val uy = dy / max(d, 1e-3f)
+                    val edge = rr * (1f + 0.16f * (noise(ux * 2.6f + 7f, uy * 2.6f + 7f, 3) - 0.5f) + 0.04f * noise(ux * 7f + 9f, uy * 7f + 9f, 5))
+                    val cov = cl(edge - d + 0.5f)
+                    if (cov <= 0f) 0 else {
+                        var nx = (hg(px - e, py) - hg(px + e, py)) * depth * 0.5f
+                        var ny = (hg(px, py - e) - hg(px, py + e)) * depth * 0.5f
+                        val lip = cl((d - edge + rr * 0.08f) / (rr * 0.08f))
+                        nx += ux * lip * 1.2f; ny += uy * lip * 1.2f
+                        val l = sqrt(nx * nx + ny * ny + 1f)
+                        val df = max(0f, (nx * lx + ny * ly + 0.7f) / l)
+                        val hx = lx * 0.54f; val hy = ly * 0.54f; val hz = 0.92f
+                        var sh = max(0f, (nx * hx + ny * hy + hz) / (l * 1.0f * sqrt(hx * hx + hy * hy + hz * hz)))
+                        sh *= sh; sh *= sh; sh *= sh; sh *= sh
+                        val k = 0.32f + 0.95f * df
+                        val spc = sh * 0.45f
+                        rgb((cov * 255f).toInt(), rf(wax) * k + spc, gf(wax) * k + spc, bf(wax) * k + spc)
+                    }
+                }.run(src, dst)
+            }
+        },
+        colors = listOf(col("wax", "Wax", 0xFFA81420)), clip = false,
+    )
+
+    fx(
+        ModType.ZENTANGLE_FILL, "Zentangle fill", S,
+        "Each color region filled with its own doodled black-and-white pattern.",
+        listOf(amount(def = 1f), size("Pattern size", 0.4f), speed("Redraws", 0, 8, 2), seed()),
+        pass {
+            if (amt <= 0f) return@pass null
+            val cs = cell5(4f, 0.03f, 0.06f); val e = max(0.9f, el5 * 0.009f)
+            val k = if (sp == 0) 0 else step(n * 4)
+            fun Gx.id(v: Int): Int = if (A(v) < 128) -1 else (rf(v) * 2f + 0.5f).toInt() * 9 + (gf(v) * 2f + 0.5f).toInt() * 3 + (bf(v) * 2f + 0.5f).toInt()
+            style5 { src, x, y, s ->
+                if (A(s) == 0) return@style5 0
+                val px = x + 0.5f + (noise(x / cs, y / cs, 20 + k) - 0.5f) * cs * 0.3f
+                val py = y + 0.5f + (noise(x / cs, y / cs, 60 + k) - 0.5f) * cs * 0.3f
+                val r = id(sample(src, px, py))
+                val edge = id(sample(src, px - e, py)) != r || id(sample(src, px + e, py)) != r || id(sample(src, px, py - e)) != r || id(sample(src, px, py + e)) != r
+                val qx = (px - cx) / cs; val qy = (py - cy) / cs
+                val kind = (hash(r, 3, 1) * 6f).toInt()
+                val ink = if (edge) 1f else when (kind) {
+                    0 -> cl((0.2f - abs(fr(qx + qy) - 0.5f)) * cs * 0.7f + 0.5f)
+                    1 -> cl((0.11f - min(abs(fr(qx) - 0.5f), abs(fr(qy) - 0.5f))) * cs + 0.5f)
+                    2 -> {
+                        val a = fr(qx / 1.8f) - 0.5f; val b = fr(qy / 1.8f) - 0.5f
+                        cl((0.22f - abs(fr(sqrt(a * a + b * b) * 4.5f) - 0.5f)) * cs * 0.4f + 0.5f)
+                    }
+                    3 -> {
+                        val row = floor(qy)
+                        val a = fr(qx + row * 0.5f) - 0.5f; val b = fr(qy) - 0.5f
+                        cl((0.3f - sqrt(a * a + b * b)) * cs + 0.5f)
+                    }
+                    4 -> cl((0.19f - abs(fr(qy + 0.35f * sin(qx * PIF)) - 0.5f)) * cs + 0.5f)
+                    else -> {
+                        val row = floor(qy)
+                        val a = fr((qx + row * 0.75f) / 1.5f) - 0.5f; val b = fr(qy)
+                        val d = sqrt(a * a * 2.25f + (1f - b) * (1f - b))
+                        cl((0.2f - abs(fr(d * 2.4f) - 0.5f)) * cs * 0.6f + 0.5f)
+                    }
+                }
+                val tone = if (lum(s) < 0.3f) 0.25f else 0f
+                val v = lerp(0.96f - tone, 0.06f, ink)
+                rgb(A(s), v, v, v * 0.96f)
+            }
+        },
+    )
+
+    fx(
+        ModType.FLIPBOOK_PENCIL, "Flip book pencil", S,
+        "Pencil frames with faint ghost lines of the drawing before.",
+        listOf(amount(def = 1f), f("swing", "Movement", 0f, 1f, 0.7f), f("wobble", "Line wobble", 0f, 1f, 0.5f), speed("Flips", 0, 6, 1), seed()),
+        pass {
+            if (amt <= 0f) return@pass null
+            val wob = p("wobble") * max(0.8f, el5 * 0.018f); val r = max(0.8f, el5 * 0.007f); val gs = max(3f, el5 * 0.07f)
+            val steps = n * 8; val k = if (sp == 0) 0 else step(steps)
+            val cs = FloatArray(3); val sn = FloatArray(3); val seeds = IntArray(3)
+            for (j in 0 until 3) { val a = flipAngle5(k - j); cs[j] = cos(a); sn[j] = sin(a); seeds[j] = ((k - j) % steps + steps) % steps }
+            val hs = max(3f, el5 * 0.035f); val pap = col("paper")
+            fun Gx.v(src: IntArray, x: Float, y: Float): Float { val s = sample(src, x, y); val a = A(s) / 255f; return lum(s) * a + 1.3f * (1f - a) }
+            style5 { src, x, y, _ ->
+                var out = 0
+                for (j in 2 downTo 0) {
+                    val dx = x + 0.5f - cx; val dy = y + 0.5f - cy
+                    val px = cx + dx * cs[j] + dy * sn[j] + (noise(x / gs, y / gs, 30 + seeds[j]) - 0.5f) * wob * 2f
+                    val py = cy - dx * sn[j] + dy * cs[j] + (noise(x / gs, y / gs, 70 + seeds[j]) - 0.5f) * wob * 2f
+                    val e = abs(v(src, px + r, py) - v(src, px - r, py)) + abs(v(src, px, py + r) - v(src, px, py - r))
+                    val line = cl(e * 2.4f)
+                    if (j == 0) {
+                        val s = sample(src, px, py); val a = A(s) / 255f
+                        if (a > 0f) {
+                            val hatch = if (fr((px - py) / hs) < 0.3f) cl(0.75f - lum(s)) else 0f
+                            val tone = 1f - (1f - lum(s)) * 0.18f
+                            out = over5(out, rf(pap) * tone, gf(pap) * tone, bf(pap) * tone, a)
+                            out = over5(out, 0.2f, 0.2f, 0.24f, hatch * a)
+                        }
+                        out = over5(out, 0.13f, 0.13f, 0.17f, line)
+                    } else out = over5(out, if (j == 1) 0.25f else 0.3f, 0.45f, if (j == 1) 0.85f else 0.75f, line * if (j == 1) 0.75f else 0.5f)
+                }
+                out
+            }
+        },
+        colors = listOf(col("paper", "Paper", 0xFFF4F0E4)), clip = false,
+    )
+
+    fx(
+        ModType.LENTICULAR_CARD, "Lenticular card", S,
+        "Fine vertical ridges that switch between two color versions as it tilts.",
+        listOf(amount(def = 1f), size("Ridge width", 0.4f), f("shift", "Second version hue", -180f, 180f, 150f, TrackHint.HUE), speed("Tilts", 1, 8, 1)),
+        recolor {
+            if (amt <= 0f) return@recolor null
+            val per = cell5(3f, 0.02f, 0.05f); val el = el5; val shift = p("shift"); val k = cl(amt)
+            PixFn { c, x, _ ->
+                val dx = x + 0.5f - cx
+                val q = fr(dx / per)
+                val tilt = cl(0.5f + 0.8f * sin(TAU * (sp * t + dx / (el * 2.4f))))
+                val b = cl((tilt - q) * per + 0.5f)
+                val alt = sat(hueRot(c, shift), 1.4f)
+                val v = mix(c, alt, b)
+                val cyl = 0.62f + 0.48f * sin(PIF * q)
+                val gl = cl(1f - abs(q - (0.2f + 0.6f * tilt)) * 6f) * 0.3f
+                mixRgb(c, rgb(255, rf(v) * cyl + gl, gf(v) * cyl + gl, bf(v) * cyl + gl), k)
+            }
+        },
+    )
+
+    fx(
+        ModType.LASER_CUT_LAYERS, "Laser cut layers", S,
+        "Stacked laser-cut wooden sheets, one per brightness level.",
+        listOf(amount(def = 1f), n("levels", "Sheets", 3, 7, 5, TrackHint.PLAIN), size("Sheet thickness", 0.5f), speed("Light sways", 0, 6, 1), seed()),
+        pass {
+            if (amt <= 0f) return@pass null
+            val lv = i("levels"); val off = max(1.2f, el5 * (0.008f + 0.03f * p("size")))
+            val la = -2.2f + 0.9f * sin(TAU * sp * t); val lx = cos(la) * off; val ly = sin(la) * off
+            val e = max(0.9f, el5 * 0.008f); val gs = max(2f, el5 * 0.022f)
+            val lo = col("low"); val hi = col("high")
+            fun Gx.lvl(src: IntArray, x: Float, y: Float): Int { val s = sample(src, x, y); return if (A(s) < 128) -1 else (lum(s) * lv).toInt().coerceIn(0, lv - 1) }
+            style5 { src, x, y, s ->
+                if (A(s) == 0) return@style5 0
+                val px = x + 0.5f; val py = y + 0.5f
+                val m = max(0, lvl(src, px, py))
+                val wob = noise(px / (gs * 5f), py / (gs * 2f), 4) * 5f
+                val grain = sin(((py - cy) / gs + wob + m * 2.7f) * 2.4f) * 0.07f + (noise(px / (gs * 9f), py / (gs * 0.5f), 9) - 0.5f) * 0.14f
+                var c = mix(lo, hi, m / (lv - 1f))
+                var v = 1f + grain
+                if (lvl(src, px + lx, py + ly) > m || lvl(src, px + lx * 2f, py + ly * 2f) > m + 1) v *= 0.52f
+                val burnt = lvl(src, px - e, py) < m || lvl(src, px + e, py) < m || lvl(src, px, py - e) < m || lvl(src, px, py + e) < m
+                if (burnt) c = rgb(255, 0.22f, 0.1f, 0.04f)
+                else if (lvl(src, px - lx * 0.6f, py - ly * 0.6f) > m) v *= 0.8f
+                rgb(A(s), rf(c) * v, gf(c) * v, bf(c) * v)
+            }
+        },
+        colors = listOf(col("low", "Bottom wood", 0xFF5A3218), col("high", "Top wood", 0xFFF2D3A0)),
+    )
+
+    fx(
+        ModType.STICKY_NOTE_WALL, "Sticky note wall", S,
+        "The picture rebuilt from a grid of fluttering square paper notes.",
+        listOf(amount(def = 1f), size("Note size", 0.4f), f("flutter", "Flutter", 0f, 1f, 0.6f), speed("Flutters", 0, 8, 2), seed()),
+        pass {
+            if (amt <= 0f) return@pass null
+            val c = cell5(6f, 0.08f, 0.1f); val fl = p("flutter")
+            style5 { src, x, y, _ ->
+                var out = 0
+                val px = x + 0.5f - cx; val py = y + 0.5f - cy
+                val ix = floor(px / c).toInt(); val iy = floor(py / c).toInt()
+                for (j in -1..1) for (i in -1..1) {
+                    val ax = ix + i; val ay = iy + j
+                    val mx = (ax + 0.5f + (hash(ax, ay, 1) - 0.5f) * 0.2f) * c
+                    val my = (ay + 0.5f + (hash(ax, ay, 2) - 0.5f) * 0.2f) * c
+                    val av = av5(src, cx + (ax + 0.5f) * c, cy + (ay + 0.5f) * c, c * 0.3f)
+                    if (A(av) < 70) continue
+                    val f = max(0f, sin(TAU * (sp * t + hash(ax, ay, 3)))) * fl
+                    val an = (hash(ax, ay, 4) - 0.5f) * 0.3f
+                    val ca = cos(an); val sa = sin(an)
+                    val dx = px - mx; val dy = py - my
+                    val lu = (dx * ca + dy * sa) / c; val lw = (-dx * sa + dy * ca) / c
+                    val half = 0.53f
+                    val vr = cl((lw + half) / (2f * half))
+                    val hb = half - 0.2f * f
+                    val hwd = half * (1f + 0.14f * f * vr * vr)
+                    val inside = cl((hwd - abs(lu)) * c + 0.5f) * cl((lw + half) * c + 0.5f) * cl((hb - lw) * c + 0.5f)
+                    val su = lu - 0.06f; val sw = lw - 0.06f - 0.14f * f
+                    val shadow = cl((half - abs(su)) * c * 0.4f + 0.5f) * cl((half - abs(sw)) * c * 0.4f + 0.5f)
+                    out = over5(out, 0f, 0f, 0f, shadow * 0.32f)
+                    if (inside > 0f) {
+                        val n0 = sat(av, 1.25f)
+                        var v = if (lw < -0.36f) 0.9f else 1f
+                        v += f * cl((vr - 0.5f) * 2f) * 0.3f - (vr - 0.5f) * 0.1f
+                        out = over5(out, (rf(n0) * 0.88f + 0.12f) * v, (gf(n0) * 0.88f + 0.11f) * v, (bf(n0) * 0.88f + 0.07f) * v, inside)
+                    }
+                }
+                out
+            }
+        },
+        clip = false,
+    )
+
+    fx(
+        ModType.DOMINO_PORTRAIT, "Domino portrait", S,
+        "Domino tiles whose pip counts follow the brightness.",
+        listOf(amount(def = 1f), size("Tile size", 0.35f), ch("style", "Tiles", 1, "Black", "Ivory"), speed("Ripples", -6, 6, 1)),
+        pass {
+            if (amt <= 0f) return@pass null
+            val c = cell5(5f, 0.09f, 0.08f); val ivory = i("style") == 1
+            style5 { src, x, y, _ ->
+                val px = x + 0.5f - cx; val py = y + 0.5f - cy
+                val ix = floor(px / c).toInt()
+                val off = if (ix % 2 == 0) 0f else c
+                val iy = floor((py + off) / (2f * c)).toInt()
+                val mx = (ix + 0.5f) * c; val my = (iy * 2f + 1f) * c - off
+                val top = py < my
+                val av = av5(src, cx + mx, cy + my + if (top) -c * 0.5f else c * 0.5f, c * 0.3f)
+                val whole = av5(src, cx + mx, cy + my, c * 0.5f)
+                if (A(whole) < 80) return@style5 0
+                val ph = fr(sp * t - ix * 0.07f) - 0.5f
+                val tip = if (sp == 0) 0f else cl(1f - abs(ph) * 5f)
+                val lu = (px - mx) / (c * 0.5f) / (1f - 0.4f * tip); val lv = (py - my) / (c * 0.5f)
+                val qx = abs(lu) - 0.74f; val qy = abs(lv) - 1.74f
+                val d = sqrt(max(qx, 0f) * max(qx, 0f) + max(qy, 0f) * max(qy, 0f)) + min(max(qx, qy), 0f) - 0.18f
+                val cov = cl(-d * c * 0.5f + 0.5f)
+                val gap = rgb(255, 0.2f, 0.16f, 0.14f)
+                if (cov <= 0f) return@style5 gap
+                val base = if (ivory) 0.93f else 0.1f
+                val dot = if (ivory) 0.08f else 0.95f
+                val lm = if (A(av) < 80) 1f else lum(av)
+                var pn = (cl(((if (ivory) 1f - lm else lm) - 0.5f) * 1.6f + 0.5f) * 6f).roundToInt().coerceIn(0, 6)
+                if (A(av) < 80) pn = if (ivory) 0 else 6
+                var v = base + (if (lu + lv * 0.5f < -0.4f) 0.08f else 0f) + tip * 0.25f
+                val bar = cl((0.07f - abs(lv)) * c * 0.5f + 0.5f) * cl((0.7f - abs(lu)) * c * 0.5f + 0.5f)
+                v = lerp(v, if (ivory) 0.45f else 0.6f, bar)
+                v = lerp(v, dot, pips5(pn, lu, if (top) lv + 0.95f else lv - 0.95f, 0.27f, c * 0.5f))
+                mix(gap, rgb(255, v, v, v * 0.95f), cov)
+            }
+        },
+        clip = false,
+    )
+
+    fx(
+        ModType.DICE_MOSAIC, "Dice mosaic", S,
+        "Dice faces chosen by brightness, a few re-rolling each beat.",
+        listOf(amount(def = 1f), size("Die size", 0.4f), f("tint", "Picture color", 0f, 1f, 0.75f), speed("Beats", 0, 6, 2), seed()),
+        pass {
+            if (amt <= 0f) return@pass null
+            val c = cell5(6f, 0.08f, 0.08f); val tint = p("tint")
+            val beat = if (sp == 0) 0 else step(n * 4)
+            style5 { src, x, y, _ ->
+                val px = x + 0.5f - cx; val py = y + 0.5f - cy
+                val ix = floor(px / c).toInt(); val iy = floor(py / c).toInt()
+                val av = av5(src, cx + (ix + 0.5f) * c, cy + (iy + 0.5f) * c, c * 0.3f)
+                if (A(av) < 80) return@style5 0
+                val roll = sp != 0 && hash(ix * 57 + iy, beat, 5) < 0.14f
+                var pn = 1 + ((1f - lum(av)) * 5f).roundToInt().coerceIn(0, 5)
+                var an = 0f; var sc = 0.47f
+                if (roll) {
+                    pn = 1 + (hash(ix * 57 + iy, beat, 9) * 6f).toInt().coerceIn(0, 5)
+                    an = (hash(ix * 57 + iy, beat, 11) - 0.5f) * 1.3f; sc = 0.41f
+                }
+                val ca = cos(an); val sa = sin(an)
+                val dx = px - (ix + 0.5f) * c; val dy = py - (iy + 0.5f) * c
+                val lu = (dx * ca + dy * sa) / (c * sc); val lv = (-dx * sa + dy * ca) / (c * sc)
+                val qx = abs(lu) - 0.72f; val qy = abs(lv) - 0.72f
+                val d = sqrt(max(qx, 0f) * max(qx, 0f) + max(qy, 0f) * max(qy, 0f)) + min(max(qx, qy), 0f) - 0.26f
+                val cov = cl(-d * c * sc + 0.5f)
+                val gap = rgb(255, rf(av) * 0.22f, gf(av) * 0.22f, bf(av) * 0.25f)
+                if (cov <= 0f) return@style5 gap
+                val r = lerp(0.96f, rf(av), tint); val g = lerp(0.95f, gf(av), tint); val b = lerp(0.9f, bf(av), tint)
+                val bev = if (lu + lv < -1.05f) 0.22f else if (lu + lv > 1.05f) -0.25f else 0f
+                var face = rgb(255, r + bev, g + bev, b + bev)
+                val dot = if (lum(face) > 0.5f) 0.08f else 0.98f
+                face = mix(face, rgb(255, dot, dot, dot), pips5(pn, lu, lv, 0.21f, c * sc))
+                mix(gap, face, cov)
+            }
+        },
+        clip = false,
+    )
+
+    fx(
+        ModType.ORIGAMI_FACETS, "Origami facets", S,
+        "Folded paper triangles, each lit as its own crease.",
+        listOf(amount(def = 1f), size("Fold size", 0.4f), f("fold", "Fold depth", 0f, 1f, 0.6f), speed("Light turns", -4, 4, 1), seed()),
+        pass {
+            if (amt <= 0f) return@pass null
+            val c = cell5(6f, 0.1f, 0.14f); val fold = p("fold")
+            val light = -2.2f + TAU * sp * t
+            style5 { src, x, y, _ ->
+                val py = y + 0.5f - cy; val px = x + 0.5f - cx
+                val v = py / (c * 0.866f); val uu = px / c - v * 0.5f
+                val i = floor(uu).toInt(); val j = floor(v).toInt()
+                val a = uu - i; val b = v - j
+                val up = a + b > 1f
+                val gu = i + if (up) 0.6667f else 0.3333f; val gv = j + if (up) 0.6667f else 0.3333f
+                val av = av5(src, cx + (gu + gv * 0.5f) * c, cy + gv * c * 0.866f, c * 0.15f)
+                if (A(av) < 100) return@style5 0
+                val b0 = if (up) 1f - b else a; val b1 = if (up) 1f - a else b; val b2 = if (up) a + b - 1f else 1f - a - b
+                val na = hash(i, j, if (up) 2 else 1) * TAU
+                val lit = cos(na - light)
+                var k = 1f + lit * 0.42f * fold + (b0 - b1) * 0.3f * fold
+                val m = min(b0, min(b1, b2))
+                val line = cl((0.9f - m * c * 0.866f) + 0.3f)
+                k += line * (if (lit > 0f) 0.3f else -0.25f) * (0.4f + 0.6f * fold)
+                rgb(255, rf(av) * k + 0.03f, gf(av) * k + 0.03f, bf(av) * k + 0.03f)
+            }
+        },
+        clip = false,
+    )
+
+    fx(
+        ModType.RIBBON_WEAVE, "Ribbon weave portrait", S,
+        "Wide satin ribbons woven over and under with a sliding sheen.",
+        listOf(amount(def = 1f), size("Ribbon width", 0.4f), speed("Sheen", -6, 6, 1)),
+        pass {
+            if (amt <= 0f) return@pass null
+            val c = cell5(5f, 0.07f, 0.1f); val el = el5
+            style5 { src, x, y, s ->
+                if (A(s) == 0) return@style5 0
+                val px = x + 0.5f - cx; val py = y + 0.5f - cy
+                val i = floor(px / c).toInt(); val j = floor(py / c).toInt()
+                val a = fr(px / c); val b = fr(py / c)
+                val hIn = b > 0.07f && b < 0.93f; val vIn = a > 0.07f && a < 0.93f
+                val hOver = (i + j) % 2 == 0
+                if (!hIn && !vIn) return@style5 rgb(A(s), rf(s) * 0.15f, gf(s) * 0.15f, bf(s) * 0.15f)
+                val horiz = if (hIn && vIn) hOver else hIn
+                var col = if (horiz) sample(src, x + 0.5f, cy + (j + 0.5f) * c) else sample(src, cx + (i + 0.5f) * c, y + 0.5f)
+                if (A(col) < 128) col = s
+                val cross = if (horiz) (b - 0.07f) / 0.86f else (a - 0.07f) / 0.86f
+                val along = if (horiz) a else b
+                val top = if (horiz) hOver else !hOver
+                var k = 0.66f + 0.46f * sin(PIF * cl(cross))
+                k *= if (top) 1f + 0.12f * sin(PIF * along) else 0.55f + 0.45f * cl(min(along, 1f - along) * -2f + 1f)
+                val q = fr((if (horiz) px + py * 0.4f else py - px * 0.4f) / (el * 0.8f) - sp * t) - 0.5f
+                val sheen = cl(1f - abs(q) * 5f) * cl(1f - abs(cross - 0.35f) * 2.2f) * 0.55f
+                rgb(A(s), rf(col) * k + sheen, gf(col) * k + sheen, bf(col) * k + sheen)
+            }
+        },
+    )
+
+    fx(
+        ModType.WIREFRAME_MESH, "Wireframe mesh", S,
+        "A glowing triangle mesh bent by the picture's brightness.",
+        listOf(amount(def = 1f), size("Mesh size", 0.35f), f("bend", "Relief", 0f, 1f, 0.6f), speed("Waves", -6, 6, 1)),
+        pass {
+            if (amt <= 0f) return@pass null
+            val c = cell5(5f, 0.055f, 0.08f); val r = c * 0.8f
+            val bend = p("bend") * c * 1.7f * (0.75f + 0.25f * sin(TAU * sp * t))
+            val line = col("line"); val lw = max(0.55f, c * 0.045f)
+            style5 { src, x, y, _ ->
+                val px = x + 0.5f; val py = y + 0.5f
+                val av = av5(src, px, py, r)
+                val l = lum(av) * A(av) / 255f
+                val qy = py + (l - 0.3f) * bend
+                val on = A(sample(src, px, qy)) / 255f
+                if (on <= 0f) return@style5 0
+                val v = (qy - cy) / (c * 0.866f); val uu = (px - cx) / c - v * 0.5f
+                val d0 = abs(fr(v + 0.5f) - 0.5f); val d1 = abs(fr(uu + 0.5f) - 0.5f); val d2 = abs(fr(uu + v + 0.5f) - 0.5f)
+                val d = min(d0, min(d1, d2)) * c * 0.866f
+                val node = cl(1f - (d0 + d1 + d2) * 2.6f)
+                val wave = cl(1f - abs(fr(v * 0.11f - sp * t) - 0.5f) * 5f)
+                val glow = cl(cl(lw - d + 0.6f) + 0.4f * cl(1f - d / (c * 0.28f)) + node) * (0.55f + 0.45f * l + 0.5f * wave)
+                val hot = cl(glow - 0.9f)
+                val gw = glow * (0.3f + 0.95f * l)
+                val lc = mix(line, av, 0.6f)
+                rgb((on * 255f).toInt(), 0.02f + rf(lc) * gw + hot * l, 0.03f + gf(lc) * gw + hot * l, 0.09f + bf(lc) * gw + hot * l)
+            }
+        },
+        colors = listOf(col("line", "Mesh", 0xFF2FF0D8)), clip = false,
+    )
+
+    fx(
+        ModType.CONTOUR_CARDS, "Contour stack cards", S,
+        "Posterized levels lifted off each other with small drop shadows.",
+        listOf(amount(def = 1f), n("levels", "Levels", 2, 6, 4, TrackHint.PLAIN), size("Lift", 0.5f), speed("Bounces", 0, 6, 1)),
+        pass {
+            if (amt <= 0f) return@pass null
+            val lv = i("levels"); val d = max(1.2f, el5 * (0.012f + 0.038f * p("size")))
+            val lift = FloatArray(7) { k -> k * d * (1f + 0.5f * sin(TAU * (sp * t + k * 0.17f))) }
+            fun Gx.card(src: IntArray, x: Float, y: Float, k: Int): Boolean { val s = sample(src, x, y); return A(s) >= 128 && (k == 0 || lum(s) * lv >= k) }
+            style5 { src, x, y, _ ->
+                val px = x + 0.5f; val py = y + 0.5f
+                var k = lv - 1
+                while (k >= 0 && !card(src, px + lift[k] * 0.6f, py + lift[k], k)) k--
+                var shadow = false
+                for (j in max(k + 1, 1) until lv) if (card(src, px + lift[j] * 0.6f - d, py + lift[j] - d * 1.4f, j)) { shadow = true; break }
+                if (k < 0) return@style5 if (card(src, px - d, py - d * 1.4f, 0)) rgb(90, 0f, 0f, 0f) else 0
+                val sx = px + lift[k] * 0.6f; val sy = py + lift[k]
+                val s = sample(src, sx, sy)
+                val tone = (k + 0.5f) / lv
+                val base = if (k == 0) min(lum(s), tone) else tone
+                val f = base / max(lum(s), 0.08f)
+                val q = max(2f, lv - 1f)
+                var r = floor(cl(rf(s) * f) * q + 0.5f) / q * 0.9f + 0.07f
+                var g = floor(cl(gf(s) * f) * q + 0.5f) / q * 0.9f + 0.07f
+                var b = floor(cl(bf(s) * f) * q + 0.5f) / q * 0.9f + 0.07f
+                if (k > 0 && !card(src, sx - 1.2f, sy - 1.2f, k)) { r += 0.3f; g += 0.3f; b += 0.3f }
+                if (shadow) { r *= 0.55f; g *= 0.55f; b *= 0.6f }
+                rgb(255, r, g, b)
+            }
+        },
+        clip = false,
+    )
+
+    fx(
+        ModType.FRIDGE_MAGNETS, "Magnetic letters", S,
+        "Chunky plastic magnet shapes in bright colors covering the picture.",
+        listOf(amount(def = 1f), size("Letter size", 0.4f), speed("Jiggles", 0, 6, 1), seed()),
+        pass {
+            if (amt <= 0f) return@pass null
+            val c = cell5(8f, 0.1f, 0.09f)
+            style5 { src, x, y, _ ->
+                val px = x + 0.5f - cx; val py = y + 0.5f - cy
+                val ix = floor(px / c).toInt(); val iy = floor(py / c).toInt()
+                val av = av5(src, cx + (ix + 0.5f) * c, cy + (iy + 0.5f) * c, c * 0.3f)
+                if (A(av) < 60) return@style5 0
+                var out = rgb(A(av), rf(av) * 0.55f + 0.34f, gf(av) * 0.55f + 0.34f, bf(av) * 0.55f + 0.36f)
+                val an = (hash(ix, iy, 1) - 0.5f) * 0.6f + 0.16f * sin(TAU * (sp * t + hash(ix, iy, 2)))
+                val ca = cos(an); val sa = sin(an); val hs = c * 0.36f
+                val dx = px - (ix + 0.5f) * c; val dy = py - (iy + 0.5f) * c
+                val lu = (dx * ca + dy * sa) / hs; val lv = (-dx * sa + dy * ca) / hs
+                val kind = (hash(ix, iy, 3) * 13f).toInt().coerceIn(0, 12)
+                val th = 0.3f
+                val sh = cl((th - letter5(kind, lu - 0.16f, lv - 0.22f)) * hs * 0.5f + 0.5f)
+                out = over5(out, 0.1f, 0.1f, 0.18f, sh * 0.4f)
+                val d = letter5(kind, lu, lv)
+                val cov = cl((th - d) * hs + 0.5f)
+                if (cov > 0f) {
+                    val pal = fromHsv(floor(hash(ix, iy, 4) * 6f) / 6f + 0.02f, 0.85f, 0.95f)
+                    val pic = fromHsv(hsv(av, FloatArray(3))[0], cl(hsv(av, FloatArray(3))[1] * 1.6f), 0.05f + 1.1f * lum(av))
+                    val bc = mix(pic, pal, 0.14f)
+                    val k = 1.12f - 0.42f * (d / th) * (d / th)
+                    val gl = if (letter5(kind, lu + 0.09f, lv + 0.11f) < th * 0.3f) 0.28f else 0f
+                    out = over5(out, rf(bc) * k + gl, gf(bc) * k + gl, bf(bc) * k + gl, cov)
+                }
+                out
+            }
+        },
+        clip = false,
+    )
+
+    fx(
+        ModType.STAMP_COLLAGE, "Stamp collage", S,
+        "Overlapping little postage stamps tinted by the picture.",
+        listOf(amount(def = 1f), size("Stamp size", 0.4f), speed("Settles", 0, 6, 1), seed()),
+        pass {
+            if (amt <= 0f) return@pass null
+            val c = cell5(10f, 0.16f, 0.13f)
+            style5 { src, x, y, _ ->
+                val px = x + 0.5f - cx; val py = y + 0.5f - cy
+                val ix = floor(px / c).toInt(); val iy = floor(py / c).toInt()
+                var best = -1f; var bu = 0f; var bv = 0f; var bx = 0; var by = 0; var shade = 0f
+                for (j in -1..1) for (i in -1..1) {
+                    val ax = ix + i; val ay = iy + j
+                    val mx = (ax + 0.5f + (hash(ax, ay, 1) - 0.5f) * 0.3f) * c
+                    val my = (ay + 0.5f + (hash(ax, ay, 2) - 0.5f) * 0.3f) * c
+                    val an = (hash(ax, ay, 3) - 0.5f) * 0.6f + 0.06f * sin(TAU * (sp * t + hash(ax, ay, 4)))
+                    val ca = cos(an); val sa = sin(an)
+                    val dx = px - mx; val dy = py - my
+                    val lu = (dx * ca + dy * sa) / c; val lv = (-dx * sa + dy * ca) / c
+                    if (abs(lu) > 0.64f || abs(lv) > 0.74f) continue
+                    if (A(av5(src, cx + mx, cy + my, c * 0.3f)) < 90) continue
+                    val pr = hash(ax, ay, 5)
+                    // perforation: round bites out of every edge
+                    var inside = abs(lu) < 0.56f && abs(lv) < 0.66f
+                    if (inside) {
+                        val hu = (fr(lu / 0.16f) - 0.5f) * 0.16f; val hv = (fr(lv / 0.165f) - 0.5f) * 0.165f
+                        val eu = 0.56f - abs(lu); val ev = 0.66f - abs(lv)
+                        if (eu * eu + hv * hv < 0.0025f || ev * ev + hu * hu < 0.0025f) inside = false
+                    }
+                    if (inside) { if (pr > best) { best = pr; bu = lu; bv = lv; bx = ax; by = ay } }
+                    else if (lu > -0.5f && lv > -0.6f && lu < 0.63f && lv < 0.73f) shade = max(shade, pr)
+                }
+                var out = 0
+                if (best >= 0f) {
+                    out = rgb(255, 0.96f, 0.94f, 0.88f)
+                    if (abs(bu) < 0.43f && abs(bv) < 0.53f) {
+                        val s = sample(src, x + 0.5f, y + 0.5f)
+                        val a = A(s) / 255f
+                        val paper = rgb(255, 0.97f, 0.93f, 0.82f)
+                        val hue = floor(hash(bx, by, 6) * 5f) / 5f + 0.03f
+                        val ink = fromHsv(hue, 0.8f, 0.45f)
+                        out = if (bv > 0.36f && bu > 0.14f) mix(ink, out, 0.85f) else mix(mix(paper, withA(s, 255), a), ink, 0.16f)
+                    }
+                    if (hash(bx, by, 7) < 0.35f) {
+                        val du = bu - 0.3f; val dv = bv + 0.38f
+                        val r = sqrt(du * du + dv * dv)
+                        if (abs(r - 0.24f) < 0.018f || abs(r - 0.17f) < 0.012f) out = mix(out, rgb(255, 0.12f, 0.1f, 0.14f), 0.7f)
+                    }
+                    if (shade > best) out = mix(out, rgb(255, 0f, 0f, 0f), 0.3f)
+                } else if (shade > 0f) out = rgb(80, 0f, 0f, 0f)
+                out
+            }
+        },
+        clip = false,
+    )
+
+    fx(
+        ModType.RECORD_GROOVES, "Vinyl record grooves", S,
+        "The picture pressed into spinning concentric grooves with a glossy wedge.",
+        listOf(amount(def = 1f), size("Groove spacing", 0.3f), speed("Turns", -6, 6, 1)),
+        pass {
+            if (amt <= 0f) return@pass null
+            val rr = el5 * 0.56f; val bx = bounds.centerX(); val by = bounds.centerY()
+            val pitch = cell5(2.8f, 0.018f, 0.03f)
+            val a = TAU * sp * t; val ca = cos(a); val sa = sin(a); val label = col("label")
+            val wedge = -0.9f + 0.15f * sin(TAU * t)
+            style5 { src, x, y, _ ->
+                val dx = x + 0.5f - bx; val dy = y + 0.5f - by
+                val d = sqrt(dx * dx + dy * dy)
+                val cov = cl(rr - d + 0.5f)
+                if (cov <= 0f) return@style5 0
+                val lx = dx * ca + dy * sa; val ly = -dx * sa + dy * ca
+                val s = sample(src, bx + lx, by + ly)
+                val al = A(s) / 255f
+                val l = lum(s) * al
+                val g = fr(d / pitch)
+                val wid = 0.25f + 0.65f * l
+                val ridge = cl((wid * 0.5f - abs(g - 0.5f)) * pitch + 0.5f) * al
+                var r = 0.05f + ridge * (rf(s) * 0.95f); var gg = 0.05f + ridge * (gf(s) * 0.95f); var b = 0.06f + ridge * (bf(s) * 0.95f)
+                if (al < 0.5f) { val v = if (g < 0.4f) 0.07f else 0f; r += v; gg += v; b += v }
+                val q = d / rr
+                if (q < 0.24f) {
+                    val mark = if (ly < -rr * 0.06f && ly > -rr * 0.15f && abs(lx) < rr * 0.14f) 0.45f else 0f
+                    r = rf(label) + mark; gg = gf(label) + mark; b = bf(label) + mark
+                }
+                if (q < 0.035f) { r = 0.85f; gg = 0.85f; b = 0.85f }
+                var co = cos(atan2(dy, dx) - wedge); co *= co; co *= co; co *= co
+                val gloss = co * (0.2f + 0.14f * cl(1f - abs(g - 0.3f) * 4f))
+                r += gloss; gg += gloss; b += gloss
+                if (q > 0.965f) { r += 0.14f; gg += 0.14f; b += 0.15f }
+                rgb((cov * 255f).toInt(), r, gg, b)
+            }
+        },
+        colors = listOf(col("label", "Label", 0xFFD8432F)), clip = false,
+    )
+}
+
+/** Distance (letter units, letter box ±1) to the strokes of magnet shape [k]. */
+private fun letter5(k: Int, x: Float, y: Float): Float {
+    fun sg(ax: Float, ay: Float, bx: Float, by: Float): Float {
+        val vx = bx - ax; val vy = by - ay
+        val h = (((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy)).coerceIn(0f, 1f)
+        val dx = x - ax - vx * h; val dy = y - ay - vy * h
+        return sqrt(dx * dx + dy * dy)
+    }
+    return when (k) {
+        0 -> min(sg(-0.65f, 0.85f, 0f, -0.85f), min(sg(0f, -0.85f, 0.65f, 0.85f), sg(-0.35f, 0.3f, 0.35f, 0.3f)))
+        1 -> min(min(sg(-0.45f, -0.85f, -0.45f, 0.85f), sg(-0.45f, -0.85f, 0.55f, -0.85f)), min(sg(-0.45f, 0f, 0.35f, 0f), sg(-0.45f, 0.85f, 0.55f, 0.85f)))
+        2 -> min(sg(-0.55f, -0.85f, -0.55f, 0.85f), min(sg(0.55f, -0.85f, 0.55f, 0.85f), sg(-0.55f, 0f, 0.55f, 0f)))
+        3 -> min(sg(-0.4f, -0.85f, -0.4f, 0.85f), sg(-0.4f, 0.85f, 0.55f, 0.85f))
+        4 -> min(sg(-0.65f, -0.85f, 0.65f, -0.85f), sg(0f, -0.85f, 0f, 0.85f))
+        5 -> min(sg(-0.6f, -0.85f, 0.6f, 0.85f), sg(0.6f, -0.85f, -0.6f, 0.85f))
+        6 -> min(sg(-0.55f, -0.85f, 0.55f, -0.85f), min(sg(0.55f, -0.85f, -0.55f, 0.85f), sg(-0.55f, 0.85f, 0.55f, 0.85f)))
+        7 -> min(sg(-0.55f, 0.85f, -0.55f, -0.85f), min(sg(-0.55f, -0.85f, 0.55f, 0.85f), sg(0.55f, 0.85f, 0.55f, -0.85f)))
+        8 -> min(sg(-0.45f, -0.85f, -0.45f, 0.85f), min(sg(-0.45f, 0.15f, 0.55f, -0.85f), sg(-0.1f, -0.15f, 0.55f, 0.85f)))
+        9 -> abs(sqrt(x * x + y * y) - 0.72f)
+        10 -> min(sg(-0.65f, -0.85f, 0f, 0.85f), sg(0f, 0.85f, 0.65f, -0.85f))
+        11 -> min(sg(-0.6f, -0.85f, 0f, 0f), min(sg(0.6f, -0.85f, 0f, 0f), sg(0f, 0f, 0f, 0.85f)))
+        else -> if (x > abs(y) * 0.9f) min(sg(0.5f, -0.52f, 0.5f, -0.52f), sg(0.5f, 0.52f, 0.5f, 0.52f)) else abs(sqrt(x * x + y * y) - 0.72f)
+    }
+}
+
+/** Painted scrolls with petal fans, spaced around the ellipse of the bounds. */
+private fun Gx.rosemaling5(c: Canvas, p: Paint): Boolean {
+    if (amt <= 0f) return false
+    val count = i("count"); val unit = max(5f, el5 * (0.15f + 0.16f * p("size")))
+    val a = cl(amt)
+    val scroll = fade(col("scroll"), a); val petal = fade(col("petal"), a); val light = fade(col("light"), a)
+    val dark = withA(mix(col("scroll"), 0xFF000000.toInt(), 0.55f), (255 * a).toInt())
+    val path = Path()
+    val rx = bounds.width() * 0.47f; val ry = bounds.height() * 0.47f
+    for (k in 0 until count) {
+        val th = TAU * (k + 0.3f) / count
+        val x = bounds.centerX() + rx * cos(th); val y = bounds.centerY() + ry * sin(th)
+        val sway = if (sp == 0) 0f else sin(TAU * (sp * t + k.toFloat() / count))
+        val s = unit * (if (k % 2 == 0) 1f else 0.78f)
+        c.save()
+        c.translate(x, y)
+        // local −y points out of the shape
+        c.rotate(Math.toDegrees(atan2(sin(th) / ry.coerceAtLeast(1f), cos(th) / rx.coerceAtLeast(1f)).toDouble()).toFloat() + 90f + sway * 7f)
+        for (side in intArrayOf(-1, 1)) {
+            // a C-scroll: a spiral that starts at the root and winds in, thick to thin
+            val len = s * (if (side < 0) 1.05f else 0.75f)
+            val turns = 3.9f + 0.6f * sway * side
+            var lx = 0f; var ly = 0f
+            var px = 0f; var py = 0f
+            val steps = 22
+            var dir = if (side < 0) PIF else 0f
+            for (q in 0..steps) {
+                val f = q.toFloat() / steps
+                if (q > 0) {
+                    dir += side * turns / steps * (0.35f + 1.3f * f)
+                    val st = len * 1.9f / steps * (1f - 0.6f * f)
+                    lx += cos(dir) * st; ly += sin(dir) * st
+                    c.drawLine(px, py, lx, ly, stroke(p, dark, s * (0.22f * (1f - f) + 0.06f)))
+                    c.drawLine(px, py, lx, ly, stroke(p, scroll, s * (0.16f * (1f - f) + 0.025f)))
+                    if (q < 14) c.drawLine(px, py - s * 0.035f, lx, ly - s * 0.035f, stroke(p, light, s * 0.028f * (1f - f)))
+                }
+                px = lx; py = ly
+            }
+            c.drawCircle(lx, ly, s * 0.085f, fill(p, petal))
+        }
+        // a fan of teardrop petals pointing out
+        for (j in intArrayOf(-2, 2, -1, 1, 0)) {
+            c.save()
+            c.rotate(j * (25f + 4f * sway))
+            val l = s * (0.95f - 0.13f * abs(j))
+            val wd = s * 0.2f
+            path.reset()
+            path.moveTo(0f, 0f)
+            path.cubicTo(-wd * 0.3f, -l * 0.4f, -wd * 1.4f, -l * 0.95f, 0f, -l)
+            path.cubicTo(wd * 1.4f, -l * 0.95f, wd * 0.3f, -l * 0.4f, 0f, 0f)
+            c.drawPath(path, fill(p, petal))
+            c.drawPath(path, stroke(p, dark, max(0.6f, s * 0.025f)))
+            c.drawLine(0f, -l * 0.45f, 0f, -l * 0.85f, stroke(p, light, s * 0.05f))
+            c.restore()
+        }
+        c.drawCircle(0f, 0f, s * 0.19f, fill(p, light))
+        c.drawCircle(0f, 0f, s * 0.1f, fill(p, dark))
+        c.restore()
+    }
+    return true
+}
