@@ -80,11 +80,11 @@ class LayerAreaTest {
                     return q.any { minOf(kotlin.math.abs(it), kotlin.math.abs(it - n)) * zoom < 1.5f }
                 }
                 val a = draw { c, q -> BitmapLayer(pic).draw(c, 0f, 0f, q) }
-                // (Skia blends neighbors in steps of 1/16: at a hard edge a differently rounded place is one step, a cut would be all of it)
+                // (Skia blends neighbors in steps of 1/16: at a hard edge a differently rounded place is one step on each axis, a cut would be all of it)
                 // cropped when kept, and clipped to its area when drawn in the frame
                 for ((name, b) in listOf("cropped" to draw { c, q -> part.draw(c, 0f, 0f, q) }, "clipped" to draw { c, q -> c.clipRect(area); BitmapLayer(pic).draw(c, 0f, 0f, q) }))
                     for (i in a.indices) if (!onBorder(i)) for (k in 0..24 step 8)
-                        assertEquals("$name zoom $zoom turned $deg, pixel ${i % n},${i / n}", ((a[i] ushr k) and 255).toFloat(), ((b[i] ushr k) and 255).toFloat(), 16f)
+                        assertEquals("$name zoom $zoom turned $deg, pixel ${i % n},${i / n}", ((a[i] ushr k) and 255).toFloat(), ((b[i] ushr k) and 255).toFloat(), 32f)
             }
         }
     }
