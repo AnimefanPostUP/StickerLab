@@ -274,6 +274,7 @@ class ArtGeometryTest {
             emptyMap(), mapOf("corner" to 0f, "aspect" to 0.5f), mapOf("corner" to 1f, "points" to 3f, "inner" to 0.2f),
             mapOf("corner" to 0.6f, "aspect" to -0.8f, "points" to 7f, "inner" to 0.8f), mapOf("corner" to 0.4f, "aspect" to 0.9f, "points" to 16f, "inner" to 0.85f),
         )
+        val off = ArrayList<String>()
         for (k in ShapeSpecs.SHAPES.indices) for (look in looks) {
             val el = Element(id = "s", name = "Shape", kind = ElementKind.SHAPE, shape = look + ("shape" to k.toFloat()))
             val old = ShapePictures.path(el)
@@ -286,9 +287,9 @@ class ArtGeometryTest {
             assertEquals("${ShapeSpecs.SHAPES[k]} height", box.height() * 5, s.h, 1.5f)
             val a = raster(old, 104f, if (k in cornered) el.shapeValue("corner") * 60f else 0f, box.centerX(), box.centerY())
             val d = differ(a, raster(ArtShapes.outline(s), 520f))
-            println("old ${ShapeSpecs.SHAPES[k]} $look: $d")
-            assertTrue("${ShapeSpecs.SHAPES[k]} $look differs by $d", d < 0.025f)
+            if (d >= 0.025f) off += "${ShapeSpecs.SHAPES[k]} $look differs by $d"
         }
+        assertEquals("", off.joinToString("\n"))
     }
 
     @Test

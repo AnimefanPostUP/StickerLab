@@ -184,13 +184,16 @@ internal enum class ArtCorner { ROUND, SOFT, CUT, INWARD }
 
 /**
  * [sub] with its corners replaced, each beginning [cut] (point, turn in radians) before the corner and
- * ending as far after it, at most half way to the next point. Sides may be curved unless [straight].
+ * ending as far after it, at most half way to the next point ([ArtCorner.SOFT]: each side up to its
+ * own half, so a short side does not hold the long one back). Sides may be curved unless [straight].
  */
 internal fun trimCorners(sub: ArtSub, style: ArtCorner, straight: Boolean = false, cut: (Int, Float) -> Float): ArtSub {
     val n = sub.points.size
     if (n < 3 && !(n == 2 && sub.closed)) return sub
     val parts = List(sub.pieces) { sub.piece(it) }
+    // taken off the side before each point, and off the one after it
     val d = FloatArray(n)
+    val e = FloatArray(n)
     for (i in 0 until n) {
         if (!sub.closed && (i == 0 || i == n - 1)) continue
         val a = parts[(i + n - 1) % n]; val b = parts[i]
@@ -198,12 +201,15 @@ internal fun trimCorners(sub: ArtSub, style: ArtCorner, straight: Boolean = fals
         val angle = turn(a.endDir(), b.startDir())
         if (angle < 0.02f || a.length <= 0f || b.length <= 0f) continue
         val want = cut(i, angle)
-        if (want.isFinite() && want > 0f) d[i] = min(want, min(a.length, b.length) / 2f)
+        if (!want.isFinite() || want <= 0f) continue
+        val both = min(a.length, b.length) / 2f
+        d[i] = min(want, if (style == ArtCorner.SOFT) a.length / 2f else both)
+        e[i] = min(want, if (style == ArtCorner.SOFT) b.length / 2f else both)
     }
     if (d.none { it > 0f }) return sub
     // what is left of every side
     val kept = parts.mapIndexed { i, c ->
-        val a = d[i]; val b = d[(i + 1) % n]
+        val a = e[i]; val b = d[(i + 1) % n]
         val ta = c.tAt(a); val tb = if (b > 0f) c.tAt(c.length - b) else 1f
         c.part(ta, maxOf(ta, tb))
     }
@@ -231,16 +237,17 @@ internal fun trimCorners(sub: ArtSub, style: ArtCorner, straight: Boolean = fals
         val from = parts[(i + n - 1) % n].let { if (it.line || before.length <= 0f) it.endDir() else before.endDir() }
         val to = parts[i].let { if (it.line || after.length <= 0f) it.startDir() else after.startDir() }
         val angle = turn(from, to)
-        val h = when (style) {
-            ArtCorner.ROUND -> d[i] * if (angle < 0.02f) 1f / 3f else (4f / 3f * tan(angle / 4f) / tan(angle / 2f)).coerceIn(0f, 1f)
-            ArtCorner.SOFT -> d[i] * 2f / 3f
+        fun handle(d: Float) = when (style) {
+            ArtCorner.ROUND -> d * if (angle < 0.02f) 1f / 3f else (4f / 3f * tan(angle / 4f) / tan(angle / 2f)).coerceIn(0f, 1f)
+            ArtCorner.SOFT -> d * 2f / 3f
             ArtCorner.CUT -> 0f
-            ArtCorner.INWARD -> d[i] * 0.5523f
+            ArtCorner.INWARD -> d * 0.5523f
         }
+        val h = handle(d[i]); val k = handle(e[i])
         val s = if (style == ArtCorner.INWARD) to else from
-        val e = if (style == ArtCorner.INWARD) from else to
+        val z = if (style == ArtCorner.INWARD) from else to
         add(ArtPoint(before.x3, before.y3, ix, iy, s[0] * h, s[1] * h), eps)
-        out += ArtPoint(after.x0, after.y0, -e[0] * h, -e[1] * h, ox, oy)
+        out += ArtPoint(after.x0, after.y0, -z[0] * k, -z[1] * k, ox, oy)
     }
     if (sub.closed && out.size > 2) {
         val a = out.first(); val z = out.last()
