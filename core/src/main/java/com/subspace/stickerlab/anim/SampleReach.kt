@@ -91,9 +91,13 @@ object SampleReach {
     fun of(mods: List<VisualMod>, area: () -> Area, from: Float = 0f): Float = margins(mods, area, from)?.last() ?: from
 
     /** How far past the frame [m] reads when its result covers [margin] past it. */
-    private fun reads(m: VisualMod, a: Area, margin: Float): Float {
-        fun q(v: Float) = (v * 16f).roundToInt()
-        val key = listOf(m.type, m.params, m.colors, m.anchor, m.timing, m.offset, q(a.cx), q(a.cy), q(a.radius), q(a.box.width()), q(a.box.height()), q(margin), a.seed)
+    private fun reads(m: VisualMod, exact: Area, margin: Float): Float {
+        // rounded, and asked with the rounded values: the answer never depends on what was asked before
+        fun q(v: Float) = (v * 16f).roundToInt() / 16f
+        val box = exact.box
+        val a = Area(q(exact.cx), q(exact.cy), q(exact.radius), RectF(q(box.left), q(box.top), q(box.right), q(box.bottom)), exact.seed, exact.anchor)
+        val anchor = exact.anchor(m.anchor)?.let { q(it.x) to q(it.y) }
+        val key = listOf(m.type, m.params, m.colors, m.anchor, anchor, m.timing, m.offset, a.cx, a.cy, a.radius, a.box.left, a.box.top, a.box.right, a.box.bottom, margin, a.seed)
         synchronized(cache) { cache[key] }?.let { return it }
         var far = 0f
         for (k in 0 until TIMES) far = max(far, runCatching { at(m, a, margin, k / TIMES.toFloat()) }.getOrDefault(0f))
@@ -122,7 +126,7 @@ object SampleReach {
         val blank = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val ctx = ModContext(
             size, size, t, N.toFloat(), BitmapLayer(blank), pt(a.cx, a.cy), a.radius * N, box,
-            anchor = { ref -> a.anchor(ref)?.let { pt(it.x, it.y) } },
+            anchor = { ref -> a.anchor(ref)?.let { pt((it.x * 16f).roundToInt() / 16f, (it.y * 16f).roundToInt() / 16f) } },
             seed = a.seed, frame = RectF(o, o, o + N, o + N),
         )
         // the result covers this: the frame and the margin around it

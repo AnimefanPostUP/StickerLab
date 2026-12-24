@@ -1918,6 +1918,11 @@ class FrameRenderer(
     private val screenBitmap by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
     private val screenWide = HashMap<Int, Pair<Bitmap, ModRenderer>>()
 
+    /** Effect [m] puts picture of its own around the element (a backdrop, weather…), also where it is not. */
+    private fun paintsAround(m: com.subspace.stickerlab.data.VisualMod): Boolean =
+        m.on && (m.blend == com.subspace.stickerlab.data.ModBlend.BEHIND ||
+            m.spec.group == com.subspace.stickerlab.data.ModGroup.BACKGROUND || m.spec.group == com.subspace.stickerlab.data.ModGroup.OVERLAY)
+
     /** How far past the frame (px) the screen effects [screen] of [el] read it. */
     private fun screenReach(el: Element, screen: List<com.subspace.stickerlab.data.VisualMod>): Int =
         if (screen.isEmpty()) 0 else ceil(SampleReach.of(screen, { SampleReach.Area.frame(el.id.hashCode()) }) * inner / 8f).toInt() * 8
@@ -2412,7 +2417,9 @@ class FrameRenderer(
         val camSpread = if (bgRoom && !isBg) ceil(EffectReach.of(active, size.toFloat())).toInt() else 0
         // what its effects (and its screen effects above them) read past the frame: drawn too
         val screenNeed = screenReach(el, screenMods(el))
-        val sampled = if (chainTry) 0 else ceil(
+        // (a picture has nothing out there unless an effect paints around it)
+        val around = isBg || !el.kind.pictured || active.any(::paintsAround)
+        val sampled = if (chainTry || !around) 0 else ceil(
             SampleReach.of(active, {
                 val s = size.toFloat()
                 val b = if (isBg) RectF(0f, 0f, s, s) else ev.bounds(st)
