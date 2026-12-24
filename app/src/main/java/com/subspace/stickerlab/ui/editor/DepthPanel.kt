@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -25,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -47,7 +49,6 @@ import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.SceneDepth
 import com.subspace.stickerlab.ui.common.LocalPropHost
 import kotlin.math.abs
-import kotlin.math.ceil
 
 /** A color per row of the hierarchy (golden angle around the hue circle: neighbors always differ). */
 internal fun rowColor(i: Int): Color = Color.hsv((i * 137.508f) % 360f, 0.62f, 0.95f)
@@ -101,6 +102,13 @@ fun DepthPanel(ui: EditorUi, vm: EditorViewModel) {
             leadingIcon = { Icon(Icons.Filled.Videocam, null, Modifier.size(14.dp)) },
             modifier = Modifier.height(28.dp),
         )
+        val planes = vm.appPrefs.settings.collectAsState().value.depthPlanes
+        FilterChip(
+            planes, { vm.appPrefs.update { it.copy(depthPlanes = !planes) } },
+            label = { Text("Planes", fontSize = 11.sp) },
+            leadingIcon = { Icon(Icons.Filled.Layers, null, Modifier.size(14.dp)) },
+            modifier = Modifier.height(28.dp),
+        )
         Spacer(Modifier.weight(1f))
         if (doc.elements.any { it.transform.depth != 0f }) TextButton(onClick = {
             vm.edit { d -> d.copy(elements = d.elements.map { it.copy(transform = it.transform.copy(depth = 0f)) }) }
@@ -111,10 +119,7 @@ fun DepthPanel(ui: EditorUi, vm: EditorViewModel) {
     val depths = remember(doc) { SceneDepth.all(doc) }
     val rows = remember(doc) { tree(doc, bones = false) }
     val focus = remember(doc) { SceneDepth.zero(doc) }
-    val spread = cam.lensValue("spread")
-    // the axis: symmetric about 0, wide enough for every depth and the focus (in steps of 0.5)
-    val reach = (depths.values.maxOfOrNull { abs(it) } ?: 0f).coerceAtLeast(abs(focus)).coerceAtLeast(abs(spread))
-    val range = (ceil((reach + 0.15f) * 2f) / 2f).coerceAtLeast(1f)
+    val range = remember(doc) { depthRange(doc) }
     val c = MaterialTheme.colorScheme
     // the axis' labels over the gutter
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {

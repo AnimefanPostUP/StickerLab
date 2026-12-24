@@ -429,6 +429,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val sidePreview by vm.sidePreview.collectAsStateWithLifecycle()
     val sideFrame by vm.sideFrame.collectAsStateWithLifecycle()
     val sideOn = sidePreview != null && nodeEdit != null && ui.rigTool == null
+    // Layers › Depth: the layers as planes under (or beside) the scene
+    val planesOn = tab == EditorTab.LAYERS && layersMode == 1 && prefs.depthPlanes && !sideOn && splitPanelTop == null && ui.rigTool == null
     // its layout: false = the scene left, the node right; true = the scene on top, the node under it
     var nodeStacked by rememberSaveable { mutableStateOf(false) }
     val nodeRoomBottom = minOf(previewBounds.bottom, nodePanelTop ?: previewBounds.bottom)
@@ -591,6 +593,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             showRig = !prefs.overlayOff && com.subspace.stickerlab.data.OverlayPart.BONES.name !in prefs.overlayHidden,
                             unlocked = viewUnlocked || ui.rigTool != null, view = previewView, onView = { previewView = it },
                             modifier = when {
+                                planesOn && prefs.depthPlanesSide -> Modifier.padding(end = nodeHalfW)
+                                planesOn -> Modifier.padding(bottom = with(density) { (previewBounds.height / 2f).toDp() })
                                 !sideOn -> Modifier
                                 nodeStacked -> Modifier.padding(bottom = nodeBottomH)
                                 else -> Modifier.padding(end = nodeHalfW)
@@ -621,6 +625,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             },
                         )
                     }
+                    if (planesOn) LayerPlanesPane(
+                        ui, vm, !prefs.depthPlanesSide, { vm.appPrefs.update { it.copy(depthPlanesSide = !it.depthPlanesSide) } }, { vm.appPrefs.update { it.copy(depthPlanes = false) } },
+                        if (prefs.depthPlanesSide) Modifier.fillMaxSize().padding(start = nodeHalfW)
+                        else Modifier.fillMaxSize().padding(top = with(density) { (previewBounds.height / 2f).toDp() }),
+                    )
                     // the split preview: the node's result where the scene would be, the same view (zoom, pan) and fit
                     if (sideOn) LiveScope {
                         val coverSide = nodePanelTop?.let { top -> (previewBounds.bottom - top).coerceAtLeast(0f) } ?: 0f

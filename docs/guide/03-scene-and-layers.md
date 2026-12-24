@@ -53,6 +53,14 @@ Open **Layers › Depth**. Every element is a colored line: left = near, right =
 set its depth. Tap **Turn on depth** to give the camera a field of view: far elements then look
 smaller and move less when the camera moves.
 
+While **Depth** is open, the lower half of the preview shows the layers as **planes** seen from the
+side, near on the left, far on the right:
+
+- **Drag a layer** (or the dot under it) sideways to move it nearer or further away; tap one to select it.
+- The **dashed frame** is the zero depth, where nothing changes size: drag its dot on top to move it.
+- Drag **empty room** to turn the view; tap the angle in its bar to turn it back to 25°.
+- The bar also puts the view beside the preview or closes it; **Planes** in the panel opens it again.
+
 Panels sit at the very back, but they can have their own depth too (drag their line, or Element ›
 Depth). Several panels at different depths make parallax layers: a far sky, nearer hills, close
 bushes, each sliding by at its own speed when the camera moves. A panel always fills the frame.
