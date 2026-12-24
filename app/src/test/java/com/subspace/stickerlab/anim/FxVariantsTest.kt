@@ -1,0 +1,81 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.Bitmap
+import com.subspace.stickerlab.data.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** The variants of the add menu: every one is sound, merged effects are kept, saved ones come back. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class FxVariantsTest {
+    private val n = 96
+
+    private fun shot(m: VisualMod, i: Int = 3): Bitmap {
+        val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 8), elements = listOf(
+            Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.3f), mods = listOf(m)),
+        ))
+        return FrameRenderer(n, allowGpu = false).render(StickerSource { null }, d, i, 8)
+    }
+
+    @Test fun everyVariantNamesRealSettingsAndOneFamily() {
+        val wrong = ArrayList<String>()
+        val seen = HashMap<ModType, ModType>()
+        for (f in FxVariants.families) {
+            assertTrue("two families of ${f.head}", FxVariants.families.count { it.head == f.head } == 1)
+            assertEquals("names of ${f.head}", f.variants.size, f.variants.map { it.name }.toSet().size)
+            for (t in (f.variants.map { it.type } + f.head).toSet()) {
+                seen.put(t, f.head)?.let { wrong += "$t is in ${it} and ${f.head}" }
+            }
+            for (v in f.variants) {
+                val spec = ModSpecs.spec(v.type)
+                for ((k, value) in v.params) {
+                    val p = spec.param(k)
+                    if (p == null) wrong += "${f.head}/${v.name}: no setting $k in ${v.type}"
+                    else if (value < p.min - 1e-4f || value > p.max + 1e-4f) wrong += "${f.head}/${v.name}: $k = $value outside ${p.min}..${p.max}"
+                }
+                for (k in v.colors.keys) if (spec.color(k) == null) wrong += "${f.head}/${v.name}: no color $k in ${v.type}"
+            }
+        }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    @Test fun everyVariantDrawsAndDiffersFromThePlainOne() {
+        val failed = ArrayList<String>()
+        val same = ArrayList<String>()
+        for (f in FxVariants.families) {
+            val base = VisualMod.create(f.head)
+            val plain = shot(base)
+            for (v in f.variants) {
+                val made = FxVariants.apply(base, v)
+                assertTrue(FxVariants.isAt(made, v))
+                val out = runCatching { shot(made) }.getOrElse { failed += "${f.head}/${v.name}: $it"; null } ?: continue
+                if (out.sameAs(plain) && shot(made, 6).sameAs(shot(base, 6))) same += "${f.head}/${v.name}"
+            }
+        }
+        assertTrue(failed.joinToString("\n"), failed.isEmpty())
+        assertTrue("look as the plain one: $same", same.size <= FxVariants.families.size / 4)
+    }
+
+    @Test fun savedVariantsComeBack() {
+        val file = File.createTempFile("fxp", ".json").also { it.delete() }
+        val m = VisualMod.create(ModType.GLOW).let { it.copy(opacity = 0.5f, params = mapOf(it.spec.params[0].key to it.spec.params[0].max)) }
+        FxPresetStore(file).add("Mine", m)
+        val back = FxPresetStore(file).saved.value
+        assertEquals(listOf("Mine"), back.map { it.name })
+        val offered = FxVariants.of(ModType.GLOW, back).last()
+        assertEquals("Mine", offered.name)
+        val made = FxVariants.apply(VisualMod.create(ModType.GLOW), offered)
+        assertEquals(m.params, made.params)
+        assertEquals(0.5f, made.opacity, 1e-6f)
+        FxPresetStore(file).remove(back[0].id)
+        assertTrue(FxPresetStore(file).saved.value.isEmpty())
+    }
+}

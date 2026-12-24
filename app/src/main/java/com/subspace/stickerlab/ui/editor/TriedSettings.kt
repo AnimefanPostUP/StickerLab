@@ -79,12 +79,15 @@ internal fun TriedSettings(
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                 when {
                     el == null || what.isEmpty() -> Hint("Tap an effect or a motion below to try it: its settings show here to test it out on the preview.")
-                    mod != null -> TriedEffectSettings(
+                    mod != null -> {
+                    VariantRow(vm, mod) { v -> vm.applyVariant(el.id, mod.id, v) }
+                    TriedEffectSettings(
                         mod, if (side) 1 else 2, onColor,
                         now = { vm.ui.value.doc.element(el.id)?.mod(mod.id) },
                         // (from the picker: on it as it is then, only while it is there)
                         setColor = { key, c -> vm.update { d -> d.updateElement(el.id) { e -> e.updateMod(mod.id) { it.copy(colors = it.colors + (key to c)) } } } },
                     ) { nm -> vm.update { d -> d.updateElement(el.id) { e -> e.updateMod(mod.id) { nm } } } }
+                    }
                     stackFx != null -> TriedEffectSettings(
                         stackFx, if (side) 1 else 2, onColor,
                         now = { vm.triedStackFx()?.takeIf { it.id == stackFx.id } },

@@ -485,6 +485,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var rendererSize = PREVIEW
     private var renderer = liveRenderer(rendererSize)
     private val previewCache = StickerCache({ images }) { el -> previewEdge(el) }
+    private val VARIANT_THUMB = 128
     /**
      * The preview frames of one document, as rendered so far (on demand and ahead of playback).
      * All [n] frames are kept when they fit ([window] = [n]); for longer loops only the [window]
@@ -1738,6 +1739,41 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _trying = MutableStateFlow<Pair<String, String>?>(null)
     val trying: StateFlow<Pair<String, String>?> = _trying.asStateFlow()
+
+    // ---- variants of effects -------------------------------------------------------------
+
+    private val presetStore by lazy { com.subspace.stickerlab.data.FxPresetStore(java.io.File(ctx.filesDir, "fx_presets.json")) }
+    /** The user's saved variants. */
+    val savedFx: StateFlow<List<com.subspace.stickerlab.data.SavedFx>> get() = presetStore.saved
+
+    fun saveVariant(name: String, mod: VisualMod) {
+        presetStore.add(name, mod)
+        showMessage("Saved “$name” to this effect's variants")
+    }
+
+    fun removeVariant(id: String) = presetStore.remove(id)
+
+    /** Effect [modId] of [elId] set to variant [to]: live while it is only being tried, else one undo step. */
+    fun applyVariant(elId: String, modId: String, to: com.subspace.stickerlab.data.FxVariant) {
+        val f = { d: AnimDoc -> d.updateElement(elId) { e -> e.updateMod(modId) { com.subspace.stickerlab.data.FxVariants.apply(it, to) } } }
+        if (_trying.value == elId to "fx:$modId") update(f) else edit(f)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val thumbThread = Dispatchers.Default.limitedParallelism(1)
+
+    /** A small picture of the scene with effect [mod] of [elId] as variant [to]; null = it could not be drawn. */
+    suspend fun variantThumb(elId: String, mod: VisualMod, to: com.subspace.stickerlab.data.FxVariant): ImageBitmap? = withContext(thumbThread) {
+        val doc = _ui.value.doc
+        val made = com.subspace.stickerlab.data.FxVariants.apply(mod, to)
+        val el = doc.element(elId) ?: return@withContext null
+        val mods = if (el.mods.any { it.id == mod.id }) el.mods.map { if (it.id == mod.id) made else it } else el.mods + made
+        val shown = doc.updateElement(elId) { it.copy(mods = mods) }
+        runCatching {
+            val n = shown.output.frames.coerceAtLeast(1)
+            FrameRenderer(VARIANT_THUMB, allowGpu = false).render(previewCache, shown, n / 3, n, false).asImageBitmap()
+        }.getOrNull()
+    }
 
     /** Holding an effect in the add menu: added to the selected element for a look (the previous one tried goes). */
     fun tryEffect(type: ModType) {

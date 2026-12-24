@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.ui.focus.focusRequester
@@ -642,6 +643,7 @@ private fun ModCard(
             if (elId == com.subspace.stickerlab.data.AnimDoc.CAMERA_ID) "Goes by how far away each layer is (Layers › Depth): their spacing and own depths; the field of view can stay off."
             else "On an element it works as if the element were round. For the whole scene and its layers, add it to the camera.",
         )
+        if (m.type != ModType.NODE_FX) VariantRow(vm, m) { v -> vm.applyVariant(elId, m.id, v) }
         // the settings in boxes by what they change (open / closed remembered per effect type)
         val shownParams = spec.params.filter { p -> m.type != ModType.GRAB_PASS && p.visible?.invoke { k -> m.p(k) } != false }
         // a border's "Cut off outside": with the mixing options (how it is combined with the frame)
@@ -1047,64 +1049,32 @@ fun FxPageBar(tab: Int, shown: FxPage, all: Boolean = false, onAll: () -> Unit =
 }
 
 /**
- * A menu's sub navbar ([FxPageBar], the motion menu's pages): a small All chip, then the pages by
- * their short names [shorts], after an arrow from the tab they belong to; page [shown] is lit
- * ([all]: All) and scrolled into view. Nothing for fewer than two pages.
+ * A menu's sub navbar ([FxPageBar], the motion menu's pages) as a dropdown: the page shown [shown]
+ * ([all]: All) on a button, the others in its list. Nothing for fewer than two pages.
  */
 @Composable
 fun MenuPageBar(shorts: List<String>, shown: Int, all: Boolean, onAll: () -> Unit, onPage: (Int) -> Unit) {
     if (shorts.size < 2) return
-    // the chips: name, lit, tap
-    val chips = listOf(Chip("All", all, onAll)) + shorts.mapIndexed { i, n -> Chip(n, !all && i == shown) { onPage(i) } }
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Icon(Icons.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
-        val textStyle = androidx.compose.ui.text.TextStyle(fontSize = PAGE_CHIP_TEXT, fontWeight = FontWeight.SemiBold)
-        val widths = chips.map { c -> PAGE_CHIP_PAD * 2 + with(density) { measurer.measure(c.label, textStyle, maxLines = 1).size.width.toDp() } }
-        val fits = widths.fold(PAGE_CHIP_SPACING * (chips.size - 1)) { a, b -> a + b } <= maxWidth
-        // the lit one in the middle, as far as it goes (another tab's or a swipe's page may be out of sight)
-        val scroll = rememberScrollState()
-        val lit = chips.indexOfFirst { it.on }
-        val view = maxWidth
-        LaunchedEffect(lit, shorts, view, fits) {
-            if (fits || lit < 0) return@LaunchedEffect
-            val before = widths.take(lit).fold(PAGE_CHIP_SPACING * lit) { a, b -> a + b }
-            scroll.animateScrollTo(with(density) { (before + widths[lit] / 2 - view / 2).roundToPx() }.coerceAtLeast(0))
-        }
+    var open by remember { mutableStateOf(false) }
+    Box {
         Row(
-            if (fits) Modifier.fillMaxWidth() else Modifier.horizontalScroll(scroll),
-            horizontalArrangement = Arrangement.spacedBy(PAGE_CHIP_SPACING),
+            Modifier.height(28.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.primary)
+                .clickable { open = true }.padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            chips.forEachIndexed { i, c -> PageChip(c, if (fits) Modifier.weight(widths[i].value) else Modifier) }
+            val ink = MaterialTheme.colorScheme.onPrimary
+            Text(if (all) "All" else shorts.getOrElse(shown) { shorts[0] }, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, color = ink)
+            Icon(Icons.Filled.ArrowDropDown, "Categories", Modifier.size(18.dp), tint = ink)
         }
-    }
-    }
-}
-
-private class Chip(val label: String, val on: Boolean, val onClick: () -> Unit)
-
-private val PAGE_CHIP_TEXT = 10.5.sp
-private val PAGE_CHIP_PAD = 5.dp
-private val PAGE_CHIP_SPACING = 3.dp
-
-@Composable
-private fun PageChip(c: Chip, modifier: Modifier) {
-    Box(
-        // (the corners of the sections under them)
-        modifier.height(28.dp).clip(RoundedCornerShape(4.dp))
-            .then(
-                if (c.on) Modifier.background(MaterialTheme.colorScheme.primary)
-                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp)),
-            )
-            .clickable(onClick = c.onClick)
-            .padding(horizontal = PAGE_CHIP_PAD),
-        contentAlignment = Alignment.Center,
-    ) {
-        val ink = if (c.on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-        Text(c.label, fontSize = PAGE_CHIP_TEXT, maxLines = 1, softWrap = false, color = ink, fontWeight = if (c.on) FontWeight.SemiBold else FontWeight.Normal)
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            (listOf("All") + shorts).forEachIndexed { i, n ->
+                val on = if (i == 0) all else !all && i - 1 == shown
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(n, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
+                    onClick = { open = false; if (i == 0) onAll() else onPage(i - 1) },
+                )
+            }
+        }
     }
 }
 
@@ -1156,6 +1126,10 @@ fun AddEffectGrid(
     LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
     val bs = com.subspace.stickerlab.anim.BgStyles
     val marks = LocalFavorites.current
+    // types that are a variant of another entry are found in that one's variants (a favorite stays listed)
+    fun listed() = menuCats(kind).map { (c, l) ->
+        c to l.filter { it.type !in com.subspace.stickerlab.data.FxVariants.merged || com.subspace.stickerlab.data.Favorites.fx(it.type) in marks }
+    }.filter { it.second.isNotEmpty() }
     @Composable
     fun bgTiles(indices: List<Int>) = ColumnGrid(indices, columns) { i ->
         val st = bs.styles[i]
@@ -1193,8 +1167,8 @@ fun AddEffectGrid(
         // a match's category with its page, so it can be found again without searching
         fun found(c: FxCat) = if (FxPage.of(c.tab).size > 1) "${c.page.label} › ${c.label}" else c.label
         val tabNames = mapOf(FxTab.EFFECTS to "Effects", FxTab.BACKGROUNDS to "Backgrounds", FxTab.TEXT to "Text", FxTab.DECALS to "Decals", FxTab.SCREEN to "Screen space", FxTab.BORDERS to "Borders")
-        val fxHits = menuCats(kind).filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }
-            .map { (c, l) -> c to l.filter { hit(it.label, c.label, c.page.label, tabNames[c.tab].orEmpty()) } }.filter { it.second.isNotEmpty() }
+        val fxHits = listed().filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }
+            .map { (c, l) -> c to l.filter { hit(it.label, c.label, c.page.label, tabNames[c.tab].orEmpty(), *com.subspace.stickerlab.data.FxVariants.namesOf(it.type).toTypedArray()) } }.filter { it.second.isNotEmpty() }
         val bgHits = bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci && hit(bs.styles[it].name, bs.CATEGORIES[ci]) } }
             .filter { it.second.isNotEmpty() }
         val favFx = liftFx(fxHits)
@@ -1224,11 +1198,11 @@ fun AddEffectGrid(
         val pg = shownFxPage(FxTab.BACKGROUNDS, page)
         // (the tab's favorites, whichever page is picked)
         val every = FxPage.of(FxTab.BACKGROUNDS).flatMap { BgPages.of(it) }
-        val favFx = liftFx(menuCats(kind).filter { it.first.tab == FxTab.BACKGROUNDS })
+        val favFx = liftFx(listed().filter { it.first.tab == FxTab.BACKGROUNDS })
         val favBg = liftBg(every.flatMap { ci -> bs.styles.indices.filter { bs.styles[it].cat == ci } })
         val at = if (favFx.isEmpty() && favBg.isEmpty()) 0 else 1
         val variations = com.subspace.stickerlab.data.Favorites.without((if (allPages) every else BgPages.of(pg)).map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci } }, favBg)
-        val own = com.subspace.stickerlab.data.Favorites.without(menuCats(kind).filter { if (allPages) it.first.tab == FxTab.BACKGROUNDS else it.first.page == pg }, favFx)
+        val own = com.subspace.stickerlab.data.Favorites.without(listed().filter { if (allPages) it.first.tab == FxTab.BACKGROUNDS else it.first.page == pg }, favFx)
         if (nav != null) androidx.compose.runtime.SideEffect {
             nav.groups = favoriteGroup.take(at) + variations.map { (i, _) -> bs.CATEGORIES[i] to bgCategoryIcon(i) } + own.map { (c, _) -> c.label to catIcon(c) }
         }
@@ -1251,10 +1225,10 @@ fun AddEffectGrid(
     val pg = shownFxPage(shownTab, page)
     val inPages = if (allPages) {
         val order = FxPage.of(shownTab)
-        menuCats(kind).filter { it.first.page in order }.sortedBy { order.indexOf(it.first.page) }
-    } else menuCats(kind).filter { it.first.page == pg }
+        listed().filter { it.first.page in order }.sortedBy { order.indexOf(it.first.page) }
+    } else listed().filter { it.first.page == pg }
     // (the tab's favorites, whichever page is picked)
-    val favs = liftFx(menuCats(kind).filter { it.first.tab == shownTab })
+    val favs = liftFx(listed().filter { it.first.tab == shownTab })
     val at = if (favs.isEmpty()) 0 else 1
     val groups = com.subspace.stickerlab.data.Favorites.without(inPages, favs)
     if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = favoriteGroup.take(at) + groups.map { (c, _) -> c.label to catIcon(c) } }

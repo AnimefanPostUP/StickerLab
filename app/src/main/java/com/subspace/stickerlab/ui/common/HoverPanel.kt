@@ -7,6 +7,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -88,6 +89,8 @@ fun HoverPanel(
     subHeader: (@Composable () -> Unit)? = null,
     /** Set = a sideways swipe on the content calls this: +1 = to the next (swiped left), -1 = back. */
     onSwipe: ((Int) -> Unit)? = null,
+    /** Which page the content shows: when it changes, the new one slides in from that side. */
+    pageAt: Int? = null,
     /** The header on a [MenuBar] (the [subHeader] brings its own), all of them on a block of its own color with a line under it, apart from the content. */
     bars: Boolean = false,
     /** A row right over the content, on its background (what the content shows and how), from edge to edge, not scrolled with it. */
@@ -103,6 +106,16 @@ fun HoverPanel(
             onDragEnd = { if (kotlin.math.abs(total) > swipeDistance) swipeNow.value?.invoke(if (total < 0f) 1 else -1) },
             onHorizontalDrag = { change, dx -> total += dx; change.consume() },
         )
+    }
+    // -1..1: how far the new page still is from its place
+    val slide = remember { Animatable(0f) }
+    val seen = remember { intArrayOf(Int.MIN_VALUE) }
+    androidx.compose.runtime.LaunchedEffect(pageAt) {
+        val before = seen[0]
+        seen[0] = pageAt ?: Int.MIN_VALUE
+        if (pageAt == null || before == Int.MIN_VALUE || before == pageAt) return@LaunchedEffect
+        slide.snapTo(if (pageAt > before) 1f else -1f)
+        slide.animateTo(0f, androidx.compose.animation.core.tween(240))
     }
     val drag = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -161,11 +174,15 @@ fun HoverPanel(
                 contentHeader?.let { Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically, content = it) }
                 val sc = scroll ?: rememberScrollState()
                 val area = (if (height != null) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = maxContentHeight)).padding(start = if (side != null) 0.dp else 12.dp, end = 12.dp, top = if (bars) 4.dp else 0.dp).then(swipe)
+                val paged = Modifier.graphicsLayer {
+                    translationX = slide.value * size.width * 0.45f
+                    alpha = 1f - kotlin.math.abs(slide.value) * 0.85f
+                }
                 if (side == null) {
-                    PackedColumn(area.verticalScroll(sc), content = content)
+                    PackedColumn(area.then(paged).verticalScroll(sc), content = content)
                 } else androidx.compose.foundation.layout.Row(area) {
                     Box(Modifier.width(SIDE_STRIP).fillMaxHeight()) { side() }
-                    PackedColumn(Modifier.weight(1f).verticalScroll(sc).padding(start = 6.dp), content = content)
+                    PackedColumn(Modifier.weight(1f).then(paged).verticalScroll(sc).padding(start = 6.dp), content = content)
                 }
             }
         }
