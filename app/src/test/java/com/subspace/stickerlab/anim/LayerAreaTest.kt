@@ -59,6 +59,36 @@ class LayerAreaTest {
         }
     }
 
+    /** A camera zoomed far out (or in, or turned): the area shrinks along with the layer, and must not cut its edge. */
+    @Test fun zoomedOutNothingIsCutOff() {
+        val whole = small()
+        // (touching the layer's edge too: a picture partly outside the frame)
+        val atEdge = bitmap { it.drawRect(-20f, 60f, 40f, 110f, Paint().apply { color = 0xFF3C5AE0.toInt() }) }
+        for ((pic, r) in listOf(whole to box, atEdge to RectF(-20f, 60f, 40f, 110f))) {
+            val area = Areas.of(r); val p = Areas.crop(area, n, n)!!
+            val part = PartLayer(Bitmap.createBitmap(pic, p.left, p.top, p.width(), p.height()), p.left, p.top, n, n, area)
+            for (zoom in listOf(2f, 1f, 0.7f, 0.5f, 0.33f, 0.2f, 0.1f, 0.05f)) for (deg in listOf(0f, 23f)) {
+                fun draw(block: (Canvas, Paint) -> Unit) = pixels(bitmap { c ->
+                    back(c)
+                    c.translate(80.3f, 79.6f); c.scale(zoom, zoom); c.rotate(deg); c.translate(-80f, -80f)
+                    block(c, Paint().apply { isFilterBitmap = true })
+                })
+                // the layer's own border (it ends there either way): only how its edge pixels are smoothed differs
+                val back = Matrix().apply { setTranslate(-80f, -80f); postRotate(deg); postScale(zoom, zoom); postTranslate(80.3f, 79.6f) }.let { m -> Matrix().also { m.invert(it) } }
+                fun onBorder(i: Int): Boolean {
+                    val q = floatArrayOf(i % n + 0.5f, i / n + 0.5f).also { back.mapPoints(it) }
+                    return q.any { minOf(kotlin.math.abs(it), kotlin.math.abs(it - n)) * zoom < 1.5f }
+                }
+                val a = draw { c, q -> BitmapLayer(pic).draw(c, 0f, 0f, q) }
+                // (Skia blends neighbors in steps of 1/16: at a hard edge a differently rounded place is one step, a cut would be all of it)
+                // cropped when kept, and clipped to its area when drawn in the frame
+                for ((name, b) in listOf("cropped" to draw { c, q -> part.draw(c, 0f, 0f, q) }, "clipped" to draw { c, q -> c.clipRect(area); BitmapLayer(pic).draw(c, 0f, 0f, q) }))
+                    for (i in a.indices) if (!onBorder(i)) for (k in 0..24 step 8)
+                        assertEquals("$name zoom $zoom turned $deg, pixel ${i % n},${i / n}", ((a[i] ushr k) and 255).toFloat(), ((b[i] ushr k) and 255).toFloat(), 16f)
+            }
+        }
+    }
+
     @Test fun whatIsHarmlessLeavesTheFrameAlone() {
         val before = pixels(bitmap(::back))
         val clear = bitmap { }
