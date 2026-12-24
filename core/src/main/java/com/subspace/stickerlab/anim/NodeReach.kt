@@ -93,7 +93,7 @@ object NodeReach {
                 is NodeStage.Blur -> image(st.src) + 2f * max(vals[st.rx], vals[st.ry])
                 is NodeStage.Shader -> image(st.srcs[0])
                 is NodeStage.Stack -> image(st.src) + EffectReach.of(
-                    EffectDrives.apply(m, st.node, (m.graph ?: NodeDefaults.graph).node(st.node)?.mods.orEmpty().filter { it.on }, st.ov, vals).filter { it.opacity > 0f }, s, half,
+                    EffectDrives.apply(m, st.node, (m.graph ?: NodeDefaults.graph).node(st.node)?.mods.orEmpty(), st.ov, vals).filter { it.opacity > 0f }, s, half,
                 )
                 null -> 0f
             }

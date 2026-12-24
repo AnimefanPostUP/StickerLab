@@ -162,9 +162,9 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
 
     /** [stack] with the driven values [ov] set ([vals]: the plan's values this frame). */
     fun stack(node: String, ov: List<EffectDrives.Override>, vals: FloatArray): List<VisualMod> =
-        // a driven opacity can bring an effect at 0 in: the ones at 0 go after the drives
+        // a drive can switch an effect on or bring one at opacity 0 in: those left out go after the drives
         if (ov.isEmpty()) stack(node)
-        else EffectDrives.apply(m, node, (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty().filter { it.on }, ov, vals).filter { it.opacity > 0f }
+        else EffectDrives.apply(m, node, (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty(), ov, vals).filter { it.opacity > 0f }
 
     private val motions = HashMap<String, FloatArray>()
 
@@ -355,7 +355,7 @@ object NodePlans {
         if (plan.ir.images.any { it is ImgSrc.Picture || it is ImgSrc.Grab }) return false
         return plan.stages.all { st ->
             // (a driven speed: the effect moves although its own speed is 0)
-            st !is NodeStage.Stack || (st.ov.none { it.key == "speed" } && g.node(st.node)?.mods.orEmpty().all { !it.on || stillFx(it) })
+            st !is NodeStage.Stack || (st.ov.none { it.key == "speed" || it.key == EffectDrives.ON.key } && g.node(st.node)?.mods.orEmpty().all { !it.on || stillFx(it) })
         }
     }
 }

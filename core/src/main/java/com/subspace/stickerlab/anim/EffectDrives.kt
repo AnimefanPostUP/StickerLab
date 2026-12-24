@@ -43,19 +43,37 @@ object EffectDrives {
         return Drive(s.substring(0, i), s.substring(i + 1))
     }
 
-    /** Values that can be driven: numbers (not choices or switches). */
-    fun drivable(p: ParamSpec) = p.kind == ParamKind.FLOAT || p.kind == ParamKind.INT
+    /** Values that can be driven: numbers and switches (on while the input is over half); not choices. */
+    fun drivable(p: ParamSpec) = p.kind != ParamKind.CHOICE
 
     /** Every number value of every effect of [n]: each has its input socket at all times. */
     fun of(n: GNode): List<Found> = n.mods.flatMap { fx ->
-        fx.spec.params.filter(::drivable).map { Found(Drive(fx.id, it.key), fx, it) } + Found(Drive(fx.id, OPACITY.key), fx, OPACITY)
+        (fx.spec.params.filter(::drivable) + OPACITY + listOfNotNull(OFFSET.takeIf { fx.spec.timed }) + switches(fx)).map { Found(Drive(fx.id, it.key), fx, it) }
     }
 
     /** Every effect's opacity, as a value that can be driven too. */
     val OPACITY = ParamSpec("@opacity", "Opacity", 0f, 1f, 1f, track = com.subspace.stickerlab.data.TrackHint.OPACITY)
 
-    /** [fx]'s value [key] (its opacity for [OPACITY]'s key). */
-    fun value(fx: VisualMod, key: String): Float = if (key == OPACITY.key) fx.opacity else fx.p(key)
+    /** A timed effect's time offset (part of a loop). */
+    val OFFSET = ParamSpec("@offset", "Time offset", 0f, 1f, 0f)
+
+    private fun switch(key: String, label: String) = ParamSpec(key, label, 0f, 1f, 0f, kind = ParamKind.BOOL)
+    val ON = switch("@on", "Effect on")
+    val CLIP = switch("@clip", "Shape only")
+    val REPEAT = switch("@repeat", "Repeat elements")
+
+    /** The switches every effect has, besides those among its values. */
+    fun switches(fx: VisualMod): List<ParamSpec> = listOfNotNull(ON, CLIP, REPEAT.takeIf { SceneReach.hasElements(fx.type) })
+
+    /** [fx]'s value [key] (its opacity for [OPACITY]'s key, 1 / 0 for a switch). */
+    fun value(fx: VisualMod, key: String): Float = when (key) {
+        OPACITY.key -> fx.opacity
+        OFFSET.key -> fx.offset
+        ON.key -> if (fx.on) 1f else 0f
+        CLIP.key -> if (fx.clip) 1f else 0f
+        REPEAT.key -> if (fx.repeat) 1f else 0f
+        else -> fx.p(key)
+    }
 
     /**
      * The ones that do something in [g]: a wire is in their socket (or [GNode.drive] of an older
@@ -100,24 +118,29 @@ object EffectDrives {
      * frame ([vals]: the plan's values).
      */
     fun apply(m: VisualMod, node: String, mods: List<VisualMod>, ov: List<Override>, vals: FloatArray): List<VisualMod> {
-        if (ov.isEmpty()) return mods
+        if (ov.isEmpty()) return mods.filter { it.on }
         return mods.map { fx ->
             val mine = ov.filter { it.mod == fx.id }
             if (mine.isEmpty()) return@map fx
             fun driven(o: Override, p: ParamSpec, from: Float): Float {
                 val to = m.params[NodeGraph.key(node, o.to)] ?: startTo(p, from)
                 val t = vals.getOrElse(o.t) { 0f }.coerceIn(0f, 1f)
+                if (p.kind == ParamKind.BOOL) return if (t > 0.5f) 1f else 0f
                 val v = from + (to - from) * t
                 return if (p.kind == ParamKind.INT) Math.round(v).toFloat() else v
             }
             val op = mine.firstOrNull { it.key == OPACITY.key }
+            val off = mine.firstOrNull { it.key == OFFSET.key }
+            fun flag(p: ParamSpec, from: Boolean) = mine.firstOrNull { it.key == p.key }?.let { driven(it, p, 0f) > 0.5f } ?: from
             fx.copy(
-                params = fx.params + mine.filter { it.key != OPACITY.key }.mapNotNull { o ->
+                on = flag(ON, fx.on), clip = flag(CLIP, fx.clip), repeat = flag(REPEAT, fx.repeat),
+                params = fx.params + mine.filter { !it.key.startsWith("@") }.mapNotNull { o ->
                     val p = fx.spec.param(o.key) ?: return@mapNotNull null
                     o.key to driven(o, p, fx.p(o.key))
                 },
                 opacity = op?.let { driven(it, OPACITY, fx.opacity).coerceIn(0f, 1f) } ?: fx.opacity,
+                offset = off?.let { driven(it, OFFSET, fx.offset) } ?: fx.offset,
             )
-        }
+        }.filter { it.on }
     }
 }

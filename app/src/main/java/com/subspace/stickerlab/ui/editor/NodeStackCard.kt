@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.ui.draw.drawBehind
 import com.subspace.stickerlab.data.AnchorMode
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import com.subspace.stickerlab.ui.common.CompactToggle
@@ -104,7 +105,7 @@ internal val LocalStackFxMenu =androidx.compose.runtime.compositionLocalOf<((Sta
 
 internal object NodeStack {
     /** The card's width (wider than other nodes: it holds effect cards). */
-    const val W = 264f
+    const val W = 340f
     /** Measured height of each stack's list (dp, by node id), for [NodeLayout.h]. */
     private val measured = mutableStateMapOf<String, Float>()
 
@@ -453,23 +454,43 @@ private fun StackModCard(
         val el = ed.elId
         val tools = LocalStackFxTools.current
         if (spec.description.isNotEmpty() && tools?.vm?.appPrefs?.settings?.collectAsState()?.value?.hideFxDescriptions != true) Hint(spec.description)
-        // what the Effects tab has besides numbers and colors: its text, gradient or curves
-        StackFxContent(fx, el, set, ed, tools)
-        // its numbers, then its colors, then its opacity: each number with its input socket
-        @Composable
-        fun driven(p: com.subspace.stickerlab.data.ParamSpec, own: @Composable () -> Unit) {
-            if (!EffectDrives.drivable(p)) { own(); return }
-            val d = EffectDrives.Drive(fx.id, p.key)
-            val g = ed.graph()
-            val linked = g.linkInto(n.id, d.sock) != null
-            // an older file's driven value keeps its factor slider while the factor is not 0
-            val legacy = !linked && d.id in n.drive && (ed.mod().params[NodeGraph.key(n.id, d.sock)] ?: 0f) != 0f
-            // its input socket (0 = this value, 1 = the "to" value) is on the card's left edge, level with this row
-            val spot = if (inList) rowSpot(rows, d.sock) else Modifier
-            if (linked || legacy) {
-                // driven: the original slider shrinks (1/3, grayed) and the "to" slider sits on its right
-                val toKey = NodeGraph.key(n.id, d.to)
-                Row(Modifier.fillMaxWidth().then(spot), verticalAlignment = Alignment.CenterVertically) {
+        StackSettings(n, fx, set, ed, tools, rows, inList)
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+/**
+ * One setting of a stacked effect. [sock]: the input socket that drives it (null: none); [full]: a
+ * row of its own, else it shares a row with the next one that does not.
+ */
+private class StackCell(val sock: String?, val full: Boolean, val body: @Composable () -> Unit)
+
+/**
+ * A stacked effect's settings, in the Effects tab's groups and two to a row as there. Every number
+ * and switch has its input socket on the card's left edge: a row's first one level with it, the
+ * second one's in the gap under the row, with a wire through the gap to it.
+ */
+@Composable
+private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> Unit, ed: NodeEd, tools: StackFxTools?, rows: StackRows, inList: Boolean) {
+    val spec = fx.spec
+    val el = ed.elId
+    val g = ed.graph()
+
+    // [p] as a cell: [own] is its control; driven, its "to" value sits beside it on a row of its own
+    fun cell(p: com.subspace.stickerlab.data.ParamSpec, own: @Composable () -> Unit): StackCell {
+        if (!EffectDrives.drivable(p)) return StackCell(null, true, own)
+        val d = EffectDrives.Drive(fx.id, p.key)
+        val linked = g.linkInto(n.id, d.sock) != null
+        // a switch follows its input (on while over half): nothing else to set
+        if (p.kind == com.subspace.stickerlab.data.ParamKind.BOOL) return StackCell(d.sock, false) { Box(Modifier.alpha(if (linked) 0.5f else 1f)) { own() } }
+        // an older file's driven value keeps its factor slider while the factor is not 0
+        val legacy = !linked && d.id in n.drive && (ed.mod().params[NodeGraph.key(n.id, d.sock)] ?: 0f) != 0f
+        if (!linked && !legacy) return StackCell(d.sock, false, own)
+        return StackCell(d.sock, true) {
+            // driven: the original slider shrinks (1/3, grayed) and the "to" slider sits on its right
+            val toKey = NodeGraph.key(n.id, d.to)
+            Column {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f).alpha(0.5f)) { own() }
                     Box(Modifier.weight(2f)) {
                         ParamControl(
@@ -478,33 +499,107 @@ private fun StackModCard(
                         )
                     }
                 }
-            } else Box(spot) { own() }
-            if (legacy && inList) {
-                val sock = NodeLib.of(n)?.ins?.firstOrNull { it.key == d.sock }
-                if (sock != null) InputRow(n, sock, ed, ed.mod(), false, g.exposed, label = "${p.label} · factor")
+                if (legacy && inList) {
+                    val sock = NodeLib.of(n)?.ins?.firstOrNull { it.key == d.sock }
+                    if (sock != null) InputRow(n, sock, ed, ed.mod(), false, g.exposed, label = "${p.label} · factor")
+                }
             }
         }
-        spec.params.filter { p -> p.visible?.invoke { k -> fx.p(k) } != false }.forEach { p ->
-            driven(p) { ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key)) }
-        }
-        spec.colors.filter { !it.hidden }.forEach { cs ->
-            val path = Props.modColor(el, fx.id, cs.key)
-            ColorRow(
-                cs.label, fx.c(cs.key), PATTERN_COLORS,
-                onPick = { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), false) },
-                onCustom = { ed.onColor("${fx.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path,
-            )
-        }
-        driven(EffectDrives.OPACITY) {
+    }
+    fun param(p: com.subspace.stickerlab.data.ParamSpec) = cell(p) {
+        ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key))
+    }
+    fun switch(p: com.subspace.stickerlab.data.ParamSpec, on: Boolean, change: (Boolean) -> VisualMod) =
+        cell(p) { CompactToggle(p.label, on) { v -> set(change(v), false) } }
+
+    val shown = spec.params.filter { p -> p.visible?.invoke { k -> fx.p(k) } != false }
+    val cut = if (com.subspace.stickerlab.data.BorderSets.isBorder(fx.type)) shown.firstOrNull { it.key == "cut" } else null
+    val by = shown.filter { it !== cut }.groupBy { fxSection(it.key, it.label) }
+
+    val look = buildList {
+        if (spec.text != null || fx.type == ModType.GRADIENT || fx.type == ModType.CURVES) add(StackCell(null, true) { StackFxContent(fx, el, set, ed, tools) })
+        by[FxSection.LOOK].orEmpty().forEach { add(param(it)) }
+    }
+    val mix = buildList {
+        cut?.let { add(param(it)) }
+        add(cell(EffectDrives.OPACITY) {
             CompactSlider(
                 "Opacity", fx.opacity, 0f..1f, 1f, { v -> set(fx.copy(opacity = v), true) }, ed.commit,
                 icon = Icons.Filled.Opacity, track = Tracks.Overlay, propPath = Props.modParam(el, fx.id, "@opacity"),
             )
+        })
+        add(switch(EffectDrives.ON, fx.on) { fx.copy(on = it) })
+        add(switch(EffectDrives.CLIP, fx.clip) { fx.copy(clip = it) })
+        if (com.subspace.stickerlab.anim.SceneReach.hasElements(fx.type)) add(switch(EffectDrives.REPEAT, fx.repeat) { fx.copy(repeat = it) })
+        // the camera takes or leaves the node's whole picture, so this is the Node effect's setting
+        val element = ed.doc.element(el)
+        add(StackCell(null, false) {
+            CompactToggle("Static (whole node)", isCameraStatic(ed.mod(), element)) { v ->
+                ed.change(false) { m, graph -> withCameraStatic(m.copy(graph = graph), element, v) }
+            }
+        })
+        by[FxSection.COLOR].orEmpty().forEach { add(param(it)) }
+        spec.colors.filter { !it.hidden }.forEach { cs ->
+            add(StackCell(null, true) {
+                val path = Props.modColor(el, fx.id, cs.key)
+                ColorRow(
+                    cs.label, fx.c(cs.key), PATTERN_COLORS,
+                    onPick = { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), false) },
+                    onCustom = { ed.onColor("${fx.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path,
+                )
+            })
         }
-        // placement, timing and mixing, as on the Effects tab
-        StackFxRest(fx, el, set, ed, tools)
-        Spacer(Modifier.height(4.dp))
     }
+    val motion = buildList {
+        by[FxSection.MOTION].orEmpty().forEach { add(param(it)) }
+        if (spec.timed) {
+            add(StackCell(null, true) { StackTiming(fx, set, ed, tools) })
+            add(cell(EffectDrives.OFFSET) { TimeOffsetRow(fx.offset, { v -> set(fx.copy(offset = v), true) }, ed.commit, Props.modParam(el, fx.id, "@offset")) })
+        }
+        by[FxSection.PLACE].orEmpty().forEach { add(param(it)) }
+        if (spec.anchorLabel != null && tools != null) add(StackCell(null, true) { StackAnchor(fx, el, set, ed, tools) })
+    }
+    StackGroup("Look", look, rows, inList)
+    StackGroup("Mix · Color", mix, rows, inList)
+    StackGroup("Motion · Place", motion, rows, inList)
+}
+
+@Composable
+private fun StackGroup(title: String, cells: List<StackCell>, rows: StackRows, inList: Boolean) {
+    if (cells.isEmpty()) return
+    val pack = com.subspace.stickerlab.ui.common.LocalPackSliders.current
+    Text(title, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+    var i = 0
+    while (i < cells.size) {
+        val a = cells[i]
+        val b = cells.getOrNull(i + 1)?.takeIf { pack && !a.full && !it.full }
+        val at = i
+        i += if (b == null) 1 else 2
+        androidx.compose.runtime.key(a.sock ?: "$title$at") {
+            val spot = if (inList && a.sock != null) rowSpot(rows, a.sock) else Modifier
+            Row(Modifier.fillMaxWidth().then(spot), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.weight(1f)) { a.body() }
+                if (b != null) Box(Modifier.weight(1f)) { b.body() } else if (pack && !a.full) Spacer(Modifier.weight(1f))
+            }
+        }
+        val second = b?.sock
+        if (inList && second != null) androidx.compose.runtime.key(second) { StackWire(rowSpot(rows, second)) }
+    }
+}
+
+/** The gap under a row of two, with the wire from the card's left edge to the second setting. */
+@Composable
+private fun StackWire(spot: Modifier) {
+    val color = MaterialTheme.colorScheme.outline
+    Box(
+        Modifier.fillMaxWidth().height(10.dp).then(spot).drawBehind {
+            val y = size.height / 2
+            val x = size.width / 2 + 14.dp.toPx()
+            val w = 1.dp.toPx()
+            drawLine(color, androidx.compose.ui.geometry.Offset(-10.dp.toPx(), y), androidx.compose.ui.geometry.Offset(x, y), w)
+            drawLine(color, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Offset(x, 0f), w)
+        },
+    )
 }
 
 /** What a stacked effect's settings need of the editor: its anchors, speed curves and the frame shown. */
@@ -529,48 +624,42 @@ private fun StackFxContent(fx: VisualMod, el: String, set: (VisualMod, Boolean) 
     if (fx.type == ModType.CURVES) CurvesEditor(fx, set, ed.commit)
 }
 
-/**
- * A stacked effect's placement, timing and mixing. Camera static and a particle effect's "Works on"
- * are not here: a stack runs on the node's image, where they do nothing.
- */
+/** A stacked effect's own point, as on the Effects tab. */
 @Composable
-private fun StackFxRest(fx: VisualMod, el: String, set: (VisualMod, Boolean) -> Unit, ed: NodeEd, tools: StackFxTools?) {
+private fun StackAnchor(fx: VisualMod, el: String, set: (VisualMod, Boolean) -> Unit, ed: NodeEd, tools: StackFxTools) {
     val spec = fx.spec
-    if (spec.anchorLabel != null && tools != null) {
-        val path = Props.modAnchor(el, fx.id)
-        AnchorRow(
-            spec.anchorLabel!!.take(8), fx.anchor, if (ed.doc.element(el)?.pivot?.on == true) "element anchor" else "element center", ed.doc.anchors, path,
-            onChange = { r -> set(fx.copy(anchor = r), false) },
-            onPlace = { tools.vm.startPlacing(Placing(Placing.Kind.EFFECT_ANCHOR, path, "${fx.title}: ${spec.anchorLabel}")) },
-            onNewAnchor = {
-                val id = tools.vm.addAnchor("${fx.title} ${spec.anchorLabel}", scene = false)
-                tools.vm.edit { d -> Props.setAnchorRef(d, path, fx.anchor.copy(mode = AnchorMode.NAMED, anchorId = id)) }
-            },
-        )
-    }
-    if (spec.timed && fx.i("speed") != 0) {
-        var curve by remember(fx.id) { mutableStateOf(false) }
-        TimingRow(fx.timing) { curve = tools != null }
-        TimeOffsetRow(fx.offset, { v -> set(fx.copy(offset = v), true) }, ed.commit, Props.modParam(el, fx.id, "@offset"))
-        // (a dialog: the editor's curve panel would sit behind the node editor)
-        if (curve && tools != null) Dialog({ curve = false }) {
-            Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp, modifier = Modifier.fillMaxWidth().heightIn(max = 620.dp)) {
-                Column(Modifier.padding(12.dp).verticalScroll(rememberScrollState())) {
-                    Text("Speed curve: ${fx.title}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                    CurveEditor(
-                        fx.timing, kotlin.math.abs(fx.i("speed")).coerceAtLeast(1), tools.time(),
-                        onChange = { c, live -> set(fx.copy(timing = c), live) },
-                        onApplyAll = null,
-                        keys = ed.doc.markers,
-                        onAddMarker = { tools.vm.addMarker() }, onMarker = { id, on -> tools.vm.updateMarker(id) { it.copy(on = on) } },
-                    )
-                    TextButton({ curve = false }, Modifier.align(Alignment.End)) { Text("Close") }
-                }
+    val path = Props.modAnchor(el, fx.id)
+    AnchorRow(
+        spec.anchorLabel!!.take(8), fx.anchor, if (ed.doc.element(el)?.pivot?.on == true) "element anchor" else "element center", ed.doc.anchors, path,
+        onChange = { r -> set(fx.copy(anchor = r), false) },
+        onPlace = { tools.vm.startPlacing(Placing(Placing.Kind.EFFECT_ANCHOR, path, "${fx.title}: ${spec.anchorLabel}")) },
+        onNewAnchor = {
+            val id = tools.vm.addAnchor("${fx.title} ${spec.anchorLabel}", scene = false)
+            tools.vm.edit { d -> Props.setAnchorRef(d, path, fx.anchor.copy(mode = AnchorMode.NAMED, anchorId = id)) }
+        },
+    )
+}
+
+/** A stacked effect's speed curve, opened in a dialog (the editor's curve panel would sit behind the node editor). */
+@Composable
+private fun StackTiming(fx: VisualMod, set: (VisualMod, Boolean) -> Unit, ed: NodeEd, tools: StackFxTools?) {
+    var curve by remember(fx.id) { mutableStateOf(false) }
+    TimingRow(fx.timing) { curve = tools != null }
+    if (curve && tools != null) Dialog({ curve = false }) {
+        Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp, modifier = Modifier.fillMaxWidth().heightIn(max = 620.dp)) {
+            Column(Modifier.padding(12.dp).verticalScroll(rememberScrollState())) {
+                Text("Speed curve: ${fx.title}", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                CurveEditor(
+                    fx.timing, kotlin.math.abs(fx.i("speed")).coerceAtLeast(1), tools.time(),
+                    onChange = { c, live -> set(fx.copy(timing = c), live) },
+                    onApplyAll = null,
+                    keys = ed.doc.markers,
+                    onAddMarker = { tools.vm.addMarker() }, onMarker = { id, on -> tools.vm.updateMarker(id) { it.copy(on = on) } },
+                )
+                TextButton({ curve = false }, Modifier.align(Alignment.End)) { Text("Close") }
             }
         }
     }
-    CompactToggle("Shape only (no spill past the edges)", fx.clip) { v -> set(fx.copy(clip = v), false) }
-    if (com.subspace.stickerlab.anim.SceneReach.hasElements(fx.type)) CompactToggle("Repeat elements", fx.repeat) { v -> set(fx.copy(repeat = v), false) }
 }
 
 /** The effect menu (tabs, search, tiles) to add an effect to a stack. */

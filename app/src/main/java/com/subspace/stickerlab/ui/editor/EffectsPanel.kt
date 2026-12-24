@@ -788,17 +788,17 @@ private fun ModCard(
 }
 
 /** Effect [m] of [el] sits on the screen: the camera does not move it. */
-private fun isCameraStatic(m: VisualMod, el: com.subspace.stickerlab.data.Element?): Boolean =
+internal fun isCameraStatic(m: VisualMod, el: com.subspace.stickerlab.data.Element?): Boolean =
     if (el != null) com.subspace.stickerlab.anim.ScreenDefault.on(m, el) else com.subspace.stickerlab.anim.ScreenDefault.on(m, ElementKind.STICKER)
 
 /** [m] with that set to [on] (nothing stored where it is so by default). */
-private fun withCameraStatic(m: VisualMod, el: com.subspace.stickerlab.data.Element?, on: Boolean): VisualMod {
+internal fun withCameraStatic(m: VisualMod, el: com.subspace.stickerlab.data.Element?, on: Boolean): VisualMod {
     val def = if (el != null) com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, el) else com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, ElementKind.STICKER)
     return m.copy(screen = if (on == def) null else on)
 }
 
 /** The boxes an effect's settings are sorted into (see [fxSection]). */
-private enum class FxSection { LOOK, COLOR, PLACE, MOTION }
+internal enum class FxSection { LOOK, COLOR, PLACE, MOTION }
 
 private val COLOR_KEYS = setOf(
     "tint", "hue", "hueVar", "saturation", "brightness", "contrast", "rainbow", "temperature", "vibrance", "gamma",
@@ -871,7 +871,7 @@ private fun GrabSettings(m: VisualMod, elId: String, doc: com.subspace.stickerla
     }
 }
 
-private fun fxSection(key: String, label: String): FxSection {
+internal fun fxSection(key: String, label: String): FxSection {
     when (key) {
         in COLOR_KEYS -> return FxSection.COLOR
         in PLACE_KEYS -> return FxSection.PLACE
