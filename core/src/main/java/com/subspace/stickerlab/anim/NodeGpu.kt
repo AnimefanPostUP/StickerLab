@@ -51,7 +51,12 @@ object NodeGpu {
             is NodeStage.Stack -> {
                 val l = layerOf(g, plan, st.src, env, tex)
                 val mods = env.stack(st.node, st.ov, vals)
-                tex[st.out] = if (mods.isEmpty()) l else g.applyNested(mods, env.ctx.withLayer(l)) ?: l
+                val done = if (mods.isEmpty()) l else g.applyNested(mods, env.ctx.withLayer(l)) ?: l
+                tex[st.out] = env.placed(st, vals)?.let { at ->
+                    val s = g.nodeSurface(g.w, g.h)
+                    s.canvas.save(); s.canvas.concat(at); done.draw(s.canvas, 0f, 0f, null); s.canvas.restore()
+                    s.finish()
+                } ?: done
             }
         }
         val res = if (plan.outImg >= 0) layerOf(g, plan, plan.outImg, env, tex) else field(g, plan, plan.code(plan.out), env, vals, tex)

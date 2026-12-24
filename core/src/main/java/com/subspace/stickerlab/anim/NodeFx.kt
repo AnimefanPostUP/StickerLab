@@ -166,6 +166,20 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
         if (ov.isEmpty()) stack(node)
         else EffectDrives.apply(m, node, (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty(), ov, vals).filter { it.opacity > 0f }
 
+    /**
+     * Where Effect stack stage [st]'s result goes (layer pixels): zoomed around the anchor, then
+     * moved by its offset (1 = the element's width / height). Null: it stays as it is.
+     */
+    fun placed(st: NodeStage.Stack, vals: FloatArray): android.graphics.Matrix? {
+        val z = if (st.zoom < 0) 1f else vals[st.zoom].coerceIn(0.05f, 10f)
+        val x = if (st.ox < 0) 0f else vals[st.ox]; val y = if (st.oy < 0) 0f else vals[st.oy]
+        if (z == 1f && x == 0f && y == 0f) return null
+        return android.graphics.Matrix().apply {
+            setScale(z, z, ctr.x, ctr.y)
+            postTranslate(x * bounds.width(), y * bounds.height())
+        }
+    }
+
     private val motions = HashMap<String, FloatArray>()
 
     /**

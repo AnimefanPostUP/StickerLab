@@ -1,6 +1,5 @@
 package com.subspace.stickerlab.ui.common
 
-import androidx.compose.ui.zIndex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,11 +53,11 @@ class SettingBundle(val label: String, val icon: ImageVector, val parts: List<Se
 
 /**
  * The settings of a card in [bundles] (empty ones are left out). Container layout: the category
- * buttons as icons in a column on the left, the picked bundle (remembered under [navKey]) in a box
+ * buttons as icons in a column on the left ([buttonsRight]: on the right), the picked bundle (remembered under [navKey]) in a box
  * beside them (held, a finger slides over the buttons and picks the one it is on), its parts with small titles when there are several. Foldout layout: every part as its own [SectionBox].
  */
 @Composable
-fun SettingBundles(navKey: String, bundles: List<SettingBundle>) {
+fun SettingBundles(navKey: String, bundles: List<SettingBundle>, buttonsRight: Boolean = false) {
     val shown = bundles.filter { it.parts.isNotEmpty() }
     if (shown.isEmpty()) return
     if (!LocalBundleTabs.current) {
@@ -70,8 +69,8 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>) {
     val parts = shown[i].parts
     val shape = RoundedCornerShape(8.dp)
     val c = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-    if (shown.size > 1) Column(Modifier.zIndex(1f).clip(shape).background(c.surfaceVariant).slidePick(shown.size, i) { Folds.setIndex(navKey, it) }) {
+    val buttons: @Composable () -> Unit = {
+        if (shown.size > 1) Column(Modifier.clip(shape).background(c.surfaceVariant).slidePick(shown.size, i) { Folds.setIndex(navKey, it) }) {
         shown.forEachIndexed { n, b ->
             Box(
                 Modifier.size(width = 30.dp, height = 28.dp).clip(shape).background(if (n == i) c.primary else Color.Transparent)
@@ -80,8 +79,11 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>) {
             ) { Icon(b.icon, b.label, Modifier.size(18.dp), tint = if (n == i) c.onPrimary else c.onSurfaceVariant) }
         }
     }
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+    if (!buttonsRight) buttons()
     Column(
-        Modifier.weight(1f).padding(start = if (shown.size > 1) 4.dp else 0.dp)
+        Modifier.weight(1f).padding(start = if (shown.size > 1 && !buttonsRight) 4.dp else 0.dp, end = if (shown.size > 1 && buttonsRight) 4.dp else 0.dp)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), shape)
             .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
@@ -96,6 +98,7 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>) {
             PackedColumn(Modifier.fillMaxWidth(), content = p.content)
         }
     }
+    if (buttonsRight) buttons()
     }
 }
 

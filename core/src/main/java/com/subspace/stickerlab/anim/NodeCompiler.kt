@@ -17,7 +17,11 @@ sealed class NodeStage {
      * new plan, and the renderer runs them as it runs an element's ([Effects.applyNested]).
      * [ov]: driven values set for this run ([EffectDrives.apply]).
      */
-    class Stack(val src: Int, override val out: Int, val node: String, val ov: List<EffectDrives.Override> = emptyList()) : NodeStage()
+    class Stack(
+        val src: Int, override val out: Int, val node: String, val ov: List<EffectDrives.Override> = emptyList(),
+        /** The node's Zoom and Offset (plan values; -1 = as it is): its result scaled around the anchor and moved. */
+        val zoom: Int = -1, val ox: Int = -1, val oy: Int = -1,
+    ) : NodeStage()
     /**
      * A Shader node ([ShaderNode]): the pictures [srcs] (iChannel0..3, -1 = none) through the node's
      * shader into image [out]. [unis]: the shader's uniforms as plan values. GPU only (the CPU passes channel 0 on).
@@ -82,7 +86,7 @@ class NodePlan(
                 if (!stage[k] && when (s) {
                         is NodeStage.Field -> (0 until 4).any { v[s.v[it]] }
                         is NodeStage.Blur -> img(s.src) || v[s.rx] || v[s.ry]
-                        is NodeStage.Stack -> img(s.src) || s.ov.any { v[it.t] }
+                        is NodeStage.Stack -> img(s.src) || s.ov.any { v[it.t] } || intArrayOf(s.zoom, s.ox, s.oy).any { it >= 0 && v[it] }
                         is NodeStage.Shader -> s.srcs.any(::img) || s.unis.any { u -> u.idx.any { v[it] } }
                     }
                 ) { stage[k] = true; changed = true }
@@ -416,7 +420,7 @@ object NodeCompiler {
 
             fun stackRun(img: Int, ov: List<EffectDrives.Override>): Int {
                 val out = ir.image(ImgSrc.Stage(stages.size))
-                stages += NodeStage.Stack(img, out, node.id, ov)
+                stages += NodeStage.Stack(img, out, node.id, ov, uni("zoom"), uni("offx"), uni("offy"))
                 return out
             }
 

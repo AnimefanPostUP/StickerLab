@@ -582,6 +582,8 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
             SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(part("mix", "Mixing", mix), part("colors", "Colors", colors))),
             SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(part("motion", "Motion", motion), part("place", "Placement", place))),
         ),
+        // the left edge is the sockets': nothing between them and their settings
+        buttonsRight = true,
     )
 }
 
