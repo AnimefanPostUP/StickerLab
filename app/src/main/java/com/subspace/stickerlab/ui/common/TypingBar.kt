@@ -37,9 +37,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -105,7 +103,7 @@ fun Modifier.typeAboveKeyboard(
 }
 
 /**
- * The input box above the keyboard: the field's name, its text (cursor at the end) and Done.
+ * The input box above the keyboard: the field's name, its text (all of it selected: typing replaces it) and Done.
  * Put it last in the screen's root box (on top of everything); it is only there while typing.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -114,7 +112,7 @@ fun TypingBar(host: TypingHost, modifier: Modifier = Modifier) {
     val r = host.request ?: return
     val focus = LocalFocusManager.current
     val requester = remember(r) { FocusRequester() }
-    var value by remember(r) { mutableStateOf(TextFieldValue(r.text, TextRange(r.text.length))) }
+    var value by remember(r) { mutableStateOf(allSelected(r.text)) }
     fun finish() {
         host.close()
         focus.clearFocus()

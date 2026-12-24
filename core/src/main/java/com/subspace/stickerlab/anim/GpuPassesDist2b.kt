@@ -59,20 +59,21 @@ float2 alphaGrad(float x, float y) {
     if (none(s)) return half4(0);
     float sw = A.x; float sl = A.y; float bw = A.z; float a0 = A.w;
     float dd = dist(x, y);
+    float rx = x - frameOrg.x; float ry = y - frameOrg.y;
     if (dd < bw) {
-        float st = fract((x + y) / (sw * 1.4));
+        float st = fract((rx + ry) / (sw * 1.4));
         float k = 0.65 + 0.4 * sin(PI * st);
         return o4(c1.rgb * k + 0.04, s.a);
     }
     float3 q = floor(s.rgb * 4.0 + 0.5);
     float rid = q.r * 25.0 + q.g * 5.0 + q.b;
     float a = a0 + (ghash(rid, 0.0, 3.0) - 0.5) * 1.1; float ca = cos(a); float sa = sin(a);
-    float across = (x * -sa + y * ca) / sw; float row = floor(across);
-    float along = (x * ca + y * sa) / sl + ghash(row, rid, 5.0);
+    float across = (rx * -sa + ry * ca) / sw; float row = floor(across);
+    float along = (rx * ca + ry * sa) / sl + ghash(row, rid, 5.0);
     float k = 0.72 + 0.3 * sin(PI * fract(across));
     if (fract(along) > 0.93) k *= 0.7;
     float shv = 0.0;
-    if (sp != 0.0) { float e = (fract((x * ca + y * sa) / (rad * 2.5) - B.x) - 0.5) * 5.0; shv = exp(-e * e) * 0.22; }
+    if (sp != 0.0) { float e = (fract((rx * ca + ry * sa) / (rad * 2.5) - B.x) - 0.5) * 5.0; shv = exp(-e * e) * 0.22; }
     return o4(q / 4.0 * k + shv, s.a);""", "uniform float4 c1;") { g ->
             val sw = max(1.2f, g.u * 0.006f); val sl = max(2f, (0.01f + g.p("size") * 0.04f) * g.u)
             val bw = (0.005f + g.p("border") * 0.03f) * g.u
@@ -86,7 +87,7 @@ float2 alphaGrad(float x, float y) {
     float mg = A.x; float sc = A.y;
     float film = s.a > 0.0 ? 1.0 : clamp(mg - dist(x, y) + 0.5, 0.0, 1.0);
     if (film <= 0.0) return half4(s);
-    float3 v = vor(x, y, sc, 0.0); float fa = T * v.z; float ed = v.y;
+    float3 v = vor(x - frameOrg.x, y - frameOrg.y, sc, 0.0); float fa = T * v.z; float ed = v.y;
     float spec = pow(clamp(cos(fa) * A.z + sin(fa) * A.w, 0.0, 1.0), 14.0) * amt;
     float crease = (1.0 - sm(0.0, 0.06, ed)) * 0.25;
     float gl = clamp(spec + crease, 0.0, 1.0);

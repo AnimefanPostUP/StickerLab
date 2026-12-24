@@ -1,17 +1,43 @@
 package com.subspace.stickerlab.anim
 
 import android.graphics.Path
+import android.graphics.PointF
+import android.graphics.RectF
 import com.subspace.stickerlab.data.ModBlend
 import com.subspace.stickerlab.data.ModGroup
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
+
+/*
+ * Where the camera sees past the frame: lasers are placed by the frame, and what should run on to the
+ * edge of the picture reaches across [wide]. Without that, [wide] is the frame and nothing changes.
+ */
+
+/** The frame and what the camera sees past it. */
+private fun Gx.wide(): RectF = seen ?: frame
+
+/** How far the farthest corner of [wide] is from ([x], [y]). */
+private fun Gx.farFrom(x: Float, y: Float): Float = wide().let { v -> hypot(max(x - v.left, v.right - x), max(y - v.top, v.bottom - y)) }
+
+/** ([tx], [ty]), moved on along the ray from ([ox], [oy]) until it is past everything seen. */
+private fun Gx.past(ox: Float, oy: Float, tx: Float, ty: Float): PointF {
+    if (frame.contains(wide())) return PointF(tx, ty)
+    val k = max(1f, farFrom(ox, oy) / max(1f, hypot(tx - ox, ty - oy)))
+    return PointF(ox + (tx - ox) * k, oy + (ty - oy) * k)
+}
+
+/** Which repeats of a pattern [period] long, laid over [lo]..[hi], are needed to fill [from]..[to]. */
+private fun repeats(from: Float, to: Float, lo: Float, hi: Float, period: Float): IntRange =
+    floor((from - lo) / period).toInt()..ceil((to - hi) / period).toInt()
 
 /**
  * The nineteenth set, part two: 30 laser effects. Beams add up where they cross ([ltLaser] with
@@ -33,7 +59,7 @@ fun GenReg.laserFx() {
         "A flat fan of laser beams spreads from below the scene and waves open and shut.",
         listOf(bright(), cnt("Beams", 4, 40, 16), width(), rainbow(true), speed("Waves / loop", 1, 8, 2)),
         draw { c, p ->
-            val r = scr(); val nk = i("count"); val ox = r.centerX(); val oy = r.bottom; val len = hypot(r.width(), r.height()) * 1.2f
+            val r = frame; val nk = i("count"); val ox = r.centerX(); val oy = r.bottom; val len = max(hypot(r.width(), r.height()) * 1.2f, farFrom(ox, oy))
             val spread = 0.35f + 0.55f * (0.5f + 0.5f * osc(n)); val tilt = 0.25f * osc(n, 0.25f)
             for (k in 0 until nk) {
                 val f = (k + 0.5f) / nk; val a = -PIF / 2f + tilt + (f - 0.5f) * 2f * spread * 1.4f
@@ -48,17 +74,26 @@ fun GenReg.laserFx() {
         "Laser lines rush toward you down a tunnel: frames of light grow out of the middle and fly past.",
         listOf(bright(), cnt("Frames", 3, 12, 6), width(), rainbow(true), ch("shape", "Shape", 0, "Square", "Circle"), speed("Rushes / loop", 1, 8, 2)),
         draw { c, p ->
-            val r = scr(); val nk = i("count"); val x = r.centerX(); val y = r.centerY(); val hw = r.width() * 0.75f; val hh = r.height() * 0.75f
+            val r = frame; val nk = i("count"); val x = r.centerX(); val y = r.centerY(); val hw = r.width() * 0.75f; val hh = r.height() * 0.75f
             for (k in 0..7) {
                 val a = TAU * k / 8f + PIF / 8f
-                ltLaser(c, p, x, y, x + cos(a) * hw * 1.5f, y + sin(a) * hh * 1.5f, ltHue(rb(), col("color"), k / 8f), amt * 0.35f, bw(), add = true)
+                val e = past(x, y, x + cos(a) * hw * 1.5f, y + sin(a) * hh * 1.5f)
+                    ltLaser(c, p, x, y, e.x, e.y, ltHue(rb(), col("color"), k / 8f), amt * 0.35f, bw(), add = true)
             }
             for (k in 0 until nk) {
-                val q = fr(n * t + k.toFloat() / nk); val s = q * q; val cc = ltHue(rb(), col("color"), k.toFloat() / nk + t)
-                val path = Path()
-                if (i("shape") == 0) path.addRect(x - hw * s, y - hh * s, x + hw * s, y + hh * s, Path.Direction.CW)
-                else path.addOval(x - hw * s, y - hh * s, x + hw * s, y + hh * s, Path.Direction.CW)
-                ltLaserPath(c, p, path, cc, amt * sm(0f, 0.15f, q), bw() * (0.5f + q), add = true)
+                val q = fr(n * t + k.toFloat() / nk); val cc = ltHue(rb(), col("color"), k.toFloat() / nk + t)
+                fun ring(s: Float, a: Float, w: Float) {
+                    val path = Path()
+                    if (i("shape") == 0) path.addRect(x - hw * s, y - hh * s, x + hw * s, y + hh * s, Path.Direction.CW)
+                    else path.addOval(x - hw * s, y - hh * s, x + hw * s, y + hh * s, Path.Direction.CW)
+                    ltLaserPath(c, p, path, cc, a, w, add = true)
+                }
+                ring(q * q, amt * sm(0f, 0.15f, q), bw() * (0.5f + q))
+                // seen past the frame: the same frame of light flies on until it is out of sight
+                if (!frame.contains(wide())) {
+                    var on = q + 1f
+                    while (min(hw, hh) * on * on < farFrom(x, y)) { ring(on * on, amt, bw() * 1.5f); on += 1f }
+                }
             }
             true
         },
@@ -69,12 +104,13 @@ fun GenReg.laserFx() {
         "A flat sheet of laser light from the side scans up and down through the scene, a bright line where it cuts.",
         listOf(bright(), width(), ch("from", "From", 0, "Left", "Right"), speed("Scans / loop", 1, 6, 1)),
         draw { c, p ->
-            val r = scr(); val y = r.centerY() + osc(n) * r.height() * 0.42f; val ox = if (i("from") == 0) r.left else r.right; val oy = r.centerY()
+            val r = frame; val y = r.centerY() + osc(n) * r.height() * 0.42f; val ox = if (i("from") == 0) r.left else r.right; val oy = r.centerY()
             val ex = if (i("from") == 0) r.right else r.left; val cc = col("color")
-            val path = Path(); path.moveTo(ox, oy); path.lineTo(ex, y - r.height() * 0.04f); path.lineTo(ex, y + r.height() * 0.04f); path.close()
+            val v = wide(); val far = if (i("from") == 0) v.right else v.left; val k = (far - ox) / (ex - ox)
+            val path = Path(); path.moveTo(ox, oy); path.lineTo(far, oy + (y - r.height() * 0.04f - oy) * k); path.lineTo(far, oy + (y + r.height() * 0.04f - oy) * k); path.close()
             linGrad(p, ox, oy, ex, y, intArrayOf(withA19(cc, 0.35f * amt), withA19(cc, 0.05f * amt))); ltAdd(p); c.drawPath(path, p); p.shader = null
-            ltLaser(c, p, ox, oy, ex, y, cc, amt, bw(), add = true)
-            ltLaser(c, p, r.left, y, r.right, y, cc, amt * 0.6f, bw() * 0.7f, add = true)
+            ltLaser(c, p, ox, oy, far, oy + (y - oy) * k, cc, amt, bw(), add = true)
+            ltLaser(c, p, v.left, y, v.right, y, cc, amt * 0.6f, bw() * 0.7f, add = true)
             ltFlare(c, p, ox, oy, bw() * 12f, cc, amt, add = true); true
         },
         colors = listOf(green()), blend = ModBlend.ADD, clip = false,
@@ -84,7 +120,7 @@ fun GenReg.laserFx() {
         "Beams from a point above the element make a hollow cone of light around it that slowly turns.",
         listOf(bright(), cnt("Beams", 6, 40, 18), width(0.2f), rainbow(true), speed("Turns / loop", -4, 4, 1)),
         draw { c, p ->
-            val r = scr(); val nk = i("count"); val ox = cx; val oy = r.top + r.height() * 0.05f; val fy = bounds.bottom; val rx = rad * 1.6f
+            val r = frame; val nk = i("count"); val ox = cx; val oy = r.top + r.height() * 0.05f; val fy = bounds.bottom; val rx = rad * 1.6f
             for (k in 0 until nk) {
                 val f = k.toFloat() / nk; val a = TAU * (f + sp * t); val z = sin(a)
                 ltLaser(c, p, ox, oy, cx + cos(a) * rx, fy + z * rx * 0.25f, ltHue(rb(), col("color"), f), amt * (0.55f + 0.45f * z), bw(), add = true)
@@ -98,13 +134,14 @@ fun GenReg.laserFx() {
         "Wavy laser lines ripple sideways across the scene, their waves rising and falling.",
         listOf(bright(), cnt("Lines", 1, 10, 4), width(), rainbow(true), f("height", "Wave height", 0f, 1f, 0.4f, TrackHint.HEIGHT), speed("Waves / loop", -6, 6, 2)),
         draw { c, p ->
-            val r = scr(); val nk = i("count"); val amp = r.height() * 0.08f * (0.3f + p("height") * 1.7f)
+            val r = frame; val v = wide(); val nk = i("count"); val amp = r.height() * 0.08f * (0.3f + p("height") * 1.7f)
             for (k in 0 until nk) {
                 val y0 = r.top + r.height() * (k + 1f) / (nk + 1); val path = Path(); val steps = 64
+                val s0 = floor((v.left - r.left) / r.width() * steps).toInt(); val s1 = ceil((v.right - r.left) / r.width() * steps).toInt()
                 val a = amp * (0.6f + 0.4f * osc(1, k * 0.3f))
-                for (s in 0..steps) {
+                for (s in s0..s1) {
                     val f = s.toFloat() / steps; val x = r.left + r.width() * f; val y = y0 + sin(TAU * (f * 2f - sp * t + k * 0.2f)) * a
-                    if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    if (s == s0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
                 ltLaserPath(c, p, path, ltHue(rb(), col("color"), k.toFloat() / nk + t), amt, bw(), add = true)
             }
@@ -117,10 +154,12 @@ fun GenReg.laserFx() {
         "Curved laser arms spiral out from behind the element and spin like a pinwheel.",
         listOf(bright(), cnt("Arms", 2, 12, 5), width(), rainbow(true), f("twist", "Twist", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Turns / loop", -4, 4, 1)),
         draw { c, p ->
-            val r = scr(); val nk = i("count"); val far = hypot(r.width(), r.height()) * 0.6f; val tw = 0.5f + p("twist") * 3f
+            val r = frame; val nk = i("count"); val far = hypot(r.width(), r.height()) * 0.6f; val tw = 0.5f + p("twist") * 3f
+            // seen past the frame: the arms wind on until they are out of sight
+            val last = if (r.contains(wide())) 48 else max(48, ceil((farFrom(cx, cy) - rad * 0.3f) / far * 48f).toInt())
             for (k in 0 until nk) {
                 val path = Path(); val a0 = TAU * (k.toFloat() / nk + sp * t)
-                for (s in 0..48) {
+                for (s in 0..last) {
                     val f = s / 48f; val d = rad * 0.3f + far * f; val a = a0 + tw * f * PIF
                     val x = cx + cos(a) * d; val y = cy + sin(a) * d
                     if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
@@ -136,7 +175,7 @@ fun GenReg.laserFx() {
         "Laser beams shoot out from behind the element in every direction, turning and flickering.",
         listOf(bright(), cnt("Beams", 4, 48, 16), width(0.2f), rainbow(true), speed("Turns / loop", -4, 4, 1)),
         draw { c, p ->
-            val r = scr(); val nk = i("count"); val far = hypot(r.width(), r.height())
+            val r = frame; val nk = i("count"); val far = max(hypot(r.width(), r.height()), farFrom(cx, cy))
             for (k in 0 until nk) {
                 val f = k.toFloat() / nk; val a = TAU * (f + sp * t); val fl = 0.6f + 0.4f * osc(n * 3, hash(k, 1))
                 ltLaser(c, p, cx + cos(a) * rad * 0.4f, cy + sin(a) * rad * 0.4f, cx + cos(a) * far, cy + sin(a) * far, ltHue(rb(), col("color"), f), amt * fl, bw(), add = true)
@@ -150,11 +189,12 @@ fun GenReg.laserFx() {
         "Beams from both sides of the scene cross in X shapes and sweep up and down, red against green.",
         listOf(bright(), cnt("Beams / side", 1, 8, 3), width(), speed("Sweeps / loop", 1, 6, 1)),
         draw { c, p ->
-            val r = scr(); val nk = i("count")
+            val r = frame; val nk = i("count")
             for (side in 0..1) for (k in 0 until nk) {
                 val f = (k + 0.5f) / nk; val ox = if (side == 0) r.left else r.right; val ex = if (side == 0) r.right else r.left
                 val oy = r.top + r.height() * (0.2f + 0.6f * f); val ey = r.top + r.height() * (0.5f + 0.45f * osc(n, f + side * 0.5f))
-                ltLaser(c, p, ox, oy, ex, ey, if (side == 0) col("a") else col("b"), amt, bw(), add = true)
+                val e = past(ox, oy, ex, ey)
+                ltLaser(c, p, ox, oy, e.x, e.y, if (side == 0) col("a") else col("b"), amt, bw(), add = true)
                 ltFlare(c, p, ox, oy, bw() * 9f, if (side == 0) col("a") else col("b"), amt, add = true)
             }
             true
@@ -166,16 +206,21 @@ fun GenReg.laserFx() {
         "Red security beams criss-cross the scene and slowly move, glinting in the dusty air. Don't touch them!",
         listOf(bright(), cnt("Beams", 2, 12, 6), width(0.2f), n("dust", "Dust", 0, 80, 30, TrackHint.PLAIN), speed("Moves / loop", 1, 4, 1), seed()),
         draw { c, p ->
-            val r = scr(); val nk = i("count"); val cc = col("color")
+            val r = frame; val v = wide(); val nk = i("count"); val cc = col("color")
             for (k in 0 until nk) {
                 val y0 = r.top + r.height() * (0.15f + 0.7f * hash(k, 1)) + osc(n, hash(k, 2)) * r.height() * 0.08f
                 val y1 = r.top + r.height() * (0.15f + 0.7f * hash(k, 3)) + osc(n, hash(k, 4)) * r.height() * 0.08f
-                ltLaser(c, p, r.left, y0, r.right, y1, cc, amt * 0.9f, bw(), add = true)
-                ltFlare(c, p, r.left + bw() * 3f, y0, bw() * 6f, cc, amt, add = true); ltFlare(c, p, r.right - bw() * 3f, y1, bw() * 6f, cc, amt, add = true)
+                val slope = (y1 - y0) / r.width(); val yl = y0 + slope * (v.left - r.left); val yr = y1 + slope * (v.right - r.right)
+                ltLaser(c, p, v.left, yl, v.right, yr, cc, amt * 0.9f, bw(), add = true)
+                ltFlare(c, p, v.left + bw() * 3f, yl, bw() * 6f, cc, amt, add = true); ltFlare(c, p, v.right - bw() * 3f, yr, bw() * 6f, cc, amt, add = true)
             }
             for (k in 0 until i("dust")) {
-                val x = r.left + r.width() * fr(hash(k, 5) + n * t); val y = r.top + r.height() * hash(k, 6)
-                fill(p, withA19(cc, amt * 0.6f * max(0f, osc(n * 2, hash(k, 7))))); ltAdd(p); c.drawCircle(x, y, max(0.7f, u * 0.002f), p)
+                // the dust hangs everywhere: more of it around the frame where that is seen
+                for (gx in repeats(v.left, v.right, r.left, r.right, r.width())) for (gy in repeats(v.top, v.bottom, r.top, r.bottom, r.height())) {
+                    val g = gx * 31 + gy
+                    val x = r.left + r.width() * (gx + fr(hash(k, 5, g) + n * t)); val y = r.top + r.height() * (gy + hash(k, 6, g))
+                    fill(p, withA19(cc, amt * 0.6f * max(0f, osc(n * 2, hash(k, 7, g))))); ltAdd(p); c.drawCircle(x, y, max(0.7f, u * 0.002f), p)
+                }
             }
             true
         },
@@ -186,10 +231,11 @@ fun GenReg.laserFx() {
         "Two long beams from the bottom corners cross over the element and open and close like scissors.",
         listOf(bright(), width(0.4f), rainbow(false), speed("Snips / loop", 1, 8, 2)),
         draw { c, p ->
-            val r = scr(); val open = 0.5f + 0.5f * osc(n); val ty = r.top + r.height() * (0.05f + 0.35f * open)
+            val r = frame; val open = 0.5f + 0.5f * osc(n); val ty = r.top + r.height() * (0.05f + 0.35f * open)
             for (k in 0..1) {
                 val ox = if (k == 0) r.left else r.right; val tx = if (k == 0) r.right else r.left
-                ltLaser(c, p, ox, r.bottom, tx, ty, ltHue(rb(), col("color"), k * 0.5f + t), amt, bw(), add = true)
+                val e = past(ox, r.bottom, tx, ty)
+                ltLaser(c, p, ox, r.bottom, e.x, e.y, ltHue(rb(), col("color"), k * 0.5f + t), amt, bw(), add = true)
                 ltFlare(c, p, ox, r.bottom, bw() * 12f, col("color"), amt, add = true)
             }
             true
@@ -234,9 +280,9 @@ fun GenReg.laserFx() {
         "Laser dots from all around wander over the element, then all lock onto the same spot.",
         listOf(bright(), cnt("Sights", 2, 12, 5), width(0.15f), speed("Locks / loop", 1, 4, 1), seed()),
         draw { c, p ->
-            val r = scr(); val nk = i("count"); val q = fr(n * t); val lock = sm(0.4f, 0.55f, q) * (1f - sm(0.85f, 0.97f, q))
+            val r = frame; val nk = i("count"); val q = fr(n * t); val lock = sm(0.4f, 0.55f, q) * (1f - sm(0.85f, 0.97f, q))
             for (k in 0 until nk) {
-                val a = TAU * hash(k, 1); val far = hypot(r.width(), r.height()) * 0.6f
+                val a = TAU * hash(k, 1); val far = max(hypot(r.width(), r.height()) * 0.6f, if (r.contains(wide())) 0f else farFrom(cx, cy))
                 val ox = cx + cos(a) * far; val oy = cy + sin(a) * far
                 val wx = cx + sin(TAU * (q * 2f + hash(k, 2))) * rad * 0.9f; val wy = cy + sin(TAU * (q * 3f + hash(k, 3))) * rad * 0.8f
                 val dx = lerp(wx, cx, lock); val dy = lerp(wy, cy - rad * 0.2f, lock)
@@ -252,11 +298,16 @@ fun GenReg.laserFx() {
         "Short laser streaks rain down across the scene in bright colors.",
         listOf(bright(), cnt("Streaks", 6, 80, 30), width(0.2f), rainbow(true), f("angle", "Slant", -1f, 1f, 0.2f, TrackHint.ANGLE), speed("Falls / loop", 1, 6, 2), seed()),
         draw { c, p ->
-            val r = scr(); val nk = i("count"); val len = r.height() * 0.12f; val sl = p("angle") * 0.5f
-            for (k in 0 until nk) {
-                val q = fr(hash(k, 1) + n * t); val x0 = r.left + r.width() * hash(k, 2) - sl * r.height() * 0.5f
-                val y = r.top - len + (r.height() + len * 2f) * q; val x = x0 + sl * (y - r.top)
-                ltLaser(c, p, x, y, x - sl * len, y - len, ltHue(rb(), col("color"), hash(k, 3)), amt, bw(), add = true)
+            val r = frame; val v = wide(); val nk = i("count"); val len = r.height() * 0.12f; val sl = p("angle") * 0.5f
+            val fall = r.height() + len * 2f
+            // it rains all around: the frame's shower repeats where more is seen, each time with other streaks
+            val lean = if (r.contains(v)) 0 else 1
+            val across = repeats(v.left, v.right, r.left, r.right, r.width())
+            for (gx in across.first - lean..across.last + lean) for (gy in repeats(v.top, v.bottom, r.top, r.bottom, fall)) for (k in 0 until nk) {
+                val g = gx * 31 + gy
+                val q = fr(hash(k, 1, g) + n * t); val x0 = r.left + r.width() * hash(k, 2, g) - sl * r.height() * 0.5f
+                val y = r.top - len + fall * q; val x = x0 + sl * (y - r.top) + gx * r.width(); val yy = y + gy * fall
+                ltLaser(c, p, x, yy, x - sl * len, yy - len, ltHue(rb(), col("color"), hash(k, 3, g)), amt, bw(), add = true)
             }
             true
         },
@@ -317,11 +368,13 @@ fun GenReg.laserFx() {
         "Upright beams fan up from the floor like the strings of a harp; each flashes when it's plucked.",
         listOf(bright(), cnt("Strings", 4, 16, 8), width(0.3f), rainbow(true), speed("Plucks / loop", 1, 8, 2), seed()),
         draw { c, p ->
-            val r = scr(); val nk = i("count"); val oy = r.bottom
+            val r = frame; val v = wide(); val nk = i("count"); val oy = r.bottom
             for (k in 0 until nk) {
                 val f = (k + 0.5f) / nk; val ox = r.centerX() + (f - 0.5f) * r.width() * 0.25f; val tx = r.left + r.width() * f
                 val pluck = exp(-fr(n * t - hash(k, 1)) * 8f); val wob = sin(TAU * 12f * fr(n * t - hash(k, 1))) * pluck * r.width() * 0.01f
                 val path = Path(); path.moveTo(ox, oy); path.quadTo((ox + tx) / 2f + wob, r.centerY(), tx, r.top)
+                // seen above the frame: the string goes on up the way it left
+                if (v.top < r.top) path.lineTo(tx + (tx - (ox + tx) / 2f - wob) * 2f * (r.top - v.top) / r.height(), v.top)
                 ltLaserPath(c, p, path, ltHue(rb(), col("color"), f), amt * (0.5f + 0.5f * pluck), bw() * (1f + pluck), add = true)
             }
             true
@@ -333,11 +386,13 @@ fun GenReg.laserFx() {
         "A beam zigzags across the scene between invisible mirrors, sparking where it bounces.",
         listOf(bright(), cnt("Bounces", 1, 12, 5), width(0.35f), rainbow(false), speed("Shifts / loop", 1, 6, 1)),
         draw { c, p ->
-            val r = scr(); val nk = i("count"); val path = Path(); val cc = col("color")
+            val r = frame; val v = wide(); val nk = i("count"); val path = Path(); val cc = col("color")
             val pts = ArrayList<Pair<Float, Float>>()
-            for (k in 0..nk + 1) {
+            // the zigzag goes on between its mirrors as far as is seen
+            val gap = r.width() / (nk + 1)
+            for (k in -ceil((r.left - v.left) / gap).toInt()..nk + 1 + ceil((v.right - r.right) / gap).toInt()) {
                 val f = k.toFloat() / (nk + 1); val x = r.left + r.width() * f + osc(n, f) * r.width() * 0.03f
-                val y = if (k % 2 == 0) r.top + r.height() * (0.08f + 0.06f * osc(n, f + 0.3f)) else r.bottom - r.height() * (0.08f + 0.06f * osc(n, f))
+                val y = if (k and 1 == 0) r.top + r.height() * (0.08f + 0.06f * osc(n, f + 0.3f)) else r.bottom - r.height() * (0.08f + 0.06f * osc(n, f))
                 pts += x to y
             }
             pts.forEachIndexed { k, (x, y) -> if (k == 0) path.moveTo(x, y) else path.lineTo(x, y) }
@@ -352,7 +407,7 @@ fun GenReg.laserFx() {
         "A laser projector draws a looping figure in the air, its shape slowly rolling like an oscilloscope.",
         listOf(bright(), size("Size", 0.6f), width(0.3f), ch("shape", "Figure", 1, "Circle", "Figure eight", "Knot", "Flower"), rainbow(false), speed("Rolls / loop", 1, 4, 1)),
         draw { c, p ->
-            val r = scr(); val sx = r.width() * 0.22f * (0.4f + p("size")); val sy = r.height() * 0.22f * (0.4f + p("size"))
+            val r = frame; val sx = r.width() * 0.22f * (0.4f + p("size")); val sy = r.height() * 0.22f * (0.4f + p("size"))
             val (fa, fb) = when (i("shape")) { 0 -> 1 to 1; 1 -> 1 to 2; 2 -> 3 to 2; else -> 5 to 4 }
             val ph = TAU * n * t; val path = Path()
             for (s in 0..240) {
@@ -428,16 +483,23 @@ fun GenReg.laserFx() {
         "A perspective grid of laser lines stretches to the horizon and rolls toward you.",
         listOf(bright(), cnt("Lines", 4, 20, 10), width(0.2f), f("horizon", "Horizon", 0f, 1f, 0.55f, TrackHint.HEIGHT), speed("Rolls / loop", 1, 8, 2)),
         draw { c, p ->
-            val r = scr(); val nk = i("count"); val hy = r.top + r.height() * p("horizon"); val cc = col("color"); val hx = r.centerX()
+            val r = frame; val v = wide(); val nk = i("count"); val hy = r.top + r.height() * p("horizon"); val cc = col("color"); val hx = r.centerX()
             for (k in -nk..nk) {
                 val bx = hx + k * r.width() / nk * 1.2f
-                ltLaser(c, p, hx + k * r.width() * 0.02f, hy, bx, r.bottom, cc, amt * 0.7f, bw(), add = true)
+                val tx = hx + k * r.width() * 0.02f
+                val on = if (v.bottom > r.bottom && r.bottom - hy > 1f) (v.bottom - hy) / (r.bottom - hy) else 1f
+                ltLaser(c, p, tx, hy, tx + (bx - tx) * on, hy + (r.bottom - hy) * on, cc, amt * 0.7f, bw(), add = true)
             }
             for (k in 0 until nk) {
-                val z = fr(k.toFloat() / nk + n * t); val y = hy + (r.bottom - hy) * z * z
-                ltLaser(c, p, r.left, y, r.right, y, cc, amt * (0.2f + 0.8f * z), bw() * (0.5f + z), add = true)
+                var z = fr(k.toFloat() / nk + n * t)
+                do {
+                    val y = hy + (r.bottom - hy) * z * z; val near = min(z, 1f)
+                    ltLaser(c, p, v.left, y, v.right, y, cc, amt * (0.2f + 0.8f * near), bw() * (0.5f + near), add = true)
+                    z += 1f
+                    // seen below the frame: the line rolls on past it
+                } while (v.bottom > r.bottom && r.bottom - hy > 1f && hy + (r.bottom - hy) * z * z < v.bottom)
             }
-            ltLaser(c, p, r.left, hy, r.right, hy, cc, amt, bw() * 1.5f, add = true); true
+            ltLaser(c, p, v.left, hy, v.right, hy, cc, amt, bw() * 1.5f, add = true); true
         },
         colors = listOf(col("color", "Laser", 0xFFFF3AD0)), blend = ModBlend.ADD, clip = false,
     )
@@ -463,15 +525,24 @@ fun GenReg.laserFx() {
         "A rippling ceiling of laser light hangs over the scene in the haze, like a sheet of water seen from below.",
         listOf(bright(0.7f), cnt("Layers", 4, 24, 12), width(0.2f), f("height", "Ceiling height", 0f, 1f, 0.35f, TrackHint.HEIGHT), speed("Ripples / loop", 1, 6, 1)),
         draw { c, p ->
-            val r = scr(); val nk = i("count"); val base = r.top + r.height() * p("height"); val cc = col("color")
-            linGrad(p, 0f, r.top, 0f, base, intArrayOf(withA19(cc, 0.05f * amt), withA19(cc, 0.25f * amt))); ltAdd(p); c.drawRect(r.left, r.top, r.right, base, p); p.shader = null
-            for (k in 0 until nk) {
-                val z = (k + 1f) / nk; val y0 = lerp(r.top, base, z * z); val path = Path()
-                for (s in 0..40) {
-                    val f = s / 40f; val x = r.left + r.width() * f; val y = y0 + sin(TAU * (f * 3f + z * 2f - n * t)) * r.height() * 0.015f * z
-                    if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            val r = frame; val v = wide(); val nk = i("count"); val base = r.top + r.height() * p("height"); val cc = col("color")
+            val deep = base - r.top
+            // seen above the frame: the ceiling goes on upward, every other band of it mirrored
+            val bands = if (deep > 1f && v.top < r.top) ceil((r.top - v.top) / deep).toInt() else 0
+            for (m in 0..bands) {
+                val flip = m % 2 == 1
+                fun up(y: Float) = if (flip) 2f * r.top - y - (m - 1) * deep else y - m * deep
+                linGrad(p, 0f, up(r.top), 0f, up(base), intArrayOf(withA19(cc, 0.05f * amt), withA19(cc, 0.25f * amt))); ltAdd(p)
+                c.drawRect(v.left, min(up(r.top), up(base)), v.right, max(up(r.top), up(base)), p); p.shader = null
+                for (k in 0 until nk) {
+                    val z = (k + 1f) / nk; val y0 = lerp(r.top, base, z * z); val path = Path()
+                    val s0 = floor((v.left - r.left) / r.width() * 40f).toInt()
+                    for (s in s0..ceil((v.right - r.left) / r.width() * 40f).toInt()) {
+                        val f = s / 40f; val x = r.left + r.width() * f; val y = up(y0 + sin(TAU * (f * 3f + z * 2f - n * t)) * r.height() * 0.015f * z)
+                        if (s == s0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    ltLaserPath(c, p, path, cc, amt * (0.3f + 0.7f * z), bw() * (0.5f + z), add = true)
                 }
-                ltLaserPath(c, p, path, cc, amt * (0.3f + 0.7f * z), bw() * (0.5f + z), add = true)
             }
             true
         },
@@ -482,11 +553,13 @@ fun GenReg.laserFx() {
         "Laser beams flash on at random angles for a split second each, to the beat.",
         listOf(bright(), cnt("Beams / flash", 1, 12, 4), width(0.3f), rainbow(true), speed("Flashes / loop", 2, 32, 12), seed()),
         draw { c, p ->
-            val r = scr(); val nk = i("count"); val pos = fr(t) * n; val st = floor(pos).toInt(); val q = pos - st
+            val r = frame; val v = wide(); val nk = i("count"); val pos = fr(t) * n; val st = floor(pos).toInt(); val q = pos - st
             val on = 1f - sm(0.35f, 0.7f, q); val len = hypot(r.width(), r.height())
             for (k in 0 until nk) {
                 val ox = r.left + r.width() * hash(st, k, 1); val a = -PIF * (0.15f + 0.7f * hash(st, k, 2))
-                ltLaser(c, p, ox, r.bottom, ox + cos(a) * len, r.bottom + sin(a) * len, ltHue(rb(), col("color"), hash(st, k, 3)), amt * on, bw(), add = true)
+                // seen below the frame: the beam comes up from out there
+                val back = max(0f, v.bottom - r.bottom) / -sin(a); val e = past(ox, r.bottom, ox + cos(a) * len, r.bottom + sin(a) * len)
+                ltLaser(c, p, ox - cos(a) * back, r.bottom - sin(a) * back, e.x, e.y, ltHue(rb(), col("color"), hash(st, k, 3)), amt * on, bw(), add = true)
             }
             true
         },
@@ -516,7 +589,7 @@ fun GenReg.laserFx() {
         "Beams shoot straight up from the top of the element like a crown, fanning and pulsing.",
         listOf(bright(), cnt("Beams", 3, 15, 7), width(0.35f), rainbow(true), speed("Pulses / loop", 1, 8, 2)),
         draw { c, p ->
-            val r = scr(); val nk = i("count"); val top = anchorAt(0.5f, 0.05f); val len = top.y - r.top + rad
+            val nk = i("count"); val top = anchorAt(0.5f, 0.05f); val len = top.y - wide().top + rad
             for (k in 0 until nk) {
                 val f = (k + 0.5f) / nk; val a = -PIF / 2f + (f - 0.5f) * 1.1f * (0.85f + 0.15f * osc(n))
                 val ox = top.x + (f - 0.5f) * bounds.width() * 0.6f; val pulse = 0.55f + 0.45f * osc(n * 2, f)

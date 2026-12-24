@@ -81,6 +81,8 @@ object FrameReuse {
         if (!el.kind.pictured) return false
         if (st.wrapX != 0f || FrameRenderer.textMods(st.el).isNotEmpty() || st.el.rig.bones.isNotEmpty()) return false
         val mods = st.el.mods.filter { it.on && it.opacity > 0f }
+        // (its copies may be at other depths)
+        if (mods.any { it.type == ModType.NODE_FX }) return false
         // only effects known to stay near the picture
         if (!mods.all { it.type in NEAR || (it.clip && it.spec.clip && (it.spec.group == ModGroup.COLOR || it.spec.group == ModGroup.FILTER)) }) return false
         val s = ev.s

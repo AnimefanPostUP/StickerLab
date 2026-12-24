@@ -77,7 +77,12 @@ sealed class GenK {
 class GenDef(val spec: ModSpec, val k: GenK)
 
 /** What a generated effect sees while it runs, with the helpers kernels share. */
-class Gx(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
+class Gx(
+    val fx: Effects, val m: VisualMod, val ctx: ModContext,
+    /** Where the frame starts in the layer (pixels): patterns are placed from here, not from the layer's 0,0. */
+    val orgX: Int = ctx.frame.left.roundToInt(),
+    val orgY: Int = ctx.frame.top.roundToInt(),
+) {
     /** Arrays borrowed from the [ScratchPool] during a pass; given back by [giveBack] after it. */
     val lent = ArrayList<Any>(2)
 
@@ -94,6 +99,12 @@ class Gx(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     val h = fx.h
     val t = ctx.t
     val u = ctx.unit.coerceAtLeast(1f)
+    /**
+     * Where a grid of [period] px cells begins in the layer (0 or less) so that the frame's 0,0
+     * ([org]: [orgX] or [orgY]) is a corner of it.
+     */
+    fun gridStart(org: Int, period: Int): Int = Math.floorMod(org, period).let { if (it == 0) 0 else it - period }
+
     /** "speed" as set (can be negative) and its size (at least 1). */
     val sp = m.i("speed")
     val n = abs(sp).coerceAtLeast(1)
@@ -462,7 +473,16 @@ class GenReg {
 /** Runs a generated effect (null-safe: an unknown type draws nothing). */
 fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val k = GenFx.kernel(m.type) ?: return Effects.Out.NONE
-    val g = Gx(this, m, ctx)
+    // lasers and spotlights place themselves
+    val own = m.type.name.startsWith("LASER_") || m.type.name.startsWith("SPOT_")
+    var g = if (own) Gx(this, m, ctx, 0, 0) else Gx(this, m, ctx)
+    // kernels asked place by place get places counted from the frame ([ModContext.atFrame]);
+    // passes and drawings work on the layer's own pixels
+    var kx = 0; var ky = 0
+    if ((g.orgX != 0 || g.orgY != 0) && k !is GenK.Pass && k !is GenK.Draw) {
+        kx = g.orgX; ky = g.orgY
+        g = Gx(this, m, ctx.atFrame(), kx, ky)
+    }
     return when (k) {
         is GenK.Recolor -> {
             val f = k.make(g) ?: return Effects.Out.NONE
@@ -474,7 +494,7 @@ fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
                     for (x in 0 until w) {
                         val s = src[row + x]
                         if (s ushr 24 == 0) continue
-                        dst[row + x] = f.at(s, x, y)
+                        dst[row + x] = f.at(s, x - kx, y - ky)
                     }
                 }
             }
@@ -488,10 +508,10 @@ fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
                 for (y in 0 until h) {
                     val row = y * w
                     for (x in 0 until w) {
-                        o[0] = x + 0.5f; o[1] = y + 0.5f; o[2] = 1f; o[3] = 0f
-                        f.at(x + 0.5f, y + 0.5f, o)
+                        o[0] = x - kx + 0.5f; o[1] = y - ky + 0.5f; o[2] = 1f; o[3] = 0f
+                        f.at(x - kx + 0.5f, y - ky + 0.5f, o)
                         if (o[2] <= 0f) continue
-                        var s = Px.sample(src, w, h, o[0], o[1])
+                        var s = Px.sample(src, w, h, o[0] + kx, o[1] + ky)
                         if (s ushr 24 == 0) continue
                         if (o[3] != 0f) s = g.rgb(s ushr 24, g.rf(s) + o[3], g.gf(s) + o[3], g.bf(s) + o[3])
                         dst[row + x] = if (o[2] < 1f) g.fade(s, o[2]) else s
@@ -509,7 +529,7 @@ fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
                     for (x in 0 until w) {
                         val s = src[row + x]
                         if (s ushr 24 == 0) continue
-                        val v = f.at(x + 0.5f, y + 0.5f)
+                        val v = f.at(x - kx + 0.5f, y - ky + 0.5f)
                         if (v <= 0f) continue
                         dst[row + x] = if (v >= 1f) s else g.fade(s, v)
                     }
@@ -521,7 +541,7 @@ fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
             val st = max(1f, max(w, h) / k.res.toFloat())
             val sw = ceil(w / st).toInt().coerceAtLeast(1); val sh = ceil(h / st).toInt().coerceAtLeast(1)
             val px = IntArray(sw * sh)
-            for (j in 0 until sh) for (i in 0 until sw) px[j * sw + i] = f.at((i + 0.5f) * st, (j + 0.5f) * st)
+            for (j in 0 until sh) for (i in 0 until sw) px[j * sw + i] = f.at((i + 0.5f) * st - kx, (j + 0.5f) * st - ky)
             val bmp = Bitmap.createBitmap(px, sw, sh, Bitmap.Config.ARGB_8888)
             val pt = Paint(Paint.FILTER_BITMAP_FLAG)
             c.drawBitmap(bmp, null, RectF(0f, 0f, sw * st, sh * st), pt)

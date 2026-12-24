@@ -51,7 +51,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -361,8 +360,8 @@ fun TextInputDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
-                text, { text = it }, label = { Text(label) }, singleLine = true,
+            com.subspace.stickerlab.ui.common.SelectAllField(
+                text, { text = it }, open = true, label = { Text(label) },
                 isError = error != null, supportingText = error?.let { { Text(it) } },
             )
         },

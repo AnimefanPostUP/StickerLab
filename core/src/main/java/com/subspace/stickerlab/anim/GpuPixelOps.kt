@@ -281,9 +281,10 @@ uniform float sc;
 uniform float ph;
 uniform float kind;
 uniform float2 ctr;
+uniform float2 org;
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
-    float u = x / sc; float v = y / sc;
+    float u = (x - org.x) / sc; float v = (y - org.y) / sc;
     float2 d = float2(0.0);
     if (abs(kind - 1.0) < 0.5) {
         // looping noise: moved around a circle in noise space
@@ -652,9 +653,10 @@ uniform float sd;
 uniform float4 leadCol;
 uniform float spd;
 uniform float tt;
+uniform float2 org;
 half4 main(float2 p) {
-    float x = floor(p.x); float y = floor(p.y);
-    float4 s = px0(x, y);
+    float x = floor(p.x) - org.x; float y = floor(p.y) - org.y;
+    float4 s = px0(x + org.x, y + org.y);
     if (s.a <= 0.0) return half4(0);
     float sx = 0.0; float sy = 0.0; float seam = 0.0;
     if (abs(kind - 1.0) < 0.5) {
@@ -689,7 +691,7 @@ half4 main(float2 p) {
         }
         seam = (sqrt(bd2) - sqrt(bd)) / 2.0;
     }
-    float4 v = pxc(floor(sx), floor(sy));
+    float4 v = pxc(floor(sx + org.x), floor(sy + org.y));
     if (v.a <= 0.0) v = s;
     if (spd > 0.0) {
         // a shimmer of light moving over the panes
@@ -849,7 +851,8 @@ half4 main(float2 p) {
         setFloatUniform("amp", a); setFloatUniform("ph", ph); setFloatUniform("jello", b(jello)); setFloatUniform("cy", cy)
     }
 
-    fun displace(amp: Float, sc: Float, ph: Float, kind: Int, cx: Float, cy: Float, w: Int, h: Int) = mk("displace", w, h) {
+    fun displace(amp: Float, sc: Float, ph: Float, kind: Int, cx: Float, cy: Float, w: Int, h: Int, ox: Float, oy: Float) = mk("displace", w, h) {
+        setFloatUniform("org", ox, oy)
         setFloatUniform("amp", amp); setFloatUniform("sc", sc); setFloatUniform("ph", ph)
         setFloatUniform("kind", kind.toFloat()); setFloatUniform("ctr", cx, cy)
     }
@@ -930,7 +933,8 @@ half4 main(float2 p) {
         setFloatUniform("off", ox, oy)
     }
 
-    fun stainedGlass(cs: Float, lead: Float, kind: Int, seed: Int, leadCol: Int, sp: Int, t: Float, w: Int, h: Int) = mk("stained glass", w, h) {
+    fun stainedGlass(cs: Float, lead: Float, kind: Int, seed: Int, leadCol: Int, sp: Int, t: Float, w: Int, h: Int, ox: Int, oy: Int) = mk("stained glass", w, h) {
+        setFloatUniform("org", ox.toFloat(), oy.toFloat())
         setFloatUniform("cs", cs); setFloatUniform("lead", lead); setFloatUniform("kind", kind.toFloat())
         setFloatUniform("sd", GpuPorts.seedF(seed)); col("leadCol", leadCol); setFloatUniform("spd", sp.toFloat()); setFloatUniform("tt", t)
     }

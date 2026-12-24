@@ -101,6 +101,8 @@ class ColorRequest(
     val swatches: List<Int>,
     /** The property path of the color (for its siblings, see [ColorSibling]); null = not a document color. */
     val path: String? = null,
+    /** Its siblings as they are now, for a color without a path (an effect only being tried; changes are live, no undo step). */
+    val siblings: (() -> List<ColorSibling>)? = null,
     val apply: (argb: Int, final: Boolean) -> Unit,
 )
 

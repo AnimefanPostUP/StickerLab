@@ -81,11 +81,13 @@ internal fun TriedSettings(
                     el == null || what.isEmpty() -> Hint("Tap an effect or a motion below to try it: its settings show here to test it out on the preview.")
                     mod != null -> TriedEffectSettings(
                         mod, if (side) 1 else 2, onColor,
+                        now = { vm.ui.value.doc.element(el.id)?.mod(mod.id) },
                         // (from the picker: on it as it is then, only while it is there)
                         setColor = { key, c -> vm.update { d -> d.updateElement(el.id) { e -> e.updateMod(mod.id) { it.copy(colors = it.colors + (key to c)) } } } },
                     ) { nm -> vm.update { d -> d.updateElement(el.id) { e -> e.updateMod(mod.id) { nm } } } }
                     stackFx != null -> TriedEffectSettings(
                         stackFx, if (side) 1 else 2, onColor,
+                        now = { vm.triedStackFx()?.takeIf { it.id == stackFx.id } },
                         setColor = { key, c -> vm.triedStackFx()?.takeIf { it.id == stackFx.id }?.let { vm.setTriedStackFx(it.copy(colors = it.colors + (key to c))) } },
                     ) { nm -> vm.setTriedStackFx(nm) }
                     motion != null -> {
@@ -105,6 +107,8 @@ internal fun TriedSettings(
 @Composable
 private fun TriedEffectSettings(
     m: VisualMod, columns: Int, onColor: (com.subspace.stickerlab.ui.common.ColorRequest) -> Unit,
+    /** The effect as it is when asked (the color picker stays open while its colors change); null = gone. */
+    now: () -> VisualMod?,
     setColor: (key: String, argb: Int) -> Unit, set: (VisualMod) -> Unit,
 ) {
     val spec = m.spec
@@ -118,9 +122,29 @@ private fun TriedEffectSettings(
     spec.colors.filter { !it.hidden }.forEach { cs ->
         ColorRow(
             cs.label, m.c(cs.key), PATTERN_COLORS, onPick = { v -> setColor(cs.key, v) },
-            onCustom = { onColor(com.subspace.stickerlab.ui.common.ColorRequest(m.title + " › " + cs.label, m.c(cs.key), PATTERN_COLORS.map { it.toArgb() }) { c, _ -> setColor(cs.key, c) }) },
+            onCustom = { onColor(triedColor(m, cs.key, now, onColor, setColor)) },
         )
     }
+}
+
+/** The picker's request for color [key] of tried effect [m]: with the effect's other colors to switch to, as for an added one. */
+internal fun triedColor(
+    m: VisualMod, key: String, now: () -> VisualMod?,
+    onColor: (com.subspace.stickerlab.ui.common.ColorRequest) -> Unit, setColor: (key: String, argb: Int) -> Unit,
+): com.subspace.stickerlab.ui.common.ColorRequest {
+    val colors = m.spec.colors.filter { !it.hidden }
+    val marks = com.subspace.stickerlab.data.Props.colorMarks(colors.map { it.label })
+    return com.subspace.stickerlab.ui.common.ColorRequest(
+        m.title + " › " + m.spec.color(key)?.label.orEmpty(), m.c(key), PATTERN_COLORS.map { it.toArgb() },
+        siblings = {
+            val cur = now()
+            if (cur == null || colors.size < 2) emptyList() else colors.mapIndexed { i, c ->
+                com.subspace.stickerlab.ui.common.ColorSibling(marks[i], c.label, cur.c(c.key), c.key == key) {
+                    onColor(triedColor(now() ?: cur, c.key, now, onColor, setColor))
+                }
+            }
+        },
+    ) { c, _ -> setColor(key, c) }
 }
 
 /** [items] laid out in [columns] columns, row by row. */

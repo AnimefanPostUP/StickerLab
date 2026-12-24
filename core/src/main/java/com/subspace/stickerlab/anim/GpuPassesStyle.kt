@@ -81,7 +81,8 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
         ModType.BRUSHED_METAL to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
-    float along = x * A.y + y * A.z; float across = -x * A.z + y * A.y;
+    float rx = x - frameOrg.x; float ry = y - frameOrg.y;
+    float along = rx * A.y + ry * A.z; float across = -rx * A.z + ry * A.y;
     float streak = gnoise(along / u * 3.0, across / u * 160.0, 0.0) * 0.7 + ghash(tr(across), 0.0, 3.0) * 0.3;
     float3 nv = nrmAt(x, y, A.x, A.x);
     float d = sdiff(nv, -120.0);
@@ -208,7 +209,7 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
     float3 post = qz(c.rgb);
     float e = pedge(x, y);
     float glint = 0.0;
-    if (sp != 0.0) { float q = (fract((x + y) / A.z - sp * t) - 0.5) * 12.0; glint = exp(-q * q) * 0.5; }
+    if (sp != 0.0) { float q = (fract((x + y - frameOrg.x - frameOrg.y) / A.z - sp * t) - 0.5) * 12.0; glint = exp(-q * q) * 0.5; }
     if (d < A.y || e > 0.15) {
         float k = 0.75 + 0.35 * sin(d / A.y * PI);
         return o4(c1.rgb * k + glint, c.a);

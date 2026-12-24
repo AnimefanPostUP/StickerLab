@@ -81,11 +81,13 @@ object Patterns {
     }
 
     /** Repeating linear bands [colors] of width [period], at [angle]°, shifted by [shift] px. */
-    fun stripes(colors: IntArray, pos: FloatArray?, period: Float, angle: Float, shift: Float, size: Float): Shader {
+    fun stripes(colors: IntArray, pos: FloatArray?, period: Float, angle: Float, shift: Float, size: Float, ox: Float = 0f, oy: Float = 0f): Shader {
         val g = LinearGradient(0f, 0f, period, 0f, colors, pos, Shader.TileMode.REPEAT)
         g.setLocalMatrix(Matrix().apply {
             setTranslate(shift, 0f)
             postRotate(angle, size / 2, size / 2)
+            // (from the frame's corner, wherever that is in the layer)
+            postTranslate(ox, oy)
         })
         return g
     }

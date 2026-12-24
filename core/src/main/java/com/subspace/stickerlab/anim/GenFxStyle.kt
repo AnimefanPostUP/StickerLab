@@ -202,14 +202,15 @@ fun GenReg.stylizeFx() {
         listOf(f("width", "Glow", 0f, 1f, 0.4f, TrackHint.WIDTH), f("dark", "Body darkness", 0f, 1f, 0.85f, TrackHint.OPACITY), speed("Turns", -4, 4, 1)),
         pass {
             val r = max(1, (p("width") * 0.012f * u).roundToInt()); val dk = p("dark")
-            NativePass(NP_NEON_EDGES, intArrayOf(r, sp), floatArrayOf(dk, u, t)) { src, dst ->
+            val fl = frame.left; val ft = frame.top
+            NativePass(NP_NEON_EDGES, intArrayOf(r, sp), floatArrayOf(dk, u, t, fl, ft)) { src, dst ->
                 val e = Px.edges(Px.lums(src, alphaWeighted = true), w, h)
                 val gl = Px.blur(e, w, h, r)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
                     val ev = cl(e[i] * 1.5f + gl[i] * 3f)
                     if (ev < 0.01f && A(c) == 0) continue
-                    val neon = fromHsv(x / u * 0.6f + y / u * 0.3f - sp * t, 0.9f, 1f)
+                    val neon = fromHsv((x - fl) / u * 0.6f + (y - ft) / u * 0.3f - sp * t, 0.9f, 1f)
                     val body = rgb(255, rf(c) * (1f - dk), gf(c) * (1f - dk), bf(c) * (1f - dk))
                     val out = rgb(255, rf(body) + rf(neon) * ev, gf(body) + gf(neon) * ev, bf(body) + bf(neon) * ev)
                     dst[i] = withA(out, max(A(c), (ev * 255).toInt()))
@@ -309,11 +310,13 @@ fun GenReg.stylizeFx() {
         pass {
             val s = cellPx(0.008f, 0.05f, 3); val lv = i("levels").coerceAtLeast(2); val ol = p("outline") > 0.5f; val olc = col("outline")
             fun q(v: Int) = ((v / 255f * (lv - 1)).roundToInt() * 255 / (lv - 1)).coerceIn(0, 255)
-            NativePass(NP_PIXEL_ART, intArrayOf(s, lv, if (ol) 1 else 0, olc), floatArrayOf()) { src, dst ->
-                val cells = cellsOf(src, s); val gw = cellsW(s); val gh = (h + s - 1) / s
+            NativePass(NP_PIXEL_ART, intArrayOf(s, lv, if (ol) 1 else 0, olc), floatArrayOf(orgX.toFloat(), orgY.toFloat())) { src, dst ->
+                val x0 = gridStart(orgX, s); val y0 = gridStart(orgY, s)
+                val gw = (w - x0 + s - 1) / s; val gh = (h - y0 + s - 1) / s
+                val cells = IntArray(gw * gh) { k -> blockAvg(src, x0 + (k % gw) * s, y0 + (k / gw) * s, s) }
                 fun opaque(ix: Int, iy: Int) = ix in 0 until gw && iy in 0 until gh && A(cells[iy * gw + ix]) >= 128
                 for (y in 0 until h) for (x in 0 until w) {
-                    val ix = x / s; val iy = y / s
+                    val ix = (x - x0) / s; val iy = (y - y0) / s
                     val cc = cells[iy * gw + ix]
                     dst[y * w + x] = if (A(cc) >= 128) (0xFF shl 24) or (q(R(cc)) shl 16) or (q(G(cc)) shl 8) or q(B(cc))
                     else if (ol && (opaque(ix - 1, iy) || opaque(ix + 1, iy) || opaque(ix, iy - 1) || opaque(ix, iy + 1))) olc
@@ -521,12 +524,13 @@ fun GenReg.materialFx() {
         pass {
             val bv = bevelPx(); val tint = col("tint")
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
-            NativePass(NP_BRUSHED_METAL, intArrayOf(tint, sp, seed), floatArrayOf(bv, ca, sa, u, t, bounds.height() + 1f, amt)) { src, dst ->
+            NativePass(NP_BRUSHED_METAL, intArrayOf(tint, sp, seed), floatArrayOf(bv, ca, sa, u, t, bounds.height() + 1f, amt, orgX.toFloat(), orgY.toFloat())) { src, dst ->
                 val hg = heightOf(src, bv)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
                     if (A(c) == 0) continue
-                    val along = x * ca + y * sa; val across = -x * sa + y * ca
+                    val px = x - orgX; val py = y - orgY
+                    val along = px * ca + py * sa; val across = -px * sa + py * ca
                     val streak = noise(along / u * 3f, across / u * 160f) * 0.7f + hash(across.toInt(), 0, 3) * 0.3f
                     val nv = normal(hg, x, y, bv)
                     val d = diffuse(nv, -120f)
@@ -748,14 +752,14 @@ fun GenReg.materialFx() {
         pass {
             val lv = i("levels").coerceAtLeast(2); val bw = 1.5f + p("border") * 0.025f * u; val metal = col("metal")
             fun q(v: Float) = (v * (lv - 1)).roundToInt() / (lv - 1f)
-            NativePass(NativePass.ENAMEL_PIN, intArrayOf(lv, sp, metal), floatArrayOf(bw, t, bounds.width() + bounds.height())) { src, dst ->
+            NativePass(NativePass.ENAMEL_PIN, intArrayOf(lv, sp, metal), floatArrayOf(bw, t, bounds.width() + bounds.height(), orgX.toFloat(), orgY.toFloat())) { src, dst ->
                 val dIn = Px.distance(src, w, h, cap = bw * 2f)
                 val post = IntArray(w * h) { k -> val c = src[k]; rgb(A(c), q(rf(c)), q(gf(c)), q(bf(c))) }
                 val e = Px.edges(Px.lums(post), w, h)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
                     if (A(c) == 0) continue
-                    val glint = if (sp == 0) 0f else exp(-((fr((x + y) / (bounds.width() + bounds.height()) - sp * t) - 0.5f) * 12f).let { it * it }) * 0.5f
+                    val glint = if (sp == 0) 0f else exp(-((fr((x - orgX + y - orgY) / (bounds.width() + bounds.height()) - sp * t) - 0.5f) * 12f).let { it * it }) * 0.5f
                     dst[i] = if (dIn[i] < bw || e[i] > 0.15f) {
                         val k = 0.75f + 0.35f * sin(dIn[i] / bw * PIF)
                         rgb(A(c), rf(metal) * k + glint, gf(metal) * k + glint, bf(metal) * k + glint)

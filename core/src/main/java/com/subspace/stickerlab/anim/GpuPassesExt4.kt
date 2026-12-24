@@ -300,7 +300,7 @@ $SKIP
         },
         ModType.MOSAIC_TESSERAE to p("""
 $SKIP
-    float gx = x / A.x; float gy = y / A.x;
+    float gx = (x - frameOrg.x) / A.x; float gy = (y - frameOrg.y) / A.x;
     float ix = floor(gx); float iy = floor(gy);
     float f1 = 9.0; float f2 = 9.0; float bpx = 0.0; float bpy = 0.0; float bid = 0.0;
     for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++) {
@@ -310,7 +310,7 @@ $SKIP
         if (d < f1) { f2 = f1; f1 = d; bpx = px; bpy = py; bid = ghash(ax, ay, 5.0); } else if (d < f2) f2 = d;
     }
     float gap = (f2 - f1) * A.x;
-    float4 tc = smp(bpx * A.x, bpy * A.x);
+    float4 tc = smp(bpx * A.x + frameOrg.x, bpy * A.x + frameOrg.y);
     if (a8(tc) < 128.0) tc = s;
     float tone = 1.0 + (bid - 0.5) * 0.3 * A.z + (1.0 - f1 * 1.2) * 0.08;
     return o4(mix(gc.rgb, clamp(tc.rgb * tone, 0.0, 1.0), sm(A.y * 0.5, A.y, gap)), s.a);""", "uniform float4 gc;\n") { g ->

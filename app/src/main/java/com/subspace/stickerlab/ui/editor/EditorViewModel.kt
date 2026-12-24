@@ -818,7 +818,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             if (existing != null) d1.updateElement(bundleId) { b -> b.copy(mods = b.mods + moving) }
             else d1.copy(
                 elements = d1.elements + Element(
-                    id = bundleId, name = "${el.name.ifBlank { el.kind.label }} FX", kind = ElementKind.FX_BUNDLE, parentId = el.id,
+                    id = bundleId, name = com.subspace.stickerlab.data.NewElements.freeName("${el.name.ifBlank { el.kind.label }} FX", d1.elements.map { it.name }), kind = ElementKind.FX_BUNDLE, parentId = el.id,
                     bundle = BundleSettings(target = BundleTarget.PARENT), mods = moving,
                 ),
             )
@@ -928,7 +928,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun addSticker(uri: Uri) = importImage(uri) { im ->
         val n = _ui.value.doc.elements.count { it.isSticker } + 1
         val el = Element(
-            id = Ids.new("st"), name = im.title.ifBlank { "Sticker $n" }, kind = ElementKind.STICKER, image = im.name,
+            id = Ids.new("st"), name = im.title.ifBlank { "Sticker" }, kind = ElementKind.STICKER, image = im.name,
             transform = Transform(size = 0.45f, x = 0.5f + 0.08f * (n % 3 - 1), y = 0.5f),
             sheet = sheetOf(im) ?: com.subspace.stickerlab.data.SpriteSheet(),
         )
@@ -973,7 +973,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val n = _ui.value.doc.elements.count { it.isSticker } + 1
         insertElement(
             Element(
-                id = Ids.new("st"), name = "Sticker $n", kind = ElementKind.STICKER, image = name,
+                id = Ids.new("st"), name = "Sticker", kind = ElementKind.STICKER, image = name,
                 transform = Transform(size = 0.45f, x = 0.5f + 0.08f * (n % 3 - 1), y = 0.5f),
             ),
         )
@@ -1263,20 +1263,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A Text element ("Text", heavy white letters with a black outline). */
     fun addText() {
-        val n = _ui.value.doc.elements.count { it.kind == ElementKind.TEXT } + 1
         insertElement(
             Element(
-                id = Ids.new("tx"), name = if (n == 1) "Text" else "Text $n", kind = ElementKind.TEXT,
+                id = Ids.new("tx"), name = "Text", kind = ElementKind.TEXT,
                 transform = com.subspace.stickerlab.data.Transform(size = 0.6f),
             ),
         )
     }
 
     fun addShape(shape: Int = com.subspace.stickerlab.data.ShapeSpecs.STAR) {
-        val n = _ui.value.doc.elements.count { it.kind == ElementKind.SHAPE } + 1
         insertElement(
             Element(
-                id = Ids.new("sh"), name = if (n == 1) "Shape" else "Shape $n", kind = ElementKind.SHAPE,
+                id = Ids.new("sh"), name = "Shape", kind = ElementKind.SHAPE,
                 transform = com.subspace.stickerlab.data.Transform(size = 0.4f),
                 shape = mapOf("shape" to shape.toFloat()),
             ),
@@ -1367,7 +1365,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun addBackground() {
         val el = Element(id = Ids.new("bg"), name = "Panel", kind = ElementKind.BACKGROUND)
         if (_ui.value.doc.elements.any { it.id == _ui.value.selected?.id }) { insertElement(el); return }
-        edit { d -> d.copy(elements = listOf(el) + d.elements) }
+        edit { d -> d.copy(elements = com.subspace.stickerlab.data.NewElements.named(d, listOf(el)) + d.elements) }
         select(el.id)
     }
 
@@ -1383,14 +1381,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val copies = subtree.map { e ->
             e.copy(
                 id = ids.getValue(e.id),
-                name = if (e.id == id) e.name + " copy" else e.name,
                 parentId = if (e.id == id) e.parentId else ids[e.parentId] ?: e.parentId,
                 particleSprite = ids[e.particleSprite] ?: e.particleSprite,
                 // a linked element keeps the source's effect ids (its own settings are kept by them); it stays linked,
                 // with the same settings unlinked
                 mods = if (e.linkedTo != null) e.mods else e.mods.map { it.copy(id = Ids.new("fx")) },
             )
-        }
+        }.let { com.subspace.stickerlab.data.NewElements.named(d, it) }
         edit { doc ->
             val list = doc.elements.toMutableList()
             list.addAll(list.indexOfFirst { it.id == id } + 1, copies)
@@ -1480,7 +1477,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val src = _ui.value.doc.element(id) ?: return
         val copy = src.copy(
             id = Ids.new(src.kind.name.take(2).lowercase()),
-            name = src.name.ifBlank { src.kind.label } + " (linked)",
+            name = src.name.ifBlank { src.kind.label } .let { n -> com.subspace.stickerlab.data.NewElements.freeName("$n (linked)", _ui.value.doc.elements.map { it.name }) },
             linkedTo = src.id, unlinked = emptySet(), collapsed = false,
         )
         edit { doc ->

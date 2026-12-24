@@ -33,4 +33,18 @@ class NewElementsTest {
         assertEquals(listOf("new", "y", "x"), r.rows("f"))
         assertFalse(r.element("f")!!.collapsed)
     }
+
+    @Test fun aTakenNameGetsTheNextNumber() {
+        fun free(n: String, vararg taken: String) = NewElements.freeName(n, taken.toList())
+        assertEquals("Shape", free("Shape", "Text"))
+        assertEquals("Shape_2", free("Shape", "Shape"))
+        assertEquals("Shape_4", free("Shape", "Shape", "Shape_3"))
+        // a copy of a numbered one goes on counting
+        assertEquals("Shape_3", free("Shape_2", "Shape", "Shape_2"))
+        assertEquals("photo_2", free("photo_1", "photo_1"))
+        assertEquals("", free("", ""))
+        val d = AnimDoc(elements = listOf(el("a"), el("b")))
+        assertEquals(listOf("a_2", "a_3", "c"), NewElements.named(d, listOf(el("a"), el("a"), el("c"))).map { it.name })
+        assertEquals(listOf("a", "a_2", "b"), NewElements.under(d, el("x").copy(name = "a"), "b").elements.map { it.name }.sorted())
+    }
 }

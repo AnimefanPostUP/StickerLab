@@ -534,13 +534,14 @@ fn melt_smear(a: &Args, src: &[i32], dst: &mut [i32]) {
     let (w, h) = (a.w, a.h);
     let seed = a.i(0);
     let (len, sc, oc0, oc1) = (a.f(0), a.f(1), a.f(2), a.f(3));
+    let ox = a.f(4) as i32;
     let (bd, bat) = below(src, w, h, None, true);
     for y in 0..h {
         for x in 0..w {
             let i = y * w + x;
             let s = src[i];
             let d = bd[i];
-            let lx = len * (0.15 + 0.85 * kpow(gnoise(seed, x as f32 / sc + oc0, 0.5 + oc1, 1), 1.6));
+            let lx = len * (0.15 + 0.85 * kpow(gnoise(seed, (x as i32 - ox) as f32 / sc + oc0, 0.5 + oc1, 1), 1.6));
             if d <= 0.0 || d > lx {
                 dst[i] = s;
                 continue;
@@ -625,12 +626,13 @@ fn sand_blow(a: &Args, src: &[i32], dst: &mut [i32]) {
     let seed = a.i(0);
     let (len, sc, e) = (a.f(0), a.f(1), a.f(2));
     let (wi, hi) = (w as i32, h as i32);
+    let (ox, oy) = (a.f(3) as i32, a.f(4) as i32);
     for y in 0..hi {
         for x in 0..wi {
             let i = (y * wi + x) as usize;
             let s = src[i];
             if ca(s) == 0 { continue; }
-            let th = 0.75 * gnoise(seed, x as f32 / sc, y as f32 / sc, 4) + 0.25 * hash(seed, x, y, 5);
+            let th = 0.75 * gnoise(seed, (x - ox) as f32 / sc, (y - oy) as f32 / sc, 4) + 0.25 * hash(seed, x - ox, y - oy, 5);
             if th >= e { dst[i] = over_px(s, dst[i]); }
         }
     }
@@ -638,10 +640,10 @@ fn sand_blow(a: &Args, src: &[i32], dst: &mut [i32]) {
         for x in 0..wi {
             let s = src[(y * wi + x) as usize];
             if ca(s) <= 100 { continue; }
-            let th = 0.75 * gnoise(seed, x as f32 / sc, y as f32 / sc, 4) + 0.25 * hash(seed, x, y, 5);
+            let th = 0.75 * gnoise(seed, (x - ox) as f32 / sc, (y - oy) as f32 / sc, 4) + 0.25 * hash(seed, x - ox, y - oy, 5);
             let g = (e - th) / 0.35;
             if g < 0.0 || g > 1.0 { continue; }
-            let off = kfloor(g * len * (0.5 + 0.5 * hash(seed, x, y, 6)) + 0.5) as i32;
+            let off = kfloor(g * len * (0.5 + 0.5 * hash(seed, x - ox, y - oy, 6)) + 0.5) as i32;
             let ty = y - off;
             if ty < 0 { continue; }
             let ti = (ty * wi + x) as usize;
@@ -655,13 +657,14 @@ fn glitch_drag(a: &Args, src: &[i32], dst: &mut [i32]) {
     let (w, h) = (a.w, a.h);
     let (seed, stp) = (a.i(0), a.i(1));
     let (len, bw, dens) = (a.f(0), a.f(1), a.f(2));
+    let ox = a.f(3) as i32;
     let (bd, bat) = below(src, w, h, None, true);
     for y in 0..h {
         for x in 0..w {
             let i = y * w + x;
             let s = src[i];
             let d = bd[i];
-            let j = kfloor(x as f32 / bw) as i32;
+            let j = kfloor((x as i32 - ox) as f32 / bw) as i32;
             if d <= 0.0 || hash(seed, j, stp, 1) >= dens {
                 dst[i] = s;
                 continue;

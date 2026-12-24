@@ -16,7 +16,7 @@ object ExtraNodes {
         listOf(
             NodeDef(
                 REPEAT, "Repeat", NodeCat.SPECIAL,
-                "Draws the whole node effect Count times, each pass over the ones before. Index: which pass (0, 1, 2 …); Fraction: 0 on the first, 1 on the last. Use them to move, turn, fade or recolor each copy.",
+                "Draws the whole node effect Count times, each pass over the ones before. Index: which pass (0, 1, 2 …); Fraction: 0 on the first, 1 on the last. Use them to move, turn, fade or recolor each copy, or link one to the Output's Depth shift: then the copies are parallax layers, each at its own depth for the camera.",
                 listOf(fIn("count", "Count", 3f, 1f, 64f, 1f)),
                 listOf(fOut("index", "Index"), fOut("fraction", "Fraction"), fOut("total", "Count")),
                 listOf(choice("order", "On top", 0, "Last pass", "First pass")),

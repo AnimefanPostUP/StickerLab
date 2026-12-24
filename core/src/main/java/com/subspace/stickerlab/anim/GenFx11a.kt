@@ -95,12 +95,20 @@ class Cells(val c: IntArray, val cw: Int, val ch: Int, val s: Int) {
     fun at(i: Int, j: Int) = if (i in 0 until cw && j in 0 until ch) c[j * cw + i] else 0
 }
 
-fun Gx.cellGrid(src: IntArray, s: Int): Cells {
+fun Gx.cellGrid(src: IntArray, s: Int, x0: Int = 0, y0: Int = 0): Cells {
     val ss = s.coerceAtLeast(1)
-    val cw = (w + ss - 1) / ss; val chh = (h + ss - 1) / ss
+    val cw = (w - x0 + ss - 1) / ss; val chh = (h - y0 + ss - 1) / ss
     val out = IntArray(cw * chh)
-    for (j in 0 until chh) for (i in 0 until cw) out[j * cw + i] = blockAvg(src, i * ss, j * ss, ss)
+    for (j in 0 until chh) for (i in 0 until cw) out[j * cw + i] = blockAvg(src, x0 + i * ss, y0 + j * ss, ss)
     return Cells(out, cw, chh, ss)
+}
+
+/** The least length every one of [sizes] (px) divides, their halves included. */
+fun packPeriod(sizes: IntArray): Int {
+    fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
+    var p = 1
+    for (s in sizes) for (k in intArrayOf(s, max(1, s / 2))) p = p / gcd(p, k) * k
+    return p
 }
 
 /** The alpha of [src] as 0..1 floats. */
@@ -359,15 +367,17 @@ fun GenReg.eleventhFxA() {
         pass {
             val s0 = max(4, ((0.03f + p("size") * 0.12f) * u).toInt())
             val lv = i("levels").coerceIn(1, 4); val gap = p("gap")
-            NativePass(NP_CIRCLE_PACK, intArrayOf(s0, lv, sp, seed), floatArrayOf(gap, t)) { src, dst ->
+            NativePass(NP_CIRCLE_PACK, intArrayOf(s0, lv, sp, seed), floatArrayOf(gap, t, orgX.toFloat(), orgY.toFloat())) { src, dst ->
                 val sizes = IntArray(lv) { l -> max(2, s0 shr l) }
-                val grids = Array(lv) { l -> cellGrid(src, sizes[l]) }
+                val period = packPeriod(sizes)
+                val x0 = gridStart(orgX, period); val y0 = gridStart(orgY, period)
+                val grids = Array(lv) { l -> cellGrid(src, sizes[l], x0, y0) }
                 // a cell is one circle when it is covered and its four quarters look alike (the smallest: when covered)
                 val even = Array(lv) { l ->
                     val g = grids[l]
                     if (l == lv - 1) BooleanArray(g.cw * g.ch) { idx -> A(g.c[idx]) >= 128 }
                     else {
-                        val q = cellGrid(src, max(1, sizes[l] / 2))
+                        val q = cellGrid(src, max(1, sizes[l] / 2), x0, y0)
                         BooleanArray(g.cw * g.ch) { idx ->
                             if (A(g.c[idx]) < 235) false else {
                                 val i0 = (idx % g.cw) * 2; val j0 = (idx / g.cw) * 2
@@ -384,13 +394,15 @@ fun GenReg.eleventhFxA() {
                 for (y in 0 until h) for (x in 0 until w) {
                     for (l in 0 until lv) {
                         val g = grids[l]; val s = sizes[l]
-                        val i = x / s; val j = y / s
+                        val i = (x - x0) / s; val j = (y - y0) / s
                         if (i >= g.cw || j >= g.ch) break
                         val idx = j * g.cw + i
                         if (!even[l][idx]) { if (l == lv - 1) break else continue }
-                        val br = if (sp == 0) 1f else 0.92f + 0.08f * osc(sp, hash(i, j, l))
-                        val ccx = (i + 0.5f) * s + (hash(i, j, l + 7) - 0.5f) * s * 0.12f
-                        val ccy = (j + 0.5f) * s + (hash(i, j, l + 9) - 0.5f) * s * 0.12f
+                            // the cell's number counted from the frame
+                            val fi = i - (orgX - x0) / s; val fj = j - (orgY - y0) / s
+                        val br = if (sp == 0) 1f else 0.92f + 0.08f * osc(sp, hash(fi, fj, l))
+                        val ccx = x0 + (i + 0.5f) * s + (hash(fi, fj, l + 7) - 0.5f) * s * 0.12f
+                        val ccy = y0 + (j + 0.5f) * s + (hash(fi, fj, l + 9) - 0.5f) * s * 0.12f
                         val r = s * 0.5f * (1f - gap * 0.6f) * br
                         val d = sqrt((x + 0.5f - ccx) * (x + 0.5f - ccx) + (y + 0.5f - ccy) * (y + 0.5f - ccy))
                         if (d < r + 0.5f) {
@@ -674,12 +686,13 @@ fun GenReg.eleventhFxA() {
             val sw = max(1.2f, u * 0.006f); val sl = max(2f, (0.01f + p("size") * 0.04f) * u)
             val bw = (0.005f + p("border") * 0.03f) * u; val a0 = Math.toRadians(p("angle").toDouble()).toFloat()
             val bc = col("border"); val shp = sp * t
-            NativePass(NP_EMBROIDERY, intArrayOf(sp, seed, bc), floatArrayOf(sw, sl, bw, a0, shp, rad)) { src, dst ->
+            NativePass(NP_EMBROIDERY, intArrayOf(sp, seed, bc), floatArrayOf(sw, sl, bw, a0, shp, rad, orgX.toFloat(), orgY.toFloat())) { src, dst ->
                 val d = Px.distance(src, w, h, cap = bw + 3f)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]; if (A(s) == 0) continue
+                    val px = x - orgX; val py = y - orgY
                     if (d[i] < bw) {
-                        val st = fr((x + y) / (sw * 1.4f))
+                        val st = fr((px + py) / (sw * 1.4f))
                         val k = 0.65f + 0.4f * sin(PIF * st)
                         dst[i] = rgb(A(s), rf(bc) * k + 0.04f, gf(bc) * k + 0.04f, bf(bc) * k + 0.04f)
                         continue
@@ -687,11 +700,11 @@ fun GenReg.eleventhFxA() {
                     val qr = (rf(s) * 4f + 0.5f).toInt(); val qg = (gf(s) * 4f + 0.5f).toInt(); val qb = (bf(s) * 4f + 0.5f).toInt()
                     val rid = qr * 25 + qg * 5 + qb
                     val a = a0 + (hash(rid, 0, 3) - 0.5f) * 1.1f; val ca = cos(a); val sa = sin(a)
-                    val across = (x * -sa + y * ca) / sw; val row = floor(across)
-                    val along = (x * ca + y * sa) / sl + hash(row.toInt(), rid, 5)
+                    val across = (px * -sa + py * ca) / sw; val row = floor(across)
+                    val along = (px * ca + py * sa) / sl + hash(row.toInt(), rid, 5)
                     var k = 0.72f + 0.3f * sin(PIF * fr(across))
                     if (fr(along) > 0.93f) k *= 0.7f
-                    val shv = if (sp == 0) 0f else exp(-((fr((x * ca + y * sa) / (rad * 2.5f) - shp) - 0.5f) * 5f).let { it * it }) * 0.22f
+                    val shv = if (sp == 0) 0f else exp(-((fr((px * ca + py * sa) / (rad * 2.5f) - shp) - 0.5f) * 5f).let { it * it }) * 0.22f
                     dst[i] = rgb(A(s), qr / 4f * k + shv, qg / 4f * k + shv, qb / 4f * k + shv)
                 }
             }
@@ -827,13 +840,13 @@ fun GenReg.eleventhFxA() {
         pass {
             val mg = (0.005f + p("margin") * 0.04f) * u; val sc = max(3f, (0.03f + p("size") * 0.12f) * u)
             val la = TAU * (if (sp == 0) 0.125f else sp * t); val lx = cos(la); val ly = sin(la)
-            NativePass(NP_SHRINK_WRAP, intArrayOf(seed), floatArrayOf(mg, sc, lx, ly, amt)) { src, dst ->
+            NativePass(NP_SHRINK_WRAP, intArrayOf(seed), floatArrayOf(mg, sc, lx, ly, amt, orgX.toFloat(), orgY.toFloat())) { src, dst ->
                 val dOut = Px.distance(src, w, h, outside = true, cap = mg + 2f)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]
                     val film = if (A(s) > 0) 1f else cl(mg - dOut[i] + 0.5f)
                     if (film <= 0f) continue
-                    val v = vor(x.toFloat(), y.toFloat(), sc); val fa = TAU * v[2]; val ed = v[1]
+                    val v = vor((x - orgX).toFloat(), (y - orgY).toFloat(), sc); val fa = TAU * v[2]; val ed = v[1]
                     val spec = cl(cos(fa) * lx + sin(fa) * ly).pow(14f) * amt
                     val crease = (1f - sm(0f, 0.06f, ed)) * 0.25f
                     val gl = cl(spec + crease)

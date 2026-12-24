@@ -19,6 +19,7 @@ uniform float sp;
 uniform float amt;
 uniform float seed;
 uniform float4 bnd;
+uniform float2 frameOrg;
 uniform float4 A;
 uniform float4 B;
 uniform float4 C;
@@ -113,6 +114,7 @@ float hueDist(float a, float b) { float d = mod(abs(a - b), 1.0); return min(d, 
         setFloatUniform("seed", GpuPorts.seedF(g.seed))
         setFloatUniform("bnd", g.bounds.left, g.bounds.top, g.bounds.right, g.bounds.bottom)
         f4("A"); f4("B"); f4("C")
+        setFloatUniform("frameOrg", g.orgX.toFloat(), g.orgY.toFloat())
         port.set(this, g)
     }
 

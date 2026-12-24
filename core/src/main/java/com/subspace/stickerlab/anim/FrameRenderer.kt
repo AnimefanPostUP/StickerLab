@@ -129,7 +129,10 @@ class ElementState(
     val felt: Matrix = world,
     /** The steady drift (frame pixels per loop) of the Fake motion containers it is in; null = none. */
     val pan: PointF? = null,
-)
+) {
+    /** The same place, drawn as [e] (this element with other effects). */
+    fun drawnAs(e: Element) = ElementState(e, rest, motion, world, wrapX, hw, hh, content, sticker, felt, pan)
+}
 
 /**
  * Evaluates a scene at loop time [t]: where every element is (parents first), and where the
@@ -368,11 +371,20 @@ class SceneEval(
         val filmed = drawn.count { it.kind != ElementKind.BACKGROUND }
         var place = 0
         drawn.associate { el ->
-            el.id to when {
-                el.kind == ElementKind.BACKGROUND -> cameraViewFor(el, 0f)
-                else -> cameraViewFor(el, if (filmed > 1) place++ / (filmed - 1f) else 0.5f)
-            }
+            val order = if (el.kind == ElementKind.BACKGROUND) 0f else if (filmed > 1) place++ / (filmed - 1f) else 0.5f
+            filmedOrder[el.id] = order
+            el.id to cameraViewFor(el, order)
         }
+    }
+
+    /** Where in the drawing order each of the [filmedViews] is (0 = the back). */
+    private val filmedOrder = HashMap<String, Float>()
+
+    /** The camera's view of element [id] as filmed, [shift] further away (a copy at its own depth: [NodeCopies]). */
+    fun filmedView(id: String, shift: Float): Matrix? {
+        val at = filmedView(id)
+        val el = doc.element(id) ?: return at
+        return if (shift == 0f) at else cameraViewFor(el, filmedOrder[id] ?: return at, shift)
     }
 
     /** The camera's view (frame -> picture) of element [id] as filmed; not drawn (groups, folders…): the plain [cameraView]. */
@@ -403,12 +415,12 @@ class SceneEval(
      * view, so far elements look smaller and follow the camera's moves less (parallax). In
      * parallax mode ([com.subspace.stickerlab.data.LensSpecs.PARALLAX]) only the moves differ.
      */
-    fun cameraViewFor(el: Element, order: Float): Matrix? {
+    fun cameraViewFor(el: Element, order: Float, shift: Float = 0f): Matrix? {
         val base = cameraView
         val fov = cameraFov
         if (fov <= 0f) return base
         val cam = doc.camera
-        val depth = com.subspace.stickerlab.data.LensSpecs.layerDepth(cam.lensValue("spread"), order) + com.subspace.stickerlab.data.SceneDepth.own(doc, el) + nodeDepthShift(doc, el, t, s)
+        val depth = com.subspace.stickerlab.data.LensSpecs.layerDepth(cam.lensValue("spread"), order) + com.subspace.stickerlab.data.SceneDepth.own(doc, el) + nodeDepthShift(doc, el, t, s) + shift
         var k = com.subspace.stickerlab.data.LensSpecs.depthScale(fov, depth, zeroDepth)
         if (com.subspace.stickerlab.data.LensSpecs.parallax(cam.lens)) {
             // where the camera moved the middle of the picture, followed by the share [k]
@@ -1242,7 +1254,7 @@ class FrameRenderer(
 
         /** [s] drawn by [r]; in the editor's preview kept for later frames once it is asked for again, as element layers are. */
         private fun keptGrab(r: FrameRenderer, s: com.subspace.stickerlab.data.Grabs.Source): Grabbed? {
-            if (!gpu || !keepLayers || !LayerCache.available || ev.base.livePose != null || filmedWithRoom(s.el) || LayerHistory.active(s.el.id)) return r.grabElement(ev, s, cameraView, gpu)
+            if (!gpu || !keepLayers || !LayerCache.available || ev.base.livePose != null || s.el.kind == ElementKind.BACKGROUND || (filmedWithRoom(s.el) && cameraView && ev.filmedView(s.el.id) != null) || LayerHistory.active(s.el.id)) return r.grabElement(ev, s, cameraView, gpu)
             val (e, st) = stateOf(ev, s.el) ?: return null
             val key = "grab|${s.mod.id}/${s.node.id}|${keysOf(e.doc).key(s.el.id)}|${keyTail(e, st, st.el.mods.filter { it.on })}"
             fun of(k: LayerCache.Entry) = Grabbed(BitmapLayer(k.bitmap), k.pad, grabBox(e, st), st.wrapX, if (cameraView) ev.filmedView(s.el.id) else null)
@@ -1362,14 +1374,17 @@ class FrameRenderer(
             val view = if (cameraView) ev.filmedView(el.id) else null
             // inside a Fake time container: drawn at its own time
             val tl = ev.localTime(el)
-            items += DrawItem(
-                st, (doc.opacityOf(el) * 255).toInt(), el.blend,
-                view = view,
+            // the copies of a Repeat node at different depths: each an element of its own for the camera
+            val copies = if (cameraView && ev.cameraFov > 0f) NodeCopies.of(el, t, size.toFloat()) else null
+            val settled = bundling && el.id !in cuts && screenMods(el).isEmpty() && !cutsBelow(el) && FramePerf.time("bundle check") { settled(ev, el) }
+            for (k in 0 until (copies?.size ?: 1)) items += DrawItem(
+                copies?.let { st.drawnAs(it[k].el) } ?: st, (doc.opacityOf(el) * 255).toInt(), el.blend,
+                view = copies?.let { ev.filmedView(el.id, it[k].shift) } ?: view,
                 ev = if (tl != t) ev.sub(tl) else null,
                 t = if (tl != t) tl else null,
                 // screen space effects are drawn per element after the camera: not in a bundle;
                 // nor a border that cuts off what is below it ([cutBelow]: inside a bundle it could not)
-                settled = bundling && el.id !in cuts && screenMods(el).isEmpty() && !cutsBelow(el) && FramePerf.time("bundle check") { settled(ev, el) },
+                settled = settled,
             )
         }
         var i = 0
@@ -1378,7 +1393,7 @@ class FrameRenderer(
             // ones below it in the run, so only plain (normal blend) elements may join, unless the
             // run is at the very bottom (then nothing else is below them anyway)
             val bottom = i == 0 && !behind
-            if (items[i].st.el.id in cuts) {
+            if (items[i].st.el.id in cuts && items.getOrNull(i - 1)?.st?.el?.id != items[i].st.el.id) {
                 val done = piece
                 if (done != null) {
                     // the scene so far is one layer: the grab's, and what the rest is drawn onto
@@ -1401,9 +1416,9 @@ class FrameRenderer(
                 val id = items[i].st.el.id
                 debugEl = id
                 drawItem(oc, ev, items[i], t, gpu, keep = true, below = i > 0 || behind)
-                if (dbg != null) dbg[id] = System.nanoTime() - t0
+                if (dbg != null) dbg[id] = (if (items.getOrNull(i - 1)?.st?.el?.id == id) dbg[id] ?: 0L else 0L) + System.nanoTime() - t0
                 // the frame debugger: drawn up to this element
-                if (debugUpTo == id) break
+                if (debugUpTo == id && items.getOrNull(i + 1)?.st?.el?.id != id) break
                 i++
             }
         }
@@ -1466,8 +1481,11 @@ class FrameRenderer(
     /** [bgView] is of a particle system ([camRoom]). */
     private var bgViewParticles = false
 
-    /** [el] is drawn with room around the frame for the camera's view of it ([camRoom]). */
-    private fun filmedWithRoom(el: Element) = el.kind == ElementKind.BACKGROUND || (el.kind == ElementKind.PARTICLES && activeMods(el).isNotEmpty())
+    /**
+     * [el] may be drawn with room around the frame for the camera's view of it ([camRoom]):
+     * pictured ones too, so what they or their effects draw past the frame is there to be seen.
+     */
+    private fun filmedWithRoom(el: Element) = el.kind == ElementKind.BACKGROUND || el.kind.pictured || (el.kind == ElementKind.PARTICLES && activeMods(el).isNotEmpty())
 
     /**
      * A particle system without effects of its own seen through the camera: its particles are drawn
@@ -1754,7 +1772,7 @@ class FrameRenderer(
      */
     private fun keyTail(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod> = activeMods(st.el), grabbedBy: Set<String> = emptySet(), time: String = timePart(ev, st, mods)): String {
         val sprite = ev.doc.element(st.el.particleSprite)?.let { ev.state(it.id)?.sticker }
-        return "$size|$fixedPad${GpuFast.keyMark}|$time|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}" + grabKeys(ev, st.el, mods, grabbedBy)
+        return "$size|$fixedPad${GpuFast.keyMark}${NodeCopies.pass(mods)?.let { "|n$it" } ?: ""}|$time|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}" + grabKeys(ev, st.el, mods, grabbedBy)
     }
 
     /**
@@ -1849,7 +1867,7 @@ class FrameRenderer(
 
     /** The end of an [elementKey]: the room for the camera, the view it is drawn through, a live pose. */
     private fun keyEnd(ev: SceneEval, st: ElementState): String =
-        (if (filmedWithRoom(st.el)) "|cam${camRoom()}" else "") + (particleView?.let { v -> FloatArray(9).also { v.getValues(it) }.joinToString(",", "|pv") { it.toRawBits().toString() } } ?: "") + (ev.base.livePose?.let { "|live${System.identityHashCode(it)}" } ?: "")
+        (if (filmedWithRoom(st.el)) camRoom().let { room -> if (room == 0 || !st.el.kind.pictured) "|cam$room" else "|cam$room" + FloatArray(9).also { a -> bgView?.getValues(a) }.joinToString(",") { it.toRawBits().toString() } } else "") + (particleView?.let { v -> FloatArray(9).also { v.getValues(it) }.joinToString(",", "|pv") { it.toRawBits().toString() } } ?: "") + (ev.base.livePose?.let { "|live${System.identityHashCode(it)}" } ?: "")
 
     /** [layer] ([edge]² with [pad] room) kept in the [LayerCache] as [key] ([protectFor]: see [LayerCache.Entry]); null = could not be kept. */
     /**
@@ -1928,7 +1946,8 @@ class FrameRenderer(
         val isBg = el.kind == ElementKind.BACKGROUND
         val bgMoves = isBg && active.any { it.type !in FLAT_FX && it.spec.group !in FLAT_GROUPS }
         // seen through a moving / zoomed camera: room for what the camera's view brings into the frame
-        val camRoom = if (filmedWithRoom(el)) camRoom() else 0
+        // (a plain picture inside the frame has nothing out there to show)
+        val camRoom = if (filmedWithRoom(el) && !(el.kind.pictured && active.isEmpty() && stickOut(ev.bounds(st)) <= 0f)) camRoom() else 0
         val bgRoom = !chainTry && (bgMoves || camRoom > 0)
         val copies = !chainTry && el.kind.pictured && (EffectReach.deep(active).any { it.on && it.type in COPIES } || bendsPastFrame(el, active, ev.bounds(st)))
         // picture past the frame edge that a blur, glow, shadow… spreads into the frame
@@ -1938,7 +1957,7 @@ class FrameRenderer(
         val withCopies = bgRoom || copies || spread > 0
         val need = {
             when {
-                bgRoom -> camRoom + camSpread + (if (bgMoves) ceil(size * BG_ROOM).toInt() else 0)
+                bgRoom -> max(camRoom + camSpread + (if (bgMoves) ceil(size * BG_ROOM).toInt() else 0), if (copies) reach(active, ev.bounds(st)) else 0)
                 copies -> reach(active, ev.bounds(st))
                 else -> spread
             }
@@ -2015,8 +2034,8 @@ class FrameRenderer(
                 ?: floatArrayOf(1f, 0f, 0f, -1f),
             moveTo = if (el.kind.pictured) { tt -> moveTo(ev, st, tt)?.apply { preTranslate(-o, -o); postTranslate(o, o) } } else null,
             frame = RectF(o, o, o + s, o + s),
-            // a background seen through a moving / zooming camera: what it sees (layer pixels)
-            view = if (isBg) bgView?.let { v -> RectF(0f, 0f, s, s).also { MatrixMath.inverse(v).mapRect(it); it.offset(o, o) } } else null,
+            // seen through a moving / zooming camera: what it sees (layer pixels)
+            view = if (isBg || (camRoom > 0 && el.kind.pictured)) bgView?.let { v -> RectF(0f, 0f, s, s).also { MatrixMath.inverse(v).mapRect(it); it.offset(o, o) } } else null,
         )
         // the element after only its first [at] effects, when that is kept: as the start of its
         // stack, or as its finished layer from before the others were added

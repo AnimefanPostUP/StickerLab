@@ -20,7 +20,7 @@ object GpuRecolors {
 half4 main(float2 p) {
     float4 s = float4(content.eval(p));
     if (s.a < 0.5 / 255.0) return half4(0);
-    float4 o = recolor(float4(s.rgb / s.a, s.a), floor(p.x), floor(p.y));
+    float4 o = recolor(float4(s.rgb / s.a, s.a), floor(p.x) - frameOrg.x, floor(p.y) - frameOrg.y);
     o = clamp(o, 0.0, 1.0);
     return half4(o.rgb * o.a, o.a);
 }"""
@@ -29,7 +29,7 @@ half4 main(float2 p) {
 half4 main(float2 p) {
     float4 s = float4(content.eval(p));
     if (s.a < 0.5 / 255.0) return half4(0);
-    return half4(s * clamp(mask(p.x, p.y), 0.0, 1.0));
+    return half4(s * clamp(mask(p.x - frameOrg.x, p.y - frameOrg.y), 0.0, 1.0));
 }"""
 
     private val RECOLORS: Map<ModType, Port> by lazy { GpuRecolorsColor.RECOLORS + GpuRecolorsMore.RECOLORS + GpuRecolorsGen.RECOLORS + GpuRecolorsCam.RECOLORS + GpuRecolorsExt1.RECOLORS + GpuRecolorsExt2.RECOLORS + GpuRecolorsExt3.RECOLORS + GpuRecolorsExt4.RECOLORS + GpuExtMisc.RECOLOR + GpuRecolorsExt5.RECOLORS + GpuRecolorsExt6.RECOLORS + GpuRecolorsExt7.RECOLORS }

@@ -190,6 +190,7 @@ fn enamel_pin(a: &Args, src: &[i32], dst: &mut [i32]) {
     let (w, h) = (a.w, a.h);
     let (lv, sp, metal) = (a.i(0), a.i(1), a.i(2));
     let (bw, t, bsum) = (a.f(0), a.f(1), a.f(2));
+    let (ox, oy) = (a.f(3) as usize, a.f(4) as usize);
     let q = |v: f32| -> f32 { round_to_int(v * (lv - 1) as f32) as f32 / (lv as f32 - 1.0) };
     let d_in = distance(src, w, h, false, bw * 2.0);
     let post: Vec<i32> = src.iter().map(|&c| rgb(ca(c), q(rf(c)), q(gf(c)), q(bf(c)))).collect();
@@ -202,7 +203,7 @@ fn enamel_pin(a: &Args, src: &[i32], dst: &mut [i32]) {
             let glint = if sp == 0 {
                 0.0
             } else {
-                let v = (fr((x + y) as i32 as f32 / bsum - sp as f32 * t) - 0.5) * 12.0;
+                let v = (fr((x as i32 - ox as i32 + y as i32 - oy as i32) as f32 / bsum - sp as f32 * t) - 0.5) * 12.0;
                 kexp(-(v * v)) * 0.5
             };
             dst[i] = if d_in[i] < bw || e[i] > 0.15 {
@@ -215,11 +216,12 @@ fn enamel_pin(a: &Args, src: &[i32], dst: &mut [i32]) {
     }
 }
 
-/// NEON_EDGES. ints: glow radius r, speed; floats: dark, u, t.
+/// NEON_EDGES. ints: glow radius r, speed; floats: dark, u, t, the frame's left and top.
 fn neon_edges(a: &Args, src: &[i32], dst: &mut [i32]) {
     let (w, h) = (a.w, a.h);
     let (r, sp) = (a.i(0), a.i(1));
     let (dk, u, t) = (a.f(0), a.f(1), a.f(2));
+    let (fl, ft) = (a.f(3), a.f(4));
     let e = edges(&lums_aw(src), w, h);
     let gl = blur(&e, w, h, r);
     for y in 0..h {
@@ -228,7 +230,7 @@ fn neon_edges(a: &Args, src: &[i32], dst: &mut [i32]) {
             let c = src[i];
             let ev = cl(e[i] * 1.5 + gl[i] * 3.0);
             if ev < 0.01 && ca(c) == 0 { continue; }
-            let neon = from_hsv(x as f32 / u * 0.6 + y as f32 / u * 0.3 - sp as f32 * t, 0.9, 1.0, 255);
+            let neon = from_hsv((x as f32 - fl) / u * 0.6 + (y as f32 - ft) / u * 0.3 - sp as f32 * t, 0.9, 1.0, 255);
             let body = rgb(255, rf(c) * (1.0 - dk), gf(c) * (1.0 - dk), bf(c) * (1.0 - dk));
             let out = rgb(255, rf(body) + rf(neon) * ev, gf(body) + gf(neon) * ev, bf(body) + bf(neon) * ev);
             dst[i] = with_a(out, ca(c).max((ev * 255.0) as i32));
@@ -289,15 +291,17 @@ fn brushed_metal(a: &Args, src: &[i32], dst: &mut [i32]) {
     let (w, h) = (a.w, a.h);
     let (tint, sp, seed) = (a.i(0), a.i(1), a.i(2));
     let (bv, cs, sn, u, t, bh1, amt) = (a.f(0), a.f(1), a.f(2), a.f(3), a.f(4), a.f(5), a.f(6));
+    let (ox, oy) = (a.f(7) as i32, a.f(8) as i32);
     let hg = height_of(src, w, h, bv, true);
     for y in 0..h {
         for x in 0..w {
             let i = y * w + x;
             let c = src[i];
             if ca(c) == 0 { continue; }
-            let (xf, yf) = (x as f32, y as f32);
+            let (px, py) = (x as i32 - ox, y as i32 - oy);
+            let (xf, yf) = (px as f32, py as f32);
             let along = xf * cs + yf * sn;
-            let across = -(x as i32) as f32 * sn + yf * cs;
+            let across = (-px) as f32 * sn + yf * cs;
             let streak = gnoise(along / u * 3.0, across / u * 160.0, 0, seed) * 0.7 + ghash(across as i32, 0, 3, seed) * 0.3;
             let nv = normal(&hg, w, h, x, y, bv);
             let d = diffuse(&nv, -120.0, 0.7);
@@ -804,13 +808,16 @@ fn pixel_art(a: &Args, src: &[i32], dst: &mut [i32]) {
     let (w, h) = (a.w, a.h);
     let (s, lv, ol, olc) = (a.i(0), a.i(1), a.b(2), a.i(3));
     let q = |v: i32| -> i32 { (round_to_int(v as f32 / 255.0 * (lv - 1) as f32).wrapping_mul(255) / (lv - 1)).clamp(0, 255) };
-    let (cells, gw) = cells_of(src, w, h, s);
-    let gh = (h as i32 + s - 1) / s;
+    let start = |o: i32| -> i32 { let m = o.rem_euclid(s); if m == 0 { 0 } else { m - s } };
+    let (x0, y0) = (start(a.f(0) as i32), start(a.f(1) as i32));
+    let gw = (w as i32 - x0 + s - 1) / s;
+    let gh = (h as i32 - y0 + s - 1) / s;
+    let cells: Vec<i32> = (0..gw * gh).map(|k| block_avg(src, w, h, x0 + (k % gw) * s, y0 + (k / gw) * s, s)).collect();
     let opaque = |ix: i32, iy: i32| -> bool { ix >= 0 && ix < gw && iy >= 0 && iy < gh && ca(cells[(iy * gw + ix) as usize]) >= 128 };
     for y in 0..h as i32 {
         for x in 0..w as i32 {
-            let ix = x / s;
-            let iy = y / s;
+            let ix = (x - x0) / s;
+            let iy = (y - y0) / s;
             let cc = cells[(iy * gw + ix) as usize];
             dst[y as usize * w + x as usize] = if ca(cc) >= 128 {
                 (0xFFu32 << 24) as i32 | (q(cr(cc)) << 16) | (q(cg(cc)) << 8) | q(cb(cc))

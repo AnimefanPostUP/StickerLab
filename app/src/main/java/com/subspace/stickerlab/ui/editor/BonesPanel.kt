@@ -20,14 +20,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.Anchor
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import com.subspace.stickerlab.ui.common.CompactToggle
 import androidx.compose.material.icons.filled.Add
@@ -248,12 +245,12 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
     Hint("Values: stiffness / springiness / stretch / squish (%). Tap a bone here or on the preview to select it; elements can hang on a bone (tree button: shown in Layers, drop an element onto it). Anchor: the source bone, which hangs on the body; the others hang on it (tap again to flip its ends).")
     val bone = rig.bone(renaming)
     if (bone != null) {
-        var name by remember(bone.id) { mutableStateOf(TextFieldValue(bone.name, TextRange(0, bone.name.length))) }
+        var name by remember(bone.id) { mutableStateOf(bone.name) }
         AlertDialog(
             onDismissRequest = { renaming = null },
             title = { Text("Bone name") },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text(rig.nameOf(bone.copy(name = ""))) }) },
-            confirmButton = { TextButton(onClick = { renaming = null; vm.setBoneName(el.id, bone.id, name.text.trim()) }) { Text("OK") } },
+            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, placeholder = { Text(rig.nameOf(bone.copy(name = ""))) }) },
+            confirmButton = { TextButton(onClick = { renaming = null; vm.setBoneName(el.id, bone.id, name.trim()) }) { Text("OK") } },
             dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
         )
     }

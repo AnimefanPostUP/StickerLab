@@ -138,11 +138,11 @@ fun GenReg.smearFx() {
         listOf(length(0.5f), size("Drip width", 0.4f), speed("Drips / loop", 0, 8, 1), seed()) + dir(1),
         pass {
             val len = smearLen(0.04f, 0.4f); val sc = meltCell(); val oc = meltCircle()
-            NativePass(NP_MELT_SMEAR, intArrayOf(seed), floatArrayOf(len, sc, oc[0], oc[1])) { src, dst ->
+            NativePass(NP_MELT_SMEAR, intArrayOf(seed), floatArrayOf(len, sc, oc[0], oc[1], orgX.toFloat(), orgY.toFloat())) { src, dst ->
                 val b = below(src)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]; val d = b.d[i]
-                    val lx = len * (0.15f + 0.85f * noise(x / sc + oc[0], 0.5f + oc[1], 1).pow(1.6f))
+                    val lx = len * (0.15f + 0.85f * noise((x - orgX) / sc + oc[0], 0.5f + oc[1], 1).pow(1.6f))
                     if (d <= 0f || d > lx) { dst[i] = s; continue }
                     val k = d / lx
                     val c = src[b.at[i]]
@@ -217,20 +217,20 @@ fun GenReg.smearFx() {
         listOf(length(0.6f), size("Clumps", 0.4f), speed("Times / loop", 1, 4, 1), seed()) + dir(3),
         pass {
             val len = driftLen(); val sc = sandCell(); val e = erosion()
-            NativePass(NP_SAND_BLOW, intArrayOf(seed), floatArrayOf(len, sc, e)) { src, dst ->
+            NativePass(NP_SAND_BLOW, intArrayOf(seed), floatArrayOf(len, sc, e, orgX.toFloat(), orgY.toFloat())) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]
                     if (s ushr 24 == 0) continue
-                    val th = 0.75f * noise(x / sc, y / sc, 4) + 0.25f * hash(x, y, 5)
+                    val th = 0.75f * noise((x - orgX) / sc, (y - orgY) / sc, 4) + 0.25f * hash(x - orgX, y - orgY, 5)
                     if (th >= e) dst[i] = overPx(s, dst[i])
                 }
                 for (y in 0 until h) for (x in 0 until w) {
                     val s = src[y * w + x]
                     if ((s ushr 24) <= 100) continue
-                    val th = 0.75f * noise(x / sc, y / sc, 4) + 0.25f * hash(x, y, 5)
+                    val th = 0.75f * noise((x - orgX) / sc, (y - orgY) / sc, 4) + 0.25f * hash(x - orgX, y - orgY, 5)
                     val g = (e - th) / 0.35f
                     if (g < 0f || g > 1f) continue
-                    val off = floor(g * len * (0.5f + 0.5f * hash(x, y, 6)) + 0.5f).toInt()
+                    val off = floor(g * len * (0.5f + 0.5f * hash(x - orgX, y - orgY, 6)) + 0.5f).toInt()
                     val ty = y - off; if (ty < 0) continue
                     val ti = ty * w + x
                     dst[ti] = overPx(dst[ti], fade(s, 1f - g))
@@ -244,11 +244,11 @@ fun GenReg.smearFx() {
         listOf(length(0.6f), f("density", "Bands", 0f, 1f, 0.5f), size("Band width", 0.3f), speed("Glitches / loop", 1, 16, 6), seed()) + dir(3),
         pass {
             val len = smearLen(0.05f, 0.5f); val bw = glitchBand(); val dens = p("density"); val stp = step(n)
-            NativePass(NP_GLITCH_DRAG, intArrayOf(seed, stp), floatArrayOf(len, bw, dens)) { src, dst ->
+            NativePass(NP_GLITCH_DRAG, intArrayOf(seed, stp), floatArrayOf(len, bw, dens, orgX.toFloat(), orgY.toFloat())) { src, dst ->
                 val b = below(src)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]; val d = b.d[i]
-                    val j = floor(x / bw).toInt()
+                    val j = floor((x - orgX) / bw).toInt()
                     if (d <= 0f || hash(j, stp, 1) >= dens) { dst[i] = s; continue }
                     val lj = len * (0.25f + 0.75f * hash(j, stp, 2))
                     if (d > lj) { dst[i] = s; continue }

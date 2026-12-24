@@ -31,10 +31,10 @@ fun Effects.holoFoil(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val period = u * (0.2f + m.p("width") * 1.1f)
     paint.reset(); paint.isAntiAlias = true
     // two rainbow layers at slightly different angles: an oily, shifting sheen
-    paint.shader = Patterns.stripes(RAINBOW, null, period, m.p("angle"), m.i("speed") * ctx.t * period, u)
+    paint.shader = Patterns.stripes(RAINBOW, null, period, m.p("angle"), m.i("speed") * ctx.t * period, u, ctx.frame.left, ctx.frame.top)
     paint.alpha = (m.p("amount") * 200).roundToInt().coerceIn(0, 255)
     c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-    paint.shader = Patterns.stripes(RAINBOW, null, period * 1.7f, m.p("angle") + 35f, -m.i("speed") * ctx.t * period * 1.7f, u)
+    paint.shader = Patterns.stripes(RAINBOW, null, period * 1.7f, m.p("angle") + 35f, -m.i("speed") * ctx.t * period * 1.7f, u, ctx.frame.left, ctx.frame.top)
     paint.alpha = (m.p("amount") * 110).roundToInt().coerceIn(0, 255)
     c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
     paint.shader = null

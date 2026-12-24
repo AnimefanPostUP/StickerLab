@@ -299,17 +299,18 @@ fun GenReg.thirteenthFxA() {
         listOf(amount(def = 0.8f), n("count", "Beams", 2, 16, 6, TrackHint.PLAIN), f("haze", "Haze", 0f, 1f, 0.3f), speed("Slides / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
             if (amt <= 0f) return@draw false
-            val r = scr(); val lc = col("color"); val lw = max(1f, u * 0.003f); val nb = i("count")
-            if (p("haze") > 0f) { fill(p, withA(lc, ink(p("haze") * 0.08f))); c.drawRect(r, p) }
-            c.save(); c.clipRect(r)
+            val r = frame; val v = seen ?: frame; val lc = col("color"); val lw = max(1f, u * 0.003f); val nb = i("count")
+            if (p("haze") > 0f) { fill(p, withA(lc, ink(p("haze") * 0.08f))); c.drawRect(v, p) }
+            c.save(); c.clipRect(v)
             for (k in 0 until nb) {
                 val dir = if (k % 2 == 0) 1f else -1f
                 val ang = dir * (18f + 20f * hash(k, 1)) * PIF / 180f
                 val y0 = r.top + (0.1f + 0.8f * hash(k, 2)) * r.height() + osc(n, hash(k, 3)) * r.height() * 0.12f
-                val yl = y0 - tan(ang) * r.width() * 0.5f; val yr = y0 + tan(ang) * r.width() * 0.5f
-                stroke(p, withA(lc, ink(amt * 0.25f)), lw * 6f); c.drawLine(r.left, yl, r.right, yr, p)
-                stroke(p, withA(lc, ink(amt)), lw); c.drawLine(r.left, yl, r.right, yr, p)
-                for ((ex, ey) in listOf(r.left to yl, r.right to yr)) {
+                // placed by the frame, run on to the edges of what is seen
+                val yl = y0 + tan(ang) * (v.left - r.centerX()); val yr = y0 + tan(ang) * (v.right - r.centerX())
+                stroke(p, withA(lc, ink(amt * 0.25f)), lw * 6f); c.drawLine(v.left, yl, v.right, yr, p)
+                stroke(p, withA(lc, ink(amt)), lw); c.drawLine(v.left, yl, v.right, yr, p)
+                for ((ex, ey) in listOf(v.left to yl, v.right to yr)) {
                     radGrad(p, ex, ey, lw * 8f, intArrayOf(withA(-1, ink(amt)), withA(lc, 0))); c.drawCircle(ex, ey, lw * 8f, p)
                 }
             }

@@ -493,7 +493,7 @@ fun GenReg.stylize1Fx() {
             PassFn { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s0 = src[i]; val al = A(s0); if (al == 0) continue
-                    val gx = x / ts; val gy = y / ts; val ix = floor(gx).toInt(); val iy = floor(gy).toInt()
+                    val gx = (x - orgX) / ts; val gy = (y - orgY) / ts; val ix = floor(gx).toInt(); val iy = floor(gy).toInt()
                     var f1 = 9f; var f2 = 9f; var bpx = 0f; var bpy = 0f; var bid = 0f
                     for (j in -1..1) for (k in -1..1) {
                         val ax = ix + k; val ay = iy + j
@@ -502,7 +502,7 @@ fun GenReg.stylize1Fx() {
                         if (d < f1) { f2 = f1; f1 = d; bpx = px; bpy = py; bid = hash(ax, ay, 5) } else if (d < f2) f2 = d
                     }
                     val gap = (f2 - f1) * ts
-                    var tc = sample(src, bpx * ts, bpy * ts); if (A(tc) < 128) tc = s0
+                    var tc = sample(src, bpx * ts + orgX, bpy * ts + orgY); if (A(tc) < 128) tc = s0
                     val tone = 1f + (bid - 0.5f) * 0.3f * vary + (1f - f1 * 1.2f) * 0.08f
                     val tile = rgb(al, rf(tc) * tone, gf(tc) * tone, bf(tc) * tone)
                     dst[i] = mixRgb(withA(gc, al), tile, sm(gw * 0.5f, gw, gap))

@@ -29,7 +29,8 @@ object NodeReach {
     fun of(m: VisualMod, s: Float, half: Float): Float {
         val g = m.graph ?: NodeDefaults.graph
         val plan = NodePlans.of(g, m)
-        val key = listOf(System.identityHashCode(plan), m.params, m.colors, s, half, g.nodes.mapNotNull { it.motion }, g.nodes.map { it.mods })
+        // (all passes, also when only one is drawn)
+        val key = listOf(System.identityHashCode(plan), m.params - NodeCopies.PASS, m.colors, s, half, g.nodes.mapNotNull { it.motion }, g.nodes.map { it.mods })
         synchronized(cache) { cache[key] }?.let { return it }
         val r = runCatching { compute(plan, m, s, half) }.getOrDefault(0f).coerceIn(0f, 2f * s)
         synchronized(cache) { cache[key] = r }

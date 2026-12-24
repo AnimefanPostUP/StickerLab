@@ -58,7 +58,7 @@ private inline fun Gx.m1Shade(src: IntArray, dst: IntArray, bv: Float, k: Float,
         val i = y * w + x; val c = src[i]
         if (A(c) == 0) continue
         val nv = normal(hg, x, y, bv)
-        dst[i] = mixRgb(c, f(c, nv, hg[i], x, y), k)
+        dst[i] = mixRgb(c, f(c, nv, hg[i], x - orgX, y - orgY), k)
     }
 }
 
@@ -103,7 +103,7 @@ fun GenReg.material1Fx() {
                     val d = diffuse(nv, ld); val s = specular(nv, ld, 35f)
                     val streak = noise(x / u * 3f, y / u * 180f, 2) * 0.7f + hash(y, 0, 3) * 0.3f
                     val tone = cl(0.25f + 0.5f * d + st * 0.35f * (streak - 0.5f) + 0.15f * (lum(c) - 0.5f))
-                    val q = ((x - cx) * lc + (y - cy) * ls) / rad
+                    val q = ((x - (cx - orgX)) * lc + (y - (cy - orgY)) * ls) / rad
                     val g = (fr(q * 0.5f - kk * t) - 0.5f) * 7f
                     val band = exp(-g * g) * (0.55f + st * 0.9f * streak)
                     m1Add(grad3(tone, b0, b1, b2), band * 0.45f + s * 0.5f)
@@ -124,7 +124,7 @@ fun GenReg.material1Fx() {
                     val ex = loopNoise(x / u * 4f, y / u * 4f, kk, 1.5f, 0) - 0.5f
                     val ey = loopNoise(x / u * 4f, y / u * 4f, kk, 1.5f, 9) - 0.5f
                     val rx = nv[0] * 1.5f + ex * rip * 2f
-                    val ry = nv[1] * 1.5f + ey * rip * 2f + (y - cy) / rad * 0.35f
+                    val ry = nv[1] * 1.5f + ey * rip * 2f + (y - (cy - orgY)) / rad * 0.35f
                     val g = cl(0.5f + 0.5f * ry)
                     val hz = sm(0.45f, 0.55f, g)
                     val sky = mix(sk0, sk1, cl((g - 0.5f) * 2f) * (0.8f + 0.2f * cl(0.5f + rx)))
@@ -147,7 +147,7 @@ fun GenReg.material1Fx() {
                     val d = diffuse(nv, ld)
                     val tone = cl(0.1f + 0.45f * d + 0.12f * (lum(c) - 0.5f))
                     val grain = (noise(x / u * 90f, y / u * 90f, 4) - 0.5f) * 0.06f
-                    val q = ((x - cx) * 0.8f + (y - cy) * 0.6f) / rad
+                    val q = ((x - (cx - orgX)) * 0.8f + (y - (cy - orgY)) * 0.6f) / rad
                     val g = (fr(q * 0.4f - kk * t) - 0.5f) * 5f
                     val band = exp(-g * g) * 0.2f
                     m1Add(grad3(tone, g0, g1, g2), specular(nv, ld, 6f) * 0.18f + band + grain + specular(nv, ld, 40f) * 0.4f)
@@ -186,7 +186,7 @@ fun GenReg.material1Fx() {
                     val e = (1f - hv).pow(3)
                     var add = s * 0.9f + e * 0.35f * (0.5f + 0.5f * d)
                     if (kk != 0) {
-                        val g = (fr(turnsOf(y - cy, x - cx) - kk * t) - 0.5f) * 9f
+                        val g = (fr(turnsOf(y - (cy - orgY), x - (cx - orgX)) - kk * t) - 0.5f) * 9f
                         add += exp(-g * g) * e * 0.7f
                     }
                     m1Add(grad3(tone, r0, r1, r2), add)
@@ -236,7 +236,7 @@ fun GenReg.material1Fx() {
                     if (rn2 > 0.78f) tone *= 1f - 0.5f * rough
                     val rim = (1f - sm(0.05f, 0.3f, hv)) * 0.2f
                     val ln = (1f - abs(fr(hv * 4f) - 0.5f) * 2f).pow(6) * 0.08f
-                    val q = ((x - cx) + (y - cy) * 0.5f) / rad
+                    val q = ((x - (cx - orgX)) + (y - (cy - orgY)) * 0.5f) / rad
                     val g = (fr(q * 0.4f - kk * t) - 0.5f) * 5f
                     m1Add(grad3(cl(tone + 0.04f * (lum(c) - 0.5f)), i0, i1, i2), rim + ln + exp(-g * g) * 0.06f + specular(nv, ld, 20f) * 0.12f * (0.4f + rn))
                 }
@@ -378,7 +378,7 @@ fun GenReg.material1Fx() {
             PassFn { src, dst ->
                 m1Shade(src, dst, bv, amt) { _, nv, hv, x, y ->
                     val d = diffuse(nv, ld)
-                    val q = (nv[0] * lc + nv[1] * ls) * 3f + ((x - cx) * lc + (y - cy) * ls) / rad * 1.2f
+                    val q = (nv[0] * lc + nv[1] * ls) * 3f + ((x - (cx - orgX)) * lc + (y - (cy - orgY)) * ls) / rad * 1.2f
                     val f1 = fr(q * 0.9f - kk * t)
                     val band = sm(0.40f, 0.43f, f1) * (1f - sm(0.47f, 0.5f, f1))
                     val base = grad3(cl(0.08f + 0.25f * d), o0, o1, o2)
@@ -504,7 +504,7 @@ fun GenReg.material1Fx() {
             PassFn { src, dst ->
                 m1Shade(src, dst, bv, amt) { c, nv, _, x, y ->
                     val d = diffuse(nv, ld)
-                    val ph = 0.8f * fbm(x / u * 2.5f, y / u * 2.5f, 3) + (nv[0] * lc + nv[1] * ls) * 1.2f + ((x - cx) * lc + (y - cy) * ls) / rad * 0.3f + kk * t
+                    val ph = 0.8f * fbm(x / u * 2.5f, y / u * 2.5f, 3) + (nv[0] * lc + nv[1] * ls) * 1.2f + ((x - (cx - orgX)) * lc + (y - (cy - orgY)) * ls) / rad * 0.3f + kk * t
                     val a = TAU * ph
                     val k = 0.78f + 0.3f * d + 0.08f * (lum(c) - 0.5f)
                     val r = (0.9f + 0.1f * cos(a)) * k
@@ -569,7 +569,7 @@ fun GenReg.material1Fx() {
                     base = mix(base, lt, ln * 0.45f)
                     val crust = 1f - sm(0.05f, 0.2f, hv)
                     base = mix(base, dk, crust * 0.5f)
-                    val q = ((x - cx) + (y - cy)) / rad
+                    val q = ((x - (cx - orgX)) + (y - (cy - orgY))) / rad
                     val g = (fr(q * 0.4f - kk * t) - 0.5f) * 5f
                     m1Add(base, specular(nv, ld, 25f) * 0.3f + exp(-g * g) * 0.06f)
                 }
