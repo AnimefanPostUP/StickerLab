@@ -366,7 +366,7 @@ internal class NodeLayout(
             val def = NodeLib.of(n) ?: return NodeLayout(n, null, emptyList(), false, emptyList(), emptyList())
             // the Math stack's settings are on its operations' bars
             val props = if (n.type in MathStack.TYPES) emptyList() else def.props.filter { !((def.id == NodeLib.COLOR_RAMP || def.id == com.subspace.stickerlab.anim.FloatCurve.TYPE) && it.key == "n") }
-            val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ || def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES
+            val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ || def.id == NodeLib.BUFFER_WRITE || def.id == NodeLib.BUFFER_READ || def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES
             // an Effect stack: a socket for every number value; with the inputs off the left edge only the wired ones show
             val ins = def.visibleInputs { k -> prop(n.id, k) }.let { all ->
                 if (n.type == NodeLib.EFFECTS && !NodeStack.socketsInList(n)) all.filter { !NodeStack.isDriveSock(it.key) || wired?.invoke(it.key) == true } else all
@@ -1212,6 +1212,7 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
             if (def.id == NodeLib.COLOR_RAMP) RampBar(n.id, m, Modifier.padding(horizontal = 8.dp, vertical = 5.dp).fillMaxWidth().height((NodeLayout.PROP - 10).dp).clickable { onRamp() })
             if (def.id == NodeLib.PICTURE) PictureRow(n, ed)
             if (def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ) GrabRow(n, ed)
+            if (def.id == NodeLib.BUFFER_WRITE || def.id == NodeLib.BUFFER_READ) BufferRow(n, ed)
             if (def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE) ShaderRow(n, ed)
             if (def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES) DataRefRow(n, ed)
             val exposed = ed.graph().exposed
@@ -1396,6 +1397,45 @@ private fun GrabRow(n: GNode, ed: NodeEd) {
                         }
                     },
                     onClick = { setRef(s.node.ref); open = false },
+                )
+            }
+        }
+    }
+}
+
+/** A buffer's name: a Buffer write is named by a tap, a Buffer read picks one of the scene's. */
+@Composable
+private fun BufferRow(n: GNode, ed: NodeEd) {
+    var open by remember { mutableStateOf(false) }
+    val write = n.type == NodeLib.BUFFER_WRITE
+    val names = remember(ed.doc, n.ref) { com.subspace.stickerlab.anim.Buffers.names(ed.doc) }
+    val found = write || names.any { it.first == n.ref }
+    fun setRef(to: String) = ed.setGraph(false) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(ref = to) else it }) }
+    Box(Modifier.fillMaxWidth().height(NodeLayout.PROP.dp).padding(horizontal = 8.dp, vertical = 3.dp)) {
+        Text(
+            when { write -> n.ref.ifBlank { "Name it" }; n.ref.isEmpty() -> "Pick a buffer ▾"; else -> n.ref + (if (found) "" else " (missing)") + " ▾" },
+            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (found && n.ref.isNotBlank()) MaterialTheme.colorScheme.onSurface else Color(0xFFE5484D),
+            modifier = Modifier.fillMaxWidth().clip(nodeCorners(4f)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable { open = true }.padding(horizontal = 6.dp, vertical = 3.dp),
+        )
+        if (write) {
+            if (open) RenameDialog(n.ref, "Name of the buffer", "Buffer read nodes find it by this name") { nm ->
+                open = false
+                val to = nm?.trim().orEmpty()
+                if (to.isNotEmpty()) setRef(to)
+            }
+        } else DropdownMenu(open, { open = false }) {
+            if (names.isEmpty()) Text("No Buffer write node in the scene yet", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+            names.forEach { (name, el) ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(name, fontSize = 13.sp)
+                            Text(el.name.ifBlank { el.kind.label }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    onClick = { setRef(name); open = false },
                 )
             }
         }

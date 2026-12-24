@@ -73,8 +73,9 @@ object NodeGpu {
         val src = plan.ir.images[i]
         if (src is ImgSrc.Picture) env.picture(src.element)?.let { s.canvas.drawBitmap(it, null, env.bounds, Paint(Paint.FILTER_BITMAP_FLAG)) }
         if (src is ImgSrc.Grab) env.drawGrab(s.canvas, src)
+        if (src is ImgSrc.Buffer) env.drawBuffer(s.canvas, src.name)
         if (src is ImgSrc.Depth) DepthPicture.draw(env.ctx, s.canvas, src.of)
-        return s.finish().also { if (src is ImgSrc.Picture || src is ImgSrc.Grab || src is ImgSrc.Depth) tex[i] = it }
+        return s.finish().also { if (src is ImgSrc.Picture || src is ImgSrc.Grab || src is ImgSrc.Buffer || src is ImgSrc.Depth) tex[i] = it }
     }
 
     /** The images of [plan] made so far, each after those it draws: what comes from outside, then the stages as they ran. */

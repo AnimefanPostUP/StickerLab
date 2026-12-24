@@ -655,6 +655,8 @@ internal fun NodeEditorPanel(
                 id, def.id, x, y, group = sc, ref = when (def.id) {
                     NodeGraph.JUMP_IN -> nextJump(g)
                     com.subspace.stickerlab.data.Grabs.STORE -> com.subspace.stickerlab.data.Grabs.newName(doc, g)
+                    NodeLib.BUFFER_WRITE -> (1..99).map { "Buffer $it" }.first { nm -> com.subspace.stickerlab.anim.Buffers.names(doc).none { it.first == nm } && g.nodes.none { it.ref == nm } }
+                    NodeLib.BUFFER_READ -> (g.nodes.filter { it.type == NodeLib.BUFFER_WRITE }.map { it.ref } + com.subspace.stickerlab.anim.Buffers.names(doc).map { it.first }).distinct().singleOrNull() ?: ""
                     // the scene's only grab pass is the one meant
                     com.subspace.stickerlab.data.Grabs.READ -> com.subspace.stickerlab.data.Grabs.sources(doc).map { it.node.ref }.distinct().singleOrNull() ?: ""
                     else -> ""

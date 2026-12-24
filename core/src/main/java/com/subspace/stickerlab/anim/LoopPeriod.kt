@@ -174,7 +174,7 @@ object LoopPeriod {
         val plan = NodePlans.of(g, m)
         val ir = plan.ir
         if (plan.grabs.isNotEmpty() || plan.stages.any { it is NodeStage.Stack }) return null
-        if (ir.inputs.any { it is InSrc.Data } || ir.images.any { it is ImgSrc.Grab || (it is ImgSrc.Depth && it.of != ImgSrc.Depth.ROUND) }) return null
+        if (ir.inputs.any { it is InSrc.Data } || ir.images.any { it is ImgSrc.Grab || it is ImgSrc.Buffer || (it is ImgSrc.Depth && it.of != ImgSrc.Depth.ROUND) }) return null
         val s = size.toFloat()
         fun inputs(t: Float, iter: Float, iters: Float) = FloatArray(ir.inputs.size) { i ->
             when (val src = ir.inputs[i]) {

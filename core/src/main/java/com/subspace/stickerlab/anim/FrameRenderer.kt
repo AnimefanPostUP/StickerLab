@@ -872,6 +872,9 @@ class FrameRenderer(
 ) {
     private val chainMode: Boolean get() = exact || ShaderChain.preview
 
+    /** The live preview: does not wait for the Buffer passes ([Buffers]), draws with what there is. */
+    var draftBuffers = false
+
     /**
      * [el] is drawn as a [ShaderChain] first (on the GPU): a Background (no old pattern of its
      * own) always, a sticker / text / shape without moving letters in [chainMode], with effects; not when its effects
@@ -1012,8 +1015,13 @@ class FrameRenderer(
     /** Renders frame [index] into a new bitmap. */
     fun render(src: StickerSource, doc: AnimDoc, index: Int, frames: Int = doc.output.frames, cameraView: Boolean = true): Bitmap {
         val t = index / frames.coerceAtLeast(1).toFloat()
+        val up = Migration.upgrade(doc)
+        return Buffers.during(this, src, up, t, cameraView) { renderNew(src, up, t, cameraView) }
+    }
+
+    private fun renderNew(src: StickerSource, doc: AnimDoc, t: Float, cameraView: Boolean): Bitmap {
         // on the GPU the frame read back is handed out as it is (no second copy)
-        if (gpu) gpuFrame(src, Migration.upgrade(doc), t, cameraView, cameraView, show = onScreen && GpuFast.frames)?.let { return it }
+        if (gpu) gpuFrame(src, doc, t, cameraView, cameraView, show = onScreen && GpuFast.frames)?.let { return it }
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         render(src, doc, t, out, cameraFx = cameraView, cameraView = cameraView)
         return out
@@ -1114,9 +1122,43 @@ class FrameRenderer(
     private fun render(src: StickerSource, doc0: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean, cameraView: Boolean) {
         val doc = Migration.upgrade(doc0)
         // Picture nodes of Node effects read other elements' pictures
-        NodePictures.around({ id -> doc.element(id)?.let { el -> runCatching { src.get(el)?.sticker }.getOrNull() } }) {
-            renderIn(src, doc, t, out, cameraFx, cameraView)
+        Buffers.during(this, src, doc, t, cameraView) {
+            NodePictures.around({ id -> doc.element(id)?.let { el -> runCatching { src.get(el)?.sticker }.getOrNull() } }) {
+                renderIn(src, doc, t, out, cameraFx, cameraView)
+            }
         }
+    }
+
+    /** A renderer of its own for the Buffer passes: on the CPU, the same whoever asks. */
+    fun forBuffers() = FrameRenderer(size, allowGpu = false)
+
+    /** What the Buffer write nodes of [doc] store at loop time [t] ([size]² each, in frame coordinates). */
+    fun bufferPass(src: StickerSource, doc: AnimDoc, t: Float, cameraView: Boolean): Map<String, Bitmap> {
+        val out = HashMap<String, Bitmap>()
+        NodePictures.around({ id -> doc.element(id)?.let { el -> runCatching { src.get(el)?.sticker }.getOrNull() } }) {
+            grabbing(src, doc, t, cameraView, gpu = false, copies = false) { grabs ->
+                val ev = evalAt(doc, src, t)
+                for (el in ev.doc.elements) for (w in Buffers.writes(el)) {
+                    val st = ev.state(el.id) ?: continue
+                    val (layer, pad) = drawElementNow(ev, st.drawnAs(w.el), t, false) ?: continue
+                    out[w.name] = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { layer.draw(Canvas(it), -pad, -pad, null) }
+                    shrinkRoom()
+                }
+                val cam = Buffers.writes(ev.doc.camera)
+                if (cam.isNotEmpty()) {
+                    val scene = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                    val drawn = drawScene(Canvas(scene), src, doc, t, cameraView, gpu = false, target = scene)
+                    for (w in cam) {
+                        val pic = scene.copy(Bitmap.Config.ARGB_8888, true)
+                        val ctx = cameraContext(drawn, BitmapLayer(pic), t) { _, _, _ -> }
+                        grabs.camera(w.el.mods, ctx)
+                        mods.apply(w.el.mods.filter { it.on }, ctx)
+                        out[w.name] = pic
+                    }
+                }
+            }
+        }
+        return out
     }
 
     private fun renderIn(src: StickerSource, doc: AnimDoc, t: Float, out: Bitmap, cameraFx: Boolean, cameraView: Boolean) {
@@ -2170,7 +2212,7 @@ class FrameRenderer(
         // the document as edited: curve-driven values differ at every time but are no edit
         val base = ev.base
         // live physics: every frame is new
-        if (base.livePose != null) return false
+        if (base.livePose != null || Buffers.reads(el.mods)) return false
         if (baseKeysDoc !== base) {
             baseKeys = if (keysDoc === base) keys else SharedWork.keys(base)
             baseKeysDoc = base
@@ -2362,7 +2404,7 @@ class FrameRenderer(
             return drawElementNow(ev, st, t, gpu)?.also { if (it.first is NodeLayer) sh.elements[key] = it }
         }
         // a chained background is only a shader: nothing worth keeping
-        if (!gpu || !keepLayers || !LayerCache.available || chainable(st.el)) return drawElementNow(ev, st, t, gpu)
+        if (!gpu || !keepLayers || !LayerCache.available || chainable(st.el) || Buffers.reads(st.el.mods)) return drawElementNow(ev, st, t, gpu)
         val key = FramePerf.time("layer keys") { elementKey(ev, st) }
         LayerCache.get(key, nodes.pins)?.let { return it.layer to it.pad }
         // being changed right now (a slider dragged): the next change makes it stale before any
@@ -2536,7 +2578,7 @@ class FrameRenderer(
             return null
         }
         // (kept starts of the stack were drawn without what the effects on top read past the frame)
-        val mayReuse = gpu && keepLayers && !chainTry && sampled == 0 && sheet == null && LayerHistory.ontoKept && LayerCache.available && !LayerCache.paused
+        val mayReuse = gpu && keepLayers && !chainTry && !Buffers.reads(active) && sampled == 0 && sheet == null && LayerHistory.ontoKept && LayerCache.available && !LayerCache.paused
         // the most of the first [most] effects that is kept already, and how many those are
         fun longestKept(most: Int): Pair<Layer, Int>? {
             if (!mayReuse || most < 1 || !LayerCache.holds(el.id)) return null

@@ -57,7 +57,7 @@ class NodeViews(private val mod: String, private val ids: List<String>) {
 
     private fun compute(fx: Effects, m: VisualMod, g: NodeGraph, ctx: ModContext): Map<String, IntArray>? {
         val plan = NodePlans.ofViews(g, m, ids)
-        if (plan.repeat >= 0 || plan.grabs.isNotEmpty() || plan.ir.images.any { it is ImgSrc.Grab }) return null
+        if (plan.repeat >= 0 || plan.grabs.isNotEmpty() || plan.ir.images.any { it is ImgSrc.Grab || it is ImgSrc.Buffer }) return null
         val env = NodeEnv(fx, m, ctx)
         val vals = FloatArray(plan.ir.size)
         plan.uniformPass(env.inputs(plan.ir), vals, arrayOfNulls(plan.ir.size))

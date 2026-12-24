@@ -2,6 +2,7 @@ package com.subspace.stickerlab.anim
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import com.subspace.stickerlab.data.NodeDefaults
@@ -215,6 +216,12 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
         l.grab(g.name, ctx.seed, g.place > 0)?.draw(c, ctx, bounds, g.place, l.onScreen, l.readerView(ctx.seed))
     }
 
+    /** Draws what Buffer read image [name] gives into [c] (layer pixels); nothing when nothing was written. */
+    fun drawBuffer(c: Canvas, name: String) {
+        val b = Buffers.reading.get()?.get(name) ?: return
+        c.drawBitmap(b, null, ctx.frame, Paint(Paint.FILTER_BITMAP_FLAG))
+    }
+
     /** What the data nodes worked out this frame ([NodeData]). */
     val cache = HashMap<String, Any?>()
 
@@ -366,7 +373,7 @@ object NodePlans {
         val plan = runCatching { of(g, m) }.getOrNull() ?: return false
         if (plan.grabs.isNotEmpty()) return false
         if (plan.ir.inputs.any { it is InSrc.Motion || it is InSrc.Data || (it is InSrc.Builtin && it.b == NodeBuiltin.TIME) }) return false
-        if (plan.ir.images.any { it is ImgSrc.Picture || it is ImgSrc.Grab || (it is ImgSrc.Depth && it.of != ImgSrc.Depth.ROUND) }) return false
+        if (plan.ir.images.any { it is ImgSrc.Picture || it is ImgSrc.Grab || it is ImgSrc.Buffer || (it is ImgSrc.Depth && it.of != ImgSrc.Depth.ROUND) }) return false
         return plan.stages.all { st ->
             // (a driven speed: the effect moves although its own speed is 0)
             st !is NodeStage.Stack || (st.ov.none { it.key == "speed" || it.key == EffectDrives.ON.key } && g.node(st.node)?.mods.orEmpty().all { !it.on || stillFx(it) })

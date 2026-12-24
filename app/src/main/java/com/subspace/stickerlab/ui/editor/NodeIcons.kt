@@ -109,6 +109,8 @@ internal fun nodeLook(d: NodeDef): NodeLook = when (d.id) {
     NodeLib.PICTURE -> look(Icons.Filled.Collections, 0xFFD9466F)
     NodeLib.DEPTH_OUT -> look(Icons.Filled.Layers, 0xFF2F5F96)
     NodeLib.DEPTH -> look(Icons.Filled.Layers, 0xFF4A7FC0)
+    NodeLib.BUFFER_WRITE -> look(Icons.Filled.Camera, 0xFF8A5CC2)
+    NodeLib.BUFFER_READ -> look(Icons.Filled.Output, 0xFF8A5CC2)
     com.subspace.stickerlab.data.Grabs.STORE -> look(Icons.Filled.Camera, 0xFF2E9E6B)
     com.subspace.stickerlab.data.Grabs.READ -> look(Icons.Filled.Output, 0xFF2E9E6B)
     "texcoord" -> look(Icons.Filled.GridOn, 0xFF7B6BE0)

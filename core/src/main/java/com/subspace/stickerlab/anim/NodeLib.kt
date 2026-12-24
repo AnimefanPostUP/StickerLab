@@ -231,6 +231,9 @@ object NodeLib {
     const val OUTPUT = "output"
     /** Draws into the depth picture ([DepthOut]). */
     const val DEPTH_OUT = "depth_out"
+    /** Keep a picture for the next frame, and give it back there ([Buffers]). */
+    const val BUFFER_WRITE = "buffer_write"
+    const val BUFFER_READ = "buffer_read"
     const val REROUTE = "reroute"
     /** The Preview node: what is linked into it is shown alone (made by tapping an output's socket). */
     const val VIEWER = "viewer"
@@ -292,6 +295,24 @@ object NodeLib1 {
                     val m = ir.clamp01(f("mask"))
                     bake(rgba(d, d, d, if (linked("mask")) m else ir.mul(m, here(layerImg()).w)))
                 }
+            },
+            NodeDef(
+                NodeLib.BUFFER_WRITE, "Buffer write", NodeCat.SPECIAL,
+                "Keeps the image it gets, under a name, for the next frame: a Buffer read node of this name gives it there. Read it, change it (fade, move, blur) and write it again for trails and spreading paint. The loop is run once before the one that is shown, so it starts where it ends. The image also passes through; it need not reach the Output.",
+                listOf(iIn()), listOf(iOut()),
+            ) {
+                outImg("image") { img("image") }
+            },
+            NodeDef(
+                NodeLib.BUFFER_READ, "Buffer read", NodeCat.SPECIAL,
+                "What the Buffer write node of this name kept in the frame before, where it was in the frame. Fade it (by less than all of it) before writing it again, or it only piles up and the loop shows a jump.",
+                emptyList(), listOf(iOut(), cOut("color", "Color"), fOut("alpha", "Alpha")),
+            ) {
+                if (node.ref.isEmpty()) error("Pick a buffer")
+                val im = ir.image(ImgSrc.Buffer(node.ref))
+                outImg("image") { im }
+                out("color") { here(im) }
+                outF("alpha") { here(im).w }
             },
             NodeDef(
                 com.subspace.stickerlab.data.Grabs.STORE, "Grab pass", NodeCat.SPECIAL,

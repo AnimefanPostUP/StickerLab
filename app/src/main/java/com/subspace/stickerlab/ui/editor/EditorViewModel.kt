@@ -483,7 +483,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // no cap here: the worker count (automatic, or the custom one from the settings) limits it
     private val aheadThreads = com.subspace.stickerlab.anim.ParallelFrames.workerThreads(Int.MAX_VALUE)
     private var rendererSize = PREVIEW
-    private var renderer = FrameRenderer(rendererSize, keepLayers = true, onScreen = true)
+    private var renderer = liveRenderer(rendererSize)
     private val previewCache = StickerCache({ images }) { el -> previewEdge(el) }
     /**
      * The preview frames of one document, as rendered so far (on demand and ahead of playback).
@@ -637,11 +637,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun previewFrameBytes(size: Int): Long = size.toLong() * size * 4
 
+    /** The frame shown is a first look at Buffer nodes not run yet; -1 = it is not. */
+    @Volatile private var draftShown = -1
+
+    /** The renderer of what is shown right now: it does not wait for the Buffer nodes' passes (the workers ahead run them). */
+    private fun liveRenderer(size: Int) = FrameRenderer(size, keepLayers = true, onScreen = true).also { it.draftBuffers = true }
+
     /** Only called on [renderThread], which serializes editor and physics rendering. */
     private fun editorRenderer(size: Int): FrameRenderer {
         if (rendererSize != size) {
             rendererSize = size
-            renderer = FrameRenderer(size, keepLayers = true, onScreen = true)
+            renderer = liveRenderer(size)
         }
         return renderer
     }
@@ -3612,7 +3618,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val showAnchors = u.showAnchors || u.placing?.kind?.showsAnchors == true
                 val rigKey = listOf(u.rigTool, rigFinger, rigLinkFrom to rigPendingTap, u.selectedBone, appPrefs.settings.value.boneShowBones, appPrefs.settings.value.boneAllNames)
                 val phys = physEpoch
-                if (doc !== shownView && doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || rigKey != shownRig || u.cameraView != shownCam || phys != shownPhys) {
+                if (doc !== shownView && doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || rigKey != shownRig || u.cameraView != shownCam || phys != shownPhys ||
+                    // the finished buffers are there for the frame that showed a first look
+                    (draftShown == i && cachedFrame(doc, i, u.cameraView) != null)
+                ) {
                     fun shown() {
                         perfMeter.shown(doc, _playing.value)
                         val now = System.nanoTime()
@@ -3633,6 +3642,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val ready = cachedFrame(doc, i, u.cameraView)
                         ?: if (stepped && _playing.value && frames > 1) cachedFrame(doc, (i - 1 + frames) % frames, u.cameraView) else null
                     if (ready != null) {
+                        draftShown = -1
                         // rendered already (ahead of playback): shown right away, even while a frame is still being drawn
                         _overlay.value = withContext(Dispatchers.Default) { overlay() }
                         _frame.value = ready
@@ -3762,10 +3772,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (fc != null && i < fc.frames.length()) fc.frames.get(i)?.let { return it }
         val t0 = System.nanoTime()
         liveRenders.incrementAndGet()
+        var draft = false
         val img = try {
             val r = editorRenderer(previewSize(doc))
             // its GPU work goes before the look-ahead workers' (GpuFx.live)
-            synchronized(r) { GpuFx.live { r.render(previewCache, doc, i, doc.output.frames, cameraView) } }.asImageBitmap()
+            synchronized(r) { GpuFx.live { r.render(previewCache, doc, i, doc.output.frames, cameraView) }.also { draft = com.subspace.stickerlab.anim.Buffers.draftDrawn } }.asImageBitmap()
         } finally {
             liveRenders.decrementAndGet()
         }
@@ -3777,7 +3788,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             android.util.Log.d("StickerLabPerf", "preview frame %.1f ms (gpu rendering %s)".format(perfNanos / 1e6 / perfCount, if (gpu) "on" else "off"))
             perfNanos = 0L; perfCount = 0
         }
-        if (fc != null && i < fc.frames.length() && fc.keeps(i, _index.value)) fc.put(i, img) { fc.keeps(it, _index.value) }
+        draftShown = if (draft) i else -1
+        // (a first look at buffers not run yet: drawn again once they are)
+        if (!draft && fc != null && i < fc.frames.length() && fc.keeps(i, _index.value)) fc.put(i, img) { fc.keeps(it, _index.value) }
         return img
     }
 

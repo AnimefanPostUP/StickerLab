@@ -96,6 +96,11 @@ pixels, for example an invisible wall for the fog, or a relief on a flat sticker
 **Pictures from earlier frames:** a **Grab pass** (effect or node) can give back this frame, the *last frame*
 or *all previous frames*: *Picture of*. Show it with a Grab pass set to *Get* or a Grab texture node.
 
+**Trails and paint that stays:** **Buffer read** gives what a **Buffer write** of the same name kept in the
+frame before. Read it, make it a little fainter, put the element on top (**Alpha over**) and write it
+again: the element leaves a trail, and the loop has no jump. While the finished version is being worked
+out, the editor shows a first pass.
+
 For the full node reference see [docs/node-system.md](../node-system.md).
 
 Next: [Reuse →](06-reuse.md)

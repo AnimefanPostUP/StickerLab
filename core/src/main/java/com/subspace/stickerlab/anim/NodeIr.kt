@@ -96,6 +96,8 @@ sealed class ImgSrc {
     data class Stage(val n: Int) : ImgSrc()
     /** What the Grab pass node called [name] stored ([GrabPass]): where it is in the frame, or fitted to the element's box ([place]: [com.subspace.stickerlab.data.Grabs.PLACES]). */
     data class Grab(val name: String, val place: Int) : ImgSrc()
+    /** What the Buffer write node called [name] kept in the frame before ([Buffers]). */
+    data class Buffer(val name: String) : ImgSrc()
 
     /** How far away what is seen there is, as gray ([DepthPicture]): [of] the scene, the layers below the element, or the element as if round. */
     data class Depth(val of: Int) : ImgSrc() {

@@ -393,3 +393,14 @@ by hand). The need goes down the stack: each effect gets a view that far past th
 (`ModContext.seeing`), layers get the room, screen effects run on a wider screen, and camera effects
 on a renderer with room around the frame (`FrameRenderer.forCamera`). At most half a frame on each
 side; transitions are left out.
+
+## Buffers (pictures kept between frames)
+
+**Buffer write** keeps the image it gets under a name; **Buffer read** gives it in the next frame
+(`anim/Buffers.kt`). Read, fade, write again = trails and spreading paint. The loop is run twice
+from empty buffers, and the second pass is shown, so frame 0 starts with what the end of the loop
+left; something that fades has no seam. The passes only draw the elements that write (the whole
+scene for a write on the camera), on the CPU, and are kept per document and size. The editor's live
+preview does not wait for them: until they are done, each frame reads what the one before it wrote.
+Memory: one frame-sized picture per buffer and frame.
+
