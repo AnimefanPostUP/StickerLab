@@ -487,7 +487,7 @@ fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
         is GenK.Recolor -> {
             val f = k.make(g) ?: return Effects.Out.NONE
             if (this is GpuEffects && collecting) return gives(GpuRecolors.part(m.type, g))
-            if (this is GpuEffects) GpuRecolors.recolor(m.type, g)?.let { drawLinked(ctx.layer, it, c); return Effects.Out.DRAWN }
+            if (this is GpuEffects) GpuRecolors.recolor(m.type, g)?.let { drawLinked(ctx.layer, it, c, onIt = true); return Effects.Out.DRAWN }
             pixelOp(ctx, c) { src, dst ->
                 for (y in 0 until h) {
                     val row = y * w
@@ -502,7 +502,7 @@ fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
         is GenK.Warp -> {
             val f = k.make(g) ?: return Effects.Out.NONE
             // ported to the GPU: no copy of the layer back to the CPU
-            if (this is GpuEffects) GpuPorts.warp(m.type, g)?.let { drawLinked(ctx.layer, it, c); return Effects.Out.DRAWN }
+            if (this is GpuEffects) GpuPorts.warp(m.type, g)?.let { drawLinked(ctx.layer, it, c, cut = true); return Effects.Out.DRAWN }
             pixelOp(ctx, c) { src, dst ->
                 val o = FloatArray(4)
                 for (y in 0 until h) {
@@ -522,7 +522,7 @@ fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
         is GenK.Mask -> {
             val f = k.make(g) ?: return Effects.Out.NONE
             if (this is GpuEffects && collecting) return gives(GpuRecolors.part(m.type, g))
-            if (this is GpuEffects) GpuRecolors.mask(m.type, g)?.let { drawLinked(ctx.layer, it, c); return Effects.Out.DRAWN }
+            if (this is GpuEffects) GpuRecolors.mask(m.type, g)?.let { drawLinked(ctx.layer, it, c, onIt = true); return Effects.Out.DRAWN }
             pixelOp(ctx, c) { src, dst ->
                 for (y in 0 until h) {
                     val row = y * w

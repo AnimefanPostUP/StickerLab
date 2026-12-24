@@ -1150,7 +1150,7 @@ class FrameRenderer(
             }
         }
         val frame = recordFrame(src, doc, t, cameraFx, cameraView)
-        val out = FramePerf.time("gpu submit + read back") { GpuFx.render(size, size) { c -> c.drawRenderNode(frame.node) } } ?: throw IllegalStateException("GPU frame not drawn")
+        val out = FramePerf.time("gpu submit + read back") { GpuFx.flat(frame.node) { GpuFx.render(size, size) { c -> c.drawRenderNode(frame.node) } } } ?: throw IllegalStateException("GPU frame not drawn")
         if (ownsNodes) FramePerf.frameDone()
         out
     }
@@ -1178,6 +1178,8 @@ class FrameRenderer(
     private fun recordOnce(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean, cameraView: Boolean, copies: Boolean): Pair<NodeLayer, Boolean> {
         val camFx = FramePerf.time("camera fx list") { cameraFx(src, doc, t, cameraFx) }
         val root = nodes.surface(size, size)
+        // the camera's finished picture, when it is the frame as it is
+        var whole: NodeLayer? = null
         val spoiled = grabbing(src, doc, t, cameraView, gpu = true, copies = copies) { grabs ->
         if (camFx.isEmpty()) {
             FramePerf.time("scene") { drawScene(root.canvas, src, doc, t, cameraView, gpu = true) }
@@ -1190,12 +1192,15 @@ class FrameRenderer(
                 grabs.camera(camFx, ctx)
                 ctx.depth = depthSource(ev, cameraView, gpu = true)
                 // a scene with a background fills the frame: distortions repeat its edge instead of leaving it blank
-                EdgeClamp.around(size, size, fillsFrame(ev)) { gpuEffects(size).apply(camFx, ctx) }.draw(root.canvas, 0f, 0f, null)
+                val made = EdgeClamp.around(size, size, fillsFrame(ev)) { gpuEffects(size).apply(camFx, ctx) }
+                whole = (made as? NodeLayer)?.takeIf { GpuFast.flat && it.w == size && it.h == size }
+                if (whole == null) made.draw(root.canvas, 0f, 0f, null)
             }
         }
         grabs.spoiled
         }
-        return (root.finish() as NodeLayer) to spoiled
+        val drawn = root.finish() as NodeLayer
+        return (whole ?: drawn) to spoiled
     }
 
     /** GPU: the scene at loop time [tt] (no camera effects) drawn into [c] of the frame being recorded. */
@@ -1532,6 +1537,9 @@ class FrameRenderer(
             val tl = ev.localTime(el)
             // the copies of a Repeat node at different depths: each an element of its own for the camera
             val copies = if (cameraView && ev.cameraFov > 0f) NodeCopies.of(el, t, size.toFloat()) else null
+            // nothing of it to see (kept when asked for: the frame debugger, grab passes that take what is below it)
+            if (GpuFast.cull && debugTimes == null && debugUpTo == null && el.id !in cuts &&
+                (if (copies == null) unseen(ev, st, view, (doc.opacityOf(el) * st.fade * 255).toInt()) else (doc.opacityOf(el) * st.fade * 255).toInt() <= 0)) continue
             val settled = bundling && el.id !in cuts && screenMods(el).isEmpty() && !cutsBelow(el) && FramePerf.time("bundle check") { settled(ev, el) }
             for (k in 0 until (copies?.size ?: 1)) items += DrawItem(
                 copies?.let { st.drawnAs(it[k].el) } ?: st, (doc.opacityOf(el) * st.fade * 255).toInt(), el.blend,
@@ -1587,6 +1595,31 @@ class FrameRenderer(
         debugEl = null
         return ev
     }
+
+    /**
+     * [st] leaves the frame as it is: faded out ([alpha] of 255), or a picture outside the frame as
+     * the camera shows it ([view]) with only effects that stay on it ([staysOnIt]).
+     */
+    private fun unseen(ev: SceneEval, st: ElementState, view: Matrix?, alpha: Int): Boolean {
+        val el = st.el
+        // see-through elements put nothing in, and a border's mask erases nothing at 0 either ([cutBelow])
+        if (alpha <= 0) return true
+        if (!el.kind.pictured || textMods(el).isNotEmpty() || cutsBelow(el) || screenMods(el).isNotEmpty() || !activeMods(el).all(::staysOnIt)) return false
+        val s = size.toFloat()
+        fun outside(dx: Float): Boolean {
+            val b = RectF(ev.bounds(st)); b.offset(dx, 0f)
+            view?.mapRect(b)
+            b.inset(-2f, -2f)
+            return b.right <= 0f || b.bottom <= 0f || b.left >= s || b.top >= s
+        }
+        return outside(st.wrapX) && (st.wrapX == 0f || outside(st.wrapX - sign(st.wrapX) * s))
+    }
+
+    /** Effect [m] only changes pixels its element has: a color effect, a mask. */
+    private fun staysOnIt(m: com.subspace.stickerlab.data.VisualMod): Boolean =
+        // (a strobe can flash a color over everything)
+        GpuFuse.colors(m.type) && m.type != com.subspace.stickerlab.data.ModType.STROBE ||
+        GenFx.kernel(m.type).let { it is GenK.Recolor || it is GenK.Mask }
 
     /** Frame debugger ([debugRender]): stop after this element; null = draw all. */
     private var debugUpTo: String? = null
@@ -2045,13 +2078,15 @@ class FrameRenderer(
      * ([LayerCache.Entry.costNs]); [sig] = the element as it is now, to note that cost under
      * ([LayerCache.noteCost]).
      */
-    private fun keep(key: String, layer: Layer, edge: Int, pad: Float, protectFor: String? = null, t0: Long = System.nanoTime(), sig: String? = null, owners: Set<String> = emptySet()): LayerCache.Entry? {
+    private fun keep(key: String, layer: Layer, edge: Int, pad: Float, protectFor: String? = null, t0: Long = System.nanoTime(), sig: String? = null, owners: Set<String> = emptySet(), crop: Boolean = false): LayerCache.Entry? {
         val node = (layer as? NodeLayer)?.takeIf { it.w == edge && it.h == edge }?.node
             ?: nodes.surface(edge, edge).let { sf -> layer.draw(sf.canvas, 0f, 0f, null); (sf.finish() as NodeLayer).node }
-        val kept = try { GpuFx.keep(node, edge, edge) } catch (e: Throwable) { LayerCache.failed(e); null } ?: return null
+        // [crop]: only the part with anything in it, so more layers fit in the memory
+        val part = if (crop && GpuFast.areas) Areas.crop(layer.area, edge, edge) else null
+        val kept = try { GpuFx.keep(node, edge, edge, part) } catch (e: Throwable) { LayerCache.failed(e); null } ?: return null
         val cost = System.nanoTime() - t0
         sig?.let { LayerCache.noteCost(it, cost) }
-        return LayerCache.Entry(key, kept.first, kept.second, pad, protectFor, cost, owners).also { LayerCache.put(it, nodes.pins) }
+        return LayerCache.Entry(key, kept.first, kept.second, pad, protectFor, cost, owners, part, edge, layer.area).also { LayerCache.put(it, nodes.pins) }
     }
 
     /**
@@ -2073,7 +2108,7 @@ class FrameRenderer(
         // a chained background is only a shader: nothing worth keeping
         if (!gpu || !keepLayers || !LayerCache.available || chainable(st.el)) return drawElementNow(ev, st, t, gpu)
         val key = FramePerf.time("layer keys") { elementKey(ev, st) }
-        LayerCache.get(key, nodes.pins)?.let { return BitmapLayer(it.bitmap) to it.pad }
+        LayerCache.get(key, nodes.pins)?.let { return it.layer to it.pad }
         // being changed right now (a slider dragged): the next change makes it stale before any
         // later frame could use it, so waiting for the GPU to keep it is wasted
         if (!keep || LayerHistory.active(st.el.id)) return drawElementNow(ev, st, t, gpu)
@@ -2083,11 +2118,11 @@ class FrameRenderer(
         val t0 = System.nanoTime()
         val (layer, pad) = drawElementNow(ev, st, t, gpu) ?: return null
         // drawn as a layer kept already (the start of a stack that is all of it now): not kept twice
-        if ((layer as? BitmapLayer)?.bitmap?.config == Bitmap.Config.HARDWARE) return layer to pad
+        if (layer is PartLayer || (layer as? BitmapLayer)?.bitmap?.config == Bitmap.Config.HARDWARE) return layer to pad
         // (a repeating element's layer is sure to be asked for again: kept at once)
         if (!LayerCache.admit(key) && repeatingTime(ev, st) == null) return layer to pad
-        val e = FramePerf.time("keep layer") { keep(key, layer, size + 2 * pad.roundToInt(), pad, t0 = t0, sig = sig, owners = setOf(st.el.id)) } ?: return layer to pad
-        return BitmapLayer(e.bitmap) to pad
+        val e = FramePerf.time("keep layer") { keep(key, layer, size + 2 * pad.roundToInt(), pad, t0 = t0, sig = sig, owners = setOf(st.el.id), crop = true) } ?: return layer to pad
+        return e.layer to pad
     }
 
     /**
@@ -2161,6 +2196,8 @@ class FrameRenderer(
             ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.CAMERA -> {}
         }
         val drawnBase = surface.finish()
+        // a picture (its letters not moving on their own) lies within its box
+        if (GpuFast.areas && el.kind.pictured && textMods(el).isEmpty()) (drawnBase as? NodeLayer)?.area = Areas.of(RectF(ev.bounds(st)).apply { offset(o, o) })
         val base = if (!chainTry) drawnBase else when (el.kind) {
             // the picture itself, placed in the frame: later effects read it straight from the image
             ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> {
@@ -2220,11 +2257,11 @@ class FrameRenderer(
             val end = keyEnd(ev, st)
             for (time in timeParts(ev, st, prefix)) {
                 val tail = keyTail(ev, st, prefix, time = time)
-                LayerCache.find("prefix|$start|$tail|$pad|$globalSpaceOnly", nodes.pins)?.let { return BitmapLayer(it.bitmap) }
+                LayerCache.find("prefix|$start|$tail|$pad|$globalSpaceOnly", nodes.pins)?.let { return it.layer }
                 val e = finished?.let { LayerCache.find("$it|$tail$end", nodes.pins) } ?: continue
-                if (e.pad == o) return BitmapLayer(e.bitmap)
+                if (e.pad == o) return e.layer
                 // kept with more room than needed now: its middle (with less, what is out there is missing)
-                if (e.pad > o) return nodes.surface(edge, edge).let { sf -> BitmapLayer(e.bitmap).draw(sf.canvas, o - e.pad, o - e.pad, null); sf.finish() }
+                if (e.pad > o) return nodes.surface(edge, edge).let { sf -> e.layer.draw(sf.canvas, o - e.pad, o - e.pad, null); sf.finish() }
             }
             return null
         }
@@ -2245,7 +2282,7 @@ class FrameRenderer(
             }
             if (!LayerCache.available) return EdgeClamp.around(edge, edge, isBg) { effects().apply(prefix, ctx) }
             val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly"
-            return LayerCache.get(key, nodes.pins)?.let { BitmapLayer(it.bitmap) } ?: run {
+            return LayerCache.get(key, nodes.pins)?.layer ?: run {
                 val t0 = System.nanoTime()
                 val had = longestKept(at)
                 if (had != null && had.second == at) return had.first
@@ -2254,7 +2291,7 @@ class FrameRenderer(
                 }
                 // the selected element: the next change of the effect on top (or another one tried) needs it again
                 val again = mayReuse && !LayerCache.ramSaver && el.id == LayerHistory.focus
-                if (!LayerCache.admit(key) && !again) l else keep(key, l, edge, o, protectFor = el.id, t0 = t0, owners = setOf(el.id))?.let { BitmapLayer(it.bitmap) } ?: l
+                if (!LayerCache.admit(key) && !again) l else keep(key, l, edge, o, protectFor = el.id, t0 = t0, owners = setOf(el.id))?.layer ?: l
             }
         }
         // an effect tried from the add menu: the effects below it from the GPU, only it (and any

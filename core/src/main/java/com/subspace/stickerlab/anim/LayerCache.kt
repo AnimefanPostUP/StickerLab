@@ -53,7 +53,11 @@ object LayerCache {
         val costNs: Long = 0L,
         /** The elements drawn in it: it is freed as soon as one of them is deleted ([dropMissing]). */
         val owners: Set<String> = emptySet(),
+        /** Only this part of the layer ([edge]²) is in [bitmap], the rest is clear; null = all of it. [area]: see [Layer.area]. */
+        private val part: android.graphics.Rect? = null, private val edge: Int = 0, private val area: android.graphics.Rect? = null,
     ) {
+        /** The layer as it was kept. */
+        val layer: Layer get() = if (part == null) BitmapLayer(bitmap, area) else PartLayer(bitmap, part.left, part.top, edge, edge, area)
         val bytes = bitmap.width.toLong() * bitmap.height * 4
         /** Frames being drawn with this layer (guarded by [LayerCache]). */
         var pins = 0

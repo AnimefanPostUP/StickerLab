@@ -75,8 +75,7 @@ numbers**, and there is no GPU here.
    be chained, and several in a row would then draw in one go.
 8. A stage that reads several images copies each into an atlas every frame, even when they are
    the same as last frame (pictures of other elements, the element of a still sticker).
-9. For layers that fill the frame, `EdgeClamp.source` rewrites the shader's source text on every
-   use. Keeping the rewritten text per source would avoid it.
+9. Done: `EdgeClamp.source` keeps the rewritten shader text per source.
 
 Compare **Element → Output**, **One color node**, **Three blurs** and **Four Node effects** on the
 phone first: they show what a stage costs on the GPU and so whether 7 and 8 are worth doing.
@@ -104,6 +103,19 @@ keeps them for the next. Settings -> Debug: "Add an effect ..." and "Try three e
 - `GpuFast.share`: a distance search serves later effects of the stack while those in between only
   repaint the layer (`GpuDistance.REPAINT`, checked by `OutlineKeptTest`), at most 3 of them. Every
   effect starts from the result of the one before, so outlines, glows and warps end the sharing.
+- `GpuFast.flat`: the finished frame, a kept layer and a picture read back are drawn straight into
+  their buffer, not first into a texture as big and then copied. A camera effect's result is the frame.
+- `GpuFast.areas`: a layer knows the part of it with anything in it (`Layer.area`, null = not known).
+  Effects that leave clear pixels clear or are cut to the layer, blends, masks and blurs (with their
+  reach) are clipped to it, so the shader runs for the sticker and not for the whole frame. An effect
+  that says nothing has no area, and the next works on all of the layer, as before. Finished layers
+  are kept cropped to it (`PartLayer`), so more fit in the memory. Checked by `LayerAreaTest`.
+- `GpuFast.cull`: elements faded out, or outside the frame with only color effects and masks, are not
+  drawn.
+- These three belong to the paths that keep the picture ("fastGpu"). Not measured on a phone yet: rows
+  in Debug > Speedups. That a clip also bounds a render effect's work is how Android's renderer is
+  understood to work; if it did not, the picture would be the same and only the gain smaller. A blur
+  worked out for a smaller region may round differently, by about one level.
 - `GpuFast.still`: the start of a stack that looks the same all loop long, on an element that stays in
   place, is drawn once; Node stages read kept pictures in place instead of copying them to the atlas.
 - `FrameReuse`: after an edit, frames in which the changed elements are not seen before or after are
