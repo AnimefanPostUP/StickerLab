@@ -888,39 +888,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     CompositionLocalProvider(LocalPropHost provides propHost, LocalBlendPreviews provides vm) { ProvideNodeEditor({ nodeEdit = it }) {
-                        // which element the tabs edit
-                        // (the small hierarchy beside the panel already shows it: then only on the Element tab)
-                        if (tab == EditorTab.ELEMENT || (!prefs.miniHierarchy && tab in listOf(EditorTab.MOTION, EditorTab.BONES, EditorTab.EFFECTS))) {
-                            ui.selected?.let { sel ->
-                                // the Effects tab: how many effects are on, of all (Bones not counted: own tab)
-                                val fx = if (tab == EditorTab.EFFECTS) sel.mods.filter { it.type != com.subspace.stickerlab.data.ModType.BEND } else null
-                                var renaming by remember(sel.id) { mutableStateOf(false) }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        "Editing: ${sel.name.ifBlank { sel.kind.label }} (${sel.kind.label})" + (fx?.let { l -> "  (${l.count { it.on }}/${l.size})" } ?: "") +
-                                            (doc.element(sel.linkedTo)?.let { s -> "  ⛓ ${s.name.ifBlank { s.kind.label }}" } ?: ""),
-                                        fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(start = 4.dp).weight(1f, fill = false),
-                                    )
-                                    if (sel.id != com.subspace.stickerlab.data.AnimDoc.CAMERA_ID) {
-                                        Box(
-                                            Modifier.padding(start = 2.dp).size(24.dp).clip(RoundedCornerShape(12.dp)).clickable { renaming = true },
-                                            contentAlignment = Alignment.Center,
-                                        ) { Icon(Icons.Filled.Edit, "Rename", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary) }
-                                    }
-                                }
-                                if (renaming) {
-                                    var name by remember { mutableStateOf(sel.name) }
-                                    androidx.compose.material3.AlertDialog(
-                                        onDismissRequest = { renaming = false },
-                                        title = { Text("Name") },
-                                        text = { androidx.compose.material3.OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text(sel.kind.label) }) },
-                                        confirmButton = { TextButton(onClick = { renaming = false; vm.rename(sel.id, name) }) { Text("OK") } },
-                                        dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
-                                    )
-                                }
-                            }
+                        // which element the tabs edit. The Element tab names it in the element's own view (the
+                        // camera has no views: on top); the others only without the small hierarchy beside them
+                        val camera = ui.selected?.kind == ElementKind.CAMERA
+                        if ((tab == EditorTab.ELEMENT && camera) || (!prefs.miniHierarchy && tab in listOf(EditorTab.MOTION, EditorTab.BONES, EditorTab.EFFECTS))) {
+                            ui.selected?.let { sel -> EditingHeader(sel, doc, vm, countFx = tab == EditorTab.EFFECTS) }
                         }
                         com.subspace.stickerlab.ui.common.Folds.scope = tab.name
                         when (tab) {
@@ -975,6 +947,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                     if (landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 4.dp))
                                 }
                                 TransformPanel(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }, page = page) {
+                                    if (el != null) EditingHeader(el, doc, vm)
                                     ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia)
                                 }
                             }
@@ -1545,6 +1518,39 @@ private fun LiveScope(content: @Composable () -> Unit) = content()
 /** The fill of the picked tab: nothing at the top, strongest at the bottom. */
 private fun tabHighlight(color: Color) =
     androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, color.copy(alpha = 0.45f)))
+
+/** The element being edited, by name, with its rename button. [countFx]: how many effects are on, of all. */
+@Composable
+private fun EditingHeader(sel: com.subspace.stickerlab.data.Element, doc: AnimDoc, vm: EditorViewModel, countFx: Boolean = false) {
+    // (Bones not counted: they have their own tab)
+    val fx = if (countFx) sel.mods.filter { it.type != com.subspace.stickerlab.data.ModType.BEND } else null
+    var renaming by remember(sel.id) { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Editing: ${sel.name.ifBlank { sel.kind.label }} (${sel.kind.label})" + (fx?.let { l -> "  (${l.count { it.on }}/${l.size})" } ?: "") +
+                (doc.element(sel.linkedTo)?.let { s -> "  ⛓ ${s.name.ifBlank { s.kind.label }}" } ?: ""),
+            fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 4.dp).weight(1f, fill = false),
+        )
+        if (sel.id != AnimDoc.CAMERA_ID) {
+            Box(
+                Modifier.padding(start = 2.dp).size(24.dp).clip(RoundedCornerShape(12.dp)).clickable { renaming = true },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.Edit, "Rename", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary) }
+        }
+    }
+    if (renaming) {
+        var name by remember { mutableStateOf(sel.name) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("Name") },
+            text = { androidx.compose.material3.OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text(sel.kind.label) }) },
+            confirmButton = { TextButton(onClick = { renaming = false; vm.rename(sel.id, name) }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
+        )
+    }
+}
 
 /** The tiny line left of a tab, rising from the bottom edge. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.tabDivider(color: Color) =
