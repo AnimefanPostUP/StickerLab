@@ -336,7 +336,9 @@ class Gx(
     }
 
     fun at(src: IntArray, x: Int, y: Int) = if (x in 0 until w && y in 0 until h) src[y * w + x] else 0
-    fun sample(src: IntArray, x: Float, y: Float) = Px.sample(src, w, h, x, y)
+    /** Told where each [sample] reads, while [SampleReach] asks. */
+    var noted: ((Float, Float) -> Unit)? = null
+    fun sample(src: IntArray, x: Float, y: Float): Int { noted?.invoke(x, y); return Px.sample(src, w, h, x, y) }
 
     // ---- drawing ----------------------------------------------------------------------------------
 

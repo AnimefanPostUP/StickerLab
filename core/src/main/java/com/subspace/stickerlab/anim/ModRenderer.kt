@@ -96,7 +96,20 @@ class ModContext(
     /** The same for an element's effects: of the whole scene, or ([below]) of the layers below the element, placed in the element's layer. */
     var sceneDepth: ((below: Boolean) -> Layer?)? = null
 
-    private fun deep(from: ModContext): ModContext { depth = from.depth; sceneDepth = from.sceneDepth; return this }
+    /** How far past the frame (shares of it) the result of the effects has to reach for what comes after them ([SampleReach]). */
+    var need = 0f
+
+    private fun deep(from: ModContext): ModContext { depth = from.depth; sceneDepth = from.sceneDepth; need = from.need; return this }
+
+    /** The same context for effects whose result has to reach [margin] past the frame: they see at least that much, as far as the layer goes. */
+    fun seeing(margin: Float): ModContext {
+        if (margin <= 0f) return this
+        val f = frame
+        val r = RectF(f).apply { inset(-margin * f.width(), -margin * f.height()) }
+        view?.let(r::union)
+        if (!r.intersect(0f, 0f, w.toFloat(), h.toFloat()) || f.contains(r)) return this
+        return ModContext(w, h, t, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, r, particles, rigAt, rigSettings).deep(this)
+    }
 
     /** The same context at loop time [tt] (an effect's speed curve). */
     fun withTime(tt: Float) = ModContext(w, h, tt, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view, particles, rigAt, rigSettings).deep(this)
@@ -388,8 +401,12 @@ abstract class Effects(val w: Int, val h: Int) {
     fun apply(mods: List<VisualMod>, ctx: ModContext): Layer {
         var cur = ctx
         var next0 = 0
+        // what an effect reads past the frame, the ones before it draw ([SampleReach]); only where
+        // the layer has room for it
+        val margins = if (depth == 0 && (ctx.frame.left > 0f || ctx.need > 0f)) SampleReach.margins(mods, { SampleReach.Area.of(ctx) }, ctx.need) else null
         for ((i, m) in mods.withIndex()) {
             if (i < next0 || !m.on || m.opacity <= 0f) continue
+            if (margins != null) cur = ctx.seeing(margins[i]).withLayer(cur.layer)
             // several at once (not while each is timed or kept for other cells)
             if (sheet == null && debugFx.get() == null) together(mods, i, cur)?.let { (l, end) -> cur = cur.withLayer(l); next0 = end }
             if (i < next0) continue

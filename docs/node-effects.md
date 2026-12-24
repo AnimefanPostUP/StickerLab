@@ -383,3 +383,13 @@ element, or the camera's effects (`data/Grabs.kt`, `anim/GrabPass.kt`).
   up to it, *Get* shows a stored one, under the same names as the nodes. `Grabs.nodes` turns it into
   the graph that does it; its name is in `VisualMod.text`. It cannot go in an Effect stack node.
 - Grab passes inside an Effect stack node are not found; Grab textures there work.
+
+## Reading past the frame
+
+Lenses, zooms and shakes read the picture past the frame. `anim/SampleReach.kt` works out how far:
+a warp kernel is asked where each pixel reads from, a pass kernel is run on a small blank layer while
+its `sample` calls are noted (`FISHEYE`, `TWIRL`, `RIPPLE`, `WAVE`, `RGB_SPLIT` and `KALEIDOSCOPE`
+by hand). The need goes down the stack: each effect gets a view that far past the frame
+(`ModContext.seeing`), layers get the room, screen effects run on a wider screen, and camera effects
+on a renderer with room around the frame (`FrameRenderer.forCamera`). At most half a frame on each
+side; transitions are left out.
