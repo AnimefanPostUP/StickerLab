@@ -238,7 +238,7 @@ if (!NodeGpu.run(this, plan, env, vals, c)) NodeCpu.run(this, plan, env, vals, c
   When the Output's **Depth shift** differs between the passes and the camera's depth is on, the copies
   are parallax layers: `NodeCopies` (NodeFx.kt) makes one `DrawItem` per pass, each drawing only its
   pass (`NodeCopies.PASS`) through the camera's view at that depth. Effects after it then run on each
-  copy by itself. They keep the order the Repeat node says (On top), whatever their depths; the
+  copy by itself. Nearer copies cover farther ones; the Repeat node's On top only orders equal depths. The
   element itself (blends other than Replace) is drawn with one of them.
 - **Room around the element** (`anim/NodeReach.kt`, used by `EffectReach` for `NODE_FX`): how far
   the graph moves the element's picture. For every read of a layer-like image it tries to write

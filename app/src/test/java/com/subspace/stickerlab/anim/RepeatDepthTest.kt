@@ -56,6 +56,13 @@ class RepeatDepthTest {
         }
     }
 
+    @Test fun theNearerCopyIsOnTopWhicheverPassTheRepeatNodePutsThere() {
+        for (first in listOf(false, true)) {
+            val c = NodeCopies.of(shape("a", mods = listOf(repeat("index", first = first))), 0f, n.toFloat())!!
+            assertEquals(listOf(2f, 1f, 0f), c.map { it.shift })
+        }
+    }
+
     @Test fun theOrderIsTheRepeatNodes() {
         val el = shape("a", mods = listOf(repeat("index", first = true)))
         val c = NodeCopies.of(el, 0f, n.toFloat())!!

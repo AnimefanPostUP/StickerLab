@@ -62,7 +62,7 @@ fun nodeDepthShift(doc: com.subspace.stickerlab.data.AnimDoc, el: com.subspace.s
  * The copies a Repeat node draws at depths of their own: when the Output's Depth shift differs
  * between its passes, [FrameRenderer] draws the element once per pass, each with only that pass
  * ([PASS]) and seen by the camera at that pass's depth. They stay together at the element's place in
- * the drawing order, one over the other as the Repeat node says.
+ * the drawing order, the nearer ones over the farther ones.
  */
 object NodeCopies {
     /** A value of the drawn effect only (never saved): the one pass to draw. */
@@ -74,7 +74,7 @@ object NodeCopies {
     /** The pass [mods] are limited to, for keys of what is drawn; null = none is. */
     fun pass(mods: List<VisualMod>): Int? = mods.firstNotNullOfOrNull { it.params[PASS]?.toInt() }
 
-    /** [el]'s copies in the order they are drawn (the first is below the others); null = drawn as one. */
+    /** [el]'s copies in the order they are drawn (the first is below the others: the farthest); null = drawn as one. */
     fun of(el: com.subspace.stickerlab.data.Element, t: Float, frame: Float): List<Copy>? {
         for (m in el.mods) {
             if (!m.on || m.opacity <= 0f || m.type != com.subspace.stickerlab.data.ModType.NODE_FX) continue
@@ -82,7 +82,8 @@ object NodeCopies {
             if (plan.repeat < 0 || plan.depth < 0) continue
             val d = runCatching { depthsOf(m, t, frame, all = true) }.getOrNull() ?: continue
             if (d.size < 2 || d.all { it == d[0] }) continue
-            val order = if (plan.firstOnTop) d.indices.reversed() else d.indices
+            // far to near, as elements at those depths cover each other; the same depth: as the Repeat node says
+            val order = (if (plan.firstOnTop) d.indices.reversed() else d.indices.toList()).sortedByDescending { d[it] }
             // the element itself, where the effect leaves it, is drawn with one of them only
             val with = if (m.blend == com.subspace.stickerlab.data.ModBlend.BEHIND) order.last() else order.first()
             return order.map { k ->
