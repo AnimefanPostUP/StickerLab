@@ -50,7 +50,14 @@ fun GenReg.borderFx() {
                 b("colorful", "Rainbow colors", false),
                 b("cut", "Cut off outside", true),
                 seed(),
-            ),
+            ) + buildList {
+                if (key in LINE_BORDERS) add(f("weight", "Line weight", 0.25f, 3f, 1f, TrackHint.WIDTH))
+                if (key in WAVE_BORDERS) add(f("amp", "Wave height", 0f, 2f, 1f, TrackHint.WIDTH))
+                if (key in STAMP_BORDERS) {
+                    add(ch("shape", "Shape", 0, *BORDER_SHAPES.toTypedArray()))
+                    add(f("turn", "Turn", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"))
+                }
+            },
             draw { c, p -> drawBorder(c, p, key); true },
             colors = listOf(col("main", "Main", pat.main), col("accent", "Accent", pat.accent)),
             blend = ModBlend.OVER, clip = false,
@@ -170,14 +177,15 @@ private fun Gx.drawBorder(c: Canvas, p: Paint, key: String) {
     val colorful = p("colorful") > 0.5f
     val c1 = col("main"); val c2 = col("accent")
     val pitch = 2f * r * (0.9f + p("spacing") * 1.6f)
-    val line = r * 0.45f
+    val line = r * 0.45f * (if (key in LINE_BORDERS) p("weight") else 1f)
+    val amp = if (key in WAVE_BORDERS) p("amp") else 1f
     val ext = when (key) {
         "LINE" -> line * 0.5f
         "DOUBLE" -> line * 1.4f
         "TRIPLE" -> line * 2f
         "NEON" -> r * 1.5f
-        "WAVE", "ZIGZAG", "SQUARE_WAVE", "SCALLOP" -> r * 0.9f + line * 0.5f
-        "ROPE" -> r * 0.6f + line * 0.6f
+        "WAVE", "ZIGZAG", "SQUARE_WAVE", "SCALLOP" -> r * 0.9f * amp + line * 0.5f
+        "ROPE" -> r * 0.6f * amp + line * 0.6f
         "FILM" -> r * 1.3f
         "CHECKER" -> pitch
         "BRACKETS" -> line * 1.6f
@@ -196,11 +204,11 @@ private fun Gx.drawBorder(c: Canvas, p: Paint, key: String) {
     val rr = max(p("round") * 0.25f * minD, ext)
     val per = Per(rect.left, rect.top, rect.right, rect.bottom, rr)
     val n = content(c, RectF(rect.left - ext, rect.top - ext, rect.right + ext, rect.bottom + ext), per.r + ext)
-    try { pattern(c, p, key, rect, per, r, line, ext, pitch, motion, colorful, c1, c2) } finally { endBlend(c, n) }
+    try { pattern(c, p, key, rect, per, r, line, amp, ext, pitch, motion, colorful, c1, c2) } finally { endBlend(c, n) }
 }
 
 private fun Gx.pattern(
-    c: Canvas, p: Paint, key: String, rect: RectF, per: Per, r: Float, line: Float, ext: Float, pitch: Float,
+    c: Canvas, p: Paint, key: String, rect: RectF, per: Per, r: Float, line: Float, amp: Float, ext: Float, pitch: Float,
     motion: Int, colorful: Boolean, c1: Int, c2: Int,
 ) {
     if (key == "BRACKETS") { brackets(c, p, rect, per.r, r, line * 1.4f, motion, colorful, c1, c2); return }
@@ -247,7 +255,7 @@ private fun Gx.pattern(
                 for (q in 0 until slots) for (k in 0 until per8) {
                     val pc = q + k / per8.toFloat()
                     per.at((pc + shift) * d, o)
-                    val off = tr.off + tr.amp * waveOf(tr.wave, pc + tr.ph)
+                    val off = tr.off + tr.amp * amp * waveOf(tr.wave, pc + tr.ph)
                     val x = o[0] - o[3] * off; val y = o[1] + o[2] * off
                     if (q == 0 && k == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
@@ -264,7 +272,7 @@ private fun Gx.pattern(
                     for (k in 0..per8) {
                         val pc = q + k / per8.toFloat()
                         per.at((pc + shift) * d, o)
-                        val off = tr.off + tr.amp * waveOf(tr.wave, pc + tr.ph)
+                        val off = tr.off + tr.amp * amp * waveOf(tr.wave, pc + tr.ph)
                         val x = o[0] - o[3] * off; val y = o[1] + o[2] * off
                         if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
                     }
@@ -282,6 +290,8 @@ private fun Gx.pattern(
         stroke(p, fade(c1, if (motion == 2) 0.35f + 0.65f * pulse(sp) else 1f), ext * 2f)
         c.drawRoundRect(rect, per.r, per.r, p)
     }
+    val shape = if (key in STAMP_BORDERS) i("shape") else 0
+    val turn = if (key in STAMP_BORDERS) p("turn") else 0f
     for (q in 0 until slots) {
         val s = (q + 0.5f + shift) * d
         val f = factor(q, s)
@@ -291,7 +301,9 @@ private fun Gx.pattern(
         c.save()
         c.translate(o[0], o[1])
         c.rotate(Math.toDegrees(atan2(o[3], o[2]).toDouble()).toFloat())
-        stamp(c, p, path, key, r * sc, d, q, fade(ca(q), f), fade(cb(q), f))
+        if (turn != 0f) c.rotate(turn)
+        if (shape == 0) stamp(c, p, path, key, r * sc, d, q, fade(ca(q), f), fade(cb(q), f))
+        else borderShape(c, p, path, shape, r * sc, fade(if (q % 2 == 0) ca(q) else cb(q), f))
         c.restore()
     }
 }

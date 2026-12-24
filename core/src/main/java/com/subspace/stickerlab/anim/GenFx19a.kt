@@ -155,7 +155,7 @@ fun GenReg.spotlightFx() {
     fx(
         ModType.SPOT_IRIS, "Iris close", L,
         "The old cartoon ending: a black circle closes in on the element, holds, shuts, and opens again.",
-        listOf(f("hold", "Hold size", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Closes / loop", 1, 4, 1)),
+        listOf(f("hold", "Hold size", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Closes / loop", 1, 4, 1), ch("shape", "Shape", 0, *IRIS_SHAPES.toTypedArray())),
         draw { c, p ->
             val r = frame; val q = fr(n * t); val big = hypot(r.width(), r.height())
             val hold = rad * (0.9f + p("hold") * 1.2f)
@@ -173,7 +173,13 @@ fun GenReg.spotlightFx() {
             lay(c, p)
             val path = Path(); path.fillType = Path.FillType.EVEN_ODD
             path.addRect(v.left - 2f, v.top - 2f, v.right + 2f, v.bottom + 2f, Path.Direction.CW)
-            if (rr > 0.5f) path.addCircle(cx, cy, rr, Path.Direction.CW)
+            val shape = i("shape")
+            if (rr > 0.5f && shape == 0) path.addCircle(cx, cy, rr, Path.Direction.CW)
+            else if (rr > 0.5f) {
+                val hole = Path()
+                irisHole(hole, shape, cx, cy, rr * lerp(1f, irisCover(shape), sm(hold, big, rr)))
+                path.addPath(hole)
+            }
             fill(p, col("color")); c.drawPath(path, p); true
         },
         colors = listOf(col("color", "Curtain", 0xFF000000)), blend = ModBlend.REPLACE, clip = false,

@@ -72,7 +72,7 @@ fun GenReg.laserFx() {
     fx(
         ModType.LASER_TUNNEL, "Laser tunnel", L,
         "Laser lines rush toward you down a tunnel: frames of light grow out of the middle and fly past.",
-        listOf(bright(), cnt("Frames", 3, 12, 6), width(), rainbow(true), ch("shape", "Shape", 0, "Square", "Circle"), speed("Rushes / loop", 1, 8, 2)),
+        listOf(bright(), cnt("Frames", 3, 12, 6), width(), rainbow(true), ch("shape", "Shape", 0, "Square", "Circle", "Triangle", "Hexagon", "Star"), speed("Rushes / loop", 1, 8, 2)),
         draw { c, p ->
             val r = frame; val nk = i("count"); val x = r.centerX(); val y = r.centerY(); val hw = r.width() * 0.75f; val hh = r.height() * 0.75f
             for (k in 0..7) {
@@ -84,8 +84,20 @@ fun GenReg.laserFx() {
                 val q = fr(n * t + k.toFloat() / nk); val cc = ltHue(rb(), col("color"), k.toFloat() / nk + t)
                 fun ring(s: Float, a: Float, w: Float) {
                     val path = Path()
-                    if (i("shape") == 0) path.addRect(x - hw * s, y - hh * s, x + hw * s, y + hh * s, Path.Direction.CW)
-                    else path.addOval(x - hw * s, y - hh * s, x + hw * s, y + hh * s, Path.Direction.CW)
+                    when (val shape = i("shape")) {
+                        0 -> path.addRect(x - hw * s, y - hh * s, x + hw * s, y + hh * s, Path.Direction.CW)
+                        1 -> path.addOval(x - hw * s, y - hh * s, x + hw * s, y + hh * s, Path.Direction.CW)
+                        else -> {
+                            // corners on the oval that the circle shape would take
+                            val corners = when (shape) { 2 -> 3; 3 -> 6; else -> 10 }
+                            for (j in 0 until corners) {
+                                val g = TAU * j / corners - PIF / 2f
+                                val rs = s * (if (shape == 4 && j % 2 == 1) 0.6f else 1.2f)
+                                if (j == 0) path.moveTo(x + cos(g) * hw * rs, y + sin(g) * hh * rs) else path.lineTo(x + cos(g) * hw * rs, y + sin(g) * hh * rs)
+                            }
+                            path.close()
+                        }
+                    }
                     ltLaserPath(c, p, path, cc, a, w, add = true)
                 }
                 ring(q * q, amt * sm(0f, 0.15f, q), bw() * (0.5f + q))
@@ -405,13 +417,29 @@ fun GenReg.laserFx() {
     fx(
         ModType.LASER_FIGURE, "Laser figure", L,
         "A laser projector draws a looping figure in the air, its shape slowly rolling like an oscilloscope.",
-        listOf(bright(), size("Size", 0.6f), width(0.3f), ch("shape", "Figure", 1, "Circle", "Figure eight", "Knot", "Flower"), rainbow(false), speed("Rolls / loop", 1, 4, 1)),
+        listOf(bright(), size("Size", 0.6f), width(0.3f), ch("shape", "Figure", 1, "Circle", "Figure eight", "Knot", "Flower", "Heart", "Star"), rainbow(false), speed("Rolls / loop", 1, 4, 1)),
         draw { c, p ->
             val r = frame; val sx = r.width() * 0.22f * (0.4f + p("size")); val sy = r.height() * 0.22f * (0.4f + p("size"))
             val (fa, fb) = when (i("shape")) { 0 -> 1 to 1; 1 -> 1 to 2; 2 -> 3 to 2; else -> 5 to 4 }
             val ph = TAU * n * t; val path = Path()
+            val shape = i("shape")
             for (s in 0..240) {
-                val q = TAU * s / 240f; val x = r.centerX() + sin(fa * q + ph) * sx; val y = r.centerY() + sin(fb * q + (if (fa == fb) PIF / 2f else 0f)) * sy
+                val q = TAU * s / 240f
+                var x = r.centerX() + sin(fa * q + ph) * sx; var y = r.centerY() + sin(fb * q + (if (fa == fb) PIF / 2f else 0f)) * sy
+                if (shape == 4) {
+                    // a heart and a star turn around their upright axis
+                    val u3 = sin(q)
+                    x = r.centerX() + u3 * u3 * u3 * cos(ph) * sx * 1.1f
+                    y = r.centerY() - (13f * cos(q) - 5f * cos(2f * q) - 2f * cos(3f * q) - cos(4f * q)) / 15f * sy
+                } else if (shape == 5) {
+                    val k = s / 24; val part = s / 24f - k
+                    fun tip(j: Int, across: Boolean): Float {
+                        val g = TAU * j / 10f - PIF / 2f; val len = if (j % 2 == 0) 1.15f else 0.5f
+                        return if (across) cos(g) * len else sin(g) * len
+                    }
+                    x = r.centerX() + lerp(tip(k, true), tip(k + 1, true), part) * cos(ph) * sx
+                    y = r.centerY() + lerp(tip(k, false), tip(k + 1, false), part) * sy
+                }
                 if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             ltLaserPath(c, p, path, ltHue(rb(), col("color"), t), amt, bw(), add = true); true
@@ -603,7 +631,7 @@ fun GenReg.laserFx() {
     fx(
         ModType.LASER_TRACER, "Laser tracer", L,
         "A bright laser point races around the element, drawing a glowing trail that fades behind it.",
-        listOf(bright(), size("Path size", 0.4f), width(0.4f), rainbow(false), ch("shape", "Path", 0, "Circle", "Square", "Infinity"), speed("Laps / loop", -4, 4, 1)),
+        listOf(bright(), size("Path size", 0.4f), width(0.4f), rainbow(false), ch("shape", "Path", 0, "Circle", "Square", "Infinity", "Heart", "Triangle"), speed("Laps / loop", -4, 4, 1)),
         draw { c, p ->
             val rr = rad * (1.1f + p("size") * 0.9f); val shape = i("shape"); val segs = 40; val trail = 0.35f
             fun at(q: Float): Pair<Float, Float> {
@@ -611,6 +639,15 @@ fun GenReg.laserFx() {
                 return when (shape) {
                     0 -> (cx + cos(a) * rr) to (cy + sin(a) * rr)
                     1 -> { val sq = 1f / max(abs(cos(a)), abs(sin(a))); (cx + cos(a) * sq * rr * 0.85f) to (cy + sin(a) * sq * rr * 0.85f) }
+                    3 -> {
+                        val u3 = sin(a)
+                        (cx + u3 * u3 * u3 * rr * 1.1f) to (cy - (13f * cos(a) - 5f * cos(2f * a) - 2f * cos(3f * a) - cos(4f * a)) / 14f * rr)
+                    }
+                    4 -> {
+                        val side = fr(q) * 3f; val k = side.toInt().coerceIn(0, 2); val part = side - k
+                        fun corner(j: Int) = TAU * j / 3f - PIF / 2f
+                        (cx + lerp(cos(corner(k)), cos(corner(k + 1)), part) * rr * 1.25f) to (cy + lerp(sin(corner(k)), sin(corner(k + 1)), part) * rr * 1.25f)
+                    }
                     else -> (cx + sin(a) * rr * 1.2f) to (cy + sin(2f * a) * rr * 0.45f)
                 }
             }

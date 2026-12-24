@@ -269,12 +269,25 @@ fun GenReg.borderFxA() {
         listOf(
             amount("Opacity", 1f), size("Opening", 0.4f), f("breathe", "Breathing", 0f, 1f, 0.2f, TrackHint.WIDTH),
             f("edge", "Edge softness", 0f, 1f, 0.03f, TrackHint.SOFTNESS), speed("Speed", 0, 6, 1),
+            ch("shape", "Shape", 0, *IRIS_SHAPES.toTypedArray()),
         ),
         draw { c, p ->
             drawElement(c, null, 0f)
             val hyp = sqrt(frame.width() * frame.width() + frame.height() * frame.height()) / 2f
             val r0 = (0.04f + 0.96f * p("size")) * hyp * (1f + p("breathe") * 0.3f * osc(sp))
-            if (r0 > 1f) {
+            val shape = i("shape")
+            if (r0 > 1f && shape > 0) {
+                // the soft edge as a few see-through covers with ever smaller openings
+                val layers = if (p("edge") < 0.01f) 1 else 8
+                val each = if (layers == 1) p("amount") else 1f - vaPow(1f - p("amount").coerceIn(0f, 0.999f), 1f / layers)
+                val hole = Path()
+                for (k in 0 until layers) {
+                    irisHole(hole, shape, frame.centerX(), frame.centerY(), r0 * (1f - 0.3f * p("edge") * k / layers))
+                    val cover = Path().apply { addRect(frame, Path.Direction.CW) }
+                    cover.op(hole, Path.Op.DIFFERENCE)
+                    fill(p, fade(col("main"), each)); c.drawPath(cover, p)
+                }
+            } else if (r0 > 1f) {
                 vaRadial(c, p, frame.centerX(), frame.centerY(), r0, r0, vaRamp(col("main"), 0f, p("amount"), 1f - 0.004f - 0.3f * p("edge"), 1f, 4))
             } else {
                 fill(p, fade(col("main"), p("amount"))); c.drawRect(frame, p)
