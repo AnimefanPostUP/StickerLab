@@ -1607,7 +1607,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A Background effect of variation [style] ([com.subspace.stickerlab.anim.BgStyles]): its name and colors. */
-    private fun backgroundMod(style: Int): VisualMod {
+    internal fun backgroundMod(style: Int): VisualMod {
         val st = com.subspace.stickerlab.anim.BgStyles.get(style)
         return VisualMod.create(ModType.BACKGROUND).copy(
             label = st.name,

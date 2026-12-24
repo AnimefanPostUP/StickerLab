@@ -287,6 +287,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         el.mods.filter { com.subspace.stickerlab.ui.common.Folds.isOpen("fx/${el.id}/${it.id}", false) }.map { it.id }.toSet()
     }.orEmpty() else emptySet()
     LaunchedEffect(openEffects) { vm.setOpenEffects(openEffects) }
+    /** The Shape element whose drawing is open in the Shape Builder. */
+    var shapeBuilder by rememberSaveable { mutableStateOf<String?>(null) }
     var viewUnlocked by rememberSaveable { mutableStateOf(false) }
     // name of an element picked in the small hierarchy, shown for a moment over the preview
     var pickedName by remember { mutableStateOf<String?>(null) }
@@ -979,7 +981,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 }
                                 TransformPanel(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }, page = page) {
                                     if (el != null) EditingHeader(el, doc, vm)
-                                    ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia)
+                                    ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia, onShapeBuilder = { shapeBuilder = it })
                                 }
                             }
                             EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true }, onBones = { tab = EditorTab.BONES })
@@ -1366,6 +1368,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             }
         }
     }
+    // over everything, so the editor under it stays as it is
+    shapeBuilder?.let { ShapeBuilder(it, ui, vm, prefs) { shapeBuilder = null } }
     }
 
     if (saveDialog) {

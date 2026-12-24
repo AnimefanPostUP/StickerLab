@@ -918,7 +918,7 @@ private fun PivotSection(el: Element, ui: EditorUi, vm: EditorViewModel, onPlace
 /** Sticker tab: name, size, opacity and what the element is made of (picture, particles, bundle). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, ImageBitmap>, onColor: ColorOpener, onPlace: (Placing) -> Unit, onImport: MediaImporter = {}) {
+fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, ImageBitmap>, onColor: ColorOpener, onPlace: (Placing) -> Unit, onImport: MediaImporter = {}, onShapeBuilder: (String) -> Unit = {}) {
     val el = ui.selected ?: return NoElement()
     val doc = ui.doc
     Foldout("element", el.kind.label, Icons.Filled.Tune) {
@@ -984,7 +984,11 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
         Foldout("text", "Text", Icons.Filled.TextFields) { TextSection(el, doc, vm, onColor) }
     }
     if (el.kind == ElementKind.SHAPE) {
-        Foldout("shape", "Shape: " + com.subspace.stickerlab.data.ShapeSpecs.SHAPES.getOrElse(Math.round(el.shapeValue("shape"))) { "" }, Icons.Filled.Category) { ShapeSection(el, doc, vm, onColor) }
+        val name = if (el.art != null) "own drawing" else com.subspace.stickerlab.data.ShapeSpecs.SHAPES.getOrElse(Math.round(el.shapeValue("shape"))) { "" }
+        Foldout("shape", "Shape: $name", Icons.Filled.Category) {
+            ShapeBuilderButton(el, vm) { onShapeBuilder(el.id) }
+            if (el.art == null) ShapeSection(el, doc, vm, onColor)
+        }
     }
     if (el.kind == ElementKind.PARTICLES) {
         SectionDivider()

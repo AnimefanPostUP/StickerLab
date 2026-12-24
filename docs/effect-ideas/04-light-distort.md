@@ -146,28 +146,28 @@ Format: **Title** · `ENUM_NAME` · kernel kind — what it does.
 # Distort (85)
 
 ## Waves and ripples
-1. **Standing Wave** · `STANDING_WAVE` · warp — Fixed nodes with regions vibrating up and down.
-2. **Crosshatch Ripple** · `CROSS_RIPPLE` · warp — Two perpendicular wave sets interfering.
-3. **Diagonal Swell** · `DIAGONAL_SWELL` · warp — Large slow waves moving corner to corner.
-4. **Concentric Pulse** · `CONCENTRIC_PULSE` · warp — Radial rings that push pixels in and out.
-5. **Droplet Impact** · `DROPLET_IMPACT` · warp — A single splash ring from a hit point that fades.
-6. **Rain Dimples** · `RAIN_DIMPLES` · warp — Many small ripples blossoming and fading.
-7. **Heatwave Vertical** · `HEATWAVE_V` · warp — Fine vertical shimmer rising upward.
-8. **Seasick Sway** · `SEASICK_SWAY` · warp — The image slowly rolls and stretches like a rocking ship.
-9. **Jellyfish Pulse** · `JELLYFISH_PULSE` · warp — A bell-like squeeze that propagates downward.
-10. **Tidal Pull** · `TIDAL_PULL` · warp — A slow one-directional drag that snaps back.
-11. **Flag Corner Flutter** · `CORNER_FLUTTER` · warp — The far corners flutter more than the pinned side.
-12. **Ribbon Twist** · `RIBBON_TWIST` · warp — The image twists along its width like a flat ribbon.
-13. **Sine Shear Stack** · `SINE_SHEAR_STACK` · warp — Horizontal bands slide with different sine phases.
-14. **Zipper Wave** · `ZIPPER_WAVE` · warp — Alternate rows move in opposite directions.
-15. **Accordion Fold** · `ACCORDION_FOLD` · warp — Vertical creases squeeze and spread the image.
-16. **Heartbeat Throb** · `HEARTBEAT_THROB` · warp — A double-beat expansion from the center.
+1. ✅ **Standing Wave** · `STANDING_WAVE` · warp — Fixed nodes with regions vibrating up and down.
+2. ✅ **Crosshatch Ripple** · `CROSS_RIPPLE` · warp — Two perpendicular wave sets interfering.
+3. ✅ **Diagonal Swell** · `DIAGONAL_SWELL` · warp — Large slow waves moving corner to corner.
+4. ✅ **Concentric Pulse** · `CONCENTRIC_PULSE` · warp — Radial rings that push pixels in and out.
+5. ✅ **Droplet Impact** · `DROPLET_IMPACT` · warp — A single splash ring from a hit point that fades.
+6. ✅ **Rain Dimples** · `RAIN_DIMPLES` · warp — Many small ripples blossoming and fading.
+7. ✅ **Heatwave Vertical** · `HEATWAVE_V` · warp — Fine vertical shimmer rising upward.
+8. ✅ **Seasick Sway** · `SEASICK_SWAY` · warp — The image slowly rolls and stretches like a rocking ship.
+9. ✅ **Jellyfish Pulse** · `JELLYFISH_PULSE` · warp — A bell-like squeeze that propagates downward.
+10. ✅ **Tidal Pull** · `TIDAL_PULL` · warp — A slow one-directional drag that snaps back.
+11. ✅ **Flag Corner Flutter** · `CORNER_FLUTTER` · warp — The far corners flutter more than the pinned side.
+12. ✅ **Ribbon Twist** · `RIBBON_TWIST` · warp — The image twists along its width like a flat ribbon.
+13. ✅ **Sine Shear Stack** · `SINE_SHEAR_STACK` · warp — Horizontal bands slide with different sine phases.
+14. ✅ **Zipper Wave** · `ZIPPER_WAVE` · warp — Alternate rows move in opposite directions.
+15. ✅ **Accordion Fold** · `ACCORDION_FOLD` · warp — Vertical creases squeeze and spread the image.
+16. ✅ **Heartbeat Throb** · `HEARTBEAT_THROB` · warp — A double-beat expansion from the center.
 
 ## Lens-like warps
-17. **Pincushion Pulse** · `PINCUSHION_PULSE` · warp — Edges stretch inward then outward.
-18. **Moustache Distortion** · `MOUSTACHE_DISTORT` · warp — Mixed barrel and pincushion warp that wavers.
-19. **Tilt-Shift Squash** · `TILTSHIFT_SQUASH` · warp — Vertical squeeze in a band, with the rest steady.
-20. **Fisheye Roam** · `FISHEYE_ROAM` · warp — A fisheye bulge that drifts across the image.
+17. ✅ **Pincushion Pulse** · `PINCUSHION_PULSE` · warp — Edges stretch inward then outward.
+18. ✅ **Moustache Distortion** · `MOUSTACHE_DISTORT` · warp — Mixed barrel and pincushion warp that wavers.
+19. ✅ **Tilt-Shift Squash** · `TILTSHIFT_SQUASH` · warp — Vertical squeeze in a band, with the rest steady.
+20. ✅ **Fisheye Roam** · `FISHEYE_ROAM` · warp — A fisheye bulge that drifts across the image.
 21. ✅ **Pinch Roam** · `PINCH_ROAM` · warp — A pinch that wanders along a loop path.
 22. ✅ **Lens Swap** · `LENS_SWAP` · warp — Cycles between wide, normal and telephoto geometry.
 23. ✅ **Anamorphic Squeeze** · `ANAMORPHIC_SQUEEZE` · warp — Horizontal squeeze that breathes.

@@ -22,7 +22,7 @@ import java.io.File
 import kotlin.math.abs
 
 /**
- * The 200 Stylize and Light effects of `ext/Batch*Fx.kt`: each draws, loops without a jump, works on a
+ * The effects of `ext/Batch*Fx.kt`: each draws, loops without a jump, works on a
  * small element (a camera zoomed out) and on a layer with room around the frame, and its GPU shader
  * compiles. Contact sheets in build/render-check/batch-N.png. To check only some, list their names
  * (one per line or space separated) in app/build/batch.txt.
@@ -34,7 +34,7 @@ class BatchEffectsTest {
     private val types: List<ModType> by lazy {
         val f = File("build/batch.txt")
         if (f.exists()) f.readText().split(Regex("\\s+")).filter { it.isNotBlank() }.map { ModType.valueOf(it) }
-        else ModType.entries.filter { it.ordinal >= ModType.DUOTONE_OFFSET.ordinal }.take(200)
+        else ModType.entries.filter { it.ordinal >= ModType.DUOTONE_OFFSET.ordinal }
     }
 
     private fun sticker(size: Int, scale: Float): Bitmap {

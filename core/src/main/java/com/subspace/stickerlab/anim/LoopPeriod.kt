@@ -146,7 +146,7 @@ object LoopPeriod {
     /** What must hold for period p besides the element's place; null = it never repeats. */
     private fun drawnChecks(el: Element, n: Int, size: Int): List<(Int) -> Boolean>? {
         if (el.kind != ElementKind.STICKER && el.kind != ElementKind.TEXT && el.kind != ElementKind.SHAPE) return null
-        if (el.parentBone != null || el.sheet.active || FrameRenderer.textMods(el).isNotEmpty()) return null
+        if (el.parentBone != null || el.sheet.active || el.art?.let { com.subspace.stickerlab.art.ArtPictures.changes(it) } == true || FrameRenderer.textMods(el).isNotEmpty()) return null
         if (el.motion.on && "bones" in el.motion.components() && el.motion.isOn("bones")) return null
         return modChecks(el, n, size)
     }

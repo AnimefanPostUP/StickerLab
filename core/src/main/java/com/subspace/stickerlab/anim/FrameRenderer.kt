@@ -208,13 +208,17 @@ class SceneEval(
                     sticker = if (el.kind != ElementKind.STICKER) {
                         // drawn sharp for its size in the frame (in steps, so small changes reuse the picture)
                         val edge = ceil(s * el.transform.size * max(1f, el.transform.maxScale) * 1.3f / 32f).toInt() * 32
-                        if (el.kind == ElementKind.TEXT) TextPictures.get(el.text, edge) else ShapePictures.get(el, edge)
+                        when {
+                            el.kind == ElementKind.TEXT -> TextPictures.get(el.text, edge)
+                            el.art != null -> com.subspace.stickerlab.art.ArtPictures.get(el.art, edge, t) { cameraShift(el) }
+                            else -> ShapePictures.get(el, edge)
+                        }
                     } else src.get(el)?.let { p ->
                         // a spritesheet: the frame shown now, cut out
                         if (!el.sheet.active) p else SpriteSheets.frame(p, el.sheet, SpriteSheets.index(el.sheet, t, doc.output.seconds))
                     }
                     sticker?.let { p ->
-                        val w = p.sticker.width; val h = p.sticker.height
+                        val w = p.width; val h = p.height
                         val base = s * el.transform.size / max(w, h).coerceAtLeast(1)
                         hw = w * base / 2; hh = h * base / 2
                         val fx = if (el.transform.flipX) -1f else 1f
@@ -482,6 +486,21 @@ class SceneEval(
 
     /** The camera's view (frame -> picture) of element [id] as filmed; not drawn (groups, folders…): the plain [cameraView]. */
     fun filmedView(id: String?): Matrix? = if (id != null && id in filmedViews) filmedViews[id] else cameraView
+
+    /**
+     * How far the camera's moves have shifted the middle of the picture, as [el]'s drawing sees it
+     * (its own directions, in shares of its size), for the parallax inside a drawing; null = not at all.
+     */
+    private fun cameraShift(el: Element): Pair<Float, Float>? {
+        val view = cameraView ?: return null
+        val mid = floatArrayOf(s / 2, s / 2)
+        view.mapPoints(mid)
+        val v = floatArrayOf(s / 2 - mid[0], s / 2 - mid[1])
+        MatrixMath.inverse(rest(el)).mapVectors(v)
+        val long = s * el.transform.size
+        if (long <= 0f || !v[0].isFinite() || !v[1].isFinite()) return null
+        return (v[0] / long).coerceIn(-1f, 1f) to (v[1] / long).coerceIn(-1f, 1f)
+    }
 
     /** The camera's fake field of view (0 = depth changes nothing). */
     val cameraFov: Float get() = doc.camera.let { if (it.visible) it.lensValue("fov") else 0f }

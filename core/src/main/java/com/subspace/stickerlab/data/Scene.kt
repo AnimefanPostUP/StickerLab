@@ -354,6 +354,8 @@ data class Element(
     /** SHAPE: its values by key (see [ShapeSpecs]); missing = default. */
     val shape: Map<String, Float> = emptyMap(),
     val shapeColors: Map<String, Int> = emptyMap(),
+    /** SHAPE: a drawing made in the Shape Builder, shown instead of [shape] (null = none). */
+    val art: com.subspace.stickerlab.art.ArtDoc? = null,
     /** CAMERA: its lens values by key (see [LensSpecs]); missing = default. */
     val lens: Map<String, Float> = emptyMap(),
     /** Camera: the element whose depth counts as zero (null = the fixed "focus" value of [lens]). */
