@@ -20,6 +20,7 @@ import com.subspace.stickerlab.data.PatternPlace
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
@@ -129,9 +130,17 @@ class ElementState(
     val felt: Matrix = world,
     /** The steady drift (frame pixels per loop) of the Fake motion containers it is in; null = none. */
     val pan: PointF? = null,
+    /** Its motions in depth ([DepthMotions]), with its parents': added to its depth for the camera. */
+    val depth: Float = 0f,
+    /** How much of it they leave to see (0..1). */
+    val fade: Float = 1f,
+    /** The element its Orbit in depth circles (its depth is counted from there). */
+    val around: String? = null,
+    /** It passes behind (over 0) and in front of others now; null = it keeps its layer. */
+    val pass: Float? = null,
 ) {
     /** The same place, drawn as [e] (this element with other effects). */
-    fun drawnAs(e: Element) = ElementState(e, rest, motion, world, wrapX, hw, hh, content, sticker, felt, pan)
+    fun drawnAs(e: Element) = ElementState(e, rest, motion, world, wrapX, hw, hh, content, sticker, felt, pan, depth, fade, around, pass)
 }
 
 /**
@@ -223,18 +232,22 @@ class SceneEval(
             val pivots = resolver(el, restInv)
             val ownMotion = !((el.kind == ElementKind.PARTICLES && el.motionSpace == ModSpace.PER_PARTICLE) || el.kind.folderLike ||
                 !bundles.movesItself(el) || el.motionTarget == MotionTarget.OTHER)
+            val deep = DepthMotions.Out()
+            if (ownMotion) DepthMotions.add(el.motion, t, deep)
             var wrap = if (!ownMotion) 0f else Motion.compute(el.motion, t, s, hw, hh, pivots, mo, el.transform)
             // motion of other elements that target this one
             motionFrom[id]?.forEach { o ->
                 val om = Matrix()
                 wrap += Motion.compute(o.motion, t, s, hw, hh, pivots, om, el.transform)
                 mo.postConcat(om)
+                DepthMotions.add(o.motion, t, deep)
             }
             // motion of FX Bundles on top of its own
             bundles.motion[id]?.forEach { b ->
                 val bm = Matrix()
                 wrap += Motion.compute(b.motion, t, s, hw, hh, pivots, bm, el.transform)
                 mo.postConcat(bm)
+                DepthMotions.add(b.motion, t, deep)
             }
             val moved = Matrix(mo).apply { postConcat(rest) }
             // what the Fake motion containers above it add to where it feels it is (frame → frame)
@@ -250,9 +263,18 @@ class SceneEval(
             val world = moved
             content?.postConcat(world)
             // a parent's roll across the frame (drawn as a wrap offset) carries its children along
-            doc.spaceParent(el)?.takeIf { it.passesMotion && el.transform.followMove && passed(it, el).move }?.let { p -> wrap += state(p.id)?.wrapX ?: 0f }
+            var around = deep.around?.takeIf { it.mode == AnchorMode.NAMED }?.let { r -> doc.anchor(r.anchorId)?.elementId?.takeIf { it != el.id } }
+            doc.spaceParent(el)?.takeIf { it.passesMotion && el.transform.followMove && passed(it, el).move }?.let { p ->
+                val ps = state(p.id) ?: return@let
+                wrap += ps.wrapX
+                // and so does its way in depth
+                deep.fade *= ps.fade
+                // (one circling a parent is counted from that parent's depth already, see [depthOf])
+                if (around == null || !doc.isInside(el.id, around!!)) deep.depth += ps.depth
+                if (around == null) around = ps.around
+            }
             val felt = shift?.let { Matrix(world).apply { postConcat(it) } } ?: world
-            return ElementState(el, rest, mo, world, wrap, hw, hh, content, sticker, felt, parentPan).also { states[id] = it }
+            return ElementState(el, rest, mo, world, wrap, hw, hh, content, sticker, felt, parentPan, deep.depth, deep.fade, around, deep.pass).also { states[id] = it }
         } finally {
             busy.remove(id)
         }
@@ -366,19 +388,80 @@ class SceneEval(
      * editor's marks drawn over the camera's picture ([filmedView]).
      */
     private val filmedViews: Map<String, Matrix?> by lazy {
+        filmedOrder.mapValues { (id, order) -> doc.element(id)?.let { cameraViewFor(it, order) } }
+    }
+
+    /** Where in the drawing order (as in Layers) each drawn element is (0 = the back; backgrounds too). */
+    private val filmedOrder: Map<String, Float> by lazy {
         val solo = base.solo
         val drawn = doc.drawOrder().filter { it.kind.draws && doc.shown(it) && (solo == null || it.id in solo) && state(it.id) != null }
         val filmed = drawn.count { it.kind != ElementKind.BACKGROUND }
         var place = 0
-        drawn.associate { el ->
-            val order = if (el.kind == ElementKind.BACKGROUND) 0f else if (filmed > 1) place++ / (filmed - 1f) else 0.5f
-            filmedOrder[el.id] = order
-            el.id to cameraViewFor(el, order)
-        }
+        drawn.associate { it.id to if (it.kind == ElementKind.BACKGROUND) 0f else if (filmed > 1) place++ / (filmed - 1f) else 0.5f }
     }
 
-    /** Where in the drawing order each of the [filmedViews] is (0 = the back). */
-    private val filmedOrder = HashMap<String, Float>()
+    /** What the camera's own motions in depth do to the scene now; null = nothing. */
+    private val sceneMove: DepthMotions.Scene? by lazy { DepthMotions.scene(doc.camera, t) }
+
+    /** Elements whose depth is being worked out (one circling another that circles it). */
+    private val deepening = HashSet<String>()
+
+    /**
+     * The depth of [el] at [order] in the drawing order (null: it has no place there): its layer, its own
+     * depth and its parents', its Node effects' and its motions' ([DepthMotions]). One that orbits another
+     * element is counted from that one's depth.
+     */
+    fun depthOf(el: Element, order: Float?): Float {
+        val st = state(el.id)
+        val own = com.subspace.stickerlab.data.SceneDepth.own(doc, el)
+        val moves = nodeDepthShift(doc, el, t, s) + (st?.depth ?: 0f)
+        val center = st?.around?.let { doc.element(it) }
+        if (center != null && deepening.add(el.id)) try {
+            if (center.id !in deepening) {
+                val shared = if (doc.isInside(el.id, center.id)) com.subspace.stickerlab.data.SceneDepth.own(doc, center) else 0f
+                return depthOf(center, filmedOrder[center.id]) + own - shared + moves
+            }
+        } finally { deepening.remove(el.id) }
+        val mv = sceneMove
+        val spread = doc.camera.lensValue("spread") + (mv?.spacing ?: 0f)
+        val layer = if (order == null) 0f else com.subspace.stickerlab.data.LensSpecs.layerDepth(spread, order)
+        // (backgrounds fill the frame: the wave leaves them)
+        val wave = if (mv == null || order == null || el.kind == ElementKind.BACKGROUND) 0f else mv.wave(order)
+        return (layer + own) * (mv?.open ?: 1f) + wave + moves
+    }
+
+    /**
+     * The elements back to front as they are drawn now: the drawing order, but those that pass behind
+     * and in front of others ([ElementState.pass]) with their content where their way in depth has them.
+     */
+    fun layered(): List<Element> {
+        val order = doc.drawOrder()
+        val moving = order.filter { doc.shown(it) && state(it.id)?.pass != null }
+        if (moving.isEmpty()) return order
+        val out = ArrayList(order)
+        fun inside(e: Element, id: String) = e.id == id || doc.isInside(e.id, id)
+        for (m in moving) {
+            val pass = state(m.id)?.pass ?: continue
+            val block = out.filter { inside(it, m.id) }
+            val from = out.indexOfFirst { inside(it, m.id) }
+            out.removeAll(block.toSet())
+            val center = state(m.id)?.around
+            var at = from
+            if (center != null) {
+                // behind or in front of what it circles; it moves only when it is on the wrong side
+                val first = out.indexOfFirst { inside(it, center) }; val last = out.indexOfLast { inside(it, center) }
+                if (first >= 0 && doc.element(center)?.kind != ElementKind.BACKGROUND) at = if (pass > 0f) minOf(from, first) else maxOf(from, last + 1)
+            } else {
+                // past its neighbors that are nearer (going away) or further (coming closer) than it
+                val d = depthOf(m, filmedOrder[m.id])
+                fun deepAt(i: Int) = out[i].let { if (it.kind.draws) depthOf(it, filmedOrder[it.id]) else null }
+                if (pass > 0f) while (at > 0 && out[at - 1].kind != ElementKind.BACKGROUND && deepAt(at - 1).let { it == null || it < d - 1e-4f }) at--
+                else while (at < out.size && out[at].kind != ElementKind.BACKGROUND && deepAt(at).let { it == null || it > d + 1e-4f }) at++
+            }
+            out.addAll(at, block)
+        }
+        return out
+    }
 
     /** The camera's view of element [id] as filmed, [shift] further away (a copy at its own depth: [NodeCopies]). */
     fun filmedView(id: String, shift: Float): Matrix? {
@@ -397,16 +480,9 @@ class SceneEval(
     private val zeroDepth: Float by lazy {
         val cam = doc.camera
         val el = cam.zeroAt?.let { doc.element(it) } ?: return@lazy cam.lensValue("focus")
-        val solo = base.solo
-        val filmed = doc.drawOrder().filter { it.kind.draws && it.kind != ElementKind.BACKGROUND && doc.shown(it) && (solo == null || it.id in solo) && state(it.id) != null }
-        val i = filmed.indexOfFirst { it.id == el.id }
-        val place = when {
-            el.kind == ElementKind.BACKGROUND -> com.subspace.stickerlab.data.LensSpecs.layerDepth(cam.lensValue("spread"), 0f)
-            // (hidden, or a group: no place in the order, only its own depth)
-            i < 0 -> 0f
-            else -> com.subspace.stickerlab.data.LensSpecs.layerDepth(cam.lensValue("spread"), if (filmed.size > 1) i / (filmed.size - 1f) else 0.5f)
-        }
-        place + com.subspace.stickerlab.data.SceneDepth.own(doc, el) + nodeDepthShift(doc, el, t, s)
+        // (hidden, or a group: no place in the order, only its own depth)
+        // without its motions in depth: it is seen moving, not everything else
+        depthOf(el, if (el.kind == ElementKind.BACKGROUND) 0f else filmedOrder[el.id]) - (state(el.id)?.depth ?: 0f)
     }
 
     /**
@@ -420,20 +496,29 @@ class SceneEval(
         val fov = cameraFov
         if (fov <= 0f) return base
         val cam = doc.camera
-        val depth = com.subspace.stickerlab.data.LensSpecs.layerDepth(cam.lensValue("spread"), order) + com.subspace.stickerlab.data.SceneDepth.own(doc, el) + nodeDepthShift(doc, el, t, s) + shift
+        val mv = sceneMove
+        val depth = depthOf(el, order) + (mv?.depth ?: 0f) + shift
         var k = com.subspace.stickerlab.data.LensSpecs.depthScale(fov, depth, zeroDepth)
         if (com.subspace.stickerlab.data.LensSpecs.parallax(cam.lens)) {
             // where the camera moved the middle of the picture, followed by the share [k]
-            if (base == null || k == 1f) return base
+            if (k == 1f) return base
+            if (base == null) return swung(Matrix(), k).takeUnless { it.isIdentity }
             val mid = floatArrayOf(s / 2, s / 2)
             base.mapPoints(mid)
-            return Matrix(base).apply { postTranslate((mid[0] - s / 2) * (k - 1f), (mid[1] - s / 2) * (k - 1f)) }
+            return swung(Matrix(base).apply { postTranslate((mid[0] - s / 2) * (k - 1f), (mid[1] - s / 2) * (k - 1f)) }, k)
         }
         // a panel fills the frame: however far, it shrinks to a quarter at most (it still follows
         // the camera less), so its layer needs at most [PANEL_ROOM] frames of room on each side
         if (el.kind == ElementKind.BACKGROUND) k = max(k, FrameRenderer.PANEL_MIN_SCALE)
         if (k == 1f) return base
-        return Matrix(base ?: Matrix()).apply { postScale(k, k, s / 2, s / 2) }
+        return swung(Matrix(base ?: Matrix()).apply { postScale(k, k, s / 2, s / 2) }, k)
+    }
+
+    /** View [m] of something seen [k] times as big as at the focus, with the camera swung around the focus ([DepthMotions.Scene]): what is there stays. */
+    private fun swung(m: Matrix, k: Float): Matrix {
+        val mv = sceneMove ?: return m
+        val by = 1f - min(k, 3f)
+        return m.apply { postTranslate(mv.swayX * s * by, mv.swayY * s * by) }
     }
 
     private fun resolver(el: Element, restInv: Matrix) = PivotResolver { ref, def0, cur ->
@@ -1154,7 +1239,7 @@ class FrameRenderer(
             val sf: Surface = if (gpu) nodes.surface(size, size) else BitmapSurface(Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888))
             below.draw(sf.canvas, 0f, 0f, null)
             val p = Paint(Paint.FILTER_BITMAP_FLAG)
-            p.alpha = (ev.doc.opacityOf(s.el) * 255).toInt()
+            p.alpha = (ev.doc.opacityOf(s.el) * (ev.state(s.el.id)?.fade ?: 1f) * 255).toInt()
             p.blendMode = blendOf(s.el.blend)
             g.inFrame(sf.canvas, f, screen, p)
             return Grabbed(sf.finish(), 0f, RectF(0f, 0f, f, f))
@@ -1311,7 +1396,7 @@ class FrameRenderer(
         val i = st.el.mods.indexOfFirst { it.id == s.mod.id }
         if (i < 0) return null
         val el = st.el.copy(mods = st.el.mods.subList(0, i) + grabbedMod(st.el.mods[i], s.node.id))
-        val only = ElementState(el, st.rest, st.motion, st.world, st.wrapX, st.hw, st.hh, st.content, st.sticker, st.felt, st.pan)
+        val only = ElementState(el, st.rest, st.motion, st.world, st.wrapX, st.hw, st.hh, st.content, st.sticker, st.felt, st.pan, st.depth, st.fade, st.around, st.pass)
         val view = if (cameraView) ev0.filmedView(el.id) else null
         bgView = if (filmedWithRoom(el)) view else null
         bgViewParticles = el.kind == ElementKind.PARTICLES
@@ -1359,7 +1444,7 @@ class FrameRenderer(
         if (behind) Patterns.draw(oc, bd, size, t, patternPaint)
         val bundling = gpu && keepLayers && LayerCache.available
         val drawn = ArrayList<ElementState>()
-        for (el in doc.drawOrder()) {
+        for (el in ev.layered()) {
             if (el.id == until) break
             if (!el.kind.draws || !doc.shown(el)) continue
             // shown alone: the others only place their children
@@ -1378,7 +1463,7 @@ class FrameRenderer(
             val copies = if (cameraView && ev.cameraFov > 0f) NodeCopies.of(el, t, size.toFloat()) else null
             val settled = bundling && el.id !in cuts && screenMods(el).isEmpty() && !cutsBelow(el) && FramePerf.time("bundle check") { settled(ev, el) }
             for (k in 0 until (copies?.size ?: 1)) items += DrawItem(
-                copies?.let { st.drawnAs(it[k].el) } ?: st, (doc.opacityOf(el) * 255).toInt(), el.blend,
+                copies?.let { st.drawnAs(it[k].el) } ?: st, (doc.opacityOf(el) * st.fade * 255).toInt(), el.blend,
                 view = copies?.let { ev.filmedView(el.id, it[k].shift) } ?: view,
                 ev = if (tl != t) ev.sub(tl) else null,
                 t = if (tl != t) tl else null,

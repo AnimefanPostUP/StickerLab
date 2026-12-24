@@ -802,6 +802,7 @@ enum class MotionPage(val label: String, val tab: Int, val short: String = label
     MO_FLOAT("Float & fly", MotionTab.MOTIONS, "Fly"),
     MO_MOOD("Moods & gestures", MotionTab.MOTIONS, "Mood"),
     MO_DANCE("Dance & action", MotionTab.MOTIONS, "Dance"),
+    MO_DEPTH("Depth", MotionTab.MOTIONS),
 
     // Special tab
     SP_TARGET("Target", MotionTab.SPECIAL),
@@ -908,6 +909,10 @@ object MotionCategories {
             MotionPage.MO_DANCE,
         ),
         MotionCat("Fight & sport", listOf("karate", "lunge", "hammer", "boxing", "swat", "zap"), MotionPage.MO_DANCE),
+        // Depth: seen through the camera's field of view
+        MotionCat("Near & far", listOf("depthFloat", "depthBounce", "depthShake"), MotionPage.MO_DEPTH),
+        MotionCat("Through depth", listOf("depthFly", "depthOrbit", "depthTunnel"), MotionPage.MO_DEPTH),
+        MotionCat("Whole scene", listOf("layerWave", "layerUnfold", "parallaxSway"), MotionPage.MO_DEPTH),
         // not motions of their own: they follow or aim at a target (Special tab)
         MotionCat("Follow & aim", listOf("lookAt", "constrain", "eyeFollow", "leanTo", "stretchTo", "leash"), MotionPage.SP_TARGET),
         MotionCat("React to a target", listOf("avoid", "attract", "proximity"), MotionPage.SP_TARGET),

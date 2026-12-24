@@ -1795,15 +1795,31 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         discardTry()
         val el = _ui.value.selected ?: return
         if (el.motion.has(name)) return
+        if (needsDepth(el, name)) {
+            depthBefore = _ui.value.doc.camera to _ui.value.cameraView
+            update { d -> com.subspace.stickerlab.anim.DepthMotions.shownBy(d, name) }
+            setCameraView(true)
+        }
         update { d -> d.updateElement(el.id) { it.copy(motion = it.motion.added(name)) } }
         _playing.value = true
         _trying.value = el.id to "mo:$name"
     }
 
+    /** The camera and the preview's camera view before a depth motion being tried switched them on; null = it did not. */
+    private var depthBefore: Pair<Element, Boolean>? = null
+
+    /** Motion [name] on [el] moves in depth, seen only through the camera's field of view. */
+    private fun needsDepth(el: Element, name: String): Boolean = com.subspace.stickerlab.anim.DepthMotions.handles(name) &&
+        !(el.kind == ElementKind.PARTICLES && el.motionSpace == com.subspace.stickerlab.data.ModSpace.PER_PARTICLE)
+
+    private fun tellDepthOn() = showMessage("Turned on the camera's field of view, so you can see the depth (Layers › Depth).")
+
     /** The effect / motion tried is kept (one undo step). */
     fun keepTry() {
         val t = _trying.value ?: return
         _trying.value = null
+        depthBefore?.let { (cam, _) -> if (!cam.visible || cam.lensValue("fov") <= 0f) tellDepthOn() }
+        depthBefore = null
         com.subspace.stickerlab.anim.CpuTry.target = null
         commit()
         if (t.second.startsWith("st:")) return
@@ -1823,6 +1839,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 else e.copy(motion = e.motion.removed(what.removePrefix("mo:")))
             }
         }
+        // a depth motion switched the camera's field of view on
+        depthBefore?.let { (cam, view) ->
+            update { d -> d.updateElement(AnimDoc.CAMERA_ID) { it.copy(visible = cam.visible, lens = cam.lens) } }
+            setCameraView(view)
+        }
+        depthBefore = null
     }
 
     /** The type of the effect being tried (for marking it in the menu). */
@@ -4529,7 +4551,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             for (n in names) {
                 if (n in motionLive) continue
                 kotlinx.coroutines.yield()
-                val doc = AnimDoc(version = 2, output = u.doc.output, elements = listOf(sp.motionElement(base, n)))
+                val doc = com.subspace.stickerlab.anim.DepthMotions.preview(n, sp.motionElement(base, n), base, AnimDoc(version = 2, output = u.doc.output))
+                    ?: AnimDoc(version = 2, output = u.doc.output, elements = listOf(sp.motionElement(base, n)))
                 val frames = runCatching { com.subspace.stickerlab.anim.FrameStrip.of(List(nf) { i -> r.render(src, doc, i, nf) }) }.getOrNull() ?: continue
                 have[n] = frames
                 motionLive += n
@@ -4543,7 +4566,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Adds motion [name] to the selected element as its last component (card open). */
     fun addMotion(name: String) {
         val el = _ui.value.selected ?: return
-        editSel { it.copy(motion = it.motion.added(name)) }
+        if (needsDepth(el, name)) {
+            // (one undo step with the camera's field of view it needs)
+            val off = _ui.value.doc.camera.let { !it.visible || it.lensValue("fov") <= 0f }
+            edit { d -> com.subspace.stickerlab.anim.DepthMotions.shownBy(d, name).updateElement(el.id) { it.copy(motion = it.motion.added(name)) } }
+            setCameraView(true)
+            if (off) tellDepthOn()
+        } else editSel { it.copy(motion = it.motion.added(name)) }
         com.subspace.stickerlab.ui.common.Folds.set("mo/${el.id}/$name", true)
     }
 

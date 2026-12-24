@@ -36,6 +36,8 @@ object FrameReuse {
         }
         val changed = changed(a, b) ?: return null
         for (d in listOf(a, b)) for (id in changed) d.element(id)?.let { if (!plain(it)) return null }
+        // the element the camera takes as zero depth moves how all others are seen
+        if (listOf(a, b).any { it.camera.zeroAt in changed }) return null
         // without them both are the same scene, in which nothing hangs on them
         val restA = without(a, changed); val restB = without(b, changed)
         if (restA != restB) return null

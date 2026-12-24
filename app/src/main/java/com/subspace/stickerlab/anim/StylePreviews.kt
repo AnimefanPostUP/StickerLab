@@ -213,8 +213,14 @@ object StylePreviews {
         return StickerCache({ img }) { el -> ceil(n * el.transform.size * 1.3f).toInt() }
     }
 
-    private fun renderEl(r: FrameRenderer, src: StickerSource, el: Element): List<Bitmap> {
-        val doc = AnimDoc(version = 2, elements = listOf(el))
+    private fun renderEl(r: FrameRenderer, src: StickerSource, el: Element): List<Bitmap> = renderDoc(r, src, AnimDoc(version = 2, elements = listOf(el)))
+
+    /** Motion [name] on [base] (one in depth as the camera shows it). */
+    private fun renderMotion(r: FrameRenderer, src: StickerSource, base: Element, name: String): List<Bitmap> = motionElement(base, name).let { el ->
+        DepthMotions.preview(name, el, base)?.let { renderDoc(r, src, it) } ?: renderEl(r, src, el)
+    }
+
+    private fun renderDoc(r: FrameRenderer, src: StickerSource, doc: AnimDoc): List<Bitmap> {
         return List(FRAMES) { i -> r.render(src, doc, i, FRAMES) }
     }
 
@@ -289,7 +295,7 @@ object StylePreviews {
     fun fixedMotion(ctx: Context, name: String): FrameStrip? {
         val f = motionFile(ctx, name)
         load(f, FRAMES)?.let { return it }
-        val frames = runCatching { renderEl(renderer(ctx), logoSource(ctx), motionElement(motionBase(logoElement), name)) }.getOrNull() ?: return null
+        val frames = runCatching { renderMotion(renderer(ctx), logoSource(ctx), motionBase(logoElement), name) }.getOrNull() ?: return null
         save(f, frames)
         return FrameStrip.of(frames)
     }
@@ -326,7 +332,7 @@ object StylePreviews {
                 val fxBase = effectBase(logoElement)
                 for (t in effects) one(fxFile(ctx, t)) { renderEl(r, src, effectElement(fxBase, t)) }
                 val moBase = motionBase(logoElement)
-                for (n in motions) one(motionFile(ctx, n)) { renderEl(r, src, motionElement(moBase, n)) }
+                for (n in motions) one(motionFile(ctx, n)) { renderMotion(r, src, moBase, n) }
             } finally {
                 _progress.value = null
                 refreshSize(ctx)

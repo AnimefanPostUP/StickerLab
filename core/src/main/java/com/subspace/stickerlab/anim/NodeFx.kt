@@ -129,7 +129,7 @@ fun motionMatrix(mo: com.subspace.stickerlab.data.MotionSettings?, t: Float, fra
     if (mo == null) return floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f)
     val mx = android.graphics.Matrix()
     val s = frame.coerceAtLeast(1f)
-    Motion.compute(mo, t, s, bw / 2f, bh / 2f, LocalPivots(s), mx)
+    Motion.compute(mo, t, s, bw / 2f, bh / 2f, LocalPivots(s), mx, flat = true)
     val v = FloatArray(9); mx.getValues(v)
     return floatArrayOf(v[0], v[1], v[2] / unit, v[3], v[4], v[5] / unit)
 }

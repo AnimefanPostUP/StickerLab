@@ -109,7 +109,8 @@ object LoopPeriod {
         val whole = divisors.firstOrNull { p ->
             p % scene == 0 && cam.all { it(p) } && same(p) { a, b ->
                 sameMatrix(a.cameraView, b.cameraView) && near(a.cameraFov, b.cameraFov) && a.doc.camera == b.doc.camera &&
-                    a.doc.anchors == b.doc.anchors && element.keys.all { sameMatrix(a.filmedView(it), b.filmedView(it)) }
+                    a.doc.anchors == b.doc.anchors && element.keys.all { sameMatrix(a.filmedView(it), b.filmedView(it)) } &&
+                    a.layered().map { it.id } == b.layered().map { it.id }
             }
         } ?: n
         return Info(n, whole, element)
@@ -124,9 +125,10 @@ object LoopPeriod {
     private fun near(a: Float, b: Float, tol: Float = 1e-4f) = abs(a - b) <= tol
 
     private fun sameMatrix(a: Matrix?, b: Matrix?): Boolean {
-        if (a == null || b == null) return a == null && b == null
-        val x = FloatArray(9).also { a.getValues(it) }
-        val y = FloatArray(9).also { b.getValues(it) }
+        if (a == null && b == null) return true
+        // (none = unmoved: a view passing through rest is the same as one a rounding error away from it)
+        val x = FloatArray(9).also { (a ?: Matrix()).getValues(it) }
+        val y = FloatArray(9).also { (b ?: Matrix()).getValues(it) }
         // the moves are in pixels, the rest are factors
         return (0 until 9).all { near(x[it], y[it], if (it == Matrix.MTRANS_X || it == Matrix.MTRANS_Y) 0.02f else 1e-4f) }
     }
@@ -137,7 +139,8 @@ object LoopPeriod {
         val y = b.state(id) ?: return false
         return x.el == y.el && a.doc.opacityOf(x.el) == b.doc.opacityOf(y.el) && a.doc.anchors == b.doc.anchors &&
             sameMatrix(x.world, y.world) && sameMatrix(x.felt, y.felt) && sameMatrix(x.motion, y.motion) &&
-            near(x.wrapX, y.wrapX, 0.02f) && near(x.hw, y.hw, 0.02f) && near(x.hh, y.hh, 0.02f) && x.pan == y.pan
+            near(x.wrapX, y.wrapX, 0.02f) && near(x.hw, y.hw, 0.02f) && near(x.hh, y.hh, 0.02f) && x.pan == y.pan &&
+            near(x.depth, y.depth) && near(x.fade, y.fade)
     }
 
     /** What must hold for period p besides the element's place; null = it never repeats. */

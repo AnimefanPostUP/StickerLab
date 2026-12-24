@@ -255,6 +255,10 @@ fun motionIcon(name: String): ImageVector = when (name) {
     "orbitTarget" -> Icons.Filled.Autorenew
     "hangFrom" -> Icons.Filled.Notifications
     "stretchTo", "leanTo", "avoid", "attract", "proximity" -> Icons.Filled.MyLocation
+    "depthFloat", "depthBounce", "depthShake" -> Icons.Filled.ZoomIn
+    "depthFly", "depthTunnel" -> Icons.Filled.FastForward
+    "depthOrbit" -> Icons.Filled.Autorenew
+    "layerWave", "layerUnfold", "parallaxSway" -> Icons.Filled.Layers
     else -> Icons.Filled.Animation
 }
 
@@ -523,6 +527,7 @@ internal fun ColumnScope.FxSettings(
     val custom = fx.anchor.mode != com.subspace.stickerlab.data.AnchorMode.DEFAULT
     val word = if (lookAt) "Target" else "Pivot"
     val pivotHints: @Composable ColumnScope.() -> Unit = {
+        if (spec.name == "depthOrbit" && !custom) Hint("Pick an anchor on another element below to circle that element: it passes behind it and in front of it. Without one it circles its own place.")
         if (constrain && !custom) Hint("Pick the target below: a named anchor (e.g. on another element) or an own point. The element follows it.")
         if (spec.name == "lookAt" && !custom) Hint("Pick the target below: a named anchor (e.g. on another element) or an own point. Its top faces the target; Turn offset turns it further.")
         if (spec.name in com.subspace.stickerlab.data.MoreMotionSpecs.TARGET_NAMES && !custom) {
@@ -611,6 +616,8 @@ fun AddMotionGrid(
     page: com.subspace.stickerlab.data.MotionPage? = null,
     /** The All chip of the sub navbar is on: every page's categories of the tab. */
     allPages: Boolean = false,
+    /** Motions left out: they would do nothing here. */
+    hidden: Set<String> = emptySet(),
     /** Search text: not blank = the matches of both tabs (by name, category or page). */
     query: String = "",
     onTry: ((String) -> Unit)? = null,
@@ -619,7 +626,7 @@ fun AddMotionGrid(
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(90); tick++ } }
     val q = query.trim().lowercase()
-    val cats = com.subspace.stickerlab.data.MotionCategories.all
+    val cats = com.subspace.stickerlab.data.MotionCategories.all.let { l -> if (hidden.isEmpty()) l else l.map { it.copy(names = it.names - hidden) }.filter { it.names.isNotEmpty() } }
     val marks = LocalFavorites.current
     val found = if (q.isEmpty()) {
         val pg = shownMotionPage(tab, page)
@@ -699,6 +706,9 @@ private fun motionCatIcon(label: String): ImageVector = when (label) {
     "Follow & aim" -> Icons.Filled.MyLocation
     "React to a target" -> Icons.Filled.CenterFocusStrong
     "Around a target" -> Icons.Filled.Autorenew
+    "Near & far" -> Icons.Filled.ZoomIn
+    "Through depth" -> Icons.Filled.FastForward
+    "Whole scene" -> Icons.Filled.Layers
     "Drawn paths" -> Icons.Filled.Timeline
     "Rig" -> Icons.Filled.Accessibility
     else -> Icons.Filled.MoreHoriz

@@ -56,12 +56,23 @@ Numbers, colors, texts, anchors, motions and particle systems each have their ow
 2. Choose what the motion moves in the dropdown: **Self**, **Self + children**, or another
    element (**→ name**).
 3. Tap **+ Add motion**. Every motion plays as a live preview on your sticker. Browse the groups
-   (Bounce, Swing, Jump, Path, Fly, Mood, Dance…), search, or use ★ favourites.
+   (Bounce, Swing, Jump, Path, Fly, Mood, Dance, Depth…), search, or use ★ favourites.
    **Tap** a motion to add it; **hold** it to only try it first (tap the tried one to keep it).
 4. Add more motions: they are applied **from the top down**. Each one is **+ Additive** (on top
    of the ones above) or **= Overwrite** (replaces them). Tap that chip to switch.
 5. Fold a motion out to change its strength, timing and pivot. Each motion can turn around its
    own anchor.
+
+### Motions in depth
+
+The **Depth** group moves things nearer and further away. That is only seen through the camera's
+field of view, so adding one turns it on (**Layers › Depth**) if it is off.
+
+- On an element: **Depth float**, **Depth bounce**, **Depth shake**, **Fly in / out**, **Orbit in
+  depth** and **Tunnel**. Orbit in depth circles its own place, or the element whose anchor you pick
+  under *Pivot*: it passes behind it and in front of it.
+- On the camera: **Layer wave** (the layers go in and out one after the other), **Unfold layers** and
+  **Parallax sway**; also Depth float, bounce and shake, which move the whole scene.
 
 *Children get its* **Move / Rotate / Scale** chooses which parts of the motion the children of
 the element follow.

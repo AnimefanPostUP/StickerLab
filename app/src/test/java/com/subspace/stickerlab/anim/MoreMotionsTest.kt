@@ -52,7 +52,8 @@ class MoreMotionsTest {
             for (v in samples + listOf(start)) assertFalse("$n gives NaN", v.any { it.isNaN() || it.isInfinite() })
             // the target motions need a target (see targetMotionsFollowAMovingTarget)
             if (n in MoreMotionSpecs.TARGET_NAMES) { assertTrue("$n moves without a target", samples.all { close(it, start, 0.0001f) }); continue }
-            assertTrue("$n does not move", samples.any { !close(it, start, 0.002f) })
+            // motions in depth may only change the depth (see DepthMotionsTest)
+            if (n !in MoreMotionSpecs.DEPTH_NAMES + MoreMotionSpecs.SCENE_NAMES) assertTrue("$n does not move", samples.any { !close(it, start, 0.002f) })
             if (n !in wraps) {
                 val end = at(mo, 0.99995f)
                 assertTrue("$n: the loop's end does not meet its start", close(start, end, 0.03f))

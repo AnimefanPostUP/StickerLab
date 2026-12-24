@@ -271,7 +271,7 @@ private fun MotionPicker(added: Set<String>, onDismiss: () -> Unit, onPick: (Str
                     "Motions that follow a target, paths and bones can't go in a Motion stack.", fontSize = 11.sp, color = Color(0xFFE5484D), modifier = Modifier.padding(bottom = 4.dp),
                 )
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                    AddMotionGrid(emptyMap(), added, allPages = true, query = query) { name ->
+                    AddMotionGrid(emptyMap(), added, allPages = true, query = query, hidden = MoreMotionSpecs.SCENE_NAMES) { name ->
                         if (name in NodeMotion.NOT_IN_STACK || name in added) refused = name in NodeMotion.NOT_IN_STACK else onPick(name)
                     }
                 }

@@ -1182,7 +1182,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     LaunchedEffect(moTab, moQuery.isBlank(), moPages[moTab], moAll[moTab]) { moNav.scroll.scrollTo(0) }
                     AddMotionGrid(
                         moPreviews, added, prefs.pickerColumns, moNav, tried, moTab,
-                        page = moPages[moTab], allPages = moAll[moTab] == true, query = moQuery, onTry = if (stackReq == null) vm::tryMotion else { nm ->
+                        page = moPages[moTab], allPages = moAll[moTab] == true, query = moQuery,
+                        hidden = if (stackReq != null) com.subspace.stickerlab.data.MoreMotionSpecs.SCENE_NAMES else com.subspace.stickerlab.data.MoreMotionSpecs.useless(ui.selected?.id == AnimDoc.CAMERA_ID),
+                        onTry = if (stackReq == null) vm::tryMotion else { nm ->
                             if (nm in NodeMotion.NOT_IN_STACK) vm.showMessage("Motions that follow a target, paths and bones can't go in a Motion stack.")
                             else if (nm !in stackReq.added && nm != moTried) { stackReq.onTry(moTried, nm); moTried = nm }
                         },
