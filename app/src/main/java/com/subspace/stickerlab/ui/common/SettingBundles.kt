@@ -57,7 +57,7 @@ class SettingBundle(val label: String, val icon: ImageVector, val parts: List<Se
  * beside them (held, a finger slides over the buttons and picks the one it is on), its parts with small titles when there are several. Foldout layout: every part as its own [SectionBox].
  */
 @Composable
-fun SettingBundles(navKey: String, bundles: List<SettingBundle>, buttonsRight: Boolean = false) {
+fun SettingBundles(navKey: String, bundles: List<SettingBundle>, buttonsRight: Boolean = false, foldable: Boolean = false) {
     val shown = bundles.filter { it.parts.isNotEmpty() }
     if (shown.isEmpty()) return
     if (!LocalBundleTabs.current) {
@@ -88,14 +88,17 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>, buttonsRight: B
             .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
         parts.forEachIndexed { n, p ->
-            if (parts.size > 1) {
+            // foldable: every part has its title, a tap on it folds the part (open to start with)
+            val open = !foldable || Folds.isOpen("part/${p.key}", default = true)
+            if (parts.size > 1 || foldable) {
                 Text(
-                    p.title.uppercase(), fontSize = 9.5.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.SemiBold,
+                    (if (!foldable) "" else if (open) "▾ " else "▸ ") + p.title.uppercase(), fontSize = 9.5.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 2.dp, top = if (n > 0) 6.dp else 0.dp, bottom = 2.dp),
+                    modifier = Modifier.then(if (foldable) Modifier.fillMaxWidth().clickable { Folds.set("part/${p.key}", !open) }.padding(vertical = 4.dp) else Modifier)
+                        .padding(start = 2.dp, top = if (n > 0) 6.dp else 0.dp, bottom = 2.dp),
                 )
             }
-            PackedColumn(Modifier.fillMaxWidth(), content = p.content)
+            if (open) PackedColumn(Modifier.fillMaxWidth(), content = p.content)
         }
     }
     if (buttonsRight) buttons()

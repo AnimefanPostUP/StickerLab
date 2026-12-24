@@ -826,6 +826,7 @@ internal fun NodeCard(
                 } else if (ed.graph().view == n.id) androidx.compose.material3.Icon(Icons.Filled.Visibility, "Previewed", Modifier.size(15.dp), tint = Color.White)
                 if (picked) androidx.compose.material3.Icon(Icons.Filled.CheckCircle, "Selected", Modifier.padding(start = 2.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
                 else {
+                    if (lay.mostack) motionStackActions(lay, ed).let { StackBarButtons("motion", it.paste, it.add) }
                     if (n.type != NodeLib.VIEWER) Text(
                         if (n.collapsed) "▸" else "▾", fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.clickable { ed.setGraph(false) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(collapsed = !it.collapsed) else it }) } }.padding(horizontal = 4.dp),

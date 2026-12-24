@@ -222,6 +222,12 @@ internal fun EffectStackCard(
     // where the driven values' rows are, for their sockets (left edge, level with the slider)
     val rows = remember(n.id, density) { StackRows(n.id, density) }
     val inList = NodeStack.socketsInList(n)
+    // the effects copied from an Effects window (or another stack): pasted on top of this stack
+    val clip = com.subspace.stickerlab.data.LabClipboard.get(androidx.compose.ui.platform.LocalContext.current)
+    val copied = clip.slots.collectAsState().value[com.subspace.stickerlab.data.ClipKind.EFFECT]?.firstOrNull()
+        ?.mods?.filter { it.type !in NodeStack.NOT_IN_STACK }.orEmpty()
+    val addEffect = { stackMenu?.invoke(StackTarget(ed.elId, ed.mod().id, n.id)) ?: run { adding = true } }
+    val paste = { edit(false) { l -> l + copied.map { NodeStack.fresh(it) } } }
     Box(Modifier.cardAt(screen, zoom, density, pad, lay.w)) {
         Column(
             Modifier.padding(horizontal = pad.dp).width(lay.w.dp)
@@ -252,6 +258,7 @@ internal fun EffectStackCard(
                 if (ed.graph().view == n.id) Icon(Icons.Filled.Visibility, "Previewed", Modifier.size(15.dp), tint = Color.White)
                 if (picked) Icon(Icons.Filled.CheckCircle, "Selected", Modifier.padding(start = 2.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
                 else {
+                    StackBarButtons("effect", if (copied.isEmpty()) null else paste, addEffect)
                     Text(
                         if (n.collapsed) "▸" else "▾", fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.clickable { ed.setGraph(false) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(collapsed = !it.collapsed) else it }) } }.padding(horizontal = 4.dp),
@@ -276,15 +283,11 @@ internal fun EffectStackCard(
                     for ((shownAt, fx) in mods.asReversed().withIndex()) androidx.compose.runtime.key(fx.id) {
                         StackModCard(n, fx, shownAt, count, ed, edit, rows, inList)
                     }
-                    // the effects copied from an Effects window (or another stack): pasted on top of this stack
-                    val clip = com.subspace.stickerlab.data.LabClipboard.get(androidx.compose.ui.platform.LocalContext.current)
-                    val copied = clip.slots.collectAsState().value[com.subspace.stickerlab.data.ClipKind.EFFECT]?.firstOrNull()
-                        ?.mods?.filter { it.type !in NodeStack.NOT_IN_STACK }.orEmpty()
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
                             Modifier.weight(1f).height(30.dp).clip(nodeCorners(8f))
                                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
-                                .clickable { stackMenu?.invoke(StackTarget(ed.elId, ed.mod().id, n.id)) ?: run { adding = true } },
+                                .clickable { addEffect() },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                         ) {
                             Icon(Icons.Filled.Add, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
@@ -294,7 +297,7 @@ internal fun EffectStackCard(
                         if (copied.isNotEmpty()) Row(
                             Modifier.weight(1f).height(30.dp).clip(nodeCorners(8f))
                                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
-                                .clickable { edit(false) { l -> l + copied.map { NodeStack.fresh(it) } } },
+                                .clickable { paste() },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                         ) {
                             Icon(Icons.Filled.ContentPaste, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
@@ -584,6 +587,7 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
         ),
         // the left edge is the sockets': nothing between them and their settings
         buttonsRight = true,
+        foldable = true,
     )
 }
 
@@ -652,6 +656,17 @@ private fun StackFxContent(fx: VisualMod, el: String, set: (VisualMod, Boolean) 
         GradientEditor(fx, el, set, ed.commit, ed.onColor)
     }
     if (fx.type == ModType.CURVES) CurvesEditor(fx, set, ed.commit)
+}
+
+/** A stack node's title bar actions: paste (null: nothing to paste) and a green + to add one [what]. */
+@Composable
+internal fun StackBarButtons(what: String, onPaste: (() -> Unit)?, onAdd: () -> Unit) {
+    if (onPaste != null) Icon(
+        Icons.Filled.ContentPaste, "Paste $what", Modifier.padding(end = 2.dp).size(24.dp).clip(CircleShape).clickable(onClick = onPaste).padding(4.dp), tint = Color.White,
+    )
+    Box(Modifier.padding(end = 2.dp).size(22.dp).clip(CircleShape).background(Color(0xFF2F9E44)).clickable(onClick = onAdd), contentAlignment = Alignment.Center) {
+        Icon(Icons.Filled.Add, "Add $what", Modifier.size(18.dp), tint = Color.White)
+    }
 }
 
 /** A stacked effect's own point, as on the Effects tab. */
