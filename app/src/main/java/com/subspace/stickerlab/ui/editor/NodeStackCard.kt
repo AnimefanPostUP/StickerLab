@@ -112,6 +112,8 @@ internal val LocalStackFxMenu =androidx.compose.runtime.compositionLocalOf<((Sta
 internal object NodeStack {
     /** The card's width (wider than other nodes: it holds effect cards). */
     const val W = 340f
+    /** The most the list of effects takes (dp); more than that scrolls. */
+    const val MAX_H = 440f
     /** Measured height of each stack's list (dp, by node id), for [NodeLayout.h]. */
     private val measured = mutableStateMapOf<String, Float>()
 
@@ -121,7 +123,21 @@ internal object NodeStack {
     fun foldKey(fx: VisualMod) = "nodefx/${fx.id}"
 
     /** The height of [n]'s list under its sockets: measured, else estimated. */
-    fun listHeight(n: GNode): Float = measured[n.id] ?: estimate(n)
+    fun listHeight(n: GNode): Float = measured[n.id] ?: estimate(n).coerceAtMost(MAX_H + 8f)
+
+    /**
+     * Where the socket of [key] of stack node [n] is under the list's top (dp): level with its row
+     * while that is on screen. Else (its effect folded, another category, scrolled away) there is
+     * none, unless a wire is in it ([wired]): that ends at its row's or effect's place, within the list.
+     */
+    fun sockY(n: GNode, key: String, wired: Boolean): Float? {
+        val h = listHeight(n)
+        val row = rowY(n.id, key)
+        if (row != null && row >= 4f && row <= h - 4f) return row
+        if (!wired) return null
+        val mod = key.split('~').getOrNull(1)
+        return (row ?: mod?.let { rowY(n.id, barKey(it)) } ?: 18f).coerceIn(6f, (h - 6f).coerceAtLeast(6f))
+    }
 
     fun measured(id: String, h: Float) { if (measured[id] != h) measured[id] = h }
 
@@ -273,37 +289,16 @@ internal fun EffectStackCard(
                 // the effects, as in the Effects tab: the top one is applied last (on top)
                 Column(
                     Modifier.fillMaxWidth().claimsCanvas().onSizeChanged { NodeStack.measured(n.id, it.height / density) }
-                        .onGloballyPositioned { rows.list(it) }.stackDropZone(n.id, StackDrag.FX).padding(horizontal = 6.dp, vertical = 4.dp),
+                        .onGloballyPositioned { rows.list(it) }.stackDropZone(n.id, StackDrag.FX).padding(horizontal = 6.dp, vertical = 4.dp)
+                        .heightIn(max = NodeStack.MAX_H.dp).verticalScroll(rememberScrollState()),
                 ) {
                     if (mods.isEmpty()) Text(
-                        "No effects yet: the image passes through.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.height(30.dp).padding(horizontal = 4.dp, vertical = 7.dp),
+                        "No effects yet (+ above): the image passes through.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp),
                     )
                     val count = mods.size
                     for ((shownAt, fx) in mods.asReversed().withIndex()) androidx.compose.runtime.key(fx.id) {
                         StackModCard(n, fx, shownAt, count, ed, edit, rows, inList)
-                    }
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            Modifier.weight(1f).height(30.dp).clip(nodeCorners(8f))
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
-                                .clickable { addEffect() },
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(Icons.Filled.Add, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(4.dp))
-                            Text("Add effect", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                        }
-                        if (copied.isNotEmpty()) Row(
-                            Modifier.weight(1f).height(30.dp).clip(nodeCorners(8f))
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
-                                .clickable { paste() },
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(Icons.Filled.ContentPaste, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (copied.size == 1) "Paste effect" else "Paste ${copied.size}", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                        }
                     }
                 }
                 Spacer(Modifier.height(NodeLayout.FOOT.dp))
@@ -661,12 +656,13 @@ private fun StackFxContent(fx: VisualMod, el: String, set: (VisualMod, Boolean) 
 /** A stack node's title bar actions: paste (null: nothing to paste) and a green + to add one [what]. */
 @Composable
 internal fun StackBarButtons(what: String, onPaste: (() -> Unit)?, onAdd: () -> Unit) {
-    if (onPaste != null) Icon(
-        Icons.Filled.ContentPaste, "Paste $what", Modifier.padding(end = 2.dp).size(24.dp).clip(CircleShape).clickable(onClick = onPaste).padding(4.dp), tint = Color.White,
+    // (always there: faint until something is copied)
+    Icon(
+        Icons.Filled.ContentPaste, "Paste $what",
+        Modifier.padding(end = 2.dp).size(24.dp).clip(CircleShape).clickable(enabled = onPaste != null) { onPaste?.invoke() }.padding(4.dp),
+        tint = Color.White.copy(alpha = if (onPaste != null) 1f else 0.35f),
     )
-    Box(Modifier.padding(end = 2.dp).size(22.dp).clip(CircleShape).background(Color(0xFF2F9E44)).clickable(onClick = onAdd), contentAlignment = Alignment.Center) {
-        Icon(Icons.Filled.Add, "Add $what", Modifier.size(18.dp), tint = Color.White)
-    }
+    Icon(Icons.Filled.Add, "Add $what", Modifier.padding(end = 2.dp).size(24.dp).clip(CircleShape).clickable(onClick = onAdd).padding(2.dp), tint = ACT_LINK)
 }
 
 /** A stacked effect's own point, as on the Effects tab. */

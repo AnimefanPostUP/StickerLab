@@ -193,6 +193,9 @@ timing, time offset, mixing). Camera static is the whole Node effect's; "Works o
 an image. Switches have sockets too (on while the input is over 0.5): the effect's own, Effect on, Shape only and
 Repeat elements.
 
+The Effect stack and Motion stack add (green +) and paste from their title bar; a long list scrolls. A value's popup
+has **Pin** (show it in the Effects tab too), also for a stacked effect's settings.
+
 Only settings that are on screen have a socket (one with a wire in keeps it, at the effect's bar).
 
 The node itself has **Zoom** and **Offset X / Y** inputs: its result (picture and effects) scaled around the

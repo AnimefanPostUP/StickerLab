@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -290,8 +291,7 @@ internal class NodeLayout(
         // an Effect stack's driven value: level with its slider in the list. Not shown there (its effect
         // folded, another category picked): no socket, unless a wire is in it (that ends at the effect's bar)
         if (stack && NodeStack.isDriveSock(key) && side.none { it.key == key } && ins.any { it.key == key }) {
-            val mod = key.split('~').getOrNull(1)
-            val y = NodeStack.rowY(n.id, key) ?: if (key !in wired) return null else mod?.let { NodeStack.rowY(n.id, NodeStack.barKey(it)) } ?: 18f
+            val y = NodeStack.sockY(n, key, key in wired) ?: return null
             return Offset(n.x, n.y + listTop + y)
         }
         side.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { j ->
@@ -678,6 +678,8 @@ internal fun SocketDot(
 internal fun Modifier.cardAt(screen: () -> Offset, zoom: () -> Float, density: Float, pad: Float, w: Float): Modifier = this
     .offset { val s = screen(); IntOffset((s.x - pad * density * zoom()).roundToInt(), s.y.roundToInt()) }
     .graphicsLayer { scaleX = zoom(); scaleY = zoom(); transformOrigin = TransformOrigin(0f, 0f) }
+    // (as tall as it is: the canvas's height would cut a tall card off)
+    .wrapContentHeight(Alignment.Top, unbounded = true)
     .width((w + 2 * pad).dp)
 
 /** How many fingers are on the node canvas (the canvas counts them before its cards see a move; one canvas is shown at a time). */

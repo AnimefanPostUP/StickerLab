@@ -149,7 +149,7 @@ internal fun motionStackActions(lay: NodeLayout, ed: NodeEd): MotionStackActions
     }
 }
 
-/** The motions of a Motion stack and "Add motion" (under its sockets). */
+/** The motions of a Motion stack (under its sockets); adding and pasting are on its title bar. */
 @Composable
 internal fun MotionList(lay: NodeLayout, ed: NodeEd) {
     Folds.Init()
@@ -160,34 +160,12 @@ internal fun MotionList(lay: NodeLayout, ed: NodeEd) {
     val edit: (Boolean, (MotionSettings) -> MotionSettings) -> Unit = { live, f ->
         ed.setGraph(live) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(motion = f(it.motion ?: MotionSettings())) else it }) }
     }
-    val actions = motionStackActions(lay, ed)
     Column(Modifier.fillMaxWidth().claimsCanvas().onSizeChanged { NodeMotion.measured(n.id, it.height / density) }.stackDropZone(n.id, StackDrag.MOTION).padding(horizontal = 6.dp, vertical = 4.dp)) {
         if (comps.isEmpty()) Text(
-            "No motions yet: the vector passes through.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.height(30.dp).padding(horizontal = 4.dp, vertical = 7.dp),
+            "No motions yet (+ above): the vector passes through.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp),
         )
         comps.forEachIndexed { i, name -> key(name) { MotionItem(n, mo, name, i, comps.size, ed, edit) } }
-        val copied = actions.copied
-        if (copied.isNotEmpty()) Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(nodeCorners(8f))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
-                .clickable { actions.paste?.invoke() },
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(Icons.Filled.ContentPaste, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(4.dp))
-            Text(if (copied.size == 1) "Paste ${NodeMotion.label(copied[0].first)}" else "Paste ${copied.size} motions", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(nodeCorners(8f))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
-                .clickable { actions.add() },
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(Icons.Filled.Add, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(4.dp))
-            Text("Add motion", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-        }
     }
 }
 

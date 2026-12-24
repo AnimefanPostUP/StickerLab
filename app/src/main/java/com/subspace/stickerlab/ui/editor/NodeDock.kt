@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.anim.NodeLib
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,7 +67,12 @@ internal class SockField(
 internal fun sockFields(v: ScopeView, item: String): List<SockField> {
     val g = v.g
     v.node(item)?.let { l ->
-        return l.ins.map { s ->
+        // an Effect stack's settings that are not on screen are left out, unless wired
+        val shown = l.ins.filter { s ->
+            !(l.n.type == NodeLib.EFFECTS && NodeStack.isDriveSock(s.key)) || g.linkInto(item, s.key) != null ||
+                (!l.n.collapsed && NodeStack.sockY(l.n, s.key, false) != null)
+        }
+        return shown.map { s ->
             // wired on its other socket ([GNode.ports]): it stays there
             val alt = v.inputTakenElsewhere(item, s.key, false)
             SockField(item, if (alt) ALT + s.key else s.key, true, s.label.ifBlank { s.key }, s.type, g.linkInto(item, s.key) != null, dst = Dst.Real(item, s.key, alt))
