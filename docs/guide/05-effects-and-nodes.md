@@ -105,6 +105,10 @@ The **Trail** node does the same in one step. **Displace** bends a picture by an
 water, shockwaves). **Element motion** and **Element info** tell an effect where the element is and how
 it moves, for example to smear it only while it is fast.
 
+**Gradient borders:** every border has a **Fill** setting: its own colors, or a gradient from its main to
+its accent color (around, down, across, diagonal or from the center; the rainbow with **Rainbow colors**).
+**Gradient flow** moves it.
+
 For the full node reference see [docs/node-system.md](../node-system.md).
 
 Next: [Reuse →](06-reuse.md)

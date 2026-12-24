@@ -56,6 +56,7 @@ fun GenReg.borderFx() {
             blend = ModBlend.OVER, clip = false,
         )
     }
+    BorderFill.addTo(out)
 }
 
 /**
@@ -86,6 +87,7 @@ fun Gx.blendContent(c: Canvas, cut: Path?): Int {
 fun Gx.endBlend(c: Canvas, n: Int) {
     if (n >= 0) c.restoreToCount(n)
     val mask = cutMask ?: return
+    cutDone = mask
     // clear everything outside the shape (a path drawn in DST_IN would only touch the pixels inside it)
     c.save()
     c.clipOutPath(mask)
@@ -99,7 +101,9 @@ fun Gx.drawElement(c: Canvas, cut: RectF?, rad: Float) {
     if (cut == null || p("cut") < 0.5f) { ctx.layer.draw(c, 0f, 0f, null); return }
     if (cut.width() <= 0f || cut.height() <= 0f) return
     val n = c.save()
-    c.clipPath(Path().apply { addRoundRect(cut, rad, rad, Path.Direction.CW) })
+    val shape = Path().apply { addRoundRect(cut, rad, rad, Path.Direction.CW) }
+    cutDone = shape
+    c.clipPath(shape)
     ctx.layer.draw(c, 0f, 0f, null)
     c.restoreToCount(n)
 }

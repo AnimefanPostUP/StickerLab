@@ -88,6 +88,8 @@ class Gx(
 
     /** Borders: the "Cut off outside" shape [endBlend] masks with, and the layer it closes. */
     var cutMask: android.graphics.Path? = null
+    /** Borders: the cut the border drawn last made, for the one who draws the element apart ([gradientBorder]). */
+    var cutDone: android.graphics.Path? = null
     var cutLayer = -1
 
     fun giveBack() {
@@ -561,7 +563,8 @@ fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
         }
         is GenK.Draw -> {
             val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            if (k.f(g, c, p)) Effects.Out.DRAWN else Effects.Out.NONE
+            val drawn = if (BorderFill.on(m)) gradientBorder(g, k, c, p) else k.f(g, c, p)
+            if (drawn) Effects.Out.DRAWN else Effects.Out.NONE
         }
     }
 }
