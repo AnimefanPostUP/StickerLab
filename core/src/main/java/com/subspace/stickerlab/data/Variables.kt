@@ -82,11 +82,15 @@ object Variables {
     fun usages(doc: AnimDoc, id: String): List<String> =
         doc.inputs.filter { it.variable == id && Props.exists(doc, it.path) }.map { it.path } +
             doc.drivers.filter { it.variable == id && Props.exists(doc, it.path) }.map { it.path } +
-            allElements(doc).flatMap { el -> el.mods.filter { it.gradientVar == id }.map { Props.mod(el.id, it.id) } } +
+            allElements(doc).flatMap { el -> deep(el.mods).filter { it.gradientVar == id }.map { Props.mod(el.id, it.id) } } +
             allElements(doc).filter { it.particleGradient == id }.map { Props.particlesAll(it.id) }
 
     /** Every element with the camera (it has effects too). */
     private fun allElements(doc: AnimDoc) = doc.elements + doc.camera
+
+    /** [mods] and the effects inside their Effect stack nodes. */
+    private fun deep(mods: List<VisualMod>): List<VisualMod> =
+        mods.flatMap { m -> listOf(m) + deep(m.graph?.nodes?.flatMap { it.mods }.orEmpty()) }
 
     /** The gradient of [id] (a GRADIENT variable), null = none / another type. */
     fun gradient(doc: AnimDoc, id: String?): List<Gradients.Stop>? = of(doc, id)?.takeIf { it.type == VarType.GRADIENT }?.gradient
@@ -95,12 +99,10 @@ object Variables {
     private fun applyGradients(doc: AnimDoc): AnimDoc {
         var d = doc
         for (el in allElements(doc)) {
-            if (el.mods.none { it.gradientVar != null }) continue
-            val mods = el.mods.map { m ->
-                val g = gradient(doc, m.gradientVar) ?: return@map m
-                if (Gradients.stops(m) == g) m else Gradients.withStops(m, g)
+            for (m in deep(el.mods)) {
+                val g = gradient(doc, m.gradientVar) ?: continue
+                if (Gradients.stops(m) != g) d = d.updateElement(el.id) { e -> e.updateMod(m.id) { Gradients.withStops(it, g) } }
             }
-            if (mods != el.mods) d = d.updateElement(el.id) { it.copy(mods = mods) }
         }
         return d
     }
@@ -156,7 +158,7 @@ object Variables {
             d = d.copy(variables = d.variables.map { if (it.id == id) nv else it })
         }
         // a bound Gradient effect's stops edited directly: its variable takes them
-        for (el in allElements(after)) for (m in el.mods) {
+        for (el in allElements(after)) for (m in deep(el.mods)) {
             val id = m.gradientVar ?: continue
             val v = of(d, id)?.takeIf { it.type == VarType.GRADIENT } ?: continue
             if (of(before, id) != v) continue
@@ -174,12 +176,11 @@ object Variables {
         val v = of(doc, id) ?: return doc
         var d0 = doc
         for (el in allElements(doc)) {
-            if (el.mods.none { it.gradientVar == id } && el.particleGradient != id) continue
+            val bound = deep(el.mods).filter { it.gradientVar == id }
+            if (bound.isEmpty() && el.particleGradient != id) continue
             d0 = d0.updateElement(el.id) { e ->
-                e.copy(
-                    mods = e.mods.map { if (it.gradientVar == id) it.copy(gradientVar = null) else it },
-                    particleGradient = if (e.particleGradient == id) "" else e.particleGradient,
-                )
+                bound.fold(e) { acc, m -> acc.updateMod(m.id) { it.copy(gradientVar = null) } }
+                    .copy(particleGradient = if (e.particleGradient == id) "" else e.particleGradient)
             }
         }
         val doc = d0

@@ -121,6 +121,9 @@ data class AppSettings(
     val boneToolsRight: Boolean = true,
     /** Bone screen: split view (the element animated on top, the rig below). */
     val boneSplit: Boolean = false,
+    /** Layers › Depth: the layers as planes seen from the side, in the split upper screen; [depthPlanesSide]: beside the preview, not under it. */
+    val depthPlanes: Boolean = true,
+    val depthPlanesSide: Boolean = false,
     /** Bone screen: the rest of the scene shown around the element. */
     val boneShowScene: Boolean = false,
     /** Bone screen: the element's children hidden. */

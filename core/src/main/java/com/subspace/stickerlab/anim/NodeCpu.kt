@@ -297,6 +297,7 @@ object NodeCpu {
                         ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b -> if (GrabPass.current.get()?.gpu != true) env.drawGrab(Canvas(b), s) }
                     Tex(IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }, w, h, true)
                 }
+                ImgSrc.Depth -> Tex(DepthPicture.pixels(fx, env.ctx), w, h, true)
                 is ImgSrc.Stage -> null
             }
             tex[i] = t
@@ -306,7 +307,7 @@ object NodeCpu {
         for (st in run) if (tex[st.out] == null || !NodePlans.reusePasses || plan.perPass[(plan.ir.images[st.out] as ImgSrc.Stage).n]) when (st) {
             is NodeStage.Field -> tex[st.out] = Tex(field(plan.ir, plan.code(st.v), vals, tex, w, h, env.edge), w, h, true)
             is NodeStage.Blur -> tex[st.out] = blur(fx, env, texOf(st.src), plan.ir.images[st.src], vals[st.rx], vals[st.ry])
-            is NodeStage.Stack -> tex[st.out] = stack(fx, env, texOf(st.src), plan.ir.images[st.src], env.stack(st.node, st.ov, vals))
+            is NodeStage.Stack -> tex[st.out] = placed(env, st, vals, stack(fx, env, texOf(st.src), plan.ir.images[st.src], env.stack(st.node, st.ov, vals)))
             // a shader runs on the GPU only: here its first picture passes
             is NodeStage.Shader -> tex[st.out] = texOf(st.srcs[0])
         }
@@ -332,6 +333,17 @@ object NodeCpu {
         val px = IntArray(w * h)
         bmp.getPixels(px, 0, w, 0, 0, w, h)
         return Tex(px, w, h, true)
+    }
+
+    /** [t] zoomed and moved as stack stage [st] says (an element's picture first laid over its box). */
+    private fun placed(env: NodeEnv, st: NodeStage.Stack, vals: FloatArray, t: Tex?): Tex? {
+        val at = env.placed(st, vals) ?: return t
+        if (t == null) return null
+        val w = env.fx.w; val h = env.fx.h
+        val from = Bitmap.createBitmap(t.px, t.w, t.h, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(bmp).drawBitmap(from, at, Paint(Paint.FILTER_BITMAP_FLAG))
+        return Tex(env.fx.readPixels(BitmapLayer(bmp)), w, h, true)
     }
 
     /** [src] through an Effect stack node's effects [mods] (a copy: the CPU renderer changes its layer in place). */

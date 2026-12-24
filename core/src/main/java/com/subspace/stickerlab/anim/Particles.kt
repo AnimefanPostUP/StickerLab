@@ -292,7 +292,7 @@ class ParticleDrawer(private val frame: Float) {
             val r = p.size * sysScale
             // per-particle motion: the element's motion in the particle's own coordinates
             val local = Matrix()
-            if (perMotion) Motion.compute(el.motion, frac(t + p.phase), frame, r, r, pivots, local)
+            if (perMotion) Motion.compute(el.motion, frac(t + p.phase), frame, r, r, pivots, local, flat = true)
             if (perMods.isEmpty()) {
                 c.save()
                 c.translate(x, y)

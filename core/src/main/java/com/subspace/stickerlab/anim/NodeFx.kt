@@ -62,7 +62,7 @@ fun nodeDepthShift(doc: com.subspace.stickerlab.data.AnimDoc, el: com.subspace.s
  * The copies a Repeat node draws at depths of their own: when the Output's Depth shift differs
  * between its passes, [FrameRenderer] draws the element once per pass, each with only that pass
  * ([PASS]) and seen by the camera at that pass's depth. They stay together at the element's place in
- * the drawing order, one over the other as the Repeat node says.
+ * the drawing order, the nearer ones over the farther ones.
  */
 object NodeCopies {
     /** A value of the drawn effect only (never saved): the one pass to draw. */
@@ -74,7 +74,7 @@ object NodeCopies {
     /** The pass [mods] are limited to, for keys of what is drawn; null = none is. */
     fun pass(mods: List<VisualMod>): Int? = mods.firstNotNullOfOrNull { it.params[PASS]?.toInt() }
 
-    /** [el]'s copies in the order they are drawn (the first is below the others); null = drawn as one. */
+    /** [el]'s copies in the order they are drawn (the first is below the others: the farthest); null = drawn as one. */
     fun of(el: com.subspace.stickerlab.data.Element, t: Float, frame: Float): List<Copy>? {
         for (m in el.mods) {
             if (!m.on || m.opacity <= 0f || m.type != com.subspace.stickerlab.data.ModType.NODE_FX) continue
@@ -82,7 +82,8 @@ object NodeCopies {
             if (plan.repeat < 0 || plan.depth < 0) continue
             val d = runCatching { depthsOf(m, t, frame, all = true) }.getOrNull() ?: continue
             if (d.size < 2 || d.all { it == d[0] }) continue
-            val order = if (plan.firstOnTop) d.indices.reversed() else d.indices
+            // far to near, as elements at those depths cover each other; the same depth: as the Repeat node says
+            val order = (if (plan.firstOnTop) d.indices.reversed() else d.indices.toList()).sortedByDescending { d[it] }
             // the element itself, where the effect leaves it, is drawn with one of them only
             val with = if (m.blend == com.subspace.stickerlab.data.ModBlend.BEHIND) order.last() else order.first()
             return order.map { k ->
@@ -128,7 +129,7 @@ fun motionMatrix(mo: com.subspace.stickerlab.data.MotionSettings?, t: Float, fra
     if (mo == null) return floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f)
     val mx = android.graphics.Matrix()
     val s = frame.coerceAtLeast(1f)
-    Motion.compute(mo, t, s, bw / 2f, bh / 2f, LocalPivots(s), mx)
+    Motion.compute(mo, t, s, bw / 2f, bh / 2f, LocalPivots(s), mx, flat = true)
     val v = FloatArray(9); mx.getValues(v)
     return floatArrayOf(v[0], v[1], v[2] / unit, v[3], v[4], v[5] / unit)
 }
@@ -161,9 +162,23 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
 
     /** [stack] with the driven values [ov] set ([vals]: the plan's values this frame). */
     fun stack(node: String, ov: List<EffectDrives.Override>, vals: FloatArray): List<VisualMod> =
-        // a driven opacity can bring an effect at 0 in: the ones at 0 go after the drives
+        // a drive can switch an effect on or bring one at opacity 0 in: those left out go after the drives
         if (ov.isEmpty()) stack(node)
-        else EffectDrives.apply(m, node, (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty().filter { it.on }, ov, vals).filter { it.opacity > 0f }
+        else EffectDrives.apply(m, node, (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty(), ov, vals).filter { it.opacity > 0f }
+
+    /**
+     * Where Effect stack stage [st]'s result goes (layer pixels): zoomed around the anchor, then
+     * moved by its offset (1 = the element's width / height). Null: it stays as it is.
+     */
+    fun placed(st: NodeStage.Stack, vals: FloatArray): android.graphics.Matrix? {
+        val z = if (st.zoom < 0) 1f else vals[st.zoom].coerceIn(0.05f, 10f)
+        val x = if (st.ox < 0) 0f else vals[st.ox]; val y = if (st.oy < 0) 0f else vals[st.oy]
+        if (z == 1f && x == 0f && y == 0f) return null
+        return android.graphics.Matrix().apply {
+            setScale(z, z, ctr.x, ctr.y)
+            postTranslate(x * bounds.width(), y * bounds.height())
+        }
+    }
 
     private val motions = HashMap<String, FloatArray>()
 
@@ -354,7 +369,7 @@ object NodePlans {
         if (plan.ir.images.any { it is ImgSrc.Picture || it is ImgSrc.Grab }) return false
         return plan.stages.all { st ->
             // (a driven speed: the effect moves although its own speed is 0)
-            st !is NodeStage.Stack || (st.ov.none { it.key == "speed" } && g.node(st.node)?.mods.orEmpty().all { !it.on || stillFx(it) })
+            st !is NodeStage.Stack || (st.ov.none { it.key == "speed" || it.key == EffectDrives.ON.key } && g.node(st.node)?.mods.orEmpty().all { !it.on || stillFx(it) })
         }
     }
 }

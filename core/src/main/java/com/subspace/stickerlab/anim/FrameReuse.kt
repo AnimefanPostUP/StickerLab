@@ -32,10 +32,14 @@ object FrameReuse {
         for (d in listOf(a, b)) {
             if (d.livePose != null || d.links.isNotEmpty()) return null
             if (d.elements.any { it.kind == ElementKind.FAKE_TIME || it.kind == ElementKind.FAKE_MOTION }) return null
+            // (the camera's depth effects: every element's depth goes by how many there are)
+            if (DepthFx.wanted(d.camera.mods)) return null
             if ((d.elements + d.camera).any { Grabs.read(it.mods).isNotEmpty() }) return null
         }
         val changed = changed(a, b) ?: return null
         for (d in listOf(a, b)) for (id in changed) d.element(id)?.let { if (!plain(it)) return null }
+        // the element the camera takes as zero depth moves how all others are seen
+        if (listOf(a, b).any { it.camera.zeroAt in changed }) return null
         // without them both are the same scene, in which nothing hangs on them
         val restA = without(a, changed); val restB = without(b, changed)
         if (restA != restB) return null

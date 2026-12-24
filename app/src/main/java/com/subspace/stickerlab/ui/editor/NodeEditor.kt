@@ -219,6 +219,24 @@ internal fun NodeGraphSummary(m: VisualMod, elId: String, set: (VisualMod, Boole
             if (errors.isNotEmpty()) Text("${errors.size} to fix: ${errors.values.first()}", fontSize = 11.sp, color = MaterialTheme.colorScheme.error, maxLines = 1)
         }
     }
+    // pinned settings of the stacked effects
+    for (pin in g.exposed.mapNotNull { StackPin.parse(it) }) {
+        val fx = m.inner(pin.fx) ?: continue
+        val label = "${fx.title}: "
+        fun put(nm: VisualMod, live: Boolean) = set(m.updateInner(fx.id) { nm }, live)
+        if (pin.color) {
+            val cs = fx.spec.colors.firstOrNull { it.key == pin.param } ?: continue
+            val path = Props.modColor(elId, fx.id, cs.key)
+            ColorRow(
+                label + cs.label, fx.c(cs.key), PATTERN_COLORS,
+                onPick = { v -> put(fx.copy(colors = fx.colors + (cs.key to v)), false) },
+                onCustom = { onColor(label + cs.label, path, PATTERN_COLORS) }, propPath = path,
+            )
+        } else {
+            val ps = fx.spec.param(pin.param) ?: continue
+            ParamControl(ps.copy(label = label + ps.label), fx.p(ps.key), { v -> put(fx.copy(params = fx.params + (ps.key to v)), true) }, commit, Props.modParam(elId, fx.id, ps.key))
+        }
+    }
     val fields = remember(g) { exposedFields(g) }
     for (f in fields) {
         when (f.sock.type) {
@@ -245,8 +263,8 @@ internal fun NodeGraphSummary(m: VisualMod, elId: String, set: (VisualMod, Boole
             }
         }
     }
-    if (fields.isEmpty() && g.nodes.size > 1) Text(
-        "Values of the nodes can show here: select a node, then its pin (Expose).", fontSize = 11.sp,
+    if (fields.isEmpty() && g.exposed.none { StackPin.parse(it) != null } && g.nodes.size > 1) Text(
+        "Values of the nodes can show here: tap a value, then Pin.", fontSize = 11.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
     )
 }
@@ -254,6 +272,18 @@ internal fun NodeGraphSummary(m: VisualMod, elId: String, set: (VisualMod, Boole
 /** A value of the graph shown in the Effects tab: effect value [key] of input [sock] of [node] (a vector's part: [part] 0 / 1). */
 internal class ExposedField(val key: String, val node: GNode, val sock: Sock, val part: Int, val label: String) {
     val def get() = sock.def.getOrElse(part.coerceAtLeast(0)) { 0f }
+}
+
+/** A pinned setting of an effect in an Effect stack, among [NodeGraph.exposed]. */
+internal object StackPin {
+    fun key(fx: String, param: String, color: Boolean) = "${if (color) "fxc" else "fx"}~$fx~$param"
+
+    class Pin(val fx: String, val param: String, val color: Boolean)
+
+    fun parse(key: String): Pin? {
+        val p = key.split('~')
+        return if (p.size == 3 && (p[0] == "fx" || p[0] == "fxc")) Pin(p[1], p[2], p[0] == "fxc") else null
+    }
 }
 
 /** The values a node can expose: its unlinked inputs with a value of their own (vectors by part). */
@@ -305,7 +335,13 @@ private fun exposedSpec(m: VisualMod, f: ExposedField, v: Float): ParamSpec =
 internal fun nodeExposable(doc: AnimDoc, path: String): Triple<String, String, String>? {
     val p = path.split('/')
     if (p.size != 5 || p[0] != "e" || (p[2] != "x" && p[2] != "xc")) return null
-    val m = doc.element(p[1])?.mods?.firstOrNull { it.id == p[3] && it.type == com.subspace.stickerlab.data.ModType.NODE_FX } ?: return null
+    val mods = doc.element(p[1])?.mods?.filter { it.type == com.subspace.stickerlab.data.ModType.NODE_FX } ?: return null
+    val m = mods.firstOrNull { it.id == p[3] } ?: return mods.firstNotNullOfOrNull { fxm ->
+        // a setting of an effect inside one of its Effect stacks
+        val fx = fxm.inner(p[3]) ?: return@firstNotNullOfOrNull null
+        val known = if (p[2] == "x") fx.spec.param(p[4]) != null else fx.spec.colors.any { it.key == p[4] }
+        if (known) Triple(p[1], fxm.id, StackPin.key(p[3], p[4], color = p[2] == "xc")) else null
+    }
     val g = m.graph ?: NodeDefaults.graph
     val key = p[4]
     val n = g.node(key.substringBefore('.')) ?: return null
@@ -970,21 +1006,15 @@ internal fun NodeEditorPanel(
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // the grip (and in the normal mode the title): drag up / down for the panel's height (landscape: left / right for its width)
+                // the grip: drag up / down for the panel's height (landscape: left / right for its width)
                 val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * density
                 Row(
                     Modifier.fillMaxHeight().then(if (landscape) Modifier.sidePanelResize(com.subspace.stickerlab.data.AppPrefs.get(androidx.compose.ui.platform.LocalContext.current)) else if (dockHeight != null) dockResize else Modifier.pointerInput(Unit) {
                         detectVerticalDragGestures { ch, dy -> ch.consume(); heightFrac = (heightFrac - dy / screenH).coerceIn(0.3f, 0.92f) }
-                    }).padding(start = 2.dp, end = 4.dp),
+                    }).padding(start = 2.dp, end = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GripDots(MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (mode == EdMode.NORMAL) Text(
-                        // the selected node's (or group's) name; none: the group shown, else "Nodes"
-                        selection.singleOrNull()?.let { id -> graph.node(id)?.let { NodeLib.of(it)?.label } ?: graph.group(id)?.name }
-                            ?: sc?.let { graph.group(it)?.name } ?: elNow?.name?.takeIf { it.isNotBlank() } ?: "Nodes",
-                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp),
-                    )
                 }
                 when (mode) {
                     EdMode.NORMAL -> {}
@@ -1378,6 +1408,15 @@ internal fun NodeEditorPanel(
                         Icon(Icons.Filled.Add, "Drop the wire here to add a node on it", Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp).size(if (over) 20.dp else 16.dp), tint = col)
                     }
                 }
+                // what is edited, small at the top center (under the big sockets: they are drawn after it):
+                // the selected node's (or group's) name; none: the group shown, else the element's
+                Text(
+                    selection.singleOrNull()?.let { id -> graph.node(id)?.let { NodeLib.of(it)?.label } ?: graph.group(id)?.name }
+                        ?: sc?.let { graph.group(it)?.name } ?: elNow?.name?.takeIf { it.isNotBlank() } ?: "Nodes",
+                    fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp, start = 100.dp, end = 100.dp),
+                )
                 // floating: the modes (top left), fit (top right)
                 // (hidden while a new wire is held: the add corner is there)
                 if (wire?.fresh != true) Row(Modifier.align(Alignment.TopStart).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1946,7 +1985,7 @@ internal fun recommendedNodes(t: ST, into: Boolean): List<NodeDef> {
         ST.IMAGE -> listOf("element", NodeLib.PICTURE, com.subspace.stickerlab.data.Grabs.READ, NodeLib.EFFECTS, "blur", "filter", "noise", NodeLib.COLOR_RAMP)
         ST.COLOR -> listOf("rgb", "mix_color", NodeLib.COLOR_RAMP, "combine_color", "hsv", "element", "noise")
         ST.VECTOR -> listOf("texcoord", "vector", "combine_xyz", "vector_math", "mapping", "polar", "noise")
-        ST.FLOAT -> listOf("value", "math", "time", "loop", "map_range", "noise", "random_value")
+        ST.FLOAT -> listOf("value", "math", "time", "loop", "map_range", "noise", "random_value", NodeLib.DEPTH)
         ST.MATRIX -> listOf(com.subspace.stickerlab.anim.MotionNodes.TRANSFORM, com.subspace.stickerlab.anim.MotionNodes.STACK)
         ST.ANY -> listOf("value", "rgb", "vector", "math", "mix_color", "element", "noise")
     } else when (t) {

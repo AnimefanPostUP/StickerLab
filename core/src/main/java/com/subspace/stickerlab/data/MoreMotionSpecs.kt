@@ -259,7 +259,45 @@ object MoreMotionSpecs {
             "nothing: pick the target to circle", 0.5f, 1, 0f,
         ),
         def("hangFrom", "Hang from target", amount("Swing", TrackHint.ANGLE, 0.4f), listOf(speed("Swings", 1, 8), extra("String length", TrackHint.HEIGHT, 0.2f)), "nothing: pick the target to hang from", 0.4f, 1, 0.2f),
+    ) + listOf(
+        // seventh set: motions in depth, seen through the camera's field of view (anim/DepthMotions.kt)
+        def("depthFloat", "Depth float", amount("How deep", TrackHint.WIDTH), listOf(speed("Floats", 1, 8), extra("Drift sideways", TrackHint.WIDTH)), "–", 0.5f, 1, 0.2f),
+        def("depthBounce", "Depth bounce", amount("Jump toward you", TrackHint.HEIGHT), listOf(speed("Jumps", 1, 8), extra("Squash on landing", TrackHint.WIDTH)), "Bottom center (squash)", 0.5f, 2, 0.5f),
+        def("depthShake", "Depth shake", amount("Strength", TrackHint.NOISE), listOf(speed("Rate", 2, 16), extra("Comes and goes")), "–", 0.4f, 6, 0.3f),
+        def(
+            "depthFly", "Fly in / out", amount("Distance", TrackHint.WIDTH),
+            listOf(speed("Flights", 1, 4), extra("Time shown", TrackHint.WIDTH), pc("way", "Way", 0, "Far → past you", "Far → far", "From you → far", "From you → you")),
+            "–", 0.6f, 1, 0.4f,
+        ),
+        def(
+            "depthOrbit", "Orbit in depth", amount("Radius", TrackHint.WIDTH),
+            listOf(
+                speed("Turns", -4, 4), extra("Seen from above", TrackHint.HEIGHT), pf("deep", "How deep", 0f, 1.5f, 0.6f, TrackHint.WIDTH),
+                pb("pass", "Passes behind and in front", true),
+            ),
+            "its own place: pick an anchor (e.g. on another element) to circle", 0.5f, 1, 0.25f,
+        ),
+        def(
+            "depthTunnel", "Tunnel", amount("Length", TrackHint.WIDTH), listOf(speed("Passes", 1, 8), extra("Swerve", TrackHint.WIDTH), pi("twist", "Turns on the way", -3, 3, 0)),
+            "–", 0.6f, 1, 0f,
+        ),
+        // the camera's: the whole scene in depth
+        def("layerWave", "Layer wave", amount("Wave", TrackHint.HEIGHT), listOf(speed("Waves (±)", -6, 6), extra("Layers apart", TrackHint.WIDTH)), "–", 0.5f, 1, 0.4f),
+        def("layerUnfold", "Unfold layers", amount("Spread apart", TrackHint.WIDTH), listOf(speed("Times", 1, 4), extra("Time open", TrackHint.WIDTH)), "–", 0.6f, 1, 0.3f),
+        def("parallaxSway", "Parallax sway", amount("Swing", TrackHint.WIDTH), listOf(speed("Swings (±)", -4, 4), extra("Up and down too", TrackHint.HEIGHT)), "–", 0.4f, 1, 0.3f),
     )
+
+    /** The motions that move an element in depth (anim/DepthMotions.kt). */
+    val DEPTH_NAMES: Set<String> = setOf("depthFloat", "depthBounce", "depthShake", "depthFly", "depthOrbit", "depthTunnel")
+
+    /** The camera's depth motions: they move the whole scene and do nothing on an element. */
+    val SCENE_NAMES: Set<String> = setOf("layerWave", "layerUnfold", "parallaxSway")
+
+    /** The elements' depth motions that the camera can have too: it goes in and out. */
+    val CAMERA_DEPTH: Set<String> = setOf("depthFloat", "depthBounce", "depthShake")
+
+    /** The motions the add menu leaves out for the camera ([camera]) or for an element: they would do nothing. */
+    fun useless(camera: Boolean): Set<String> = if (camera) DEPTH_NAMES - CAMERA_DEPTH else SCENE_NAMES
 
     /** The special motions that react to a target (an anchor) and do nothing without one (anim/TargetMotions.kt). */
     val TARGET_NAMES: Set<String> = setOf("eyeFollow", "leanTo", "stretchTo", "leash", "avoid", "attract", "proximity", "orbitTarget", "hangFrom")

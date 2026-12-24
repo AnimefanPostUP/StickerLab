@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.ui.zIndex
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.ui.layout.layout
@@ -429,6 +431,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val sidePreview by vm.sidePreview.collectAsStateWithLifecycle()
     val sideFrame by vm.sideFrame.collectAsStateWithLifecycle()
     val sideOn = sidePreview != null && nodeEdit != null && ui.rigTool == null
+    // Layers › Depth: the layers as planes under (or beside) the scene
+    val planesOn = tab == EditorTab.LAYERS && layersMode == 1 && prefs.depthPlanes && !sideOn && splitPanelTop == null && ui.rigTool == null
     // its layout: false = the scene left, the node right; true = the scene on top, the node under it
     var nodeStacked by rememberSaveable { mutableStateOf(false) }
     val nodeRoomBottom = minOf(previewBounds.bottom, nodePanelTop ?: previewBounds.bottom)
@@ -591,6 +595,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             showRig = !prefs.overlayOff && com.subspace.stickerlab.data.OverlayPart.BONES.name !in prefs.overlayHidden,
                             unlocked = viewUnlocked || ui.rigTool != null, view = previewView, onView = { previewView = it },
                             modifier = when {
+                                planesOn && prefs.depthPlanesSide -> Modifier.padding(end = nodeHalfW)
+                                planesOn -> Modifier.padding(bottom = with(density) { (previewBounds.height / 2f).toDp() })
                                 !sideOn -> Modifier
                                 nodeStacked -> Modifier.padding(bottom = nodeBottomH)
                                 else -> Modifier.padding(end = nodeHalfW)
@@ -621,6 +627,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             },
                         )
                     }
+                    if (planesOn) LayerPlanesPane(
+                        ui, vm, !prefs.depthPlanesSide, { vm.appPrefs.update { it.copy(depthPlanesSide = !it.depthPlanesSide) } }, { vm.appPrefs.update { it.copy(depthPlanes = false) } },
+                        if (prefs.depthPlanesSide) Modifier.fillMaxSize().padding(start = nodeHalfW)
+                        else Modifier.fillMaxSize().padding(top = with(density) { (previewBounds.height / 2f).toDp() }),
+                    )
                     // the split preview: the node's result where the scene would be, the same view (zoom, pan) and fit
                     if (sideOn) LiveScope {
                         val coverSide = nodePanelTop?.let { top -> (previewBounds.bottom - top).coerceAtLeast(0f) } ?: 0f
@@ -825,9 +836,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     }
                 }
                 if (landscape) {
-                    // a column at the panel's left edge; the grip on top: drag left / right for the panel's width
+                    // a column at the screen's right edge
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.fillMaxWidth().height(28.dp).panelResize(vm.appPrefs), contentAlignment = Alignment.Center) { GripDots(MaterialTheme.colorScheme.onSurfaceVariant) }
                         tabs.forEach { t -> tabCell(t, Modifier.weight(1f, fill = false).height(56.dp).fillMaxWidth()) }
                     }
                 } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -849,6 +859,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     }
                 }
                 Row(Modifier.fillMaxSize()) {
+                // landscape: a thin line at the panel's left edge, dragged left / right for its width (what
+                // takes the finger is wider than what it takes up)
+                if (landscape) Box(Modifier.zIndex(1f).width(5.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.requiredWidth(20.dp).fillMaxHeight().panelResize(vm.appPrefs), contentAlignment = Alignment.Center) {
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.7f)))
+                    }
+                }
                 // a small hierarchy beside the panel: pick elements without going to Layers
                 if (tab != EditorTab.LAYERS && prefs.miniHierarchy) {
                     MiniHierarchy(
@@ -1110,7 +1127,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 if (!addEffectOpen && !addMotionOpen) { kotlinx.coroutines.delay(20_000); vm.releaseMenuThumbs() }
             }
             // the node editor's values open the property popup, as the Effects tab's do
-            androidx.compose.runtime.CompositionLocalProvider(LocalGrabRename provides { a, b -> vm.edit { d -> com.subspace.stickerlab.data.Grabs.rename(d, a, b) } }, LocalTriedStackFx provides trying?.second?.takeIf { it.startsWith("st:") }?.substringAfterLast('/'), LocalTriedStackMotion provides (if (addMotionOpen) moTried else null), LocalStackFxMenu provides { t -> vm.discardTry(); fxStack = t; addEffectOpen = true }, LocalStackMotionMenu provides { r -> vm.discardTry(); moStack = r; moTried = null; addMotionOpen = true }, LocalPropHost provides propHost, LocalBlendPreviews provides vm) { NodeEditorHost(
+            androidx.compose.runtime.CompositionLocalProvider(LocalGrabRename provides { a, b -> vm.edit { d -> com.subspace.stickerlab.data.Grabs.rename(d, a, b) } }, LocalTriedStackFx provides trying?.second?.takeIf { it.startsWith("st:") }?.substringAfterLast('/'), LocalTriedStackMotion provides (if (addMotionOpen) moTried else null), LocalStackFxMenu provides { t -> vm.discardTry(); fxStack = t; addEffectOpen = true }, LocalStackMotionMenu provides { r -> vm.discardTry(); moStack = r; moTried = null; addMotionOpen = true }, LocalStackFxTools provides StackFxTools(vm) { indexState.value / doc.output.frames.coerceAtLeast(1).toFloat() }, LocalPropHost provides propHost, LocalBlendPreviews provides vm) { NodeEditorHost(
                 doc, ui.selected?.id, onSave = { saveNodes = it },
                 set = { _, mod, nm, live -> vm.editSel(live) { it.updateMod(mod) { nm } } },
                 commit = vm::commit, onColor = openPathColor,
@@ -1176,7 +1193,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     LaunchedEffect(moTab, moQuery.isBlank(), moPages[moTab], moAll[moTab]) { moNav.scroll.scrollTo(0) }
                     AddMotionGrid(
                         moPreviews, added, prefs.pickerColumns, moNav, tried, moTab,
-                        page = moPages[moTab], allPages = moAll[moTab] == true, query = moQuery, onTry = if (stackReq == null) vm::tryMotion else { nm ->
+                        page = moPages[moTab], allPages = moAll[moTab] == true, query = moQuery,
+                        hidden = if (stackReq != null) com.subspace.stickerlab.data.MoreMotionSpecs.SCENE_NAMES else com.subspace.stickerlab.data.MoreMotionSpecs.useless(ui.selected?.id == AnimDoc.CAMERA_ID),
+                        onTry = if (stackReq == null) vm::tryMotion else { nm ->
                             if (nm in NodeMotion.NOT_IN_STACK) vm.showMessage("Motions that follow a target, paths and bones can't go in a Motion stack.")
                             else if (nm !in stackReq.added && nm != moTried) { stackReq.onTry(moTried, nm); moTried = nm }
                         },

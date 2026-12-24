@@ -14,10 +14,11 @@ class NodeFitTest {
         assertFalse(converts(ST.MATRIX, ST.IMAGE)); assertFalse(converts(ST.FLOAT, ST.MATRIX)); assertFalse(converts(ST.IMAGE, ST.MATRIX))
     }
 
-    @Test fun effectStackTakesANumberConverted() {
+    @Test fun effectStackTakesAnImageAndNumbers() {
         val stack = NodeLib.def(NodeLib.EFFECTS)!!
         assertEquals(NodeFit.FIT, nodeFit(stack, ST.IMAGE))
-        assertEquals(NodeFit.CONNECTABLE, nodeFit(stack, ST.FLOAT))
+        // (its Zoom and Offset)
+        assertEquals(NodeFit.FIT, nodeFit(stack, ST.FLOAT))
         assertEquals(NodeFit.CONNECTABLE, nodeFitOut(stack, ST.FLOAT))
     }
 

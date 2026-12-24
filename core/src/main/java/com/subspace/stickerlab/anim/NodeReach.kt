@@ -92,9 +92,16 @@ object NodeReach {
                 is NodeStage.Field -> field(st.v)
                 is NodeStage.Blur -> image(st.src) + 2f * max(vals[st.rx], vals[st.ry])
                 is NodeStage.Shader -> image(st.srcs[0])
-                is NodeStage.Stack -> image(st.src) + EffectReach.of(
-                    EffectDrives.apply(m, st.node, (m.graph ?: NodeDefaults.graph).node(st.node)?.mods.orEmpty().filter { it.on }, st.ov, vals).filter { it.opacity > 0f }, s, half,
-                )
+                is NodeStage.Stack -> {
+                    val r = image(st.src) + EffectReach.of(
+                        EffectDrives.apply(m, st.node, (m.graph ?: NodeDefaults.graph).node(st.node)?.mods.orEmpty(), st.ov, vals).filter { it.opacity > 0f }, s, half,
+                    )
+                    // the node's Zoom and Offset move what reaches out (and the box itself)
+                    val z = if (st.zoom < 0) 1f else vals[st.zoom].coerceIn(0.05f, 10f)
+                    val w = box[2] - box[0]
+                    val off = if (st.ox < 0) 0f else max(kotlin.math.abs(vals[st.ox]), kotlin.math.abs(vals[st.oy])) * w
+                    max(0f, r * z + (z - 1f) * w / 2f) + off
+                }
                 null -> 0f
             }
         }

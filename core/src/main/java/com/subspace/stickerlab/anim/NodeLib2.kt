@@ -495,7 +495,11 @@ object NodeLib2 {
             },
             NodeDef(
                 NodeLib.EFFECTS, "Effect stack", NodeCat.SPECIAL, "Runs effects on an image, in order, as an element's effects run on it (Glow, Outline, Pixelate…). Each has its own settings; with none the image passes as it is.",
-                listOf(iIn()), listOf(iOut()),
+                listOf(
+                    iIn(), fIn("zoom", "Zoom", 1f, 0.05f, 10f, uniform = true),
+                    fIn("offx", "Offset X", 0f, -5f, 5f, uniform = true), fIn("offy", "Offset Y", 0f, -5f, 5f, uniform = true),
+                ),
+                listOf(iOut()),
             ) {
                 outImg("image") { stack(img("image")) }
             },

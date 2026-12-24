@@ -98,6 +98,7 @@ enum class FxPage(val label: String, val tab: Int, val short: String = label) {
     FX_DEFORM("Deform", FxTab.EFFECTS, "Warp"),
     FX_GLITCH("Glitch", FxTab.EFFECTS),
     FX_MOMENTS("Transitions", FxTab.EFFECTS, "In/Out"),
+    FX_DEPTH("Depth", FxTab.EFFECTS),
 
     // Decals tab
     DC_WEAR("Face & wear", FxTab.DECALS, "Face"),
@@ -179,6 +180,11 @@ enum class FxCat(val label: String, val page: FxPage) {
     TRANSITION_BREAK("Break apart & pop", FxPage.FX_MOMENTS),
     CAMERA("Camera", FxPage.FX_MOMENTS),
     MEME("Meme", FxPage.FX_MOMENTS),
+    // Effects › Depth: by how far away things are ([com.subspace.stickerlab.anim.DepthFx])
+    DEPTH_FOCUS("Focus & haze", FxPage.FX_DEPTH),
+    DEPTH_LIGHT("Light between layers", FxPage.FX_DEPTH),
+    DEPTH_LOOK("Looks by distance", FxPage.FX_DEPTH),
+    DEPTH_MOVE("Moving in depth", FxPage.FX_DEPTH),
 
     // Decals tab: things drawn on their own (props, marks, badges) that do not fill the frame
     DECAL_FACE("Face & eyes", FxPage.DC_WEAR),
@@ -820,6 +826,26 @@ object FxCategories {
             POLAROID_STACK_EDGE, STICKER_SHEET_BORDER, SPROCKET_ROLL, COBWEB_CORNERS, IVY_FRAME, CURTAIN_SIDES, CREDITS_BAR,
             BARCODE_SCAN, MINIMAP_CORNER, RADAR_SWEEP_SCREEN, QUEST_BANNER, CAPTURE_CORNERS,
         )
+        put(
+            FxCat.DEPTH_FOCUS,
+            DEPTH_FIELD, DEPTH_FOCUS_PULL, DEPTH_BOKEH, DEPTH_MINIATURE, DEPTH_FOG, DEPTH_FOG_ROLL,
+            DEPTH_GROUND_MIST, DEPTH_UNDERWATER, DEPTH_HEAT_HAZE, DEPTH_MISTY_LAYERS,
+        )
+        put(
+            FxCat.DEPTH_LIGHT,
+            DEPTH_RIM, DEPTH_CONTACT, DEPTH_BACK_GLOW, DEPTH_SHADOWS, DEPTH_LAMP, DEPTH_SHAFTS,
+            DEPTH_NEON, DEPTH_FLASHLIGHT, DEPTH_LIGHTNING, DEPTH_SCAN, DEPTH_SONAR,
+        )
+        put(
+            FxCat.DEPTH_LOOK,
+            DEPTH_VIEW, DEPTH_GRADE, DEPTH_OUTLINE, DEPTH_HATCH, DEPTH_COLOR_POP, DEPTH_PIXELATE,
+            DEPTH_HALFTONE, DEPTH_ANAGLYPH, DEPTH_RAINBOW, DEPTH_PAPER, DEPTH_THERMAL, DEPTH_HOLOGRAM,
+        )
+        put(
+            FxCat.DEPTH_MOVE,
+            DEPTH_WIGGLE, DEPTH_DOLLY, DEPTH_TWIST, DEPTH_REVEAL, DEPTH_DISSOLVE, DEPTH_RUSH,
+            DEPTH_SHOCKWAVE, DEPTH_GLITCH,
+        )
     }
 
     /** The menu category of effect [t]: an explicit pick, else from its render group. */
@@ -874,6 +900,7 @@ enum class MotionPage(val label: String, val tab: Int, val short: String = label
     MO_FLOAT("Float & fly", MotionTab.MOTIONS, "Fly"),
     MO_MOOD("Moods & gestures", MotionTab.MOTIONS, "Mood"),
     MO_DANCE("Dance & action", MotionTab.MOTIONS, "Dance"),
+    MO_DEPTH("Depth", MotionTab.MOTIONS),
 
     // Special tab
     SP_TARGET("Target", MotionTab.SPECIAL),
@@ -980,6 +1007,10 @@ object MotionCategories {
             MotionPage.MO_DANCE,
         ),
         MotionCat("Fight & sport", listOf("karate", "lunge", "hammer", "boxing", "swat", "zap"), MotionPage.MO_DANCE),
+        // Depth: seen through the camera's field of view
+        MotionCat("Near & far", listOf("depthFloat", "depthBounce", "depthShake"), MotionPage.MO_DEPTH),
+        MotionCat("Through depth", listOf("depthFly", "depthOrbit", "depthTunnel"), MotionPage.MO_DEPTH),
+        MotionCat("Whole scene", listOf("layerWave", "layerUnfold", "parallaxSway"), MotionPage.MO_DEPTH),
         // not motions of their own: they follow or aim at a target (Special tab)
         MotionCat("Follow & aim", listOf("lookAt", "constrain", "eyeFollow", "leanTo", "stretchTo", "leash"), MotionPage.SP_TARGET),
         MotionCat("React to a target", listOf("avoid", "attract", "proximity"), MotionPage.SP_TARGET),

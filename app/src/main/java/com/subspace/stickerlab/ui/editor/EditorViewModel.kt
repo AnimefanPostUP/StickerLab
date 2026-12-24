@@ -77,6 +77,7 @@ import java.util.concurrent.atomic.AtomicIntegerArray
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.coroutines.cancellation.CancellationException
@@ -1795,15 +1796,31 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         discardTry()
         val el = _ui.value.selected ?: return
         if (el.motion.has(name)) return
+        if (needsDepth(el, name)) {
+            depthBefore = _ui.value.doc.camera to _ui.value.cameraView
+            update { d -> com.subspace.stickerlab.anim.DepthMotions.shownBy(d, name) }
+            setCameraView(true)
+        }
         update { d -> d.updateElement(el.id) { it.copy(motion = it.motion.added(name)) } }
         _playing.value = true
         _trying.value = el.id to "mo:$name"
     }
 
+    /** The camera and the preview's camera view before a depth motion being tried switched them on; null = it did not. */
+    private var depthBefore: Pair<Element, Boolean>? = null
+
+    /** Motion [name] on [el] moves in depth, seen only through the camera's field of view. */
+    private fun needsDepth(el: Element, name: String): Boolean = com.subspace.stickerlab.anim.DepthMotions.handles(name) &&
+        !(el.kind == ElementKind.PARTICLES && el.motionSpace == com.subspace.stickerlab.data.ModSpace.PER_PARTICLE)
+
+    private fun tellDepthOn() = showMessage("Turned on the camera's field of view, so you can see the depth (Layers › Depth).")
+
     /** The effect / motion tried is kept (one undo step). */
     fun keepTry() {
         val t = _trying.value ?: return
         _trying.value = null
+        depthBefore?.let { (cam, _) -> if (!cam.visible || cam.lensValue("fov") <= 0f) tellDepthOn() }
+        depthBefore = null
         com.subspace.stickerlab.anim.CpuTry.target = null
         commit()
         if (t.second.startsWith("st:")) return
@@ -1823,6 +1840,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 else e.copy(motion = e.motion.removed(what.removePrefix("mo:")))
             }
         }
+        // a depth motion switched the camera's field of view on
+        depthBefore?.let { (cam, view) ->
+            update { d -> d.updateElement(AnimDoc.CAMERA_ID) { it.copy(visible = cam.visible, lens = cam.lens) } }
+            setCameraView(view)
+        }
+        depthBefore = null
     }
 
     /** The type of the effect being tried (for marking it in the menu). */
@@ -4427,6 +4450,57 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- the layers as planes (Layers › Depth, the upper screen split) ---------------------------------
+
+    private val _planePictures = MutableStateFlow<Map<String, android.graphics.Bitmap>>(emptyMap())
+    /** Every drawn layer alone, as big as the frame ([PLANE_PX]), at the playhead (while playing: where it was last). */
+    internal val planePictures: StateFlow<Map<String, android.graphics.Bitmap>> = _planePictures.asStateFlow()
+    private var planeJob: Job? = null
+
+    /** What the planes' pictures are drawn from: the scene without its depths and camera, so moving a layer in depth draws nothing again. */
+    private data class PlaneScene(val doc: AnimDoc, val frame: Int, val images: Int)
+
+    /** Keeps [planePictures] up to date while the planes view is open. */
+    fun showPlanes(on: Boolean) {
+        planeJob?.cancel()
+        planeJob = null
+        if (!on) { _planePictures.value = emptyMap(); return }
+        planeJob = viewModelScope.launch(Dispatchers.Default) {
+            var last: AnimDoc? = null
+            var flat: AnimDoc? = null
+            var frame = _index.value
+            kotlinx.coroutines.flow.combine(_ui, _index, _playing, _frame) { u, i, p, _ ->
+                if (!p) frame = i
+                if (u.doc !== last) {
+                    last = u.doc
+                    flat = u.doc.copy(
+                        elements = u.doc.elements.map { if (it.transform.depth == 0f) it else it.copy(transform = it.transform.copy(depth = 0f)) },
+                        camera = u.doc.camera.let { c -> c.copy(mods = emptyList(), zeroAt = null, lens = emptyMap()) },
+                    )
+                }
+                PlaneScene(flat!!, frame, imagesVersion)
+            }.distinctUntilChanged().collectLatest { p ->
+                // a slider being dragged: wait for a short pause
+                delay(120)
+                val doc = p.doc
+                if (previews.isEmpty() && doc.elements.any { it.isSticker }) return@collectLatest
+                val r = FrameRenderer(PLANE_PX, allowGpu = false)
+                val have = LinkedHashMap(_planePictures.value)
+                val ids = doc.drawOrder().filter { it.kind.draws && doc.shown(it) }.map { it.id }
+                have.keys.retainAll(ids.toSet())
+                for (id in ids) {
+                    kotlinx.coroutines.yield()
+                    have[id] = runCatching { r.render(previewCache, doc.copy(solo = setOf(id)), p.frame, doc.output.frames, cameraView = false) }.getOrNull() ?: continue
+                    _planePictures.value = have.toMap()
+                }
+                _planePictures.value = have.toMap()
+            }
+        }
+    }
+
+    /** Dragging in the planes view: layer [id] (null: the camera's zero depth) [by] nearer (−) or further away (+). */
+    fun moveInDepth(id: String?, by: Float) = update { movedInDepth(it, id, by) }
+
     // ---- the node side preview (a node's result beside the scene, the upper screen split) ------
 
     /** The node shown in the side preview: node [node] of Node effect [modId] on [elId]. */
@@ -4438,6 +4512,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val _sideFrame = MutableStateFlow<ImageBitmap?>(null)
     /** The split preview's picture: the whole frame at the playhead with the Node effect showing the node (as the preview draws it). */
     val sideFrame: StateFlow<ImageBitmap?> = _sideFrame.asStateFlow()
+    private val PLANE_PX = 256
     private var sideJob: Job? = null
     private var sideRenderer: FrameRenderer? = null
     /** Frames drawn for the current document and node (a few, so a loop plays back without drawing again). */
@@ -4529,7 +4604,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             for (n in names) {
                 if (n in motionLive) continue
                 kotlinx.coroutines.yield()
-                val doc = AnimDoc(version = 2, output = u.doc.output, elements = listOf(sp.motionElement(base, n)))
+                val doc = com.subspace.stickerlab.anim.DepthMotions.preview(n, sp.motionElement(base, n), base, AnimDoc(version = 2, output = u.doc.output))
+                    ?: AnimDoc(version = 2, output = u.doc.output, elements = listOf(sp.motionElement(base, n)))
                 val frames = runCatching { com.subspace.stickerlab.anim.FrameStrip.of(List(nf) { i -> r.render(src, doc, i, nf) }) }.getOrNull() ?: continue
                 have[n] = frames
                 motionLive += n
@@ -4543,7 +4619,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Adds motion [name] to the selected element as its last component (card open). */
     fun addMotion(name: String) {
         val el = _ui.value.selected ?: return
-        editSel { it.copy(motion = it.motion.added(name)) }
+        if (needsDepth(el, name)) {
+            // (one undo step with the camera's field of view it needs)
+            val off = _ui.value.doc.camera.let { !it.visible || it.lensValue("fov") <= 0f }
+            edit { d -> com.subspace.stickerlab.anim.DepthMotions.shownBy(d, name).updateElement(el.id) { it.copy(motion = it.motion.added(name)) } }
+            setCameraView(true)
+            if (off) tellDepthOn()
+        } else editSel { it.copy(motion = it.motion.added(name)) }
         com.subspace.stickerlab.ui.common.Folds.set("mo/${el.id}/$name", true)
     }
 

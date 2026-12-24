@@ -106,26 +106,20 @@ internal object NodeMotion {
     }
 }
 
-/** The motions of a Motion stack and "Add motion" (under its sockets). */
+/** What a Motion stack's title bar and the buttons under its list do. */
+internal class MotionStackActions(val copied: List<Pair<String, Fx>>, val paste: (() -> Unit)?, val add: () -> Unit)
+
+/** The actions of the Motion stack [lay]; also shows its own add dialog where the editor has no add menu. */
 @Composable
-internal fun MotionList(lay: NodeLayout, ed: NodeEd) {
+internal fun motionStackActions(lay: NodeLayout, ed: NodeEd): MotionStackActions {
     val stackMenu = LocalStackMotionMenu.current
-    Folds.Init()
     val n = lay.n
-    val density = LocalDensity.current.density
-    val mo = n.motion ?: MotionSettings()
-    val comps = mo.components()
+    val comps = (n.motion ?: MotionSettings()).components()
     val edit: (Boolean, (MotionSettings) -> MotionSettings) -> Unit = { live, f ->
         ed.setGraph(live) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(motion = f(it.motion ?: MotionSettings())) else it }) }
     }
-    var adding by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().claimsCanvas().onSizeChanged { NodeMotion.measured(n.id, it.height / density) }.stackDropZone(n.id, StackDrag.MOTION).padding(horizontal = 6.dp, vertical = 4.dp)) {
-        if (comps.isEmpty()) Text(
-            "No motions yet: the vector passes through.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.height(30.dp).padding(horizontal = 4.dp, vertical = 7.dp),
-        )
-        comps.forEachIndexed { i, name -> key(name) { MotionItem(n, mo, name, i, comps.size, ed, edit) } }
-        // a motion (or all motions) copied from a Motion window or another stack: pasted into this stack
+    var adding by remember(n.id) { mutableStateOf(false) }
+    // a motion (or all motions) copied from a Motion window or another stack: pasted into this stack
         val copied = com.subspace.stickerlab.data.LabClipboard.get(androidx.compose.ui.platform.LocalContext.current).slots.collectAsState().value[com.subspace.stickerlab.data.ClipKind.MOTION]
             ?.firstOrNull()?.let { e ->
                 when {
@@ -134,43 +128,44 @@ internal fun MotionList(lay: NodeLayout, ed: NodeEd) {
                     else -> emptyList()
                 }
             }.orEmpty()
-        if (copied.isNotEmpty()) Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(nodeCorners(8f))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
-                .clickable {
-                    edit(false) { mo -> copied.fold(mo) { acc, (nm, f) -> (if (nm in acc.components()) acc else acc.added(nm)).withFx(nm, f) } }
-                    copied.forEach { Folds.set(NodeMotion.foldKey(n, it.first), true) }
-                },
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(Icons.Filled.ContentPaste, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(4.dp))
-            Text(if (copied.size == 1) "Paste ${NodeMotion.label(copied[0].first)}" else "Paste ${copied.size} motions", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp).height(30.dp).clip(nodeCorners(8f))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(8f))
-                .clickable {
-                    // the Motion tab's add menu when the editor offers it; else a dialog
-                    if (stackMenu != null) stackMenu(MotionStackReq(
-                        comps.toSet(),
-                        // one edit: the one tried before out, this one in (two would start from the same graph)
-                        onTry = { prev, name -> edit(true) { mo -> (prev?.let { mo.removed(it) } ?: mo).added(name) } },
-                        onUntry = { name -> edit(true) { it.removed(name) } },
-                        onKeep = { name -> Folds.set(NodeMotion.foldKey(n, name), true); ed.commit() },
-                    )) else adding = true
-                },
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(Icons.Filled.Add, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(4.dp))
-            Text("Add motion", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-        }
-    }
+    val paste: (() -> Unit)? = if (copied.isEmpty()) null else ({
+        edit(false) { mo -> copied.fold(mo) { acc, (nm, f) -> (if (nm in acc.components()) acc else acc.added(nm)).withFx(nm, f) } }
+        copied.forEach { Folds.set(NodeMotion.foldKey(n, it.first), true) }
+    })
     if (adding) MotionPicker(comps.toSet(), onDismiss = { adding = false }) { name ->
         adding = false
         Folds.set(NodeMotion.foldKey(n, name), true)
         edit(false) { it.added(name) }
+    }
+    return MotionStackActions(copied, paste) {
+        // the Motion tab's add menu when the editor offers it; else a dialog
+        if (stackMenu != null) stackMenu(MotionStackReq(
+            comps.toSet(),
+            // one edit: the one tried before out, this one in (two would start from the same graph)
+            onTry = { prev, name -> edit(true) { mo -> (prev?.let { mo.removed(it) } ?: mo).added(name) } },
+            onUntry = { name -> edit(true) { it.removed(name) } },
+            onKeep = { name -> Folds.set(NodeMotion.foldKey(n, name), true); ed.commit() },
+        )) else adding = true
+    }
+}
+
+/** The motions of a Motion stack (under its sockets); adding and pasting are on its title bar. */
+@Composable
+internal fun MotionList(lay: NodeLayout, ed: NodeEd) {
+    Folds.Init()
+    val n = lay.n
+    val density = LocalDensity.current.density
+    val mo = n.motion ?: MotionSettings()
+    val comps = mo.components()
+    val edit: (Boolean, (MotionSettings) -> MotionSettings) -> Unit = { live, f ->
+        ed.setGraph(live) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(motion = f(it.motion ?: MotionSettings())) else it }) }
+    }
+    Column(Modifier.fillMaxWidth().claimsCanvas().onSizeChanged { NodeMotion.measured(n.id, it.height / density) }.stackDropZone(n.id, StackDrag.MOTION).padding(horizontal = 6.dp, vertical = 4.dp)) {
+        if (comps.isEmpty()) Text(
+            "No motions yet (+ above): the vector passes through.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp),
+        )
+        comps.forEachIndexed { i, name -> key(name) { MotionItem(n, mo, name, i, comps.size, ed, edit) } }
     }
 }
 
@@ -276,7 +271,7 @@ private fun MotionPicker(added: Set<String>, onDismiss: () -> Unit, onPick: (Str
                     "Motions that follow a target, paths and bones can't go in a Motion stack.", fontSize = 11.sp, color = Color(0xFFE5484D), modifier = Modifier.padding(bottom = 4.dp),
                 )
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                    AddMotionGrid(emptyMap(), added, allPages = true, query = query) { name ->
+                    AddMotionGrid(emptyMap(), added, allPages = true, query = query, hidden = MoreMotionSpecs.SCENE_NAMES) { name ->
                         if (name in NodeMotion.NOT_IN_STACK || name in added) refused = name in NodeMotion.NOT_IN_STACK else onPick(name)
                     }
                 }

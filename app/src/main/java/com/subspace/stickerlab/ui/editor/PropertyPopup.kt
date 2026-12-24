@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -169,7 +170,8 @@ fun PropertyPopupContent(
             val on = doc.element(elId)?.mod(modId)?.graph?.exposed?.contains(key) == true
             FilterChip(
                 on, { vm.toggleNodeExposed(elId, modId, key) },
-                label = { Text("⇱ In effect", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+                label = { Text("Pin", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+                leadingIcon = { Icon(Icons.Filled.PushPin, "Pin: also in the Effects tab", Modifier.size(16.dp)) },
             )
         }
         if (ranged) FilterChip(

@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -287,10 +288,10 @@ internal class NodeLayout(
         if (pill) return if (ins.any { it.key == key }) Offset(n.x, n.y + h / 2) else null
         if (inSide != NodeSides.LEFT) return ins.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { edge(inSide, it, ins.size) }
         if (n.collapsed) return if (ins.any { it.key == key }) Offset(n.x, n.y + HEAD / 2) else null
-        // an Effect stack's driven value: level with its slider in the list (its effect folded: its bar)
+        // an Effect stack's driven value: level with its slider in the list. Not shown there (its effect
+        // folded, another category picked): no socket, unless a wire is in it (that ends at the effect's bar)
         if (stack && NodeStack.isDriveSock(key) && side.none { it.key == key } && ins.any { it.key == key }) {
-            val mod = key.split('~').getOrNull(1)
-            val y = NodeStack.rowY(n.id, key) ?: mod?.let { NodeStack.rowY(n.id, NodeStack.barKey(it)) } ?: 18f
+            val y = NodeStack.sockY(n, key, key in wired) ?: return null
             return Offset(n.x, n.y + listTop + y)
         }
         side.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { j ->
@@ -370,7 +371,7 @@ internal class NodeLayout(
             val ins = def.visibleInputs { k -> prop(n.id, k) }.let { all ->
                 if (n.type == NodeLib.EFFECTS && !NodeStack.socketsInList(n)) all.filter { !NodeStack.isDriveSock(it.key) || wired?.invoke(it.key) == true } else all
             }
-            val w = if (n.type in MathStack.TYPES) ins.filter { wired?.invoke(it.key) == true }.map { it.key }.toSet() else emptySet()
+            val w = if (n.type in MathStack.TYPES || n.type == NodeLib.EFFECTS) ins.filter { wired?.invoke(it.key) == true }.map { it.key }.toSet() else emptySet()
             return NodeLayout(n, def, props, extra, def.outs, ins, w)
         }
     }
@@ -677,6 +678,8 @@ internal fun SocketDot(
 internal fun Modifier.cardAt(screen: () -> Offset, zoom: () -> Float, density: Float, pad: Float, w: Float): Modifier = this
     .offset { val s = screen(); IntOffset((s.x - pad * density * zoom()).roundToInt(), s.y.roundToInt()) }
     .graphicsLayer { scaleX = zoom(); scaleY = zoom(); transformOrigin = TransformOrigin(0f, 0f) }
+    // (as tall as it is: the canvas's height would cut a tall card off)
+    .wrapContentHeight(Alignment.Top, unbounded = true)
     .width((w + 2 * pad).dp)
 
 /** How many fingers are on the node canvas (the canvas counts them before its cards see a move; one canvas is shown at a time). */
@@ -825,6 +828,7 @@ internal fun NodeCard(
                 } else if (ed.graph().view == n.id) androidx.compose.material3.Icon(Icons.Filled.Visibility, "Previewed", Modifier.size(15.dp), tint = Color.White)
                 if (picked) androidx.compose.material3.Icon(Icons.Filled.CheckCircle, "Selected", Modifier.padding(start = 2.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
                 else {
+                    if (lay.mostack) motionStackActions(lay, ed).let { StackBarButtons("motion", it.paste, it.add) }
                     if (n.type != NodeLib.VIEWER) Text(
                         if (n.collapsed) "▸" else "▾", fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.clickable { ed.setGraph(false) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(collapsed = !it.collapsed) else it }) } }.padding(horizontal = 4.dp),

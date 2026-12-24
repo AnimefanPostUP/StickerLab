@@ -115,26 +115,35 @@ class LocalPivots(private val frame: Float) : PivotResolver {
  * Returns the horizontal wrap offset of a roll (frame pixels).
  */
 object Motion {
+    private val DEPTH = com.subspace.stickerlab.data.MoreMotionSpecs.DEPTH_NAMES + com.subspace.stickerlab.data.MoreMotionSpecs.SCENE_NAMES
+
+    /** Motion [fx]'s own time at loop time [t]: shifted, held in poses, inside its time window, shaped by its speed curve. */
+    fun timeOf(fx: Fx, t: Float): Float {
+        var tt = shifted(t, fx.offset)
+        // stop-motion: held poses
+        val poses = fx.v("poses").roundToInt()
+        if (poses > 0) tt = floor(tt * poses) / poses
+        // a time window: the whole motion runs inside it, before and after it rests at its start
+        val w0 = fx.v("win0", 0f); val w1 = fx.v("win1", 1f)
+        if (w0 > 0f || w1 < 1f) tt = if (w1 <= w0 || tt < w0 || tt >= w1) 0f else (tt - w0) / (w1 - w0)
+        return fx.timing.warp(tt, abs(fx.speed).coerceAtLeast(1))
+    }
+
+    /** How much of motion [fx] there is at loop time [t] (it may fade in and out over the loop). */
+    fun envelope(fx: Fx, t: Float): Float = 1f - fx.v("fade").coerceAtLeast(0f) * (0.5f + 0.5f * cos(TAU * t))
+
     /**
      * [tr] = the element's placement, for Linear Path and Recorded (offsets in the parent's space);
-     * null = without them (per-particle motion).
+     * null = without them (per-particle motion). [flat] = no camera shows the depth of the motions
+     * that move in depth ([DepthMotions]): it is shown as size.
      */
     fun compute(
         mo: MotionSettings, tIn: Float, s: Float, hw: Float, hh: Float, pivots: PivotResolver, m: Matrix,
-        tr: com.subspace.stickerlab.data.Transform? = null,
+        tr: com.subspace.stickerlab.data.Transform? = null, flat: Boolean = false,
     ): Float {
         m.reset()
         // every motion runs on its own time, shaped by its speed curve (per cycle or per loop)
-        fun tw(fx: Fx): Float {
-            var tt = shifted(tIn, fx.offset)
-            // stop-motion: held poses
-            val poses = fx.v("poses").roundToInt()
-            if (poses > 0) tt = floor(tt * poses) / poses
-            // a time window: the whole motion runs inside it, before and after it rests at its start
-            val w0 = fx.v("win0", 0f); val w1 = fx.v("win1", 1f)
-            if (w0 > 0f || w1 < 1f) tt = if (w1 <= w0 || tt < w0 || tt >= w1) 0f else (tt - w0) / (w1 - w0)
-            return fx.timing.warp(tt, abs(fx.speed).coerceAtLeast(1))
-        }
+        fun tw(fx: Fx): Float = timeOf(fx, tIn)
         if (!mo.on) return 0f
         val center = PointF(0f, 0f)
         val bottom = PointF(0f, hh)
@@ -147,9 +156,8 @@ object Motion {
             // how much of the motion's move / turn / scale is applied: its change is weighted afterwards
             val weights = if (name == "path" || name == "recorded") null else mo.fx(name).let { f0 ->
                 // fades in and out over the loop: its weight follows
-                val fade = f0.v("fade")
-                if (fade <= 0f) f0 else {
-                    val env = 1f - fade * (0.5f + 0.5f * cos(TAU * tIn))
+                if (f0.v("fade") <= 0f) f0 else {
+                    val env = envelope(f0, tIn)
                     f0.copy(wMove = f0.wMove * env, wRotate = f0.wRotate * env, wScale = f0.wScale * env)
                 }
             }.takeUnless { it.fullWeights }
@@ -437,6 +445,11 @@ object Motion {
                 in TargetMotions.NAMES -> {
                     val fx = mo.fx(name)
                     if (fx.on) TargetMotions.apply(name, fx, tw(fx), s, hw, hh, m, if (MoreMotions.anchored(fx)) pv(fx, center) else null)
+                }
+                // motions in depth: the depth itself is the camera's ([SceneEval.cameraViewFor])
+                in DEPTH -> {
+                    val fx = mo.fx(name)
+                    if (fx.on) DepthMotions.apply(name, fx, tw(fx), s, hh, m, if (MoreMotions.anchored(fx)) pv(fx, center) else null, flat) { d -> pv(fx, d) }
                 }
                 else -> if (MoreMotions.handles(name)) {
                     val fx = mo.fx(name)

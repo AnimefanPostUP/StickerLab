@@ -188,7 +188,20 @@ Nodes that read the scene rather than the picture. Their `GNode.ref` is picked o
   for this run (below).
   An imported shader (`ModType.SHADER_FX`, `docs/shader-import.md`) can sit in a stack like any effect: its settings come from `VisualMod.spec` (dynamic per mod), so they get driven-value sockets too; it is picked with "Import shader…" in the stack's add dialog.
 
-**Driven effect values** (`anim/EffectDrives.kt`). Every number value of every effect in an Effect stack card has an input socket (no toggle; `EffectDrives.of`);
+The card shows each effect's settings behind the Effects tab's category buttons (on the right here: the sockets are on the left), two to a row (text, gradient, curves, placement,
+timing, time offset, mixing). Camera static is the whole Node effect's; "Works on" is left out, as a stack runs on
+an image. Switches have sockets too (on while the input is over 0.5): the effect's own, Effect on, Shape only and
+Repeat elements.
+
+The Effect stack and Motion stack add (green +) and paste from their title bar; a long list scrolls. A value's popup
+has **Pin** (show it in the Effects tab too), also for a stacked effect's settings.
+
+Only settings that are on screen have a socket (one with a wire in keeps it, at the effect's bar).
+
+The node itself has **Zoom** and **Offset X / Y** inputs: its result (picture and effects) scaled around the
+anchor and moved (1 = the element's size), also per Repeat pass.
+
+**Driven effect values** (`anim/EffectDrives.kt`). Every number and switch of every effect in an Effect stack card has an input socket (no toggle; `EffectDrives.of`);
 it only does something once wired (`EffectDrives.active`). `GNode.drive` is only read from older files. The socket is a factor
 0..1, where 0 = the effect's own value and 1 = its "to" value (a node value, shown under the effect's
 value while driven). The effects themselves are not changed.
@@ -238,7 +251,7 @@ if (!NodeGpu.run(this, plan, env, vals, c)) NodeCpu.run(this, plan, env, vals, c
   When the Output's **Depth shift** differs between the passes and the camera's depth is on, the copies
   are parallax layers: `NodeCopies` (NodeFx.kt) makes one `DrawItem` per pass, each drawing only its
   pass (`NodeCopies.PASS`) through the camera's view at that depth. Effects after it then run on each
-  copy by itself. They keep the order the Repeat node says (On top), whatever their depths; the
+  copy by itself. Nearer copies cover farther ones; the Repeat node's On top only orders equal depths. The
   element itself (blends other than Replace) is drawn with one of them.
 - **Room around the element** (`anim/NodeReach.kt`, used by `EffectReach` for `NODE_FX`): how far
   the graph moves the element's picture. For every read of a layer-like image it tries to write

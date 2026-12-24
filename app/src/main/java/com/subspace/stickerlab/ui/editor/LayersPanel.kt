@@ -1,7 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.material.icons.filled.LibraryAdd
 import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.material.icons.filled.Category
@@ -617,23 +616,20 @@ fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel
     }
 }
 
-/** Green of the hierarchies' + (add an element). */
-private val ADD_GREEN = androidx.compose.ui.graphics.Color(0xFF2E7D32)
-
-/** A hierarchy's button for a new element, just its [icon]: white on [color]. */
+/** A hierarchy's button: just its [icon] in [color], as the node editor's. */
 @Composable
-private fun AddPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, modifier: Modifier, color: Color = ADD_GREEN, onClick: () -> Unit) {
+private fun AddPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, modifier: Modifier, color: Color = ACT_LINK, onClick: () -> Unit) {
     Box(
-        modifier.clip(RoundedCornerShape(17.dp)).background(color.copy(alpha = if (enabled) 1f else 0.35f)).clickable(enabled = enabled, onClick = onClick),
+        modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, Modifier.size(18.dp), tint = Color.White.copy(alpha = if (enabled) 1f else 0.6f)) }
+    ) { Icon(icon, label, Modifier.size(22.dp), tint = color.copy(alpha = if (enabled) 1f else 0.35f)) }
 }
 
 /** Duplicates the selected element with its content (not the Camera), in the color copying has everywhere. */
 @Composable
 private fun DuplicatePill(ui: EditorUi, vm: EditorViewModel, modifier: Modifier) {
     val sel = ui.selected?.takeIf { it.id != AnimDoc.CAMERA_ID }
-    AddPill(Icons.Filled.LibraryAdd, "Duplicate the selected element", sel != null, modifier, androidx.compose.ui.graphics.lerp(ACT_COPY, Color.Black, 0.3f)) { sel?.let { vm.duplicateElement(it.id) } }
+    AddPill(Icons.Filled.ContentCopy, "Duplicate the selected element", sel != null, modifier, ACT_COPY) { sel?.let { vm.duplicateElement(it.id) } }
 }
 
 /**

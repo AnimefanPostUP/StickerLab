@@ -638,6 +638,10 @@ private fun ModCard(
         androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalFoldGroup provides boxKeys) {
         val hideDescription = vm.appPrefs.settings.collectAsState().value.hideFxDescriptions
         if (spec.description.isNotEmpty() && !hideDescription) Hint(spec.description)
+        if (m.type in com.subspace.stickerlab.anim.DepthFx.TYPES && !hideDescription) Hint(
+            if (elId == com.subspace.stickerlab.data.AnimDoc.CAMERA_ID) "Goes by how far away each layer is (Layers › Depth): their spacing and own depths; the field of view can stay off."
+            else "On an element it works as if the element were round. For the whole scene and its layers, add it to the camera.",
+        )
         // the settings in boxes by what they change (open / closed remembered per effect type)
         val shownParams = spec.params.filter { p -> m.type != ModType.GRAB_PASS && p.visible?.invoke { k -> m.p(k) } != false }
         // a border's "Cut off outside": with the mixing options (how it is combined with the frame)
@@ -788,17 +792,17 @@ private fun ModCard(
 }
 
 /** Effect [m] of [el] sits on the screen: the camera does not move it. */
-private fun isCameraStatic(m: VisualMod, el: com.subspace.stickerlab.data.Element?): Boolean =
+internal fun isCameraStatic(m: VisualMod, el: com.subspace.stickerlab.data.Element?): Boolean =
     if (el != null) com.subspace.stickerlab.anim.ScreenDefault.on(m, el) else com.subspace.stickerlab.anim.ScreenDefault.on(m, ElementKind.STICKER)
 
 /** [m] with that set to [on] (nothing stored where it is so by default). */
-private fun withCameraStatic(m: VisualMod, el: com.subspace.stickerlab.data.Element?, on: Boolean): VisualMod {
+internal fun withCameraStatic(m: VisualMod, el: com.subspace.stickerlab.data.Element?, on: Boolean): VisualMod {
     val def = if (el != null) com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, el) else com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, ElementKind.STICKER)
     return m.copy(screen = if (on == def) null else on)
 }
 
 /** The boxes an effect's settings are sorted into (see [fxSection]). */
-private enum class FxSection { LOOK, COLOR, PLACE, MOTION }
+internal enum class FxSection { LOOK, COLOR, PLACE, MOTION }
 
 private val COLOR_KEYS = setOf(
     "tint", "hue", "hueVar", "saturation", "brightness", "contrast", "rainbow", "temperature", "vibrance", "gamma",
@@ -871,7 +875,7 @@ private fun GrabSettings(m: VisualMod, elId: String, doc: com.subspace.stickerla
     }
 }
 
-private fun fxSection(key: String, label: String): FxSection {
+internal fun fxSection(key: String, label: String): FxSection {
     when (key) {
         in COLOR_KEYS -> return FxSection.COLOR
         in PLACE_KEYS -> return FxSection.PLACE
@@ -938,6 +942,10 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.REPEAT -> Icons.Filled.AutoAwesomeMosaic
     FxCat.TRANSITION -> Icons.Filled.SwapHoriz
     FxCat.CAMERA -> Icons.Filled.PhotoCamera
+    FxCat.DEPTH_FOCUS -> Icons.Filled.CenterFocusStrong
+    FxCat.DEPTH_LIGHT -> Icons.Filled.LightMode
+    FxCat.DEPTH_LOOK -> Icons.Filled.Palette
+    FxCat.DEPTH_MOVE -> Icons.Filled.Waves
     FxCat.DECAL_FACE -> Icons.Filled.Face
     FxCat.DECAL_HEAD -> Icons.Filled.EmojiEvents
     FxCat.DECAL_WEAR -> Icons.Filled.Checkroom
@@ -998,6 +1006,7 @@ fun pageIcon(p: FxPage): ImageVector = when (p) {
     FxPage.FX_DEFORM -> Icons.Filled.Waves
     FxPage.FX_GLITCH -> Icons.Filled.BrokenImage
     FxPage.FX_MOMENTS -> Icons.Filled.SwapHoriz
+    FxPage.FX_DEPTH -> Icons.Filled.Layers
     FxPage.DC_WEAR -> Icons.Filled.Face
     FxPage.DC_AROUND -> Icons.Filled.AutoAwesome
     FxPage.DC_SIGNS -> Icons.Filled.ChatBubble
@@ -1481,7 +1490,7 @@ private val CheckerBrush = androidx.compose.ui.graphics.Brush.linearGradient(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GradientVariableRow(m: com.subspace.stickerlab.data.VisualMod, elId: String, vm: EditorViewModel) {
+internal fun GradientVariableRow(m: com.subspace.stickerlab.data.VisualMod, elId: String, vm: EditorViewModel) {
     val doc = vm.ui.collectAsState().value.doc
     val vars = doc.variables.filter { it.type == com.subspace.stickerlab.data.VarType.GRADIENT }
     val global = vars.firstOrNull { it.id == m.gradientVar }
