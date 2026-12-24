@@ -32,8 +32,8 @@ half4 main(float2 p) {
     return half4(s * clamp(mask(p.x - frameOrg.x, p.y - frameOrg.y), 0.0, 1.0));
 }"""
 
-    private val RECOLORS: Map<ModType, Port> by lazy { GpuRecolorsColor.RECOLORS + GpuRecolorsMore.RECOLORS + GpuRecolorsGen.RECOLORS + GpuRecolorsCam.RECOLORS + GpuRecolorsExt1.RECOLORS + GpuRecolorsExt2.RECOLORS + GpuRecolorsExt3.RECOLORS + GpuRecolorsExt4.RECOLORS + GpuExtMisc.RECOLOR + GpuRecolorsExt5.RECOLORS + GpuRecolorsExt6.RECOLORS + GpuRecolorsExt7.RECOLORS + GpuBatch1.RECOLORS + GpuBatch2.RECOLORS + GpuBatch3.RECOLORS + GpuBatch4.RECOLORS + GpuBatch5.RECOLORS }
-    private val MASKS: Map<ModType, Port> by lazy { GpuRecolorsColor.MASKS + GpuRecolorsMore.MASKS + GpuMasksExt1.MASKS + GpuMasksExt2.MASKS + GpuRecolorsExt6.MASKS + GpuWarpsExt4.MASKS + GpuBatch1.MASKS + GpuBatch2.MASKS + GpuBatch3.MASKS + GpuBatch4.MASKS + GpuBatch5.MASKS }
+    private val RECOLORS: Map<ModType, Port> by lazy { GpuRecolorsColor.RECOLORS + GpuRecolorsMore.RECOLORS + GpuRecolorsGen.RECOLORS + GpuRecolorsCam.RECOLORS + GpuRecolorsExt1.RECOLORS + GpuRecolorsExt2.RECOLORS + GpuRecolorsExt3.RECOLORS + GpuRecolorsExt4.RECOLORS + GpuExtMisc.RECOLOR + GpuRecolorsExt5.RECOLORS + GpuRecolorsExt6.RECOLORS + GpuRecolorsExt7.RECOLORS + GpuBatch1.RECOLORS + GpuBatch2.RECOLORS + GpuBatch3.RECOLORS + GpuBatch4.RECOLORS + GpuBatch5.RECOLORS + GpuBatch6.RECOLORS + GpuBatch7.RECOLORS + GpuBatch8.RECOLORS + GpuBatch9.RECOLORS + GpuBatch10.RECOLORS + GpuBatch11.RECOLORS + GpuBatch12.RECOLORS + GpuBatch13.RECOLORS }
+    private val MASKS: Map<ModType, Port> by lazy { GpuRecolorsColor.MASKS + GpuRecolorsMore.MASKS + GpuMasksExt1.MASKS + GpuMasksExt2.MASKS + GpuRecolorsExt6.MASKS + GpuWarpsExt4.MASKS + GpuBatch1.MASKS + GpuBatch2.MASKS + GpuBatch3.MASKS + GpuBatch4.MASKS + GpuBatch5.MASKS + GpuBatch6.MASKS + GpuBatch7.MASKS + GpuBatch8.MASKS + GpuBatch9.MASKS + GpuBatch10.MASKS + GpuBatch11.MASKS + GpuBatch12.MASKS + GpuBatch13.MASKS }
 
     private fun recolorSrc(p: Port) = GpuGen.UNIFORMS + GpuGen.LIB + p.decl + "\n" +
         "float4 recolor(float4 c, float x, float y) {\n" + p.body + "\n}\n" + RECOLOR_MAIN
