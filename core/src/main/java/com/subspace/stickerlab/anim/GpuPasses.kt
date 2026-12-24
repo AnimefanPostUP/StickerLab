@@ -101,10 +101,11 @@ float blurLum(float x, float y, float r, float wtd) {
         GpuFireSmear.PORTS.entries.associate { (k, v) -> "pass $k" to src(v) } +
         GpuPassesDist.PORTS.entries.associate { (k, v) -> "pass $k" to distSrc(v) } + GpuDistance.sources() +
         (GpuPassesEdges.DIST + GpuPassesEdges.OUTLINED).entries.associate { (k, v) -> "pass $k" to distSrc(v) } + GpuPassesEdges.sources() +
-        EXTRA_DIST.entries.mapNotNull { (k, v) -> GpuPassesEdges.onRelief(v)?.let { "relief $k" to it } } + GpuChains.sources()
+        EXTRA_DIST.entries.mapNotNull { (k, v) -> GpuPassesEdges.onRelief(v)?.let { "relief $k" to it } } + GpuChains.sources() + DepthFx.sources()
 
     /** Draws [type]'s pass of the layer into [c] on the GPU; null = not ported (drawn on the CPU). */
     fun draw(fx: GpuEffects, type: ModType, g: Gx, c: Canvas): Effects.Out? {
+        DepthFx.draw(fx, type, g, c)?.let { return it }
         if (GpuFast.passes) {
             if (type == ModType.NEON_EDGES) {
                 GpuPassesEdges.neonEdges(fx, g)?.draw(c, 0f, 0f, null) ?: return null

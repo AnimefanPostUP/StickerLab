@@ -32,6 +32,8 @@ object FrameReuse {
         for (d in listOf(a, b)) {
             if (d.livePose != null || d.links.isNotEmpty()) return null
             if (d.elements.any { it.kind == ElementKind.FAKE_TIME || it.kind == ElementKind.FAKE_MOTION }) return null
+            // (the camera's depth effects: every element's depth goes by how many there are)
+            if (DepthFx.wanted(d.camera.mods)) return null
             if ((d.elements + d.camera).any { Grabs.read(it.mods).isNotEmpty() }) return null
         }
         val changed = changed(a, b) ?: return null

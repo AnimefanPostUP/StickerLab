@@ -431,6 +431,16 @@ class SceneEval(
     }
 
     /**
+     * How far away [el] is for the depth effects ([DepthPicture]): 0 = near, 0.5 = the camera's zero depth,
+     * 1 = far; with or without a field of view. Backgrounds count as further back than their place, so
+     * what stands before them does so also with the layers set close together.
+     */
+    fun depthShade(el: Element, shift: Float = 0f): Float {
+        val d = depthOf(el, filmedOrder[el.id]) + (sceneMove?.depth ?: 0f) + shift - zeroDepth + if (el.kind == ElementKind.BACKGROUND) 0.4f else 0f
+        return 0.5f + 0.5f * kotlin.math.tanh(d)
+    }
+
+    /**
      * The elements back to front as they are drawn now: the drawing order, but those that pass behind
      * and in front of others ([ElementState.pass]) with their content where their way in depth has them.
      */
@@ -1089,6 +1099,7 @@ class FrameRenderer(
         grabbing(src, doc, t, cameraView, gpu = false) { grabs ->
         val oc = Canvas(into)
         oc.drawColor(0, PorterDuff.Mode.CLEAR)
+        wantDepth = into === scene && DepthFx.wanted(camFx)
         val ev = drawScene(oc, src, doc, t, cameraView, gpu = false, target = into.takeIf { it.width == size && it.height == size })
         shrinkRoom()
         if (into === scene) {
@@ -1100,6 +1111,7 @@ class FrameRenderer(
                 tmp.recycle()
             }
             grabs.camera(camFx, ctx)
+            ctx.depth = depthSource(ev, cameraView, gpu = false)
             mods.apply(camFx, ctx)
             val fc = Canvas(out)
             fc.drawColor(0, PorterDuff.Mode.CLEAR)
@@ -1152,10 +1164,12 @@ class FrameRenderer(
             FramePerf.time("scene") { drawScene(root.canvas, src, doc, t, cameraView, gpu = true) }
         } else {
             val sc = nodes.surface(size, size)
+            wantDepth = DepthFx.wanted(camFx)
             val ev = FramePerf.time("scene") { drawScene(sc.canvas, src, doc, t, cameraView, gpu = true) }
             FramePerf.time("camera fx") {
                 val ctx = cameraContext(ev, sc.finish(), t) { tt, c, paint -> ghost.recordGhost(c, paint, src, doc, tt) }
                 grabs.camera(camFx, ctx)
+                ctx.depth = depthSource(ev, cameraView, gpu = true)
                 // a scene with a background fills the frame: distortions repeat its edge instead of leaving it blank
                 EdgeClamp.around(size, size, fillsFrame(ev)) { gpuEffects(size).apply(camFx, ctx) }.draw(root.canvas, 0f, 0f, null)
             }
@@ -1170,6 +1184,37 @@ class FrameRenderer(
         val s = nodes.surface(size, size)
         grabbing(src, doc, tt, cameraView = true, gpu = true, copies = false) { drawScene(s.canvas, src, doc, tt, cameraView = true, gpu = true) }
         s.finish().draw(c, 0f, 0f, paint)
+    }
+
+    /** The next [drawScene] also draws the depth picture ([depthLayer]). */
+    private var wantDepth = false
+    /** The depth picture being drawn along with the scene; null = none. */
+    private var depthInto: Canvas? = null
+    /** The depth picture of the last scene drawn with [wantDepth], with [GpuFx.drawn] then. */
+    private var depthLayer: Pair<Layer, Int>? = null
+    /** Draws the scene again for its depth picture ([depthSource]). */
+    private val deepRenderer by lazy { FrameRenderer(size, fixedPad, allowGpu, nodes, keepLayers, exact) }
+    private val depthPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /**
+     * The scene's depth picture for the camera's effects: every element filled with its depth over
+     * white (far), drawn along with the scene. On the GPU it holds the very nodes the scene does: once
+     * one was drawn on its own (an effect read the scene back) they are empty, and it is drawn anew.
+     */
+    private fun depthSource(ev: SceneEval, cameraView: Boolean, gpu: Boolean): () -> Layer? {
+        var kept = depthLayer
+        depthLayer = null
+        return {
+            val now = GpuFx.drawn.get()!![0]
+            kept?.takeIf { !gpu || it.second == now }?.first ?: deepRenderer.run {
+                wantDepth = true
+                val sf: Surface = if (gpu) nodes.surface(size, size) else BitmapSurface(Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888))
+                drawScene(sf.canvas, ev.source, ev.base, ev.t, cameraView, gpu)
+                sf.finish()
+                shrinkRoom()
+                depthLayer?.first.also { depthLayer = null }?.also { kept = it to GpuFx.drawn.get()!![0] }
+            }
+        }
     }
 
     /** Draws stored pictures ([GrabPass]) while an effect of this renderer runs: one for each depth of grabs reading grabs. */
@@ -1442,7 +1487,14 @@ class FrameRenderer(
         val solo = doc0.solo
         val behind = solo == null && bd.on && bd.place == PatternPlace.BEHIND
         if (behind) Patterns.draw(oc, bd, size, t, patternPaint)
-        val bundling = gpu && keepLayers && LayerCache.available
+        // the camera's depth effects: a picture of how far away everything is, drawn along
+        val deep: Surface? = if (!wantDepth || until != null) null else if (gpu) nodes.surface(size, size) else BitmapSurface(Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888))
+        wantDepth = false
+        // (a mask draws the scene up to its element while that one is drawn)
+        val outer = depthInto
+        deep?.canvas?.drawColor(android.graphics.Color.WHITE)
+        // (elements in one kept layer have no depth of their own)
+        val bundling = gpu && keepLayers && LayerCache.available && deep == null
         val drawn = ArrayList<ElementState>()
         for (el in ev.layered()) {
             if (el.id == until) break
@@ -1470,6 +1522,7 @@ class FrameRenderer(
                 // screen space effects are drawn per element after the camera: not in a bundle;
                 // nor a border that cuts off what is below it ([cutBelow]: inside a bundle it could not)
                 settled = settled,
+                depth = if (deep == null) 0f else ev.depthShade(el, copies?.let { it[k].shift } ?: 0f),
             )
         }
         var i = 0
@@ -1500,6 +1553,7 @@ class FrameRenderer(
                 val t0 = if (dbg != null) System.nanoTime() else 0L
                 val id = items[i].st.el.id
                 debugEl = id
+                depthInto = deep?.canvas
                 drawItem(oc, ev, items[i], t, gpu, keep = true, below = i > 0 || behind)
                 if (dbg != null) dbg[id] = (if (items.getOrNull(i - 1)?.st?.el?.id == id) dbg[id] ?: 0L else 0L) + System.nanoTime() - t0
                 // the frame debugger: drawn up to this element
@@ -1507,6 +1561,8 @@ class FrameRenderer(
                 i++
             }
         }
+        depthInto = outer
+        if (deep != null) depthLayer = deep.finish() to GpuFx.drawn.get()!![0]
         piece?.finish()?.draw(oc0, 0f, 0f, null)
         // what comes after (the camera's effects) is not one element's
         debugEl = null
@@ -1711,6 +1767,8 @@ class FrameRenderer(
         /** Its own evaluation and time (inside a Fake time container); null = the frame's. */
         val ev: SceneEval? = null,
         val t: Float? = null,
+        /** How far away it is (0..1, [SceneEval.depthShade]), for the depth picture. */
+        val depth: Float = 0f,
     )
 
     /** [item]'s finished layer put into [oc] (through the camera's view when it has one). */
@@ -1729,7 +1787,7 @@ class FrameRenderer(
         val got = try { drawElement(ev, st, t, gpu, keep) } finally { bgView = null; particleView = null }
         val (drawn, drawnPad) = got ?: return
         // drawn through the camera already: put in as it is
-        if (direct) return drawItem(oc, ev, DrawItem(st, item.alpha, item.blend, null, item.settled, item.ev, item.t), drawn, drawnPad, t, gpu)
+        if (direct) return drawItem(oc, ev, DrawItem(st, item.alpha, item.blend, null, item.settled, item.ev, item.t, item.depth), drawn, drawnPad, t, gpu)
         drawItem(oc, ev, item, drawn, drawnPad, t, gpu)
     }
 
@@ -1737,6 +1795,14 @@ class FrameRenderer(
     private fun drawItem(oc: Canvas, ev: SceneEval, item: DrawItem, drawn: Layer, drawnPad: Float, t: Float, gpu: Boolean) {
         val st = item.st
         val s = size.toFloat()
+        depthInto?.let { dc ->
+            depthPaint.alpha = item.alpha
+            depthPaint.colorFilter = android.graphics.PorterDuffColorFilter(DepthPicture.gray(item.depth), PorterDuff.Mode.SRC_IN)
+            item.view?.let { dc.save(); dc.concat(it) }
+            drawn.draw(dc, st.wrapX - drawnPad, -drawnPad, depthPaint)
+            if (st.wrapX != 0f) drawn.draw(dc, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, depthPaint)
+            if (item.view != null) dc.restore()
+        }
         val screen = screenMods(st.el)
         if (screen.isNotEmpty()) { drawOnScreen(oc, ev, item, drawn, drawnPad, screen, t, gpu); return }
         layerPaint.alpha = item.alpha

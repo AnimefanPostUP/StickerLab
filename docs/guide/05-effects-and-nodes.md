@@ -59,6 +59,18 @@ links it. Its clipboard lists recently copied effects: paste one as new, paste o
 
 Above the stack: **copy all effects**, **paste effects as new**, and **add a node system**.
 
+### Effects that go by depth
+
+The **Depth** page of the picker has effects that look at how far away things are: blur, fog, light
+and shadow between the layers, looks for the distance, and movement in depth.
+
+1. Select the **camera** and add one there: it then sees every layer's distance.
+2. Set the distances in **Layers › Depth**: the layer spacing and each element's own depth count.
+   The field of view can stay off.
+3. Unsure what is near and what is far? Add **Depth view**: near is light, far is dark.
+
+On a single element they work as if the element were round: nearest in its middle.
+
 ## Step 3: build your own effect with nodes
 
 ![Node editor overview](img/overview-nodes.png)
