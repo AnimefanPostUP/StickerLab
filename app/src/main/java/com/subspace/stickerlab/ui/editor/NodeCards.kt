@@ -287,10 +287,11 @@ internal class NodeLayout(
         if (pill) return if (ins.any { it.key == key }) Offset(n.x, n.y + h / 2) else null
         if (inSide != NodeSides.LEFT) return ins.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { edge(inSide, it, ins.size) }
         if (n.collapsed) return if (ins.any { it.key == key }) Offset(n.x, n.y + HEAD / 2) else null
-        // an Effect stack's driven value: level with its slider in the list (its effect folded: its bar)
+        // an Effect stack's driven value: level with its slider in the list. Not shown there (its effect
+        // folded, another category picked): no socket, unless a wire is in it (that ends at the effect's bar)
         if (stack && NodeStack.isDriveSock(key) && side.none { it.key == key } && ins.any { it.key == key }) {
             val mod = key.split('~').getOrNull(1)
-            val y = NodeStack.rowY(n.id, key) ?: mod?.let { NodeStack.rowY(n.id, NodeStack.barKey(it)) } ?: 18f
+            val y = NodeStack.rowY(n.id, key) ?: if (key !in wired) return null else mod?.let { NodeStack.rowY(n.id, NodeStack.barKey(it)) } ?: 18f
             return Offset(n.x, n.y + listTop + y)
         }
         side.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { j ->
@@ -370,7 +371,7 @@ internal class NodeLayout(
             val ins = def.visibleInputs { k -> prop(n.id, k) }.let { all ->
                 if (n.type == NodeLib.EFFECTS && !NodeStack.socketsInList(n)) all.filter { !NodeStack.isDriveSock(it.key) || wired?.invoke(it.key) == true } else all
             }
-            val w = if (n.type in MathStack.TYPES) ins.filter { wired?.invoke(it.key) == true }.map { it.key }.toSet() else emptySet()
+            val w = if (n.type in MathStack.TYPES || n.type == NodeLib.EFFECTS) ins.filter { wired?.invoke(it.key) == true }.map { it.key }.toSet() else emptySet()
             return NodeLayout(n, def, props, extra, def.outs, ins, w)
         }
     }
