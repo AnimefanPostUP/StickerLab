@@ -29,21 +29,23 @@ object MoreModSpecs {
         ModSpec(
             ModType.HALFTONE, "Halftone", ModGroup.STYLIZE,
             listOf(
-                ch("kind", "Kind", 0, "Dots", "Lines", "CMYK dots"), f("size", "Cell size", 0f, 1f, 0.3f, TrackHint.WIDTH),
+                ch("kind", "Kind", 0, "Dots", "Lines", "CMYK dots", "Squares", "Diamonds", "Hexagons", "Crosses", "Rings", "Stars", "Hearts", "Triangles", "Wavy lines", "Circles"),
+                f("size", "Cell size", 0f, 1f, 0.3f, TrackHint.WIDTH),
                 ang("angle", "Angle", 45f), n("speed", "Turns / loop", -2, 2, 0), b("color", "Keep colors", false),
+                ch("grid", "Cell layout", 0, "Square grid", "Offset rows").copy(visible = { it("kind").toInt() !in listOf(1, 2, 11, 12) }),
             ),
             listOf(col("ink", "Ink", 0xFF111111), col("paper", "Paper", 0xFFFFFFFF)),
             description = "Printed dots or lines (comic / newspaper look).",
         ),
         ModSpec(
             ModType.DITHER, "Dither", ModGroup.STYLIZE,
-            listOf(ch("matrix", "Pattern", 1, "2 × 2", "4 × 4", "8 × 8"), n("levels", "Levels", 2, 8, 2, TrackHint.PLAIN), b("twoColor", "Two colors only", true), f("scale", "Pixel size", 1f, 8f, 1f, TrackHint.WIDTH, "%.0f px")),
+            listOf(ch("matrix", "Pattern", 1, "2 × 2", "4 × 4", "8 × 8", "Lines", "Diagonal lines", "Clustered dots", "Grain"), n("levels", "Levels", 2, 8, 2, TrackHint.PLAIN), b("twoColor", "Two colors only", true), f("scale", "Pixel size", 1f, 8f, 1f, TrackHint.WIDTH, "%.0f px")),
             listOf(col("dark", "Dark", 0xFF1B1B2F), col("light", "Light", 0xFFF2F2E8)),
             description = "Ordered dithering: few colors, a fine checker pattern for the shades in between.",
         ),
         ModSpec(
             ModType.RETRO_PALETTE, "Retro palette", ModGroup.STYLIZE,
-            listOf(ch("palette", "Palette", 0, "Handheld green (4)", "8-bit console", "16-color PC", "Pastel 16", "Gray (4)", "Sunset (6)"), b("dither", "Dither", true), f("scale", "Pixel size", 1f, 8f, 2f, TrackHint.WIDTH, "%.0f px")),
+            listOf(ch("palette", "Palette", 0, "Handheld green (4)", "8-bit console", "16-color PC", "Pastel 16", "Gray (4)", "Sunset (6)", "Black & white (2)", "Neon (6)", "Sepia (5)", "Autumn (6)"), b("dither", "Dither", true), f("scale", "Pixel size", 1f, 8f, 2f, TrackHint.WIDTH, "%.0f px")),
             description = "Snaps every color to a small retro palette.",
         ),
         ModSpec(
@@ -75,19 +77,19 @@ object MoreModSpecs {
         ),
         ModSpec(
             ModType.CROSSHATCH, "Crosshatch", ModGroup.STYLIZE,
-            listOf(f("spacing", "Spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), f("amount", "Darkness", 0f, 1f, 0.7f), b("keep", "Keep colors under the lines", true), n("speed", "Boils / loop", 0, 8, 0)),
+            listOf(f("spacing", "Spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), f("amount", "Darkness", 0f, 1f, 0.7f), b("keep", "Keep colors under the lines", true), n("speed", "Boils / loop", 0, 8, 0), ang("angle", "Angle", 0f), f("weight", "Line weight", 0.05f, 0.6f, 0.22f, TrackHint.WIDTH)),
             listOf(col("line", "Line color", 0xFF1A1A1A)),
             description = "Shading drawn with crossing pen lines.",
         ),
         ModSpec(
             ModType.STAINED_GLASS, "Stained glass / mosaic", ModGroup.STYLIZE,
-            listOf(ch("kind", "Kind", 0, "Stained glass", "Square tiles", "Hexagons"), f("size", "Cell size", 0f, 1f, 0.3f, TrackHint.WIDTH), f("lead", "Seam width", 0f, 1f, 0.3f, TrackHint.WIDTH), seed(), n("speed", "Shimmers / loop", 0, 4, 0)),
+            listOf(ch("kind", "Kind", 0, "Stained glass", "Square tiles", "Hexagons", "Diamonds", "Bricks", "Triangles"), f("size", "Cell size", 0f, 1f, 0.3f, TrackHint.WIDTH), f("lead", "Seam width", 0f, 1f, 0.3f, TrackHint.WIDTH), seed(), n("speed", "Shimmers / loop", 0, 4, 0)),
             listOf(col("leadColor", "Seam color", 0xFF202020)),
             description = "Cells of flat color with dark seams.",
         ),
         ModSpec(
             ModType.ASCII_ART, "ASCII art", ModGroup.STYLIZE,
-            listOf(f("size", "Character size", 0f, 1f, 0.25f, TrackHint.WIDTH), ch("chars", "Characters", 0, " .:-=+*#%@", "Blocks ░▒▓█", "01 (binary)", "Letters"), b("color", "Own colors", true), n("speed", "Flickers / loop", 0, 8, 0)),
+            listOf(f("size", "Character size", 0f, 1f, 0.25f, TrackHint.WIDTH), ch("chars", "Characters", 0, " .:-=+*#%@", "Blocks ░▒▓█", "01 (binary)", "Letters", "Dots", "Stars", "Hearts", "Squares", "Digits"), b("color", "Own colors", true), n("speed", "Flickers / loop", 0, 8, 0)),
             listOf(col("ink", "Ink", 0xFF33FF66), col("back", "Background", 0x00000000)),
             description = "The picture rebuilt from text characters by brightness.",
         ),

@@ -269,10 +269,10 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.DOT_MATRIX, "Dot matrix", S, "A board of round dots: brighter = bigger, each in its own color (or one color).",
-        listOf(size("Dot spacing", 0.3f), ch("look", "Dots", 0, "Own colors", "One color"), b("dark", "Dark board", true)),
+        listOf(size("Dot spacing", 0.3f), ch("look", "Dots", 0, "Own colors", "One color"), b("dark", "Dark board", true), ch("shape", "Shape", 0, "Round", "Square", "Diamond", "Hexagon", "Cross", "Ring", "Star", "Heart", "Triangle")),
         pass {
             val s = (3f + p("size") * 0.04f * u).toInt().coerceAtLeast(3); val one = i("look") == 1; val dk = i("dark") == 1
-            val dc = col("color"); val board = 0xFF101014.toInt()
+            val dc = col("color"); val board = 0xFF101014.toInt(); val shape = i("shape")
             PassFn { src, dst ->
                 val (cellv, cw, _) = cells(src, s)
                 for (y in 0 until h) for (x in 0 until w) {
@@ -280,7 +280,7 @@ fun GenReg.fifthFx() {
                     if (A(v) < 60) continue
                     val lx = (x % s + 0.5f) / s - 0.5f; val ly = (y % s + 0.5f) / s - 0.5f
                     val rr = 0.08f + 0.42f * sqrt(lum(v))
-                    val e = sm(rr + 0.06f, rr - 0.06f, sqrt(lx * lx + ly * ly))
+                    val e = sm(0.06f, -0.06f, CellShapes.sd(shape, lx, ly, rr))
                     val dot = if (one) dc else withA(sat(v, 1.25f), 255)
                     dst[y * w + x] = if (dk) mix(board, dot, e) else fade(dot, e)
                 }

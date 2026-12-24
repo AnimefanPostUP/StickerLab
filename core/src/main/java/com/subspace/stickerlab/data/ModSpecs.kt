@@ -1020,7 +1020,7 @@ object ModSpecs {
             listOf(
                 f("cell", "LED size", 0f, 1f, 0.3f, TrackHint.WIDTH),
                 f("dot", "Dot size", 0.2f, 1f, 0.75f, TrackHint.WIDTH),
-                ch("look", "LEDs", 0, "Round", "Square", "RGB triples"),
+                ch("look", "LEDs", 0, "Round", "Square", "RGB triples", "Diamond", "Hexagon", "Cross", "Ring", "Star", "Heart", "Triangle"),
                 f("glow", "Glow", 0f, 1f, 0.35f, TrackHint.SOFTNESS),
                 n("speed", "Flicker", 0, 12, 0),
             ),

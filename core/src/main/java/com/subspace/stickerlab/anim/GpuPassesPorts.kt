@@ -298,11 +298,11 @@ bool opf(float ix, float iy, float s) {
     if (a8(v) < 60.0) return half4(0);
     float lx = (mod(x, s) + 0.5) / s - 0.5; float ly = (mod(y, s) + 0.5) / s - 0.5;
     float rr = 0.08 + 0.42 * sqrt(lum(v.rgb));
-    float e = sm(rr + 0.06, rr - 0.06, length(float2(lx, ly)));
+    float e = sm(0.06, -0.06, cellSd(A.w, lx, ly, rr));
     float4 dt = A.y > 0.5 ? B : float4(sat(v.rgb, 1.25), 1.0);
     if (A.z > 0.5) return o4(mix(float3(16.0, 16.0, 20.0) / 255.0, dt.rgb, e), mix(1.0, dt.a, e));
-    return o4(dt.rgb, floor(dt.a * 255.0 * clamp(e, 0.0, 1.0) + 0.5) / 255.0);""") { g ->
-            f4("A", (3f + g.p("size") * 0.04f * g.u).toInt().coerceAtLeast(3).toFloat(), b(g.i("look") == 1), b(g.i("dark") == 1))
+    return o4(dt.rgb, floor(dt.a * 255.0 * clamp(e, 0.0, 1.0) + 0.5) / 255.0);""", CellShapes.AGSL) { g ->
+            f4("A", (3f + g.p("size") * 0.04f * g.u).toInt().coerceAtLeast(3).toFloat(), b(g.i("look") == 1), b(g.i("dark") == 1), g.i("shape").toFloat())
             color4("B", g.col("color"))
         },
         ModType.SPIN_BLUR to Port("""

@@ -167,7 +167,12 @@ object Screens {
                         c.drawRoundRect(cx - bw / 2 * d, n / 2f - r, cx + bw / 2 * d, n / 2f + r, bw * 0.2f, bw * 0.2f, p)
                     }
                 }
-                else -> c.drawCircle(n / 2f, n / 2f, r, p)
+                0 -> c.drawCircle(n / 2f, n / 2f, r, p)
+                // the shapes of [CellShapes], smoothed over one tile pixel (looks 3.. are shapes 2..)
+                else -> b.setPixels(IntArray(n * n) { i ->
+                    val sd = CellShapes.sd(look - 1, (i % n + 0.5f) / n - 0.5f, (i / n + 0.5f) / n - 0.5f, d * 0.6f)
+                    android.graphics.Color.argb((255 * (0.5f - sd * n).coerceIn(0f, 1f)).toInt(), 255, 255, 255)
+                }, 0, n, 0, 0, n, n)
             }
             b
         }

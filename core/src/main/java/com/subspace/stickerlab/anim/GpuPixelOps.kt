@@ -397,6 +397,8 @@ uniform float4 ink;
 uniform float4 paper;
 uniform float ang0;
 uniform float2 ctr;
+uniform float grid;
+""" + CellShapes.AGSL + """
 // darkness at a cell center: ch < 0 = 1 - brightness, 0..3 = C, M, Y, K
 float darkAt(float px, float py, float ch) {
     float4 v = pxc(floor(px), floor(py));
@@ -411,11 +413,32 @@ float darkAt(float px, float py, float ch) {
 float cover(float x, float y, float ang, float ch) {
     float r = radians(ang); float co = cos(r); float si = sin(r);
     float u = ((x - ctr.x) * co + (y - ctr.y) * si) / cs; float v = (-(x - ctr.x) * si + (y - ctr.y) * co) / cs;
+    if (kind > 11.5) {
+        float ru = length(float2(u, v));
+        float cr = floor(ru) + 0.5;
+        float k = ru > 0.0 ? cr / ru : 0.0;
+        float dk = darkAt(ctr.x + (u * k * co - v * k * si) * cs, ctr.y + (u * k * si + v * k * co) * cs, ch);
+        return clamp((dk * 0.5 - abs(ru - cr)) * cs + 0.5, 0.0, 1.0);
+    }
+    if (kind > 10.5) {
+        float v2 = v - 0.3 * sin(u * 1.5707964);
+        float wu = floor(u) + 0.5; float wv = floor(v2) + 0.5;
+        float vv = wv + 0.3 * sin(wu * 1.5707964);
+        float dk = darkAt(ctr.x + (wu * co - vv * si) * cs, ctr.y + (wu * si + vv * co) * cs, ch);
+        return clamp((dk * 0.5 - abs(v2 - wv)) * cs + 0.5, 0.0, 1.0);
+    }
     float cu = floor(u) + 0.5; float cv = floor(v) + 0.5;
+    if (grid > 0.5 && abs(kind - 1.0) > 0.5 && abs(kind - 2.0) > 0.5) {
+        float row = floor(v / 0.866);
+        float shift = mod(row, 2.0) > 0.5 ? 0.5 : 0.0;
+        cu = floor(u - shift) + 0.5 + shift; cv = (row + 0.5) * 0.866;
+    }
     float dark = darkAt(ctr.x + (cu * co - cv * si) * cs, ctr.y + (cu * si + cv * co) * cs, ch);
     if (abs(kind - 1.0) < 0.5) return clamp((dark * 0.5 - abs(v - cv)) * cs + 0.5, 0.0, 1.0);
     float rd = sqrt(max(dark, 0.0)) * 0.71;
-    return clamp((rd - length(float2(u - cu, v - cv))) * cs + 0.5, 0.0, 1.0);
+    float shape = kind > 2.5 ? kind - 2.0 : 0.0;
+    if (shape > 0.5 && rd < 0.02) return 0.0;
+    return clamp(-cellSd(shape, u - cu, v - cv, rd) * cs + 0.5, 0.0, 1.0);
 }
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
@@ -440,13 +463,24 @@ uniform float two;
 uniform float4 dark;
 uniform float4 light;
 uniform float sc;
+uniform float pat;
+float patThr(float x, float y) {
+    if (pat < 2.5) return bayer(x, y, n);
+    if (pat < 3.5) return (mod(y, 4.0) + 0.5) / 4.0;
+    if (pat < 4.5) return (mod(x + y, 4.0) + 0.5) / 4.0;
+    if (pat < 5.5) {
+        float sx = mod(x, 6.0) - 2.5; float sy = mod(y, 6.0) - 2.5;
+        return clamp((sx * sx + sy * sy + 0.1 * sx + 0.05 * sy) / 13.0, 0.02, 0.98);
+    }
+    return fract(52.982918 * fract(0.06711056 * x + 0.00583715 * y));
+}
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
     float4 s = px0(x, y);
     if (s.a <= 0.0) return half4(0);
     float bx = floor(x / sc); float by = floor(y / sc);
     float4 v = pxc(floor(bx * sc + sc / 2.0), floor(by * sc + sc / 2.0));
-    float thr = bayer(bx, by, n) - 0.5;
+    float thr = patThr(bx, by) - 0.5;
     float l1 = levels - 1.0;
     if (two > 0.5) {
         float q = clamp(floor(lumi(v.rgb) * l1 + 0.5 + thr) / l1, 0.0, 1.0);
@@ -629,13 +663,15 @@ uniform float dark;
 uniform float keep;
 uniform float4 line;
 uniform float2 off;
-bool onLine(float v) { return fract(v / gap) < 0.22; }
+uniform float2 rot;
+uniform float weight;
+bool onLine(float v) { return fract(v / gap) < weight; }
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
     float4 s = px0(x, y);
     if (s.a <= 0.0) return half4(0);
     float l = lumi(s.rgb);
-    float fx = x + off.x; float fy = y + off.y;
+    float fx = x * rot.x + y * rot.y + off.x; float fy = y * rot.x - x * rot.y + off.y;
     float ink = 0.0;
     if (l < 0.85 && onLine(fx + fy)) ink = 1.0;
     if (l < 0.6 && onLine(fx - fy + 1000.0)) ink = 1.0;
@@ -663,6 +699,29 @@ half4 main(float2 p) {
         float gx = floor(x / cs); float gy = floor(y / cs);
         sx = (gx + 0.5) * cs; sy = (gy + 0.5) * cs;
         seam = min(min(x - gx * cs, (gx + 1.0) * cs - x), min(y - gy * cs, (gy + 1.0) * cs - y));
+    } else if (abs(kind - 3.0) < 0.5) {
+        float u = (x + y) * 0.7071068; float v = (x - y) * 0.7071068;
+        float gu = floor(u / cs); float gv = floor(v / cs);
+        float cu = (gu + 0.5) * cs; float cv = (gv + 0.5) * cs;
+        sx = (cu + cv) * 0.7071068; sy = (cu - cv) * 0.7071068;
+        seam = min(min(u - gu * cs, (gu + 1.0) * cs - u), min(v - gv * cs, (gv + 1.0) * cs - v));
+    } else if (abs(kind - 4.0) < 0.5) {
+        float bw = cs * 1.5; float bh = cs * 0.75;
+        float row = floor(y / bh);
+        float shift = mod(row, 2.0) > 0.5 ? bw / 2.0 : 0.0;
+        float gx = floor((x - shift) / bw);
+        sx = (gx + 0.5) * bw + shift; sy = (row + 0.5) * bh;
+        float lx = x - shift - gx * bw; float ly = y - row * bh;
+        seam = min(min(lx, bw - lx), min(ly, bh - ly));
+    } else if (abs(kind - 5.0) < 0.5) {
+        float th = cs * 0.866;
+        float b = y / th; float a = x / cs - b * 0.5;
+        float ga = floor(a); float gb = floor(b);
+        float fa = a - ga; float fb = b - gb;
+        bool upper = fa + fb > 1.0;
+        float m = upper ? 2.0 / 3.0 : 1.0 / 3.0;
+        sx = (ga + m + (gb + m) * 0.5) * cs; sy = (gb + m) * th;
+        seam = th * (upper ? min(min(1.0 - fa, 1.0 - fb), fa + fb - 1.0) : min(min(fa, fb), 1.0 - fa - fb));
     } else {
         float bd = 1e9; float bd2 = 1e9;
         if (abs(kind - 2.0) < 0.5) {
@@ -876,12 +935,14 @@ half4 main(float2 p) {
         setFloatUniform("rad", r); setFloatUniform("ex", e)
     }
 
-    fun halftone(cs: Float, kind: Int, keep: Boolean, ink: Int, paper: Int, ang: Float, cx: Float, cy: Float, w: Int, h: Int) = mk("halftone", w, h) {
+    fun halftone(cs: Float, kind: Int, keep: Boolean, ink: Int, paper: Int, ang: Float, cx: Float, cy: Float, grid: Int, w: Int, h: Int) = mk("halftone", w, h) {
+        setFloatUniform("grid", grid.toFloat())
         setFloatUniform("cs", cs); setFloatUniform("kind", kind.toFloat()); setFloatUniform("keep", b(keep))
         col("ink", ink); col("paper", paper); setFloatUniform("ang0", ang); setFloatUniform("ctr", cx, cy)
     }
 
-    fun dither(n: Int, levels: Int, two: Boolean, dark: Int, light: Int, sc: Float, w: Int, h: Int) = mk("dither", w, h) {
+    fun dither(n: Int, pat: Int, levels: Int, two: Boolean, dark: Int, light: Int, sc: Float, w: Int, h: Int) = mk("dither", w, h) {
+        setFloatUniform("pat", pat.toFloat())
         setFloatUniform("n", n.toFloat()); setFloatUniform("levels", levels.toFloat()); setFloatUniform("two", b(two))
         col("dark", dark); col("light", light); setFloatUniform("sc", sc)
     }
@@ -928,7 +989,8 @@ half4 main(float2 p) {
         return mk("oil paint", w, h) { setFloatUniform("br", r.toFloat()); setFloatUniform("water", b(water)); setFloatUniform("amt", amt) }
     }
 
-    fun crosshatch(sp: Float, dark: Float, keep: Boolean, line: Int, ox: Float, oy: Float, w: Int, h: Int) = mk("crosshatch", w, h) {
+    fun crosshatch(sp: Float, dark: Float, keep: Boolean, line: Int, ox: Float, oy: Float, ca: Float, sa: Float, weight: Float, w: Int, h: Int) = mk("crosshatch", w, h) {
+        setFloatUniform("rot", ca, sa); setFloatUniform("weight", weight)
         setFloatUniform("gap", sp); setFloatUniform("dark", dark); setFloatUniform("keep", b(keep)); col("line", line)
         setFloatUniform("off", ox, oy)
     }
