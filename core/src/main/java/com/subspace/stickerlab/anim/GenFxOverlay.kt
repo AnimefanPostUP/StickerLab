@@ -18,27 +18,40 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+private val CONFETTI_MARKS = intArrayOf(MarkShapes.DOT, MarkShapes.STAR, MarkShapes.HEART, MarkShapes.TRIANGLE, MarkShapes.DIAMOND, MarkShapes.SNOWFLAKE)
+
 /** Overlay effects of the fourth set: things drawn over (or around) the element, all looping. */
 fun GenReg.overlayFx() {
     val O = ModGroup.OVERLAY
     fun cnt(def: Int, max: Int = 80) = n("count", "Amount", 1, max, def, TrackHint.PLAIN)
     fx(
         ModType.CONFETTI, "Confetti", O, "Colorful paper confetti tumbling down.",
-        listOf(cnt(40, 150), size("Piece size", 0.3f), speed("Falls / loop", 1, 6, 1), seed()),
+        listOf(
+            cnt(40, 300), size("Piece size", 0.3f), speed("Falls / loop", 1, 6, 1), seed(),
+            ch("shape", "Shape", 0, "Paper", "Dots", "Stars", "Hearts", "Triangles", "Diamonds", "Snowflakes", "Mixed"),
+            ch("dir", "Direction", 0, "Falling", "Rising"),
+        ),
         draw { c, p ->
             val fr0 = frame; val s = (0.006f + p("size") * 0.02f) * u
+            val shape = i("shape"); val up = i("dir") == 1; val own = col("color"); val path = Path()
             for (k in 0 until i("count")) {
-                val y = fr0.top - s * 2 + fr(sp * t + hash(k, 1)) * (fr0.height() + s * 4)
+                val q = fr(sp * t + hash(k, 1))
+                val y = fr0.top - s * 2 + (if (up) 1f - q else q) * (fr0.height() + s * 4)
                 val x = fr0.left + hash(k, 2) * fr0.width() + s * 3f * osc(1 + k % 3, hash(k, 3))
                 val flip = cos(TAU * ((1 + k % 4) * t + hash(k, 4)))
-                fill(p, fromHsv(hash(k, 5), 0.75f, 1f))
+                fill(p, if (own ushr 24 == 0) fromHsv(hash(k, 5), 0.75f, 1f) else own)
                 c.save(); c.rotate(360f * hash(k, 6) + 360f * (k % 3 - 1) * t, x, y)
-                c.drawRect(x - s, y - s * 0.6f * abs(flip), x + s, y + s * 0.6f * abs(flip), p)
+                if (shape == 0) c.drawRect(x - s, y - s * 0.6f * abs(flip), x + s, y + s * 0.6f * abs(flip), p)
+                else {
+                    val mark = CONFETTI_MARKS[(if (shape == 7) k % 6 else shape - 1).coerceIn(0, CONFETTI_MARKS.size - 1)]
+                    c.scale(1f, 0.25f + 0.75f * abs(flip), x, y)
+                    MarkShapes.path(path, mark, x, y, s * 1.2f); c.drawPath(path, p)
+                }
                 c.restore()
             }
             true
         },
-        blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Color (see-through = mixed)", 0x00FFFFFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.BUBBLES, "Soap bubbles", O, "Shiny bubbles floating up and wobbling.",
@@ -99,18 +112,18 @@ fun GenReg.overlayFx() {
     )
     fx(
         ModType.DUST_MOTES, "Dust in the light", O, "Tiny specks floating slowly in a sunbeam.",
-        listOf(cnt(50, 200), speed("Drift", 1, 4, 1), seed()),
+        listOf(cnt(50, 400), speed("Drift", 1, 4, 1), seed(), size("Speck size", 0.25f)),
         draw { c, p ->
             val fr0 = frame
             for (k in 0 until i("count")) {
                 val x = fr0.left + fr(hash(k, 1) + 0.04f * osc(sp, hash(k, 2))) * fr0.width()
                 val y = fr0.top + fr(hash(k, 3) + 0.05f * osc(sp, hash(k, 4) + 0.25f)) * fr0.height()
                 val b = 0.4f + 0.6f * (0.5f + 0.5f * osc(1 + k % 3, hash(k, 5)))
-                fill(p, withA(0xFFFFF4D6.toInt(), (b * 200).toInt())); c.drawCircle(x, y, u * 0.0025f * (1f + hash(k, 7)), p)
+                fill(p, withA(col("color"), (b * 200).toInt())); c.drawCircle(x, y, u * 0.0025f * (1f + hash(k, 7)) * (p("size") * 4f), p)
             }
             true
         },
-        blend = ModBlend.ADD, clip = false,
+        colors = listOf(col("color", "Specks", 0xFFFFF4D6)), blend = ModBlend.ADD, clip = false,
     )
     fx(
         ModType.LENS_DROPS, "Raindrops on lens", O, "Drops of water on the glass, running down now and then.",
@@ -163,16 +176,23 @@ fun GenReg.overlayFx() {
     )
     fx(
         ModType.GLITTER_RAIN, "Glitter rain", O, "Sparkling glitter falling and catching the light.",
-        listOf(cnt(60, 200), speed("Falls / loop", 1, 6, 1), seed()),
+        listOf(
+            cnt(60, 400), speed("Falls / loop", 1, 6, 1), seed(), size("Flake size", 0.25f),
+            ch("shape", "Shape", 0, "Squares", "Stars", "Dots", "Hearts", "Sparkles", "Snowflakes"),
+        ),
         draw { c, p ->
-            val fr0 = frame; val cc = col("color")
+            val fr0 = frame; val cc = col("color"); val shape = i("shape"); val path = Path()
             for (k in 0 until i("count")) {
                 val y = fr0.top + fr(sp * t + hash(k, 1)) * fr0.height()
                 val x = fr0.left + hash(k, 2) * fr0.width()
                 val tw = 0.5f + 0.5f * sin(TAU * ((2 + k % 4) * t + hash(k, 3)))
-                val s = u * 0.003f * (0.5f + tw * 1.5f)
+                val s = u * 0.003f * (0.5f + tw * 1.5f) * (p("size") * 4f)
                 fill(p, withA(mix(cc, -1, tw * 0.7f), (100 + tw * 155).toInt()))
-                c.save(); c.rotate(45f, x, y); c.drawRect(x - s, y - s, x + s, y + s, p); c.restore()
+                if (shape == 0) { c.save(); c.rotate(45f, x, y); c.drawRect(x - s, y - s, x + s, y + s, p); c.restore() }
+                else {
+                    val mark = intArrayOf(MarkShapes.STAR, MarkShapes.DOT, MarkShapes.HEART, MarkShapes.SPARK, MarkShapes.SNOWFLAKE)[(shape - 1).coerceIn(0, 4)]
+                    MarkShapes.path(path, mark, x, y, s * 1.8f); c.drawPath(path, p)
+                }
             }
             true
         },
@@ -180,47 +200,68 @@ fun GenReg.overlayFx() {
     )
     fx(
         ModType.BALLOONS, "Balloons", O, "Party balloons floating up past the element.",
-        listOf(cnt(6, 20), size("Balloon size", 0.4f), speed("Rises / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
+        listOf(
+            cnt(6, 40), size("Balloon size", 0.4f), speed("Rises / loop", 1, 4, 1), seed(), lineW(), lineSoft(),
+            ch("shape", "Shape", 0, "Round", "Hearts", "Stars"),
+        ),
         draw { c, p ->
             val fr0 = frame; val s = (0.03f + p("size") * 0.07f) * u
             for (k in 0 until i("count")) {
                 val y = fr0.bottom + s * 4f - fr(sp * t + hash(k, 1)) * (fr0.height() + s * 6f)
                 val x = fr0.left + hash(k, 2) * fr0.width() + s * 0.5f * osc(1, hash(k, 3))
-                val cc = fromHsv(hash(k, 4), 0.75f, 0.95f)
+                val own = col("color")
+                val cc = if (own ushr 24 == 0) fromHsv(hash(k, 4), 0.75f, 0.95f) else own
                 stroke(p, 0xAA555555.toInt(), max(1f, s * 0.04f))
                 val path = Path(); path.moveTo(x, y + s * 1.2f)
                 path.quadTo(x + s * 0.4f * osc(2, hash(k, 5)), y + s * 2f, x, y + s * 3f); c.drawPath(path, p)
-                fill(p, cc); c.drawOval(x - s, y - s * 1.2f, x + s, y + s * 1.2f, p)
+                fill(p, cc)
+                when (i("shape")) {
+                    1 -> { Shapes.heart(path, x, y, s * 1.2f); c.drawPath(path, p) }
+                    2 -> { Shapes.star(path, x, y, s * 1.45f, 5, 0.55f); c.drawPath(path, p) }
+                    else -> c.drawOval(x - s, y - s * 1.2f, x + s, y + s * 1.2f, p)
+                }
                 val t0 = Path(); t0.moveTo(x, y + s * 1.1f); t0.lineTo(x - s * 0.15f, y + s * 1.35f); t0.lineTo(x + s * 0.15f, y + s * 1.35f); t0.close(); c.drawPath(t0, p)
                 fill(p, 0x66FFFFFF); c.drawOval(x - s * 0.6f, y - s * 0.85f, x - s * 0.2f, y - s * 0.2f, p)
             }
             true
         },
-        blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Color (see-through = mixed)", 0x00FFFFFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.FIREWORKS, "Fireworks", O, "Bursts of sparks blooming and fading.",
-        listOf(cnt(4, 12), size("Burst size", 0.5f), speed("Bursts / loop", 1, 4, 1), seed()),
+        listOf(
+            cnt(4, 24), size("Burst size", 0.5f), speed("Bursts / loop", 1, 4, 1), seed(),
+            ch("shape", "Sparks", 0, "Dots", "Stars", "Hearts", "Streaks"), n("sparks", "Sparks per burst", 6, 48, 18, TrackHint.PLAIN),
+        ),
         draw { c, p ->
             val fr0 = frame; val r0 = (0.08f + p("size") * 0.25f) * u
+            val shape = i("shape"); val own = col("color"); val ns = i("sparks"); val path = Path()
             for (k in 0 until i("count")) {
                 val q = fr(sp * t + k / i("count").toFloat())
                 val cyc = floor(sp * t + k / i("count").toFloat()).toInt() % sp.coerceAtLeast(1)
                 val bx = fr0.left + (0.15f + 0.7f * hash(k, cyc, 1)) * fr0.width(); val by = fr0.top + (0.15f + 0.5f * hash(k, cyc, 2)) * fr0.height()
-                val cc = fromHsv(hash(k, cyc, 3), 0.7f, 1f)
+                val cc = if (own ushr 24 == 0) fromHsv(hash(k, cyc, 3), 0.7f, 1f) else own
                 val e = 1f - (1f - q) * (1f - q) * (1f - q)
                 val a = cl((1f - q) * 1.5f)
                 fill(p, withA(mix(cc, -1, 0.3f), (a * 255).toInt()))
-                for (j in 0 until 18) {
-                    val an = TAU * j / 18f + hash(k, j)
+                for (j in 0 until ns) {
+                    val an = TAU * j / ns.toFloat() + hash(k, j)
                     val rr = r0 * e * (0.8f + 0.2f * hash(k, j, 9))
                     val x = bx + cos(an) * rr; val y = by + sin(an) * rr + q * q * r0 * 0.4f
-                    c.drawCircle(x, y, u * 0.004f * (0.4f + a), p)
+                    val dot = u * 0.004f * (0.4f + a)
+                    when (shape) {
+                        1, 2 -> { MarkShapes.path(path, if (shape == 1) MarkShapes.STAR else MarkShapes.HEART, x, y, dot * 3f); c.drawPath(path, p) }
+                        3 -> {
+                            stroke(p, withA(mix(cc, -1, 0.3f), (a * 255).toInt()), dot)
+                            c.drawLine(bx + (x - bx) * 0.72f, by + (y - by) * 0.72f, x, y, p)
+                        }
+                        else -> c.drawCircle(x, y, dot, p)
+                    }
                 }
             }
             true
         },
-        blend = ModBlend.ADD, clip = false,
+        colors = listOf(col("color", "Color (see-through = mixed)", 0x00FFFFFF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
         ModType.THUNDER_FLASH, "Thunder flash", O, "Lightning flashes the scene with a jagged bolt.",

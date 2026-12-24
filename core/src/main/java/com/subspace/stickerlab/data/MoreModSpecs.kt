@@ -305,7 +305,7 @@ object MoreModSpecs {
         ModSpec(
             ModType.WEATHER, "Snow / leaves / petals", ModGroup.OVERLAY,
             listOf(
-                ch("kind", "Kind", 0, "Snow", "Leaves", "Petals", "Bubbles", "Confetti"), n("count", "Amount", 5, 150, 40, TrackHint.PLAIN),
+                ch("kind", "Kind", 0, "Snow", "Leaves", "Petals", "Bubbles", "Confetti", "Hearts", "Stars", "Snowflakes", "Rain", "Ash"), n("count", "Amount", 5, 300, 40, TrackHint.PLAIN),
                 n("speed", "Falls / loop", 1, 4, 1), f("wind", "Wind", -1f, 1f, 0.2f), f("size", "Size", 0f, 1f, 0.4f, TrackHint.WIDTH), ch("area", "Area", 0, "Whole frame", "On element"), seed(),
             ),
             listOf(col("color", "Color (snow / bubbles)", 0xFFFFFFFF)),
@@ -379,7 +379,7 @@ object MoreModSpecs {
         ),
         ModSpec(
             ModType.SYMBOL_POP, "Symbol pop", ModGroup.REACTION,
-            listOf(ch("symbol", "Symbol", 0, "!", "?", "…", "Zzz", "♪", "!?", "♥"), f("size", "Size", 0f, 1f, 0.4f, TrackHint.WIDTH), n("speed", "Pops / loop", 1, 4, 1), f("float", "Float up", 0f, 1f, 0.3f, TrackHint.HEIGHT)),
+            listOf(ch("symbol", "Symbol", 0, "!", "?", "…", "Zzz", "♪", "!?", "♥", "★", "!!!", "??", "\$", "♫", "✓", "✗"), f("size", "Size", 0f, 1f, 0.4f, TrackHint.WIDTH), n("speed", "Pops / loop", 1, 4, 1), f("float", "Float up", 0f, 1f, 0.3f, TrackHint.HEIGHT)),
             listOf(col("color", "Color", 0xFF202020), col("outline", "Outline", 0xFFFFFFFF)),
             anchorLabel = "Where (default: above the element)",
             description = "A symbol popping up above the head.",
@@ -387,7 +387,7 @@ object MoreModSpecs {
         ),
         ModSpec(
             ModType.DIZZY, "Dizzy", ModGroup.REACTION,
-            listOf(ch("kind", "Kind", 0, "Stars", "Birds", "Spirals"), n("count", "Count", 2, 8, 4, TrackHint.PLAIN), f("radius", "Radius", 0f, 1f, 0.4f, TrackHint.WIDTH), n("speed", "Turns / loop", -4, 4, 1), f("size", "Size", 0f, 1f, 0.4f, TrackHint.WIDTH)),
+            listOf(ch("kind", "Kind", 0, "Stars", "Birds", "Spirals", "Hearts", "Sparkles", "Flowers", "Moons"), n("count", "Count", 2, 16, 4, TrackHint.PLAIN), f("radius", "Radius", 0f, 1f, 0.4f, TrackHint.WIDTH), n("speed", "Turns / loop", -4, 4, 1), f("size", "Size", 0f, 1f, 0.4f, TrackHint.WIDTH)),
             listOf(col("color", "Color", 0xFFFFD23F)),
             anchorLabel = "Center (default: above the element)",
             description = "Stars or birds circling the head.",

@@ -20,7 +20,12 @@ class FxVariantsTest {
 
     private fun shot(m: VisualMod, i: Int = 3): Bitmap {
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 8), elements = listOf(
-            Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.3f), mods = listOf(m)),
+            // text effects work on letters: only a Text element shows them
+            if (ModSpecs.spec(m.type).group == ModGroup.TEXT) {
+                Element(id = "a", kind = ElementKind.TEXT, text = TextSettings(text = "AB 12"), transform = Transform(x = 0.5f, y = 0.5f, size = 0.8f), mods = listOf(m))
+            } else {
+                Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.3f), mods = listOf(m))
+            },
         ))
         return FrameRenderer(n, allowGpu = false).render(StickerSource { null }, d, i, 8)
     }

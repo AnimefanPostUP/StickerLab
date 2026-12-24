@@ -1281,7 +1281,7 @@ object ModSpecs {
         ModSpec(
             ModType.HEARTS, "Floating hearts", ModGroup.OVERLAY,
             listOf(
-                n("count", "Hearts", 1, 30, 6, TrackHint.PLAIN),
+                n("count", "Hearts", 1, 60, 6, TrackHint.PLAIN),
                 f("size", "Size", 0f, 1f, 0.4f, TrackHint.WIDTH),
                 f("spread", "Spread", 0f, 1f, 0.6f, TrackHint.WIDTH),
                 n("speed", "Rises", 1, 4, 1),

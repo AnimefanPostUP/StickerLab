@@ -195,6 +195,8 @@ fun Effects.slime(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
 }
 
 private val LEAF_COLORS = intArrayOf(0xFFD9822B.toInt(), 0xFFB8461B.toInt(), 0xFFE2B33C.toInt(), 0xFF8C5A2B.toInt())
+private val HEART_COLORS = intArrayOf(0xFFFF4D8D.toInt(), 0xFFFF7AA8.toInt(), 0xFFE8305A.toInt())
+private val STAR_COLORS = intArrayOf(0xFFFFD23F.toInt(), 0xFFFFE98A.toInt(), 0xFFFFB02E.toInt())
 private val PETAL_COLORS = intArrayOf(0xFFFFB7C9.toInt(), 0xFFFFD1DC.toInt(), 0xFFF79AB5.toInt())
 
 fun Effects.weather(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
@@ -234,6 +236,25 @@ fun Effects.weather(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
                 c.drawCircle(x, y, sz * 0.6f, paint)
                 paint.style = Paint.Style.FILL; paint.alpha = 160
                 c.drawCircle(x - sz * 0.2f, y - sz * 0.2f, sz * 0.12f, paint)
+            }
+            5, 6, 7 -> {
+                // hearts and stars have their own colors, snowflakes take the color setting
+                paint.color = when (kind) { 5 -> HEART_COLORS[i % HEART_COLORS.size]; 6 -> STAR_COLORS[i % STAR_COLORS.size]; else -> col }
+                c.save(); c.rotate(if (kind == 5) 20f * sin(TAU * (ctx.t * sp * lane + ph)) else spin, x, y)
+                MarkShapes.path(path, when (kind) { 5 -> MarkShapes.HEART; 6 -> MarkShapes.STAR; else -> MarkShapes.SNOWFLAKE }, x, y, sz * 0.8f)
+                c.drawPath(path, paint)
+                c.restore()
+            }
+            8 -> {
+                paint.color = col; paint.alpha = 170; paint.strokeWidth = max(1f, sz * 0.14f); paint.style = Paint.Style.STROKE
+                c.drawLine(x, y, x - wind * sz * 0.8f, y - sz * 2.2f, paint)
+                paint.style = Paint.Style.FILL
+            }
+            9 -> {
+                paint.color = if (ph > 0.9f) 0xFFFF9A40.toInt() else Color.rgb(90 + (ph * 80).toInt(), 90 + (ph * 80).toInt(), 90 + (ph * 80).toInt())
+                c.save(); c.rotate(spin, x, y)
+                c.drawOval(x - sz * 0.45f, y - sz * 0.22f, x + sz * 0.45f, y + sz * 0.22f, paint)
+                c.restore()
             }
             else -> {
                 paint.color = Color.HSVToColor(floatArrayOf(ph * 360f, 0.75f, 1f))

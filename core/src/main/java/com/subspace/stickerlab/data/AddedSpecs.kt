@@ -35,10 +35,10 @@ object AddedSpecs {
         ModType.RGB_SPLIT to listOf(ch("mode", "Split", 0, "In one direction", "From the center (lens)")),
         ModType.BLUR to listOf(ch("kind", "Kind", 0, "Normal", "Spin", "Tilt-shift band")),
         ModType.SPARKLES to listOf(
-            ch("shape", "Shape", 0, "Star", "Dot", "Heart", "Diamond", "Plus", "Four-point"),
+            ch("shape", "Shape", 0, "Star", "Dot", "Heart", "Diamond", "Plus", "Four-point", "Ring", "Flower", "Moon", "Snowflake", "Triangle"),
             b("rainbow", "Rainbow colors", false), f("turn", "Turn", 0f, 1f, 0f, TrackHint.ANGLE),
         ),
-        ModType.HEARTS to listOf(ch("symbol", "Symbol", 0, "Heart", "Star", "Note", "Bubble", "Circle"), b("pop", "Pop at the top", false)),
+        ModType.HEARTS to listOf(ch("symbol", "Symbol", 0, "Heart", "Star", "Note", "Bubble", "Circle", "Flower", "Diamond", "Snowflake", "Sparkle", "Paw", "Moon"), b("pop", "Pop at the top", false)),
         ModType.JPEG to listOf(b("worse", "Gets worse over the loop", false)),
         ModType.TEXT_JUMP to listOf(ORDER),
         ModType.TEXT_POP to listOf(ORDER),

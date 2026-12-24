@@ -332,6 +332,11 @@ private fun symbolPath(path: Path, shape: Int, x: Float, y: Float, r: Float, rot
             path.moveTo(x, y - r); path.quadTo(x, y, x + r, y); path.quadTo(x, y, x, y + r)
             path.quadTo(x, y, x - r, y); path.quadTo(x, y, x, y - r)
         }
+        6 -> MarkShapes.path(path, MarkShapes.RING, x, y, r)
+        7 -> MarkShapes.path(path, MarkShapes.FLOWER, x, y, r)
+        8 -> MarkShapes.path(path, MarkShapes.MOON, x, y, r)
+        9 -> MarkShapes.path(path, MarkShapes.SNOWFLAKE, x, y, r)
+        10 -> MarkShapes.path(path, MarkShapes.TRIANGLE, x, y, r)
         else -> starPath(path, x, y, r)
     }
     if (rot != 0f) path.transform(Matrix().apply { setRotate(rot, x, y) })
@@ -407,6 +412,11 @@ private fun Effects.symbolsRising(m: VisualMod, ctx: ModContext, c: Canvas): Eff
                 c.drawCircle(x - s * 0.25f, y - s * 0.25f, s * 0.15f, paint)
             }
             4 -> { paint.style = Paint.Style.FILL; c.drawCircle(x, y, s * 0.6f, paint) }
+            in 5..10 -> {
+                paint.style = Paint.Style.FILL
+                val kind = intArrayOf(MarkShapes.FLOWER, MarkShapes.DIAMOND, MarkShapes.SNOWFLAKE, MarkShapes.SPARK, MarkShapes.PAW, MarkShapes.MOON)[sym - 5]
+                MarkShapes.path(path, kind, x, y, s); c.drawPath(path, paint)
+            }
             else -> { paint.style = Paint.Style.FILL; Shapes.heart(path, x, y, s); c.drawPath(path, paint) }
         }
     }

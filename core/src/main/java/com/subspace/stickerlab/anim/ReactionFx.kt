@@ -119,7 +119,7 @@ fun Effects.emotionMark(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-private val SYMBOLS = arrayOf("!", "?", "…", "Zzz", "♪", "!?", "♥")
+private val SYMBOLS = arrayOf("!", "?", "…", "Zzz", "♪", "!?", "♥", "★", "!!!", "??", "\$", "♫", "✓", "✗")
 
 fun Effects.symbolPop(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val p = topAnchor(ctx, m)
@@ -165,6 +165,11 @@ fun Effects.dizzy(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
                 path.quadTo(x + r * 0.5f, y - r * 0.4f, x + r, y - flap)
                 paint.style = Paint.Style.STROKE; paint.strokeWidth = r * 0.25f; paint.strokeCap = Paint.Cap.ROUND
                 paint.color = col; c.drawPath(path, paint)
+            }
+            3, 4, 5, 6 -> {
+                val mark = intArrayOf(MarkShapes.HEART, MarkShapes.SPARK, MarkShapes.FLOWER, MarkShapes.MOON)[kind - 3]
+                MarkShapes.path(path, mark, x, y, r)
+                paint.style = Paint.Style.FILL; paint.color = col; c.drawPath(path, paint)
             }
             else -> {
                 path.reset()
