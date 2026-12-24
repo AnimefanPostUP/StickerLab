@@ -236,6 +236,8 @@ object NodeLib {
     const val EFFECTS = "effects"
     const val COLOR_RAMP = "color_ramp"
     const val PICTURE = "picture"
+    /** The Depth node: how far away what is at a pixel is ([DepthPicture]). */
+    const val DEPTH = "depth"
 }
 
 /** Input and texture nodes. */
@@ -262,6 +264,18 @@ object NodeLib1 {
                 outImg("image") { im }
                 out("color") { here(im) }
                 outF("alpha") { here(im).w }
+            },
+            NodeDef(
+                NodeLib.DEPTH, "Depth", NodeCat.INPUT,
+                "How far away what is at this pixel is: 0 = near, 1 = far. On the camera: each layer's distance (Layers › Depth); on an element: as if it were round. " +
+                    "Near at / Far at: the distances that give 0 and 1 (swapped: near is 1). Out of focus: 0 at the focus distance, up to 1 away from it. Image: the depth as a gray picture, to blur or to sample.",
+                listOf(fIn("near", "Near at", 0f, 0f, 1f), fIn("far", "Far at", 1f, 0f, 1f), fIn("focus", "Focus", 0.5f, 0f, 1f), fIn("range", "Sharp range", 0.05f, 0f, 1f)),
+                listOf(fOut("depth", "Depth"), fOut("blur", "Out of focus"), iOut()),
+            ) {
+                val im = ir.image(ImgSrc.Depth)
+                outF("depth") { ir.clamp01(ir.div(ir.sub(here(im).x, f("near")), ir.sub(f("far"), f("near")))) }
+                outF("blur") { ir.clamp01(ir.mul(ir.sub(ir.abs(ir.sub(here(im).x, f("focus"))), f("range")), c(4f))) }
+                outImg("image") { im }
             },
             NodeDef(
                 com.subspace.stickerlab.data.Grabs.STORE, "Grab pass", NodeCat.SPECIAL,

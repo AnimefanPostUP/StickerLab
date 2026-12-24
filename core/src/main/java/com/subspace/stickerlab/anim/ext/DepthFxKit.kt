@@ -164,15 +164,22 @@ object DepthPicture {
         c.restoreToCount(s)
     }
 
-    /** The depth picture as numbers. */
-    fun read(ctx: ModContext): FloatArray {
-        val bmp = Bitmap.createBitmap(ctx.w, ctx.h, Bitmap.Config.ARGB_8888)
-        draw(ctx, Canvas(bmp))
-        val px = IntArray(ctx.w * ctx.h)
-        bmp.getPixels(px, 0, ctx.w, 0, 0, ctx.w, ctx.h)
-        bmp.recycle()
-        return FloatArray(px.size) { (px[it] and 255) / 255f }
+    /** The depth picture as pixels, for an effect run on the CPU (inside a GPU frame too). */
+    fun pixels(fx: Effects, ctx: ModContext): IntArray {
+        val w = ctx.w; val h = ctx.h
+        // the layer first: reading makes it independent of the scene's nodes, which reading the depth empties
+        val own = fx.readPixels(ctx.layer)
+        val scene = ctx.depth?.invoke()
+        val bmp = if (scene is NodeLayer) GpuFx.render(w, h) { scene.draw(it, 0f, 0f, null) } ?: throw IllegalStateException("GPU: could not read the depth back")
+        else Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
+            if (scene != null) scene.draw(Canvas(b), 0f, 0f, null)
+            else dome(ctx.withLayer(BitmapLayer(Bitmap.createBitmap(own, w, h, Bitmap.Config.ARGB_8888))), Canvas(b))
+        }
+        return IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }
     }
+
+    /** The depth picture as numbers. */
+    fun read(fx: Effects, ctx: ModContext): FloatArray = pixels(fx, ctx).let { px -> FloatArray(px.size) { (px[it] and 255) / 255f } }
 }
 
 object DepthFx {
@@ -182,8 +189,8 @@ object DepthFx {
     /** The effects that read the depth picture. */
     val TYPES: Set<ModType> = ModType.entries.filterTo(HashSet()) { it.name.startsWith("DEPTH_") && it.ordinal > ModType.PRISM_STREAKS.ordinal }
 
-    /** [mods] read the scene's depth (in their Effect stacks too). */
-    fun wanted(mods: List<VisualMod>): Boolean = mods.any { m -> m.on && (m.type in TYPES || m.graph?.nodes?.any { n -> !n.muted && wanted(n.mods) } == true) }
+    /** [mods] read the scene's depth (Node effects: a Depth node, or an effect of an Effect stack node). */
+    fun wanted(mods: List<VisualMod>): Boolean = mods.any { m -> m.on && (m.type in TYPES || m.graph?.nodes?.any { n -> !n.muted && (n.type == NodeLib.DEPTH || wanted(n.mods)) } == true) }
 
     private const val LIB = """
 uniform float4 c1;
@@ -242,7 +249,7 @@ float stepz(float2 q, float e) {
 
     internal fun kernel(def: DepthDef): GenK.Pass = GenK.Pass {
         val pl = DepthPlan()
-        if (!def.plan(this, pl)) null else PassFn { src, dst -> Dz(this, pl, src, DepthPicture.read(ctx)).run(dst, def.cpu) }
+        if (!def.plan(this, pl)) null else PassFn { src, dst -> Dz(this, pl, src, DepthPicture.read(fx, ctx)).run(dst, def.cpu) }
     }
 }
 

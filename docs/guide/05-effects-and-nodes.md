@@ -86,6 +86,10 @@ On a single element they work as if the element were round: nearest in its middl
 
 <img src="screens/nodes-add.jpg" width="320">
 
+**Depth in your own effects:** the **Depth** node (Input) tells how far away each pixel is: 0 near, 1 far.
+Put the Node effect on the **camera** and use Depth as the *Factor* of a Mix color to color the
+distance, or *Out of focus* to blend between the picture and a blurred copy of it.
+
 For the full node reference see [docs/node-system.md](../node-system.md).
 
 Next: [Reuse →](06-reuse.md)

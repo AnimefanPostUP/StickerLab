@@ -1985,7 +1985,7 @@ internal fun recommendedNodes(t: ST, into: Boolean): List<NodeDef> {
         ST.IMAGE -> listOf("element", NodeLib.PICTURE, com.subspace.stickerlab.data.Grabs.READ, NodeLib.EFFECTS, "blur", "filter", "noise", NodeLib.COLOR_RAMP)
         ST.COLOR -> listOf("rgb", "mix_color", NodeLib.COLOR_RAMP, "combine_color", "hsv", "element", "noise")
         ST.VECTOR -> listOf("texcoord", "vector", "combine_xyz", "vector_math", "mapping", "polar", "noise")
-        ST.FLOAT -> listOf("value", "math", "time", "loop", "map_range", "noise", "random_value")
+        ST.FLOAT -> listOf("value", "math", "time", "loop", "map_range", "noise", "random_value", NodeLib.DEPTH)
         ST.MATRIX -> listOf(com.subspace.stickerlab.anim.MotionNodes.TRANSFORM, com.subspace.stickerlab.anim.MotionNodes.STACK)
         ST.ANY -> listOf("value", "rgb", "vector", "math", "mix_color", "element", "noise")
     } else when (t) {

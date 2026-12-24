@@ -97,6 +97,9 @@ sealed class ImgSrc {
     /** What the Grab pass node called [name] stored ([GrabPass]), [fit]ted to the element's box or where it is in the frame. */
     data class Grab(val name: String, val fit: Boolean) : ImgSrc()
 
+    /** How far away what the layer shows is, as gray ([DepthPicture]). */
+    object Depth : ImgSrc()
+
     /** In layer pixels (the layer, stage results) rather than its own pixels (pictures). */
     val layerLike: Boolean get() = this !is Picture
 }

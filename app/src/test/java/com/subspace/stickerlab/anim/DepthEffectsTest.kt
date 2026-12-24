@@ -13,8 +13,11 @@ import android.graphics.Shader
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
+import com.subspace.stickerlab.data.GLink
+import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.ModSpecs
 import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.Transform
 import com.subspace.stickerlab.data.VisualMod
 import org.junit.Assert.assertEquals
@@ -132,6 +135,41 @@ class DepthEffectsTest {
         File("build/render-check").mkdirs()
         File("build/render-check/depth.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
+    }
+
+    // ---- the Depth node -----------------------------------------------------------------------------------
+
+    private fun node(out: String, params: Map<String, Float> = emptyMap()) = VisualMod.create(ModType.NODE_FX).copy(
+        graph = NodeGraph(listOf(GNode("d", NodeLib.DEPTH), GNode("o", NodeLib.OUTPUT)), listOf(GLink("d", out, "o", "color"))),
+        params = params.mapKeys { "d." + it.key }, colors = emptyMap(), clip = false,
+    )
+
+    @Test fun theDepthNodeGivesTheDepth() {
+        fun at(m: VisualMod): List<Int> {
+            val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+            ModRenderer(n, n).apply(listOf(m), ctx(0f, true)).draw(Canvas(out), 0f, 0f, null)
+            // the disc (0.25), the box (0.5), the back (0.82)
+            return listOf(100 to 120, 40 to 120, 10 to 40).map { (x, y) -> Color.red(out.getPixel(x, y)) }
+        }
+        fun near(what: String, want: List<Float>, got: List<Int>) = assertTrue("$what: $got", want.zip(got).all { (w, g) -> abs(w * 255 - g) < 4 })
+        near("depth", listOf(0.25f, 0.5f, 0.82f), at(node("depth")))
+        near("image", listOf(0.25f, 0.5f, 0.82f), at(node("image")))
+        near("range", listOf(0f, 0.5f, 1f), at(node("depth", mapOf("near" to 0.3f, "far" to 0.7f))))
+        near("turned around", listOf(0.75f, 0.5f, 0.18f), at(node("depth", mapOf("near" to 1f, "far" to 0f))))
+        near("out of focus", listOf(0.8f, 0f, 1f), at(node("blur")))
+    }
+
+    @Test fun theDepthNodeOnTheCameraSeesTheLayers() {
+        val els = arrayOf(shape("a", 0.2f), shape("b", 0.5f), shape("c", 0.8f))
+        val lens = mapOf("spread" to 0.5f)
+        val l = levels(lens, listOf(node("depth")), *els)
+        assertTrue("$l", l[0] > l[1] + 30 && l[1] > l[2] + 30)
+        // a depth effect inside an Effect stack node gets it too
+        val stack = VisualMod.create(ModType.NODE_FX).copy(
+            graph = NodeGraph(listOf(GNode("e", "element"), GNode("s", NodeLib.EFFECTS, mods = listOf(view)), GNode("o", NodeLib.OUTPUT)), listOf(GLink("e", "image", "s", "image"), GLink("s", "image", "o", "color"))),
+            params = emptyMap(), colors = emptyMap(),
+        )
+        assertEquals(levels(lens, listOf(view), *els), levels(lens, listOf(stack), *els))
     }
 
     // ---- the scene's own depth picture ----------------------------------------------------------------

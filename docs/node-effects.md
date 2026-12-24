@@ -47,6 +47,7 @@ in element units, so a graph looks the same at preview, editor and export size.
 |---|---|---|---|
 | **Input** | Element | → Image, Color, Alpha | Render Layers / Image |
 | | Picture | (element of the scene) → Image, Color, Alpha | Image (input texture) |
+| | Depth | Near at, Far at, Focus, Sharp range → Depth (0 near .. 1 far), Out of focus, Image | Z pass |
 | | Texture coordinate | → UV, Object, Frame | Texture Coordinate |
 | | Time | → Time (0..1 over the loop) | Scene Time |
 | | Loop wave | Cycles, Phase, Min, Max (shape: sine, triangle, saw, square, pulse) → Value | (driver) |
@@ -326,6 +327,13 @@ animating an inner effect never rebuilds the plan or a shader.
 - Room: `EffectReach` counts a Node effect's farthest stack, and the copies check
   (`EffectReach.deep`) sees copy effects inside it, so glows and afterimages inside a node get the
   same room around the frame as outside.
+
+## Depth
+
+The **Depth** node reads the same depth picture as the depth effects (`ImgSrc.Depth`, `DepthPicture`):
+on the camera the scene's (drawn along with it while a camera effect wants it, `DepthFx.wanted`), on
+an element the element as if it were round. The image is sampled at the pixel; its *Image* output can
+be sampled elsewhere, blurred or sent through an Effect stack.
 
 ## Grab passes
 
