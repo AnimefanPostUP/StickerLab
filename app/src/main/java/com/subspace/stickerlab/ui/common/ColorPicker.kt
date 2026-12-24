@@ -545,11 +545,9 @@ fun ColorRow(
     }
 }
 
-/** The hue a color shows (0..360), and [argb] turned to hue [h]: gray becomes a full color, black a bright one; how see-through it is stays. */
+/** [argb] turned to hue [h]: how saturated, bright and see-through it is stays (so gray, white and black stay as they are). */
 internal fun withHue(argb: Int, h: Float): Int {
     val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(argb, it) }
-    if (hsv[2] < 0.05f) hsv[2] = 1f
-    if (hsv[1] < 0.05f) hsv[1] = 1f
     hsv[0] = h.coerceIn(0f, 359.9f)
     return android.graphics.Color.HSVToColor(argb ushr 24, hsv)
 }
@@ -567,13 +565,15 @@ private val HUE_TRACK = SliderTrack(dim = false) { s, _, _, _ ->
 @Composable
 fun HueRow(label: String, selected: Int, onChange: (Int) -> Unit, onCommit: () -> Unit, onCustom: () -> Unit, propPath: String? = null) {
     val hsv = remember(selected) { FloatArray(3).also { android.graphics.Color.colorToHSV(selected, it) } }
-    // (red is at both ends: the slider stays at the one it was moved to)
-    var kept by remember { androidx.compose.runtime.mutableFloatStateOf(hsv[0]) }
-    val h = if (withHue(selected, kept) == selected) kept else hsv[0]
+    // the color the hue is turned on: the one before the slider was moved, so rounding never adds up
+    // into another saturation or brightness; and the hue it was moved to (red is at both ends)
+    val moved = remember { object { var from = selected; var made = selected; var hue = hsv[0] } }
+    if (selected != moved.made) { moved.from = selected; moved.made = selected; moved.hue = hsv[0] }
+    val h = moved.hue
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             CompactSlider(
-                label, h, 0f..360f, h, { v -> kept = v; onChange(withHue(selected, v)) }, onCommit, format = "%.0f°",
+                label, h, 0f..360f, h, { v -> moved.hue = v; moved.made = withHue(moved.from, v); onChange(moved.made) }, onCommit, format = "%.0f°",
                 icon = Icons.Filled.Palette, track = HUE_TRACK, propPath = propPath,
             )
         }

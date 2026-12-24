@@ -160,6 +160,8 @@ class GrabTimeDepthTest {
         fun hsv(c: Int) = FloatArray(3).also { Color.colorToHSV(c, it) }
         val c = withHue(0x80804040.toInt(), 120f)
         assertEquals(0x80, c ushr 24); assertEquals(120f, hsv(c)[0], 2f); assertEquals(hsv(0xFF804040.toInt())[1], hsv(c)[1], 0.02f)
-        assertEquals(Color.GREEN, withHue(Color.WHITE, 120f)); assertEquals(Color.GREEN, withHue(Color.BLACK, 120f))
+        assertEquals(hsv(0xFF804040.toInt())[2], hsv(c)[2], 0.01f)
+        // no color to turn
+        assertEquals(Color.WHITE, withHue(Color.WHITE, 120f)); assertEquals(Color.BLACK, withHue(Color.BLACK, 120f)); assertEquals(Color.GRAY, withHue(Color.GRAY, 200f))
     }
 }
