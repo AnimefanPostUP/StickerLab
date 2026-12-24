@@ -83,6 +83,14 @@ fun Effects.wipe(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
                 intArrayOf(full, full, clear, clear), floatArrayOf(0f, (e - soft).coerceIn(0f, 1f), e.coerceIn(0.0001f, 1f), 1f), Shader.TileMode.REPEAT,
             )
         }
+        4 -> {
+            // mirrored about the middle line: opens to both sides
+            val e = v * (1f + soft)
+            LinearGradient(
+                cx, cy, cx + dx * reach, cy + dy * reach,
+                intArrayOf(full, full, clear, clear), floatArrayOf(0f, (e - soft).coerceIn(0f, 1f), e.coerceIn(0.0001f, 1f), 1f), Shader.TileMode.MIRROR,
+            )
+        }
         else -> {
             val e = v * (1f + soft)
             LinearGradient(

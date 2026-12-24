@@ -234,7 +234,7 @@ fun Effects.rollingShutter(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Ou
 }
 
 fun Effects.tile(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
-    val n = m.i("count").coerceIn(2, 8)
+    val n = m.i("count").coerceIn(2, 16)
     val fr = ctx.frame
     val cell = max(fr.width(), fr.height()) / n
     val b = ctx.bounds
@@ -265,7 +265,9 @@ fun Effects.displace(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val ph = TAU * sp * ctx.t
     val kind = m.i("pattern")
     val cx = ctx.center.x; val cy = ctx.center.y
-    if (this is GpuEffects) GpuPixelOps.displace(amp, sc, ph, kind, cx, cy, w, h, ctx.frame.left, ctx.frame.top)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
+    val turn = Math.toRadians(m.p("angle").toDouble())
+    val tc = cos(turn).toFloat(); val ts = sin(turn).toFloat()
+    if (this is GpuEffects) GpuPixelOps.displace(amp, sc, ph, kind, cx, cy, w, h, ctx.frame.left, ctx.frame.top, tc, ts)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val u = (x - ctx.frame.left) / sc; val v = (y - ctx.frame.top) / sc
@@ -283,9 +285,17 @@ fun Effects.displace(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
                     s * (x - cx) / l to s * (y - cy) / l
                 }
                 4 -> (if ((floor(u + ph / TAU).toInt() + floor(v).toInt()) % 2 == 0) 1f else -1f) to 0f
+                // cells: each square of the grid swells and shrinks like a little lens
+                5 -> sin(ph + TAU * 0.25f).let { s -> (u - floor(u) - 0.5f) * 2f * s to (v - floor(v) - 0.5f) * 2f * s }
+                // spokes: turned one way and the other in wedges around the middle
+                6 -> {
+                    val l = max(1f, hypot(x - cx, y - cy))
+                    val s = sin(atan2(y - cy, x - cx) * 8f + ph)
+                    -s * (y - cy) / l to s * (x - cx) / l
+                }
                 else -> sin(TAU * v + ph) to cos(TAU * u + ph)
             }
-            dst[y * w + x] = Px.sample(src, w, h, x + 0.5f + px * amp, y + 0.5f + py * amp)
+            dst[y * w + x] = Px.sample(src, w, h, x + 0.5f + (px * tc - py * ts) * amp, y + 0.5f + (px * ts + py * tc) * amp)
         }
     }
 }

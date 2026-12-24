@@ -180,7 +180,7 @@ object MoreModSpecs {
         ),
         ModSpec(
             ModType.WIPE, "Wipe reveal", ModGroup.TRANSITION,
-            listOf(ch("shape", "Shape", 0, "Linear", "Clock", "Iris", "Blinds"), ang("angle", "Angle", 0f), f("soft", "Soft edge", 0f, 1f, 0.1f, TrackHint.SOFTNESS), n("speed", "Times / loop", 1, 4, 1), hold(), n("blinds", "Blinds", 2, 16, 6, TrackHint.PLAIN)),
+            listOf(ch("shape", "Shape", 0, "Linear", "Clock", "Iris", "Blinds", "Split from the middle"), ang("angle", "Angle", 0f), f("soft", "Soft edge", 0f, 1f, 0.1f, TrackHint.SOFTNESS), n("speed", "Times / loop", 1, 4, 1), hold(), n("blinds", "Blinds", 2, 32, 6, TrackHint.PLAIN)),
             description = "Reveals the element and hides it again with a wipe.",
         ),
         ModSpec(
@@ -254,12 +254,12 @@ object MoreModSpecs {
         ),
         ModSpec(
             ModType.TILE, "Tile / repeat", ModGroup.DISTORT,
-            listOf(n("count", "Copies per side", 2, 8, 3, TrackHint.PLAIN), f("gap", "Gap", 0f, 1f, 0.1f, TrackHint.WIDTH), n("speed", "Scroll / loop", -4, 4, 1), ang("angle", "Scroll direction", 0f), b("mirror", "Mirror every other", false)),
+            listOf(n("count", "Copies per side", 2, 16, 3, TrackHint.PLAIN), f("gap", "Gap", 0f, 1f, 0.1f, TrackHint.WIDTH), n("speed", "Scroll / loop", -4, 4, 1), ang("angle", "Scroll direction", 0f), b("mirror", "Mirror every other", false)),
             description = "A grid of copies filling the frame, scrolling seamlessly.",
         ),
         ModSpec(
             ModType.DISPLACE, "Displace by pattern", ModGroup.DISTORT,
-            listOf(ch("pattern", "Pattern", 0, "Waves", "Noise", "Stripes", "Rings", "Checker"), f("amount", "Strength", 0f, 1f, 0.4f), f("scale", "Pattern size", 0f, 1f, 0.4f, TrackHint.WIDTH), n("speed", "Moves / loop", -4, 4, 1)),
+            listOf(ch("pattern", "Pattern", 0, "Waves", "Noise", "Stripes", "Rings", "Checker", "Cells", "Spokes"), f("amount", "Strength", 0f, 1f, 0.4f), f("scale", "Pattern size", 0f, 1f, 0.4f, TrackHint.WIDTH), n("speed", "Moves / loop", -4, 4, 1), ang("angle", "Push direction", 0f)),
             description = "A pattern pushes the pixels around.",
         ),
         // ---- light & weather ------------------------------------------------------------------------

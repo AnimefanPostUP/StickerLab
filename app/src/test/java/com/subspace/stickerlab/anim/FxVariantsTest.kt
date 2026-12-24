@@ -62,7 +62,8 @@ class FxVariantsTest {
                 val made = FxVariants.apply(base, v)
                 assertTrue(FxVariants.isAt(made, v))
                 val out = runCatching { shot(made) }.getOrElse { failed += "${f.head}/${v.name}: $it"; null } ?: continue
-                if (out.sameAs(plain) && shot(made, 6).sameAs(shot(base, 6))) same += "${f.head}/${v.name}"
+                // wipes are fully shown at some frames: every frame of the loop is looked at
+                if (out.sameAs(plain) && (0 until 8).all { shot(made, it).sameAs(shot(base, it)) }) same += "${f.head}/${v.name}"
             }
         }
         assertTrue(failed.joinToString("\n"), failed.isEmpty())

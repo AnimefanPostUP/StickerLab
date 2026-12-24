@@ -143,7 +143,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.RIBBED_GLASS, "Ribbed glass", D, "Seen through ribbed (fluted) glass (Slides: the ribs move).",
+        ModType.RIBBED_GLASS, "Glass", D, "Seen through ribbed (fluted) glass (Slides: the ribs move).",
         listOf(f("rib", "Rib width", 0f, 1f, 0.25f, TrackHint.WIDTH), amount(def = 0.6f), ch("dir", "Ribs", 0, "Upright", "Lying"), speed("Slides", -4, 4, 0)),
         warp {
             val rp = (0.01f + p("rib") * 0.08f) * u; val vert = i("dir") == 0

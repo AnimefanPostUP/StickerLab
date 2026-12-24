@@ -1172,7 +1172,7 @@ object ModSpecs {
         ModSpec(
             ModType.TWIRL, "Twirl", ModGroup.DISTORT,
             listOf(
-                f("angle", "Twist", -720f, 720f, 180f, TrackHint.ANGLE, "%.0f°"),
+                f("angle", "Twist", -1440f, 1440f, 180f, TrackHint.ANGLE, "%.0f°"),
                 f("radius", "Radius", 0.05f, 1.5f, 0.7f, TrackHint.WIDTH),
                 n("speed", "Swirls", -4, 4, 0),
             ),
@@ -1346,7 +1346,7 @@ object ModSpecs {
         ModSpec(
             ModType.KALEIDOSCOPE, "Kaleidoscope", ModGroup.DISTORT,
             listOf(
-                n("segments", "Segments", 2, 24, 6, TrackHint.PLAIN),
+                n("segments", "Segments", 2, 48, 6, TrackHint.PLAIN),
                 f("angle", "Angle", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"),
                 n("speed", "Spin", -4, 4, 1),
                 f("zoom", "Zoom", 0.25f, 3f, 1f, TrackHint.WIDTH),

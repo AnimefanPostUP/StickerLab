@@ -282,6 +282,7 @@ uniform float ph;
 uniform float kind;
 uniform float2 ctr;
 uniform float2 org;
+uniform float2 push;
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
     float u = (x - org.x) / sc; float v = (y - org.y) / sc;
@@ -299,10 +300,17 @@ half4 main(float2 p) {
         d = float2(s * (x - ctr.x) / l, s * (y - ctr.y) / l);
     } else if (abs(kind - 4.0) < 0.5) {
         d = float2(mod(floor(u + ph / T) + floor(v), 2.0) < 0.5 ? 1.0 : -1.0, 0.0);
+    } else if (abs(kind - 5.0) < 0.5) {
+        d = (float2(fract(u), fract(v)) - 0.5) * 2.0 * sin(ph + T * 0.25);
+    } else if (abs(kind - 6.0) < 0.5) {
+        float l = max(1.0, length(float2(x - ctr.x, y - ctr.y)));
+        float s = sin(atan(y - ctr.y, x - ctr.x) * 8.0 + ph);
+        d = float2(-s * (y - ctr.y) / l, s * (x - ctr.x) / l);
     } else {
         d = float2(sin(T * v + ph), cos(T * u + ph));
     }
-    return outp(smp(x + 0.5 + d.x * amp, y + 0.5 + d.y * amp));
+    float2 r = float2(d.x * push.x - d.y * push.y, d.x * push.y + d.y * push.x);
+    return outp(smp(x + 0.5 + r.x * amp, y + 0.5 + r.y * amp));
 }"""
 
     // ---- LightFx -----------------------------------------------------------------------------------
@@ -910,7 +918,8 @@ half4 main(float2 p) {
         setFloatUniform("amp", a); setFloatUniform("ph", ph); setFloatUniform("jello", b(jello)); setFloatUniform("cy", cy)
     }
 
-    fun displace(amp: Float, sc: Float, ph: Float, kind: Int, cx: Float, cy: Float, w: Int, h: Int, ox: Float, oy: Float) = mk("displace", w, h) {
+    fun displace(amp: Float, sc: Float, ph: Float, kind: Int, cx: Float, cy: Float, w: Int, h: Int, ox: Float, oy: Float, tc: Float, ts: Float) = mk("displace", w, h) {
+        setFloatUniform("push", tc, ts)
         setFloatUniform("org", ox, oy)
         setFloatUniform("amp", amp); setFloatUniform("sc", sc); setFloatUniform("ph", ph)
         setFloatUniform("kind", kind.toFloat()); setFloatUniform("ctr", cx, cy)

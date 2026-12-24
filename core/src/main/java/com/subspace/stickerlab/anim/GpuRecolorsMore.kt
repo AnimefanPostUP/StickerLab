@@ -233,17 +233,27 @@ $body""", HELP) { g ->
     val MASKS: Map<ModType, Port> = mapOf(
         // ---- GenFx5 ----
         ModType.CLOCK_WIPE to wipe("""
-    float a = fract(turnsOf(y - ctr.y, x - ctr.x) + 0.25);
+    float a = fract(turnsOf(y - ctr.y, x - ctr.x) + 0.25 - B.x);
     float r = max(1.0, length(float2(x, y) - ctr));
-    return sm(-s, s, (f - a) * T * r);"""),
+    if (B.y > 0.5 && B.y < 1.5) a = 1.0 - a;
+    if (B.y > 1.5) return sm(-s, s, (f - min(a, 1.0 - a) * 2.0) * T * r * 0.5);
+    return sm(-s, s, (f - a) * T * r);""") { g -> f4("B", g.p("start") / 360f, g.i("way").toFloat()) },
         ModType.BLINDS to wipe("""
-    float v = B.x > 0.5 ? x : y;
+    float v = B.x > 1.5 ? (x + y) * 0.70710678 : (B.x > 0.5 ? x : y);
     return fract((v - B.z) / B.y) < f ? 1.0 : 0.0;""") { g ->
-            val vert = g.i("dir") == 1
-            f4("B", b(vert), ((if (vert) g.bounds.width() else g.bounds.height()) / g.i("slats")).coerceAtLeast(1f), if (vert) g.bounds.left else g.bounds.top)
+            val dir = g.i("dir"); val vert = dir == 1; val diag = dir == 2
+            val span = if (diag) (g.bounds.width() + g.bounds.height()) * 0.70710678f else if (vert) g.bounds.width() else g.bounds.height()
+            val from = if (diag) (g.bounds.left + g.bounds.top) * 0.70710678f else if (vert) g.bounds.left else g.bounds.top
+            f4("B", dir.toFloat(), (span / g.i("slats")).coerceAtLeast(1f), from)
         },
         ModType.CIRCLE_WIPE to wipe("""
-    return sm(-s, s, f * rad * 1.8 - length(float2(x, y) - ctr));"""),
+    float2 q = float2(x, y) - ctr;
+    float d = length(q);
+    if (B.x > 0.5 && B.x < 1.5) d = max(abs(q.x), abs(q.y));
+    else if (B.x > 1.5 && B.x < 2.5) d = max(abs(q.x) * 0.8660254 + abs(q.y) * 0.5, abs(q.y));
+    else if (B.x > 2.5 && B.x < 3.5) d = max(q.y, 0.8660254 * abs(q.x) - 0.5 * q.y);
+    else if (B.x > 3.5) d = d / (0.8 + 0.2 * abs(cos(turnsOf(q.y, q.x) * T * 3.0)));
+    return sm(-s, s, f * rad * 1.8 - d);""") { g -> f4("B", g.i("shape").toFloat()) },
 
         // ---- GenFxTransition ----
         ModType.HEART_WIPE to wipe("""
@@ -268,11 +278,19 @@ $body""", HELP) { g ->
     return max(lx, ly) < q * 0.5 + 0.001 ? 1.0 : 0.0;""") { g -> f4("B", (0.04f + g.p("size") * 0.25f) * g.u) },
         ModType.TILE_POP to wipe("""
     float ix = floor((x - ctr.x) / B.x); float iy = floor((y - ctr.y) / B.x);
-    float q = clamp((f - ghash(ix, iy, 0.0) * 0.6) / 0.4, 0.0, 1.0);
+    float mx = ctr.x + (ix + 0.5) * B.x; float my = ctr.y + (iy + 0.5) * B.x;
+    float bw = max(bnd.z - bnd.x, 1.0); float bh = max(bnd.w - bnd.y, 1.0);
+    float key = 0.0;
+    if (B.z < 0.5) key = ghash(ix, iy, 0.0);
+    else if (B.z < 1.5) key = clamp(((mx - bnd.x) / bw + (my - bnd.y) / bh) * 0.5, 0.0, 1.0);
+    else if (B.z < 2.5) key = clamp(length(float2(mx, my) - ctr) / rad, 0.0, 1.0);
+    else key = clamp((my - bnd.y) / bh, 0.0, 1.0);
+    float q = clamp((f - key * 0.6) / 0.4, 0.0, 1.0);
     float k = q - 1.0;
     float sc = A.z > 0.5 ? 1.0 + k * k * (2.7 * k + 1.7) : q;
     float lx = abs(fract((x - ctr.x) / B.x) - 0.5); float ly = abs(fract((y - ctr.y) / B.x) - 0.5);
-    return max(lx, ly) < sc * 0.5 ? 1.0 : 0.0;""") { g -> f4("B", (0.04f + g.p("size") * 0.25f) * g.u) },
+    bool inside = B.y > 1.5 ? lx + ly < sc : (B.y > 0.5 ? length(float2(lx, ly)) < sc * 0.7072 : max(lx, ly) < sc * 0.5);
+    return inside ? 1.0 : 0.0;""") { g -> f4("B", (0.04f + g.p("size") * 0.25f) * g.u, g.i("shape").toFloat(), g.i("order").toFloat()) },
         ModType.SPIRAL_WIPE to wipe("""
     float a = turnsOf(y - ctr.y, x - ctr.x);
     float d = length(float2(x, y) - ctr) / B.y;
@@ -281,9 +299,14 @@ $body""", HELP) { g ->
             val k = g.i("turns"); f4("B", k.toFloat(), g.rad * 1.5f / k)
         },
         ModType.BARN_DOORS to wipe("""
-    return sm(-s, s, f * B.y - abs(B.x > 0.5 ? y - ctr.y : x - ctr.x));""") { g ->
-            val vert = g.i("dir") == 1
-            f4("B", b(vert), (if (vert) g.bounds.height() else g.bounds.width()) * 0.5f + 2f)
+    float at = x - ctr.x;
+    if (B.x > 0.5 && B.x < 1.5) at = y - ctr.y;
+    else if (B.x > 1.5 && B.x < 2.5) at = (x - ctr.x + (y - ctr.y)) * 0.70710678;
+    else if (B.x > 2.5) at = (x - ctr.x - (y - ctr.y)) * 0.70710678;
+    return sm(-s, s, f * B.y - abs(at));""") { g ->
+            val dir = g.i("dir")
+            val span = when (dir) { 0 -> g.bounds.width(); 1 -> g.bounds.height(); else -> (g.bounds.width() + g.bounds.height()) * 0.70710678f }
+            f4("B", dir.toFloat(), span * 0.5f + 2f)
         },
         ModType.ZIGZAG_WIPE to wipe("""
     float2 d = float2(x, y) - ctr;

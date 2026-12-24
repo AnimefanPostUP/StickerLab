@@ -60,7 +60,7 @@ fun GenReg.transitionFx() {
     )
     fx(
         ModType.STAR_WIPE, "Star wipe", T, "The classic star wipe, turning as it grows.",
-        reveal(n("points", "Points", 3, 12, 5, TrackHint.PLAIN), soft()),
+        reveal(n("points", "Points", 3, 20, 5, TrackHint.PLAIN), soft()),
         wipe { f, s ->
             val r = f * rad * 2.6f; val pts = i("points"); val turn = (1f - f) * 0.25f
             MaskFn { x, y ->
@@ -82,7 +82,7 @@ fun GenReg.transitionFx() {
         anchor = "Center",
     )
     fx(
-        ModType.CHECKER_WIPE, "Checkerboard", T, "Squares open on a checkerboard: one color first, then the other.",
+        ModType.CHECKER_WIPE, "Tile wipe", T, "Squares open on a checkerboard: one color first, then the other.",
         reveal(size("Square size", 0.3f)),
         wipe { f, _ ->
             val cs = (0.04f + p("size") * 0.25f) * u
@@ -97,15 +97,32 @@ fun GenReg.transitionFx() {
     )
     fx(
         ModType.TILE_POP, "Tile pop", T, "Square tiles pop in one by one, in random order.",
-        reveal(size("Tile size", 0.3f), seed()),
+        reveal(
+            size("Tile size", 0.3f), seed(), ch("shape", "Tile shape", 0, "Square", "Circle", "Diamond"),
+            ch("order", "Order", 0, "Random", "Diagonal", "From the center", "Top to bottom"),
+        ),
         wipe { f, _ ->
             val cs = (0.04f + p("size") * 0.25f) * u
+            val shape = i("shape"); val order = i("order")
+            val bw = bounds.width().coerceAtLeast(1f); val bh = bounds.height().coerceAtLeast(1f)
             MaskFn { x, y ->
                 val ix = floor((x - cx) / cs).toInt(); val iy = floor((y - cy) / cs).toInt()
-                val q = cl((f - hash(ix, iy) * 0.6f) / 0.4f)
+                val mx = cx + (ix + 0.5f) * cs; val my = cy + (iy + 0.5f) * cs
+                val key = when (order) {
+                    1 -> cl(((mx - bounds.left) / bw + (my - bounds.top) / bh) * 0.5f)
+                    2 -> cl(sqrt((mx - cx) * (mx - cx) + (my - cy) * (my - cy)) / rad)
+                    3 -> cl((my - bounds.top) / bh)
+                    else -> hash(ix, iy)
+                }
+                val q = cl((f - key * 0.6f) / 0.4f)
                 val sc = if (rev.second) easeOutBack(q) else q
                 val lx = abs(fr((x - cx) / cs) - 0.5f); val ly = abs(fr((y - cy) / cs) - 0.5f)
-                if (max(lx, ly) < sc * 0.5f) 1f else 0f
+                val inside = when (shape) {
+                    1 -> sqrt(lx * lx + ly * ly) < sc * 0.7072f
+                    2 -> lx + ly < sc
+                    else -> max(lx, ly) < sc * 0.5f
+                }
+                if (inside) 1f else 0f
             }
         },
     )
@@ -126,11 +143,19 @@ fun GenReg.transitionFx() {
     )
     fx(
         ModType.BARN_DOORS, "Barn doors", T, "Opens from the middle out to both sides, like barn doors.",
-        reveal(ch("dir", "Opening", 0, "Sideways", "Up and down"), soft()),
+        reveal(ch("dir", "Opening", 0, "Sideways", "Up and down", "Diagonal", "Other diagonal"), soft()),
         wipe { f, s ->
-            val vert = i("dir") == 1
-            val half = (if (vert) bounds.height() else bounds.width()) * 0.5f + 2f
-            MaskFn { x, y -> edge(f * half - abs(if (vert) y - cy else x - cx), s) }
+            val dir = i("dir")
+            val half = (when (dir) { 0 -> bounds.width(); 1 -> bounds.height(); else -> (bounds.width() + bounds.height()) * 0.70710678f }) * 0.5f + 2f
+            MaskFn { x, y ->
+                val at = when (dir) {
+                    0 -> x - cx
+                    1 -> y - cy
+                    2 -> (x - cx + (y - cy)) * 0.70710678f
+                    else -> (x - cx - (y - cy)) * 0.70710678f
+                }
+                edge(f * half - abs(at), s)
+            }
         },
     )
     fx(
@@ -161,7 +186,7 @@ fun GenReg.transitionFx() {
     )
     fx(
         ModType.PINWHEEL_WIPE, "Pinwheel wipe", T, "Blades sweep around the center like a pinwheel.",
-        reveal(n("blades", "Blades", 1, 12, 4, TrackHint.PLAIN), soft()),
+        reveal(n("blades", "Blades", 1, 24, 4, TrackHint.PLAIN), soft()),
         wipe { f, s ->
             val k = i("blades")
             MaskFn { x, y ->

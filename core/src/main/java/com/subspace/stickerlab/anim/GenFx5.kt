@@ -621,32 +621,45 @@ fun GenReg.fifthFx() {
     // ---- transitions -------------------------------------------------------------------------------
     fx(
         ModType.CLOCK_WIPE, "Clock wipe", T, "Revealed by a hand sweeping around like a clock, then hidden the same way.",
-        reveal(soft()),
+        reveal(soft(), ang("start", "Start angle", 0f), ch("way", "Hand turns", 0, "Clockwise", "Counter-clockwise", "Both ways")),
         wipe5 { f, s ->
+            val start = p("start") / 360f; val way = i("way")
             MaskFn { x, y ->
-                val a = fr(turnsOf(y - cy, x - cx) + 0.25f)
+                var a = fr(turnsOf(y - cy, x - cx) + 0.25f - start)
                 val r = max(1f, sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)))
-                sm(-s, s, (f - a) * TAU * r)
+                if (way == 1) a = 1f - a
+                if (way == 2) sm(-s, s, (f - min(a, 1f - a) * 2f) * TAU * r * 0.5f) else sm(-s, s, (f - a) * TAU * r)
             }
         },
         anchor = "Center",
     )
     fx(
         ModType.BLINDS, "Venetian blinds", T, "Slats turn open to show the element, then close again.",
-        reveal(n("slats", "Slats", 2, 24, 8, TrackHint.PLAIN), ch("dir", "Slats", 0, "Across", "Upright")),
+        reveal(n("slats", "Slats", 2, 48, 8, TrackHint.PLAIN), ch("dir", "Slats", 0, "Across", "Upright", "Diagonal")),
         wipe5 { f, _ ->
-            val ns = i("slats"); val vert = i("dir") == 1
-            val st = (if (vert) bounds.width() else bounds.height()) / ns
-            val o0 = if (vert) bounds.left else bounds.top
-            MaskFn { x, y -> if (fr(((if (vert) x else y) - o0) / st.coerceAtLeast(1f)) < f) 1f else 0f }
+            val ns = i("slats"); val dir = i("dir"); val vert = dir == 1; val diag = dir == 2
+            val st = (if (diag) (bounds.width() + bounds.height()) * 0.70710678f else if (vert) bounds.width() else bounds.height()) / ns
+            val o0 = if (diag) (bounds.left + bounds.top) * 0.70710678f else if (vert) bounds.left else bounds.top
+            MaskFn { x, y -> if (fr(((if (diag) (x + y) * 0.70710678f else if (vert) x else y) - o0) / st.coerceAtLeast(1f)) < f) 1f else 0f }
         },
     )
     fx(
-        ModType.CIRCLE_WIPE, "Circle wipe", T, "A circle opening from the anchor to show the element, then closing.",
-        reveal(soft()),
+        ModType.CIRCLE_WIPE, "Shape wipe", T, "A shape opening from the anchor to show the element, then closing.",
+        reveal(soft(), ch("shape", "Shape", 0, "Circle", "Square", "Hexagon", "Triangle", "Flower")),
         wipe5 { f, s ->
             val r = f * rad * 1.8f
-            MaskFn { x, y -> sm(-s, s, r - sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy))) }
+            val shape = i("shape")
+            MaskFn { x, y ->
+                val dx = x - cx; val dy = y - cy
+                val d = when (shape) {
+                    1 -> max(abs(dx), abs(dy))
+                    2 -> max(abs(dx) * 0.8660254f + abs(dy) * 0.5f, abs(dy))
+                    3 -> max(dy, 0.8660254f * abs(dx) - 0.5f * dy)
+                    4 -> sqrt(dx * dx + dy * dy) / (0.8f + 0.2f * abs(cos(turnsOf(dy, dx) * TAU * 3f)))
+                    else -> sqrt(dx * dx + dy * dy)
+                }
+                sm(-s, s, r - d)
+            }
         },
         anchor = "Center",
     )
