@@ -11,6 +11,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.layout.layout
+import com.subspace.stickerlab.data.AppSettings
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.draggable
@@ -79,6 +81,10 @@ fun HoverPanel(
     maxContentHeight: Dp = 330.dp,
     /** A fixed height for the whole panel (e.g. the bottom panel it covers); the content scrolls inside. */
     height: Dp? = null,
+    /** Set = dragging the handle at the top sizes the panel: called with the height the finger wants (pulled well below the least, the panel closes). */
+    onHeight: ((Dp) -> Unit)? = null,
+    /** Set = the panel's left edge is a grip with this drag (a panel at the side of the screen: its width). */
+    edge: Modifier? = null,
     header: @Composable RowScope.() -> Unit,
     /** The content's scroll (to jump to a part of it from outside); null = its own. */
     scroll: androidx.compose.foundation.ScrollState? = null,
@@ -126,6 +132,22 @@ fun HoverPanel(
     val drag = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val closeDistance = with(LocalDensity.current) { 80.dp.toPx() }
+    var tall by remember { mutableIntStateOf(0) }
+    val resize = if (onHeight == null) Modifier else {
+        val density = LocalDensity.current
+        val most = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toFloat()
+        val least = with(density) { AppSettings.MIN_PANEL_HEIGHT.dp.toPx() }.coerceAtMost(most)
+        // where the finger has it: past an end it stays with the finger
+        val h = remember { floatArrayOf(0f) }
+        Modifier.gripDrag(
+            Orientation.Vertical, onStart = { h[0] = tall.toFloat() },
+            onEnd = { if (h[0] < least - closeDistance) onClose() },
+        ) { dy ->
+            h[0] -= dy
+            val to = h[0].coerceIn(least, most).roundToInt()
+            if (to != tall) onHeight(with(density) { to.toDp() })
+        }
+    }
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically { it },
@@ -136,7 +158,7 @@ fun HoverPanel(
             shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 12.dp,
-            modifier = Modifier.fillMaxWidth().then(if (height != null) Modifier.height(height) else Modifier)
+            modifier = Modifier.fillMaxWidth().then(if (height != null) Modifier.height(height) else Modifier).onSizeChanged { tall = it.height }
                 .offset { IntOffset(0, drag.value.roundToInt()) }
                 .draggable(
                     rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } },
@@ -147,7 +169,8 @@ fun HoverPanel(
                 ),
         ) {
             val handle: @Composable () -> Unit = {
-                Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
+                // (one that sizes the panel is taller than what shows of it, for the finger)
+                Box(Modifier.fillMaxWidth().then(if (onHeight != null) resize.height(20.dp) else Modifier.padding(top = 6.dp)), contentAlignment = Alignment.Center) {
                     Box(Modifier.width(36.dp).height(4.dp).background(MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)))
                 }
             }
@@ -194,6 +217,13 @@ fun HoverPanel(
                     if (wide > 0) end?.invoke(with(LocalDensity.current) { wide.toDp() })
                     }
                 }
+            }
+            // over the content's left margin, as tall as the panel (it never makes the panel taller)
+            if (edge != null) Box(Modifier.layout { m, c ->
+                val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(14.dp.roundToPx(), tall))
+                layout(c.minWidth, c.minHeight) { p.place(0, 0) }
+            }.then(edge)) {
+                Box(Modifier.padding(top = 18.dp).width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.7f)))
             }
         }
     }

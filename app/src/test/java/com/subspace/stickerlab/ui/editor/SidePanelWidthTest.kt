@@ -10,4 +10,7 @@ class SidePanelWidthTest {
     @Test fun notNarrowerThanTheLeast() = assertEquals(AppSettings.MIN_SIDE_PANEL_WIDTH, AppSettings.sidePanelWidth(50, 891))
     @Test fun leavesRoomForThePreview() = assertEquals(700, AppSettings.sidePanelWidth(5000, 1000))
     @Test fun narrowWindowGoesBelowTheLeast() = assertEquals(280, AppSettings.sidePanelWidth(400, 400))
+    @Test fun settingsHeightStaysOnTheScreen() = assertEquals(
+        listOf(null, AppSettings.MIN_PANEL_HEIGHT, 300, 380), listOf(0, 20, 300, 900).map { AppSettings.settingsHeight(it, 380) },
+    )
 }

@@ -171,6 +171,7 @@ import com.subspace.stickerlab.ui.common.ColorPickerPanel
 import com.subspace.stickerlab.ui.common.ColorRequest
 import com.subspace.stickerlab.ui.common.FillSlider
 import com.subspace.stickerlab.ui.common.HoverPanel
+import com.subspace.stickerlab.ui.common.gripDrag
 import com.subspace.stickerlab.ui.common.Tracks
 
 /** A tab's pastel color (null = plain: the hierarchy stays white). Motion and Effects are close: both are what is put on an element. */
@@ -1342,7 +1343,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 visible = settingsOpen,
                 onClose = { settingsOpen = false },
                 modifier = panelPlace,
-                height = dockHeight,
+                height = settingsHeight(prefs, landscape) ?: dockHeight,
+                onHeight = { keepSettingsHeight(vm.appPrefs, landscape, it) },
+                edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
                 header = { Text("Settings", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
                 subHeader = { com.subspace.stickerlab.ui.home.SettingsTabs(settingsTab) { settingsTab = it } },
             ) {
@@ -1837,15 +1840,13 @@ private const val TAB_ROW_H = 34
 private fun Modifier.panelResize(appPrefs: com.subspace.stickerlab.data.AppPrefs, min: Int = AppSettings.MIN_PANEL_HEIGHT): Modifier {
     if (LocalLandscape.current) return sidePanelResize(appPrefs)
     val max = AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp).coerceAtLeast(min)
-    return pointerInput(min, max) {
-        // where the finger has it, not rounded or cut off: slow moves add up, and past an end it stays with the finger
-        var h = 0f
-        detectVerticalDragGestures(onDragStart = { h = appPrefs.settings.value.panelHeightDp.coerceIn(min, max).toFloat() }) { ch, dy ->
-            ch.consume()
-            h -= dy / density
-            val to = h.roundToInt().coerceIn(min, max)
-            if (to != appPrefs.settings.value.panelHeightDp) appPrefs.update { it.copy(panelHeightDp = to) }
-        }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    // where the finger has it, not rounded or cut off: slow moves add up, and past an end it stays with the finger
+    val h = remember { floatArrayOf(0f) }
+    return gripDrag(androidx.compose.foundation.gestures.Orientation.Vertical, onStart = { h[0] = appPrefs.settings.value.panelHeightDp.coerceIn(min, max).toFloat() }) { dy ->
+        h[0] -= dy / density
+        val to = h[0].roundToInt().coerceIn(min, max)
+        if (to != appPrefs.settings.value.panelHeightDp) appPrefs.update { it.copy(panelHeightDp = to) }
     }
 }
 

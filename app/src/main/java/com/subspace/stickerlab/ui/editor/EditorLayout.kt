@@ -1,10 +1,10 @@
 package com.subspace.stickerlab.ui.editor
 
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.subspace.stickerlab.data.AppPrefs
 import com.subspace.stickerlab.data.AppSettings
 import com.subspace.stickerlab.data.ScreenLayout
+import com.subspace.stickerlab.ui.common.gripDrag
 import kotlin.math.roundToInt
 
 /** The editor is in its landscape layout: the tabs and panels are on the right, as tall as the screen. */
@@ -35,19 +36,32 @@ fun windowWidthDp(): Int = with(LocalDensity.current) { LocalWindowInfo.current.
 @Composable
 fun sidePanelWidth(prefs: AppSettings): Dp = AppSettings.sidePanelWidth(prefs.sidePanelWidthDp, windowWidthDp()).dp
 
+/** The window's height (dp). */
+@Composable
+fun windowHeightDp(): Int = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp().value.toInt() }
+
+/** The settings panel's height as dragged in this layout; null = not dragged yet. */
+@Composable
+fun settingsHeight(prefs: AppSettings, landscape: Boolean): Dp? =
+    AppSettings.settingsHeight(if (landscape) prefs.settingsSideHeightDp else prefs.settingsHeightDp, windowHeightDp())?.dp
+
+/** Keeps the settings panel's dragged height, each layout its own. */
+fun keepSettingsHeight(appPrefs: AppPrefs, landscape: Boolean, height: Dp) {
+    val h = height.value.roundToInt()
+    appPrefs.update { if (landscape) it.copy(settingsSideHeightDp = h) else it.copy(settingsHeightDp = h) }
+}
+
 /** Dragging left / right sets the width of the panels on the right (landscape layout). */
 @Composable
 internal fun Modifier.sidePanelResize(appPrefs: AppPrefs): Modifier {
     val window = windowWidthDp()
-    return pointerInput(window) {
-        // where the finger has it (as the bottom panel's height: slow moves add up, past an end it stays with the finger)
-        var w = 0f
-        detectHorizontalDragGestures(onDragStart = { w = AppSettings.sidePanelWidth(appPrefs.settings.value.sidePanelWidthDp, window).toFloat() }) { ch, dx ->
-            ch.consume()
-            w -= dx / density
-            val to = AppSettings.sidePanelWidth(w.roundToInt(), window)
-            if (to != appPrefs.settings.value.sidePanelWidthDp) appPrefs.update { it.copy(sidePanelWidthDp = to) }
-        }
+    val density = LocalDensity.current.density
+    // where the finger has it (as the bottom panel's height: slow moves add up, past an end it stays with the finger)
+    val w = remember { floatArrayOf(0f) }
+    return gripDrag(Orientation.Horizontal, onStart = { w[0] = AppSettings.sidePanelWidth(appPrefs.settings.value.sidePanelWidthDp, window).toFloat() }) { dx ->
+        w[0] -= dx / density
+        val to = AppSettings.sidePanelWidth(w[0].roundToInt(), window)
+        if (to != appPrefs.settings.value.sidePanelWidthDp) appPrefs.update { it.copy(sidePanelWidthDp = to) }
     }
 }
 

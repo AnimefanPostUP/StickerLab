@@ -80,6 +80,9 @@ data class AppSettings(
     val screenLayout: ScreenLayout = ScreenLayout.AUTO,
     /** Landscape layout: the width of the panels on the right (see [sidePanelWidth]). */
     val sidePanelWidthDp: Int = 400,
+    /** The settings panel's height as dragged, upright and in the landscape layout (0 = not dragged yet: its usual height). */
+    val settingsHeightDp: Int = 0,
+    val settingsSideHeightDp: Int = 0,
     val background: PreviewBackground = PreviewBackground.CHECKER_LIGHT,
     val customBackgroundArgb: Int = 0xFF7E57C2.toInt(),
     val colorPickerView: Int = 0,
@@ -286,6 +289,9 @@ data class AppSettings(
         const val MAX_PANEL_FRACTION = 0.8f
         /** The bottom panel's greatest height (dp) on a screen [screenHeightDp] high: [MAX_PANEL_FRACTION] of it. */
         fun maxPanelHeight(screenHeightDp: Int): Int = maxOf(MIN_PANEL_HEIGHT, (screenHeightDp * MAX_PANEL_FRACTION).toInt())
+        /** The settings panel's dragged height on a screen [screenHeightDp] high; null = not dragged yet. */
+        fun settingsHeight(heightDp: Int, screenHeightDp: Int): Int? =
+            if (heightDp <= 0) null else heightDp.coerceAtLeast(MIN_PANEL_HEIGHT).coerceAtMost(screenHeightDp)
         const val MIN_SIDE_PANEL_WIDTH = 300
         /** The side panel goes up to this part of the screen's width. */
         const val MAX_SIDE_PANEL_FRACTION = 0.7f
