@@ -48,6 +48,9 @@ object NodeRanges {
             val passes = if (plan.repeat >= 0) Math.round(vals[plan.repeat]).coerceIn(1, NodeEnv.MAX_PASSES) else 1
             env.iters = passes.toFloat()
             val shape = fx.readPixels(ctx.layer)
+            // the camera's picture: all of the frame, without the room drawn around it
+            val frame = ctx.frame.takeIf { ctx.element?.id == AnimDoc.CAMERA_ID }
+            val w = ctx.w
             val at = wants.indices.filter { wants[it].view in plan.views }
             if (at.isEmpty()) return true
             for (k in 0 until passes) {
@@ -55,8 +58,13 @@ object NodeRanges {
                 NodeCpu.scan(fx, plan, env, vals, at.map { plan.views.getValue(wants[it].view).first }) { j, o, start, n ->
                     val a = all[at[j]]; val s = inside[at[j]]
                     for (i in 0 until n) {
+                        if (frame != null) {
+                            val p = start + i
+                            if (!frame.contains(p % w + 0.5f, p / w + 0.5f)) continue
+                            s.add(o[0][i], o[1][i], o[2][i])
+                        }
                         a.add(o[0][i], o[1][i], o[2][i])
-                        if (shape[start + i] ushr 24 > 127) s.add(o[0][i], o[1][i], o[2][i])
+                        if (frame == null && shape[start + i] ushr 24 > 127) s.add(o[0][i], o[1][i], o[2][i])
                     }
                 }
             }

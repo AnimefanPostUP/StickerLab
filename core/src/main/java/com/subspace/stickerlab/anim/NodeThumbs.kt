@@ -53,7 +53,7 @@ object NodeThumbs {
      * The scene node [node]'s picture is drawn from: element [elId] alone (a picture centered and
      * still, as in the hierarchy's previews), its effects up to Node effect [modId], which shows
      * that node's result (the Output node: the whole effect). Other stickers stay in, hidden, for
-     * Picture nodes. Null when the element, the effect or the node is gone.
+     * Picture nodes. On the camera: the whole scene. Null when the element, the effect or the node is gone.
      */
     fun doc(doc: AnimDoc, elId: String, modId: String, node: String): AnimDoc? {
         val el = doc.element(elId) ?: return null
@@ -63,6 +63,8 @@ object NodeThumbs {
         val g = m.graph ?: NodeDefaults.graph
         val n = g.node(node) ?: return null
         val mods = el.mods.take(i) + m.copy(on = true, graph = g.copy(view = if (n.type == NodeLib.OUTPUT) null else node))
+        // the camera's effects are on what it films: the whole scene as it is
+        if (elId == AnimDoc.CAMERA_ID) return doc.copy(camera = el.copy(mods = mods))
         val base = el.copy(parentId = null, parentBone = null, linkedTo = null, visible = true, mods = mods).let {
             if (el.kind.pictured) it.copy(
                 motion = MotionSettings(),
@@ -80,6 +82,8 @@ object NodeThumbs {
     fun baseKey(doc: AnimDoc, elId: String, modId: String): Int {
         val el = doc.element(elId) ?: return 0
         val i = el.mods.indexOfFirst { it.id == modId }
+        // on the camera: all it films
+        if (elId == AnimDoc.CAMERA_ID) return doc.copy(camera = el.copy(mods = el.mods.take(i.coerceAtLeast(0)))).hashCode()
         // the elements whose grab passes it reads show in the pictures too
         val grabbed = com.subspace.stickerlab.data.Grabs.needed(doc, elId, el.mods).filter { it != elId }.map { doc.element(it) }
         return listOf(el.copy(mods = el.mods.take(i.coerceAtLeast(0))), doc.output, grabbed).hashCode()
