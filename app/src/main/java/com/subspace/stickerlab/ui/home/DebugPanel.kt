@@ -88,11 +88,13 @@ private const val NODES = "Node effects"
 private const val COSTS = "Project costs"
 private const val DIFFS = "Exact vs fast"
 private const val GPU_FX = "New GPU effects"
+private const val NEWEST = "Newest features"
 
 private val TESTS_PART = DebugPart(TESTS) { it.tests() }
 private val BENCH_PART = DebugPart(BENCH) { it.benchmarks() }
 private val SHORTCUTS_PART = DebugPart(SHORTCUTS) { it.shortcuts() + it.fastGpu() }
 private val GPU_FX_PART = DebugPart(GPU_FX) { it.gpuEffects() }
+private val NEWEST_PART = DebugPart(NEWEST) { it.newFeatures() }
 private val EFFECTS_PART = DebugPart(EFFECTS) { it.effects() }
 private val NODES_PART = DebugPart(NODES) { it.nodeBenchmarks() }
 private fun diffsPart(context: Context) = DebugPart(DIFFS) { projectDifferences(context) }
@@ -101,7 +103,7 @@ private fun projectsPart(context: Context, dirs: List<File> = LabStore.list(cont
 
 /** Everything that can be run; those that read the projects last. */
 private fun allParts(context: Context) =
-    listOf(TESTS_PART, SHORTCUTS_PART, GPU_FX_PART, BENCH_PART, NODES_PART, EFFECTS_PART, diffsPart(context), costsPart(context), projectsPart(context))
+    listOf(TESTS_PART, SHORTCUTS_PART, GPU_FX_PART, NEWEST_PART, BENCH_PART, NODES_PART, EFFECTS_PART, diffsPart(context), costsPart(context), projectsPart(context))
 
 /**
  * The results, kept here (a run goes on while the settings are closed) and in a file, written after
@@ -447,7 +449,7 @@ fun DebugSettings() {
         Note("They draw test scenes of their own; only the project benchmarks read your projects (never changes them), and its results carry their titles. Close other apps and pause the preview for steady numbers; the phone's heat changes them.")
         val busy = DebugRun.running
         FilledTonalButton(
-            { DebugRun.start(context, listOf(TESTS_PART, SHORTCUTS_PART, GPU_FX_PART, BENCH_PART, NODES_PART, EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth(),
+            { DebugRun.start(context, listOf(TESTS_PART, SHORTCUTS_PART, GPU_FX_PART, NEWEST_PART, BENCH_PART, NODES_PART, EFFECTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth(),
         ) { Text("Full run: everything but your projects (several minutes)", fontSize = 12.sp) }
         RunPicked(context)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -457,6 +459,7 @@ fun DebugSettings() {
         FilledTonalButton(
             { DebugRun.start(context, listOf(SHORTCUTS_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth(),
         ) { Text("Test the new speedups (same picture? how much faster?)", fontSize = 12.sp) }
+        FilledTonalButton({ DebugRun.start(context, listOf(NEWEST_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Test today's new features (GPU = CPU?)", fontSize = 12.sp) }
         FilledTonalButton({ DebugRun.start(context, listOf(GPU_FX_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Test the new GPU effects (1 to 2 minutes)", fontSize = 12.sp) }
         FilledTonalButton({ DebugRun.start(context, listOf(costsPart(context))) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Benchmark your projects: what costs the most", fontSize = 12.sp) }
         FilledTonalButton({ DebugRun.start(context, listOf(diffsPart(context))) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Compare my projects: exact vs fast (512 and 1024 px)", fontSize = 12.sp) }

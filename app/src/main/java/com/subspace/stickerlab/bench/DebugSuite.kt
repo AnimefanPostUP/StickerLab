@@ -349,6 +349,68 @@ class DebugSuite(internal val size: Int = 400) {
     }
 
     /**
+     * The newest effects and nodes on the GPU against the CPU: every option of the settings that got
+     * new ones (the shapes of dot and screen effects, the wipes), the gradient borders and the
+     * buffer / Trail / Displace / element nodes. A row fails when some option's two pictures differ.
+     */
+    fun newFeatures(): List<Case> {
+        fun sticker(mod: VisualMod) = doc(Element(id = "s", kind = ElementKind.STICKER, motion = MotionSettings(wobble = Fx(true, 0.5f, 2)), mods = listOf(mod)))
+
+        /** Each value of the settings [keys] of [type] in turn (a number: its ends), the others as they start. */
+        fun options(type: ModType, vararg keys: String, base: Map<String, Float> = emptyMap()) = Case("GPU = CPU: " + ModSpecs.spec(type).label) {
+            if (!GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
+            val spec = ModSpecs.spec(type)
+            val tries = keys.mapNotNull(spec::param).flatMap { p ->
+                if (p.options.isEmpty()) listOf(p to p.min, p to p.max) else p.options.indices.map { p to it.toFloat() }
+            }
+            var worst = 0f; var bad: Result? = null
+            val wrong = ArrayList<String>()
+            for ((p, value) in tries) {
+                val r = paths(sticker(VisualMod.create(type).let { it.copy(params = it.params + base + (p.key to value)) }), limit = 6f)
+                if (r.status != Status.FAIL) continue
+                wrong += p.label + " " + (p.options.getOrNull(value.toInt()) ?: value.toString())
+                val share = Regex("in ([0-9.,]+)%").find(r.detail)?.groupValues?.get(1)?.replace(',', '.')?.toFloatOrNull() ?: 100f
+                if (share >= worst) { worst = share; bad = r }
+            }
+            if (wrong.isEmpty()) Result(Status.PASS, "${tries.size} options the same")
+            else Result(Status.FAIL, "${wrong.size} of ${tries.size} differ: ${wrong.joinToString()} || worst: ${bad?.detail}", bad?.picture)
+        }
+
+        fun node(name: String, nodes: List<GNode>, links: List<GLink>, params: Map<String, Float> = emptyMap()) = Case("GPU = CPU: $name") {
+            val g = NodeGraph(nodes + GNode("o", NodeLib.OUTPUT), links)
+            paths(sticker(nodeFx(g, params).copy(clip = false)), limit = 6f)
+        }
+
+        val element = GNode("e", "element")
+        return listOf(
+            options(ModType.HALFTONE, "kind", "grid"),
+            options(ModType.DOT_MATRIX, "shape"),
+            options(ModType.DITHER, "matrix"),
+            options(ModType.CROSSHATCH, "angle", "weight"),
+            options(ModType.STAINED_GLASS, "kind"),
+            options(ModType.CIRCLE_WIPE, "shape"),
+            options(ModType.TILE_POP, "shape", "order"),
+            options(ModType.CLOCK_WIPE, "way", "start"),
+            options(ModType.BLINDS, "dir"),
+            options(ModType.BARN_DOORS, "dir"),
+            options(ModType.DISPLACE, "pattern", "angle"),
+            options(ModType.valueOf("BORDER_LINE"), "fill", base = mapOf("size" to 0.8f, "flow" to 1f)),
+            options(ModType.valueOf("BORDER_DOTS"), "fill", base = mapOf("size" to 0.8f)),
+            options(ModType.valueOf("BORDER_VIG_SOFT"), "fill"),
+            node(
+                "Trail node", listOf(element, GNode("t", NodeLib.TRAIL)),
+                listOf(GLink("e", "image", "t", "image"), GLink("t", "color", "o", "color")), mapOf("t.grow" to 0.05f, "t.blur" to 0.02f),
+            ),
+            node(
+                "Buffer write and read", listOf(element, GNode("r", NodeLib.BUFFER_READ, ref = "B"), GNode("m", "alpha_over"), GNode("w", NodeLib.BUFFER_WRITE, ref = "B")),
+                listOf(GLink("r", "color", "m", "bg"), GLink("e", "color", "m", "fg"), GLink("m", "color", "w", "image"), GLink("r", "color", "o", "color")),
+            ),
+            node("Displace node, color", listOf(element, GNode("d", NodeLib.DISPLACE)), listOf(GLink("e", "image", "d", "image"), GLink("e", "image", "d", "map"), GLink("d", "color", "o", "color"))),
+            node("Displace node, slope", listOf(element, GNode("d", NodeLib.DISPLACE)), listOf(GLink("e", "image", "d", "image"), GLink("e", "image", "d", "map"), GLink("d", "color", "o", "color")), mapOf("d.kind" to 1f)),
+        )
+    }
+
+    /**
      * The effects drawn by chains of shaders with "faster, slightly different" ([GpuChains],
      * [com.subspace.stickerlab.anim.GpuPassesEdges]) against the CPU, and some materials against
      * their surface worked out at each pixel.
