@@ -608,7 +608,9 @@ float4 cell(int l, float2 c) {
     float clean = clamp(lines(x, y, 2.0) * 3.0 - 0.4, 0.0, 1.0) * B.x;
     float a = none(s) ? floor(max(rough * 0.7, clean) * 255.0) / 255.0 : s.a;
     if (a <= 0.0) return half4(0.0);
-    return o4(mix(mix(bg.rgb, c1.rgb, rough * 0.7), c2.rgb, clean), a);""", """
+    float3 pap = bg.rgb;
+    if (B.y > 0.0 && (fract((x - frameOrg.x) / B.z) * B.z < 1.0 || fract((y - frameOrg.y) / B.z) * B.z < 1.0)) pap = mix(pap, c1.rgb, B.y * 0.6);
+    return o4(mix(mix(pap, c1.rgb, rough * 0.7), c2.rgb, clean), a);""", """
 uniform float4 bg;
 float lines(float x, float y, float k) {
     x = clamp(x, 0.0, wh.x - 1.0); y = clamp(y, 0.0, wh.y - 1.0);
@@ -900,8 +902,8 @@ float lines(float x, float y, float k) {
         ModType.SKETCH_LAYERS -> {
             var end = false
             val r = Run(st, g) {
-                f4("A", max(2f, g.u * 0.05f), g.p("rough"), g.sp.toFloat(), g.p("construct"))
-                f4("B", if (g.sp == 0) 1f else g.sm(0.2f, 0.7f, g.pulse(g.sp)))
+                f4("A", max(2f, g.u * 0.05f * g.p("wave")), g.p("rough"), g.sp.toFloat(), g.p("construct"))
+                f4("B", if (g.sp == 0) 1f else g.sm(0.2f, 0.7f, g.pulse(g.sp)), g.p("grid"), max(6f, g.u * 0.06f))
                 color4("c1", g.col("rough")); color4("c2", g.col("clean"))
                 if (end) color4("bg", g.col("paper"))
             }
