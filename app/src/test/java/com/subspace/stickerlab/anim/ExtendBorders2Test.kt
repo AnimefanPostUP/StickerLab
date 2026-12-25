@@ -81,8 +81,8 @@ class ExtendBorders2Test {
             val t = ModType.valueOf("BORDER_$key")
             val p = params + ("speed" to 2f)
             assertTrue("$key $params does not repeat", same(shot(t, p, 1), shot(t, p, 5)))
-            // (these move by whole stripes per frame here)
-            if (key != "PAT_STRIPES") assertTrue("$key $params does not move", !shot(t, p, 1).sameAs(shot(t, p, 2)))
+            // (these move by whole stripes or stitches per frame here)
+            if (key != "PAT_STRIPES" && key != "PLY_PINKING") assertTrue("$key $params does not move", !shot(t, p, 1).sameAs(shot(t, p, 2)))
         }
         check("TEX_DUST", mapOf("move" to 1f))
         check("TEX_DUST", mapOf("move" to 2f, "speck" to 2f))
