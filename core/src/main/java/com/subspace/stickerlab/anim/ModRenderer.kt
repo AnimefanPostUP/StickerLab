@@ -1224,7 +1224,21 @@ abstract class Effects(val w: Int, val h: Int) {
             val a = str * (0.18f + 0.25f * hash01(i, 29, ctx.seed))
             paint.shader = if (ring) RadialGradient(x, y, r, intArrayOf(0, withA(gcol, a * 0.3f), withA(gcol, a), 0), floatArrayOf(0f, 0.7f, 0.9f, 1f), Shader.TileMode.CLAMP)
             else RadialGradient(x, y, r, intArrayOf(withA(gcol, a), withA(gcol, a * 0.8f), 0), floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
-            c.drawCircle(x, y, r, paint)
+            val shape = m.i("shape")
+            if (shape == 0) c.drawCircle(x, y, r, paint)
+            else {
+                val path = Path()
+                if (shape == 2) Shapes.star(path, x, y, r)
+                else {
+                    for (q in 0 until 6) {
+                        val a6 = TAU * q / 6f
+                        val px = x + cos(a6) * r; val py = y + sin(a6) * r
+                        if (q == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                    path.close()
+                }
+                c.drawPath(path, paint)
+            }
         }
         paint.shader = null
         return Out.DRAWN_NO_CLIP
@@ -1387,6 +1401,9 @@ abstract class Effects(val w: Int, val h: Int) {
             lm.postTranslate(sp * mul * ctx.t * size + (if (k < 1f) size * 0.37f else 0f), if (k < 1f) size * 0.61f else 0f)
             lm.postRotate(m.p("angle") + turn, rect.centerX(), rect.centerY())
             paint.shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply { setLocalMatrix(lm) }
+            // the smaller clouds in their own color (the tile is white: the paint's color is the fog's)
+            val own = m.c("color2")
+            paint.color = if (k < 1f && Color.alpha(own) > 0) own else m.c("color")
             paint.alpha = (dens * strength * 255).roundToInt().coerceIn(0, 255)
             fs.canvas.drawRect(area, paint)
         }
