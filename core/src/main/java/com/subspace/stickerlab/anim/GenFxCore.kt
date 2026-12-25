@@ -143,7 +143,9 @@ class Gx(
     // ---- time ---------------------------------------------------------------------------------------
 
     /** How far a transition is shown (0..1) and whether it is coming in. */
-    val rev: Pair<Float, Boolean> by lazy { revealOf(t, sp, m.p("hold")) }
+    val rev: Pair<Float, Boolean> by lazy { revAs ?: revealOf(t, sp, m.p("hold")) }
+    /** Stands in for [rev] when set before it is first read (a wipe run inside out, [wipeView]). */
+    var revAs: Pair<Float, Boolean>? = null
 
     /** 0..1 and back [k] times per loop (1 when [k] is 0: steady). */
     fun pulse(k: Int = sp) = if (k == 0) 1f else 0.5f - 0.5f * cos(TAU * k * t)

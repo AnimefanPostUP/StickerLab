@@ -24,13 +24,8 @@ float cfbm(float x, float y, float s) {
 }
 """
 
-    private fun wipe(body: String, set: RuntimeShader.(Gx) -> Unit = {}) = Port("""
-    float f = A.x; float s = A.y;
-    if (f <= 0.001) return 0.0;
-    if (f >= 0.999) return 1.0;
-$body""", GpuRecolorsMore.HELP + CF) { g ->
-        f4("A", g.rev.first, 0.5f + g.p("soft") * 0.04f * g.u)
-        set(this, g)
+    private fun wipe(body: String, set: RuntimeShader.(Gx) -> Unit = {}) = Port(WipeViewAgsl.BODY, GpuRecolorsMore.HELP + CF + WipeViewAgsl.decl(body)) { g ->
+        set(this, WipeViewAgsl.set(this, g))
     }
 
     private fun Gx.soft() = 0.5f + p("soft") * 0.04f * u

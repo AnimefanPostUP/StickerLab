@@ -18,16 +18,6 @@ import kotlin.math.sqrt
  * GPU ports: `GpuMasksExt2.kt` (keep both in step).
  */
 
-/** Reveal wipe: [make] gets the reveal (0 hidden .. 1 shown) and the soft edge width in px. */
-private fun GenReg.twipe(make: Gx.(f: Float, s: Float) -> MaskFn) = mask {
-    val f = rev.first
-    when {
-        f <= 0.001f -> MaskFn { _, _ -> 0f }
-        f >= 0.999f -> MaskFn { _, _ -> 1f }
-        else -> make(f, 0.5f + p("soft") * 0.04f * u)
-    }
-}
-
 /** 0 outside, 1 inside; [d] = signed distance in px (positive inside), [s] = soft width. */
 private fun Gx.tEdge(d: Float, s: Float) = sm(-s, s, d)
 
@@ -47,7 +37,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.INK_DROPS_REVEAL, "Ink drops reveal", T, "Ink blots spread and merge to show the element.",
         reveal(n("drops", "Drops", 2, 16, 7, TrackHint.PLAIN), size("Edge wobble", 0.4f), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val nd = i("drops").coerceIn(1, 16)
             val bw = bounds.width(); val bh = bounds.height()
             val diag = sqrt(bw * bw + bh * bh) * 1.05f
@@ -74,7 +64,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.COFFEE_STAIN_REVEAL, "Coffee stain reveal", T, "Stain rings creep outward and fill.",
         reveal(size("Ring width", 0.35f), f("wobble", "Wobble", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val rw = (0.01f + p("size") * 0.05f) * u
             val wb = p("wobble") * 0.25f * rad
             val sc = 0.6f * rad
@@ -96,7 +86,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.FROST_GROWTH_REVEAL, "Frost growth reveal", T, "Ice-crystal branches spread over the glass to show the element.",
         reveal(size("Crystal size", 0.4f), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val cs = (0.06f + p("size") * 0.25f) * u
             val far = t2Far()
             MaskFn { x, y ->
@@ -116,7 +106,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.VINE_GROWTH_REVEAL, "Vine growth reveal", T, "Vines crawl outward, leaving the picture behind them.",
         reveal(n("vines", "Vines", 3, 16, 7, TrackHint.PLAIN), f("curl", "Curl", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val nv = i("vines").coerceAtLeast(1)
             val far = t2Far()
             val wv = 0.025f * u * (0.6f + f)
@@ -144,7 +134,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.CRACK_OPEN_REVEAL, "Crack open reveal", T, "Cracks spread then the plates fall away.",
         reveal(size("Plate size", 0.4f), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val cs = (0.08f + p("size") * 0.3f) * u
             val far = t2Far()
             val cw = 0.6f + 0.012f * u
@@ -168,7 +158,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.BURN_EDGE_REVEAL, "Burn edge reveal", T, "A glowing char line eats a blank paper layer away.",
         reveal(ang("angle", "Direction", -90f), size("Raggedness", 0.5f), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
             val ext = t2Ext(ca, sa)
             val rg = 0.1f + p("size") * 0.35f
@@ -187,7 +177,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.WATER_FILL_REVEAL, "Water fill reveal", T, "Water rises with a wavy surface, showing the image under it.",
         reveal(size("Wave height", 0.35f), n("waves", "Waves across", 1, 8, 3, TrackHint.PLAIN), n("slosh", "Slosh / loop", 0, 4, 1, TrackHint.PLAIN), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val amp = (0.01f + p("size") * 0.08f) * u
             val wl = bounds.width() / i("waves").coerceAtLeast(1)
             val ph = t * i("slosh")
@@ -204,7 +194,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.SAND_POUR_REVEAL, "Sand pour reveal", T, "Sand pours down and settles to form the picture.",
         reveal(size("Grain size", 0.3f), f("slope", "Pile slope", 0.2f, 1.5f, 0.6f, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val gs = (0.004f + p("size") * 0.02f) * u
             val sl = p("slope")
             val hx = max(cx - bounds.left, bounds.right - cx)
@@ -225,7 +215,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.MOLD_SPREAD_REVEAL, "Mold spread reveal", T, "Fuzzy patches spread to reveal.",
         reveal(size("Patch size", 0.4f), f("fuzz", "Fuzz", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val cs = (0.08f + p("size") * 0.3f) * u
             val fz = p("fuzz") * 0.35f
             val fs = cs * 0.08f
@@ -242,7 +232,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.SMOKE_CLEAR_REVEAL, "Smoke clear reveal", T, "A cloud of smoke drifts off to uncover the image.",
         reveal(size("Smoke scale", 0.5f), ang("angle", "Drift direction", 0f), seed(), soft(0.5f)),
-        twipe { f, _ ->
+        viewWipe { f, _ ->
             val sc = (0.15f + p("size") * 0.6f) * rad
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
             val ox = ca * f * 2.5f; val oy = sa * f * 2.5f - f
@@ -259,7 +249,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.CLOUD_PART_REVEAL, "Cloud part reveal", T, "Two cloud banks open to show the element.",
         reveal(ch("dir", "Opening", 0, "Sideways", "Up and down"), size("Puff size", 0.4f), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val vert = i("dir") == 1
             val ps = (0.05f + p("size") * 0.2f) * u
             val amp = ps * 0.8f
@@ -279,7 +269,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.WET_PAINT_REVEAL, "Wet paint reveal", T, "Paint drips down, uncovering the element.",
         reveal(size("Drip width", 0.3f), f("drip", "Drip length", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val cw = (0.04f + p("size") * 0.15f) * u
             val bh = bounds.height()
             val dl = p("drip") * 0.4f * bh * sm(0f, 0.3f, f)
@@ -301,7 +291,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.LEAF_FALL_REVEAL, "Leaf fall reveal", T, "A pile of leaves blows away.",
         reveal(size("Leaf size", 0.35f), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val cs = (0.05f + p("size") * 0.2f) * u
             val l = bounds.left; val tp = bounds.top; val bw = bounds.width()
             MaskFn { x, y ->
@@ -333,7 +323,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.SNOW_MELT_REVEAL, "Snow melt reveal", T, "Snow cover melts in blotches.",
         reveal(size("Blotch size", 0.5f), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val sc = (0.1f + p("size") * 0.5f) * rad
             val eb = 0.3f * rad
             val m = s / (0.6f * sc)
@@ -351,7 +341,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.BUBBLE_BURST_REVEAL, "Bubble burst reveal", T, "A layer of bubbles pops, revealing the element.",
         reveal(size("Bubble size", 0.3f), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val cs = (0.04f + p("size") * 0.2f) * u
             MaskFn { x, y ->
                 val v = vor(x - cx, y - cy, cs, 0); val f1 = v[0]; val id = v[2]
@@ -369,7 +359,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.OIL_SPILL_REVEAL, "Oil spill reveal", T, "A black slick retreats in smooth lobes.",
         reveal(n("lobes", "Lobes", 2, 9, 5, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val nl = i("lobes").coerceAtLeast(1).toFloat()
             val ph1 = hash(1, 0) * TAU; val ph2 = hash(2, 0) * TAU
             val r0 = t2Far() * 1.6f * (1f - f)
@@ -388,7 +378,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.MOSS_CREEP_REVEAL, "Moss creep reveal", T, "Green patches spread across, showing the picture in them.",
         reveal(ang("angle", "Direction", 0f), size("Clump size", 0.35f), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
             val ext = t2Ext(ca, sa)
             val cs = (0.05f + p("size") * 0.2f) * u
@@ -407,7 +397,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.LAVA_FLOW_REVEAL, "Lava flow reveal", T, "A glowing flow advances and cools to the image.",
         reveal(ang("angle", "Flow direction", 90f), size("Tongue width", 0.4f), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
             val ext = t2Ext(ca, sa)
             val lw = (0.08f + p("size") * 0.35f) * u
@@ -426,7 +416,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.RIPPLE_DISSOLVE, "Ripple dissolve", T, "Ripples across the surface fade the picture in.",
         reveal(n("rings", "Ripples", 2, 16, 6, TrackHint.PLAIN)),
-        twipe { f, _ ->
+        viewWipe { f, _ ->
             val far = t2Far()
             val wl = far / i("rings").coerceAtLeast(1)
             val wob = 0.3f * sin(f * PIF)
@@ -444,7 +434,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.GRAIN_FADE, "Grain fade", T, "Film grain thickens into the image.",
         reveal(size("Grain size", 0.2f), n("flick", "Flicker / loop", 0, 48, 24, TrackHint.PLAIN), seed()),
-        twipe { f, _ ->
+        viewWipe { f, _ ->
             val gs = max(1f, (0.003f + p("size") * 0.015f) * u)
             val fk = step(i("flick")) * 31
             MaskFn { x, y ->
@@ -458,7 +448,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.TETRIS_DROP, "Tetris drop", T, "Block-shaped pieces fall into place.",
         reveal(size("Block size", 0.3f), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val cs = (0.03f + p("size") * 0.12f) * u
             val rows2 = max(1f, ceil(bounds.height() / (2f * cs)))
             val l = bounds.left; val bt = bounds.bottom
@@ -488,7 +478,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.DOMINO_CASCADE, "Domino cascade reveal", T, "Dominoes topple to uncover the picture.",
         reveal(size("Domino width", 0.3f), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val cw = (0.03f + p("size") * 0.12f) * u; val rh = cw * 2.5f
             val ncols = max(1f, bounds.width() / cw); val nrows = max(1f, bounds.height() / rh)
             val l = bounds.left; val tp = bounds.top
@@ -514,7 +504,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.ZIPPER_OPEN, "Zipper open", T, "A zipper pulls open across the element.",
         reveal(size("Teeth size", 0.3f), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val ta = (0.008f + p("size") * 0.03f) * u; val tp = ta * 2.5f; val spr = 0.5f
             val halfW = max(cx - bounds.left, bounds.right - cx)
             val sy = bounds.top - s / spr + f * (bounds.height() + (halfW + 2f * ta + 2f * s) / spr)
@@ -531,7 +521,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.DATA_STREAM_IN, "Data stream in", T, "Columns of characters resolve into the image.",
         reveal(size("Character size", 0.3f), n("flick", "Changes / loop", 0, 48, 12, TrackHint.PLAIN), seed()),
-        twipe { f, _ ->
+        viewWipe { f, _ ->
             val cw = (0.02f + p("size") * 0.08f) * u; val chh = cw * 1.4f
             val bh = bounds.height(); val trail = 0.35f * bh + chh
             val fk = step(i("flick"))
@@ -560,7 +550,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.SCANLINE_FILL, "Scanline fill", T, "Lines fill one after another, top to bottom.",
         reveal(size("Line height", 0.15f), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val lh = max(1f, (0.006f + p("size") * 0.04f) * u)
             val total = f * max(1f, ceil(bounds.height() / lh))
             val bw = bounds.width()
@@ -575,7 +565,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.PIXEL_RAIN_REVEAL, "Pixel rain reveal", T, "Pixels fall into position column by column.",
         reveal(size("Pixel size", 0.25f), seed()),
-        twipe { f, _ ->
+        viewWipe { f, _ ->
             val cs = (0.02f + p("size") * 0.1f) * u
             val ncols = max(1f, ceil(bounds.width() / cs)); val rows = max(1f, ceil(bounds.height() / cs))
             val l = bounds.left; val tp = bounds.top; val bt = bounds.bottom
@@ -602,7 +592,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.BINARY_RESOLVE, "Binary resolve", T, "Zeros and ones settle into the picture.",
         reveal(size("Digit size", 0.3f), n("flick", "Flips / loop", 0, 48, 12, TrackHint.PLAIN), seed()),
-        twipe { f, _ ->
+        viewWipe { f, _ ->
             val cw = (0.02f + p("size") * 0.08f) * u; val chh = cw * 1.4f
             val fk = step(i("flick")) * 17
             val l = bounds.left; val tp = bounds.top
@@ -629,7 +619,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.BUFFERING_REVEAL, "Buffering reveal", T, "A spinner stalls, then the picture jumps in.",
         reveal(n("dots", "Dots", 5, 12, 8, TrackHint.PLAIN), n("turns", "Spins", 1, 6, 3, TrackHint.PLAIN), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val nd = i("dots").coerceAtLeast(1)
             val rr = 0.35f * rad; val dr = 0.07f * rad * sm(0f, 0.1f, f)
             val jump = sm(0.8f, 0.86f, f)
@@ -652,7 +642,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.INTERLACED_LOAD, "Interlaced GIF load", T, "Every 8th row appears first and others fill in.",
         reveal(size("Row height", 0.15f)),
-        twipe { f, _ ->
+        viewWipe { f, _ ->
             val lh = max(1f, (0.004f + p("size") * 0.025f) * u)
             val span = bounds.height() + lh
             MaskFn { _, y ->
@@ -673,7 +663,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.STATIC_RESOLVE, "Static resolve", T, "TV static clears into the element.",
         reveal(size("Noise size", 0.15f), n("fps", "Frames / loop", 4, 48, 24, TrackHint.PLAIN), n("roll", "Rolling bands / loop", 0, 4, 1, TrackHint.PLAIN), seed()),
-        twipe { f, _ ->
+        viewWipe { f, _ ->
             val gs = max(1f, (0.004f + p("size") * 0.02f) * u)
             val fk = step(i("fps")) * 13 + 5
             val roll = t * i("roll")
@@ -693,7 +683,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.TELEPORT_BEAM, "Teleport beam", T, "A bright beam sweeps down, materializing the element.",
         reveal(size("Beam width", 0.3f), n("fps", "Sparkle frames / loop", 0, 48, 24, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val bt = (0.004f + p("size") * 0.02f) * u
             val zh = 0.25f * bounds.height()
             val gs = max(1f, 0.008f * u)
@@ -718,7 +708,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.DEMATERIALIZE, "Dematerialize", T, "The element dissolves into sparkling particles and fades.",
         reveal(size("Particle size", 0.2f), n("twinkle", "Twinkles / loop", 0, 8, 3, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val cs = (0.015f + p("size") * 0.06f) * u
             val tk = i("twinkle")
             val ns = 0.3f * rad
@@ -747,7 +737,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.TYPEWRITER_STAMP_IN, "Typewriter stamp in", T, "Stamps hit one by one, building the image.",
         reveal(size("Stamp size", 0.3f), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val cw = (0.04f + p("size") * 0.2f) * u; val chh = cw * 1.25f
             val nc = max(1f, ceil(bounds.width() / cw)); val nr = max(1f, ceil(bounds.height() / chh))
             val total = f * nc * nr
@@ -775,7 +765,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.FLASHBANG_IN, "Flash bang in", T, "A white flash covers the frame and the element is there after it.",
         reveal(n("rays", "Rays", 4, 24, 12, TrackHint.PLAIN), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val nr = i("rays").coerceAtLeast(1).toFloat()
             val k = 1f - f
             val e = 1f - k * k * k * k
@@ -794,7 +784,7 @@ fun GenReg.trans2Fx() {
     fx(
         ModType.LENS_WIPE_SMEAR, "Lens wipe smear", T, "A hand wipes fog from a lens, revealing the element.",
         reveal(n("strokes", "Strokes", 1, 8, 3, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        viewWipe { f, s ->
             val ns = i("strokes").coerceAtLeast(1)
             val bw = bounds.width(); val bandH = bounds.height() / ns; val hb = bandH * 0.65f
             val total = f * ns
