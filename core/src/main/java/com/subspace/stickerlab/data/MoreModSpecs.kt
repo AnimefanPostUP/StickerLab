@@ -178,72 +178,73 @@ object MoreModSpecs {
         // ---- transitions --------------------------------------------------------------------------
         ModSpec(
             ModType.DISSOLVE, "Dissolve / burn", ModGroup.TRANSITION,
-            listOf(ch("kind", "Kind", 0, "Dissolve", "Burn away"), n("speed", "Times / loop", 1, 4, 1), hold(), f("grain", "Grain size", 0f, 1f, 0.3f, TrackHint.WIDTH), f("edge", "Glowing edge", 0f, 1f, 0.5f, TrackHint.WIDTH), seed()),
+            listOf(ch("kind", "Kind", 0, "Dissolve", "Burn away"), n("speed", "Times / loop", 1, 4, 1), hold(), f("grain", "Grain size", 0f, 1f, 0.3f, TrackHint.WIDTH), f("edge", "Glowing edge", 0f, 1f, 0.5f, TrackHint.WIDTH), seed(), ch("order", "Order", 0, "Random", "From the bottom", "From the middle", "Left to right")),
             listOf(col("color", "Edge color", 0xFFFF8A00)),
             description = "Appears and disappears grain by grain (or burns away with an ember edge).",
         ),
         ModSpec(
             ModType.WIPE, "Wipe reveal", ModGroup.TRANSITION,
-            listOf(ch("shape", "Shape", 0, "Linear", "Clock", "Iris", "Blinds", "Split from the middle"), ang("angle", "Angle", 0f), f("soft", "Soft edge", 0f, 1f, 0.1f, TrackHint.SOFTNESS), n("speed", "Times / loop", 1, 4, 1), hold(), n("blinds", "Blinds", 2, 32, 6, TrackHint.PLAIN)),
+            listOf(ch("shape", "Shape", 0, "Linear", "Clock", "Iris", "Blinds", "Split from the middle"), ang("angle", "Angle", 0f), f("soft", "Soft edge", 0f, 1f, 0.1f, TrackHint.SOFTNESS), n("speed", "Times / loop", 1, 4, 1), hold(), n("blinds", "Blinds", 2, 32, 6, TrackHint.PLAIN), ch("exit", "Leaves by", 0, "Going back", "Moving on")),
             description = "Reveals the element and hides it again with a wipe.",
         ),
         ModSpec(
             ModType.SHATTER, "Shatter", ModGroup.TRANSITION,
-            listOf(n("pieces", "Pieces per side", 2, 12, 5, TrackHint.PLAIN), f("amount", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), f("gravity", "Gravity", 0f, 1f, 0.5f), n("speed", "Times / loop", 1, 4, 1), hold(), f("spin", "Spin", 0f, 1f, 0.5f, TrackHint.ANGLE), seed()),
+            listOf(n("pieces", "Pieces per side", 2, 12, 5, TrackHint.PLAIN), f("amount", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), f("gravity", "Gravity", 0f, 1f, 0.5f), n("speed", "Times / loop", 1, 4, 1), hold(), f("spin", "Spin", 0f, 1f, 0.5f, TrackHint.ANGLE), seed(), ch("shape", "Pieces", 0, "Triangles", "Squares", "Upright strips", "Lying strips")),
             description = "Breaks into pieces that fly out and come back together.",
         ),
         ModSpec(
             ModType.DISINTEGRATE, "Disintegrate to dust", ModGroup.TRANSITION,
-            listOf(f("grain", "Grain size", 0f, 1f, 0.2f, TrackHint.WIDTH), ang("angle", "Drift direction", -30f), f("amount", "Drift distance", 0f, 1f, 0.5f, TrackHint.WIDTH), n("speed", "Times / loop", 1, 4, 1), hold(), seed()),
+            listOf(f("grain", "Grain size", 0f, 1f, 0.2f, TrackHint.WIDTH), ang("angle", "Drift direction", -30f), f("amount", "Drift distance", 0f, 1f, 0.5f, TrackHint.WIDTH), n("speed", "Times / loop", 1, 4, 1), hold(), seed(), f("gravity", "Dust rises / falls", -1f, 1f, -0.25f, TrackHint.HEIGHT), f("tint", "Dust changes color", 0f, 1f, 0f)),
+            listOf(col("color", "Dust color", 0xFFD9B26A)),
             description = "Crumbles into dust that blows away from one side, then comes back.",
         ),
         ModSpec(
             ModType.DRAW_ON, "Draw-on", ModGroup.TRANSITION,
-            listOf(f("width", "Line width", 0f, 1f, 0.3f, TrackHint.WIDTH), n("speed", "Times / loop", 1, 4, 1), hold(), f("fill", "Fill fades in", 0f, 1f, 1f)),
+            listOf(f("width", "Line width", 0f, 1f, 0.3f, TrackHint.WIDTH), n("speed", "Times / loop", 1, 4, 1), hold(), f("fill", "Fill fades in", 0f, 1f, 1f), ang("start", "Starts at", -90f), ch("way", "Drawn", 0, "Clockwise", "Counter-clockwise", "Both ways")),
             listOf(col("line", "Line color", 0xFF202020)),
             description = "The outline draws itself around the element, then the picture fades in.",
         ),
         ModSpec(
             ModType.SCAN_REVEAL, "Scan reveal", ModGroup.TRANSITION,
-            listOf(n("speed", "Times / loop", 1, 4, 1), hold(), f("glow", "Scan line glow", 0f, 1f, 0.6f), f("holo", "Hologram tint", 0f, 1f, 0.5f), b("down", "Top to bottom", true)),
+            listOf(n("speed", "Times / loop", 1, 4, 1), hold(), f("glow", "Scan line glow", 0f, 1f, 0.6f), f("holo", "Hologram tint", 0f, 1f, 0.5f), b("down", "Top to bottom", true), ch("axis", "Line", 0, "Lying", "Upright (scans sideways)"), f("lines", "Scan stripes", 0f, 1f, 0f)),
             listOf(col("color", "Scan color", 0xFF40E0FF)),
             description = "A glowing scan line builds the element (and wipes it away).",
         ),
         // ---- distort ------------------------------------------------------------------------------
         ModSpec(
             ModType.DRIP, "Melt / drip", ModGroup.DISTORT,
-            listOf(f("amount", "Drip length", 0f, 1f, 0.5f, TrackHint.HEIGHT), f("width", "Drip width", 0f, 1f, 0.3f, TrackHint.WIDTH), n("speed", "Drips / loop", 0, 4, 1), seed()),
+            listOf(f("amount", "Drip length", 0f, 1f, 0.5f, TrackHint.HEIGHT), f("width", "Drip width", 0f, 1f, 0.3f, TrackHint.WIDTH), n("speed", "Drips / loop", 0, 4, 1), seed(), ch("dir", "Runs", 0, "Down", "Up", "Left", "Right")),
             description = "Pixels run down in drips, like melting paint.",
         ),
         ModSpec(
             ModType.HEAT_HAZE, "Heat haze", ModGroup.DISTORT,
-            listOf(f("amount", "Strength", 0f, 1f, 0.4f), f("detail", "Detail", 0f, 1f, 0.5f), n("speed", "Shimmers / loop", 1, 8, 2)),
+            listOf(f("amount", "Strength", 0f, 1f, 0.4f), f("detail", "Detail", 0f, 1f, 0.5f), n("speed", "Shimmers / loop", 1, 8, 2), ch("axis", "Wobbles", 0, "All ways", "Sideways", "Up and down")),
             description = "Wobbling hot-air shimmer.",
         ),
         ModSpec(
             ModType.PIXEL_SORT, "Pixel sort", ModGroup.DISTORT,
-            listOf(f("threshold", "Brightness from", 0f, 1f, 0.35f), f("amount", "Run length", 0f, 1f, 0.6f, TrackHint.WIDTH), ch("dir", "Direction", 1, "Sideways", "Downward"), b("reverse", "Dark to light", false), n("speed", "Pulses", 0, 8, 0)),
+            listOf(f("threshold", "Brightness from", 0f, 1f, 0.35f), f("amount", "Run length", 0f, 1f, 0.6f, TrackHint.WIDTH), ch("dir", "Direction", 1, "Sideways", "Downward"), b("reverse", "Dark to light", false), n("speed", "Pulses", 0, 8, 0), ch("by", "Sorted by", 0, "Brightness", "Red", "Green", "Blue", "Saturation")),
             description = "Glitch art: runs of pixels sorted by brightness.",
         ),
         ModSpec(
             ModType.DATAMOSH, "Datamosh", ModGroup.DISTORT,
-            listOf(f("amount", "Strength", 0f, 1f, 0.5f), f("block", "Block size", 0f, 1f, 0.3f, TrackHint.WIDTH), n("speed", "Changes / loop", 1, 16, 6), f("smear", "Smear (frames back)", 0f, 1f, 0.3f), seed()),
+            listOf(f("amount", "Strength", 0f, 1f, 0.5f), f("block", "Block size", 0f, 1f, 0.3f, TrackHint.WIDTH), n("speed", "Changes / loop", 1, 16, 6), f("smear", "Smear (frames back)", 0f, 1f, 0.3f), seed(), ch("shape", "Blocks", 0, "Squares", "Wide", "Tall")),
             description = "Blocks of earlier frames smeared over the current one (broken video).",
         ),
         ModSpec(
             ModType.SLIT_SCAN, "Slit-scan", ModGroup.DISTORT,
-            listOf(n("slices", "Slices", 4, 64, 24, TrackHint.PLAIN), f("amount", "Time spread", 0f, 1f, 0.3f), ch("dir", "Slices", 0, "Rows", "Columns")),
+            listOf(n("slices", "Slices", 4, 64, 24, TrackHint.PLAIN), f("amount", "Time spread", 0f, 1f, 0.3f), ch("dir", "Slices", 0, "Rows", "Columns", "Diagonal", "Rings"), ch("profile", "Time runs", 0, "Across", "From the middle", "Shuffled")),
             description = "Every slice shows another moment: moving things smear and bend.",
         ),
         ModSpec(
             ModType.FEEDBACK, "Feedback echo", ModGroup.DISTORT,
-            listOf(n("copies", "Copies", 1, 12, 6, TrackHint.PLAIN), f("zoom", "Grow per copy", 0f, 1f, 0.3f, TrackHint.WIDTH), f("turn", "Turn per copy", -1f, 1f, 0.2f, TrackHint.ANGLE), f("fade", "Fade", 0f, 1f, 0.5f), f("hue", "Hue drift", 0f, 1f, 0.3f, TrackHint.HUE), n("speed", "Flows / loop", -4, 4, 1)),
+            listOf(n("copies", "Copies", 1, 12, 6, TrackHint.PLAIN), f("zoom", "Grow per copy", 0f, 1f, 0.3f, TrackHint.WIDTH), f("turn", "Turn per copy", -1f, 1f, 0.2f, TrackHint.ANGLE), f("fade", "Fade", 0f, 1f, 0.5f), f("hue", "Hue drift", 0f, 1f, 0.3f, TrackHint.HUE), n("speed", "Flows / loop", -4, 4, 1), f("drift", "Step per copy", 0f, 1f, 0f, TrackHint.WIDTH), ang("angle", "Step direction", -90f)),
             blend = ModBlend.BEHIND,
             description = "A video-feedback tunnel of growing copies behind the element.",
         ),
         ModSpec(
             ModType.POLAR, "Tiny planet", ModGroup.DISTORT,
-            listOf(ch("kind", "Kind", 0, "Tiny planet", "Unroll (inverse)"), f("zoom", "Size", 0f, 1f, 0.5f, TrackHint.WIDTH), n("speed", "Turns / loop", -4, 4, 0)),
+            listOf(ch("kind", "Kind", 0, "Tiny planet", "Unroll (inverse)"), f("zoom", "Size", 0f, 1f, 0.5f, TrackHint.WIDTH), n("speed", "Turns / loop", -4, 4, 0), ang("angle", "Turned by", 0f), n("wraps", "Times around", 1, 6, 1, TrackHint.PLAIN)),
             description = "Bends the picture into a circle (or unrolls a circle into a strip).",
         ),
         ModSpec(
@@ -253,12 +254,12 @@ object MoreModSpecs {
         ),
         ModSpec(
             ModType.ROLLING_SHUTTER, "Rolling shutter", ModGroup.DISTORT,
-            listOf(f("amount", "Skew", 0f, 1f, 0.4f), n("speed", "Wobbles / loop", 1, 8, 2), b("jello", "Jello wobble", true)),
+            listOf(f("amount", "Skew", 0f, 1f, 0.4f), n("speed", "Wobbles / loop", 1, 8, 2), b("jello", "Jello wobble", true), ch("axis", "Skews", 0, "Rows", "Columns"), n("waves", "Jello waves", 1, 8, 3, TrackHint.PLAIN)),
             description = "Phone camera skew and jello wobble.",
         ),
         ModSpec(
             ModType.TILE, "Tile / repeat", ModGroup.DISTORT,
-            listOf(n("count", "Copies per side", 2, 16, 3, TrackHint.PLAIN), f("gap", "Gap", 0f, 1f, 0.1f, TrackHint.WIDTH), n("speed", "Scroll / loop", -4, 4, 1), ang("angle", "Scroll direction", 0f), b("mirror", "Mirror every other", false)),
+            listOf(n("count", "Copies per side", 2, 16, 3, TrackHint.PLAIN), f("gap", "Gap", 0f, 1f, 0.1f, TrackHint.WIDTH), n("speed", "Scroll / loop", -4, 4, 1), ang("angle", "Scroll direction", 0f), b("mirror", "Mirror every other", false), ch("layout", "Layout", 0, "Grid", "Offset rows", "Offset columns"), ang("tilt", "Tilt each copy", 0f)),
             description = "A grid of copies filling the frame, scrolling seamlessly.",
         ),
         ModSpec(

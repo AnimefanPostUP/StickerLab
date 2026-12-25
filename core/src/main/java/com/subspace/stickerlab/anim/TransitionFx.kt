@@ -28,13 +28,26 @@ fun Effects.dissolve(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val seed = m.i("seed")
     // the threshold runs a bit past both ends so the edge also clears
     val th = v * (1f + edge) - edge * 0.5f
-    if (this is GpuEffects) GpuPixelOps.dissolve(burn, g, edge, col, seed, th, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
+    // a sweeping order is mixed into the grain noise (CPU only)
+    val order = m.i("order")
+    val b = ctx.bounds
+    if (this is GpuEffects && order == 0) GpuPixelOps.dissolve(burn, g, edge, col, seed, th, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val i = y * w + x
             val s = src[i]; val al = Px.a(s)
             if (al == 0) continue
-            val n = if (burn) Px.fbm(x / (g * 6f), y / (g * 6f), seed) else hash01((x / g).toInt(), (y / g).toInt(), seed)
+            var n = if (burn) Px.fbm(x / (g * 6f), y / (g * 6f), seed) else hash01((x / g).toInt(), (y / g).toInt(), seed)
+            if (order != 0) {
+                val bw = max(1f, b.width()); val bh = max(1f, b.height())
+                // the part with the lowest number shows first
+                val key = when (order) {
+                    1 -> (b.bottom - y) / bh
+                    2 -> hypot(x - b.centerX(), y - b.centerY()) / (hypot(bw, bh) / 2f)
+                    else -> (x - b.left) / bw
+                }.coerceIn(0f, 1f)
+                n = n * 0.3f + key * 0.7f
+            }
             when {
                 n < th - edge -> dst[i] = s
                 n < th -> {
@@ -52,16 +65,20 @@ fun Effects.dissolve(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
 }
 
 fun Effects.wipe(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
-    val (v, _) = revealOf(ctx.t, m.i("speed"), m.p("hold"))
+    val (shown, coming) = revealOf(ctx.t, m.i("speed"), m.p("hold"))
     ctx.layer.draw(c, 0f, 0f, null)
-    if (v >= 0.999f) return Effects.Out.DRAWN
+    if (shown >= 0.999f) return Effects.Out.DRAWN
+    // "Moving on": the edge sweeps the same way again and takes the element with it
+    val onward = m.i("exit") == 1 && !coming
+    val v = if (onward) 1f - shown else shown
+    if (onward && v <= 0.001f) return Effects.Out.DRAWN
     val b = ctx.bounds
     val soft = m.p("soft").coerceIn(0.001f, 1f)
     val ang = Math.toRadians(m.p("angle").toDouble())
     val dx = cos(ang).toFloat(); val dy = sin(ang).toFloat()
     val cx = b.centerX(); val cy = b.centerY()
     val reach = hypot(b.width(), b.height()) / 2 + 2f
-    val clear = Color.TRANSPARENT; val full = Color.BLACK
+    val clear = if (onward) Color.BLACK else Color.TRANSPARENT; val full = if (onward) Color.TRANSPARENT else Color.BLACK
     paint.reset(); paint.isAntiAlias = true
     paint.shader = when (m.i("shape")) {
         1 -> {
@@ -117,15 +134,23 @@ fun Effects.shatter(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val grav = m.p("gravity") * 0.5f * ctx.unit
     val spin = m.p("spin") * 360f
     val path = Path(); val mat = Matrix()
+    val shape = m.i("shape")
+    val cols = if (shape == 3) 1 else n; val rows = if (shape == 2) 1 else n
+    val pw = if (shape == 3) b.width() else if (shape == 2) b.width() / (n * n) else cw
+    val ph = if (shape == 2) b.height() else if (shape == 3) b.height() / (n * n) else chh
+    val across = if (shape == 2) n * n else cols
+    val downs = if (shape == 3) n * n else rows
     paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
     paint.alpha = (255 * (1f - k * k)).roundToInt().coerceAtLeast(40)
-    for (j in 0 until n) for (i in 0 until n) for (half in 0..1) {
-        val x0 = b.left + i * cw; val y0 = b.top + j * chh
+    for (j in 0 until downs) for (i in 0 until across) for (half in 0..(if (shape == 0) 1 else 0)) {
+        val x0 = b.left + i * pw; val y0 = b.top + j * ph
         path.reset()
-        if (half == 0) { path.moveTo(x0, y0); path.lineTo(x0 + cw, y0); path.lineTo(x0, y0 + chh) }
+        if (shape != 0) path.addRect(x0, y0, x0 + pw, y0 + ph, Path.Direction.CW)
+        else if (half == 0) { path.moveTo(x0, y0); path.lineTo(x0 + cw, y0); path.lineTo(x0, y0 + chh) }
         else { path.moveTo(x0 + cw, y0); path.lineTo(x0 + cw, y0 + chh); path.lineTo(x0, y0 + chh) }
         path.close()
-        val px = x0 + cw * (if (half == 0) 0.33f else 0.67f); val py = y0 + chh * (if (half == 0) 0.33f else 0.67f)
+        val px = if (shape != 0) x0 + pw * 0.5f else x0 + cw * (if (half == 0) 0.33f else 0.67f)
+        val py = if (shape != 0) y0 + ph * 0.5f else y0 + chh * (if (half == 0) 0.33f else 0.67f)
         var ox = px - ctx.center.x; var oy = py - ctx.center.y
         val ol = hypot(ox, oy).coerceAtLeast(1f); ox /= ol; oy /= ol
         val r = hash01(i * 2 + half, j, seed)
@@ -152,6 +177,7 @@ fun Effects.disintegrate(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     val seed = m.i("seed")
     val b = ctx.bounds
     val ext = abs(dx) * b.width() + abs(dy) * b.height()
+    val lift = m.p("gravity"); val tint = m.p("tint"); val dust = m.c("color")
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         val sweep = k * 1.4f
         for (gy in 0 until (h + g - 1) / g) for (gx in 0 until (w + g - 1) / g) {
@@ -161,7 +187,7 @@ fun Effects.disintegrate(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
             val order = 1f - proj.coerceIn(0f, 1f) + 0.35f * hash01(gx, gy, seed)
             val gone = ((sweep - order * 0.9f) / 0.5f).coerceIn(0f, 1f)
             val mx = (dx * dist * gone + (hash01(gx, gy, seed + 3) - 0.5f) * dist * 0.4f * gone).roundToInt()
-            val my = (dy * dist * gone - dist * 0.25f * gone * gone + (hash01(gx, gy, seed + 5) - 0.5f) * dist * 0.4f * gone).roundToInt()
+            val my = (dy * dist * gone + dist * lift * gone * gone + (hash01(gx, gy, seed + 5) - 0.5f) * dist * 0.4f * gone).roundToInt()
             val fade = 1f - gone
             if (fade <= 0f) continue
             for (yy in y0 until minOf(y0 + g, h)) for (xx in x0 until minOf(x0 + g, w)) {
@@ -169,7 +195,8 @@ fun Effects.disintegrate(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
                 if (al == 0) continue
                 val tx = xx + mx; val ty = yy + my
                 if (tx !in 0 until w || ty !in 0 until h) continue
-                dst[ty * w + tx] = Px.withAlpha(s, (al * fade).roundToInt())
+                val col = if (tint > 0f && gone > 0f) Px.lerp(s, dust, tint * (gone * 3f).coerceAtMost(1f)) else s
+                dst[ty * w + tx] = Px.withAlpha(col, (al * fade).roundToInt())
             }
         }
     }
@@ -189,7 +216,10 @@ fun Effects.drawOn(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
         val r = hypot(w.toFloat(), h.toFloat())
         val wedge = Path().apply {
             moveTo(ctx.center.x, ctx.center.y)
-            arcTo(ctx.center.x - r, ctx.center.y - r, ctx.center.x + r, ctx.center.y + r, -90f, 360f * lineK * (if (coming) 1f else 1f), false)
+            val start = m.p("start"); val way = m.i("way")
+            val sweep = 360f * lineK * (if (way == 1) -1f else 1f)
+            // both ways: the wedge grows to both sides of the start
+            arcTo(ctx.center.x - r, ctx.center.y - r, ctx.center.x + r, ctx.center.y + r, if (way == 2) start - sweep / 2f else start, sweep, false)
             close()
         }
         if (lineK < 1f) c.clipPath(wedge)
@@ -216,31 +246,53 @@ fun Effects.scanReveal(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val (v, _) = revealOf(ctx.t, m.i("speed"), m.p("hold"))
     val b = ctx.bounds
     val down = m.p("down") > 0.5f
-    val y = if (down) b.top + b.height() * v else b.bottom - b.height() * v
+    val side = m.i("axis") == 1
+    // sideways: drawn as if upright, in a canvas turned a quarter around the element's middle
+    val y = if (down) (if (side) b.centerY() - b.width() / 2f + b.width() * v else b.top + b.height() * v)
+    else (if (side) b.centerY() + b.width() / 2f - b.width() * v else b.bottom - b.height() * v)
     val col = m.c("color")
+    val cx = b.centerX(); val cy = b.centerY()
+    val len = if (side) b.width() else b.height()
+    val far = (w + h).toFloat()
     c.save()
-    if (down) c.clipRect(0f, 0f, w.toFloat(), y) else c.clipRect(0f, y, w.toFloat(), h.toFloat())
+    if (side) { c.rotate(-90f, cx, cy) }
+    if (down) c.clipRect(-far, -far, far, y) else c.clipRect(-far, y, far, far)
+    if (side) { c.save(); c.rotate(90f, cx, cy) }
     ctx.layer.draw(c, 0f, 0f, null)
+    if (side) c.restore()
     // hologram tint near the line
     val holo = m.p("holo")
     if (holo > 0f && v < 0.999f) {
-        val band = b.height() * 0.35f
+        val band = len * 0.35f
         paint.reset()
         paint.shader = LinearGradient(0f, y, 0f, if (down) y - band else y + band, colorArgb(col, holo * 0.8f), Color.TRANSPARENT, Shader.TileMode.CLAMP)
         paint.blendMode = BlendMode.SRC_ATOP
-        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        c.drawRect(-far, -far, far, far, paint)
         paint.shader = null; paint.blendMode = null
+    }
+    val lines = m.p("lines")
+    if (lines > 0f && v < 0.999f) {
+        val gap = max(2f, 0.02f * ctx.unit)
+        paint.reset(); paint.color = colorArgb(col, lines * 0.6f); paint.blendMode = BlendMode.SRC_ATOP
+        var ly = cy - len
+        while (ly < cy + len) { c.drawRect(-far, ly, far, ly + gap * 0.4f, paint); ly += gap }
+        paint.blendMode = null
     }
     c.restore()
     val glow = m.p("glow")
     if (glow > 0f && v in 0.001f..0.999f) {
         val gh = 0.03f * ctx.unit * (0.3f + glow)
+        val half = (if (side) b.height() else b.width()) / 2f
+        val left = if (side) cx - half else b.left; val right = if (side) cx + half else b.right
+        c.save()
+        if (side) c.rotate(-90f, cx, cy)
         paint.reset(); paint.isAntiAlias = true
         paint.shader = LinearGradient(0f, y - gh, 0f, y + gh, intArrayOf(Color.TRANSPARENT, colorArgb(col, glow), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
-        c.drawRect(b.left - gh, y - gh, b.right + gh, y + gh, paint)
+        c.drawRect(left - gh, y - gh, right + gh, y + gh, paint)
         paint.shader = null
         paint.color = Color.WHITE; paint.alpha = (255 * glow).roundToInt()
-        c.drawRect(b.left, y - 0.6f, b.right, y + 0.6f, paint)
+        c.drawRect(left, y - 0.6f, right, y + 0.6f, paint)
+        c.restore()
     }
     return Effects.Out.DRAWN_NO_CLIP
 }

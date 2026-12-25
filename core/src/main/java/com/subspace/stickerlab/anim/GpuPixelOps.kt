@@ -226,13 +226,13 @@ half4 main(float2 p) {
     // ---- DistortFx ---------------------------------------------------------------------------------
 
     private const val HEAT_HAZE = HEAD + """
-uniform float amp;
+uniform float2 amp;
 uniform float f;
 uniform float ph;
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
-    float dx = amp * sin(y * f + ph + 1.7 * sin(x * f * 0.37 - ph));
-    float dy = amp * 0.6 * sin(x * f * 0.8 - ph + 0.9 * sin(y * f * 0.53 + ph));
+    float dx = amp.x * sin(y * f + ph + 1.7 * sin(x * f * 0.37 - ph));
+    float dy = amp.y * 0.6 * sin(x * f * 0.8 - ph + 0.9 * sin(y * f * 0.53 + ph));
     return outp(smp(x + 0.5 + dx, y + 0.5 + dy));
 }"""
 
@@ -242,6 +242,7 @@ uniform float4 bnd;
 uniform float rad;
 uniform float rot;
 uniform float2 ctr;
+uniform float wraps;
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
     float bw = max(1.0, bnd.z - bnd.x); float bh = max(1.0, bnd.w - bnd.y);
@@ -251,11 +252,12 @@ half4 main(float2 p) {
         float r = length(float2(dx, dy)) / rad;
         if (r > 1.0) return half4(0);
         float th = fract((atan(dy, dx) + rot) / T + 0.25);
+        if (wraps > 1.5) th = fract(th * wraps);
         // the bottom of the picture becomes the center: the ground of a tiny planet
         sx = bnd.x + th * bw; sy = bnd.w - r * bh;
     } else {
         if (x < bnd.x || x > bnd.z || y < bnd.y || y > bnd.w) return half4(0);
-        float th = (x - bnd.x) / bw * T - rot;
+        float th = (x - bnd.x) / bw * T / wraps - rot;
         float r = (bnd.w - y) / bh * rad;
         sx = ctr.x + r * cos(th); sy = ctr.y + r * sin(th);
     }
@@ -267,12 +269,15 @@ uniform float amp;
 uniform float ph;
 uniform float jello;
 uniform float cy;
+uniform float cols;
+uniform float waves;
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
-    float rel = (y - cy) / size.y;
+    float l = cols > 0.5 ? x : y; float lines = cols > 0.5 ? size.x : size.y;
+    float rel = (l - cy) / lines;
     float dx = amp * rel * sin(ph);
-    if (jello > 0.5) dx += amp * 0.25 * sin(T * 3.0 * y / size.y + 2.0 * ph);
-    return outp(smp(x + 0.5 - dx, y + 0.5));
+    if (jello > 0.5) dx += amp * 0.25 * sin(T * waves * l / lines + 2.0 * ph);
+    return outp(cols > 0.5 ? smp(x + 0.5, y + 0.5 - dx) : smp(x + 0.5 - dx, y + 0.5));
 }"""
 
     private const val DISPLACE = HEAD + """
@@ -909,16 +914,18 @@ half4 main(float2 p) {
         setFloatUniform("barY", barY); setFloatUniform("barH", barH); setFloatUniform("stp", GpuPorts.seedF(step))
     }
 
-    fun heatHaze(amp: Float, f: Float, ph: Float, w: Int, h: Int) = mk("heat haze", w, h) {
-        setFloatUniform("amp", amp); setFloatUniform("f", f); setFloatUniform("ph", ph)
+    fun heatHaze(ax: Float, ay: Float, f: Float, ph: Float, w: Int, h: Int) = mk("heat haze", w, h) {
+        setFloatUniform("amp", ax, ay); setFloatUniform("f", f); setFloatUniform("ph", ph)
     }
 
-    fun polar(inverse: Boolean, bd: android.graphics.RectF, rad: Float, rot: Float, cx: Float, cy: Float, w: Int, h: Int) = mk("polar", w, h) {
+    fun polar(inverse: Boolean, bd: android.graphics.RectF, rad: Float, rot: Float, cx: Float, cy: Float, wraps: Int, w: Int, h: Int) = mk("polar", w, h) {
+        setFloatUniform("wraps", wraps.toFloat())
         setFloatUniform("inv", b(inverse)); setFloatUniform("bnd", bd.left, bd.top, bd.right, bd.bottom)
         setFloatUniform("rad", rad); setFloatUniform("rot", rot); setFloatUniform("ctr", cx, cy)
     }
 
-    fun rollingShutter(a: Float, ph: Float, jello: Boolean, cy: Float, w: Int, h: Int) = mk("rolling shutter", w, h) {
+    fun rollingShutter(a: Float, ph: Float, jello: Boolean, cy: Float, cols: Boolean, waves: Float, w: Int, h: Int) = mk("rolling shutter", w, h) {
+        setFloatUniform("cols", b(cols)); setFloatUniform("waves", waves)
         setFloatUniform("amp", a); setFloatUniform("ph", ph); setFloatUniform("jello", b(jello)); setFloatUniform("cy", cy)
     }
 
