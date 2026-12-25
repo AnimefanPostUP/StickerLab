@@ -310,6 +310,8 @@ fun RowScope.PickerListHeader(
     searching: Boolean, columns: Int, onColumns: (Int) -> Unit,
     /** The key of the one being tried ([com.subspace.stickerlab.data.Favorites]; null = none). */
     favorite: String?, onFavorite: (String?) -> Unit, onFavoritesFirst: () -> Unit,
+    /** A button right of the favorite star. */
+    extra: (@Composable () -> Unit)? = null,
     tabs: @Composable () -> Unit, pages: @Composable () -> Unit,
 ) {
     if (!searching) tabs()
@@ -320,6 +322,7 @@ fun RowScope.PickerListHeader(
     val marks = LocalFavorites.current
     FavoriteButton(favorite?.let { it in marks }, marks.first, { onFavorite(favorite) }, onFavoritesFirst)
     Spacer(Modifier.width(2.dp))
+    extra?.let { it(); Spacer(Modifier.width(2.dp)) }
     ColumnsButton(columns, onColumns)
 }
 
@@ -350,6 +353,23 @@ fun <T> ColumnGrid(items: List<T>, columns: Int, spacing: Dp? = null, cell: @Com
         }
     }
 }
+
+/**
+ * The width of one of an add menu's tiles for a column of them beside its grid, in [row] wide of
+ * strip, grid and column: the same as the grid's [columns] tiles beside it.
+ */
+@Composable
+fun sideTileWidth(row: Dp, columns: Int): Dp {
+    val n = columns.coerceIn(1, 8)
+    val gap = when { LocalCompactTiles.current -> 3.dp; n >= DENSE_COLUMNS -> 3.dp; else -> 6.dp }
+    // the strip and the space after it, the section's padding, the space before the column
+    return ((row - 13.dp - 4.dp - 8.dp - 4.dp - gap * (n - 1)) / (n + 1)).coerceAtLeast(40.dp)
+}
+
+/** [content] looking as the tiles of a grid of [columns] do. */
+@Composable
+fun AsTiles(columns: Int, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalDenseTiles provides (columns >= DENSE_COLUMNS), content = content)
 
 /**
  * A tile of an add menu: a square picture and its name. Tap = [onClick]; hold = [onHold]

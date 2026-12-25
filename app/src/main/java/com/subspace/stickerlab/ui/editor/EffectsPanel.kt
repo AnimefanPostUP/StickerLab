@@ -1497,7 +1497,7 @@ private fun bgCategoryIcon(i: Int): androidx.compose.ui.graphics.vector.ImageVec
 }
 
 /** A light checkerboard so transparent previews read as transparent. */
-private val CheckerBrush = androidx.compose.ui.graphics.Brush.linearGradient(
+internal val CheckerBrush = androidx.compose.ui.graphics.Brush.linearGradient(
     listOf(androidx.compose.ui.graphics.Color(0xFF3A3A44), androidx.compose.ui.graphics.Color(0xFF2A2A32)),
 )
 

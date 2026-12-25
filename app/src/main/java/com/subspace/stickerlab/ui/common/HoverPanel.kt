@@ -1,5 +1,9 @@
 package com.subspace.stickerlab.ui.common
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.slideInVertically
@@ -91,8 +95,8 @@ fun HoverPanel(
     onSwipe: ((Int) -> Unit)? = null,
     /** Which page the content shows: when it changes, the new one slides in from that side. */
     pageAt: Int? = null,
-    /** A column right of the content, as tall as its view, not scrolled with it (it sets its own width). */
-    end: (@Composable () -> Unit)? = null,
+    /** A column right of the content, as tall as its view, not scrolled with it (it sets its own width, from the width of all three). */
+    end: (@Composable (Dp) -> Unit)? = null,
     /** The header on a [MenuBar] (the [subHeader] brings its own), all of them on a block of its own color with a line under it, apart from the content. */
     bars: Boolean = false,
     /** A row right over the content, on its background (what the content shows and how), from edge to edge, not scrolled with it. */
@@ -182,10 +186,13 @@ fun HoverPanel(
                 }
                 if (side == null && end == null) {
                     PackedColumn(area.then(paged).verticalScroll(sc), content = content)
-                } else androidx.compose.foundation.layout.Row(area) {
+                } else {
+                    var wide by remember { mutableIntStateOf(0) }
+                    androidx.compose.foundation.layout.Row(area.onSizeChanged { wide = it.width }) {
                     if (side != null) Box(Modifier.width(SIDE_STRIP).fillMaxHeight()) { side() }
                     PackedColumn(Modifier.weight(1f).then(paged).verticalScroll(sc).padding(start = if (side != null) 4.dp else 0.dp), content = content)
-                    end?.invoke()
+                    if (wide > 0) end?.invoke(with(LocalDensity.current) { wide.toDp() })
+                    }
                 }
             }
         }

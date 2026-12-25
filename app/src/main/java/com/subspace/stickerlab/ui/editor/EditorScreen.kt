@@ -261,6 +261,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var saveNodes by remember { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(nodeEdit) { vm.setNodeFocus(nodeEdit) }
     var addEffectOpen by remember { mutableStateOf(false) }
+    var variantsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     /** The add-effect menu was opened from an Effect stack node: it adds there. */
     var fxStack by remember { mutableStateOf<StackTarget?>(null) }
     var addMotionOpen by remember { mutableStateOf(false) }
@@ -1241,11 +1242,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 scroll = fxNav.scroll,
                 side = { PickerStrip(fxNav) },
                 // the variants of the effect being tried, down the right side
-                end = tryingNow?.takeIf { (e, w) -> e == ui.selected?.id && (w.startsWith("fx:") || w.startsWith("st:")) }?.let { t ->
+                end = tryingNow?.takeIf { (e, w) -> variantsOpen &&  e == ui.selected?.id && (w.startsWith("fx:") || w.startsWith("st:")) }?.let { t ->
                     val tried = if (t.second.startsWith("fx:")) ui.doc.element(t.first)?.mods?.firstOrNull { it.id == t.second.removePrefix("fx:") } else vm.triedStackFx()
                     tried?.let { m ->
-                        {
-                            VariantStrip(vm, t.first, m) { v ->
+                        { row ->
+                            VariantStrip(vm, t.first, m, sideTileWidth(row, prefs.pickerColumns), prefs.pickerColumns) { v ->
                                 if (t.second.startsWith("st:")) vm.setTriedStackFx(com.subspace.stickerlab.data.FxVariants.apply(m, v)) else vm.applyVariant(t.first, m.id, v)
                             }
                         }
@@ -1276,7 +1277,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     PickerListHeader(
                         fxQuery.isNotBlank(), prefs.pickerColumns, columnsSetter,
                         favorite = trying?.let { vm.triedBackground()?.let { i -> com.subspace.stickerlab.data.Favorites.bg(i) } ?: vm.triedEffectType()?.let { t -> com.subspace.stickerlab.data.Favorites.fx(t) } },
-                        onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst, tabs = { FxTabIcons(fxKind, fxTab) { fxTab = it } }) {
+                        onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst,
+                        extra = { VariantsButton(variantsOpen) { variantsOpen = !variantsOpen } },
+                        tabs = { FxTabIcons(fxKind, fxTab) { fxTab = it } }) {
                         val t = shownFxTab(fxTab, fxKind)
                         FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }) { fxAll[t] = false; fxPages[t] = it }
                     }
