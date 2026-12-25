@@ -6,6 +6,7 @@ import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.data.ModType
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -123,23 +124,24 @@ float3 zxPick(float3 q, float v255) {
     float l = lum(s.rgb);
     float3 v = l + (s.rgb - l) * 0.78;
     v = float3((0.05 + v.r * 0.92 + 0.05) * A.w, (0.04 + v.g * 0.92 + 0.01) * A.w, (0.05 + v.b * 0.9 - 0.04) * A.w);
-    float vg = 1.0 - 0.3 * smk(0.3, 1.2, f1d2(x, y));
+    float vg = 1.0 - B.y * smk(0.3, 1.2, f1d2(x, y));
     float4 o = f1Fin(s, v * vg, B.x);
     return o4(o.rgb, o.a);""", F1) { g ->
             val st = if (g.sp == 0) 0 else g.step(g.n * 6)
-            val on = if (g.sp == 0) 0f else 1f
-            f4("A", (g.hash(st, 2) - 0.5f) * 0.006f * g.u * on, (g.hash(st, 3) - 0.5f) * 0.006f * g.u * on,
-                max(1f, (0.002f + g.p("blur") * 0.008f) * g.u), 1f + (g.hash(st, 1) - 0.5f) * 0.35f * on)
-            f4("B", g.amt)
+            val on = if (g.sp == 0) 0f else 1f; val wv = on * g.p("weave")
+            f4("A", (g.hash(st, 2) - 0.5f) * 0.006f * g.u * wv, (g.hash(st, 3) - 0.5f) * 0.006f * g.u * wv,
+                max(1f, (0.002f + g.p("blur") * 0.008f) * g.u), 1f + (g.hash(st, 1) - 0.5f) * 0.35f * on * g.p("flick"))
+            f4("B", g.amt, g.p("vignette"))
         },
         ModType.CINESTILL_HALO to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
-    float hl = haloBlur(x, y, A.x) * 2.2 * A.w;
-    float3 o = s.rgb + float3(-0.02 * A.w, 0.0, 0.04 * A.w) + haloC.rgb * hl;
+    float hl = haloBlur(x, y, A.x) * 2.2 * A.w * B.x;
+    float3 o = s.rgb + float3(-0.02 * A.w, 0.0, 0.04 * A.w) * B.y + haloC.rgb * hl;
     return o4(o, s.a);""", F1 + blurField("haloBlur", "(v.a < 0.5 / 255.0 ? 0.0 : max(0.0, (lum(v.rgb) - A.y) * A.z))") + "uniform float4 haloC;\n") { g ->
             val th = g.p("thresh")
             f4("A", max(1, ((0.004f + g.p("radius") * 0.03f) * g.u + 0.5f).toInt()).toFloat(), th, 1f / max(0.05f, 1f - th), g.amt)
+            f4("B", g.p("power"), g.p("cool"))
             color4("haloC", g.col("halo"))
         },
         ModType.HDR_OVERCOOK to Port("""
@@ -147,10 +149,11 @@ float3 zxPick(float3 q, float v255) {
     if (none(s)) return half4(0);
     float l = lum(s.rgb);
     float l2 = l + (l - blurLum(x, y, A.x, 0.0)) * A.y;
-    float3 v = pow(clamp(l2 + (s.rgb - l) * 1.3, 0.0, 1.0), float3(0.9));
+    float3 v = pow(clamp(l2 + (s.rgb - l) * A.w, 0.0, 1.0), float3(B.x));
     float4 o = f1Fin(s, v, A.z);
     return o4(o.rgb, o.a);""", F1) { g ->
-            f4("A", max(2, ((0.004f + g.p("radius") * 0.03f) * g.u + 0.5f).toInt()).toFloat(), 1f + g.p("gain") * 2.2f, g.amt)
+            f4("A", max(2, ((0.004f + g.p("radius") * 0.03f) * g.u + 0.5f).toInt()).toFloat(), 1f + g.p("gain") * 2.2f, g.amt, g.p("sat"))
+            f4("B", 0.9f * 2f.pow(-g.p("bright")))
         },
 
         ModType.NIGHT_MODE_MUSH to Port("""
