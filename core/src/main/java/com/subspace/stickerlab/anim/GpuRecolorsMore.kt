@@ -9,6 +9,7 @@ import com.subspace.stickerlab.data.ModType
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -22,7 +23,7 @@ object GpuRecolorsMore {
 float sm(float a, float b, float v) { float k = clamp((v - a) / (b - a), 0.0, 1.0); return k * k * (3.0 - 2.0 * k); }
 float4 mixRgb(float4 c, float3 to, float f) { if (f <= 0.0) return c; return float4(mix(c.rgb, clamp(to, 0.0, 1.0), min(f, 1.0)), c.a); }
 float4 grad3(float v, float4 a, float4 b, float4 c) { return v < 0.5 ? mix(a, b, clamp(v * 2.0, 0.0, 1.0)) : mix(b, c, clamp(v * 2.0 - 1.0, 0.0, 1.0)); }
-"""
+""" + SHAPE_LEN_AGSL
 
     /** [Px.fbm] (3 octaves) at (x, y) with seed offset s, as an AGSL expression. */
     private fun pfbm(x: String, y: String, s: Int) =
@@ -294,24 +295,40 @@ $body""", HELP) { g ->
         // ---- GenFxTransition ----
         ModType.HEART_WIPE to wipe("""
     float r = f * rad * 2.1;
-    float nx = (x - ctr.x) / r * 1.2; float ny = -(y - ctr.y) / r * 1.2 + 0.15;
+    float2 q0 = float2(x, y) - ctr;
+    float dx = q0.x * B.x + q0.y * B.y; float dy = q0.y * B.x - q0.x * B.y;
+    float nx = dx / r * 1.2; float ny = -dy / r * 1.2 + 0.15;
     float q = nx * nx + ny * ny - 1.0;
     float v = q * q * q - nx * nx * ny * ny * ny;
-    return sm(-s, s, -v * r * 0.5);"""),
+    return sm(-s, s, -v * r * 0.5);""") { g ->
+            val a = Math.toRadians(g.p("angle").toDouble())
+            f4("B", cos(a).toFloat(), sin(a).toFloat())
+        },
         ModType.STAR_WIPE to wipe("""
-    float r = f * rad * 2.6; float tn = (1.0 - f) * 0.25;
+    float r = f * rad * 2.6 * B.w; float tn = (1.0 - f) * B.z;
     float d = length(float2(x, y) - ctr);
     float a = fract((turnsOf(y - ctr.y, x - ctr.x) + tn) * B.x);
-    float lim = r * mix(0.45, 1.0, abs(a - 0.5) * 2.0);
-    return sm(-s, s, lim - d);""") { g -> f4("B", g.i("points").toFloat()) },
+    float lim = r * mix(B.y, 1.0, abs(a - 0.5) * 2.0);
+    return sm(-s, s, lim - d);""") { g ->
+            val inner = g.p("inner")
+            f4("B", g.i("points").toFloat(), inner, g.p("spin"), max(1f, 0.45f / inner))
+        },
         ModType.DIAMOND_WIPE to wipe("""
-    float r = f * rad * 2.1;
-    return sm(-s, s, (r - abs(x - ctr.x) - abs(y - ctr.y)) * 0.7071);"""),
+    float r = f * rad * 2.1 * B.y;
+    float2 q = float2(x, y) - ctr;
+    float dx = q.x * B.z + q.y * B.w; float dy = q.y * B.z - q.x * B.w;
+    return sm(-s, s, (r - abs(dx) / B.x - abs(dy)) * 0.7071);""") { g ->
+            val wide = g.p("aspect"); val a = Math.toRadians(g.p("angle").toDouble())
+            f4("B", wide, max(1f, 1f / wide), cos(a).toFloat(), sin(a).toFloat())
+        },
         ModType.CHECKER_WIPE to wipe("""
     float ix = floor((x - ctr.x) / B.x); float iy = floor((y - ctr.y) / B.x);
     float q = clamp(f * 2.0 - mod(ix + iy, 2.0), 0.0, 1.0);
     float lx = abs(fract((x - ctr.x) / B.x) - 0.5); float ly = abs(fract((y - ctr.y) / B.x) - 0.5);
-    return max(lx, ly) < q * 0.5 + 0.001 ? 1.0 : 0.0;""") { g -> f4("B", (0.04f + g.p("size") * 0.25f) * g.u) },
+    bool inside = B.y > 1.5 ? lx + ly < q + 0.001 : (B.y > 0.5 ? length(float2(lx, ly)) < q * 0.7072 + 0.001 : max(lx, ly) < q * 0.5 + 0.001);
+    return inside ? 1.0 : 0.0;""") { g ->
+            f4("B", (0.04f + g.p("size") * 0.25f) * g.u, g.i("shape").toFloat())
+        },
         ModType.TILE_POP to wipe("""
     float ix = floor((x - ctr.x) / B.x); float iy = floor((y - ctr.y) / B.x);
     float mx = ctr.x + (ix + 0.5) * B.x; float my = ctr.y + (iy + 0.5) * B.x;
@@ -328,52 +345,62 @@ $body""", HELP) { g ->
     bool inside = B.y > 1.5 ? lx + ly < sc : (B.y > 0.5 ? length(float2(lx, ly)) < sc * 0.7072 : max(lx, ly) < sc * 0.5);
     return inside ? 1.0 : 0.0;""") { g -> f4("B", (0.04f + g.p("size") * 0.25f) * g.u, g.i("shape").toFloat(), g.i("order").toFloat()) },
         ModType.SPIRAL_WIPE to wipe("""
-    float a = turnsOf(y - ctr.y, x - ctr.x);
+    float tn = turnsOf(y - ctr.y, x - ctr.x);
+    float a = (B.w > 0.5 ? 1.0 - tn : tn) * B.z;
     float d = length(float2(x, y) - ctr) / B.y;
     float ky = (floor(d - a) + a) / B.x;
     return sm(-s * 2.0, s * 2.0, (f * 1.05 - ky) * B.x * B.y);""") { g ->
-            val k = g.i("turns"); f4("B", k.toFloat(), g.rad * 1.5f / k)
+            val k = g.i("turns"); f4("B", k.toFloat(), g.rad * 1.5f / k, g.i("arms").coerceIn(1, 6).toFloat(), g.i("way").toFloat())
         },
         ModType.BARN_DOORS to wipe("""
     float at = x - ctr.x;
     if (B.x > 0.5 && B.x < 1.5) at = y - ctr.y;
     else if (B.x > 1.5 && B.x < 2.5) at = (x - ctr.x + (y - ctr.y)) * 0.70710678;
     else if (B.x > 2.5) at = (x - ctr.x - (y - ctr.y)) * 0.70710678;
-    return sm(-s, s, f * B.y - abs(at));""") { g ->
+    return sm(-s, s, B.z > 0.5 ? abs(at) - (1.0 - f) * B.y : f * B.y - abs(at));""") { g ->
             val dir = g.i("dir")
             val span = when (dir) { 0 -> g.bounds.width(); 1 -> g.bounds.height(); else -> (g.bounds.width() + g.bounds.height()) * 0.70710678f }
-            f4("B", dir.toFloat(), span * 0.5f + 2f)
+            f4("B", dir.toFloat(), span * 0.5f + 2f, g.i("from").toFloat())
         },
         ModType.ZIGZAG_WIPE to wipe("""
     float2 d = float2(x, y) - ctr;
     float along = d.x * B.x + d.y * B.y; float across = -d.x * B.y + d.y * B.x;
-    float front = -rad - B.z + f * B.w + B.z * (abs(fract(across / (B.z * 2.0)) - 0.5) * 2.0 - 0.5);
-    return sm(-s, s, front - along);""") { g -> zig(g) },
+    float front = -rad - C.y + f * B.w + B.z * (abs(fract(across / (B.z * 2.0)) - 0.5) * 2.0 - 0.5) * C.x;
+    return sm(-s, s, front - along);""") { g ->
+            zig(g)
+        },
         ModType.WAVE_WIPE to wipe("""
     float2 d = float2(x, y) - ctr;
     float along = d.x * B.x + d.y * B.y; float across = -d.x * B.y + d.y * B.x;
-    float front = -rad - B.z + f * B.w + B.z * sin(T * (across / (B.z * 4.0) + f));
-    return sm(-s, s, front - along);""") { g -> zig(g) },
+    float front = -rad - C.y + f * B.w + B.z * sin(T * (across / (B.z * 4.0) + f)) * C.x;
+    return sm(-s, s, front - along);""") { g ->
+            zig(g)
+        },
         ModType.PINWHEEL_WIPE to wipe("""
-    float a = fract(turnsOf(y - ctr.y, x - ctr.x) * B.x);
     float d = length(float2(x, y) - ctr);
-    return sm(-s, s, (f - a) * d * T / B.x);""") { g -> f4("B", g.i("blades").toFloat()) },
+    float tn = turnsOf(y - ctr.y, x - ctr.x);
+    float a = fract((B.y > 0.5 ? 1.0 - tn : tn) * B.x + d * B.z);
+    return sm(-s, s, (f - a) * d * T / B.x);""") { g ->
+            f4("B", g.i("blades").toFloat(), g.i("way").toFloat(), g.p("twist") * 3f / g.rad)
+        },
         ModType.INK_REVEAL to wipe("""
     float d = length(float2(x, y) - ctr) / rad;
-    float v = d + (${pfbm("x / B.x", "y / B.x", 0)} - 0.5) * 1.2;
-    return sm(-s, s, (f * 2.0 - 0.3 - v) * rad * 0.5);""") { g -> f4("B", (0.05f + g.p("size") * 0.3f) * g.u) },
+    float v = d + (${pfbm("x / B.x", "y / B.x", 0)} - 0.5) * B.y;
+    return sm(-s, s, (f * 2.0 - 0.3 - v) * rad * 0.5);""") { g -> f4("B", (0.05f + g.p("size") * 0.3f) * g.u, g.p("rough")) },
         ModType.BRUSH_REVEAL to wipe("""
-    float r = clamp(floor((y - B.y) / B.z), 0.0, B.x - 1.0);
+    float px = x; float py = y;
+    if (C.y > 0.5) { px = y; py = x; }
+    float r = clamp(floor((py - B.y) / B.z), 0.0, B.x - 1.0);
     float q = clamp(f * B.x - r, 0.0, 1.0);
-    float k = clamp((x - B.w) / C.x, 0.0, 1.0);
+    float k = clamp((px - B.w) / C.x, 0.0, 1.0);
     if (mod(r, 2.0) > 0.5) k = 1.0 - k;
-    float ragged = (gnoise(x / (u * 0.01), r * 7.3, 0.0) - 0.5) * 0.25;
-    float vy = abs(fract((y - B.y) / B.z) - 0.5) * 2.0;
-    float bristle = (gnoise(y / (u * 0.004), r * 3.1, 0.0) - 0.5) * 0.15;
+    float ragged = (gnoise(px / (u * 0.01), r * 7.3, 0.0) - 0.5) * 0.25;
+    float vy = abs(fract((py - B.y) / B.z) - 0.5) * 2.0;
+    float bristle = (gnoise(py / (u * 0.004), r * 3.1, 0.0) - 0.5) * 0.15;
     return (k + bristle < q * 1.1 - 0.05 && vy < 1.08 + ragged) ? 1.0 : 0.0;""") { g ->
-            val rows = g.i("rows")
-            f4("B", rows.toFloat(), g.bounds.top, g.bounds.height() / rows, g.bounds.left)
-            f4("C", g.bounds.width().coerceAtLeast(1f))
+            val rows = g.i("rows"); val down = g.i("dir") == 1; val bd = g.bounds
+            f4("B", rows.toFloat(), if (down) bd.left else bd.top, (if (down) bd.width() else bd.height()) / rows, if (down) bd.top else bd.left)
+            f4("C", (if (down) bd.height() else bd.width()).coerceAtLeast(1f), b(down))
         },
         ModType.BUBBLE_REVEAL to wipe("""
     float gx = floor(x / B.x); float gy = floor(y / B.x);
@@ -382,21 +409,23 @@ $body""", HELP) { g ->
         float ix = gx + float(i); float iy = gy + float(j);
         float bx = (ix + 0.2 + 0.6 * ghash(ix, iy, 1.0)) * B.x; float by = (iy + 0.2 + 0.6 * ghash(ix, iy, 2.0)) * B.x;
         float r = clamp(f * 1.5 - ghash(ix, iy, 3.0) * 0.5, 0.0, 1.0) * B.x * 1.1;
-        best = max(best, sm(-s, s, r - length(float2(x - bx, y - by))));
+        best = max(best, sm(-s, s, r - shapeLen(x - bx, y - by, B.y)));
     }
-    return best;""") { g -> f4("B", (0.04f + g.p("size") * 0.2f) * g.u) },
+    return best;""") { g -> f4("B", (0.04f + g.p("size") * 0.2f) * g.u, g.i("shape").toFloat()) },
         ModType.CAMERA_SHUTTER to wipe("""
-    float r = f * rad * 1.5; float seg = 1.0 / B.x; float tn = (1.0 - f) * 0.5 * seg;
+    float r = f * rad * 1.5; float seg = 1.0 / B.x; float tn = (1.0 - f) * B.y * seg;
     float a = fract(turnsOf(y - ctr.y, x - ctr.x) + tn);
     float lc = (fract(a / seg) - 0.5) * seg * T;
     float d = length(float2(x, y) - ctr) * cos(lc);
-    return sm(-s, s, r * cos(PI / B.x) - d);""") { g -> f4("B", g.i("blades").toFloat()) },
+    return sm(-s, s, r * cos(PI / B.x) - d);""") { g -> f4("B", g.i("blades").toFloat(), g.p("twist")) },
     )
 
-    /** ZIGZAG_WIPE / WAVE_WIPE: direction (cos, sin), zigzag size, span. */
+    /** ZIGZAG_WIPE / WAVE_WIPE: direction (cos, sin), zigzag size, span; C = height factor, its margin. */
     private fun RuntimeShader.zig(g: Gx) {
         val a = Math.toRadians(g.p("angle").toDouble())
         val z = (0.02f + g.p("size") * 0.12f) * g.u
-        f4("B", cos(a).toFloat(), sin(a).toFloat(), z, g.rad * 2f + z * 2f)
+        val tall = g.p("height"); val zz = z * max(1f, tall)
+        f4("B", cos(a).toFloat(), sin(a).toFloat(), z, g.rad * 2f + zz * 2f)
+        f4("C", tall, zz)
     }
 }

@@ -166,23 +166,27 @@ object GpuWarpsGen {
     float d0 = ghash(i0, 5.0, 0.0); float d1 = ghash(i0 + 1.0, 5.0, 0.0);
     float drip = mix(d0, d1, fx0 * fx0 * (3.0 - 2.0 * fx0));
     float off = A.y * A.z * (0.25 + 0.75 * drip);
-    o.y = y - off;
-    o.z = clamp(1.0 - A.y * 1.3 + (1.0 - clamp((y - A.w) / A.z, 0.0, 1.0)) * 0.2, 0.0, 1.0);""") { g ->
+    bool up = B.y > 0.5;
+    o.y = up ? y + off : y - off;
+    o.z = clamp(1.0 - A.y * 1.3 + (1.0 - clamp((up ? B.z - y : y - A.w) / A.z, 0.0, 1.0)) * 0.2, 0.0, 1.0);""") { g ->
             val f = g.rev.first
             f4("A", (0.02f + g.p("size") * 0.1f) * g.u, 1f - f, g.bounds.height() * 1.2f, g.bounds.top)
-            f4("B", b(f < 0.999f))
+            f4("B", b(f < 0.999f), b(g.i("dir") == 1), g.bounds.bottom)
         },
         // A = (strip height, top, shown, step), B = (on, melted)
         ModType.GLITCH_IN to Port("""
     if (B.x < 0.5) return o;
-    float b = floor((y - A.y) / A.x);
+    bool down = B.z > 0.5;
+    float b = floor(((down ? x : y) - A.y) / A.x);
     if (ghash(b, A.w, 1.0) > A.z * 1.25) { o.z = 0.0; return o; }
-    o.x = x + (ghash(b, A.w, 2.0) - 0.5) * B.y * u * 0.5;
+    float jump = (ghash(b, A.w, 2.0) - 0.5) * B.y * u * 0.5;
+    if (down) o.y = y + jump; else o.x = x + jump;
     o.w = ghash(b, A.w, 3.0) < B.y * 0.5 ? 0.3 : 0.0;""") { g ->
             val f = g.rev.first
             val bands = g.i("bands")
-            f4("A", g.bounds.height().coerceAtLeast(1f) / bands, g.bounds.top, f, g.step(g.sp.coerceAtLeast(1) * 24).toFloat())
-            f4("B", b(f < 0.999f), 1f - f)
+            val down = g.i("dir") == 1
+            f4("A", (if (down) g.bounds.width() else g.bounds.height()).coerceAtLeast(1f) / bands, if (down) g.bounds.left else g.bounds.top, f, g.step(g.sp.coerceAtLeast(1) * 24).toFloat())
+            f4("B", b(f < 0.999f), 1f - f, b(down))
         },
     )
 }

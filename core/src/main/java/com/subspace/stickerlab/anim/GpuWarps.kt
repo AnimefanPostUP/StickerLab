@@ -35,7 +35,7 @@ half4 main(float2 p) {
 
     private fun src(type: ModType, port: Port): String {
         val arrays = if (type == ModType.BLOCK_GLITCH) "uniform float4 rects[16];\nuniform float4 offs[16];\n" else ""
-        return GpuGen.UNIFORMS + arrays + GpuGen.LIB +
+        return GpuGen.UNIFORMS + arrays + GpuGen.LIB + SHAPE_LEN_AGSL +
             "float4 warp(float x, float y) {\n    float4 o = float4(x, y, 1.0, 0.0);\n" + port.body + "\n    return o;\n}\n" + MAIN
     }
 
@@ -44,145 +44,208 @@ half4 main(float2 p) {
     private val BASE: Map<ModType, Port> = mapOf(
         // ---- GenFxWarp: distort ----
         ModType.PINCH_PULSE to Port("""
-    float dx = x - ctr.x; float dy = y - ctr.y; float r = length(float2(dx, dy));
+    float dx = x - ctr.x; float dy = y - ctr.y; float r = shapeLen(dx, dy, A.z);
     if (r < A.x && r > 0.01) { float sr = A.x * pow(r / A.x, 1.0 + A.y); o.xy = ctr + float2(dx, dy) * sr / r; }""") { g ->
-            f4("A", max(2f, g.p("radius") * g.rad), g.amt * (if (g.sp == 0) 1f else sin(TAU * g.sp * g.t)) * 0.85f)
+            f4("A", max(2f, g.p("radius") * g.rad), g.amt * (if (g.sp == 0) 1f else sin(TAU * g.sp * g.t)) * 0.85f, g.i("shape").toFloat())
         },
         ModType.VORTEX_RINGS to Port("""
-    float dx = x - ctr.x; float dy = y - ctr.y; float r = length(float2(dx, dy));
-    if (r < A.y) o.xy = turn(dx, dy, -A.z * sin(T * r / A.x) * (1.0 - r / A.y));""") { g ->
-            f4("A", g.p("rings") * g.rad, g.rad * 1.3f, Math.toRadians(g.amt.toDouble()).toFloat() * (if (g.sp == 0) 1f else sin(TAU * g.sp * g.t)))
+    float dx = x - ctr.x; float dy = y - ctr.y; float r = shapeLen(dx, dy, A.w);
+    if (r < A.y) o.xy = turn(dx, dy, -A.z * sin(T * r / A.x - T * B.x) * (1.0 - r / A.y));""") { g ->
+            f4("A", g.p("rings") * g.rad, g.rad * 1.3f, Math.toRadians(g.amt.toDouble()).toFloat() * (if (g.sp == 0) 1f else sin(TAU * g.sp * g.t)), g.i("shape").toFloat())
+            f4("B", g.fr((g.i("flow") * g.sp) * g.t))
         },
         ModType.JELLO to Port("""
-    float k = clamp((A.x - y) / A.y, 0.0, 1.5);
-    o.x = x - A.z * k * sin(A.w - k * 2.0);
-    o.y = A.x - (A.x - y) / B.x;""") { g ->
-            f4("A", g.bounds.bottom, g.bounds.height().coerceAtLeast(1f), g.amt * 0.12f * g.u, TAU * g.sp * g.t)
-            f4("B", 1f + g.amt * 0.05f * sin(TAU * 2 * g.sp * g.t))
+    bool upright = A.x < 1.5;
+    float away = (A.y - (upright ? y : x)) * A.z;
+    float k = clamp(away / A.w, 0.0, 1.5);
+    float sway = B.x * k * sin(B.y - k * B.w);
+    float from = A.y - A.z * (away / B.z);
+    if (upright) { o.x = x - sway; o.y = from; } else { o.y = y - sway; o.x = from; }""") { g ->
+            val side = g.i("fixed"); val b = g.bounds
+            f4("A", side.toFloat(), when (side) { 1 -> b.top; 2 -> b.left; 3 -> b.right; else -> b.bottom },
+                if (side == 0 || side == 3) 1f else -1f, (if (side < 2) b.height() else b.width()).coerceAtLeast(1f))
+            f4("B", g.amt * 0.12f * g.u, TAU * g.sp * g.t, 1f + g.amt * 0.05f * sin(TAU * 2 * g.sp * g.t), g.p("lag"))
         },
         ModType.SQUASH_WAVE to Port("""
-    float sx = 1.0 + B.x * sin(T * ((y - A.x) / A.y * A.z + A.w));
-    o.x = ctr.x + (x - ctr.x) / sx;""") { g ->
-            f4("A", g.bounds.top, g.bounds.height().coerceAtLeast(1f), g.i("waves").toFloat(), g.sp * g.t)
-            f4("B", g.amt * 0.35f)
+    float sc = 1.0 + B.x * sin(T * (((B.y > 0.5 ? x : y) - A.x) / A.y * A.z + A.w));
+    if (B.y > 0.5) o.y = ctr.y + (y - ctr.y) / sc; else o.x = ctr.x + (x - ctr.x) / sc;""") { g ->
+            val lying = g.i("dir") == 1
+            f4("A", if (lying) g.bounds.left else g.bounds.top, (if (lying) g.bounds.width() else g.bounds.height()).coerceAtLeast(1f), g.i("waves").toFloat(), g.sp * g.t)
+            f4("B", g.amt * 0.35f, b(lying))
         },
         ModType.SHOCKWAVE to Port("""
-    float dx = x - ctr.x; float dy = y - ctr.y; float r = length(float2(dx, dy));
+    float dx = x - ctr.x; float dy = y - ctr.y; float r = shapeLen(dx, dy, A.z);
     if (r > 0.01) {
-        float q = (r - A.x) / A.y; float e = exp(-q * q);
-        float d = A.z * e;
-        o.xy = ctr + float2(dx, dy) * (r - d) / r; o.w = A.w * e;
+        float d = 0.0; float light = 0.0;
+        for (int i = 0; i < 4; i++) {
+            if (float(i) >= A.x) break;
+            float qq = fract(A.w + float(i) / A.x);
+            float z = (r - qq * B.x) / A.y; float e = exp(-z * z);
+            d += B.y * (1.0 - qq) * e; light += B.z * e * (1.0 - qq) * amt;
+        }
+        o.xy = ctr + float2(dx, dy) * (r - d) / r; o.w = light;
     }""") { g ->
-            val q = g.fr(g.sp * g.t)
-            f4("A", q * g.rad * 2.2f, (0.02f + g.p("width") * 0.15f) * g.u, g.amt * 0.06f * g.u * (1f - q), 0.25f * (1f - q) * g.amt)
+            f4("A", g.i("rings").coerceIn(1, 4).toFloat(), (0.02f + g.p("width") * 0.15f) * g.u, g.i("shape").toFloat(), g.fr(g.sp * g.t))
+            f4("B", g.rad * 2.2f, g.amt * 0.06f * g.u, g.p("flash"))
         },
         ModType.TAFFY to Port("""
-    float q = (x - ctr.x) / A.z;
-    o.x = ctr.x + (x - ctr.x) / A.x;
-    o.y = ctr.y + (y - ctr.y) * (1.0 + A.y * exp(-q * q));""") { g ->
+    float dx = x - ctr.x; float dy = y - ctr.y;
+    float along = dx * B.x + dy * B.y; float across = dy * B.x - dx * B.y;
+    float q = along / A.z;
+    float na = along / A.x; float nb = across * (1.0 + A.y * exp(-q * q));
+    o.x = ctr.x + na * B.x - nb * B.y;
+    o.y = ctr.y + na * B.y + nb * B.x;""") { g ->
             val k = g.amt * g.pulse()
-            f4("A", 1f + k * 0.6f, k * 0.6f, (g.bounds.width() * 0.35f).coerceAtLeast(1f))
+            val ar = Math.toRadians(g.p("angle").toDouble()); val ca = cos(ar).toFloat(); val sa = sin(ar).toFloat()
+            f4("A", 1f + k * 0.6f, k * 0.6f, ((abs(ca) * g.bounds.width() + abs(sa) * g.bounds.height()) * g.p("neck")).coerceAtLeast(1f))
+            f4("B", ca, sa)
         },
         ModType.MAGNIFIER to Port("""
-    float dx = x - A.x; float dy = y - A.y; float r = length(float2(dx, dy));
-    if (r < A.z * 1.06) {
+    float dx = x - A.x; float dy = y - A.y; float r = shapeLen(dx, dy, B.x);
+    if (r < A.z * B.y) {
         if (r < A.z) { o.xy = A.xy + float2(dx, dy) / A.w; o.w = dx + dy < -A.z * 0.9 ? 0.25 : 0.0; } else o.w = -0.6;
     }""") { g ->
-            f4("A", g.cx + g.bounds.width() * 0.3f * sin(TAU * g.sp * g.t), g.cy + g.bounds.height() * 0.25f * sin(TAU * 2 * g.sp * g.t),
-                (0.1f + g.p("size") * 0.8f) * g.rad, g.p("zoom"))
+            val (lx, ly) = g.magnifierAt(g.i("path"))
+            f4("A", lx, ly, (0.1f + g.p("size") * 0.8f) * g.rad, g.p("zoom"))
+            f4("B", g.i("shape").toFloat(), 1f + g.p("rim"))
         },
         ModType.GLASS_BLOCKS to Port("""
     float s = A.x;
-    float ix = floor(x / s); float iy = floor(y / s);
-    float lx = x / s - ix - 0.5; float ly = y / s - iy - 0.5;
+    float shx = (B.x > 0.5 && B.x < 1.5) ? 0.5 * mod(floor(y / s), 2.0) : 0.0;
+    float shy = B.x > 1.5 ? 0.5 * mod(floor(x / s), 2.0) : 0.0;
+    float ix = floor(x / s - shx); float iy = floor(y / s - shy);
+    float lx = x / s - shx - ix - 0.5; float ly = y / s - shy - iy - 0.5;
     float wob = A.z * sin(T * (A.w + ghash(ix, iy, 0.0)));
-    o.x = (ix + 0.5) * s + lx * s * (1.0 - amt * 0.6) + wob;
-    o.y = (iy + 0.5) * s + ly * s * (1.0 - amt * 0.6) - wob;
-    o.w = -0.18 * amt * (abs(lx) + abs(ly)) + 0.1 * amt * (-lx - ly);""") { g ->
+    o.x = (ix + 0.5 + shx) * s + lx * s * (1.0 - amt * 0.6) + wob;
+    o.y = (iy + 0.5 + shy) * s + ly * s * (1.0 - amt * 0.6) - wob;
+    o.w = -0.18 * amt * (abs(lx) + abs(ly)) + 0.1 * amt * (-lx - ly);
+    if (B.y > 0.0 && max(abs(lx), abs(ly)) > 0.5 - B.y) o.w = -0.45;""") { g ->
             val s = (0.03f + g.p("size") * 0.2f) * g.u
             f4("A", s, 0f, if (g.sp == 0) 0f else 0.08f * s, g.sp * g.t)
+            f4("B", g.i("layout").toFloat(), g.p("grout") * 0.15f)
         },
         ModType.RIBBED_GLASS to Port("""
-    float v = A.y > 0.5 ? x : y;
+    float2 axis = float2(1.0, 0.0); float v = x;
+    if (A.y > 0.5 && A.y < 1.5) { axis = float2(0.0, 1.0); v = y; }
+    else if (A.y > 1.5 && A.y < 2.5) { axis = float2(0.70710678, 0.70710678); v = (x + y) * 0.70710678; }
+    else if (A.y > 2.5 && A.y < 3.5) { axis = float2(0.70710678, -0.70710678); v = (x - y) * 0.70710678; }
+    else if (A.y > 3.5) { float2 q = float2(x, y) - ctr; float r = max(0.01, length(q)); axis = q / r; v = r; }
     float ph = T * (v / A.x - A.z);
     float d = amt * A.x * 0.6 * sin(ph);
-    if (A.y > 0.5) o.x = x + d; else o.y = y + d;
-    o.w = 0.12 * amt * cos(ph);""") { g ->
-            f4("A", (0.01f + g.p("rib") * 0.08f) * g.u, b(g.i("dir") == 0), g.sp * g.t)
+    o.xy += d * axis;
+    o.w = A.w * amt * cos(ph);""") { g ->
+            f4("A", (0.01f + g.p("rib") * 0.08f) * g.u, g.i("dir").toFloat(), g.sp * g.t, 0.24f * g.p("shine"))
         },
         ModType.FUNHOUSE to Port("""
-    float rel = (y - A.x) / A.y;
-    float sx = 1.0 + amt * 0.6 * (0.5 - clamp(rel, 0.0, 1.0)) * A.z;
-    o.x = ctr.x + (x - ctr.x) / sx;
-    if (rel >= 0.0 && rel <= 1.0) o.y = A.x + A.y * pow(rel, A.w);""") { g ->
+    bool side = B.x > 0.5;
+    float rel = ((side ? x : y) - A.x) / A.y;
+    float sc = 1.0 + amt * 0.6 * (0.5 - clamp(rel, 0.0, 1.0)) * A.z;
+    bool inside = rel >= 0.0 && rel <= 1.0;
+    float along = inside ? A.x + A.y * pow(rel, A.w) : (side ? x : y);
+    if (side) { o.y = ctr.y + (y - ctr.y) / sc; o.x = along; } else { o.x = ctr.x + (x - ctr.x) / sc; o.y = along; }""") { g ->
             val k = if (g.sp == 0) 1f else sin(TAU * g.sp * g.t)
-            f4("A", g.bounds.top, g.bounds.height().coerceAtLeast(1f), k, max(0.2f, 1f + g.amt * 0.8f * k))
+            val side = g.i("dir") == 1
+            f4("A", if (side) g.bounds.left else g.bounds.top, (if (side) g.bounds.width() else g.bounds.height()).coerceAtLeast(1f), k, max(0.2f, 1f + g.amt * 0.8f * k))
+            f4("B", b(side))
         },
         ModType.SPHERE_SPIN to Port("""
     float rr = A.x;
-    float dx = x - ctr.x; float dy = y - ctr.y; float r2 = dx * dx + dy * dy;
+    float ox = x - ctr.x; float oy = y - ctr.y;
+    float dx = ox * B.x + oy * B.y; float dy = oy * B.x - ox * B.y; float r2 = ox * ox + oy * oy;
     if (r2 >= rr * rr) { o.z = 0.0; return o; }
     float zz = sqrt(rr * rr - r2);
     float lon = frontAngle(atan(dx, zz) + A.y);
     float lat = asin(clamp(dy / rr, -1.0, 1.0));
-    o.xy = ctr + rr * float2(lon, lat) / (PI / 2.0);
-    o.w = -(1.0 - zz / rr) * 0.6 * amt + (dx + dy < -rr * 0.6 && r2 > rr * rr * 0.2 ? 0.15 * amt : 0.0);""") { g ->
+    float qx = rr * lon / (PI / 2.0); float qy = rr * lat / (PI / 2.0);
+    o.x = ctr.x + qx * B.x - qy * B.y; o.y = ctr.y + qx * B.y + qy * B.x;
+    o.w = -(1.0 - zz / rr) * 0.6 * amt + (ox + oy < -rr * 0.6 && r2 > rr * rr * 0.2 ? 0.15 * amt : 0.0);""") { g ->
             f4("A", min(g.bounds.width(), g.bounds.height()) * 0.5f * (0.6f + g.p("size") * 0.8f), TAU * g.sp * g.t)
+            val ar = Math.toRadians(g.p("tilt").toDouble())
+            f4("B", cos(ar).toFloat(), sin(ar).toFloat())
         },
         ModType.CYLINDER_SPIN to Port("""
-    float rr = A.x; float dx = x - ctr.x;
+    float rr = A.x; bool lying = A.z > 0.5; float dx = lying ? y - ctr.y : x - ctr.x;
     if (abs(dx) >= rr) { o.z = 0.0; return o; }
     float a = asin(dx / rr);
-    o.x = ctr.x + rr * frontAngle(a + A.y) / (PI / 2.0);
+    float to = rr * frontAngle(a + A.y) / (PI / 2.0);
+    if (lying) o.y = ctr.y + to; else o.x = ctr.x + to;
     o.w = -(1.0 - cos(a)) * 0.6 * amt;""") { g ->
-            f4("A", g.bounds.width() * 0.5f * (0.7f + g.p("size") * 0.6f), TAU * g.sp * g.t)
+            val lying = g.i("axis") == 1
+            f4("A", (if (lying) g.bounds.height() else g.bounds.width()) * 0.5f * (0.7f + g.p("size") * 0.6f), TAU * g.sp * g.t, b(lying))
         },
         ModType.WAVING_FLAG to Port("""
-    float k = clamp((x - A.x) / A.y, 0.0, 1.2);
+    bool hung = B.z > 0.5;
+    float k = clamp(((hung ? y : x) - A.x) / A.y, 0.0, 1.2);
     float ph = T * (k * A.z - A.w);
-    o.y = y - B.x * sin(ph) * k;
-    o.x = x - B.y * cos(ph) * k;
-    o.w = 0.2 * amt * cos(ph) * k;""") { g ->
-            f4("A", g.bounds.left, g.bounds.width().coerceAtLeast(1f), g.i("waves").toFloat(), g.sp * g.t)
-            f4("B", g.amt * 0.06f * g.u, g.amt * 0.01f * g.u)
+    float side = B.x * sin(ph) * k; float along = B.y * cos(ph) * k;
+    if (hung) { o.x = x - side; o.y = y - along; } else { o.y = y - side; o.x = x - along; }
+    o.w = B.w * amt * cos(ph) * k;""") { g ->
+            val pole = g.i("pole"); val hung = pole >= 2
+            val from = when (pole) { 1 -> g.bounds.right; 2 -> g.bounds.top; 3 -> g.bounds.bottom; else -> g.bounds.left }
+            val len = (if (hung) g.bounds.height() else g.bounds.width()).coerceAtLeast(1f) * (if (pole == 1 || pole == 3) -1f else 1f)
+            f4("A", from, len, g.i("waves").toFloat(), g.sp * g.t)
+            f4("B", g.amt * 0.06f * g.u, g.amt * 0.01f * g.u, b(hung), 0.4f * g.p("shade"))
         },
         ModType.SLICE_SHIFT to Port("""
-    float k = floor((y - A.y) / A.x);
-    o.x = x - A.z * sin(T * (A.w + k * 0.37)) * (mod(k, 2.0) < 0.5 ? 1.0 : -1.0);""") { g ->
-            f4("A", (g.bounds.height() / g.i("slices").coerceAtLeast(1)).coerceAtLeast(0.01f), g.bounds.top, g.amt * 0.12f * g.u, g.sp * g.t)
+    float k = floor((B.x * x + B.y * y - A.y) / A.x);
+    float d = A.z * sin(T * (A.w + k * 0.37)) * ((B.z > 0.5 && mod(k, 2.0) > 0.5) ? -1.0 : 1.0);
+    o.x = x - d * B.y; o.y = y - d * -B.x;""") { g ->
+            val dir = g.i("dir"); val r2 = 0.70710678f
+            val ax = when (dir) { 1 -> 1f; 2 -> r2; 3 -> -r2; else -> 0f }
+            val ay = when (dir) { 1 -> 0f; 2, 3 -> r2; else -> 1f }
+            val bd = g.bounds
+            val span = abs(ax) * bd.width() + abs(ay) * bd.height()
+            val from = when (dir) { 1 -> bd.left; 2, 3 -> ax * bd.centerX() + ay * bd.centerY() - span / 2f; else -> bd.top }
+            f4("A", (span / g.i("slices").coerceAtLeast(1)).coerceAtLeast(0.01f), from, g.amt * 0.12f * g.u, g.sp * g.t)
+            f4("B", ax, ay, b(g.p("alt") > 0.5f))
         },
         ModType.BUBBLE_LENSES to Port("""
     float s = A.x;
-    float ix = floor(x / s); float iy = floor(y / s);
-    float2 cc = (float2(ix, iy) + 0.5) * s;
+    float iy = floor(y / s); float shx = B.x > 0.5 ? 0.5 * mod(iy, 2.0) : 0.0;
+    float ix = floor(x / s - shx);
+    float2 cc = float2((ix + 0.5 + shx) * s, (iy + 0.5) * s);
     float dx = x - cc.x; float dy = y - cc.y; float r = length(float2(dx, dy)); float rr = s * 0.48;
     if (r < rr && r > 0.01) {
-        float k = amt * (A.y < 0.5 ? 1.0 : 0.5 + 0.5 * sin(T * (A.z + ghash(ix, iy, 0.0))));
+        float ph = B.y < 0.5 ? ghash(ix, iy, 0.0) : (B.y < 1.5 ? -(cc.x + cc.y) / (s * 8.0) : -length(cc - ctr) / (s * 5.0));
+        float k = amt * (A.y < 0.5 ? 1.0 : 0.5 + 0.5 * sin(T * (A.z + ph)));
         float sr = rr * pow(r / rr, 1.0 + k);
         o.xy = cc + float2(dx, dy) * sr / r;
         o.w = r > rr * 0.9 ? -0.25 * k : 0.1 * k * (1.0 - r / rr);
     }""") { g ->
             f4("A", (0.04f + g.p("size") * 0.2f) * g.u, b(g.sp != 0), g.sp * g.t)
+            f4("B", g.i("layout").toFloat(), g.i("order").toFloat())
         },
         ModType.SPIRAL_WARP to Port("""
     float dx = x - ctr.x; float dy = y - ctr.y; float r = max(length(float2(dx, dy)), rad * 0.05);
-    o.xy = turn(dx, dy, -(A.x * log(r / rad) + A.y));""") { g ->
-            f4("A", g.amt * PIF, TAU * g.sp * g.t)
+    float bend = A.z < 0.5 ? log(r / rad) : (A.z < 1.5 ? (r / rad - 1.0) * 2.0 : sin(T * r / rad) * 0.6);
+    o.xy = turn(dx, dy, -(A.x * bend + A.y));""") { g ->
+            f4("A", g.amt * PIF, TAU * g.sp * g.t, g.i("curve").toFloat())
         },
         ModType.WIND_BLOW to Port("""
-    float k = pow(clamp((A.x - y) / A.y, 0.0, 1.3), 1.5);
-    float flutter = 0.15 * sin(T * (y / B.y + A.w));
-    o.x = x - B.x * k * (A.z + flutter * k);""") { g ->
-            f4("A", g.bounds.bottom, g.bounds.height().coerceAtLeast(1f), 0.6f + 0.4f * sin(TAU * g.sp * g.t), 3 * g.sp * g.t)
-            f4("B", g.amt * 0.12f * g.u, 0.05f * g.u)
+    bool upright = B.z < 1.5;
+    float a = upright ? y : x;
+    float k = pow(clamp((A.x - a) / A.y, 0.0, 1.3), 1.5);
+    float flutter = B.w * sin(T * (a / B.y + A.w));
+    float d = B.x * k * (A.z + flutter * k);
+    if (upright) o.x = x - d; else o.y = y - d;""") { g ->
+            val side = g.i("fixed")
+            val edge = when (side) { 1 -> g.bounds.top; 2 -> g.bounds.left; 3 -> g.bounds.right; else -> g.bounds.bottom }
+            val len = (if (side < 2) g.bounds.height() else g.bounds.width()).coerceAtLeast(1f) * (if (side == 1 || side == 2) -1f else 1f)
+            f4("A", edge, len, 0.6f + 0.4f * sin(TAU * g.sp * g.t), 3 * g.sp * g.t)
+            f4("B", g.amt * 0.12f * g.u, 0.05f * g.u, side.toFloat(), g.p("flutter"))
         },
         ModType.QUAKE_SPLIT to Port("""
-    float crack = ctr.x + A.x * (gnoise(y / A.z, 0.5, 0.0) - 0.5) * 2.0;
-    float side = x < crack ? -1.0 : 1.0;
-    o.x = x - side * A.y; o.y = y + side * A.y * 0.6;
-    if (abs(x - crack) < A.y * 1.2) o.w = -0.7;""") { g ->
+    bool lying = B.x > 0.5;
+    float a = lying ? y : x; float bb = lying ? x : y;
+    float crack = (lying ? ctr.y : ctr.x) + A.x * (gnoise(bb / A.z, 0.5, 0.0) - 0.5) * 2.0;
+    float side = a < crack ? -1.0 : 1.0;
+    float na = a - side * A.y; float nb = bb + side * A.y * 0.6;
+    o.xy = lying ? float2(nb, na) : float2(na, nb);
+    if (abs(a - crack) < A.y * 1.2) o.w = B.y;""") { g ->
             val off = g.amt * 0.035f * g.u * Math.pow(abs(sin(PIF * g.fr(g.sp * g.t))).toDouble(), 0.5).toFloat()
-            f4("A", g.bounds.width() * 0.12f * g.p("jag"), off, 0.06f * g.u)
+            val lying = g.i("dir") == 1
+            f4("A", (if (lying) g.bounds.height() else g.bounds.width()) * 0.12f * g.p("jag"), off, 0.06f * g.u)
+            f4("B", b(lying), g.p("light"))
         },
         ModType.CRACKED_GLASS to Port("""
     float3 v = vor(x, y, A.x, 0.0);
@@ -190,73 +253,88 @@ half4 main(float2 p) {
     float wob = A.z < 0.5 ? 1.0 : 0.6 + 0.4 * sin(T * (A.w + v.z));
     float k = A.y * wob;
     o.x = x + (ghash(id, 1.0, 0.0) - 0.5) * k; o.y = y + (ghash(id, 2.0, 0.0) - 0.5) * k;
-    o.w = (ghash(id, 3.0, 0.0) - 0.5) * 0.2 * amt + (v.y < 0.025 ? 0.5 * amt : 0.0);""") { g ->
+    o.w = (ghash(id, 3.0, 0.0) - 0.5) * 0.2 * amt + (v.y < 0.025 ? B.x * amt : 0.0);""") { g ->
             f4("A", (0.05f + g.p("size") * 0.3f) * g.u, g.amt * 0.025f * g.u, b(g.sp != 0), g.sp * g.t)
+            f4("B", g.p("edges"))
         },
         ModType.LINE_BOIL to Port("""
-    o.x = x + A.y * (gnoise(x / A.x, y / A.x, A.z) - 0.5) * 2.0;
-    o.y = y + A.y * (gnoise(x / A.x, y / A.x, A.z + 7.0) - 0.5) * 2.0;""") { g ->
+    if (B.x < 1.5) o.x = x + A.y * (gnoise(x / A.x, y / A.x, A.z) - 0.5) * 2.0;
+    if (B.x < 0.5 || B.x > 1.5) o.y = y + A.y * (gnoise(x / A.x, y / A.x, A.z + 7.0) - 0.5) * 2.0;""") { g ->
             f4("A", (0.01f + g.p("size") * 0.06f) * g.u, g.amt * 0.006f * g.u, (g.step(g.n) * 31 % 9973).toFloat())
+            f4("B", g.i("axis").toFloat())
         },
         ModType.TILE_SHUFFLE to Port("""
     float nt = A.x;
     float ix = floor((x - B.x) / A.y); float iy = floor((y - B.y) / A.z);
     if (ix < 0.0 || ix >= nt || iy < 0.0 || iy >= nt) return o;
     float k = iy * nt + ix;
+    float lx = (x - B.x) / A.y - ix; float ly = (y - B.y) / A.z - iy;
+    if (B.w > 0.0 && (min(lx, 1.0 - lx) < B.w / 2.0 || min(ly, 1.0 - ly) < B.w / 2.0)) { o.z = 0.0; return o; }
     if (ghash(k, A.w, 0.0) < amt) {
         float j = clamp(floor(ghash(k, A.w, 2.0) * nt * nt), 0.0, nt * nt - 1.0);
-        o.x = x - ix * A.y + mod(j, nt) * A.y; o.y = y - iy * A.z + floor(j / nt) * A.z;
+        if (B.z < 0.5) { o.x = x - ix * A.y + mod(j, nt) * A.y; o.y = y - iy * A.z + floor(j / nt) * A.z; }
+        else {
+            if (B.z < 1.5) lx = 1.0 - lx;
+            else if (B.z < 2.5) ly = 1.0 - ly;
+            else { float tmp = lx; lx = 1.0 - ly; ly = tmp; }
+            o.x = B.x + (mod(j, nt) + lx) * A.y; o.y = B.y + (floor(j / nt) + ly) * A.z;
+        }
     }""") { g ->
             val nt = g.i("tiles").coerceAtLeast(2)
             f4("A", nt.toFloat(), g.bounds.width() / nt, g.bounds.height() / nt, g.step(g.n).toFloat())
-            f4("B", g.bounds.left, g.bounds.top)
+            f4("B", g.bounds.left, g.bounds.top, g.i("flip").toFloat(), g.p("gap") * 0.2f)
         },
         ModType.RING_ROTATE to Port("""
-    float dx = x - ctr.x; float dy = y - ctr.y; float r = length(float2(dx, dy));
+    float dx = x - ctr.x; float dy = y - ctr.y; float r = shapeLen(dx, dy, B.x);
     if (r < A.x) {
         float k = floor(r / A.x * A.y);
         o.xy = turn(dx, dy, A.w * (A.z > 0.5 && mod(k, 2.0) > 0.5 ? -1.0 : 1.0));
     }""") { g ->
             f4("A", g.p("radius") * g.rad, g.i("rings").coerceAtLeast(2).toFloat(), b(g.p("alt") > 0.5f), -TAU * g.sp * g.t)
+            f4("B", g.i("shape").toFloat())
         },
         ModType.BLOCK_GLITCH to Port("""
     for (int k = 0; k < 16; k++) {
         if (float(k) >= A.x) break;
         float4 rc = rects[k];
         if (x >= rc.x && x < rc.x + rc.z && y >= rc.y && y < rc.y + rc.w) {
-            o.xy = float2(x, y) + offs[k].xy; o.w = mod(float(k), 2.0) < 0.5 ? 0.1 : -0.1;
+            o.xy = float2(x, y) + offs[k].xy; o.w = mod(float(k), 2.0) < 0.5 ? A.y : -A.y;
             break;
         }
     }""") { g ->
             val st = g.step(g.n); val nb = g.i("blocks").coerceIn(1, 16)
             val bw = g.bounds.width(); val bh = g.bounds.height()
             val rects = FloatArray(64); val offs = FloatArray(64)
+            val down = g.i("dir") == 1
             for (k in 0 until nb) {
                 rects[k * 4] = g.bounds.left + g.hash(st, k, 1) * bw
                 rects[k * 4 + 1] = g.bounds.top + g.hash(st, k, 2) * bh
-                rects[k * 4 + 2] = (0.1f + 0.4f * g.hash(st, k, 3)) * bw
-                rects[k * 4 + 3] = (0.03f + 0.15f * g.hash(st, k, 4)) * bh
-                offs[k * 4] = (g.hash(st, k, 5) - 0.5f) * g.amt * 0.4f * bw
-                offs[k * 4 + 1] = (g.hash(st, k, 6) - 0.5f) * g.amt * 0.05f * bh
+                rects[k * 4 + 2] = (if (down) 0.03f + 0.15f * g.hash(st, k, 4) else 0.1f + 0.4f * g.hash(st, k, 3)) * bw
+                rects[k * 4 + 3] = (if (down) 0.1f + 0.4f * g.hash(st, k, 3) else 0.03f + 0.15f * g.hash(st, k, 4)) * bh
+                offs[k * 4] = (g.hash(st, k, 5) - 0.5f) * g.amt * (if (down) 0.05f else 0.4f) * bw
+                offs[k * 4 + 1] = (g.hash(st, k, 6) - 0.5f) * g.amt * (if (down) 0.4f else 0.05f) * bh
             }
-            f4("A", nb.toFloat())
+            f4("A", nb.toFloat(), 0.2f * g.p("tint"))
             setFloatUniform("rects", rects)
             setFloatUniform("offs", offs)
         },
         ModType.V_ROLL to Port("""
-    if (y < A.x || y > B.x) return o;
-    float q = fract((y - A.x) / A.y + A.w);
-    o.y = A.x + q * A.y;
+    bool side = B.y > 0.5;
+    float a = side ? x : y;
+    if (a < A.x || a > B.x) return o;
+    float q = fract((a - A.x) / A.y + A.w);
+    if (side) o.x = A.x + q * A.y; else o.y = A.x + q * A.y;
     if (q < A.z || q > 1.0 - A.z * 0.3) o.w = -1.0;""") { g ->
-            f4("A", g.bounds.top, g.bounds.height().coerceAtLeast(1f), g.amt * 0.06f, g.sp * g.t)
-            f4("B", g.bounds.bottom)
+            val side = g.i("dir") == 1
+            f4("A", if (side) g.bounds.left else g.bounds.top, (if (side) g.bounds.width() else g.bounds.height()).coerceAtLeast(1f), g.amt * 0.06f, g.sp * g.t)
+            f4("B", if (side) g.bounds.right else g.bounds.bottom, b(side))
         },
         // ---- GenFxWarp: camera ----
         ModType.DOLLY_ZOOM to Port("""
     float2 d = float2(x, y) - ctr;
-    float s = 1.0 + A.x * pow(length(d) / rad, 1.5);
+    float s = 1.0 + A.x * pow(length(d) / rad, A.y);
     o.xy = ctr + d / s;""") { g ->
-            f4("A", g.amt * 0.5f * sin(TAU * g.sp * g.t))
+            f4("A", g.amt * 0.5f * sin(TAU * g.sp * g.t), g.p("falloff"))
         },
         // ---- GenFx5 ----
         ModType.CRT_CURVE to Port("""

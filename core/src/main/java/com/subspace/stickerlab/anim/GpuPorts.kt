@@ -2,6 +2,7 @@ package com.subspace.stickerlab.anim
 
 import android.graphics.RuntimeShader
 import com.subspace.stickerlab.data.ModType
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -69,10 +70,12 @@ uniform float a0;
 uniform float2 circle;
 uniform float seed;
 uniform float2 frameOrg;
+uniform float axis;
 """ + NOISE + """
 half4 main(float2 p) {
     float nx = (p.x - frameOrg.x) / sc + circle.x; float ny = (p.y - frameOrg.y) / sc + circle.y;
     float2 s = float2(p.x + a0 * (vnoise(nx, ny, seed) - 0.5) * 2.0, p.y + a0 * (vnoise(nx, ny, seed + 7.0) - 0.5) * 2.0);
+    if (axis > 1.5) s.x = p.x; else if (axis > 0.5) s.y = p.y;
     return content.eval(s);
 }"""
 
@@ -81,14 +84,23 @@ uniform shader content;
 uniform float dir;
 uniform float line;
 uniform float2 frameOrg;
+uniform float2 ctr;
+uniform float halfW;
+uniform float fade;
+uniform float span;
 half4 main(float2 p) {
     p -= frameOrg;
     float2 s = p;
-    if (dir < 0.5) { if (p.y > line) s.y = line; }
-    else if (dir < 1.5) { if (p.y < line) s.y = line; }
-    else if (dir < 2.5) { if (p.x < line) s.x = line; }
-    else { if (p.x > line) s.x = line; }
-    return content.eval(s + frameOrg);
+    float past = 0.0;
+    if (dir < 0.5) { if (p.y > line) { past = p.y - line; s.y = line; } }
+    else if (dir < 1.5) { if (p.y < line) { past = line - p.y; s.y = line; } }
+    else if (dir < 2.5) { if (p.x < line) { past = line - p.x; s.x = line; } }
+    else if (dir < 3.5) { if (p.x > line) { past = p.x - line; s.x = line; } }
+    else if (dir < 4.5) { float d = abs(p.x - ctr.x); if (d > halfW) { past = d - halfW; s.x = p.x < ctr.x ? ctr.x - halfW : ctr.x + halfW; } }
+    else { float d = abs(p.y - ctr.y); if (d > halfW) { past = d - halfW; s.y = p.y < ctr.y ? ctr.y - halfW : ctr.y + halfW; } }
+    half4 c = content.eval(s + frameOrg);
+    if (fade > 0.0 && past > 0.0) c *= 1.0 - min(1.0, past / span * fade * 2.0);
+    return c;
 }"""
 
     /**
@@ -103,17 +115,22 @@ half4 main(float2 p) {
                 setFloatUniform("sc", (0.1f + g.p("size") * 0.5f) * g.u)
                 setFloatUniform("a0", g.amt * 0.05f * g.u)
                 setFloatUniform("circle", 1.5f * cos(a), 1.5f * sin(a))
+                setFloatUniform("axis", g.i("axis").toFloat())
                 setFloatUniform("seed", seedF(g.seed))
                 setFloatUniform("frameOrg", g.orgX.toFloat(), g.orgY.toFloat())
             }
         }
         ModType.STRETCH_SMEAR -> {
-            val d = g.i("dir"); val k = 0.5f + 0.45f * g.amt * sin(TAU * g.sp * g.t)
+            val d = g.i("dir"); val k = g.p("position") + 0.45f * g.amt * sin(TAU * g.sp * g.t)
             val b = g.bounds
             val line = if (d <= 1) b.top + b.height() * (if (d == 1) 1f - k else k) else b.left + b.width() * (if (d == 2) 1f - k else k)
             make("stretch smear", STRETCH_SMEAR) {
-                setFloatUniform("dir", d.coerceIn(0, 3).toFloat())
+                setFloatUniform("dir", d.coerceIn(0, 5).toFloat())
                 setFloatUniform("line", line)
+                setFloatUniform("ctr", g.cx, g.cy)
+                setFloatUniform("halfW", (if (d == 4) b.width() else b.height()) * abs(k - 0.5f + 0.02f))
+                setFloatUniform("fade", g.p("fade"))
+                setFloatUniform("span", (if (d == 0 || d == 1 || d == 5) b.height() else b.width()).coerceAtLeast(1f))
                 setFloatUniform("frameOrg", g.orgX.toFloat(), g.orgY.toFloat())
             }
         }
