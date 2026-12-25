@@ -686,23 +686,21 @@ class SceneEval(
                         turned?.let { MatrixMath.map(st.world, it.x, it.y) }
                     }
                     com.subspace.stickerlab.data.ModType.FISHEYE -> {
-                        val sp = m.i("speed")
-                        val k = m.p("amount") * (if (sp == 0) 1f else 0.5f - 0.5f * kotlin.math.cos(TAU * sp * tm))
+                        val k = CoreMore.bulge(m, tm)
                         if (kotlin.math.abs(k) < 0.01f) null else {
                             val e = if (k >= 0f) 1f + 1.5f * k else 1f / (1f + 1.5f * -k)
                             unwarp(Warp.BULGE, q, ctr, max(2f, m.p("radius") * radius), e, 0f, 0f)
                         }
                     }
                     com.subspace.stickerlab.data.ModType.TWIRL -> {
-                        val sp = m.i("speed")
-                        val deg = m.p("angle") * (if (sp == 0) 1f else kotlin.math.sin(TAU * sp * tm))
+                        val deg = CoreMore.twist(m, tm)
                         if (kotlin.math.abs(deg) < 0.5f) null else unwarp(Warp.TWIRL, q, ctr, max(2f, m.p("radius") * radius), deg, 0f, 0f)
                     }
                     com.subspace.stickerlab.data.ModType.RIPPLE -> {
                         val amp = m.p("amount") * 0.03f * s
-                        if (amp < 0.2f) null else unwarp(Warp.RIPPLE, q, ctr, max(2f, m.p("radius") * radius), amp, max(2f, m.p("length") * s), m.i("speed") * tm)
+                        if (amp < 0.2f) null else unwarp(Warp.RIPPLE, q, ctr, max(2f, m.p("radius") * radius), amp, max(2f, m.p("length") * s), m.i("speed") * tm + m.p("phase"))
                     }
-                    com.subspace.stickerlab.data.ModType.WAVE -> wave(m, q, tm, center)
+                    com.subspace.stickerlab.data.ModType.WAVE -> wave(m, q, tm, center, b)
                     else -> null
                 }
                 if (moved != null) {
@@ -759,7 +757,7 @@ class SceneEval(
     }
 
     /** The Wave effect moves pixels along a sine (turned about the element for a free direction). */
-    private fun wave(m: com.subspace.stickerlab.data.VisualMod, p: PointF, tm: Float, center: PointF): PointF? {
+    private fun wave(m: com.subspace.stickerlab.data.VisualMod, p: PointF, tm: Float, center: PointF, box: RectF): PointF? {
         val amp = m.p("amount") * 0.06f * s
         if (amp < 0.2f) return null
         val len = (0.08f + m.p("length") * 0.9f) * s
@@ -769,8 +767,9 @@ class SceneEval(
         if (dir == 3) dir = 0
         val r = Matrix().apply { setRotate(-rot, center.x, center.y) }
         val l = MatrixMath.map(r, p.x, p.y)
-        val dx = if (dir == 0 || dir == 2) amp * kotlin.math.sin(TAU * l.y / len + ph) else 0f
-        val dy = if (dir == 1 || dir == 2) amp * kotlin.math.sin(TAU * l.x / len + ph + 1.1f) else 0f
+        val shape = m.i("shape"); val k = CoreMore.loose(CoreMore.hold(m.i("fix"), box), l.x, l.y)
+        val dx = if (dir == 0 || dir == 2) amp * CoreMore.crest(shape, TAU * l.y / len + ph) * k else 0f
+        val dy = if (dir == 1 || dir == 2) amp * CoreMore.crest(shape, TAU * l.x / len + ph + 1.1f) * k else 0f
         return MatrixMath.map(MatrixMath.inverse(r), l.x + dx, l.y + dy)
     }
 

@@ -155,8 +155,13 @@ half4 main(float2 p) {
 uniform float cell;
 uniform float shape;
 uniform float gap;
+uniform float2 rot;
+uniform float wide;
+uniform float2 mid;
 half4 main(float2 p) {
     float px = floor(p.x) + 0.5; float py = floor(p.y) + 0.5;
+    // turned and widened cells (rot.x = 2: as they are)
+    if (rot.x < 1.5) { float2 d = float2(px, py) - mid; px = (d.x * rot.x + d.y * rot.y) / wide; py = d.y * rot.x - d.x * rot.y; }
     float cx = 0.0; float cy = 0.0; bool inside = false;
     if (abs(shape - 1.0) < 0.5) {
         // pointy hexagons: axial coordinates, rounded to the nearest cell
@@ -178,10 +183,28 @@ half4 main(float2 p) {
     } else {
         cx = (floor(px / cell) + 0.5) * cell; cy = (floor(py / cell) + 0.5) * cell;
         if (abs(shape - 2.0) < 0.5) inside = length(float2(px - cx, py - cy)) <= cell * 0.5 * (1.0 - gap);
-        else inside = max(abs(px - cx), abs(py - cy)) <= cell * 0.5 * (1.0 - gap);
+        else inside = gap <= 0.0 || max(abs(px - cx), abs(py - cy)) <= cell * 0.5 * (1.0 - gap);
     }
     if (!inside) return half4(0);
+    if (rot.x < 1.5) { float a = cx * wide; float b = cy; cx = mid.x + a * rot.x - b * rot.y; cy = mid.y + a * rot.y + b * rot.x; }
     return half4(pmc(floor(cx), floor(cy)));
+}"""
+
+    /** The split in other color pairs: each channel is moved by [d] (or outward from the center) times its part of k. */
+    private const val COLOR_SPLIT = HEAD + """
+uniform float2 d;
+uniform float radial;
+uniform float2 ctr;
+uniform float3 k;
+half4 main(float2 p) {
+    float x = floor(p.x); float y = floor(p.y);
+    float2 o = radial > 0.0 ? (float2(x, y) - ctr) * radial : d;
+    float4 pr = smp(x + 0.5 - o.x * k.r, y + 0.5 - o.y * k.r);
+    float4 pg = smp(x + 0.5 - o.x * k.g, y + 0.5 - o.y * k.g);
+    float4 pb = smp(x + 0.5 - o.x * k.b, y + 0.5 - o.y * k.b);
+    float a = max(pr.a, max(pg.a, pb.a));
+    if (a <= 0.0) return half4(0);
+    return outp(float4(pr.r * pr.a / a, pg.g * pg.a / a, pb.b * pb.a / a, a));
 }"""
 
     private const val RADIAL_SPLIT = HEAD + """
@@ -288,9 +311,13 @@ uniform float kind;
 uniform float2 ctr;
 uniform float2 org;
 uniform float2 push;
+uniform float2 rot;
+uniform float wide;
+uniform float spokes;
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
-    float u = (x - org.x) / sc; float v = (y - org.y) / sc;
+    float2 l2 = float2(x, y) - org;
+    float u = (l2.x * rot.x + l2.y * rot.y) / sc / wide; float v = (l2.y * rot.x - l2.x * rot.y) / sc;
     float2 d = float2(0.0);
     if (abs(kind - 1.0) < 0.5) {
         // looping noise: moved around a circle in noise space
@@ -309,7 +336,7 @@ half4 main(float2 p) {
         d = (float2(fract(u), fract(v)) - 0.5) * 2.0 * sin(ph + T * 0.25);
     } else if (abs(kind - 6.0) < 0.5) {
         float l = max(1.0, length(float2(x - ctr.x, y - ctr.y)));
-        float s = sin(atan(y - ctr.y, x - ctr.x) * 8.0 + ph);
+        float s = sin(atan(y - ctr.y, x - ctr.x) * spokes + ph);
         d = float2(-s * (y - ctr.y) / l, s * (x - ctr.x) / l);
     } else {
         d = float2(sin(T * v + ph), cos(T * u + ph));
@@ -415,17 +442,20 @@ uniform float4 paper;
 uniform float ang0;
 uniform float2 ctr;
 uniform float grid;
+uniform float gain;
+uniform float flip;
 """ + CellShapes.AGSL + """
 // darkness at a cell center: ch < 0 = 1 - brightness, 0..3 = C, M, Y, K
-float darkAt(float px, float py, float ch) {
+float darkOf(float px, float py, float ch) {
     float4 v = pxc(floor(px), floor(py));
-    if (ch < -0.5) return 1.0 - lumi(v.rgb);
+    if (ch < -0.5) return flip > 0.5 ? lumi(v.rgb) : 1.0 - lumi(v.rgb);
     float kk = 1.0 - max(v.r, max(v.g, v.b));
     if (ch > 2.5) return kk;
     if (kk >= 0.999) return 0.0;
     float c = ch < 0.5 ? v.r : (ch < 1.5 ? v.g : v.b);
     return (1.0 - c - kk) / (1.0 - kk);
 }
+float darkAt(float px, float py, float ch) { return darkOf(px, py, ch) * gain; }
 // coverage 0..1 of a screen at ang (degrees) at the pixel
 float cover(float x, float y, float ang, float ch) {
     float r = radians(ang); float co = cos(r); float si = sin(r);
@@ -481,6 +511,8 @@ uniform float4 dark;
 uniform float4 light;
 uniform float sc;
 uniform float pat;
+uniform float str;
+uniform float off;
 float patThr(float x, float y) {
     if (pat < 2.5) return bayer(x, y, n);
     if (pat < 3.5) return (mod(y, 4.0) + 0.5) / 4.0;
@@ -497,7 +529,7 @@ half4 main(float2 p) {
     if (s.a <= 0.0) return half4(0);
     float bx = floor(x / sc); float by = floor(y / sc);
     float4 v = pxc(floor(bx * sc + sc / 2.0), floor(by * sc + sc / 2.0));
-    float thr = patThr(bx, by) - 0.5;
+    float thr = (patThr(bx, by) - 0.5) * str + off;
     float l1 = levels - 1.0;
     if (two > 0.5) {
         float q = clamp(floor(lumi(v.rgb) * l1 + 0.5 + thr) / l1, 0.0, 1.0);
@@ -548,6 +580,8 @@ half4 main(float2 p) {
     private const val SHARPEN = HEAD + """
 uniform float amt;
 uniform float br;
+uniform float only;
+uniform float gray;
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
     float4 s = px0(x, y);
@@ -566,7 +600,10 @@ half4 main(float2 p) {
         }
     }
     float3 bl = sum / (n * n * n * n);
-    return outp(float4(s.rgb + (s.rgb - bl) * amt, s.a));
+    float3 d = s.rgb - bl;
+    if (gray > 0.5) d = float3(lumi(d));
+    if (only > 1.5) d = min(d, float3(0.0)); else if (only > 0.5) d = max(d, float3(0.0));
+    return outp(float4(s.rgb + d * amt, s.a));
 }"""
 
     /** StylizeFx.edgeMap: Sobel of the brightness (alpha-weighted), widened by a max over rd px; wig = the picture moved. */
@@ -594,15 +631,17 @@ uniform float kind;
 uniform float amt;
 uniform float4 line;
 uniform float4 paper;
+uniform float least;
+uniform float shading;
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
-    float k = clamp(edgeAt(x, y) * amt * 1.5, 0.0, 1.0);
+    float k = clamp((edgeAt(x, y) - least) / (1.0 - least) * amt * 1.5, 0.0, 1.0);
     if (kind < 0.5) return outp(float4(line.rgb, k));
     float4 s = px0(x, y);
     if (s.a <= 0.0) return half4(0);
     if (abs(kind - 1.0) < 0.5) {
         // pencil: light gray shading by brightness, lines on paper
-        float shade = 1.0 - (1.0 - lumi(s.rgb)) * 0.35;
+        float shade = 1.0 - (1.0 - lumi(s.rgb)) * 0.35 * shading;
         return outp(float4(mix(mix(paper.rgb, line.rgb, 1.0 - shade), line.rgb, k), s.a));
     }
     return outp(float4(mix(s.rgb, line.rgb, k), s.a));
@@ -612,6 +651,7 @@ half4 main(float2 p) {
 uniform float n;
 uniform float strength;
 uniform float4 line;
+uniform float4 shadow;
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
     float4 s = px0(x, y);
@@ -620,6 +660,7 @@ half4 main(float2 p) {
     float l = max(lumi(s.rgb), 0.02);
     float q = clamp((floor(l * n) + 0.5) / n, 0.0, 1.0);
     float3 c = clamp(s.rgb * (q / l), 0.0, 1.0);
+    c = mix(c, shadow.rgb, clamp(1.0 - 2.0 * q, 0.0, 1.0) * shadow.a);
     if (strength > 0.0) c = mix(c, line.rgb, clamp(edgeAt(x, y) * strength * 1.5, 0.0, 1.0));
     return outp(float4(c, s.a));
 }"""
@@ -628,6 +669,8 @@ half4 main(float2 p) {
 uniform float br;
 uniform float water;
 uniform float amt;
+uniform float4 paper;
+uniform float dark;
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
     float4 s = px0(x, y);
@@ -667,7 +710,7 @@ half4 main(float2 p) {
         float d = cov(x, y) > 0.5 ? min(nearest(x, y, 0.0, 6.0), 6.0) : 0.0;
         float pool = 1.0 - clamp(d / 6.0, 0.0, 1.0);
         float grain = (vnoise(x * 0.35, y * 0.35, 11.0) - 0.5) * 30.0 / 255.0;
-        col = (col + (1.0 - col) * 0.25) * (1.0 - 0.35 * pool) + grain;
+        col = (col + (paper.rgb - col) * 0.25) * (1.0 - 0.35 * pool * dark) + grain;
     }
     col = clamp(col, 0.0, 1.0);
     if (amt < 1.0) col = mix(s.rgb, col, amt);
@@ -682,19 +725,22 @@ uniform float4 line;
 uniform float2 off;
 uniform float2 rot;
 uniform float weight;
+uniform float layers;
+uniform float from;
+uniform float4 paper;
 bool onLine(float v) { return fract(v / gap) < weight; }
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
     float4 s = px0(x, y);
     if (s.a <= 0.0) return half4(0);
-    float l = lumi(s.rgb);
+    float l = lumi(s.rgb) - from;
     float fx = x * rot.x + y * rot.y + off.x; float fy = y * rot.x - x * rot.y + off.y;
     float ink = 0.0;
     if (l < 0.85 && onLine(fx + fy)) ink = 1.0;
-    if (l < 0.6 && onLine(fx - fy + 1000.0)) ink = 1.0;
-    if (l < 0.4 && onLine(fx * 1.414)) ink = 1.0;
-    if (l < 0.22 && onLine(fy * 1.414)) ink = 1.0;
-    float3 base = keep > 0.5 ? s.rgb : float3(1.0);
+    if (layers > 1.5 && l < 0.6 && onLine(fx - fy + 1000.0)) ink = 1.0;
+    if (layers > 2.5 && l < 0.4 && onLine(fx * 1.414)) ink = 1.0;
+    if (layers > 3.5 && l < 0.22 && onLine(fy * 1.414)) ink = 1.0;
+    float3 base = keep > 0.5 ? s.rgb : paper.rgb;
     return outp(float4(mix(base, line.rgb, ink * dark), s.a));
 }"""
 
@@ -707,6 +753,8 @@ uniform float4 leadCol;
 uniform float spd;
 uniform float tt;
 uniform float2 org;
+uniform float vary;
+uniform float bulge;
 half4 main(float2 p) {
     float x = floor(p.x) - org.x; float y = floor(p.y) - org.y;
     float4 s = px0(x + org.x, y + org.y);
@@ -772,6 +820,10 @@ half4 main(float2 p) {
     if (spd > 0.0) {
         // a shimmer of light moving over the panes
         float f = 0.85 + 0.3 * (0.5 + 0.5 * sin(T * (spd * tt + hsh(floor(sx), floor(sy), 5.0))));
+        v = float4(clamp(v.rgb * f, 0.0, 1.0), 1.0);
+    }
+    if (vary > 0.0 || bulge > 0.0) {
+        float f = (1.0 + vary * 1.2 * (hsh(floor(sx), floor(sy), 17.0) - 0.5)) * (1.0 - bulge * 0.7 * ((x - sx) + (y - sy)) / cs);
         v = float4(clamp(v.rgb * f, 0.0, 1.0), 1.0);
     }
     float k = clamp(lead - seam + 0.5, 0.0, 1.0);
@@ -844,7 +896,7 @@ half4 main(float2 p) {
     /** Every source by name (for [GpuGen.selfCheck]). */
     private val SOURCES = mapOf(
         "adjust" to ADJUST, "threshold dither" to THRESHOLD_DITHER, "outline styled" to OUTLINE_STYLED,
-        "pixel cells" to PIXEL_CELLS, "radial split" to RADIAL_SPLIT, "vhs" to VHS, "heat haze" to HEAT_HAZE,
+        "pixel cells" to PIXEL_CELLS, "radial split" to RADIAL_SPLIT, "color split" to COLOR_SPLIT, "vhs" to VHS, "heat haze" to HEAT_HAZE,
         "polar" to POLAR, "rolling shutter" to ROLLING_SHUTTER, "displace" to DISPLACE, "caustics" to CAUSTICS,
         "glitter" to GLITTER, "chrome" to CHROME, "big eyes" to BIG_EYES, "halftone" to HALFTONE, "dither" to DITHER,
         "retro palette" to RETRO_PALETTE, "emboss" to EMBOSS, "sharpen" to SHARPEN, "sketch" to SKETCH, "toon" to TOON,
@@ -901,8 +953,13 @@ half4 main(float2 p) {
         }
     }
 
-    fun pixelCells(cell: Float, shape: Int, gap: Float, w: Int, h: Int) = mk("pixel cells", w, h) {
+    fun pixelCells(cell: Float, shape: Int, gap: Float, ca: Float, sa: Float, wide: Float, mx: Float, my: Float, w: Int, h: Int) = mk("pixel cells", w, h) {
+        setFloatUniform("rot", ca, sa); setFloatUniform("wide", wide); setFloatUniform("mid", mx, my)
         setFloatUniform("cell", cell); setFloatUniform("shape", shape.toFloat()); setFloatUniform("gap", gap)
+    }
+
+    fun colorSplit(dx: Float, dy: Float, radial: Float, cx: Float, cy: Float, k: FloatArray, w: Int, h: Int) = mk("color split", w, h) {
+        setFloatUniform("d", dx, dy); setFloatUniform("radial", radial); setFloatUniform("ctr", cx, cy); setFloatUniform("k", k[0], k[1], k[2])
     }
 
     fun radialSplit(d: Float, cx: Float, cy: Float, rad: Float, w: Int, h: Int) = mk("radial split", w, h) {
@@ -929,7 +986,8 @@ half4 main(float2 p) {
         setFloatUniform("amp", a); setFloatUniform("ph", ph); setFloatUniform("jello", b(jello)); setFloatUniform("cy", cy)
     }
 
-    fun displace(amp: Float, sc: Float, ph: Float, kind: Int, cx: Float, cy: Float, w: Int, h: Int, ox: Float, oy: Float, tc: Float, ts: Float) = mk("displace", w, h) {
+    fun displace(amp: Float, sc: Float, ph: Float, kind: Int, cx: Float, cy: Float, w: Int, h: Int, ox: Float, oy: Float, tc: Float, ts: Float, pc: Float, ps: Float, wide: Float, spokes: Float) = mk("displace", w, h) {
+        setFloatUniform("rot", pc, ps); setFloatUniform("wide", wide); setFloatUniform("spokes", spokes)
         setFloatUniform("push", tc, ts)
         setFloatUniform("org", ox, oy)
         setFloatUniform("amp", amp); setFloatUniform("sc", sc); setFloatUniform("ph", ph)
@@ -956,24 +1014,26 @@ half4 main(float2 p) {
         setFloatUniform("rad", r); setFloatUniform("ex", e)
     }
 
-    fun halftone(cs: Float, kind: Int, keep: Boolean, ink: Int, paper: Int, ang: Float, cx: Float, cy: Float, grid: Int, w: Int, h: Int) = mk("halftone", w, h) {
+    fun halftone(cs: Float, kind: Int, keep: Boolean, ink: Int, paper: Int, ang: Float, cx: Float, cy: Float, grid: Int, gain: Float, flip: Boolean, w: Int, h: Int) = mk("halftone", w, h) {
+        setFloatUniform("gain", gain); setFloatUniform("flip", b(flip))
         setFloatUniform("grid", grid.toFloat())
         setFloatUniform("cs", cs); setFloatUniform("kind", kind.toFloat()); setFloatUniform("keep", b(keep))
         col("ink", ink); col("paper", paper); setFloatUniform("ang0", ang); setFloatUniform("ctr", cx, cy)
     }
 
-    fun dither(n: Int, pat: Int, levels: Int, two: Boolean, dark: Int, light: Int, sc: Float, w: Int, h: Int) = mk("dither", w, h) {
+    fun dither(n: Int, pat: Int, levels: Int, two: Boolean, dark: Int, light: Int, sc: Float, strength: Float, off: Float, w: Int, h: Int) = mk("dither", w, h) {
+        setFloatUniform("str", strength); setFloatUniform("off", off)
         setFloatUniform("pat", pat.toFloat())
         setFloatUniform("n", n.toFloat()); setFloatUniform("levels", levels.toFloat()); setFloatUniform("two", b(two))
         col("dark", dark); col("light", light); setFloatUniform("sc", sc)
     }
 
     /** Null for palettes of more than 16 colors. */
-    fun retroPalette(pal: IntArray, dith: Boolean, sc: Float, w: Int, h: Int): RuntimeShader? {
+    fun retroPalette(pal: IntArray, dith: Boolean, sc: Float, strength: Float, w: Int, h: Int): RuntimeShader? {
         if (pal.size > 16) return null
         return mk("retro palette", w, h) {
             cols("pal", pal, 16); setFloatUniform("npal", pal.size.toFloat()); setFloatUniform("dith", b(dith))
-            setFloatUniform("sc", sc); setFloatUniform("spread", 1f / pal.size)
+            setFloatUniform("sc", sc); setFloatUniform("spread", 1f / pal.size * strength)
         }
     }
 
@@ -983,40 +1043,43 @@ half4 main(float2 p) {
     }
 
     /** Null for blur radii above 5. */
-    fun sharpen(amt: Float, r: Int, w: Int, h: Int): RuntimeShader? {
+    fun sharpen(amt: Float, r: Int, only: Int, gray: Boolean, w: Int, h: Int): RuntimeShader? {
         if (r > 5) return null
-        return mk("sharpen", w, h) { setFloatUniform("amt", amt); setFloatUniform("br", r.toFloat()) }
+        return mk("sharpen", w, h) { setFloatUniform("amt", amt); setFloatUniform("br", r.toFloat()); setFloatUniform("only", only.toFloat()); setFloatUniform("gray", b(gray)) }
     }
 
     /** [ox], [oy]: the wiggle (the picture moved by whole pixels); [width]: the line width as on the CPU. */
-    fun sketch(kind: Int, amt: Float, line: Int, paper: Int, width: Int, ox: Int, oy: Int, w: Int, h: Int): RuntimeShader? {
+    fun sketch(kind: Int, amt: Float, line: Int, paper: Int, width: Int, least: Float, shading: Float, ox: Int, oy: Int, w: Int, h: Int): RuntimeShader? {
         if (width / 2 > 2) return null
         return mk("sketch", w, h) {
+            setFloatUniform("least", least); setFloatUniform("shading", shading)
             setFloatUniform("wig", ox.toFloat(), oy.toFloat()); setFloatUniform("rd", (width / 2).toFloat())
             setFloatUniform("kind", kind.toFloat()); setFloatUniform("amt", amt); col("line", line); col("paper", paper)
         }
     }
 
-    fun toon(n: Int, strength: Float, line: Int, width: Int, w: Int, h: Int): RuntimeShader? {
+    fun toon(n: Int, strength: Float, line: Int, width: Int, shadow: Int, w: Int, h: Int): RuntimeShader? {
         if (width / 2 > 2) return null
         return mk("toon", w, h) {
             setFloatUniform("wig", 0f, 0f); setFloatUniform("rd", (width / 2).toFloat())
-            setFloatUniform("n", n.toFloat()); setFloatUniform("strength", strength); col("line", line)
+            setFloatUniform("n", n.toFloat()); setFloatUniform("strength", strength); col("line", line); col("shadow", shadow)
         }
     }
 
-    fun oilPaint(r: Int, water: Boolean, amt: Float, w: Int, h: Int): RuntimeShader? {
+    fun oilPaint(r: Int, water: Boolean, amt: Float, paper: Int, dark: Float, w: Int, h: Int): RuntimeShader? {
         if (r > 12) return null
-        return mk("oil paint", w, h) { setFloatUniform("br", r.toFloat()); setFloatUniform("water", b(water)); setFloatUniform("amt", amt) }
+        return mk("oil paint", w, h) { setFloatUniform("br", r.toFloat()); setFloatUniform("water", b(water)); setFloatUniform("amt", amt); col("paper", paper); setFloatUniform("dark", dark) }
     }
 
-    fun crosshatch(sp: Float, dark: Float, keep: Boolean, line: Int, ox: Float, oy: Float, ca: Float, sa: Float, weight: Float, w: Int, h: Int) = mk("crosshatch", w, h) {
+    fun crosshatch(sp: Float, dark: Float, keep: Boolean, line: Int, ox: Float, oy: Float, ca: Float, sa: Float, weight: Float, layers: Int, from: Float, paper: Int, w: Int, h: Int) = mk("crosshatch", w, h) {
+        setFloatUniform("layers", layers.toFloat()); setFloatUniform("from", from); col("paper", paper)
         setFloatUniform("rot", ca, sa); setFloatUniform("weight", weight)
         setFloatUniform("gap", sp); setFloatUniform("dark", dark); setFloatUniform("keep", b(keep)); col("line", line)
         setFloatUniform("off", ox, oy)
     }
 
-    fun stainedGlass(cs: Float, lead: Float, kind: Int, seed: Int, leadCol: Int, sp: Int, t: Float, w: Int, h: Int, ox: Int, oy: Int) = mk("stained glass", w, h) {
+    fun stainedGlass(cs: Float, lead: Float, kind: Int, seed: Int, leadCol: Int, sp: Int, t: Float, w: Int, h: Int, ox: Int, oy: Int, vary: Float, bulge: Float) = mk("stained glass", w, h) {
+        setFloatUniform("vary", vary); setFloatUniform("bulge", bulge)
         setFloatUniform("org", ox.toFloat(), oy.toFloat())
         setFloatUniform("cs", cs); setFloatUniform("lead", lead); setFloatUniform("kind", kind.toFloat())
         setFloatUniform("sd", GpuPorts.seedF(seed)); col("leadCol", leadCol); setFloatUniform("spd", sp.toFloat()); setFloatUniform("tt", t)

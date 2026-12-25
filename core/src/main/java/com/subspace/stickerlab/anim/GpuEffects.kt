@@ -464,15 +464,15 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         val a = m.p("amount")
         val n = m.i("speed")
         val step = if (n == 0) 0 else floor(ctx.t * n).toInt().mod(n)
-        val levels = (12 - (a * 7).toInt()).coerceAtLeast(3)
-        drawLinked(ctx.layer, GpuShaders.deepFry(deepFryMatrix(a), m.p("noise") * 70f, levels, step), c, onIt = true)
+        val levels = ((12 - (a * 7).toInt()).coerceAtLeast(3) * m.p("steps")).roundToInt().coerceAtLeast(2)
+        drawLinked(ctx.layer, GpuShaders.deepFry(deepFryMatrix(a, m.p("warm")), m.p("noise") * 70f, levels, step), c, onIt = true)
         return Out.DRAWN
     }
 
     override fun vaporwave(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val lines = m.p("lines")
-        val period = max(2, (h / 90f).roundToInt() * 2)
-        val sh = GpuShaders.lut(vaporLut(m.i("speed") * ctx.t), m.p("amount"), if (lines > 0f) period else 0, 1f - lines * 0.6f)
+        val period = max(2, (h / 90f).roundToInt() * 2) * m.i("spacing").coerceAtLeast(1)
+        val sh = GpuShaders.lut(vaporLut(m.i("speed") * ctx.t, m.i("palette")), m.p("amount"), if (lines > 0f) period else 0, 1f - lines * 0.6f)
         drawOnIt(ctx.layer, sh, c)
         return Out.DRAWN
     }
@@ -488,7 +488,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         if (amp < 0.2f) return Out.NONE
         val len = (0.08f + m.p("length") * 0.9f) * ctx.unit
         val ph = TAU * m.i("speed") * ctx.t
-        shaded(ctx.layer, GpuShaders.wave(w, h, amp, len, ph, m.i("dir"))).draw(c, 0f, 0f, null)
+        shaded(ctx.layer, GpuShaders.wave(w, h, amp, len, ph, m.i("dir"), m.i("shape"), CoreMore.hold(m.i("fix"), ctx.bounds))).draw(c, 0f, 0f, null)
         return Out.DRAWN_NO_CLIP
     }
 
@@ -800,10 +800,17 @@ uniform float amp;
 uniform float len;
 uniform float ph;
 uniform float dir;
+uniform float shape;
+uniform float3 hold;
+float crest(float a) {
+    if (shape < 0.5) return sin(a);
+    if (shape < 1.5) return asin(clamp(sin(a), -1.0, 1.0)) * 0.63661977;
+    return 1.0 - 2.0 * abs(sin(a * 0.5));
+}
 float2 disp(float2 p) {
-    float dx = (dir < 0.5 || dir > 1.5) ? amp * sin(6.2831853 * p.y / len + ph) : 0.0;
-    float dy = (dir > 0.5) ? amp * sin(6.2831853 * p.x / len + ph + 1.1) : 0.0;
-    return float2(dx, dy);
+    float dx = (dir < 0.5 || dir > 1.5) ? amp * crest(6.2831853 * p.y / len + ph) : 0.0;
+    float dy = (dir > 0.5) ? amp * crest(6.2831853 * p.x / len + ph + 1.1) : 0.0;
+    return float2(dx, dy) * clamp(dot(p, hold.xy) + hold.z, 0.0, 1.0);
 }
 half4 main(float2 q) {
     float2 p = q - disp(q);
@@ -813,7 +820,9 @@ half4 main(float2 q) {
     return content.eval(p);
 }"""
 
-    fun wave(w: Int, h: Int, amp: Float, len: Float, ph: Float, dir: Int) = EdgeClamp.shader(WAVE).apply {
+    fun wave(w: Int, h: Int, amp: Float, len: Float, ph: Float, dir: Int, shape: Int, hold: FloatArray) = EdgeClamp.shader(WAVE).apply {
+        setFloatUniform("shape", shape.toFloat())
+        setFloatUniform("hold", hold[0], hold[1], hold[2])
         setFloatUniform("size", w.toFloat(), h.toFloat())
         setFloatUniform("amp", amp)
         setFloatUniform("len", len)

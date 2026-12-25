@@ -8,11 +8,9 @@ import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.VisualMod
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * How far past the frame an effect reads the picture it works on (a fisheye, a peephole, a zoom
@@ -144,20 +142,18 @@ object SampleReach {
             ModType.FISHEYE, ModType.TWIRL, ModType.RIPPLE -> {
                 val c = fx.anchorOr(ctx, m, ctx.center)
                 val r = max(2f, m.p("radius") * ctx.radius)
-                val sp = m.i("speed")
-                val pulse = if (sp == 0) 1f else 0.5f - 0.5f * cos(TAU * sp * t)
                 val kind: Int; val p0: Float; val p1: Float; val p2: Float
                 when (m.type) {
-                    ModType.FISHEYE -> { val k = m.p("amount") * pulse; kind = Warp.BULGE; p0 = if (k >= 0f) 1f + 1.5f * k else 1f / (1f - 1.5f * k); p1 = 0f; p2 = 0f }
-                    ModType.TWIRL -> { kind = Warp.TWIRL; p0 = m.p("angle") * (if (sp == 0) 1f else sin(TAU * sp * t)); p1 = 0f; p2 = 0f }
-                    else -> { kind = Warp.RIPPLE; p0 = m.p("amount") * 0.03f * N; p1 = max(2f, m.p("length") * N); p2 = sp * t }
+                    ModType.FISHEYE -> { val k = CoreMore.bulge(m, t); kind = Warp.BULGE; p0 = if (k >= 0f) 1f + 1.5f * k else 1f / (1f - 1.5f * k); p1 = 0f; p2 = 0f }
+                    ModType.TWIRL -> { kind = Warp.TWIRL; p0 = CoreMore.twist(m, t); p1 = 0f; p2 = 0f }
+                    else -> { kind = Warp.RIPPLE; p0 = m.p("amount") * 0.03f * N; p1 = max(2f, m.p("length") * N); p2 = m.i("speed") * t + m.p("phase") }
                 }
                 over(2f) { x, y -> if (Warp.source(kind, x, y, c.x, c.y, r, p0, p1, p2, src)) note(src[0], src[1]) }
             }
             // wedges turned around the middle: what is as far from it as the result's corner is
             ModType.KALEIDOSCOPE -> {
                 val c = fx.anchorOr(ctx, m, ctx.center)
-                val corner = kotlin.math.hypot(max(c.x - lo, hi - c.x), max(c.y - lo, hi - c.y)) / m.p("zoom").coerceAtLeast(0.05f)
+                val corner = kotlin.math.hypot(max(c.x - lo, hi - c.x), max(c.y - lo, hi - c.y)) / m.p("zoom").coerceAtLeast(0.05f) + max(abs(m.p("shift")), abs(m.p("shiftY"))) * ctx.radius
                 note(c.x - corner, c.y); note(c.x + corner, c.y); note(c.x, c.y - corner); note(c.x, c.y + corner)
             }
             ModType.WAVE -> far = margin * N + m.p("amount") * 0.06f * N

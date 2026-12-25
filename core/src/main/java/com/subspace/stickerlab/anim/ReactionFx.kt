@@ -478,7 +478,7 @@ fun Effects.lowRes(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val block = max(1f, ctx.frame.height() / lines)
     val s = tempSurface()
     blocks(ctx.layer, s.canvas, block)
-    val l = s.finish()
+    val l = s.finish().let { if (m.p("smooth") > 0.5f && block * 0.7f >= 0.5f) blurred(it, block * 0.7f, true, true) else it }
     val a = m.p("amount")
     if (a <= 0.01f) { l.draw(c, 0f, 0f, null); return Effects.Out.DRAWN }
     return posterize(ctx.withLayer(l), c, (16 - a * 12).roundToInt().coerceAtLeast(2))

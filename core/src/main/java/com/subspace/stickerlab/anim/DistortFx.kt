@@ -257,13 +257,14 @@ fun Effects.perspective(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val b = ctx.bounds
     val l = b.left; val t = b.top; val r = b.right; val bt = b.bottom
     val src = floatArrayOf(l, t, r, t, r, bt, l, bt)
+    val taper = m.p("taper"); val flat = m.p("flat")
     val dst = if (m.i("axis") == 0) {
         // the top recedes: narrower and lower
-        val inset = b.width() * 0.3f * k; val drop = b.height() * 0.25f * abs(k)
+        val inset = b.width() * 0.3f * k * taper; val drop = b.height() * 0.25f * abs(k) * flat
         if (k >= 0) floatArrayOf(l + inset, t + drop, r - inset, t + drop, r, bt, l, bt)
         else floatArrayOf(l, t, r, t, r + inset, bt - drop, l - inset, bt - drop)
     } else {
-        val inset = b.height() * 0.3f * k; val shift = b.width() * 0.2f * abs(k)
+        val inset = b.height() * 0.3f * k * taper; val shift = b.width() * 0.2f * abs(k) * flat
         if (k >= 0) floatArrayOf(l, t, r - shift, t + inset, r - shift, bt - inset, l, bt)
         else floatArrayOf(l + shift, t - inset, r, t, r, bt, l + shift, bt + inset)
     }
@@ -339,10 +340,14 @@ fun Effects.displace(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val cx = ctx.center.x; val cy = ctx.center.y
     val turn = Math.toRadians(m.p("angle").toDouble())
     val tc = cos(turn).toFloat(); val ts = sin(turn).toFloat()
-    if (this is GpuEffects) GpuPixelOps.displace(amp, sc, ph, kind, cx, cy, w, h, ctx.frame.left, ctx.frame.top, tc, ts)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
+    // the pattern itself, turned and stretched
+    val pt = Math.toRadians(m.p("turn").toDouble())
+    val pc = cos(pt).toFloat(); val ps = sin(pt).toFloat(); val wide = m.p("stretch"); val spokes = m.i("spokes").toFloat()
+    if (this is GpuEffects) GpuPixelOps.displace(amp, sc, ph, kind, cx, cy, w, h, ctx.frame.left, ctx.frame.top, tc, ts, pc, ps, wide, spokes)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
-            val u = (x - ctx.frame.left) / sc; val v = (y - ctx.frame.top) / sc
+            val lx = x - ctx.frame.left; val ly = y - ctx.frame.top
+            val u = (lx * pc + ly * ps) / sc / wide; val v = (ly * pc - lx * ps) / sc
             val (px, py) = when (kind) {
                 1 -> {
                     // looping noise: moved around a circle in noise space
@@ -362,7 +367,7 @@ fun Effects.displace(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
                 // spokes: turned one way and the other in wedges around the middle
                 6 -> {
                     val l = max(1f, hypot(x - cx, y - cy))
-                    val s = sin(atan2(y - cy, x - cx) * 8f + ph)
+                    val s = sin(atan2(y - cy, x - cx) * spokes + ph)
                     -s * (y - cy) / l to s * (x - cx) / l
                 }
                 else -> sin(TAU * v + ph) to cos(TAU * u + ph)

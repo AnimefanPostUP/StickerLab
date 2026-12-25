@@ -45,7 +45,7 @@ object MoreModSpecs {
         ),
         ModSpec(
             ModType.RETRO_PALETTE, "Retro palette", ModGroup.STYLIZE,
-            listOf(ch("palette", "Palette", 0, "Handheld green (4)", "8-bit console", "16-color PC", "Pastel 16", "Gray (4)", "Sunset (6)", "Black & white (2)", "Neon (6)", "Sepia (5)", "Autumn (6)"), b("dither", "Dither", true), f("scale", "Pixel size", 1f, 8f, 2f, TrackHint.WIDTH, "%.0f px")),
+            listOf(ch("palette", "Palette", 0, "Handheld green (4)", "8-bit console", "16-color PC", "Pastel 16", "Gray (4)", "Sunset (6)", "Black & white (2)", "Neon (6)", "Sepia (5)", "Autumn (6)", "Own colors (4)"), b("dither", "Dither", true), f("scale", "Pixel size", 1f, 8f, 2f, TrackHint.WIDTH, "%.0f px")),
             description = "Snaps every color to a small retro palette.",
         ),
         ModSpec(

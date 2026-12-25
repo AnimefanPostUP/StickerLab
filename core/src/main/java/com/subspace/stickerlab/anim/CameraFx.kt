@@ -18,7 +18,13 @@ import kotlin.math.sin
 
 fun Effects.cameraMove(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val sp = m.i("speed").coerceAtLeast(1)
-    val p = if (m.p("pingPong") > 0.5f) 0.5f - 0.5f * cos(TAU * sp * ctx.t) else sin(TAU * sp * ctx.t)
+    val back = m.p("pingPong") > 0.5f
+    val p0 = if (back) 0.5f - 0.5f * cos(TAU * sp * ctx.t) else sin(TAU * sp * ctx.t)
+    val p = when (m.i("ease")) {
+        1 -> CoreMore.crest(1, TAU * sp * ctx.t - if (back) PIF / 2f else 0f).let { if (back) 0.5f + 0.5f * it else it }
+        2 -> if (back) ((p0 - 0.5f) * 1.7f + 0.5f).coerceIn(0f, 1f) else (p0 * 1.7f).coerceIn(-1f, 1f)
+        else -> p0
+    }
     val ctr = anchorOr(ctx, m, android.graphics.PointF(ctx.frame.centerX(), ctx.frame.centerY()))
     val z = 1f + m.p("zoom") * p
     val ang = Math.toRadians(m.p("angle").toDouble())
@@ -27,6 +33,13 @@ fun Effects.cameraMove(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     mat.postScale(z, z, ctr.x, ctr.y)
     mat.postRotate(m.p("dutch") + m.p("turn") * 30f * p, ctr.x, ctr.y)
     mat.postTranslate(-cos(ang).toFloat() * pan, -sin(ang).toFloat() * pan)
+    val tremble = m.p("tremble")
+    if (tremble > 0f) {
+        // small slow sways of whole turns per loop, never the same way twice in it
+        val a = TAU * ctx.t; val k = tremble * 0.012f * ctx.unit
+        mat.postRotate(tremble * 1.2f * (sin(2f * a + 0.6f) + 0.6f * sin(5f * a + 2.1f)), ctr.x, ctr.y)
+        mat.postTranslate(k * (sin(3f * a) + 0.6f * sin(7f * a + 1.3f)), k * (sin(4f * a + 0.9f) + 0.6f * sin(6f * a + 2.7f)))
+    }
     paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
     ctx.layer.draw(c, mat, paint)
     return Effects.Out.DRAWN_NO_CLIP
@@ -36,8 +49,12 @@ fun Effects.focusPull(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val (v, _) = revealOf(ctx.t, m.i("speed"), m.p("hold"))
     val blurK = if (m.p("startSharp") > 0.5f) v else 1f - v
     val r = m.p("amount") * 0.05f * ctx.unit * blurK
-    if (r < 0.5f) { ctx.layer.draw(c, 0f, 0f, null); return Effects.Out.DRAWN_NO_CLIP }
-    blurred(ctx.layer, r, true, true).draw(c, 0f, 0f, blurPaint)
+    val z = 1f + m.p("breathe") * blurK
+    if (z != 1f) { c.save(); c.scale(z, z, ctx.frame.centerX(), ctx.frame.centerY()) }
+    val dir = m.i("dir")
+    if (r < 0.5f) ctx.layer.draw(c, 0f, 0f, if (z != 1f) blurPaint else null)
+    else blurred(ctx.layer, r, dir != 2, dir != 1).draw(c, 0f, 0f, blurPaint)
+    if (z != 1f) c.restore()
     return Effects.Out.DRAWN_NO_CLIP
 }
 
