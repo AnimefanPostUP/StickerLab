@@ -46,10 +46,10 @@ half4 overRing(float4 s, float4 c, float k) {
     float wd = A.x;
     if (dd > 0.0 && dd <= wd + 0.5) {
         float q = fract((x + y) / A.y - A.z);
-        return overRing(s, q < 0.5 ? c1 : c2, wd + 1.0 - dd);
+        return overRing(s, q < A.w ? c1 : c2, wd + 1.0 - dd);
     }
     return half4(s);""", "uniform float4 c1;\nuniform float4 c2;\n$OVER") { g ->
-            f4("A", max(0.8f, g.p("width") * 0.025f * g.u), (0.02f + g.p("size") * 0.08f) * g.u, g.sp * g.t)
+            f4("A", max(0.8f, g.p("width") * 0.025f * g.u), (0.02f + g.p("size") * 0.08f) * g.u, g.sp * g.t, g.p("duty"))
             color4("c1", g.col("a")); color4("c2", g.col("b"))
         }, outside = true) { max(0.8f, p("width") * 0.025f * u) + 3f },
     )

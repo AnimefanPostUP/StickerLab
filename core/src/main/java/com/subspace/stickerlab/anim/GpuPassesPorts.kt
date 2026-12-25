@@ -33,14 +33,6 @@ float3 popPal(float i, float j) {
     return j < 0.5 ? float3(124.0, 255.0, 107.0) / 255.0 : j < 1.5 ? float3(91.0, 10.0, 145.0) / 255.0 : float3(1.0);
 }"""
 
-    private const val LCD_PAL = """
-float3 lcdPal(float i) {
-    if (i < 0.5) return float3(15.0, 56.0, 15.0) / 255.0;
-    if (i < 1.5) return float3(48.0, 98.0, 48.0) / 255.0;
-    if (i < 2.5) return float3(139.0, 172.0, 15.0) / 255.0;
-    return float3(155.0, 188.0, 15.0) / 255.0;
-}"""
-
     private const val CMYK = """
 bool cmykOn(float x, float y, float ca, float sa, float k) {
     float s = A.x; float off = A.y;
@@ -275,9 +267,11 @@ bool opf(float ix, float iy, float s) {
     float4 v = blockAvg(floor(x / s) * s, floor(y / s) * s, s);
     if (a8(v) < 60.0) return half4(0);
     float l = clamp((lum(v.rgb) - 0.5) * A.w + 0.5, 0.0, 1.0);
-    float3 o = lcdPal(floor(l * 3.999));
-    if (A.y > 0.5 && (mod(x, s) < A.z || mod(y, s) < A.z)) o = mix(o, lcdPal(0.0), 0.25);
-    return o4(o, 1.0);""", LCD_PAL) { g ->
+    float n = floor(l * 3.999);
+    float3 o = n < 0.5 ? p0.rgb : n < 1.5 ? p1.rgb : n < 2.5 ? p2.rgb : p3.rgb;
+    if (A.y > 0.5 && (mod(x, s) < A.z || mod(y, s) < A.z)) o = mix(o, p0.rgb, 0.25);
+    return o4(o, 1.0);""", "uniform float4 p0;\nuniform float4 p1;\nuniform float4 p2;\nuniform float4 p3;\n") { g ->
+            lcdPalette(g.i("screen")).forEachIndexed { k, v -> color4("p$k", v) }
             val s = (2f + g.p("size") * 0.03f * g.u).toInt().coerceAtLeast(2)
             f4("A", s.toFloat(), b(g.i("grid") == 1), max(1, s / 6).toFloat(), 0.6f + g.amt * 0.8f)
         },

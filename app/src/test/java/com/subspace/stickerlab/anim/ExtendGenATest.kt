@@ -89,6 +89,12 @@ class ExtendGenATest {
             c(ModType.VIEWFINDER, "divide" to 5), c(ModType.TELESCOPE, "look" to 1), c(ModType.TELESCOPE, "look" to 2),
             c(ModType.PHONE_FRAME, "camera" to 3), c(ModType.PICTURE_IN_PICTURE, "shape" to 1), c(ModType.INSTANT_REPLAY, "slant" to 30),
             c(ModType.PILLARBOX_BLUR, "zoom" to 2),
+
+            c(ModType.POCKET_LCD, "screen" to 2), c(ModType.MARCHING_ANTS, "duty" to 0.85f), c(ModType.SCREEN_TEAR, "dir" to 1),
+            c(ModType.OUT_OF_BOUNDS, "border" to 3), c(ModType.TORN_HALF, "jag" to 3), c(ModType.TORN_HALF, "teeth" to 40),
+            c(ModType.NIGHT_DRIVE, "way" to 1), c(ModType.FIREWORK_GLOW, "colors" to 1), c(ModType.DEAD_PIXELS, "across" to 1),
+            c(ModType.AUTO_EXPOSURE, "swings" to 5), c(ModType.OLD_TV, "look" to 3), c(ModType.AUDIENCE, "rows" to 3),
+            c(ModType.PLANE_WINDOW, "tall" to 1),
         )
     }
 }

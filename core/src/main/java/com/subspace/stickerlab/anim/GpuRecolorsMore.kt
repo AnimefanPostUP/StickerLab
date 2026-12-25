@@ -53,16 +53,17 @@ float4 grad3(float v, float4 a, float4 b, float4 c) { return v < 0.5 ? mix(a, b,
         },
         ModType.BLACKLIGHT to rc("""
     float l = clamp(lum(c.rgb) * A.x * 1.15, 0.0, 1.0);
-    return mixRgb(c, grad3(l, ${argb(0xFF12002A)}, glc, float4(1.0)).rgb, amt);""", "uniform float4 glc;\n") { g ->
+    return mixRgb(c, grad3(l, dkc, glc, float4(1.0)).rgb, amt);""", "uniform float4 glc;\nuniform float4 dkc;\n") { g ->
             f4("A", if (g.sp == 0) 1f else 0.75f + 0.25f * g.pulse())
-            color4("glc", g.col("glow"))
+            color4("glc", g.col("glow")); color4("dkc", g.col("dark"))
         },
         ModType.PHOTO_DEVELOP to rc("""
-    float3 pale = ${argb(0xFFD9DCCB)}.rgb;
+    float3 pale = plc.rgb;
     float4 washed = mixRgb(float4(sat(c.rgb, 0.25), c.a), pale, 0.55);
     float4 v = mixRgb(mixRgb(c, washed.rgb, 1.0), c.rgb, A.x);
-    return mixRgb(v, pale, A.y);""") { g ->
+    return mixRgb(v, pale, A.y);""", "uniform float4 plc;\n") { g ->
             val d = g.rev.first
+            color4("plc", g.col("pale"))
             f4("A", g.sm(0.35f, 1f, d), 1f - g.sm(0f, 0.45f, d))
         },
         ModType.CROSS_PROCESS to rc("""

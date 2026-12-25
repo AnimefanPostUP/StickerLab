@@ -404,7 +404,7 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.OUT_OF_BOUNDS, "Out of bounds", E,
         "Inside a tilted picture frame, with the top of the element breaking out in front of it.",
-        listOf(f("cut", "Frame top", 0f, 1f, 0.45f), size("Frame width", 0.5f), ang("tilt", "Tilt", 8f), speed("Bobs", 0, 4, 1)),
+        listOf(f("cut", "Frame top", 0f, 1f, 0.45f), size("Frame width", 0.5f), ang("tilt", "Tilt", 8f), speed("Bobs", 0, 4, 1), f("border", "Frame border", 0.3f, 4f, 1f, TrackHint.WIDTH)),
         draw { c, p ->
             val bw = bounds.width(); val bh = bounds.height()
             val fw = bw * (0.6f + p("size") * 0.6f); val top = bounds.top + bh * p("cut"); val bot = bounds.bottom + bh * 0.08f
@@ -414,7 +414,7 @@ fun GenReg.eleventhFxB() {
             val pts = floatArrayOf(fcx - fw / 2, fcy - (bot - top) / 2, fcx + fw / 2, fcy - (bot - top) / 2, fcx + fw / 2, fcy + (bot - top) / 2, fcx - fw / 2, fcy + (bot - top) / 2)
             mx.mapPoints(pts)
             val outer = Path().apply { moveTo(pts[0], pts[1]); lineTo(pts[2], pts[3]); lineTo(pts[4], pts[5]); lineTo(pts[6], pts[7]); close() }
-            val bd = max(2f, u * 0.025f)
+            val bd = max(2f, u * 0.025f) * p("border")
             val inner = Path(); val im = Matrix(); im.setRotate(rot, fcx, fcy)
             inner.addRect(fcx - fw / 2 + bd, fcy - (bot - top) / 2 + bd, fcx + fw / 2 - bd, fcy + (bot - top) / 2 - bd, Path.Direction.CW); inner.transform(im)
             fill(p, 0x40000000); c.save(); c.translate(bd * 0.6f, bd * 0.8f); c.drawPath(outer, p); c.restore()
@@ -816,16 +816,16 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.TORN_HALF, "Torn in half", T,
         "Ripped in two down a jagged tear; the halves fall apart, then come back together.",
-        reveal(f("gap", "Gap", 0f, 1f, 0.5f, TrackHint.WIDTH), ang("angle", "Tear angle", 8f), seed()),
+        reveal(f("gap", "Gap", 0f, 1f, 0.5f, TrackHint.WIDTH), ang("angle", "Tear angle", 8f), seed(), f("jag", "Jaggedness", 0f, 3f, 1f), n("teeth", "Teeth", 4, 48, 16, TrackHint.PLAIN)),
         draw { c, p ->
             val f = rev.first
             if (f >= 0.999f) { lay(c, p); return@draw true }
             val s = 1f - f
             val a = Math.toRadians(p("angle").toDouble()).toFloat(); val ta = sin(a); val tc = cos(a)
-            val top = bounds.top - rad * 0.2f; val bot = bounds.bottom + rad * 0.2f; val nj = 16
+            val top = bounds.top - rad * 0.2f; val bot = bounds.bottom + rad * 0.2f; val nj = i("teeth")
             val jx = FloatArray(nj + 1); val jy = FloatArray(nj + 1)
             for (k in 0..nj) {
-                val yy = lerp(top, bot, k / nj.toFloat()); val jag = (hash(k, 1) - 0.5f) * rad * 0.12f
+                val yy = lerp(top, bot, k / nj.toFloat()); val jag = (hash(k, 1) - 0.5f) * rad * 0.12f * p("jag")
                 jx[k] = cx + (yy - cy) * ta / tc.coerceAtLeast(0.2f) + jag; jy[k] = yy
             }
             val far = (w + h).toFloat()

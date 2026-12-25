@@ -288,9 +288,9 @@ fun GenReg.twelfthFxA() {
     fx(
         ModType.NIGHT_DRIVE, "Night drive", L,
         "Riding through the city at night: dim blue light, and bands of street light sliding over the scene one after another.",
-        listOf(amount("Darkness", 0.6f), ang(def = -20f), size("Band width", 0.4f), speed("Lights / loop", 1, 16, 5)),
+        listOf(amount("Darkness", 0.6f), ang(def = -20f), size("Band width", 0.4f), speed("Lights / loop", 1, 16, 5), ch("way", "Lights move", 0, "Forward", "Backward")),
         draw { c, p ->
-            val r = scr(); val lc = col("color"); val q = fr(n * t); val dark = 1f - amt * 0.75f
+            val r = scr(); val lc = col("color"); val q = fr(n * t).let { if (i("way") == 1) 1f - it else it }; val dark = 1f - amt * 0.75f
             val pass0 = sin(PIF * q).let { it * it }; val lit = (1f - dark) * pass0 * 0.8f
             lay(c, p, cm = scaleCm(dark * 0.7f + lit * rf(lc), dark * 0.82f + lit * gf(lc), dark + lit * bf(lc)))
             val bw = (0.08f + p("size") * 0.4f) * r.width(); val d = hypot(r.width(), r.height())
@@ -371,17 +371,17 @@ fun GenReg.twelfthFxA() {
     fx(
         ModType.FIREWORK_GLOW, "Fireworks light", L,
         "Fireworks go off out of sight: the night scene is lit in bursts of colored light that fade away.",
-        listOf(amount("Night", 0.6f), f("light", "Flash strength", 0f, 1f, 0.8f), speed("Bursts / loop", 1, 8, 3), seed()),
+        listOf(amount("Night", 0.6f), f("light", "Flash strength", 0f, 1f, 0.8f), speed("Bursts / loop", 1, 8, 3), seed(), ch("colors", "Colors", 0, "Many", "One color")),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val cyc = floor(n * t).toInt() % n
-            val hc = fromHsv(hash(cyc, 1), 0.75f, 1f); val e = exp(-q * 6f) * p("light") * sm(0f, 0.02f, q)
+            val hc = if (i("colors") == 1) col("color") else fromHsv(hash(cyc, 1), 0.75f, 1f); val e = exp(-q * 6f) * p("light") * sm(0f, 0.02f, q)
             val dark = 1f - amt * 0.7f
             lay(c, p, cm = scaleCm(dark * 0.8f + e * rf(hc) * 1.1f, dark * 0.85f + e * gf(hc) * 1.1f, dark + e * bf(hc) * 1.1f))
             val bx = r.left + (0.2f + 0.6f * hash(cyc, 2)) * r.width()
             lightOn(c, p, r, bx, r.top, r.height() * 1.1f, hc, e * 0.5f)
             true
         },
-        clip = false,
+        colors = listOf(col("color", "Burst", 0xFFFF6AD5)), clip = false,
     )
     fx(
         ModType.SWINGING_LAMP, "Swinging lamp", L,
@@ -811,10 +811,10 @@ fun GenReg.twelfthFxA() {
     fx(
         ModType.AUTO_EXPOSURE, "Auto exposure", F,
         "The camera hunts for the right brightness: the picture blows out and goes dark a few times before it settles.",
-        listOf(amount(def = 0.7f), f("settle", "Settles fast", 0f, 1f, 0.5f), speed("Hunts / loop", 1, 4, 1)),
+        listOf(amount(def = 0.7f), f("settle", "Settles fast", 0f, 1f, 0.5f), speed("Hunts / loop", 1, 4, 1), f("swings", "Swings", 0.5f, 6f, 2.5f)),
         draw { c, p ->
             val q = fr(n * t); val dmp = 3f + p("settle") * 8f
-            val e = amt * 1.6f * exp(-q * dmp) * cos(q * TAU * 2.5f)
+            val e = amt * 1.6f * exp(-q * dmp) * cos(q * TAU * p("swings"))
             val k = 2f.pow(e)
             lay(c, p, cm = scaleCm(k, k, k, if (e > 0f) e * 40f else 0f))
             true
@@ -899,7 +899,7 @@ fun GenReg.twelfthFxA() {
     fx(
         ModType.DEAD_PIXELS, "Dead pixels", F,
         "A broken screen: stuck pixels, a dead line of color and light bleeding in at the corners.",
-        listOf(n("count", "Stuck pixels", 0, 80, 20, TrackHint.PLAIN), n("lines", "Dead lines", 0, 6, 1, TrackHint.PLAIN), amount("Backlight bleed", 0.4f), speed("Flickers", 0, 16, 4), seed()),
+        listOf(n("count", "Stuck pixels", 0, 80, 20, TrackHint.PLAIN), n("lines", "Dead lines", 0, 6, 1, TrackHint.PLAIN), amount("Backlight bleed", 0.4f), speed("Flickers", 0, 16, 4), seed(), b("across", "Lines run across", false)),
         draw { c, p ->
             val r = scr(); val ps = max(1.5f, u * 0.006f)
             val pal = intArrayOf(0xFFFF0000.toInt(), 0xFF00FF00.toInt(), 0xFF0040FF.toInt(), -1, 0xFF000000.toInt())
@@ -911,7 +911,9 @@ fun GenReg.twelfthFxA() {
             val lpal = intArrayOf(0xFFFF00FF.toInt(), 0xFF00FF66.toInt(), -1, 0xFF00E5FF.toInt())
             for (j in 0 until i("lines")) {
                 val x = r.left + hash(j, 6) * r.width(); val fl = if (sp > 0) 0.7f + 0.3f * osc(n * 2, hash(j, 7)) else 1f
-                fill(p, withA(lpal[j % lpal.size], ink(0.8f * fl))); c.drawRect(x, r.top, x + ps * 0.7f, r.bottom, p)
+                fill(p, withA(lpal[j % lpal.size], ink(0.8f * fl)))
+                if (p("across") > 0.5f) { val y = r.top + hash(j, 6) * r.height(); c.drawRect(r.left, y, r.right, y + ps * 0.7f, p) }
+                else c.drawRect(x, r.top, x + ps * 0.7f, r.bottom, p)
             }
             if (amt > 0f) {
                 val br = max(r.width(), r.height()) * 0.35f

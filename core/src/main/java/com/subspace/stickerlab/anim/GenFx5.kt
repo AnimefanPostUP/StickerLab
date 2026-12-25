@@ -76,6 +76,14 @@ private fun GenReg.wipe5(make: Gx.(f: Float, s: Float) -> MaskFn) = mask {
     }
 }
 
+/** Pocket LCD's four shades, darkest first, for each screen (both renderers). */
+internal fun lcdPalette(screen: Int): IntArray = when (screen) {
+    1 -> intArrayOf(0xFF1B1D1A.toInt(), 0xFF4C5248.toInt(), 0xFF8B9380.toInt(), 0xFFC4CCB4.toInt())
+    2 -> intArrayOf(0xFF2A1400.toInt(), 0xFF6B3500.toInt(), 0xFFC76A00.toInt(), 0xFFFFB000.toInt())
+    3 -> intArrayOf(0xFF081A4A.toInt(), 0xFF15408C.toInt(), 0xFF3E8ED0.toInt(), 0xFFA8E4FF.toInt())
+    else -> intArrayOf(0xFF0F380F.toInt(), 0xFF306230.toInt(), 0xFF8BAC0F.toInt(), 0xFF9BBC0F.toInt())
+}
+
 /** A rounded speech-style bubble ([x0]..[x1], [y0]..[y1]) with a tail to ([tx], [ty]). */
 private fun bubble(path: Path, x0: Float, y0: Float, x1: Float, y1: Float, tx: Float, ty: Float) {
     path.reset()
@@ -129,26 +137,27 @@ fun GenReg.fifthFx() {
         ModType.BLACKLIGHT, "Blacklight", C, "Under UV light: everything deep purple, the bright parts glowing (Pulses: the lamp hums).",
         listOf(amount(def = 0.9f), speed("Pulses", 0, 8, 0)),
         recolor {
-            val g = col("glow"); val dark = 0xFF12002A.toInt()
+            val g = col("glow"); val dark = col("dark")
             val k = if (sp == 0) 1f else 0.75f + 0.25f * pulse()
             PixFn { c, _, _ ->
                 val l = lum(c) * k
                 mixRgb(c, grad3(cl(l * 1.15f), dark, g, -1), amt)
             }
         },
-        colors = listOf(col("glow", "Glow", 0xFFB04DFF)),
+        colors = listOf(col("glow", "Glow", 0xFFB04DFF), col("dark", "Shadows", 0xFF12002A)),
     )
     fx(
         ModType.PHOTO_DEVELOP, "Instant photo develop", C, "Fades in from a pale, washed-out blank like an instant photo developing (and back again, so it loops).",
         reveal(),
         recolor {
             val d = rev.first
-            val pale = 0xFFD9DCCB.toInt()
+            val pale = col("pale")
             PixFn { c, _, _ ->
                 val washed = mixRgb(sat(c, 0.25f), pale, 0.55f)
                 mixRgb(mixRgb(c, washed, 1f), c, sm(0.35f, 1f, d)).let { v -> mixRgb(v, pale, 1f - sm(0f, 0.45f, d)) }
             }
         },
+        colors = listOf(col("pale", "Blank film", 0xFFD9DCCB)),
     )
 
     // ---- filters -----------------------------------------------------------------------------------
@@ -177,10 +186,10 @@ fun GenReg.fifthFx() {
     // ---- retro -------------------------------------------------------------------------------------
     fx(
         ModType.POCKET_LCD, "Pocket LCD", F, "Four shades of green on a handheld console's screen, pixel grid and all.",
-        listOf(size("Pixel size", 0.25f), b("grid", "Pixel grid", true), amount("Contrast", 0.5f, TrackHint.EXPOSURE)),
+        listOf(size("Pixel size", 0.25f), b("grid", "Pixel grid", true), amount("Contrast", 0.5f, TrackHint.EXPOSURE), ch("screen", "Screen", 0, "Green", "Gray", "Amber", "Blue")),
         pass {
             val s = (2f + p("size") * 0.03f * u).toInt().coerceAtLeast(2)
-            val pal = intArrayOf(0xFF0F380F.toInt(), 0xFF306230.toInt(), 0xFF8BAC0F.toInt(), 0xFF9BBC0F.toInt())
+            val pal = lcdPalette(i("screen"))
             val grid = i("grid") == 1; val gap = max(1, s / 6); val ct = 0.6f + amt * 0.8f
             PassFn { src, dst ->
                 val (cellv, cw, _) = cells(src, s)
@@ -315,10 +324,10 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.MARCHING_ANTS, "Marching ants", L, "A dashed selection border running around the shape.",
-        listOf(f("width", "Width", 0f, 1f, 0.2f, TrackHint.WIDTH), size("Dash length", 0.3f), speed("Marches", -8, 8, 2)),
+        listOf(f("width", "Width", 0f, 1f, 0.2f, TrackHint.WIDTH), size("Dash length", 0.3f), speed("Marches", -8, 8, 2), f("duty", "Dash share", 0.1f, 0.9f, 0.5f)),
         pass {
             val wd = max(0.8f, p("width") * 0.025f * u); val per = (0.02f + p("size") * 0.08f) * u
-            val c1 = col("a"); val c2 = col("b")
+            val c1 = col("a"); val c2 = col("b"); val duty = p("duty")
             PassFn { src, dst ->
                 val d = Px.distance(src, w, h, outside = true, cap = wd + 3f)
                 for (y in 0 until h) for (x in 0 until w) {
@@ -326,7 +335,7 @@ fun GenReg.fifthFx() {
                     val dd = d[i]
                     val ring = if (dd > 0f && dd <= wd + 0.5f) {
                         val q = fr((x + y) / per - sp * t)
-                        fade(if (q < 0.5f) c1 else c2, cl(wd + 1f - dd))
+                        fade(if (q < duty) c1 else c2, cl(wd + 1f - dd))
                     } else 0
                     dst[i] = over(src[i], ring)
                 }
@@ -565,16 +574,17 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.SCREEN_TEAR, "Screen tear", D, "The picture tears sideways along a line that jumps around, like a game without v-sync.",
-        listOf(amount("Tear", 0.5f), n("tears", "Tears", 1, 4, 2, TrackHint.PLAIN), speed("Jumps / loop", 1, 24, 6), seed()),
+        listOf(amount("Tear", 0.5f), n("tears", "Tears", 1, 4, 2, TrackHint.PLAIN), speed("Jumps / loop", 1, 24, 6), seed(), ch("dir", "Tears", 0, "Sideways", "Up and down")),
         warp {
-            val st = step(n); val nt = i("tears")
-            val ty = FloatArray(nt) { bounds.top + hash(st, it, 1) * bounds.height() }.also { it.sort() }
+            val st = step(n); val nt = i("tears"); val up = i("dir") == 1
+            val ty = FloatArray(nt) { (if (up) bounds.left else bounds.top) + hash(st, it, 1) * (if (up) bounds.width() else bounds.height()) }.also { it.sort() }
             val off = FloatArray(nt) { (hash(st, it, 2) - 0.5f) * 0.25f * u * amt }
             WarpFn { x, y, o ->
                 var s = 0f
-                for (k in 0 until nt) if (y > ty[k]) s += off[k]
-                o[0] = x - s
-                for (k in 0 until nt) if (abs(y - ty[k]) < 1f) o[3] = 0.25f
+                val v = if (up) x else y
+                for (k in 0 until nt) if (v > ty[k]) s += off[k]
+                if (up) o[1] = y - s else o[0] = x - s
+                for (k in 0 until nt) if (abs(v - ty[k]) < 1f) o[3] = 0.25f
             }
         },
         clip = false,

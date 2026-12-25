@@ -76,13 +76,13 @@ fun GenReg.twelfthFxB() {
             stroke(p, 0xFF161616.toInt(), max(1f, u * 0.004f)); c.drawLine(r.left, oy, r.right, oy, p); c.drawLine(ox, r.top, ox, r.bottom, p)
             stroke(p, 0xFFF4F4F4.toInt(), max(1f, u * 0.008f)); c.drawCircle(ox, oy, mn * 0.36f, p)
             stroke(p, 0xFF161616.toInt(), max(1f, u * 0.004f)); c.drawCircle(ox, oy, mn * 0.42f, p)
-            text(c, p, (start - idx).toString(), ox, oy, mn * 0.5f, 0xFF111111.toInt())
+            text(c, p, (start - idx).toString(), ox, oy, mn * 0.5f, col("ink"))
             val fk = step(48)
             fill(p, 0xAA111111.toInt())
             for (k in 0 until 6) c.drawCircle(r.left + hash(fk, k, 1) * r.width(), r.top + hash(fk, k, 2) * r.height(), u * 0.002f * (1f + 2f * hash(fk, k, 3)), p)
             c.restore(); true
         },
-        colors = listOf(col("color", "Leader", 0xFF9C9C9C)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Leader", 0xFF9C9C9C), col("ink", "Numbers", 0xFF111111)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.VIEWFINDER, "Camera viewfinder", K,
@@ -134,7 +134,7 @@ fun GenReg.twelfthFxB() {
             val r = scr(); val mn = min(r.width(), r.height()); val pad = mn * 0.04f; val ts = mn * 0.045f
             if (sp > 0) {
                 val ins = mn * 0.012f
-                stroke(p, withA(0xFF3BD16F.toInt(), ink(0.35f + 0.5f * pulse(n))), ins); c.drawRoundRect(r.left + ins, r.top + ins, r.right - ins, r.bottom - ins, mn * 0.04f, mn * 0.04f, p)
+                stroke(p, withA(col("ring"), ink(0.35f + 0.5f * pulse(n))), ins); c.drawRoundRect(r.left + ins, r.top + ins, r.right - ins, r.bottom - ins, mn * 0.04f, mn * 0.04f, p)
             }
             val name = m.text.ifBlank { "Guest" }
             p.reset(); p.textSize = ts; p.typeface = Typeface.DEFAULT_BOLD; val tw = p.measureText(name)
@@ -165,7 +165,7 @@ fun GenReg.twelfthFxB() {
             }
             true
         },
-        blend = ModBlend.OVER, clip = false, text = "Alex",
+        colors = listOf(col("ring", "Speaking ring", 0xFF3BD16F)), blend = ModBlend.OVER, clip = false, text = "Alex",
     )
     fx(
         ModType.STORY_BARS, "Story", K,
@@ -180,7 +180,7 @@ fun GenReg.twelfthFxB() {
                 val x0 = r.left + pad + j * (segW + gap)
                 fill(p, 0x66FFFFFF); c.drawRoundRect(x0, y0, x0 + segW, y0 + bh, bh / 2f, bh / 2f, p)
                 val fk = cl(prog - j)
-                if (fk > 0f) { fill(p, -1); c.drawRoundRect(x0, y0, x0 + segW * fk, y0 + bh, bh / 2f, bh / 2f, p) }
+                if (fk > 0f) { fill(p, col("bar")); c.drawRoundRect(x0, y0, x0 + segW * fk, y0 + bh, bh / 2f, bh / 2f, p) }
             }
             val ar = mn * 0.045f; val ax = r.left + pad + ar; val ay = y0 + bh + pad * 0.6f + ar
             p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = ar * 0.18f
@@ -205,7 +205,7 @@ fun GenReg.twelfthFxB() {
             }
             true
         },
-        blend = ModBlend.OVER, clip = false, text = "your_story",
+        colors = listOf(col("bar", "Progress", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false, text = "your_story",
     )
     fx(
         ModType.LIVE_STREAM, "Live stream", K,
@@ -258,7 +258,7 @@ fun GenReg.twelfthFxB() {
         listOf(b("map", "Minimap", true), n("lives", "Lives", 0, 5, 3, TrackHint.PLAIN), b("xp", "XP bar", true), speed("Score ticks", 1, 16, 4), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val pad = mn * 0.04f; val ts = mn * 0.05f; val q = fr(n * t); val st = step(n)
-            lbl(c, p, "SCORE", r.left + pad, r.top + pad + ts * 0.4f, ts * 0.7f, 0xFFFFD23F.toInt())
+            lbl(c, p, "SCORE", r.left + pad, r.top + pad + ts * 0.4f, ts * 0.7f, col("accent"))
             lbl(c, p, "%06d".format(1000 + st * 250), r.left + pad, r.top + pad + ts * 1.5f, ts * (1f + 0.3f * (1f - sm(0f, 0.25f, q))), -1)
             val path = Path()
             for (k in 0 until i("lives")) {
@@ -273,7 +273,7 @@ fun GenReg.twelfthFxB() {
                 lbl(c, p, "LV 7", r.left + pad, y0 - ts * 0.5f, ts * 0.6f, 0xFF4FC3FF.toInt())
             }
             val left = 8 - st % 9; val ay = r.bottom - pad - xpH - ts * 1.6f
-            lbl(c, p, "AMMO", r.left + pad, ay - ts * 0.8f, ts * 0.6f, 0xFFFFD23F.toInt())
+            lbl(c, p, "AMMO", r.left + pad, ay - ts * 0.8f, ts * 0.6f, col("accent"))
             for (k in 0 until 8) {
                 fill(p, if (k < left) -1 else 0x44FFFFFF); c.drawRect(r.left + pad + k * ts * 0.45f, ay - ts * 0.3f, r.left + pad + k * ts * 0.45f + ts * 0.3f, ay + ts * 0.5f, p)
             }
@@ -294,7 +294,7 @@ fun GenReg.twelfthFxB() {
             }
             true
         },
-        blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("accent", "Labels", 0xFFFFD23F)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.TELESCOPE, "Telescope", K,
@@ -332,13 +332,13 @@ fun GenReg.twelfthFxB() {
     fx(
         ModType.OLD_TV, "Old TV set", K,
         "The view inside a chunky old TV set: rounded screen, cabinet, knobs and a speaker grille, with glare on the glass.",
-        listOf(size("Cabinet", 0.4f), ch("look", "Cabinet", 0, "Wood", "Cream plastic", "Silver"), b("glare", "Glass glare", true), lineW(), lineSoft()),
+        listOf(size("Cabinet", 0.4f), ch("look", "Cabinet", 0, "Wood", "Cream plastic", "Silver", "Black"), b("glare", "Glass glare", true), lineW(), lineSoft()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val m0 = (0.03f + p("size") * 0.09f) * mn; val side = m0 * 3.2f
             val sc = RectF(r.left + m0, r.top + m0, r.right - side, r.bottom - m0 * 1.2f); val rad = mn * 0.08f
             val look = i("look")
-            val c0 = when (look) { 0 -> 0xFF7A4A26.toInt(); 1 -> 0xFFE9DCC4.toInt(); else -> 0xFFC8CCD2.toInt() }
-            val c1 = when (look) { 0 -> 0xFF4A2A12.toInt(); 1 -> 0xFFC9B79A.toInt(); else -> 0xFF7E848C.toInt() }
+            val c0 = when (look) { 0 -> 0xFF7A4A26.toInt(); 1 -> 0xFFE9DCC4.toInt(); 2 -> 0xFFC8CCD2.toInt(); else -> 0xFF34363A.toInt() }
+            val c1 = when (look) { 0 -> 0xFF4A2A12.toInt(); 1 -> 0xFFC9B79A.toInt(); 2 -> 0xFF7E848C.toInt(); else -> 0xFF101114.toInt() }
             val hole = frameHole(r, sc, rad)
             linGrad(p, r.left, r.top, r.left, r.bottom, intArrayOf(c0, c1)); c.drawPath(hole, p); p.shader = null
             if (look == 0) {
@@ -474,12 +474,12 @@ fun GenReg.twelfthFxB() {
             p.blendMode = BlendMode.SRC_ATOP; c.drawRect(r, p); p.shader = null
             if (p("mount") > 0.5f) {
                 val mw = min(r.width(), r.height()) * 0.06f; val hole = RectF(r.left + mw, r.top + mw, r.right - mw, r.bottom - mw)
-                fill(p, 0xFFEDE8DC.toInt()); c.drawPath(frameHole(r, hole, mw * 0.8f), p)
+                fill(p, col("mount")); c.drawPath(frameHole(r, hole, mw * 0.8f), p)
                 stroke(p, 0x33000000, mw * 0.12f); c.drawRoundRect(hole, mw * 0.8f, mw * 0.8f, p)
             }
             c.restore(); true
         },
-        clip = false,
+        colors = listOf(col("mount", "Mount", 0xFFEDE8DC)), clip = false,
     )
     fx(
         ModType.PILLARBOX_BLUR, "Phone video bars", K,
@@ -652,26 +652,26 @@ fun GenReg.twelfthFxB() {
             lbl(c, p, "HI-SCORE", r.centerX(), y, ts, red, Paint.Align.CENTER, shadow = 0)
             lbl(c, p, "050000", r.centerX(), y + ts * 1.3f, ts, -1, Paint.Align.CENTER, shadow = 0)
             if (on) lbl(c, p, "2UP", r.right - bw - pad, y, ts, red, Paint.Align.RIGHT, shadow = 0)
-            if (on) lbl(c, p, m.text.ifBlank { "INSERT COIN" }, r.centerX(), r.bottom - bw - pad - ts * 2.2f, ts * 1.1f, 0xFFFFE14D.toInt(), Paint.Align.CENTER, shadow = 0)
+            if (on) lbl(c, p, m.text.ifBlank { "INSERT COIN" }, r.centerX(), r.bottom - bw - pad - ts * 2.2f, ts * 1.1f, col("prompt"), Paint.Align.CENTER, shadow = 0)
             lbl(c, p, "CREDIT 0", r.right - bw - pad, r.bottom - bw - pad - ts * 0.5f, ts * 0.8f, -1, Paint.Align.RIGHT, shadow = 0)
             true
         },
-        colors = listOf(col("color", "Neon", 0xFFFF2BD6)), blend = ModBlend.OVER, clip = false, text = "INSERT COIN",
+        colors = listOf(col("color", "Neon", 0xFFFF2BD6), col("prompt", "Prompt", 0xFFFFE14D)), blend = ModBlend.OVER, clip = false, text = "INSERT COIN",
     )
     fx(
         ModType.AUDIENCE, "Cinema audience", K,
         "Dark silhouettes of the people in the front rows at the bottom of the screen; someone shifts, a hand reaches for popcorn.",
-        listOf(n("count", "Heads", 3, 14, 7, TrackHint.PLAIN), size("Head size", 0.5f), b("popcorn", "Popcorn grab", true), speed("Fidgets / loop", 1, 8, 2), seed()),
+        listOf(n("count", "Heads", 3, 14, 7, TrackHint.PLAIN), size("Head size", 0.5f), b("popcorn", "Popcorn grab", true), speed("Fidgets / loop", 1, 8, 2), seed(), n("rows", "Rows", 1, 3, 2, TrackHint.PLAIN)),
         draw { c, p ->
             val r = scr(); val hc = col("color"); val cnt = i("count"); val q = fr(t)
             val s = r.width() / cnt * (0.3f + 0.4f * p("size"))
             val mover = (hash(0, 0, 9) * cnt).toInt().coerceAtMost(cnt - 1)
-            for (row in intArrayOf(1, 0)) {
-                val rs = if (row == 1) 0.8f else 1.15f
+            for (row in i("rows") - 1 downTo 0) {
+                val rs = when (row) { 0 -> 1.15f; 1 -> 0.8f; else -> 0.62f }
                 for (k in 0 until cnt) {
-                    var x = r.left + (k + 0.5f + (if (row == 1) 0.5f else 0f) + (hash(k, row, 1) - 0.5f) * 0.3f) / cnt * r.width()
+                    var x = r.left + (k + 0.5f + (if (row == 1) 0.5f else if (row == 2) 0.25f else 0f) + (hash(k, row, 1) - 0.5f) * 0.3f) / cnt * r.width()
                     val hs = s * rs * (0.85f + 0.3f * hash(k, row, 2))
-                    val by = if (row == 1) r.bottom - hs * 0.9f else r.bottom + hs * 0.25f
+                    val by = when (row) { 0 -> r.bottom + hs * 0.25f; 1 -> r.bottom - hs * 0.9f; else -> r.bottom - hs * 3f }
                     val bob = tnoise(n, hash(k, row, 3)) * hs * 0.06f; val tilt = tnoise(n, hash(k, row, 4) + 0.5f) * 8f
                     if (row == 0 && k == mover) x += hs * 0.7f * sm(0.3f, 0.4f, q) * (1f - sm(0.7f, 0.8f, q))
                     fill(p, hc)
@@ -707,9 +707,9 @@ fun GenReg.twelfthFxB() {
     fx(
         ModType.PLANE_WINDOW, "Plane window", K,
         "Looking out of an airplane window: the rounded window in the cabin wall, with a shade that slides down and up.",
-        listOf(size("Window size", 0.6f), b("shade", "Window shade", true), speed("Shade moves", 0, 4, 1), lineW(), lineSoft()),
+        listOf(size("Window size", 0.6f), b("shade", "Window shade", true), speed("Shade moves", 0, 4, 1), lineW(), lineSoft(), f("tall", "Window height", 0.8f, 1.8f, 1.35f, TrackHint.HEIGHT)),
         draw { c, p ->
-            val r = scr(); var ww = r.width() * (0.35f + 0.45f * p("size")); var wh = ww * 1.35f
+            val r = scr(); var ww = r.width() * (0.35f + 0.45f * p("size")); var wh = ww * p("tall")
             if (wh > r.height() * 0.9f) { val k = r.height() * 0.9f / wh; ww *= k; wh *= k }
             val win = RectF(r.centerX() - ww / 2f, r.centerY() - wh / 2f, r.centerX() + ww / 2f, r.centerY() + wh / 2f); val rad = ww * 0.45f
             val wc = col("color"); val blk = 0xFF000000.toInt()

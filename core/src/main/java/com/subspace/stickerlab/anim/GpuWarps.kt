@@ -282,15 +282,18 @@ half4 main(float2 p) {
             f4("A", r * 1.7320508f, r * 3f)
         },
         ModType.SCREEN_TEAR to Port("""
+    bool up = C.x > 0.5; float v = up ? x : y;
     float s = 0.0;
-    if (y > A.x) s += B.x;
-    if (y > A.y) s += B.y;
-    if (y > A.z) s += B.z;
-    if (y > A.w) s += B.w;
-    o.x = x - s;
-    if (abs(y - A.x) < 1.0 || abs(y - A.y) < 1.0 || abs(y - A.z) < 1.0 || abs(y - A.w) < 1.0) o.w = 0.25;""") { g ->
+    if (v > A.x) s += B.x;
+    if (v > A.y) s += B.y;
+    if (v > A.z) s += B.z;
+    if (v > A.w) s += B.w;
+    if (up) o.y = y - s; else o.x = x - s;
+    if (abs(v - A.x) < 1.0 || abs(v - A.y) < 1.0 || abs(v - A.z) < 1.0 || abs(v - A.w) < 1.0) o.w = 0.25;""") { g ->
             val st = g.step(g.n); val nt = g.i("tears").coerceIn(1, 4)
-            val ty = FloatArray(4) { if (it < nt) g.bounds.top + g.hash(st, it, 1) * g.bounds.height() else 1e9f }
+            val up = g.i("dir") == 1
+            f4("C", b(up))
+            val ty = FloatArray(4) { if (it < nt) (if (up) g.bounds.left else g.bounds.top) + g.hash(st, it, 1) * (if (up) g.bounds.width() else g.bounds.height()) else 1e9f }
             ty.sort(0, nt)
             val off = FloatArray(4) { if (it < nt) (g.hash(st, it, 2) - 0.5f) * 0.25f * g.u * g.amt else 0f }
             f4("A", ty[0], ty[1], ty[2], ty[3])
