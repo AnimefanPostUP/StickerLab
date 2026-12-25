@@ -18,10 +18,10 @@ import org.robolectric.RobolectricTestRunner
 class MathDragTest : RealEditor() {
     @Test fun reorders() {
         val g0 = NodeGraph(listOf(GNode("n", MathStack.TYPE, 0f, 0f), GNode("o", com.subspace.stickerlab.anim.NodeLib.OUTPUT, 260f, 0f)), emptyList())
-        val m0 = MathStackEdit.add(VisualMod.create(ModType.NODE_FX).copy(id = "m", graph = g0), g0, g0.node("n")!!, 2)
+        val m0 = MathStackEdit.add(VisualMod.create(ModType.NODE_FX).copy(id = "mathdrag", graph = g0), g0, g0.node("n")!!, 2)
         assertEquals(2, MathStack.steps(m0.graph!!.node("n")!!).size)
         open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(m0)))))
-        click("Open the settings"); click("Edit nodes")
+        settings(); click("Edit nodes")
         // the operations by their symbols, from the top
         fun order() = nodes().filter { text(it) == "+" || text(it) == "×" }.sortedBy { it.boundsInRoot.top }.map { text(it) }
         find(HANDLE); idle(20); find(HANDLE)

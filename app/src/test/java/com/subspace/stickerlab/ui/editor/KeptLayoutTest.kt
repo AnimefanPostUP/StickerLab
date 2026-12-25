@@ -19,7 +19,7 @@ class KeptLayoutTest : RealEditor() {
     @Test fun nodeSplit() {
         open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(VisualMod.create(ModType.NODE_FX))))))
         prefs.update { it.copy(panelHeightDp = 400) }; idle()
-        click("Open the settings")
+        settings()
         click("Edit nodes"); click("Split preview: ")
         assertTrue(prefs.settings.value.nodeSplit)
         click("Split: "); assertTrue(prefs.settings.value.nodeStacked)

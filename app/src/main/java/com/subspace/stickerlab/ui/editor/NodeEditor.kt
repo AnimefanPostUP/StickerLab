@@ -1128,10 +1128,11 @@ internal fun NodeEditorPanel(
                         val fingers = CanvasFingers
                         awaitEachGesture {
                             // a new gesture: no control has it yet (they claim it in this same pass, after the canvas)
-                            fingers.claimed = false
+                            fingers.claimed = false; fingers.most = 0
                             while (true) {
                                 val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                                 fingers.count = ev.changes.count { it.pressed }
+                                fingers.most = maxOf(fingers.most, fingers.count)
                                 if (fingers.count == 0) break
                             }
                         }

@@ -685,6 +685,8 @@ internal fun Modifier.cardAt(screen: () -> Offset, zoom: () -> Float, density: F
 /** How many fingers are on the node canvas (the canvas counts them before its cards see a move; one canvas is shown at a time). */
 internal object CanvasFingers {
     @Volatile var count = 0
+    /** The most fingers there were since the first one came down: more than one = a pan / zoom, whatever they do after. */
+    @Volatile var most = 0
     /** The finger down now landed on a control ([claimsCanvas]): the canvas does not pan with it. */
     @Volatile var claimed = false
 }

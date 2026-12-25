@@ -81,4 +81,7 @@ abstract class RealEditor {
         idle(60); root = a.window.decorView
         find("FX").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
     }
+
+    /** Unfolds the effect's settings (they stay unfolded from one test to the next). */
+    protected fun settings() { find("Add an effect"); if (nodes().none { text(it).startsWith("Close the settings") }) click("Open the settings") }
 }

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.Text
@@ -45,8 +44,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.subspace.stickerlab.anim.FloatCurve
 import com.subspace.stickerlab.anim.NodeLib
@@ -79,6 +81,41 @@ internal fun withCurve(m: VisualMod, id: String, pts: List<Offset>): VisualMod {
     return m.copy(params = p)
 }
 
+/** [m] with node [id]'s curve exactly as [from] has it. */
+private fun withCurveOf(m: VisualMod, id: String, from: VisualMod): VisualMod {
+    fun mine(k: String) = k == "$id.n" || (k.startsWith("$id.px") || k.startsWith("$id.py"))
+    return m.copy(params = m.params.filterKeys { !mine(it) } + from.params.filterKeys { mine(it) })
+}
+
+/** What became of a finger put on the curve: held long enough to grab, let go at once, or gone (a swipe or a pinch: the canvas's). */
+private enum class Grab { HELD, TAP, GONE }
+
+/** Waits [SOCKET_GRAB] as the sockets do: a quicker swipe pans the canvas, a second finger zooms it. */
+private suspend fun AwaitPointerEventScope.grab(down: PointerInputChange): Grab = withTimeoutOrNull(SOCKET_GRAB) {
+    var out: Grab? = null
+    while (out == null) {
+        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+        out = when {
+            ch == null || CanvasFingers.most > 1 -> Grab.GONE
+            !ch.pressed -> { ch.consume(); Grab.TAP }
+            (ch.position - down.position).getDistance() > viewConfiguration.touchSlop -> { CanvasFingers.claimed = false; Grab.GONE }
+            else -> null
+        }
+    }
+    out
+} ?: Grab.HELD
+
+/** The grabbed finger's places, until it is let go (true) or a second finger comes (false). */
+private suspend fun AwaitPointerEventScope.follow(down: PointerInputChange, onMove: (Offset) -> Unit): Boolean {
+    while (true) {
+        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return false
+        if (CanvasFingers.most > 1) return false
+        if (!ch.pressed) { ch.consume(); return true }
+        if (ch.position != ch.previousPosition) onMove(ch.position)
+        ch.consume()
+    }
+}
+
 /** The curve (smooth: monotone cubic, or linear, as the node works it out), sampled at [x]. */
 internal fun curveAt(pts: List<Offset>, x: Float, smooth: Boolean): Float {
     val s = pts.sortedBy { it.x }
@@ -109,7 +146,8 @@ internal fun curveAt(pts: List<Offset>, x: Float, smooth: Boolean): Float {
 /**
  * The curve builder in the card (as the speed curves' one): drag a joint out of the Joint box onto
  * the graph, drag joints to shape it, onto the trash to delete; a touch on the graph away from the
- * joints puts one there. The ends stay at (0, 0) and (1, 1). Every position is the card's own (it
+ * joints puts one there. A joint is grabbed once held a moment ([SOCKET_GRAB]); a second finger
+ * undoes what the first did and moves the canvas. The ends stay at (0, 0) and (1, 1). Every position is the card's own (it
  * is zoomed with the canvas).
  */
 @Composable
@@ -128,6 +166,9 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
     var trashC by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var trashHot by remember { mutableStateOf(false) }
     var ghost by remember { mutableStateOf<Offset?>(null) }
+    /** The joint held now (drawn bigger). */
+    var held by remember { mutableStateOf<Offset?>(null) }
+    val haptic = LocalHapticFeedback.current
     val maxInner = FloatCurve.MAX - 2
 
     fun set(list: List<Offset>, live: Boolean) {
@@ -161,15 +202,17 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
                         .onGloballyPositioned { boxC = it }
                         .pointerInput(full) {
                             if (full) return@pointerInput
-                            detectDragGestures(
-                                onDragStart = { o -> at = root?.localPositionOf(boxC!!, o) ?: o; ghost = at },
-                                onDragEnd = {
-                                    ghost = null
-                                    val gc = graphC
-                                    inGraph(at)?.let { q -> if (gc != null) set(cur + toPt(q, gc.size.width.toFloat(), gc.size.height.toFloat()), false) }
-                                },
-                                onDragCancel = { ghost = null },
-                            ) { ch, d -> ch.consume(); at += d; ghost = at }
+                            awaitEachGesture {
+                                val down = awaitFirstDown()
+                                if (grab(down) != Grab.HELD) return@awaitEachGesture
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val from = root?.localPositionOf(boxC!!, down.position) ?: down.position
+                                at = from; ghost = at
+                                val dropped = follow(down) { at = from + (it - down.position); ghost = at }
+                                ghost = null
+                                val gc = graphC
+                                if (dropped) inGraph(at)?.let { q -> if (gc != null) set(cur + toPt(q, gc.size.width.toFloat(), gc.size.height.toFloat()), false) }
+                            }
                         },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
@@ -196,34 +239,32 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown()
-                            down.consume()
                             val w = size.width.toFloat(); val h = size.height.toFloat()
+                            // the joint under the finger, or a new one there
+                            val near = cur.indices.minByOrNull { (toPx(cur[it], w, h) - down.position).getDistance() }
+                                ?.takeIf { (toPx(cur[it], w, h) - down.position).getDistance() < hit } ?: -1
+                            val how = grab(down)
+                            if (how == Grab.GONE || (near < 0 && cur.size >= maxInner)) return@awaitEachGesture
+                            if (how == Grab.TAP) { if (near < 0) set(cur + toPt(down.position, w, h), false); return@awaitEachGesture }
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val before = ed.mod()
                             var work = cur
-                            // grab the joint under the finger, or put a new one there
-                            var idx = work.indices.minByOrNull { (toPx(work[it], w, h) - down.position).getDistance() }
-                                ?.takeIf { (toPx(work[it], w, h) - down.position).getDistance() < hit } ?: -1
-                            if (idx < 0) {
-                                if (work.size >= maxInner) return@awaitEachGesture
-                                work = work + toPt(down.position, w, h); idx = work.lastIndex
-                                set(work, true)
-                            }
+                            val idx = if (near >= 0) near else { work = work + toPt(down.position, w, h); set(work, true); work.lastIndex }
                             var moved = false
-                            while (true) {
-                                val e = awaitPointerEvent()
-                                val ch = e.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!ch.pressed) { ch.consume(); break }
-                                if (ch.position != ch.previousPosition) {
-                                    moved = true
-                                    work = work.toMutableList().also { it[idx] = toPt(ch.position, w, h) }
-                                    set(work, true)
-                                    val r = root; val gc = graphC
-                                    trashHot = r != null && gc != null && onTrash(r.localPositionOf(gc, ch.position))
-                                }
-                                ch.consume()
+                            held = work[idx]
+                            val done = follow(down) { p ->
+                                moved = true
+                                work = work.toMutableList().also { it[idx] = toPt(p, w, h) }
+                                held = work[idx]
+                                set(work, true)
+                                val r = root; val gc = graphC
+                                trashHot = r != null && gc != null && onTrash(r.localPositionOf(gc, p))
                             }
-                            if (trashHot && moved) work = work.filterIndexed { i, _ -> i != idx }
-                            trashHot = false
-                            set(work, false)
+                            val trash = trashHot
+                            trashHot = false; held = null
+                            // a second finger: a pan / zoom after all, the curve is as it was
+                            if (!done) { ed.change(true) { mm, g -> withCurveOf(mm.copy(graph = g), n.id, before) }; ed.commit() }
+                            else set(if (trash && moved) work.filterIndexed { i, _ -> i != idx } else work, false)
                         }
                     },
             ) {
@@ -246,7 +287,7 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
                     val c = toPx(q, w, h)
                     val end = q.x <= 0.001f || q.x >= 0.999f
                     drawCircle(Color.White, (if (end) 3f else 5f).dp.toPx(), c)
-                    if (!end) drawCircle(CURVE_JOINT, 5f.dp.toPx(), c, style = Stroke(2f.dp.toPx()))
+                    if (!end) drawCircle(CURVE_JOINT, (if (q == held) 8f else 5f).dp.toPx(), c, style = Stroke(2f.dp.toPx()))
                 }
             }
         }
