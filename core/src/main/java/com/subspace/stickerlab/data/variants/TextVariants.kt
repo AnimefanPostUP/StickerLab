@@ -47,6 +47,7 @@ internal val textVariants: List<FxFamily> = listOf(
         v("Word by word", TEXT_TYPE, "words" to 1),
         v("Block cursor", TEXT_TYPE, "cursorStyle" to 2),
         v("Words pop in", TEXT_WORDS),
+        v("Popping keys", TEXT_TYPE, "pop" to 1),
     ),
     family(TEXT_KARAOKE, v("Marker highlight", TEXT_HIGHLIGHT), v("Chase lights", TEXT_CHASE)),
     family(
@@ -57,7 +58,7 @@ internal val textVariants: List<FxFamily> = listOf(
         v("Seaweed sway", TEXT_SWAY),
     ),
     family(TEXT_POP, v("Size wave", TEXT_SIZE_WAVE), v("Dock magnify", TEXT_DOCK)),
-    family(TEXT_JUMP, v("Dancing", TEXT_DANCE)),
+    family(TEXT_JUMP, v("Dancing", TEXT_DANCE), v("Tumbling jump", TEXT_JUMP, "tilt" to 1)),
     family(TEXT_SHAKE, v("Hand-drawn boil", TEXT_BOIL)),
     family(TEXT_SWING, v("Hanging garland", TEXT_HANG)),
     family(TEXT_CIRCLE, v("Dizzy", TEXT_DIZZY)),

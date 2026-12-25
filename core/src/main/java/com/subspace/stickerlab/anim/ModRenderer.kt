@@ -613,7 +613,207 @@ abstract class Effects(val w: Int, val h: Int) {
         return rotated(m.copy(params = m.params + (d.key to d.native.toFloat())), ctx, c, deg)
     }
 
+    /**
+     * The added settings that are built from the effect drawn without them (a second glow or
+     * outline, an offset, a scale), so they hold for every style and on the GPU too; null = none set.
+     */
+    private fun drawWrapped(m: VisualMod, ctx: ModContext, c: Canvas): Out? {
+        val u = ctx.unit
+        when (m.type) {
+            ModType.GLOW -> {
+                val offset = m.p("offset") * 0.1f * u
+                val outer = m.c("color2")
+                if (offset == 0f && Color.alpha(outer) == 0) return null
+                val plain = m.copy(params = m.params + ("offset" to 0f), colors = m.colors + ("color2" to 0))
+                val wide = m.p("radius") * 2.2f + 0.3f
+                val ang = Math.toRadians(m.p("angle").toDouble())
+                c.save()
+                c.translate((cos(ang) * offset).toFloat(), (sin(ang) * offset).toFloat())
+                if (Color.alpha(outer) > 0) drawEffect(plain.copy(params = plain.params + ("radius" to wide), colors = plain.colors + ("color" to outer)), ctx, c)
+                drawEffect(plain, ctx, c)
+                c.restore()
+                drewOnly(c, ctx, ctx.layer, offset + 2f * (1f + (if (Color.alpha(outer) > 0) wide else m.p("radius")) * 0.08f * u))
+                return Out.DRAWN_NO_CLIP
+            }
+            ModType.OUTLINE -> {
+                val second = m.p("second")
+                if (second <= 0f) return null
+                val plain = m.copy(params = m.params + ("second" to 0f))
+                val behind = plain.copy(
+                    params = plain.params + mapOf("width" to m.p("width") + second, "style" to 0f, "speed" to 0f),
+                    colors = plain.colors + ("color" to m.c("color2")),
+                )
+                drawEffect(behind, ctx, c)
+                drawEffect(plain, ctx, c)
+                drewOnly(c, ctx, ctx.layer, (m.p("width") + second) * 0.04f * u * 1.5f)
+                return Out.DRAWN_NO_CLIP
+            }
+            ModType.SHADOW -> {
+                val size = m.p("size")
+                val turns = m.i("speed")
+                // the drop shadow turns by itself (it may follow an anchor); the ground one through its angle
+                val ground = m.i("style") == 1
+                if (size == 1f && !(ground && turns != 0)) return null
+                var plain = m.copy(params = m.params + ("size" to 1f))
+                if (ground && turns != 0) plain = plain.copy(params = plain.params + mapOf("angle" to m.p("angle") + 360f * frac(turns * ctx.t), "speed" to 0f))
+                c.save()
+                if (size != 1f) c.scale(size, size, ctx.center.x, ctx.center.y)
+                val out = drawEffect(plain, ctx, c)
+                c.restore()
+                if (!ground) drewOnly(c, ctx, ctx.layer, (m.p("distance") * 0.1f * u + 2f * m.p("blur") * 0.05f * u) * max(1f, size) + max(0f, size - 1f) * max(ctx.bounds.width(), ctx.bounds.height()))
+                return out
+            }
+            ModType.SPARKLES -> {
+                if (m.i("layout") == 0 && m.i("orbit") == 0 && Color.alpha(m.c("color2")) == 0) return null
+                return placedSparkles(m, ctx, c)
+            }
+            ModType.HEARTS -> {
+                if (m.p("angle") == -90f && m.p("sway") == 1f && Color.alpha(m.c("color2")) == 0) return null
+                return driftingSymbols(m, ctx, c)
+            }
+            else -> return null
+        }
+    }
+
+    /** Sparkles in a layout of their own, orbiting, or in two colors (all of the plain ones' settings hold). */
+    private fun placedSparkles(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val ctr = anchorOr(ctx, m, ctx.center)
+        val rng = Rng(m.i("seed") * 1013 + ctx.seed)
+        val col = m.c("color")
+        val col2 = m.c("color2").let { if (Color.alpha(it) == 0) col else it }
+        val spread = ctx.radius * (0.3f + m.p("spread") * 1.4f)
+        val shape = m.i("shape")
+        val layout = m.i("layout")
+        val count = m.i("count")
+        val orbit = TAU * m.i("orbit") * ctx.t
+        val path = Path()
+        paint.reset(); paint.isAntiAlias = true; paint.style = Paint.Style.FILL
+        for (i in 0 until count) {
+            var a = rng.range(0f, TAU); var d = sqrt(rng.next()) * spread
+            val ph = rng.next()
+            val hueK = rng.next()
+            val f = frac(ctx.t * m.i("speed") + ph)
+            val v = sin(PIF * f).let { it * it }
+            if (v < 0.02f) continue
+            val r = (0.01f + m.p("size") * 0.06f) * ctx.unit * v * rng.range(0.6f, 1.3f)
+            when (layout) {
+                1 -> { d = spread * (0.92f + 0.16f * d / spread.coerceAtLeast(1f)); a = TAU * i / count }
+                2 -> { d = spread * sqrt((i + 0.5f) / count); a = i * 2.39996f }
+            }
+            var x = ctr.x + cos(a + orbit) * d
+            var y = ctr.y + sin(a + orbit) * d
+            if (layout == 3) {
+                // each one rises while it twinkles
+                y += spread * (0.35f - 0.7f * f)
+            }
+            var cc = if (i % 2 == 1) col2 else col
+            if (m.p("rainbow") > 0.5f) cc = Color.HSVToColor(Color.alpha(cc), floatArrayOf(360f * frac(hueK + ctx.t), 0.75f, 1f))
+            paint.color = cc
+            val turn = m.p("turn") * 180f * (f - 0.5f) * 2f
+            if (shape == 0) {
+                paint.alpha = alphaOf(cc, 0.35f * v)
+                c.drawCircle(x, y, r * 0.55f, paint)
+            }
+            paint.alpha = alphaOf(cc, v)
+            path.reset()
+            when (shape) {
+                1 -> path.addCircle(x, y, r * 0.55f, Path.Direction.CW)
+                2 -> Shapes.heart(path, x, y, r * 0.9f)
+                3 -> MarkShapes.path(path, MarkShapes.DIAMOND, x, y, r)
+                4 -> {
+                    val k = r * 0.28f
+                    path.addRect(x - r, y - k, x + r, y + k, Path.Direction.CW)
+                    path.addRect(x - k, y - r, x + k, y + r, Path.Direction.CW)
+                }
+                5 -> {
+                    path.moveTo(x, y - r); path.quadTo(x, y, x + r, y); path.quadTo(x, y, x, y + r)
+                    path.quadTo(x, y, x - r, y); path.quadTo(x, y, x, y - r)
+                }
+                6 -> MarkShapes.path(path, MarkShapes.RING, x, y, r)
+                7 -> MarkShapes.path(path, MarkShapes.FLOWER, x, y, r)
+                8 -> MarkShapes.path(path, MarkShapes.MOON, x, y, r)
+                9 -> MarkShapes.path(path, MarkShapes.SNOWFLAKE, x, y, r)
+                10 -> MarkShapes.path(path, MarkShapes.TRIANGLE, x, y, r)
+                else -> starPath(path, x, y, r)
+            }
+            if (turn != 0f) path.transform(Matrix().apply { setRotate(turn, x, y) })
+            c.drawPath(path, paint)
+        }
+        return Out.DRAWN_NO_CLIP
+    }
+
+    /** Floating hearts (or other symbols) drifting any way, swaying more or less, in two colors. */
+    private fun driftingSymbols(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        val start = anchorOr(ctx, m, PointF(ctx.center.x, ctx.center.y))
+        val rng = Rng(m.i("seed") * 211 + ctx.seed)
+        val col = m.c("color")
+        val col2 = m.c("color2").let { if (Color.alpha(it) == 0) col else it }
+        val way = Math.toRadians(m.p("angle").toDouble())
+        val dx = cos(way).toFloat(); val dy = sin(way).toFloat()
+        val sway = m.p("sway")
+        val sym = m.i("symbol")
+        val pop = m.p("pop") > 0.5f
+        val path = Path()
+        paint.reset(); paint.isAntiAlias = true
+        val rise = ctx.radius * (0.6f + m.p("spread") * 1.8f)
+        for (i in 0 until m.i("count")) {
+            val ph = rng.next(); val side = rng.range(-1f, 1f); val wob = rng.range(0f, TAU)
+            val f = frac(ctx.t * m.i("speed") + ph)
+            // across the way they go
+            val aside = side * ctx.radius * 0.6f + sin(TAU * f * 2 + wob) * ctx.radius * 0.12f * sway
+            val x = start.x - dy * aside + dx * f * rise
+            val y = start.y + dx * aside + dy * f * rise
+            var s = (0.02f + m.p("size") * 0.07f) * ctx.unit * (0.6f + 0.6f * f)
+            var alpha = min(1f, (1f - f) * 2f) * min(1f, f * 6f)
+            val cc = if (i % 2 == 1) col2 else col
+            if (pop && f > 0.85f) {
+                val k = (f - 0.85f) / 0.15f
+                s *= 1f + 0.5f * k
+                alpha = 1f - k
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = s * 0.15f
+                paint.color = cc; paint.alpha = alphaOf(cc, 1f - k)
+                c.drawCircle(x, y, s * (1f + 1.5f * k), paint)
+            } else if (pop) alpha = min(1f, f * 6f)
+            paint.color = cc
+            paint.alpha = alphaOf(cc, alpha)
+            paint.style = Paint.Style.FILL
+            path.reset()
+            when (sym) {
+                1 -> { Shapes.star(path, x, y, s); c.drawPath(path, paint) }
+                2 -> {
+                    c.drawOval(x - s * 0.55f, y + s * 0.2f, x + s * 0.25f, y + s * 0.8f, paint)
+                    paint.style = Paint.Style.STROKE; paint.strokeWidth = s * 0.16f; paint.strokeCap = Paint.Cap.ROUND
+                    c.drawLine(x + s * 0.18f, y + s * 0.5f, x + s * 0.18f, y - s * 0.8f, paint)
+                    c.drawLine(x + s * 0.18f, y - s * 0.8f, x + s * 0.6f, y - s * 0.35f, paint)
+                }
+                3 -> {
+                    paint.style = Paint.Style.STROKE; paint.strokeWidth = s * 0.1f
+                    c.drawCircle(x, y, s * 0.7f, paint)
+                    paint.style = Paint.Style.FILL; paint.alpha = alphaOf(cc, alpha * 0.8f)
+                    c.drawCircle(x - s * 0.25f, y - s * 0.25f, s * 0.15f, paint)
+                }
+                4 -> c.drawCircle(x, y, s * 0.6f, paint)
+                in 5..10 -> {
+                    val kind = intArrayOf(MarkShapes.FLOWER, MarkShapes.DIAMOND, MarkShapes.SNOWFLAKE, MarkShapes.SPARK, MarkShapes.PAW, MarkShapes.MOON)[sym - 5]
+                    MarkShapes.path(path, kind, x, y, s); c.drawPath(path, paint)
+                }
+                else -> { Shapes.heart(path, x, y, s); c.drawPath(path, paint) }
+            }
+        }
+        return Out.DRAWN_NO_CLIP
+    }
+
+    private fun rainbowColors(palette: Int): IntArray = when (palette) {
+        1 -> intArrayOf(0xFFFFB3BA.toInt(), 0xFFFFDFBA.toInt(), 0xFFFFFFBA.toInt(), 0xFFBAFFC9.toInt(), 0xFFBAE1FF.toInt(), 0xFFE0BBFF.toInt(), 0xFFFFB3BA.toInt())
+        2 -> intArrayOf(0xFFB80000.toInt(), 0xFFFF5A00.toInt(), 0xFFFFC400.toInt(), 0xFFFFF3A0.toInt(), 0xFFFF8A00.toInt(), 0xFFB80000.toInt())
+        3 -> intArrayOf(0xFF001F6B.toInt(), 0xFF0066CC.toInt(), 0xFF00C2D1.toInt(), 0xFFB8FFF2.toInt(), 0xFF0091B5.toInt(), 0xFF001F6B.toInt())
+        4 -> intArrayOf(0xFFFF00C8.toInt(), 0xFF00F0FF.toInt(), 0xFF39FF14.toInt(), 0xFFFFF200.toInt(), 0xFFFF00C8.toInt())
+        5 -> intArrayOf(0xFFFF2A55.toInt(), 0xFFFFFFFF.toInt(), 0xFFFF2A55.toInt(), 0xFFFFFFFF.toInt(), 0xFFFF2A55.toInt())
+        else -> RAINBOW
+    }
+
     fun drawEffect(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        drawWrapped(m, ctx, c)?.let { return it }
         drawAdded(m, ctx, c)?.let { return it }
         val t = ctx.t
         val u = ctx.unit
@@ -639,14 +839,18 @@ abstract class Effects(val w: Int, val h: Int) {
                 filtered(c, ctx, ColorMatrices.lerp(ColorMatrix(), ColorMatrices.scaleOffset(-1f, 255f), m.p("amount") * e))
             }
             ModType.TINT_PULSE -> {
-                val col = m.c("color")
-                c.drawColor(Color.argb(alphaOf(col, m.p("amount") * pulse(m.i("speed"), t)), Color.red(col), Color.green(col), Color.blue(col)))
+                var col = m.c("color")
+                var a = m.p("amount") * pulse(m.i("speed"), t)
+                val other = m.c("color2")
+                // with a second color the tint stays and swings between the two
+                if (Color.alpha(other) > 0) { col = lerpColor(other, col, pulse(m.i("speed"), t)); a = m.p("amount") }
+                c.drawColor(Color.argb(alphaOf(col, a), Color.red(col), Color.green(col), Color.blue(col)))
                 Out.DRAWN
             }
             ModType.RAINBOW -> {
                 val period = u * (0.15f + m.p("width") * 1.2f)
                 paint.reset(); paint.isAntiAlias = true
-                paint.shader = Patterns.stripes(RAINBOW, null, period, m.p("angle"), m.i("speed") * t * period, u, ctx.frame.left, ctx.frame.top)
+                paint.shader = Patterns.stripes(rainbowColors(m.i("palette")), null, period, m.p("angle"), m.i("speed") * t * period, u, ctx.frame.left, ctx.frame.top)
                 paint.alpha = (m.p("amount") * 255).roundToInt().coerceIn(0, 255)
                 c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
                 paint.shader = null
@@ -692,6 +896,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 if (m.anchor.mode != AnchorMode.DEFAULT) {
                     ctx.anchor(m.anchor)?.let { light -> ang = atan2(ctx.center.y - light.y, ctx.center.x - light.x) }
                 }
+                if (m.i("speed") != 0) ang += TAU * m.i("speed") * t
                 val al = alphaMask(ctx.layer, m.p("blur") * 0.05f * u)
                 val col = m.c("color")
                 drawTinted(c, al, dist * cos(ang), dist * sin(ang), col, alphaOf(col, m.p("strength")))
@@ -701,11 +906,15 @@ abstract class Effects(val w: Int, val h: Int) {
             ModType.SHINE -> shine(m, ctx, c)
             ModType.SCANLINES -> {
                 val period = ((2f + m.p("spacing") * 14f) * u / 400f).coerceAtLeast(1.5f)
-                val dark = Color.argb(alphaOf(0xFF000000.toInt(), m.p("amount")), 0, 0, 0)
+                val ink = m.c("color")
+                val dark = Color.argb(alphaOf(ink, m.p("amount")), Color.red(ink), Color.green(ink), Color.blue(ink))
+                val clear = ink and 0xFFFFFF
+                val line = m.p("line")
+                val stops = if (line == 0.5f) floatArrayOf(0f, 0.45f, 0.55f, 1f) else floatArrayOf(0f, (line - 0.05f).coerceAtLeast(0f), (line + 0.05f).coerceAtMost(1f), 1f)
                 // scrolls by whole periods per loop
                 val steps = max(1f, floor(u / period / 8f))
                 val lines = Patterns.stripes(
-                    intArrayOf(dark, dark, 0, 0), floatArrayOf(0f, 0.45f, 0.55f, 1f), period, 90f, -m.i("speed") * t * period * steps, u, ctx.frame.left, ctx.frame.top,
+                    intArrayOf(dark, dark, clear, clear), stops, period, 90f, -m.i("speed") * t * period * steps, u, ctx.frame.left, ctx.frame.top,
                 )
                 paint.reset(); paint.shader = lines
                 c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
@@ -722,6 +931,11 @@ abstract class Effects(val w: Int, val h: Int) {
                 paint.shader = RadialGradient(
                     ctr.x, ctr.y, r * (1f + soft), intArrayOf(0, 0, edge), floatArrayOf(0f, 1f / (1f + soft), 1f), Shader.TileMode.CLAMP,
                 )
+                val stretch = m.p("stretch")
+                if (stretch != 0f) paint.shader.setLocalMatrix(Matrix().apply {
+                    setScale(1f - 0.55f * stretch, 1f + 0.55f * stretch, ctr.x, ctr.y)
+                    postRotate(m.p("tilt"), ctr.x, ctr.y)
+                })
                 c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
                 paint.shader = null
                 Out.DRAWN
@@ -759,6 +973,7 @@ abstract class Effects(val w: Int, val h: Int) {
                     val k = 1f + amt * i / n
                     paint.alpha = (255f / (i + 1)).roundToInt()
                     c.save(); c.scale(k, k, ctr.x, ctr.y)
+                    if (m.p("twist") != 0f) c.rotate(m.p("twist") * 30f * pulse(m.i("speed"), t) * i / n, ctr.x, ctr.y)
                     ctx.layer.draw(c, 0f, 0f, paint)
                     c.restore()
                 }
@@ -1253,17 +1468,28 @@ abstract class Effects(val w: Int, val h: Int) {
         val ang = Math.toRadians(m.p("angle").toDouble())
         val dx = cos(ang).toFloat(); val dy = sin(ang).toFloat()
         val bandW = diag * (0.05f + m.p("width") * 0.35f)
-        val travel = diag + bandW * 2
-        val cx = b.centerX() + dx * (pos * travel - travel / 2)
-        val cy = b.centerY() + dy * (pos * travel - travel / 2)
+        val bands = m.i("bands").coerceIn(1, 8)
+        // further bands follow the first, so the way is that much longer
+        val gap = bandW * 1.2f
+        val travel = diag + bandW * 2 + gap * (bands - 1)
+        val way = if (m.p("reverse") > 0.5f) 1f - pos else pos
         val col = m.c("color")
         val on = Color.argb(alphaOf(col, m.p("amount")), Color.red(col), Color.green(col), Color.blue(col))
-        paint.reset(); paint.isAntiAlias = true
-        paint.shader = LinearGradient(
-            cx - dx * bandW / 2, cy - dy * bandW / 2, cx + dx * bandW / 2, cy + dy * bandW / 2,
-            intArrayOf(0, on, 0), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP,
-        )
-        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        val col2 = m.c("color2")
+        val on2 = Color.argb(alphaOf(col2, m.p("amount")), Color.red(col2), Color.green(col2), Color.blue(col2))
+        val colors = if (Color.alpha(col2) == 0) intArrayOf(0, on, 0) else intArrayOf(0, on, on2, 0)
+        val stops = if (Color.alpha(col2) == 0) floatArrayOf(0f, 0.5f, 1f) else floatArrayOf(0f, 0.33f, 0.66f, 1f)
+        for (k in 0 until bands) {
+            val at = way * travel - travel / 2 + gap * ((bands - 1) / 2f - k)
+            val cx = b.centerX() + dx * at
+            val cy = b.centerY() + dy * at
+            paint.reset(); paint.isAntiAlias = true
+            paint.shader = LinearGradient(
+                cx - dx * bandW / 2, cy - dy * bandW / 2, cx + dx * bandW / 2, cy + dy * bandW / 2,
+                colors, stops, Shader.TileMode.CLAMP,
+            )
+            c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        }
         paint.shader = null
         return Out.DRAWN
     }
@@ -1410,6 +1636,27 @@ abstract class Effects(val w: Int, val h: Int) {
                 done += hh
             }
         }
+        if (m.i("dir") == 1) {
+            // columns across the whole layer, pushed up or down
+            val wide = ctx.frame.width()
+            val rng = Rng(seed)
+            var x = 0
+            while (x < w) {
+                val ww = max(2, (wide / slices * rng.range(0.3f, 1.7f)).roundToInt())
+                val shifted = rng.next() < amt
+                val dy = if (shifted) (rng.range(-1f, 1f) * amt * 0.15f * ctx.unit).roundToInt() else 0
+                val x1 = min(w, x + ww)
+                src.set(x, 0, x1, h)
+                dst.set(x, dy, x1, h + dy)
+                paint.colorFilter = if (shifted && rng.next() < 0.35f) {
+                    ColorMatrixColorFilter(ColorMatrices.toward(tints[(rng.next() * 3).toInt().coerceIn(0, 2)], 0.45f))
+                } else null
+                ctx.layer.draw(c, src, dst, paint)
+                x += ww
+            }
+            paint.colorFilter = null
+            return Out.DRAWN_NO_CLIP
+        }
         cut(Rng(seed), top, bottom, false)
         if (top > 0) cut(Rng(seed + 7907), 0, top, true)
         if (bottom < h) cut(Rng(seed + 15803), bottom, h, false)
@@ -1425,8 +1672,11 @@ abstract class Effects(val w: Int, val h: Int) {
     private fun speedLines(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val n = m.i("speed").coerceAtLeast(1)
         val step = floor(ctx.t * n).toInt().mod(n)
-        val seed = 9173 + step * 101 + ctx.seed
+        val seed = 9173 + step * 101 + ctx.seed + m.i("seed") * 7717
         val count = m.i("count")
+        val col2 = m.c("color2").let { if (Color.alpha(it) == 0) m.c("color") else it }
+        val taper = m.i("taper")
+        val runs = if (m.p("reverse") > 0.5f) -n else n
         val col = m.c("color")
         paint.reset(); paint.isAntiAlias = true; paint.color = col; paint.style = Paint.Style.FILL
         val thick = (0.002f + m.p("thickness") * 0.03f) * ctx.unit
@@ -1450,10 +1700,15 @@ abstract class Effects(val w: Int, val h: Int) {
                     if (far > outer) { wd *= (far - r0) / (outer - r0).coerceAtLeast(1f); end = far }
                     val ca = cos(ang); val sa = sin(ang)
                     path.reset()
-                    path.moveTo(ctr.x + ca * r0, ctr.y + sa * r0)
-                    path.lineTo(ctr.x + ca * end - sa * wd, ctr.y + sa * end + ca * wd)
-                    path.lineTo(ctr.x + ca * end + sa * wd, ctr.y + sa * end - ca * wd)
+                    fun move(r: Float, side: Float) = path.moveTo(ctr.x + ca * r - sa * side, ctr.y + sa * r + ca * side)
+                    fun line(r: Float, side: Float) = path.lineTo(ctr.x + ca * r - sa * side, ctr.y + sa * r + ca * side)
+                    when (taper) {
+                        1 -> { move(r0, wd); line(end, 0f); line(r0, -wd) }
+                        2 -> { val mid = r0 + (min(end, box.width()) - r0) * 0.45f; move(r0, 0f); line(mid, wd); line(end, 0f); line(mid, -wd) }
+                        else -> { move(r0, 0f); line(end, wd); line(end, -wd) }
+                    }
                     path.close()
+                    paint.color = if (i % 2 == 1) col2 else col
                     c.drawPath(path, paint)
                 }
             }
@@ -1489,9 +1744,10 @@ abstract class Effects(val w: Int, val h: Int) {
                         val len = along * (0.1f + m.p("length") * 0.6f) * rng.range(0.5f, 1.2f)
                         // lines run through the whole loop: whole frame lengths per loop
                         val pass = along + len
-                        val start = frac(rng.next() - ctx.t * n) * pass - len
+                        val start = frac(rng.next() - ctx.t * runs) * pass - len
                         val wd = thick * rng.range(0.3f, 1.2f)
                         if (abs(q - mid) < cut) continue
+                        paint.color = if (i % 2 == 1) col2 else col
                         // the line once, and again every pass where the camera sees further
                         val k0 = if (seen == null) 0 else kotlin.math.ceil((aLo - len - start) / pass).toInt()
                         val k1 = if (seen == null) 0 else floor((aHi - start) / pass).toInt()
@@ -1518,7 +1774,11 @@ abstract class Effects(val w: Int, val h: Int) {
         paint.reset(); paint.isAntiAlias = true; paint.color = col; paint.style = Paint.Style.STROKE
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeWidth = (0.002f + m.p("thickness") * 0.008f) * ctx.unit
-        val rng = Rng(4242 + ctx.seed)
+        val rng = Rng(4242 + ctx.seed + m.i("seed") * 7919)
+        val shape = m.i("shape")
+        val col2 = m.c("color2")
+        val stroke = paint.strokeWidth
+        val path = Path()
         val ah = area.height() + len
         val slant = kotlin.math.tan(wind)
         c.save(); c.clipRect(area)
@@ -1529,12 +1789,32 @@ abstract class Effects(val w: Int, val h: Int) {
             val f = frac(ph + ctx.t * falls)
             val y = area.top - len + f * ah
             val x = area.left + frac(x0 + (y - area.top) * slant / area.width().coerceAtLeast(1f)) * area.width()
-            c.drawLine(x, y, x - slant * len, y - len, paint)
+            val cc = if (Color.alpha(col2) > 0 && i % 2 == 1) col2 else col
+            paint.color = cc
+            when (shape) {
+                1 -> { paint.style = Paint.Style.FILL; c.drawCircle(x, y, stroke * 1.2f, paint) }
+                2 -> {
+                    // a drop: round below, pointed along the way it came
+                    paint.style = Paint.Style.FILL
+                    val r = stroke * 1.3f
+                    val tail = len * 0.6f
+                    path.reset()
+                    path.moveTo(x - slant * tail, y - tail)
+                    path.lineTo(x - r, y)
+                    path.quadTo(x - r, y + r * 1.3f, x, y + r * 1.3f)
+                    path.quadTo(x + r, y + r * 1.3f, x + r, y)
+                    path.close()
+                    c.drawPath(path, paint)
+                }
+                3 -> { paint.style = Paint.Style.FILL; MarkShapes.path(path, MarkShapes.SNOWFLAKE, x, y, stroke * 2.5f); c.drawPath(path, paint) }
+                else -> c.drawLine(x, y, x - slant * len, y - len, paint)
+            }
+            paint.style = Paint.Style.STROKE
             if (m.p("splash") > 0f && f > 0.9f) {
                 val sf = (f - 0.9f) / 0.1f
                 val sr = (0.004f + 0.02f * m.p("splash")) * ctx.unit * sf
                 val sa = paint.alpha
-                paint.alpha = (Color.alpha(col) * (1f - sf)).roundToInt()
+                paint.alpha = (Color.alpha(cc) * (1f - sf)).roundToInt()
                 c.drawOval(x - sr, area.bottom - sr * 0.35f - 2f, x + sr, area.bottom + sr * 0.35f - 2f, paint)
                 paint.alpha = sa
             }
@@ -1609,20 +1889,44 @@ abstract class Effects(val w: Int, val h: Int) {
         val n = m.i("count")
         val dt = 0.01f + m.p("spacing") * 0.06f
         val col = m.c("color")
+        val oldest = m.c("color2")
+        val hue = m.p("hue")
+        val ang = Math.toRadians(m.p("angle").toDouble())
+        val step = m.p("drift") * 0.12f * ctx.unit
+        val dx = (cos(ang) * step).toFloat(); val dy = (sin(ang) * step).toFloat()
+        val grow = m.p("grow") * 0.08f
+        val placed = step != 0f || grow != 0f
+        fun size(k: Int) = (1f + grow * k).coerceAtLeast(0.05f)
         fun strength(k: Int) = (255 * (1f - m.p("fade") * k / (n + 0.5f)).coerceIn(0.05f, 1f) * 0.8f).roundToInt()
-        val cm = if (Color.alpha(col) > 0) ColorMatrices.toward(col, Color.alpha(col) / 255f) else null
+        val plain = if (Color.alpha(col) > 0) ColorMatrices.toward(col, Color.alpha(col) / 255f) else null
+        // each ghost its own tint: toward the oldest color, around the color wheel
+        fun colors(k: Int): ColorMatrix? {
+            if (hue == 0f && Color.alpha(oldest) == 0) return plain
+            val tint = if (Color.alpha(oldest) == 0) col else lerpColor(if (Color.alpha(col) == 0) oldest and 0xFFFFFF else col, oldest, if (n <= 1) 1f else (k - 1) / (n - 1f))
+            return ColorMatrices.hueRotation(hue * k / n).apply { if (Color.alpha(tint) > 0) postConcat(ColorMatrices.toward(tint, Color.alpha(tint) / 255f)) }
+        }
+        // where a moved copy goes: grown about the middle, then pushed aside
+        fun at(mm: Matrix, k: Int) = if (!placed) mm else Matrix(mm).apply { postScale(size(k), size(k), ctx.center.x, ctx.center.y); postTranslate(dx * k, dy * k) }
         val move = ctx.moveTo
-        moved(ctx, (n downTo 1).toList(), false) { k -> move?.invoke(frac(ctx.t - k * dt))?.let { CopyAt(it, strength(k) / 255f, cm) } }
+        moved(ctx, (n downTo 1).toList(), false) { k -> move?.invoke(frac(ctx.t - k * dt))?.let { CopyAt(at(it, k), strength(k) / 255f, colors(k)) } }
             ?.let { it.draw(c, 0f, 0f, null); return Out.DRAWN_NO_CLIP }
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
-        if (cm != null) paint.colorFilter = ColorMatrixColorFilter(cm)
         val area = if (move != null) contentRect(ctx.layer) else null
         for (k in n downTo 1) {
             paint.alpha = strength(k)
+            paint.colorFilter = colors(k)?.let { ColorMatrixColorFilter(it) }
             val tt = frac(ctx.t - k * dt)
             // the layer as it is now (color, glow, afterimages…) where the element was; else the bare element
             val mm = move?.invoke(tt)
-            if (mm != null) drawMoved(c, ctx.layer, mm, area, paint) else base(tt, c, paint)
+            if (mm != null) drawMoved(c, ctx.layer, at(mm, k), area, paint)
+            else if (!placed) base(tt, c, paint)
+            else {
+                c.save()
+                c.translate(dx * k, dy * k)
+                c.scale(size(k), size(k), ctx.center.x, ctx.center.y)
+                base(tt, c, paint)
+                c.restore()
+            }
         }
         paint.colorFilter = null
         return Out.DRAWN_NO_CLIP
@@ -1637,10 +1941,10 @@ abstract class Effects(val w: Int, val h: Int) {
         val n = m.i("samples").coerceIn(2, 32)
         val win = m.p("shutter") * 0.08f
         if (win <= 0f) return Out.NONE
-        val centered = m.i("align") == 1
+        val align = m.i("align")
         val move = ctx.moveTo
         val each = (255f / n).roundToInt().coerceAtLeast(1)
-        fun time(k: Int): Float { val f = k / (n - 1f); return frac(ctx.t + if (centered) (f - 0.5f) * win else -f * win) }
+        fun time(k: Int): Float { val f = k / (n - 1f); return frac(ctx.t + when (align) { 1 -> (f - 0.5f) * win; 2 -> f * win; else -> -f * win }) }
         moved(ctx, (0 until n).toList(), true) { k -> move?.invoke(time(k))?.let { CopyAt(it, each / 255f) } }
             ?.let { it.draw(c, 0f, 0f, null); return Out.DRAWN_NO_CLIP }
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
@@ -1678,6 +1982,7 @@ abstract class Effects(val w: Int, val h: Int) {
         val dx = (cos(ang) * step).toFloat(); val dy = (sin(ang) * step).toFloat()
         val grow = m.p("grow") * 0.08f
         val additive = m.p("additive") > 0.5f
+        val spin = m.p("spin")
         val snap = floor(ctx.t * rate)
         fun time(k: Int) = if (frozen) frac((snap - k * gap) / rate) else frac(ctx.t - k * gap / rate.toFloat())
         fun size(k: Int) = (1f + grow * k).coerceAtLeast(0.05f)
@@ -1686,7 +1991,10 @@ abstract class Effects(val w: Int, val h: Int) {
         fun colors(k: Int) = ColorMatrices.hueRotation(hue * k / n).apply { postConcat(ColorMatrices.toward(color(k), tint)) }
         val once = moved(ctx, (n downTo 1).toList(), additive) { k ->
             ctx.moveTo?.invoke(time(k))?.let { mm ->
-                CopyAt(Matrix(mm).apply { postScale(size(k), size(k), ctx.center.x, ctx.center.y); postTranslate(dx * k, dy * k) }, strength(k) / 255f, colors(k))
+                CopyAt(Matrix(mm).apply {
+                    if (spin != 0f) postRotate(spin * k, ctx.center.x, ctx.center.y)
+                    postScale(size(k), size(k), ctx.center.x, ctx.center.y); postTranslate(dx * k, dy * k)
+                }, strength(k) / 255f, colors(k))
             }
         }
         val sl = once ?: scratchSurface().also { ss ->
@@ -1701,6 +2009,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 sc.save()
                 sc.translate(dx * k, dy * k)
                 sc.scale(size(k), size(k), ctx.center.x, ctx.center.y)
+                if (spin != 0f) sc.rotate(spin * k, ctx.center.x, ctx.center.y)
                 // the layer as it is now (color, glow, earlier effects) where the element was; else the bare element
                 val mm = ctx.moveTo?.invoke(tt)
                 if (mm != null) drawMoved(sc, ctx.layer, mm, area, paint) else base(tt, sc, paint)
@@ -1823,7 +2132,7 @@ abstract class Effects(val w: Int, val h: Int) {
             val barH = max(b.height() * 0.2f, ctx.unit * 0.08f)
             val top = min(ctx.frame.bottom - barH, b.bottom - barH * 0.6f) + jy * 0.5f
             paint.reset(); paint.isAntiAlias = true
-            paint.color = 0xFFD50000.toInt()
+            paint.color = m.c("color")
             c.drawRect(b.left + jx, top, b.right + jx, top + barH, paint)
             Captions.fitText(c, m.text, b.centerX() + jx, top + barH * 0.5f, b.width() * 0.92f, barH * 0.8f, 0xFFFFFFFF.toInt(), 0, 0f, paint)
         }
@@ -2293,10 +2602,17 @@ object Captions {
             3 -> { i, _, _ -> Triple(0f, size * 0.18f * sin(TAU * f + i * 0.6f), fill) }
             4 -> { i, _, _ -> Triple(0f, 0f, Color.HSVToColor(floatArrayOf(((i * 30f + 360f * f) % 360f), 0.85f, 1f))) }
             5 -> { i, _, _ -> Triple(0f, 0f, if (i < visible) fill else 0) }
+            6 -> { i, _, _ -> Triple(0f, -size * 0.3f * kotlin.math.abs(sin(PIF * (f * 2f - i * 0.15f))), fill) }
+            7 -> { i, _, _ ->
+                // one after another, then all away together
+                val v = ((f * 1.6f - i.toFloat() / total.coerceAtLeast(1)) * 4f).coerceIn(0f, 1f) * ((1f - f) * 8f).coerceIn(0f, 1f)
+                Triple(0f, 0f, if (v <= 0f) 0 else Color.argb((Color.alpha(fill) * v).toInt(), Color.red(fill), Color.green(fill), Color.blue(fill)))
+            }
             else -> null
         }
         c.save()
         c.scale(scale, scale, cx, cy)
+        if (m.p("tilt") != 0f) c.rotate(m.p("tilt"), cx, cy)
         fitText(c, text, cx, cy, w * 0.94f, size, fill, m.c("stroke"), size * 0.22f * m.p("outline"), paint, perChar)
         c.restore()
     }

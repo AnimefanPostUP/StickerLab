@@ -104,6 +104,8 @@ internal val decalVariants: List<FxFamily> = listOf(
         v("Flowers", SPARKLES, "shape" to 7, "size" to 0.6, "turn" to 0.5, colors = mapOf("color" to 0xFFFFB7CE)),
         v("Snow glints", SPARKLES, "shape" to 9, "turn" to 0.3, colors = mapOf("color" to 0xFFCFEFFF)),
         v("Magic rings", SPARKLES, "shape" to 6, "size" to 0.5, colors = mapOf("color" to 0xFFB46CFF)),
+        v("Orbiting ring", SPARKLES, "layout" to 1, "orbit" to 1, "count" to 16),
+        v("Two-color spiral", SPARKLES, "layout" to 2, "count" to 30, colors = mapOf("color2" to 0xFFFF6FD8)),
     ),
     family(
         HEARTS,
@@ -113,6 +115,7 @@ internal val decalVariants: List<FxFamily> = listOf(
         v("Flowers", HEARTS, "symbol" to 5),
         v("Paws", HEARTS, "symbol" to 9, colors = mapOf("color" to 0xFF8C5A3C)),
         v("Heart storm", HEARTS, "count" to 30, "spread" to 1.0, "speed" to 2),
+        v("Falling hearts", HEARTS, "angle" to 90, "count" to 12),
         v("Like pops", LIKE_POPS),
         v("Music notes", MUSIC_NOTES),
         v("Love letters", LOVE_LETTERS),

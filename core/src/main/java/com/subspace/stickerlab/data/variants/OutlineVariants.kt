@@ -18,6 +18,7 @@ internal val outlineVariants: List<FxFamily> = listOf(
         v("Sketchy", OUTLINE, "style" to 3, "speed" to 2),
         v("Rainbow line", OUTLINE, "style" to 2, "speed" to 1),
         v("Thick white", OUTLINE, "width" to 0.8f),
+        v("Two-tone sticker", OUTLINE, "width" to 0.45f, "second" to 0.2f),
         v("Thin black", OUTLINE, "width" to 0.12f, colors = mapOf("color" to 0xFF101014)),
     ),
     family(
@@ -115,6 +116,7 @@ internal val outlineVariants: List<FxFamily> = listOf(
         v("On the ground", SHADOW, "style" to 1, "distance" to 0.6f),
         v("Hard", SHADOW, "blur" to 0.0f, "strength" to 0.8f, "distance" to 0.45f),
         v("Far & soft", SHADOW, "distance" to 0.8f, "blur" to 0.9f),
+        v("Circling light", SHADOW, "speed" to 1, "distance" to 0.5f),
     ),
     family(
         LONG_SHADOW,

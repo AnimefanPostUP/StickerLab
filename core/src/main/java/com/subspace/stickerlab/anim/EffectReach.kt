@@ -1,9 +1,11 @@
 package com.subspace.stickerlab.anim
 
+import android.graphics.Color
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.VisualMod
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * How far (frame pixels) an element's effects can carry what is drawn at one place to another:
@@ -21,21 +23,27 @@ object EffectReach {
         return when (m.type) {
             // a Gaussian reaches about twice its radius before it fades out (sigma ≈ 0.58 r)
             ModType.BLUR -> if (m.i("kind") == 0) 2f * m.p("radius") * 0.06f * s else 0.12f * s
-            ModType.GLOW -> 2f * (1f + m.p("radius") * 0.08f * s)
-            ModType.OUTLINE -> m.p("width") * 0.04f * s * (if (m.i("style") != 0) 1.5f else 1f)
+            ModType.GLOW -> m.p("offset") * 0.1f * s + 2f * (1f + (if (Color.alpha(m.c("color2")) > 0) m.p("radius") * 2.2f + 0.3f else m.p("radius")) * 0.08f * s)
+            ModType.OUTLINE -> (m.p("width") * (if (m.i("style") != 0) 1.5f else 1f) + m.p("second")) * 0.04f * s
             ModType.SHADOW ->
-                if (m.i("style") == 1) 0.12f * s
-                else m.p("distance") * 0.1f * s + 2f * m.p("blur") * 0.05f * s
+                (if (m.i("style") == 1) 0.12f * s
+                else m.p("distance") * 0.1f * s + 2f * m.p("blur") * 0.05f * s) * max(1f, m.p("size")) + max(0f, m.p("size") - 1f) * 2f * half
             // jitter grows the split up to 1.2×
             ModType.RGB_SPLIT -> m.p("amount") * 0.04f * s * (if (m.i("speed") > 0) 1.2f else 1f)
             // scaled up to 1 + amount / 4 around its center: the far side of the frame moves most
-            ModType.ZOOM_BLUR -> m.p("amount") * 0.25f * s
+            ModType.ZOOM_BLUR -> m.p("amount") * 0.25f * s + abs(m.p("twist")) * 0.75f * half
             ModType.EXTRUDE -> m.p("depth") * 0.1f * s
             ModType.LONG_SHADOW -> m.p("length") * 0.6f * s
             ModType.FLAME_OUTLINE -> m.p("height") * 0.12f * s
             ModType.AFTERIMAGE -> {
                 val n = m.i("count")
-                m.p("drift") * 0.12f * s * n + abs(m.p("grow")) * 0.08f * n * half
+                // turned copies: the corners swing out (at most across the whole element)
+                val swing = if (m.p("spin") == 0f) 0f else min(2f, abs(m.p("spin")) * n * 0.01746f) * 1.42f * half
+                m.p("drift") * 0.12f * s * n + abs(m.p("grow")) * 0.08f * n * half + swing
+            }
+            ModType.TRAIL -> {
+                val n = m.i("count")
+                m.p("drift") * 0.12f * s * n + max(0f, m.p("grow")) * 0.08f * n * half
             }
             // its Effect stack nodes: the farthest one (each spreads its own image)
             // its Effect stack nodes (the farthest one), and how far the graph itself moves the picture

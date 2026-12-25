@@ -164,6 +164,12 @@ object LoopPeriod {
             if (speed == 0) { if (timelessNow(m)) continue else return null }
             if (m.type !in LOOPING) return null
             out += { p -> (speed.toLong() * p) % n == 0L }
+            if (m.type == ModType.SPARKLES) {
+                // their orbit and their color cycle run over the whole loop
+                val orbit = abs(m.i("orbit"))
+                if (orbit != 0) out += { p -> (orbit.toLong() * p) % n == 0L }
+                if (m.p("rainbow") > 0.5f) out += { p -> p % n == 0 }
+            }
         }
         return out
     }

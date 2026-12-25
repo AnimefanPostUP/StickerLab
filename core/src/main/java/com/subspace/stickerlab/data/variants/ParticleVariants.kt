@@ -73,6 +73,7 @@ internal val particleVariants: List<FxFamily> = listOf(
         RAIN,
         v("Drizzle", RAIN, "count" to 60, "length" to 0.12, "thickness" to 0.1, "angle" to 4),
         v("Storm", RAIN, "count" to 220, "angle" to 28, "length" to 0.6, "speed" to 4),
+        v("Teardrops", RAIN, "shape" to 2, "thickness" to 0.6, "count" to 50),
         v("Downpour", DOWNPOUR),
         v("Monsoon", MONSOON_STREAKS),
         v("Sunshower", SUN_SHOWER),
