@@ -213,6 +213,9 @@ class NodeFxTest {
             return render(VisualMod.create(ModType.NODE_FX).copy(graph = g, params = params + ("r.n" to 3f), colors = colors), 0f)
         }
         val red = 0xFFFF0000.toInt(); val green = 0xFF00FF00.toInt(); val blue = 0xFF0000FF.toInt()
+        // a see-through stop is see-through in the picture
+        val half = ramp(mapOf("r.s0" to 0f, "r.s1" to 0.5f, "r.s2" to 1f), mapOf("r.c0" to 0x00FF0000, "r.c1" to 0x0000FF00, "r.c2" to blue)).map { it ushr 24 }
+        assertTrue("${half.min()} ${half.max()}", half.min() == 0 && half.max() > 200)
         val a = ramp(mapOf("r.s0" to 0f, "r.s1" to 0.5f, "r.s2" to 1f), mapOf("r.c0" to red, "r.c1" to green, "r.c2" to blue))
         val b = ramp(mapOf("r.s0" to 1f, "r.s1" to 0.5f, "r.s2" to 0f), mapOf("r.c0" to blue, "r.c1" to green, "r.c2" to red))
         val y = 67

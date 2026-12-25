@@ -355,8 +355,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     }
     fun cancelColor() { colorReq?.let { it.apply(it.original, true) }; colorReq = null; eyedrop = null }
 
-    fun request(title: String, current: Int, swatches: List<Color>, path: String? = null, set: (AnimDoc, Int) -> AnimDoc) =
-        ColorRequest(title, current, swatches.map { it.toArgb() }, path) { c, final ->
+    fun request(title: String, current: Int, swatches: List<Color>, path: String? = null, alpha: Boolean = true, set: (AnimDoc, Int) -> AnimDoc) =
+        ColorRequest(title, current, swatches.map { it.toArgb() }, path, alpha = alpha) { c, final ->
             vm.update { set(it, c) }
             if (final) vm.commit()
         }
@@ -380,9 +380,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             }
         }
     }
-    val matteRequest = { request("Edge / background color", doc.output.matteArgb, MATTE_COLORS) { d, c -> d.copy(output = d.output.copy(matteArgb = c)) } }
+    val matteRequest = { request("Edge / background color", doc.output.matteArgb, MATTE_COLORS, alpha = false) { d, c -> d.copy(output = d.output.copy(matteArgb = c)) } }
     val customBgRequest = {
-        ColorRequest("Preview background", prefs.customBackgroundArgb, listOf(0xFF7E57C2.toInt(), 0xFF26A69A.toInt())) { c, _ ->
+        ColorRequest("Preview background", prefs.customBackgroundArgb, listOf(0xFF7E57C2.toInt(), 0xFF26A69A.toInt()), alpha = false) { c, _ ->
             vm.appPrefs.update { it.copy(customBackgroundArgb = c, background = com.subspace.stickerlab.data.PreviewBackground.CUSTOM) }
         }
     }
@@ -639,7 +639,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             },
                             onPick = { nx, ny ->
                                 val r = eyedrop ?: return@PreviewCanvas
-                                vm.sampleColor(nx, ny)?.let { c ->
+                                vm.sampleColor(nx, ny)?.let { r.sampled(it) }?.let { c ->
                                     eyedrop = null
                                     if (colorReq === r) { r.apply(c, false); colorCur = c } else r.apply(c, true)
                                 }
