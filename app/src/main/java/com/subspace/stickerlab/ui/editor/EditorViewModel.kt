@@ -384,7 +384,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** How far the Buffer nodes' passes are (0 to 1), before which no frame can be kept; -1 = none running. */
     private val _buffering = MutableStateFlow(-1f)
     val buffering: StateFlow<Float> = _buffering.asStateFlow()
-    private val _playing = MutableStateFlow(true)
+    /** A project opens paused. */
+    private val _playing = MutableStateFlow(false)
     val playing: StateFlow<Boolean> = _playing.asStateFlow()
     private val _blendFrame = MutableStateFlow<Int?>(null)
     /** The frame the blend menu's pictures show: where it was last paused (never yet: the one on screen when they were first asked for). */
@@ -671,6 +672,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val doc = LabStore.loadDoc(d)
                     val names = (LabStore.images(d) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
                     val imgs = names.mapNotNull { n -> runCatching { n to LabStore.loadImage(d, n) }.getOrNull() }.toMap()
+                    cameraKept = LabStore.cameraView(d)
                     Triple(imgs, doc, LabStore.meta(d))
                 }
             }
@@ -678,7 +680,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 setImages(imgs)
                 history.clear(); history += doc; historyPos = 0
                 val sel = doc.elements.lastOrNull { it.kind == ElementKind.STICKER }?.id
-                _ui.update { it.copy(loaded = true, doc = doc, title = meta.title, selectedId = sel) }
+                _ui.update { it.copy(loaded = true, doc = doc, title = meta.title, selectedId = sel, cameraView = cameraKept) }
                 updateSourceImage()
                 startLoop()
             }.onFailure { e -> _ui.update { it.copy(message = "Could not open: ${e.message}") } }
@@ -1850,7 +1852,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (needsDepth(el, name)) {
             depthBefore = _ui.value.doc.camera to _ui.value.cameraView
             update { d -> com.subspace.stickerlab.anim.DepthMotions.shownBy(d, name) }
-            setCameraView(true)
+            lookThroughCamera(true)
         }
         update { d -> d.updateElement(el.id) { it.copy(motion = it.motion.added(name)) } }
         _playing.value = true
@@ -1870,7 +1872,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun keepTry() {
         val t = _trying.value ?: return
         _trying.value = null
-        depthBefore?.let { (cam, _) -> if (!cam.visible || cam.lensValue("fov") <= 0f) tellDepthOn() }
+        depthBefore?.let { (cam, _) -> if (!cam.visible || cam.lensValue("fov") <= 0f) tellDepthOn(); setCameraView(true) }
         depthBefore = null
         com.subspace.stickerlab.anim.CpuTry.target = null
         commit()
@@ -1894,7 +1896,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         // a depth motion switched the camera's field of view on
         depthBefore?.let { (cam, view) ->
             update { d -> d.updateElement(AnimDoc.CAMERA_ID) { it.copy(visible = cam.visible, lens = cam.lens) } }
-            setCameraView(view)
+            lookThroughCamera(view)
         }
         depthBefore = null
     }
@@ -4852,7 +4854,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun clearExportDone() = _ui.update { it.copy(exportDone = null) }
 
     /** Preview through the camera on / off (exports always look through it). */
-    fun setCameraView(on: Boolean) = _ui.update { it.copy(cameraView = on, placing = if (on) null else it.placing) }
+    fun setCameraView(on: Boolean) {
+        lookThroughCamera(on)
+        cameraKept = on
+        dir?.let { d -> runCatching { LabStore.saveCameraView(d, on) } }
+    }
+
+    /** The camera view as the user left it: kept with the project. */
+    @Volatile private var cameraKept = false
+
+    /** The camera view for a while only (the Depth view, a motion being tried); [keptCameraView] goes back. */
+    fun lookThroughCamera(on: Boolean) = _ui.update { it.copy(cameraView = on, placing = if (on) null else it.placing) }
+    fun keptCameraView() { if (_ui.value.cameraView != cameraKept) lookThroughCamera(cameraKept) }
+
     fun clearMessage() = _ui.update { it.copy(message = null) }
     fun showMessage(m: String) = _ui.update { it.copy(message = m) }
 

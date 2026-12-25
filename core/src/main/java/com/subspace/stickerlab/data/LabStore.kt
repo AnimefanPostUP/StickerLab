@@ -32,6 +32,8 @@ object LabStore {
     const val DOC = "doc.json"
     const val META = "meta.json"
     const val THUMB = "thumb.png"
+    /** There while the editor's camera view is on ([cameraView]). */
+    const val CAMERA_VIEW = "camera.view"
     /** The whole loop, small and animated, for the home screen ([com.subspace.stickerlab.anim.PreviewGifs]). */
     const val PREVIEW_GIF = "thumb.gif"
     /** Imported stickers are scaled down to this edge (GIFs are rarely larger than 1024 px). */
@@ -94,6 +96,14 @@ object LabStore {
     fun loadDoc(d: File): AnimDoc = Migration.upgrade(
         runCatching { json.decodeFromString<AnimDoc>(File(d, DOC).readText()) }.getOrDefault(AnimDoc.NEW),
     )
+
+    /** Whether the editor previews project [d] through its camera: how it looks at it, not part of the document (no undo). */
+    fun cameraView(d: File): Boolean = File(d, CAMERA_VIEW).exists()
+
+    fun saveCameraView(d: File, on: Boolean) {
+        val f = File(d, CAMERA_VIEW)
+        if (on) f.createNewFile() else f.delete()
+    }
 
     /** Every picture of the project (sticker.png and the ones added later), by file name. */
     fun images(d: File): List<String> =

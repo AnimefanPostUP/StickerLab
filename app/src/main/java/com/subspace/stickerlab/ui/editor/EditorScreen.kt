@@ -251,8 +251,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var layersMode by rememberSaveable { mutableIntStateOf(0) }
     /** Element tab's view ([ELEMENT_TRANSFORM]…). */
     var elementPage by rememberSaveable { mutableIntStateOf(ELEMENT_TRANSFORM) }
-    // the Depth view previews through the camera (depth only shows there)
-    LaunchedEffect(layersMode, tab) { if (tab == EditorTab.LAYERS && layersMode == 1) vm.setCameraView(true) }
+    // the Depth view previews through the camera (depth only shows there); leaving it, the view is as it was left
+    val depthView = tab == EditorTab.LAYERS && layersMode == 1
+    var wasDepthView by remember { mutableStateOf(false) }
+    LaunchedEffect(depthView, ui.loaded) {
+        if (ui.loaded && depthView) vm.lookThroughCamera(true) else if (wasDepthView) vm.keptCameraView()
+        wasDepthView = depthView
+    }
     var propPath by remember { mutableStateOf<String?>(null) }
     var nodeEdit by remember { mutableStateOf<Pair<String, String>?>(null) }
     /** Where the node editor's top is (root px) while it is open: a locked preview fits above it. */
