@@ -561,7 +561,7 @@ fun GenReg.cameraFx() {
     val K = ModGroup.CAMERA
     fx(
         ModType.HANDHELD, "Handheld", K, "The gentle drift and sway of a camera held by hand.",
-        listOf(amount(def = 0.5f), speed("Detail", 1, 4, 1)),
+        listOf(amount(def = 0.5f), speed("Detail", 1, 4, 1), f("roll", "Roll", 0f, 8f, 1f, TrackHint.PLAIN, "×%.2f"), f("zoom", "Zoom drift", 0f, 1f, 0f)),
         // the same move the camera's view folds in (CameraMoves)
         draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Turn center", clip = false,
@@ -602,53 +602,66 @@ fun GenReg.cameraFx() {
     )
     fx(
         ModType.CRASH_ZOOM, "Crash zoom", K, "Zooms in with sudden jolts, step by step, then starts over.",
-        listOf(amount(def = 0.5f), n("steps", "Steps", 2, 5, 3, TrackHint.PLAIN), speed("Times / loop", 1, 4, 1)),
+        listOf(amount(def = 0.5f), n("steps", "Steps", 2, 5, 3, TrackHint.PLAIN), speed("Times / loop", 1, 4, 1),
+            ch("way", "Zoom", 0, "In", "Out"), f("turn", "Turn per step", -45f, 45f, 0f, TrackHint.ANGLE, "%.0f°"), f("jolt", "Jolt", 0f, 5f, 1f, TrackHint.PLAIN, "×%.2f")),
         // the same move the camera's view folds in (CameraMoves)
         draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Zoom center", clip = false,
     )
     fx(
         ModType.BARREL_ROLL, "Barrel roll", K, "A full roll of the camera with a little dip, then a rest.",
-        listOf(amount("Dip", 0.4f), speed("Rolls (±)", -4, 4, 1), f("hold", "Rest", 0f, 0.9f, 0.4f, TrackHint.WIDTH)),
+        listOf(amount("Dip", 0.4f), speed("Rolls (±)", -4, 4, 1), f("hold", "Rest", 0f, 0.9f, 0.4f, TrackHint.WIDTH),
+            n("turns", "Turns per roll", 1, 4, 1), f("swerve", "Swerve", -1f, 1f, 0f)),
         // the same move the camera's view folds in (CameraMoves)
         draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Turn center", clip = false,
     )
     fx(
         ModType.SURVEILLANCE_PAN, "Surveillance pan", K, "Pans slowly side to side, pausing at each end like a security camera.",
-        listOf(amount("Pan", 0.5f), speed("Pans", 1, 4, 1), f("hold", "Pause", 0f, 0.8f, 0.3f, TrackHint.WIDTH)),
+        listOf(amount("Pan", 0.5f), speed("Pans", 1, 4, 1), f("hold", "Pause", 0f, 0.8f, 0.3f, TrackHint.WIDTH),
+            ang("angle", "Direction", 0f), f("lean", "Lean at the ends", -30f, 30f, 0f, TrackHint.ANGLE, "%.0f°")),
         // the same move the camera's view folds in (CameraMoves)
         draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         clip = false,
     )
     fx(
         ModType.DUTCH_SWING, "Dutch tilt swing", K, "The camera tilts one way and the other.",
-        listOf(f("amount", "Tilt", 0f, 30f, 12f, TrackHint.ANGLE, "%.0f°"), speed("Swings", 1, 8, 1)),
+        listOf(f("amount", "Tilt", 0f, 30f, 12f, TrackHint.ANGLE, "%.0f°"), speed("Swings", 1, 8, 1),
+            f("lean", "Leans to", -45f, 45f, 0f, TrackHint.ANGLE, "%.0f°"), f("hold", "Pause at the ends", 0f, 0.9f, 0f, TrackHint.WIDTH), f("zoom", "Zoom in", 0f, 1f, 0f)),
         // the same move the camera's view folds in (CameraMoves)
         draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Turn center", clip = false,
     )
     fx(
         ModType.SPIN_ZOOM, "Spin zoom", K, "Spins around while zooming in and back out.",
-        listOf(amount("Zoom", 0.5f), speed("Spins (±)", -4, 4, 1)),
+        listOf(amount("Zoom", 0.5f), speed("Spins (±)", -4, 4, 1), ch("way", "Zoom goes", 0, "In", "Out"), ch("ease", "Turning", 0, "Steady", "Starts and stops")),
         // the same move the camera's view folds in (CameraMoves)
         draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Center", clip = false,
     )
     fx(
         ModType.STUTTER, "Stutter (low fps)", K, "Plays the element's motion in a few choppy poses (draws the bare element: effects above this one are left out).",
-        listOf(n("speed", "Poses / loop", 2, 24, 6, TrackHint.SPEED)),
+        listOf(n("speed", "Poses / loop", 2, 24, 6, TrackHint.SPEED), ch("order", "Plays", 0, "Forward", "Backward"), n("ghosts", "Ghosts of poses before", 0, 4, 0, TrackHint.PLAIN)),
         draw { c, p ->
             val db = ctx.drawBase ?: return@draw false
             val fps = n.coerceAtLeast(2)
-            p.reset(); p.isFilterBitmap = true; p.isAntiAlias = true
-            db(floor(t * fps) / fps, c, p); true
+            val back = i("order") == 1; val now = floor(t * fps).toInt()
+            // the pose of [k] steps ago
+            fun pose(k: Int, a: Float) {
+                val s = Math.floorMod(now - k, fps); val at = if (back) fps - 1 - s else s
+                p.reset(); p.isFilterBitmap = true; p.isAntiAlias = true
+                if (a < 1f) p.alpha = (a * 255f).toInt()
+                db(at.toFloat() / fps, c, p)
+            }
+            val g = i("ghosts")
+            for (k in g downTo 1) pose(k, 0.6f * (1f - k / (g + 1f)))
+            pose(0, 1f); true
         },
         clip = false,
     )
     fx(
         ModType.WALKING_CAM, "Walking cam", K, "The bob and sway of a camera carried while walking.",
-        listOf(amount(def = 0.5f), speed("Steps (pairs)", 1, 8, 2)),
+        listOf(amount(def = 0.5f), speed("Steps (pairs)", 1, 8, 2), f("sway", "Sway", 0f, 8f, 1f, TrackHint.PLAIN, "×%.2f"), f("bob", "Bob", 0f, 5f, 1f, TrackHint.PLAIN, "×%.2f")),
         // the same move the camera's view folds in (CameraMoves)
         draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Turn center", clip = false,
