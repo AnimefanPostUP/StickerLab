@@ -319,58 +319,64 @@ bool opf(float ix, float iy, float s) {
     float4 v = blockAvg(i * s, j * s, s);
     if (a8(v) < 100.0) return half4(0);
     float3 c8 = floor(v.rgb * 255.0 + 0.5);
-    float3 o = float3(c8.r > 120.0 ? 1.0 : 0.0, c8.g > 120.0 ? 1.0 : 0.0, c8.b > 120.0 ? 1.0 : 0.0);
+    float3 o = float3(c8.r > B.x ? 1.0 : 0.0, c8.g > B.x ? 1.0 : 0.0, c8.b > B.x ? 1.0 : 0.0);
+    if (A.w > 0.5) o = lum(v.rgb) * 255.0 > B.x ? ink.rgb : paper.rgb;
     if (A.y >= 0.0 && ghash(j * A.z + i, A.y, 0.0) < 0.08) o = float3(1.0) - o;
-    return o4(o, 1.0);""") { g ->
+    if (B.y > 0.5 && (mod(x, s) < B.z || mod(y, s) < B.z)) o = A.w > 0.5 ? paper.rgb : float3(0.0);
+    return o4(o, 1.0);""", "uniform float4 ink;\nuniform float4 paper;\n") { g ->
             val s = (3f + g.p("size") * 0.05f * g.u).toInt().coerceAtLeast(3)
-            f4("A", s.toFloat(), if (g.sp == 0) -1f else g.step(g.n * 2).toFloat(), ceil(g.w / s.toFloat()).coerceAtLeast(1f))
+            f4("A", s.toFloat(), if (g.sp == 0) -1f else g.step(g.n * 2).toFloat(), ceil(g.w / s.toFloat()).coerceAtLeast(1f), b(g.i("look") == 1))
+            f4("B", g.i("level").toFloat(), b(g.i("apart") == 1), max(1, s / 5).toFloat())
+            color4("ink", g.col("ink")); color4("paper", g.col("paper"))
         },
         ModType.DOT_MATRIX to Port("""
-    float s = A.x;
+    float s = A.x; if (C.y > 0.5 && mod(floor(y / s), 2.0) > 0.5) x = min(wh.x - 1.0, x + floor(s / 2.0));
     float4 v = blockAvg(floor(x / s) * s, floor(y / s) * s, s);
     if (a8(v) < 60.0) return half4(0);
     float lx = (mod(x, s) + 0.5) / s - 0.5; float ly = (mod(y, s) + 0.5) / s - 0.5;
-    float rr = 0.08 + 0.42 * sqrt(lum(v.rgb));
+    float rr = (0.08 + 0.42 * sqrt(lum(v.rgb))) * C.x;
     float e = sm(0.06, -0.06, cellSd(A.w, lx, ly, rr));
     float4 dt = A.y > 0.5 ? B : float4(sat(v.rgb, 1.25), 1.0);
-    if (A.z > 0.5) return o4(mix(float3(16.0, 16.0, 20.0) / 255.0, dt.rgb, e), mix(1.0, dt.a, e));
-    return o4(dt.rgb, floor(dt.a * 255.0 * clamp(e, 0.0, 1.0) + 0.5) / 255.0);""", CellShapes.AGSL) { g ->
+    if (A.z > 0.5) return o4(mix(board.rgb, dt.rgb, e), mix(board.a, dt.a, e));
+    return o4(dt.rgb, floor(dt.a * 255.0 * clamp(e, 0.0, 1.0) + 0.5) / 255.0);""", CellShapes.AGSL + "uniform float4 board;\n") { g ->
             f4("A", (3f + g.p("size") * 0.04f * g.u).toInt().coerceAtLeast(3).toFloat(), b(g.i("look") == 1), b(g.i("dark") == 1), g.i("shape").toFloat())
-            color4("B", g.col("color"))
+            f4("C", g.p("dot"), b(g.i("stagger") == 1))
+            color4("B", g.col("color")); color4("board", g.col("board"))
         },
         ModType.SPIN_BLUR to Port("""
     float dx = x + 0.5 - ctr.x; float dy = y + 0.5 - ctr.y;
     float4 acc = float4(0.0);
     for (int k = 0; k < 10; k++) {
-        float a = radians(A.x * (float(k) / 9.0 - 0.5)); float ca = cos(a); float sa = sin(a);
+        float a = radians(A.x * (float(k) / 9.0 - A.z)); float ca = cos(a); float sa = sin(a);
         acc += float4(content.eval(ctr + float2(dx * ca - dy * sa, dx * sa + dy * ca)));
     }
+    if (A.y > 0.0) acc = mix(float4(content.eval(p)) * 10.0, acc, sm(A.y * 0.6, A.y * 1.4, length(float2(dx, dy))));
     if (acc.a * 255.0 < 1.0) return half4(0);
     return o4(acc.rgb / acc.a, floor(acc.a * 255.0 / 10.0) / 255.0);""") { g ->
-            f4("A", g.amt * (if (g.sp == 0) 1f else g.pulse()))
+            f4("A", g.amt * (if (g.sp == 0) 1f else g.pulse()), g.p("inner") * g.rad, when (g.i("side")) { 1 -> 1f; 2 -> 0f; else -> 0.5f })
         },
         ModType.SIGNAL_LOSS to Port("""
-    float4 bd = float4(-1.0);
+    float4 bd = float4(-1.0); float v = A.z > 0.5 ? x : y;
     for (int k = 0; k < 8; k++) {
         if (float(k) >= A.x) break;
         float4 bk = bands[k];
-        if (y >= bk.x && y < bk.x + bk.y) { bd = bk; break; }
+        if (v >= bk.x && v < bk.x + bk.y) { bd = bk; break; }
     }
     if (bd.y < 0.0) return content.eval(p);
-    float4 s = at(tr(x - bd.z), y);
+    float4 s = A.z > 0.5 ? at(x, tr(y - bd.z)) : at(tr(x - bd.z), y);
     if (none(s)) return half4(0);
-    if (bd.w > 0.5) { float gg = ghash(x, y, A.y); return o4(float3(gg), s.a); }
+    if (bd.w > 0.5) { float gg = ghash(x, y, A.y); return o4(A.w > 0.5 ? float3(gg, ghash(x, y, A.y + 101.0), ghash(x, y, A.y + 202.0)) : float3(gg), s.a); }
     return o4(s.rgb, s.a);""", "uniform float4 bands[8];\n") { g ->
             val st = g.step(g.n); val nb = min(8, 2 + (g.amt * 6).toInt())
-            val arr = FloatArray(32)
+            val arr = FloatArray(32); val up = g.i("dir") == 1; val look = g.i("static")
             for (k in 0 until nb) {
-                arr[k * 4] = g.bounds.top + g.hash(st, k, 1) * g.bounds.height()
-                arr[k * 4 + 1] = (0.01f + 0.06f * g.hash(st, k, 2)) * g.u
+                arr[k * 4] = if (up) g.bounds.left + g.hash(st, k, 1) * g.bounds.width() else g.bounds.top + g.hash(st, k, 1) * g.bounds.height()
+                arr[k * 4 + 1] = (0.01f + 0.06f * g.hash(st, k, 2)) * g.u * g.p("thick")
                 arr[k * 4 + 2] = (g.hash(st, k, 3) - 0.5f) * 0.12f * g.u * g.amt
-                arr[k * 4 + 3] = b(g.hash(st, k, 4) < 0.5f)
+                arr[k * 4 + 3] = b(look != 2 && g.hash(st, k, 4) < 0.5f)
             }
             setFloatUniform("bands", arr)
-            f4("A", nb.toFloat(), st.toFloat())
+            f4("A", nb.toFloat(), st.toFloat(), b(up), b(look == 1))
         },
 
         // ---- GenFxColor ----

@@ -85,9 +85,9 @@ internal fun lcdPalette(screen: Int): IntArray = when (screen) {
 }
 
 /** A rounded speech-style bubble ([x0]..[x1], [y0]..[y1]) with a tail to ([tx], [ty]). */
-private fun bubble(path: Path, x0: Float, y0: Float, x1: Float, y1: Float, tx: Float, ty: Float) {
+private fun bubble(path: Path, x0: Float, y0: Float, x1: Float, y1: Float, tx: Float, ty: Float, round: Float = 0.45f) {
     path.reset()
-    val r = min(x1 - x0, y1 - y0) * 0.45f
+    val r = min(x1 - x0, y1 - y0) * round
     path.addRoundRect(RectF(x0, y0, x1, y1), r, r, Path.Direction.CW)
     val bx = (x0 + x1) / 2f; val tw = (x1 - x0) * 0.12f
     val tail = Path(); tail.moveTo(bx - tw, y1 - 1f); tail.lineTo(tx, ty); tail.lineTo(bx + tw, y1 - 1f); tail.close()
@@ -109,24 +109,40 @@ fun GenReg.fifthFx() {
     // ---- color -------------------------------------------------------------------------------------
     fx(
         ModType.INFRARED, "Infrared film", C, "False-color infrared: greens and bright parts glow pink and white, blues go dark (Pulses: the glow breathes).",
-        listOf(amount(def = 0.85f), speed("Pulses", 0, 8, 0)),
+        listOf(amount(def = 0.85f), speed("Pulses", 0, 8, 0),
+            ch("film", "Film", 0, "Pink", "Crimson", "Gold", "Black and white"), f("exposure", "Exposure", 0.3f, 2f, 1f, TrackHint.EXPOSURE, "×%.2f")),
         recolor {
+            val film = i("film"); val e = p("exposure")
             val k = amt * (if (sp == 0) 1f else 0.6f + 0.4f * pulse())
             PixFn { c, _, _ ->
                 val r = rf(c); val g = gf(c); val b = bf(c)
-                mixRgb(c, rgb(255, g * 1.05f + r * 0.25f, r * 0.55f + g * 0.2f, b * 0.45f + r * 0.3f), k)
+                val o = when (film) {
+                    1 -> rgb(255, (g * 1.1f + r * 0.3f) * e, (b * 0.5f + r * 0.12f) * e, b * 0.7f * e)
+                    2 -> rgb(255, (g + r * 0.3f) * e, (g * 0.75f + r * 0.15f) * e, b * 0.3f * e)
+                    3 -> { val v = (g * 0.75f + r * 0.55f - b * 0.25f) * e; rgb(255, v, v, v) }
+                    else -> rgb(255, (g * 1.05f + r * 0.25f) * e, (r * 0.55f + g * 0.2f) * e, (b * 0.45f + r * 0.3f) * e)
+                }
+                mixRgb(c, o, k)
             }
         },
     )
     fx(
         ModType.GRADIENT_SWEEP, "Gradient sweep", C, "A two-color gradient sliding across the element, keeping its shading.",
-        listOf(amount(def = 0.75f), ang(def = 30f), f("length", "Gradient length", 0.1f, 2f, 0.8f, TrackHint.WIDTH), speed("Sweeps", -6, 6, 1)),
+        listOf(amount(def = 0.75f), ang(def = 30f), f("length", "Gradient length", 0.1f, 2f, 0.8f, TrackHint.WIDTH), speed("Sweeps", -6, 6, 1),
+            ch("shape", "Shape", 0, "Straight", "Rings", "Fan"), f("blend", "Color blend", 0f, 1f, 1f, TrackHint.SOFTNESS)),
         recolor {
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
             val len = (p("length") * rad * 2f).coerceAtLeast(1f); val c1 = col("from"); val c2 = col("to")
+            val shape = i("shape"); val blend = p("blend"); val turns = max(1, Math.round(2f / p("length"))); val fan = p("angle") / 360f * turns
             PixFn { c, x, y ->
-                val q = fr((x * ca + y * sa) / len - sp * t)
-                val g = mix(c1, c2, if (q < 0.5f) q * 2f else 2f - q * 2f)
+                val q = fr((when (shape) {
+                    1 -> sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / len
+                    2 -> turnsOf(y - cy, x - cx) * turns + fan
+                    else -> (x * ca + y * sa) / len
+                }) - sp * t)
+                var gk = if (q < 0.5f) q * 2f else 2f - q * 2f
+                if (blend < 1f) gk = cl((gk - 0.5f) / max(0.02f, blend) + 0.5f)
+                val g = mix(c1, c2, gk)
                 val l = 0.35f + 0.9f * lum(c)
                 mixRgb(c, rgb(255, rf(g) * l, gf(g) * l, bf(g) * l), amt)
             }
@@ -163,22 +179,31 @@ fun GenReg.fifthFx() {
     // ---- filters -----------------------------------------------------------------------------------
     fx(
         ModType.CROSS_PROCESS, "Cross process", F, "Film developed in the wrong chemicals: punchy reds and greens, yellowed highlights, lifted blues.",
-        listOf(amount(def = 0.8f)),
+        listOf(amount(def = 0.8f),
+            ch("look", "Chemicals", 0, "Yellow highlights", "Green cast", "Magenta cast", "Cold blue"), f("bright", "Brightness", -0.5f, 0.5f, 0f, TrackHint.EXPOSURE)),
         recolor {
+            val look = i("look"); val br = p("bright")
             PixFn { c, _, _ ->
                 val r = rf(c); val g = gf(c); val b = bf(c)
-                mixRgb(c, rgb(255, sm(0.08f, 0.92f, r), lerp(g, sm(0.04f, 0.96f, g), 0.6f) * 1.04f, 0.22f + b * 0.5f), amt)
+                val o = when (look) {
+                    1 -> rgb(255, sm(0.1f, 1.05f, r) + br, 0.08f + sm(0f, 0.9f, g) * 0.95f + br, 0.12f + b * 0.55f + br)
+                    2 -> rgb(255, 0.06f + sm(0.02f, 0.88f, r) + br, sm(0.12f, 1.1f, g) * 0.9f + br, 0.24f + b * 0.7f + br)
+                    3 -> rgb(255, sm(0.1f, 1.1f, r) * 0.85f + br, sm(0.05f, 1f, g) * 0.95f + br, 0.3f + b * 0.7f + br)
+                    else -> rgb(255, sm(0.08f, 0.92f, r) + br, lerp(g, sm(0.04f, 0.96f, g), 0.6f) * 1.04f + br, 0.22f + b * 0.5f + br)
+                }
+                mixRgb(c, o, amt)
             }
         },
     )
     fx(
         ModType.BLEACH_BYPASS, "Bleach bypass", F, "Gritty movie look: half the color gone, contrast pushed hard.",
-        listOf(amount(def = 0.8f), f("contrast", "Contrast", 1f, 2f, 1.45f, TrackHint.EXPOSURE)),
+        listOf(amount(def = 0.8f), f("contrast", "Contrast", 1f, 2f, 1.45f, TrackHint.EXPOSURE),
+            f("color", "Color left", 0f, 1f, 0.4f, TrackHint.SATURATION), f("bright", "Brightness", -0.5f, 0.5f, 0f, TrackHint.EXPOSURE)),
         recolor {
-            val k = p("contrast")
+            val k = p("contrast"); val left = p("color"); val br = p("bright")
             PixFn { c, _, _ ->
-                val d = sat(c, 0.4f)
-                mixRgb(c, rgb(255, (rf(d) - 0.5f) * k + 0.5f, (gf(d) - 0.5f) * k + 0.5f, (bf(d) - 0.5f) * k + 0.5f), amt)
+                val d = sat(c, left)
+                mixRgb(c, rgb(255, (rf(d) - 0.5f) * k + 0.5f + br, (gf(d) - 0.5f) * k + 0.5f + br, (bf(d) - 0.5f) * k + 0.5f + br), amt)
             }
         },
     )
@@ -206,41 +231,50 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.TELETEXT, "Teletext", F, "Blocky pages of an old TV text service: big cells in eight hard colors (Blinks: some cells flash).",
-        listOf(size("Cell size", 0.35f), speed("Blinks", 0, 8, 0), seed()),
+        listOf(size("Cell size", 0.35f), speed("Blinks", 0, 8, 0), seed(),
+            ch("look", "Colors", 0, "Eight colors", "Two own colors"), n("level", "Brightness cut", 20, 235, 120, TrackHint.PLAIN), b("apart", "Separated blocks", false)),
         pass {
             val s = (3f + p("size") * 0.05f * u).toInt().coerceAtLeast(3); val st = if (sp == 0) -1 else step(n * 2)
+            val two = i("look") == 1; val lv = i("level"); val apart = i("apart") == 1; val gap = max(1, s / 5)
+            val ink = withA(col("ink"), 255); val paper = withA(col("paper"), 255)
             PassFn { src, dst ->
                 val (cellv, cw, chh) = cells(src, s)
                 val out = IntArray(cellv.size)
                 for (k in cellv.indices) {
                     val v = cellv[k]
                     if (A(v) < 100) continue
-                    var o = (0xFF shl 24) or (if (R(v) > 120) 0xFF0000 else 0) or (if (G(v) > 120) 0xFF00 else 0) or (if (B(v) > 120) 0xFF else 0)
+                    var o = if (two) (if (lum(v) * 255f > lv) ink else paper)
+                    else (0xFF shl 24) or (if (R(v) > lv) 0xFF0000 else 0) or (if (G(v) > lv) 0xFF00 else 0) or (if (B(v) > lv) 0xFF else 0)
                     if (st >= 0 && hash(k, st) < 0.08f) o = o xor 0xFFFFFF
                     out[k] = o
                 }
                 for (y in 0 until h) for (x in 0 until w) {
                     val j = y / s; val i = x / s
-                    if (j < chh) dst[y * w + x] = out[j * cw + i]
+                    if (j >= chh) continue
+                    var o = out[j * cw + i]
+                    if (apart && o != 0 && (x % s < gap || y % s < gap)) o = if (two) paper else 0xFF000000.toInt()
+                    dst[y * w + x] = o
                 }
             }
         },
+        colors = listOf(col("ink", "Text", 0xFFFFE94A), col("paper", "Page", 0xFF10207A)),
     )
     fx(
         ModType.CRT_CURVE, "CRT tube", D, "Seen on a curved old picture tube: bulging glass, dark corners, scanlines and a rolling bar.",
-        listOf(amount("Curve", 0.5f), f("lines", "Scanlines", 0f, 1f, 0.5f, TrackHint.OPACITY), speed("Rolls", 0, 6, 1)),
+        listOf(amount("Curve", 0.5f), f("lines", "Scanlines", 0f, 1f, 0.5f, TrackHint.OPACITY), speed("Rolls", 0, 6, 1),
+            f("spacing", "Line spacing", 0.5f, 5f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { k -> k("lines") > 0f }), f("corners", "Dark corners", 0f, 2.5f, 1f, TrackHint.OPACITY, "×%.2f"), f("bar", "Rolling bar", 0f, 4f, 1f, TrackHint.EXPOSURE, "×%.2f")),
         warp {
             val fr0 = frame; val fcx = fr0.centerX(); val fcy = fr0.centerY()
             val hw = (fr0.width() / 2f).coerceAtLeast(1f); val hh = (fr0.height() / 2f).coerceAtLeast(1f)
-            val k = amt * 0.25f; val ln = p("lines") * 0.3f; val lp = max(2f, u * 0.008f)
+            val k = amt * 0.25f; val ln = p("lines") * 0.3f; val lp = max(2f, u * 0.008f) * p("spacing"); val dk = p("corners"); val bk = p("bar")
             val roll = fr(sp * t)
             WarpFn { x, y, o ->
                 val nx = (x - fcx) / hw; val ny = (y - fcy) / hh
                 val r2 = nx * nx + ny * ny
                 val f = 1f + k * r2
                 o[0] = fcx + nx * hw / f; o[1] = fcy + ny * hh / f
-                val bar = if (sp == 0) 0f else 0.12f * exp(-((fr((y - fr0.top) / fr0.height().coerceAtLeast(1f) - roll + 1f) - 0.5f) * 8f).let { it * it })
-                o[3] = -ln * (0.5f + 0.5f * sin(PIF * y / lp)) - k * r2 * 0.6f + bar
+                val bar = if (sp == 0) 0f else bk * 0.12f * exp(-((fr((y - fr0.top) / fr0.height().coerceAtLeast(1f) - roll + 1f) - 0.5f) * 8f).let { it * it })
+                o[3] = -ln * (0.5f + 0.5f * sin(PIF * y / lp)) - k * r2 * 0.6f * dk + bar
             }
         },
         clip = false,
@@ -249,71 +283,88 @@ fun GenReg.fifthFx() {
     // ---- art styles --------------------------------------------------------------------------------
     fx(
         ModType.HEX_PIXELATE, "Hex pixels", S, "Rebuilt from flat hexagons (Breathes: the cells grow and shrink).",
-        listOf(size("Hexagon size", 0.3f), speed("Breathes", 0, 6, 0)),
+        listOf(size("Hexagon size", 0.3f), speed("Breathes", 0, 6, 0),
+            ch("shape", "Cells", 0, "Hexagons", "Squares", "Bricks", "Diamonds"), ang(def = 0f)),
         warp {
             val r = (1.5f + p("size") * 0.05f * u) * (if (sp == 0) 1f else 1f + 0.3f * osc(sp))
             val dx = r * 1.7320508f; val dy = r * 3f
-            WarpFn { x, y, o ->
-                val ax = floor(x / dx) * dx + dx / 2f; val ay = floor(y / dy) * dy + dy / 2f
-                val bx = floor((x - dx / 2f) / dx) * dx + dx; val by = floor((y - dy / 2f) / dy) * dy + dy
-                val da = (x - ax) * (x - ax) + (y - ay) * (y - ay); val db = (x - bx) * (x - bx) + (y - by) * (y - by)
-                if (da < db) { o[0] = ax; o[1] = ay } else { o[0] = bx; o[1] = by }
+            val shape = i("shape"); val turn = p("angle") * PIF / 180f + (if (shape == 3) PIF / 4f else 0f)
+            val ca = cos(turn); val sa = sin(turn); val sq = r * 1.8f; val turned = turn != 0f
+            WarpFn { x0, y0, o ->
+                val x = if (turned) x0 * ca + y0 * sa else x0; val y = if (turned) y0 * ca - x0 * sa else y0
+                if (shape == 0) {
+                    val ax = floor(x / dx) * dx + dx / 2f; val ay = floor(y / dy) * dy + dy / 2f
+                    val bx = floor((x - dx / 2f) / dx) * dx + dx; val by = floor((y - dy / 2f) / dy) * dy + dy
+                    val da = (x - ax) * (x - ax) + (y - ay) * (y - ay); val db = (x - bx) * (x - bx) + (y - by) * (y - by)
+                    if (da < db) { o[0] = ax; o[1] = ay } else { o[0] = bx; o[1] = by }
+                } else {
+                    val row = floor(y / sq); val wd = if (shape == 2) sq * 2f else sq
+                    val off = if (shape == 2 && row - 2f * floor(row / 2f) > 0.5f) wd / 2f else 0f
+                    o[0] = (floor((x - off) / wd) + 0.5f) * wd + off; o[1] = (row + 0.5f) * sq
+                }
+                if (turned) { val gx = o[0]; val gy = o[1]; o[0] = gx * ca - gy * sa; o[1] = gx * sa + gy * ca }
             }
         },
     )
     fx(
         ModType.PAPER_CUTOUT, "Paper cutout", S, "Cut from a few layers of colored paper, with a little paper grain (Boil: the grain changes).",
-        listOf(n("levels", "Paper layers", 2, 6, 4, TrackHint.PLAIN), f("grain", "Grain", 0f, 1f, 0.4f, TrackHint.NOISE), speed("Boil", 0, 12, 0)),
+        listOf(n("levels", "Paper layers", 2, 6, 4, TrackHint.PLAIN), f("grain", "Grain", 0f, 1f, 0.4f, TrackHint.NOISE), speed("Boil", 0, 12, 0),
+            f("sat", "Color", 0f, 2f, 1.15f, TrackHint.SATURATION), n("grainSize", "Grain size", 1, 8, 2, TrackHint.WIDTH).copy(visible = { k -> k("grain") > 0f })),
         recolor {
             val lv = i("levels"); val gr = p("grain") * 0.07f; val st = if (sp == 0) 0 else step(n * 2)
-            val hs = FloatArray(3)
+            val hs = FloatArray(3); val sk = p("sat"); val gs = i("grainSize")
             PixFn { c, x, y ->
                 hsv(c, hs)
                 val v = (floor(hs[2] * lv) + 0.5f) / lv
-                val o = fromHsv(hs[0], min(1f, hs[1] * 1.15f), v, A(c))
-                val g = (hash(x / 2, y / 2, st) - 0.5f) * gr
+                val o = fromHsv(hs[0], min(1f, hs[1] * sk), v, A(c))
+                val g = (hash(x / gs, y / gs, st) - 0.5f) * gr
                 rgb(A(c), rf(o) + g, gf(o) + g, bf(o) + g)
             }
         },
     )
     fx(
         ModType.DOT_MATRIX, "Dot matrix", S, "A board of round dots: brighter = bigger, each in its own color (or one color).",
-        listOf(size("Dot spacing", 0.3f), ch("look", "Dots", 0, "Own colors", "One color"), b("dark", "Dark board", true), ch("shape", "Shape", 0, "Round", "Square", "Diamond", "Hexagon", "Cross", "Ring", "Star", "Heart", "Triangle")),
+        listOf(size("Dot spacing", 0.3f), ch("look", "Dots", 0, "Own colors", "One color"), b("dark", "Dark board", true), ch("shape", "Shape", 0, "Round", "Square", "Diamond", "Hexagon", "Cross", "Ring", "Star", "Heart", "Triangle"),
+            f("dot", "Dot size", 0.4f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f"), b("stagger", "Staggered rows", false)),
         pass {
             val s = (3f + p("size") * 0.04f * u).toInt().coerceAtLeast(3); val one = i("look") == 1; val dk = i("dark") == 1
-            val dc = col("color"); val board = 0xFF101014.toInt(); val shape = i("shape")
+            val dc = col("color"); val board = col("board"); val ds = p("dot"); val stag = i("stagger") == 1; val shape = i("shape")
             PassFn { src, dst ->
                 val (cellv, cw, _) = cells(src, s)
                 for (y in 0 until h) for (x in 0 until w) {
-                    val v = cellv[(y / s) * cw + x / s]
+                    val x1 = if (stag && (y / s) % 2 == 1) min(w - 1, x + s / 2) else x
+                    val v = cellv[(y / s) * cw + x1 / s]
                     if (A(v) < 60) continue
-                    val lx = (x % s + 0.5f) / s - 0.5f; val ly = (y % s + 0.5f) / s - 0.5f
-                    val rr = 0.08f + 0.42f * sqrt(lum(v))
+                    val lx = (x1 % s + 0.5f) / s - 0.5f; val ly = (y % s + 0.5f) / s - 0.5f
+                    val rr = (0.08f + 0.42f * sqrt(lum(v))) * ds
                     val e = sm(0.06f, -0.06f, CellShapes.sd(shape, lx, ly, rr))
                     val dot = if (one) dc else withA(sat(v, 1.25f), 255)
                     dst[y * w + x] = if (dk) mix(board, dot, e) else fade(dot, e)
                 }
             }
         },
-        colors = listOf(col("color", "Dot color", 0xFFFFB020)),
+        colors = listOf(col("color", "Dot color", 0xFFFFB020), col("board", "Board", 0xFF101014)),
     )
 
     // ---- outline, glow & shadow --------------------------------------------------------------------
     fx(
         ModType.DOUBLE_OUTLINE, "Double outline", L, "Two borders around the shape, one inside the other (Swaps: the colors trade places).",
-        listOf(f("width", "Inner width", 0f, 1f, 0.3f, TrackHint.WIDTH), f("width2", "Outer width", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Swaps", 0, 8, 0)),
+        listOf(f("width", "Inner width", 0f, 1f, 0.3f, TrackHint.WIDTH), f("width2", "Outer width", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Swaps", 0, 8, 0),
+            f("gap", "Gap", 0f, 1f, 0f, TrackHint.WIDTH), f("soft", "Soft outer edge", 0f, 1f, 0f, TrackHint.SOFTNESS)),
         pass {
             val w1 = p("width") * 0.03f * u; val w2 = p("width2") * 0.03f * u
+            val gp = p("gap") * 0.03f * u; val end = w1 + gp + w2; val sf = 1f + p("soft") * w2
             if (w1 + w2 < 0.3f) return@pass null
             val swap = sp != 0 && step(n * 2) % 2 == 1
             val c1 = if (swap) col("outer") else col("inner"); val c2 = if (swap) col("inner") else col("outer")
             PassFn { src, dst ->
-                val d = Px.distance(src, w, h, outside = true, cap = w1 + w2 + 3f)
+                val d = Px.distance(src, w, h, outside = true, cap = end + 3f)
                 for (i in src.indices) {
                     val dd = d[i]
                     val ring = when {
                         dd <= w1 -> c1
-                        dd <= w1 + w2 + 0.5f -> fade(c2, cl(w1 + w2 + 1f - dd))
+                        gp > 0f && dd <= w1 + 0.5f * gp -> fade(c1, cl(w1 + 1f - dd))
+                        dd <= end + 0.5f -> fade(c2, cl((end + 1f - dd) / sf) * (if (gp > 0f) cl(dd - w1 - gp + 1f) else 1f))
                         else -> 0
                     }
                     dst[i] = over(src[i], ring)
@@ -345,15 +396,19 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.OFFSET_OUTLINE, "Misprint outline", L, "Two colored silhouettes slipped out of register behind the element, like a cheap print (Jitters: they jump).",
-        listOf(f("distance", "Offset", 0f, 1f, 0.35f, TrackHint.WIDTH), ang(def = 45f), speed("Jitters", 0, 12, 0)),
+        listOf(f("distance", "Offset", 0f, 1f, 0.35f, TrackHint.WIDTH), ang(def = 45f), speed("Jitters", 0, 12, 0),
+            n("copies", "Copies on each side", 1, 5, 1, TrackHint.PLAIN), ang("between", "Angle between", 180f)),
         draw { c, p ->
             val d = p("distance") * 0.04f * u
             val a = Math.toRadians(p("angle").toDouble())
             var dx = cos(a).toFloat() * d; var dy = sin(a).toFloat() * d
             if (sp != 0) { val st = step(n * 2); dx *= 0.5f + hash(st, 1); dy *= 0.5f + hash(st, 2) }
+            val nc = i("copies"); val th = (p("between") - 180f) * PIF / 180f; val tc = cos(th); val ts = sin(th)
             val mk = fx.alphaMask(ctx.layer, 0f)
-            fx.drawTinted(c, mk, -dx, -dy, col("a"), A(col("a")))
-            fx.drawTinted(c, mk, dx, dy, col("b"), A(col("b")))
+            for (k in nc downTo 1) {
+                fx.drawTinted(c, mk, -dx * k, -dy * k, col("a"), A(col("a")))
+                fx.drawTinted(c, mk, (dx * tc - dy * ts) * k, (dx * ts + dy * tc) * k, col("b"), A(col("b")))
+            }
             layerDraw(c, p); true
         },
         colors = listOf(col("a", "First", 0xFF00C2FF), col("b", "Second", 0xFFFF2E88)), clip = false,
@@ -495,12 +550,14 @@ fun GenReg.fifthFx() {
     // ---- blur & echoes -----------------------------------------------------------------------------
     fx(
         ModType.SPIN_BLUR, "Spin blur", D, "Blurred around the anchor as if spinning fast (Pulses: the spin speeds up and slows).",
-        listOf(f("amount", "Angle", 0f, 60f, 15f, TrackHint.ANGLE, "%.0f°"), speed("Pulses", 0, 8, 0)),
+        listOf(f("amount", "Angle", 0f, 60f, 15f, TrackHint.ANGLE, "%.0f°"), speed("Pulses", 0, 8, 0),
+            ch("side", "Smears", 0, "Both ways", "Clockwise", "Counterclockwise"), f("inner", "Sharp middle", 0f, 1f, 0f, TrackHint.WIDTH)),
         pass {
             val deg = amt * (if (sp == 0) 1f else pulse())
             if (deg < 0.3f) return@pass null
+            val lead = when (i("side")) { 1 -> 1f; 2 -> 0f; else -> 0.5f }; val inner = p("inner") * rad
             val nS = 10; val cs = FloatArray(nS); val sn = FloatArray(nS)
-            for (k in 0 until nS) { val a = Math.toRadians((deg * (k / (nS - 1f) - 0.5f)).toDouble()); cs[k] = cos(a).toFloat(); sn[k] = sin(a).toFloat() }
+            for (k in 0 until nS) { val a = Math.toRadians((deg * (k / (nS - 1f) - lead)).toDouble()); cs[k] = cos(a).toFloat(); sn[k] = sin(a).toFloat() }
             PassFn { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     var sa = 0f; var sr = 0f; var sg = 0f; var sb = 0f
@@ -508,6 +565,11 @@ fun GenReg.fifthFx() {
                     for (k in 0 until nS) {
                         val v = sample(src, cx + dx * cs[k] - dy * sn[k], cy + dx * sn[k] + dy * cs[k])
                         val al = A(v).toFloat(); sa += al; sr += R(v) * al; sg += G(v) * al; sb += B(v) * al
+                    }
+                    if (inner > 0f) {
+                        // the middle stays as it is, over a soft border
+                        val q = sm(inner * 0.6f, inner * 1.4f, sqrt(dx * dx + dy * dy)); val s0 = src[y * w + x]; val a0 = A(s0) * nS * (1f - q)
+                        sa = sa * q + a0; sr = sr * q + R(s0) * a0; sg = sg * q + G(s0) * a0; sb = sb * q + B(s0) * a0
                     }
                     if (sa < 1f) continue
                     dst[y * w + x] = rgb((sa / nS).toInt(), sr / sa / 255f, sg / sa / 255f, sb / sa / 255f)
@@ -540,23 +602,26 @@ fun GenReg.fifthFx() {
     // ---- glitch ------------------------------------------------------------------------------------
     fx(
         ModType.SIGNAL_LOSS, "Signal loss", D, "The picture breaks up: bands of static and rows torn sideways.",
-        listOf(amount(def = 0.5f), speed("Glitches / loop", 1, 24, 8), seed()),
+        listOf(amount(def = 0.5f), speed("Glitches / loop", 1, 24, 8), seed(),
+            ch("dir", "Bands", 0, "Across", "Upright"), ch("static", "Static", 0, "Gray", "Colored", "None"), f("thick", "Band width", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
             val st = step(n); val bands = 2 + (amt * 6).toInt()
-            val by = FloatArray(bands) { bounds.top + hash(st, it, 1) * bounds.height() }
-            val bh = FloatArray(bands) { (0.01f + 0.06f * hash(st, it, 2)) * u }
+            val up = i("dir") == 1; val look = i("static"); val th = p("thick")
+            val by = FloatArray(bands) { if (up) bounds.left + hash(st, it, 1) * bounds.width() else bounds.top + hash(st, it, 1) * bounds.height() }
+            val bh = FloatArray(bands) { (0.01f + 0.06f * hash(st, it, 2)) * u * th }
             val shift = FloatArray(bands) { (hash(st, it, 3) - 0.5f) * 0.12f * u * amt }
-            val stat = BooleanArray(bands) { hash(st, it, 4) < 0.5f }
+            val stat = BooleanArray(bands) { look != 2 && hash(st, it, 4) < 0.5f }
             PassFn { src, dst ->
                 for (y in 0 until h) {
                     var band = -1
-                    for (k in 0 until bands) if (y >= by[k] && y < by[k] + bh[k]) { band = k; break }
+                    for (k in 0 until bands) if (!up) if (y >= by[k] && y < by[k] + bh[k]) { band = k; break }
                     for (x in 0 until w) {
+                        if (up) { band = -1; for (k in 0 until bands) if (x >= by[k] && x < by[k] + bh[k]) { band = k; break } }
                         val i = y * w + x
                         if (band < 0) { dst[i] = src[i]; continue }
-                        val s = at(src, (x - shift[band]).toInt(), y)
+                        val s = if (up) at(src, x, (y - shift[band]).toInt()) else at(src, (x - shift[band]).toInt(), y)
                         if (A(s) == 0) continue
-                        dst[i] = if (stat[band]) { val g = hash(x, y, st); withA(rgb(255, g, g, g), A(s)) } else s
+                        dst[i] = if (stat[band]) { val g = hash(x, y, st); withA(if (look == 1) rgb(255, g, hash(x, y, st + 101), hash(x, y, st + 202)) else rgb(255, g, g, g), A(s)) } else s
                     }
                 }
             }
@@ -564,12 +629,25 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.BIT_CRUSH, "Bit crush", D, "Colors crushed to a few bits per channel, the depth jumping around (Changes: how often).",
-        listOf(n("bits", "Bits (fewest)", 1, 6, 2, TrackHint.PLAIN), amount(def = 1f), speed("Changes / loop", 0, 24, 6), seed()),
+        listOf(n("bits", "Bits (fewest)", 1, 6, 2, TrackHint.PLAIN), amount(def = 1f), speed("Changes / loop", 0, 24, 6), seed(),
+            ch("channels", "Crushes", 0, "Every color", "Brightness only", "Red", "Green", "Blue"), f("dither", "Dither", 0f, 1f, 0f, TrackHint.NOISE)),
         recolor {
             val lo = i("bits"); val b = if (sp == 0) lo else lo + (hash(step(n), 7) * (7 - lo)).toInt()
             val lv = ((1 shl b.coerceIn(1, 7)) - 1).toFloat()
+            val which = i("channels"); val dt = p("dither") * 0.5f
             fun q(v: Float) = Math.round(v * lv) / lv
-            PixFn { c, _, _ -> mixRgb(c, rgb(255, q(rf(c)), q(gf(c)), q(bf(c))), amt) }
+            PixFn { c, x, y ->
+                // (a checkered push up and down before the rounding)
+                val o = if (dt > 0f) ((x + y) and 1) * dt / lv - dt * 0.5f / lv else 0f
+                val r = rf(c) + o; val g = gf(c) + o; val b0 = bf(c) + o
+                mixRgb(c, when (which) {
+                    1 -> { val l = lum(c); val k = if (l > 0.001f) q(l + o) / l else 0f; rgb(255, rf(c) * k, gf(c) * k, bf(c) * k) }
+                    2 -> rgb(255, q(r), gf(c), bf(c))
+                    3 -> rgb(255, rf(c), q(g), bf(c))
+                    4 -> rgb(255, rf(c), gf(c), q(b0))
+                    else -> rgb(255, q(r), q(g), q(b0))
+                }, amt)
+            }
         },
     )
     fx(
@@ -802,17 +880,40 @@ fun GenReg.fifthFx() {
     // ---- decals ------------------------------------------------------------------------------------
     fx(
         ModType.SPEECH_BUBBLE, "Speech bubble", R, "A comic speech bubble with your text, popping up beside the head.",
-        listOf(size("Bubble size", 0.5f), f("side", "Side", -1f, 1f, 1f, TrackHint.WIDTH), speed("Bobs", 0, 4, 1), lineW(), lineSoft()),
+        listOf(size("Bubble size", 0.5f), f("side", "Side", -1f, 1f, 1f, TrackHint.WIDTH), speed("Bobs", 0, 4, 1), lineW(), lineSoft(),
+            ch("look", "Shape", 0, "Rounded", "Square", "Thought", "Shout"), f("height", "Height", -1f, 2f, 0f), f("textSize", "Text size", 0.5f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f")),
         draw { c, p ->
             val hd = anchorAt(0.5f, 0.1f); val s = rad * (0.35f + p("size") * 0.6f)
             val sd = p("side"); val bob = if (sp == 0) 0f else s * 0.04f * osc(sp)
-            val bx = hd.x + sd * s * 0.9f; val by = hd.y - s * 0.75f + bob
+            val bx = hd.x + sd * s * 0.9f; val by = hd.y - s * 0.75f - s * p("height") * 0.5f + bob
             val path = Path()
-            bubble(path, bx - s * 0.7f, by - s * 0.32f, bx + s * 0.7f, by + s * 0.32f, hd.x + sd * s * 0.2f, hd.y - s * 0.12f)
+            val tx = hd.x + sd * s * 0.2f; val ty = hd.y - s * 0.12f
+            when (i("look")) {
+                1 -> bubble(path, bx - s * 0.7f, by - s * 0.32f, bx + s * 0.7f, by + s * 0.32f, tx, ty, 0.04f)
+                2 -> {
+                    // an oval with small ones leading to the head
+                    path.addOval(RectF(bx - s * 0.78f, by - s * 0.38f, bx + s * 0.78f, by + s * 0.38f), Path.Direction.CW)
+                    for (k in 1..2) {
+                        val q = k / 2f; val yy = by + s * 0.44f + (ty - by - s * 0.44f) * q; val r = s * (0.11f - 0.035f * k)
+                        path.addCircle(lerp(bx, tx, q), yy, r, Path.Direction.CW)
+                    }
+                }
+                3 -> {
+                    for (k in 0 until 32) {
+                        val a = TAU * k / 32f; val q = if (k % 2 == 0) 1f else 0.76f
+                        val px = bx + s * 0.95f * q * cos(a); val py = by + s * 0.55f * q * sin(a)
+                        if (k == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                    path.close()
+                    val tail = Path(); tail.moveTo(bx - s * 0.17f, by + s * 0.3f); tail.lineTo(tx, ty); tail.lineTo(bx + s * 0.17f, by + s * 0.3f); tail.close()
+                    path.op(tail, Path.Op.UNION)
+                }
+                else -> bubble(path, bx - s * 0.7f, by - s * 0.32f, bx + s * 0.7f, by + s * 0.32f, tx, ty)
+            }
             fill(p, col("fill")); c.drawPath(path, p)
             stroke(p, col("ink"), s * 0.05f); c.drawPath(path, p)
             val txt = m.text.ifEmpty { " " }
-            val ts = min(s * 0.3f, s * 2.4f / max(4, txt.length))
+            val ts = min(s * 0.3f, s * 2.4f / max(4, txt.length)) * p("textSize")
             text(c, p, txt, bx, by, ts, col("ink"))
             true
         },
@@ -898,13 +999,21 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.CAT_EARS, "Cat ears", R, "Pointy cat ears on the head, twitching now and then.",
-        listOf(size("Ear size", 0.4f), f("gap", "Ear distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Twitches", 0, 6, 2)),
+        listOf(size("Ear size", 0.4f), f("gap", "Ear distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Twitches", 0, 6, 2),
+            ch("kind", "Ears", 0, "Cat", "Bear", "Bunny"), f("lean", "Lean outward", -30f, 60f, 10f, TrackHint.ANGLE, "%.0f°")),
         draw { c, p ->
-            val hd = anchorAt(0.5f, 0.04f); val s = rad * (0.12f + p("size") * 0.3f); val g = bounds.width() * (0.12f + p("gap") * 0.25f)
+            val hd = anchorAt(0.5f, 0.04f); val s = rad * (0.12f + p("size") * 0.3f); val kind = i("kind"); val lean = p("lean"); val g = bounds.width() * (0.12f + p("gap") * 0.25f)
             for ((ix, side) in listOf(-1f, 1f).withIndex()) {
                 val tw = if (sp == 0) 0f else 14f * bump01(fr(sp * t + ix * 0.37f), 0.0f, 0.12f)
                 val bx = hd.x + side * g
-                c.save(); c.rotate(side * (10f + tw), bx, hd.y)
+                c.save(); c.rotate(side * (lean + tw), bx, hd.y)
+                if (kind != 0) {
+                    // round or long ones, with the same inside
+                    val hh = if (kind == 1) s * 0.8f else s * 1.9f; val ww = if (kind == 1) s * 0.42f else s * 0.3f; val yb = hd.y + s * 0.15f
+                    fill(p, col("fur")); c.drawOval(RectF(bx - ww, yb - hh, bx + ww, yb), p)
+                    fill(p, col("inner")); c.drawOval(RectF(bx - ww * 0.55f, yb - hh * 0.82f, bx + ww * 0.55f, yb - hh * 0.2f), p)
+                    c.restore(); continue
+                }
                 val o = Path(); o.moveTo(bx - s * 0.5f, hd.y + s * 0.15f); o.lineTo(bx + side * s * 0.15f, hd.y - s * 0.95f); o.lineTo(bx + s * 0.5f, hd.y + s * 0.15f); o.close()
                 fill(p, col("fur")); c.drawPath(o, p)
                 val i0 = Path(); i0.moveTo(bx - s * 0.27f, hd.y + s * 0.05f); i0.lineTo(bx + side * s * 0.1f, hd.y - s * 0.6f); i0.lineTo(bx + s * 0.27f, hd.y + s * 0.05f); i0.close()

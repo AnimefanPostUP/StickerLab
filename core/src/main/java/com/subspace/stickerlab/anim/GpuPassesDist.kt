@@ -32,14 +32,16 @@ half4 overRing(float4 s, float4 c, float k) {
     float dd = dist(x, y);
     float w1 = A.x; float w2 = A.y;
     if (dd <= w1) return overRing(s, c1, 1.0);
-    if (dd <= w1 + w2 + 0.5) return overRing(s, c2, w1 + w2 + 1.0 - dd);
+    if (A.z > 0.0 && dd <= w1 + 0.5 * A.z) return overRing(s, c1, w1 + 1.0 - dd);
+    float end = w1 + A.z + w2;
+    if (dd <= end + 0.5) return overRing(s, c2, clamp((end + 1.0 - dd) / A.w, 0.0, 1.0) * (A.z > 0.0 ? clamp(dd - w1 - A.z + 1.0, 0.0, 1.0) : 1.0));
     return half4(s);""", "uniform float4 c1;\nuniform float4 c2;\n$OVER") { g ->
             val w1 = g.p("width") * 0.03f * g.u; val w2 = g.p("width2") * 0.03f * g.u
             val swap = g.sp != 0 && g.step(g.n * 2) % 2 == 1
-            f4("A", w1, w2)
+            f4("A", w1, w2, g.p("gap") * 0.03f * g.u, 1f + g.p("soft") * w2)
             color4("c1", if (swap) g.col("outer") else g.col("inner"))
             color4("c2", if (swap) g.col("inner") else g.col("outer"))
-        }, outside = true) { p("width") * 0.03f * u + p("width2") * 0.03f * u + 3f },
+        }, outside = true) { p("width") * 0.03f * u + p("width2") * 0.03f * u + p("gap") * 0.03f * u + 3f },
         ModType.MARCHING_ANTS to DistPort(Port("""
     float4 s = float4(content.eval(p));
     float dd = dist(x, y);

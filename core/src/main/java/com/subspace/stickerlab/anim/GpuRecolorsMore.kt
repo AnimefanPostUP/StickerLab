@@ -41,16 +41,27 @@ float4 grad3(float v, float4 a, float4 b, float4 c) { return v < 0.5 ? mix(a, b,
         // ---- GenFx5 ----
         ModType.INFRARED to rc("""
     float3 q = c.rgb;
-    return mixRgb(c, float3(q.g * 1.05 + q.r * 0.25, q.r * 0.55 + q.g * 0.2, q.b * 0.45 + q.r * 0.3), A.x);""") { g ->
-            f4("A", g.amt * (if (g.sp == 0) 1f else 0.6f + 0.4f * g.pulse()))
+    float3 o = float3(q.g * 1.05 + q.r * 0.25, q.r * 0.55 + q.g * 0.2, q.b * 0.45 + q.r * 0.3);
+    if (A.y > 2.5) o = float3(q.g * 0.75 + q.r * 0.55 - q.b * 0.25);
+    else if (A.y > 1.5) o = float3(q.g + q.r * 0.3, q.g * 0.75 + q.r * 0.15, q.b * 0.3);
+    else if (A.y > 0.5) o = float3(q.g * 1.1 + q.r * 0.3, q.b * 0.5 + q.r * 0.12, q.b * 0.7);
+    return mixRgb(c, o * A.z, A.x);""") { g ->
+            f4("A", g.amt * (if (g.sp == 0) 1f else 0.6f + 0.4f * g.pulse()), g.i("film").toFloat(), g.p("exposure"))
         },
         ModType.GRADIENT_SWEEP to rc("""
-    float q = fract((x * A.x + y * A.y) / A.z - A.w);
-    float4 gc = mix(c1, c2, q < 0.5 ? q * 2.0 : 2.0 - q * 2.0);
+    float q = (x * A.x + y * A.y) / A.z;
+    if (B.x > 1.5) q = turnsOf(y - ctr.y, x - ctr.x) * B.z + B.w;
+    else if (B.x > 0.5) q = length(float2(x, y) - ctr) / A.z;
+    q = fract(q - A.w);
+    float gk = q < 0.5 ? q * 2.0 : 2.0 - q * 2.0;
+    if (B.y < 1.0) gk = clamp((gk - 0.5) / max(0.02, B.y) + 0.5, 0.0, 1.0);
+    float4 gc = mix(c1, c2, gk);
     float l = 0.35 + 0.9 * lum(c.rgb);
     return mixRgb(c, gc.rgb * l, amt);""", "uniform float4 c1;\nuniform float4 c2;\n") { g ->
             val a = Math.toRadians(g.p("angle").toDouble())
             f4("A", cos(a).toFloat(), sin(a).toFloat(), (g.p("length") * g.rad * 2f).coerceAtLeast(1f), g.sp * g.t)
+            val turns = max(1, Math.round(2f / g.p("length")))
+            f4("B", g.i("shape").toFloat(), g.p("blend"), turns.toFloat(), g.p("angle") / 360f * turns)
             color4("c1", g.col("from")); color4("c2", g.col("to"))
         },
         ModType.BLACKLIGHT to rc("""
@@ -70,22 +81,33 @@ float4 grad3(float v, float4 a, float4 b, float4 c) { return v < 0.5 ? mix(a, b,
         },
         ModType.CROSS_PROCESS to rc("""
     float3 q = c.rgb;
-    return mixRgb(c, float3(sm(0.08, 0.92, q.r), mix(q.g, sm(0.04, 0.96, q.g), 0.6) * 1.04, 0.22 + q.b * 0.5), amt);"""),
+    float3 o = float3(sm(0.08, 0.92, q.r), mix(q.g, sm(0.04, 0.96, q.g), 0.6) * 1.04, 0.22 + q.b * 0.5);
+    if (A.x > 2.5) o = float3(sm(0.1, 1.1, q.r) * 0.85, sm(0.05, 1.0, q.g) * 0.95, 0.3 + q.b * 0.7);
+    else if (A.x > 1.5) o = float3(0.06 + sm(0.02, 0.88, q.r), sm(0.12, 1.1, q.g) * 0.9, 0.24 + q.b * 0.7);
+    else if (A.x > 0.5) o = float3(sm(0.1, 1.05, q.r), 0.08 + sm(0.0, 0.9, q.g) * 0.95, 0.12 + q.b * 0.55);
+    return mixRgb(c, o + A.y, amt);""") { g -> f4("A", g.i("look").toFloat(), g.p("bright")) },
         ModType.BLEACH_BYPASS to rc("""
-    float3 d = sat(c.rgb, 0.4);
-    return mixRgb(c, (d - 0.5) * A.x + 0.5, amt);""") { g -> f4("A", g.p("contrast")) },
+    float3 d = sat(c.rgb, A.y);
+    return mixRgb(c, (d - 0.5) * A.x + 0.5 + A.z, amt);""") { g -> f4("A", g.p("contrast"), g.p("color"), g.p("bright")) },
         ModType.PAPER_CUTOUT to rc("""
     float3 hs = rgb2hsv(c.rgb);
     float v = (floor(hs.z * A.x) + 0.5) / A.x;
-    float3 o = hsv2rgb(hs.x, min(1.0, hs.y * 1.15), v);
-    float gr = (ghash(floor(x / 2.0), floor(y / 2.0), A.z) - 0.5) * A.y;
+    float3 o = hsv2rgb(hs.x, min(1.0, hs.y * A.w), v);
+    float gr = (ghash(floor(x / B.x), floor(y / B.x), A.z) - 0.5) * A.y;
     return float4(o + gr, c.a);""") { g ->
-            f4("A", g.i("levels").toFloat(), g.p("grain") * 0.07f, (if (g.sp == 0) 0 else g.step(g.n * 2)).toFloat())
+            f4("A", g.i("levels").toFloat(), g.p("grain") * 0.07f, (if (g.sp == 0) 0 else g.step(g.n * 2)).toFloat(), g.p("sat"))
+            f4("B", g.i("grainSize").toFloat())
         },
         ModType.BIT_CRUSH to rc("""
-    return mixRgb(c, floor(c.rgb * A.x + 0.5) / A.x, amt);""") { g ->
+    float o = A.z > 0.0 ? mod(x + y, 2.0) * A.z / A.x - A.z * 0.5 / A.x : 0.0;
+    float3 q = floor((c.rgb + o) * A.x + 0.5) / A.x;
+    if (A.y > 3.5) q.rg = c.rg;
+    else if (A.y > 2.5) q.rb = c.rb;
+    else if (A.y > 1.5) q.gb = c.gb;
+    else if (A.y > 0.5) { float l = lum(c.rgb); q = c.rgb * (l > 0.001 ? floor((l + o) * A.x + 0.5) / A.x / l : 0.0); }
+    return mixRgb(c, q, amt);""") { g ->
             val lo = g.i("bits"); val bits = if (g.sp == 0) lo else lo + (g.hash(g.step(g.n), 7) * (7 - lo)).toInt()
-            f4("A", ((1 shl bits.coerceIn(1, 7)) - 1).toFloat())
+            f4("A", ((1 shl bits.coerceIn(1, 7)) - 1).toFloat(), g.i("channels").toFloat(), g.p("dither") * 0.5f)
         },
 
         // ---- GenFxLight ----

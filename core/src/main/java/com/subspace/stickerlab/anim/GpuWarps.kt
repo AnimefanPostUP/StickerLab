@@ -356,21 +356,31 @@ float4 warp(float x, float y) {
     float f = 1.0 + B.x * r2;
     o.xy = A.xy + float2(nx * A.z, ny * A.w) / f;
     float q = (fract((y - C.x) / C.y - B.w + 1.0) - 0.5) * 8.0;
-    float bar = C.z < 0.5 ? 0.0 : 0.12 * exp(-q * q);
-    o.w = -B.y * (0.5 + 0.5 * sin(PI * y / B.z)) - B.x * r2 * 0.6 + bar;""") { g ->
+    float bar = C.z <= 0.0 ? 0.0 : C.z * 0.12 * exp(-q * q);
+    o.w = -B.y * (0.5 + 0.5 * sin(PI * y / B.z)) - B.x * r2 * 0.6 * C.w + bar;""") { g ->
             val fr0 = g.frame
             f4("A", fr0.centerX(), fr0.centerY(), (fr0.width() / 2f).coerceAtLeast(1f), (fr0.height() / 2f).coerceAtLeast(1f))
-            f4("B", g.amt * 0.25f, g.p("lines") * 0.3f, max(2f, g.u * 0.008f), g.fr(g.sp * g.t))
-            f4("C", fr0.top, fr0.height().coerceAtLeast(1f), b(g.sp != 0))
+            f4("B", g.amt * 0.25f, g.p("lines") * 0.3f, max(2f, g.u * 0.008f) * g.p("spacing"), g.fr(g.sp * g.t))
+            f4("C", fr0.top, fr0.height().coerceAtLeast(1f), if (g.sp != 0) g.p("bar") else 0f, g.p("corners"))
         },
         ModType.HEX_PIXELATE to Port("""
+    float x0 = x; float y0 = y;
+    x = x0 * B.x + y0 * B.y; y = y0 * B.x - x0 * B.y;
     float dx = A.x; float dy = A.y;
     float2 a = float2(floor(x / dx) * dx + dx / 2.0, floor(y / dy) * dy + dy / 2.0);
     float2 bb = float2(floor((x - dx / 2.0) / dx) * dx + dx, floor((y - dy / 2.0) / dy) * dy + dy);
     float2 q = float2(x, y);
-    o.xy = dot(q - a, q - a) < dot(q - bb, q - bb) ? a : bb;""") { g ->
+    float2 g = dot(q - a, q - a) < dot(q - bb, q - bb) ? a : bb;
+    if (A.z > 0.5) {
+        float row = floor(y / A.w); float wd = A.z > 1.5 && A.z < 2.5 ? A.w * 2.0 : A.w;
+        float off = A.z > 1.5 && A.z < 2.5 && mod(row, 2.0) > 0.5 ? wd / 2.0 : 0.0;
+        g = float2((floor((x - off) / wd) + 0.5) * wd + off, (row + 0.5) * A.w);
+    }
+    o.xy = float2(g.x * B.x - g.y * B.y, g.x * B.y + g.y * B.x);""") { g ->
             val r = (1.5f + g.p("size") * 0.05f * g.u) * (if (g.sp == 0) 1f else 1f + 0.3f * g.osc(g.sp))
-            f4("A", r * 1.7320508f, r * 3f)
+            val shape = g.i("shape"); val turn = g.p("angle") * PIF / 180f + (if (shape == 3) PIF / 4f else 0f)
+            f4("A", r * 1.7320508f, r * 3f, shape.toFloat(), r * 1.8f)
+            f4("B", cos(turn), sin(turn))
         },
         ModType.SCREEN_TEAR to Port("""
     bool up = C.x > 0.5; float v = up ? x : y;
