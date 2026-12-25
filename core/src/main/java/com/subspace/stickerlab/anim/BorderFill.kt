@@ -24,7 +24,7 @@ import kotlin.math.hypot
  * colors there (its see-through parts stay), and that goes over the element.
  */
 object BorderFill {
-    val OPTIONS = listOf("Own colors", "Gradient around", "Gradient down", "Gradient across", "Gradient diagonal", "Gradient from center")
+    val OPTIONS = listOf("Own colors", "Gradient around", "Gradient down", "Gradient across", "Gradient diagonal", "Gradient from center", "Rainbow around", "Rainbow across")
 
     /** Borders that are the picture itself redone (blurred, drained, bloomed): there is nothing of their own to fill. */
     private val PICTURE = setOf("BORDER_VIG_DREAMY", "BORDER_VIG_EDGE_BLUR", "BORDER_VIG_SEPIA", "BORDER_VIG_DESAT", "BORDER_GLO_BLOOM")
@@ -37,6 +37,7 @@ object BorderFill {
         val extra = listOf(
             ParamSpec("fill", "Fill", 0f, OPTIONS.size - 1f, 0f, ParamKind.CHOICE, OPTIONS),
             ParamSpec("flow", "Gradient flow", -4f, 4f, 0f, ParamKind.INT, track = TrackHint.SPEED, format = "%.0f"),
+            ParamSpec("fillrep", "Gradient repeats", 1f, 6f, 1f, ParamKind.INT, format = "%.0f", visible = { k -> Math.round(k("fill")) >= 1 }),
         )
         for (i in defs.indices) {
             val d = defs[i]
@@ -50,32 +51,38 @@ object BorderFill {
     /** The gradient of [kind] (1..) over [g]'s frame, moved on by [flow] whole turns per loop. */
     internal fun shader(g: Gx, kind: Int, flow: Int): Shader {
         val f = g.frame
-        val rainbow = g.p("colorful") >= 0.5f
+        // the rainbow fills are the gradient around and across with the hues for colors
+        val rainbow = g.p("colorful") >= 0.5f || kind >= 6
+        val style = when (kind) { 6 -> 1; 7 -> 3; else -> kind }
+        val reps = g.i("fillrep").coerceIn(1, 6)
         val main = g.m.c("main") or (0xFF shl 24)
         val accent = g.m.c("accent") or (0xFF shl 24)
         // there and back, so that it has no edge and moves without a jump
-        val ring = if (rainbow) IntArray(7) { g.fromHsv(it / 6f, 0.75f, 1f) } else intArrayOf(main, accent, main)
+        val once = if (rainbow) IntArray(7) { g.fromHsv(it / 6f, 0.75f, 1f) } else intArrayOf(main, accent, main)
+        // several times over: each pass goes on from where the one before ended
+        val step = once.size - 1
+        val ring = IntArray(step * reps + 1) { once[if (it == step * reps) step else it % step] }
         val turn = flow * g.t
-        if (kind == 1) return SweepGradient(f.centerX(), f.centerY(), ring, null).apply {
+        if (style == 1) return SweepGradient(f.centerX(), f.centerY(), ring, null).apply {
             setLocalMatrix(Matrix().apply { setRotate(360f * turn, f.centerX(), f.centerY()) })
         }
-        if (kind == 5) {
+        if (style == 5) {
             // from inside the border out to the corners
             val r = hypot(f.width(), f.height()) / 2f
-            val n = 16
+            val n = 16 * reps
             val stops = FloatArray(n + 1) { 0.5f + 0.5f * it / n }
             val colors = IntArray(n + 1) { i ->
-                val x = i / n.toFloat() / 2f - turn
+                val x = i / n.toFloat() * reps / 2f - turn
                 val w = 1f - abs(1f - 2f * (x - kotlin.math.floor(x)))
                 if (rainbow) g.fromHsv(w, 0.75f, 1f) else mix(main, accent, w)
             }
             return RadialGradient(f.centerX(), f.centerY(), r, colors, stops, Shader.TileMode.CLAMP)
         }
-        val x1 = if (kind == 2) f.left else f.right
-        val y1 = if (kind == 3) f.top else f.bottom
+        val x1 = if (style == 2) f.left else f.right
+        val y1 = if (style == 3) f.top else f.bottom
         val dx = x1 - f.left; val dy = y1 - f.top
         // one pass over the frame is half of the ring: there on the way down, back when it flows
-        return LinearGradient(f.left, f.top, f.left + 2 * dx, f.top + 2 * dy, ring, null, Shader.TileMode.REPEAT).apply {
+        return LinearGradient(f.left, f.top, f.left + 2 * dx / reps, f.top + 2 * dy / reps, once, null, Shader.TileMode.REPEAT).apply {
             setLocalMatrix(Matrix().apply { setTranslate(2 * dx * turn, 2 * dy * turn) })
         }
     }

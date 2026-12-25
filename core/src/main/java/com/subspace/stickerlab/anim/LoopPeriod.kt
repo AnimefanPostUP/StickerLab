@@ -157,6 +157,9 @@ object LoopPeriod {
             if (!m.on || m.opacity <= 0f) continue
             if (m.anchor.mode != AnchorMode.DEFAULT || !m.timing.isLinear) return null
             if (m.type == ModType.NODE_FX) { out += nodeCheck(m, n, size) ?: return null; continue }
+            // a flowing gradient fill moves on its own
+            val flow = if (BorderFill.on(m)) abs(m.i("flow")) else 0
+            if (flow != 0) out += { p -> (flow.toLong() * p) % n == 0L }
             val speed = if (m.spec.param("speed") != null) abs(m.i("speed")) else 0
             if (speed == 0) { if (timelessNow(m)) continue else return null }
             if (m.type !in LOOPING) return null

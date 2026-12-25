@@ -16,6 +16,9 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Hairline", BORDER_LINE, "weight" to 0.3f, "inset" to 0.3f),
         v("Sunset gradient", BORDER_LINE, "fill" to 4, "weight" to 1.8f, colors = mapOf("main" to 0xFFFF8A1F, "accent" to 0xFFFF2E7E)),
         v("Running rainbow", BORDER_LINE, "colorful" to 1, "motion" to 1, "weight" to 1.6f),
+        v("Dotted line", BORDER_LINE, "dash" to 2, "weight" to 1.8f),
+        v("Stitched", BORDER_DOUBLE, "dash" to 1, "gap" to 1.6f),
+        v("Top and bottom rules", BORDER_DOUBLE, "where" to 1, "round" to 0.0f),
     ),
     family(
         BORDER_NEON,
@@ -24,6 +27,7 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Sunset tube", BORDER_NEON, colors = mapOf("main" to 0xFFFF8A1F, "accent" to 0xFFFF2E7E)),
         v("Flickering", BORDER_NEON, "motion" to 3, "speed" to 4, colors = mapOf("main" to 0xFFFF2BD6, "accent" to 0xFF8B6CFF)),
         v("Chasing", BORDER_NEON, "motion" to 4),
+        v("Triple tube", BORDER_NEON, "tubes" to 3, "size" to 0.25f),
         v("Gradient", BORDER_NEON, "fill" to 1, "flow" to 1, colors = mapOf("main" to 0xFF29F2FF, "accent" to 0xFFFF2BD6)),
     ),
     family(
@@ -51,6 +55,8 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Rainbow march", BORDER_DOTS, "colorful" to 1, "motion" to 1),
         v("Tilted squares", BORDER_SQUARES, "turn" to 45, "spacing" to 0.5f),
         v("Gradient beads", BORDER_DOTS, "fill" to 1, "spacing" to 0.0f, colors = mapOf("main" to 0xFFFFD34D, "accent" to 0xFFFF2E7E)),
+        v("Beads in rows", BORDER_DOTS, "rows" to 3, "size" to 0.25f),
+        v("Big and small dots", BORDER_DOTS, "alt" to 0.8f, "spacing" to 0.1f),
     ),
     family(
         BORDER_HEARTS,
@@ -70,6 +76,7 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Raindrops", BORDER_HEARTS, "shape" to 4, "motion" to 1, colors = mapOf("main" to 0xFF4DA3FF, "accent" to 0xFFBFF0FF)),
         v("Clovers", BORDER_HEARTS, "shape" to 5, "size" to 0.55f, colors = mapOf("main" to 0xFF3DCC5C, "accent" to 0xFF1F8A45)),
         v("Bows", BORDER_HEARTS, "shape" to 7, "size" to 0.55f, colors = mapOf("main" to 0xFFFF6FA8, "accent" to 0xFFFFB3C8)),
+        v("Star rows", BORDER_STARS, "rows" to 2, "size" to 0.3f, "alt" to 0.5f, "motion" to 3),
     ),
     family(
         BORDER_CHEVRONS,
@@ -96,6 +103,7 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Scrapbook tape", BORDER_PLY_TAPE),
         v("Viewfinder", BORDER_BRACKETS, "motion" to 2, "inset" to 0.35f, "round" to 0.0f, colors = mapOf("main" to 0xFFFFFFFF, "accent" to 0xFFFF2E4D)),
         v("Rainbow corners", BORDER_BRACKETS, "colorful" to 1, "motion" to 4),
+        v("Arrow corners", BORDER_BRACKETS, "corner" to 4, "dots" to 0, "arm" to 0.8f),
         v("Dotted tape", BORDER_PLY_TAPE, "pattern" to 1, colors = mapOf("main" to 0xFF9BE8FF, "accent" to 0xFFFFFFFF)),
     ),
     family(
@@ -155,6 +163,7 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Sides", BORDER_VIG_SIDES),
         v("White fade", BORDER_VIG_SOFT, colors = mapOf("main" to 0xFFFFFFFF, "accent" to 0xFFFFFFFF)),
         v("Red alert", BORDER_VIG_BREATH, "speed" to 3, "depth" to 0.8f, colors = mapOf("main" to 0xFFE50914, "accent" to 0xFF4A0000)),
+        v("Spotlit middle", BORDER_VIG_SOFT, "posy" to -0.35f, "size" to 0.3f, "amount" to 0.85f),
         v("Gradient", BORDER_VIG_SOFT, "amount" to 0.9f, "size" to 0.35f, "fill" to 4, colors = mapOf("main" to 0xFF8B6CFF, "accent" to 0xFFFF2E7E)),
     ),
     family(
@@ -165,6 +174,7 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Diamond", BORDER_VIG_IRIS, "shape" to 3),
         v("Hexagon", BORDER_VIG_IRIS, "shape" to 4, "edge" to 0.0f),
         v("Soft porthole", BORDER_VIG_IRIS, "edge" to 0.6f, "size" to 0.5f),
+        v("Star, off center", BORDER_VIG_IRIS, "shape" to 2, "angle" to 18, "posx" to 0.3f, "posy" to -0.2f),
     ),
     family(
         BORDER_VIG_SPOTLIGHT,
@@ -173,6 +183,8 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Still pool", BORDER_VIG_SPOTLIGHT, "drift" to 0.0f, "speed" to 0),
         v("Hard spot", BORDER_VIG_SPOTLIGHT, "soft" to 0.05f, "size" to 0.4f, "amount" to 0.95f),
         v("Blue night", BORDER_VIG_SPOTLIGHT, colors = mapOf("main" to 0xFF0B1238, "accent" to 0xFF0B1238)),
+        v("Twin spots", BORDER_VIG_SPOTLIGHT, "lights" to 2, "path" to 1, "size" to 0.3f),
+        v("Three searchlights", BORDER_VIG_SWEEP, "lights" to 3, "size" to 0.2f, "speed" to 1),
     ),
     family(
         BORDER_VIG_DREAMY,
@@ -182,6 +194,7 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Frosted", BORDER_VIG_FROST),
         v("Pink dream", BORDER_VIG_DREAMY, "glow" to 0.8f, colors = mapOf("main" to 0xFFFFC4DD, "accent" to 0xFFFFE6F2)),
         v("Strong blur", BORDER_VIG_EDGE_BLUR, "amount" to 1.0f, "size" to 0.3f),
+        v("Tilt shift", BORDER_VIG_EDGE_BLUR, "area" to 1, "amount" to 0.8f, "size" to 0.3f),
     ),
     family(
         BORDER_GLO_HALO,
@@ -199,6 +212,8 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Blue fire", BORDER_GLO_FIRE, colors = mapOf("main" to 0xFF2E7BFF, "accent" to 0xFFB8F4FF)),
         v("Ghost fire", BORDER_GLO_FIRE, "edges" to 2, colors = mapOf("main" to 0xFF3DFF8A, "accent" to 0xFFE8FFE0)),
         v("Inferno", BORDER_GLO_FIRE, "flames" to 14, "speed" to 4, "size" to 0.75f),
+        v("Wildfire", BORDER_GLO_FIRE, "wind" to 0.8f, "size" to 0.65f, "speed" to 3),
+        v("Fire from above", BORDER_GLO_FIRE, "edges" to 3, "size" to 0.6f),
     ),
     family(
         BORDER_GLO_ELECTRIC,
@@ -214,6 +229,8 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Twin beams", BORDER_GLO_LASER, "beams" to 2, colors = mapOf("main" to 0xFF29F2FF, "accent" to 0xFFFFFFFF)),
         v("Snake", BORDER_GLO_LASER, "trail" to 0.9f, "size" to 0.6f, colors = mapOf("main" to 0xFF3DFF6E, "accent" to 0xFFE8FFE0)),
         v("Vertical scan", BORDER_GLO_SCANNER, "axis" to 1),
+        v("Crossing beams", BORDER_GLO_LASER, "beams" to 4, "opposed" to 1, "trail" to 0.6f),
+        v("Cross scan", BORDER_GLO_SCANNER, "axis" to 2),
     ),
     family(
         BORDER_GLO_SUNRISE,
@@ -222,6 +239,8 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Moonlight", BORDER_GLO_MOON),
         v("Light leak", BORDER_GLO_LEAK),
         v("Pink dusk", BORDER_GLO_SUNRISE, "sides" to 0.8f, colors = mapOf("main" to 0xFFFF6FA8, "accent" to 0xFF8B6CFF)),
+        v("Sun from the side", BORDER_GLO_SUNRISE, "from" to 2, "size" to 0.35f),
+        v("Ceiling underglow", BORDER_GLO_UNDER, "from" to 1),
     ),
     family(
         BORDER_GLO_GLINTS,

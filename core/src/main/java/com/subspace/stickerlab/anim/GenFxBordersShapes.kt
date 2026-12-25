@@ -22,6 +22,55 @@ val WAVE_BORDERS = setOf("WAVE", "ZIGZAG", "SQUARE_WAVE", "SCALLOP", "ROPE")
 /** The patterns drawn as lines along the frame, which have "Line weight". */
 val LINE_BORDERS = setOf("LINE", "DOUBLE", "TRIPLE") + WAVE_BORDERS
 
+/** The patterns with a point, which have "Point outward". */
+val POINTED_BORDERS = setOf("SPIKES", "TEETH", "TICKS")
+
+/** The parts of the frame a border can be kept to ("Sides"; 0 = all round). */
+internal val BORDER_WHERE = listOf("All", "Top and bottom", "Left and right", "Top", "Bottom", "Left", "Right", "Corners only")
+
+/**
+ * The part [kind] (1.. of [BORDER_WHERE]) of the frame [f]: each side is the triangle from its two
+ * corners to the middle (so two sides meet in a miter), "Corners only" a square in each corner.
+ */
+internal fun sidesPath(f: RectF, kind: Int): Path {
+    val path = Path()
+    fun side(x0: Float, y0: Float, x1: Float, y1: Float) {
+        path.moveTo(x0, y0); path.lineTo(x1, y1); path.lineTo(f.centerX(), f.centerY()); path.close()
+    }
+    if (kind == 7) {
+        val s = minOf(f.width(), f.height()) * 0.3f
+        for (x in floatArrayOf(f.left, f.right - s)) for (y in floatArrayOf(f.top, f.bottom - s)) path.addRect(x, y, x + s, y + s, Path.Direction.CW)
+        return path
+    }
+    if (kind == 1 || kind == 3) side(f.left, f.top, f.right, f.top)
+    if (kind == 1 || kind == 4) side(f.right, f.bottom, f.left, f.bottom)
+    if (kind == 2 || kind == 5) side(f.left, f.bottom, f.left, f.top)
+    if (kind == 2 || kind == 6) side(f.right, f.top, f.right, f.bottom)
+    return path
+}
+
+/** Draws [block] only on the sides chosen by the setting "where". */
+internal fun Gx.whereClipped(c: Canvas, block: () -> Unit) {
+    val kind = i("where")
+    if (kind <= 0) { block(); return }
+    val n = c.save()
+    c.clipPath(sidesPath(frame, kind))
+    try { block() } finally { c.restoreToCount(n) }
+}
+
+/** Which corners an effect of the four corners uses ("Corners"; corner 0 = top left, then clockwise). */
+internal val CORNER_SETS = listOf("All", "Top", "Bottom", "Left", "Right", "Diagonal \u2198", "Diagonal \u2199")
+
+internal fun cornerOn(set: Int, q: Int) = when (set) {
+    1 -> q < 2
+    2 -> q >= 2
+    3 -> q == 0 || q == 3
+    4 -> q == 1 || q == 2
+    5 -> q % 2 == 0
+    6 -> q % 2 == 1
+    else -> true
+}
+
 /** Unit [kind] (1.. of [BORDER_SHAPES]) around (0, 0) with half size [r]. */
 internal fun Gx.borderShape(c: Canvas, p: Paint, path: Path, kind: Int, r: Float, color: Int) {
     fill(p, color)

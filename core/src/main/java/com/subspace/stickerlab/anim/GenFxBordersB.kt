@@ -48,7 +48,7 @@ private fun glLg(x0: Float, y0: Float, x1: Float, y1: Float, colors: IntArray, p
 private fun Gx.glRun(c: Canvas, body: () -> Unit): Boolean {
     if (min(frame.width(), frame.height()) < 8f) { drawElement(c, null, 0f); return true }
     val n0 = content(c, null, 0f)
-    try { body() } finally { endBlend(c, n0) }
+    try { whereClipped(c, body) } finally { endBlend(c, n0) }
     return true
 }
 
@@ -60,6 +60,31 @@ private fun Gx.glRect(ins: Float): RectF {
 }
 
 private fun glRad(r: RectF, k: Float = 0.06f) = min(r.width(), r.height()) * k
+
+/** The corner radius of rect [r] as set by "Corners" ([def] where an effect has no such setting). */
+private fun Gx.glCorner(r: RectF, def: Float = 0.12f) = glRad(r, (if (m.spec.param("round") != null) p("round") else def) * 0.5f)
+
+/** The sides "Comes from" can turn an effect to. */
+private val GL_FROM = arrayOf("Bottom", "Top", "Left", "Right")
+
+/**
+ * Draws [body] turned so that what is made for the bottom edge ([fromTop]: for the top) comes from
+ * the side "from"; [body] is given the frame as it lies before turning.
+ */
+private fun Gx.glTurned(c: Canvas, fromTop: Boolean, body: (RectF) -> Unit) {
+    val at = when (i("from")) { 1 -> 180; 2 -> 90; 3 -> -90; else -> 0 }
+    var deg = if (fromTop) at - 180 else at
+    if (deg < -180) deg += 360
+    val f = frame
+    if (deg == 0) { body(f); return }
+    val n0 = c.save()
+    c.rotate(deg.toFloat(), f.centerX(), f.centerY())
+    val local = if (deg % 180 == 0) f else RectF(
+        f.centerX() - f.height() / 2f, f.centerY() - f.width() / 2f, f.centerX() + f.height() / 2f, f.centerY() + f.width() / 2f,
+    )
+    body(local)
+    c.restoreToCount(n0)
+}
 
 /** Falloff exponent from the "soft" setting: soft 1 = linear, soft 0 = tight. */
 private fun Gx.glG() = 1f + 2f * (1f - p("soft"))
@@ -158,13 +183,13 @@ private fun Gx.glTube(c: Canvas, p: Paint, path: Path, main: Int, core: Int, w: 
 }
 
 /** A twinkling cross-shaped glint of radius [r] at ([x], [y]), strength [e] 0..1. */
-private fun Gx.glStar(c: Canvas, p: Paint, path: Path, x: Float, y: Float, r: Float, color: Int, e: Float) {
+private fun Gx.glStar(c: Canvas, p: Paint, path: Path, x: Float, y: Float, r: Float, color: Int, e: Float, points: Int = 4, turn: Float = 0f) {
     if (e <= 0.02f || r < 1f) return
     glFill(p, GL_WHITE); p.shader = glRg(x, y, r * 1.2f, intArrayOf(fade(color, 0.6f * e), fade(color, 0f)))
     c.drawCircle(x, y, r * 1.2f, p)
-    star(path, x, y, r * (0.5f + 0.5f * e), 4, 0.09f)
+    star(path, x, y, r * (0.5f + 0.5f * e), points, 0.09f, turn)
     glFill(p, fade(mix(color, GL_WHITE, 0.4f), e)); c.drawPath(path, p)
-    star(path, x, y, r * 0.5f * e, 4, 0.2f, PIF / 4f)
+    star(path, x, y, r * 0.5f * e, points, 0.2f, turn + PIF / points)
     glFill(p, fade(color, 0.8f * e)); c.drawPath(path, p)
     glFill(p, fade(GL_WHITE, e)); c.drawCircle(x, y, r * 0.1f, p)
 }
@@ -172,7 +197,7 @@ private fun Gx.glStar(c: Canvas, p: Paint, path: Path, x: Float, y: Float, r: Fl
 // ---- the effects ---------------------------------------------------------------------------------------
 
 private fun Gx.glHalo(c: Canvas, p: Paint) {
-    val r = glRect(p("inset") * 0.1f * u); val rad = glRad(r)
+    val r = glRect(p("inset") * 0.1f * u); val rad = glCorner(r)
     val wd = (0.02f + p("size") * 0.22f) * u
     val k = p("amount") * (1f - 0.3f * (1f - pulse()))
     val g = glG()
@@ -182,7 +207,7 @@ private fun Gx.glHalo(c: Canvas, p: Paint) {
 }
 
 private fun Gx.glPulse(c: Canvas, p: Paint) {
-    val r = glRect(0.004f * u); val rad = glRad(r)
+    val r = glRect(0.004f * u); val rad = glCorner(r)
     val depth = p("depth")
     val ph = pulse(sp)
     val wd = (0.03f + p("size") * 0.22f) * u * (1f - depth * 0.6f * (1f - ph))
@@ -190,17 +215,26 @@ private fun Gx.glPulse(c: Canvas, p: Paint) {
     glBand(c, p, r, rad, wd, glG(), col("main"), k)
     glBand(c, p, r, rad, wd * 0.45f, glG() + 0.4f, col("accent"), k * (0.5f + 0.5f * (1f - ph)))
     // a ripple that travels inward with every beat
-    val ri = glRect(0.004f * u + ph * wd * 1.1f)
-    glStroke(p, fade(col("accent"), 0.55f * k * (1f - ph)), max(1f, u * 0.004f)); c.drawRoundRect(ri, rad, rad, p)
+    val way = i("ripple")
+    if (way == 2) return
+    val count = i("ripples").coerceAtLeast(1)
+    for (j in 0 until count) {
+        // several ripples follow each other, one beat shared between them
+        val at = if (j == 0) ph else fr(ph + j / count.toFloat())
+        val go = if (way == 1) 1f - at else at
+        val ri = glRect(0.004f * u + go * wd * 1.1f)
+        glStroke(p, fade(col("accent"), 0.55f * k * (1f - at)), max(1f, u * 0.004f)); c.drawRoundRect(ri, rad, rad, p)
+    }
 }
 
 private fun Gx.glRainbow(c: Canvas, p: Paint) {
-    val r = glRect(0.004f * u); val rad = glRad(r)
+    val r = glRect(0.004f * u); val rad = glCorner(r)
     val wd = (0.03f + p("size") * 0.2f) * u
     val h0 = hsv(col("main"), FloatArray(3))[0]
     val rg = p("range")
-    val cols = IntArray(13) { i0 ->
-        val x = i0 / 12f
+    val reps = i("repeats").coerceIn(1, 6)
+    val cols = IntArray(12 * reps + 1) { i0 ->
+        val x = if (reps == 1) i0 / 12f else if (i0 == 12 * reps) 1f else (i0 % 12) / 12f
         fromHsv(h0 + (if (rg > 0.98f) x else rg * (1f - abs(2f * x - 1f))), 0.85f, 1f)
     }
     val sh = SweepGradient(r.centerX(), r.centerY(), cols, null)
@@ -224,7 +258,8 @@ private fun Gx.glFlames(c: Canvas, p: Paint, path: Path, len: Float, hgt: Float,
             val v2 = loopNoise(nx * 3.1f, layer * 2.3f, nn * 2, 0.8f, salt + 5)
             val sh = v * 0.75f + v2 * 0.35f
             val hf = (sh * sh * 1.9f).coerceIn(0.05f, 1f)
-            path.lineTo(x, -hh * hf)
+            // the wind pushes the tips sideways
+            path.lineTo(x + p("wind") * hh * hf, -hh * hf)
         }
         path.lineTo(len, 0f); path.close()
         val cc = if (layer == 0) c1 else c2
@@ -246,7 +281,9 @@ private fun Gx.glFire(c: Canvas, p: Paint) {
     glBand(c, p, r, glRad(r), hgt * 0.3f, 2f, col("main"), 0.45f * k)
     val nn = max(1, abs(sp))
     val path = Path()
-    val list = when (i("edges")) { 1 -> intArrayOf(0); 2 -> intArrayOf(0, 2, 3); else -> intArrayOf(0, 2, 3, 1) }
+    val list = when (i("edges")) {
+        1 -> intArrayOf(0); 2 -> intArrayOf(0, 2, 3); 3 -> intArrayOf(1); 4 -> intArrayOf(2, 3); else -> intArrayOf(0, 2, 3, 1)
+    }
     val longest = max(f.width(), f.height())
     for (e in list) {
         val len = if (e < 2) f.width() else f.height()
@@ -258,13 +295,15 @@ private fun Gx.glFire(c: Canvas, p: Paint) {
             2 -> { c.translate(f.left, f.top); c.rotate(90f) }
             else -> { c.translate(f.right, f.bottom); c.rotate(-90f) }
         }
-        glFlames(c, p, path, len, hgt * (if (e == 0) 1f else 0.6f), max(2, (cnt * len / longest).toInt()), 11 * e, k, nn)
+        // the edge flames come from is as tall as the bottom usually is
+        val main = e == 0 || (e == 1 && i("edges") == 3)
+        glFlames(c, p, path, len, hgt * (if (main) 1f else 0.6f), max(2, (cnt * len / longest).toInt()), 11 * e, k, nn)
         c.restoreToCount(n0)
     }
 }
 
 private fun Gx.glIce(c: Canvas, p: Paint) {
-    val r = glRect(0.006f * u); val rad = glRad(r)
+    val r = glRect(0.006f * u); val rad = glCorner(r)
     val wd = (0.03f + p("size") * 0.2f) * u; val k = p("amount")
     val c1 = col("main"); val c2 = col("accent")
     glBand(c, p, r, rad, wd, glG(), c2, k * 0.7f)
@@ -281,7 +320,7 @@ private fun Gx.glIce(c: Canvas, p: Paint) {
         val hh = wd * (0.35f + 1.1f * hash(j, 3, 3))
         val br = 0.7f + 0.3f * osc(sp, hash(j, 4, 3))
         per.at(s - bw / 2f, o); per.at(s + bw / 2f, o2); per.at(s, o3)
-        val lean = (hash(j, 5, 3) - 0.5f) * bw
+        val lean = (hash(j, 5, 3) - 0.5f) * bw + p("slant") * hh
         val ax = o3[0] - o3[3] * hh + o3[2] * lean
         val ay = o3[1] + o3[2] * hh + o3[3] * lean
         path.reset(); path.moveTo(o[0], o[1]); path.lineTo(ax, ay); path.lineTo(o2[0], o2[1]); path.close()
@@ -292,7 +331,7 @@ private fun Gx.glIce(c: Canvas, p: Paint) {
         glStroke(p, fade(c1, 0.5f * k * br), max(1f, u * 0.0025f)); c.drawPath(path, p)
     }
     c.restoreToCount(n0)
-    val m = max(3, cnt / 2)
+    val m = (max(3, cnt / 2) * p("sparkle")).toInt()
     for (q in 0 until m) {
         per.at(hash(q, 5, 7) * per.len, o)
         val off = hash(q, 6, 7) * wd
@@ -303,7 +342,7 @@ private fun Gx.glIce(c: Canvas, p: Paint) {
 
 private fun Gx.glElectric(c: Canvas, p: Paint) {
     val k = p("amount")
-    val r = glRect(0.012f * u); val rad = glRad(r)
+    val r = glRect(0.012f * u); val rad = glCorner(r)
     val per = glPer(r, rad)
     val c1 = col("main"); val c2 = col("accent")
     val stN = max(1, sp) * 3
@@ -317,24 +356,28 @@ private fun Gx.glElectric(c: Canvas, p: Paint) {
     for (a in 0 until i("arcs")) {
         if (hash(a, st, 13) < 0.15f) continue
         val s0 = hash(a, st, 11) * per.len
-        val alen = per.len * (0.08f + 0.12f * hash(a, st, 12))
+        val alen = per.len * (0.08f + 0.12f * hash(a, st, 12)) * p("length")
         glBolt(path, per, s0, alen, 30, amp, amp * 1.2f, a, st, o)
         glTube(c, p, path, c1, c2, w, k * env)
-        // a short fork
-        per.at(s0 + alen * (0.3f + 0.4f * hash(a, st, 15)), o)
-        val bx = o[0] - o[3] * amp * 1.2f; val by = o[1] + o[2] * amp * 1.2f
-        val sg = if (hash(a, st, 14) > 0.5f) 1f else -1f
-        val fl = amp * 5f
-        path.reset(); path.moveTo(bx, by)
-        for (q in 1..6) {
-            val d = q / 6f
-            val jj = (hash(a, st, 20 + q) - 0.5f) * amp
-            path.lineTo(
-                bx - o[3] * (d * fl + jj) + o[2] * (sg * d * fl * 0.6f),
-                by + o[2] * (d * fl + jj) + o[3] * (sg * d * fl * 0.6f),
-            )
+        // short forks
+        for (n in 0 until i("forks")) {
+            // (the first fork draws the dice it always did)
+            val h = n * 40
+            per.at(s0 + alen * (0.3f + 0.4f * hash(a, st, 15 + h)), o)
+            val bx = o[0] - o[3] * amp * 1.2f; val by = o[1] + o[2] * amp * 1.2f
+            val sg = if (hash(a, st, 14 + h) > 0.5f) 1f else -1f
+            val fl = amp * 5f
+            path.reset(); path.moveTo(bx, by)
+            for (q in 1..6) {
+                val d = q / 6f
+                val jj = (hash(a, st, 20 + q + h) - 0.5f) * amp
+                path.lineTo(
+                    bx - o[3] * (d * fl + jj) + o[2] * (sg * d * fl * 0.6f),
+                    by + o[2] * (d * fl + jj) + o[3] * (sg * d * fl * 0.6f),
+                )
+            }
+            glTube(c, p, path, c1, c2, w * 0.6f, k * env * 0.8f)
         }
-        glTube(c, p, path, c1, c2, w * 0.6f, k * env * 0.8f)
     }
 }
 
@@ -343,7 +386,7 @@ private fun Gx.glPlasma(c: Canvas, p: Paint) {
     val c1 = col("main"); val c2 = col("accent")
     val outer = glRect(0f)
     glBand(c, p, outer, glRad(outer), wd * 1.8f, 2f, c1, 0.25f * k)
-    val r = glRect(wd * 0.55f + 0.004f * u); val rad = glRad(r)
+    val r = glRect(wd * 0.55f + 0.004f * u); val rad = glCorner(r)
     val per = glPer(r, rad)
     val seg = 120
     val xs = FloatArray(seg + 1); val ys = FloatArray(seg + 1)
@@ -361,8 +404,16 @@ private fun Gx.glPlasma(c: Canvas, p: Paint) {
         vw[q] = loopNoise(cx0 * 1.7f, cy0 * 1.7f, sp, 0.9f, 5)
     }
     val hot = mix(c1, GL_WHITE, 0.6f)
-    for (rb in 0..1) {
-        val vv = if (rb == 0) va else vb
+    for (rb in 0 until i("strands")) {
+        // further ribbons have their own noise
+        val vv = when (rb) {
+            0 -> va
+            1 -> vb
+            else -> FloatArray(seg + 1) { q ->
+                val a = TAU * q / seg.toFloat()
+                loopNoise(rr * cos(a) + 3f + 5.1f * rb, rr * sin(a) + 3f + 8.7f * rb, sp, 1.2f, 11 + 12 * rb)
+            }
+        }
         for (q in 0 until seg) {
             val v = (vv[q] + vv[q + 1]) * 0.5f
             val cc = if (rb == 0) grad3(v, c1, c2, hot) else grad3(v, c2, c1, mix(c2, GL_WHITE, 0.6f))
@@ -376,11 +427,11 @@ private fun Gx.glPlasma(c: Canvas, p: Paint) {
     }
 }
 
-private fun Gx.glSunrise(c: Canvas, p: Paint) {
-    val f = frame; val k = p("amount")
+private fun Gx.glSunrise(c: Canvas, p: Paint) = glTurned(c, false) { f ->
+    val k = p("amount")
     val hgt = (0.12f + p("size") * 0.7f) * f.height() * (0.92f + 0.08f * osc(sp))
     val c1 = col("main"); val c2 = col("accent")
-    val cx0 = f.centerX()
+    val cx0 = f.centerX() + (p("pos") - 0.5f) * f.width()
     val n0 = c.save(); c.clipRect(f)
     glFill(p, GL_WHITE)
     p.shader = glLg(
@@ -393,8 +444,9 @@ private fun Gx.glSunrise(c: Canvas, p: Paint) {
     val r2 = hgt * 1.5f
     val rg = glRg(cx0, f.bottom, r2, intArrayOf(fade(c1, 0.32f * k), fade(c1, 0f)))
     val path = Path(); val sway = 0.05f * osc(sp)
-    for (j in 0 until 7) {
-        val a = -PIF * (0.1f + 0.8f * j / 6f) + sway
+    val rays = i("rays")
+    for (j in 0 until rays) {
+        val a = -PIF * (0.1f + 0.8f * j / max(1, rays - 1)) + sway
         val wa = 0.05f
         path.reset(); path.moveTo(cx0, f.bottom)
         path.lineTo(cx0 + r2 * cos(a - wa), f.bottom + r2 * sin(a - wa))
@@ -447,7 +499,8 @@ private fun Gx.glLeak(c: Canvas, p: Paint) {
         // a hot streak along the edge
         c.scale(1f, 0.12f)
         glFill(p, GL_WHITE)
-        p.shader = glRg(0f, 0f, rr * 1.4f, intArrayOf(fade(mix(c2, GL_WHITE, 0.5f), 0.7f * e), fade(c2, 0f)))
+        val sk = p("streak")
+        p.shader = glRg(0f, 0f, rr * 1.4f, intArrayOf(fade(mix(c2, GL_WHITE, 0.5f), 0.7f * e * sk), fade(c2, 0f)))
         c.drawCircle(0f, 0f, rr * 1.4f, p)
         c.restore()
     }
@@ -456,7 +509,7 @@ private fun Gx.glLeak(c: Canvas, p: Paint) {
 
 private fun Gx.glLaser(c: Canvas, p: Paint) {
     val k = p("amount"); val w = (0.003f + p("size") * 0.009f) * u
-    val r = glRect(0.018f * u); val rad = glRad(r, 0.05f)
+    val r = glRect((0.018f + p("inset") * 0.12f) * u); val rad = glCorner(r, 0.1f)
     val per = glPer(r, rad)
     val c1 = col("main"); val c2 = col("accent")
     glStroke(p, fade(c1, 0.22f * k), w * 0.8f); c.drawRoundRect(r, rad, rad, p)
@@ -464,11 +517,14 @@ private fun Gx.glLaser(c: Canvas, p: Paint) {
     val trail = per.len * p("trail") / beams
     val o = FloatArray(4); val path = Path(); val seg = 26
     for (b in 0 until beams) {
-        val head = (fr(sp * t) + b / beams.toFloat()) * per.len
+        // every other beam can run against the rest
+        val back = b % 2 == 1 && p("opposed") >= 0.5f
+        val head = (fr((if (back) -sp else sp) * t) + b / beams.toFloat()) * per.len
+        val dir = if (back) -sg else sg
         for (q in 0 until seg) {
             val a0 = q / seg.toFloat()
             val al = (1f - a0) * (1f - a0)
-            glTrace(path, per, head - sg * trail * a0, head - sg * trail * (q + 1) / seg, 3, 0f, o)
+            glTrace(path, per, head - dir * trail * a0, head - dir * trail * (q + 1) / seg, 3, 0f, o)
             glStroke(p, fade(c1, 0.25f * k * al), w * 6f, true); c.drawPath(path, p)
             glStroke(p, fade(c1, 0.7f * k * al), w * 2.4f, true); c.drawPath(path, p)
             glStroke(p, fade(c2, k * al), w, true); c.drawPath(path, p)
@@ -481,13 +537,21 @@ private fun Gx.glLaser(c: Canvas, p: Paint) {
 }
 
 private fun Gx.glScanner(c: Canvas, p: Paint) {
-    val f = frame; val k = p("amount"); val horiz = i("axis") == 0
+    val axis = i("axis")
+    if (axis == 2) { glScan(c, p, true); glScan(c, p, false) } else glScan(c, p, axis == 0)
+}
+
+private fun Gx.glScan(c: Canvas, p: Paint, horiz: Boolean) {
+    val f = frame; val k = p("amount")
     val lo = if (horiz) f.left else f.top
     val span = if (horiz) f.width() else f.height()
     val ph = TAU * sp * t
-    val bpos = lo + (0.5f - 0.5f * cos(ph)) * span
-    val dirv = sin(ph)
     val bw = (0.01f + p("bar") * 0.1f) * span
+    // one way: in at one side and out at the other, far enough that nothing shows at the jump
+    val oneWay = i("mode") == 1
+    val far = max(bw, span * max(0.25f, 0.12f + p("size") * 0.3f))
+    val bpos = if (oneWay) lo - far + fr(sp * t) * (span + 2f * far) else lo + (0.5f - 0.5f * cos(ph)) * span
+    val dirv = if (oneWay) 1f else sin(ph)
     val zone = span * (0.12f + p("size") * 0.3f)
     val r = glRect(0.004f * u); val rad = glRad(r)
     val wd = (0.03f + p("size") * 0.12f) * u
@@ -521,7 +585,7 @@ private fun Gx.glHolo(c: Canvas, p: Paint) {
     val fl = if (hash(st, 3, 1) > 0.82f) 1f - 0.55f * fk else 1f - 0.12f * fk * hash(st, 4, 1)
     val kk = k * fl
     val bandW = (0.02f + p("size") * 0.1f) * u
-    val r = glRect(0.012f * u); val rad = glRad(r, 0.03f)
+    val r = glRect(0.012f * u); val rad = glCorner(r, 0.06f)
     val w = max(1f, 0.004f * u)
     glBand(c, p, r, rad, bandW, 2f, c1, 0.5f * kk)
     val dx = (0.002f + 0.003f * fk * (if (hash(st, 5, 1) > 0.9f) 3f else 1f)) * u
@@ -530,20 +594,27 @@ private fun Gx.glHolo(c: Canvas, p: Paint) {
     glStroke(p, fade(c1, 0.95f * kk), w * 1.3f)
     c.save(); c.translate(-dx, 0f); c.drawRoundRect(r, rad, rad, p); c.restore()
     // scanlines: faint over everything, stronger in the border zone
-    val pitch = max((0.005f + (1f - p("lines")) * 0.02f) * u, f.height() / 260f)
-    val count = (f.height() / pitch).toInt() + 3
+    val upright = i("scanDir") == 1
+    val whole = c.save()
+    if (upright) c.rotate(90f, f.centerX(), f.centerY())
+    // the frame as the upright lines see it: on its side
+    val g = if (!upright) f else RectF(
+        f.centerX() - f.height() / 2f, f.centerY() - f.width() / 2f, f.centerX() + f.height() / 2f, f.centerY() + f.width() / 2f,
+    )
+    val pitch = max((0.005f + (1f - p("lines")) * 0.02f) * u, g.height() / 260f)
+    val count = (g.height() / pitch).toInt() + 3
     val pts = FloatArray(count * 4)
     val sh0 = fr(sp * t) * pitch
     for (q in 0 until count) {
-        val y = f.top - pitch + q * pitch + sh0
-        pts[q * 4] = f.left; pts[q * 4 + 1] = y; pts[q * 4 + 2] = f.right; pts[q * 4 + 3] = y
+        val y = g.top - pitch + q * pitch + sh0
+        pts[q * 4] = g.left; pts[q * 4 + 1] = y; pts[q * 4 + 2] = g.right; pts[q * 4 + 3] = y
     }
-    val n0 = c.save(); c.clipRect(f)
+    val n0 = c.save(); c.clipRect(g)
     glStroke(p, fade(c1, 0.07f * kk), pitch * 0.35f, true); c.drawLines(pts, p)
     val bz = bandW * 1.4f + 0.012f * u
     val strips = arrayOf(
-        RectF(f.left, f.top, f.right, f.top + bz), RectF(f.left, f.bottom - bz, f.right, f.bottom),
-        RectF(f.left, f.top, f.left + bz, f.bottom), RectF(f.right - bz, f.top, f.right, f.bottom),
+        RectF(g.left, g.top, g.right, g.top + bz), RectF(g.left, g.bottom - bz, g.right, g.bottom),
+        RectF(g.left, g.top, g.left + bz, g.bottom), RectF(g.right - bz, g.top, g.right, g.bottom),
     )
     for (s in strips) {
         val n1 = c.save(); c.clipRect(s)
@@ -551,11 +622,12 @@ private fun Gx.glHolo(c: Canvas, p: Paint) {
         c.restoreToCount(n1)
     }
     // a soft beam wandering down the picture
-    val bh = f.height() * 0.1f
-    val by = f.top + fr(sp * t) * (f.height() + bh) - bh
+    val bh = g.height() * 0.1f
+    val by = g.top + fr(sp * t) * (g.height() + bh) - bh
     glFill(p, GL_WHITE); p.shader = glLg(0f, by, 0f, by + bh, intArrayOf(fade(c2, 0f), fade(c2, 0.3f * kk), fade(c2, 0f)), floatArrayOf(0f, 0.5f, 1f))
-    c.drawRect(f.left, by, f.right, by + bh, p)
+    c.drawRect(g.left, by, g.right, by + bh, p)
     c.restoreToCount(n0)
+    c.restoreToCount(whole)
     if (p("ticks") > 0.5f) {
         val tl = 0.05f * u
         val xs = floatArrayOf(r.left, r.right, r.right, r.left); val ys = floatArrayOf(r.top, r.top, r.bottom, r.bottom)
@@ -572,7 +644,7 @@ private fun Gx.glHolo(c: Canvas, p: Paint) {
 
 private fun Gx.glDual(c: Canvas, p: Paint) {
     val f = frame; val k = p("amount")
-    val r = glRect(0.012f * u); val rad = glRad(r)
+    val r = glRect(0.012f * u); val rad = glCorner(r)
     val c1 = col("main"); val c2 = col("accent")
     val ang = Math.toRadians((p("angle") + 360f * sp * t).toDouble())
     val dx = cos(ang).toFloat(); val dy = sin(ang).toFloat()
@@ -658,7 +730,7 @@ private fun Gx.glGlints(c: Canvas, p: Paint) {
         per.at(hash(j, cyc, 6) * per.len, o)
         val off = hash(j, cyc, 7) * 0.06f * u * p("zone")
         val rr = (0.02f + p("size") * 0.08f) * u * (0.6f + 0.8f * hash(j, cyc, 8))
-        glStar(c, p, path, o[0] - o[3] * off, o[1] + o[2] * off, rr, mix(c1, c2, hash(j, cyc, 9)), e * k)
+        glStar(c, p, path, o[0] - o[3] * off, o[1] + o[2] * off, rr, mix(c1, c2, hash(j, cyc, 9)), e * k, i("points"), p("turn") * PIF / 180f)
     }
     c.restoreToCount(n0)
 }
@@ -672,7 +744,9 @@ private fun Gx.glFlare(c: Canvas, p: Paint) {
     val ys = floatArrayOf(f.top, f.top, f.bottom, f.bottom)
     val path = Path()
     val n0 = c.save(); c.clipRect(f)
+    val set = i("corners")
     for (q in 0 until 4) {
+        if (!cornerOn(set, q)) continue
         val e0 = when (mode) {
             0 -> 0.5f + 0.5f * cos(TAU * (sp * t - (q % 2) * 0.5f))
             1 -> 0.5f + 0.5f * cos(TAU * (sp * t - q / 4f))
@@ -692,7 +766,7 @@ private fun Gx.glFlare(c: Canvas, p: Paint) {
             c.drawCircle(0f, 0f, rr * 3.2f, p)
             c.restore()
         }
-        star(path, x, y, rr * 1.1f, 8, 0.1f, 0.1f)
+        star(path, x, y, rr * 1.1f, i("rays"), 0.1f, 0.1f)
         glFill(p, fade(c1, 0.3f * e)); c.drawPath(path, p)
         // ghosts toward the middle of the picture
         val fct = floatArrayOf(0.3f, 0.5f, 0.75f, 1.05f)
@@ -708,8 +782,8 @@ private fun Gx.glFlare(c: Canvas, p: Paint) {
     c.restoreToCount(n0)
 }
 
-private fun Gx.glUnder(c: Canvas, p: Paint) {
-    val f = frame; val k = p("amount")
+private fun Gx.glUnder(c: Canvas, p: Paint) = glTurned(c, false) { f ->
+    val k = p("amount")
     val hgt = (0.05f + p("size") * 0.4f) * u
     val period = f.width() / i("bands")
     val c1 = col("main"); val c2 = col("accent")
@@ -735,8 +809,8 @@ private fun Gx.glUnder(c: Canvas, p: Paint) {
     glFill(p, fade(GL_WHITE, 0.5f * k)); c.drawRect(f.left, f.bottom - sw * 0.4f, f.right, f.bottom, p)
 }
 
-private fun Gx.glAurora(c: Canvas, p: Paint) {
-    val f = frame; val k = p("amount"); val w0 = f.width()
+private fun Gx.glAurora(c: Canvas, p: Paint) = glTurned(c, true) { f ->
+    val k = p("amount"); val w0 = f.width()
     val hgt = (0.12f + p("size") * 0.6f) * f.height()
     val cnt = i("rays"); val wave = p("wave")
     val c1 = col("main"); val c2 = col("accent")
@@ -769,8 +843,8 @@ private fun Gx.glAurora(c: Canvas, p: Paint) {
     c.restoreToCount(n0)
 }
 
-private fun Gx.glMoon(c: Canvas, p: Paint) {
-    val f = frame; val k = p("amount"); val w0 = f.width()
+private fun Gx.glMoon(c: Canvas, p: Paint) = glTurned(c, true) { f ->
+    val k = p("amount"); val w0 = f.width()
     val depth = (0.15f + p("size") * 0.7f) * f.height() * (0.93f + 0.07f * osc(sp))
     val c1 = col("main"); val c2 = col("accent")
     val moonX = f.left + w0 * p("pos")
@@ -819,7 +893,7 @@ private fun Gx.glRing(c: Canvas, p: Paint) {
     val gap = (0.015f + p("gap") * 0.07f) * u
     val c1 = col("main"); val c2 = col("accent")
     val rO = glRect(0.02f * u); val rI = glRect(0.02f * u + gap)
-    val radO = glRad(rO, 0.06f); val radI = max(0f, radO - gap)
+    val radO = glCorner(rO); val radI = max(0f, radO - gap)
     val perO = glPer(rO, radO); val perI = glPer(rI, radI)
     glStroke(p, fade(c1, 0.18f * k), w * 5f); c.drawRoundRect(rO, radO, radO, p)
     glStroke(p, fade(c1, 0.6f * k), w * 1.2f); c.drawRoundRect(rO, radO, radO, p)
@@ -836,7 +910,7 @@ private fun Gx.glRing(c: Canvas, p: Paint) {
         path.reset(); path.moveTo(x0, y0)
         for (q in 1 until 6) {
             val d = q / 6f
-            val jj = (hash(b, st, q) - 0.5f) * gap * 0.9f
+            val jj = (hash(b, st, q) - 0.5f) * gap * 0.9f * p("jag")
             path.lineTo(x0 + dx * d - dy / l * jj, y0 + dy * d + dx / l * jj)
         }
         path.lineTo(x1, y1)
@@ -853,85 +927,88 @@ private fun Gx.glRing(c: Canvas, p: Paint) {
 /** Glows and light borders (20), registered through [bfx]. */
 fun GenReg.borderFxB() {
     val plain = TrackHint.PLAIN
+    fun where() = ch("where", "Sides", 0, *BORDER_WHERE.toTypedArray())
+    fun corners(def: Float = 0.12f) = f("round", "Corners", 0f, 1f, def, TrackHint.WIDTH)
+    fun from(def: Int) = ch("from", "Comes from", def, *GL_FROM)
 
     bfx("GLO_HALO", "Soft light hugging the inside of the frame: a wide soft halo with a brighter core and a fine rim. Breathe makes it swell gently.",
-        listOf(size("Width", 0.5f), amount("Brightness", 0.9f), soft(0.5f), f("inset", "Distance from edge", 0f, 1f, 0f, TrackHint.WIDTH), speed("Breathe", 0, 4, 0)),
+        listOf(size("Width", 0.5f), amount("Brightness", 0.9f), soft(0.5f), f("inset", "Distance from edge", 0f, 1f, 0f, TrackHint.WIDTH), speed("Breathe", 0, 4, 0), corners(), where()),
         draw { c, p -> glRun(c) { glHalo(c, p) } })
 
     bfx("GLO_PULSE", "A glow band that breathes in thickness and brightness, with a ripple running inward on every beat.",
-        listOf(size("Size", 0.5f), amount("Brightness", 0.9f), soft(0.4f), f("depth", "Pulse depth", 0f, 1f, 0.7f), speed("Beats per loop", 1, 6, 2)),
+        listOf(size("Size", 0.5f), amount("Brightness", 0.9f), soft(0.4f), f("depth", "Pulse depth", 0f, 1f, 0.7f), speed("Beats per loop", 1, 6, 2), ch("ripple", "Ripple", 0, "Inward", "Outward", "None"), n("ripples", "Ripples", 1, 4, 1, plain), corners(), where()),
         draw { c, p -> glRun(c) { glPulse(c, p) } })
 
     bfx("GLO_RAINBOW", "A glow whose hue travels around the frame; the Main color picks the starting hue.",
-        listOf(size("Width", 0.45f), amount("Brightness", 0.9f), soft(0.4f), f("range", "Hue range", 0.2f, 1f, 1f), n("speed", "Rotation", -4, 4, 1)),
+        listOf(size("Width", 0.45f), amount("Brightness", 0.9f), soft(0.4f), f("range", "Hue range", 0.2f, 1f, 1f), n("speed", "Rotation", -4, 4, 1), n("repeats", "Color repeats", 1, 6, 1, plain), corners(), where()),
         draw { c, p -> glRun(c) { glRainbow(c, p) } })
 
     bfx("GLO_FIRE", "Flickering flames rising from the edges, a hot yellow core inside orange tongues.",
         listOf(size("Flame height", 0.5f), amount("Brightness", 0.9f), n("flames", "Flames", 2, 16, 7, plain), speed("Flicker", 1, 6, 2),
-            ch("edges", "Edges", 0, "All", "Bottom", "Bottom + sides"), seed()),
+            ch("edges", "Edges", 0, "All", "Bottom", "Bottom + sides", "Top", "Sides"), seed(), f("wind", "Wind", -1.5f, 1.5f, 0f, TrackHint.WIDTH)),
         draw { c, p -> glRun(c) { glFire(c, p) } })
 
     bfx("GLO_ICE", "Cold crystalline rim: a frosty glow with ice shards pointing inward and twinkling sparkles.",
-        listOf(size("Size", 0.45f), amount("Brightness", 0.9f), soft(0.4f), n("shards", "Crystals", 4, 40, 18, plain), speed("Twinkle", 1, 6, 2), seed()),
+        listOf(size("Size", 0.45f), amount("Brightness", 0.9f), soft(0.4f), n("shards", "Crystals", 4, 40, 18, plain), speed("Twinkle", 1, 6, 2), seed(), f("slant", "Slant", -1f, 1f, 0f, TrackHint.WIDTH), f("sparkle", "Sparkles", 0f, 3f, 1f), corners(), where()),
         draw { c, p -> glRun(c) { glIce(c, p) } })
 
     bfx("GLO_ELECTRIC", "Jagged crackling arcs along the edge with small forks; they jump to new places in steps.",
-        listOf(size("Thickness", 0.4f), amount("Brightness", 0.9f), n("arcs", "Arcs", 1, 8, 3, plain), speed("Crackle rate", 1, 8, 3), f("jag", "Jaggedness", 0f, 1f, 0.6f), seed()),
+        listOf(size("Thickness", 0.4f), amount("Brightness", 0.9f), n("arcs", "Arcs", 1, 8, 3, plain), speed("Crackle rate", 1, 8, 3), f("jag", "Jaggedness", 0f, 1f, 0.6f), seed(), f("length", "Arc length", 0.3f, 3f, 1f, TrackHint.WIDTH), n("forks", "Forks per arc", 0, 3, 1, plain), corners(), where()),
         draw { c, p -> glRun(c) { glElectric(c, p) } })
 
     bfx("GLO_PLASMA", "Swirling plasma ribbons along the border, colors flowing between Main and Accent.",
-        listOf(size("Width", 0.4f), amount("Brightness", 0.9f), f("swirl", "Swirl scale", 0f, 1f, 0.5f), speed("Speed", 0, 4, 1), seed()),
+        listOf(size("Width", 0.4f), amount("Brightness", 0.9f), f("swirl", "Swirl scale", 0f, 1f, 0.5f), speed("Speed", 0, 4, 1), seed(), n("strands", "Ribbons", 1, 4, 2, plain), corners(), where()),
         draw { c, p -> glRun(c) { glPlasma(c, p) } })
 
     bfx("GLO_SUNRISE", "Warm dawn light rising from the bottom edge (and creeping up the sides) with a sun and soft rays.",
-        listOf(size("Height", 0.5f), amount("Brightness", 0.9f), f("sides", "Side light", 0f, 1f, 0.45f), speed("Sway", 0, 4, 1)),
+        listOf(size("Height", 0.5f), amount("Brightness", 0.9f), f("sides", "Side light", 0f, 1f, 0.45f), speed("Sway", 0, 4, 1), from(0), f("pos", "Sun position", 0f, 1f, 0.5f, TrackHint.WIDTH), n("rays", "Rays", 0, 16, 7, plain)),
         draw { c, p -> glRun(c) { glSunrise(c, p) } })
 
     bfx("GLO_LEAK", "Film-style light leaks: warm blobs of orange and pink bleed in at changing spots of the edge.",
-        listOf(size("Size", 0.5f), amount("Brightness", 0.9f), n("count", "Leaks", 1, 6, 3, plain), speed("Leaks per loop", 1, 4, 1), seed()),
+        listOf(size("Size", 0.5f), amount("Brightness", 0.9f), n("count", "Leaks", 1, 6, 3, plain), speed("Leaks per loop", 1, 4, 1), seed(), f("streak", "Hot streak", 0f, 1.4f, 1f), where()),
         draw { c, p -> glRun(c) { glLeak(c, p) } })
 
     bfx("GLO_LASER", "A thin bright laser running around the frame with a glowing trail. Negative speed runs it backwards.",
-        listOf(size("Beam width", 0.4f), amount("Brightness", 0.9f), speed("Speed", -4, 4, 1), n("beams", "Beams", 1, 4, 1, plain), f("trail", "Trail length", 0.05f, 0.9f, 0.4f, TrackHint.WIDTH)),
+        listOf(size("Beam width", 0.4f), amount("Brightness", 0.9f), speed("Speed", -4, 4, 1), n("beams", "Beams", 1, 4, 1, plain), f("trail", "Trail length", 0.05f, 0.9f, 0.4f, TrackHint.WIDTH), f("inset", "Distance from edge", 0f, 1f, 0f, TrackHint.WIDTH), b("opposed", "Every other backwards", false), corners(0.1f), where()),
         draw { c, p -> glRun(c) { glLaser(c, p) } })
 
     bfx("GLO_SCANNER", "A bright bar sweeping across and back, lighting up the edge zone as it passes.",
-        listOf(size("Zone", 0.4f), amount("Brightness", 0.9f), speed("Sweeps", 1, 4, 1), ch("axis", "Direction", 0, "Horizontal", "Vertical"), f("bar", "Bar width", 0f, 1f, 0.3f, TrackHint.WIDTH)),
+        listOf(size("Zone", 0.4f), amount("Brightness", 0.9f), speed("Sweeps", 1, 4, 1), ch("axis", "Direction", 0, "Horizontal", "Vertical", "Both"), f("bar", "Bar width", 0f, 1f, 0.3f, TrackHint.WIDTH), ch("mode", "Sweep", 0, "Back and forth", "One way")),
         draw { c, p -> glRun(c) { glScanner(c, p) } })
 
     bfx("GLO_HOLO", "Hologram frame: a split-color outline with scanlines, a moving beam, corner marks and flicker.",
-        listOf(size("Border width", 0.3f), amount("Brightness", 0.9f), f("lines", "Scanlines", 0f, 1f, 0.5f), speed("Scan speed", 0, 6, 1), f("flicker", "Flicker", 0f, 1f, 0.5f), b("ticks", "Corner marks", true)),
+        listOf(size("Border width", 0.3f), amount("Brightness", 0.9f), f("lines", "Scanlines", 0f, 1f, 0.5f), speed("Scan speed", 0, 6, 1), f("flicker", "Flicker", 0f, 1f, 0.5f), b("ticks", "Corner marks", true), ch("scanDir", "Scanline direction", 0, "Across", "Upright"), corners(0.06f), where()),
         draw { c, p -> glRun(c) { glHolo(c, p) } })
 
     bfx("GLO_DUAL", "A two-color neon tube: Main at one end, Accent at the other, blended in between. Rotate spins the gradient.",
-        listOf(size("Glow width", 0.4f), amount("Brightness", 0.9f), soft(0.5f), ang("angle", "Angle", 45f), speed("Rotate", -4, 4, 0), f("tube", "Tube thickness", 0f, 1f, 0.4f, TrackHint.WIDTH)),
+        listOf(size("Glow width", 0.4f), amount("Brightness", 0.9f), soft(0.5f), ang("angle", "Angle", 45f), speed("Rotate", -4, 4, 0), f("tube", "Tube thickness", 0f, 1f, 0.4f, TrackHint.WIDTH), corners(), where()),
         draw { c, p -> glRun(c) { glDual(c, p) } })
 
     bfx("GLO_BLOOM", "Bright parts near the edge bleed light inward (a threshold bloom of the picture's edge), with a warm tint.",
-        listOf(size("Reach", 0.5f), amount("Strength", 0.9f), f("thresh", "Threshold", 0f, 1f, 0.45f), speed("Shimmer", 0, 4, 1)),
+        listOf(size("Reach", 0.5f), amount("Strength", 0.9f), f("thresh", "Threshold", 0f, 1f, 0.45f), speed("Shimmer", 0, 4, 1), where()),
         draw { c, p -> glRun(c) { glBloom(c, p) } })
 
     bfx("GLO_GLINTS", "Cross-shaped glints twinkling at random positions along the edge.",
-        listOf(n("count", "Glints", 1, 16, 6, plain), size("Size", 0.4f), amount("Brightness", 0.9f), speed("Twinkles per loop", 1, 4, 2), f("zone", "Distance from edge", 0f, 1f, 0.3f, TrackHint.WIDTH), seed()),
+        listOf(n("count", "Glints", 1, 16, 6, plain), size("Size", 0.4f), amount("Brightness", 0.9f), speed("Twinkles per loop", 1, 4, 2), f("zone", "Distance from edge", 0f, 1f, 0.3f, TrackHint.WIDTH), seed(), n("points", "Points", 3, 8, 4, plain), ang("turn", "Turn", 0f), where()),
         draw { c, p -> glRun(c) { glGlints(c, p) } })
 
     bfx("GLO_FLARE", "Lens flare bursts in the four corners (glow, streaks, rays and ghosts) that swell in turns.",
-        listOf(size("Flare size", 0.5f), amount("Brightness", 0.9f), ch("order", "Order", 0, "Alternate", "Chase", "Together"), speed("Speed", 1, 4, 1), f("ghosts", "Ghosts", 0f, 1f, 0.6f), f("streak", "Streak", 0f, 1f, 0.6f)),
+        listOf(size("Flare size", 0.5f), amount("Brightness", 0.9f), ch("order", "Order", 0, "Alternate", "Chase", "Together"), speed("Speed", 1, 4, 1), f("ghosts", "Ghosts", 0f, 1f, 0.6f), f("streak", "Streak", 0f, 1f, 0.6f), ch("corners", "Corners", 0, *CORNER_SETS.toTypedArray()), n("rays", "Rays", 4, 16, 8, plain)),
         draw { c, p -> glRun(c) { glFlare(c, p) } })
 
     bfx("GLO_UNDER", "Colored glow along the bottom edge like car underglow, with colors flowing sideways.",
-        listOf(size("Height", 0.4f), amount("Brightness", 0.9f), n("bands", "Color waves", 1, 4, 2, plain), speed("Flow", -4, 4, 1)),
+        listOf(size("Height", 0.4f), amount("Brightness", 0.9f), n("bands", "Color waves", 1, 4, 2, plain), speed("Flow", -4, 4, 1), from(0)),
         draw { c, p -> glRun(c) { glUnder(c, p) } })
 
     bfx("GLO_AURORA", "Wavy green and violet curtains hanging from the top edge, drifting sideways.",
-        listOf(size("Height", 0.5f), amount("Brightness", 0.9f), n("rays", "Curtain detail", 12, 64, 34, plain), f("wave", "Waviness", 0f, 1f, 0.6f), speed("Drift", 0, 4, 1), seed()),
+        listOf(size("Height", 0.5f), amount("Brightness", 0.9f), n("rays", "Curtain detail", 12, 64, 34, plain), f("wave", "Waviness", 0f, 1f, 0.6f), speed("Drift", 0, 4, 1), seed(), from(1)),
         draw { c, p -> glRun(c) { glAurora(c, p) } })
 
     bfx("GLO_MOON", "Cool pale moonlight creeping down from the top edge, with soft shafts and shimmering motes.",
-        listOf(size("Reach", 0.5f), amount("Brightness", 0.85f), f("pos", "Moon position", 0f, 1f, 0.7f, TrackHint.WIDTH), n("shafts", "Light shafts", 0, 6, 3, plain), speed("Shimmer", 0, 6, 1), seed()),
+        listOf(size("Reach", 0.5f), amount("Brightness", 0.85f), f("pos", "Moon position", 0f, 1f, 0.7f, TrackHint.WIDTH), n("shafts", "Light shafts", 0, 6, 3, plain), speed("Shimmer", 0, 6, 1), seed(), from(1)),
         draw { c, p -> glRun(c) { glMoon(c, p) } })
 
     bfx("GLO_RING", "An energy ring just inside the edge: short bolts jump between two thin rings and orbit around the frame.",
-        listOf(size("Bolt thickness", 0.4f), amount("Brightness", 0.9f), n("bolts", "Bolts", 3, 24, 10, plain), speed("Orbit", -4, 4, 1), f("gap", "Ring gap", 0f, 1f, 0.5f, TrackHint.WIDTH), seed()),
+        listOf(size("Bolt thickness", 0.4f), amount("Brightness", 0.9f), n("bolts", "Bolts", 3, 24, 10, plain), speed("Orbit", -4, 4, 1), f("gap", "Ring gap", 0f, 1f, 0.5f, TrackHint.WIDTH), seed(), f("jag", "Jaggedness", 0f, 2f, 1f), corners(), where()),
         draw { c, p -> glRun(c) { glRing(c, p) } })
 }
