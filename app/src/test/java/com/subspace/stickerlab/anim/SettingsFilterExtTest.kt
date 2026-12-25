@@ -55,29 +55,35 @@ class SettingsFilterExtTest {
         ROLLING_BANDING dir=1 @band
         SENSOR_DUST kind=1 kind=2 @dust
         LENS_CAP_PEEK corner=4 corner=5 corner=6 corner=7 @cap
-        FLASH_FALLOFF timing=1 @flash
-        BURST_TINT order=1 order=2 colors=1 colors=2
+        FLASH_FALLOFF @flash
+        FLASH_FALLOFF speed=2 | timing=1
+        BURST_TINT order=1 order=2
+        BURST_TINT order=2 | colors=1 colors=2
         PANORAMA_SEAM dir=1 line=0
         TIMELAPSE_FLICKER dir=1 color=1
-        GB_GREEN bright=-1 dither=1 invert=1
-        GB_POCKET bright=-1 dither=1 invert=1
+        GB_GREEN bright=-1 invert=1
+        GB_GREEN bright=-0.5 | dither=1
+        GB_POCKET bright=-1 invert=1
+        GB_POCKET bright=-0.5 | dither=1
         NES_PALETTE dither=1 | size=1
         NES_PALETTE bright=-1 sat=0
-        C64_PALETTE dither=1 | size=1
+        C64_PALETTE dither=1 sat=0 | size=1
         C64_PALETTE bright=-1 sat=0
     """)
 
     @Test fun phoneAndSensorSettingsOnDetail() = detailed("""
         AUTO_SHARPEN_CRUNCH side=1 side=2 luma=1
         DIGITAL_MUSH dir=1 dir=2
-        RED_EYE_FLASH floor=0 timing=1
+        RED_EYE_FLASH floor=0
+        RED_EYE_FLASH speed=2 floor=0 | timing=1
         ZX_CLASH shape=1 shape=2 dither=1
     """)
 
     @Test fun screenAndGradeSettings() = SettingsCheck.run("""
         CGA_CYMA pal=2 pal=3
         EGA_SIXTEEN pal=1 bright=-1
-        AMBER_MONITOR pitch=3 lines=1 @back
+        AMBER_MONITOR pitch=3 @back
+        AMBER_MONITOR pitch=3 | lines=1
         GREEN_PHOSPHOR dir=1 dir=2 dir=3 scan=1
         PROJECTOR_HOTSPOT shape=1 edge=0 @lamp
         OVERHEAD_SHEET angle=90 @light
@@ -158,7 +164,7 @@ class SettingsFilterExtTest {
         NIXIE_GLOW size=4 mesh=1
         DOT_MATRIX_PRINT bars=1 bars=2 bars=3 worn=1
         THERMAL_PRINTER tear=1
-        FAX_MACHINE @ink @paper
+        FAX_MACHINE speed=0 | @ink @paper
         TELETEXT_BLOCKS one=1 one=2 @back
         TUBE_BLOOM vig=0 scan=1 @glow
         DREAMY_HAZE angle=90 cast=1
@@ -166,7 +172,7 @@ class SettingsFilterExtTest {
 
     @Test fun displayAndPrinterSettingsOnDetail() = detailed("""
         THERMAL_PRINTER dead=0.3
-        FAX_MACHINE tone=1
+        FAX_MACHINE speed=0 | tone=1
         DOT_MATRIX_PRINT worn=1
     """)
 

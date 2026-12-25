@@ -35,7 +35,7 @@ class SettingsBatchBTest {
         CIRCUIT_SKIN | trace=4.2 pads=0.86 edges=0.2
         BLUEPRINT_NOTES | paperGrid=1 paperGrid=2 sizes=0 callout=0 lineW=3
         TOPO_MAP | ground=0.86 lines=4.2 major=9 labels=0
-        SHEET_MUSIC | lines=3.4 bar=7 heads=1 heads=2 heads=3 stems=0
+        SHEET_MUSIC size=0 | lines=3.4 bar=7 heads=1 heads=2 heads=3 stems=0
         SEISMOGRAPH | angle=35 swing=1.8 pen=3.4
         THERMAL_CAMERA_PAL | palette=1 palette=2 palette=3 palette=4 sight=0 scale=0
     """)

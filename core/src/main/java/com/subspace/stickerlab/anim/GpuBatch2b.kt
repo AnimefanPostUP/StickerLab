@@ -184,7 +184,8 @@ float brickAt(float i, float j) {
         port(ModType.PUNCH_CARD, """
     float e = A.x; float cw = A.y; float ch = cw * 1.6; float ph = A.z;
     float l = bnd.x - e * 0.13; float tp = bnd.y - e * 0.11; float r = bnd.z + e * 0.13; float bt = bnd.w + e * 0.11;
-    float read = l + ph * (r - l);
+    float over = max(0.0, cw * (D.y - 1.0));
+    float read = l - over + ph * (r - l + 2.0 * over);
     if (least4(X - l, r - X, Y - tp, bt - Y) < 0.0 || (X - l) + (Y - tp) < e * D.z) return float4(0.0);
     float i = floor((X - ctr.x) / cw); float j = floor((Y - ctr.y) / ch);
     float x0 = ctr.x + i * cw; float y0 = ctr.y + j * ch;

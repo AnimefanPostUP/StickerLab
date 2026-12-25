@@ -334,7 +334,8 @@ internal fun GenReg.batch2BFx() {
             val e = v[0]; val cw = v[1]; val ch = cw * 1.6f; val ph = v[2]; val moving = v[3] > 0.5f
             val card = col("color")
             val l = bounds.left - e * 0.13f; val tp = bounds.top - e * 0.11f; val r = bounds.right + e * 0.13f; val bt = bounds.bottom + e * 0.11f
-            val read = l + ph * (r - l)
+            // a wide line starts and ends outside the card, so it does not jump back in sight
+            val over = max(0f, beam - cw); val read = l - over + ph * (r - l + 2f * over)
             b2 {
                 B2Px { x, y, _ ->
                     if (least(x - l, r - x, y - tp, bt - y) < 0f || (x - l) + (y - tp) < e * corner) return@B2Px 0

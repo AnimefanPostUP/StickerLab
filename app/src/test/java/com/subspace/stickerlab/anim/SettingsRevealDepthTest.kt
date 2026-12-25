@@ -23,7 +23,7 @@ class SettingsRevealDepthTest {
         RING_WIPE shape=1 shape=2 shape=3 wide=2 way=1 way=2
         RING_WIPE shape=1 | turn=30
         SPIRAL_ARMS_WIPE spin=1 swirl=2 way=1 way=2
-        DIAG_STRIPE_WIPE sides=1 sides=2 stagger=0.8 out=1
+        DIAG_STRIPE_WIPE size=0 | sides=1 sides=2 stagger=0.8 out=1
         BOWTIE_WIPE wings=6 turn=30 way=1 way=2
         LENS_IRIS_WIPE spin=-3 wide=2 way=1 way=2
         VENETIAN_SPIN order=1 order=2 order=3 turn=30 way=1 way=2
@@ -68,7 +68,7 @@ class SettingsRevealDepthTest {
         DOMINO_CASCADE fromLeft=1 fromLeft=2 fromLeft=3 tall=5 out=1
         ZIPPER_OPEN fromTop=1 fromTop=2 fromTop=3 open=1.5 out=1
         DATA_STREAM_IN fromTop=1 fromTop=2 fromTop=3 trail=1.2 out=1
-        SCANLINE_FILL size=1 | fromTop=1 fromTop=2 fromTop=3 run=1 run=2 out=1
+        SCANLINE_FILL size=0.8 | fromTop=1 fromTop=2 fromTop=3 run=1 run=2 out=1
         PIXEL_RAIN_REVEAL fromTop=1 fromTop=2 fromTop=3 order=1 order=2 order=3 out=1
         BINARY_RESOLVE order=1 order=2 order=3 glyph=1 glyph=2
         BUFFERING_REVEAL spin=1 ring=2 dot=2
@@ -76,7 +76,7 @@ class SettingsRevealDepthTest {
         STATIC_RESOLVE band=3 wide=3
         TELEPORT_BEAM fromTop=1 fromTop=2 fromTop=3 zone=0.9 grain=4 out=1
         DEMATERIALIZE shape=1 shape=2 shape=3 order=1 order=2 order=3 way=1 way=2
-        TYPEWRITER_STAMP_IN order=1 order=2 order=3 jit=5 out=1
+        TYPEWRITER_STAMP_IN size=0.23 | order=1 order=2 order=3 jit=5 out=1
         FLASHBANG_IN spike=2 turn=10 way=1 way=2
         LENS_WIPE_SMEAR fromTop=1 fromTop=2 fromTop=3 bow=-0.4 out=1
     """)

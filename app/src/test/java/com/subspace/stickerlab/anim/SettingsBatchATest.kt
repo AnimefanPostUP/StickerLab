@@ -14,12 +14,14 @@ class SettingsBatchATest {
     @Test
     fun cameraLooksAndBoxes() = SettingsCheck.run("""
         PROMIST_BLOOM threshold=0.79 stretch=0.8
-        VINTAGE_SWIRL reverse=1 fade=0.2 vig=1.8
+        VINTAGE_SWIRL reverse=1 fade=0.2
+        VINTAGE_SWIRL #0.95 | vig=1.8
         CHROMA_EDGE_PULL mode=1 mode=2 mode=3 clear=0.8 swap=1
         FOCUS_HUNTING rest=0.72 breathe=3.4 shape=1 shape=2 shape=3
-        IRIS_PULSE shape=1 shape=2 dark=0.15 swing=0.2
+        IRIS_PULSE #0.95 | shape=1 shape=2 dark=0.15 swing=0.2
         LENS_CLEAN_WIPE pos=0.77 prints=0 reverse=1 @dirt
-        FOCUS_RING motion=1 band=1.8 dark=0.2 @mark
+        FOCUS_RING motion=1 band=1.8 dark=0.2
+        FOCUS_RING size=0.1 | @mark
         SLOW_SHUTTER_DRAG curve=3.4 fade=0.17 both=1
         REAR_CURTAIN streak=0.2 tint=0.12 @flash
         STROBE_PHOTO turn=72 grow=1.8 tint=0.86 @flash
@@ -101,7 +103,8 @@ class SettingsBatchATest {
         PRICE_LABELS says=1 says=2 says=3 says=4 spread=1.8 tilt=3.4 @ink
         CHECKOUT_BEEP beam=1 beam=2 rings=4 marks=0 says=1 says=2 says=3
         INVADERS_ROW kind=1 kind=2 kind=3 pos=0.73 same=1
-        PAC_CHASE food=1 food=2 food=3 mouth=1.8 spikes=0 chaser=1
+        PAC_CHASE count=13 | mouth=1.8
+        PAC_CHASE food=1 food=2 food=3 spikes=0 chaser=1
         PAC_CHASE chaser=1 | @ghost
     """)
 
