@@ -285,7 +285,7 @@ fun GenReg.lightFx() {
             val fire = col("color"); val from = i("from"); val curve = 1.5f / p("reach")
             val fl = 0.75f + 0.25f * tnoise(n, 0.1f)
             PixFn { c, x, y ->
-                val k = litFrom(from, x, y).pow(curve) * (fl + 0.08f * sin(TAU * ((if (from >= 2) y else x) / u * 3f + 2 * sp * t)))
+                val k = litFrom(from, x.toFloat(), y.toFloat()).pow(curve) * (fl + 0.08f * sin(TAU * ((if (from >= 2) y else x) / u * 3f + 2 * sp * t)))
                 val dim = lerp(1f, 0.55f + 0.35f * k, amt)
                 rgb(A(c), rf(c) * dim + rf(fire) * k * 0.4f * amt, gf(c) * dim + gf(fire) * k * 0.3f * amt, bf(c) * dim * 0.9f + bf(fire) * k * 0.1f * amt)
             }
@@ -424,7 +424,7 @@ fun GenReg.lightFx() {
             val tint = col("color"); val from = i("from"); val lift = p("lift")
             val fl = if (sp == 0) 1f else 0.85f + 0.15f * tnoise(n, 0.6f)
             PixFn { c, x, y ->
-                val k = litFrom(from, x, y)
+                val k = litFrom(from, x.toFloat(), y.toFloat())
                 val b0 = (lift + 0.95f * k.pow(1.5f)) * fl
                 val lit = rgb(255, rf(c) * b0 * (0.6f + 0.4f * rf(tint)), gf(c) * b0 * (0.6f + 0.4f * gf(tint)), bf(c) * b0 * (0.6f + 0.4f * bf(tint)))
                 mixRgb(c, lit, amt)
