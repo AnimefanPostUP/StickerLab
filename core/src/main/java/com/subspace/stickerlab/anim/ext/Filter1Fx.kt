@@ -4,10 +4,12 @@ import com.subspace.stickerlab.data.ModGroup
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.sin
 
 /** S-curve contrast: [k] > 0 steepens, [k] < 0 flattens, 0 keeps [v]. */
 private fun f1Curve(v: Float, k: Float): Float {
