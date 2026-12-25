@@ -476,7 +476,9 @@ fun GenReg.overlayFx() {
                 for (r in 0 until rows) {
                     val d = head - r
                     if (d < 0f || d > tail) continue
-                    val g = glyphs[(hash(k, r, (floor(t * 12f).toInt() + r) / 3) * glyphs.length).toInt().coerceIn(0, glyphs.length - 1)]
+                    // each glyph changes 4 times a loop, a third of them at a time, and ends on its first
+                    val turn = (floor(t * 12f).toInt() + r % 3) / 3 % 4
+                    val g = glyphs[(hash(k, r, r / 3 + turn) * glyphs.length).toInt().coerceIn(0, glyphs.length - 1)]
                     p.color = if (d < 1f) withA(head0, 255) else withA(cc, ((1f - d / tail) * 255).toInt())
                     c.drawText(g.toString(), x, fr0.top + (if (up) rows - r else r + 1) * gs, p)
                 }

@@ -303,12 +303,16 @@ fun Effects.tile(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val k = cell / max(1f, max(b.width(), b.height())) * (1f - m.p("gap") * 0.6f)
     val ang = Math.toRadians(m.p("angle").toDouble())
     val shift = frac(ctx.t * abs(m.i("speed"))) * sign(m.i("speed").toFloat()) * cell
-    val sx = cos(ang).toFloat() * shift; val sy = sin(ang).toFloat() * shift
     val mirror = m.p("mirror") > 0.5f
     val layout = m.i("layout"); val tilt = m.p("tilt")
+    // only whole cells land back on the grid: the angle snaps to the nearest of its 8 directions
+    fun step(v: Double) = if (v > 0.38) 1 else if (v < -0.38) -1 else 0
     // offset layouts repeat every two rows (columns): scroll twice as far that way to stay seamless
-    val mx = if (layout == 2) sx * 2f else sx; val my = if (layout == 1) sy * 2f else sy
-    val extra = if (layout == 0) 0 else 2
+    var stepX = step(cos(ang)) * (if (layout == 2) 2 else 1); var stepY = step(sin(ang)) * (if (layout == 1) 2 else 1)
+    // so do mirrored copies when an odd number of cells would swap the mirrored ones
+    if (mirror && (stepX + stepY) % 2 != 0) { stepX *= 2; stepY *= 2 }
+    val mx = stepX * shift; val my = stepY * shift
+    val extra = max(0, max(abs(stepX), abs(stepY)) - 1) + (if (layout == 0) 0 else 1)
     val mat = Matrix()
     paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
     for (j in -1 - extra..n + extra) for (i in -1 - extra..n + extra) {

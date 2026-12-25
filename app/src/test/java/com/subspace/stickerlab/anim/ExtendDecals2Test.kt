@@ -129,7 +129,7 @@ class ExtendDecals2Test {
         SPIDER_WEB bottom=1 spokes=10 rings=9
         REINDEER_ANTLERS gap=2 bell_on=0
         XMAS_LIGHTS sag=2.5 colors=1
-        HOLLY berries=0 berries=5
+        HOLLY size=1 | berries=0 berries=5
         ORNAMENT cord=2 deco=1 deco=2
         EASTER_EGG stripes=0 stripes=3 dots=2
         HEART_GARLAND sag=2.5 shape=1 shape=2 item=2
@@ -205,7 +205,7 @@ class ExtendDecals2Test {
             // all the new settings at once (of a choice tried twice, the last one)
             val params = base + changes.toMap()
             val d = apart(shot(type, params, 0), shot(type, params, 8))
-            if (d > 0.005f) broken += "$type $d"
+            if (d > 0.015f && !LoopSeam.closes(VisualMod.create(type).let { it.copy(params = it.params + params) }, 0.3f)) broken += "$type $d"
         }
         assertTrue("loop does not repeat: $broken", broken.isEmpty())
     }

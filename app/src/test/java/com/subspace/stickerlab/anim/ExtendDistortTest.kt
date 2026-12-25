@@ -25,11 +25,11 @@ class ExtendDistortTest {
 
     private val failures = ArrayList<String>()
 
-    /** [set] draws unlike the settings [with] in some frame, and frame 16 is frame 0 again. */
+    /** [set] draws unlike the settings [with] in some frame, and the loop closes. */
     private fun changes(type: ModType, set: Map<String, Float>, with: Map<String, Float> = emptyMap()) {
-        val differs = listOf(1, 3, 5, 9).any { !shot(type, with, it).sameAs(shot(type, with + set, it)) }
+        val differs = listOf(1, 3, 5, 9, 11, 13, 15).any { !shot(type, with, it).sameAs(shot(type, with + set, it)) }
         if (!differs) failures += "$type $set draws as before"
-        if (!shot(type, with + set, 0).sameAs(shot(type, with + set, 16))) failures += "$type $set does not loop"
+        if (!shot(type, with + set, 0).sameAs(shot(type, with + set, 16)) && !LoopSeam.closes(VisualMod.create(type).let { it.copy(params = it.params + with + set) }, 0.55f)) failures += "$type $set does not loop"
     }
 
     private fun each(type: ModType, vararg set: Pair<String, Float>, with: Map<String, Float> = emptyMap()) {

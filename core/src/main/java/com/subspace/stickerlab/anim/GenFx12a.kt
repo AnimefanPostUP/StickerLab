@@ -467,7 +467,7 @@ fun GenReg.twelfthFxA() {
             val r = scr(); val lc = col("color"); val s = (0.04f + p("size") * 0.12f) * u
             val rr = hypot(r.width(), r.height()) * 0.6f; val shape = i("shape")
             val ox = r.centerX(); val oy = r.centerY()
-            c.save(); c.rotate(360f * sp * t * 0.25f, ox, oy)
+            c.save(); c.rotate(360f * sp * t, ox, oy)
             val blur = BlurMaskFilter(max(0.5f, s * 0.1f), BlurMaskFilter.Blur.NORMAL)
             fun alphaAt(x: Float, y: Float): Int { val d = hypot(x - ox, y - oy) / rr; return ink(amt * 0.55f * (1f - d * d)) }
             when (shape) {

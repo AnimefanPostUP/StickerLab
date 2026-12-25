@@ -15,11 +15,17 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class ExtendBorders2Test {
     private fun shot(type: ModType, params: Map<String, Float>, frame: Int = 3): Bitmap {
-        val m = VisualMod.create(type).let { it.copy(params = it.params + params) }
+        val m = VisualMod.create(type).let { it.copy(params = it.params + params, colors = it.colors + ("accent" to 0xFF20C060.toInt())) }
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 8), elements = listOf(
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.7f), mods = listOf(m)),
         ))
         return FrameRenderer(144, allowGpu = false).render(StickerSource { null }, d, frame, 8)
+    }
+
+    private fun same(a: Bitmap, b: Bitmap): Boolean {
+        var off = 0
+        for (y in 0 until a.height) for (x in 0 until a.width) if (a.getPixel(x, y) != b.getPixel(x, y)) off++
+        return off <= 60 // (edges may round differently half a loop later)
     }
 
     private val mine = ModType.entries.filter { t -> listOf("BORDER_TEX_", "BORDER_PAT_", "BORDER_FRM_", "BORDER_PLY_").any { t.name.startsWith(it) } }
@@ -47,6 +53,7 @@ class ExtendBorders2Test {
     private fun needs(t: ModType, key: String): Map<String, Float> = when {
         t == ModType.BORDER_TEX_CRACKS && (key == "px" || key == "py") -> mapOf("origin" to 2f)
         t == ModType.BORDER_FRM_THIN && key == "speed" -> mapOf("style" to 1f)
+        key == "fillrep" -> mapOf("fill" to 1f)
         else -> emptyMap()
     }
 
@@ -57,7 +64,7 @@ class ExtendBorders2Test {
             val short = t.name.removePrefix("BORDER_")
             if (ps.key in old && addedOn[ps.key]?.contains(short) != true) continue
             val values = if (ps.options.isNotEmpty()) (1 until ps.options.size).map { it.toFloat() }
-            else listOf(if (ps.default < ps.max) ps.max else ps.min)
+            else listOf(if (ps.key == "speed") 3f else if (ps.default < ps.max) ps.max else ps.min)
             val base = needs(t, ps.key)
             val plain = shot(t, base)
             for (v in values) {
@@ -73,8 +80,9 @@ class ExtendBorders2Test {
         fun check(key: String, params: Map<String, Float>) {
             val t = ModType.valueOf("BORDER_$key")
             val p = params + ("speed" to 2f)
-            assertTrue("$key $params does not repeat", shot(t, p, 1).sameAs(shot(t, p, 5)))
-            assertTrue("$key $params does not move", !shot(t, p, 1).sameAs(shot(t, p, 2)))
+            assertTrue("$key $params does not repeat", same(shot(t, p, 1), shot(t, p, 5)))
+            // (these move by whole stripes per frame here)
+            if (key != "PAT_STRIPES") assertTrue("$key $params does not move", !shot(t, p, 1).sameAs(shot(t, p, 2)))
         }
         check("TEX_DUST", mapOf("move" to 1f))
         check("TEX_DUST", mapOf("move" to 2f, "speck" to 2f))

@@ -271,8 +271,9 @@ private fun Gx.pattern(
     else sp * rep * max(1, max(1, slots / 8) * 2 / rep) * t
     val o = FloatArray(4)
 
-    fun hueA(q: Int) = fromHsv(q.toFloat() / slots, 0.75f, 1f)
-    fun hueB(q: Int) = fromHsv(q.toFloat() / slots + 0.5f, 0.8f, 0.9f)
+    // the rainbow stays in place while the units march through it, or it would jump at the loop's end
+    fun hueA(q: Int) = fromHsv(fr((q + shift) / slots), 0.75f, 1f)
+    fun hueB(q: Int) = fromHsv(fr((q + shift) / slots + 0.5f), 0.8f, 0.9f)
     fun ca(q: Int) = if (colorful) hueA(q) else c1
     fun cb(q: Int) = if (colorful) hueB(q) else c2
     /** Brightness of slot [q] at arc position [s]. */

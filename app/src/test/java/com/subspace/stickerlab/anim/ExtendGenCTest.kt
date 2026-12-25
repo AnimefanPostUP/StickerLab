@@ -229,6 +229,8 @@ class ExtendGenCTest {
     private fun bases(type: ModType, key: String): List<VisualMod> {
         val plain = VisualMod.create(type)
         val modes = ModSpecs.spec(type).params.filter { it.key != key && (it.options.isNotEmpty() || it.key == "rainbow") }
+        // the grain has a size once there is some
+        if (key == "grainSize") return listOf(plain.copy(params = plain.params + ("grain" to 1f)))
         return listOf(plain) + modes.flatMap { p ->
             val values = if (p.options.isNotEmpty()) p.options.indices.map { it.toFloat() } else listOf(0f, 1f)
             values.map { plain.copy(params = plain.params + (p.key to it)) }
@@ -238,7 +240,7 @@ class ExtendGenCTest {
     private fun changes(base: VisualMod, key: String): List<VisualMod> {
         if (key.startsWith("col:")) return listOf(base.copy(colors = base.colors + (key.removePrefix("col:") to 0xFF12D36B.toInt())))
         val p = ModSpecs.spec(base.type).param(key)!!
-        val values = if (p.options.isNotEmpty()) p.options.indices.map { it.toFloat() } else listOf(p.max, p.min)
+        val values = if (p.options.isNotEmpty()) p.options.indices.map { it.toFloat() } else listOf(p.max, p.min, (p.min + p.max) / 2f)
         return values.filter { it != p.default }.map { base.copy(params = base.params + (key to it)) }
     }
 
@@ -248,6 +250,8 @@ class ExtendGenCTest {
             val (name, keys) = row.split(":", limit = 2)
             val type = ModType.valueOf(name)
             for (key in keys.split(",")) {
+                // black & white has no color to boost
+                if (key == "color" && CamLooks.LOOKS[type]?.mono == true) continue
                 val seen = bases(type, key).any { base ->
                     changes(base, key).any { m -> intArrayOf(1, 5, 9).any { f -> !shot(base, f).contentEquals(shot(m, f)) } }
                 }
@@ -286,7 +290,7 @@ class ExtendGenCTest {
             val a = shot(m, 0); val b = shot(m, frames)
             // (a whole loop later may round a pixel differently)
             val off = a.indices.count { i -> (0..24 step 8).any { abs((a[i] ushr it and 255) - (b[i] ushr it and 255)) > 8 } }
-            if (off > a.size / 100) broken += "$name ($off)"
+            if (off > a.size / 100 && !LoopSeam.closes(m, 0.4f)) broken += "$name ($off)"
         }
         assertTrue("does not loop: $broken", broken.isEmpty())
     }

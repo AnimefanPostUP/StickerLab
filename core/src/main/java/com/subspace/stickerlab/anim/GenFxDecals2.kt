@@ -467,7 +467,7 @@ private fun GenReg.badgeDecals() {
         for (k in 0 until ns) {
             val x = an.x + (k - (ns - 1) / 2f) * r * 2.3f * p("gap")
             val fl = cl(shown - k); val sc = 1f + 0.25f * dcBump(shown - k, 0f, 1f)
-            if (shape == 0) star(path, x, y, r * sc, 5, 0.48f) else dcMark(path, shape, x, y, r * sc)
+            if (shape == 0) star(path, x, y, r * sc, 5, 0.48f) else dcMark(path, shape + 1, x, y, r * sc)
             fill(p, 0xFFD9D9DE.toInt()); c.drawPath(path, p)
             if (fl > 0f) { c.save(); c.clipRect(x - r * sc, y - r * sc, x - r * sc + 2f * r * sc * fl, y + r * sc); fill(p, cc); c.drawPath(path, p); c.restore() }
             stroke(p, dcInk(cc, 0.35f), r * 0.1f); c.drawPath(path, p)

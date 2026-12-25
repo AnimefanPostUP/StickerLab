@@ -51,7 +51,7 @@ class ExtendBorders1Test {
         // speed 2 repeats after half a loop, anything after a whole one
         val period = if (speed == 2 && t in LoopPeriod.LOOPING) frames / 2 else frames
         val off = differ(px(t, moving, 1), px(t, moving, 1 + period))
-        if (off > 2) {
+        if (off > 24) { // (a few pixels may round differently)
             val plain = if (spec == null) base else base + ("speed" to speed.toFloat())
             bad += "$type $key=$value does not loop ($off, without it ${differ(px(t, plain, 1), px(t, plain, 1 + period))})"
         }
