@@ -207,6 +207,8 @@ object NodeDsl {
     fun mOut(key: String = "matrix", label: String = "Matrix") = Sock(key, label, ST.MATRIX)
     fun choice(key: String, label: String, def: Int, vararg options: String) = Prop(key, label, def, options.toList())
     fun count(key: String, label: String, def: Int, min: Int, max: Int) = Prop(key, label, def, min = min, max = max)
+    /** How far back a buffer goes ([Buffers.history]). */
+    fun history() = arrayOf(choice(Buffers.RUN, "Run", Buffers.LIMITED, "Limited", "Whole loop"), count(Buffers.HISTORY, "History", Buffers.HISTORY_DEF, 1, 60))
     fun toggle(key: String, label: String, def: Boolean) = Prop(key, label, if (def) 1 else 0, toggle = true, min = 0, max = 1)
 }
 
@@ -315,13 +317,13 @@ object NodeLib1 {
             NodeDef(
                 NodeLib.TRAIL, "Trail", NodeCat.SPECIAL,
                 "Leaves the image behind: what it showed the frame before, moved, grown, turned, blurred and faded, with the image on top. Keep: how much stays each frame. " +
-                    "Move: per frame, in element units. The loop is run once before the one that is shown, so it starts where it ends. Plug Element motion in to shape it by how the element moves.",
+                    "Move: per frame, in element units. Run: Limited fades it out within the History frames (quick to work out), Whole loop keeps all of it (slow; for Keep near 1). Plug Element motion in to shape it by how the element moves.",
                 listOf(
                     iIn(), fIn("keep", "Keep", 0.8f, 0f, 0.99f), vIn("move", "Move"), fIn("grow", "Grow", 0f, -0.5f, 0.5f, 0.005f),
                     fIn("turn", "Turn", 0f, -180f, 180f, 0.5f), fIn("blur", "Blur", 0f, 0f, 0.3f, 0.002f, uniform = true),
                 ),
                 listOf(iOut(), cOut("color", "Color"), fOut("alpha", "Alpha")),
-                listOf(choice("mix", "Mix", 0, "Image on top", "Add (glow)")),
+                listOf(choice("mix", "Mix", 0, "Image on top", "Add (glow)"), *history()),
             ) {
                 val mixed by lazy {
                     var before = ir.image(ImgSrc.Buffer(Buffers.TRAIL + node.id))
@@ -336,7 +338,9 @@ object NodeLib1 {
                     val (ix, iy) = layerToImg(before, ir.add(b(NodeBuiltin.CX), ir.div(rx, z)), ir.add(b(NodeBuiltin.CY), ir.div(ry, z)))
                     val old = sample(before, ix, iy)
                     val new = here(img("image"))
-                    val oa = ir.mul(old.w, ir.clamp01(f("keep")))
+                    var keep = ir.clamp01(f("keep"))
+                    if (prop(Buffers.RUN) == Buffers.LIMITED) keep = ir.min(keep, c(Buffers.keepCap(prop(Buffers.HISTORY))))
+                    val oa = ir.mul(old.w, keep)
                     val add = prop("mix") == 1
                     val ba = if (add) oa else ir.mul(oa, ir.sub(c(1f), new.w))
                     val a = ir.add(new.w, ba)
@@ -349,8 +353,8 @@ object NodeLib1 {
             },
             NodeDef(
                 NodeLib.BUFFER_WRITE, "Buffer write", NodeCat.SPECIAL,
-                "Keeps the image it gets, under a name, for the next frame: a Buffer read node of this name gives it there. Read it, change it (fade, move, blur) and write it again for trails and spreading paint. The loop is run once before the one that is shown, so it starts where it ends. The image also passes through; it need not reach the Output.",
-                listOf(iIn()), listOf(iOut()),
+                "Keeps the image it gets, under a name, for the next frame: a Buffer read node of this name gives it there. Read it, change it (fade, move, blur) and write it again for trails and spreading paint. Run: before the first frame, Limited runs only the last History frames (quick), Whole loop all of them, so the loop starts where it ends (for what builds up or fades slowly). The image also passes through; it need not reach the Output.",
+                listOf(iIn()), listOf(iOut()), history().toList(),
             ) {
                 outImg("image") { img("image") }
             },

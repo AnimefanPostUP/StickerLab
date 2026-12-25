@@ -99,7 +99,8 @@ or *all previous frames*: *Picture of*. Show it with a Grab pass set to *Get* or
 **Trails and paint that stays:** **Buffer read** gives what a **Buffer write** of the same name kept in the
 frame before. Read it, make it a little fainter, put the element on top (**Alpha over**) and write it
 again: the element leaves a trail, and the loop has no jump. While the finished version is being worked
-out, the editor shows a first pass.
+out (the purple bar), the editor shows a first pass. **Run** on these nodes: **Limited** looks back only
+**History** frames and is quick; **Whole loop** is for things that build up or fade very slowly.
 
 The **Trail** node does the same in one step. **Displace** bends a picture by another one (heat haze,
 water, shockwaves). **Element motion** and **Element info** tell an effect where the element is and how

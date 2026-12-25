@@ -397,14 +397,19 @@ side; transitions are left out.
 ## Buffers (pictures kept between frames)
 
 **Buffer write** keeps the image it gets under a name; **Buffer read** gives it in the next frame
-(`anim/Buffers.kt`). Read, fade, write again = trails and spreading paint. The loop is run twice
-from empty buffers, and the second pass is shown, so frame 0 starts with what the end of the loop
-left; something that fades has no seam. The passes only draw the elements that write (the whole
+(`anim/Buffers.kt`). Read, fade, write again = trails and spreading paint. Frames before
+the first one are run from empty buffers, then the loop is shown. **Run**: *Limited* (the default)
+runs only the last **History** frames, *Whole loop* all of them, so frame 0 starts with what the end
+of the loop left, for what builds up or fades slowly. The editor starts at the frame on screen and
+shows each one as soon as it is final. The passes only draw the elements that write (the whole
 scene for a write on the camera), on the CPU, and are kept per document and size. The editor's live
 preview does not wait for them: until they are done, each frame reads what the one before it wrote.
 Memory: one frame-sized picture per buffer and frame.
 
 **Trail** is that loop in one node; it keeps a buffer of its own per element.
+Limited caps Keep so that the oldest of the History frames has faded to 2%. With plain values, no
+Blur and no other buffers or grab passes in the scene it is put together from a stack of the images
+it gets (`anim/TrailStack.kt`): changing Keep, Move, Grow or Turn draws none of them again.
 
 ## The element as data
 

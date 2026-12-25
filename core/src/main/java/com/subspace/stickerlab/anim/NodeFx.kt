@@ -148,6 +148,14 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     val edge = EdgeClamp.on
     private val pics = HashMap<String, Bitmap?>()
 
+    init {
+        // the image of a Trail node is drawn: where it is ([TrailStack])
+        TrailStack.placing.get()?.let { p ->
+            val f = ctx.frame
+            if (TrailStack.drawing(m) && f.width() > 0f) (ctx.w / f.width()).let { k -> p.places[p.name] = TrailStack.Place((ctr.x - f.left) * k, (ctr.y - f.top) * k, unit * k) }
+        }
+    }
+
     /** The Repeat node's pass now and how many there are ([drawNodeFx]). */
     var iter = 0f
     var iters = 1f

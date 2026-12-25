@@ -12,10 +12,10 @@ import com.subspace.stickerlab.data.VisualMod
  * The Buffer write / Buffer read nodes: pictures kept from one frame of the loop to the next, under
  * a name. A read gives what was written in the frame before (frame 0: in the last frame).
  *
- * The loop is run twice: a first pass from empty buffers, then the pass that is shown, so it starts
- * with what the loop's end leaves behind and, with something that fades, has no seam. Only what
- * writes is drawn for this (the elements with a Buffer write; the whole scene only for one on the
- * camera). The result is the same whatever order frames are asked for, so it is kept per document.
+ * Frames before the first one shown are run first, from empty buffers ([history]): the last few
+ * (Limited), or the whole loop, so it starts with what its end leaves behind. Only what writes is
+ * drawn for this (the elements with a Buffer write; the whole scene only for one on the camera).
+ * Plain Trail nodes need no nodes run at all once the frames they get are drawn ([TrailStack]).
  *
  * The editor's live preview does not wait for that ([FrameRenderer.draftBuffers]): until the passes
  * are done, each frame it draws reads what the one before it wrote (a first pass while it plays).
@@ -26,9 +26,26 @@ object Buffers {
 
     /**
      * Who runs the passes: told how far they are (0 to 1, then -1 when it stops), and asked before
-     * each frame whether they are still of use.
+     * each frame whether they are still of use. They run round the loop from [first] on, the frame
+     * on screen; [ready]: what this frame reads is final.
      */
-    class Watch(val wanted: () -> Boolean, val progress: (Float) -> Unit)
+    class Watch(val wanted: () -> Boolean, val progress: (Float) -> Unit, val first: () -> Int = { 0 }, val ready: (Int) -> Unit = {})
+
+    /** Settings of the Trail and Buffer write nodes: [LIMITED] to the last [HISTORY] frames, or the whole loop. */
+    const val RUN = "run"
+    const val HISTORY = "history"
+    const val HISTORY_DEF = 16
+    const val LIMITED = 0
+
+    /** The most a Trail limited to [frames] keeps per frame: the oldest of them has faded to 2%. */
+    fun keepCap(frames: Int): Float = Math.pow(0.02, 1.0 / frames.coerceAtLeast(1)).toFloat()
+
+    /** How many frames are run before the first one shown, for a loop of [n]. */
+    internal fun history(doc: AnimDoc, n: Int): Int = (doc.elements + doc.camera).flatMap { el -> el.mods.filter(::writing) }.maxOfOrNull { m ->
+        m.graph!!.nodes.filter { !it.muted && (it.type == NodeLib.TRAIL || it.type == NodeLib.BUFFER_WRITE) }.maxOf {
+            if (NodePlans.prop(m, it.id, RUN) == LIMITED) NodePlans.prop(m, it.id, HISTORY) else n
+        }
+    }?.coerceIn(1, n) ?: n
 
     /** [doc] without what moving its nodes about changes: buffers of the same one are the same. */
     fun picture(doc: AnimDoc): AnimDoc {
@@ -80,8 +97,10 @@ object Buffers {
     private data class Key(val doc: AnimDoc, val size: Int, val cameraView: Boolean, val pictures: Int)
 
     private class Store(val n: Int) {
-        /** What each frame reads, once both passes are run. */
-        @Volatile var read: Array<Map<String, Bitmap>>? = null
+        /** What each frame reads, as far as the passes are. */
+        val read = java.util.concurrent.atomic.AtomicReferenceArray<Map<String, Bitmap>?>(n)
+        /** Someone runs the passes now. */
+        var running = false
         /** What the live preview's frames wrote meanwhile. */
         val draft = java.util.concurrent.ConcurrentHashMap<Int, Map<String, Bitmap>>()
     }
@@ -91,7 +110,7 @@ object Buffers {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, Store>?) = size > KEPT
     }
 
-    fun clear() = synchronized(stores) { stores.clear() }
+    fun clear() { synchronized(stores) { stores.clear() }; TrailStack.clear() }
 
     private val drew = ThreadLocal<Boolean>()
 
@@ -107,9 +126,8 @@ object Buffers {
         val n = doc.output.frames.coerceAtLeast(1)
         val i = Math.floorMod(Math.round(t * n), n)
         val store = synchronized(stores) { stores.getOrPut(Key(picture(doc), renderer.size, cameraView, (src as? StickerCache)?.generation ?: 0)) { Store(n) } }
-        var read = store.read
-        if (read == null && !renderer.draftBuffers) read = synchronized(store) { store.read ?: run(renderer, src, doc, n, cameraView).also { store.read = it } }
-        val now = read?.get(i) ?: store.draft[Math.floorMod(i - 1, n)].orEmpty()
+        val read = store.read.get(i) ?: if (renderer.draftBuffers) null else finished(store, i, renderer, src, doc, cameraView)
+        val now = read ?: store.draft[Math.floorMod(i - 1, n)].orEmpty()
         drew.set(read == null)
         reading.set(now)
         try {
@@ -119,25 +137,48 @@ object Buffers {
         } finally { reading.set(null) }
     }
 
-    /** The two passes: what each frame reads in the second. */
-    private fun run(renderer: FrameRenderer, src: StickerSource, doc: AnimDoc, n: Int, cameraView: Boolean): Array<Map<String, Bitmap>> {
-        val r = renderer.forBuffers()
-        var state = emptyMap<String, Bitmap>()
-        val read = arrayOfNulls<Map<String, Bitmap>>(n)
-        val watch = renderer.buffersWatch
+    /** What frame [i] reads: waits for who runs the passes, or runs them. */
+    private fun finished(store: Store, i: Int, renderer: FrameRenderer, src: StickerSource, doc: AnimDoc, cameraView: Boolean): Map<String, Bitmap> {
+        val lock = store as Object
+        synchronized(store) {
+            while (true) {
+                store.read.get(i)?.let { return it }
+                if (!store.running) { store.running = true; break }
+                if (renderer.buffersWatch?.wanted?.invoke() == false) throw java.util.concurrent.CancellationException("the scene changed")
+                lock.wait(100)
+            }
+        }
         try {
-            for (k in 0 until 2 * n - 1) {
+            run(renderer, src, doc, store.n, cameraView) { k, state ->
+                store.read.set(k, state)
+                synchronized(store) { lock.notifyAll() }
+                renderer.buffersWatch?.ready?.invoke(k)
+            }
+        } finally { synchronized(store) { store.running = false; lock.notifyAll() } }
+        return store.read.get(i)!!
+    }
+
+    /** The passes: the frames before the first one ([history]), then round the loop; [publish] gets what each frame reads. */
+    private fun run(renderer: FrameRenderer, src: StickerSource, doc: AnimDoc, n: Int, cameraView: Boolean, publish: (Int, Map<String, Bitmap>) -> Unit) {
+        val r = renderer.forBuffers()
+        val watch = renderer.buffersWatch
+        val before = history(doc, n)
+        val first = watch?.first?.invoke() ?: 0
+        val steps = before + n - 1
+        var state = emptyMap<String, Bitmap>()
+        try {
+            val stack = TrailStack.of(r, src, doc, n, cameraView)
+            for (k in 0 until steps) {
                 if (watch != null) {
                     if (!watch.wanted()) throw java.util.concurrent.CancellationException("the scene changed")
-                    watch.progress(k / (2f * n - 1))
+                    watch.progress(k / steps.toFloat())
                 }
-                if (k >= n) read[k - n] = state
+                val i = Math.floorMod(first - before + k, n)
+                if (k >= before) publish(i, state)
                 reading.set(state)
-                state = state + r.bufferPass(src, doc, (k % n) / n.toFloat(), cameraView)
+                state = stack?.step(state, i) ?: (state + r.bufferPass(src, doc, i / n.toFloat(), cameraView))
             }
+            publish(Math.floorMod(first + n - 1, n), state)
         } finally { reading.set(null); watch?.progress(-1f) }
-        read[n - 1] = state
-        @Suppress("UNCHECKED_CAST")
-        return read as Array<Map<String, Bitmap>>
     }
 }

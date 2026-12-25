@@ -1135,23 +1135,28 @@ class FrameRenderer(
     /** A renderer of its own for the Buffer passes: on the CPU, the same whoever asks. */
     fun forBuffers() = FrameRenderer(size, allowGpu = false)
 
+    /** [doc] with its animated values as they are at loop time [t]. */
+    internal fun evaluated(src: StickerSource, doc: AnimDoc, t: Float): AnimDoc = evalAt(doc, src, t).doc
+
     /** What the Buffer write nodes of [doc] store at loop time [t] ([size]² each, in frame coordinates). */
-    fun bufferPass(src: StickerSource, doc: AnimDoc, t: Float, cameraView: Boolean): Map<String, Bitmap> {
+    fun bufferPass(src: StickerSource, doc: AnimDoc, t: Float, cameraView: Boolean, writes: (Element) -> List<Buffers.Write> = Buffers::writes): Map<String, Bitmap> {
         val out = HashMap<String, Bitmap>()
         NodePictures.around({ id -> doc.element(id)?.let { el -> runCatching { src.get(el)?.sticker }.getOrNull() } }) {
             grabbing(src, doc, t, cameraView, gpu = false, copies = false) { grabs ->
                 val ev = evalAt(doc, src, t)
-                for (el in ev.doc.elements) for (w in Buffers.writes(el)) {
+                for (el in ev.doc.elements) for (w in writes(el)) {
+                    TrailStack.placing.get()?.name = w.name
                     val st = ev.state(el.id) ?: continue
                     val (layer, pad) = drawElementNow(ev, st.drawnAs(w.el), t, false) ?: continue
                     out[w.name] = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { layer.draw(Canvas(it), -pad, -pad, null) }
                     shrinkRoom()
                 }
-                val cam = Buffers.writes(ev.doc.camera)
+                val cam = writes(ev.doc.camera)
                 if (cam.isNotEmpty()) {
                     val scene = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
                     val drawn = drawScene(Canvas(scene), src, doc, t, cameraView, gpu = false, target = scene)
                     for (w in cam) {
+                        TrailStack.placing.get()?.name = w.name
                         val pic = scene.copy(Bitmap.Config.ARGB_8888, true)
                         val ctx = cameraContext(drawn, BitmapLayer(pic), t) { _, _, _ -> }
                         grabs.camera(w.el.mods, ctx)

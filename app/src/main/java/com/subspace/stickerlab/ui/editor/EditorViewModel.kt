@@ -644,6 +644,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The frame shown is a first look at Buffer nodes not run yet; -1 = it is not. */
     @Volatile private var draftShown = -1
+    /** The last frame whose buffers became final. */
+    @Volatile private var draftReady = -1
 
     /** The renderer of what is shown right now: it does not wait for the Buffer nodes' passes (the workers ahead run them). */
     private fun liveRenderer(size: Int) = FrameRenderer(size, keepLayers = true, onScreen = true).also { it.draftBuffers = true }
@@ -3662,7 +3664,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val phys = physEpoch
                 if (doc !== shownView && doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || rigKey != shownRig || u.cameraView != shownCam || phys != shownPhys ||
                     // the finished buffers are there for the frame that showed a first look
-                    (draftShown == i && cachedFrame(doc, i, u.cameraView) != null)
+                    (draftShown == i && (draftReady == i || cachedFrame(doc, i, u.cameraView) != null))
                 ) {
                     fun shown() {
                         perfMeter.shown(doc, _playing.value)
@@ -3694,6 +3696,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         // drawn in the background: the frame on screen stays (and playback keeps its pace) until it is done
                         val stamp = shownStamp
                         drawingSince = System.nanoTime()
+                        if (draftReady == i) draftReady = -1
                         drawing = launch {
                             val r = withContext(renderThread) { frameAt(doc, i, u.cameraView)?.let { it to overlay() } }
                             // a frame shown since (rendered ahead) is newer than this one
@@ -3967,7 +3970,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
             same && now != null
         }
-        val watch = com.subspace.stickerlab.anim.Buffers.Watch(wanted) { _buffering.value = it }
+        val watch = com.subspace.stickerlab.anim.Buffers.Watch(wanted, { _buffering.value = it }, first = { _index.value }, ready = { draftReady = it })
         for (r in workers) r.buffersWatch = watch
     }
 

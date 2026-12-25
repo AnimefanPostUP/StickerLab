@@ -173,4 +173,43 @@ class BuffersTest {
         shot(doc(listOf(mod.copy(graph = moved))), 1, FrameRenderer(n, allowGpu = false).also { it.draftBuffers = true })
         assertTrue(!Buffers.draftDrawn)
     }
+
+    private fun trailMod(vararg params: Pair<String, Float>) =
+        VisualMod.create(ModType.NODE_FX).copy(id = "tm", graph = out(listOf(GNode("t", NodeLib.TRAIL)), listOf(GLink("t", "color", "o", "color"))), blend = ModBlend.REPLACE, clip = false, params = mapOf(*params))
+
+    @Test fun theStackLooksAsTheNodes() {
+        val sets = listOf(
+            mapOf("t.keep" to 0.8f), mapOf("t.keep" to 0.9f, "t.run" to 1f), mapOf("t.keep" to 0.95f, "t.history" to 4f),
+            mapOf("t.keep" to 0.85f, "t.move.x" to 0.1f, "t.move.y" to -0.15f, "t.turn" to 12f, "t.grow" to 0.06f),
+        )
+        for (set in sets) {
+            val m = trailMod(*set.toList().toTypedArray())
+            // a Buffer write beside it: the nodes themselves are run
+            val slow = m.copy(graph = m.graph!!.copy(nodes = m.graph!!.nodes + GNode("w", NodeLib.BUFFER_WRITE, ref = "X")), params = m.params + ("w.history" to 1f))
+            Buffers.clear()
+            for (i in listOf(0, 3)) {
+                val a = shot(doc(listOf(m)), i); val b = shot(doc(listOf(slow)), i)
+                assertTrue("$set has a trail", covered(a) > covered(shot(doc(emptyList()), i)) * 1.2)
+                assertTrue("$set frame $i: ${differ(a, b)} differ", differ(a, b) < n * n / 100)
+            }
+        }
+    }
+
+    @Test fun limitedRunsFewerFramesFromTheOneOnScreen() {
+        fun run(vararg p: Pair<String, Float>): Pair<Int, List<Int>> {
+            var steps = 0; val ready = ArrayList<Int>()
+            val r = FrameRenderer(n, allowGpu = false).also { it.buffersWatch = Buffers.Watch({ true }, { f -> if (f >= 0f) steps++ }, { 5 }, { k -> ready += k }) }
+            Buffers.clear(); shot(doc(listOf(trailMod(*p))), 5, r)
+            return steps to ready
+        }
+        val (few, order) = run("t.history" to 3f)
+        assertEquals(3 + frames - 1, few)
+        assertEquals(listOf(5, 6, 7, 0, 1, 2, 3, 4), order)
+        assertEquals(2 * frames - 1, run("t.run" to 1f, "t.history" to 3f).first)
+    }
+
+    @Test fun aShortHistoryIsAShortTrail() {
+        fun c(h: Float) = covered(shot(doc(listOf(trailMod("t.keep" to 0.95f, "t.history" to h))), 3))
+        assertTrue(c(2f) < c(8f))
+    }
 }
