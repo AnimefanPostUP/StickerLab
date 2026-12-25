@@ -229,14 +229,14 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
         // ---- GenFx14d ----
         ModType.RAIN_SOAKED to Port("""
     float4 c = here(p);
-    float4 o = none(c) ? float4(0.0) : float4(clamp(sat(c.rgb, 1.0 + 0.25 * amt) * (1.0 - 0.22 * amt), 0.0, 1.0) * c.a, c.a);
+    float4 o = none(c) ? float4(0.0) : float4(clamp(sat(c.rgb, 1.0 + 0.25 * amt) * (1.0 - B.y * amt), 0.0, 1.0) * c.a, c.a);
     float cs = A.x;
     float cx0 = floor((x + 0.5) / cs); float cy0 = floor((y + 0.5) / cs);
     for (int j = -1; j <= 1; j++) {
         for (int i = -1; i <= 1; i++) {
             float ci = cx0 + float(i); float cj = cy0 + float(j);
             if (ci < 0.0 || cj < 0.0) continue;
-            if (ghash(ci, cj, 1.0) > 0.35) continue;
+            if (ghash(ci, cj, 1.0) > B.x) continue;
             float bx = (ci + ghash(ci, cj, 2.0)) * cs; float by = (cj + ghash(ci, cj, 3.0)) * cs;
             float r = cs * 0.2 * (0.5 + ghash(ci, cj, 4.0));
             if (abs(x + 0.5 - bx) >= r || abs(y + 0.5 - by) >= r) continue;
@@ -270,10 +270,10 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
             for (k in 0 until nr) {
                 val x = (bb.left + g.hash(k, 5) * bb.width()).toInt(); val q = g.fr(g.n * g.t + g.hash(k, 6))
                 if (x !in 0 until g.w) continue
-                rd[k * 4] = x.toFloat(); rd[k * 4 + 1] = bb.top + q * bb.height(); rd[k * 4 + 2] = bb.height() * 0.35f; rd[k * 4 + 3] = 1f
+                rd[k * 4] = x.toFloat(); rd[k * 4 + 1] = bb.top + q * bb.height(); rd[k * 4 + 2] = bb.height() * g.p("trail"); rd[k * 4 + 3] = 1f
             }
             setFloatUniform("rd", rd)
-            f4("A", cs, nr.toFloat(), cs * 0.28f)
+            f4("A", cs, nr.toFloat(), cs * 0.28f); f4("B", g.p("beads"), g.p("dark"))
         },
         ModType.COLOR_BACKDROP to Port("""
     float4 c = float4(content.eval(p));
@@ -290,13 +290,13 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     return half4(half3(c.rgb + (acc / tw) * (1.0 - c.a)), 1.0);""", QUAD) { g ->
             val bb = g.bounds; val bx = bb.centerX(); val by = bb.centerY()
             val ph = TAU * g.n * g.t * (if (g.sp == 0) 0f else 1f)
-            val px = FloatArray(4); val py = FloatArray(4)
+            val sd = g.p("spread"); val px = FloatArray(4); val py = FloatArray(4)
             for (k in 0 until 4) {
-                px[k] = bx + bb.width() * 0.55f * kotlin.math.cos(ph + k * PIF / 2f + 0.3f)
-                py[k] = by + bb.height() * 0.5f * sin(ph * (if (k % 2 == 0) 1f else -1f) + k * PIF / 2f)
+                px[k] = bx + bb.width() * 0.55f * sd * kotlin.math.cos(ph + k * PIF / 2f + 0.3f)
+                py[k] = by + bb.height() * 0.5f * sd * sin(ph * (if (k % 2 == 0) 1f else -1f) + k * PIF / 2f)
             }
             f4("A", px[0], px[1], px[2], px[3]); f4("B", py[0], py[1], py[2], py[3])
-            f4("C", g.amt * 0.5f, g.p("sat"), (g.w * g.w + g.h * g.h) * 0.02f + 1f)
+            f4("C", g.amt * 0.5f, g.p("sat"), (g.w * g.w + g.h * g.h) * 0.02f * g.p("blend") + 1f)
         },
     )
 }

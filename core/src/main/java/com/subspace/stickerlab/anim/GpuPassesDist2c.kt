@@ -41,37 +41,38 @@ object GpuPassesDist2c {
     float bev = A.x;
     float d0 = dist(x, y);
     float gx = dist(x + 1.0, y) - dist(x - 1.0, y); float gy = dist(x, y + 1.0) - dist(x, y - 1.0);
-    float shade = clamp(1.0 - amt * 0.22 * (gx + gy) * (1.0 - clamp(d0 / bev, 0.0, 1.0)) - amt * 0.08, 0.0, 1.0);
-    float speck = ghash(x, y, 3.0) < 0.07 ? 0.5 : 1.0;
+    float shade = clamp(1.0 - amt * A.z * (gx + gy) * (1.0 - clamp(d0 / bev, 0.0, 1.0)) - amt * 0.08, 0.0, 1.0);
+    float speck = ghash(x, y, 3.0) < A.w ? 0.5 : 1.0;
     float inkK = clamp((1.0 - lum(c.rgb)) * 1.4, 0.0, 1.0) * speck;
     float3 ink1 = mix(c1.rgb, c.rgb, A.y);
     float3 base = mix(c2.rgb, ink1, inkK * 0.9);
     float k = shade * (0.97 + 0.06 * ghash(floor(x / 2.0), floor(y / 2.0), 4.0));
     return o4(base * k, c.a);""", "uniform float4 c1;\nuniform float4 c2;\n") { g ->
-            f4("A", max(2f, g.u * 0.02f), g.p("keep"))
+            f4("A", max(2f, g.u * 0.02f * g.p("rim")), g.p("keep"), (if (g.i("out") == 1) -1f else 1f) * 0.22f, g.p("patchy"))
             color4("c1", g.col("ink")); color4("c2", g.col("paper"))
-        }, outside = false) { max(2f, u * 0.02f) * 2f },
+        }, outside = false) { max(2f, u * 0.02f * p("rim")) * 2f },
 
         ModType.COLORING_BOOK to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     if (x < 1.0 || y < 1.0 || x >= wh.x - 1.0 || y >= wh.y - 1.0) return half4(0);
     float e = max(abs(lum(at(x + 1.0, y).rgb) - lum(at(x - 1.0, y).rgb)), abs(lum(at(x, y + 1.0).rgb) - lum(at(x, y - 1.0).rgb)));
-    if (dist(x, y) < A.x || e > 0.22) return o4(float3(17.0 / 255.0), c.a);
+    if (dist(x, y) < A.x || e > 0.22) return o4(lc.rgb, c.a);
     float sc = A.w;
     float ox = tr((gnoise(x / sc, y / sc, 3.0 + B.x) - 0.5) * 2.0 * A.y);
     float oy = tr((gnoise(x / sc, y / sc, 9.0 + B.x) - 0.5) * 2.0 * A.y);
     float4 cs = at(x + ox, y + oy);
     bool has = a8(cs) > 128.0 && !(a8(cs) > 254.5 && min(cs.r, min(cs.g, cs.b)) > 254.5 / 255.0);
-    bool hatch = fract((x + y) / A.z + gnoise(x / sc, y / sc, 5.0 + B.x) * 2.0) < 0.7;
+    bool hatch = B.y > 1.5 || fract((x + y) / A.z + gnoise(x / sc, y / sc, 5.0 + B.x) * 2.0) < (B.y > 0.5 ? 0.4 : 0.7) ||
+        (B.y > 0.5 && fract((x - y) / A.z + gnoise(x / sc, y / sc, 6.0 + B.x) * 2.0) < 0.4);
     bool cover = gfbm(x / sc, y / sc, 7.0) < amt * 0.85 + 0.15;
-    float3 o = float3(251.0, 250.0, 247.0) / 255.0;
+    float3 o = pc.rgb;
     if (hatch && cover && has) o = mix(sat(cs.rgb, 1.2), float3(1.0), 0.15);
-    return o4(o, c.a);""") { g ->
+    return o4(o, c.a);""", "uniform float4 lc;\nuniform float4 pc;\n") { g ->
             val lw = max(1f, (0.003f + g.p("size") * 0.012f) * g.u)
             val st = if (g.sp == 0) 0 else g.step(g.n)
-            f4("A", lw, g.p("sloppy") * g.u * 0.025f, max(2f, g.u * 0.012f), max(4f, g.u * 0.08f))
-            f4("B", st.toFloat())
+            f4("A", lw, g.p("sloppy") * g.u * 0.025f, max(2f, g.u * 0.012f * g.p("stroke")), max(4f, g.u * 0.08f))
+            f4("B", st.toFloat(), g.i("fill").toFloat()); color4("lc", g.col("line")); color4("pc", g.col("paper"))
         }, outside = false) { max(1f, (0.003f + p("size") * 0.012f) * u) + 2f },
 
         ModType.TORN_PAPER to DistPort(Port("""
@@ -79,10 +80,11 @@ object GpuPassesDist2c {
     if (none(c)) return half4(0);
     float tear = A.x * (0.4 + 1.2 * gfbm(x / A.y, y / A.y, 3.0));
     float dd = dist(x, y);
-    if (dd < tear * 0.35) return half4(0);
-    if (dd < tear) return o4(c1.rgb * (0.92 + 0.08 * ghash(x, y, 4.0)), c.a);
-    return half4(c.rgb * c.a, c.a);""", "uniform float4 c1;\n") { g ->
-            f4("A", max(2f, (0.008f + g.p("size") * 0.05f) * g.u), max(3f, g.u * (0.015f + 0.05f * (1f - g.p("rough")))))
+    if (dd < tear * A.z) return half4(0);
+    if (dd < tear) return o4(c1.rgb * (1.0 - A.w + A.w * ghash(x, y, 4.0)), c.a);
+    float sk = 1.0 - B.x * clamp(1.0 - (dd - tear) / (A.x * 0.4), 0.0, 1.0);
+    return half4(c.rgb * c.a * sk, c.a);""", "uniform float4 c1;\n") { g ->
+            f4("A", max(2f, (0.008f + g.p("size") * 0.05f) * g.u), max(3f, g.u * (0.015f + 0.05f * (1f - g.p("rough")))), g.p("cut"), 0.08f * g.p("fiber")); f4("B", g.p("shade") * 0.7f)
             color4("c1", g.col("paper"))
         }, outside = false) { max(2f, (0.008f + p("size") * 0.05f) * u) * 2f + 2f },
 

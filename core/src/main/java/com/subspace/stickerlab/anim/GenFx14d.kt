@@ -204,11 +204,14 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.SANDSTORM, "Sandstorm", O,
         "A sandstorm blows across: drifting clouds of dust and streaks of grit racing sideways.",
-        listOf(amount(def = 0.6f), n("count", "Grit", 10, 200, 80, TrackHint.PLAIN), speed("Gusts / loop", 1, 6, 1), seed(), lineW(), lineSoft()),
+        listOf(amount(def = 0.6f), n("count", "Grit", 10, 200, 80, TrackHint.PLAIN), speed("Gusts / loop", 1, 6, 1), seed(), lineW(), lineSoft(),
+            ch("dir", "Blows", 0, "To the right", "To the left"), f("clouds", "Dust clouds", 0f, 3f, 1f, TrackHint.OPACITY, "×%.2f"), f("length", "Grit length", 0.3f, 8f, 1f, TrackHint.WIDTH, "×%.2f")),
         draw { c, p ->
             val fl = frame; val sand = col("color"); val mn = min(fl.width(), fl.height())
             // past the frame too, when the camera sees there: one storm across all of it, not copies of the frame
-            val see = seen
+            val left = i("dir") == 1; val mid = fl.centerX() * 2f; val gc = col("grit"); val gl = p("length"); val ck = p("clouds")
+            val see = seen?.let { if (left) RectF(mid - it.right, it.top, mid - it.left, it.bottom) else it }
+            if (left) { c.save(); c.scale(-1f, 1f, fl.centerX(), 0f) }
             val all = see ?: fl
             val rows = if (see == null) 0..0 else floor((see.top - fl.top) / fl.height()).toInt() - 1..floor((see.bottom - fl.top) / fl.height()).toInt()
             fill(p, withA(sand, ink(amt * 0.25f))); c.drawRect(all, p)
@@ -217,7 +220,7 @@ fun GenReg.fourteenthFxD() {
             for (j in rows) for (k0 in 0 until 10) {
                 val k = k0 + salt14(j)
                 val bw = mn * (0.3f + 0.4f * hash(k, 1)); val m = 1 + k0 % 2; val v = n * t * m + hash(k, 2)
-                fill(p, withA(sand, ink(amt * 0.22f)))
+                fill(p, withA(sand, ink(amt * 0.22f * ck)))
                 fun blob(x: Float, a: Int) {
                     val y = fl.top + (hash(k + salt14(0, a), 3) + j) * fl.height()
                     if (see != null && (y + bw * 0.3f + blur * 2f < see.top || y - bw * 0.3f - blur * 2f > see.bottom)) return
@@ -233,15 +236,16 @@ fun GenReg.fourteenthFxD() {
                 val m = 2 + k0 % 3; val v = n * t * m + hash(k, 4)
                 fun grit(x: Float, a: Int) {
                     val y = fl.top + (hash(k + salt14(0, a), 5) + j) * fl.height() + mn * 0.01f * osc(n * 3, hash(k, 6))
-                    stroke(p, withA(mix(sand, 0xFF6B4A2A.toInt(), hash(k, 7) * 0.6f), ink(0.7f * amt)), lw)
-                    c.drawLine(x, y, x - mn * (0.01f + 0.03f * hash(k, 8)), y, p)
+                    stroke(p, withA(mix(sand, gc, hash(k, 7) * 0.6f), ink(0.7f * amt)), lw)
+                    c.drawLine(x, y, x - mn * gl * (0.01f + 0.03f * hash(k, 8)), y, p)
                 }
                 if (see == null) grit(span14(fl.left, fl.right, mn * 0.1f, fr(v)), 0)
                 else along14(fl.left, fl.right, mn * 0.1f, v, n * m, see.left, see.right) { x, a -> grit(x, a) }
             }
+            if (left) c.restore()
             true
         },
-        colors = listOf(col("color", "Sand", 0xFFD9B27A)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Sand", 0xFFD9B27A), col("grit", "Dark grit", 0xFF6B4A2A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.ASH_FALL, "Falling ash", O,
@@ -267,18 +271,19 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.RAIN_SOAKED, "Rain-soaked", O,
         "Soaked by rain: the element looks wet and dark, beaded with shiny drops, and drops run down it leaving wet trails.",
-        listOf(amount("Wetness", 0.6f), size("Drop size", 0.35f), n("count", "Running drops", 0, 30, 8, TrackHint.PLAIN), speed("Runs / loop", 1, 4, 1), seed()),
+        listOf(amount("Wetness", 0.6f), size("Drop size", 0.35f), n("count", "Running drops", 0, 30, 8, TrackHint.PLAIN), speed("Runs / loop", 1, 4, 1), seed(),
+            f("beads", "Beads", 0f, 1f, 0.35f, TrackHint.NOISE), f("dark", "Darker when wet", 0f, 0.8f, 0.22f, TrackHint.EXPOSURE), f("trail", "Trail length", 0.03f, 1f, 0.35f, TrackHint.HEIGHT).copy(visible = { k -> k("count") > 0f })),
         pass {
-            val cs = max(4f, (0.02f + p("size") * 0.05f) * u); val nr = i("count"); val b = bounds
+            val cs = max(4f, (0.02f + p("size") * 0.05f) * u); val nr = i("count"); val b = bounds; val bd = p("beads"); val dk = p("dark"); val tk = p("trail")
             PassFn { src, dst ->
                 for (i in src.indices) {
                     val s = src[i]
                     if ((s ushr 24) == 0) continue
-                    dst[i] = withA(shade14(sat(s, 1f + 0.25f * amt), 1f - 0.22f * amt), s ushr 24)
+                    dst[i] = withA(shade14(sat(s, 1f + 0.25f * amt), 1f - dk * amt), s ushr 24)
                 }
                 val cw = (w / cs).toInt() + 1; val chh = (h / cs).toInt() + 1
                 for (cj in 0 until chh) for (ci in 0 until cw) {
-                    if (hash(ci, cj, 1) > 0.35f) continue
+                    if (hash(ci, cj, 1) > bd) continue
                     val bx = (ci + hash(ci, cj, 2)) * cs; val by = (cj + hash(ci, cj, 3)) * cs
                     if (!solid14(src, bx.toInt(), by.toInt())) continue
                     ball14(dst, bx, by, cs * 0.2f * (0.5f + hash(ci, cj, 4)), mix(src[by.toInt() * w + bx.toInt()], -1, 0.35f), 0.7f, 1f)
@@ -287,7 +292,7 @@ fun GenReg.fourteenthFxD() {
                     val x = (b.left + hash(k, 5) * b.width()).toInt(); val q = fr(n * t + hash(k, 6))
                     val y = b.top + q * b.height()
                     if (x !in 0 until w) continue
-                    val tl = b.height() * 0.35f
+                    val tl = b.height() * tk
                     for (yy in max(0, (y - tl).toInt()) until min(h, y.toInt())) for (dx in -1..1) {
                         val xx = x + dx
                         if (!solid14(src, xx, yy)) continue
@@ -389,19 +394,21 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.DOWNPOUR, "Downpour", O,
         "Heavy rain pours down over everything and splashes in little crowns on the element's top edges.",
-        listOf(amount("Rain", 0.6f), f("dense", "Splashes", 0f, 1f, 0.5f), speed("Falls / loop", 1, 6, 2), seed()),
+        listOf(amount("Rain", 0.6f), f("dense", "Splashes", 0f, 1f, 0.5f), speed("Falls / loop", 1, 6, 2), seed(),
+            f("length", "Drop length", 0.3f, 5f, 1f, TrackHint.HEIGHT, "×%.2f"), f("slant", "Slant", -1f, 1f, 0f, TrackHint.ANGLE), f("splash", "Splash size", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
-            val gap = max(2, (u * 0.012f).toInt()); val ln = max(4f, u * 0.06f); val rc = col("color"); val dens = p("dense")
-            val cell = max(3f, u * 0.03f); val sr = max(2f, u * 0.025f)
+            val gap = max(2, (u * 0.012f).toInt()); val ln = max(4f, u * 0.06f * p("length")); val slant = p("slant"); val room = if (slant == 0f) 0 else ((h * abs(slant)).toInt() / gap + 2) * gap; val rc = col("color"); val dens = p("dense")
+            val cell = max(3f, u * 0.03f); val sr = max(2f, u * 0.025f * p("splash"))
             PassFn { src, dst ->
                 for (i in src.indices) { val s = src[i]; if ((s ushr 24) > 0) dst[i] = withA(shade14(s, 1f - 0.18f * amt), s ushr 24) }
-                for (x in 0 until w step gap) for (d in 0 until 2) {
+                for (x in -room until w + room step gap) for (d in 0 until 2) {
                     if (hash(x, d, 1) > amt) continue
                     val y0 = fr(n * t * 3f + hash(x, d, 2)) * (h + ln) - ln
                     for (k in 0 until ln.toInt()) {
                         val y = (y0 + k).toInt()
-                        if (y !in 0 until h) continue
-                        over14(dst, y * w + x, withA(rc, ink(0.45f * k / ln)))
+                        val xx = if (slant == 0f) x else x + floor(y * slant).toInt()
+                        if (y !in 0 until h || xx !in 0 until w) continue
+                        over14(dst, y * w + xx, withA(rc, ink(0.45f * k / ln)))
                     }
                 }
                 for (x in 0 until w) {
@@ -648,7 +655,8 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.SILHOUETTE_WALLPAPER, "Silhouette wallpaper", O,
         "Behind the element: a wallpaper of its own little silhouettes in rows, slowly scrolling.",
-        listOf(size("Copy size", 0.35f), f("gap", "Spacing", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Scrolls / loop", -3, 3, 1)),
+        listOf(size("Copy size", 0.35f), f("gap", "Spacing", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Scrolls / loop", -3, 3, 1),
+            ang(label = "Copies turned", def = 0f), ch("dir", "Scrolls", 0, "Slanted", "Sideways", "Up and down").copy(visible = { k -> k("speed") != 0f }), b("two", "Second color", false)),
         draw { c, p ->
             val fl = frame; val s = 0.12f + p("size") * 0.4f
             val cw = bounds.width() * s * (1.2f + p("gap") * 1.2f); val chh = bounds.height() * s * (1.2f + p("gap") * 1.2f)
@@ -656,29 +664,32 @@ fun GenReg.fourteenthFxD() {
             if (cw < 2f || chh < 2f) return@draw true
             val cols = (fl.width() / cw).toInt() + 3; val rows = (fl.height() / chh).toInt() + 4
             if (cols * rows > 500) return@draw true
-            val q = fr(sp * t); val ox = q * cw; val oy = q * 2f * chh
-            val bc = bounds.centerX(); val bcy = bounds.centerY(); val cm = solidCm(col("fg"))
+            val q = fr(sp * t); val dir = i("dir"); val ox = if (dir == 2) 0f else q * cw; val oy = if (dir == 1) 0f else q * 2f * chh; val ta = p("angle")
+            val bc = bounds.centerX(); val bcy = bounds.centerY(); val cm = solidCm(col("fg")); val cm2 = if (i("two") == 1) solidCm(col("fg2")) else cm
             for (j in -3 until rows) for (ii in -2 until cols) {
                 val x = fl.left + (ii + (j and 1) * 0.5f) * cw + ox; val y = fl.top + j * chh + oy
-                val mx = Matrix(); mx.postScale(s, s, bc, bcy); mx.postTranslate(x - bc, y - bcy)
-                lay(c, p, mx, cm = cm)
+                val mx = Matrix(); mx.postScale(s, s, bc, bcy); if (ta != 0f) mx.postRotate(ta, bc, bcy); mx.postTranslate(x - bc, y - bcy)
+                lay(c, p, mx, cm = if ((j and 1) == 0) cm else cm2)
             }
             true
         },
-        colors = listOf(col("bg", "Background", 0xFFFFE3EC), col("fg", "Copies", 0xFFFFB3CA)), blend = ModBlend.BEHIND, clip = false,
+        colors = listOf(col("bg", "Background", 0xFFFFE3EC), col("fg", "Copies", 0xFFFFB3CA), col("fg2", "Every other row", 0xFF9FD8FF)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
         ModType.SHAPE_RIPPLES, "Shape ripples", O,
         "The background is filled with outlines of the element's shape rippling outward in two colors.",
-        listOf(size("Band width", 0.35f), speed("Ripples / loop", -6, 6, 1)),
+        listOf(size("Band width", 0.35f), speed("Ripples / loop", -6, 6, 1),
+            f("share", "Color balance", -0.45f, 0.45f, 0f, TrackHint.WIDTH), f("soft", "Soft bands", 0f, 1f, 0f, TrackHint.SOFTNESS), f("fade", "Fades outward", 0f, 1f, 0f, TrackHint.OPACITY)),
         pass {
             val per = max(3f, (0.02f + p("size") * 0.12f) * u); val c1 = col("a"); val c2 = col("b")
+            val mid = 0.5f + p("share"); val hard = lerp(per * 0.6f, 1f, p("soft")); val fd = p("fade"); val far = (w + h) * 0.4f
             PassFn { src, dst ->
                 val d = outDist14(src, (w + h).toFloat())
                 for (i in src.indices) {
                     val v = 0.5f + 0.5f * cos(TAU * (d[i] / per - sp * t))
-                    val k = cl((v - 0.5f) * per * 0.6f + 0.5f)
-                    dst[i] = overPx(src[i], mix(c1, c2, k))
+                    val k = cl((v - mid) * hard + 0.5f)
+                    val m = mix(c1, c2, k)
+                    dst[i] = overPx(src[i], if (fd > 0f) fade(m, 1f - fd * cl(d[i] / far)) else m)
                 }
             }
         },
@@ -714,16 +725,17 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.COLOR_BACKDROP, "Color-matched backdrop", O,
         "A soft background made from the element's own colors, its blurry color pools slowly drifting.",
-        listOf(amount("Brightness", 0.4f), f("sat", "Saturation", 0f, 2f, 1.2f, TrackHint.SATURATION), speed("Drifts / loop", 0, 4, 1)),
+        listOf(amount("Brightness", 0.4f), f("sat", "Saturation", 0f, 2f, 1.2f, TrackHint.SATURATION), speed("Drifts / loop", 0, 4, 1),
+            f("spread", "Pools apart", 0.1f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("blend", "Colors run together", 0.05f, 6f, 1f, TrackHint.SOFTNESS, "×%.2f")),
         pass {
             val b = bounds; val bx = b.centerX(); val by = b.centerY()
             val ph = TAU * n * t * (if (sp == 0) 0f else 1f); val k0 = amt * 0.5f; val sv = p("sat")
-            val px = FloatArray(4); val py = FloatArray(4)
+            val sd = p("spread"); val px = FloatArray(4); val py = FloatArray(4)
             for (k in 0 until 4) {
-                px[k] = bx + b.width() * 0.55f * cos(ph + k * PIF / 2f + 0.3f)
-                py[k] = by + b.height() * 0.5f * sin(ph * (if (k % 2 == 0) 1f else -1f) + k * PIF / 2f)
+                px[k] = bx + b.width() * 0.55f * sd * cos(ph + k * PIF / 2f + 0.3f)
+                py[k] = by + b.height() * 0.5f * sd * sin(ph * (if (k % 2 == 0) 1f else -1f) + k * PIF / 2f)
             }
-            val ww = (w * w + h * h) * 0.02f + 1f
+            val ww = (w * w + h * h) * 0.02f * p("blend") + 1f
             PassFn { src, dst ->
                 val cs = IntArray(4)
                 for (k in 0 until 4) {

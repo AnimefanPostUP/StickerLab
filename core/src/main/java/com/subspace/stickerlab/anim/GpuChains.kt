@@ -578,9 +578,10 @@ float4 cell(int l, float2 c) {
     private val DOWNPOUR = last("""
     float4 c = here(p);
     float4 o = float4(c.rgb * (1.0 - 0.18 * amt) * c.a, c.a);
-    if (mod(x, A.x) < 0.5) for (int d = 0; d < 2; d++) {
-        if (ghash(x, float(d), 1.0) > amt) continue;
-        float y0 = fract(B.y + ghash(x, float(d), 2.0)) * (wh.y + A.y) - A.y;
+    float xr = x - floor(y * B.w);
+    if (mod(xr, A.x) < 0.5) for (int d = 0; d < 2; d++) {
+        if (ghash(xr, float(d), 1.0) > amt) continue;
+        float y0 = fract(B.y + ghash(xr, float(d), 2.0)) * (wh.y + A.y) - A.y;
         float k = y - floor(y0);
         if (k >= 0.0 && k < floor(A.y)) { float a = 0.45 * k / A.y; o = float4(c1.rgb * a, a) + o * (1.0 - a); }
     }
@@ -904,10 +905,10 @@ float lines(float x, float y, float k) {
         }
 
         ModType.DOWNPOUR -> {
-            val sr = max(2f, g.u * 0.025f); val reach = sr * 2.5f + 6f
+            val sr = max(2f, g.u * 0.025f * g.p("splash")); val reach = sr * 2.5f + 6f
             val rain = Run(st, g) {
-                f4("A", max(2, (g.u * 0.012f).toInt()).toFloat(), max(4f, g.u * 0.06f), max(3f, g.u * 0.03f), sr)
-                f4("B", g.p("dense"), g.fr(g.n * g.t * 3f), reach)
+                f4("A", max(2, (g.u * 0.012f).toInt()).toFloat(), max(4f, g.u * 0.06f * g.p("length")), max(3f, g.u * 0.03f), sr)
+                f4("B", g.p("dense"), g.fr(g.n * g.t * 3f), reach, g.p("slant"))
                 color4("c1", g.col("color"))
             }
             rain.start(2); rain.climb(SNOW_EDGES, reach); rain.pass(DOWNPOUR); rain.sheet

@@ -139,22 +139,25 @@ object GpuWarpsGen {
         },
         // A = (line y, band height, offset, row height), B = (step)
         ModType.SCAN_GLITCH to Port("""
-    float d = y - A.x;
-    if (d < -A.y || d > A.y * 5.0) return o;
-    float k = d < 0.0 ? 1.0 + d / A.y : exp(-d / (A.y * 1.5));
-    float j = (ghash(floor(y / A.w), B.x, 0.0) - 0.5) * 2.0;
-    o.x = x + j * A.z * k; o.w = abs(d) < A.w * 1.5 ? 0.5 : 0.12 * k;""") { g ->
-            val fl = g.frame; val q = g.fr(g.n * g.t); val ly = fl.top - fl.height() * 0.1f + q * fl.height() * 1.3f
-            f4("A", ly, max(2f, (0.01f + g.p("size") * 0.08f) * g.u), max(1f, g.amt * 0.06f * g.u), max(1f, g.u * 0.004f))
-            f4("B", g.step(g.n * 16).toFloat())
+    float s = B.y < 0.5 ? y : (B.y < 1.5 ? B.z - y : (B.y < 2.5 ? x : B.z - x));
+    float d = s - A.x;
+    if (d < -A.y || d > A.y * 5.0 * B.w) return o;
+    float k = d < 0.0 ? 1.0 + d / A.y : exp(-d / (A.y * 1.5 * B.w));
+    float j = (ghash(floor(s / A.w), B.x, 0.0) - 0.5) * 2.0;
+    if (B.y < 1.5) o.x = x + j * A.z * k; else o.y = y + j * A.z * k; o.w = abs(d) < A.w * 1.5 ? C.x : 0.12 * k;""") { g ->
+            val fl = g.frame; val bh = max(2f, (0.01f + g.p("size") * 0.08f) * g.u); val dir = g.i("dir")
+            f4("A", g.scanAt(bh), bh, max(1f, g.amt * 0.06f * g.u), max(1f, g.u * 0.004f))
+            f4("B", g.step(g.n * 16).toFloat(), dir.toFloat(), if (dir < 2) fl.top + fl.bottom else fl.left + fl.right, g.p("tail"))
+            f4("C", g.p("line"))
         },
         // A = (band height, density, step, mirror x)
         ModType.MIRROR_GLITCH to Port("""
-    float b = floor(y / A.x);
+    float b = floor((B.y > 0.5 ? x : y) / A.x);
     if (ghash(b, A.z, 5.0) > A.y) return o;
-    if (ghash(b, A.z, 6.0) < 0.6) o.x = 2.0 * A.w - x;
-    else o.y = 2.0 * (b + 0.5) * A.x - y;""") { g ->
+    if (ghash(b, A.z, 6.0) < B.x) o.x = B.y > 0.5 ? 2.0 * (b + 0.5) * A.x - x : 2.0 * A.w - x;
+    else o.y = B.y > 0.5 ? bnd.y + bnd.w - y : 2.0 * (b + 0.5) * A.x - y;""") { g ->
             f4("A", max(2f, (0.02f + g.p("size") * 0.15f) * g.u), g.p("dense"), g.step(g.n).toFloat(), g.bounds.centerX())
+            f4("B", when (g.i("flip")) { 1 -> 2f; 2 -> -1f; else -> 0.6f }, g.i("dir").toFloat())
         },
         // A = (cx, cy, big, twist), B = (ring period, n)
         ModType.HYPNOTIZED to Port("""

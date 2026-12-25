@@ -160,10 +160,11 @@ float2 alphaGrad(float x, float y) {
     float per = A.x;
     float d = dist(x, y);
     float v = 0.5 + 0.5 * cos(T * (d / per - sp * t));
-    float k = clamp((v - 0.5) * per * 0.6 + 0.5, 0.0, 1.0);
-    float4 m = mix(c1, c2, k);
+    float k = clamp((v - A.y) * A.z + 0.5, 0.0, 1.0);
+    float4 m = mix(c1, c2, k); m.a *= 1.0 - A.w * clamp(d / B.x, 0.0, 1.0);
     return half4(s + float4(m.rgb * m.a, m.a) * (1.0 - s.a));""", "uniform float4 c1;\nuniform float4 c2;") { g ->
-            f4("A", max(3f, (0.02f + g.p("size") * 0.12f) * g.u))
+            val per = max(3f, (0.02f + g.p("size") * 0.12f) * g.u)
+            f4("A", per, 0.5f + g.p("share"), g.lerp(per * 0.6f, 1f, g.p("soft")), g.p("fade")); f4("B", (g.w + g.h) * 0.4f)
             color4("c1", g.col("a")); color4("c2", g.col("b"))
         }, outside = true) { (w + h).toFloat() },
     )

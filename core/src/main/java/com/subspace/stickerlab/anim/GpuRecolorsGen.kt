@@ -311,24 +311,26 @@ object GpuRecolorsGen {
     for (int i = 0; i < 8; i++) { if (float(i) == idx) tgt = pal[i].rgb; }
     return mixRgb(c, tgt, amt);""", "uniform float4 pal[8];\n") { g ->
             val lv = g.i("levels").coerceIn(2, 8); val st = g.step(g.n)
-            val pal = FloatArray(32)
+            val pal = FloatArray(32); val own = g.glitchPalette(lv, st)
             for (j in 0 until lv) {
-                val col = g.fromHsv(g.hash(st, j, 3), 0.55f + 0.45f * g.hash(st, j, 4), 0.25f + 0.75f * j / max(1, lv - 1))
+                val col = own[j]
                 pal[j * 4] = g.rf(col); pal[j * 4 + 1] = g.gf(col); pal[j * 4 + 2] = g.bf(col); pal[j * 4 + 3] = 1f
             }
             setFloatUniform("pal", pal); f4("A", lv.toFloat())
         },
         ModType.BASKET_WEAVE to rc("""
+    float x0 = x; x = x0 * B.x + y * B.y; y = y * B.x - x0 * B.y;
     float i0 = floor(x / A.x); float j0 = floor(y / A.x);
     float lx = x / A.x - i0; float ly = y / A.x - j0;
-    bool horiz = mod(i0 + j0, 2.0) < 0.5;
+    bool horiz = A.w > 0.5 ? mod(i0 + j0, 4.0) < 1.5 : mod(i0 + j0, 2.0) < 0.5;
     float across = horiz ? ly : lx; float along = horiz ? lx : ly;
     float k = 1.0 - amt * 0.4 * (1.0 - sin(PI * across)) - amt * 0.2 * (1.0 - sin(PI * along));
-    if (across < 0.06 || across > 0.94) k *= 0.45;
+    if (across < A.z || across > 1.0 - A.z) k *= 0.45;
     float3 o = sh14(c.rgb, k);
     if (!horiz) o = mixRgb(float4(o, 1.0), sh14(cc.rgb, k), A.y).rgb;
     return float4(o, c.a);""", "uniform float4 cc;\n") { g ->
-            f4("A", max(3f, (0.015f + g.p("size") * 0.06f) * g.u), g.p("tint")); color4("cc", g.col("color"))
+            f4("A", max(3f, (0.015f + g.p("size") * 0.06f) * g.u), g.p("tint"), g.p("edge"), g.i("weave").toFloat())
+            val ta = g.p("angle") * PIF / 180f; f4("B", kotlin.math.cos(ta), sin(ta)); color4("cc", g.col("color"))
         },
     )
 }

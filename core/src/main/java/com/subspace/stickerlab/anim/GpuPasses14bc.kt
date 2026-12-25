@@ -243,42 +243,45 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
     if (avg.a * 255.0 < 99.5) return half4(0);
     float bx = (ci + 0.5) * s; float by = (cj + 0.5) * s;
     float dx = x + 0.5 - bx; float dy = y + 0.5 - by;
-    float d = length(float2(dx, dy)) / br;
-    if (d >= 1.0) return half4(0);
-    bool four = ghash(ci, cj, 1.0) < 0.5; float rot = ghash(ci, cj, 2.0) * PI;
+    float d = shapeLen(dx, dy, A.w) * (A.w > 1.5 && A.w < 2.5 ? 1.4142 : 1.0) / br;
+    if (d >= 1.0) return C.a > 0.0 ? o4(C.rgb, 1.0) : half4(0);
+    bool four = A.z < 0.5 ? ghash(ci, cj, 1.0) < 0.5 : A.z > 1.5; float rot = ghash(ci, cj, 2.0) * PI;
     float k = d > 0.78 ? 1.1 - 0.4 * sm(0.85, 1.0, d) : 0.88 + 0.12 * (1.0 - d);
     k *= 1.0 - 0.15 * ((dx + dy) / br);
     float ca = cos(rot); float sa = sin(rot);
     float rx = (dx * ca - dy * sa) / br; float ry = (dx * sa + dy * ca) / br;
     bool hole = four ? (abs(abs(rx) - 0.2) < 0.09 && abs(abs(ry) - 0.2) < 0.09) : (abs(abs(rx) - 0.2) < 0.1 && abs(ry) < 0.1);
-    if (hole) k = 0.3;
-    return o4(avg.rgb * k, clamp((1.0 - d) * br, 0.0, 1.0));""") { g ->
+    if (hole && A.z < 2.5) k = 0.3;
+    if (C.a > 0.0) return o4(mix(C.rgb, clamp(avg.rgb * k, 0.0, 1.0), clamp((1.0 - d) * br, 0.0, 1.0)), 1.0);
+    return o4(avg.rgb * k, clamp((1.0 - d) * br, 0.0, 1.0));""", SHAPE_LEN_AGSL) { g ->
             val s = max(5, ((0.025f + g.p("size") * 0.07f) * g.u + 0.5f).toInt())
-            f4("A", s.toFloat(), s * (0.5f - g.p("gap") * 0.12f))
+            f4("A", s.toFloat(), s * (0.5f - g.p("gap") * 0.12f), g.i("holes").toFloat(), g.i("shape").toFloat())
+            color4("C", if (g.i("cloth") == 1) g.col("color") or (0xFF shl 24) else 0)
         },
         ModType.PIN_ART to Port("""
     float s = A.x;
     float3 cc = float3(0.0); float ca = 0.0;
-    if (a8(at(x, y)) > 100.0) { cc = float3(42.0, 43.0, 48.0) / 255.0; ca = 1.0; }
-    float rr = (0.42 + 0.45 * amt) * s + 1.0;
+    if (a8(at(x, y)) > 100.0) { cc = bd.rgb; ca = 1.0; }
+    float rr = (A.y + 0.45 * amt) * s + 1.0; float lo = (A.y + 0.1) * s + 1.0;
     for (int dj = -1; dj <= 1; dj++) {
         for (int di = -1; di <= 1; di++) {
             float ci = floor(x / s) + float(di); float cj = floor(y / s) + float(dj);
             float ccx = (ci + 0.5) * s; float ccy = (cj + 0.5) * s;
             float ddx = x + 0.5 - ccx; float ddy = y + 0.5 - ccy;
-            if (ddx < -rr || ddx > 0.52 * s + 1.0 || ddy < -rr || ddy > 0.52 * s + 1.0) continue;
+            if (ddx < -rr || ddx > lo || ddy < -rr || ddy > lo) continue;
             float4 avg = blockAvg(ci * s, cj * s, s);
             if (avg.a * 255.0 < 99.5) continue;
             float hg = lum(avg.rgb);
             if (A.w > 0.5) hg = clamp(hg + 0.15 * sin(T * (A.z - (ci + cj) * 0.05)), 0.0, 1.0);
             float off = hg * amt * s * 0.45;
             float bx = ccx - off; float by = ccy - off;
-            ballOver(cc, ca, x + 0.5, y + 0.5, bx + off * 0.6 + s * 0.1, by + off * 0.6 + s * 0.1, s * 0.42, float3(0.0), 0.35, 0.0);
-            ballOver(cc, ca, x + 0.5, y + 0.5, bx, by, s * 0.42, mc.rgb * (0.6 + 0.5 * hg), 1.0, 0.9);
+            ballOver(cc, ca, x + 0.5, y + 0.5, bx + off * 0.6 + s * 0.1, by + off * 0.6 + s * 0.1, s * A.y, float3(0.0), 0.35, 0.0);
+            ballOver(cc, ca, x + 0.5, y + 0.5, bx, by, s * A.y, (B.x > 0.5 ? avg.rgb : mc.rgb) * (0.6 + 0.5 * hg), 1.0, 0.9);
         }
     }
-    return o4(cc, ca);""", "uniform float4 mc;\n$BALL") { g ->
-            f4("A", max(4, ((0.012f + g.p("size") * 0.04f) * g.u + 0.5f).toInt()).toFloat(), 0f, g.n * g.t, b(g.sp != 0))
+    return o4(cc, ca);""", "uniform float4 mc;\nuniform float4 bd;\n$BALL") { g ->
+            f4("A", max(4, ((0.012f + g.p("size") * 0.04f) * g.u + 0.5f).toInt()).toFloat(), 0.42f * g.p("head"), g.n * g.t, b(g.sp != 0))
+            f4("B", b(g.i("own") == 1)); color4("bd", g.col("board"))
             color4("mc", g.col("color"))
         },
         ModType.PEG_LIGHTS to Port("""
@@ -304,28 +307,33 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             if (a8(sc) <= 128.0) continue;
             float3 hv = rgb2hsv(sc.rgb);
             float3 peg = hsv2rgb(hv.x, max(0.65, hv.y), 1.0);
+            if (C.a > 0.0) peg = C.rgb;
+            bool on = ghash(ii, j, 5.0) <= B.x;
+            if (!on) peg *= 0.25;
             float tw = A.w > 0.5 ? 0.7 + 0.3 * sin(T * (A.z + ghash(ii, j, 2.0))) : 1.0;
             float k = 1.0 - dd / gr;
-            if (ca * 255.0 >= 0.5 && k > 0.0) cc = mix(cc, peg, clamp(k * k * amt * 0.7 * tw, 0.0, 1.0));
-            ballOver(cc, ca, x + 0.5, y + 0.5, bx, by, s * 0.36, mix(peg, float3(1.0), 0.25 * tw), 1.0, 0.6);
+            if (on && ca * 255.0 >= 0.5 && k > 0.0) cc = mix(cc, peg, clamp(k * k * amt * 0.7 * tw, 0.0, 1.0));
+            ballOver(cc, ca, x + 0.5, y + 0.5, bx, by, s * A.y, mix(peg, float3(1.0), on ? 0.25 * tw : 0.0), 1.0, 0.6);
         }
     }
     return o4(cc, ca);""", "uniform float4 bd;\n$BALL") { g ->
-            f4("A", max(4f, (0.015f + g.p("size") * 0.05f) * g.u), 0f, g.n * g.t, b(g.sp != 0))
+            f4("A", max(4f, (0.015f + g.p("size") * 0.05f) * g.u), 0.36f * g.p("fill"), g.n * g.t, b(g.sp != 0))
+            f4("B", g.p("lit")); color4("C", if (g.i("own") == 1) g.col("color") or (0xFF shl 24) else 0)
             color4("bd", g.col("board"))
         },
         // ---- print & paper ----
         ModType.MIMEOGRAPH to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
-    float inking = 0.7 + 0.5 * gnoise(x / (A.z * 6.0), y / A.z, 3.0);
+    float inking = max(0.0, 0.95 + (0.5 * gnoise(x / (A.z * 6.0), y / A.z, 3.0) - 0.25) * B.x);
     float v = clamp((1.0 - lum(s.rgb)) * 1.3 * amt * inking, 0.0, 1.0);
     float4 gs = at(x - A.x, y - A.y);
     float gv = (x - A.x >= 0.0 && y - A.y >= 0.0 && !none(gs)) ? (1.0 - lum(gs.rgb)) * A.w * 0.35 : 0.0;
-    float3 paper = float3(243.0, 239.0, 230.0) / 255.0;
-    return o4(mix(paper, ink.rgb, clamp(max(v, gv), 0.0, 1.0)), s.a);""", "uniform float4 ink;") { g ->
-            val off = max(1, (g.u * 0.012f).toInt())
+    float3 paper = pap.rgb;
+    return o4(mix(paper, ink.rgb, clamp(max(v, gv), 0.0, 1.0)), s.a);""", "uniform float4 ink;\nuniform float4 pap;\n") { g ->
+            val off = max(1, (g.u * 0.012f * g.p("off")).toInt())
             f4("A", off.toFloat(), (off / 2).toFloat(), max(4f, g.u * 0.08f), g.p("ghost"))
+            f4("B", g.p("patchy")); color4("pap", g.col("paper"))
             color4("ink", g.col("ink"))
         },
         ModType.FAX_PRINT to Port("""
@@ -333,19 +341,22 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
     if (none(s)) return half4(0);
     float px = A.x;
     float ry = floor(y / (px * 2.0));
-    float3 paper = float3(237.0, 237.0, 230.0) / 255.0;
-    if (ghash(ry, A.z, 3.0) < 0.025) return o4(paper, s.a);
-    float shift = ghash(ry, A.z, 4.0) < 0.04 ? tr(A.w * ghash(ry, A.z, 5.0)) : 0.0;
+    float3 paper = pap.rgb;
+    if (ghash(ry, A.z, 3.0) < 0.025 * B.x) return o4(paper, s.a);
+    float shift = ghash(ry, A.z, 4.0) < 0.04 * B.x ? tr(A.w * ghash(ry, A.z, 5.0)) : 0.0;
     float sx = clamp(tr((x - shift) / px) * px, 0.0, wh.x - 1.0); float sy = clamp(ry * px * 2.0, 0.0, wh.y - 1.0);
     float l = lum(at(sx, sy).rgb);
-    bool dark = l < A.y + (bay4(floor(x / px), floor(y / (px * 2.0))) - 0.5) * 0.35;
-    if (ghash(floor(x / px), 7.0, 0.0) > 0.985) dark = true;
-    return o4(dark ? float3(21.0 / 255.0) : paper, s.a);""", """
+    bool dark = l < A.y + ((B.y < 0.5 ? bay4(floor(x / px), floor(y / (px * 2.0))) : (B.y < 1.5 ? (mod(floor(y / px), 4.0) + 0.5) / 4.0 : 0.5)) - 0.5) * 0.35;
+    if (ghash(floor(x / px), 7.0, 0.0) > 1.0 - 0.015 * B.x) dark = true;
+    return o4(dark ? ink.rgb : paper, s.a);""", """
+uniform float4 ink;
+uniform float4 pap;
 float bay2(float a, float b) { return mod(2.0 * a + 3.0 * b, 4.0); }
 float bay4(float x, float y) {
     return (4.0 * bay2(mod(x, 2.0), mod(y, 2.0)) + bay2(mod(floor(x / 2.0), 2.0), mod(floor(y / 2.0), 2.0)) + 0.5) / 16.0;
 }""") { g ->
             val px = max(1, ((0.002f + g.p("size") * 0.01f) * g.u + 0.5f).toInt())
+            f4("B", g.p("faults"), g.i("dither").toFloat()); color4("ink", g.col("ink")); color4("pap", g.col("paper"))
             f4("A", px.toFloat(), 0.3f + g.p("thresh") * 0.4f, (if (g.sp == 0) 0 else g.step(g.n)).toFloat(), g.u * 0.02f)
         },
     )
