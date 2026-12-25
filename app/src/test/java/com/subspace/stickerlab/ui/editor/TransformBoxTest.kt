@@ -85,9 +85,23 @@ class TransformBoxTest {
 
     @Test fun cornerHandleScalesEvenly() {
         start()
-        drag(on.scale, on.center + (on.scale - on.center) * 1.6f)
-        val g = drags.last().first
-        assertTrue("$g", g.zoom in 1.25f..1.65f && kotlin.math.abs(g.degrees) < 0.01f && g.dx == 0f)
+        for (c in on.grips.filter { it.part == BoxPart.SCALE }) {
+            drags.clear()
+            drag(c.at, on.center + (c.at - on.center) * 1.6f)
+            val g = drags.last().first
+            assertTrue("$g", g.zoom in 1.25f..1.65f && g == BoxDrag(zoom = g.zoom))
+        }
+    }
+
+    @Test fun sidesStretch() {
+        start()
+        for (c in on.grips.filter { it.part == BoxPart.WIDTH || it.part == BoxPart.HEIGHT }) {
+            drags.clear()
+            drag(c.at, c.at + c.way * 60f)
+            val g = drags.last().first
+            val z = if (c.part == BoxPart.WIDTH) g.zoomX else g.zoomY
+            assertTrue("$g", z > 1.3f && g == if (c.part == BoxPart.WIDTH) BoxDrag(zoomX = z) else BoxDrag(zoomY = z))
+        }
     }
 
     @Test fun tapsAndTheRestStay() {
@@ -108,10 +122,13 @@ class TransformBoxTest {
     @Test fun handlesStayInReach() {
         val c = Size(400f, 400f); val f = Rect(12f, 12f, 388f, 388f)
         val full = BoxOnScreen(BoxMark(listOf(0f to 0f, 1f to 0f, 1f to 1f, 0f to 1f), 0.5f to 0.5f), f, c, Density(1f))
-        for (p in listOf(full.turn, full.scale)) assertTrue("$p", p.x in 10f..390f && p.y in 10f..390f)
-        assertEquals(BoxPart.ROTATE, full.hit(full.turn)); assertEquals(BoxPart.SCALE, full.hit(full.scale)); assertEquals(BoxPart.MOVE, full.hit(full.center))
+        val line = BoxOnScreen(BoxMark(listOf(0.3f to 0.5f, 0.7f to 0.5f, 0.7f to 0.52f, 0.3f to 0.52f), 0.5f to 0.51f), f, c, Density(1f))
         val dot = BoxOnScreen(BoxMark(List(4) { 0.5f to 0.5f }, 0.5f to 0.5f), f, c, Density(1f))
-        assertEquals(BoxPart.MOVE, dot.hit(dot.center)); assertEquals(BoxPart.ROTATE, dot.hit(dot.turn)); assertEquals(BoxPart.SCALE, dot.hit(dot.scale))
+        for (b in listOf(full, line, dot)) for (g in b.grips) {
+            assertTrue("${g.at}", g.at.x in 10f..390f && g.at.y in 10f..390f)
+            assertEquals("${g.part} at ${g.at}", g, b.hit(g.at))
+            for (o in b.grips) if (o !== g) assertTrue("${o.part} ${o.at} too near ${g.part} ${g.at}", (o.at - g.at).getDistance() > 15f)
+        }
         assertNull(dot.hit(Offset(30f, 300f)))
     }
 

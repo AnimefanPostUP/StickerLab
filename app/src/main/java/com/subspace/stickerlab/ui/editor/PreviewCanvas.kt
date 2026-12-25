@@ -189,7 +189,7 @@ fun PreviewCanvas(
                 val fr = { frameRect(size.width.toFloat(), size.height.toFloat(), 12.dp.toPx()) }
                 transformBoxGestures(
                     { marks.box?.let { BoxOnScreen(it, fr(), Size(size.width.toFloat(), size.height.toFloat()), this) } }, fr, { boxHeld[0] = it },
-                ) { _, g, final -> boxOut(g, final) }
+                ) { g, final -> boxOut(g, final) }
             }
             .pointerInput(freeTransform) {
                 if (!freeTransform) return@pointerInput

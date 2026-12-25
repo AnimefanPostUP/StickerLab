@@ -85,8 +85,8 @@ private val FAQ = listOf(
         "Empties are invisible placeholders that carry position, rotation, scale and motion for their content. " +
         "FX Bundles carry effects and motion for their parent, their content or the siblings below them.",
     "How do I place, turn or size an element?" to
-        "Pause and select it: drag its box to move it, the round handle over the box to turn it, the one at its corner " +
-        "to scale it evenly. The other tools are at the preview's top left (or in the top bar's menu while folded): " +
+        "Pause and select it: drag its box to move it, the round handle over the box to turn it, a corner " +
+        "to scale it evenly, a side to stretch it. The other tools are at the preview's top left (or in the top bar's menu while folded): " +
         "Free (drag to move, pinch with two fingers to scale and turn), Move, Rotate or Scale. X, Y, Scale and Rotation " +
         "are sliders in Element tab › Transform too. Size, opacity, blend mode and the picture are in the foldout below it.",
     "What is the element's own anchor?" to

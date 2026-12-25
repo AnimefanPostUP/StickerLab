@@ -1155,6 +1155,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 modifier = panelPlace.onGloballyPositioned { moPanelTop = it.boundsInRoot().top },
                 // as tall as the bottom panel under the timeline: the timeline stays in sight
                 height = addMenuHeight,
+                edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
                 header = {
                     AddMenuGrip(if (moStack != null) "Add motion → Motion stack" else "Add motion to ${ui.selected?.name ?: ""}", vm.appPrefs, Modifier.weight(1f))
                     val searching = moSearch || moQuery.isNotEmpty()
@@ -1231,6 +1232,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 modifier = panelPlace.onGloballyPositioned { fxPanelTop = it.boundsInRoot().top },
                 // as tall as the bottom panel under the timeline: the timeline stays in sight
                 height = addMenuHeight,
+                edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
                 header = {
                     AddMenuGrip(if (fxStack != null) "Fx → Effect stack" else "Fx → ${ui.selected?.name ?: ""}", vm.appPrefs, Modifier.weight(1f))
                     // with an effect being tried: its previews in every mode, as in the effects' own blend menus

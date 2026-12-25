@@ -3270,7 +3270,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val to = ev.frameToParent(el, at.x + (b.first - a.first) * size, at.y + (b.second - a.second) * size)
             next = next.copy(x = to.x, y = to.y)
         }
-        if (g.zoom != 1f) Props.transformSpec("scale").let { sp -> next = next.copy(scale = (tr.scale * g.zoom).coerceIn(sp.min, sp.max)) }
+        fun by(key: String, v: Float, k: Float) = Props.transformSpec(key).let { sp -> (v * k).coerceIn(minOf(sp.min, v), maxOf(sp.max, v)) }
+        if (g.zoomX != 1f) next = next.copy(scaleX = by("scaleX", tr.scaleX, g.zoomX))
+        if (g.zoomY != 1f) next = next.copy(scaleY = by("scaleY", tr.scaleY, g.zoomY))
+        if (g.zoom != 1f) next = next.copy(scale = by("scale", tr.scale, g.zoom))
         if (g.degrees != 0f) {
             var r = tr.rotation + g.degrees
             while (r > 180f) r -= 360f

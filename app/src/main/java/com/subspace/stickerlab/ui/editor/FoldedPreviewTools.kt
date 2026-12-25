@@ -2,6 +2,7 @@ package com.subspace.stickerlab.ui.editor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -12,7 +13,6 @@ import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.DropdownMenu
@@ -23,9 +23,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +40,7 @@ import com.subspace.stickerlab.data.AppSettings
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.ui.common.AppIcons
+import com.subspace.stickerlab.ui.common.HalfRoundMenuButton
 
 /** The selected element, when the transform tools work on it. */
 internal fun transformed(ui: EditorUi): Element? =
@@ -63,8 +66,8 @@ internal fun toggleTransformBox(ui: EditorUi, vm: EditorViewModel) {
 }
 
 /**
- * The top bar while the preview's buttons are folded away: the Move tool as a switch, and a menu with
- * the other transform tools (its button shows the one in use) and what the preview's buttons do.
+ * The top bar while the preview's buttons are folded away: the transform button (the Move tool at first; held:
+ * a half round menu of all the tools), and a menu with the tools and what the preview's buttons do.
  */
 @Composable
 internal fun FoldedPreviewTools(
@@ -73,15 +76,27 @@ internal fun FoldedPreviewTools(
 ) {
     val el = transformed(ui)
     val active = transformTool(ui)
-    val moving = active == Placing.Kind.ELEMENT
-    ToolSwitch(Icons.Filled.OpenWith, if (moving) "Stop moving" else "Move the selected element", moving, el != null, button) {
-        pickTransformTool(ui, vm, if (moving) null else Placing.Kind.ELEMENT)
-    }
+    // the transform button: the tool picked last, a tap switches it on / off (off = back to the box); held, the half round menu of all
+    var last by rememberSaveable { mutableStateOf(Placing.Kind.ELEMENT.name) }
+    LaunchedEffect(active) { if (active != null) last = active.name }
+    val tools = remember { listOf(Triple(null, "Box", TRANSFORM_BOX_ICON)) + TRANSFORM_TOOLS }
+    val shown = tools.first { it.first == (active ?: Placing.Kind.entries.firstOrNull { k -> k.name == last }) }
+    val on = if (shown.first == null) prefs.transformBox else active != null
+    HalfRoundMenuButton(
+        tools.map { it.second to it.third }, current = tools.indexOfFirst { it.first == active }.takeIf { active != null || prefs.transformBox } ?: -1,
+        enabled = el != null, label = shown.second + " tool (hold for the others)",
+        onClick = { if (shown.first == null) toggleTransformBox(ui, vm) else pickTransformTool(ui, vm, if (on) null else shown.first) },
+        onPick = { i ->
+            val k = tools[i].first
+            last = k?.name.orEmpty()
+            if (k != null) pickTransformTool(ui, vm, k) else if (active != null || !prefs.transformBox) toggleTransformBox(ui, vm)
+        },
+        modifier = button.height(44.dp),
+    ) { ToolFace(shown.third, shown.second + " tool (hold for the others)", on, el != null) }
     Box {
         var open by remember { mutableStateOf(false) }
         var parts by remember { mutableStateOf(false) }
-        val other = TRANSFORM_TOOLS.firstOrNull { it.first == active && !moving }
-        ToolSwitch(other?.third ?: Icons.Filled.ArrowDropDown, "More preview tools", other != null, true, button) { open = true }
+        IconButton({ open = true }, button) { Icon(Icons.Filled.ArrowDropDown, "More preview tools") }
         DropdownMenu(open, { open = false }, Modifier.heightIn(max = 480.dp)) {
             @Composable
             fun item(label: String, icon: ImageVector, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) = DropdownMenuItem(
@@ -91,7 +106,7 @@ internal fun FoldedPreviewTools(
                 enabled = enabled, onClick = { onClick(); open = false },
             )
             item("Transform box", TRANSFORM_BOX_ICON, active == null && prefs.transformBox, el != null) { toggleTransformBox(ui, vm) }
-            TRANSFORM_TOOLS.filter { it.first != Placing.Kind.ELEMENT }.forEach { (k, label, icon) ->
+            TRANSFORM_TOOLS.forEach { (k, label, icon) ->
                 item(label, icon, k == active, el != null) { pickTransformTool(ui, vm, if (k == active) null else k) }
             }
             HorizontalDivider()
@@ -107,12 +122,12 @@ internal fun FoldedPreviewTools(
     }
 }
 
-/** A button of the top bar, on a filled circle while [on]. */
+/** The transform button's face: on a filled circle while [on]. */
 @Composable
-private fun ToolSwitch(icon: ImageVector, label: String, on: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    IconButton(onClick, modifier, enabled = enabled) {
-        Box(Modifier.size(30.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent), contentAlignment = Alignment.Center) {
-            if (on) Icon(icon, label, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimary) else Icon(icon, label)
-        }
+private fun ToolFace(icon: ImageVector, label: String, on: Boolean, enabled: Boolean) {
+    val c = MaterialTheme.colorScheme
+    Box(Modifier.size(30.dp).clip(CircleShape).background(if (on && enabled) c.primary else Color.Transparent), contentAlignment = Alignment.Center) {
+        val tint = if (!enabled) c.onSurface.copy(alpha = 0.38f) else if (on) c.onPrimary else c.onSurfaceVariant
+        Icon(icon, label, Modifier.size(if (on && enabled) 20.dp else 24.dp), tint = tint)
     }
 }

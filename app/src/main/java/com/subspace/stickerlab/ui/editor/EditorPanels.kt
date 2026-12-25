@@ -798,7 +798,7 @@ fun TransformPanel(
     } else {
         Foldout("transform", "Transform", Icons.Filled.OpenWith) {
             val active = ui.placing?.takeIf { it.id == el.id && it.kind.isElement }?.kind
-            Hint(if (active == null) "Transform on the paused preview: drag the box to move it, its top handle to turn it, its corner handle to scale it. The tool bar at the top left has the other tools (Free, Move, Rotate, Scale; tap the lit one again for the box)." else transformHint(active))
+            Hint(if (active == null) "Transform on the paused preview: drag the box to move it, its top handle to turn it, a corner to scale it, a side to stretch it. The tool bar at the top left has the other tools (Free, Move, Rotate, Scale; tap the lit one again for the box)." else transformHint(active))
             // two columns (X, Y | Scale X, Scale Y), then Scale and Rotation in a row of their own
             val cell: @Composable (String) -> Unit = { k ->
                 Props.transformSpecs.firstOrNull { it.key == k }?.let { spec ->
