@@ -182,6 +182,15 @@ class ExtendTextParticlesTest {
         p(ModType.TEXT_ORBIT, "reverse", 1)
         p(ModType.TEXT_FALL_APART, "wind", 1)
         p(ModType.TEXT_FLOAT_AWAY, "wind", 1)
+        p(ModType.TEXT_HANG, "reverse", 1, "amount" to 1)
+        p(ModType.TEXT_SLEEPY, "reverse", 1, "amount" to 1)
+        p(ModType.TEXT_GOLD, "reverse", 1)
+        p(ModType.TEXT_SLOT, "set", 1)
+        p(ModType.TEXT_MATRIX, "set", 1)
+        col(ModType.TEXT_BUBBLES, "color", green, "glow" to 1)
+        col(ModType.TEXT_GLOW_PULSE, "color2", green, "amount" to 1)
+        col(ModType.TEXT_LOVE, "color2", green, "amount" to 1)
+        p(ModType.TEXT_STOMP_IN, "from", 1, "amount" to 1)
     }
 
     /** The picture at t = 1 is the one at t = 0, but for a few edge pixels (rounding of the sines). */

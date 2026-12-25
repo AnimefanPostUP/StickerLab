@@ -108,7 +108,8 @@ object TextFxMore2 {
             ModType.TEXT_HANG -> for (g in gl) {
                 // each letter hangs from its top and swings, a little later than the one before
                 val deg = a * 25f * sin(TAU * sp * tt - g.index * m.p("spread") * 1.2f)
-                turnAbout(looks[g.index], deg, 0f, -l.ascent * 0.6f)
+                // upside down: held at the foot
+                turnAbout(looks[g.index], deg, 0f, if (back < 0f) l.ascent * 0.35f else -l.ascent * 0.6f)
             }
             ModType.TEXT_BOIL -> {
                 val steps = m.i("speed").coerceAtLeast(2)
@@ -173,7 +174,7 @@ object TextFxMore2 {
                 lk.dy -= a * 0.2f * h * (0.5f + 0.5f * sin(ph))
                 val s = 1f + a * 0.08f * sin(2f * ph)
                 lk.sx *= s; lk.sy *= 2f - s
-                if (m.p("glow") > 0f) { lk.glow = max(lk.glow, m.p("glow") * 0.6f); lk.glowColor = Color.WHITE }
+                if (m.p("glow") > 0f) { lk.glow = max(lk.glow, m.p("glow") * 0.6f); lk.glowColor = m.c("color") }
             }
             ModType.TEXT_WORM -> {
                 val k = TAU / (wid * (0.3f + m.p("length") * 1.7f))
@@ -364,7 +365,7 @@ object TextFxMore2 {
             }
             ModType.TEXT_GOLD -> {
                 val gold = m.c("color")
-                val shineX = left - h + frac(tt * sp) * (wid + 2f * h)
+                val shineX = left - h + frac(back * tt * sp) * (wid + 2f * h)
                 for (g in gl) {
                     val d = (g.x + g.width / 2 - shineX) / (0.6f * h)
                     looks[g.index].color = Gradients.lerpArgb(gold, Color.WHITE, 0.85f * exp(-d * d))
@@ -379,10 +380,12 @@ object TextFxMore2 {
             }
             ModType.TEXT_GLOW_PULSE -> {
                 val col = m.c("color")
+                val col2 = m.c("color2")
                 for (g in gl) {
                     val lk = looks[g.index]
-                    lk.glow = max(lk.glow, a * (0.5f + 0.5f * sin(TAU * sp * tt - g.index * m.p("spread") * 1.2f)))
-                    lk.glowColor = col
+                    val beat = 0.5f + 0.5f * sin(TAU * sp * tt - g.index * m.p("spread") * 1.2f)
+                    lk.glow = max(lk.glow, a * beat)
+                    lk.glowColor = if (Color.alpha(col2) == 0) col else Gradients.lerpArgb(col2, col, beat)
                 }
             }
             ModType.TEXT_NEON_RAINBOW -> for (g in gl) {
@@ -404,7 +407,8 @@ object TextFxMore2 {
                     lk.color = col
                     lk.glow = max(lk.glow, a * 0.5f); lk.glowColor = col
                     if (v < 1f && g.text.isNotBlank()) {
-                        lk.text = KATA[(hash(g.index, step, 61) * KATA.length).toInt().coerceIn(0, KATA.length - 1)].toString()
+                        val set = when (m.i("set")) { 1 -> "01"; 2 -> "ABCDEFGHIJKLMNOPQRSTUVWXYZ"; else -> KATA }
+                        lk.text = set[(hash(g.index, step, 61) * set.length).toInt().coerceIn(0, set.length - 1)].toString()
                         lk.alpha *= 0.4f + 0.6f * v
                     }
                 }
@@ -417,7 +421,8 @@ object TextFxMore2 {
                     val stop = 0.15f + 0.55f * (if (n <= 1) 0f else pos(g.index) / (n - 1f))
                     val lk = looks[g.index]
                     if (u < stop) {
-                        lk.text = SLOT[(hash(g.index, step, 71) * SLOT.length).toInt().coerceIn(0, SLOT.length - 1)].toString()
+                        val reel = when (m.i("set")) { 1 -> "0123456789"; 2 -> "7★♥♦♣♠$"; else -> SLOT }
+                        lk.text = reel[(hash(g.index, step, 71) * reel.length).toInt().coerceIn(0, reel.length - 1)].toString()
                         lk.dy += (frac(tt * 36f) - 0.5f) * 0.35f * h * a
                         lk.blur = max(lk.blur, a * 0.06f * h)
                     } else {
@@ -468,7 +473,8 @@ object TextFxMore2 {
                     val u = frac(tt * sp - g.index * m.p("spread") * 0.04f)
                     val k = bump(u, 0f, 0.14f) + 0.7f * bump(u, 0.2f, 0.34f)
                     val lk = looks[g.index]
-                    lk.color = col
+                    val col2 = m.c("color2")
+                    lk.color = if (Color.alpha(col2) == 0) col else Gradients.lerpArgb(col, col2, k.coerceIn(0f, 1f))
                     val s = 1f + a * 0.3f * k
                     lk.sx *= s; lk.sy *= s
                     lk.dy -= a * 0.05f * h * sin(TAU * tt + g.index * 0.7f)
@@ -491,7 +497,7 @@ object TextFxMore2 {
                 val u = frac(tt * sp - g.index * m.p("spread") * 0.03f)
                 val k = if (u < 0.8f) smooth(u / 0.8f) else 1f - smooth((u - 0.8f) / 0.08f)
                 val lk = looks[g.index]
-                turnAbout(lk, a * 25f * k, 0f, l.ascent * 0.35f)
+                turnAbout(lk, back * a * 25f * k, 0f, l.ascent * 0.35f)
                 lk.dy += a * 0.12f * h * k
                 lk.alpha *= 1f - 0.3f * k
             }
@@ -576,7 +582,7 @@ object TextFxMore2 {
                 if (v <= 0f) { lk.shown = false; continue }
                 if (v < 0.7f) {
                     val u = 1f - v / 0.7f
-                    lk.dy -= u * u * a * 2f * h
+                    lk.dy -= u * u * a * 2f * h * (if (m.i("from") == 1) -1f else 1f)
                 } else {
                     // squashes as it lands (about its bottom)
                     val w = bump(v, 0.7f, 1f)
