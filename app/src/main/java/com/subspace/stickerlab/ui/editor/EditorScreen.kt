@@ -588,6 +588,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
                             overlay = shownOverlay(overlayState.value, prefs, ui.placing != null), placing = ui.placing != null && ui.rigTool == null && ui.placing?.kind != Placing.Kind.ELEMENT_FREE,
                             freeTransform = ui.rigTool == null && ui.placing?.kind == Placing.Kind.ELEMENT_FREE,
+                            // the default way to transform: while paused and nothing else uses the touch
+                            boxOn = prefs.transformBox && !playing && ui.placing == null && ui.rigTool == null && eyedrop == null && tab != EditorTab.BONES,
+                            onBox = vm::boxTransform,
                             onFree = { dx, dy, z, r, final -> vm.freeTransform(dx, dy, z, r, final) },
                             rigActive = ui.rigTool != null,
                             onRig = { ev, nx, ny ->
@@ -724,10 +727,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     val toolsShown = prefs.previewToolsShown
                     val buttonsShown = prefs.previewButtonsShown
                     if (side) {
-                        if (toolsShown) Box(Modifier.align(Alignment.TopStart).padding(2.dp)) { TransformToolBar(ui, vm, vertical = true) }
+                        if (toolsShown) Box(Modifier.align(Alignment.TopStart).padding(2.dp)) { TransformToolBar(ui, vm, prefs, vertical = true) }
                         if (buttonsShown) Column(Modifier.align(Alignment.TopEnd).padding(2.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.End) { previewButtons() }
                     } else Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (toolsShown) TransformToolBar(ui, vm)
+                        if (toolsShown) TransformToolBar(ui, vm, prefs)
                         // (scrolls sideways where the preview is too narrow for all of them)
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                             if (buttonsShown) Row(Modifier.horizontalScroll(rememberScrollState())) { previewButtons() }
@@ -746,7 +749,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     LiveScope {
                         if (!ui.loaded || frameState.value == null || renderingState.value) {
                             // right of the transform bar (or of its corner button)
-                            CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(start = if (side) 34.dp else if (toolsShown) 180.dp else 10.dp, top = if (side) 14.dp else 14.dp).size(20.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(start = if (side) 34.dp else if (toolsShown) 220.dp else 10.dp, top = if (side) 14.dp else 14.dp).size(20.dp), strokeWidth = 2.dp)
                         }
                     }
                     jointGhost?.let { g ->
@@ -1738,22 +1741,22 @@ private const val TIMELINE_H = 14
 private const val TIMELINE_TOUCH = 34
 
 /**
- * The transform tools over the preview as one bar (Free, Move, Rotate, Scale): tap one to use it on
- * the selected element, tap it again to stop.
+ * The transform tools over the preview as one bar (Box, Free, Move, Rotate, Scale): tap one to use it on
+ * the selected element, tap it again to go back to the box (the default; tapped itself: on / off).
  */
 @Composable
-private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Modifier, vertical: Boolean = false) {
+private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, prefs: AppSettings, modifier: Modifier = Modifier, vertical: Boolean = false) {
     val el = transformed(ui)
     val active = transformTool(ui)
     val fill = previewButtonBrush(false)
     val tools: @Composable () -> Unit = {
-        TRANSFORM_TOOLS.forEach { (k, label, icon) ->
-            val on = k == active
+        (listOf(Triple(null, "Box", TRANSFORM_BOX_ICON)) + TRANSFORM_TOOLS).forEach { (k, label, icon) ->
+            val on = if (k == null) active == null && prefs.transformBox else k == active
             // the finger's area (outer) is larger than what shows (inner)
             Box(
                 Modifier.size(width = if (vertical) 30.dp else 40.dp, height = if (vertical) 36.dp else 44.dp)
                     .clickable(enabled = el != null, onClickLabel = if (on) "Stop $label" else label) {
-                        pickTransformTool(ui, vm, if (on) null else k)
+                        if (k == null) toggleTransformBox(ui, vm) else pickTransformTool(ui, vm, if (on) null else k)
                     },
                 contentAlignment = Alignment.Center,
             ) {

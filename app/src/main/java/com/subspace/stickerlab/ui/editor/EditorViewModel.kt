@@ -126,6 +126,8 @@ data class Overlay(
     /** Selected element: its four corners (closed outline) and its center. */
     val selection: List<Pair<Float, Float>> = emptyList(),
     val selectionCenter: Pair<Float, Float>? = null,
+    /** The selected element's transform box (null = nothing selected that can be moved). */
+    val box: BoxMark? = null,
     /** Effect anchors of the selected element (own points). */
     val pivots: List<AnchorMark> = emptyList(),
     /** Empties (invisible placeholders): their origin and axes. */
@@ -3250,6 +3252,35 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (final) commit()
     }
 
+    /** The transform where a drag of the transform box began (its element's id with it). */
+    private var boxStart: Pair<String, Transform>? = null
+
+    /** The transform box: the selected element moved, scaled and turned by [g] from where the drag began. [final] = end of the drag (one undo step). */
+    fun boxTransform(g: BoxDrag, final: Boolean) {
+        val el = transformed(_ui.value) ?: run { boxStart = null; return }
+        val (_, tr) = boxStart?.takeIf { it.first == el.id } ?: (el.id to el.transform).also { commit(); boxStart = it }
+        val d = _ui.value.doc
+        var next = tr
+        if (g.dx != 0f || g.dy != 0f) {
+            // through the camera: the finger's way back in the frame
+            val a = unfilm(0f, 0f, el.id); val b = unfilm(g.dx, g.dy, el.id)
+            val size = previewSize(d).toFloat()
+            val ev = currentEval(d)
+            val at = ev.parentToFrame(el, tr.x, tr.y)
+            val to = ev.frameToParent(el, at.x + (b.first - a.first) * size, at.y + (b.second - a.second) * size)
+            next = next.copy(x = to.x, y = to.y)
+        }
+        if (g.zoom != 1f) Props.transformSpec("scale").let { sp -> next = next.copy(scale = (tr.scale * g.zoom).coerceIn(sp.min, sp.max)) }
+        if (g.degrees != 0f) {
+            var r = tr.rotation + g.degrees
+            while (r > 180f) r -= 360f
+            while (r < -180f) r += 360f
+            next = next.copy(rotation = r)
+        }
+        update { it.updateElement(el.id) { e -> e.copy(transform = next) } }
+        if (final) { boxStart = null; commit() }
+    }
+
     /** A relative point drag: where the finger went down and where the point was then (frame 0..1). */
     private var placeDrag: Pair<Pair<Float, Float>, Pair<Float, Float>>? = null
 
@@ -4053,6 +4084,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             anchors = o.anchors.map { a -> a.by(mapper(ev.filmedView(doc.anchor(a.id)?.elementId))) },
             selection = o.selection.map(sel),
             selectionCenter = o.selectionCenter?.let(sel),
+            box = o.box?.let { b -> BoxMark(b.corners.map(sel), sel(b.center)) },
             pivots = o.pivots.map { it.by(sel) },
             empties = o.empties.map { e ->
                 val (x, y) = plain(e.x to e.y); val (ax, ay) = plain(e.ax to e.ay); val (bx, by) = plain(e.bx to e.by)
@@ -4256,7 +4288,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             AnchorMark("ff:$id", com.subspace.stickerlab.data.ForceFields.KINDS.getOrElse(f.kind) { "Field" }, p.x / s, p.y / s, 0xFF26C6DA.toInt(), u.placing?.kind == Placing.Kind.FIELD && u.placing.id == id)
         }.orEmpty()
         val ownMarks = pathMarks + handleMarks + listOfNotNull(pivotMark) + fieldMarks
-        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, pivots = ownMarks, empties = empties, parentLine = parentLine, pathLine = pathLine, handleLines = handleLines)
+        val box = transformed(u)?.let { el ->
+            val w = ev.state(el.id)?.world ?: return@let null
+            // (an Empty has no size: a box around its cross)
+            val k = axis * 1.35f
+            val c4 = corners.takeIf { it.size == 4 } ?: listOf(-k to -k, k to -k, k to k, -k to k).map { (x, y) -> MatrixMath.map(w, x, y).let { it.x / s to it.y / s } }
+            BoxMark(c4, pivotMark?.let { it.x to it.y } ?: center ?: MatrixMath.map(w, 0f, 0f).let { it.x / s to it.y / s })
+        }
+        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, box = box, pivots = ownMarks, empties = empties, parentLine = parentLine, pathLine = pathLine, handleLines = handleLines)
         val marks = doc.anchors.mapNotNull { a ->
             ev.anchorWorld(a.id)?.let { AnchorMark(a.id, a.name, it.x / s, it.y / s, a.colorArgb, a.id == u.selectedAnchorId) }
         }
@@ -4268,7 +4307,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ev.refWorld(el, ref)?.let { AnchorMark(path, Props.label(doc, path).substringAfter("› ").substringBeforeLast(" › Anchor"), it.x / s, it.y / s, 0xFF00B0FF.toInt(), u.placing?.id == path) }
             }
         }.orEmpty()
-        return Overlay(marks, corners, center, pivots + ownMarks, empties, parentLine, pathLine = pathLine, handleLines = handleLines)
+        return Overlay(marks, corners, center, box, pivots + ownMarks, empties, parentLine, pathLine = pathLine, handleLines = handleLines)
     }
 
     // ---- preset thumbnails ----------------------------------------------------------------

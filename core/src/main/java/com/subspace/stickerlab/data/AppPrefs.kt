@@ -108,6 +108,8 @@ data class AppSettings(
     val previewToolsSide: Boolean = true,
     /** The preview's transform tools (top left) and its buttons (top right) are shown; each corner has a button for it. */
     val previewToolsShown: Boolean = true,
+    /** The selected element's box with its turn and scale handles on the paused preview, while no transform tool is on. */
+    val transformBox: Boolean = true,
     val previewButtonsShown: Boolean = true,
     /** The small hierarchy reaches up past the bottom menu to the top, see-through and faded (over the preview). */
     val hierarchyTall: Boolean = false,

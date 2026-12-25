@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -145,7 +146,14 @@ fun PreviewCanvas(
     /** A tap goes to [onBoneTap] (frame 0..1) instead of toggling play: the Bones tab picks bones on the preview. */
     boneTap: Boolean = false,
     onBoneTap: (Float, Float) -> Unit = { _, _ -> },
+    /** The transform box ([Overlay.box]) is shown and its drags go to [onBox] (since the drag began, final). */
+    boxOn: Boolean = false,
+    onBox: (BoxDrag, Boolean) -> Unit = { _, _ -> },
 ) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val marks by rememberUpdatedState(overlay)
+    val boxOut by rememberUpdatedState(onBox)
+    val boxHeld = remember { booleanArrayOf(false) }
     val boneTapNow by rememberUpdatedState(boneTap)
     val boneTapOut by rememberUpdatedState(onBoneTap)
     val unlockedNow by rememberUpdatedState(unlocked)
@@ -176,6 +184,13 @@ fun PreviewCanvas(
     val singlePan = unlocked && !prefs.twoFingerPan && !placing && !rigActive && !eyedrop && !freeTransform
     Canvas(
         modifier.fillMaxSize().clipToBounds()
+            .pointerInput(boxOn) {
+                if (!boxOn) return@pointerInput
+                val fr = { frameRect(size.width.toFloat(), size.height.toFloat(), 12.dp.toPx()) }
+                transformBoxGestures(
+                    { marks.box?.let { BoxOnScreen(it, fr(), Size(size.width.toFloat(), size.height.toFloat()), this) } }, fr, { boxHeld[0] = it },
+                ) { _, g, final -> boxOut(g, final) }
+            }
             .pointerInput(freeTransform) {
                 if (!freeTransform) return@pointerInput
                 // one finger moves; two fingers move, turn and scale (about the element)
@@ -203,6 +218,8 @@ fun PreviewCanvas(
                     var panning = false
                     do {
                         val e = awaitPointerEvent(PointerEventPass.Initial)
+                        // (the transform box has the finger)
+                        if (boxHeld[0]) continue
                         val fingers = e.changes.count { it.pressed }
                         val pan = e.calculatePan()
                         moved += pan.getDistance()
@@ -317,7 +334,9 @@ fun PreviewCanvas(
             outline.copy(alpha = 0.7f), r0.topLeft, r0.size,
             style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
         )
-        if (!eyedrop) drawOverlay(if (showRig) overlay else overlay.copy(rig = null), r, accent, measurer, placing)
+        val box = overlay.box?.takeIf { boxOn && !eyedrop }
+        if (!eyedrop) drawOverlay((if (showRig) overlay else overlay.copy(rig = null)).let { if (box != null) it.copy(selection = emptyList()) else it }, r, accent, measurer, placing)
+        if (box != null) drawTransformBox(BoxOnScreen(box, r, size, density), accent)
     }
 }
 

@@ -55,6 +55,13 @@ internal fun pickTransformTool(ui: EditorUi, vm: EditorViewModel, k: Placing.Kin
     }
 }
 
+/** The transform box: from another tool back to it, else on / off. */
+internal fun toggleTransformBox(ui: EditorUi, vm: EditorViewModel) {
+    val tool = transformTool(ui) != null
+    if (tool) vm.startPlacing(null)
+    vm.appPrefs.update { it.copy(transformBox = tool || !it.transformBox) }
+}
+
 /**
  * The top bar while the preview's buttons are folded away: the Move tool as a switch, and a menu with
  * the other transform tools (its button shows the one in use) and what the preview's buttons do.
@@ -83,6 +90,7 @@ internal fun FoldedPreviewTools(
                 trailingIcon = { if (on) Icon(Icons.Filled.Check, "On", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) },
                 enabled = enabled, onClick = { onClick(); open = false },
             )
+            item("Transform box", TRANSFORM_BOX_ICON, active == null && prefs.transformBox, el != null) { toggleTransformBox(ui, vm) }
             TRANSFORM_TOOLS.filter { it.first != Placing.Kind.ELEMENT }.forEach { (k, label, icon) ->
                 item(label, icon, k == active, el != null) { pickTransformTool(ui, vm, if (k == active) null else k) }
             }

@@ -35,6 +35,7 @@ fun shownOverlay(o: Overlay, prefs: AppSettings, placing: Boolean): Overlay {
         anchors = if (off(OverlayPart.ANCHORS) && !placing) emptyList() else o.anchors,
         pivots = if (off(OverlayPart.POINTS) && !placing) emptyList() else o.pivots,
         selection = if (off(OverlayPart.SELECTION)) emptyList() else o.selection,
+        box = if (off(OverlayPart.SELECTION)) null else o.box,
         selectionCenter = if (off(OverlayPart.SELECTION)) null else o.selectionCenter,
         empties = if (off(OverlayPart.EMPTIES)) emptyList() else o.empties,
         parentLine = if (off(OverlayPart.PARENT)) emptyList() else o.parentLine,
