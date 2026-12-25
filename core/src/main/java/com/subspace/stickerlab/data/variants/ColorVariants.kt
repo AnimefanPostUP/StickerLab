@@ -22,6 +22,7 @@ private val colorShiftVariants: List<FxFamily> get() = listOf(
     ),
     family(
         HUE_WAVE,
+        v("Color rings", HUE_WAVE, "shape" to 1),
         v("Rings", HUE_RIPPLE),
         v("Rows", HUE_BY_ROW),
         v("Scan bar", HUE_SCAN_BAR),

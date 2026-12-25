@@ -146,6 +146,7 @@ private val screenStyleVariants: List<FxFamily> get() = listOf(
         VISION,
         v("Night vision", VISION, "kind" to 1),
         v("X-ray", VISION, "kind" to 2),
+        v("Rainbow heat", VISION, "palette" to 1),
         v("Thermal readout", THERMAL_CAMERA_PAL),
         v("X-ray film", XRAY_FILM),
     ),
@@ -191,6 +192,7 @@ private val drawnStyleVariants: List<FxFamily> get() = listOf(
     ),
     family(
         BRUSH_STROKES,
+        v("Swept around", BRUSH_STROKES, "flow" to 2),
         v("Impasto", ACRYLIC_IMPASTO),
         v("Palette knife", PALETTE_KNIFE),
         v("Gouache", GOUACHE_FLAT),
@@ -220,6 +222,7 @@ private val drawnStyleVariants: List<FxFamily> get() = listOf(
     ),
     family(
         CONTOUR_LINES,
+        v("Old map", CONTOUR_LINES, "look" to 1, "levels" to 12),
         v("Wobbling contours", PERLIN_CONTOURS),
         v("Topographic map", TOPO_MAP),
     ),
