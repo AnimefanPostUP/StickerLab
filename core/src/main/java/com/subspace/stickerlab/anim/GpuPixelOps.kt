@@ -671,6 +671,25 @@ uniform float water;
 uniform float amt;
 uniform float4 paper;
 uniform float dark;
+// one pixel into a square's sums: color and brightness, brightness squared and count
+void gather(float2 q, inout float4 c, inout float2 e) {
+    if (clamp(q, float2(0.0), size - 1.0) != q) return;
+    float4 v = float4(content.eval(q + 0.5));
+    v.rgb /= max(v.a, 0.00001);
+    v.a = lumi(v.rgb);
+    c += v; e += float2(v.a * v.a, 1.0);
+}
+// distance to the edge, up to 6 px (`nearest` looks 12 px far: too large a program beside the brush)
+float edgeNear(float2 at) {
+    float best = 6.0;
+    for (int j = -6; j <= 6; j++) {
+        for (int i = -6; i <= 6; i++) {
+            float2 d = float2(float(i), float(j));
+            if (length(d) < best && cov(at.x + d.x, at.y + d.y) < 0.5) best = length(d);
+        }
+    }
+    return best;
+}
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
     float4 s = px0(x, y);
@@ -678,23 +697,19 @@ half4 main(float2 p) {
     // Kuwahara: the four squares around the pixel, the color of the calmest one
     float4 c0 = float4(0.0); float4 c1 = float4(0.0); float4 c2 = float4(0.0); float4 c3 = float4(0.0);
     float2 e0 = float2(0.0); float2 e1 = float2(0.0); float2 e2 = float2(0.0); float2 e3 = float2(0.0);
-    for (int j = -12; j <= 12; j++) {
+    // (all four at once: a loop over the whole field around the pixel is too large a program for AGSL)
+    float2 at = float2(x, y);
+    for (int j = 0; j <= 12; j++) {
         float fj = float(j);
-        if (abs(fj) > br) continue;
-        float qy = y + fj;
-        if (qy < 0.0 || qy >= size.y) continue;
-        for (int i = -12; i <= 12; i++) {
+        if (fj > br) break;
+        for (int i = 0; i <= 12; i++) {
             float fi = float(i);
-            if (abs(fi) > br) continue;
-            float qx = x + fi;
-            if (qx < 0.0 || qx >= size.x) continue;
-            float4 v = px0(qx, qy);
-            float l = lumi(v.rgb);
-            float4 a4 = float4(v.rgb, l); float2 b2 = float2(l * l, 1.0);
-            if (fi <= 0.0 && fj <= 0.0) { c0 += a4; e0 += b2; }
-            if (fi >= 0.0 && fj <= 0.0) { c1 += a4; e1 += b2; }
-            if (fi <= 0.0 && fj >= 0.0) { c2 += a4; e2 += b2; }
-            if (fi >= 0.0 && fj >= 0.0) { c3 += a4; e3 += b2; }
+            if (fi > br) break;
+            float2 d = float2(fi, fj); float2 m = float2(fi, -fj);
+            gather(at - d, c0, e0);
+            gather(at + m, c1, e1);
+            gather(at - m, c2, e2);
+            gather(at + d, c3, e3);
         }
     }
     float m0 = c0.a / e0.y; float v0 = e0.x / e0.y - m0 * m0;
@@ -707,7 +722,7 @@ half4 main(float2 p) {
     if (v3 < best) { best = v3; col = c3.rgb / e3.y; }
     if (water > 0.5) {
         // watercolor: pigment pools at the edges, paper shows through, a little grain
-        float d = cov(x, y) > 0.5 ? min(nearest(x, y, 0.0, 6.0), 6.0) : 0.0;
+        float d = cov(x, y) > 0.5 ? edgeNear(at) : 0.0;
         float pool = 1.0 - clamp(d / 6.0, 0.0, 1.0);
         float grain = (vnoise(x * 0.35, y * 0.35, 11.0) - 0.5) * 30.0 / 255.0;
         col = (col + (paper.rgb - col) * 0.25) * (1.0 - 0.35 * pool * dark) + grain;
