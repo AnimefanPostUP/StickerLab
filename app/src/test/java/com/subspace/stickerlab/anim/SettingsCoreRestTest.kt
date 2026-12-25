@@ -51,7 +51,8 @@ class SettingsCoreRestTest {
         FLOATING_CRATES kind=1 kind=2 spin=2 @crate @barrel
         FLYING_BOOKS path=1 path=2 flaps=12 @color @pages
         CARS_PASSING road=0.6 lights=0 @color
-        PLANES_FLYBY size=3 height=0.7 trail=0 dir=1 dir=2 @trailc @body
+        PLANES_FLYBY trail=0 | height=0.7
+        PLANES_FLYBY size=3 trail=0 dir=1 dir=2 @trailc @body
         SHIPS_SAILING size=2 rock=18 @sail @hull @sea @sky
         HELICOPTERS size=3 height=0.7 beam=1
         HELICOPTERS beam=1 | @beamc

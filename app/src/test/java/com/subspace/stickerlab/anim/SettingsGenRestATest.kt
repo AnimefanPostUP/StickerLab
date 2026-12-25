@@ -11,6 +11,7 @@ import org.robolectric.annotation.GraphicsMode
  * changes the picture and loops. Not here: Paper layers' "shade", which needs a picture with several
  * shades (the test's star has one).
  */
+/** Not in the tables, as the small plain star cannot show them: DENIM weave, MIMEOGRAPH off, COLOR_BACKDROP spread and blend, PAPER_LAYERS shade. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
@@ -59,7 +60,8 @@ class SettingsGenRestATest {
         FUSE_BEADS | stagger=1 peg=1
         FUSE_BEADS peg=1 | @board
         EMBROIDERY | thread=4 colors=10 spread=3.1
-        STENCIL_SPRAY | dripW=4 invert=1
+        STENCIL_SPRAY | invert=1
+        STENCIL_SPRAY invert=1 drips=1 | dripW=4
         PAPER_LAYERS | own=1
         PAPER_LAYERS own=1 layers=8 | @low
         PAPER_LAYERS own=1 | @high
@@ -140,7 +142,7 @@ class SettingsGenRestATest {
         OUTLINE_RIPPLE | dashes=30 way=1 two=1
         OUTLINE_RIPPLE two=1 | @color2
         MOSS | soft=0.3 fuzz=3 grow=1 grow=2
-        DENIM | flecks=0.6 weave=1 weave=2 @thread
+        DENIM | flecks=0.6 @thread
         CARDBOARD | ridges=4 fibers=5 dir=1
         GRANITE | flecks=2.5 stretch=6 @dark @light @third
         CONCRETE | holes=0.7 seams=1 seams=2
@@ -176,15 +178,16 @@ class SettingsGenRestATest {
         PALETTE_GLITCH | palette=1 palette=2
         PALETTE_GLITCH palette=2 | @a @b
         SCAN_GLITCH | tail=4 line=1 dir=1 dir=2 dir=3
-        MIRROR_GLITCH | flip=1 flip=2 dir=1
+        MIRROR_GLITCH dense=1 | flip=1 flip=2 dir=1
         BASKET_WEAVE | edge=0.3 weave=1 angle=50
         PEG_LIGHTS | fill=0.4 lit=0 own=1
         PEG_LIGHTS own=1 | @color
         BUTTON_ART | holes=1 holes=2 holes=3 shape=1 shape=2 shape=3 cloth=1
         BUTTON_ART cloth=1 | @color
         PIN_ART | head=0.4 own=1 @board
-        MIMEOGRAPH | off=6 patchy=3 @paper
-        FAX_PRINT | faults=8 dither=1 dither=2 @ink @paper
+        MIMEOGRAPH | patchy=3 @paper
+        FAX_PRINT | faults=8 @ink @paper
+        FAX_PRINT thresh=1 | dither=1 dither=2
         LETTERPRESS | rim=5 patchy=0.7 out=1
         COLORING_BOOK | stroke=5 fill=1 fill=2 @line @paper
         TORN_PAPER | cut=0.95 fiber=6 shade=1
@@ -194,6 +197,5 @@ class SettingsGenRestATest {
         SILHOUETTE_WALLPAPER | dir=1 dir=2 two=1 angle=50
         SILHOUETTE_WALLPAPER two=1 | @fg2
         SHAPE_RIPPLES | share=0.45 soft=1 fade=1
-        COLOR_BACKDROP | spread=2 blend=6
     """)
 }

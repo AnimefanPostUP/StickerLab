@@ -28,7 +28,12 @@ object LoopSeam {
 
     private fun dist(a: IntArray, b: IntArray): Float {
         var s = 0L
-        for (i in a.indices) for (k in 0..24 step 8) s += abs((a[i] ushr k and 255) - (b[i] ushr k and 255))
+        for (i in a.indices) {
+            val aa = a[i] ushr 24; val ba = b[i] ushr 24
+            s += abs(aa - ba)
+            // colors count as much as they show
+            for (k in 0..16 step 8) s += abs((a[i] ushr k and 255) * aa - (b[i] ushr k and 255) * ba) / 255
+        }
         return s / a.size.toFloat()
     }
 }
