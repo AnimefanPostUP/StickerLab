@@ -155,16 +155,16 @@ fun GenReg.spotlightFx() {
     fx(
         ModType.SPOT_IRIS, "Iris close", L,
         "The old cartoon ending: a black circle closes in on the element, holds, shuts, and opens again.",
-        listOf(f("hold", "Hold size", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Closes / loop", 1, 4, 1), ch("shape", "Shape", 0, *IRIS_SHAPES.toTypedArray())),
+        listOf(f("hold", "Hold size", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Closes / loop", 1, 4, 1), ch("shape", "Shape", 0, *IRIS_SHAPES.toTypedArray()), f("least", "Smallest opening", 0f, 1f, 0f, TrackHint.WIDTH), n("turn", "Turns / close", -3, 3, 0).copy(visible = { k -> k("shape") > 0.5f })),
         draw { c, p ->
             val r = frame; val q = fr(n * t); val big = hypot(r.width(), r.height())
-            val hold = rad * (0.9f + p("hold") * 1.2f)
+            val hold = rad * (0.9f + p("hold") * 1.2f); val least = hold * p("least")
             var rr = when {
                 q < 0.3f -> lerp(big, hold, sm(0f, 0.3f, q))
                 q < 0.6f -> hold
-                q < 0.7f -> lerp(hold, 0f, sm(0.6f, 0.7f, q))
-                q < 0.78f -> 0f
-                else -> lerp(0f, big, sm(0.78f, 1f, q))
+                q < 0.7f -> lerp(hold, least, sm(0.6f, 0.7f, q))
+                q < 0.78f -> least
+                else -> lerp(least, big, sm(0.78f, 1f, q))
             }
             val v = cover()
             val all = hypot(max(cx - v.left, v.right - cx), max(cy - v.top, v.bottom - cy))
@@ -178,6 +178,7 @@ fun GenReg.spotlightFx() {
             else if (rr > 0.5f) {
                 val hole = Path()
                 irisHole(hole, shape, cx, cy, rr * lerp(1f, irisCover(shape), sm(hold, big, rr)))
+                if (i("turn") != 0) hole.transform(android.graphics.Matrix().apply { setRotate(360f * i("turn") * q, cx, cy) })
                 path.addPath(hole)
             }
             fill(p, col("color")); c.drawPath(path, p); true
@@ -205,11 +206,11 @@ fun GenReg.spotlightFx() {
     fx(
         ModType.SPOT_HELICOPTER, "Helicopter spotlight", L,
         "A shaky searchlight from a helicopter above locks onto the element, flickering with the rotor.",
-        listOf(bright(), size("Spot size", 0.4f), dark(0.55f), speed("Shake", 1, 6, 2)),
+        listOf(bright(), size("Spot size", 0.4f), dark(0.55f), speed("Shake", 1, 6, 2), f("flicker", "Rotor flicker", 0f, 3f, 1f, TrackHint.STROBE, "×%.1f"), f("wander", "Shake width", 0f, 4f, 1f, TrackHint.WIDTH, "×%.1f"), f("from", "Helicopter from the left", 0f, 1f, 0.3f, TrackHint.PLAIN)),
         draw { c, p ->
             val r = frame; val sz = rad * (0.9f + p("size") * 1.1f)
-            val x = cx + osc(n * 3, 0.1f) * rad * 0.12f + osc(n, 0.3f) * rad * 0.2f; val y = cy + osc(n * 2, 0.6f) * rad * 0.1f
-            val ox = r.left + r.width() * (0.3f + 0.05f * osc(n)); val rotor = 0.85f + 0.15f * osc(n * 12)
+            val wd = p("wander"); val x = cx + osc(n * 3, 0.1f) * rad * 0.12f * wd + osc(n, 0.3f) * rad * 0.2f * wd; val y = cy + osc(n * 2, 0.6f) * rad * 0.1f * wd
+            val ox = r.left + r.width() * (p("from") + 0.05f * osc(n)); val rotor = 0.85f + 0.15f * osc(n * 12) * p("flicker")
             lay(c, p)
             ltDark(c, p, cover(), x, y, sz * 1.4f, p("dark"))
             beam(c, p, ox, r.top - rad, x, y, rad * 0.05f, sz * 0.9f, col("color"), 0.4f * amt * rotor, add = true)
@@ -303,21 +304,21 @@ fun GenReg.spotlightFx() {
     fx(
         ModType.SPOT_DUSTY, "Dusty beam", L,
         "One wide slanted beam falls across the element, full of slowly drifting, glinting dust.",
-        listOf(bright(0.7f), size("Beam width", 0.5f), n("count", "Dust", 0, 120, 50, TrackHint.PLAIN), ch("from", "From", 0, "Top left", "Top right"), speed("Drifts / loop", 1, 4, 1), seed()),
+        listOf(bright(0.7f), size("Beam width", 0.5f), n("count", "Dust", 0, 120, 50, TrackHint.PLAIN), ch("from", "From", 0, "Top left", "Top right"), speed("Drifts / loop", 1, 4, 1), seed(), f("dust", "Dust size", 0.4f, 5f, 1f, TrackHint.WIDTH, "×%.1f"), f("lamp", "Lamp from the side", -0.3f, 1f, 0.1f, TrackHint.WIDTH)),
         draw { c, p ->
-            val r = frame; val left = i("from") == 0; val ox = if (left) r.left + r.width() * 0.1f else r.right - r.width() * 0.1f
-            val tx = cx + (if (left) 1f else -1f) * rad * 0.6f; val ty = floorY(); val w = rad * (0.5f + p("size") * 1.2f); val cc = col("color")
+            val r = frame; val left = i("from") == 0; val ox = if (left) r.left + r.width() * p("lamp") else r.right - r.width() * p("lamp")
+            val tx = cx + (if (left) 1f else -1f) * rad * 0.6f; val ty = floorY(); val w = rad * (0.5f + p("size") * 1.2f); val cc = col("color"); val dc = if (A(col("dustc")) > 0) col("dustc") else cc
             beam(c, p, ox, r.top, tx, ty, w * 0.5f, w, cc, 0.55f * amt, add = true)
             for (k in 0 until i("count")) {
                 val s = hash(k, 1); val across = (hash(k, 2) - 0.5f) * 1.8f
                 val drift = fr(hash(k, 3) + n * t); val bx = lerp(ox, tx, s); val by = lerp(r.top, ty, s); val wd = lerp(w * 0.5f, w, s)
                 val x = bx + across * wd + sin(TAU * drift) * w * 0.12f; val y = by + (drift - 0.5f) * w * 0.3f
                 val tw = 0.3f + 0.7f * abs(osc(n * 3, hash(k, 4)))
-                fill(p, withA19(cc, amt * tw * 0.9f)); ltAdd(p); c.drawCircle(x, y, max(0.7f, u * (0.0015f + 0.002f * hash(k, 5))), p)
+                fill(p, withA19(dc, amt * tw * 0.9f)); ltAdd(p); c.drawCircle(x, y, max(0.7f, u * (0.0015f + 0.002f * hash(k, 5)) * p("dust")), p)
             }
             true
         },
-        colors = listOf(col("color", "Light", 0xFFFFE6B0)), blend = ModBlend.ADD, clip = false,
+        colors = listOf(col("color", "Light", 0xFFFFE6B0), col("dustc", "Dust (see-through = light)", 0x00FFFFFF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
         ModType.SPOT_BALLROOM, "Ballroom spots", L,
@@ -357,28 +358,34 @@ fun GenReg.spotlightFx() {
     fx(
         ModType.SPOT_HEARTBEAT, "Heartbeat spot", L,
         "The spotlight on the element pulses like a heartbeat: ba-dum, ba-dum.",
-        listOf(bright(), size("Spot size", 0.4f), dark(0.7f), speed("Beats / loop", 1, 8, 2)),
+        listOf(bright(), size("Spot size", 0.4f), dark(0.7f), speed("Beats / loop", 1, 8, 2), f("beat", "Beat size", 0f, 4f, 1f, TrackHint.WIDTH, "×%.1f"), b("double", "Double beat", true), f("ring", "Pulse ring", 0f, 1f, 0f, TrackHint.OPACITY)),
         draw { c, p ->
             val r = frame; val q = fr(n * t)
-            val beat = exp(-((q - 0.1f) / 0.04f).let { it * it }) + 0.7f * exp(-((q - 0.27f) / 0.04f).let { it * it })
-            val sz = rad * (1f + p("size") * 1.2f) * (1f + 0.18f * beat)
+            val beat = exp(-((q - 0.1f) / 0.04f).let { it * it }) + (if (i("double") == 1) 0.7f else 0f) * exp(-((q - 0.27f) / 0.04f).let { it * it })
+            val sz = rad * (1f + p("size") * 1.2f) * (1f + 0.18f * beat * p("beat"))
             lay(c, p)
             ltDark(c, p, cover(), cx, cy, sz * 1.3f, p("dark") * (1f - 0.25f * beat))
-            ltPool(c, p, cx, cy, sz, sz, col("color"), (0.25f + 0.35f * beat) * amt, add = true); true
+            ltPool(c, p, cx, cy, sz, sz, col("color"), (0.25f + 0.35f * beat) * amt, add = true)
+            if (p("ring") > 0f) {
+                val rq = fr(q - 0.1f)
+                ltAdd(stroke(p, withA19(col("color"), p("ring") * amt * (1f - rq) * sm(0f, 0.05f, rq)), max(1f, rad * 0.09f * (1f - 0.6f * rq))))
+                c.drawCircle(cx, cy, sz * (0.75f + 1.6f * rq), p)
+            }
+            true
         },
         colors = listOf(col("color", "Light", 0xFFFF8A8A)), blend = ModBlend.REPLACE, clip = false,
     )
     fx(
         ModType.SPOT_FAILING, "Failing spotlight", L,
         "An old spotlight that keeps sputtering: it flickers, dies for a moment, and buzzes back on.",
-        listOf(bright(), size("Spot size", 0.4f), dark(0.75f), speed("Fits / loop", 1, 6, 2), seed()),
+        listOf(bright(), size("Spot size", 0.4f), dark(0.75f), speed("Fits / loop", 1, 6, 2), seed(), f("out", "Failing part", 0.05f, 0.45f, 0.25f, TrackHint.STROBE), f("lamp", "Lamp to the side", -1f, 1f, 0f, TrackHint.ANGLE), f("least", "Light while out", 0f, 0.7f, 0.05f, TrackHint.OPACITY)),
         draw { c, p ->
             val r = frame; val q = fr(n * t); val slot = floor(fr(t) * 48f).toInt()
-            val fit = q in 0.55f..0.8f; val on = if (!fit) 1f else if (hash(slot, 7) > 0.55f) 0.8f else 0.05f
+            val fit = q in 0.55f..(0.8f + (p("out") - 0.25f)); val on = if (!fit) 1f else if (hash(slot, 7) > 0.55f) 0.8f else p("least")
             val buzz = 0.92f + 0.08f * osc(97); val sz = rad * (1f + p("size") * 1.2f)
             lay(c, p)
             ltDark(c, p, cover(), cx, cy, sz * 1.3f * on, p("dark"))
-            beam(c, p, cx, r.top - rad * 0.2f, cx, floorY(), rad * 0.08f, sz * 0.7f, col("color"), 0.45f * amt * on * buzz, add = true)
+            beam(c, p, cx + p("lamp") * r.width() * 0.6f, r.top - rad * 0.2f, cx, floorY(), rad * 0.08f, sz * 0.7f, col("color"), 0.45f * amt * on * buzz, add = true)
             ltPool(c, p, cx, cy, sz, sz, col("color"), 0.3f * amt * on * buzz, add = true); true
         },
         colors = listOf(col("color", "Light", 0xFFFFF0C0)), blend = ModBlend.REPLACE, clip = false,
