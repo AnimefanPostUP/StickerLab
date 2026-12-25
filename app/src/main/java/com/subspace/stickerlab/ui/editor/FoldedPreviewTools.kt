@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,7 +66,7 @@ internal fun toggleTransformBox(ui: EditorUi, vm: EditorViewModel) {
 
 /**
  * The top bar while the preview's buttons are folded away: the transform button (the Move tool at first; held:
- * a half round menu of all the tools), and a menu with the tools and what the preview's buttons do.
+ * a half round menu of all the tools), and a menu with what the preview's buttons do.
  */
 @Composable
 internal fun FoldedPreviewTools(
@@ -105,11 +104,6 @@ internal fun FoldedPreviewTools(
                 trailingIcon = { if (on) Icon(Icons.Filled.Check, "On", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) },
                 enabled = enabled, onClick = { onClick(); open = false },
             )
-            item("Transform box", TRANSFORM_BOX_ICON, active == null && prefs.transformBox, el != null) { toggleTransformBox(ui, vm) }
-            TRANSFORM_TOOLS.forEach { (k, label, icon) ->
-                item(label, icon, k == active, el != null) { pickTransformTool(ui, vm, if (k == active) null else k) }
-            }
-            HorizontalDivider()
             item("Selected element alone", Icons.Filled.CenterFocusWeak, ui.solo) { vm.setSolo(!ui.solo) }
             item("Zoom and pan the view", Icons.Filled.LockOpen, unlocked) { onUnlock(!unlocked) }
             if (onFit != null) item("Fit the frame again", Icons.Filled.CenterFocusStrong, false) { onFit() }
