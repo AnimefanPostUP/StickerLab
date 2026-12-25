@@ -93,6 +93,10 @@ internal class Dz(val g: Gx, val pl: DepthPlan, private val src: IntArray, priva
     fun fr(v: Float) = v - floor(v)
     fun lerp(p: Float, q: Float, k: Float) = p + (q - p) * k
 
+    private val mx = FloatArray(3)
+    /** From the first color ([k] 0) to the second (1). */
+    fun mixed(k: Float): FloatArray { for (i in 0..2) mx[i] = c1[i] + (c2[i] - c1[i]) * k; return mx }
+
     /** Brightness of the pixel's straight color. */
     fun lum(): Float = if (al <= 0f) 0f else (0.299f * r + 0.587f * gr + 0.114f * bl) / al
 
@@ -215,6 +219,7 @@ float4 tint(float4 s, float3 c, float k) { return float4(mix(s.rgb, c * s.a, cla
 float4 cover(float4 s, float3 c, float k) { return mix(s, float4(c, 1.0), clamp(k, 0.0, 1.0)); }
 float4 light(float4 s, float3 c, float k) { float q = clamp(k, 0.0, 1.0); return s + float4(c, 1.0) * q * (1.0 - s); }
 float4 mulc(float4 s, float k) { return float4(min(float3(s.a), s.rgb * k), s.a); }
+float defoc(float z, float focus, float side) { return side < 0.5 ? abs(z - focus) : (side < 1.5 ? z - focus : focus - z); }
 float3 hue(float q) { return clamp(abs(fract(q + float3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
 float stepz(float2 q, float e) {
     float m = zz(q);
