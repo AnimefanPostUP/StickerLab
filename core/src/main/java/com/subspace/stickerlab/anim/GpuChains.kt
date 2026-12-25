@@ -357,13 +357,13 @@ float away(float x, float y, float k) {
 float edgeAbove(float x, float y) { float d = fld(x, y) * $FAR; return d > A.w ? -1.0 : floor(y - d + 0.5); }
 float4 pile(float4 o, float x, float y, float e, float th) {
     if (e < 1.0) return o;
-    float top = e - th; float bot = e + th * 0.45; float y0 = max(0.0, floor(top));
+    float top = e - th; float bot = e + th * B.x; float y0 = max(0.0, floor(top));
     if (y < y0 || y > floor(bot) || (y > e && !shape(at(x, y)))) return o;
     float a = y == y0 ? clamp(1.0 - (top - y0), 0.0, 1.0) : 1.0;
     float3 c = mx(c1.rgb, c2.rgb, sm(0.55, 1.0, (y - top) / (bot - top)));
     if (sp != 0.0) {
         float g = ghash(x, y, 9.0);
-        if (g > 0.985) c = mx(c, float3(1.0), sin(T * (abs(sp) * t + g * 37.0)) * 1.5);
+        if (g > B.y) c = mx(c, float3(1.0), sin(T * (abs(sp) * t + g * 37.0)) * 1.5);
     }
     return float4(c * a, a) + o * (1.0 - a);
 }
@@ -511,11 +511,11 @@ half4 main(float2 p) {
     if (solid(i, j)) return half4(s);
     float ring = 0.0;
     for (int dj = -2; dj <= 2; dj++) for (int di = -2; di <= 2; di++) {
-        float r = max(abs(float(di)), abs(float(dj)));
-        if (r > 0.5 && (r < 1.5 || A.z > 0.5) && (ring < 0.5 || r < ring) && solid(i + float(di), j + float(dj))) ring = r;
+        float r = B.x > 0.5 ? abs(float(di)) + abs(float(dj)) : max(abs(float(di)), abs(float(dj)));
+        if (r > 0.5 && r < 2.5 && (r < 1.5 || A.z > 0.5) && (ring < 0.5 || r < ring) && solid(i + float(di), j + float(dj))) ring = r;
     }
     if (ring < 0.5) return half4(s);
-    float4 c = ring > 1.5 || (A.w > 0.5 && mod(i + j + A.y, 2.0) < 0.5) ? c2 : c1;
+    float4 c = ring > 1.5 || (A.w > 0.5 && mod((B.y < 0.5 ? i + j : (B.y < 1.5 ? 0.0 : j)) + A.y, 2.0) < 0.5) ? c2 : c1;
     return half4(s + float4(c.rgb, 1.0) * c.a * (1.0 - s.a));""", """
 bool solid(float i, float j) { return i >= 0.0 && j >= 0.0 && i * A.x < wh.x && j * A.x < wh.y && a8(reg(i, j, 1.0)) > 100.0; }
 """)
@@ -810,11 +810,12 @@ float lines(float x, float y, float k) {
         }
 
         ModType.SNOW_PILE -> {
-            val depth = max(2f, (0.015f + g.p("size") * 0.08f) * g.u); val reach = depth * (1f + g.p("lumps") * 0.7f) * 1.45f + 2f
+            val depth = max(2f, (0.015f + g.p("size") * 0.08f) * g.u); val reach = depth * (1f + g.p("lumps") * 0.7f) * (1f + g.p("hang")) + 2f
             val snow = g.col("snow")
             val r = Run(st, g) {
                 f4("A", depth, g.p("lumps"), max(4f, g.u * 0.05f), reach)
-                color4("c1", snow); color4("c2", g.mix(snow, 0xFF7FA6D9.toInt(), 0.35f))
+                f4("B", g.p("hang"), 1f - g.p("glints"))
+                color4("c1", snow); color4("c2", g.mix(snow, g.col("shade"), 0.35f))
             }
             r.start(2); r.climb(SNOW_EDGES, reach); r.pass(SNOW_PILE); r.sheet
         }
@@ -883,7 +884,7 @@ float lines(float x, float y, float k) {
 
         ModType.PIXEL_OUTLINE -> {
             val r = Run(st, g) {
-                f4("A", max(2, ((0.006f + g.p("size") * 0.025f) * g.u + 0.5f).toInt()).toFloat(), (if (g.sp == 0) 0 else g.step(g.n * 2)).toFloat(), b(g.i("double") == 1), b(g.sp != 0))
+                f4("A", max(2, ((0.006f + g.p("size") * 0.025f) * g.u + 0.5f).toInt()).toFloat(), (if (g.sp == 0) 0 else g.step(g.n * 2)).toFloat(), b(g.i("double") == 1), b(g.sp != 0)); f4("B", b(g.i("corners") != 1), g.i("pattern").toFloat())
                 color4("c1", g.col("a")); color4("c2", g.col("b"))
             }
             r.start(2); r.pass(CELLS); r.pass(PIXEL_OUTLINE); r.sheet

@@ -43,8 +43,8 @@ uniform float2 tdl[$TENDRILS];
             if (jj < j0 - 1.5) jj += A.z;
             if (jj > j0 + 1.5) jj -= A.z;
             if (float(i) < A.z && abs(jj - j0) < 1.5 && dd <= lj) {
-                float wdt = 0.45 * (1.0 - dd / lj);
-                float off = abs(a0 + 0.35 * sin(T * (1.6 * dd / maxL - A.w) + tdl[i].y) - jj - 0.5);
+                float wdt = 0.45 * B.x * (1.0 - dd / lj);
+                float off = abs(a0 + 0.35 * B.y * sin(T * (1.6 * dd / maxL - A.w) + tdl[i].y) - jj - 0.5);
                 if (off <= wdt) k = max(k, clamp((wdt - off) * 6.0, 0.0, 1.0) * (1.0 - 0.6 * dd / lj));
             }
         }
@@ -53,7 +53,7 @@ uniform float2 tdl[$TENDRILS];
     }
     return half4(o);""", TENDRIL_DECL) { g ->
             val maxL = reach(g); val k = g.i("count")
-            f4("A", maxL, rim(g), k.toFloat(), g.fr(g.n * g.t))
+            f4("A", maxL, rim(g), k.toFloat(), g.fr(g.n * g.t)); f4("B", g.p("width"), g.p("curl"))
             color4("tdc", g.col("color"))
             // the CPU's own lengths and curls: the same tendrils
             setFloatUniform("tdl", FloatArray(2 * TENDRILS) { i ->
@@ -69,15 +69,16 @@ uniform float2 tdl[$TENDRILS];
     float4 s = here(p);
     float fl = 0.6 + 0.4 * gnoise(x / A.y + 1.5 * cos(T * A.z * t), y / A.y + 1.5 * sin(T * A.z * t), 4.0);
     if (!none(s)) {
-        float rr = A.x * (0.6 + 0.8 * (gnoise(x / A.y, y / A.y, 3.0) * 0.65 + gnoise(x / A.y * 2.1, y / A.y * 2.1, 8.0) * 0.35));
+        float un = 0.6 + 0.8 * (gnoise(x / A.y, y / A.y, 3.0) * 0.65 + gnoise(x / A.y * 2.1, y / A.y * 2.1, 8.0) * 0.35);
+        float rr = A.x * max(0.15, 1.0 + (un - 1.0) * A.w);
         float k = 1.0 - clamp(distIn(x, y) / rr, 0.0, 1.0);
-        float3 o = mix(s.rgb, float3(28.0, 18.0, 12.0) / 255.0, sm(0.0, 0.7, k));
+        float3 o = mix(s.rgb, coal.rgb, sm(0.0, 0.7, k));
         return o4(mix(o, hot.rgb, clamp(sm(0.65, 1.0, k) * amt * fl, 0.0, 1.0)), s.a);
     }
-    float dd = distOut(x, y); float r2 = A.x * 0.6;
+    float dd = distOut(x, y); float r2 = A.x * 0.6 * B.x;
     if (dd <= 0.0 || dd >= r2) return half4(0.0);
-    return o4(hot.rgb, amt * fl * 0.6 * (1.0 - dd / r2));""", "uniform float4 hot;\n") { g ->
-            f4("A", burn(g), max(3f, g.u * 0.03f), g.n.toFloat())
+    return o4(hot.rgb, amt * fl * 0.6 * (1.0 - dd / r2));""", "uniform float4 hot;\nuniform float4 coal;\n") { g ->
+            f4("A", burn(g), max(3f, g.u * 0.03f), g.n.toFloat(), g.p("uneven")); f4("B", g.p("halo")); color4("coal", g.col("coal"))
             color4("hot", g.col("hot"))
         }, outside = true, outline = true, cap = { burn(this) * 2f + 2f }),
     )
@@ -85,7 +86,7 @@ uniform float2 tdl[$TENDRILS];
     private fun burn(g: Gx) = max(2f, (0.01f + g.p("size") * 0.08f) * g.u)
 
     private fun reach(g: Gx) = max(3f, (0.05f + g.p("size") * 0.3f) * g.u)
-    private fun rim(g: Gx) = max(2f, g.u * 0.05f)
+    private fun rim(g: Gx) = max(2f, g.u * 0.05f) * g.p("rim")
     private fun bevel(g: Gx) = (0.02f + g.p("bevel") * 0.12f) * g.u
 
     // ---- neon edges -----------------------------------------------------------------------------------

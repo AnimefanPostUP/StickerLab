@@ -96,13 +96,13 @@ float hit14(float x, float y, float2 dir, float len) {
     float len = A.x; float cw = A.y;
     float cell = floor(x / cw); float fxx = x / cw - cell;
     float prof = 1.0 - abs(fxx * 2.0 - 1.0);
-    float ln = len * (0.35 + 0.65 * ghash(cell, 1.0, 0.0)) * prof;
-    if (ln >= 1.0 && floor(res.a * 255.0 + 0.5) <= 128.0) {
+    float ln = len * (0.35 + 0.65 * ghash(cell, 1.0, 0.0)) * (C.x > 0.5 ? sqrt(prof) : prof);
+    if (ln >= 1.0 && ghash(cell, 5.0, 0.0) <= C.y && floor(res.a * 255.0 + 0.5) <= 128.0) {
         float k = scanUp(x, y, floor(ln));
         if (k > 0.0) {
             float q = k / ln;
             float sh = 0.78 + 0.4 * (1.0 - fxx) * prof + 0.12 * (1.0 - q);
-            res = ovr(pm(B.rgb * sh, 0.95 - 0.3 * q), res);
+            res = ovr(pm((C.z > 0.5 ? mix(B.rgb, tip.rgb, q) : B.rgb) * sh, 0.95 - 0.3 * q), res);
         }
     }
     if (A.z > 0.5) {
@@ -113,7 +113,7 @@ float hit14(float x, float y, float2 dir, float len) {
             float xm = floor(cl2 * cw + cw * 0.5);
             if (xm < 0.0 || xm >= wh.x) continue;
             if (abs(x - xm) > r + 1.0) continue;
-            if (ghash(cl2, 2.0, 0.0) >= 0.6) continue;
+            if (ghash(cl2, 2.0, 0.0) >= 0.6 || ghash(cl2, 5.0, 0.0) > C.y) continue;
             float pm0 = 1.0 - abs((xm / cw - cl2) * 2.0 - 1.0);
             if (len * (0.35 + 0.65 * ghash(cl2, 1.0, 0.0)) * pm0 < 1.0) continue;
             float q = fract(A.w + ghash(cl2, 3.0, 0.0));
@@ -130,10 +130,11 @@ float hit14(float x, float y, float2 dir, float len) {
             }
         }
     }
-    return half4(res);""", LIB14 + ICE_LIB) { g ->
+    return half4(res);""", LIB14 + "uniform float4 tip;\n" + ICE_LIB) { g ->
             val len = max(3f, (0.04f + g.p("size") * 0.22f) * g.u); val cw = max(3f, (0.012f + g.p("width") * 0.05f) * g.u)
             f4("A", len, cw, b(g.sp != 0), g.n * g.t)
-            color4("B", g.col("ice"))
+            color4("B", g.col("ice")); color4("tip", g.col("tip"))
+            f4("C", b(g.i("shape") == 1), g.p("fill"), b(g.i("two") == 1))
         },
         ModType.GOO_BUBBLES to Port("""
     float4 s = here(p);
@@ -145,8 +146,8 @@ float hit14(float x, float y, float2 dir, float len) {
     }
     float cw = floor(wh.x / cs) + 1.0; float chh = floor(wh.y / cs) + 1.0;
     float cx0 = floor(x / cs); float cy0 = floor(y / cs);
-    float4 bc = float4(mix(B.rgb, float3(1.0), 0.15), mix(B.a, 1.0, 0.15));
-    float4 rc = float4(mix(B.rgb, float3(1.0), 0.5), mix(B.a, 1.0, 0.5));
+    float4 bc = float4(mix(C.rgb, float3(1.0), 0.15), mix(C.a, 1.0, 0.15));
+    float4 rc = float4(mix(C.rgb, float3(1.0), 0.5), mix(C.a, 1.0, 0.5));
     for (int j = -1; j <= 1; j++) {
         for (int i = -1; i <= 1; i++) {
             float ci = cx0 + float(i); float cj = cy0 + float(j);
@@ -158,16 +159,17 @@ float hit14(float x, float y, float2 dir, float len) {
             float r = cs * 0.45 * (0.4 + 0.6 * ghash(ci, cj, 5.0));
             float4 layer = float4(0.0);
             if (q < 0.85) {
-                layer = ballAt(x + 0.5, y + 0.5, bx, by, r * sm(0.0, 0.85, q), bc, 0.9, 0.8);
+                layer = ballAt(x + 0.5, y + 0.5, bx, by, r * sm(0.0, 0.85, q), bc, 0.9, gb.x);
             } else {
-                float e = (q - 0.85) / 0.15; float rr = r * (1.0 + e * 0.6);
+                float e = (q - 0.85) / 0.15; float rr = r * (1.0 + e * gb.y);
                 float dd = abs(length(float2(x + 0.5 - bx, y + 0.5 - by)) - rr);
                 if (dd < 1.2) layer = pm(rc.rgb, (1.0 - e) * (1.2 - dd) * rc.a);
             }
             res = ovr(layer, res);
         }
     }
-    return half4(res);""", LIB14) { g ->
+    return half4(res);""", LIB14 + "uniform float2 gb;\n") { g ->
+            setFloatUniform("gb", g.p("gloss"), g.p("burst")); color4("C", if (g.i("own") == 1) g.col("bubble") else g.col("color"))
             val cs = max(4f, (0.04f + g.p("size") * 0.09f) * g.u)
             f4("A", cs, g.p("count"), g.n * g.t)
             color4("B", g.col("color"))
@@ -182,10 +184,11 @@ float hit14(float x, float y, float2 dir, float len) {
         float across = A.w < 1.5 ? y : x;
         float v = flowUp(across / sc, -d / sc, q, 11.0);
         float k = 1.0 - d / len;
-        float fire = k * 1.35 - (1.0 - v) * 0.75;
+        float fire = k * 1.35 * fg.x - (1.0 - v) * fg.y;
         if (fire > 0.0) fireC = pm(grad3(clamp(fire, 0.0, 1.0), D.rgb, C.rgb, B.rgb), fire * 2.2);
     }
-    return half4(ovr(srcP, fireC));""", LIB14 + COMET_LIB) { g ->
+    return half4(ovr(srcP, fireC));""", LIB14 + "uniform float2 fg;\n" + COMET_LIB) { g ->
+            setFloatUniform("fg", g.p("full"), g.p("gaps"))
             val len = max(4f, (0.08f + g.p("size") * 0.6f) * g.u)
             val sc = max(3f, g.u * (0.02f + 0.04f * (1f - g.p("rough"))))
             f4("A", len, sc, (g.n * g.t) - floor(g.n * g.t), g.i("dir").toFloat())

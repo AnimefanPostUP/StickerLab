@@ -179,59 +179,65 @@ object GpuRecolorsGen {
         },
         ModType.PETRIFY to rc("""
     float sc = A.z; float edge = A.y; float front = A.x;
-    float yy = y + (gnoise(x / (sc * 3.0), y / (sc * 3.0), 5.0) - 0.5) * edge * 2.0;
+    float yy = (A.w < 0.5 ? y : (A.w < 1.5 ? bnd.y + bnd.w - y : (A.w < 2.5 ? bnd.x + bnd.z - x : x))) + (gnoise(x / (sc * 3.0), y / (sc * 3.0), 5.0) - 0.5) * edge * 2.0;
     float k = sm(front - edge * 0.5, front + edge * 0.5, yy);
     if (k <= 0.0) return c;
     float3 v = vor(x, y, sc * 4.0, 7.0);
     float crack = 1.0 - sm(0.0, 0.06, v.y);
-    float l = (0.35 + 0.55 * lum(c.rgb)) * (0.85 + 0.3 * (${fb("x / sc", "y / sc", 9)} - 0.5)) * (1.0 - 0.55 * crack);
+    float l = (0.35 + 0.55 * lum(c.rgb)) * (0.85 + 0.3 * (${fb("x / sc", "y / sc", 9)} - 0.5)) * max(0.0, 1.0 - B.x * crack);
     float dust = clamp(1.0 - abs(yy - front) / edge, 0.0, 1.0) * 0.35;
     return mixRgb(c, mix(sh14(stone.rgb, l), float3(1.0), dust), k);""", "uniform float4 stone;\n") { g ->
             val q = g.fr(g.n * g.t); val hd = g.p("hold"); val up = (1f - hd) / 2f
             val e = if (q < up) g.sm(0f, 1f, q / up) else if (q < up + hd) 1f else 1f - g.sm(0f, 1f, (q - up - hd) / up)
             val bn = g.bounds; val edge = max(2f, g.u * 0.03f)
-            f4("A", bn.bottom + edge - e * (bn.height() + edge * 3f), edge, max(3f, (0.02f + g.p("size") * 0.06f) * g.u))
+            val fv = g.i("from") < 2
+            f4("A", (if (fv) bn.bottom else bn.right) + edge - e * ((if (fv) bn.height() else bn.width()) + edge * 3f), edge, max(3f, (0.02f + g.p("size") * 0.06f) * g.u), g.i("from").toFloat())
+            f4("B", g.p("cracks"))
             color4("stone", g.col("color"))
         },
         ModType.PLASMA_SKIN to rc("""
     float fx = (x - A.z) / A.x; float fy = (y - A.w) / A.x;
     float v = sin(fx + A.y) + sin(fy * 0.8 - A.y) + sin((fx + fy) * 0.6 + A.y) + sin(length(float2(x, y) - ctr) / A.x - A.y);
     float k = clamp(0.5 + 0.125 * v, 0.0, 1.0);
-    float core = sm(0.88, 1.0, 1.0 - abs(fract(v * 0.75) - 0.5) * 2.0);
-    float3 pc = mix(mix(ca.rgb, cb.rgb, k), float3(1.0), core * 0.8);
-    return mixRgb(c, sh14(pc, 0.4 + 0.8 * lum(c.rgb)), amt);""", "uniform float4 ca;\nuniform float4 cb;\n") { g ->
+    float core = sm(0.88, 1.0, 1.0 - abs(fract(v * B.x) - 0.5) * 2.0);
+    float3 pc = mix(mix(ca.rgb, cb.rgb, k), fl.rgb, core * B.y);
+    return mixRgb(c, sh14(pc, 0.4 + 0.8 * lum(c.rgb)), amt);""", "uniform float4 ca;\nuniform float4 cb;\nuniform float4 fl;\n") { g ->
             f4("A", max(4f, (0.03f + g.p("size") * 0.12f) * g.u), TAU * g.n * g.t, g.frame.left, g.frame.top)
+            f4("B", g.p("lines"), g.p("bright")); color4("fl", g.col("core"))
             color4("ca", g.col("a")); color4("cb", g.col("b"))
         },
         ModType.MOSS to rc("""
     float v = ${fb("x / A.x", "y / A.x", 3)};
-    float k = sm(A.y - 0.04, A.y + 0.04, v);
+    if (B.x > 0.5) v += (clamp((y - bnd.y) / max(1.0, bnd.w - bnd.y), 0.0, 1.0) - 0.5) * (B.x > 1.5 ? -0.7 : 0.7);
+    float k = sm(A.y - A.z, A.y + A.z, v);
     if (k <= 0.0) return c;
     float fz = ghash(x, y, 5.0);
     float3 m0 = mix(g1.rgb, g2.rgb, clamp(${fb("x / (A.x * 0.15)", "y / (A.x * 0.15)", 7)} * 1.2 - 0.1, 0.0, 1.0));
-    float l = (0.55 + 0.6 * lum(c.rgb)) * (0.8 + 0.4 * fz) * (0.85 + 0.3 * clamp((v - A.y) * 6.0, 0.0, 1.0));
+    float l = (0.55 + 0.6 * lum(c.rgb)) * (1.0 - 0.2 * A.w + 0.4 * A.w * fz) * (0.85 + 0.3 * clamp((v - A.y) * 6.0, 0.0, 1.0));
     return mixRgb(c, sh14(m0, l), k);""", "uniform float4 g1;\nuniform float4 g2;\n") { g ->
             val cover = g.amt * (if (g.sp == 0) 1f else 0.6f + 0.4f * g.pulse())
-            f4("A", max(4f, (0.04f + g.p("size") * 0.2f) * g.u), 0.72f - cover * 0.5f)
+            f4("A", max(4f, (0.04f + g.p("size") * 0.2f) * g.u), 0.72f - cover * 0.5f, g.p("soft"), g.p("fuzz"))
+            f4("B", g.i("grow").toFloat())
             color4("g1", g.col("a")); color4("g2", g.col("b"))
         },
         ModType.DENIM to rc("""
-    float tw = 0.5 + 0.5 * sin(T * (x - y) / A.x);
-    float fleck = ghash(floor(x / 2.0), y, 3.0) > 0.93 ? 0.35 : 0.0;
+    float tw = 0.5 + 0.5 * sin(T * (B.x < 0.5 || (B.x > 1.5 && mod(floor(x / (A.x * 8.0)), 2.0) < 0.5) ? x - y : x + y) / A.x);
+    float fleck = ghash(floor(x / 2.0), y, 3.0) > B.y ? 0.35 : 0.0;
     float worn = A.y * sm(0.45, 0.8, ${fb("x / A.z", "y / (A.z * 0.6)", 9)});
     float l = (0.45 + 0.7 * lum(c.rgb)) * (0.82 + 0.25 * tw);
-    float3 o = mix(sh14(indigo.rgb, l), float3(215.0, 225.0, 236.0) / 255.0, clamp(worn * 0.8 + fleck, 0.0, 1.0));
-    return mixRgb(c, o, amt);""", "uniform float4 indigo;\n") { g ->
+    float3 o = mix(sh14(indigo.rgb, l), thr.rgb, clamp(worn * 0.8 + fleck, 0.0, 1.0));
+    return mixRgb(c, o, amt);""", "uniform float4 indigo;\nuniform float4 thr;\n") { g ->
             f4("A", max(2f, (0.004f + g.p("size") * 0.012f) * g.u), g.p("wear"), max(4f, g.u * 0.12f))
+            f4("B", g.i("weave").toFloat(), 1f - g.p("flecks")); color4("thr", g.col("thread"))
             color4("indigo", g.col("color"))
         },
         ModType.CARDBOARD to rc("""
-    float ridge = 0.5 + 0.5 * sin(T * y / A.x);
+    float ridge = 0.5 + 0.5 * sin(T * (A.w > 0.5 ? x : y) / A.x);
     float fib = gnoise(x / (A.z * 6.0), y / A.z, 3.0) * 0.6 + ghash(x, y, 4.0) * 0.4;
-    float3 base = sh14(kraft.rgb, 0.86 + 0.12 * ridge + 0.12 * (fib - 0.5));
+    float3 base = sh14(kraft.rgb, 0.86 + 0.12 * B.x * ridge + 0.12 * B.y * (fib - 0.5));
     float3 o = mix(base, sh14(c.rgb, 0.8), clamp(A.y * 0.6 * (1.0 - lum(c.rgb) * 0.5), 0.0, 1.0));
     return mixRgb(c, o, amt);""", "uniform float4 kraft;\n") { g ->
-            f4("A", max(3f, (0.01f + g.p("size") * 0.04f) * g.u), g.p("print"), max(2f, g.u * 0.01f))
+            f4("A", max(3f, (0.01f + g.p("size") * 0.04f) * g.u), g.p("print"), max(2f, g.u * 0.01f), b(g.i("dir") == 1)); f4("B", g.p("ridges"), g.p("fibers"))
             color4("kraft", g.col("color"))
         },
         ModType.GRANITE to rc("""
