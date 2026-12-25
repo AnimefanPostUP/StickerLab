@@ -11,18 +11,20 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-internal fun Gx.bkOilV() = bkV(0.1f, p("dark"), 1.5f + (1f - p("size")) * 3.5f)
-internal fun Gx.bkMilkV() = bkV(0.16f, 1f + p("folds") * 3f, p("show"))
-internal fun Gx.bkChocV() = bkV(0.14f, p("gloss"), p("show"))
-internal fun Gx.bkCaramelV() = bkV(0.1f, p("cover"), p("drips"), max(4f, elem * 0.11f))
-internal fun Gx.bkWaxV() = bkV(0.18f, p("glow"), max(1f, elem * 0.035f))
-internal fun Gx.bkIceV() = bkV(0.14f, max(9f, (0.1f + p("size") * 0.3f) * elem), p("bubbles"))
-internal fun Gx.bkSnowV() = bkV(0.06f, max(3f, (0.04f + p("depth") * 0.18f) * elem), max(1.6f, elem * 0.014f))
-internal fun Gx.bkCottonV() = bkV(0.14f, max(1.5f, (0.02f + p("fluff") * 0.08f) * elem))
-internal fun Gx.bkCardV() = bkV(0.06f, max(4f, (0.035f + p("size") * 0.08f) * elem), p("torn"))
-internal fun Gx.bkBrickV() = bkV(0.06f, max(6f, (0.08f + p("size") * 0.14f) * elem), p("tint"))
-internal fun Gx.bkTileV() = bkV(0.06f, max(7f, (0.11f + p("size") * 0.2f) * elem), p("checker"))
-internal fun Gx.bkRoadV() = bkV(0.06f, max(2f, (0.012f + p("size") * 0.035f) * elem), p("image"))
+internal fun Gx.bkOilV() = bkV(0.1f, p("dark"), 1.5f + (1f - p("size")) * 3.5f, p("bands"), 1f - p("cover"), p("hue") / 360f)
+internal fun Gx.bkMilkV() = bkV(0.16f, 1f + p("folds") * 3f, p("show"), bkAng("angle"), p("shade"))
+internal fun Gx.bkChocV() = bkV(0.14f, p("gloss"), p("show"), bkAng("angle"), p("bands"), i("bar").toFloat())
+internal fun Gx.bkCaramelV() = bkV(0.1f, p("cover"), p("drips"), max(4f, elem * 0.11f * p("width")), p("shine"), i("from").toFloat())
+internal fun Gx.bkWaxV() = bkV(0.18f, p("glow"), max(1f, elem * 0.035f), p("drips"), i("ridges").toFloat(), p("high"))
+internal fun Gx.bkIceV() = bkV(0.14f, max(9f, (0.1f + p("size") * 0.3f) * elem), p("bubbles"), p("width"), p("refract"), 1f - p("cracks"))
+internal fun Gx.bkSnowV() = bkV(0.06f, max(3f, (0.04f + p("depth") * 0.18f) * elem), max(1.6f, elem * 0.014f * p("grain")), bkAng("wind"), 0.32f + (0.5f - p("cover")) * 1.5f, p("twinkle"))
+internal fun Gx.bkCottonV() = bkV(0.14f, max(1.5f, (0.02f + p("fluff") * 0.08f) * elem), p("fiber"), p("show"), p("patch"))
+internal fun Gx.bkCardV() = bkV(0.06f, max(4f, (0.035f + p("size") * 0.08f) * elem), p("torn"), bkAng("turn"), p("edge"))
+internal fun Gx.bkBrickV() = bkV(0.06f, max(6f, (0.08f + p("size") * 0.14f) * elem), p("tint"), bkAng("turn"), i("bond").toFloat(), p("gap"))
+internal fun Gx.bkTileV() = bkV(0.06f, max(7f, (0.11f + p("size") * 0.2f) * elem), p("checker"), bkAng("turn"), p("gap"), i("layout").toFloat())
+internal fun Gx.bkRoadV() = bkV(0.06f, max(2f, (0.012f + p("size") * 0.035f) * elem), p("image"), bkAng("turn"), i("lanes").toFloat(), p("wear"))
+
+private fun Gx.bkAng(key: String) = Math.toRadians(p(key).toDouble()).toFloat()
 
 internal fun GenReg.batch7BFx() {
     val M = ModGroup.MATERIAL
@@ -30,7 +32,7 @@ internal fun GenReg.batch7BFx() {
     fx(
         ModType.OIL_SLICK, "Oil slick", M,
         "Rainbow swirls on dark water.",
-        listOf(amount(def = 1f), f("dark", "Darkness", 0f, 1f, 0.7f), size("Swirl size", 0.5f), speed("Drifts / loop", 0, 4, 1), seed()),
+        listOf(amount(def = 1f), f("dark", "Darkness", 0f, 1f, 0.7f), size("Swirl size", 0.5f), f("cover", "Coverage", 0f, 1f, 0.7f), f("bands", "Color bands", 0.5f, 8f, 3.2f, format = "%.1f"), ang("hue", "Hue", 0f), speed("Drifts / loop", 0, 4, 1), seed()),
         pass {
             val v = bkOilV(); val dk = v[7]; val fq = v[8]
             bkShell(v) {
@@ -42,9 +44,9 @@ internal fun GenReg.batch7BFx() {
                 val l = lumIn()
                 set(0.015f + l * 0.12f, 0.03f + l * 0.16f, 0.07f + l * 0.24f)
                 mixTo(cr, cg, cb, 1f - dk)
-                val phase = f0 * 3.2f + f1 * 0.8f
+                val phase = f0 * v[9] + f1 * 0.8f + v[11]
                 val ir = 0.5f + 0.5f * cos(TAU * phase); val ig = 0.5f + 0.5f * cos(TAU * (phase + 0.67f)); val ib = 0.5f + 0.5f * cos(TAU * (phase + 0.33f))
-                val where0 = cl((noise(x * 0.9f + wx, y * 0.9f + wy, 11) - 0.3f) * 2.6f)
+                val where0 = cl((noise(x * 0.9f + wx, y * 0.9f + wy, 11) - v[10]) * 2.6f)
                 mixTo(ir, ig, ib, where0 * 0.85f)
                 // water glints
                 add(cl(1f - abs(f1 - 0.5f) * 14f) * 0.16f)
@@ -56,11 +58,12 @@ internal fun GenReg.batch7BFx() {
     fx(
         ModType.MILK_POUR, "Milk pour", M,
         "Creamy flow with soft lighting and folds.",
-        listOf(amount(def = 1f), f("folds", "Folds", 0f, 1f, 0.5f, TrackHint.NOISE), f("show", "Picture through", 0f, 1f, 0.3f), speed("Flow / loop", 0, 4, 1), seed()),
+        listOf(amount(def = 1f), f("folds", "Folds", 0f, 1f, 0.5f, TrackHint.NOISE), f("show", "Picture through", 0f, 1f, 0.3f), ang(label = "Flow angle", def = 0f), f("shade", "Fold depth", 0f, 3f, 1f, format = "×%.2f"), speed("Flow / loop", 0, 4, 1), seed()),
         pass {
-            val v = bkMilkV(); val fq = v[7]; val show = v[8]; val kk = sp
+            val v = bkMilkV(); val fq = v[7]; val show = v[8]; val kk = sp; val fca = cos(v[9]); val fsa = kotlin.math.sin(v[9]); val deep = v[10]
             val milk = bkRgb(col("color"))
             bkShell(v) {
+                val qx = this.qx * fca + this.qy * fsa; val qy = this.qy * fca - this.qx * fsa
                 val wr = noise(qx * 3f, qy * 1.6f, 1) * 2.2f
                 val wr2 = noise(qx * 2f, qy * 2.5f, 5) * 2f
                 // the fold field and its slope
@@ -69,10 +72,10 @@ internal fun GenReg.batch7BFx() {
                 val s1 = kotlin.math.sin(ph1); val s2 = kotlin.math.sin(ph2)
                 val h0 = s1 * 0.65f + s2 * 0.35f
                 val slope = cos(ph1) * 0.65f - cos(ph2) * 0.25f
-                val light = 0.86f + slope * 0.15f + h0 * 0.05f
+                val light = 0.86f + slope * 0.15f * deep + h0 * 0.05f * deep
                 set(milk[0] * light, milk[1] * light, milk[2] * (light + (1f - light) * 0.25f))
                 val crease = cl((-h0 - 0.45f) * 2f)
-                mixTo(milk[0] * 0.72f, milk[1] * 0.64f, milk[2] * 0.6f, crease * 0.55f)
+                mixTo(milk[0] * 0.72f, milk[1] * 0.64f, milk[2] * 0.6f, crease * 0.55f * deep)
                 add(cl((h0 - 0.55f) * 2.5f) * cl(slope + 0.5f) * 0.16f)
                 r *= 1f - show * (1f - cr); g *= 1f - show * (1f - cg); b *= 1f - show * (1f - cb)
                 mul(0.84f + 0.22f * dif())
@@ -85,9 +88,10 @@ internal fun GenReg.batch7BFx() {
     fx(
         ModType.CHOCOLATE_MELT, "Chocolate melt", M,
         "Dark glossy chocolate with slowly sliding highlights.",
-        listOf(amount(def = 1f), f("gloss", "Gloss", 0f, 1f, 0.75f), f("show", "Picture relief", 0f, 1f, 0.5f), speed("Slides / loop", 0, 4, 1), seed()),
+        listOf(amount(def = 1f), f("gloss", "Gloss", 0f, 1f, 0.75f), f("show", "Picture relief", 0f, 1f, 0.5f), n("bar", "Bar pieces across", 0, 8, 0, TrackHint.PLAIN),
+            ang(label = "Slide angle", def = 0f), f("bands", "Highlight count", 0.5f, 4f, 1f, format = "×%.2f"), speed("Slides / loop", 0, 4, 1), seed()),
         pass {
-            val v = bkChocV(); val gl = v[7]; val show = v[8]; val kk = sp
+            val v = bkChocV(); val gl = v[7]; val show = v[8]; val kk = sp; val fca = cos(v[9]); val fsa = kotlin.math.sin(v[9]); val bar = v[11]
             val choc = bkRgb(col("color"))
             bkShell(v) {
                 val wr = noise(qx * 3f, qy * 3f, 1) - 0.5f
@@ -96,7 +100,15 @@ internal fun GenReg.batch7BFx() {
                 val shade = 0.75f + l * show * 0.85f + wr2 * 0.35f
                 set(choc[0] * shade, choc[1] * shade, choc[2] * shade)
                 mul(0.6f + 0.6f * dif())
-                val p1 = fr(qy * 1.25f + qx * 0.25f + wr * 0.9f - kk * t) - 0.5f
+                if (bar > 0f) {
+                    val bx = fr(qx * bar) - 0.5f; val by = fr(qy * bar) - 0.5f
+                    val e = 0.5f - max(abs(bx), abs(by))
+                    val bev = cl(1f - e * 6f)
+                    mul(1f - 0.35f * bev - 0.4f * cl(1f - e * 22f))
+                    val lit = bev * (if (abs(bx) > abs(by)) -bx else -by) * gl * 0.35f
+                    r += lit; g += lit * 0.8f; b += lit * 0.65f
+                }
+                val p1 = fr((qy * fca - qx * fsa) * 1.25f * v[10] + (qx * fca + qy * fsa) * 0.25f * v[10] + wr * 0.9f - kk * t) - 0.5f
                 val band = max(0f, 1f - abs(p1) * 7f)
                 val thin = max(0f, 1f - abs(p1 - 0.14f) * 24f)
                 val across = cl(noise(qx * 4f + wr2 * 2f, qy * 2f, 7) * 2.2f - 0.6f)
@@ -112,13 +124,14 @@ internal fun GenReg.batch7BFx() {
     fx(
         ModType.CARAMEL_DRIP, "Caramel drip", M,
         "Amber sauce running over the shape.",
-        listOf(amount(def = 1f), f("cover", "Coverage", 0f, 1f, 0.4f), f("drips", "Drips", 0f, 1f, 0.6f, TrackHint.WIDTH), speed("Runs / loop", 0, 4, 1), seed()),
+        listOf(amount(def = 1f), f("cover", "Coverage", 0f, 1f, 0.4f), f("drips", "Drips", 0f, 1f, 0.6f, TrackHint.WIDTH), f("width", "Drip width", 0.5f, 3f, 1f, TrackHint.WIDTH, "×%.2f"),
+            ch("from", "Runs from", 0, "Top", "Bottom", "Left", "Right"), f("shine", "Shine", 0f, 2f, 1f, format = "×%.2f"), speed("Runs / loop", 0, 4, 1), seed()),
         pass {
-            val v = bkCaramelV(); val s = v[0]; val cover = v[7]; val dr = v[8]; val cw = v[9]; val kk = sp
+            val v = bkCaramelV(); val s = v[0]; val cover = v[7]; val dr = v[8]; val cw = v[9]; val kk = sp; val from = v[11].toInt(); val gloss = v[10]
             val amber = bkRgb(col("color"))
             bkShell(v) {
                 // signed distance (pixels) to the sauce: the poured cap and a tongue per column
-                val x = px - v[1]; val y = py - v[2]
+                val ex = px - v[1]; val ey = py - v[2]; val x = if (from < 2) ex else ey; val y = when (from) { 1 -> -ey; 2 -> ex; 3 -> -ex; else -> ey }
                 val base = (-0.5f + cover * 0.7f) * s + (noise(x / cw * 0.8f, 0.5f, 3) - 0.5f) * s * 0.08f
                 var sd = y - base
                 val i0 = floor(x / cw).toInt()
@@ -147,8 +160,8 @@ internal fun GenReg.batch7BFx() {
                     rr = cr * 0.9f * (1f - thick) + rr * thick; gg = cg * 0.7f * (1f - thick) + gg * thick; bb = cb * 0.4f * (1f - thick) + bb * thick
                     val dark = cl((edge - 0.65f) * 3f)
                     rr *= 1f - dark * 0.35f; gg *= 1f - dark * 0.5f; bb *= 1f - dark * 0.55f
-                    val shine = cl(1f - abs(edge - 0.45f) * 5f) * cl(noise(x / cw * 2f, y / cw * 1.2f, 8) * 3f - 1f)
-                    val sp0 = spec(20f) * 0.45f
+                    val shine = cl(1f - abs(edge - 0.45f) * 5f) * cl(noise(x / cw * 2f, y / cw * 1.2f, 8) * 3f - 1f) * gloss
+                    val sp0 = spec(20f) * 0.45f * gloss
                     rr += shine * 0.6f + sp0; gg += shine * 0.52f + sp0 * 0.85f; bb += shine * 0.35f + sp0 * 0.5f
                     mixTo(rr, gg, bb, inside)
                 }
@@ -160,7 +173,7 @@ internal fun GenReg.batch7BFx() {
     fx(
         ModType.WAX_CANDLE, "Wax candle", M,
         "Soft translucent wax with a warm inner glow.",
-        listOf(amount(def = 1f), f("glow", "Glow", 0f, 1f, 0.7f), speed("Flickers / loop", 0, 8, 2), seed()),
+        listOf(amount(def = 1f), f("glow", "Glow", 0f, 1f, 0.7f), f("high", "Glow height", -0.5f, 0.5f, 0.22f), f("drips", "Wax drips", 0f, 2f, 1f, format = "×%.2f"), n("ridges", "Drips across", 3, 20, 9, TrackHint.PLAIN), speed("Flickers / loop", 0, 8, 2), seed()),
         pass {
             val v = bkWaxV(); val s = v[0]; val gl = v[7]; val br = v[8]; val kk = sp
             val wax = bkRgb(col("color")); val warm = bkRgb(col("core"))
@@ -178,7 +191,7 @@ internal fun GenReg.batch7BFx() {
                 add((noise(qx * 7f, qy * 7f, 2) - 0.5f) * 0.09f)
                 mul(0.66f + 0.3f * dif())
                 val flick = if (kk == 0) 1f else 0.86f + 0.1f * bkSin(kk * t) + 0.06f * bkSin(kk * 3f * t + 0.4f)
-                val dy = qy + 0.22f
+                val dy = qy + v[11]
                 val glow = cl(1f - sqrt(qx * qx * 1.6f + dy * dy) * 2f) * gl * flick
                 r += warm[0] * glow * 0.8f; g += warm[1] * glow * 0.8f; b += warm[2] * glow * 0.8f
                 add(glow * glow * 0.35f)
@@ -186,12 +199,12 @@ internal fun GenReg.batch7BFx() {
                 val rim = (1f - k).pow(2) * gl * flick * cl(0.8f - qy)
                 r += warm[0] * rim * 0.45f; g += warm[1] * rim * 0.45f; b += warm[2] * rim * 0.45f
                 // run-down wax: rounded ridges from the top
-                val col0 = floor(qx * 9f).toInt()
+                val col0 = floor(qx * v[10]).toInt()
                 val len = -0.42f + 0.34f * hash(col0, 0, 5)
-                val across = 1f - abs(fr(qx * 9f) - 0.5f) * 2.4f
+                val across = 1f - abs(fr(qx * v[10]) - 0.5f) * 2.4f
                 val bead = cl((across - cl((qy - len + 0.07f) * 14f)) * 3f) * cl((len - qy) * s * 0.5f + 1f)
-                mixTo(wax[0], wax[1] * 0.96f, wax[2] * 0.9f, bead * 0.45f)
-                add(bead * cl(1f - abs(fr(qx * 9f) - 0.33f) * 9f) * 0.22f)
+                mixTo(wax[0], wax[1] * 0.96f, wax[2] * 0.9f, bead * 0.45f * v[9])
+                add(bead * cl(1f - abs(fr(qx * v[10]) - 0.33f) * 9f) * 0.22f * v[9])
                 add(spec(14f) * 0.16f)
             }
         },
@@ -201,21 +214,21 @@ internal fun GenReg.batch7BFx() {
     fx(
         ModType.ICE_CRACKED, "Ice cracked", M,
         "Clear ice with white fracture lines and trapped bubbles.",
-        listOf(amount(def = 1f), size("Shard size", 0.45f), f("bubbles", "Bubbles", 0f, 1f, 0.55f, TrackHint.NOISE), speed("Glints / loop", 0, 4, 1), seed()),
+        listOf(amount(def = 1f), size("Shard size", 0.45f), f("bubbles", "Bubbles", 0f, 1f, 0.55f, TrackHint.NOISE), f("cracks", "Cracks", 0f, 1f, 0.45f), f("width", "Crack width", 0.4f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("refract", "Refraction", 0f, 4f, 1f, format = "×%.2f"), speed("Glints / loop", 0, 4, 1), seed()),
         pass {
             val v = bkIceV(); val s = v[0]; val cell = v[7]; val bub = v[8]; val kk = sp
-            val lw = max(0.8f, s * 0.006f)
+            val lw = max(0.8f, s * 0.006f * v[9])
             val bc = max(5f, s * 0.1f)
             bkShell(v) {
                 val x = (px - v[1]) / cell; val y = (py - v[2]) / cell
                 val jx = x + (noise(x * 3f, y * 3f, 1) - 0.5f) * 0.3f
                 val jy = y + (noise(x * 3f, y * 3f, 2) - 0.5f) * 0.3f
                 val edge = bkEdge(jx, jy, 4) * cell
-                tap(px - nx * s * 0.035f, py - ny * s * 0.035f)
+                tap(px - nx * s * 0.035f * v[10], py - ny * s * 0.035f * v[10])
                 if (ta < 0.3f) { tr = cr; tg = cg; tb = cb }
                 set(tr * 0.72f + 0.1f, tg * 0.82f + 0.17f, tb * 0.82f + 0.27f)
                 add((noise(x * 2f, y * 2f, 3) - 0.5f) * 0.14f)
-                val vis = cl(noise(x * 1.3f, y * 1.3f, 5) * 2.4f - 0.55f)
+                val vis = cl(noise(x * 1.3f, y * 1.3f, 5) * 2.4f - v[11])
                 val crack = cl(lw - edge + 0.5f) * vis
                 add(cl(1f - edge / (lw * 5f)) * vis * 0.18f)
                 mixTo(0.96f, 0.99f, 1f, crack * 0.95f)
@@ -244,9 +257,10 @@ internal fun GenReg.batch7BFx() {
     fx(
         ModType.SNOW_POWDER, "Snow powder", M,
         "Soft white dusting in the upward-facing parts.",
-        listOf(amount(def = 1f), f("depth", "Depth", 0f, 1f, 0.55f, TrackHint.WIDTH), speed("Twinkles / loop", 0, 4, 1), seed()),
+        listOf(amount(def = 1f), f("depth", "Depth", 0f, 1f, 0.55f, TrackHint.WIDTH), f("cover", "Coverage", 0f, 1f, 0.5f), ang("wind", "Falls from", 0f), f("grain", "Grain size", 0.6f, 4f, 1f, format = "×%.2f"),
+            f("twinkle", "Twinkles", 0f, 0.5f, 0.05f), speed("Twinkles / loop", 0, 4, 1), seed()),
         pass {
-            val v = bkSnowV(); val dep = v[7]; val grain = v[8]; val kk = sp
+            val v = bkSnowV(); val dep = v[7]; val grain = v[8]; val kk = sp; val sideX = kotlin.math.sin(v[9]); val upY = cos(v[9])
             bkShell(v) {
                 // how much open sky or how dark a ledge lies just above
                 var sky = 0f
@@ -254,7 +268,7 @@ internal fun GenReg.batch7BFx() {
                 val l0 = lumIn()
                 for (j in 1..6) {
                     val f = j / 6f
-                    tap(px, py - dep * f)
+                    tap(px + dep * f * sideX, py - dep * f * upY)
                     sky = max(sky, (1f - ta) * (1f - (j - 1) / 6f))
                     if (j < 4) ledge = max(ledge, ta * cl((l0 - (0.299f * tr + 0.587f * tg + 0.114f * tb) - 0.18f) * 3f) * (1f - (j - 1) / 4f))
                 }
@@ -262,12 +276,12 @@ internal fun GenReg.batch7BFx() {
                 val n1 = noise(gx, gy, 1)
                 val clump = noise(gx * 0.22f, gy * 0.22f, 2)
                 mixTo(0.82f, 0.88f, 0.97f, 0.14f)
-                var am = max(sky, ledge * 0.8f) * 1.7f + (clump - 0.5f) * 0.5f + (n1 - 0.5f) * 0.6f - 0.32f
+                var am = max(sky, ledge * 0.8f) * 1.7f + (clump - 0.5f) * 0.5f + (n1 - 0.5f) * 0.6f - v[10]
                 am = max(cl(am * 1.8f), cl((noise(gx * 0.8f, gy * 0.8f, 3) - 0.78f) * 7f) * 0.6f)
                 val shade = 0.93f + 0.1f * n1
                 mixTo(shade * 0.97f, shade * 0.99f, shade * 1.03f, am)
                 val ix = floor(gx * 0.5f).toInt(); val iy = floor(gy * 0.5f).toInt()
-                if (hash(ix, iy, 5) < 0.05f && am > 0.3f) add(max(0f, bkSin(kk * t + hash(ix, iy, 6))).pow(6) * 0.6f)
+                if (hash(ix, iy, 5) < v[11] && am > 0.3f) add(max(0f, bkSin(kk * t + hash(ix, iy, 6))).pow(6) * 0.6f)
             }
         },
     )
@@ -275,11 +289,11 @@ internal fun GenReg.batch7BFx() {
     fx(
         ModType.COTTON_CANDY, "Cotton candy", M,
         "Fluffy pastel fibers with a feathery edge.",
-        listOf(amount(def = 1f), f("fluff", "Fluff", 0f, 1f, 0.55f, TrackHint.WIDTH), speed("Drifts / loop", 0, 4, 1), seed()),
+        listOf(amount(def = 1f), f("fluff", "Fluff", 0f, 1f, 0.55f, TrackHint.WIDTH), f("fiber", "Fiber size", 0.6f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("show", "Picture colors", 0f, 1f, 0.34f, TrackHint.SATURATION), f("patch", "Color patches", 0.5f, 8f, 3f, format = "%.1f"), speed("Drifts / loop", 0, 4, 1), seed()),
         pass {
             val v = bkCottonV(); val s = v[0]; val fl = v[7]; val kk = sp
             val c1 = bkRgb(col("color")); val c2 = bkRgb(col("color2"))
-            val fib = max(2f, s * 0.018f)
+            val fib = max(2f, s * 0.018f * v[8])
             bkShell(v, dist = false, all = true) {
                 val x = px - v[1]; val y = py - v[2]
                 val wx = noise(x / (fl * 1.3f), y / (fl * 1.3f), 1) - 0.5f + (noise(x / fib, y / fib, 3) - 0.5f) * 0.7f
@@ -295,11 +309,11 @@ internal fun GenReg.batch7BFx() {
                 if (cov <= 0.01f) a = 0f else {
                     sa = max(sa, 0.001f)
                     val l = 0.299f * sr / sa + 0.587f * sg / sa + 0.114f * sb / sa
-                    val sw = bkLoop(qx * 3f, qy * 3f, 5)
+                    val sw = bkLoop(qx * v[10], qy * v[10], 5)
                     val mixv = cl((sw - 0.5f) * 3f + 0.5f + (0.55f - l) * 0.8f)
                     set(c1)
                     mixTo(c2, mixv)
-                    mixTo(sr / sa, sg / sa, sb / sa, 0.34f)
+                    mixTo(sr / sa, sg / sa, sb / sa, v[9])
                     // spun fibres winding around
                     val wind = noise(qx * 4f, qy * 4f, 6) * 5f
                     val f1 = noise((x * 0.8f + y * 0.6f) / (fib * 6f) + wind, (-x * 0.6f + y * 0.8f) / fib + wind * 2f, 7)
@@ -316,12 +330,12 @@ internal fun GenReg.batch7BFx() {
     fx(
         ModType.CARDBOARD_CORRUGATED, "Cardboard corrugated", M,
         "Ridged brown board with torn layers showing.",
-        listOf(amount(def = 1f), size("Ridge width", 0.4f), f("torn", "Torn away", 0f, 1f, 0.5f, TrackHint.NOISE), speed("Light sways / loop", 0, 4, 1), seed()),
+        listOf(amount(def = 1f), size("Ridge width", 0.4f), f("torn", "Torn away", 0f, 1f, 0.5f, TrackHint.NOISE), ang("turn", "Ridge angle", 0f), f("edge", "Cut edge", 0f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), speed("Light sways / loop", 0, 4, 1), seed()),
         pass {
-            val v = bkCardV(); val s = v[0]; val rw = v[7]; val torn = v[8]; val kk = sp
+            val v = bkCardV(); val s = v[0]; val rw = v[7]; val torn = v[8]; val kk = sp; val tca = cos(v[9]); val tsa = kotlin.math.sin(v[9])
             val kraft = bkRgb(col("color"))
             bkShell(v) {
-                val x = px - v[1]; val y = py - v[2]
+                val ex = px - v[1]; val ey = py - v[2]; val x = ex * tca + ey * tsa; val y = ey * tca - ex * tsa
                 val grain = noise(x / s * 90f, y / s * 30f, 1) - 0.5f
                 val l = lumIn()
                 val shade = 0.55f + 0.55f * l
@@ -344,7 +358,7 @@ internal fun GenReg.batch7BFx() {
                 val fibre = cl(1f - abs(cut + 1f) / max(1.5f, s * 0.016f))
                 mixTo(0.93f, 0.82f, 0.62f, fibre * (0.6f + grain * 2f))
                 // the cut side of the board shows liner, flute, liner
-                val band = rw * 1.1f
+                val band = rw * 1.1f * v[10]
                 if (d < band) {
                     val f = d / band
                     val wv = 0.5f + 0.3f * bkSin((x + y) / (rw * 1.1f))
@@ -363,22 +377,23 @@ internal fun GenReg.batch7BFx() {
     fx(
         ModType.BRICK_WALL, "Brick wall", M,
         "Rows of brick and mortar tinted by the image.",
-        listOf(amount(def = 1f), size("Brick size", 0.4f), f("tint", "Picture tint", 0f, 1f, 0.7f), speed("Light sweeps / loop", 0, 4, 1), seed()),
+        listOf(amount(def = 1f), size("Brick size", 0.4f), f("tint", "Picture tint", 0f, 1f, 0.7f), ch("bond", "Laid", 0, "Half offset", "Stacked", "Third offset"),
+            f("gap", "Mortar width", 0.2f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), ang("turn", "Wall angle", 0f), speed("Light sweeps / loop", 0, 4, 1), seed()),
         pass {
-            val v = bkBrickV(); val s = v[0]; val bh = v[7]; val tint = v[8]; val kk = sp
+            val v = bkBrickV(); val s = v[0]; val bh = v[7]; val tint = v[8]; val kk = sp; val tca = cos(v[9]); val tsa = kotlin.math.sin(v[9]); val bond = v[10].toInt()
             val brick = bkRgb(col("color")); val mortar = bkRgb(col("mortar"))
-            val gap = max(1f, bh * 0.1f)
+            val gap = max(1f, bh * 0.1f * v[11])
             val bw = bh * 2.1f
             bkShell(v) {
-                val x = px - v[1]; val y = py - v[2]
+                val ex = px - v[1]; val ey = py - v[2]; val x = ex * tca + ey * tsa; val y = ey * tca - ex * tsa
                 val row = floor(y / bh).toInt()
-                val shift = if (row and 1 == 0) 0f else 0.5f
+                val shift = when (bond) { 1 -> 0f; 2 -> Math.floorMod(row, 3) / 3f; else -> if (row and 1 == 0) 0f else 0.5f }
                 val cx0 = floor(x / bw + shift).toInt()
                 val fx0 = (x / bw + shift - cx0) * bw
                 val fy0 = y - row * bh
                 val rough = (noise(x / bh * 6f, y / bh * 6f, 1) - 0.5f) * gap * 1.2f
                 val e = min(min(fx0, bw - fx0), min(fy0, bh - fy0)) + rough - gap * 0.6f
-                tap(v[1] + (cx0 - shift + 0.5f) * bw, v[2] + (row + 0.5f) * bh)
+                val mx = (cx0 - shift + 0.5f) * bw; val my = (row + 0.5f) * bh; tap(v[1] + (mx * tca - my * tsa), v[2] + (my * tca + mx * tsa))
                 if (ta < 0.4f) { tr = cr; tg = cg; tb = cb }
                 val jit = 0.8f + 0.4f * hash(cx0, row, 3)
                 val pit = noise(x / bh * 9f, y / bh * 9f, 4) - 0.5f
@@ -409,17 +424,20 @@ internal fun GenReg.batch7BFx() {
     fx(
         ModType.TILE_FLOOR, "Tile floor", M,
         "Ceramic square tiles with grout lines.",
-        listOf(amount(def = 1f), size("Tile size", 0.4f), f("checker", "Checker", 0f, 1f, 0.5f), speed("Reflections / loop", 0, 4, 1), seed()),
+        listOf(amount(def = 1f), size("Tile size", 0.4f), f("checker", "Checker", 0f, 1f, 0.5f), ch("layout", "Laid", 0, "Grid", "Offset rows"),
+            f("gap", "Grout width", 0.2f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), ang("turn", "Tile angle", 0f), speed("Reflections / loop", 0, 4, 1), seed()),
         pass {
-            val v = bkTileV(); val s = v[0]; val cell = v[7]; val chk = v[8]; val kk = sp
+            val v = bkTileV(); val s = v[0]; val cell = v[7]; val chk = v[8]; val kk = sp; val tca = cos(v[9]); val tsa = kotlin.math.sin(v[9]); val offset = v[11] > 0.5f
             val grout = bkRgb(col("color"))
-            val gap = max(1f, cell * 0.055f)
+            val gap = max(1f, cell * 0.055f * v[10])
             bkShell(v) {
-                val x = (px - v[1]) / cell + 0.5f; val y = (py - v[2]) / cell + 0.5f
-                val ix = floor(x).toInt(); val iy = floor(y).toInt()
+                val ex = px - v[1]; val ey = py - v[2]
+                val y = (ey * tca - ex * tsa) / cell + 0.5f; val iy = floor(y).toInt()
+                val slide = if (offset && iy and 1 != 0) 0.5f else 0f
+                val x = (ex * tca + ey * tsa) / cell + 0.5f + slide; val ix = floor(x).toInt()
                 val fx0 = x - ix; val fy0 = y - iy
                 val e = min(min(fx0, 1f - fx0), min(fy0, 1f - fy0)) * cell
-                tap(v[1] + ix * cell, v[2] + iy * cell)
+                val mx = (ix - slide) * cell; val my = iy * cell; tap(v[1] + (mx * tca - my * tsa), v[2] + (my * tca + mx * tsa))
                 if (ta < 0.4f) { tr = cr; tg = cg; tb = cb }
                 mixTo(tr, tg, tb, 0.45f)
                 val white = if ((ix + iy) and 1 == 0) 1f else 0f
@@ -448,9 +466,10 @@ internal fun GenReg.batch7BFx() {
     fx(
         ModType.ASPHALT_ROAD, "Asphalt road", M,
         "Dark gravelly surface with faded lane paint.",
-        listOf(amount(def = 1f), size("Gravel size", 0.35f), f("image", "Picture stain", 0f, 1f, 0.25f), speed("Driving / loop", 0, 6, 1), seed()),
+        listOf(amount(def = 1f), size("Gravel size", 0.35f), f("image", "Picture stain", 0f, 1f, 0.25f), ch("lanes", "Paint", 0, "Dashes and sides", "Dashes", "Double line", "Crosswalks"),
+            f("wear", "Worn paint", 0f, 4f, 1f, format = "×%.2f"), ang("turn", "Road angle", 0f), speed("Driving / loop", 0, 6, 1), seed()),
         pass {
-            val v = bkRoadV(); val s = v[0]; val gs = v[7]; val img = v[8]; val kk = sp
+            val v = bkRoadV(); val s = v[0]; val gs = v[7]; val img = v[8]; val kk = sp; val tca = cos(v[9]); val tsa = kotlin.math.sin(v[9]); val lanes = v[10].toInt()
             val paint = bkRgb(col("color"))
             val o = FloatArray(5)
             bkShell(v) {
@@ -466,11 +485,19 @@ internal fun GenReg.batch7BFx() {
                 if (id > 0.9f && stone > 0.45f) add(0.2f)
                 // lane paint: dashes down the middle, solid lines at the sides
                 val jag = (noise(x * 0.9f, y * 0.9f, 7) - 0.5f) * 0.016f
-                val dash = fr(qy * 2.2f - kk * t)
-                var lane = cl((0.04f - abs(qx + jag)) * s) * cl((dash - 0.1f) * s * 0.45f) * cl((0.65f - dash) * s * 0.45f)
-                lane = max(lane, cl((0.018f - abs(abs(qx + jag) - 0.34f)) * s + 0.5f))
+                val rx = qx * tca + qy * tsa; val ry = qy * tca - qx * tsa
+                val dash = fr(ry * 2.2f - kk * t)
+                var lane = when (lanes) {
+                    2 -> cl((0.016f - abs(abs(rx + jag) - 0.035f)) * s + 0.5f)
+                    3 -> {
+                        val zone = fr(ry * 1.1f - kk * t)
+                        cl((0.27f - abs(fr(rx * 6f) - 0.5f)) * s / 6f + 0.5f) * cl((zone - 0.2f) * s * 0.9f) * cl((0.7f - zone) * s * 0.9f)
+                    }
+                    else -> cl((0.04f - abs(rx + jag)) * s) * cl((dash - 0.1f) * s * 0.45f) * cl((0.65f - dash) * s * 0.45f)
+                }
+                if (lanes == 0) lane = max(lane, cl((0.018f - abs(abs(rx + jag) - 0.34f)) * s + 0.5f))
                 if (lane > 0f) {
-                    val wear = cl(noise(x * 0.6f, y * 0.6f, 8) * 2.6f - 0.35f) * (0.72f + 0.28f * stone)
+                    val wear = cl(noise(x * 0.6f, y * 0.6f, 8) * 2.6f - 0.35f * v[11]) * (0.72f + 0.28f * stone)
                     mixTo(paint, lane * wear * 0.95f)
                 }
                 add((dif() - 0.6f) * 0.2f)
