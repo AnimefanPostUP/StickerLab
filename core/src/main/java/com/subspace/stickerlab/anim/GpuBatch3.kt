@@ -260,23 +260,24 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
     float3 l = float3(cos(a) * fl, sin(a) * fl, elev);
     float diff = max(0.0, dot(nv, l));
     float3 hv = normalize(l + float3(0.0, 0.0, 1.0));
-    float spec = pow(max(0.0, dot(nv, hv)), 18.0) * 0.55;
-    float3 lit = clamp(s.rgb * (0.42 + 0.8 * diff) + spec, 0.0, 1.0);
-    return o4(mix(s.rgb, lit, A.w), s.a);""", """
+    float spec = pow(max(0.0, dot(nv, hv)), B.x) * B.y;
+    float3 lit = clamp(s.rgb * (0.42 + 0.8 * diff) + spec * cc.rgb, 0.0, 1.0);
+    return o4(mix(s.rgb, lit, A.w), s.a);""", COL + """
 float hgt(float x, float y) {
     float k = clamp(dist(x, y) / A.x, 0.0, 1.0);
     return sqrt(1.0 - (1.0 - k) * (1.0 - k));
 }
 """) { g ->
             val v = g.inflateV()
-            f4("A", v[0], v[1], v[2], v[3])
+            f4("A", v[0], v[1], v[2], v[3]); f4("B", g.p("tight"), g.p("gloss"))
+            color4("cc", g.col("color"))
         }, outside = false) { inflateV()[0] * 1.5f + 2f },
         ModType.BIOLUME_WAKE to DistPort(Port("""
     if (float(content.eval(p).a) >= 0.5) return half4(0);
     float dd = dist(x, y);
     float reach = A.x; float cell = A.y;
     if (dd >= reach * 1.4) return half4(0);
-    float q = fract(turnsOf(y + 0.5 - (bnd.y + bnd.w) * 0.5, x + 0.5 - (bnd.x + bnd.z) * 0.5) * 2.0 - A.z);
+    float q = fract(turnsOf(y + 0.5 - (bnd.y + bnd.w) * 0.5, x + 0.5 - (bnd.x + bnd.z) * 0.5) * B.x - A.z);
     float wake = q * q;
     float gx = floor(x / cell); float gy = floor(y / cell);
     float spark = 0.0;
@@ -286,11 +287,11 @@ float hgt(float x, float y) {
         spark = sm(cell * 0.46, cell * 0.1, sqrt(ox * ox + oy * oy)) * (1.0 - sm(reach * 0.5, reach * 1.3, dd));
     }
     float glow = exp(-dd / (reach * 0.25)) * (0.2 + 0.8 * wake);
-    float k = clamp(glow * 0.85 + spark * (0.12 + 1.1 * wake), 0.0, 1.0) * A.w;
+    float k = clamp(glow * 0.85 * B.y + spark * (0.12 + 1.1 * wake), 0.0, 1.0) * A.w;
     float3 c = mix(c1.rgb, c2.rgb, clamp(dd / reach, 0.0, 1.0));
     return o4(mix(c, float3(1.0), clamp(spark * wake * 0.8, 0.0, 1.0)), k);""", "uniform float4 c1;\nuniform float4 c2;\n") { g ->
             val v = g.wakeV()
-            f4("A", v[0], v[1], v[2], v[3])
+            f4("A", v[0], v[1], v[2], v[3]); f4("B", v[4], v[5])
             color4("c1", g.col("color")); color4("c2", g.col("other"))
         }, outside = true) { wakeV()[0] * 1.5f },
     )
