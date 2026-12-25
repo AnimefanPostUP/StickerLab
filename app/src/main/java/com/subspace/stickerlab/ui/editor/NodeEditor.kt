@@ -2224,23 +2224,28 @@ private fun NodeThumbsLayer(nodes: List<NodeLayout>, thumbs: NodeThumbView, sele
 /** Beside each output of the selected node [lay]: the lowest and highest value it gives over the element and the loop. Taps pass through. */
 @Composable
 private fun OutRangeLabels(lay: NodeLayout, ranges: androidx.compose.runtime.State<Pair<String, Map<String, String>>?>?, zoom: () -> Float, toScreen: (Offset) -> Offset) {
-    val found = ranges?.value?.takeIf { it.first == lay.n.id }?.second ?: return
+    // (null: still being sampled)
+    val found = ranges?.value?.takeIf { it.first == lay.n.id }?.second
     val density = LocalDensity.current
     val shape = RoundedCornerShape(5.dp)
     // folded, all outputs sit on one spot: their labels below each other, by name
     val together = lay.outs.size > 1 && lay.outs.map { lay.outPos(it.key) }.distinct().size == 1
     lay.outs.forEachIndexed { i, o ->
-        val t = found[o.key] ?: return@forEachIndexed
+        if (o.type == ST.MATRIX) return@forEachIndexed
+        val t = if (found == null) "…" else found[o.key] ?: "no value"
         val at = lay.outPos(o.key) ?: return@forEachIndexed
         // (still readable zoomed out)
         val fs = with(density) { (9f * zoom()).coerceIn(8f, 16f).dp.toSp() }
         Text(
             if (together) "${o.label}: $t" else t,
-            Modifier.layout { measurable, _ ->
+            Modifier.layout { measurable, room ->
                 val p = measurable.measure(androidx.compose.ui.unit.Constraints())
                 layout(0, 0) {
                     val s = toScreen(at)
-                    p.place((s.x + 9f * density.density * zoom()).roundToInt(), (s.y - p.height / 2f + if (together) i * p.height * 1.1f else 0f).roundToInt())
+                    // (never past the canvas's right edge while its output is in view)
+                    val x = s.x + 9f * density.density * zoom()
+                    val most = room.maxWidth - p.width - 4f * density.density
+                    p.place((if (s.x < room.maxWidth) minOf(x, most).coerceAtLeast(0f) else x).roundToInt(), (s.y - p.height / 2f + if (together) i * p.height * 1.1f else 0f).roundToInt())
                 }
             }.border(1.dp, typeColor(o.type), shape).background(Color.Black.copy(alpha = 0.78f), shape).padding(horizontal = 5.dp, vertical = 1.dp),
             color = Color.White, fontSize = fs, lineHeight = fs * 1.25f, maxLines = 1, softWrap = false,

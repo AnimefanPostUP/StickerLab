@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.anim
 
+import com.subspace.stickerlab.data.ColorSpec
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.ParamKind
@@ -88,6 +89,18 @@ object EffectDrives {
         return p.clamp(v)
     }
 
+    /** A color of an effect: its socket takes the color itself (no factor; the same everywhere). */
+    class FoundColor(val d: Drive, val fx: VisualMod, val spec: ColorSpec)
+
+    /** Color [key] as a [Drive.key]. */
+    fun colorKey(key: String) = "#$key"
+
+    /** Every color of every effect of [n]: each has an input socket. */
+    fun colorsOf(n: GNode): List<FoundColor> = n.mods.flatMap { fx -> fx.spec.colors.filter { !it.hidden }.map { FoundColor(Drive(fx.id, colorKey(it.key)), fx, it) } }
+
+    /** Those with a wire in [g]. */
+    fun activeColors(n: GNode, g: NodeGraph): List<FoundColor> = colorsOf(n).filter { g.linkInto(n.id, it.d.sock) != null }
+
     private val cache = HashMap<List<Any>, NodeDef>()
 
     /** The Effect stack definition for [n] with a socket for every number value of its effects (null: no effects). */
@@ -96,22 +109,26 @@ object EffectDrives {
         val sig: List<Any> = n.mods.flatMap { listOf(it.id, it.type, it.title) }
         return synchronized(cache) {
             if (cache.size > 64) cache.clear()
-            cache.getOrPut(sig) { make(of(n)) }
+            cache.getOrPut(sig) { make(of(n), colorsOf(n)) }
         }
     }
 
-    private fun make(fs: List<Found>): NodeDef = with(NodeDsl) {
+    private fun make(fs: List<Found>, cs: List<FoundColor>): NodeDef = with(NodeDsl) {
         val base = NodeLib.def(NodeLib.EFFECTS)!!
         val socks = fs.map { f -> fIn(f.d.sock, "${f.fx.title} · ${f.spec.label}", 0f, 0f, 1f, 0.01f) }
         val tos = fs.map { f -> fIn(f.d.to, "${f.fx.title} · ${f.spec.label} to", f.spec.max, f.spec.min, f.spec.max, hidden = true) }
+        val cols = cs.map { f -> cIn(f.d.sock, "${f.fx.title} · ${f.spec.label}", f.spec.default.toLong()) }
         NodeDef(
-            base.id, base.label, base.cat, base.desc, base.ins + socks + tos, base.outs,
+            base.id, base.label, base.cat, base.desc, base.ins + socks + cols + tos, base.outs,
             listOf(count(LEVELS, "Levels", 3, 2, 8)), build = base.build,
         )
     }
 
-    /** Value [key] of effect [mod] set from its own value toward node input [to] by IR value [t] (0..1). */
-    class Override(val mod: String, val key: String, val to: String, val t: Int)
+    /** Value [key] of effect [mod] set from its own value toward node input [to] by IR value [t] (0..1); a color ([colorKey]): [t] and [gba] are its red, green, blue and alpha. */
+    class Override(val mod: String, val key: String, val to: String, val t: Int, val gba: IntArray? = null) {
+        /** Every IR value it reads. */
+        val reads: IntArray get() = if (gba == null) intArrayOf(t) else intArrayOf(t) + gba
+    }
 
     /**
      * [mods] (of Effect stack node [node] in Node effect [m]) with the values of [ov] set for this
@@ -137,6 +154,10 @@ object EffectDrives {
                 params = fx.params + mine.filter { !it.key.startsWith("@") }.mapNotNull { o ->
                     val p = fx.spec.param(o.key) ?: return@mapNotNull null
                     o.key to driven(o, p, fx.p(o.key))
+                },
+                colors = fx.colors + mine.filter { it.gba != null }.map { o ->
+                    fun ch(i: Int) = Math.round(vals.getOrElse(i) { 0f }.let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f } * 255f)
+                    o.key.removePrefix("#") to ((ch(o.gba!![2]) shl 24) or (ch(o.t) shl 16) or (ch(o.gba[0]) shl 8) or ch(o.gba[1]))
                 },
                 opacity = op?.let { driven(it, OPACITY, fx.opacity).coerceIn(0f, 1f) } ?: fx.opacity,
                 offset = off?.let { driven(it, OFFSET, fx.offset) } ?: fx.offset,

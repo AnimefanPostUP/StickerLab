@@ -549,12 +549,15 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
     val colors = buildList {
         by[FxSection.COLOR].orEmpty().forEach { add(param(it)) }
         spec.colors.filter { !it.hidden }.forEach { cs ->
-            add(StackCell(null, true) {
+            val sock = EffectDrives.Drive(fx.id, EffectDrives.colorKey(cs.key)).sock
+            val linked = g.linkInto(n.id, sock) != null
+            add(StackCell(sock, true) {
                 val path = Props.modColor(el, fx.id, cs.key)
-                HueRow(
+                // (a wire gives the color: its own is not used)
+                Box(Modifier.alpha(if (linked) 0.5f else 1f)) { HueRow(
                     cs.label, fx.c(cs.key), { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), true) }, ed.commit,
                     onCustom = { ed.onColor("${fx.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path,
-                )
+                ) }
             })
         }
     }

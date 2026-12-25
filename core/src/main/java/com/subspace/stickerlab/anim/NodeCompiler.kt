@@ -90,7 +90,7 @@ class NodePlan(
                 if (!stage[k] && when (s) {
                         is NodeStage.Field -> (0 until 4).any { v[s.v[it]] }
                         is NodeStage.Blur -> img(s.src) || v[s.rx] || v[s.ry]
-                        is NodeStage.Stack -> img(s.src) || s.ov.any { v[it.t] } || intArrayOf(s.zoom, s.ox, s.oy, s.time).any { it >= 0 && v[it] }
+                        is NodeStage.Stack -> img(s.src) || s.ov.any { o -> o.reads.any { v[it] } } || intArrayOf(s.zoom, s.ox, s.oy, s.time).any { it >= 0 && v[it] }
                         is NodeStage.Shader -> s.srcs.any(::img) || s.unis.any { u -> u.idx.any { v[it] } }
                     }
                 ) { stage[k] = true; changed = true }
@@ -389,10 +389,17 @@ object NodeCompiler {
 
             override fun stack(img: Int): Int {
                 val ds = EffectDrives.active(node, g)
-                if (ds.isEmpty()) return stackRun(img, emptyList())
+                val cols = EffectDrives.activeColors(node, g).mapNotNull { d ->
+                    val v = inp(d.d.sock)
+                    if (listOf(v.x, v.y, v.z, v.w).any { ir.vary[it] }) {
+                        err(node.id, "${d.fx.title} · ${d.spec.label} must be the same everywhere (link a color that does not change per pixel)")
+                        null
+                    } else EffectDrives.Override(d.d.mod, d.d.key, d.d.to, v.x, intArrayOf(v.y, v.z, v.w))
+                }
+                if (ds.isEmpty()) return stackRun(img, cols)
                 fun ov(f: EffectDrives.Found, t: Int) = EffectDrives.Override(f.d.mod, f.d.key, f.d.to, t)
                 val fac = ds.map { ir.clamp01(f(it.d.sock)) }
-                val fixed = ArrayList<EffectDrives.Override>()
+                val fixed = ArrayList<EffectDrives.Override>(cols)
                 val vary = ArrayList<Int>()
                 ds.forEachIndexed { i, d ->
                     when {

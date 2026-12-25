@@ -166,8 +166,13 @@ object NodeRanges {
     fun outputs(src: StickerSource, doc: AnimDoc, elId: String, modId: String, node: String, alive: () -> Unit = {}): Map<String, String> {
         val m = doc.element(elId)?.mods?.firstOrNull { it.id == modId } ?: return emptyMap()
         val outs = (m.graph ?: NodeDefaults.graph).node(node)?.let { NodeLib.of(it) }?.outs.orEmpty().associateBy { it.key }
-        return sample(src, doc, elId, modId, outs.keys.map { Want(node, output = it) }, alive).entries
-            .associate { (w, r) -> w.output!! to textOf(r, outs.getValue(w.output).type) }
+        val wants = outs.keys.map { Want(node, output = it) }
+        val found = sample(src, doc, elId, modId, wants, alive).ifEmpty {
+            // an element with no picture of its own (a camera, an Empty, a bundle, no image yet): over the whole frame instead
+            sample(src, doc.updateElement(elId) { e -> com.subspace.stickerlab.data.Element(id = e.id, kind = com.subspace.stickerlab.data.ElementKind.BACKGROUND, mods = listOf(m)) }, elId, modId, wants, alive)
+        }
+        val g = m.graph ?: NodeDefaults.graph
+        return found.entries.associate { (w, r) -> w.output!! to textOf(r, outs.getValue(w.output).type.let { if (it == ST.ANY) NodeCompiler.outType(g, node, w.output) else it }) }
     }
 
     /** [r] in full: of a vector or a color each part's own ("x 0 … 1  y 0.5  z 0"; those with the same together: "xy 0 … 1  z 0"), alone when all are the same. */
