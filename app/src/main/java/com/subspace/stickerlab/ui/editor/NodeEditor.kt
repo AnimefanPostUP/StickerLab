@@ -439,7 +439,6 @@ internal fun NodeEditorPanel(
     var actionReq by remember { mutableStateOf<ActionReq?>(null) }
     val actionPanel: (String?, () -> List<NodeAction>, Boolean) -> Unit = { t, a, c -> actionReq = ActionReq(t, a, c) }
     var stroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
-    var heightFrac by remember { mutableFloatStateOf(0.58f) }
     // landscape: on the right, as tall as the screen; the grip sets its width
     val landscape = LocalLandscape.current
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -476,6 +475,12 @@ internal fun NodeEditorPanel(
     val appPrefs = com.subspace.stickerlab.data.AppPrefs.get(androidx.compose.ui.platform.LocalContext.current)
     val prefs by appPrefs.settings.collectAsState()
     val grid = prefs.nodeGrid
+    val heightFrac = prefs.nodeHeight.coerceIn(0.3f, 0.92f)
+    /** The split preview switched on (with a node) or off by hand: the next time the editor opens as it was left. */
+    fun split(node: String?) { appPrefs.update { it.copy(nodeSplit = node != null) }; onSideNode(node) }
+    LaunchedEffect(elId, m.id) {
+        if (prefs.nodeSplit && sideNode == null) (graph.view?.takeIf { graph.node(it) != null } ?: graph.nodes.firstOrNull { it.type == NodeLib.OUTPUT }?.id)?.let(onSideNode)
+    }
 
     fun toScreen(w: Offset) = Offset(w.x * density * zoom + pan.x, w.y * density * zoom + pan.y)
     /** In the quarter circle at the canvas's top right, a dropped output is previewed. */
@@ -922,7 +927,7 @@ internal fun NodeEditorPanel(
             })
             // beside the Preview: the node's result on the right of the upper screen, the scene left of it
             if (firstOut != null || n.type == NodeLib.OUTPUT) add(NodeAction("Side preview", Icons.Filled.VerticalSplit, Color(0xFFB69DF8), on = sideNode == id, compact = true) {
-                onSideNode(if (sideNode == id) null else id)
+                split(if (sideNode == id) null else id)
             })
             if (exposable(g, n, ed::prop).isNotEmpty()) add(NodeAction("Group input", Icons.Filled.PushPin, on = g.exposed.any { it.startsWith("$id.") }, compact = true) { exposeFor = id })
             if (n.type != NodeLib.OUTPUT) add(NodeAction(if (items.size > 1) "Pack ${items.size}" else "Pack", Icons.Filled.Inventory2, GROUP_COLOR, group = 10, compact = true) { pack(items) })
@@ -1010,7 +1015,7 @@ internal fun NodeEditorPanel(
                 val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * density
                 Row(
                     Modifier.fillMaxHeight().then(if (landscape) Modifier.sidePanelResize(com.subspace.stickerlab.data.AppPrefs.get(androidx.compose.ui.platform.LocalContext.current)) else if (dockHeight != null) dockResize else Modifier.pointerInput(Unit) {
-                        detectVerticalDragGestures { ch, dy -> ch.consume(); heightFrac = (heightFrac - dy / screenH).coerceIn(0.3f, 0.92f) }
+                        detectVerticalDragGestures { ch, dy -> ch.consume(); appPrefs.update { it.copy(nodeHeight = (it.nodeHeight - dy / screenH).coerceIn(0.3f, 0.92f)) } }
                     }).padding(start = 2.dp, end = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1057,8 +1062,8 @@ internal fun NodeEditorPanel(
                         if (sideNode != null) "Split preview on (tap: off)" else "Split preview: the scene and the selected node's result side by side",
                         if (sideNode != null) Color(0xFFB69DF8) else null,
                     ) {
-                        if (sideNode != null) onSideNode(null)
-                        else listOfNotNull(selOne, graph.view, graph.nodes.firstOrNull { it.type == NodeLib.OUTPUT }?.id).firstOrNull { graph.node(it) != null }?.let { onSideNode(it) }
+                        if (sideNode != null) split(null)
+                        else listOfNotNull(selOne, graph.view, graph.nodes.firstOrNull { it.type == NodeLib.OUTPUT }?.id).firstOrNull { graph.node(it) != null }?.let { split(it) }
                     }
                     // a wire selected: an orange dot, and the new node goes into it
                     val into = selLink?.takeIf { l -> graph.links.any { it.same(l) } }

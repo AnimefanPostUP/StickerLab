@@ -291,6 +291,8 @@ fun ColorPickerPanel(
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         val hueColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, 1f)))
+                        val hues = (0..6).map { Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f % 360f, 1f, 1f))) }
+                        ChannelRow("Hue", h, 360f, hues, suffix = "°") { setHsv(it.coerceAtMost(359.9f), sat, v) }
                         ChannelRow("Bright", v * 100f, 100f, listOf(Color.Black, hueColor), suffix = "%") { setHsv(h, sat, it / 100f) }
                         if (request.alpha) AlphaRow(color, ::setAlpha)
                     }

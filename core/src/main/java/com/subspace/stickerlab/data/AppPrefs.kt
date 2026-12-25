@@ -86,6 +86,14 @@ data class AppSettings(
     /** The add menus' test settings: their share of the preview's room, under it and beside it. */
     val testShareUnder: Float = 0.5f,
     val testShareSide: Float = 0.5f,
+    /** The add menus' test settings: shown, and beside the preview instead of under it. */
+    val testSplit: Boolean = false,
+    val testSide: Boolean = false,
+    /** The node editor's split preview: shown, and the node under the scene instead of beside it. */
+    val nodeSplit: Boolean = false,
+    val nodeStacked: Boolean = false,
+    /** The node editor's height as dragged (its share of the screen). */
+    val nodeHeight: Float = 0.58f,
     val background: PreviewBackground = PreviewBackground.CHECKER_LIGHT,
     val customBackgroundArgb: Int = 0xFF7E57C2.toInt(),
     val colorPickerView: Int = 0,

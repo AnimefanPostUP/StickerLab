@@ -36,6 +36,8 @@ class ColorAlphaTest : RealEditor() {
         val a = got ushr 24; middle("Bright")
         assertEquals("another brightness keeps the alpha", a, got ushr 24)
         assertTrue(got and 0xFFFFFF != 0x3060C0)
+        val v = got; middle("Hue")
+        assertTrue("another hue", got and 0xFFFFFF != v and 0xFFFFFF && got ushr 24 == a)
         // "none" shows as soon as a color is picked
         open(0); middle("Bright"); assertEquals(255, got ushr 24)
         open(0xFF3060C0.toInt(), alpha = false)

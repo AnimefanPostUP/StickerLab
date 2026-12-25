@@ -425,7 +425,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     }
     var settingsOpen by remember { mutableStateOf(false) }
     // the add menus' Test split: the preview in the upper half above the menu, the settings of what is tried under it
-    var testSplit by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // (kept for the next time, as its layout and its size)
+    val testSplit = prefs.testSplit
+    val setTestSplit = { on: Boolean -> vm.appPrefs.update { it.copy(testSplit = on) } }
     var fxPanelTop by remember { mutableStateOf<Float?>(null) }
     var moPanelTop by remember { mutableStateOf<Float?>(null) }
     val tryingNow by vm.trying.collectAsStateWithLifecycle()
@@ -439,7 +441,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
         else -> null
     }?.takeIf { it > previewBounds.top + 120f }
     // its layout: false = the preview on top, the settings under it; true = the preview left, the settings right
-    var testSide by rememberSaveable { mutableStateOf(false) }
+    val testSide = prefs.testSide
     // the settings' share of that room, as dragged (each layout its own)
     val testShare = (if (testSide) prefs.testShareSide else prefs.testShareUnder).coerceIn(AppSettings.MIN_TEST_SHARE, AppSettings.MAX_TEST_SHARE)
     val splitMid = splitPanelTop?.let { previewBounds.top + (it - previewBounds.top) * (1f - testShare) }
@@ -450,7 +452,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     // Layers › Depth: the layers as planes under (or beside) the scene
     val planesOn = tab == EditorTab.LAYERS && layersMode == 1 && prefs.depthPlanes && !sideOn && splitPanelTop == null && ui.rigTool == null
     // its layout: false = the scene left, the node right; true = the scene on top, the node under it
-    var nodeStacked by rememberSaveable { mutableStateOf(false) }
+    val nodeStacked = prefs.nodeStacked
     val nodeRoomBottom = minOf(previewBounds.bottom, nodePanelTop ?: previewBounds.bottom)
     val nodeMid = previewBounds.top + (nodeRoomBottom - previewBounds.top) / 2f
     val sidePad = with(density) { (if (splitMid != null && testSide) previewBounds.width * testShare else 0f).toDp() }
@@ -668,7 +670,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 else Modifier.align(Alignment.CenterStart).fillMaxHeight().width(1.dp).background(Color(0xFFB69DF8).copy(alpha = 0.6f)),
                             )
                             val node = sidePreview?.let { p -> doc.element(p.elId)?.mods?.firstOrNull { it.id == p.modId }?.graph?.node(p.node) }
-                            NodeSplitBar(node, sideFrame == null, nodeStacked, { nodeStacked = !nodeStacked }, { vm.setSidePreview(null) }, Modifier.align(Alignment.TopStart).padding(4.dp))
+                            NodeSplitBar(node, sideFrame == null, nodeStacked, { vm.appPrefs.update { it.copy(nodeStacked = !it.nodeStacked) } }, { vm.appPrefs.update { it.copy(nodeSplit = false) }; vm.setSidePreview(null) }, Modifier.align(Alignment.TopStart).padding(4.dp))
                         }
                     }
                     val side = prefs.previewToolsSide
@@ -1171,7 +1173,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     AddMenuGrip(if (moStack != null) "Add motion → Motion stack" else "Add motion to ${ui.selected?.name ?: ""}", vm.appPrefs, Modifier.weight(1f))
                     val searching = moSearch || moQuery.isNotEmpty()
                     MenuSearchButton(searching) { moSearch = !searching; moQuery = "" }
-                    if (moStack == null) TestSplitButton(testSplit) { testSplit = it }
+                    if (moStack == null) TestSplitButton(testSplit, setTestSplit)
                 },
                 scroll = moNav.scroll,
                 side = { PickerStrip(moNav) },
@@ -1257,7 +1259,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     Spacer(Modifier.width(2.dp))
                     val searching = fxSearch || fxQuery.isNotEmpty()
                     MenuSearchButton(searching) { fxSearch = !searching; fxQuery = "" }
-                    TestSplitButton(testSplit) { testSplit = it }
+                    TestSplitButton(testSplit, setTestSplit)
                 },
                 scroll = fxNav.scroll,
                 side = { PickerStrip(fxNav) },
@@ -1355,7 +1357,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     ui, vm, tryingNow?.takeIf { (e, w) -> e == ui.selected?.id && (if (addEffectOpen) w.startsWith("fx:") || w.startsWith("st:") else w.startsWith("mo:")) },
                     Modifier.offset { IntOffset((x - screenBounds.left + gap).roundToInt(), (top - screenBounds.top + gap).roundToInt()) }
                         .size(with(density) { (w - 2 * gap).coerceAtLeast(0f).toDp() }, with(density) { (splitPanelTop - top - 2 * gap).coerceAtLeast(0f).toDp() }),
-                    side = testSide, grip = grip, onLayout = { testSide = !testSide }, onColor = { openColor(it) },
+                    side = testSide, grip = grip, onLayout = { vm.appPrefs.update { it.copy(testSide = !it.testSide) } }, onColor = { openColor(it) },
                 )
             }
             // the particle shape / trail texture menu (try, ✓ keeps, ✕ puts back)
