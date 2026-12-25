@@ -116,12 +116,17 @@ fun GenReg.transitionFx() {
         reveal(
             size("Tile size", 0.3f), seed(), ch("shape", "Tile shape", 0, "Square", "Circle", "Diamond"),
             ch("order", "Order", 0, "Random", "Diagonal", "From the center", "Top to bottom"),
+            f("bounce", "Overshoot", 0f, 3f, 1f, TrackHint.WIDTH), ang("turn", "Tile angle", 0f),
         ),
         wipe { f, _ ->
             val cs = (0.04f + p("size") * 0.25f) * u
             val shape = i("shape"); val order = i("order")
             val bw = bounds.width().coerceAtLeast(1f); val bh = bounds.height().coerceAtLeast(1f)
-            MaskFn { x, y ->
+            val bounce = p("bounce"); val turn = p("turn")
+            val a = Math.toRadians(turn.toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
+            MaskFn { x0, y0 ->
+                val x = if (turn == 0f) x0 else cx + (x0 - cx) * ca + (y0 - cy) * sa
+                val y = if (turn == 0f) y0 else cy + (y0 - cy) * ca - (x0 - cx) * sa
                 val ix = floor((x - cx) / cs).toInt(); val iy = floor((y - cy) / cs).toInt()
                 val mx = cx + (ix + 0.5f) * cs; val my = cy + (iy + 0.5f) * cs
                 val key = when (order) {
@@ -131,7 +136,7 @@ fun GenReg.transitionFx() {
                     else -> hash(ix, iy)
                 }
                 val q = cl((f - key * 0.6f) / 0.4f)
-                val sc = if (rev.second) easeOutBack(q) else q
+                val sc = if (!rev.second) q else if (bounce == 1f) easeOutBack(q) else q + (easeOutBack(q) - q) * bounce
                 val lx = abs(fr((x - cx) / cs) - 0.5f); val ly = abs(fr((y - cy) / cs) - 0.5f)
                 val inside = when (shape) {
                     1 -> sqrt(lx * lx + ly * ly) < sc * 0.7072f
@@ -268,12 +273,14 @@ fun GenReg.transitionFx() {
     )
     fx(
         ModType.PIXEL_RESOLVE, "Pixel resolve", T, "Comes in as big blocks that sharpen into the element.",
-        reveal(size("Start size", 0.5f)),
+        reveal(size("Start size", 0.5f), ch("shape", "Pixels", 0, "Square", "Round dots", "Diamonds"), n("steps", "Size steps (0 = smooth)", 0, 12, 0, TrackHint.PLAIN)),
         k = pass {
             val f = rev.first
             if (f >= 0.999f) return@pass null
             val big = (0.02f + p("size") * 0.12f) * u
-            val bs = max(1, (big * (1f - f) * (1f - f) + 1f).toInt())
+            val steps = i("steps"); val shape = i("shape")
+            val fs = if (steps <= 0) f else floor(f * steps) / steps
+            val bs = max(1, (big * (1f - fs) * (1f - fs) + 1f).toInt())
             PassFn { src, dst ->
                 if (f <= 0.001f) return@PassFn
                 var y0 = 0
@@ -282,7 +289,13 @@ fun GenReg.transitionFx() {
                     while (x0 < w) {
                         val c = blockAvg(src, x0, y0, bs)
                         val cc = fade(c, cl(f * 1.6f))
-                        for (y in y0 until min(h, y0 + bs)) for (x in x0 until min(w, x0 + bs)) dst[y * w + x] = cc
+                        for (y in y0 until min(h, y0 + bs)) for (x in x0 until min(w, x0 + bs)) {
+                            if (shape != 0) {
+                                val lx = abs((x + 0.5f - x0) / bs - 0.5f); val ly = abs((y + 0.5f - y0) / bs - 0.5f)
+                                if (if (shape == 1) lx * lx + ly * ly > 0.25f else lx + ly > 0.501f) { dst[y * w + x] = 0; continue }
+                            }
+                            dst[y * w + x] = cc
+                        }
                         x0 += bs
                     }
                     y0 += bs

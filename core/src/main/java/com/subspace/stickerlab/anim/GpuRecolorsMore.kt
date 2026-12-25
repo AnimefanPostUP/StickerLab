@@ -330,6 +330,7 @@ $body""", HELP) { g ->
             f4("B", (0.04f + g.p("size") * 0.25f) * g.u, g.i("shape").toFloat())
         },
         ModType.TILE_POP to wipe("""
+    if (C.x < 1.0) { float2 v = float2(x, y) - ctr; x = ctr.x + v.x * C.x + v.y * C.y; y = ctr.y + v.y * C.x - v.x * C.y; }
     float ix = floor((x - ctr.x) / B.x); float iy = floor((y - ctr.y) / B.x);
     float mx = ctr.x + (ix + 0.5) * B.x; float my = ctr.y + (iy + 0.5) * B.x;
     float bw = max(bnd.z - bnd.x, 1.0); float bh = max(bnd.w - bnd.y, 1.0);
@@ -340,10 +341,14 @@ $body""", HELP) { g ->
     else key = clamp((my - bnd.y) / bh, 0.0, 1.0);
     float q = clamp((f - key * 0.6) / 0.4, 0.0, 1.0);
     float k = q - 1.0;
-    float sc = A.z > 0.5 ? 1.0 + k * k * (2.7 * k + 1.7) : q;
+    float sc = A.z > 0.5 ? q + (1.0 + k * k * (2.7 * k + 1.7) - q) * C.z : q;
     float lx = abs(fract((x - ctr.x) / B.x) - 0.5); float ly = abs(fract((y - ctr.y) / B.x) - 0.5);
     bool inside = B.y > 1.5 ? lx + ly < sc : (B.y > 0.5 ? length(float2(lx, ly)) < sc * 0.7072 : max(lx, ly) < sc * 0.5);
-    return inside ? 1.0 : 0.0;""") { g -> f4("B", (0.04f + g.p("size") * 0.25f) * g.u, g.i("shape").toFloat(), g.i("order").toFloat()) },
+    return inside ? 1.0 : 0.0;""") { g ->
+            val a = Math.toRadians(g.p("turn").toDouble())
+            f4("C", kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat(), g.p("bounce"))
+            f4("B", (0.04f + g.p("size") * 0.25f) * g.u, g.i("shape").toFloat(), g.i("order").toFloat())
+        },
         ModType.SPIRAL_WIPE to wipe("""
     float tn = turnsOf(y - ctr.y, x - ctr.x);
     float a = (B.w > 0.5 ? 1.0 - tn : tn) * B.z;

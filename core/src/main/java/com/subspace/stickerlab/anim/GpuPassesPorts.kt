@@ -433,11 +433,16 @@ bool opf(float ix, float iy, float s) {
         ModType.PIXEL_RESOLVE to Port("""
     if (A.x <= 0.001) return half4(0);
     float bs = A.y;
+    if (A.z > 0.5) {
+        float2 l = abs(fract((float2(x, y) + 0.5) / bs) - 0.5);
+        if (A.z < 1.5 ? dot(l, l) > 0.25 : l.x + l.y > 0.501) return half4(0);
+    }
     float4 c = blockAvg(floor(x / bs) * bs, floor(y / bs) * bs, bs);
     return o4(c.rgb, floor(a8(c) * clamp(A.x * 1.6, 0.0, 1.0) + 0.5) / 255.0);""") { g ->
             val f = g.rev.first
             val big = (0.02f + g.p("size") * 0.12f) * g.u
-            f4("A", f, max(1, (big * (1f - f) * (1f - f) + 1f).toInt()).toFloat())
+            val steps = g.i("steps"); val fs = if (steps <= 0) f else kotlin.math.floor(f * steps) / steps
+            f4("A", f, max(1, (big * (1f - fs) * (1f - fs) + 1f).toInt()).toFloat(), g.i("shape").toFloat())
         },
     )
 }
