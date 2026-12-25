@@ -57,7 +57,7 @@ class ExtendBorders2Test {
             val short = t.name.removePrefix("BORDER_")
             if (ps.key in old && addedOn[ps.key]?.contains(short) != true) continue
             val values = if (ps.options.isNotEmpty()) (1 until ps.options.size).map { it.toFloat() }
-            else listOf(if (ps.def < ps.max) ps.max else ps.min)
+            else listOf(if (ps.default < ps.max) ps.max else ps.min)
             val base = needs(t, ps.key)
             val plain = shot(t, base)
             for (v in values) {
