@@ -1040,24 +1040,24 @@ private fun GenReg.doodleDecals() {
     }
     decal(
         ModType.PAPER_CLIP, "Paper clip", "A metal paper clip clipped on the element's edge.",
-        listOf(size("Clip size", 0.4f), ang("tilt", "Tilt", 10f), lineW(), lineSoft()), "Where it clips",
-        listOf(col("color", "Metal", 0xFFB8BEC8)),
+        listOf(size("Clip size", 0.4f), ang("tilt", "Tilt", 10f), n("count", "Clips", 1, 6, 1, TrackHint.PLAIN), scl("length", "Clip length", 2.5f, 0.5f), f("gap", "Space between clips", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.1f").copy(visible = { k -> k("count") > 1.5f }), lineW(), lineSoft()), "Where it clips",
+        listOf(col("color", "Metal", 0xFFB8BEC8), col("color2", "Every other clip (see-through = same)", 0x00E53935)),
     ) { c, p ->
-        val an = anchorAt(0.3f, 0f); val s = rad * (0.15f + p("size") * 0.3f); val cc = col("color")
-        val a = s * 0.12f; val bw = s * 0.2f; val x = an.x; val y = an.y
-        dcTurned(c, p("tilt"), x, y) {
+        val an = anchorAt(0.3f, 0f); val s = rad * (0.15f + p("size") * 0.3f); val c2 = col("color2"); val ln = p("length")
+        val a = s * 0.12f; val bw = s * 0.2f; val y = an.y
+        for (k in 0 until i("count")) { val x = an.x + k * s * 0.55f * p("gap"); val cc = if (k % 2 == 1 && A(c2) > 0) c2 else col("color"); dcTurned(c, p("tilt"), x, y) {
             val path = Path()
-            path.moveTo(x - a, y + s * 0.25f); path.lineTo(x - a, y - s * 0.5f)
+            path.moveTo(x - a, y + s * 0.25f * ln); path.lineTo(x - a, y - s * 0.5f)
             path.arcTo(RectF(x - a, y - s * 0.5f - a, x + a, y - s * 0.5f + a), 180f, 180f, false)
-            path.lineTo(x + a, y + s * 0.7f)
+            path.lineTo(x + a, y + s * 0.7f * ln)
             val r2 = (a + bw) / 2f; val cx2 = x + a - r2
-            path.arcTo(RectF(cx2 - r2, y + s * 0.7f - r2, cx2 + r2, y + s * 0.7f + r2), 0f, 180f, false)
+            path.arcTo(RectF(cx2 - r2, y + s * 0.7f * ln - r2, cx2 + r2, y + s * 0.7f * ln + r2), 0f, 180f, false)
             path.lineTo(x - bw, y - s * 0.65f)
             path.arcTo(RectF(x - bw, y - s * 0.65f - bw, x + bw, y - s * 0.65f + bw), 180f, 180f, false)
-            path.lineTo(x + bw, y + s * 0.45f)
+            path.lineTo(x + bw, y + s * 0.45f * ln)
             stroke(p, dcInk(cc, 0.35f), s * 0.07f); c.drawPath(path, p)
             stroke(p, cc, s * 0.045f); c.drawPath(path, p)
-        }
+        } }
         true
     }
     decal(

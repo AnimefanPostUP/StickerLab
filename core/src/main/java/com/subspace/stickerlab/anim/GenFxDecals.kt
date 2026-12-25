@@ -895,14 +895,24 @@ private fun GenReg.wearDecals() {
     }
     decal(
         ModType.CLOWN_NOSE, "Clown nose", "A shiny red clown nose that squishes like a honk.",
-        listOf(size("Nose size", 0.4f), speed("Honks", 0, 8, 2)), "Nose", listOf(col("color", "Nose", 0xFFE8202A)),
+        listOf(size("Nose size", 0.4f), speed("Honks", 0, 8, 2), ch("shape", "Shape", 0, "Round", "Heart", "Star", "Snout"), scl("width", "Width", 2f, 0.4f), f("gloss", "Shine", 0f, 1f, 0.8f, TrackHint.OPACITY)), "Nose", listOf(col("color", "Nose", 0xFFE8202A)),
     ) { c, p ->
         val n0 = anchorAt(0.5f, 0.5f); val r = rad * (0.05f + p("size") * 0.12f); val cc = col("color")
-        val sq = if (sp == 0) 0f else 0.18f * dcBump(fr(sp * t), 0f, 0.2f)
+        val sq = if (sp == 0) 0f else 0.18f * dcBump(fr(sp * t), 0f, 0.2f); val rx = r * (1f + sq) * p("width"); val ry = r * (1f - sq)
         p.reset(); p.isAntiAlias = true
         p.shader = RadialGradient(n0.x - r * 0.35f, n0.y - r * 0.35f, r * 1.3f, intArrayOf(mix(cc, -1, 0.35f), cc, dcInk(cc, 0.4f)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-        c.drawOval(n0.x - r * (1f + sq), n0.y - r * (1f - sq), n0.x + r * (1f + sq), n0.y + r * (1f - sq), p); p.shader = null
-        fill(p, 0xCCFFFFFF.toInt()); c.drawOval(n0.x - r * 0.55f, n0.y - r * 0.6f, n0.x - r * 0.15f, n0.y - r * 0.35f, p)
+        
+        when (i("shape")) {
+            0 -> c.drawOval(n0.x - rx, n0.y - ry, n0.x + rx, n0.y + ry, p)
+            1, 2 -> { val path = Path(); if (i("shape") == 1) heart(path, n0.x, n0.y, r) else star(path, n0.x, n0.y, r * 1.35f, 5, 0.6f)
+                dcScaled(c, rx / r, ry / r, n0.x, n0.y) { c.drawPath(path, p) } }
+            else -> {
+                c.drawOval(n0.x - rx * 1.3f, n0.y - ry, n0.x + rx * 1.3f, n0.y + ry, p)
+                fill(p, dcInk(cc, 0.55f)); for (side in DC_SIDES) c.drawOval(n0.x + side * rx * 0.5f - rx * 0.2f, n0.y - ry * 0.15f, n0.x + side * rx * 0.5f + rx * 0.2f, n0.y + ry * 0.55f, p)
+            }
+        }
+        p.shader = null
+        fill(p, withA(-1, ink(p("gloss")))); c.drawOval(n0.x - r * 0.55f, n0.y - r * 0.6f, n0.x - r * 0.15f, n0.y - r * 0.35f, p)
         true
     }
     decal(
