@@ -173,7 +173,7 @@ internal fun ArtFxMenu(studio: ArtStudio, source: ArtFxSource, columns: Int, onC
                 MiniButton(Icons.Filled.Close, "Close", onClick = onClose)
             }
             if (query.isBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
-                FxTabIcons(kind, tab, cell = 27.dp) { tab = it }
+                FxTabIcons(kind, tab) { tab = it }
                 Box(Modifier.weight(1f)) { FxPageBar(tab, shownFxPage(tab, pages[tab]), all, { all = true }) { all = false; pages[tab] = it } }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {

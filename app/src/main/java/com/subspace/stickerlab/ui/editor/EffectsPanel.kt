@@ -1,5 +1,8 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.ArrowDropDown
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
@@ -1296,9 +1299,9 @@ fun defaultFxTab(kind: ElementKind?) = if (kind == ElementKind.BACKGROUND) FX_TA
 /** [tab] as shown for [kind] (the Text tab falls back to Effects where texts have no effects). */
 fun shownFxTab(tab: Int, kind: ElementKind?) = if (tab == FX_TAB_TEXT && !textAllowed(kind)) FX_TAB_EFFECTS else tab
 
-/** The add-effect menu's tabs as icon buttons ([cell] wide each): Effects, Decals, Backgrounds, Text (where allowed). */
+/** The add-effect menu's main categories as a dropdown: Effects, Decals, Backgrounds, Text (where allowed). */
 @Composable
-fun FxTabIcons(kind: ElementKind?, tab: Int, cell: androidx.compose.ui.unit.Dp = 36.dp, onTab: (Int) -> Unit) {
+fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
     val tabs = listOfNotNull(
         Triple(FX_TAB_EFFECTS, Icons.Filled.AutoAwesome, "Effects"),
         Triple(FX_TAB_DECALS, Icons.Filled.EmojiEmotions, "Decals"),
@@ -1307,7 +1310,7 @@ fun FxTabIcons(kind: ElementKind?, tab: Int, cell: androidx.compose.ui.unit.Dp =
         Triple(FX_TAB_BORDERS, Icons.Filled.BorderOuter, "Borders"),
         if (textAllowed(kind)) Triple(FX_TAB_TEXT, Icons.Filled.TextFields, "Text effects") else null,
     )
-    MenuTabIcons(tabs, shownFxTab(tab, kind), cell, onTab)
+    MenuTabIcons(tabs, shownFxTab(tab, kind), onTab)
 }
 
 /** The pastel colors of an add menu's main categories, in their order. */
@@ -1320,25 +1323,35 @@ private val TAB_PASTELS = listOf(
     Color(0xFFF6ECA0), // butter
 )
 
-/** A menu's tabs as a pill of icon buttons ([tabs]: index, icon, label), each in its own pastel color; [shown] is filled with it. */
+/**
+ * A menu's main categories ([tabs]: index, icon, label) as a dropdown: the button is the icon of the
+ * one [shown] in its pastel color, a tap lists them all by name.
+ */
 @Composable
-fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, cell: androidx.compose.ui.unit.Dp = 36.dp, onTab: (Int) -> Unit) {
-    Row(
-        Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // pastel icons vanish on a light pill: a deeper shade of them there
-        val light = MaterialTheme.colorScheme.surfaceVariant.luminance() > 0.5f
-        tabs.forEachIndexed { n, (i, icon, label) ->
-            val on = i == shown
-            val pastel = TAB_PASTELS[n % TAB_PASTELS.size]
-            Box(
-                Modifier.size(width = cell, height = 30.dp).clip(RoundedCornerShape(15.dp))
-                    .background(if (on) pastel else Color.Transparent)
-                    .clickable { onTab(i) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, label, Modifier.size(18.dp), tint = if (on) lerp(pastel, Color.Black, 0.75f) else if (light) lerp(pastel, Color.Black, 0.5f) else pastel)
+fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, onTab: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val at = tabs.indexOfFirst { it.first == shown }.coerceAtLeast(0)
+    val pastel = TAB_PASTELS[at % TAB_PASTELS.size]
+    val ink = lerp(pastel, Color.Black, 0.75f)
+    // pastel icons vanish on a light menu: a deeper shade of them there
+    val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    Box {
+        Row(
+            Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(pastel).clickable { open = true }.padding(start = 9.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(tabs[at].second, "Category: ${tabs[at].third}", Modifier.size(18.dp), tint = ink)
+            Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp), tint = ink)
+        }
+        DropdownMenu(open, { open = false }) {
+            tabs.forEachIndexed { n, (i, icon, label) ->
+                val c = TAB_PASTELS[n % TAB_PASTELS.size]
+                DropdownMenuItem(
+                    leadingIcon = { Icon(icon, null, Modifier.size(18.dp), tint = if (light) lerp(c, Color.Black, 0.5f) else c) },
+                    text = { Text(label, fontSize = 13.sp, fontWeight = if (i == shown) FontWeight.Bold else FontWeight.Normal) },
+                    onClick = { open = false; onTab(i) },
+                    modifier = Modifier.height(40.dp),
+                )
             }
         }
     }
