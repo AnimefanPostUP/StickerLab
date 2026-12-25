@@ -105,4 +105,38 @@ class ExtendDistortTest {
         each(ModType.GLITCH_DRAG, "steps" to 1f)
         done()
     }
+
+    @Test fun pixelEffectsAndTransitions() {
+        each(ModType.DISSOLVE, "order" to 1f, "order" to 2f, "order" to 3f)
+        each(ModType.WIPE, "exit" to 1f)
+        each(ModType.SHATTER, "shape" to 1f, "shape" to 2f, "shape" to 3f)
+        each(ModType.DISINTEGRATE, "gravity" to 1f, "tint" to 1f)
+        each(ModType.DRAW_ON, "start" to 90f, "way" to 1f, "way" to 2f)
+        each(ModType.SCAN_REVEAL, "axis" to 1f, "lines" to 1f)
+        each(ModType.DRIP, "dir" to 1f, "dir" to 2f, "dir" to 3f)
+        each(ModType.HEAT_HAZE, "axis" to 1f, "axis" to 2f)
+        each(ModType.PIXEL_SORT, "by" to 1f, "by" to 4f)
+        each(ModType.FEEDBACK, "drift" to 1f)
+        each(ModType.POLAR, "angle" to 90f, "wraps" to 3f)
+        each(ModType.ROLLING_SHUTTER, "axis" to 1f, "waves" to 7f)
+        each(ModType.TILE, "layout" to 1f, "layout" to 2f, "tilt" to 30f)
+        done()
+    }
+
+    @Test fun reactions() {
+        each(ModType.EMOTION_MARK, "angle" to 45f)
+        each(ModType.SYMBOL_POP, "wobble" to 45f, "count" to 3f)
+        each(ModType.DIZZY, "angle" to 45f, "flat" to 1f, "two" to 1f)
+        each(ModType.STEAM, "fan" to 3f, "reach" to 8f)
+        each(ModType.ACTION_BURST, "depth" to 0.8f, "aspect" to 2f)
+        each(ModType.SUNGLASSES, "angle" to 30f, "from" to 1f)
+        each(ModType.LASER_EYES, "diverge" to 30f, "length" to 0.2f)
+        each(ModType.BASS_BOOST, "shake" to 1f)
+        each(ModType.THUMB_SHOCK, "shape" to 2f, "angle" to 90f)
+        each(ModType.CURSED, "warp" to 1f, "warp" to 2f)
+        each(ModType.BIG_EYES, "angle" to 30f, "which" to 1f)
+        each(ModType.REC_FRAME, "style" to 1f, "style" to 2f, "lineW" to 3f)
+        each(ModType.PHOTO_FRAME, "angle" to 20f)
+        done()
+    }
 }
