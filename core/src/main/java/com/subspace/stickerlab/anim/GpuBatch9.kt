@@ -261,9 +261,9 @@ float edgeAt(float px, float py, float r) {
         if (lh >= 0.0) o = back ? mix(lo, hi, cl1((py - y0) / len)) : mix(hi, lo, cl1((py - y0) / len));
     }
     return o4(o.rgb, o.a * B.x);""") { bKSortV() },
-        ModType.VECTOR_TRACE_IN to pv("""
+        ModType.VECTOR_TRACE_IN to p("""
     float px = x + 0.5; float py = y + 0.5;
-    float a = fract(turnsOf(py - A.y, px - A.x) + 0.25);
+    float a = fract(turnsOf(py - A.y, px - A.x) * st.x + st.y);
     float pen = A.w; float lw = A.z;
     bool head = pen < 1.0 && a <= pen && a > pen - 0.05;
     float4 o = pm(px, py) * B.x;
@@ -281,9 +281,13 @@ float edgeAt(float px, float py, float r) {
         } else if (box) o = over(o, cc.rgb, B.z * 0.7);
     }
     if (pen <= 0.0005) return half4(0);
-    return out4(o);""", listOf("cc")) { bKTraceV() },
+    return out4(o);""", COL + "uniform float2 st;\n") { g ->
+            pk(g.bKTraceV())
+            setFloatUniform("st", g.bKTraceFrom())
+            color4("cc", g.col("color"))
+        },
         ModType.CUT_PAPER_ASSEMBLE to p("""
-    float ew = max(1.2, C.x * 0.014); float sh = max(1.5, C.x * 0.03); float fin = C.y;
+    float ew = C.z <= 0.0 ? 0.0 : max(1.2, C.x * 0.014 * C.z); float sh = max(1.5, C.x * 0.03); float fin = C.y;
     float4 o = float4(0.0);
     for (int k = 0; k < 7; k++) {
         float4 a = pa[k]; float4 b = pb[k];
@@ -300,21 +304,23 @@ float edgeAt(float px, float py, float r) {
             float4 e = unp(pm(q.x, q.y));
             float al = e.a * b.z;
             if (al <= 0.0) continue;
-            if (pass == 0) o = over(o, float3(0.0), al * 0.35 * fin);
+            if (pass == 0) o = over(o, float3(0.0), al * C.w * fin);
             else o = over(o, mix(e.rgb, float3(1.0, 0.98, 0.92), cl1(ew - m) * fin), al);
         }
     }
     return out4(o);""", "uniform float4 pa[7];\nuniform float4 pb[7];\n") { g ->
             val (a, b) = g.bKPaperV()
             setFloatUniform("pa", a); setFloatUniform("pb", b)
-            f4("C", g.elem, 1f - g.sm(0.9f, 1f, g.rev.first))
+            f4("C", g.elem, 1f - g.sm(0.9f, 1f, g.rev.first), g.p("rim"), g.p("shadow"))
         },
         ModType.ZOOM_BLUR_POP to pv("""
     float dx = x + 0.5 - A.x; float dy = y + 0.5 - A.y;
     float4 o = float4(0.0);
     for (int i = 0; i < 20; i++) {
         float s = A.z * (1.0 + A.w * (float(i) / 19.0 - 0.35));
-        o += pm(A.x + dx / s, A.y + dy / s) * 0.05;
+        float a = B.z * A.w * (float(i) / 19.0 - 0.35);
+        float cs = cos(a); float sn = sin(a);
+        o += pm(A.x + (dx * cs - dy * sn) / s, A.y + (dx * sn + dy * cs) / s) * 0.05;
     }
     o.rgb = min(float3(o.a), o.rgb + B.y * o.a);
     return out4(o * B.x);""") { bKZoomV() },
@@ -324,23 +330,23 @@ float edgeAt(float px, float py, float r) {
     float r = B.y * cl1(abs(depth - B.x) * 1.7 - 0.12);
     float qx = A.x + dx / B.z; float qy = A.y + dy / B.z;
     if (r < 0.5) return out4(pm(qx, qy));
-    return out4(disc(qx, qy, r, 2.0));""") { bKRackV() },
+    return out4(disc(qx, qy, r, B.w));""") { bKRackV() },
         ModType.SOFTFOCUS_PULL to pv("""
     float4 own = pm(x + 0.5, y + 0.5);
     if (A.y <= 0.001) return out4(own);
     float4 b = disc(x + 0.5, y + 0.5, A.x, 0.0);
     float4 m = mix(own, b, A.y * 0.65);
-    m.rgb += b.rgb * (1.0 - m.rgb) * 0.55 * A.y;
-    return out4(m);""") { bKSoftV() },
+    m.rgb += b.rgb * cc.rgb * (1.0 - m.rgb) * A.z * A.y;
+    return out4(m);""", listOf("cc")) { bKSoftV() },
         ModType.MACRO_DEPTH to pv("""
     float dx = x + 0.5 - A.x; float dy = y + 0.5 - A.y;
-    float k = smoothstep(A.z, A.w, sqrt(dx * dx + dy * dy * 1.7));
+    float k = smoothstep(A.z, A.w, sqrt(dx * dx + dy * dy * B.w));
     if (B.x * k < 0.5) return out4(pm(x + 0.5, y + 0.5));
-    float4 o = disc(x + 0.5, y + 0.5, B.x * k, 7.0);
-    o.rgb *= 1.0 - 0.22 * k;
+    float4 o = disc(x + 0.5, y + 0.5, B.x * k, B.y);
+    o.rgb *= 1.0 - B.z * k;
     return out4(o);""") { bKMacroV() },
         ModType.TILTSHIFT_MINI to pv("""
-    float r = A.w * cl1((abs(y + 0.5 - A.x) - A.y) / A.z);
+    float r = A.w * cl1((abs((y + 0.5 - A.x) * B.w - (x + 0.5 - B.y) * B.z) - A.y) / A.z);
     float4 o = r < 0.5 ? pm(x + 0.5, y + 0.5) : disc(x + 0.5, y + 0.5, r, 0.0);
     if (o.a <= 0.002) return half4(0);
     float3 c = o.rgb / o.a;
@@ -352,7 +358,7 @@ float edgeAt(float px, float py, float r) {
     float k = smoothstep(0.3, 1.05, sqrt(dx * dx + dy * dy) / A.z);
     if (k <= 0.001) return out4(pm(x + 0.5, y + 0.5));
     float4 sum = float4(0.0); float ws = 0.0;
-    float arm = 0.09 * amt * k * sin(6.0 * turnsOf(dy, dx) * T + 7.0 * sqrt(dx * dx + dy * dy) / A.z - T * B.x);
+    float arm = B.w * amt * k * sin(B.z * turnsOf(dy, dx) * T + C.x * sqrt(dx * dx + dy * dy) / A.z - T * B.x);
     for (int i = 0; i < 20; i++) {
         float fi = float(i);
         float a = ((fi / 19.0 - 0.5) * A.w + B.y) * k;
@@ -376,25 +382,25 @@ float edgeAt(float px, float py, float r) {
         float d = max(length(q - off), length(q + off)) - r;
         float cov = cl1(0.5 - d);
         if (cov <= 0.0) continue;
-        float al = cov * a.w * (0.65 + 0.35 * smoothstep(-r * 0.22, 0.0, d));
+        float al = cov * a.w * (1.0 - rim + rim * smoothstep(-r * 0.22, 0.0, d));
         o = screen(o, b.w > 0.5 ? cd.rgb : cc.rgb, al);
     }
-    return out4(o);""", "uniform float4 pa[14];\nuniform float4 pb[14];\nuniform float4 cc;\nuniform float4 cd;\n") { g ->
+    return out4(o);""", "uniform float4 pa[14];\nuniform float4 pb[14];\nuniform float4 cc;\nuniform float4 cd;\nuniform float rim;\n") { g ->
             val (a, b) = g.bKEyesV()
             setFloatUniform("pa", a); setFloatUniform("pb", b)
-            color4("cc", g.col("color")); color4("cd", g.col("color2"))
+            setFloatUniform("rim", g.p("rim")); color4("cc", g.col("color")); color4("cd", g.col("color2"))
         },
         ModType.ANAMORPHIC_STREAKS to pv("""
     float px = x + 0.5; float py = y + 0.5;
     float sum = 0.0;
     for (int i = 0; i <= 40; i++) {
         float q = float(i - 20) / 21.0;
-        float4 c = pm(px + q * A.x, py);
+        float4 c = pm(px + q * A.x * B.y, py + q * A.x * B.z);
         float wt = 1.0 - abs(q);
         sum += wt * smoothstep(A.y, A.y + 0.2, lum(unp(c).rgb)) * c.a;
     }
-    float row = ghash(floor((py - B.x) / A.w), 9.0, 0.0);
-    float s = cl1(sum / 21.0 * A.z * (0.15 + 1.35 * row * row));
+    float row = ghash(floor(((py - B.x) * B.y - (px - B.w) * B.z) / A.w), 9.0, 0.0);
+    float s = cl1(sum / 21.0 * A.z * mix(0.6, 0.15 + 1.35 * row * row, C.x));
     float4 o = pm(px, py);
     if (s > 0.003) o = screen(o, clamp(cc.rgb + s * s * 0.5, 0.0, 1.0), s);
     return out4(o);""", listOf("cc")) { bKAnaV() },
@@ -406,7 +412,7 @@ float edgeAt(float px, float py, float r) {
         float4 sp0 = pts[k];
         float2 d = float2(px, py) - sp0.xy;
         if (abs(d.x) > len || abs(d.y) > len) continue;
-        float star = cl1(1.0 - length(d) / (wid * 3.5));
+        float star = cl1(1.0 - length(d) / (wid * B.z));
         star *= star;
         for (int j = 0; j < 4; j++) {
             if (float(j) >= A.x * 0.5) break;
@@ -431,14 +437,14 @@ float edgeAt(float px, float py, float r) {
         ModType.DIFFUSION_FILTER to pv("""
     float halo = 0.0;
     for (int i = 0; i < 24; i++) {
-        float m = mod(float(i), 2.0) < 0.5 ? A.x : A.x * 0.55;
+        float m = mod(float(i), 2.0) < 0.5 ? A.x : A.x * B.y;
         float2 q = tap(i) * m;
         float4 c = pm(x + 0.5 + q.x, y + 0.5 + q.y);
         halo += smoothstep(A.y, A.y + 0.3, lum(unp(c).rgb)) * c.a;
     }
     float s = cl1(halo / 24.0 * A.z * 0.6);
     float4 o = pm(x + 0.5, y + 0.5);
-    o.rgb += (o.a * float3(0.17, 0.17, 0.18) - o.rgb * 0.24) * A.w;
+    o.rgb += (o.a * float3(0.17, 0.17, 0.18) * B.x - o.rgb * 0.24) * A.w;
     o = screen(o, cc.rgb, s);
     return out4(o);""", listOf("cc")) { bKDiffV() },
     )
