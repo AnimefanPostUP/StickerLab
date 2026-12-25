@@ -47,7 +47,7 @@ CHOKER EAR_FLOWER
     private fun added(t: ModType) = VisualMod.create(t).copy(id = "m")
     private fun VisualMod.with(vararg kv: Pair<String, Float>) = copy(params = params + kv)
 
-    private val frames = intArrayOf(1, 3, 7, 11, 17, 22)
+    private val frames = intArrayOf(1, 3, 7, 11, 17, 23)
 
     private fun differs(a: VisualMod, b: VisualMod) = frames.any { !shot(a, it).contentEquals(shot(b, it)) }
 
