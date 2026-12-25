@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -300,16 +302,19 @@ private fun StepBar(
             // the handle: drag it to move the operation
             // (also with one operation: it can go to another Math / Vector card)
             var handle by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
-            Icon(
-                Icons.Filled.DragIndicator, "Drag to reorder, or onto another Math / Vector node to move it there", tint = dim,
-                modifier = Modifier.size(width = 13.dp, height = 20.dp).onGloballyPositioned { handle = it }.pointerInput(st) {
+            Row(
+                // (its finger: the canvas would pan with it and end the drag; the number is part of it, so there is more to hold)
+                Modifier.fillMaxHeight().widthIn(min = 20.dp).onGloballyPositioned { handle = it }.claimsCanvas().pointerInput(st) {
                     detectDragGestures(onDragStart = { start() }, onDragEnd = { end() }, onDragCancel = { end() }) { ch, d ->
                         ch.consume()
                         move(d, handle?.takeIf { it.isAttached }?.localToRoot(ch.position))
                     }
                 },
-            )
-            if (steps.size > 1) Text("${i + 1}", fontSize = 9.sp, color = dim, modifier = Modifier.width(10.dp))
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.DragIndicator, "Drag to reorder, or onto another Math / Vector node to move it there", tint = dim, modifier = Modifier.size(width = 13.dp, height = 20.dp))
+                if (steps.size > 1) Text("${i + 1}", fontSize = 9.sp, color = dim, modifier = Modifier.width(10.dp))
+            }
             val inline = row.inline?.let { k -> lay.ins.firstOrNull { it.key == k } }
             OpPicker(opProp, op, glyphs, if (inline != null) Modifier.width(52.dp) else Modifier.weight(1f), compact = inline != null) { v ->
                 ed.setParam(NodeGraph.key(n.id, "op$x"), v.toFloat(), false)
