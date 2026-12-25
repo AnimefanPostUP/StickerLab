@@ -94,6 +94,8 @@ uniform float2 tdl[$TENDRILS];
 // a number 0..8 in two of the colors' bytes (alpha 1: nothing is premultiplied away)
 half4 enc8(float v) { float q = floor(clamp(v / 8.0, 0.0, 1.0) * 65535.0 + 0.5); float hi = floor(q / 256.0); return half4(hi / 255.0, (q - hi * 256.0) / 255.0, 0.0, 1.0); }
 float dec8(float4 c) { float2 b = floor(c.rg * 255.0 + 0.5); return (b.x * 256.0 + b.y) / 65535.0 * 8.0; }
+uniform float4 nc1;
+uniform float4 nc2;
 float field(float x, float y) { return dec8(float4(content.eval(float2(clamp(x, 0.0, wh.x - 1.0) + 0.5 + wh.x, clamp(y, 0.0, wh.y - 1.0) + 0.5)))); }
 // Px.blur of the field along one axis (a box of radius r twice = a triangle over -2r..2r), at most 49 taps
 float line(float x, float y, float dx, float dy, float r) {
@@ -130,7 +132,9 @@ half4 main(float2 p) {
     float4 c = here(p);
     float ev = clamp(sobel(x, y) * 1.5 + line(x, y, 0.0, 1.0, A.x) * 3.0, 0.0, 1.0);
     if (ev < 0.01 && none(c)) return half4(0.0);
-    return o4(c.rgb * (1.0 - A.y) + hsv2rgb(fract((x - B.x) / u * 0.6 + (y - B.y) / u * 0.3 - A.z), 0.9, 1.0) * ev, max(c.a, ev));
+    float ph = fract((x - B.x) / u * 0.6 + (y - B.y) / u * 0.3 - A.z);
+    float3 neon = B.z > 1.5 ? mix(nc1.rgb, nc2.rgb, 0.5 + 0.5 * sin(T * ph)) : (B.z > 0.5 ? nc1.rgb : hsv2rgb(ph, 0.9, 1.0));
+    return o4(c.rgb * (1.0 - A.y) + neon * ev, max(c.a, ev));
 }"""
 
     fun sources() = mapOf("relight across" to RELIGHT_ACROSS, "relight down" to RELIGHT_DOWN, "relight" to RELIGHT_LIGHT, "neon edges" to EDGES, "neon edges across" to ACROSS, "neon edges glow" to NEON)
@@ -139,7 +143,10 @@ half4 main(float2 p) {
         rs.setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
         rs.setFloatUniform("u", g.u)
         rs.setFloatUniform("A", max(1, (g.p("width") * 0.012f * g.u).roundToInt()).toFloat(), g.p("dark"), g.fr(g.sp * g.t), 0f)
-        rs.setFloatUniform("B", g.frame.left, g.frame.top, 0f, 0f)
+        rs.setFloatUniform("B", g.frame.left, g.frame.top, g.i("look").toFloat(), 0f)
+        for ((name, key) in listOf("nc1" to "a", "nc2" to "b")) g.col(key).let { c ->
+            rs.setFloatUniform(name, ((c shr 16) and 0xFF) / 255f, ((c shr 8) and 0xFF) / 255f, (c and 0xFF) / 255f, 1f)
+        }
     }
 
     /** Neon edges of [g]'s layer, a pack whose left half is the picture; null = the shaders do not compile here. */

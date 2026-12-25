@@ -73,9 +73,11 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
     float3 nv = nrmAt(x, y, A.x, A.x);
     float d = sdiff(nv, A.y); float s = sspec(nv, A.y, 30.0);
     float tone = clamp(0.15 + 0.6 * d + 0.35 * (lum(c.rgb) - 0.5), 0.0, 1.0);
-    float3 gold = grad3(tone, float3(92.0, 58.0, 0.0) / 255.0, float3(212.0, 160.0, 23.0) / 255.0, float3(255.0, 241.0, 176.0) / 255.0);
-    return o4(mx(c.rgb, gold + float3(s, s, s * 0.8), amt), c.a);""", HELP) { g ->
+    float3 gold = grad3(tone, c1.rgb, c2.rgb, c3.rgb);
+    return o4(mx(c.rgb, gold + float3(s, s, s * 0.8), amt), c.a);""", HELP + "uniform float4 c1;\nuniform float4 c2;\nuniform float4 c3;\n") { g ->
             f4("A", bevelPx(g), lightDeg(g))
+            val tones = METALS[g.i("metal").coerceIn(0, METALS.size - 1)]
+            color4("c1", tones[0]); color4("c2", tones[1]); color4("c3", tones[2])
         }, outside = false) { capOf(bevelPx(this)) },
 
         ModType.BRUSHED_METAL to DistPort(Port("""
@@ -83,6 +85,11 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
     if (none(c)) return half4(0);
     float rx = x - frameOrg.x; float ry = y - frameOrg.y;
     float along = rx * A.y + ry * A.z; float across = -rx * A.z + ry * A.y;
+    if (B.x > 0.5) {
+        float dc = length(float2(x - ctr.x, y - ctr.y));
+        float rnd = abs(turnsOf(y - ctr.y, x - ctr.x) - 0.5) * T * rad;
+        if (B.x < 1.5) { along = dc; across = rnd; } else { along = rnd; across = dc; }
+    }
     float streak = gnoise(along / u * 3.0, across / u * 160.0, 0.0) * 0.7 + ghash(tr(across), 0.0, 3.0) * 0.3;
     float3 nv = nrmAt(x, y, A.x, A.x);
     float d = sdiff(nv, -120.0);
@@ -92,6 +99,7 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
     return o4(mx(c.rgb, v * c1.rgb, amt), c.a);""", HELP + "uniform float4 c1;\n") { g ->
             val a = Math.toRadians(g.p("angle").toDouble())
             f4("A", bevelPx(g), Math.cos(a).toFloat(), Math.sin(a).toFloat(), g.bounds.height() + 1f)
+            f4("B", g.i("brush").toFloat())
             color4("c1", g.col("tint"))
         }, outside = false) { capOf(bevelPx(this)) },
 
@@ -99,10 +107,10 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
     float4 c = here(p);
     if (none(c)) return half4(0);
     float3 nv = nrmAt(x, y, A.x, A.x);
-    float k = 0.55 + 0.6 * sdiff(nv, A.y); float s = sspec(nv, A.y, 45.0) * 0.9;
+    float k = 0.55 + 0.6 * sdiff(nv, A.y); float s = sspec(nv, A.y, A.w) * A.z;
     float3 b0 = sat(c.rgb, 1.2);
     return o4(mx(c.rgb, b0 * k + s, amt), c.a);""", HELP) { g ->
-            f4("A", bevelPx(g, 0.1f), lightDeg(g))
+            f4("A", bevelPx(g, 0.1f), lightDeg(g), 1.8f * g.p("shine"), 45f * g.p("gloss"))
         }, outside = false) { capOf(bevelPx(this, 0.1f)) },
 
         ModType.CLAY to DistPort(Port("""
@@ -112,14 +120,17 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
     nv.x += (gnoise(x / u * 30.0, y / u * 30.0, 0.0) - 0.5) * A.z;
     nv.y += (gnoise(x / u * 30.0, y / u * 30.0, 9.0) - 0.5) * A.z;
     float d = sdiff(nv, A.y);
-    float fd = length(float2(x - B.x, y - B.y));
-    float pr = 0.05 * sin(fd / (0.005 * u) * T) * exp(-fd / (0.07 * u));
+    float pr = 0.0;
+    for (int q = 0; q < 6; q++) {
+        if (float(q) >= A.w) break;
+        float fd = length(float2(x, y) - spot[q]);
+        pr += 0.05 * sin(fd / (0.005 * u) * T) * exp(-fd / (0.07 * u));
+    }
     float k = 0.5 + 0.6 * d + pr;
     float3 b0 = sat(c.rgb, 0.85);
-    return o4(mx(c.rgb, float3(b0.r * k + 0.03, b0.g * k + 0.03, b0.b * k), amt), c.a);""", HELP) { g ->
-            val bnd = g.bounds
-            f4("A", bevelPx(g, 0.1f), lightDeg(g), g.p("bumps") * 0.6f)
-            f4("B", bnd.left + bnd.width() * (0.25f + 0.5f * g.hash(1)), bnd.top + bnd.height() * (0.25f + 0.5f * g.hash(2)))
+    return o4(mx(c.rgb, float3(b0.r * k + 0.03, b0.g * k + 0.03, b0.b * k), amt), c.a);""", HELP + "uniform float2 spot[6];\n") { g ->
+            f4("A", bevelPx(g, 0.1f), lightDeg(g), g.p("bumps") * 0.6f, g.i("prints").toFloat())
+            setFloatUniform("spot", g.printSpots())
         }, outside = false) { capOf(bevelPx(this, 0.1f)) },
 
         ModType.HARD_CANDY to DistPort(Port("""
@@ -129,12 +140,17 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
     float3 nv = nrmAt(x, y, A.x, A.x);
     float s = sspec(nv, -135.0, 70.0) * 1.2 + sspec(nv, 45.0, 20.0) * 0.15;
     float dd = length(float2(x - ctr.x, y - ctr.y));
-    float stripe = sm(0.4, 0.6, 0.5 + 0.5 * sin(T * (turnsOf(y - ctr.y, x - ctr.x) * A.z + dd / (0.15 * u) - sp * t)));
+    float run = turnsOf(y - ctr.y, x - ctr.x) * A.z + dd / (0.15 * u);
+    if (A.w > 2.5) run = (x - ctr.x + y - ctr.y) / (0.9 * u) * A.z;
+    else if (A.w > 1.5) run = turnsOf(y - ctr.y, x - ctr.x) * A.z;
+    else if (A.w > 0.5) run = dd / (0.9 * u) * A.z;
+    float stripe = sm(0.4, 0.6, 0.5 + 0.5 * sin(T * (run - sp * t)));
     float3 b0 = sat(c.rgb, 1.35);
     float k = 0.65 + 0.5 * hg;
-    float3 body = mix(clamp(b0 * k, 0.0, 1.0), float3(1.0), clamp(stripe * A.y * 0.75, 0.0, 1.0));
-    return o4(body + s, c.a);""", HELP) { g ->
-            f4("A", bevelPx(g, 0.12f), g.p("stripes"), g.i("count").toFloat())
+    float3 body = mix(clamp(b0 * k, 0.0, 1.0), c1.rgb, clamp(stripe * A.y * 0.75, 0.0, 1.0));
+    return o4(body + s, c.a);""", HELP + "uniform float4 c1;\n") { g ->
+            f4("A", bevelPx(g, 0.12f), g.p("stripes"), g.i("count").toFloat(), g.i("swirl").toFloat())
+            color4("c1", g.col("stripe"))
         }, outside = false) { capOf(bevelPx(this, 0.12f)) },
 
         ModType.GUMMY to DistPort(Port("""
@@ -142,39 +158,46 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
     if (none(c)) return half4(0);
     float hg = hbl(x, y, A.x);
     float3 nv = nrmAt(x, y, A.x, A.x);
-    float s = sspec(nv, -135.0, 50.0) * 0.8;
+    float s = sspec(nv, A.w, 50.0) * 0.8;
     float3 b0 = sat(c.rgb, 1.3); float k = 0.7 + 0.45 * hg;
     float grain = ghash(x, y, 2.0) > 1.0 - A.z * 0.25 ? 0.35 : 0.0;
     float a = c.a * (1.0 - A.y * (0.3 + 0.6 * hg));
     return o4(b0 * k + s + grain, a);""", HELP) { g ->
-            f4("A", bevelPx(g, 0.12f), g.p("clear"), g.p("sugar"))
+            f4("A", bevelPx(g, 0.12f), g.p("clear"), g.p("sugar"), lightDeg(g))
         }, outside = false) { capOf(bevelPx(this, 0.12f)) },
 
         ModType.WOOD to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
-    float dd = sqrt((x - B.x) * (x - B.x) * 0.25 + (y - B.y) * (y - B.y) * 4.0);
-    float v = fract(dd / A.x + 0.8 * gnoise(x / u * 2.0, y / u * 8.0, 0.0));
-    float fine = gnoise(x / u * 4.0, y / u * 120.0, 5.0);
-    float3 wood = grad3(clamp(0.3 + 0.45 * v * v + 0.25 * fine, 0.0, 1.0), float3(93.0, 58.0, 26.0) / 255.0, float3(160.0, 104.0, 58.0) / 255.0, float3(226.0, 176.0, 122.0) / 255.0);
+    float gx = ctr.x + (x - ctr.x) * B.z + (y - ctr.y) * B.w;
+    float gy = ctr.y - (x - ctr.x) * B.w + (y - ctr.y) * B.z;
+    float dd = sqrt((gx - B.x) * (gx - B.x) * 0.25 + (gy - B.y) * (gy - B.y) * 4.0);
+    float v = fract(dd / A.x + 0.8 * gnoise(gx / u * 2.0, gy / u * 8.0, 0.0));
+    float fine = gnoise(gx / u * 4.0, gy / u * 120.0, 5.0);
+    float3 wood = grad3(clamp(0.3 + 0.45 * v * v + 0.25 * fine, 0.0, 1.0), c1.rgb, c2.rgb, c3.rgb);
     float k = (0.55 + 0.6 * lum(c.rgb)) * (0.8 + 0.3 * sdiff(nrmAt(x, y, A.y, A.y), -135.0));
-    return o4(mx(c.rgb, wood * k, amt), c.a);""", HELP) { g ->
+    return o4(mx(c.rgb, wood * k, amt), c.a);""", HELP + "uniform float4 c1;\nuniform float4 c2;\nuniform float4 c3;\n") { g ->
             val bnd = g.bounds
             f4("A", (0.01f + g.p("size") * 0.06f) * g.u, bevelPx(g))
-            f4("B", bnd.left - bnd.width() * (0.3f + g.hash(3) * 0.5f), bnd.top + bnd.height() * g.hash(4))
+            val a = Math.toRadians(g.p("angle").toDouble())
+            f4("B", bnd.left - bnd.width() * (0.3f + g.hash(3) * 0.5f), bnd.top + bnd.height() * g.hash(4), Math.cos(a).toFloat(), Math.sin(a).toFloat())
+            val tones = WOODS[g.i("kind").coerceIn(0, WOODS.size - 1)]
+            color4("c1", tones[0]); color4("c2", tones[1]); color4("c3", tones[2])
         }, outside = false) { capOf(bevelPx(this)) },
 
         ModType.MARBLE to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
-    float v = abs(sin(T * ((x * 0.7 + y * 0.3) / A.x + 2.0 * pfbm(x / (A.x * 0.6), y / (A.x * 0.6), 0.0))));
-    float vein = pow(max(1.0 - v, 0.0), 10.0);
-    float3 base = mix(c1.rgb, float3(94.0, 94.0, 102.0) / 255.0, vein * 0.9);
+    float v = abs(sin(T * ((x * B.x + y * B.y) / A.x + 2.0 * pfbm(x / (A.x * 0.6), y / (A.x * 0.6), 0.0))));
+    float vein = pow(max(1.0 - v, 0.0), A.z);
+    float3 base = mix(c1.rgb, c2.rgb, vein * 0.9);
     float3 nv = nrmAt(x, y, A.y, A.y);
     float k = (0.6 + 0.45 * lum(c.rgb)) * (0.85 + 0.2 * sdiff(nv, -135.0)); float s = sspec(nv, -135.0, 60.0) * 0.5;
-    return o4(mx(c.rgb, base * k + s, amt), c.a);""", HELP + "uniform float4 c1;\n") { g ->
-            f4("A", (0.08f + g.p("size") * 0.4f) * g.u, bevelPx(g))
-            color4("c1", g.col("tint"))
+    return o4(mx(c.rgb, base * k + s, amt), c.a);""", HELP + "uniform float4 c1;\nuniform float4 c2;\n") { g ->
+            f4("A", (0.08f + g.p("size") * 0.4f) * g.u, bevelPx(g), 10f / g.p("veins"))
+            val a = Math.toRadians(g.p("angle").toDouble()); val ca = Math.cos(a).toFloat(); val sa = Math.sin(a).toFloat()
+            f4("B", 0.7f * ca - 0.3f * sa, 0.3f * ca + 0.7f * sa)
+            color4("c1", g.col("tint")); color4("c2", g.col("vein"))
         }, outside = false) { capOf(bevelPx(this)) },
 
         ModType.FELT to DistPort(Port("""
@@ -198,9 +221,9 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
     bool st = A.z > 0.5 && abs(d - A.y) < 0.004 * u && fract((x + y) / (0.02 * u)) < 0.6;
     if (st) return o4(c1.rgb, c1.a);
     return o4(float3(c.r * k * 0.85, c.g * k * 0.82, c.b * k * 0.8), c.a);""", HELP + "uniform float4 c1;\n") { g ->
-            f4("A", (0.006f + g.p("size") * 0.03f) * g.u, 0.025f * g.u, b(g.p("stitch") > 0.5f))
+            f4("A", (0.006f + g.p("size") * 0.03f) * g.u, 0.025f * g.u * g.p("inset"), b(g.p("stitch") > 0.5f))
             color4("c1", g.col("thread"))
-        }, outside = false) { 0.025f * u * 2f },
+        }, outside = false) { 0.025f * u * p("inset") * 2f },
 
         ModType.ENAMEL_PIN to DistPort(Port("""
     float4 c = here(p);
@@ -233,9 +256,9 @@ float pedge(float x, float y) {
     float4 c = here(p);
     if (none(c)) return half4(0);
     float3 nv = nrmAt(x, y, A.x, A.x * 0.6);
-    float k = 0.4 + 0.75 * sdiff(nv, A.y); float s = sspec(nv, A.y, 25.0) * 0.85;
+    float k = 0.4 + 0.75 * sdiff(nv, A.y); float s = sspec(nv, A.y, A.w) * A.z;
     return o4(mx(c.rgb, c.rgb * k + s, amt), c.a);""", HELP) { g ->
-            f4("A", 3f + g.p("bevel") * 0.4f * g.rad, lightDeg(g))
+            f4("A", 3f + g.p("bevel") * 0.4f * g.rad, lightDeg(g), 1.7f * g.p("shine"), 25f * g.p("gloss"))
         }, outside = false) { capOf(3f + p("bevel") * 0.4f * rad) },
 
         ModType.WET_GLOSS to DistPort(Port("""
@@ -268,13 +291,13 @@ float pedge(float x, float y) {
     if (none(c)) return half4(0);
     float hg = hbl(x, y, A.x);
     float rim = 1.0 - hg;
-    float3 irid = hsv2rgb(hg * 1.5 + 0.4 * gnoise(x / u * 4.0, y / u * 4.0, 0.0) - sp * t, 0.55, 1.0);
+    float3 irid = hsv2rgb(hg * A.z + 0.4 * gnoise(x / u * 4.0, y / u * 4.0, 0.0) - sp * t, 0.55, 1.0);
     float3 nv = nrmAt(x, y, A.x, A.x * 0.5);
     float s = sspec(nv, -130.0, 40.0);
     float3 body = mix(mix(c.rgb, float3(1.0), 0.2), irid, clamp(0.35 + 0.5 * rim, 0.0, 1.0));
     float a = c.a * clamp((1.0 - A.y) + A.y * (0.15 + 0.85 * rim * rim) + s, 0.0, 1.0);
     return o4(body + s, a);""", HELP) { g ->
-            f4("A", 2f + 0.5f * g.rad, g.p("clear"))
+            f4("A", 2f + 0.5f * g.rad, g.p("clear"), 1.5f * g.p("bands"))
         }, outside = false) { capOf(2f + 0.5f * rad) },
 
         ModType.POWER_AURA to DistPort(Port("""

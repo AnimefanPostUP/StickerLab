@@ -1,6 +1,7 @@
 package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.anim.GpuGen.Port
+import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.data.ModType
@@ -33,6 +34,15 @@ float candyHue(float i) {
 
     private const val PAL = H + "uniform float4 pal[8];\n"
 
+    /** [wavePhase] of the two wave effects: C.x = shape, C.y = spokes. */
+    private const val WAVE = H + """
+float wph(float x, float y) {
+    if (C.x > 1.5) return turnsOf(y - ctr.y, x - ctr.x) * C.y;
+    if (C.x > 0.5) return length(float2(x - ctr.x, y - ctr.y)) / A.z;
+    return (x * A.x + y * A.y) / A.z;
+}
+"""
+
     private fun rad(deg: Float) = Math.toRadians(deg.toDouble())
 
     val RECOLORS: Map<ModType, Port> = mapOf(
@@ -50,16 +60,20 @@ float candyHue(float i) {
         },
         ModType.COLOR_POP to Port("""
     float3 h = rgb2hsv(c.rgb);
-    float keep = (1.0 - smoothstep(A.y, A.y + A.z, hueDist(h.x, A.x))) * smoothstep(0.08, 0.2, h.y);
+    float near = 1.0 - smoothstep(A.y, A.y + A.z, hueDist(h.x, A.x));
+    if (B.x > 0.5) near = max(near, 1.0 - smoothstep(A.y, A.y + A.z, hueDist(h.x, B.y)));
+    float keep = near * smoothstep(0.08, 0.2, h.y);
     return float4(sat(c.rgb, 1.0 - A.w * (1.0 - keep)), c.a);""", H) { g ->
             val target = g.fr(g.hsv(g.col("color"), FloatArray(3))[0] + g.sp * g.t)
             f4("A", target, g.p("tolerance"), g.p("soft") * 0.3f + 0.01f, g.amt)
+            f4("B", b(g.p("two") > 0.5f), g.fr(g.hsv(g.col("color2"), FloatArray(3))[0] + g.sp * g.t))
         },
         ModType.HUE_WAVE to Port("""
-    return float4(hueRot(c.rgb, B.x * sin(T * ((x * A.x + y * A.y) / A.z - A.w))), c.a);""", H) { g ->
+    return float4(hueRot(c.rgb, B.x * sin(T * (wph(x, y) - A.w))), c.a);""", WAVE) { g ->
             val a = rad(g.p("angle"))
             f4("A", cos(a).toFloat(), sin(a).toFloat(), g.p("length") * g.u, g.sp * g.t)
             f4("B", g.amt)
+            f4("C", g.i("shape").toFloat(), waveSpokes(g.p("length")).toFloat())
         },
         ModType.SAT_PULSE to Port("""
     return float4(sat(c.rgb, A.x), c.a);""", H) { g ->
@@ -106,8 +120,11 @@ float candyHue(float i) {
         },
         ModType.LUMA_RAINBOW to Port("""
     float l = lum(c.rgb);
-    return float4(mixRgb(c.rgb, hsv2rgb(l * A.x - A.y, 0.85, 0.35 + 0.65 * l), A.z), c.a);""", H) { g ->
+    float q = l * A.x - A.y;
+    float hue = B.y < 0.999 ? B.x + B.y * (1.0 - abs(fract(q) * 2.0 - 1.0)) : B.x + q;
+    return float4(mixRgb(c.rgb, hsv2rgb(hue, 0.85, 0.35 + 0.65 * l), A.z), c.a);""", H) { g ->
             f4("A", g.i("bands").coerceAtLeast(1).toFloat(), g.sp * g.t, g.amt)
+            f4("B", g.p("start") / 360f, g.p("spread"))
         },
         ModType.LIGHT_INVERT to Port("""
     float d = (1.0 - 2.0 * lum(c.rgb)) * A.x;
@@ -123,7 +140,7 @@ float candyHue(float i) {
             val k = g.i("colors").coerceIn(2, 8); val st = g.step(g.n)
             val pal = FloatArray(32)
             for (j in 0 until k) {
-                val col = g.fromHsv(g.hash(st, j, 3), 0.55f + 0.4f * g.hash(st, j, 5), 0.25f + 0.75f * j / (k - 1f))
+                val col = g.shuffleColor(g.i("set"), st, j, k)
                 pal[j * 4] = g.rf(col); pal[j * 4 + 1] = g.gf(col); pal[j * 4 + 2] = g.bf(col); pal[j * 4 + 3] = 1f
             }
             setFloatUniform("pal", pal)
@@ -143,20 +160,34 @@ float candyHue(float i) {
             f4("A", (if (g.sp == 0) 0 else g.step(g.n * 6)).toFloat(), g.amt)
         },
         ModType.HUE_AROUND to Port("""
-    return float4(hueRot(c.rgb, A.x * 360.0 * turnsOf(y - ctr.y, x - ctr.x) + 360.0 * A.y), c.a);""", H) { g ->
-            f4("A", g.amt, g.sp * g.t)
+    return float4(hueRot(c.rgb, A.x * 360.0 * turnsOf(y - ctr.y, x - ctr.x) * A.z + 360.0 * A.y), c.a);""", H) { g ->
+            f4("A", g.amt, g.sp * g.t, g.i("arms").coerceAtLeast(1).toFloat())
         },
         ModType.HUE_CHECKER to Port("""
-    if (mod(floor(x / A.x) + floor(y / A.x) + A.y, 2.0) < 0.5) return c;
+    float cell = floor(x / A.x) + floor(y / A.x);
+    if (B.x > 2.5) cell = floor(length(float2(x - ctr.x, y - ctr.y)) / A.x);
+    else if (B.x > 1.5) cell = floor((x + y) * 0.7071 / A.x) + floor((x - y) * 0.7071 / A.x);
+    else if (B.x > 0.5) cell = floor((x * B.y + y * B.z) / A.x);
+    if (mod(cell + A.y, 2.0) < 0.5) return c;
     return float4(hueRot(c.rgb, A.z), c.a);""", H) { g ->
             val flip = g.step(g.n * 2) % 2 * (if (g.sp == 0) 0 else 1)
             f4("A", (0.03f + g.p("size") * 0.3f) * g.u, flip.toFloat(), g.amt)
+            val a = rad(g.p("angle"))
+            f4("B", g.i("shape").toFloat(), cos(a).toFloat(), sin(a).toFloat())
         },
         ModType.COLOR_FOCUS to Port("""
-    float d = length(float2(x - ctr.x, y - ctr.y));
-    return float4(sat(c.rgb, 1.0 - A.z * smoothstep(A.x, A.x + A.y, d)), c.a);""", H) { g ->
+    float2 q = float2(x - ctr.x, y - ctr.y);
+    float d = length(q);
+    if (B.x > 3.5) d = abs(q.x);
+    else if (B.x > 2.5) d = abs(q.y);
+    else if (B.x > 1.5) d = (abs(q.x) + abs(q.y)) * 0.7071;
+    else if (B.x > 0.5) d = max(abs(q.x), abs(q.y));
+    float k = smoothstep(A.x, A.x + A.y, d);
+    if (B.y > 0.5) k = 1.0 - k;
+    return float4(sat(c.rgb, 1.0 - A.z * k), c.a);""", H) { g ->
             val r0 = (0.05f + g.p("radius")) * g.rad * (if (g.sp == 0) 1f else 0.75f + 0.25f * cos(TAU * g.sp * g.t))
             f4("A", r0, r0 * (0.05f + g.p("soft") * 1.5f), g.amt)
+            f4("B", g.i("shape").toFloat(), b(g.p("invert") > 0.5f))
         },
         ModType.HUE_CELLS to Port("""
     float3 o = vor(x, y, A.x, 0.0);
@@ -164,11 +195,13 @@ float candyHue(float i) {
             f4("A", (0.04f + g.p("size") * 0.4f) * g.u, g.amt, g.sp * g.t)
         },
         ModType.BRIGHT_WAVE to Port("""
-    float d = B.x * 0.45 * sin(T * ((x * A.x + y * A.y) / A.z - A.w));
-    return float4(clamp(c.rgb + d, 0.0, 1.0), c.a);""", H) { g ->
+    float d = B.x * 0.45 * sin(T * (wph(x, y) - A.w));
+    return float4(clamp(c.rgb + d * tc.rgb, 0.0, 1.0), c.a);""", WAVE + "uniform float4 tc;\n") { g ->
             val a = rad(g.p("angle"))
             f4("A", cos(a).toFloat(), sin(a).toFloat(), g.p("length") * g.u, g.sp * g.t)
             f4("B", g.amt)
+            f4("C", g.i("shape").toFloat(), waveSpokes(g.p("length")).toFloat())
+            color4("tc", g.col("tint"))
         },
 
         // ---- filterFx ----
@@ -182,9 +215,10 @@ float candyHue(float i) {
         },
         ModType.CYANOTYPE to Port("""
     float f = clamp(pow(lum(c.rgb), 0.9) + (ghash(floor(x / 2.0), floor(y / 2.0), 0.0) - 0.5) * A.x, 0.0, 1.0);
-    float3 tgt = mix(float3(11.0, 42.0, 91.0) / 255.0, float3(232.0, 241.0, 248.0) / 255.0, f);
+    float3 tgt = mix(B.rgb, C.rgb, f);
     return float4(mixRgb(c.rgb, tgt, A.y), c.a);""", H) { g ->
             f4("A", g.p("grain") * 0.12f, g.amt)
+            color4("B", g.col("dark")); color4("C", g.col("light"))
         },
         ModType.TWO_STRIP to Port("""
     float gb = (c.g + c.b) * 0.5;
@@ -199,7 +233,7 @@ float candyHue(float i) {
         0.1 + 0.75 * mix(l, c.g, 0.7) + g0,
         0.12 + 0.7 * mix(l, c.b, 0.7) + g0), 0.0, 1.0);
     return float4(mixRgb(c.rgb, mixRgb(base, B.rgb, 0.18), A.y), c.a);""", H) { g ->
-            color4("B", g.fromHsv(g.hash(1, 2) + 0.08f * sin(TAU * g.sp * g.t), 0.5f, 1f))
+            color4("B", g.fromHsv(g.hash(1, 2) + 0.08f * sin(TAU * g.sp * g.t) + g.p("cast") / 360f, 0.5f, 1f))
             f4("A", g.step(12).toFloat(), g.amt)
         },
         ModType.NIGHT_CITY to Port("""
@@ -210,7 +244,9 @@ float candyHue(float i) {
         },
         ModType.BW_FILM to Port("""
     float v = clamp((lum(c.rgb) - 0.5) * A.x + 0.5 + (ghash(floor(x / A.w), floor(y / A.w), A.z) - 0.5) * A.y, 0.0, 1.0);
-    return float4(v, v, v, c.a);""", H) { g ->
+    return float4(clamp(v * B.rgb, 0.0, 1.0), c.a);""", H) { g ->
+            val tn = BW_TONES[g.i("tone").coerceIn(0, BW_TONES.size - 1)]
+            f4("B", tn[0], tn[1], tn[2])
             val fr0 = if (g.sp == 0) 0 else g.step(g.n)
             f4("A", 1f + g.p("contrast") * 1.5f, g.p("grain") * 0.3f, fr0.toFloat(), (g.u / 300f).coerceAtLeast(1f))
         },
@@ -239,9 +275,11 @@ float candyHue(float i) {
         },
         ModType.GOLDEN_HOUR to Port("""
     float k = clamp(0.5 + ((x - ctr.x) * A.x + (y - ctr.y) * A.y) / (rad * 2.5), 0.0, 1.0) * A.z;
-    float3 o = float3(c.r * (1.0 + 0.15 * A.z) + 0.2 * k, c.g * (1.0 + 0.02 * A.z) + 0.1 * k, c.b * (1.0 - 0.22 * A.z));
+    float3 o = c.rgb * (1.0 + C.rgb * A.z) + B.rgb * k;
     return float4(clamp(o, 0.0, 1.0), c.a);""", H) { g ->
-            val a = rad(g.p("angle"))
+            val tn = SUN_TONES[g.i("tone").coerceIn(0, SUN_TONES.size - 1)]
+            f4("B", tn[0], tn[1], tn[2]); f4("C", tn[3], tn[4], tn[5])
+            val a = rad(g.p("angle") + 360f * g.sp * g.t)
             f4("A", cos(a).toFloat(), sin(a).toFloat(), g.amt)
         },
         ModType.MOONLIGHT to Port("""
@@ -251,9 +289,11 @@ float candyHue(float i) {
             f4("A", g.amt)
         },
         ModType.TERMINAL_GREEN to Port("""
-    float l = lum(c.rgb) * (1.0 - A.x * (mod(floor(y / A.y), 2.0) < 0.5 ? 1.0 : 0.0));
+    float along = B.x > 1.5 ? x + y : (B.x > 0.5 ? x : y);
+    float l = lum(c.rgb) * (1.0 - A.x * (mod(floor(along / A.y - B.y), 2.0) < 0.5 ? 1.0 : 0.0));
     return float4(mixRgb(c.rgb, clamp(float3(l * 0.2, 0.1 + l, l * 0.35), 0.0, 1.0), A.z), c.a);""", H) { g ->
-            f4("A", g.p("lines") * 0.5f, (g.u / 160f).coerceAtLeast(2f), g.amt)
+            f4("A", g.p("lines") * 0.5f, (g.u / 160f).coerceAtLeast(2f) * g.p("gap"), g.amt)
+            f4("B", g.i("dir").toFloat(), 2f * g.sp * g.t)
         },
         ModType.LOFI to Port("""
     float nz = (ghash(floor(x / 2.0), floor(y / 2.0), A.x) - 0.5) * 0.1;
@@ -264,10 +304,10 @@ float candyHue(float i) {
         ModType.LOW_KEY to Port("""
     float l = lum(c.rgb);
     float k = clamp((l - 0.5) * 1.8 + 0.35, 0.0, 1.0);
-    float fall = 1.0 - 0.7 * smoothstep(0.2 * rad, 1.4 * rad, length(float2(x - ctr.x, y - ctr.y)));
+    float fall = 1.0 - A.z * smoothstep(0.2 * rad * A.y, 1.4 * rad * A.y, length(float2(x - ctr.x, y - ctr.y)));
     float f = k * fall / (l + 0.02);
     return float4(mixRgb(c.rgb, clamp(c.rgb * f, 0.0, 1.0), A.x), c.a);""", H) { g ->
-            f4("A", g.amt)
+            f4("A", g.amt, g.p("size"), 1f - g.p("floor"))
         },
         ModType.NEGATIVE_FILM to Port("""
     float3 tgt = clamp(float3((1.0 - c.r) * 0.95 + 0.05, (1.0 - c.g) * 0.7 + 0.05, (1.0 - c.b) * 0.5 + 0.04), 0.0, 1.0);

@@ -544,10 +544,15 @@ fun Effects.selfMosaic(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val tint = m.p("amount")
     val spin = 360f * m.i("speed") * ctx.t
     val mat = Matrix()
+    val layout = m.i("layout")
+    val tilt = m.p("tilt") * 180f
     var any = false
+    var row = 0
     var y = b.top + cs / 2
     while (y < b.bottom) {
-        var x = b.left + cs / 2
+        // offset rows: every other one half a tile to the right (one tile more at the left)
+        var x = b.left + cs / 2 - (if (layout == 1 && row % 2 == 1) cs / 2 else 0f)
+        var col = 0
         while (x < b.right) {
             val v = Px.at(px, w, h, x.toInt(), y.toInt())
             if (Px.a(v) > 60) {
@@ -563,17 +568,31 @@ fun Effects.selfMosaic(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
                 mat.reset()
                 mat.postTranslate(-ctx.center.x, -ctx.center.y)
                 mat.postScale(k, k)
-                if (spin != 0f) mat.postRotate(spin)
+                // checkerboard: every other tile turns the other way
+                val own = if (layout == 2 && (row + col) % 2 == 1) -spin else spin
+                val turn = if (tilt > 0f) own + (hash01(col, row, 41) - 0.5f) * tilt else own
+                if (turn != 0f) mat.postRotate(turn)
                 mat.postTranslate(x, y)
                 ctx.layer.draw(c, mat, paint)
             }
             x += cs
+            col++
         }
         y += cs
+        row++
     }
     paint.colorFilter = null
     return if (any) Effects.Out.DRAWN_NO_CLIP else Effects.Out.NONE
 }
+
+/** The thermal camera's color scales, cold to hot (seven colors each). */
+private val HEAT_PALETTES: List<IntArray> = listOf(
+    longArrayOf(0xFF000010, 0xFF2A0A8C, 0xFF8F0FA6, 0xFFE0303A, 0xFFFF8A00, 0xFFFFE04D, 0xFFFFFFFF),
+    longArrayOf(0xFF10007A, 0xFF0060FF, 0xFF00D0D0, 0xFF20C830, 0xFFF5E800, 0xFFFF6A00, 0xFFE00000),
+    longArrayOf(0xFF000000, 0xFF2B2B2B, 0xFF555555, 0xFF808080, 0xFFAAAAAA, 0xFFD4D4D4, 0xFFFFFFFF),
+    longArrayOf(0xFFFFFFFF, 0xFFD4D4D4, 0xFFAAAAAA, 0xFF808080, 0xFF555555, 0xFF2B2B2B, 0xFF000000),
+    longArrayOf(0xFF001018, 0xFF003A6B, 0xFF00708F, 0xFF10A890, 0xFF6BD86B, 0xFFD8F060, 0xFFFFFFE0),
+).map { a -> IntArray(a.size) { a[it].toInt() } }
 
 fun Effects.vision(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val kind = m.i("kind")
@@ -581,7 +600,7 @@ fun Effects.vision(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val nz = m.p("noise")
     val sp = m.i("speed")
     val step = if (sp == 0) 0 else floor(ctx.t * sp).toInt()
-    val heat = intArrayOf(0xFF000010.toInt(), 0xFF2A0A8C.toInt(), 0xFF8F0FA6.toInt(), 0xFFE0303A.toInt(), 0xFFFF8A00.toInt(), 0xFFFFE04D.toInt(), 0xFFFFFFFF.toInt())
+    val heat = HEAT_PALETTES[m.i("palette").coerceIn(0, HEAT_PALETTES.size - 1)]
     if (this is GpuEffects) GpuPixelOps.vision(kind, amt, nz, step, heat, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         val blurL = if (kind == 2) Px.blur(Px.lums(src, true), w, h, 3) else null

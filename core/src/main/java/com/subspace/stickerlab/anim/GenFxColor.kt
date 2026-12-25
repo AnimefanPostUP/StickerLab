@@ -12,8 +12,53 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+/** The phase of a wave at a pixel in waves: 0 stripes along (ca, sa), 1 rings, 2 spokes around the anchor ([len] px). */
+private fun Gx.wavePhase(shape: Int, x: Int, y: Int, ca: Float, sa: Float, len: Float, spokes: Int): Float = when (shape) {
+    1 -> sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / len
+    2 -> turnsOf(y - cy, x - cx) * spokes
+    else -> (x * ca + y * sa) / len
+}
+
+/** How many spokes go around for a wave length of [length]. */
+internal fun waveSpokes(length: Float) = (1f / length.coerceAtLeast(0.05f)).roundToInt().coerceIn(1, 20)
+
+/** The distance of (dx, dy) as the Color focus shapes measure it. */
+private fun focusDist(shape: Int, dx: Float, dy: Float): Float = when (shape) {
+    1 -> max(abs(dx), abs(dy))
+    2 -> (abs(dx) + abs(dy)) * 0.7071f
+    3 -> abs(dy)
+    4 -> abs(dx)
+    else -> sqrt(dx * dx + dy * dy)
+}
+
+/** Red, green, blue factors of the black and white film tones. */
+internal val BW_TONES = arrayOf(floatArrayOf(1f, 1f, 1f), floatArrayOf(1.08f, 0.94f, 0.74f), floatArrayOf(1.04f, 0.94f, 0.98f), floatArrayOf(0.86f, 0.96f, 1.12f), floatArrayOf(0.88f, 1.06f, 0.88f))
+
+/** Light added by the Golden hour sun (r, g, b) and the color cast's factors, per "Light". */
+internal val SUN_TONES = arrayOf(
+    floatArrayOf(0.2f, 0.1f, 0f, 0.15f, 0.02f, -0.22f),
+    floatArrayOf(0.22f, 0.05f, 0.12f, 0.1f, -0.06f, -0.04f),
+    floatArrayOf(0f, 0.08f, 0.22f, -0.18f, 0f, 0.14f),
+    floatArrayOf(0.24f, 0.02f, 0f, 0.18f, -0.12f, -0.26f),
+)
+
+/** The random palettes of Palette shuffle: (first hue, hue range, saturation, saturation range, lowest value). */
+internal val SHUFFLE_KINDS = arrayOf(
+    floatArrayOf(0f, 1f, 0.55f, 0.4f, 0.25f), floatArrayOf(-0.04f, 0.2f, 0.6f, 0.35f, 0.3f), floatArrayOf(0.45f, 0.3f, 0.5f, 0.4f, 0.25f),
+    floatArrayOf(0f, 1f, 0.2f, 0.2f, 0.65f), floatArrayOf(0f, 0f, 0.45f, 0.3f, 0.15f),
+)
+
+/** The palette color [j] of [k] for draw [st] and palette kind [kind]. */
+internal fun Gx.shuffleColor(kind: Int, st: Int, j: Int, k: Int): Int {
+    val s = SHUFFLE_KINDS[kind.coerceIn(0, SHUFFLE_KINDS.size - 1)]
+    // "one hue": the same hue for every color of a draw
+    val hue = if (kind == 4) hash(st, 0, 3) else s[0] + s[1] * hash(st, j, 3)
+    return fromHsv(hue, s[2] + s[3] * hash(st, j, 5), s[4] + (1f - s[4]) * j / (k - 1f))
+}
 
 /** Color effects of the fourth set: per-pixel recoloring. */
 fun GenReg.colorFx() {
@@ -39,27 +84,32 @@ fun GenReg.colorFx() {
     )
     fx(
         ModType.COLOR_POP, "Color pop", C, "Keeps one color and turns everything else gray (Turns: the kept color goes around the wheel).",
-        listOf(f("tolerance", "Tolerance", 0f, 0.5f, 0.1f, TrackHint.SOFTNESS), soft(0.1f), amount("Gray", 1f, TrackHint.SATURATION), speed("Turns", -4, 4, 0)),
+        listOf(f("tolerance", "Tolerance", 0f, 0.5f, 0.1f, TrackHint.SOFTNESS), soft(0.1f), amount("Gray", 1f, TrackHint.SATURATION), speed("Turns", -4, 4, 0), b("two", "Keep a second color", false)),
         recolor {
             val hs = FloatArray(3)
             val target = fr(hsv(col("color"), FloatArray(3))[0] + sp * t)
+            val two = p("two") > 0.5f
+            val target2 = fr(hsv(col("color2"), FloatArray(3))[0] + sp * t)
             val tol = p("tolerance"); val sf = p("soft") * 0.3f + 0.01f
             PixFn { c, _, _ ->
                 hsv(c, hs)
-                val keep = (1f - sm(tol, tol + sf, hueDist(hs[0], target))) * sm(0.08f, 0.2f, hs[1])
+                var near = 1f - sm(tol, tol + sf, hueDist(hs[0], target))
+                if (two) near = max(near, 1f - sm(tol, tol + sf, hueDist(hs[0], target2)))
+                val keep = near * sm(0.08f, 0.2f, hs[1])
                 sat(c, 1f - amt * (1f - keep))
             }
         },
-        colors = listOf(col("color", "Kept color", 0xFFE53935)),
+        colors = listOf(col("color", "Kept color", 0xFFE53935), col("color2", "Second color", 0xFF1E88E5)),
     )
     fx(
         ModType.HUE_WAVE, "Hue wave", C, "Waves of hue shift rolling across the element.",
-        listOf(f("amount", "Shift", 0f, 180f, 70f, TrackHint.HUE, "%.0f°"), f("length", "Wave length", 0.05f, 1f, 0.35f, TrackHint.WIDTH), ang(def = 0f), speed("Waves", -6, 6, 1)),
-        recolor {
+        listOf(f("amount", "Shift", 0f, 180f, 70f, TrackHint.HUE, "%.0f°"), f("length", "Wave length", 0.05f, 1f, 0.35f, TrackHint.WIDTH), ang(def = 0f).copy(visible = { it("shape").toInt() == 0 }), speed("Waves", -6, 6, 1), ch("shape", "Wave shape", 0, "Stripes", "Rings", "Spokes")),
+        anchor = "Center", k = recolor {
             val a = Math.toRadians(p("angle").toDouble())
             val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
             val len = p("length") * u
-            PixFn { c, x, y -> hueRot(c, amt * sin(TAU * ((x * ca + y * sa) / len - sp * t))) }
+            val shape = i("shape"); val spokes = waveSpokes(p("length"))
+            PixFn { c, x, y -> hueRot(c, amt * sin(TAU * (wavePhase(shape, x, y, ca, sa, len, spokes) - sp * t))) }
         },
     )
     fx(
@@ -134,10 +184,19 @@ fun GenReg.colorFx() {
     )
     fx(
         ModType.LUMA_RAINBOW, "Brightness rainbow", C, "Recolors by brightness into rainbow bands that flow.",
-        listOf(amount(def = 0.8f), n("bands", "Bands", 1, 6, 1, TrackHint.PLAIN), speed("Flows", -4, 4, 1)),
+        listOf(amount(def = 0.8f), n("bands", "Bands", 1, 6, 1, TrackHint.PLAIN), speed("Flows", -4, 4, 1),
+            f("start", "First hue", 0f, 360f, 0f, TrackHint.HUE, "%.0f°"), f("spread", "Hue range", 0.05f, 1f, 1f, TrackHint.RAINBOW)),
         recolor {
             val bands = i("bands").coerceAtLeast(1)
-            PixFn { c, _, _ -> val l = lum(c); mixRgb(c, fromHsv(l * bands - sp * t, 0.85f, 0.35f + 0.65f * l), amt) }
+            val from = p("start") / 360f; val spread = p("spread")
+            // a narrowed range goes there and back, so that the flow stays seamless
+            val narrow = spread < 0.999f
+            PixFn { c, _, _ ->
+                val l = lum(c)
+                val q = l * bands - sp * t
+                val hue = if (narrow) from + spread * (1f - abs(fr(q) * 2f - 1f)) else from + q
+                mixRgb(c, fromHsv(hue, 0.85f, 0.35f + 0.65f * l), amt)
+            }
         },
     )
     fx(
@@ -151,10 +210,11 @@ fun GenReg.colorFx() {
     )
     fx(
         ModType.PALETTE_SHUFFLE, "Palette shuffle", C, "Repaints the element with a few random colors, a new palette each time.",
-        listOf(n("colors", "Colors", 2, 8, 4, TrackHint.PLAIN), amount(def = 1f), speed("Palettes / loop", 1, 12, 4), seed()),
+        listOf(n("colors", "Colors", 2, 8, 4, TrackHint.PLAIN), amount(def = 1f), speed("Palettes / loop", 1, 12, 4), seed(), ch("set", "Colors from", 0, "Any hue", "Warm", "Cool", "Pastel", "One hue")),
         recolor {
             val k = i("colors").coerceAtLeast(2); val st = step(n)
-            val pal = IntArray(k) { j -> fromHsv(hash(st, j, 3), 0.55f + 0.4f * hash(st, j, 5), 0.25f + 0.75f * j / (k - 1f)) }
+            val kind = i("set")
+            val pal = IntArray(k) { j -> shuffleColor(kind, st, j, k) }
             PixFn { c, _, _ -> mixRgb(c, pal[(lum(c) * k).toInt().coerceIn(0, k - 1)], amt) }
         },
     )
@@ -185,25 +245,41 @@ fun GenReg.colorFx() {
     )
     fx(
         ModType.HUE_AROUND, "Hue around center", C, "A color wheel around the anchor: the hue turns with the angle.",
-        listOf(amount(def = 0.6f), speed("Turns", -4, 4, 1)),
-        anchor = "Center", k = recolor { PixFn { c, x, y -> hueRot(c, amt * 360f * turnsOf(y - cy, x - cx) + 360f * sp * t) } },
+        listOf(amount(def = 0.6f), speed("Turns", -4, 4, 1), n("arms", "Wheels around", 1, 8, 1, TrackHint.PLAIN)),
+        anchor = "Center", k = recolor { val arms = i("arms").coerceAtLeast(1).toFloat(); PixFn { c, x, y -> hueRot(c, amt * 360f * turnsOf(y - cy, x - cx) * arms + 360f * sp * t) } },
     )
     fx(
         ModType.HUE_CHECKER, "Hue checker", C, "Every other square has its hue turned (Swaps: they trade).",
-        listOf(size("Squares", 0.3f), f("amount", "Shift", 0f, 180f, 120f, TrackHint.HUE, "%.0f°"), speed("Swaps", 0, 8, 2)),
-        recolor {
+        listOf(size("Squares", 0.3f), f("amount", "Shift", 0f, 180f, 120f, TrackHint.HUE, "%.0f°"), speed("Swaps", 0, 8, 2),
+            ch("shape", "Pattern", 0, "Squares", "Stripes", "Diamonds", "Rings"), ang(def = 0f).copy(visible = { it("shape").toInt() == 1 })),
+        anchor = "Center", k = recolor {
             val s = (0.03f + p("size") * 0.3f) * u
             val flip = step(n * 2) % 2 * (if (sp == 0) 0 else 1)
-            PixFn { c, x, y -> if (((floor(x / s).toInt() + floor(y / s).toInt() + flip) and 1) == 0) c else hueRot(c, amt) }
+            val shape = i("shape")
+            val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
+            PixFn { c, x, y ->
+                val cell = when (shape) {
+                    1 -> floor((x * ca + y * sa) / s).toInt()
+                    2 -> floor((x + y) * 0.7071f / s).toInt() + floor((x - y) * 0.7071f / s).toInt()
+                    3 -> floor(sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / s).toInt()
+                    else -> floor(x / s).toInt() + floor(y / s).toInt()
+                }
+                if (((cell + flip) and 1) == 0) c else hueRot(c, amt)
+            }
         },
     )
     fx(
         ModType.COLOR_FOCUS, "Color focus", C, "Full color around the anchor, gray farther away (Breaths: the circle grows and shrinks).",
-        listOf(f("radius", "Radius", 0f, 1f, 0.35f, TrackHint.WIDTH), soft(0.4f), amount("Gray", 1f, TrackHint.SATURATION), speed("Breaths", 0, 8, 0)),
+        listOf(f("radius", "Radius", 0f, 1f, 0.35f, TrackHint.WIDTH), soft(0.4f), amount("Gray", 1f, TrackHint.SATURATION), speed("Breaths", 0, 8, 0),
+            ch("shape", "Shape", 0, "Circle", "Square", "Diamond", "Horizontal band", "Vertical band"), b("invert", "Gray inside", false)),
         anchor = "Center", k = recolor {
             val r0 = (0.05f + p("radius")) * rad * (if (sp == 0) 1f else 0.75f + 0.25f * cos(TAU * sp * t))
             val sf = r0 * (0.05f + p("soft") * 1.5f)
-            PixFn { c, x, y -> sat(c, 1f - amt * sm(r0, r0 + sf, sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)))) }
+            val shape = i("shape"); val inv = p("invert") > 0.5f
+            PixFn { c, x, y ->
+                val k = sm(r0, r0 + sf, focusDist(shape, x - cx, y - cy))
+                sat(c, 1f - amt * (if (inv) 1f - k else k))
+            }
         },
     )
     fx(
@@ -219,12 +295,15 @@ fun GenReg.colorFx() {
     )
     fx(
         ModType.BRIGHT_WAVE, "Brightness wave", C, "Bands of light rolling across the element.",
-        listOf(amount(def = 0.4f), f("length", "Wave length", 0.05f, 1f, 0.4f, TrackHint.WIDTH), ang(def = 90f), speed("Waves", -6, 6, 1)),
-        recolor {
+        listOf(amount(def = 0.4f), f("length", "Wave length", 0.05f, 1f, 0.4f, TrackHint.WIDTH), ang(def = 90f).copy(visible = { it("shape").toInt() == 0 }), speed("Waves", -6, 6, 1), ch("shape", "Wave shape", 0, "Stripes", "Rings", "Spokes")),
+        anchor = "Center", k = recolor {
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
             val len = p("length") * u
-            PixFn { c, x, y -> val d = amt * 0.45f * sin(TAU * ((x * ca + y * sa) / len - sp * t)); rgb(A(c), rf(c) + d, gf(c) + d, bf(c) + d) }
+            val shape = i("shape"); val spokes = waveSpokes(p("length"))
+            val tint = col("tint"); val tr = rf(tint); val tg = gf(tint); val tb = bf(tint)
+            PixFn { c, x, y -> val d = amt * 0.45f * sin(TAU * (wavePhase(shape, x, y, ca, sa, len, spokes) - sp * t)); rgb(A(c), rf(c) + d * tr, gf(c) + d * tg, bf(c) + d * tb) }
         },
+        colors = listOf(col("tint", "Light color", 0xFFFFFFFF)),
     )
 }
 
@@ -247,8 +326,10 @@ fun GenReg.filterFx() {
         listOf(amount(def = 1f), f("grain", "Grain", 0f, 1f, 0.3f, TrackHint.NOISE)),
         recolor {
             val gr = p("grain") * 0.12f
-            PixFn { c, x, y -> mixRgb(c, mix(0xFF0B2A5B.toInt(), 0xFFE8F1F8.toInt(), cl(lum(c).pow(0.9f) + (hash(x / 2, y / 2) - 0.5f) * gr)), amt) }
+            val dk = col("dark"); val lt = col("light")
+            PixFn { c, x, y -> mixRgb(c, mix(dk, lt, cl(lum(c).pow(0.9f) + (hash(x / 2, y / 2) - 0.5f) * gr)), amt) }
         },
+        colors = listOf(col("dark", "Print color", 0xFF0B2A5B), col("light", "Paper", 0xFFE8F1F8)),
     )
     fx(
         ModType.TWO_STRIP, "Two-strip color", F, "The red and cyan look of the earliest color film.",
@@ -257,9 +338,9 @@ fun GenReg.filterFx() {
     )
     fx(
         ModType.EXPIRED_FILM, "Expired film", F, "Faded, drifting color casts and grain of old film stock.",
-        listOf(amount(def = 0.8f), speed("Drifts", 0, 8, 1), seed()),
+        listOf(amount(def = 0.8f), speed("Drifts", 0, 8, 1), seed(), f("cast", "Cast hue", 0f, 360f, 0f, TrackHint.HUE, "%.0f°")),
         recolor {
-            val cast = fromHsv(hash(1, 2) + 0.08f * sin(TAU * sp * t), 0.5f, 1f)
+            val cast = fromHsv(hash(1, 2) + 0.08f * sin(TAU * sp * t) + p("cast") / 360f, 0.5f, 1f)
             val fr0 = step(12)
             PixFn { c, x, y ->
                 val g0 = (hash(x / 2, y / 2, fr0) - 0.5f) * 0.12f
@@ -281,11 +362,12 @@ fun GenReg.filterFx() {
     )
     fx(
         ModType.BW_FILM, "Grainy black & white", F, "Black and white film with contrast and moving grain.",
-        listOf(f("contrast", "Contrast", 0f, 1f, 0.5f, TrackHint.CONTRAST), f("grain", "Grain", 0f, 1f, 0.4f, TrackHint.NOISE), speed("Grain changes / loop", 0, 24, 12)),
+        listOf(f("contrast", "Contrast", 0f, 1f, 0.5f, TrackHint.CONTRAST), f("grain", "Grain", 0f, 1f, 0.4f, TrackHint.NOISE), speed("Grain changes / loop", 0, 24, 12), ch("tone", "Tone", 0, "Neutral", "Sepia", "Selenium", "Cold blue", "Green")),
         recolor {
             val k = 1f + p("contrast") * 1.5f; val gr = p("grain") * 0.3f; val fr0 = if (sp == 0) 0 else step(n)
             val gs = (u / 300f).coerceAtLeast(1f)
-            PixFn { c, x, y -> val v = cl((lum(c) - 0.5f) * k + 0.5f + (hash((x / gs).toInt(), (y / gs).toInt(), fr0) - 0.5f) * gr); rgb(A(c), v, v, v) }
+            val tn = BW_TONES[i("tone").coerceIn(0, BW_TONES.size - 1)]
+            PixFn { c, x, y -> val v = cl((lum(c) - 0.5f) * k + 0.5f + (hash((x / gs).toInt(), (y / gs).toInt(), fr0) - 0.5f) * gr); rgb(A(c), v * tn[0], v * tn[1], v * tn[2]) }
         },
     )
     fx(
@@ -320,12 +402,13 @@ fun GenReg.filterFx() {
     )
     fx(
         ModType.GOLDEN_HOUR, "Golden hour", F, "Warm, low sunlight from one side.",
-        listOf(amount(def = 0.8f), ang("angle", "Sun from", -150f)),
+        listOf(amount(def = 0.8f), ang("angle", "Sun from", -150f), ch("tone", "Light", 0, "Golden", "Rosy dawn", "Blue hour", "Red sunset"), speed("Orbits", -4, 4, 0)),
         recolor {
-            val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
+            val a = Math.toRadians((p("angle") + 360f * sp * t).toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
+            val tn = SUN_TONES[i("tone").coerceIn(0, SUN_TONES.size - 1)]
             PixFn { c, x, y ->
                 val k = cl(0.5f + ((x - cx) * ca + (y - cy) * sa) / (rad * 2.5f)) * amt
-                rgb(A(c), rf(c) * (1f + 0.15f * amt) + 0.2f * k, gf(c) * (1f + 0.02f * amt) + 0.1f * k, bf(c) * (1f - 0.22f * amt))
+                rgb(A(c), rf(c) * (1f + tn[3] * amt) + tn[0] * k, gf(c) * (1f + tn[4] * amt) + tn[1] * k, bf(c) * (1f + tn[5] * amt) + tn[2] * k)
             }
         },
     )
@@ -336,23 +419,32 @@ fun GenReg.filterFx() {
     )
     fx(
         ModType.TERMINAL_GREEN, "Terminal green", F, "Green monochrome of an old monitor, with scanlines.",
-        listOf(amount(def = 1f), f("lines", "Scanlines", 0f, 1f, 0.5f, TrackHint.OPACITY)),
+        listOf(amount(def = 1f), f("lines", "Scanlines", 0f, 1f, 0.5f, TrackHint.OPACITY), ch("dir", "Lines run", 0, "Across", "Down", "Diagonal"),
+            f("gap", "Line spacing", 0.5f, 4f, 1f, TrackHint.WIDTH, "×%.1f"), speed("Line rolls", -8, 8, 0)),
         recolor {
-            val sl = p("lines") * 0.5f; val per = (u / 160f).coerceAtLeast(2f)
-            PixFn { c, _, y -> val l = lum(c) * (1f - sl * (if (((y / per).toInt() and 1) == 0) 1f else 0f)); mixRgb(c, rgb(255, l * 0.2f, 0.1f + l, l * 0.35f), amt) }
+            val sl = p("lines") * 0.5f; val per = (u / 160f).coerceAtLeast(2f) * p("gap")
+            val dir = i("dir"); val roll = 2f * sp * t
+            PixFn { c, x, y ->
+                val along = when (dir) { 1 -> x; 2 -> x + y; else -> y }
+                val l = lum(c) * (1f - sl * (if ((floor(along / per - roll).toInt() and 1) == 0) 1f else 0f))
+                mixRgb(c, rgb(255, l * 0.2f, 0.1f + l, l * 0.35f), amt)
+            }
         },
     )
     fx(
         ModType.ANAGLYPH, "Anaglyph 3D", F, "Red / cyan 3D glasses look (Wobbles: the depth breathes).",
-        listOf(f("amount", "Depth", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Wobbles", 0, 8, 0)),
+        listOf(f("amount", "Depth", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Wobbles", 0, 8, 0), ang(def = 0f), ch("glasses", "Glasses", 0, "Red / cyan", "Green / magenta", "Amber / blue")),
         pass {
             val d = amt * 0.02f * u * (if (sp == 0) 1f else 0.6f + 0.4f * sin(TAU * sp * t))
+            val a0 = Math.toRadians(p("angle").toDouble())
+            val dx = d * cos(a0).toFloat(); val dy = d * sin(a0).toFloat()
+            val glasses = i("glasses")
             PassFn { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
-                    val a = sample(src, x + 0.5f + d, y + 0.5f); val b = sample(src, x + 0.5f - d, y + 0.5f)
+                    val a = sample(src, x + 0.5f + dx, y + 0.5f + dy); val b = sample(src, x + 0.5f - dx, y + 0.5f - dy)
                     val al = max(A(a), A(b)); if (al == 0) continue
                     val la = if (A(a) > 0) lum(a) else 1f; val lb = if (A(b) > 0) lum(b) else 1f
-                    dst[y * w + x] = rgb(al, la, lb, lb)
+                    dst[y * w + x] = when (glasses) { 1 -> rgb(al, lb, la, lb); 2 -> rgb(al, la, la, lb); else -> rgb(al, la, lb, lb) }
                 }
             }
         },
@@ -385,11 +477,12 @@ fun GenReg.filterFx() {
     )
     fx(
         ModType.LOW_KEY, "Low key", F, "Dark and dramatic: deep shadows, bright highlights only near the light.",
-        listOf(amount(def = 0.8f)),
+        listOf(amount(def = 0.8f), f("size", "Light size", 0.2f, 3f, 1f, TrackHint.WIDTH, "×%.1f"), f("floor", "Light outside", 0f, 1f, 0.3f, TrackHint.EXPOSURE)),
         anchor = "Light", k = recolor {
+            val sz = p("size"); val drop = 1f - p("floor")
             PixFn { c, x, y ->
                 val l = lum(c); val k = cl((l - 0.5f) * 1.8f + 0.35f)
-                val fall = 1f - 0.7f * sm(0.2f * rad, 1.4f * rad, sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)))
+                val fall = 1f - drop * sm(0.2f * rad * sz, 1.4f * rad * sz, sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)))
                 val f = k * fall / (l + 0.02f)
                 mixRgb(c, rgb(255, rf(c) * f, gf(c) * f, bf(c) * f), amt)
             }

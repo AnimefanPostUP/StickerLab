@@ -950,6 +950,8 @@ object ModSpecs {
                 f("detail", "Detail", 0f, 1f, 0.5f),
                 f("soft", "Softness", 0f, 1f, 0.1f, TrackHint.SOFTNESS),
                 n("seed", "Seed", 0, 99, 0, TrackHint.PLAIN),
+                ch("cutout", "Cut to a shape", 0, "No", "Circle", "Rounded square", "Star", "Heart", "Hexagon"),
+                f("cutSize", "Shape size", 0.2f, 1.5f, 0.9f, TrackHint.WIDTH).copy(visible = { it("cutout").toInt() != 0 }),
             ),
             listOf(col("c1", "Color 1", 0xFF1B1B3A), col("c2", "Color 2", 0xFFFF4D8D), col("c3", "Color 3", 0xFFFFFFFF)),
             blend = ModBlend.BEHIND, clip = true, anchorLabel = "Center",

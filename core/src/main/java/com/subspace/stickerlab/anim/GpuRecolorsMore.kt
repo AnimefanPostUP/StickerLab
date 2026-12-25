@@ -127,6 +127,7 @@ float4 grad3(float v, float4 a, float4 b, float4 c) { return v < 0.5 ? mix(a, b,
 
         // ---- GenFxStyle ----
         ModType.COLORED_PENCIL to rc("""
+    float2 q = float2(x * A.y + y * A.z, y * A.y - x * A.z); x = q.x; y = q.y;
     float dark = 1.0 - lum(c.rgb);
     float h1 = fract((x + y) / A.x + 0.6 * gnoise(x / (A.x * 8.0), y / (A.x * 8.0), 0.0));
     float h2 = fract((x - y) / A.x + 0.6 * gnoise(x / (A.x * 8.0), y / (A.x * 8.0), 3.0));
@@ -135,20 +136,27 @@ float4 grad3(float v, float4 a, float4 b, float4 c) { return v < 0.5 ? mix(a, b,
     float3 ink = sat(c.rgb * 0.85, 1.25);
     float4 o = mix(pc, float4(ink, 1.0), 0.12 + 0.88 * cov);
     return float4(o.rgb, c.a);""", "uniform float4 pc;\n") { g ->
-            f4("A", (0.004f + g.p("spacing") * 0.02f) * g.u)
+            val a = Math.toRadians(g.p("angle").toDouble())
+            f4("A", (0.004f + g.p("spacing") * 0.02f) * g.u, cos(a).toFloat(), sin(a).toFloat())
             color4("pc", g.col("paper"))
         },
         ModType.WOODCUT to rc("""
-    float wv = 0.5 + 0.5 * sin(T * (y / A.x + 0.35 * gnoise(x * 3.0 / u, y * 3.0 / u, 0.0)));
+    float2 q = float2(x * A.z + y * A.w, y * A.z - x * A.w); x = q.x; y = q.y;
+    float wv = 0.5 + 0.5 * sin(T * (y / A.x + B.x * gnoise(x * 3.0 / u, y * 3.0 / u, 0.0)));
     return float4(lum(c.rgb) < (0.2 + 0.55 * wv) * A.y ? ic.rgb : pc.rgb, c.a);""", "uniform float4 ic;\nuniform float4 pc;\n") { g ->
-            f4("A", (0.006f + g.p("spacing") * 0.03f) * g.u, g.p("threshold") * 2f)
+            val a = Math.toRadians(g.p("angle").toDouble())
+            f4("A", (0.006f + g.p("spacing") * 0.03f) * g.u, g.p("threshold") * 2f, cos(a).toFloat(), sin(a).toFloat())
+            f4("B", 0.35f * g.p("wave"))
             color4("ic", g.col("ink")); color4("pc", g.col("paper"))
         },
         ModType.ENGRAVING to rc("""
+    float2 q = float2(x * A.z + y * A.w, y * A.z - x * A.w); x = q.x; y = q.y;
     float l = clamp((lum(c.rgb) - 0.5) * A.y + 0.5, 0.0, 1.0);
-    float ph = y / A.x + l * 1.5 + 0.15 * sin(x / A.x * 0.3);
+    float ph = y / A.x + l * 1.5 + 0.15 * sin(x / A.x * 0.3) - B.x;
     return float4(abs(fract(ph) - 0.5) < (1.0 - l) * 0.48 + 0.02 ? ic.rgb : pc.rgb, c.a);""", "uniform float4 ic;\nuniform float4 pc;\n") { g ->
-            f4("A", (0.004f + g.p("spacing") * 0.02f) * g.u, 1f + g.amt * 1.5f)
+            val a = Math.toRadians(g.p("angle").toDouble())
+            f4("A", (0.004f + g.p("spacing") * 0.02f) * g.u, 1f + g.amt * 1.5f, cos(a).toFloat(), sin(a).toFloat())
+            f4("B", g.sp * g.t)
             color4("ic", g.col("ink")); color4("pc", g.col("paper"))
         },
         ModType.JIGSAW to rc("""
@@ -159,23 +167,26 @@ float4 grad3(float v, float4 a, float4 b, float4 c) { return v < 0.5 ? mix(a, b,
         float e = floor(gg + 0.5); float d = gg - e;
         float io = floor(oo); float lo = oo - io;
         float sg = ghash(e, io, 11.0 + float(i)) < 0.5 ? -1.0 : 1.0;
-        float dc = length(float2(d - sg * 0.1, lo - 0.5)) - 0.13;
-        float ln = abs(lo - 0.5) < 0.083 ? 9.0 : abs(d);
-        float knob = sg * d < 0.0 ? 9.0 : abs(dc);
+        float dc = length(float2(d - sg * 0.1 * A.w, lo - 0.5)) - 0.13 * A.w;
+        float ln = abs(lo - 0.5) < 0.083 * A.w ? 9.0 : abs(d);
+        float knob = (sg * d < 0.0 || A.w <= 0.0) ? 9.0 : abs(dc);
         dmin = min(dmin, min(ln, knob) * cs);
     }
     float k = sm(A.z * 1.6, A.z * 0.6, dmin) * amt;
     float hl = sm(A.z * 3.0, A.z * 1.6, dmin) * (1.0 - sm(A.z * 1.6, A.z * 1.2, dmin)) * 0.25;
     return float4(c.rgb * (1.0 - k) + hl, c.a);""") { g ->
             val np = g.i("pieces").coerceAtLeast(2)
-            f4("A", g.bounds.width() / np, g.bounds.height() / np, (0.5f + g.p("width") * 3f) * (g.u / 400f).coerceAtLeast(0.5f))
+            f4("A", g.bounds.width() / np, g.bounds.height() / np, (0.5f + g.p("width") * 3f) * (g.u / 400f).coerceAtLeast(0.5f), g.p("knob"))
         },
         ModType.FABRIC to rc("""
+    float2 q = float2(x * A.z + y * A.w, y * A.z - x * A.w); x = q.x; y = q.y;
     float ix = floor(x / A.x); float iy = floor(y / A.x);
-    float k0 = mod(ix + iy, 2.0) < 0.5 ? 0.72 + 0.38 * sin(PI * fract(y / A.x)) : 0.72 + 0.38 * sin(PI * fract(x / A.x));
+    bool over = A.y > 1.5 ? mod(floor(ix / 2.0) + floor(iy / 2.0), 2.0) < 0.5 : (A.y > 0.5 ? mod(ix + iy, 4.0) < 1.5 : mod(ix + iy, 2.0) < 0.5);
+    float k0 = over ? 0.72 + 0.38 * sin(PI * fract(y / A.x)) : 0.72 + 0.38 * sin(PI * fract(x / A.x));
     float k = mix(1.0, k0 * (0.95 + 0.1 * ghash(x, y, 0.0)), amt);
     return float4(c.rgb * k, c.a);""") { g ->
-            f4("A", max(2f, (0.003f + g.p("size") * 0.012f) * g.u))
+            val a = Math.toRadians(g.p("angle").toDouble())
+            f4("A", max(2f, (0.003f + g.p("size") * 0.012f) * g.u), g.i("weave").toFloat(), cos(a).toFloat(), sin(a).toFloat())
         },
         ModType.CRUMPLED to rc("""
     float3 o = vor(x, y, A.x, 0.0);
@@ -183,18 +194,20 @@ float4 grad3(float v, float4 a, float4 b, float4 c) { return v < 0.5 ? mix(a, b,
     float nx = ghash(hid, 1.0, 0.0) - 0.5; float ny = ghash(hid, 2.0, 0.0) - 0.5;
     float k = mix(1.0, (0.85 + 0.5 * (nx * A.y + ny * A.z)) * (0.8 + 0.2 * sm(0.0, 0.08, o.y)), amt);
     return float4(c.rgb * k, c.a);""") { g ->
-            val a = Math.toRadians((-135f + 360f * g.sp * g.t).toDouble())
+            val a = Math.toRadians((g.p("light") + 360f * g.sp * g.t).toDouble())
             f4("A", (0.04f + g.p("size") * 0.2f) * g.u, cos(a).toFloat(), sin(a).toFloat())
         },
         ModType.RUST to rc("""
     float pt = sm(1.0 - amt - 0.05, 1.0 - amt + 0.1, ${pfbm("x / A.x", "y / A.x", 0)});
     if (pt <= 0.0) return c;
     float tone = ${pfbm("x / (A.x * 0.1)", "y / (A.x * 0.1)", 4)};
-    float3 rs = grad3(tone, ${argb(0xFF4A200C)}, ${argb(0xFFB5531C)}, ${argb(0xFFD9893F)}).rgb;
+    float3 rs = grad3(tone, t0, t1, t2).rgb;
     float pit = ghash(floor(x / 2.0), floor(y / 2.0), 5.0) > 0.97 ? 0.5 : 1.0;
     float l = 0.7 + 0.4 * lum(c.rgb);
-    return mixRgb(c, float3(rs.r * pit * l, rs.g * pit * l, rs.b * pit), pt);""") { g ->
+    return mixRgb(c, float3(rs.r * pit * l, rs.g * pit * l, rs.b * pit), pt);""", "uniform float4 t0;\nuniform float4 t1;\nuniform float4 t2;\n") { g ->
             f4("A", (0.05f + g.p("size") * 0.3f) * g.u)
+            val tones = GROWTHS[g.i("kind").coerceIn(0, GROWTHS.size - 1)]
+            color4("t0", tones[0]); color4("t1", tones[1]); color4("t2", tones[2])
         },
         ModType.LAVA_ROCK to rc("""
     float3 o = vor(x, y, A.x, 0.0);
@@ -209,12 +222,13 @@ float4 grad3(float v, float4 a, float4 b, float4 c) { return v < 0.5 ? mix(a, b,
         ModType.CRYSTAL to rc("""
     float3 o = vor(x, y, A.x, 0.0);
     float k = 0.8 + 0.45 * o.z;
-    float3 tinted = hueRot(clamp(c.rgb * k, 0.0, 1.0), (o.z - 0.5) * 40.0);
+    float3 tinted = hueRot(clamp(c.rgb * k, 0.0, 1.0), (o.z - 0.5) * B.x);
     float s0 = A.y > 0.5 ? 0.4 : 0.5 + 0.5 * sin(T * (A.z + o.z * 3.0));
-    float e = sm(0.06, 0.0, o.y) * (0.3 + 0.7 * s0);
+    float e = sm(0.06, 0.0, o.y) * (0.3 + 0.7 * s0) * B.y;
     float4 q = mixRgb(c, tinted, amt);
     return float4(q.rgb + e, c.a);""") { g ->
             f4("A", (0.03f + g.p("size") * 0.15f) * g.u, b(g.sp == 0), g.sp * g.t)
+            f4("B", g.p("spread"), g.p("edge"))
         },
     )
 

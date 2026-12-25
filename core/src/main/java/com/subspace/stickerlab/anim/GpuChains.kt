@@ -855,7 +855,7 @@ float lines(float x, float y, float k) {
             r.pass(CELLS); r.pass(SHAPED_BOKEH); r.sheet
         }
 
-        ModType.NEON_TUBE -> {
+        ModType.NEON_TUBE -> if (g.i("look") != 0) null else {
             val tw = 1.5f + g.p("width") * 0.02f * g.u; val gp = 2f + g.p("glow") * 0.05f * g.u; val st0 = g.step(max(1, g.n * 4))
             val on = if (g.sp == 0) 1f else if (g.hash(st0, 1) < 0.18f) 0.15f else 0.85f + 0.15f * g.hash(st0, 2)
             val r = Run(st, g) { f4("A", tw, gp, g.p("dark"), on); color4("c1", g.col("color")) }
