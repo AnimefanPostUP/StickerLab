@@ -133,6 +133,8 @@ uniform float ph;
 uniform float2 size;
 uniform float4 inner;
 uniform float4 outer;
+uniform float4 mid;
+uniform float swing;
 bool solidAt(float x, float y) {
     return content.eval(float2(x + 0.5, y + 0.5)).a > 100.0 / 255.0;
 }
@@ -141,7 +143,7 @@ bool solidAt(float x, float y) {
 float hitAt(float x, float y) {
     if (y >= size.y) return -1.0;
     if (solidAt(x, y)) return 0.0;
-    float sway = floor(sin(y * f * 2.3 + ph) * 2.0 + 0.5);
+    float sway = floor(sin(y * f * 2.3 + ph) * swing + 0.5);
     float xs = clamp(x + sway, 0.0, size.x - 1.0);
     return xs != x && solidAt(xs, y) ? 1.0 : -1.0;
 }
@@ -161,11 +163,11 @@ half4 main(float2 p) {
     float n = 0.5 + 0.5 * sin(x * f * 5.0 + 2.0 * sin(y * f * 3.0 + ph) + ph * 2.0);
     float v = clamp((1.0 - k) * (0.4 + 0.6 * n) - k * 0.3, 0.0, 1.0);
     if (v <= 0.0) return half4(0);
-    float4 col = mix(inner, outer, k);
+    float4 col = mid.a <= 0.0 ? mix(inner, outer, k) : k < 0.5 ? mix(inner, mid, k * 2.0) : mix(mid, outer, k * 2.0 - 1.0);
     return half4(col.rgb * v, v);
 }"""
 
-    fun flame(hgt: Int, f: Float, ph: Float, w: Int, h: Int, inner: Int, outer: Int): RuntimeShader? {
+    fun flame(hgt: Int, f: Float, ph: Float, w: Int, h: Int, inner: Int, outer: Int, swing: Float = 2f, mid: Int = 0): RuntimeShader? {
         if (hgt > MAX_FLAME) return null
         return make("flame outline", FLAME) {
             setFloatUniform("hgt", hgt.toFloat())
@@ -174,6 +176,8 @@ half4 main(float2 p) {
             setFloatUniform("size", w.toFloat(), h.toFloat())
             setColorUniform4("inner", inner)
             setColorUniform4("outer", outer)
+            setColorUniform4("mid", mid)
+            setFloatUniform("swing", swing)
         }
     }
 

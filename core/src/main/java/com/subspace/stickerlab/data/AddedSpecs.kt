@@ -28,12 +28,19 @@ object AddedSpecs {
         ModType.STROBE to listOf(b("random", "Random rhythm", false), n0("seed", "Rhythm seed")),
         ModType.THRESHOLD to listOf(b("dither", "Dither", false)),
         ModType.GLOW to listOf(b("rainbow", "Rainbow cycle", false), f("flicker", "Flicker", 0f, 1f, 0f, TrackHint.STROBE)),
-        ModType.OUTLINE to listOf(ch("style", "Style", 0, "Solid", "Marching ants", "Rainbow", "Sketchy")),
+        ModType.OUTLINE to listOf(
+            ch("style", "Style", 0, "Solid", "Marching ants", "Rainbow", "Sketchy"),
+            f("dash", "Dash length", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { k -> Math.round(k("style")) == 1 }),
+        ),
         ModType.SHADOW to listOf(ch("style", "Shadow", 0, "Drop", "On the ground")),
         ModType.SCANLINES to listOf(f("band", "Rolling bright band", 0f, 1f, 0f, TrackHint.OPACITY)),
         ModType.PIXELATE to listOf(ch("shape", "Cells", 0, "Squares", "Hexagons", "Circles", "Diamonds"), f("gap", "Gaps", 0f, 1f, 0f, TrackHint.WIDTH)),
         ModType.RGB_SPLIT to listOf(ch("mode", "Split", 0, "In one direction", "From the center (lens)")),
-        ModType.BLUR to listOf(ch("kind", "Kind", 0, "Normal", "Spin", "Tilt-shift band")),
+        ModType.BLUR to listOf(
+            ch("kind", "Kind", 0, "Normal", "Spin", "Tilt-shift band"),
+            f("band", "Sharp band width", 0.02f, 0.4f, 0.12f, TrackHint.HEIGHT).copy(visible = { k -> Math.round(k("kind")) == 2 }),
+            f("bandTurn", "Band angle", -90f, 90f, 0f, TrackHint.ANGLE, "%.0f°").copy(visible = { k -> Math.round(k("kind")) == 2 }),
+        ),
         ModType.SPARKLES to listOf(
             ch("shape", "Shape", 0, "Star", "Dot", "Heart", "Diamond", "Plus", "Four-point", "Ring", "Flower", "Moon", "Snowflake", "Triangle"),
             b("rainbow", "Rainbow colors", false), f("turn", "Turn", 0f, 1f, 0f, TrackHint.ANGLE),

@@ -9,6 +9,7 @@ import com.subspace.stickerlab.data.ModType
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -88,40 +89,52 @@ float4 grad3(float v, float4 a, float4 b, float4 c) { return v < 0.5 ? mix(a, b,
 
         // ---- GenFxLight ----
         ModType.CANDLELIGHT to rc("""
-    float f = exp(-length(float2(x, y) - ctr) / A.x);
-    float k = mix(1.0, 0.45 + 0.75 * f * A.y, amt);
+    float f = exp(-length((float2(x, y) - B.xy) * float2(1.0, B.z)) / A.x);
+    float k = mix(1.0, A.z + 0.75 * f * A.y, amt);
     return float4(c.r * k + wc.r * f * 0.25 * amt, c.g * k + wc.g * f * 0.2 * amt, c.b * k * (1.0 - 0.2 * amt) + wc.b * f * 0.1 * amt, c.a);""",
             "uniform float4 wc;\n") { g ->
             val fl = 0.85f + 0.15f * g.tnoise(g.n, 0.3f)
-            f4("A", max(1e-4f, g.p("radius") * g.rad * fl), fl)
+            f4("A", max(1e-4f, g.p("radius") * g.rad * fl), fl, 1f - g.p("shade"))
+            val at = g.candleAt()
+            f4("B", at.first, at.second, 2f.pow(-g.p("stretch")))
             color4("wc", g.col("color"))
         },
         ModType.FIRELIGHT to rc("""
-    float k = pow(clamp((y - A.x) / A.y, 0.0, 1.0), 1.5) * (A.z + 0.08 * sin(T * (x / u * 3.0 + A.w)));
+    float q = B.x > 1.5 ? clamp((x - C.x) / C.z, 0.0, 1.0) : clamp((y - C.y) / C.w, 0.0, 1.0);
+    if ((B.x > 0.5 && B.x < 1.5) || (B.x > 1.5 && B.x < 2.5)) q = 1.0 - q;
+    float k = pow(q, B.y) * (A.z + 0.08 * sin(T * ((B.x > 1.5 ? y : x) / u * 3.0 + A.w)));
     float dim = mix(1.0, 0.55 + 0.35 * k, amt);
     return float4(c.r * dim + fc.r * k * 0.4 * amt, c.g * dim + fc.g * k * 0.3 * amt, c.b * dim * 0.9 + fc.b * k * 0.1 * amt, c.a);""",
             "uniform float4 fc;\n") { g ->
-            f4("A", g.bounds.top, g.bounds.height().coerceAtLeast(1f), 0.75f + 0.25f * g.tnoise(g.n, 0.1f), 2 * g.sp * g.t)
+            f4("A", 0f, 0f, 0.75f + 0.25f * g.tnoise(g.n, 0.1f), 2 * g.sp * g.t)
+            f4("B", g.i("from").toFloat(), 1.5f / g.p("reach"))
+            f4("C", g.bounds.left, g.bounds.top, g.bounds.width().coerceAtLeast(1f), g.bounds.height().coerceAtLeast(1f))
             color4("fc", g.col("color"))
         },
         ModType.DAPPLED_LIGHT to rc("""
-    float v = sm(0.5, 0.62, gnoise((x - B.x) / A.x + A.y, (y - B.y) / A.x + A.z, 0.0));
-    float k = mix(1.0, 0.55 + 0.7 * v, amt);
+    float v = sm(C.x, C.y, gnoise((x - B.x) / A.x + A.y, (y - B.y) / A.x + A.z, 0.0));
+    float k = mix(1.0, C.z + 0.7 * v, amt);
     return float4(c.rgb * k + wc.rgb * v * float3(0.12, 0.1, 0.0) * amt, c.a);""", "uniform float4 wc;\n") { g ->
             val a = TAU * g.sp * g.t
             f4("A", (0.05f + g.p("size") * 0.3f) * g.u, 1.2f * cos(a), 1.2f * sin(a))
             f4("B", g.frame.left, g.frame.top)
+            val edge = g.dappleEdges()
+            f4("C", edge.first, edge.second, 1f - g.p("shade"))
             color4("wc", g.col("color"))
         },
         ModType.CAMERA_FLASH to rc("""
-    return float4(c.rgb + A.x * float3(1.0, 1.0, 1.05), c.a);""") { g ->
-            f4("A", exp(-g.fr(g.n * g.t) * 12f) * g.amt)
+    return float4(c.rgb + A.x * B.rgb * float3(1.0, 1.0, 1.05), c.a);""") { g ->
+            f4("A", g.flashNow())
+            color4("B", g.col("color"))
         },
         ModType.UNDERLIGHT to rc("""
-    float k = clamp((y - A.x) / A.y, 0.0, 1.0);
-    float b0 = (0.2 + 0.95 * pow(k, 1.5)) * A.z;
+    float k = B.x > 1.5 ? clamp((x - C.x) / C.z, 0.0, 1.0) : clamp((y - C.y) / C.w, 0.0, 1.0);
+    if ((B.x > 0.5 && B.x < 1.5) || (B.x > 1.5 && B.x < 2.5)) k = 1.0 - k;
+    float b0 = (B.y + 0.95 * pow(k, 1.5)) * A.z;
     return mixRgb(c, c.rgb * b0 * (0.6 + 0.4 * tc.rgb), amt);""", "uniform float4 tc;\n") { g ->
-            f4("A", g.bounds.top, g.bounds.height().coerceAtLeast(1f), if (g.sp == 0) 1f else 0.85f + 0.15f * g.tnoise(g.n, 0.6f))
+            f4("A", 0f, 0f, if (g.sp == 0) 1f else 0.85f + 0.15f * g.tnoise(g.n, 0.6f))
+            f4("B", g.i("from").toFloat(), g.p("lift"))
+            f4("C", g.bounds.left, g.bounds.top, g.bounds.width().coerceAtLeast(1f), g.bounds.height().coerceAtLeast(1f))
             color4("tc", g.col("color"))
         },
 

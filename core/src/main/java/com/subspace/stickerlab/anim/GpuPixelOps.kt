@@ -321,15 +321,19 @@ uniform float ph;
 uniform float4 col;
 uniform float amt;
 uniform float tint;
+uniform float4 deep;
+uniform float thin;
+uniform float2 turn;
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
     float4 s = px0(x, y);
     if (s.a <= 0.0) return half4(0);
-    float a = sin(x * f + sin(y * f * 1.3 + ph) * 1.6 + ph);
-    float bb = sin(y * f * 0.9 + sin(x * f * 1.1 - ph) * 1.6 - ph);
+    float rx = x * turn.x + y * turn.y; float ry = y * turn.x - x * turn.y;
+    float a = sin(rx * f + sin(ry * f * 1.3 + ph) * 1.6 + ph);
+    float bb = sin(ry * f * 0.9 + sin(rx * f * 1.1 - ph) * 1.6 - ph);
     float v = abs(a + bb) / 2.0;
-    float light = clamp((v - 0.55) / 0.45, 0.0, 1.0); light *= light;
-    float3 lc = mix(float3(10.0, 58.0, 106.0) / 255.0, col.rgb, min(light + 0.2, 1.0));
+    float light = clamp((v - thin) / (1.0 - thin), 0.0, 1.0); light *= light;
+    float3 lc = mix(deep.rgb, col.rgb, min(light + 0.2, 1.0));
     return outp(float4(lc, min(s.a * (light * amt + tint * 0.35), 1.0)));
 }"""
 
@@ -925,8 +929,9 @@ half4 main(float2 p) {
         setFloatUniform("kind", kind.toFloat()); setFloatUniform("ctr", cx, cy)
     }
 
-    fun caustics(f: Float, ph: Float, color: Int, amt: Float, tint: Float, w: Int, h: Int) = mk("caustics", w, h) {
+    fun caustics(f: Float, ph: Float, color: Int, amt: Float, tint: Float, w: Int, h: Int, deep: Int, thin: Float, ca: Float, sa: Float) = mk("caustics", w, h) {
         setFloatUniform("f", f); setFloatUniform("ph", ph); col("col", color); setFloatUniform("amt", amt); setFloatUniform("tint", tint)
+        col("deep", deep); setFloatUniform("thin", thin); setFloatUniform("turn", ca, sa)
     }
 
     fun glitter(g: Float, density: Float, sp: Int, t: Float, color: Int, amt: Float, seed: Int, w: Int, h: Int) = mk("glitter", w, h) {

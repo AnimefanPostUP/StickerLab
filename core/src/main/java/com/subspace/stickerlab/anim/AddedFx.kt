@@ -148,7 +148,7 @@ private fun Effects.outlineStyled(m: VisualMod, ctx: ModContext, c: Canvas): Eff
     val col = m.c("color")
     val sp = m.i("speed")
     val ctr = ctx.center
-    val period = max(4f, wd * 3f)
+    val period = max(4f, wd * 3f) * m.p("dash")
     val step = floor(ctx.t * max(1, abs(sp)) * 6f).toInt()
     if (this is GpuEffects) GpuPixelOps.outlineStyled(wd, style, col, sp, ctx.t, ctr.x, ctr.y, period, step, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
@@ -302,12 +302,13 @@ private fun Effects.tiltShift(m: VisualMod, ctx: ModContext, c: Canvas): Effects
     blurred(ctx.layer, r, true, true).draw(c, 0f, 0f, blurPaint)
     val ctr = anchorOr(ctx, m, ctx.center)
     val fr = ctx.frame
-    val band = fr.height() * 0.12f
+    val band = fr.height() * m.p("band")
+    val turn = Math.toRadians(m.p("bandTurn").toDouble()); val bx = -sin(turn).toFloat() * band * 2.5f; val by = cos(turn).toFloat() * band * 2.5f
     val s = tempSurface()
     ctx.layer.draw(s.canvas, 0f, 0f, null)
     paint.reset()
     paint.shader = LinearGradient(
-        0f, ctr.y - band * 2.5f, 0f, ctr.y + band * 2.5f,
+        ctr.x - bx, ctr.y - by, ctr.x + bx, ctr.y + by,
         intArrayOf(0, Color.BLACK, Color.BLACK, 0), floatArrayOf(0f, 0.35f, 0.65f, 1f), Shader.TileMode.CLAMP,
     )
     paint.blendMode = BlendMode.DST_IN

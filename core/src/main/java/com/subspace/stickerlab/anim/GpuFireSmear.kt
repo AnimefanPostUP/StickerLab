@@ -92,11 +92,11 @@ float bayer4(float x, float y) {
     float d = hb.x;
     if (d <= 0.0 || d > A.x) return half4(0);
     float k = d / A.x;
-    float wv = 0.5 + 0.5 * sin(x / u * T * 7.0 + 3.0 * sin(y / u * T * 2.5 - A.y) + A.y);
+    float wv = 0.5 + 0.5 * sin(x / B.x * T * 7.0 + 3.0 * sin(y / B.x * T * 2.5 - A.y) + A.y);
     float v = (1.0 - k) * (0.4 + 0.6 * wv) * A.z;
     if (v < 0.004) return half4(0);
     return half4(pm(mix(c1.rgb, c2.rgb, sqrt(k)), v));""") { g ->
-            f4("A", g.flameLen(), TAU * g.n * g.t, g.amt); sway(g.spiritSway())
+            f4("A", g.flameLen(), TAU * g.n * g.t, g.amt); sway(g.spiritSway()); f4("B", g.u / g.p("waves"))
             color4("c1", g.col("c1")); color4("c2", g.col("c2"))
         },
         ModType.CARTOON_FIRE to fp("""
@@ -105,13 +105,12 @@ float bayer4(float x, float y) {
     if (d <= 0.0 || d > A.x) return half4(0);
     float j = floor(x / A.y); float f = x / A.y - j;
     float tri = 1.0 - abs(2.0 * f - 1.0);
-    float prof = A.x * (0.3 + 0.7 * pow(tri, 0.7) * (0.55 + 0.45 * ghash(j, 0.0, 0.0)) * (0.85 + 0.15 * sin(A.z + j * 1.7)));
+    float prof = A.x * (0.3 + 0.7 * pow(tri, 0.7 * C.x) * (0.55 + 0.45 * ghash(j, 0.0, 0.0)) * (0.85 + 0.15 * sin(A.z + j * 1.7)));
     if (d > prof) return half4(0);
     float k = d / prof;
     if (A.w > 0.0 && d > prof - A.w) return half4(pm(B.rgb, 1.0));
     return half4(pm(k < 0.4 ? c1.rgb : k < 0.72 ? c2.rgb : c3.rgb, 1.0));""") { g ->
-            val ol = if (g.p("outline") > 0.5f) max(1.5f, 0.006f * g.u) else 0f
-            f4("A", g.flameLen(), g.tongueW(), TAU * g.n * g.t, ol); color4("B", g.col("line")); fire(g)
+            f4("A", g.flameLen(), g.tongueW(), TAU * g.n * g.t, g.cartoonOutline()); color4("B", g.col("line")); f4("C", g.p("point")); fire(g)
         },
         ModType.PIXEL_FIRE to fp("""
     float bs = A.y;
@@ -134,12 +133,13 @@ float bayer4(float x, float y) {
     float4 hb = hitBelow(x, y, A.x, true);
     float4 fire = (hb.x > 0.0 && hb.x <= A.x) ? blazeAt(hb.x / A.x, flowUp(x / A.y, y / A.y, A.z, 0.0), 0.5) : float4(0.0);
     if (s.a <= 0.0) return half4(fire);
-    float3 v = mix(s.rgb, float3(26.0, 14.0, 8.0) / 255.0, A.w * 0.8);
-    float crack = 1.0 - sm(0.0, 0.06, abs(flowUp(x / (A.y * 0.6), y / (A.y * 0.6), A.z, 7.0) - 0.5));
+    float3 v = mix(s.rgb, B.rgb, A.w * 0.8);
+    float crack = C.x <= 0.0 ? 0.0 : 1.0 - sm(0.0, C.x, abs(flowUp(x / (A.y * 0.6), y / (A.y * 0.6), A.z, 7.0) - 0.5));
     v = mix(v, c2.rgb, clamp(crack * A.w, 0.0, 1.0));
     v = mix(v, grad3(0.3, c1.rgb, c2.rgb, c3.rgb), sm(0.55, 0.85, flowUp(x / A.y, y / A.y, A.z, 0.0)) * 0.85);
     return half4(ovr(pm(v, s.a), fire));""") { g ->
             f4("A", g.flameLen(), g.flameCell(), g.flowQ(), g.amt); fire(g)
+            color4("B", g.col("charColor")); f4("C", 0.06f * g.p("cracks"))
         },
         ModType.RED_HOT to fp("""
     float4 s = here(p);
@@ -160,7 +160,7 @@ float bayer4(float x, float y) {
     if (a < 0.004) return half4(0);
     float3 c = A.w > 0.5 ? at(hb.y, hb.z).rgb : B.rgb;
     return half4(pm(c, a));""") { g ->
-            f4("A", g.flameLen(), 0.08f * g.u, g.amt, b(g.p("own") > 0.5f)); color4("B", g.col("color")); sway(g.glowSway())
+            f4("A", g.flameLen(), 0.08f * g.u * g.p("wavelen"), g.amt, b(g.p("own") > 0.5f)); color4("B", g.col("color")); sway(g.glowSway())
         },
         ModType.LIGHT_BEAMS to fp("""
     float4 hb = hitBelow(x, y, A.x, true);
@@ -168,15 +168,15 @@ float bayer4(float x, float y) {
     if (d <= 0.0 || d > A.x) return half4(0);
     float j = floor(x / A.y);
     if (ghash(j, 0.0, 1.0) >= A.z) return half4(0);
-    float lj = A.x * (0.35 + 0.65 * ghash(j, 0.0, 2.0));
+    float lj = A.x * (0.35 - (C.y - 0.65) + C.y * ghash(j, 0.0, 2.0));
     if (d > lj) return half4(0);
     float prof = 1.0 - abs(2.0 * (x / A.y - j) - 1.0);
     float fl = 0.6 + 0.4 * sin(T * (C.x + ghash(j, 0.0, 3.0)));
     float a = A.w * prof * pow(1.0 - d / lj, 1.3) * fl;
     if (a < 0.004) return half4(0);
-    return half4(pm(mix(B.rgb, float3(1.0), prof * prof * prof * 0.7), a));""") { g ->
+    return half4(pm(mix(B.rgb, c1.rgb, prof * prof * prof * 0.7), a));""") { g ->
             f4("A", g.flameLen(), max(3f, (0.01f + g.p("size") * 0.05f) * g.u), g.p("density"), g.amt)
-            color4("B", g.col("color")); f4("C", g.n * g.t)
+            color4("B", g.col("color")); color4("c1", g.col("core")); f4("C", g.n * g.t, g.p("vary"))
         },
         ModType.FIRE_SPARKS to fp("""
     float4 hb = hitBelow(x, y, A.x, true);
@@ -186,12 +186,15 @@ float bayer4(float x, float y) {
     float j = floor(x / cs); float ci = floor((y + sh) / cs); float im = mod(ci, B.x);
     if (ghash(j, im, 5.0) >= A.w) return half4(0);
     float sx = (j + 0.25 + 0.5 * ghash(j, im, 6.0)) * cs; float sy = (ci + 0.25 + 0.5 * ghash(j, im, 7.0)) * cs - sh;
+    if (C.y > 0.0) sx += C.y * sin(C.z + T * ghash(j, im, 8.0));
     float2 dd = (float2(x + 0.5, y + 0.5) - float2(sx, sy)) / B.y;
+    if (dd.y > 0.0) dd.y /= C.x;
     float k = d / A.x; float a = B.z * exp(-dot(dd, dd)) * (1.0 - k);
     if (a < 0.004) return half4(0);
     return half4(pm(grad3(k, c1.rgb, c2.rgb, c3.rgb), a));""") { g ->
             val len = g.flameLen(); val cs = g.sparkCell(); val nc = max(2, (len * 1.2f / cs).toInt() + 1)
             f4("A", len, cs, g.n * g.t * nc * cs, g.p("density")); f4("B", nc.toFloat(), cs * 0.22f + 0.8f, g.amt); fire(g)
+            f4("C", g.p("trail"), g.p("wobble") * 0.25f * cs, TAU * g.n * g.t)
         },
         ModType.SMOKY_FLAME to fp("""
     float4 hb = hitBelow(x, y, B.x, true);

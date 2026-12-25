@@ -389,13 +389,23 @@ bool opf(float ix, float iy, float s) {
         // ---- GenFxLight ----
         ModType.HALFTONE_SHADOW to Port("""
     if (a8(at(tr(x - A.x), tr(y - A.y))) < 128.0) return half4(0);
-    float rx = (x + y) * 0.7071 / A.z; float ry = (x - y) * 0.7071 / A.z;
-    if (length(float2(fract(rx) - 0.5, fract(ry) - 0.5)) < 0.33) return o4(B.rgb, B.a);
+    float rx = C.z > 0.5 ? (x + y) * 0.7071 / A.z : (x * C.x + y * C.y) / A.z;
+    float ry = C.z > 0.5 ? (x - y) * 0.7071 / A.z : (x * C.y - y * C.x) / A.z;
+    float2 q = abs(float2(fract(rx) - 0.5, fract(ry) - 0.5));
+    float fl = A.w; float sh = C.w;
+    bool ink = sh < 0.5 ? length(q) < fl
+        : sh < 1.5 ? max(q.x, q.y) < fl * 0.886
+        : sh < 2.5 ? q.x < fl * 0.7
+        : sh < 3.5 ? q.x + q.y < fl * 1.25
+        : (q.x < fl * 0.35 && q.y < fl * 1.2) || (q.y < fl * 0.35 && q.x < fl * 1.2);
+    if (ink) return o4(B.rgb, B.a);
     return half4(0);""") { g ->
             val d = g.p("distance") * 0.06f * g.u * (if (g.sp == 0) 1f else 0.8f + 0.2f * sin(TAU * g.sp * g.t))
             val a = Math.toRadians(g.p("angle").toDouble())
-            f4("A", d * kotlin.math.cos(a).toFloat(), d * sin(a).toFloat(), max(3f, (0.006f + g.p("size") * 0.025f) * g.u))
+            f4("A", d * kotlin.math.cos(a).toFloat(), d * sin(a).toFloat(), max(3f, (0.006f + g.p("size") * 0.025f) * g.u), g.p("fill"))
             color4("B", g.col("color"))
+            val ga = Math.toRadians(g.p("grid").toDouble())
+            f4("C", kotlin.math.cos(ga).toFloat(), sin(ga).toFloat(), if (g.p("grid") == 45f) 1f else 0f, g.i("shape").toFloat())
         },
 
         // ---- GenFxMeme ----

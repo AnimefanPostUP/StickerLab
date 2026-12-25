@@ -108,21 +108,28 @@ fun Gx.flameCell() = max(2f, (0.03f + p("size") * 0.12f) * u)
 fun Gx.flowQ() = fr(n * t)
 
 /** The gentle sway of the big flames: amplitude, frequency, phase (the GPU's S). */
-fun Gx.blazeSway() = floatArrayOf(0.008f * u, TAU * 2f / u, TAU * n * t)
-fun Gx.spiritSway() = floatArrayOf(0.03f * u, TAU * 1.5f / u, TAU * n * t)
-fun Gx.glowSway() = floatArrayOf(0.006f * u, TAU * 3f / u, TAU * n * t)
+fun Gx.blazeSway() = floatArrayOf(0.008f * u * p("sway"), TAU * 2f / u, TAU * n * t)
+fun Gx.spiritSway() = floatArrayOf(0.03f * u * p("sway"), TAU * 1.5f / u, TAU * n * t)
+fun Gx.glowSway() = floatArrayOf(0.006f * u * p("sway"), TAU * 3f / u, TAU * n * t)
 
 /** Tongue width (px) of the cartoon fire, the pixel fire's block size, the spark cell. */
 fun Gx.tongueW() = max(4f, (0.04f + p("size") * 0.12f) * u)
 fun Gx.fireBlock() = max(2, ((0.008f + p("size") * 0.03f) * u + 0.5f).toInt())
 fun Gx.sparkCell() = max(4f, (0.015f + p("size") * 0.035f) * u)
 
-/** The pixel fire's flow: in 8 steps per cycle (choppy, like sprite frames). */
-fun Gx.pixelQ() = floor(fr(n * t) * 8f) / 8f
+/** The pixel fire's flow: in "frames" (8) steps per cycle (choppy, like sprite frames). */
+fun Gx.pixelQ(): Float { val f = p("frames"); return floor(fr(n * t) * f) / f }
+
+/** Cartoon fire: the ink outline's width in px (0 = none). */
+fun Gx.cartoonOutline() = if (p("outline") > 0.5f) max(1.5f, 0.006f * u) * p("inkW") else 0f
 
 /** Red hot: how far up the heat reaches (px) and its pulse. */
 fun Gx.heatReach() = max(2f, (0.02f + p("reach") * 0.3f) * u)
-fun Gx.heatPulse() = if (sp == 0) 1f else 0.85f + 0.15f * sin(TAU * sp * t)
+fun Gx.heatPulse(): Float {
+    if (sp == 0) return 1f
+    val d = p("depth")
+    return 0.85f - (d - 0.15f) + d * sin(TAU * sp * t)
+}
 
 /** The smoky flame's whole reach: the flame and the smoke above it. */
 fun Gx.smokeLen() = flameLen() * (1f + p("smoke") * 1.5f)
@@ -144,10 +151,11 @@ fun GenReg.fireFx() {
     fun fireColors(core: Long = 0xFFFFF6C0, mid: Long = 0xFFFF9A1F, tips: Long = 0xFFC81E00) =
         listOf(col("c1", "Core", core), col("c2", "Flame", mid), col("c3", "Tips", tips))
     fun height(def: Float = 0.5f) = f("height", "Flame height", 0f, 1f, def, TrackHint.HEIGHT)
+    fun times(key: String, label: String, min: Float = 0f, max: Float = 4f) = f(key, label, min, max, 1f, TrackHint.PLAIN, "×%.2f")
 
     fx(
         ModType.BLAZE, "Blaze", L, "Big rolling flames rising off the element's outline.",
-        listOf(height(), size("Tongue size", 0.4f), amount("Fierceness", 0.6f), speed("Rolls / loop", 1, 8, 2), seed()) + dir(),
+        listOf(height(), size("Tongue size", 0.4f), amount("Fierceness", 0.6f), speed("Rolls / loop", 1, 8, 2), seed(), times("sway", "Sway")) + dir(),
         pass {
             val len = flameLen(); val sc = flameCell(); val q = flowQ(); val sway = sw(blazeSway())
             val c1 = col("c1"); val c2 = col("c2"); val c3 = col("c3")
@@ -164,17 +172,19 @@ fun GenReg.fireFx() {
     )
     fx(
         ModType.SPIRIT_FLAME, "Spirit flame", L, "Wispy, see-through ghost fire swirling off the element.",
-        listOf(height(0.45f), amount("Brightness", 0.8f), speed("Swirls / loop", 1, 8, 2)) + dir(),
+        listOf(height(0.45f), amount("Brightness", 0.8f), speed("Swirls / loop", 1, 8, 2), times("sway", "Sway"), times("waves", "Wisps", 0.3f)) + dir(),
         pass {
             val len = flameLen(); val ph = TAU * n * t; val sway = sw(spiritSway())
             val c1 = col("c1"); val c2 = col("c2")
-            NativePass(NP_SPIRIT_FLAME, intArrayOf(c1, c2), floatArrayOf(len, ph, u, amt) + spiritSway()) { src, dst ->
+            // the wisps' size: the unit the waves are measured in
+            val wu = u / p("waves")
+            NativePass(NP_SPIRIT_FLAME, intArrayOf(c1, c2), floatArrayOf(len, ph, wu, amt) + spiritSway()) { src, dst ->
                 val b = below(src, sway)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val d = b.d[i]
                     if (d <= 0f || d > len) continue
                     val k = d / len
-                    val wv = 0.5f + 0.5f * sin(x / u * TAU * 7f + 3f * sin(y / u * TAU * 2.5f - ph) + ph)
+                    val wv = 0.5f + 0.5f * sin(x / wu * TAU * 7f + 3f * sin(y / wu * TAU * 2.5f - ph) + ph)
                     val v = (1f - k) * (0.4f + 0.6f * wv) * amt
                     if (v < 0.004f) continue
                     dst[i] = withA(mix(c1, c2, sqrt(k)), (cl(v) * 255f + 0.5f).toInt())
@@ -185,32 +195,36 @@ fun GenReg.fireFx() {
     )
     fx(
         ModType.CARTOON_FIRE, "Cartoon fire", L, "Flat cel-shaded flame tongues in hard color bands, with an ink outline.",
-        listOf(height(), size("Tongue width", 0.4f), speed("Wobbles / loop", 1, 8, 3), b("outline", "Ink outline", true), seed()) + dir(),
+        listOf(height(), size("Tongue width", 0.4f), speed("Wobbles / loop", 1, 8, 3), b("outline", "Ink outline", true), seed(),
+            f("inkW", "Outline width", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { k -> k("outline") > 0.5f }),
+            times("point", "Tongue point", 0.2f)) + dir(),
         pass {
             val len = flameLen(); val tw = tongueW(); val ph = TAU * n * t
-            val ol = if (p("outline") > 0.5f) max(1.5f, 0.006f * u) else 0f
+            val ol = cartoonOutline(); val point = p("point")
             val c1 = col("c1"); val c2 = col("c2"); val c3 = col("c3"); val line = col("line")
-            NativePass(NP_CARTOON_FIRE, intArrayOf(seed, c1, c2, c3, line), floatArrayOf(len, tw, ph, ol)) { src, dst ->
+            val plain = PassFn { src, dst ->
                 val b = below(src)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val d = b.d[i]
                     if (d <= 0f || d > len) continue
                     val jf = floor(x / tw); val f = x / tw - jf; val j = jf.toInt()
                     val tri = 1f - abs(2f * f - 1f)
-                    val prof = len * (0.3f + 0.7f * tri.pow(0.7f) * (0.55f + 0.45f * hash(j)) * (0.85f + 0.15f * sin(ph + j * 1.7f)))
+                    val prof = len * (0.3f + 0.7f * tri.pow(0.7f * point) * (0.55f + 0.45f * hash(j)) * (0.85f + 0.15f * sin(ph + j * 1.7f)))
                     if (d > prof) continue
                     val k = d / prof
                     dst[i] = if (ol > 0f && d > prof - ol) withA(line, 255)
                     else withA(if (k < 0.4f) c1 else if (k < 0.72f) c2 else c3, 255)
                 }
             }
+            // the native pass knows only the usual tongue shape
+            if (point == 1f) NativePass(NP_CARTOON_FIRE, intArrayOf(seed, c1, c2, c3, line), floatArrayOf(len, tw, ph, ol), plain) else plain
         },
         colors = fireColors(0xFFFFF27A, 0xFFFF9500, 0xFFE8290B) + col("line", "Outline", 0xFF3A0A00),
         blend = ModBlend.BEHIND, clip = false, direction = FLAME_DIR,
     )
     fx(
         ModType.PIXEL_FIRE, "Pixel fire", L, "Chunky 8-bit flames in four shades, flickering frame by frame.",
-        listOf(height(), size("Pixel size", 0.35f), speed("Rolls / loop", 1, 8, 2), seed()) + dir(),
+        listOf(height(), size("Pixel size", 0.35f), speed("Rolls / loop", 1, 8, 2), seed(), n("frames", "Frames per roll", 2, 24, 8, TrackHint.PLAIN)) + dir(),
         pass {
             val len = flameLen(); val bs = fireBlock(); val q = pixelQ(); val sc = max(2f, len * 0.35f)
             val c1 = col("c1"); val c2 = col("c2"); val c3 = col("c3"); val hot = mix(c1, 0xFFFFFFFF.toInt(), 0.6f)
@@ -232,29 +246,31 @@ fun GenReg.fireFx() {
     )
     fx(
         ModType.BURNING_UP, "Burning up", L, "The element chars and glows through cracks while flames lick over and off it.",
-        listOf(amount("Char", 0.6f), height(0.35f), size("Flame size", 0.4f), speed("Flickers / loop", 1, 8, 2), seed()) + dir(),
+        listOf(amount("Char", 0.6f), height(0.35f), size("Flame size", 0.4f), speed("Flickers / loop", 1, 8, 2), seed(), times("cracks", "Crack width")) + dir(),
         pass {
-            val len = flameLen(); val sc = flameCell(); val q = flowQ(); val char = 0xFF1A0E08.toInt()
+            val len = flameLen(); val sc = flameCell(); val q = flowQ(); val char = col("charColor"); val wide = 0.06f * p("cracks")
             val c1 = col("c1"); val c2 = col("c2"); val c3 = col("c3"); val lick = grad3(0.3f, c1, c2, c3)
-            NativePass(NP_BURNING_UP, intArrayOf(seed, c1, c2, c3, lick), floatArrayOf(len, sc, q, amt)) { src, dst ->
+            val plain = PassFn { src, dst ->
                 val b = below(src)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]; val d = b.d[i]
                     val fire = if (d > 0f && d <= len) blazeAt(d / len, flowUp(x / sc, y / sc, q), 0.5f, c1, c2, c3) else 0
                     if (s ushr 24 == 0) { dst[i] = fire; continue }
                     var v = mixRgb(s, char, amt * 0.8f)
-                    val crack = 1f - sm(0f, 0.06f, abs(flowUp(x / (sc * 0.6f), y / (sc * 0.6f), q, 7) - 0.5f))
+                    val crack = if (wide <= 0f) 0f else 1f - sm(0f, wide, abs(flowUp(x / (sc * 0.6f), y / (sc * 0.6f), q, 7) - 0.5f))
                     v = mixRgb(v, c2, crack * amt)
                     v = mixRgb(v, lick, sm(0.55f, 0.85f, flowUp(x / sc, y / sc, q)) * 0.85f)
                     dst[i] = overPx(v, fire)
                 }
             }
+            // the native pass knows only the usual char color and cracks
+            if (char == 0xFF1A0E08.toInt() && wide == 0.06f) NativePass(NP_BURNING_UP, intArrayOf(seed, c1, c2, c3, lick), floatArrayOf(len, sc, q, amt), plain) else plain
         },
-        colors = fireColors(), clip = false, direction = FLAME_DIR,
+        colors = fireColors() + col("charColor", "Char", 0xFF1A0E08), clip = false, direction = FLAME_DIR,
     )
     fx(
         ModType.RED_HOT, "Red hot", L, "Heated from below: glowing white, orange and red rising into the element.",
-        listOf(amount(def = 0.8f), f("reach", "Heat reach", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Pulses", 0, 8, 1)) + dir(),
+        listOf(amount(def = 0.8f), f("reach", "Heat reach", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Pulses", 0, 8, 1), f("depth", "Pulse strength", 0f, 0.5f, 0.15f)) + dir(),
         pass {
             val hr = heatReach(); val pul = heatPulse(); val c1 = col("c1"); val c2 = col("c2"); val c3 = col("c3")
             NativePass(NP_RED_HOT, intArrayOf(c1, c2, c3), floatArrayOf(hr, pul, amt)) { src, dst ->
@@ -271,9 +287,10 @@ fun GenReg.fireFx() {
     )
     fx(
         ModType.RISING_GLOW, "Rising glow", L, "Soft light streaming off the element in waves, like heat.",
-        listOf(amount(def = 0.8f), height(0.5f), b("own", "Element's colors", false), speed("Waves / loop", 0, 8, 2)) + dir(),
+        listOf(amount(def = 0.8f), height(0.5f), b("own", "Element's colors", false), speed("Waves / loop", 0, 8, 2),
+            times("wavelen", "Wave spacing", 0.25f), times("sway", "Sway")) + dir(),
         pass {
-            val len = flameLen(); val sway = sw(glowSway()); val own = p("own") > 0.5f; val cc = col("color"); val wl = 0.08f * u
+            val len = flameLen(); val sway = sw(glowSway()); val own = p("own") > 0.5f; val cc = col("color"); val wl = 0.08f * u * p("wavelen")
             NativePass(NP_RISING_GLOW, intArrayOf(if (own) 1 else 0, cc, sp), floatArrayOf(len, wl, t, amt) + glowSway()) { src, dst ->
                 val b = below(src, sway)
                 for (y in 0 until h) for (x in 0 until w) {
@@ -292,56 +309,66 @@ fun GenReg.fireFx() {
     )
     fx(
         ModType.LIGHT_BEAMS, "Light beams", L, "Thin glowing beams shooting off the element, flickering one by one.",
-        listOf(amount(def = 0.9f), height(0.7f), size("Beam width", 0.3f), f("density", "Beams", 0f, 1f, 0.5f), speed("Flickers / loop", 1, 8, 2), seed()) + dir(),
+        listOf(amount(def = 0.9f), height(0.7f), size("Beam width", 0.3f), f("density", "Beams", 0f, 1f, 0.5f), speed("Flickers / loop", 1, 8, 2), seed(), f("vary", "Length variation", 0f, 1f, 0.65f)) + dir(),
         pass {
             val len = flameLen(); val bw = max(3f, (0.01f + p("size") * 0.05f) * u); val dens = p("density"); val cc = col("color")
-            NativePass(NP_LIGHT_BEAMS, intArrayOf(seed, cc, n), floatArrayOf(len, bw, dens, t, amt)) { src, dst ->
+            val core = col("core"); val vary = p("vary"); val short = 0.35f - (vary - 0.65f)
+            val plain = PassFn { src, dst ->
                 val b = below(src)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val d = b.d[i]
                     if (d <= 0f) continue
                     val jf = floor(x / bw); val j = jf.toInt()
                     if (hash(j, 0, 1) >= dens) continue
-                    val lj = len * (0.35f + 0.65f * hash(j, 0, 2))
+                    val lj = len * (short + vary * hash(j, 0, 2))
                     if (d > lj) continue
                     val prof = 1f - abs(2f * (x / bw - jf) - 1f)
                     val fl = 0.6f + 0.4f * sin(TAU * (n * t + hash(j, 0, 3)))
                     val a = amt * prof * (1f - d / lj).pow(1.3f) * fl
                     if (a < 0.004f) continue
-                    dst[i] = withA(mix(cc, 0xFFFFFFFF.toInt(), prof * prof * prof * 0.7f), (cl(a) * 255f + 0.5f).toInt())
+                    dst[i] = withA(mix(cc, core, prof * prof * prof * 0.7f), (cl(a) * 255f + 0.5f).toInt())
                 }
             }
+            // the native pass knows only the white core and the usual lengths
+            if (core == -1 && vary == 0.65f) NativePass(NP_LIGHT_BEAMS, intArrayOf(seed, cc, n), floatArrayOf(len, bw, dens, t, amt), plain) else plain
         },
-        colors = listOf(col("color", "Beam color", 0xFFBFF4FF)), blend = ModBlend.BEHIND, clip = false, direction = FLAME_DIR,
+        colors = listOf(col("color", "Beam color", 0xFFBFF4FF), col("core", "Core color", 0xFFFFFFFF)), blend = ModBlend.BEHIND, clip = false, direction = FLAME_DIR,
     )
     fx(
         ModType.FIRE_SPARKS, "Fire sparks", L, "Glowing sparks rising off the element and cooling as they go.",
-        listOf(amount(def = 0.9f), height(0.6f), size("Spark size", 0.35f), f("density", "Sparks", 0f, 1f, 0.4f), speed("Rises / loop", 1, 8, 1), seed()) + dir(),
+        listOf(amount(def = 0.9f), height(0.6f), size("Spark size", 0.35f), f("density", "Sparks", 0f, 1f, 0.4f), speed("Rises / loop", 1, 8, 1), seed(),
+            f("trail", "Streak length", 1f, 6f, 1f, TrackHint.HEIGHT, "×%.2f"), f("wobble", "Wobble", 0f, 1f, 0f)) + dir(),
         pass {
             val len = flameLen(); val cs = sparkCell(); val nc = max(2, (len * 1.2f / cs).toInt() + 1)
             val shift = n * t * nc * cs; val dens = p("density"); val r = cs * 0.22f + 0.8f
             val c1 = col("c1"); val c2 = col("c2"); val c3 = col("c3")
-            NativePass(NP_FIRE_SPARKS, intArrayOf(seed, nc, c1, c2, c3), floatArrayOf(len, cs, shift, dens, r, amt)) { src, dst ->
+            val trail = p("trail"); val wob = p("wobble") * 0.25f * cs; val ph = TAU * n * t
+            val plain = PassFn { src, dst ->
                 val b = below(src)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val d = b.d[i]
                     if (d <= 0f || d > len) continue
                     val j = floor(x / cs).toInt(); val ci = floor((y + shift) / cs).toInt(); val im = Math.floorMod(ci, nc)
                     if (hash(j, im, 5) >= dens) continue
-                    val sx = (j + 0.25f + 0.5f * hash(j, im, 6)) * cs; val sy = (ci + 0.25f + 0.5f * hash(j, im, 7)) * cs - shift
-                    val dx = (x + 0.5f - sx) / r; val dy = (y + 0.5f - sy) / r
+                    var sx = (j + 0.25f + 0.5f * hash(j, im, 6)) * cs; val sy = (ci + 0.25f + 0.5f * hash(j, im, 7)) * cs - shift
+                    if (wob > 0f) sx += wob * sin(ph + TAU * hash(j, im, 8))
+                    val dx = (x + 0.5f - sx) / r; var dy = (y + 0.5f - sy) / r
+                    // a streak hangs below its spark
+                    if (dy > 0f) dy /= trail
                     val glow = exp(-(dx * dx + dy * dy))
                     val k = d / len; val a = amt * glow * (1f - k)
                     if (a < 0.004f) continue
                     dst[i] = withA(grad3(k, c1, c2, c3), (cl(a) * 255f + 0.5f).toInt())
                 }
             }
+            // the native pass draws round sparks going straight up
+            if (trail == 1f && wob <= 0f) NativePass(NP_FIRE_SPARKS, intArrayOf(seed, nc, c1, c2, c3), floatArrayOf(len, cs, shift, dens, r, amt), plain) else plain
         },
         colors = fireColors(0xFFFFFDE0, 0xFFFFB02E, 0xFFFF3A00), blend = ModBlend.BEHIND, clip = false, direction = FLAME_DIR,
     )
     fx(
         ModType.SMOKY_FLAME, "Smoky flame", L, "Flames whose tips turn into dark smoke curling away.",
-        listOf(height(0.45f), f("smoke", "Smoke", 0f, 1f, 0.6f, TrackHint.HEIGHT), size("Tongue size", 0.4f), speed("Rolls / loop", 1, 8, 2), seed()) + dir(),
+        listOf(height(0.45f), f("smoke", "Smoke", 0f, 1f, 0.6f, TrackHint.HEIGHT), size("Tongue size", 0.4f), speed("Rolls / loop", 1, 8, 2), seed(), times("sway", "Sway")) + dir(),
         pass {
             val len = flameLen(); val tot = smokeLen(); val sc = flameCell(); val q = flowQ(); val sway = sw(blazeSway())
             val c1 = col("c1"); val c2 = col("c2"); val c3 = col("c3"); val smoke = col("smokeColor"); val s0 = len * 0.6f

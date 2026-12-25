@@ -307,11 +307,12 @@ float pedge(float x, float y) {
     if (d > A.x * 2.5) return half4(0);
     float col0 = floor(x / A.y);
     float streak = 0.5 + 0.5 * sin(T * (y / A.z + sp * t + ghash(col0, 0.0, 0.0)));
-    float k = exp(-d / A.x) * (0.35 + 0.65 * streak * streak) * amt;
+    float k = exp(-d / A.x) * (B.x + B.y * streak * streak) * amt;
     if (k < 0.02) return half4(0);
-    return o4(mix(c1.rgb, float3(1.0), exp(-d / (A.x * 0.2)) * 0.7), k);""", "uniform float4 c1;\n") { g ->
-            f4("A", 2f + g.p("size") * 0.12f * g.u, 0.012f * g.u, 0.12f * g.u)
-            color4("c1", g.col("color"))
+    return o4(mix(c1.rgb, c2.rgb, exp(-d / (A.x * 0.2)) * 0.7), k);""", "uniform float4 c1;\nuniform float4 c2;\n") { g ->
+            f4("A", 2f + g.p("size") * 0.12f * g.u, 0.012f * g.u * g.p("streak"), 0.12f * g.u * g.p("stretch"))
+            f4("B", g.p("fill"), 0.65f - (g.p("fill") - 0.35f))
+            color4("c1", g.col("color")); color4("c2", g.col("core"))
         }, outside = true) { (2f + p("size") * 0.12f * u) * 3f },
 
         ModType.RAINBOW_GLOW to DistPort(Port("""
@@ -320,8 +321,11 @@ float pedge(float x, float y) {
     float d = dist(x, y);
     float k = exp(-d / A.x) * amt;
     if (k < 0.02) return half4(0);
-    return o4(hsv2rgb(turnsOf(y - ctr.y, x - ctr.x) + sp * t, 0.85, 1.0), k);""") { g ->
-            f4("A", 1f + g.p("size") * 0.08f * g.u)
+    float hue = turnsOf(y - ctr.y, x - ctr.x) * A.y + sp * t;
+    if (A.z > 0.5) return o4(mix(c1.rgb, c2.rgb, 0.5 - 0.5 * cos(T * hue)), k);
+    return o4(hsv2rgb(hue, 0.85, 1.0), k);""", "uniform float4 c1;\nuniform float4 c2;\n") { g ->
+            f4("A", 1f + g.p("size") * 0.08f * g.u, g.i("bands").toFloat(), if (g.i("mode") == 1) 1f else 0f)
+            color4("c1", g.col("a")); color4("c2", g.col("b"))
         }, outside = true) { (1f + p("size") * 0.08f * u) * 4f },
     )
 }
