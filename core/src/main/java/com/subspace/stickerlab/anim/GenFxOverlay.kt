@@ -388,7 +388,7 @@ fun GenReg.overlayFx() {
                 val q = fr(sp * t + hash(k, 1))
                 val x = fr0.left - s * 2 + (if (left) 1f - q else q) * (fr0.width() + s * 4)
                 var y = fr0.top + (0.1f + 0.8f * hash(k, 2) + up) * fr0.height()
-                if (bob > 0f) y += s * bob * osc(1, hash(k, 4))
+                if (bob > 0f) y += s * bob * osc(sp, hash(k, 4))
                 fill(p, withA(col("color"), thick)); cloud(c, p, x, y, s * (0.7f + 0.6f * hash(k, 3)))
             }
             true
