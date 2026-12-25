@@ -25,11 +25,11 @@ object Buffers {
     val reading = ThreadLocal<Map<String, Bitmap>?>()
 
     /**
-     * Who runs the passes: told how far they are (0 to 1, then -1 when it stops), and asked before
+     * Who runs the passes: told how far they are until the first frame is ready (0 to 1, then -1), and asked before
      * each frame whether they are still of use. They run round the loop from [first] on, the frame
      * on screen; [ready]: what this frame reads is final.
      */
-    class Watch(val wanted: () -> Boolean, val progress: (Float) -> Unit, val first: () -> Int = { 0 }, val ready: (Int) -> Unit = {})
+    class Watch(val wanted: () -> Boolean, val progress: (Float) -> Unit, val first: () -> Int = { 0 }, val ready: (Int) -> Unit = {}, val onlyFirst: Boolean = false)
 
     /** Settings of the Trail and Buffer write nodes: [LIMITED] to the last [HISTORY] frames, or the whole loop. */
     const val RUN = "run"
@@ -155,7 +155,8 @@ object Buffers {
                 renderer.buffersWatch?.ready?.invoke(k)
             }
         } finally { synchronized(store) { store.running = false; lock.notifyAll() } }
-        return store.read.get(i)!!
+        // (stopped after the first one, and this is another)
+        return store.read.get(i) ?: throw java.util.concurrent.CancellationException("only the frame shown is worked out")
     }
 
     /** The passes: the frames before the first one ([history]), then round the loop; [publish] gets what each frame reads. */
@@ -171,10 +172,12 @@ object Buffers {
             for (k in 0 until steps) {
                 if (watch != null) {
                     if (!watch.wanted()) throw java.util.concurrent.CancellationException("the scene changed")
-                    watch.progress(k / steps.toFloat())
+                    // the bar: what the frame on screen waits for; the rest of the loop follows on its own
+                    if (k < before) watch.progress(k / before.toFloat()) else if (k == before) watch.progress(-1f)
                 }
                 val i = Math.floorMod(first - before + k, n)
                 if (k >= before) publish(i, state)
+                if (k >= before && watch?.onlyFirst == true) return
                 reading.set(state)
                 state = stack?.step(state, i) ?: (state + r.bufferPass(src, doc, i / n.toFloat(), cameraView))
             }

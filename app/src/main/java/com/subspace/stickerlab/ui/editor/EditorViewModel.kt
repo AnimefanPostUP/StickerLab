@@ -56,6 +56,7 @@ import com.subspace.stickerlab.data.PropLink
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.Transform
 import com.subspace.stickerlab.data.VisualMod
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -3873,6 +3874,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             delay(AHEAD_SETTLE_MS)
             if (frameCache !== fc) return@launch
             takeUnchanged(fc)
+            bufferShown(fc)
             awaitAhead()
             if (frameCache !== fc) return@launch
             // frames that repeat are drawn once ([FrameCache.put])
@@ -3956,10 +3958,29 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * Power save, paused: nothing is filled ahead, but the frame shown still gets its Buffers
+     * worked out (only the frames it needs), again after a seek, until playback starts.
+     */
+    private suspend fun bufferShown(fc: FrameCache) {
+        if (!appPrefs.settings.value.powerSave || _playing.value || !com.subspace.stickerlab.anim.Buffers.used(fc.doc)) return
+        val r = aheadRenderers(previewSize(fc.doc)).first()
+        kotlinx.coroutines.flow.combine(_index, _playing, appPrefs.settings) { i, playing, s -> i.takeIf { !playing && s.powerSave } }
+            .takeWhile { it != null && frameCache === fc }
+            .collect { at ->
+                val i = at ?: return@collect
+                if (i >= fc.frames.length() || fc.frames.get(i) != null) return@collect
+                watchBuffers(listOf(r), fc, onlyFirst = true)
+                yieldToLive()
+                val img = runCatching { behindLive { synchronized(r) { r.render(previewCache, fc.doc, i, fc.frames.length(), fc.cam) } }.asImageBitmap() }.getOrNull() ?: return@collect
+                fc.put(i, img) { fc.keeps(it, _index.value) }
+            }
+    }
+
+    /**
      * [workers]' Buffer passes show how far they are, and stop once what is shown has other buffers
      * than [fc]'s (an edit; not nodes only moved about).
      */
-    private fun watchBuffers(workers: List<FrameRenderer>, fc: FrameCache) {
+    private fun watchBuffers(workers: List<FrameRenderer>, fc: FrameCache, onlyFirst: Boolean = false) {
         var seen: FrameCache = fc
         var same = true
         val wanted = {
@@ -3970,7 +3991,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
             same && now != null
         }
-        val watch = com.subspace.stickerlab.anim.Buffers.Watch(wanted, { _buffering.value = it }, first = { _index.value }, ready = { draftReady = it })
+        val watch = com.subspace.stickerlab.anim.Buffers.Watch(wanted, { _buffering.value = it }, first = { _index.value }, ready = { draftReady = it }, onlyFirst = onlyFirst)
         for (r in workers) r.buffersWatch = watch
     }
 
