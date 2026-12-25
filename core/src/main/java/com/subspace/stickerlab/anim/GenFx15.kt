@@ -306,7 +306,9 @@ fun Gx.qStudio(): FloatArray? {
     val q = q15(); val a = Math.toRadians(p("angle").toDouble()).toFloat() + (if (sp == 0) 0f else TAU * n * t)
     q.put(2, cos(a), sin(a), max(1.5f, u * (0.004f + 0.025f * p("size"))), p("rim"))
     q.putC(3, col("key")); q.putC(4, col("rimc"))
-    q.put(5, bounds.centerX(), bounds.centerY(), max(1f, max(bounds.width(), bounds.height()) / 2f))
+    q.put(5, bounds.centerX(), bounds.centerY(), max(1f, max(bounds.width(), bounds.height()) / 2f), p("fill"))
+    val ra = a + Math.toRadians(p("rimTurn").toDouble()).toFloat()
+    q.put(6, cos(ra), sin(ra))
     return q
 }
 
@@ -344,7 +346,7 @@ fun Gx.qTreeFlicker(): FloatArray? {
     if (amt <= 0f) return null
     val q = q15(); val a = Math.toRadians(p("angle").toDouble()).toFloat(); val nt = i("count").coerceAtLeast(1)
     q.put(2, cos(a), sin(a), hypot(q[2], q[3]) / 6f, nt * t)
-    q.put(3, 0.2f + 0.5f * p("size"), nt.toFloat())
+    q.put(3, 0.2f + 0.5f * p("size"), nt.toFloat(), p("dark"), 0.22f * p("soft"))
     q.putC(4, col("color"))
     return q
 }
@@ -409,20 +411,20 @@ fun Gx.qFlashbang(): FloatArray? {
 
 fun Gx.qShock(): FloatArray? {
     if (amt <= 0f) return null
-    val q = q15(); val qq = fr(n * t); val win = sm(0f, 0.03f, qq) * (1f - sm(0.45f, 0.55f, qq))
+    val q = q15(); val qq = fr(n * t); val ln = p("length") - 0.5f; val win = sm(0f, 0.03f, qq) * (1f - sm(0.45f + ln, 0.55f + ln, qq))
     val st = step(i("rate").coerceAtLeast(1) * n)
     q.put(2, win, if (st % 2 == 1 && win > 0.5f) 1f else 0f, hash(st, 7) * 20f, hash(st, 8) * 20f)
     q.putC(3, col("color"))
-    q.put(4, q[0] + q[2] / 2f, q[1] + q[3] / 2f)
+    q.put(4, q[0] + q[2] / 2f, q[1] + q[3] / 2f, q[4] * 0.04f * p("size"), 0.6f - 0.9f * p("reach"))
     return q
 }
 
 fun Gx.qPoisoned(): FloatArray? {
     if (amt <= 0f) return null
     val q = q15(); val pu = pulse(n)
-    q.put(2, p("wobble") * q[4] * 0.012f * (0.7f + 0.3f * pu), q[4] * 0.25f, TAU * n * t, pu)
+    q.put(2, p("wobble") * q[4] * 0.012f * (0.7f + 0.3f * pu), q[4] * 0.25f * p("size"), TAU * n * t, pu)
     q.putC(3, col("color"))
-    q.put(4, q[0] + q[2] / 2f, q[1] + q[3] / 2f)
+    q.put(4, q[0] + q[2] / 2f, q[1] + q[3] / 2f, 0.45f - 0.8f * p("reach"), 1f - p("sat"))
     return q
 }
 
@@ -459,9 +461,9 @@ fun Gx.qBeacon(): FloatArray? {
 fun Gx.qOverheat(): FloatArray? {
     if (amt <= 0f) return null
     val q = q15(); val qq = fr(n * t); val heat = sm(0f, 0.75f, qq) * (1f - sm(0.85f, 1f, qq))
-    q.put(2, heat, p("shimmer") * q[4] * 0.01f * heat, q[4] * 0.18f, TAU * n * t * 4f)
+    q.put(2, heat, p("shimmer") * q[4] * 0.01f * heat, q[4] * 0.18f * p("size"), TAU * n * t * 4f)
     q.putC(3, col("color"))
-    q.put(4, q[0] + q[2] / 2f, q[1] + q[3] / 2f, if (heat > 0.6f) 0.5f + 0.5f * cos(TAU * n * t * 12f) else 0f)
+    q.put(4, q[0] + q[2] / 2f, q[1] + q[3] / 2f, if (heat > 0.6f && i("blinks") > 0) 0.5f + 0.5f * cos(TAU * n * t * i("blinks").toFloat()) else 0f, i("from").toFloat())
     return q
 }
 
@@ -799,16 +801,16 @@ fun GenReg.fifteenthFx() {
     fx(
         ModType.STUDIO_LIGHTS, "Studio lighting", L,
         "Photo studio lighting: a warm key light shapes one side of the element and a colored rim light outlines the other.",
-        listOf(amount(def = 0.8f), ang(def = -35f), f("rim", "Rim light", 0f, 1f, 0.7f), size("Rim width", 0.3f), speed("Orbits / loop", 0, 4, 0)),
+        listOf(amount(def = 0.8f), ang(def = -35f), f("rim", "Rim light", 0f, 1f, 0.7f), size("Rim width", 0.3f), speed("Orbits / loop", 0, 4, 0), f("fill", "Fill light", 0f, 1f, 0.45f, TrackHint.EXPOSURE), f("rimTurn", "Rim turned from key", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°")),
         pass {
             val q = qStudio() ?: return@pass null
-            val kx = q.qx(2); val ky = q.qy(2); val rd = q.qz(2); val rimK = q.qw(2); val ex = q.qx(5); val ey = q.qy(5); val er = q.qz(5); val am = q.qy(1)
+            val kx = q.qx(2); val ky = q.qy(2); val rd = q.qz(2); val rimK = q.qw(2); val ex = q.qx(5); val ey = q.qy(5); val er = q.qz(5); val am = q.qy(1); val fl = q.qw(5); val gx = q.qx(6); val gy = q.qy(6)
             px15 { c, x, y, src ->
                 if (c[3] <= 0f) return@px15
                 val kf = (0.5f + 0.5f * ((x + 0.5f - ex) * kx + (y + 0.5f - ey) * ky) / er).coerceIn(0f, 1f)
-                lmul(c, 1f + (0.45f + q.qx(3) * 0.85f * kf - 1f) * am, 1f + (0.45f + q.qy(3) * 0.85f * kf - 1f) * am, 1f + (0.45f + q.qz(3) * 0.85f * kf - 1f) * am)
-                val a1 = A(at(src, (x - kx * rd).toInt(), (y - ky * rd).toInt())) / 255f
-                val a2 = A(at(src, (x - kx * rd * 0.5f).toInt(), (y - ky * rd * 0.5f).toInt())) / 255f
+                lmul(c, 1f + (fl + q.qx(3) * 0.85f * kf - 1f) * am, 1f + (fl + q.qy(3) * 0.85f * kf - 1f) * am, 1f + (fl + q.qz(3) * 0.85f * kf - 1f) * am)
+                val a1 = A(at(src, (x - gx * rd).toInt(), (y - gy * rd).toInt())) / 255f
+                val a2 = A(at(src, (x - gx * rd * 0.5f).toInt(), (y - gy * rd * 0.5f).toInt())) / 255f
                 val rim = c[3] * (1f - (a1 + a2) * 0.5f) * rimK * 1.2f * am
                 lglow(c, q.qx(4) * rim, q.qy(4) * rim, q.qz(4) * rim)
             }
@@ -880,15 +882,16 @@ fun GenReg.fifteenthFx() {
     fx(
         ModType.TREE_FLICKER, "Tree-lined road", L,
         "Driving down a road lined with trees: sun and the shadows of trunks flick across the view in quick succession.",
-        listOf(amount(def = 0.7f), n("count", "Trees / loop", 4, 40, 16, TrackHint.PLAIN), size("Shadow width", 0.4f), ang(def = 70f), seed()),
+        listOf(amount(def = 0.7f), n("count", "Trees / loop", 4, 40, 16, TrackHint.PLAIN), size("Shadow width", 0.4f), ang(def = 70f), seed(), f("dark", "Shadow darkness", 0f, 1f, 0.55f), f("soft", "Soft shadows", 0f, 1f, 0f, TrackHint.SOFTNESS)),
         pass {
             val q = qTreeFlicker() ?: return@pass null
             val ca = q.qx(2); val sa = q.qy(2); val per = q.qz(2); val ph = q.qw(2); val wd = q.qx(3); val nt = q.qy(3); val am = q.qy(1); val sd = q.qz(1)
-            val su = FloatArray(3) { 1f + (q[16 + it] * 1.25f - 1f) * am }; val shd = 1f - 0.55f * am
+            val su = FloatArray(3) { 1f + (q[16 + it] * 1.25f - 1f) * am }; val shd = 1f - q.qz(3) * am; val e = q.qw(3)
             px15 { c, x, y, _ ->
                 val s = ((x + 0.5f) * ca + (y + 0.5f) * sa) / per + ph; val idx = floor(s); val f = s - idx
                 val wid = wd * (0.6f + 0.3f * sin(TAU * idx * 3f / nt + sd) + 0.1f * sin(TAU * idx * 7f / nt + sd * 2f))
-                val shadow = sm(wid + 0.04f, wid, f)
+                var shadow = sm(wid + 0.04f + e, wid, f)
+                if (e > 0f) shadow *= sm(0f, e, f)
                 lmul(c, su[0] + (shd - su[0]) * shadow, su[1] + (shd - su[1]) * shadow, su[2] + (shd - su[2]) * shadow)
                 val k = (1f - shadow) * 0.05f * am
                 lglow(c, q.qx(4) * k, q.qy(4) * k, q.qz(4) * k)
@@ -1025,16 +1028,16 @@ fun GenReg.fifteenthFx() {
     fx(
         ModType.ELECTRIC_SHOCK, "Electric shock", L,
         "A cartoon electrocution: the view flickers between normal and negative while blue sparks crackle around the edges.",
-        listOf(amount(def = 0.8f), n("rate", "Flicker rate", 4, 24, 12, TrackHint.PLAIN), speed("Shocks / loop", 1, 4, 1), seed()),
+        listOf(amount(def = 0.8f), n("rate", "Flicker rate", 4, 24, 12, TrackHint.PLAIN), speed("Shocks / loop", 1, 4, 1), seed(), f("length", "Shock length", 0.15f, 0.9f, 0.5f, TrackHint.WIDTH), f("size", "Spark size", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.1f"), f("reach", "Sparks reach inward", 0f, 1f, 0f, TrackHint.WIDTH)),
         pass {
             val q = qShock() ?: return@pass null
-            val rw = q.qz(0); val rh = q.qw(0); val mn = q.qx(1); val am = q.qy(1); val sd = q.qz(1)
+            val rw = q.qz(0); val rh = q.qw(0); val am = q.qy(1); val sd = q.qz(1)
             val win = q.qx(2); val flip = q.qy(2); val tx = q.qz(2); val ty = q.qw(2); val scx = q.qx(4); val scy = q.qy(4)
             val l = FloatArray(3); l[0] = q.qx(3); l[1] = q.qy(3); l[2] = q.qz(3)
-            val inv = flip * am * 0.9f; val tm = 0.6f * flip + 0.35f * win * am * (1f - flip); val ns = mn * 0.04f
+            val inv = flip * am * 0.9f; val tm = 0.6f * flip + 0.35f * win * am * (1f - flip); val ns = q.qz(4); val e0 = q.qw(4)
             px15 { c, x, y, _ ->
                 val X = x + 0.5f; val Y = y + 0.5f
-                val vd = hypot((X - scx) / (rw * 0.5f), (Y - scy) / (rh * 0.5f)); val vig = sm(0.3f, 0.85f, vd); val edge = sm(0.6f, 1.05f, vd)
+                val vd = hypot((X - scx) / (rw * 0.5f), (Y - scy) / (rh * 0.5f)); val vig = sm(0.3f, 0.85f, vd); val edge = sm(e0, 1.05f, vd)
                 val ar = 1f - min(1f, abs(wn15(X / ns + tx, Y / ns + ty, sd) - 0.5f) * 14f)
                 for (j in 0..2) c[j] += (1f - 2f * c[j]) * inv
                 lmul(c, 1f + (l[0] * 1.3f - 1f) * tm, 1f + (l[1] * 1.3f - 1f) * tm, 1f + (l[2] * 1.3f - 1f) * tm)
@@ -1047,18 +1050,18 @@ fun GenReg.fifteenthFx() {
     fx(
         ModType.POISONED, "Poisoned", L,
         "A game's poisoned status: the view turns sickly green, wobbles queasily and the edges pulse with a toxic glow.",
-        listOf(amount(def = 0.7f), f("wobble", "Wobble", 0f, 1f, 0.5f), speed("Pulses / loop", 1, 6, 2)),
+        listOf(amount(def = 0.7f), f("wobble", "Wobble", 0f, 1f, 0.5f), speed("Pulses / loop", 1, 6, 2), f("size", "Wave size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.1f"), f("reach", "Edge glow reach", 0f, 1f, 0f, TrackHint.WIDTH), f("sat", "Color left", 0f, 1f, 0.5f, TrackHint.SATURATION)),
         pass {
             val q = qPoisoned() ?: return@pass null
             val rw = q.qz(0); val rh = q.qw(0); val am = q.qy(1)
             val amp = q.qx(2); val lam = q.qy(2); val ph = q.qz(2); val pu = q.qw(2); val scx = q.qx(4); val scy = q.qy(4)
-            val l = FloatArray(3); l[0] = q.qx(3); l[1] = q.qy(3); l[2] = q.qz(3); val m = 0.6f * am
+            val l = FloatArray(3); l[0] = q.qx(3); l[1] = q.qy(3); l[2] = q.qz(3); val m = 0.6f * am; val e0 = q.qz(4); val gray = q.qw(4)
             px15 { c, x, y, src ->
                 val X = x + 0.5f; val Y = y + 0.5f
                 val ox = amp * sin(TAU * Y / lam + ph); val oy = amp * 0.6f * cos(TAU * X / (lam * 1.3f) + ph)
                 ld15(c, at(src, (x + ox).toInt(), (y + oy).toInt()))
-                val vig = sm(0.45f, 1.05f, hypot((X - scx) / (rw * 0.5f), (Y - scy) / (rh * 0.5f)))
-                lsat(c, 1f - 0.5f * am)
+                val vig = sm(e0, 1.05f, hypot((X - scx) / (rw * 0.5f), (Y - scy) / (rh * 0.5f)))
+                lsat(c, 1f - gray * am)
                 lmul(c, 1f + (0.6f + l[0] * 0.6f - 1f) * m, 1f + (0.6f + l[1] * 0.6f - 1f) * m, 1f + (0.6f + l[2] * 0.6f - 1f) * m)
                 glow15(c, l, vig * (0.35f + 0.5f * pu) * am)
             }
@@ -1138,17 +1141,23 @@ fun GenReg.fifteenthFx() {
     fx(
         ModType.OVERHEAT, "Overheat", L,
         "Overheating: the edges glow red-hot and the air shimmers as the heat builds, blinking a warning before it cools.",
-        listOf(amount(def = 0.8f), f("shimmer", "Shimmer", 0f, 1f, 0.5f), speed("Heat-ups / loop", 1, 4, 1)),
+        listOf(amount(def = 0.8f), f("shimmer", "Shimmer", 0f, 1f, 0.5f), speed("Heat-ups / loop", 1, 4, 1), ch("from", "Heat from", 0, "All edges", "Below", "Above", "Left", "Right"), n("blinks", "Warning blinks", 0, 24, 12), f("size", "Shimmer size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.1f")),
         pass {
             val q = qOverheat() ?: return@pass null
             val rw = q.qz(0); val rh = q.qw(0); val am = q.qy(1)
             val heat = q.qx(2); val amp = q.qy(2); val lam = q.qz(2); val ph = q.qw(2); val scx = q.qx(4); val scy = q.qy(4); val blink = q.qz(4)
-            val l = FloatArray(3); l[0] = q.qx(3); l[1] = q.qy(3); l[2] = q.qz(3); val m = heat * am
+            val l = FloatArray(3); l[0] = q.qx(3); l[1] = q.qy(3); l[2] = q.qz(3); val m = heat * am; val from = q.qw(4).toInt(); val rl = q.qx(0); val rt = q.qy(0)
             px15 { c, x, y, src ->
                 val X = x + 0.5f; val Y = y + 0.5f
                 val dx = amp * sin(TAU * Y / lam + ph); val dy = amp * 0.5f * sin(TAU * X / (lam * 1.7f) + ph * 0.5f)
                 ld15(c, at(src, (x + dx).toInt(), (y + dy).toInt()))
-                val vig = sm(0.4f, 1.05f, hypot((X - scx) / (rw * 0.5f), (Y - scy) / (rh * 0.5f)))
+                val vig = when (from) {
+                    0 -> sm(0.4f, 1.05f, hypot((X - scx) / (rw * 0.5f), (Y - scy) / (rh * 0.5f)))
+                    1 -> sm(0.3f, 1.05f, (Y - rt) / rh)
+                    2 -> sm(0.3f, 1.05f, 1f - (Y - rt) / rh)
+                    3 -> sm(0.3f, 1.05f, 1f - (X - rl) / rw)
+                    else -> sm(0.3f, 1.05f, (X - rl) / rw)
+                }
                 lmul(c, 1f + 0.15f * m, 1f - 0.15f * m, 1f - 0.3f * m)
                 glow15(c, l, vig * heat * (0.6f + 0.4f * blink) * am)
             }

@@ -229,9 +229,9 @@ float vig15(float X, float Y, float e0, float e1) {
     if (c.a > 0.0) {
         float kx = Q[2].x; float ky = Q[2].y; float rd = Q[2].z;
         float kf = clamp(0.5 + 0.5 * ((X - Q[5].x) * kx + (Y - Q[5].y) * ky) / Q[5].z, 0.0, 1.0);
-        c = lmul(c, float3(1.0) + (0.45 + Q[3].rgb * (0.85 * kf) - 1.0) * am);
-        float a1 = at(tr(x - kx * rd), tr(y - ky * rd)).a;
-        float a2 = at(tr(x - kx * rd * 0.5), tr(y - ky * rd * 0.5)).a;
+        c = lmul(c, float3(1.0) + (Q[5].w + Q[3].rgb * (0.85 * kf) - 1.0) * am);
+        float a1 = at(tr(x - Q[6].x * rd), tr(y - Q[6].y * rd)).a;
+        float a2 = at(tr(x - Q[6].x * rd * 0.5), tr(y - Q[6].y * rd * 0.5)).a;
         c = lglow(c, Q[4].rgb * (c.a * (1.0 - (a1 + a2) * 0.5) * Q[2].w * 1.2 * am));
     }""") { qStudio() },
 
@@ -269,9 +269,10 @@ float vig15(float X, float Y, float e0, float e1) {
         ModType.TREE_FLICKER to port("""
     float s = (X * Q[2].x + Y * Q[2].y) / Q[2].z + Q[2].w; float idx = floor(s); float f = s - idx; float nt = Q[3].y;
     float wid = Q[3].x * (0.6 + 0.3 * sin(T * idx * 3.0 / nt + sd) + 0.1 * sin(T * idx * 7.0 / nt + sd * 2.0));
-    float shadow = sm(wid + 0.04, wid, f);
+    float shadow = sm(wid + 0.04 + Q[3].w, wid, f);
+    if (Q[3].w > 0.0) shadow *= sm(0.0, Q[3].w, f);
     float3 su = float3(1.0) + (Q[4].rgb * 1.25 - 1.0) * am;
-    c = lmul(c, mix(su, float3(1.0 - 0.55 * am), shadow));
+    c = lmul(c, mix(su, float3(1.0 - Q[3].z * am), shadow));
     c = lglow(c, Q[4].rgb * ((1.0 - shadow) * 0.05 * am));""") { qTreeFlicker() },
 
         ModType.SUN_ON_WATER to port("""
@@ -329,8 +330,8 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lover(c, Q[4].rgb, e * am);""") { qFlashbang() },
 
         ModType.ELECTRIC_SHOCK to port("""
-    float win = Q[2].x; float flip = Q[2].y; float ns = mn * 0.04; float3 l = Q[3].rgb;
-    float vig = vig15(X, Y, 0.3, 0.85); float edge = vig15(X, Y, 0.6, 1.05);
+    float win = Q[2].x; float flip = Q[2].y; float ns = Q[4].z; float3 l = Q[3].rgb;
+    float vig = vig15(X, Y, 0.3, 0.85); float edge = vig15(X, Y, Q[4].w, 1.05);
     float ar = 1.0 - min(1.0, abs(wn(X / ns + Q[2].z, Y / ns + Q[2].w, sd) - 0.5) * 14.0);
     c = float4(mix(c.rgb, 1.0 - c.rgb, flip * am * 0.9), c.a);
     c = lmul(c, float3(1.0) + (l * 1.3 - 1.0) * (0.6 * flip + 0.35 * win * am * (1.0 - flip)));
@@ -340,8 +341,8 @@ float vig15(float X, float Y, float e0, float e1) {
     float amp = Q[2].x; float lam = Q[2].y; float ph = Q[2].z; float3 l = Q[3].rgb;
     float ox = amp * sin(T * Y / lam + ph); float oy = amp * 0.6 * cos(T * X / (lam * 1.3) + ph);
     c = at(tr(x + ox), tr(y + oy));
-    float vig = vig15(X, Y, 0.45, 1.05);
-    c = lsat(c, 1.0 - 0.5 * am);
+    float vig = vig15(X, Y, Q[4].z, 1.05);
+    c = lsat(c, 1.0 - Q[4].w * am);
     c = lmul(c, float3(1.0) + (0.6 + l * 0.6 - 1.0) * (0.6 * am));
     c = lglow(c, l * (vig * (0.35 + 0.5 * Q[2].w) * am));""") { qPoisoned() },
 
@@ -387,7 +388,11 @@ float vig15(float X, float Y, float e0, float e1) {
     float heat = Q[2].x; float amp = Q[2].y; float lam = Q[2].z; float ph = Q[2].w; float m = heat * am;
     float dx = amp * sin(T * Y / lam + ph); float dy = amp * 0.5 * sin(T * X / (lam * 1.7) + ph * 0.5);
     c = at(tr(x + dx), tr(y + dy));
-    float vig = vig15(X, Y, 0.4, 1.05);
+    float vig = vig15(X, Y, 0.4, 1.05); float fm = Q[4].w;
+    if (fm > 3.5) vig = sm(0.3, 1.05, (X - rl) / rw);
+    else if (fm > 2.5) vig = sm(0.3, 1.05, 1.0 - (X - rl) / rw);
+    else if (fm > 1.5) vig = sm(0.3, 1.05, 1.0 - (Y - rt) / rh);
+    else if (fm > 0.5) vig = sm(0.3, 1.05, (Y - rt) / rh);
     c = lmul(c, float3(1.0 + 0.15 * m, 1.0 - 0.15 * m, 1.0 - 0.3 * m));
     c = lglow(c, Q[3].rgb * (vig * heat * (0.6 + 0.4 * Q[4].z) * am));""") { qOverheat() },
     )
