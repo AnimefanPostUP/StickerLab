@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** How wide a [HoverPanel]'s side strip is, from the edge of the screen (its own margin included). */
-private val SIDE_STRIP = 28.dp
+private val SIDE_STRIP = 13.dp
 
 /** A bar of a panel's top part ([HoverPanel] with bars): what belongs together on one filled strip. */
 @Composable
@@ -184,7 +184,7 @@ fun HoverPanel(
                     PackedColumn(area.then(paged).verticalScroll(sc), content = content)
                 } else androidx.compose.foundation.layout.Row(area) {
                     if (side != null) Box(Modifier.width(SIDE_STRIP).fillMaxHeight()) { side() }
-                    PackedColumn(Modifier.weight(1f).then(paged).verticalScroll(sc).padding(start = if (side != null) 6.dp else 0.dp), content = content)
+                    PackedColumn(Modifier.weight(1f).then(paged).verticalScroll(sc).padding(start = if (side != null) 4.dp else 0.dp), content = content)
                     end?.invoke()
                 }
             }
