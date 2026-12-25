@@ -230,6 +230,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val source by vm.sourceImage.collectAsStateWithLifecycle()
     // read only by the node editor (its pictures change without rebuilding the screen)
     val nodeThumbs = vm.nodeThumbs.collectAsStateWithLifecycle()
+    val outRanges = vm.outRanges.collectAsStateWithLifecycle()
     val indexState = vm.index.collectAsStateWithLifecycle()
     val cachedState = vm.cachedFrames.collectAsStateWithLifecycle()
     val buffering = vm.buffering.collectAsStateWithLifecycle()
@@ -1155,7 +1156,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 open = nodeEdit, onOpen = { nodeEdit = it },
                 modifier = panelPlace,
                 dockHeight = dockHeight, dockResize = Modifier.panelResize(vm.appPrefs),
-                thumbs = nodeThumbs, onThumbs = vm::requestNodeThumbs, onThumbsGone = { vm.releaseNodeThumbs(); nodeEditorTop = null },
+                thumbs = nodeThumbs, onThumbs = vm::requestNodeThumbs, onThumbsGone = { vm.releaseNodeThumbs(); vm.requestOutRanges("", "", null); nodeEditorTop = null },
+                outRanges = outRanges, onOutRanges = vm::requestOutRanges,
                 onPanelTop = { nodeEditorTop = it }, onPreviewOff = vm::nodePreviewOff,
                 side = sidePreview?.let { Triple(it.elId, it.modId, it.node) },
                 onSide = { t -> vm.setSidePreview(t?.let { EditorViewModel.SidePreview(it.first, it.second, it.third) }) },

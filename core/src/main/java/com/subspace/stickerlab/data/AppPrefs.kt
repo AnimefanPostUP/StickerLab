@@ -226,6 +226,8 @@ data class AppSettings(
     val hideFxDescriptions: Boolean = true,
     /** Node editor: a small picture of each node's result over its card ([com.subspace.stickerlab.anim.NodeThumbs]). */
     val nodePreviews: Boolean = true,
+    /** Node editor: the lowest and highest value of each output beside its socket, on the selected node ([com.subspace.stickerlab.anim.NodeRanges.outputs]). */
+    val nodeOutRanges: Boolean = true,
     /** Node editor: edge (px) of the nodes' pictures (a still of the editor's paused frame). */
     val nodePreviewPx: Int = DEFAULT_NODE_PX,
     /** The blend menu shows a small picture of the effect in every mode (its switch in the menu). */

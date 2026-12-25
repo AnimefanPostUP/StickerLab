@@ -323,7 +323,7 @@ object NodeCpu {
         for (st in run) if (tex[st.out] == null || !NodePlans.reusePasses || plan.perPass[(plan.ir.images[st.out] as ImgSrc.Stage).n]) when (st) {
             is NodeStage.Field -> tex[st.out] = Tex(field(plan.ir, plan.code(st.v), vals, tex, w, h, env.edge), w, h, true)
             is NodeStage.Blur -> tex[st.out] = blur(fx, env, texOf(st.src), plan.ir.images[st.src], vals[st.rx], vals[st.ry])
-            is NodeStage.Stack -> tex[st.out] = placed(env, st, vals, stack(fx, env, texOf(st.src), plan.ir.images[st.src], env.stack(st.node, st.ov, vals)))
+            is NodeStage.Stack -> tex[st.out] = placed(env, st, vals, stack(fx, env, if (env.bare) null else texOf(st.src), plan.ir.images[st.src], env.stack(st.node, st.ov, vals), env.at(st, vals)))
             // a shader runs on the GPU only: here its first picture passes
             is NodeStage.Shader -> tex[st.out] = texOf(st.srcs[0])
         }
@@ -363,14 +363,14 @@ object NodeCpu {
     }
 
     /** [src] through an Effect stack node's effects [mods] (a copy: the CPU renderer changes its layer in place). */
-    private fun stack(fx: Effects, env: NodeEnv, src: Tex?, kind: ImgSrc, mods: List<com.subspace.stickerlab.data.VisualMod>): Tex? {
+    private fun stack(fx: Effects, env: NodeEnv, src: Tex?, kind: ImgSrc, mods: List<com.subspace.stickerlab.data.VisualMod>, ctx: ModContext): Tex? {
         val t = src?.let { if (kind.layerLike) it else layerOf(env, it) }
         if (mods.isEmpty()) return t
         val w = fx.w; val h = fx.h
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         // nothing coming in: the stack runs on a clear layer (effects that draw on their own still show)
         if (t != null) bmp.setPixels(t.px, 0, w, 0, 0, w, h)
-        val out = fx.applyNested(mods, env.ctx.withLayer(BitmapLayer(bmp))) ?: return t
+        val out = fx.applyNested(mods, ctx.withLayer(BitmapLayer(bmp))) ?: return t
         return Tex(fx.readPixels(out), w, h, true)
     }
 

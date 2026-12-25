@@ -25,9 +25,9 @@ object NodeRanges {
     const val SIZE = 96
     const val TIMES = 8
 
-    /** What to sample: node [node]'s first output, or what goes into its [input]. */
-    data class Want(val node: String, val input: String? = null, val everywhere: Boolean = false, val trim: Int = 0) {
-        val view get() = if (input == null) "=$node" else "=$node<$input"
+    /** What to sample: node [node]'s first output (or the one named [output]), or what goes into its [input]. */
+    data class Want(val node: String, val input: String? = null, val everywhere: Boolean = false, val trim: Int = 0, val output: String? = null) {
+        val view get() = if (output != null) "=$node>$output" else if (input == null) "=$node" else "=$node<$input"
     }
 
     /** Lowest and highest x, y, z ([lo], [hi]); a number has the same in all. */
@@ -160,6 +160,22 @@ object NodeRanges {
                 put("$lo.$a", l); put("$hi.$a", h)
             }
         }
+    }
+
+    /** The ranges of every output of node [node], as text by output ([textOf]); those without values (motions) are left out. */
+    fun outputs(src: StickerSource, doc: AnimDoc, elId: String, modId: String, node: String, alive: () -> Unit = {}): Map<String, String> {
+        val m = doc.element(elId)?.mods?.firstOrNull { it.id == modId } ?: return emptyMap()
+        val outs = (m.graph ?: NodeDefaults.graph).node(node)?.let { NodeLib.of(it) }?.outs.orEmpty().associateBy { it.key }
+        return sample(src, doc, elId, modId, outs.keys.map { Want(node, output = it) }, alive).entries
+            .associate { (w, r) -> w.output!! to textOf(r, outs.getValue(w.output).type) }
+    }
+
+    /** [r] in full: of a vector or a color each part's own ("x 0 … 1  y 0.5  z 0"; those with the same together: "xy 0 … 1  z 0"), alone when all are the same. */
+    fun textOf(r: Range, type: ST): String {
+        val parts = List(3) { text(Range(floatArrayOf(r.lo[it]), floatArrayOf(r.hi[it]))) }
+        if (type == ST.FLOAT || parts.distinct().size == 1) return parts[0]
+        val names = if (type == ST.VECTOR) "xyz" else "rgb"
+        return parts.distinct().joinToString("  ") { p -> names.filterIndexed { i, _ -> parts[i] == p } + " " + p }
     }
 
     /** [r] as the node editor shows it: "0.2 … 1.5", one value when it never changes. */

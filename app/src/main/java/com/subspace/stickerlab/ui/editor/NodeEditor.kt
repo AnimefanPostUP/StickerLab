@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Commit
 import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.OpenWith
@@ -129,6 +130,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -403,6 +405,8 @@ internal fun NodeEditorPanel(
     dockResize: Modifier = Modifier,
     thumbs: com.subspace.stickerlab.ui.editor.NodeThumbView = com.subspace.stickerlab.ui.editor.NodeThumbView(),
     onThumbs: ((selected: String?) -> Unit)? = null,
+    outRanges: androidx.compose.runtime.State<Pair<String, Map<String, String>>?>? = null,
+    onOutRanges: (node: String?) -> Unit = {},
     /** Where the panel's top is (root px), as it is dragged. */
     onTop: (Float) -> Unit = {},
     /** The node shown in the side preview (the upper screen split: the scene left, the node right); null = none of this effect. */
@@ -474,6 +478,7 @@ internal fun NodeEditorPanel(
     // the canvas's own switches (its ⋮ menu): app settings
     val appPrefs = com.subspace.stickerlab.data.AppPrefs.get(androidx.compose.ui.platform.LocalContext.current)
     val prefs by appPrefs.settings.collectAsState()
+    LaunchedEffect(m, selOne, elNow, prefs.nodeOutRanges) { onOutRanges(selOne.takeIf { prefs.nodeOutRanges }) }
     val grid = prefs.nodeGrid
     val heightFrac = prefs.nodeHeight.coerceIn(0.3f, 0.92f)
     /** The split preview switched on (with a node) or off by hand: the next time the editor opens as it was left. */
@@ -1118,6 +1123,7 @@ internal fun NodeEditorPanel(
             val dot = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             val accent = MaterialTheme.colorScheme.primary
             val plain = MaterialTheme.colorScheme.outline
+            val edNow by rememberUpdatedState(ed)
             val drawing = mode == EdMode.SELECT || (mode == EdMode.CONNECT && connTool != ConnTool.ADJUST)
             Box(
                 Modifier.weight(1f).fillMaxWidth().clipToBounds().background(bg)
@@ -1129,10 +1135,21 @@ internal fun NodeEditorPanel(
                         awaitEachGesture {
                             // a new gesture: no control has it yet (they claim it in this same pass, after the canvas)
                             fingers.claimed = false; fingers.most = 0
+                            // the effect as it was when the first finger came down
+                            var before: VisualMod? = null
                             while (true) {
                                 val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                                 fingers.count = ev.changes.count { it.pressed }
+                                val one = fingers.most <= 1
                                 fingers.most = maxOf(fingers.most, fingers.count)
+                                if (before == null) before = edNow.mod()
+                                if (fingers.most > 1) {
+                                    // a pan / zoom after all: whatever the first finger was dragging (a slider, a wire, a color) is as it was,
+                                    if (one && fingers.claimed) { val was = before; edNow.change(true) { _, _ -> was } }
+                                    if (one) { wire = null; laneDrag = null }
+                                    // and no control takes any more of this gesture (the canvas's own pan / zoom goes by the places)
+                                    ev.changes.forEach { it.consume() }
+                                }
                                 if (fingers.count == 0) break
                             }
                         }
@@ -1327,6 +1344,7 @@ internal fun NodeEditorPanel(
                     )
                 }
                 }
+                if (prefs.nodeOutRanges && mode != EdMode.SELECT) view.nodes.firstOrNull { it.n.id == selOne }?.let { OutRangeLabels(it, outRanges, { zoom }, ::toScreen) }
                 // the preview: a circle on the start of the previewed output's wire (tap: the preview goes)
                 previewMark(graph, view)?.let { (vid, at) ->
                     PreviewMark(graph.view == vid, { toScreen(at) }, { zoom }) {
@@ -1447,6 +1465,12 @@ internal fun NodeEditorPanel(
                                 leadingIcon = { Icon(Icons.Filled.Image, null, Modifier.size(18.dp)) },
                                 trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodePreviews, null) },
                                 onClick = { appPrefs.update { it.copy(nodePreviews = !it.nodePreviews) } },
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Output ranges of the selected node", fontSize = 13.sp) },
+                                leadingIcon = { Icon(Icons.Filled.Straighten, null, Modifier.size(18.dp)) },
+                                trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodeOutRanges, null) },
+                                onClick = { appPrefs.update { it.copy(nodeOutRanges = !it.nodeOutRanges) } },
                             )
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("Big sockets of the selected node", fontSize = 13.sp) },
@@ -2115,6 +2139,9 @@ internal fun NodeEditorHost(
     thumbs: androidx.compose.runtime.State<NodeThumbView>? = null,
     onThumbs: ((elId: String, modId: String, selected: String?) -> Unit)? = null,
     onThumbsGone: () -> Unit = {},
+    /** The ranges beside the selected node's outputs: whose and what, and asking for a node's. */
+    outRanges: androidx.compose.runtime.State<Pair<String, Map<String, String>>?>? = null,
+    onOutRanges: (elId: String, modId: String, node: String?) -> Unit = { _, _, _ -> },
     onPanelTop: (Float) -> Unit = {},
     /** The editor closed while previewing a node: the preview of Node effect (element, effect) is switched off. */
     onPreviewOff: (elId: String, modId: String) -> Unit = { _, _ -> },
@@ -2137,6 +2164,7 @@ internal fun NodeEditorHost(
         mod, elId, doc, { nm, live -> set(elId, modId, nm, live) }, commit, onColor, onClose = { onOpen(null) }, onSave = { onSave(elId to modId) }, modifier = modifier,
         dockHeight = dockHeight, dockResize = dockResize,
         thumbs = thumbs?.value ?: NodeThumbView(), onThumbs = onThumbs?.let { f -> { sel -> f(elId, modId, sel) } }, onTop = onPanelTop,
+        outRanges = outRanges, onOutRanges = { onOutRanges(elId, modId, it) },
         sideNode = side?.takeIf { it.first == elId && it.second == modId }?.third,
         onSideNode = { node -> onSide(node?.let { Triple(elId, modId, it) }) },
     )
@@ -2190,6 +2218,33 @@ private fun NodeThumbsLayer(nodes: List<NodeLayout>, thumbs: NodeThumbView, sele
                 Text(t, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.62f)), color = Color.White, fontSize = fs, lineHeight = fs * 1.25f, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
+    }
+}
+
+/** Beside each output of the selected node [lay]: the lowest and highest value it gives over the element and the loop. Taps pass through. */
+@Composable
+private fun OutRangeLabels(lay: NodeLayout, ranges: androidx.compose.runtime.State<Pair<String, Map<String, String>>?>?, zoom: () -> Float, toScreen: (Offset) -> Offset) {
+    val found = ranges?.value?.takeIf { it.first == lay.n.id }?.second ?: return
+    val density = LocalDensity.current
+    val shape = RoundedCornerShape(5.dp)
+    // folded, all outputs sit on one spot: their labels below each other, by name
+    val together = lay.outs.size > 1 && lay.outs.map { lay.outPos(it.key) }.distinct().size == 1
+    lay.outs.forEachIndexed { i, o ->
+        val t = found[o.key] ?: return@forEachIndexed
+        val at = lay.outPos(o.key) ?: return@forEachIndexed
+        // (still readable zoomed out)
+        val fs = with(density) { (9f * zoom()).coerceIn(8f, 16f).dp.toSp() }
+        Text(
+            if (together) "${o.label}: $t" else t,
+            Modifier.layout { measurable, _ ->
+                val p = measurable.measure(androidx.compose.ui.unit.Constraints())
+                layout(0, 0) {
+                    val s = toScreen(at)
+                    p.place((s.x + 9f * density.density * zoom()).roundToInt(), (s.y - p.height / 2f + if (together) i * p.height * 1.1f else 0f).roundToInt())
+                }
+            }.border(1.dp, typeColor(o.type), shape).background(Color.Black.copy(alpha = 0.78f), shape).padding(horizontal = 5.dp, vertical = 1.dp),
+            color = Color.White, fontSize = fs, lineHeight = fs * 1.25f, maxLines = 1, softWrap = false,
+        )
     }
 }
 

@@ -549,10 +549,11 @@ object NodeLib2 {
                 }
             },
             NodeDef(
-                NodeLib.EFFECTS, "Effect stack", NodeCat.SPECIAL, "Runs effects on an image, in order, as an element's effects run on it (Glow, Outline, Pixelate…). Each has its own settings; with none the image passes as it is.",
+                NodeLib.EFFECTS, "Effect stack", NodeCat.SPECIAL, "Runs effects on an image, in order, as an element's effects run on it (Glow, Outline, Pixelate…). Each has its own settings; with none the image passes as it is. With a Repeat node it is drawn several times: link the Repeat's Index or Fraction (through a Math node) to Zoom, Offset or Time offset and each copy has its own size, place or time.",
                 listOf(
                     iIn(), fIn("zoom", "Zoom", 1f, 0.05f, 10f, uniform = true),
                     fIn("offx", "Offset X", 0f, -5f, 5f, uniform = true), fIn("offy", "Offset Y", 0f, -5f, 5f, uniform = true),
+                    fIn("time", "Time offset", 0f, -1f, 1f, 0.01f, uniform = true),
                 ),
                 listOf(iOut()),
             ) {

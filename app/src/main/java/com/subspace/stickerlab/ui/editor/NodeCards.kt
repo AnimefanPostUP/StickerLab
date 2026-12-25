@@ -632,8 +632,8 @@ internal fun SocketDot(
                 while (!dragging && !lifted) {
                     val ev = awaitPointerEvent()
                     val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                    // a second finger: a pan / zoom, not a wire
-                    if (ev.changes.count { it.pressed } > 1) break
+                    // a second finger anywhere on the canvas: a pan / zoom, not a wire
+                    if (CanvasFingers.most > 1) break
                     if (!ch.pressed) { lifted = true; if (tap != null) ch.consume(); break }
                     val d = ch.positionChange()
                     if (d == Offset.Zero) continue
@@ -647,6 +647,8 @@ internal fun SocketDot(
                 }
                 while (dragging) {
                     val ev = awaitPointerEvent()
+                    // (the canvas has dropped the wire already)
+                    if (CanvasFingers.most > 1) break
                     val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                     if (!ch.pressed) break
                     val d = ch.positionChange()
@@ -1048,6 +1050,7 @@ private fun HueStrip(c: Int, modifier: Modifier = Modifier, onChange: (Int) -> U
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (CanvasFingers.most > 1) return@awaitEachGesture
                     var moved = false
                     fun set(x: Float) {
                         val h = FloatArray(3); android.graphics.Color.colorToHSV(cur, h)

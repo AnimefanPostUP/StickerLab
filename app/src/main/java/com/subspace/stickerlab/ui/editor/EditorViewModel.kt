@@ -4525,6 +4525,28 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private var nodeRangeKey: Int? = null
 
+    private val _outRanges = MutableStateFlow<Pair<String, Map<String, String>>?>(null)
+    /** The node selected in the node editor and the range of each of its outputs, as text ([com.subspace.stickerlab.anim.NodeRanges.outputs]). */
+    val outRanges: StateFlow<Pair<String, Map<String, String>>?> = _outRanges.asStateFlow()
+    private var outRangeJob: Job? = null
+
+    /** Samples the outputs of node [node] of Node effect [modId] on [elId] (null: none shown). What was found stays until the new is there. */
+    fun requestOutRanges(elId: String, modId: String, node: String?) {
+        val prev = outRangeJob
+        prev?.cancel()
+        if (node == null) { _outRanges.value = null; return }
+        val doc = _ui.value.doc
+        outRangeJob = viewModelScope.launch(Dispatchers.Default) {
+            prev?.join()
+            // a slider being dragged: wait for a short pause
+            delay(120)
+            val found = try { com.subspace.stickerlab.anim.NodeRanges.outputs(rangeSource(), doc, elId, modId, node) { ensureActive() } }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { emptyMap() }
+            ensureActive()
+            _outRanges.value = node to found
+        }
+    }
+
     private fun rangeSource() = com.subspace.stickerlab.anim.NodeRanges.SIZE.let { px -> StickerCache({ previews }) { el -> ceil(px * el.transform.size * 1.3f).toInt() } }
 
     /**

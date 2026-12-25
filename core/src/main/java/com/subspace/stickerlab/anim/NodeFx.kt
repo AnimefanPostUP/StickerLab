@@ -7,6 +7,7 @@ import android.graphics.PointF
 import android.graphics.RectF
 import com.subspace.stickerlab.data.NodeDefaults
 import com.subspace.stickerlab.data.NodeGraph
+import com.subspace.stickerlab.data.ModBlend
 import com.subspace.stickerlab.data.VisualMod
 import java.lang.ref.WeakReference
 
@@ -34,14 +35,54 @@ fun Effects.drawNodeFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     env.iters = passes.toFloat()
     // (drawn apart from the others, at its own depth: [NodeCopies])
     val only = m.params[NodeCopies.PASS]?.toInt()
+    val patterns = if (only == null) repeatedPatterns(plan, env) else null
+    if (patterns != null) {
+        env.bare = true
+        // (an effect put onto the element by a mode of its own: the element is there already)
+        if (m.blend == ModBlend.REPLACE || m.blend == ModBlend.OVER) ctx.layer.draw(c, 0f, 0f, null)
+    }
     for (k in 0 until passes) {
         val i = if (plan.firstOnTop) passes - 1 - k else k
         if (only != null && i != only) continue
         env.iter = i.toFloat()
         plan.uniformPass(env.inputs(plan.ir), vals, arrayOfNulls(n))
+        val put = if ((k == 0 && patterns == null) || only != null) null else passBlend(plan.mix, patterns?.get(0)?.blend, m.blend)
+        if (put != null) c.saveLayer(null, android.graphics.Paint().apply { blendMode = put })
         if (!NodeGpu.run(this, plan, env, vals, c)) NodeCpu.run(this, plan, env, vals, c)
+        if (put != null) c.restore()
     }
     return Effects.Out.DRAWN
+}
+
+/** How a Repeat node's pass goes onto the ones before ([NodePlan.mix]; [own]: the pattern's blend mode, [out]: the effect's); null = over them. */
+private fun passBlend(mix: Int, own: ModBlend?, out: ModBlend): android.graphics.BlendMode? = when (mix) {
+    0 -> listOfNotNull(own, out).firstOrNull { it != ModBlend.REPLACE && it != ModBlend.OVER && it != ModBlend.BEHIND && it != ModBlend.MASK }?.let { Effects.blendModeOf(it) }
+    2 -> android.graphics.BlendMode.PLUS
+    3 -> android.graphics.BlendMode.SCREEN
+    4 -> android.graphics.BlendMode.LIGHTEN
+    5 -> android.graphics.BlendMode.MULTIPLY
+    else -> null
+}
+
+/**
+ * The patterns a repeated Effect stack node puts on the element's image, when that is all [plan]
+ * draws: then every copy is only them, and the image is there once below. A whole copy (image and
+ * pattern) fills the frame, and would hide the ones before whatever the pattern's blend mode and
+ * opacity. Null = the copies are drawn whole (also for patterns behind the image: it is on top of each).
+ */
+private fun repeatedPatterns(plan: NodePlan, env: NodeEnv): List<VisualMod>? {
+    if (plan.mix == 1) return null
+    val st = plan.stages.singleOrNull() as? NodeStage.Stack ?: return null
+    if (plan.ir.images[st.src] != ImgSrc.Layer) return null
+    if (plan.outImg < 0 && plan.code(plan.out).images.any { plan.ir.images[it] == ImgSrc.Layer }) return null
+    return env.stack(st.node).takeIf { l -> l.isNotEmpty() && l.all(::fills) && l[0].blend != ModBlend.BEHIND }
+}
+
+/** Effect [m] covers the frame, whatever it is on. */
+private fun fills(m: VisualMod): Boolean = when (m.type) {
+    com.subspace.stickerlab.data.ModType.BACKGROUND -> m.i("area") == 0
+    com.subspace.stickerlab.data.ModType.PATTERN -> m.i("area") == 2
+    else -> !m.clip && ScreenDefault.fillsFrame(m.type)
 }
 
 /**
@@ -160,6 +201,8 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     /** The Repeat node's pass now and how many there are ([drawNodeFx]). */
     var iter = 0f
     var iters = 1f
+    /** The Effect stack runs on nothing instead of the element's image ([repeatedPatterns]). */
+    var bare = false
 
     /** The images made so far, kept from pass to pass (what does not differ per pass is drawn once: [NodePlan.perPass]). */
     internal var cpuTex: Array<NodeCpu.Tex?>? = null
@@ -188,6 +231,12 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
             setScale(z, z, ctr.x, ctr.y)
             postTranslate(x * bounds.width(), y * bounds.height())
         }
+    }
+
+    /** The context Effect stack stage [st]'s effects run in: [ctx], at its Time offset (parts of the loop, later for more). */
+    fun at(st: NodeStage.Stack, vals: FloatArray): ModContext {
+        val o = if (st.time < 0) 0f else vals[st.time]
+        return if (o == 0f || !o.isFinite()) ctx else ctx.withTime(shifted(ctx.t, o))
     }
 
     private val motions = HashMap<String, FloatArray>()

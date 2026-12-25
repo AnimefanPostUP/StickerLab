@@ -250,7 +250,7 @@ private fun SockCell(panel: String, f: SockField, spots: SockSpots, drag: SockDr
                         if (!ch.pressed) break
                         if (!on) {
                             // a second finger or the list's own scrolling: no wire
-                            if (ch.isConsumed || ev.changes.count { it.pressed } > 1) return@awaitEachGesture
+                            if (ch.isConsumed || CanvasFingers.most > 1) return@awaitEachGesture
                             val m = ch.position - down.position
                             if (m.getDistance() <= viewConfiguration.touchSlop) continue
                             // sideways scrolls the fields when there are more; held a moment first it is a wire any way

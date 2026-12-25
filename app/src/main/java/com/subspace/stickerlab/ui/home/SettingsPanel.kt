@@ -275,6 +275,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
             }
             Foldout("settings/nodepreviews", "Node previews", Icons.Filled.Image) {
                 CompactToggle(
+                    "Selecting a node shows the lowest and highest value of each of its outputs beside it, over the element and the whole loop", prefs.nodeOutRanges, title = "Output ranges",
+                ) { v -> set { it.copy(nodeOutRanges = v) } }
+                CompactToggle(
                     "A small picture of each node's result over its card in the node editor", prefs.nodePreviews, title = "Node previews",
                 ) { v -> set { it.copy(nodePreviews = v) } }
                 if (prefs.nodePreviews) {

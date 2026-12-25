@@ -961,6 +961,7 @@ object ModSpecs {
                 f("detail", "Detail", 0f, 1f, 0.5f),
                 f("soft", "Softness", 0f, 1f, 0.1f, TrackHint.SOFTNESS),
                 n("seed", "Seed", 0, 99, 0, TrackHint.PLAIN),
+                b("clear", "See-through ground (no color 1)", false),
                 ch("cutout", "Cut to a shape", 0, "No", "Circle", "Rounded square", "Star", "Heart", "Hexagon", "Particle shape", "Element").copy(menu = true),
                 hidden("cutShape", 0f, 9999f, 6f, ParamKind.INT),
                 f("cutSize", "Shape size", 0.2f, 1.5f, 0.9f, TrackHint.WIDTH).copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),

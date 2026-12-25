@@ -236,7 +236,8 @@ internal fun MathSteps(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<St
         return Modifier.graphicsLayer { translationY = dp * density }
     }
     val drop by rememberUpdatedState {
-        val by = to - from
+        // (a second finger came: a pan / zoom, nothing moves)
+        val by = if (CanvasFingers.most > 1) { dragStep = null; 0 } else to - from
         // let go over another Math / Vector card: moved there (converted between the two); else reordered here
         val moved = dragStep?.let { st -> dragRoot?.let { r -> across?.invoke(n.id, st, r) } } == true
         if (!moved) dragStep?.let { st -> if (by != 0) ed.setGraph(false) { g -> g.node(n.id)?.let { MathStackEdit.move(g, it, st, by) } ?: g } }

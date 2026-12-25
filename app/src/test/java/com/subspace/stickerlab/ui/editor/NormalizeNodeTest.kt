@@ -65,6 +65,20 @@ class NormalizeNodeTest : RealEditor() {
         for (id in listOf("n", "n2", "nv")) out(d.with(set), id).let { assertEquals(id, 1f, it.hi[1], 0.01f); assertEquals(id, 0f, it.lo[1], 0.01f) }
     }
 
+    @Test fun everyOutputHasItsRange() {
+        val d = ramp()
+        fun of(id: String) = NodeRanges.outputs(none, d, "bg", "m", id)
+        assertEquals("0.01 … 0.99", of("x").values.first())
+        // x and y go over the picture, z does not
+        assertTrue("${of("uv")}", of("uv").values.first().let { it.startsWith("xy 0.01 … 0.99") && it.endsWith("z 0") })
+        assertEquals(NodeLib.def("separate_xyz")!!.outs.map { it.key }.toSet(), of("x").keys)
+        // a color, a picture
+        val c = doc(listOf(GNode("c", "rgb"), GNode("e", "element"), GNode("o", NodeLib.OUTPUT)), listOf(GLink("c", "color", "o", "color")), emptyMap())
+        val rgb = NodeRanges.outputs(none, c.updateElement("bg") { e -> e.updateMod("m") { it.copy(colors = mapOf("c.color" to 0xFFFF0000.toInt())) } }, "bg", "m", "c")
+        assertEquals("$rgb", "r 1  gb 0", rgb["color"])
+        assertTrue(NodeRanges.outputs(none, c, "bg", "m", "e").getValue("image").startsWith("r "))
+    }
+
     @Test fun theEditorSamplesAfterAChange() {
         open(ramp())
         var c = root.findViewById<android.view.View>(android.R.id.content).context
