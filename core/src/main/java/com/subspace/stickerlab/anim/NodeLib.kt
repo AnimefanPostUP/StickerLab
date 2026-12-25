@@ -97,8 +97,8 @@ abstract class NB(val ir: Ir, val node: GNode) {
     abstract fun bake(c: V): Int
     /** [img] blurred by [rx] / [ry] px (uniform values). */
     abstract fun blur(img: Int, rx: Int, ry: Int): Int
-    /** [img] through this node's effect stack ([com.subspace.stickerlab.data.GNode.mods]), run when the frame is drawn; its driven values ([EffectDrives]) set from its inputs. */
-    abstract fun stack(img: Int): Int
+    /** [img] through this node's effect stack ([com.subspace.stickerlab.data.GNode.mods]), run when the frame is drawn; its driven values ([EffectDrives]) set from its inputs. [upTo]: only up to the effect of this id. */
+    abstract fun stack(img: Int, upTo: String? = null): Int
     /** The pictures [srcs] (-1 = none) through shader [def] with [unis] as its uniforms (a Shader node). */
     abstract fun shader(srcs: IntArray, def: com.subspace.stickerlab.data.ShaderDef, unis: List<ShUni>): Int
     /** The Code node (through reroutes) whose output is linked into input [key], if any ([CodeFn]). */
@@ -229,6 +229,14 @@ object NodeLib {
         n.type == CodeFn.TYPE && n.shader != null -> CodeFn.def(n.shader)
         else -> def(n.type)
     }
+
+    /**
+     * The outputs a stack's own items have: an operation's value ([MathStack]) or the picture after
+     * an effect ([EffectDrives]), by the item's id. Their sockets sit at the item, not among the node's.
+     */
+    fun itemOut(id: String) = "at~$id"
+    fun isItemOut(key: String) = key.startsWith("at~")
+    fun outItem(key: String) = key.removePrefix("at~")
 
     const val OUTPUT = "output"
     /** Draws into the depth picture ([DepthOut]). */

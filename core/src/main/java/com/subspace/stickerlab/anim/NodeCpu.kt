@@ -323,7 +323,7 @@ object NodeCpu {
         for (st in run) if (tex[st.out] == null || !NodePlans.reusePasses || plan.perPass[(plan.ir.images[st.out] as ImgSrc.Stage).n]) when (st) {
             is NodeStage.Field -> tex[st.out] = Tex(field(plan.ir, plan.code(st.v), vals, tex, w, h, env.edge), w, h, true)
             is NodeStage.Blur -> tex[st.out] = blur(fx, env, texOf(st.src), plan.ir.images[st.src], vals[st.rx], vals[st.ry])
-            is NodeStage.Stack -> tex[st.out] = placed(env, st, vals, stack(fx, env, if (env.bare) null else texOf(st.src), plan.ir.images[st.src], env.stack(st.node, st.ov, vals), env.at(st, vals)))
+            is NodeStage.Stack -> tex[st.out] = placed(env, st, vals, stack(fx, env, if (env.bare) null else texOf(st.src), plan.ir.images[st.src], env.stack(st, vals), env.at(st, vals)))
             // a shader runs on the GPU only: here its first picture passes
             is NodeStage.Shader -> tex[st.out] = texOf(st.srcs[0])
         }

@@ -177,9 +177,12 @@ internal class NodeLayout(
         return maxOf(MIN_W, title, leftW + outW + 10f, bank, rows, vectors, picker).coerceAtMost(240f)
     }
 
+    /** The node's own outputs, in the box at the top; the others sit at a stack's operations / effects ([NodeLib.isItemOut]). */
+    val boxOuts = outs.filter { !NodeLib.isItemOut(it.key) }
+
     /** The top section: the settings and side inputs (left) in the rows of the outputs (right, in a box). */
     val leftH = props.size * PROP + (if (extra) PROP else 0f) + side.size * ROW
-    val outsH = if (outs.isEmpty()) 0f else outs.size * ROW + 2 * BOX_PAD
+    val outsH = if (boxOuts.isEmpty()) 0f else boxOuts.size * ROW + 2 * BOX_PAD
     val topH = if (leftH == 0f && outsH == 0f) 0f else maxOf(leftH, outsH) + 2 * SEC_PAD
     val hTop = HEAD + topH
     /** A horizontal slider's row and a range slider's height. */
@@ -272,15 +275,24 @@ internal class NodeLayout(
     /** Output [key]'s extra socket (null: none): on the top or bottom edge, or the left one level with it. */
     fun bottomOutPos(key: String): Offset? {
         val side = altOut ?: return null
+        val i = boxOuts.indexOfFirst { it.key == key }.takeIf { it >= 0 } ?: return null
         if (side == NodeSides.LEFT) return outPos(key)?.let { Offset(n.x, it.y) }
-        val i = outs.indexOfFirst { it.key == key }.takeIf { it >= 0 } ?: return null
-        return edge(side, i, outs.size)
+        return edge(side, i, boxOuts.size)
     }
+
+    /** Output [key]'s socket is on the card now (an effect's is not while its bar is scrolled out of the list). */
+    fun outShown(key: String) = !stack || n.collapsed || !NodeLib.isItemOut(key) || NodeStack.sockY(n, NodeStack.barKey(NodeLib.outItem(key)), false) != null
 
     fun outPos(key: String): Offset? {
         if (pill) return if (outs.any { it.key == key }) Offset(n.x + w, n.y + h / 2) else null
         if (n.collapsed) return if (outs.any { it.key == key }) Offset(n.x + w, n.y + HEAD / 2) else null
-        val i = outs.indexOfFirst { it.key == key }.takeIf { it >= 0 } ?: return null
+        if (NodeLib.isItemOut(key) && outs.any { it.key == key }) {
+            val item = NodeLib.outItem(key)
+            // an operation's: level with its bar; an effect's: with its bar in the list (scrolled away: at the list's edge)
+            if (mstack) return mrows.firstOrNull { it.step == item && it.key == null }?.let { Offset(n.x + w, n.y + it.top + it.h / 2) }
+            return NodeStack.sockY(n, NodeStack.barKey(item), true)?.let { Offset(n.x + w, n.y + listTop + it) }
+        }
+        val i = boxOuts.indexOfFirst { it.key == key }.takeIf { it >= 0 } ?: return null
         return Offset(n.x + w, n.y + HEAD + SEC_PAD + BOX_PAD + i * ROW + ROW / 2)
     }
 
@@ -1223,7 +1235,7 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
             val exposed = ed.graph().exposed
             for (s in lay.side) InputRow(n, s, ed, m, s.key in linked, exposed)
         }
-        if (lay.outs.isNotEmpty()) {
+        if (lay.boxOuts.isNotEmpty()) {
             val shape = nodeCorners(8f)
             Column(
                 Modifier.padding(start = 4.dp, end = 6.dp).widthIn(min = 52.dp, max = 100.dp).height(lay.outsH.dp).clip(shape)
@@ -1231,7 +1243,7 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
                     .padding(vertical = NodeLayout.BOX_PAD.dp, horizontal = 8.dp),
                 horizontalAlignment = Alignment.End,
             ) {
-                for (o in lay.outs) Box(Modifier.height(NodeLayout.ROW.dp), contentAlignment = Alignment.CenterEnd) {
+                for (o in lay.boxOuts) Box(Modifier.height(NodeLayout.ROW.dp), contentAlignment = Alignment.CenterEnd) {
                     Text(def.outLabel?.invoke(o.key) { k -> ed.prop(n.id, k) } ?: o.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

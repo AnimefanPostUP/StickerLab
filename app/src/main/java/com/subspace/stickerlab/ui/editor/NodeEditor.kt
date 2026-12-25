@@ -2231,7 +2231,7 @@ private fun OutRangeLabels(lay: NodeLayout, ranges: androidx.compose.runtime.Sta
     // folded, all outputs sit on one spot: their labels below each other, by name
     val together = lay.outs.size > 1 && lay.outs.map { lay.outPos(it.key) }.distinct().size == 1
     lay.outs.forEachIndexed { i, o ->
-        if (o.type == ST.MATRIX) return@forEachIndexed
+        if (o.type == ST.MATRIX || (o.type == ST.IMAGE && NodeLib.isItemOut(o.key))) return@forEachIndexed
         val t = if (found == null) "…" else found[o.key] ?: "no value"
         val at = lay.outPos(o.key) ?: return@forEachIndexed
         // (still readable zoomed out)

@@ -75,7 +75,7 @@ private fun repeatedPatterns(plan: NodePlan, env: NodeEnv): List<VisualMod>? {
     val st = plan.stages.singleOrNull() as? NodeStage.Stack ?: return null
     if (plan.ir.images[st.src] != ImgSrc.Layer) return null
     if (plan.outImg < 0 && plan.code(plan.out).images.any { plan.ir.images[it] == ImgSrc.Layer }) return null
-    return env.stack(st.node).takeIf { l -> l.isNotEmpty() && l.all(::fills) && l[0].blend != ModBlend.BEHIND }
+    return env.stack(st.node, st.upTo).takeIf { l -> l.isNotEmpty() && l.all(::fills) && l[0].blend != ModBlend.BEHIND }
 }
 
 /** Effect [m] covers the frame, whatever it is on. */
@@ -211,13 +211,17 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     internal var gpuTexAt = 0
 
     /** The effects of Effect stack node [node] that are on (none: its image passes as it is). */
-    fun stack(node: String): List<VisualMod> = (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty().filter { it.on && it.opacity > 0f }
+    fun stack(node: String, upTo: String? = null): List<VisualMod> = all(node, upTo).filter { it.on && it.opacity > 0f }
 
-    /** [stack] with the driven values [ov] set ([vals]: the plan's values this frame). */
-    fun stack(node: String, ov: List<EffectDrives.Override>, vals: FloatArray): List<VisualMod> =
+    /** Its effects up to [upTo] (null: all), those off too. */
+    private fun all(node: String, upTo: String?): List<VisualMod> = (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty()
+        .let { l -> if (upTo == null) l else l.take(l.indexOfFirst { it.id == upTo } + 1) }
+
+    /** The effects stage [st] runs, with their driven values set ([vals]: the plan's values this frame). */
+    fun stack(st: NodeStage.Stack, vals: FloatArray): List<VisualMod> =
         // a drive can switch an effect on or bring one at opacity 0 in: those left out go after the drives
-        if (ov.isEmpty()) stack(node)
-        else EffectDrives.apply(m, node, (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty(), ov, vals).filter { it.opacity > 0f }
+        if (st.ov.isEmpty()) stack(st.node, st.upTo)
+        else EffectDrives.apply(m, st.node, all(st.node, st.upTo), st.ov, vals).filter { it.opacity > 0f }
 
     /**
      * Where Effect stack stage [st]'s result goes (layer pixels): zoomed around the anchor, then

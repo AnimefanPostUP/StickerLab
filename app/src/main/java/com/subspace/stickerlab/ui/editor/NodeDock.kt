@@ -77,7 +77,7 @@ internal fun sockFields(v: ScopeView, item: String): List<SockField> {
             // wired on its other socket ([GNode.ports]): it stays there
             val alt = v.inputTakenElsewhere(item, s.key, false)
             SockField(item, if (alt) ALT + s.key else s.key, true, s.label.ifBlank { s.key }, s.type, g.linkInto(item, s.key) != null, dst = Dst.Real(item, s.key, alt))
-        } + l.outs.map { s ->
+        } + l.outs.filter { l.outShown(it.key) }.map { s ->
             SockField(item, s.key, false, s.label.ifBlank { "Out" }, NodeCompiler.outType(g, item, s.key), g.links.any { it.from == item && it.out == s.key }, src = Src.Real(item, s.key))
         }
     }

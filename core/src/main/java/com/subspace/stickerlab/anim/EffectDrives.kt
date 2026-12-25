@@ -109,19 +109,24 @@ object EffectDrives {
         val sig: List<Any> = n.mods.flatMap { listOf(it.id, it.type, it.title) }
         return synchronized(cache) {
             if (cache.size > 64) cache.clear()
-            cache.getOrPut(sig) { make(of(n), colorsOf(n)) }
+            cache.getOrPut(sig) { make(n.mods, of(n), colorsOf(n)) }
         }
     }
 
-    private fun make(fs: List<Found>, cs: List<FoundColor>): NodeDef = with(NodeDsl) {
+    private fun make(mods: List<VisualMod>, fs: List<Found>, cs: List<FoundColor>): NodeDef = with(NodeDsl) {
         val base = NodeLib.def(NodeLib.EFFECTS)!!
         val socks = fs.map { f -> fIn(f.d.sock, "${f.fx.title} · ${f.spec.label}", 0f, 0f, 1f, 0.01f) }
         val tos = fs.map { f -> fIn(f.d.to, "${f.fx.title} · ${f.spec.label} to", f.spec.max, f.spec.min, f.spec.max, hidden = true) }
         val cols = cs.map { f -> cIn(f.d.sock, "${f.fx.title} · ${f.spec.label}", f.spec.default.toLong()) }
         NodeDef(
-            base.id, base.label, base.cat, base.desc, base.ins + socks + cols + tos, base.outs,
-            listOf(count(LEVELS, "Levels", 3, 2, 8)), build = base.build,
-        )
+            base.id, base.label, base.cat, base.desc, base.ins + socks + cols + tos,
+            // the picture after each effect
+            base.outs + mods.map { Sock(NodeLib.itemOut(it.id), "After ${it.title}", ST.IMAGE) },
+            listOf(count(LEVELS, "Levels", 3, 2, 8)),
+        ) {
+            base.build(this)
+            for (fx in mods) outImg(NodeLib.itemOut(fx.id)) { stack(img("image"), fx.id) }
+        }
     }
 
     /** Value [key] of effect [mod] set from its own value toward node input [to] by IR value [t] (0..1); a color ([colorKey]): [t] and [gba] are its red, green, blue and alpha. */

@@ -72,31 +72,42 @@ object MathStack {
             listOf(choice("op" + sfx(s), "Operation", 0, *ops.toTypedArray()), toggle("clamp" + sfx(s), "Clamp", false), toggle("off" + sfx(s), "Off", false))
         }
         NodeDef(
-            type, base.label, base.cat, base.desc, ins, base.outs, props,
+            type, base.label, base.cat, base.desc, ins,
+            base.outs + steps.mapIndexed { i, s -> Sock(NodeLib.itemOut(s), "After ${i + 1}", base.outs[0].type) }, props,
             shown = { p -> setOf("a") + steps.flatMap { s -> extra(type, p("op" + sfx(s))).map { it + sfx(s) } } },
         ) {
             if (type == VTYPE) {
+                val at = HashMap<String, V>()
                 val r by lazy {
                     var v = v("a"); var value = len(v)
                     for (s in steps) {
                         val x = sfx(s)
-                        if (prop("off$x") == 1) continue
+                        if (prop("off$x") == 1) { at[s] = v; continue }
                         val (nv, nl) = with(NodeLib2) { vmath(prop("op$x"), v, v("b$x"), v("c$x"), f("scale$x"), f("angle$x")) }
                         v = nv; value = nl
+                        at[s] = v
                     }
                     v to value
                 }
                 out("vector") { r.first }
                 outF("value") { r.second }
-            } else outF("value") {
-                var v = f("a")
-                for (s in steps) {
-                    val x = sfx(s)
-                    if (prop("off$x") == 1) continue
-                    with(NodeLib2) { v = math(prop("op$x"), v, f("b$x"), f("c$x")) }
-                    if (prop("clamp$x") == 1) v = ir.clamp01(v)
+                for (s in steps) out(NodeLib.itemOut(s)) { r; at.getValue(s) }
+            } else {
+                val at = HashMap<String, Int>()
+                val r by lazy {
+                    var v = f("a")
+                    for (s in steps) {
+                        val x = sfx(s)
+                        if (prop("off$x") != 1) {
+                            with(NodeLib2) { v = math(prop("op$x"), v, f("b$x"), f("c$x")) }
+                            if (prop("clamp$x") == 1) v = ir.clamp01(v)
+                        }
+                        at[s] = v
+                    }
+                    v
                 }
-                v
+                outF("value") { r }
+                for (s in steps) outF(NodeLib.itemOut(s)) { r; at.getValue(s) }
             }
         }
     }

@@ -165,7 +165,9 @@ object NodeRanges {
     /** The ranges of every output of node [node], as text by output ([textOf]); those without values (motions) are left out. */
     fun outputs(src: StickerSource, doc: AnimDoc, elId: String, modId: String, node: String, alive: () -> Unit = {}): Map<String, String> {
         val m = doc.element(elId)?.mods?.firstOrNull { it.id == modId } ?: return emptyMap()
-        val outs = (m.graph ?: NodeDefaults.graph).node(node)?.let { NodeLib.of(it) }?.outs.orEmpty().associateBy { it.key }
+        val outs = (m.graph ?: NodeDefaults.graph).node(node)?.let { NodeLib.of(it) }?.outs.orEmpty()
+            // (the picture after each effect of a stack: no numbers one works with, and each would run the stack again)
+            .filter { !(it.type == ST.IMAGE && NodeLib.isItemOut(it.key)) }.associateBy { it.key }
         val wants = outs.keys.map { Want(node, output = it) }
         val found = sample(src, doc, elId, modId, wants, alive).ifEmpty {
             // an element with no picture of its own (a camera, an Empty, a bundle, no image yet): over the whole frame instead

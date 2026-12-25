@@ -308,7 +308,7 @@ internal fun EffectStackCard(
             val g = ed.graph()
             val sockPick = LocalSockPick.current
             for (o in lay.outs) {
-                val p = lay.outPos(o.key) ?: continue
+                val p = lay.outPos(o.key)?.takeIf { lay.outShown(o.key) } ?: continue
                 val shown = g.view.let { gv -> gv != null && g.node(gv)?.type == NodeLib.VIEWER && g.linkInto(gv, "in")?.let { it.from == n.id && it.out == o.key } == true }
                 SocketDot(p.x - n.x + pad, p.y - n.y, o.type, shown, n.id to o.key, { onWireStart(o.key, false) }, onWireMove, onWireEnd,
                     onTap = { if (selected || picked) onOutTap(o.key) else select(); sockPick?.pick?.invoke(SockRef(n.id, o.key, false)) })
@@ -372,7 +372,7 @@ private fun StackModCard(
             .padding(horizontal = 4.dp),
     ) {
         // folded: its driven values' sockets sit at this bar
-        Row(Modifier.fillMaxWidth().height(34.dp).then(rowSpot(rows, NodeStack.barKey(fx.id))), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(34.dp).then(rowSpot(rows, NodeStack.barKey(fx.id))).padding(end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             StackDragHandle(StackDrag.FX, n.id, fx.id) { to -> ed.setGraph(false) { g -> g.movedEffect(n.id, fx.id, to) } }
             Icon(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Fold" else "Unfold",
@@ -448,7 +448,7 @@ private fun StackModCard(
                             val g2 = g.withNodeMods(n.id, g.node(n.id)?.mods.orEmpty().filter { it.id != fx.id })
                             g2.copy(
                                 nodes = g2.nodes.map { if (it.id == n.id) it.copy(drive = it.drive.filter { d -> EffectDrives.parse(d)?.mod != fx.id }) else it },
-                                links = g2.links.filter { !(it.to == n.id && it.input.startsWith("d~${fx.id}~")) },
+                                links = g2.links.filter { !(it.to == n.id && it.input.startsWith("d~${fx.id}~")) && !(it.from == n.id && it.out == NodeLib.itemOut(fx.id)) },
                             )
                         }
                     }

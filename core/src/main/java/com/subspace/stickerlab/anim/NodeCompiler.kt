@@ -23,6 +23,8 @@ sealed class NodeStage {
         val zoom: Int = -1, val ox: Int = -1, val oy: Int = -1,
         /** Its Time offset (plan value; -1 = none): how much later in the loop all its effects run. */
         val time: Int = -1,
+        /** Only the effects up to the one of this id run (null: all). */
+        val upTo: String? = null,
     ) : NodeStage()
     /**
      * A Shader node ([ShaderNode]): the pictures [srcs] (iChannel0..3, -1 = none) through the node's
@@ -387,16 +389,17 @@ object NodeCompiler {
                 return out
             }
 
-            override fun stack(img: Int): Int {
-                val ds = EffectDrives.active(node, g)
-                val cols = EffectDrives.activeColors(node, g).mapNotNull { d ->
+            override fun stack(img: Int, upTo: String?): Int {
+                val used = upTo?.let { u -> node.mods.take(node.mods.indexOfFirst { it.id == u } + 1).map { it.id }.toSet() }
+                val ds = EffectDrives.active(node, g).filter { used == null || it.d.mod in used }
+                val cols = EffectDrives.activeColors(node, g).filter { used == null || it.d.mod in used }.mapNotNull { d ->
                     val v = inp(d.d.sock)
                     if (listOf(v.x, v.y, v.z, v.w).any { ir.vary[it] }) {
                         err(node.id, "${d.fx.title} · ${d.spec.label} must be the same everywhere (link a color that does not change per pixel)")
                         null
                     } else EffectDrives.Override(d.d.mod, d.d.key, d.d.to, v.x, intArrayOf(v.y, v.z, v.w))
                 }
-                if (ds.isEmpty()) return stackRun(img, cols)
+                if (ds.isEmpty()) return stackRun(img, cols, upTo)
                 fun ov(f: EffectDrives.Found, t: Int) = EffectDrives.Override(f.d.mod, f.d.key, f.d.to, t)
                 val fac = ds.map { ir.clamp01(f(it.d.sock)) }
                 val fixed = ArrayList<EffectDrives.Override>(cols)
@@ -408,7 +411,7 @@ object NodeCompiler {
                         else -> { err(node.id, "At most ${EffectDrives.MAX_VARYING} values can change per pixel"); fixed += ov(d, c(0f)) }
                     }
                 }
-                if (vary.isEmpty()) return stackRun(img, fixed)
+                if (vary.isEmpty()) return stackRun(img, fixed, upTo)
                 // per pixel: the stack at a few levels of each varying value, blended between the two around it
                 var lv = prop(EffectDrives.LEVELS).coerceIn(2, 8)
                 fun runs(l: Int): Int { var r = 1; repeat(vary.size) { r *= l }; return r }
@@ -418,7 +421,7 @@ object NodeCompiler {
                 for (r in 0 until runs(lv)) {
                     var rest = r
                     val lvl = IntArray(vary.size) { val j = rest % lv; rest /= lv; j }
-                    val im = stackRun(img, fixed + vary.mapIndexed { k, i -> ov(ds[i], c(lvl[k] / (lv - 1f))) })
+                    val im = stackRun(img, fixed + vary.mapIndexed { k, i -> ov(ds[i], c(lvl[k] / (lv - 1f))) }, upTo)
                     // a level's weight: 1 at its level, down to 0 at the next ones (per varying value, multiplied)
                     var w = c(1f)
                     for (k in vary.indices) w = ir.mul(w, ir.max(c(0f), ir.sub(c(1f), ir.abs(ir.sub(pos[k], c(lvl[k].toFloat()))))))
@@ -429,9 +432,9 @@ object NodeCompiler {
                 return bake(V(ir.div(acc.x, acc.w), ir.div(acc.y, acc.w), ir.div(acc.z, acc.w), ir.clamp01(acc.w)))
             }
 
-            fun stackRun(img: Int, ov: List<EffectDrives.Override>): Int {
+            fun stackRun(img: Int, ov: List<EffectDrives.Override>, upTo: String?): Int {
                 val out = ir.image(ImgSrc.Stage(stages.size))
-                stages += NodeStage.Stack(img, out, node.id, ov, uni("zoom"), uni("offx"), uni("offy"), uni("time"))
+                stages += NodeStage.Stack(img, out, node.id, ov, uni("zoom"), uni("offx"), uni("offy"), uni("time"), upTo)
                 return out
             }
 
