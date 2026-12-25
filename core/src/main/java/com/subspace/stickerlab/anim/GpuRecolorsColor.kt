@@ -46,15 +46,18 @@ float wph(float x, float y) {
     val RECOLORS: Map<ModType, Port> = mapOf(
         // ---- colorFx ----
         ModType.CHANNEL_SWAP to Port("""
+    float ord = turnOf(A.x + partOf(x, y), 5.0);
     float3 o;
-    if (A.x < 0.5) o = c.grb;
-    else if (A.x < 1.5) o = c.bgr;
-    else if (A.x < 2.5) o = c.rbg;
-    else if (A.x < 3.5) o = c.gbr;
+    if (ord < 0.5) o = c.grb;
+    else if (ord < 1.5) o = c.bgr;
+    else if (ord < 2.5) o = c.rbg;
+    else if (ord < 3.5) o = c.gbr;
     else o = c.brg;
-    return float4(mixRgb(c.rgb, o, A.y), c.a);""", H) { g ->
+    if (A.z > 0.5) o = clamp(o * lum(c.rgb) / max(lum(o), 0.02), 0.0, 1.0);
+    return float4(mixRgb(c.rgb, o, A.y), c.a);""", H + PARTS_AGSL) { g ->
             val ord = if (g.sp == 0) g.i("order") else (g.i("order") + g.step(g.n * 5)) % 5
-            f4("A", ord.toFloat(), g.amt)
+            f4("A", ord.toFloat(), g.amt, b(g.i("keep") != 0))
+            setParts(g)
         },
         ModType.COLOR_POP to Port("""
     float3 h = rgb2hsv(c.rgb);
@@ -82,22 +85,32 @@ float wph(float x, float y) {
             f4("B", g.p("spread") * 4f / g.u, cos(a).toFloat(), sin(a).toFloat())
         },
         ModType.SOLARIZE to Port("""
-    float3 v = c.rgb;
-    float3 ng = (1.0 - v) * A.x / max(1.0 - A.x, 0.02);
-    float3 s = float3(v.r > A.x ? ng.r : v.r, v.g > A.x ? ng.g : v.g, v.b > A.x ? ng.b : v.b);
+    float3 v = A.w > 0.5 ? float3(lum(c.rgb)) : c.rgb;
+    float3 s;
+    if (A.z > 0.5) {
+        float3 ng = 1.0 - v * (1.0 - A.x) / max(A.x, 0.02);
+        s = float3(v.r < A.x ? ng.r : v.r, v.g < A.x ? ng.g : v.g, v.b < A.x ? ng.b : v.b);
+    } else {
+        float3 ng = (1.0 - v) * A.x / max(1.0 - A.x, 0.02);
+        s = float3(v.r > A.x ? ng.r : v.r, v.g > A.x ? ng.g : v.g, v.b > A.x ? ng.b : v.b);
+    }
+    if (A.w > 0.5) s = c.rgb + s - v;
     return float4(mixRgb(c.rgb, clamp(s, 0.0, 1.0), A.y), c.a);""", H) { g ->
             val th = if (g.sp == 0) g.p("threshold") else (g.p("threshold") + 0.35f * sin(TAU * g.sp * g.t)).coerceIn(0.02f, 0.98f)
-            f4("A", th, g.amt)
+            f4("A", th, g.amt, b(g.i("flip") != 0), b(g.i("by") == 1))
         },
         ModType.SPLIT_TONE to Port("""
-    float l = lum(c.rgb);
+    float3 v = A.w == 1.0 ? c.rgb : sat(c.rgb, A.w);
+    float l = lum(v);
+    float wm = clamp(1.2 - abs(l * 2.0 - 1.0), 0.0, 1.0) * A.z;
     float ws = clamp(1.0 - l * 2.0 + A.x, 0.0, 1.0) * A.y;
     float wh = clamp(l * 2.0 - 1.0 + A.x, 0.0, 1.0) * A.y;
-    return float4(clamp(c.rgb + (B.rgb - 0.5) * ws + (C.rgb - 0.5) * wh, 0.0, 1.0), c.a);""", H) { g ->
+    return float4(clamp(v + (B.rgb - 0.5) * ws + (C.rgb - 0.5) * wh + (mdc.rgb - 0.5) * wm, 0.0, 1.0), c.a);""", H + "uniform float4 mdc;\n") { g ->
             val swap = g.sp != 0 && g.step(g.n * 2) % 2 == 1
             color4("B", if (swap) g.col("high") else g.col("shadow"))
             color4("C", if (swap) g.col("shadow") else g.col("high"))
-            f4("A", g.p("balance") * 0.5f, g.amt)
+            f4("A", g.p("balance") * 0.5f, g.amt, g.p("mids"), g.p("sat"))
+            color4("mdc", g.col("mid"))
         },
         ModType.TEMP_SWEEP to Port("""
     return float4(clamp(c.rgb + A.x * B.rgb, 0.0, 1.0), c.a);""", H) { g ->
@@ -108,19 +121,25 @@ float wph(float x, float y) {
         ModType.NEONIZE to Port("""
     float3 h = rgb2hsv(c.rgb);
     if (h.y < 0.06) return c;
-    return float4(mixRgb(c.rgb, hsv2rgb(h.x + A.x, 1.0, max(h.z, 0.9)), A.y), c.a);""", H) { g ->
-            f4("A", g.sp * g.t, g.amt)
+    if (A.z > 1.5) h.x = floor(h.x * A.z + 0.5) / A.z;
+    return float4(mixRgb(c.rgb, hsv2rgb(h.x + A.x + slopeAt(x, y), 1.0, max(h.z, 0.9)), A.y), c.a);""", H + SLOPE_AGSL) { g ->
+            f4("A", g.sp * g.t, g.amt, g.i("hues").toFloat())
+            setSlope(g)
         },
         ModType.PASTELIZE to Port("""
     float3 h = rgb2hsv(c.rgb);
-    return float4(mixRgb(c.rgb, hsv2rgb(h.x, h.y * 0.45, mix(h.z, 0.75 + 0.25 * h.z, A.x)), A.y), c.a);""", H) { g ->
-            f4("A", g.p("light"), g.amt)
+    float3 o = hsv2rgb(h.x, h.y * A.z, mix(h.z, 0.75 + 0.25 * h.z, A.x));
+    return float4(mixRgb(c.rgb, mix(o, tint.rgb, A.w), A.y), c.a);""", H + "uniform float4 tint;\n") { g ->
+            f4("A", g.p("light"), g.amt, g.p("sat"), g.p("wash") * 0.8f)
+            color4("tint", g.col("tint"))
         },
         ModType.HUE_STEPS to Port("""
     float3 h = rgb2hsv(c.rgb);
     if (h.y < 0.05) return c;
-    return float4(mixRgb(c.rgb, hsv2rgb(floor(h.x * A.x + 0.5) / A.x + A.y, h.y, h.z), A.z), c.a);""", H) { g ->
-            f4("A", g.i("steps").coerceAtLeast(2).toFloat(), g.sp * g.t, g.amt)
+    if (B.x > 0.5) h.y = floor(h.y * B.x + 0.5) / B.x;
+    return float4(mixRgb(c.rgb, hsv2rgb(floor((h.x - A.w) * A.x + 0.5) / A.x + A.y + A.w, h.y, h.z), A.z), c.a);""", H) { g ->
+            f4("A", g.i("steps").coerceAtLeast(2).toFloat(), g.sp * g.t, g.amt, g.p("start") / 360f)
+            f4("B", g.i("sats") - 1f)
         },
         ModType.LUMA_RAINBOW to Port("""
     float l = lum(c.rgb);
@@ -131,10 +150,16 @@ float wph(float x, float y) {
             f4("B", g.p("start") / 360f, g.p("spread"))
         },
         ModType.LIGHT_INVERT to Port("""
-    float d = (1.0 - 2.0 * lum(c.rgb)) * A.x;
-    return float4(clamp(c.rgb + d, 0.0, 1.0), c.a);""", H) { g ->
-            val on = if (g.sp == 0) 1f else if (0.5f - 0.5f * cos(TAU * g.sp * g.t) > 0.5f) 1f else 0f
-            f4("A", g.amt * on)
+    float l = lum(c.rgb);
+    float k = A.y;
+    if (acr.w > 0.5) { float q = wpulse(x, y); k = A.z > 0.0 ? sm01(0.5 - A.z, 0.5 + A.z, q) : (q > 0.5 ? 1.0 : 0.0); }
+    if ((A.w > 0.5 && A.w < 1.5 && l > 0.5) || (A.w > 1.5 && l < 0.5)) k = 0.0;
+    float d = (1.0 - 2.0 * l) * k * A.x;
+    return float4(clamp(c.rgb + d, 0.0, 1.0), c.a);""", H + ACROSS_AGSL + "float sm01(float a, float b, float v) { float k = clamp((v - a) / (b - a), 0.0, 1.0); return k * k * (3.0 - 2.0 * k); }\n") { g ->
+            val soft = g.p("soft") * 0.5f; val q = 0.5f - 0.5f * cos(TAU * g.sp * g.t)
+            val on = if (g.sp == 0) 1f else if (soft > 0f) g.sm(0.5f - soft, 0.5f + soft, q) else if (q > 0.5f) 1f else 0f
+            setAcross(g)
+            f4("A", g.amt, on, soft, g.i("where").toFloat())
         },
         ModType.PALETTE_SHUFFLE to Port("""
     float idx = clamp(floor(lum(c.rgb) * A.x), 0.0, A.x - 1.0);
@@ -228,9 +253,12 @@ float wph(float x, float y) {
             color4("B", g.col("dark")); color4("C", g.col("light"))
         },
         ModType.TWO_STRIP to Port("""
-    float gb = (c.g + c.b) * 0.5;
-    return float4(mixRgb(c.rgb, clamp(float3(c.r * 1.05, gb * 0.95, gb * 1.05), 0.0, 1.0), A.x), c.a);""", H) { g ->
-            f4("A", g.amt)
+    float3 o = clamp(float3(dot(c.rgb, m0.rgb), dot(c.rgb, m1.rgb), dot(c.rgb, m2.rgb)), 0.0, 1.0);
+    if (A.y != 1.0) o = sat(o, A.y);
+    return float4(mixRgb(c.rgb, o, A.x), c.a);""", H + "uniform float4 m0;\nuniform float4 m1;\nuniform float4 m2;\n") { g ->
+            f4("A", g.amt, g.p("sat"))
+            val m = STRIP_PAIRS[g.i("pair").coerceIn(0, STRIP_PAIRS.size - 1)]
+            for (k in 0..2) f4("m$k", m[k * 3], m[k * 3 + 1], m[k * 3 + 2])
         },
         ModType.EXPIRED_FILM to Port("""
     float g0 = (ghash(floor(x / 2.0), floor(y / 2.0), A.x) - 0.5) * 0.12;
@@ -244,10 +272,12 @@ float wph(float x, float y) {
             f4("A", g.step(12).toFloat(), g.amt)
         },
         ModType.NIGHT_CITY to Port("""
-    float l = clamp((lum(c.rgb) - 0.5) * 1.3 + 0.5, 0.0, 1.0);
-    float3 tgt = clamp(float3(mix(0.05, 1.0, l * l) + c.r * 0.2, mix(0.05, 0.55, l) + c.g * 0.15, mix(0.25, 0.9, l) + c.b * 0.1), 0.0, 1.0);
+    float l = clamp((lum(c.rgb) - 0.5) * A.y + 0.5, 0.0, 1.0);
+    float3 tgt = clamp(float3(mix(B.x, C.x, l * l) + c.r * 0.2, mix(B.y, C.y, l) + c.g * 0.15, mix(B.z, C.z, l) + c.b * 0.1), 0.0, 1.0);
     return float4(mixRgb(c.rgb, tgt, A.x), c.a);""", H) { g ->
-            f4("A", g.amt)
+            f4("A", g.amt, g.p("contrast"))
+            val q = CITY_LIGHTS[g.i("city").coerceIn(0, CITY_LIGHTS.size - 1)]
+            f4("B", q[0], q[1], q[2]); f4("C", q[3], q[4], q[5])
         },
         ModType.BW_FILM to Port("""
     float v = clamp((lum(c.rgb) - 0.5) * A.x + 0.5 + (ghash(floor(x / A.w), floor(y / A.w), A.z) - 0.5) * A.y, 0.0, 1.0);
@@ -258,27 +288,34 @@ float wph(float x, float y) {
             f4("A", 1f + g.p("contrast") * 1.5f, g.p("grain") * 0.3f, fr0.toFloat(), (g.u / 300f).coerceAtLeast(1f))
         },
         ModType.MATTE_FADE to Port("""
-    float3 tgt = sat(clamp(A.x + c.rgb * A.y, 0.0, 1.0), 0.85);
+    float3 tgt = sat(clamp(A.x * B.rgb + c.rgb * A.y, 0.0, 1.0), A.w);
     return float4(mixRgb(c.rgb, tgt, A.z), c.a);""", H) { g ->
             val lo = g.p("lift") * 0.25f
-            f4("A", lo, 0.94f - lo, g.amt)
+            f4("A", lo, g.p("white") - lo, g.amt, g.p("sat"))
+            color4("B", g.col("tint"))
         },
         ModType.SUN_BLEACHED to Port("""
-    float3 s = sat(c.rgb, 0.55);
-    float3 tgt = clamp(float3(0.2 + s.r * 0.82, 0.18 + s.g * 0.78, 0.12 + s.b * 0.7), 0.0, 1.0);
-    return float4(mixRgb(c.rgb, tgt, A.x), c.a);""", H) { g ->
-            f4("A", g.amt)
+    float3 s = sat(c.rgb, A.y);
+    float3 tgt = clamp(B.rgb + s * C.rgb, 0.0, 1.0);
+    return float4(mixRgb(c.rgb, tgt, A.x * clamp(1.0 - 0.5 * slp.w - slopeAt(x, y), 0.0, 1.0)), c.a);""", H + SLOPE_AGSL) { g ->
+            f4("A", g.amt, g.p("sat"))
+            val q = BLEACH_TONES[g.i("tone").coerceIn(0, BLEACH_TONES.size - 1)]
+            f4("B", q[0], q[2], q[4]); f4("C", q[1], q[3], q[5])
+            setSlope(g)
         },
         ModType.UNDERWATER_TINT to Port("""
     float dd = clamp((y - A.x) / A.y, 0.0, 1.0) * A.z;
-    float caus = B.y * 0.08 * A.z * sin(T * (x / B.x * 6.0 + A.w)) * sin(T * (y / B.x * 5.0 - A.w));
+    float caus = B.y * 0.08 * A.z * sin(T * (x / B.x * 6.0 / B.z + A.w)) * sin(T * (y / B.x * 5.0 / B.z - A.w));
     float3 o = float3(
-        c.r * (1.0 - 0.8 * (0.3 + dd)) + caus,
-        c.g * (0.95 - 0.2 * dd) + 0.05 + caus,
-        c.b * 0.9 + 0.15 * (0.5 + dd) + caus);
-    return float4(clamp(o, 0.0, 1.0), c.a);""", H) { g ->
+        c.r * (1.0 - C.x * (0.3 + dd)) + caus,
+        c.g * (C.y - C.z * dd) + C.w + caus,
+        c.b * wat.x + wat.y * (0.5 + dd) + caus);
+    return float4(clamp(o, 0.0, 1.0), c.a);""", H + "uniform float2 wat;\n") { g ->
             f4("A", g.bounds.top, g.bounds.height().coerceAtLeast(1f), g.p("depth"), g.sp * g.t)
-            f4("B", g.u, if (g.sp == 0) 0f else 1f)
+            f4("B", g.u, if (g.sp == 0) 0f else g.p("light"), g.p("scale"))
+            val q = WATERS[g.i("water").coerceIn(0, WATERS.size - 1)]
+            f4("C", q[0], q[1], q[2], q[3])
+            setFloatUniform("wat", q[4], q[5])
         },
         ModType.GOLDEN_HOUR to Port("""
     float k = clamp(0.5 + ((x - ctr.x) * A.x + (y - ctr.y) * A.y) / (rad * 2.5), 0.0, 1.0) * A.z;
@@ -290,10 +327,13 @@ float wph(float x, float y) {
             f4("A", cos(a).toFloat(), sin(a).toFloat(), g.amt)
         },
         ModType.MOONLIGHT to Port("""
-    float3 s = sat(c.rgb, 0.3);
-    float3 tgt = clamp(float3(s.r * 0.55, s.g * 0.65 + 0.03, s.b * 0.8 + 0.1), 0.0, 1.0);
-    return float4(mixRgb(c.rgb, tgt, A.x), c.a);""", H) { g ->
-            f4("A", g.amt)
+    float3 s = sat(c.rgb, A.y);
+    float3 tgt = clamp((s * B.rgb + C.rgb) * (1.0 - 1.4 * slopeAt(x, y)), 0.0, 1.0);
+    return float4(mixRgb(c.rgb, tgt, A.x), c.a);""", H + SLOPE_AGSL) { g ->
+            f4("A", g.amt, g.p("sat"))
+            val q = MOONS[g.i("moon").coerceIn(0, MOONS.size - 1)]
+            f4("B", q[0], q[2], q[4]); f4("C", q[1], q[3], q[5])
+            setSlope(g)
         },
         ModType.TERMINAL_GREEN to Port("""
     float along = B.x > 1.5 ? x + y : (B.x > 0.5 ? x : y);
@@ -303,10 +343,12 @@ float wph(float x, float y) {
             f4("B", g.i("dir").toFloat(), 2f * g.sp * g.t)
         },
         ModType.LOFI to Port("""
-    float nz = (ghash(floor(x / 2.0), floor(y / 2.0), A.x) - 0.5) * 0.1;
-    float3 q = floor(float3(0.08 + c.r * 0.85 + 0.04, 0.08 + c.g * 0.8, 0.1 + c.b * 0.7) * 12.0) / 12.0;
+    float nz = (ghash(floor(x / 2.0), floor(y / 2.0), A.x) - 0.5) * 0.1 * A.w;
+    float3 q = floor((B.rgb + c.rgb * C.rgb) * A.z) / A.z;
     return float4(mixRgb(c.rgb, clamp(q + float3(nz, nz, -nz), 0.0, 1.0), A.y), c.a);""", H) { g ->
-            f4("A", (if (g.sp == 0) 0 else g.step(g.n)).toFloat(), g.amt)
+            f4("A", (if (g.sp == 0) 0 else g.step(g.n)).toFloat(), g.amt, g.i("steps").coerceAtLeast(2).toFloat(), g.p("grain"))
+            val m = LOFI_CASTS[g.i("cast").coerceIn(0, LOFI_CASTS.size - 1)]
+            f4("B", m[0], m[2], m[4]); f4("C", m[1], m[3], m[5])
         },
         ModType.LOW_KEY to Port("""
     float l = lum(c.rgb);
@@ -317,9 +359,13 @@ float wph(float x, float y) {
             f4("A", g.amt, g.p("size"), 1f - g.p("floor"))
         },
         ModType.NEGATIVE_FILM to Port("""
-    float3 tgt = clamp(float3((1.0 - c.r) * 0.95 + 0.05, (1.0 - c.g) * 0.7 + 0.05, (1.0 - c.b) * 0.5 + 0.04), 0.0, 1.0);
-    return float4(mixRgb(c.rgb, tgt, A.x), c.a);""", H) { g ->
-            f4("A", g.amt)
+    if (acr.w > 0.5 && wosc(x, y) <= 0.0) return c;
+    float3 tgt = clamp(clamp(0.5 + (0.5 - c.rgb) * A.y, 0.0, 1.0) * B.rgb + C.rgb, 0.0, 1.0);
+    return float4(mixRgb(c.rgb, tgt, A.x), c.a);""", H + ACROSS_AGSL) { g ->
+            f4("A", g.amt, g.p("contrast"))
+            val q = FILM_BASES[g.i("base").coerceIn(0, FILM_BASES.size - 1)]
+            f4("B", q[0], q[2], q[4]); f4("C", q[1], q[3], q[5])
+            setAcross(g)
         },
     )
 
