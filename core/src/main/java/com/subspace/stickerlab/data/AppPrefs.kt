@@ -167,7 +167,7 @@ data class AppSettings(
     /** Power save: the editor renders the loop's frames ahead only while it plays; paused, only the frame shown. */
     val powerSave: Boolean = false,
     /** Add-effect menu: every effect shows its cached preview (on the logo), none is drawn on the sticker. */
-    val cachedEffectPreviews: Boolean = false,
+    val effectPreviewsOnSticker: Boolean = false,
     /** Add-motion menu: every motion shows its cached preview (on the logo), none is drawn on the sticker. */
     val cachedMotionPreviews: Boolean = false,
     /**

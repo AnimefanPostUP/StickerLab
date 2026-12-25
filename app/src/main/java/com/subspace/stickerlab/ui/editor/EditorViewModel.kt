@@ -450,7 +450,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** The menu previews drawn on the selected sticker so far (the rest show the cached logo previews). */
     private val effectLive = java.util.concurrent.ConcurrentHashMap.newKeySet<ModType>()
     /** Settings: the add menus show only the cached (logo) previews, nothing drawn on the sticker. */
-    @Volatile private var cachedEffectsOnly = false
+    @Volatile private var cachedEffectsOnly = true
     @Volatile private var cachedMotionsOnly = false
     private val motionLive = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val _imageThumbs = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
@@ -565,7 +565,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 frameBytes = s.cacheBytes / FRAME_SHARE
                 com.subspace.stickerlab.anim.LayerCache.setLimit(s.cacheBytes - frameBytes)
                 showPerf(s.showPerf)
-                cachedEffectsOnly = s.cachedEffectPreviews
+                cachedEffectsOnly = !s.effectPreviewsOnSticker
                 cachedMotionsOnly = s.cachedMotionPreviews
                 com.subspace.stickerlab.anim.LayerCache.ramSaver = s.ramSaver
                 com.subspace.stickerlab.anim.LayerHistory.combineAround = s.combineAround
@@ -1766,6 +1766,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun variantThumb(elId: String, mod: VisualMod, to: com.subspace.stickerlab.data.FxVariant): ImageBitmap? = withContext(thumbThread) {
         val doc = _ui.value.doc
         val made = com.subspace.stickerlab.data.FxVariants.apply(mod, to)
+        // (as the effects' previews: on the sample picture, unless they are drawn on the sticker)
+        if (cachedEffectsOnly) return@withContext com.subspace.stickerlab.anim.StylePreviews.variant(ctx, made)?.asImageBitmap()
         val el = doc.element(elId) ?: return@withContext null
         val mods = if (el.mods.any { it.id == mod.id }) el.mods.map { if (it.id == mod.id) made else it } else el.mods + made
         val shown = doc.updateElement(elId) { it.copy(mods = mods) }

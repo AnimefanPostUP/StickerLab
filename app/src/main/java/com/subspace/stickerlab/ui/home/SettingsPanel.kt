@@ -248,7 +248,7 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 ) { i -> set { it.copy(previewFrameDivisor = AppSettings.PREVIEW_FRAME_DIVISORS[i]) } }
                 Note("The live previews draw only every n-th frame (of 12). Higher = drawn faster, less memory, choppier.")
                 PreviewPxSlider("Cached previews (px)", prefs.cachedPreview) { n -> set { it.copy(cachedPreviewPx = n) } }
-                Note("The previews kept on disk (on the app logo and a sample text). Changing it draws them again when needed.")
+                Note("The previews kept on disk (on a sample picture and a sample text). Changing it draws them again when needed.")
             }
             Foldout("settings/nodeeditor", "Node editor", Icons.Filled.AccountTree) {
                 CompactToggle(
@@ -310,9 +310,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
             }
             Foldout("settings/cachedonly", "Cached previews only", Icons.Filled.Speed) {
                 CompactToggle(
-                    "Effect menu: previews on the app logo only (nothing drawn on your sticker, faster)", prefs.cachedEffectPreviews, title = "Cached effect previews",
+                    "Effect menu: previews drawn on your sticker (off: on a sample picture, faster)", prefs.effectPreviewsOnSticker, title = "Effect previews on my sticker",
                 ) { v ->
-                    set { it.copy(cachedEffectPreviews = v) }
+                    set { it.copy(effectPreviewsOnSticker = v) }
                 }
                 CompactToggle(
                     "Motion menu: previews on the app logo only (nothing drawn on your sticker, faster)", prefs.cachedMotionPreviews, title = "Cached motion previews",
