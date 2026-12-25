@@ -1,9 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Canvas
 import com.subspace.stickerlab.ui.common.LocalHoldMarks
 import com.subspace.stickerlab.ui.common.holdHint
@@ -183,11 +180,10 @@ internal fun scrollThumb(value: Int, max: Int, view: Int, length: Float, min: Fl
  * The jump strip, very thin: a bar per category in its section's color ([PickerSection]), as long as
  * the section is tall relative to the others, all of them in view. The category scrolled to is in full
  * color with a mark across it that shows how far through it the content is; beside the bars a
- * scrollbar of the whole content. A tap jumps to the category there.
+ * scrollbar of the whole content. Only an indicator: it takes no taps.
  */
 @Composable
 fun PickerStrip(nav: PickerNav) {
-    val scope = rememberCoroutineScope()
     val mark = MaterialTheme.colorScheme.onSurface
     val thumb = MaterialTheme.colorScheme.primary
 
@@ -196,20 +192,7 @@ fun PickerStrip(nav: PickerNav) {
         val hs = nav.groups.map { nav.h[it.first] }
         return stripLengths(if (null in hs) hs.map { 1f } else hs.filterNotNull(), min, gap, view)
     }
-    Canvas(
-        Modifier.fillMaxSize()
-            .semantics { contentDescription = "Categories: tap to jump" }
-            .pointerInput(nav) {
-                detectTapGestures { at ->
-                    val gap = STRIP_GAP.toPx()
-                    var end = 0f
-                    val lens = lengths(size.height.toFloat(), STRIP_MIN.toPx(), gap)
-                    val i = lens.indexOfFirst { end += it + gap; at.y < end }.let { if (it < 0) lens.lastIndex else it }
-                    val y = nav.groups.getOrNull(i)?.let { nav.y[it.first] } ?: return@detectTapGestures
-                    scope.launch { nav.scroll.animateScrollTo((y - 4f).toInt().coerceAtLeast(0)) }
-                }
-            },
-    ) {
+    Canvas(Modifier.fillMaxSize()) {
         val bar = 3.dp.toPx()
         // the scrollbar of the whole content
         scrollThumb(nav.scroll.value, nav.scroll.maxValue, nav.scroll.viewportSize, size.height, 16.dp.toPx())?.let { (y, h) ->
