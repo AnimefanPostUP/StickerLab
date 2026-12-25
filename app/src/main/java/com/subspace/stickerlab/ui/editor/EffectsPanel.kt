@@ -639,7 +639,7 @@ private fun ModCard(
                     }
                     // a Node effect: its editor, also while the card is folded
                     if (m.type == ModType.NODE_FX && bar.shows(com.subspace.stickerlab.data.FxBarItem.NODES)) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes", tint = CODE_ORANGE) { openNodes(elId, m.id) } }
-                    BarButton(Icons.Filled.MoreHoriz, "Copy / paste / link / delete", onClick = onMenu)
+                    BarButton(Icons.Filled.MoreHoriz, "Variant / copy / paste / link / delete", onClick = onMenu)
                 }
             }
         }
@@ -651,7 +651,6 @@ private fun ModCard(
             if (elId == com.subspace.stickerlab.data.AnimDoc.CAMERA_ID) "Goes by how far away each layer is (Layers › Depth): their spacing and own depths; the field of view can stay off."
             else "On an element it works as if the element were round. For the whole scene and its layers, add it to the camera.",
         )
-        if (m.type != ModType.NODE_FX) VariantRow(vm, m) { v -> vm.applyVariant(elId, m.id, v) }
         // the settings in boxes by what they change (open / closed remembered per effect type)
         val shownParams = spec.params.filter { p -> m.type != ModType.GRAB_PASS && m.type != ModType.MASK && p.visible?.invoke { k -> m.p(k) } != false }
         // a border's "Cut off outside": with the mixing options (how it is combined with the frame)

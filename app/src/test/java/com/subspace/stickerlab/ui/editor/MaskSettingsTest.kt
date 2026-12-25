@@ -13,13 +13,13 @@ class MaskSettingsTest : RealEditor() {
     @Test fun buttonsOnTopAndTheLayerItUses() {
         val star = Element(id = "s", name = "My star", kind = ElementKind.SHAPE)
         val bg = Element(id = "r", kind = ElementKind.BACKGROUND, mods = listOf(VisualMod.create(ModType.MASK).copy(id = "k")))
-        com.subspace.stickerlab.ui.common.Folds.set("fx/r/k", true)
         open(AnimDoc(elements = listOf(star, bg)))
-        idle()
-
+        settings()
         val look = find("Look").boundsInRoot; val mix = find("Mix · Color").boundsInRoot
         assertEquals("side by side", look.top, mix.top, 1f)
         assertTrue("on top of the settings", find("Mask from").boundsInRoot.top > look.bottom - 1f)
         find("My star")
+        // where from: one row, not a button for each
+        find("Layer behind"); assertTrue(nodes().none { text(it) == "Grab pass" })
     }
 }

@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -108,7 +109,42 @@ internal fun VariantsButton(open: Boolean, onToggle: () -> Unit) {
     }
 }
 
-/** An effect's settings window: its variant (a list to pick another) and a button saving it as one. */
+/** The settings of an effect being tried: a ⋯ menu with its variants and saving it as one. */
+@Composable
+internal fun VariantMenuButton(vm: EditorViewModel, m: VisualMod, onPick: (FxVariant) -> Unit) {
+    val saved by vm.savedFx.collectAsState()
+    val variants = remember(m.type, saved) { FxVariants.of(m.type, saved) }
+    var open by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
+    Box {
+        androidx.compose.material3.IconButton({ open = true }, Modifier.size(32.dp)) {
+            Icon(Icons.Filled.MoreHoriz, "Variants", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Save as a variant", fontSize = 13.sp) }, onClick = { open = false; naming = true },
+                leadingIcon = { Icon(Icons.Filled.BookmarkAdd, null, Modifier.size(16.dp)) },
+            )
+            if (variants.size > 1) {
+                androidx.compose.material3.HorizontalDivider()
+                val at = variants.lastOrNull { FxVariants.isAt(m, it) }
+                variants.forEach { v ->
+                    DropdownMenuItem(text = { Text(v.name + if (v === at) " ✓" else "", fontSize = 13.sp) }, onClick = { open = false; onPick(v) })
+                }
+            }
+        }
+    }
+    if (naming) SaveVariantDialog(vm, m) { naming = false }
+}
+
+@Composable
+private fun SaveVariantDialog(vm: EditorViewModel, m: VisualMod, onDone: () -> Unit) =
+    RenameDialog("", "Save as a variant", "Shown among this effect's variants") { name ->
+        onDone()
+        name?.trim()?.takeIf { it.isNotEmpty() }?.let { vm.saveVariant(it, m) }
+    }
+
+/** An effect's ⋯ menu ([PropertyPopupContent]): its variant (a list to pick another) and a button saving it as one. */
 @Composable
 internal fun VariantRow(vm: EditorViewModel, m: VisualMod, onPick: (FxVariant) -> Unit) {
     val saved by vm.savedFx.collectAsState()
@@ -143,8 +179,5 @@ internal fun VariantRow(vm: EditorViewModel, m: VisualMod, onPick: (FxVariant) -
             Text("Save", fontSize = 12.sp)
         }
     }
-    if (naming) RenameDialog("", "Save as a variant", "Shown among this effect's variants") { name ->
-        naming = false
-        name?.trim()?.takeIf { it.isNotEmpty() }?.let { vm.saveVariant(it, m) }
-    }
+    if (naming) SaveVariantDialog(vm, m) { naming = false }
 }

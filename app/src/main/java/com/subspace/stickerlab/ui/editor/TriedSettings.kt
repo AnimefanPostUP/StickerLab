@@ -86,6 +86,7 @@ internal fun TriedSettings(
                 Spacer(Modifier.width(6.dp))
                 Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (!side && (mod != null || motion != null || stackFx != null)) Text("✓ keeps it with these settings", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                if (el != null && mod != null) VariantMenuButton(vm, mod) { v -> vm.applyVariant(el.id, mod.id, v) }
                 SplitLayoutButton(!side, onLayout, MaterialTheme.colorScheme.onSurfaceVariant)
             }
             }
@@ -93,7 +94,6 @@ internal fun TriedSettings(
                 when {
                     el == null || what.isEmpty() -> Hint("Tap an effect or a motion below to try it: its settings show here to test it out on the preview.")
                     mod != null -> {
-                    VariantRow(vm, mod) { v -> vm.applyVariant(el.id, mod.id, v) }
                     TriedEffectSettings(
                         mod, if (side) 1 else 2, onColor,
                         now = { vm.ui.value.doc.element(el.id)?.mod(mod.id) },

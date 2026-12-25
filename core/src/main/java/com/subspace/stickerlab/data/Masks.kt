@@ -34,7 +34,7 @@ object Masks {
     val spec = ModSpec(
         ModType.MASK, "Mask", ModGroup.STYLIZE,
         listOf(
-            ParamSpec(SOURCE, "Mask from", 0f, 5f, 0f, ParamKind.CHOICE, listOf("Layer behind", "Children", "All below", "Pick a layer", "Grab pass", "Buffer")),
+            ParamSpec(SOURCE, "Mask from", 0f, 5f, 0f, ParamKind.CHOICE, listOf("Layer behind", "Children", "All below", "Pick a layer", "Grab pass", "Buffer"), menu = true),
             ParamSpec(HIDE, "Hide the mask layer", 0f, 1f, 1f, ParamKind.BOOL, visible = { k -> k(SOURCE).let { it < 1.5f || it in 2.5f..3.5f } }),
             ParamSpec("by", "Use its", 0f, 4f, 0f, ParamKind.CHOICE, BY),
             ParamSpec("keep", "Keep", 0f, 1f, 0f, ParamKind.CHOICE, listOf("Inside", "Outside")),

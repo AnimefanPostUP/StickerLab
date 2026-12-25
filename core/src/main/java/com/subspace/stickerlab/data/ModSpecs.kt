@@ -22,6 +22,8 @@ data class ParamSpec(
     val format: String? = null,
     /** A choice that also takes any of the particles' shapes or trail textures (values from [ParamPick.BASE] on). */
     val pick: ParamPick? = null,
+    /** A choice shown as one row that opens a list, instead of a button for every option. */
+    val menu: Boolean = false,
 ) {
     val span get() = (max - min).takeIf { it != 0f } ?: 1f
     fun clamp(v: Float): Float {
@@ -959,7 +961,7 @@ object ModSpecs {
                 f("detail", "Detail", 0f, 1f, 0.5f),
                 f("soft", "Softness", 0f, 1f, 0.1f, TrackHint.SOFTNESS),
                 n("seed", "Seed", 0, 99, 0, TrackHint.PLAIN),
-                ch("cutout", "Cut to a shape", 0, "No", "Circle", "Rounded square", "Star", "Heart", "Hexagon", "Particle shape", "Element"),
+                ch("cutout", "Cut to a shape", 0, "No", "Circle", "Rounded square", "Star", "Heart", "Hexagon", "Particle shape", "Element").copy(menu = true),
                 hidden("cutShape", 0f, 9999f, 6f, ParamKind.INT),
                 f("cutSize", "Shape size", 0.2f, 1.5f, 0.9f, TrackHint.WIDTH).copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
                 *(ShapePicks.dots { com.subspace.stickerlab.anim.BgPicks.hasDots(it("style").toInt()) } +

@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -138,7 +139,7 @@ fun ParamControl(
             icon = icon, track = track ?: trackOf(spec.track), propPath = path, whole = spec.kind == ParamKind.INT,
         )
         ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f) { v -> onChange(if (v) 1f else 0f); onCommit() }
-        ParamKind.CHOICE -> {
+        ParamKind.CHOICE -> if (spec.menu) ChoiceMenuRow(spec, value, if (path != null && host != null) ({ host.open(path) }) else null) { onChange(it); onCommit() } else {
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     spec.label, fontSize = 12.sp,
@@ -150,6 +151,35 @@ fun ParamControl(
                 spec.options.indices.toList(), { Math.round(value) == it }, { spec.options[it] },
             ) { onChange(it.toFloat()); onCommit() }
             PickRow(spec, value, onChange, onCommit)
+        }
+    }
+}
+
+/** A choice as one row: its name ([onName]: its popup) and what is picked, which opens the list of all options. */
+@Composable
+private fun ChoiceMenuRow(spec: ParamSpec, value: Float, onName: (() -> Unit)?, onPick: (Float) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val at = Math.round(value)
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            spec.label, fontSize = 12.sp,
+            modifier = Modifier.padding(start = 4.dp, end = 8.dp)
+                .then(if (onName != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onName) else Modifier),
+        )
+        Box(Modifier.weight(1f)) {
+            Row(
+                Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .clickable(onClickLabel = spec.label) { open = true }.padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(spec.options.getOrElse(at) { "" }, Modifier.weight(1f), fontSize = 12.sp, maxLines = 1)
+                Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp))
+            }
+            DropdownMenu(open, onDismissRequest = { open = false }) {
+                spec.options.forEachIndexed { i, o ->
+                    DropdownMenuItem(text = { Text(o + if (i == at) " ✓" else "", fontSize = 13.sp) }, onClick = { open = false; onPick(i.toFloat()) })
+                }
+            }
         }
     }
 }

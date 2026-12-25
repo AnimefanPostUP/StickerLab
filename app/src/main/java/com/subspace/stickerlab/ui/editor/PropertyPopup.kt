@@ -216,6 +216,12 @@ fun PropertyPopupContent(
             }
         }
     }
+    // one effect: its variant, and saving it as one
+    if (type == Props.Type.EFFECT && path.split('/').size == 4) {
+        val elId = Props.elementOf(path) ?: ""
+        doc.element(elId)?.mod(path.substringAfterLast('/'))?.takeIf { it.type != com.subspace.stickerlab.data.ModType.NODE_FX }
+            ?.let { m -> VariantRow(vm, m) { v -> vm.applyVariant(elId, m.id, v) } }
+    }
     // which buttons and sliders the bars show: the effects' and the motions' each their own
     if (type == Props.Type.EFFECT || type == Props.Type.MOTION) BarItems(type == Props.Type.EFFECT, vm)
     // the input field: which variable it follows
