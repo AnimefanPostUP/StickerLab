@@ -29,30 +29,33 @@ object GpuBatch5_Color {
     float d = (along - B.x) * B.z;
     float zz = d / B.y;
     float band = exp(-zz * zz * 1.6);
-    float trail = d < 0.0 ? exp(d / (B.y * 3.0)) : 0.0;
+    float trail = d < 0.0 ? exp(d / (B.w)) : 0.0;
     float core = clamp(1.0 - abs(d) / (B.y * 0.22), 0.0, 1.0);
     float scan = fract(along / max(2.0, B.y * 0.55)) < 0.4 ? 1.0 : 0.0;
     float k = clamp(amt, 0.0, 1.0);
-    float dim = 1.0 - 0.3 * k * (1.0 - band) * (1.0 - trail);
+    float dim = 1.0 - C.w * k * (1.0 - band) * (1.0 - trail);
     float gg = (band * 0.85 + trail * (0.2 + 0.25 * scan)) * k;
     float3 o = c.rgb * dim + C.rgb * gg * (0.35 + 0.65 * lum(c.rgb)) + core * k * 0.8;
     return float4(clamp(o, 0.0, 1.0), c.a);""") { g ->
             val (pos, bw) = g.scanPos5()
             val a = Math.toRadians(g.p("angle").toDouble())
             f4("A", g.bounds.centerX(), g.bounds.centerY(), cos(a).toFloat(), sin(a).toFloat())
-            f4("B", pos, bw, if (g.sp < 0) -1f else 1f)
-            color4("C", g.col("color"))
+            f4("B", pos, bw, g.scanDir5(), max(0.01f, bw * 3f * g.p("tail")))
+            val cc = g.col("color")
+            f4("C", ((cc shr 16) and 0xFF) / 255f, ((cc shr 8) and 0xFF) / 255f, (cc and 0xFF) / 255f, g.p("dim"))
         },
         ModType.RGB_SPOTS to Port("""
-    float r = C.x; float edge = max(1.0, r * 0.12);
+    float r = C.x; float edge = max(1.0, r * C.y);
     float2 q = float2(x + 0.5, y + 0.5);
     float3 d = float3(length(q - A.xy), length(q - A.zw), length(q - B.xy));
     float3 v = clamp((r - d) / edge + 0.5, 0.0, 1.0) * (1.0 - 0.25 * clamp(d / r, 0.0, 1.0));
+    v = v.x * s1.rgb + v.y * s2.rgb + v.z * s3.rgb;
     float base = 0.25 + 0.75 * lum(c.rgb);
-    float3 lit = c.rgb * 0.14 + v * (0.55 * base + 0.6 * c.rgb);
-    return float4(clamp(mix(c.rgb, lit, clamp(amt, 0.0, 1.0)), 0.0, 1.0), c.a);""") { g ->
+    float3 lit = c.rgb * C.z + v * (0.55 * base + 0.6 * c.rgb);
+    return float4(clamp(mix(c.rgb, lit, clamp(amt, 0.0, 1.0)), 0.0, 1.0), c.a);""", "uniform float4 s1;\nuniform float4 s2;\nuniform float4 s3;\n") { g ->
             val s = g.rgbSpots5()
-            f4("A", s[0], s[1], s[2], s[3]); f4("B", s[4], s[5]); f4("C", s[6])
+            f4("A", s[0], s[1], s[2], s[3]); f4("B", s[4], s[5]); f4("C", s[6], g.p("edge"), g.p("dark"))
+            color4("s1", g.col("first")); color4("s2", g.col("second")); color4("s3", g.col("third"))
         },
     )
 
@@ -66,11 +69,11 @@ object GpuBatch5_Color {
     nx /= l; ny /= l;
     float nz = 1.0 / l;
     float dk = max(0.0, (nx * B.x + ny * B.y) * 0.8 + nz * 0.6);
-    float df = max(0.0, (nx * B.z + ny * B.w) * 0.9 + nz * 0.35);
+    float df = max(0.0, (nx * B.z + ny * B.w) * 0.9 + nz * 0.35) * C.z;
     float dr = clamp(nx * C.x + ny * C.y, 0.0, 1.0) * clamp((1.0 - nz) * 1.6, 0.0, 1.0);
-    dr *= sqrt(dr);
+    dr *= sqrt(dr) * C.w;
     float spc = pow(max(0.0, nx * B.x * 0.46 + ny * B.y * 0.46 + nz * 0.89), 16.0) * 0.3;
-    float3 o = s.rgb * (0.16 + 0.85 * dk * keyc.rgb + 0.5 * df * fil.rgb) + dr * rimc.rgb * 1.4 + spc * keyc.rgb;
+    float3 o = s.rgb * (A.y + 0.85 * dk * keyc.rgb + 0.5 * df * fil.rgb) + dr * rimc.rgb * 1.4 + spc * keyc.rgb;
     return o4(mix(s.rgb, clamp(o, 0.0, 1.0), clamp(amt, 0.0, 1.0)), s.a);""", """
 uniform float4 keyc;
 uniform float4 fil;
@@ -81,9 +84,9 @@ float hgt(float x, float y) {
 }
 """) { g ->
             val az = Math.toRadians(g.p("angle").toDouble()).toFloat() + TAU * g.sp * g.t
-            f4("A", g.threeBevel5())
+            f4("A", g.threeBevel5(), g.p("amb"))
             f4("B", cos(az), sin(az), cos(az + 2.2f), sin(az + 2.2f))
-            f4("C", cos(az - 2.5f), sin(az - 2.5f))
+            f4("C", cos(az - 2.5f), sin(az - 2.5f), g.p("fillk"), g.p("rimk"))
             color4("keyc", g.col("key")); color4("fil", g.col("fill")); color4("rimc", g.col("rim"))
         }, outside = false) { threeBevel5() + 2f },
     )
