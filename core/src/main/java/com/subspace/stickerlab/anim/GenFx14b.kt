@@ -145,7 +145,7 @@ fun GenReg.fourteenthFxB() {
                     val off = (j and 1) * 0.5f
                     val i0 = floor(px / s - off).toInt()
                     for (ii in i0..i0 + 1) {
-                        val d = hypot(px - (ii + 0.5f + off) * s, p(if (up) -y.toFloat() else y.toFloat()) - j * s) / rr
+                        val d = hypot(px - (ii + 0.5f + off) * s, py - j * s) / rr
                         if (d < 1f) { best = d; break }
                     }
                     if (best >= 0f) break
@@ -353,7 +353,7 @@ fun GenReg.fourteenthFxB() {
             val a = Math.toRadians(p("angle").toDouble()); val ux = cos(a).toFloat(); val uy = sin(a).toFloat()
             val half = max(bounds.width(), bounds.height()) * 0.6f + 1f
             val dd = max(2f, (0.03f + p("length") * 0.25f) * u); val stk = p("streaks"); val bx = bounds.centerX(); val by = bounds.centerY()
-            val blade = lerp(-half - dd * 0.2f - abs(bend) * half * half, half + dd * 5f + abs(bend) * half * half, fr(n * t)); val sc = max(2f, u * 0.01f * p("grain")); val bend = p("bend") / half
+            val bend = p("bend") / half; val blade = lerp(-half - dd * 0.2f - abs(bend) * half * half, half + dd * 5f + abs(bend) * half * half, fr(n * t)); val sc = max(2f, u * 0.01f * p("grain"))
             WarpFn { x, y, o ->
                 val dx = x - bx; val dy = y - by
                 val pp = -dx * uy + dy * ux
@@ -631,7 +631,7 @@ fun GenReg.fourteenthFxB() {
             val rr = max(1f, amt * 0.025f * u); val way = i("way"); val rx = if (way == 2) 0f else rr; val ry = if (way == 1) 0f else rr; val gs = max(1, (p("grain") * 0.06f * u).toInt())
             val st = if (sp == 0) 0 else step(n)
             WarpFn { x, y, o ->
-                val xi = floor(x).toInt().floorDiv(gs); val yi = floor(y).toInt().floorDiv(gs)
+                val xi = x.toInt().floorDiv(gs); val yi = y.toInt().floorDiv(gs)
                 o[0] = x + (hash(xi, yi, st * 2) - 0.5f) * 2f * rx; o[1] = y + (hash(xi, yi, st * 2 + 1) - 0.5f) * 2f * ry
             }
         },

@@ -209,7 +209,7 @@ fun GenReg.fourteenthFxD() {
         draw { c, p ->
             val fl = frame; val sand = col("color"); val mn = min(fl.width(), fl.height())
             // past the frame too, when the camera sees there: one storm across all of it, not copies of the frame
-            val left = i("dir") == 1; val mid = fl.centerX() * 2f; val gc = col("grit"); val gl = p("length"); val ck = p("clouds")
+            val left = i("dir") == 1; val mid = fl.centerX() * 2f; val gc = col("grit"); val gl = p("length"); val ck = p("clouds"); val gm = mn * 0.1f * max(1f, gl * 0.4f)
             val see = seen?.let { if (left) RectF(mid - it.right, it.top, mid - it.left, it.bottom) else it }
             if (left) { c.save(); c.scale(-1f, 1f, fl.centerX(), 0f) }
             val all = see ?: fl
@@ -239,8 +239,8 @@ fun GenReg.fourteenthFxD() {
                     stroke(p, withA(mix(sand, gc, hash(k, 7) * 0.6f), ink(0.7f * amt)), lw)
                     c.drawLine(x, y, x - mn * gl * (0.01f + 0.03f * hash(k, 8)), y, p)
                 }
-                if (see == null) grit(span14(fl.left, fl.right, mn * 0.1f, fr(v)), 0)
-                else along14(fl.left, fl.right, mn * 0.1f, v, n * m, see.left, see.right) { x, a -> grit(x, a) }
+                if (see == null) grit(span14(fl.left, fl.right, gm, fr(v)), 0)
+                else along14(fl.left, fl.right, gm, v, n * m, see.left, see.right) { x, a -> grit(x, a) }
             }
             if (left) c.restore()
             true
@@ -682,12 +682,12 @@ fun GenReg.fourteenthFxD() {
             f("share", "Color balance", -0.45f, 0.45f, 0f, TrackHint.WIDTH), f("soft", "Soft bands", 0f, 1f, 0f, TrackHint.SOFTNESS), f("fade", "Fades outward", 0f, 1f, 0f, TrackHint.OPACITY)),
         pass {
             val per = max(3f, (0.02f + p("size") * 0.12f) * u); val c1 = col("a"); val c2 = col("b")
-            val mid = 0.5f + p("share"); val hard = lerp(per * 0.6f, 1f, p("soft")); val fd = p("fade"); val far = (w + h) * 0.4f
+            val mid = 0.5f + p("share"); val soft = p("soft"); val hard = lerp(per * 0.6f, 1f, soft); val fd = p("fade"); val far = (w + h) * 0.4f
             PassFn { src, dst ->
                 val d = outDist14(src, (w + h).toFloat())
                 for (i in src.indices) {
                     val v = 0.5f + 0.5f * cos(TAU * (d[i] / per - sp * t))
-                    val k = cl((v - mid) * hard + 0.5f)
+                    val k = cl((if (soft == 0f) (v - mid) * per * 0.6f else (v - mid) * hard) + 0.5f)
                     val m = mix(c1, c2, k)
                     dst[i] = overPx(src[i], if (fd > 0f) fade(m, 1f - fd * cl(d[i] / far)) else m)
                 }

@@ -37,7 +37,8 @@ internal fun Gx.glitchPalette(lv: Int, st: Int): IntArray {
 /** Scan glitch: where its line is along the way it scans; a longer trail gets the room to leave (both renderers). */
 internal fun Gx.scanAt(bh: Float): Float {
     val lo = if (i("dir") < 2) frame.top else frame.left; val len = if (i("dir") < 2) frame.height() else frame.width()
-    return lo - len * 0.1f + fr(n * t) * (len * 1.3f + bh * 5f * max(0f, p("tail") - 1f))
+    val q = fr(n * t)
+    return lo - len * 0.1f + q * len * 1.3f + q * bh * 5f * max(0f, p("tail") - 1f)
 }
 
 fun GenReg.fourteenthFxC() {
