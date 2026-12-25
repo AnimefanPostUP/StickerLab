@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -51,7 +52,7 @@ import com.subspace.stickerlab.data.FxVariant
 import com.subspace.stickerlab.data.FxVariants
 import com.subspace.stickerlab.data.VisualMod
 
-internal val VARIANT_STRIP_WIDTH = 84.dp
+private val VARIANT_STRIP_WIDTH = 84.dp
 
 /**
  * The variants of effect [mod] (being tried on [elId]) in a column of small pictures, opened and
@@ -59,15 +60,15 @@ internal val VARIANT_STRIP_WIDTH = 84.dp
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun VariantStrip(vm: EditorViewModel, elId: String, mod: VisualMod, onPick: (FxVariant) -> Unit, modifier: Modifier) {
+internal fun VariantStrip(vm: EditorViewModel, elId: String, mod: VisualMod, onPick: (FxVariant) -> Unit) {
     val saved by vm.savedFx.collectAsState()
     val variants = remember(mod.type, saved) { FxVariants.of(mod.type, saved) }
     var open by rememberSaveable { mutableStateOf(true) }
     var deleting by remember { mutableStateOf<FxVariant?>(null) }
     val back = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)
-    Column(modifier, horizontalAlignment = Alignment.End) {
+    Column(Modifier.padding(start = 4.dp).width(if (open) VARIANT_STRIP_WIDTH else 30.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
-            Modifier.clip(RoundedCornerShape(10.dp)).background(back).clickable { open = !open }.padding(horizontal = 6.dp, vertical = 4.dp),
+            Modifier.clip(RoundedCornerShape(10.dp)).background(back).clickable { open = !open }.padding(horizontal = if (open) 6.dp else 2.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(if (open) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft, if (open) "Hide the variants" else "Show the variants", Modifier.size(16.dp))

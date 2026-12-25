@@ -91,6 +91,8 @@ fun HoverPanel(
     onSwipe: ((Int) -> Unit)? = null,
     /** Which page the content shows: when it changes, the new one slides in from that side. */
     pageAt: Int? = null,
+    /** A column right of the content, as tall as its view, not scrolled with it (it sets its own width). */
+    end: (@Composable () -> Unit)? = null,
     /** The header on a [MenuBar] (the [subHeader] brings its own), all of them on a block of its own color with a line under it, apart from the content. */
     bars: Boolean = false,
     /** A row right over the content, on its background (what the content shows and how), from edge to edge, not scrolled with it. */
@@ -178,11 +180,12 @@ fun HoverPanel(
                     translationX = slide.value * size.width * 0.45f
                     alpha = 1f - kotlin.math.abs(slide.value) * 0.85f
                 }
-                if (side == null) {
+                if (side == null && end == null) {
                     PackedColumn(area.then(paged).verticalScroll(sc), content = content)
                 } else androidx.compose.foundation.layout.Row(area) {
-                    Box(Modifier.width(SIDE_STRIP).fillMaxHeight()) { side() }
-                    PackedColumn(Modifier.weight(1f).then(paged).verticalScroll(sc).padding(start = 6.dp), content = content)
+                    if (side != null) Box(Modifier.width(SIDE_STRIP).fillMaxHeight()) { side() }
+                    PackedColumn(Modifier.weight(1f).then(paged).verticalScroll(sc).padding(start = if (side != null) 6.dp else 0.dp), content = content)
+                    end?.invoke()
                 }
             }
         }

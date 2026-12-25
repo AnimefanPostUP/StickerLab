@@ -1238,6 +1238,17 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     TestSplitButton(testSplit) { testSplit = it }
                 },
                 scroll = fxNav.scroll,
+                // the variants of the effect being tried, down the right side
+                end = tryingNow?.takeIf { (e, w) -> e == ui.selected?.id && (w.startsWith("fx:") || w.startsWith("st:")) }?.let { t ->
+                    val tried = if (t.second.startsWith("fx:")) ui.doc.element(t.first)?.mods?.firstOrNull { it.id == t.second.removePrefix("fx:") } else vm.triedStackFx()
+                    tried?.let { m ->
+                        {
+                            VariantStrip(vm, t.first, m) { v ->
+                                if (t.second.startsWith("st:")) vm.setTriedStackFx(com.subspace.stickerlab.data.FxVariants.apply(m, v)) else vm.applyVariant(t.first, m.id, v)
+                            }
+                        }
+                    }
+                },
                 pageAt = shownFxTab(fxTab, fxKind).let { t ->
                     if (fxQuery.isNotBlank()) null else t * 100 + if (fxAll[t] == true) 0 else com.subspace.stickerlab.data.FxPage.of(t).indexOf(shownFxPage(t, fxPages[t])) + 1
                 },
@@ -1310,22 +1321,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         .size(with(density) { (w - 2 * gap).coerceAtLeast(0f).toDp() }, with(density) { (splitPanelTop - top - 2 * gap).coerceAtLeast(0f).toDp() }),
                     side = testSide, onLayout = { testSide = !testSide }, onColor = { openColor(it) },
                 )
-            }
-            // the variants of the effect being tried: a strip over the preview's right edge
-            if (addEffectOpen) {
-                val t = tryingNow?.takeIf { (e, w) -> e == ui.selected?.id && (w.startsWith("fx:") || w.startsWith("st:")) }
-                val tried = t?.let { (e, w) -> if (w.startsWith("fx:")) ui.doc.element(e)?.mods?.firstOrNull { it.id == w.removePrefix("fx:") } else vm.triedStackFx() }
-                if (t != null && tried != null) {
-                    val high = ((fxPanelTop ?: previewBounds.bottom) - previewBounds.top).coerceIn(0f, previewBounds.height)
-                    val width = VARIANT_STRIP_WIDTH
-                    VariantStrip(
-                        vm, t.first, tried,
-                        onPick = { v -> if (t.second.startsWith("st:")) vm.setTriedStackFx(com.subspace.stickerlab.data.FxVariants.apply(tried, v)) else vm.applyVariant(t.first, tried.id, v) },
-                        modifier = Modifier.offset {
-                            IntOffset((previewBounds.right - screenBounds.left - width.toPx()).roundToInt(), (previewBounds.top - screenBounds.top).roundToInt())
-                        }.width(width).height(with(density) { high.coerceAtLeast(0f).toDp() }),
-                    )
-                }
             }
             // the particle shape / trail texture menu (try, ✓ keeps, ✕ puts back)
             run {
