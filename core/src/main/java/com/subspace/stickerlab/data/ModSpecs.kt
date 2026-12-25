@@ -851,6 +851,8 @@ enum class ModType {
     DEPTH_HATCH, DEPTH_COLOR_POP, DEPTH_PIXELATE, DEPTH_HALFTONE, DEPTH_ANAGLYPH, DEPTH_RAINBOW, DEPTH_PAPER, DEPTH_THERMAL,
     DEPTH_HOLOGRAM, DEPTH_WIGGLE, DEPTH_DOLLY, DEPTH_TWIST, DEPTH_REVEAL, DEPTH_DISSOLVE, DEPTH_RUSH, DEPTH_SHOCKWAVE,
     DEPTH_GLITCH,
+    /** Cuts the element to another picture: a layer, a grab pass, a buffer ([Masks]). */
+    MASK,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([ModGroup.TEXT]). */
@@ -1555,7 +1557,7 @@ object ModSpecs {
             ),
             description = "Letters drop in from above and bounce, then fall away again.",
         ),
-    ).let { it + MoreModSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + Grabs.spec + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { ShapePicks.extend(AddedSpecs.extend(it)) }.associateBy { it.type }
+    ).let { it + MoreModSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + Grabs.spec + Masks.spec + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { ShapePicks.extend(AddedSpecs.extend(it)) }.associateBy { it.type }
 
     fun spec(type: ModType): ModSpec = all.getValue(type)
     val types: List<ModType> get() = ModType.entries

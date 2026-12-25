@@ -115,7 +115,7 @@ internal class TrailStack private constructor(
             val used = all.flatMap { it.mods }
             // pictures handed from one effect to another: a frame's images may hold trails themselves
             val hands = setOf(NodeLib.BUFFER_READ, NodeLib.BUFFER_WRITE, Grabs.STORE, Grabs.READ)
-            if (used.any { m -> m.on && m.type == ModType.GRAB_PASS || nodes(m).any { it.type in hands } }) return null
+            if (used.any { m -> m.on && (m.type == ModType.GRAB_PASS || m.type == ModType.MASK) || nodes(m).any { it.type in hands } }) return null
             if (all.any { el -> el.mods.sumOf { m -> nodes(m).count { it.type == NodeLib.TRAIL } } > 1 }) return null
             val on = all.filter { el -> el.mods.any { trail(it) != null } }
             if (on.isEmpty() || on.size > 1 && doc.camera in on) return null

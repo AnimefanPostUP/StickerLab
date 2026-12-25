@@ -1509,13 +1509,46 @@ class FrameRenderer(
             camCtx = if (gpu || fx.none { m -> com.subspace.stickerlab.data.Grabs.nodes(m).graph?.nodes?.any { it.type == com.subspace.stickerlab.data.Grabs.STORE } == true }) ctx else ctx.withLayer(copied(ctx.layer))
         }
 
-        override fun has(name: String, seed: Int): Boolean = com.subspace.stickerlab.data.Grabs.find(ev.doc, name, readers[seed] ?: "") != null
+        override fun has(name: String, seed: Int): Boolean = com.subspace.stickerlab.data.Grabs.finds(ev.doc, name, readers[seed] ?: "").isNotEmpty()
 
         override fun grab(name: String, seed: Int, fit: Boolean): Grabbed? {
+            if (com.subspace.stickerlab.data.Masks.isLayers(name)) return grabLayers(name, readers[seed] ?: "", fit)
             val s = com.subspace.stickerlab.data.Grabs.find(ev.doc, name, readers[seed] ?: "") ?: return null
             val past = com.subspace.stickerlab.data.Grabs.past(s.mod, s.node.id)
             // (a loop of one frame has no earlier one)
             return if (past == null || ev.base.output.frames < 2) grabNow(s) else grabPast(s, past, fit)
+        }
+
+        /** The whole layers [name] stands for, over one another, as see-through as they are in the scene. */
+        private fun grabLayers(name: String, reader: String, fit: Boolean): Grabbed? {
+            val key = "$name/$reader/$fit"
+            if (got.containsKey(key)) return got[key]
+            fun one(s: com.subspace.stickerlab.data.Grabs.Source): Grabbed? {
+                val o = ev.doc.opacityOf(s.el)
+                if (o <= 0f) return null
+                return grabNow(s)?.let { Grabbed(it.layer, it.pad, it.bounds, it.rest, it.wrapX, it.view, it.deep, it.alpha * o) }
+            }
+            val all = com.subspace.stickerlab.data.Grabs.finds(ev.doc, name, reader)
+            if (all.size <= 1) return all.firstOrNull()?.let(::one)
+            // (what lies past the frame's edge is still there for a box)
+            val pad = if (fit) size / 4 else 0
+            val edge = size + 2 * pad
+            val sf: Surface = if (gpu) nodes.surface(edge, edge) else BitmapSurface(Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888))
+            val c = sf.canvas
+            c.translate(pad.toFloat(), pad.toFloat())
+            val p = Paint(Paint.FILTER_BITMAP_FLAG)
+            var box: RectF? = null; var rest: RectF? = null
+            for (s in all) {
+                val g = one(s) ?: continue
+                p.alpha = (g.alpha * 255).roundToInt()
+                if (fit) g.inScene(c, size.toFloat(), true, p) else g.inFrame(c, size.toFloat(), true, p)
+                box = (box ?: RectF(g.bounds)).apply { union(g.bounds) }
+                rest = (rest ?: RectF(g.rest)).apply { union(g.rest) }
+            }
+            val out = box?.let { Grabbed(sf.finish(), pad.toFloat(), it, rest!!) }
+            // (nothing read while it is being drawn itself is kept: it may be there for others)
+            if (!gpu && GrabPass.busy.get()!!.isEmpty()) got[key] = out
+            return out
         }
 
         /** [s] is the camera's, or takes the layers below it: a picture of the frame. */
@@ -1727,8 +1760,9 @@ class FrameRenderer(
     private fun grabElement(ev0: SceneEval, s: com.subspace.stickerlab.data.Grabs.Source, cameraView: Boolean, gpu: Boolean, wrap: (SceneEval, ElementState, Layer, Float) -> Grabbed): Grabbed? {
         val (ev, st) = stateOf(ev0, s.el) ?: return null
         val i = st.el.mods.indexOfFirst { it.id == s.mod.id }
-        if (i < 0) return null
-        val el = st.el.copy(mods = st.el.mods.subList(0, i) + grabbedMod(st.el.mods[i], s.node.id))
+        val whole = s.mod === com.subspace.stickerlab.data.Grabs.WHOLE
+        if (i < 0 && !whole) return null
+        val el = st.el.copy(mods = if (whole) st.el.mods.map { if (ScreenDefault.on(it, st.el)) it.copy(screen = false) else it } else st.el.mods.subList(0, i) + grabbedMod(st.el.mods[i], s.node.id))
         val only = ElementState(el, st.rest, st.motion, st.world, st.wrapX, st.hw, st.hh, st.content, st.sticker, st.felt, st.pan, st.depth, st.fade, st.around, st.pass)
         val view = if (cameraView) ev0.grabView(el.id) else null
         bgView = if (filmedWithRoom(el)) view else null
@@ -1752,12 +1786,12 @@ class FrameRenderer(
             append("|seen ").append(scope?.filmed == true)
             matrix(scope?.viewOf(el.id))
             if (deep) { append("|depth"); scene() }
-            for (n in names) {
+            for (n in names) for (s in com.subspace.stickerlab.data.Grabs.finds(ev.doc, n, el.id).ifEmpty { listOf(null) }) {
                 append("|grab ").append(n).append('=')
-                val s = com.subspace.stickerlab.data.Grabs.find(ev.doc, n, el.id)
                 val st = s?.let { ev.state(it.el.id) }
                 if (s == null || st == null) { append('-'); continue }
                 matrix(scope?.viewOf(s.el.id))
+                if (s.mod === com.subspace.stickerlab.data.Grabs.WHOLE) append(ev.doc.opacityOf(s.el)).append(',')
                 // the layers below it, other moments
                 if (com.subspace.stickerlab.data.Grabs.below(s.mod, s.node.id) || com.subspace.stickerlab.data.Grabs.past(s.mod, s.node.id) != null) scene()
                 append(keysOf(ev.doc).key(s.el.id)).append('/').append(s.mod.id).append('/').append(s.node.id)
@@ -1793,9 +1827,11 @@ class FrameRenderer(
         // (elements in one kept layer have no depth of their own)
         val bundling = gpu && keepLayers && LayerCache.available && deep == null
         val drawn = ArrayList<ElementState>()
+        // layers that are only there as masks
+        val masks = com.subspace.stickerlab.data.Masks.hidden(doc)
         for (el in ev.layered()) {
             if (el.id == until) break
-            if (!el.kind.draws || !doc.shown(el)) continue
+            if (!el.kind.draws || !doc.shown(el) || el.id in masks) continue
             // shown alone: the others only place their children
             if (solo != null && el.id !in solo) continue
             val st = ev.state(el.id) ?: continue

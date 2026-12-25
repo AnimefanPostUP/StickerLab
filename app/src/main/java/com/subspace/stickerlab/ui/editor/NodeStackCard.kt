@@ -118,7 +118,7 @@ internal object NodeStack {
     private val measured = mutableStateMapOf<String, Float>()
 
     /** Effect types a stack does not take: no graph inside a graph's stack, no bones. */
-    val NOT_IN_STACK = setOf(ModType.NODE_FX, ModType.BEND, ModType.GRAB_PASS)
+    val NOT_IN_STACK = setOf(ModType.NODE_FX, ModType.BEND, ModType.GRAB_PASS, ModType.MASK)
 
     fun foldKey(fx: VisualMod) = "nodefx/${fx.id}"
 

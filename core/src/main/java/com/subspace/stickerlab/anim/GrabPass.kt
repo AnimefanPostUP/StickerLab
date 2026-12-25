@@ -138,3 +138,11 @@ fun Effects.drawGrabPass(m: com.subspace.stickerlab.data.VisualMod, ctx: ModCont
     }
     return Effects.Out.NONE
 }
+
+/** The Mask effect ([com.subspace.stickerlab.data.Masks]): its Node effect; the element stays as it is while there is nothing to cut it to. */
+fun Effects.drawMask(m: com.subspace.stickerlab.data.VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+    val masks = com.subspace.stickerlab.data.Masks
+    val there = if (m.i(masks.SOURCE) == masks.FROM_BUFFER) m.text.isNotEmpty() && Buffers.reading.get() != null
+    else masks.ref(m).let { it.isNotEmpty() && GrabPass.current.get()?.has(it, ctx.seed) == true }
+    return if (there) drawNodeFx(masks.nodes(m), ctx, c) else Effects.Out.NONE
+}

@@ -653,7 +653,7 @@ private fun ModCard(
         )
         if (m.type != ModType.NODE_FX) VariantRow(vm, m) { v -> vm.applyVariant(elId, m.id, v) }
         // the settings in boxes by what they change (open / closed remembered per effect type)
-        val shownParams = spec.params.filter { p -> m.type != ModType.GRAB_PASS && p.visible?.invoke { k -> m.p(k) } != false }
+        val shownParams = spec.params.filter { p -> m.type != ModType.GRAB_PASS && m.type != ModType.MASK && p.visible?.invoke { k -> m.p(k) } != false }
         // a border's "Cut off outside": with the mixing options (how it is combined with the frame)
         val cutParam = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) shownParams.firstOrNull { it.key == "cut" } else null
         val bySection = shownParams.filter { it !== cutParam }.groupBy { fxSection(it.key, it.label) }
@@ -695,6 +695,9 @@ private fun ModCard(
         }
         val grabPart = if (m.type != ModType.GRAB_PASS) null else SettingPart(boxKey("grab"), "Grab pass") {
             GrabSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
+        }
+        val maskPart = if (m.type != ModType.MASK) null else SettingPart(boxKey("mask"), "Mask") {
+            MaskSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         }
         val nodesPart = if (m.type != ModType.NODE_FX) null else SettingPart(boxKey("nodes"), "Nodes") {
             NodeGraphSummary(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
@@ -774,11 +777,11 @@ private fun ModCard(
                 com.subspace.stickerlab.ui.common.ChoiceBar(ModSpace.entries.toList(), { it == m.space }, { it.label }) { sp -> set(m.copy(space = sp), false) }
             }
         }
-        // the boxes in bundles behind category icons on their left (or all as foldouts: app setting)
+        // the boxes in bundles behind category buttons on top of them (or all as foldouts: app setting)
         SettingBundles(
             "fxtab/${m.type.name}",
             listOf(
-                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, nodesPart, textPart, lookPart, gradientPart, curvesPart)),
+                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, lookPart, gradientPart, curvesPart)),
                 SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(mixPart, colorsPart)),
                 SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(motionPart, placePart)),
             ),

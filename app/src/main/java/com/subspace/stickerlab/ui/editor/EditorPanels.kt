@@ -548,7 +548,7 @@ internal fun ColumnScope.FxSettings(
         )
     }
     if (com.subspace.stickerlab.ui.common.LocalBundleTabs.current) {
-        // container layout: the settings in bundles behind category icons on their left
+        // container layout: the settings in bundles behind category buttons on top of them
         SettingBundles(
             "motab/${spec.name}",
             listOf(

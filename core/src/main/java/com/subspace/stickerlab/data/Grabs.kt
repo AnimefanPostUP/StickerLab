@@ -34,6 +34,7 @@ object Grabs {
 
     /** [m] as a Node effect with the same id: a Grab pass effect becomes the graph that does the same; others as they are. */
     fun nodes(m: VisualMod): VisualMod = when {
+        m.type == ModType.MASK -> Masks.nodes(m)
         m.type != ModType.GRAB_PASS -> m
         gets(m) -> m.copy(
             type = ModType.NODE_FX, params = mapOf(NodeGraph.key("r", "place") to m.p("place")),
@@ -108,6 +109,14 @@ object Grabs {
         return of(doc.camera).firstOrNull { it.node.ref == name }
     }
 
+    /** The pictures [name] gives element [reader]: the grab pass it finds ([find]), or the whole layers it stands for ([Masks.layers]). */
+    fun finds(doc: AnimDoc, name: String, reader: String): List<Source> =
+        Masks.layers(doc, name, reader)?.map { Source(it, WHOLE, WHOLE_NODE) } ?: listOfNotNull(find(doc, name, reader))
+
+    /** In a [Source]: no effect of it, the element with all of them. */
+    val WHOLE by lazy { VisualMod(id = "\u0001whole", type = ModType.NODE_FX) }
+    private val WHOLE_NODE = GNode("w", STORE)
+
     /** The names the Node effects among [mods] read, those inside their Effect stack nodes too. */
     fun read(mods: List<VisualMod>, depth: Int = 0): Set<String> {
         var out: LinkedHashSet<String>? = null
@@ -126,7 +135,7 @@ object Grabs {
     fun needed(doc: AnimDoc, reader: String, mods: List<VisualMod>): Set<String> {
         val out = LinkedHashSet<String>()
         fun visit(id: String, ms: List<VisualMod>) {
-            for (n in read(ms)) find(doc, n, id)?.let { s -> if (out.add(s.el.id)) visit(s.el.id, s.el.mods) }
+            for (n in read(ms)) for (s in finds(doc, n, id)) if (out.add(s.el.id)) visit(s.el.id, s.el.mods)
         }
         visit(reader, mods)
         return out
@@ -144,7 +153,7 @@ object Grabs {
     /** Grab pass [old] called [new], here and in every node that reads it. */
     fun rename(doc: AnimDoc, old: String, new: String): AnimDoc {
         fun mod(m: VisualMod): VisualMod {
-            if (m.type == ModType.GRAB_PASS) return if (m.text == old) m.copy(text = new) else m
+            if (m.type == ModType.GRAB_PASS || m.type == ModType.MASK && m.i(Masks.SOURCE) == Masks.FROM_GRAB) return if (m.text == old) m.copy(text = new) else m
             val g = m.graph ?: return m
             if (m.type != ModType.NODE_FX) return m
             var hit = false

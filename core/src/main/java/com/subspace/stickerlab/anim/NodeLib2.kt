@@ -208,6 +208,26 @@ object NodeLib2 {
                 out("color") { val cc = col("color"); V(cc.x, cc.y, cc.z, if (prop("mode") == 1) ir.mul(cc.w, f("alpha")) else f("alpha")) }
             },
             NodeDef(
+                com.subspace.stickerlab.data.Masks.NODE, "Mask", NodeCat.COLOR,
+                "Shows the color only where the mask is: by the mask's shape (alpha), brightness or one of its channels. Keep: inside it or outside. Cut at a level: a clear edge there, Softness wide.",
+                listOf(cIn("color", "Color", 0xFFFFFFFF, Implicit.ELEMENT_COLOR), cIn("mask", "Mask", 0xFFFFFFFF), fIn("amount", "Strength", 1f, 0f, 1f), fIn("level", "Level", 0.5f, 0f, 1f), fIn("soft", "Softness", 0.05f, 0f, 1f)),
+                listOf(cOut("color", "Color"), fOut("value", "Mask")),
+                listOf(Prop("by", "Use its", 0, com.subspace.stickerlab.data.Masks.BY), choice("keep", "Keep", 0, "Inside", "Outside"), toggle("hard", "Cut at a level", false)),
+                shown = { p -> setOf("color", "mask", "amount") + if (p("hard") == 1) setOf("level", "soft") else emptySet() },
+            ) {
+                val value by lazy {
+                    val k = col("mask")
+                    val a = ir.clamp01(k.w)
+                    var x = when (prop("by")) { 0 -> a; 1 -> ir.mul(ir.lum(k), a); 2 -> ir.mul(k.x, a); 3 -> ir.mul(k.y, a); else -> ir.mul(k.z, a) }
+                    if (prop("hard") == 1) x = ir.add(ir.div(ir.sub(x, f("level")), ir.max(f("soft"), c(0.01f))), c(0.5f))
+                    x = ir.clamp01(x)
+                    if (prop("keep") == 1) x = ir.sub(c(1f), x)
+                    ir.mix(c(1f), x, ir.clamp01(f("amount")))
+                }
+                out("color") { val cc = col("color"); V(cc.x, cc.y, cc.z, ir.mul(cc.w, value)) }
+                outF("value") { value }
+            },
+            NodeDef(
                 "hsv", "Hue / saturation / value", NodeCat.COLOR, "Turns the hue (0.5 = as is), scales saturation and value.",
                 listOf(fIn("hue", "Hue", 0.5f, 0f, 1f), fIn("sat", "Saturation", 1f, 0f, 2f), fIn("val", "Value", 1f, 0f, 2f), fIn("fac", "Factor", 1f, 0f, 1f), cIn("color", "Color", implicit = Implicit.ELEMENT_COLOR)),
                 listOf(cOut("color", "Color")),

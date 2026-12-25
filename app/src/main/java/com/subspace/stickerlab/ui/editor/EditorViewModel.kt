@@ -1408,7 +1408,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 particleSprite = ids[e.particleSprite] ?: e.particleSprite,
                 // a linked element keeps the source's effect ids (its own settings are kept by them); it stays linked,
                 // with the same settings unlinked
-                mods = if (e.linkedTo != null) e.mods else e.mods.map { it.copy(id = Ids.new("fx")) },
+                mods = if (e.linkedTo != null) e.mods else e.mods.map { it.copy(id = Ids.new("fx"), cutElement = ids[it.cutElement] ?: it.cutElement) },
             )
         }.let { com.subspace.stickerlab.data.NewElements.named(d, it) }
         edit { doc ->
@@ -1644,7 +1644,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** [m] with the add menu's blend mode, if one is set. */
     /** A new effect of [type]; a Grab pass with a name of its own. */
     private fun newFx(type: ModType): VisualMod = VisualMod.create(type).let {
-        if (type == ModType.GRAB_PASS) it.copy(text = com.subspace.stickerlab.data.Grabs.newName(_ui.value.doc)) else it
+        if (type == ModType.GRAB_PASS) it.copy(text = com.subspace.stickerlab.data.Grabs.newName(_ui.value.doc))
+        // a mask: of the children if it has any, else of the layer behind
+        else if (type == ModType.MASK) _ui.value.let { u ->
+            val kids = u.selected?.let { e -> com.subspace.stickerlab.data.Masks.layers(u.doc, com.subspace.stickerlab.data.Masks.CHILDREN, e.id) }.orEmpty()
+            if (kids.isEmpty()) it else it.copy(params = it.params + (com.subspace.stickerlab.data.Masks.SOURCE to com.subspace.stickerlab.data.Masks.FROM_CHILDREN.toFloat()))
+        }
+        else it
     }
 
     private fun withNewBlend(m: VisualMod): VisualMod = newFxBlend.value?.let { m.copy(blend = it) } ?: m

@@ -1371,11 +1371,13 @@ private fun GrabRow(n: GNode, ed: NodeEd) {
     val store = n.type == com.subspace.stickerlab.data.Grabs.STORE
     // this graph as it is being edited, and the rest of the scene
     val names = remember(ed.doc, n.ref) { com.subspace.stickerlab.data.Grabs.sources(ed.doc) }
-    val found = store || names.any { it.node.ref == n.ref }
+    val masks = com.subspace.stickerlab.data.Masks
+    val layers = listOf(masks.BEHIND, masks.CHILDREN, masks.BELOW)
+    val found = store || names.any { it.node.ref == n.ref } || n.ref in layers
     val rename = LocalGrabRename.current
     Box(Modifier.fillMaxWidth().height(NodeLayout.PROP.dp).padding(horizontal = 8.dp, vertical = 3.dp)) {
         Text(
-            when { store -> n.ref.ifBlank { "Name it" }; n.ref.isEmpty() -> "Pick a grab ▾"; else -> n.ref + (if (found) "" else " (missing)") + " ▾" },
+            when { store -> n.ref.ifBlank { "Name it" }; n.ref.isEmpty() -> "Pick a grab ▾"; else -> masks.label(n.ref) + (if (found) "" else " (missing)") + " ▾" },
             fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = if (found && n.ref.isNotBlank()) MaterialTheme.colorScheme.onSurface else Color(0xFFE5484D),
             modifier = Modifier.fillMaxWidth().clip(nodeCorners(4f)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
@@ -1389,6 +1391,7 @@ private fun GrabRow(n: GNode, ed: NodeEd) {
                 if (to.isNotEmpty() && to != n.ref) { if (rename != null && n.ref.isNotEmpty()) rename(n.ref, to) else setRef(to) }
             }
         } else DropdownMenu(open, { open = false }) {
+            layers.forEach { l -> DropdownMenuItem(text = { Text(masks.label(l), fontSize = 13.sp) }, onClick = { setRef(l); open = false }) }
             if (names.isEmpty()) Text("No Grab pass node in the scene yet", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
             names.distinctBy { it.node.ref }.forEach { s ->
                 DropdownMenuItem(

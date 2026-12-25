@@ -78,7 +78,7 @@ class ArtFxSource(
 )
 
 /** These work on the whole scene or need an element of its own. */
-private val NOT_ON_PARTS = setOf(ModType.NODE_FX, ModType.BEND, ModType.GRAB_PASS)
+private val NOT_ON_PARTS = setOf(ModType.NODE_FX, ModType.BEND, ModType.GRAB_PASS, ModType.MASK)
 
 @Composable
 internal fun ColumnScope.ArtFxPanel(ui: ArtUi, studio: ArtStudio, ask: AskColor, onAdd: () -> Unit) {

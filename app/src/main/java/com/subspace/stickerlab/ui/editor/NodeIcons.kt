@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.BorderOuter
 import androidx.compose.material.icons.filled.AccountTree
@@ -163,6 +164,7 @@ internal fun nodeLook(d: NodeDef): NodeLook = when (d.id) {
     com.subspace.stickerlab.anim.MotionNodes.STACK -> look(Icons.Filled.Animation, 0xFFC0509E)
     com.subspace.stickerlab.anim.MotionNodes.TRANSFORM -> look(Icons.Filled.OpenWith, 0xFFC0509E)
     com.subspace.stickerlab.anim.NodeRanges.TYPE, com.subspace.stickerlab.anim.NodeRanges.VTYPE -> look(Icons.Filled.Straighten, 0xFF3FA37A)
+    com.subspace.stickerlab.data.Masks.NODE -> look(Icons.Filled.ContentCut, 0xFF2E9E6B)
     "map_range" -> look(Icons.Filled.SwapHoriz, 0xFF4A90C8)
     com.subspace.stickerlab.anim.FloatCurve.TYPE -> look(Icons.Filled.ShowChart, 0xFF4A90C8)
     "clamp" -> look(Icons.Filled.Compress, 0xFF3E9CB0)

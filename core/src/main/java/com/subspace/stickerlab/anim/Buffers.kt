@@ -82,7 +82,7 @@ object Buffers {
     fun trail(element: String, mod: String, node: String) = "$TRAIL$element/$mod/$node"
     const val TRAIL = "\u0001trail:"
 
-    fun reads(mods: List<VisualMod>) = mods.any { has(it, NodeLib.BUFFER_READ) || has(it, NodeLib.TRAIL) }
+    fun reads(mods: List<VisualMod>) = mods.any { m -> has(m, NodeLib.BUFFER_READ) || has(m, NodeLib.TRAIL) || m.on && m.type == ModType.MASK && m.i(com.subspace.stickerlab.data.Masks.SOURCE) == com.subspace.stickerlab.data.Masks.FROM_BUFFER }
 
     /** What these draw is new every frame, though no setting changes: no layer of it is kept. */
     fun fresh(mods: List<VisualMod>) = reads(mods) || ElementNow.followed(mods)
