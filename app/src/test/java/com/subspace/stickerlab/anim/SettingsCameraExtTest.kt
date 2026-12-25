@@ -61,7 +61,8 @@ class SettingsCameraExtTest {
         VERTIGO_SPIRAL way=1 reach=0.4
         LENS_BREATHING way=1 bend=6
         PAUSE_FREEZE edge=1 band=0.6
-        REWIND_SCRUB band=5 way=1
+        REWIND_SCRUB band=5
+        REWIND_SCRUB way=1
         FASTFORWARD_SKIM place=4 size=3
         FASTFORWARD_SKIM size=3 | place=1 place=2 place=3 place=4
         JUMP_CUT_PAIR way=1 tilt=30

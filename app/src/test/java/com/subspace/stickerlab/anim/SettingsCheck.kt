@@ -25,10 +25,12 @@ object SettingsCheck {
             val (before, tried) = if ('|' in rest) rest.substringBefore('|') to rest.substringAfter('|') else "" to rest
             val base = words(before).fold(VisualMod.create(type)) { m, w -> with(m, w, bad) }
             val plain = (0 until N).map { px(base, it) }
+            // Random jerks jump anywhere, the loop's end included: only a jump the setting brings is its fault.
+            val closed by lazy { LoopSeam.closes(base) }
             for (w in words(tried)) {
                 val m = with(base, w, bad)
                 if ((0 until N).none { !px(m, it).contentEquals(plain[it]) }) bad += "$name $w changes nothing"
-                else if (!LoopSeam.closes(m)) bad += "$name $w: the loop jumps"
+                else if (!LoopSeam.closes(m) && closed) bad += "$name $w: the loop jumps"
             }
         }
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
