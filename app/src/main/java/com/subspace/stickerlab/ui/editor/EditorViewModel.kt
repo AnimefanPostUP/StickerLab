@@ -4577,7 +4577,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             for (part in docs.indices.chunked((BLEND_SHEET_PIXELS / (px * px)).coerceAtLeast(4))) {
                 ensureActive()
                 val cols = ceil(kotlin.math.sqrt(part.size.toFloat())).toInt()
-                val shared = com.subspace.stickerlab.anim.BlendSheet(t.elId, t.modId, sameResult = t is BlendTarget.Fx)
+                val shared = com.subspace.stickerlab.anim.BlendSheet(t.elId, t.modId, sameResult = t is BlendTarget.Fx || t is BlendTarget.Scene)
                 val sheet = r.renderSheet(src, part.map { docs[it] }, i, frames, cols, BLEND_SHEET_GAP, shared)?.asImageBitmap()
                 if (sheet != null) {
                     val step = px + BLEND_SHEET_GAP

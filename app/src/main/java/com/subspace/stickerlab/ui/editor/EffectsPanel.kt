@@ -356,7 +356,7 @@ fun EffectsPanel(
                 ModCard(
                     m, i, shown.size, el.id, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace,
                     onMenu = { host?.open(Props.mod(el.id, m.id)) }, onTiming = { onTiming("fx:${m.id}") }, dragHandle = handle,
-                    sceneBlend = if (m.id == sceneMixId) el.blend else null,
+                    sceneBlend = if (m.id == sceneMixId) sceneBlendOf(el, m) else null,
                     onAddBelow = onAdd,
                 )
             }
@@ -526,14 +526,20 @@ private fun ModCard(
         var blendMenu by remember { mutableStateOf(false) }
         val bs = if (sceneBlend != null) null else ModBlend.choices(m.type)
         val sbs = com.subspace.stickerlab.data.ElementBlend.entries
-        val pickScene = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { it.copy(blend = b) } }
+        val pickScene = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { withSceneBlend(it, m.id, b) } }
         Box {
             com.subspace.stickerlab.ui.common.BlendButton(
                 label = if (sceneBlend != null) "Scene: " + sceneBlend.label else m.blend.label,
                 color = if (sceneBlend != null) SCENE_BLEND_ORANGE else MaterialTheme.colorScheme.primary,
                 clickLabel = if (sceneBlend != null) "Blend modes of the Panel over the scene" else "Blend modes",
             ) { blendMenu = !blendMenu }
-            if (sceneBlend != null) com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, sbs.map { it.label }, sbs.indexOf(sceneBlend), "Blend over the scene") { i -> pickScene(sbs[i]) }
+            if (sceneBlend != null) {
+                val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.Scene(elId, m.id)) else null
+                com.subspace.stickerlab.ui.common.BlendMenu(
+                    blendMenu, { blendMenu = false }, sbs.map { it.label }, sbs.indexOf(sceneBlend), "Blend over the scene",
+                    previews = pv?.previews, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
+                ) { i -> pickScene(sbs[i]) }
+            }
             else {
                 val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.Fx(elId, m.id, bs!!)) else null
                 com.subspace.stickerlab.ui.common.BlendMenu(
