@@ -53,14 +53,20 @@ internal object GpuBatch1_A {
     o = mix(o, lc, clamp(line * (0.35 + 0.65 * dark), 0.0, 1.0));
     return mix(c, float4(o, c.a), clamp(B.y, 0.0, 1.0));""", listOf("pink", "cyan", "base")) { k1Vapor() },
 
+    )
+
+    val PASS: Map<ModType, Port> = mapOf(
         ModType.THERMAL_CAMERA_PAL to portMore("""
+    float4 c = here(p);
+    // what is written over the picture (the scale, the sight, the readout) is there outside the shape too
+    float3 mk = float3(0.0); float ma = 0.0;
     float px = x + 0.5; float py = y + 0.5;
     float3 o = therm(lum(c.rgb) * 1.05 - 0.02 + 0.015 * sin(T * (B.w * 2.0 + py / max(2.0, A.z))));
     float lw1 = A.w;
     float barL = bnd.z - (bnd.z - bnd.x) * 0.13; float barR = bnd.z - (bnd.z - bnd.x) * 0.07;
     float barT = bnd.y + (bnd.w - bnd.y) * 0.24; float barB = bnd.w - (bnd.w - bnd.y) * 0.24;
     if (C.y > 0.5 && px >= barL - lw1 && px <= barR + lw1 && py >= barT - lw1 && py <= barB + lw1) {
-        o = (px < barL || px > barR || py < barT || py > barB) ? float3(1.0) : therm((barB - py) / max(1.0, barB - barT));
+        mk = (px < barL || px > barR || py < barT || py > barB) ? float3(1.0) : therm((barB - py) / max(1.0, barB - barT)); ma = 1.0;
     }
     float dx = px - A.x; float dy = py - A.y; float rr = A.z;
     float d = sqrt(dx * dx + dy * dy);
@@ -68,7 +74,7 @@ internal object GpuBatch1_A {
     if ((abs(dx) < lw1 * 0.7 && abs(dy) > rr * 0.3 && abs(dy) < rr * 1.2) || (abs(dy) < lw1 * 0.7 && abs(dx) > rr * 0.3 && abs(dx) < rr * 1.2)) sight = true;
     float tx = (px - A.x) / B.y + 6.5; float ty = (py - (A.y + rr * 1.4)) / B.y;
     if (C.x > 0.5 && tx >= -1.0 && tx < 14.0 && ty >= -1.0 && ty < 6.0) {
-        o *= 0.35;
+        mk *= 0.35; ma = max(ma, 0.65);
         float col = floor(tx); float row = floor(ty);
         if (col >= 0.0) {
             float on = 0.0; float temp = B.x;
@@ -76,11 +82,12 @@ internal object GpuBatch1_A {
             else if (col >= 4.0 && col <= 6.0) on = dig(mod(floor(temp / 10.0), 10.0), col - 4.0, row);
             else if (col == 8.0) on = row == 4.0 ? 1.0 : 0.0;
             else if (col >= 10.0 && col <= 12.0) on = dig(mod(temp, 10.0), col - 10.0, row);
-            if (on > 0.5) o = float3(1.0);
+            if (on > 0.5) { mk = float3(1.0); ma = 1.0; }
         }
     }
-    if (sight && C.x > 0.5) o = float3(1.0);
-    return mix(c, float4(o, c.a), clamp(B.z, 0.0, 1.0));""", emptyList(), """
+    if (sight && C.x > 0.5) { mk = float3(1.0); ma = 1.0; }
+    float4 look = float4(o * c.a, c.a) * (1.0 - ma) + float4(mk * ma, ma);
+    return half4(mix(float4(c.rgb * c.a, c.a), look, clamp(B.z, 0.0, 1.0)));""", emptyList(), """
 uniform float4 th0;
 uniform float4 th1;
 uniform float4 th2;
@@ -96,9 +103,7 @@ float3 therm(float v) {
     return mix(th4.rgb, th5.rgb, q - 4.0);
 }
 """ + DIG, { g -> g.thermal1().forEachIndexed { k, c -> color4("th$k", c) } }) { k1Thermal() },
-    )
 
-    val PASS: Map<ModType, Port> = mapOf(
         ModType.DUOTONE_OFFSET to port("""
     float4 s1 = here(p); float4 s2 = smp(x + 0.5 - A.x, y + 0.5 - A.y);
     if (s1.a <= 0.0 && s2.a <= 0.0) return half4(0);

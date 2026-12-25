@@ -1110,41 +1110,55 @@ internal fun GenReg.batch1AFx() {
         "Rainbow thermal-imaging palette with crosshair readout.",
         listOf(amount(def = 1f), speed("Sight sweeps / loop", 0, 4, 1), seed(),
             ch("palette", "Palette", 0, "Rainbow", "Iron", "White hot", "Black hot", "Green"), b("sight", "Crosshair", true), b("scale", "Scale bar", true)),
-        recolor {
-            if (amt <= 0f) return@recolor null
+        // (the picture is only recolored; what is written over it is there outside the shape too, unless Shape only is on)
+        pass {
+            if (amt <= 0f) return@pass null
             val v = k1Thermal(); val pal = thermal1(); val aim = v[8] > 0.5f; val scale = v[9] > 0.5f
             val temp = v[4].toInt(); val ds = v[5]; val rr = v[2]; val lineW = v[3]
             val barL = bounds.right - bounds.width() * 0.13f; val barR = bounds.right - bounds.width() * 0.07f
             val barT = bounds.top + bounds.height() * 0.24f; val barB = bounds.bottom - bounds.height() * 0.24f
-            PixFn { c, x, y ->
-                val px = x + 0.5f; val py = y + 0.5f
-                var out = thermal(pal, lum(c) * 1.05f - 0.02f + 0.015f * sin(TAU * (v[7] * 2f + py / max(2f, rr))))
-                if (scale && px >= barL - lineW && px <= barR + lineW && py >= barT - lineW && py <= barB + lineW) {
-                    out = if (px < barL || px > barR || py < barT || py > barB) -1 else thermal(pal, (barB - py) / max(1f, barB - barT))
-                }
-                val dx = px - v[0]; val dy = py - v[1]
-                val d = sqrt(dx * dx + dy * dy)
-                var sight = abs(d - rr * 0.62f) < lineW
-                if ((abs(dx) < lineW * 0.7f && abs(dy) > rr * 0.3f && abs(dy) < rr * 1.2f) || (abs(dy) < lineW * 0.7f && abs(dx) > rr * 0.3f && abs(dx) < rr * 1.2f)) sight = true
-                // the readout: three digits with a decimal point, on a dark tag
-                val tx = (px - v[0]) / ds + 6.5f; val ty = (py - (v[1] + rr * 1.4f)) / ds
-                if (aim && tx >= -1f && tx < 14f && ty >= -1f && ty < 6f) {
-                    out = mixRgb(out, 0xFF000000.toInt(), 0.65f)
-                    val col = floor(tx).toInt(); val row = floor(ty).toInt()
-                    if (col >= 0) {
-                        val on = when {
-                            col < 3 -> digit1(temp / 100, col, row)
-                            col in 4..6 -> digit1(temp / 10 % 10, col - 4, row)
-                            col == 8 -> row == 4
-                            col in 10..12 -> digit1(temp % 10, col - 10, row)
-                            else -> false
-                        }
-                        if (on) out = -1
+            PassFn { src, dst ->
+                for (y in 0 until h) for (x in 0 until w) {
+                    val i = y * w + x; val c = src[i]; val a = A(c) / 255f
+                    val px = x + 0.5f; val py = y + 0.5f
+                    // the mark over the picture and how much it covers
+                    var mark = -1; var cover = 0f
+                    if (scale && px >= barL - lineW && px <= barR + lineW && py >= barT - lineW && py <= barB + lineW) {
+                        mark = if (px < barL || px > barR || py < barT || py > barB) -1 else thermal(pal, (barB - py) / max(1f, barB - barT))
+                        cover = 1f
                     }
+                    if (aim) {
+                        val dx = px - v[0]; val dy = py - v[1]
+                        // the readout: three digits with a decimal point, on a dark tag
+                        val tx = dx / ds + 6.5f; val ty = (py - (v[1] + rr * 1.4f)) / ds
+                        if (tx >= -1f && tx < 14f && ty >= -1f && ty < 6f) {
+                            mark = mixRgb(mark, 0xFF000000.toInt(), if (cover > 0f) 0.65f else 1f); cover = max(cover, 0.65f)
+                            val col = floor(tx).toInt(); val row = floor(ty).toInt()
+                            val on = when {
+                                col < 0 -> false
+                                col < 3 -> digit1(temp / 100, col, row)
+                                col in 4..6 -> digit1(temp / 10 % 10, col - 4, row)
+                                col == 8 -> row == 4
+                                col in 10..12 -> digit1(temp % 10, col - 10, row)
+                                else -> false
+                            }
+                            if (on) { mark = -1; cover = 1f }
+                        }
+                        val d = sqrt(dx * dx + dy * dy)
+                        if (abs(d - rr * 0.62f) < lineW || (abs(dx) < lineW * 0.7f && abs(dy) > rr * 0.3f && abs(dy) < rr * 1.2f) ||
+                            (abs(dy) < lineW * 0.7f && abs(dx) > rr * 0.3f && abs(dx) < rr * 1.2f)) { mark = -1; cover = 1f }
+                    }
+                    if (a <= 0f && cover <= 0f) continue
+                    val o = if (a <= 0f) 0 else thermal(pal, lum(c) * 1.05f - 0.02f + 0.015f * sin(TAU * (v[7] * 2f + py / max(2f, rr))))
+                    // mark over the recolored picture, that over the picture by the strength (premultiplied)
+                    val under = a * (1f - cover); val al = under + cover
+                    val k = cl(amt); val end = a * (1f - k) + al * k
+                    if (end <= 0f) continue
+                    fun ch(s: Int): Int = (((c shr s and 255) * a * (1f - k) + ((o shr s and 255) * under + (mark shr s and 255) * cover) * k) / end + 0.5f).toInt().coerceIn(0, 255)
+                    dst[i] = ((end * 255f + 0.5f).toInt().coerceIn(0, 255) shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
                 }
-                if (sight && aim) out = -1
-                fin1(c, withA(out, A(c)))
             }
         },
+        clip = false,
     )
 }
