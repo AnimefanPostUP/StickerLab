@@ -704,7 +704,7 @@ fun GenReg.borderFxD() {
         "PAT_FLEUR", "Fleur ornament band: a fleur-de-lis repeated along a connecting line.",
         PtSpec(
             aspect = 1.2f, bg = { _, b -> b },
-            tile = { c, p, k ->
+            tile = fleur@{ c, p, k ->
                 val hw = k.hw
                 val ly = 0.28f * hw
                 stroke(p, k.c1, max(1.2f, k.bw * (0.025f + k.v * 0.05f)))
@@ -726,7 +726,7 @@ fun GenReg.borderFxD() {
                     c.drawPath(ph, p)
                     fill(p, k.c2); c.drawCircle(0f, -0.05f, 0.16f, p)
                     c.restoreToCount(sv)
-                    return@PtSpec
+                    return@fleur
                 }
                 ph.reset()
                 ph.moveTo(0f, -0.92f); ph.cubicTo(0.38f, -0.5f, 0.34f, -0.05f, 0f, 0.18f)

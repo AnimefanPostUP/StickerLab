@@ -105,6 +105,7 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Rainbow corners", BORDER_BRACKETS, "colorful" to 1, "motion" to 4),
         v("Arrow corners", BORDER_BRACKETS, "corner" to 4, "dots" to 0, "arm" to 0.8f),
         v("Dotted tape", BORDER_PLY_TAPE, "pattern" to 1, colors = mapOf("main" to 0xFF9BE8FF, "accent" to 0xFFFFFFFF)),
+        v("Side tape", BORDER_PLY_TAPE, "place" to 2, "pattern" to 3),
     ),
     family(
         BORDER_FRM_THIN,
@@ -115,6 +116,9 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Gold hairline", BORDER_FRM_THIN, "size" to 0.15f, colors = mapOf("main" to 0xFFD4AF37, "accent" to 0xFFFFF1B8)),
         v("Black gallery", BORDER_FRM_THICK, "size" to 0.25f, "edge" to 1.0f, colors = mapOf("main" to 0xFF111114, "accent" to 0xFFD4AF37)),
         v("Gradient", BORDER_FRM_THICK, "fill" to 4, colors = mapOf("main" to 0xFF8B6CFF, "accent" to 0xFF29F2FF)),
+        v("Arched mat", BORDER_FRM_MAT, "opening" to 3, "liner" to 0.6f),
+        v("Taped instant photo", BORDER_FRM_POLAROID, "tilt" to -4, "tape" to 1),
+        v("Stitched hairline", BORDER_FRM_THIN, "style" to 1, "speed" to 1),
     ),
     family(
         BORDER_FRM_WOOD,
@@ -124,6 +128,8 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Dark walnut", BORDER_FRM_WOOD, "grain" to 0.9f, colors = mapOf("main" to 0xFF4A2C17, "accent" to 0xFF24150A)),
         v("Silver frame", BORDER_FRM_GOLD, "bead" to 0.3f, colors = mapOf("main" to 0xFFD5DAE2, "accent" to 0xFF6B7280)),
         v("Pressed button", BORDER_FRM_BEVEL, "sunk" to 1),
+        v("Gleaming gold", BORDER_FRM_GOLD, "speed" to 1),
+        v("Stepped bevel", BORDER_FRM_BEVEL, "steps" to 3, "size" to 0.7f),
     ),
     family(
         BORDER_PLY_STICKER,
@@ -133,6 +139,8 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Still cut-out", BORDER_PLY_STICKER, "wobble" to 0.0f, "speed" to 0),
         v("Pink jelly", BORDER_PLY_BLOB, "wobble" to 1.0f, "speed" to 2),
         v("Holo sticker", BORDER_PLY_STICKER, "fill" to 1, "flow" to 1, colors = mapOf("main" to 0xFF9BE8FF, "accent" to 0xFFFF9EC7)),
+        v("Comic burst", BORDER_PLY_CLOUD, "edge" to 1, colors = mapOf("main" to 0xFFFFE14D, "accent" to 0xFFFF8A1F)),
+        v("Bumpy blob", BORDER_PLY_BLOB, "lobes" to 12),
     ),
     family(
         BORDER_PLY_DOODLE,
@@ -149,6 +157,7 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Fairy lights", BORDER_PLY_MARQUEE, "size" to 0.2f, "spacing" to 0.8f, "plate" to 0, colors = mapOf("main" to 0xFFFFF4C2, "accent" to 0xFFFF9EC7)),
         v("Big top", BORDER_PLY_MARQUEE, "size" to 0.7f, "speed" to 3, colors = mapOf("main" to 0xFFFF4D6D, "accent" to 0xFFFFFFFF)),
         v("Bunting all around", BORDER_PLY_BUNTING, "strings" to 2),
+        v("Star lights", BORDER_PLY_MARQUEE, "bulb" to 3, "chase" to 3),
     ),
     family(
         BORDER_VIG_SOFT,

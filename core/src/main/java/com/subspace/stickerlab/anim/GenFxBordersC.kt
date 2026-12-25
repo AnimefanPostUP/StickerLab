@@ -882,6 +882,7 @@ fun GenReg.borderFxC() {
         val len = pm.length
         if (len > 1f) for (i in 0 until nf) {
             pm.getPosTan(len * hash(i, 1), pos, tan)
+            if (sides != 15 && !frame.contains(pos[0], pos[1])) continue
             val an = atan2(-tan[0], tan[1]) + (hash(i, 2) - 0.5f) * 1.2f
             val l = u * (0.004f + 0.014f * hash(i, 3))
             stroke(p, fade(c1, 0.8f * (0.4f + 0.6f * hash(i, 4))), u * 0.0009f * (0.6f + hash(i, 5)))
@@ -891,6 +892,7 @@ fun GenReg.borderFxC() {
         val len2 = pm2.length
         if (len2 > 1f) for (i in 0 until nf / 2) {
             pm2.getPosTan(len2 * hash(i, 11), pos, tan)
+            if (sides != 15 && !frame.contains(pos[0], pos[1])) continue
             val an = atan2(tan[0], -tan[1]) + (hash(i, 12) - 0.5f) * 1.4f
             val l = u * (0.003f + 0.008f * hash(i, 13))
             stroke(p, fade(c2, 0.4f * (0.4f + 0.6f * hash(i, 14))), u * 0.0008f)
