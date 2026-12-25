@@ -316,7 +316,7 @@ fun GenReg.distort2Fx() {
     fx(
         ModType.KALEIDO_ZOOM, "Kaleido zoom", D, "A mirrored kaleidoscope that zooms endlessly inward.",
         listOf(amount("Zoom depth", 0.5f), n("mirrors", "Mirrors", 2, 12, 6, TrackHint.PLAIN), speed("Zooms", 0, 4, 1),
-            ch("dir", "Zooms", 0, "In", "Out"), n("turns", "Turns / zoom", -4, 4, 1), ang("angle", "Turn", 0f)),
+            ch("dir", "Direction", 0, "In", "Out"), n("turns", "Turns / zoom", -4, 4, 1), ang("angle", "Turn", 0f)),
         warp {
             val seg = PIF / i("mirrors").coerceAtLeast(1); val lz = ln(1.5f + 4f * amt); val r0 = 0.18f * rad; val q = sp * t; val kr = 1.15f * rad
             val way = if (i("dir") == 1) -1f else 1f; val tn = i("turns"); val a0 = Math.toRadians(p("angle").toDouble()).toFloat()

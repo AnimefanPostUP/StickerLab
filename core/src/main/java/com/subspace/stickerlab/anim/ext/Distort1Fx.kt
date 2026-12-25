@@ -11,7 +11,6 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /** A smooth cosine bump around [c] with half-width [wd] (1 at the centre, 0 outside). */
 private fun dist1Bump(q: Float, c: Float, wd: Float): Float {
