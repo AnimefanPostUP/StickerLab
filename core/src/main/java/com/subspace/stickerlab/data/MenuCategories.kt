@@ -99,6 +99,8 @@ enum class FxPage(val label: String, val tab: Int, val short: String = label) {
     FX_GLITCH("Glitch", FxTab.EFFECTS),
     FX_MOMENTS("Transitions", FxTab.EFFECTS, "In/Out"),
     FX_DEPTH("Depth", FxTab.EFFECTS),
+    /** Tools that work with pictures (nodes, grab passes, masks) rather than looks of their own. */
+    FX_SPECIAL("Special", FxTab.EFFECTS),
 
     // Decals tab
     DC_WEAR("Face & wear", FxTab.DECALS, "Face"),
@@ -185,6 +187,8 @@ enum class FxCat(val label: String, val page: FxPage) {
     DEPTH_LIGHT("Light between layers", FxPage.FX_DEPTH),
     DEPTH_LOOK("Looks by distance", FxPage.FX_DEPTH),
     DEPTH_MOVE("Moving in depth", FxPage.FX_DEPTH),
+    // Effects › Special
+    SPECIAL("Nodes, grabs & masks", FxPage.FX_SPECIAL),
 
     // Decals tab: things drawn on their own (props, marks, badges) that do not fill the frame
     DECAL_FACE("Face & eyes", FxPage.DC_WEAR),
@@ -291,7 +295,7 @@ object FxCategories {
         )
         put(
             FxCat.COLOR,
-            NODE_FX, GRAB_PASS, MASK, ADJUST, COLOR_KEY, CURVES, SHARPEN, POSTERIZE, HUE_STEPS, GRADIENT_MAP, GRADIENT, DUOTONE, THRESHOLD, SOLARIZE,
+            ADJUST, COLOR_KEY, CURVES, SHARPEN, POSTERIZE, HUE_STEPS, GRADIENT_MAP, GRADIENT, DUOTONE, THRESHOLD, SOLARIZE,
             SPLIT_TONE, NEONIZE, PASTELIZE, CANDY_COLORS,
         )
         put(
