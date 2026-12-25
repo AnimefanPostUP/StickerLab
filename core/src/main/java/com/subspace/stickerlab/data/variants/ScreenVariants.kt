@@ -84,6 +84,7 @@ internal val screenVariants: List<FxFamily> = listOf(
         SEARCHLIGHTS,
         v("Two-color premiere", SEARCHLIGHTS, "two" to 1, "count" to 4),
         v("Follow spots", FOLLOW_SPOTS),
+        v("Square follow spots", FOLLOW_SPOTS, "shape" to 1f),
         v("Moving heads", MOVING_HEADS),
         v("Concert haze", CONCERT_HAZE),
         v("Stage wash", STAGE_WASH),

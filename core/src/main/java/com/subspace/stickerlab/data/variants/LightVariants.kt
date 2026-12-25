@@ -160,6 +160,7 @@ internal val lightVariants: List<FxFamily> = listOf(
         v("Spot on!", SPOT_SNAP),
         v("Helicopter", SPOT_HELICOPTER),
         v("Sweep reveal", SPOT_SWEEP),
+        v("Top to bottom reveal", SPOT_SWEEP, "dir" to 2f),
         v("Failing", SPOT_FAILING),
         v("Heartbeat", SPOT_HEARTBEAT),
         v("Zoom", SPOT_ZOOM),
@@ -215,6 +216,7 @@ internal val lightVariants: List<FxFamily> = listOf(
         v("Crossfire", LASER_CROSSFIRE),
         v("Blast", LASER_BLAST),
         v("Green club fan", LASER_FAN, "rainbow" to 0.0f, "count" to 32, "width" to 0.15f),
+        v("Ceiling fan", LASER_FAN, "from" to 1f),
     ),
     family(
         LASER_TUNNEL,

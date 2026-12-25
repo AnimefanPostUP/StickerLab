@@ -214,6 +214,7 @@ internal val distortVariants: List<FxFamily> = listOf(
         v("Time ring", TIME_RING),
         v("Copy galaxy", GALAXY_COPIES),
         v("Snake chain", SNAKE_CHAIN),
+        v("Heart chain", SNAKE_CHAIN, "path" to 4f),
         v("Formation change", FORMATION_MORPH),
     ),
     family(

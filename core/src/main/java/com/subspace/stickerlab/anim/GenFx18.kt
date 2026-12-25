@@ -29,7 +29,15 @@ class CamLook(
     val highK: Float = 0f,
     val vignette: Float = 0f,
     val grain: Float = 0f,
-)
+) {
+    /**
+     * This look with the user's own trim on top: [exposure], [warmth] and [color] (saturation), each
+     * −1..1 and 0 as the look is.
+     */
+    fun tuned(exposure: Float, warmth: Float, color: Float): CamLook =
+        if (exposure == 0f && warmth == 0f && color == 0f) this
+        else CamLook(label, desc, bright * (1f + 0.5f * exposure), warm + warmth, tint, contrast, curve, sat * (1f + color), fade, mono, gain, shadow, shadowK, high, highK, vignette, grain)
+}
 
 object CamLooks {
     val LOOKS: Map<ModType, CamLook> = linkedMapOf(
@@ -70,6 +78,10 @@ object CamLooks {
     /** The vignette and grain of [g]'s filter: its own sliders. */
     fun vignette(g: Gx) = g.p("vignette")
     fun grain(g: Gx) = g.p("grain")
+    /** The size of a grain in pixels (1 = every pixel its own). */
+    fun grainSize(g: Gx) = g.i("grainSize").coerceAtLeast(1)
+    /** [L] as trimmed by [g]'s sliders. */
+    fun tuned(L: CamLook, g: Gx) = L.tuned(g.p("exposure"), g.p("warmth"), g.p("color"))
 
     private fun ch(c: Int, s: Int) = ((c shr s) and 0xFF) / 255f
     private fun clamp01(v: Float) = if (v < 0f) 0f else if (v > 1f) 1f else v
@@ -115,15 +127,20 @@ fun GenReg.eighteenthFx() {
             amount(def = 1f, track = TrackHint.OPACITY),
             f("vignette", "Vignette", 0f, 1f, L.vignette, TrackHint.OPACITY),
             f("grain", "Grain", 0f, 1f, L.grain, TrackHint.NOISE),
+            n("grainSize", "Grain size", 1, 6, 1, TrackHint.WIDTH),
+            f("exposure", "Exposure", -1f, 1f, 0f),
+            f("warmth", "Warmth", -1f, 1f, 0f),
+            f("color", "Color boost", -1f, 1f, 0f),
         ),
         recolor {
             val vig = p("vignette"); val grn = p("grain"); val k = amt
+            val look = CamLooks.tuned(L, this); val gs = CamLooks.grainSize(this)
             val fl = frame.left; val ft = frame.top; val fw = frame.width().coerceAtLeast(1f); val fh = frame.height().coerceAtLeast(1f)
             val v = FloatArray(3)
             PixFn { c, x, y ->
                 v[0] = rf(c); v[1] = gf(c); v[2] = bf(c)
-                val h = if (grn > 0f) hash(x, y) else 0f
-                CamLooks.grade(L, v, x + 0.5f, y + 0.5f, fl, ft, fw, fh, vig, grn, h)
+                val h = if (grn > 0f) hash(Math.floorDiv(x, gs), Math.floorDiv(y, gs)) else 0f
+                CamLooks.grade(look, v, x + 0.5f, y + 0.5f, fl, ft, fw, fh, vig, grn, h)
                 rgb(A(c), lerp(rf(c), v[0], k), lerp(gf(c), v[1], k), lerp(bf(c), v[2], k))
             }
         },
