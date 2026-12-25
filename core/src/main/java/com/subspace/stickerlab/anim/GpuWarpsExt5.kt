@@ -20,13 +20,13 @@ object GpuWarpsExt5 {
     o.xy = ctr + rad * m;"""
 
     private const val HITCH = """
-    float r2 = min(dot(m, m), 2.25);
+    float r2 = min(dot(m, m) * C.z, 2.25);
     m *= max(0.05, (1.0 + C.y * r2) / (1.0 + 0.25 * C.y));"""
 
     private const val PARALLAX = """
     float d = clamp((y - bnd.y) / max(bnd.w - bnd.y, 1.0), 0.0, 1.0);
     if (C.z > 0.5) d = 1.0 - d;
-    m.x -= C.y * (0.15 + 0.85 * d * d);"""
+    m -= C.y * (0.15 + 0.85 * d * d) * float2(cos(C.w), sin(C.w));"""
 
     private const val WATER = """
     m += float2(C.y * sin(n.y * 6.0 + C.z), C.y * 0.7 * sin(n.x * 5.0 + C.z));
