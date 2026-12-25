@@ -40,6 +40,9 @@ float4 blurPm(float x, float y, float r) {
     sum /= max(ws, 1e-6);
     return sum.a > 1e-4 ? float4(sum.rgb / sum.a, sum.a) : float4(0.0, 0.0, 0.0, -1.0);
 }
+float m2b(float a, float b) { return mod(2.0 * a + 3.0 * b, 4.0); }
+// the 4 x 4 Bayer matrix (0..15)
+float bay4(float x, float y) { return 4.0 * m2b(mod(x, 2.0), mod(y, 2.0)) + m2b(mod(floor(x / 2.0), 2.0), mod(floor(y / 2.0), 2.0)); }
 float3 blurOf(float x, float y, float r, float3 own) { float4 b = blurPm(x, y, r); return b.a < 0.0 ? own : b.rgb; }
 """
 
@@ -94,7 +97,10 @@ float3 zxPick(float3 q, float v255) {
         float4 pv = blockAvg(x0 - cell, y0, cell);
         if (a8(pv) > 8.0) v = v * (1.0 - A.z * 0.5) + lum(pv.rgb) * A.z * 0.5;
     }
-    v = clamp(0.5 + (v - 0.5) * (1.0 + A.w * 1.5), 0.0, 1.0);
+    v = 0.5 + (v - 0.5) * (1.0 + A.w * 1.5) + B.x;
+    if (B.y > 0.0) v += ((bay4(cxi, cyi) + 0.5) / 16.0 - 0.5) * B.y;
+    v = clamp(v, 0.0, 1.0);
+    if (B.z > 0.5) v = 1.0 - v;
     int bi = int(min(3.0, floor(v * 4.0)));
     float3 base = pal4[0].rgb;
     for (int q = 1; q < 4; q++) { if (q == bi) base = pal4[q].rgb; }
@@ -107,6 +113,7 @@ float3 zxPick(float3 q, float v255) {
             a[i * 4] = ((c shr 16) and 0xFF) / 255f; a[i * 4 + 1] = ((c shr 8) and 0xFF) / 255f; a[i * 4 + 2] = (c and 0xFF) / 255f; a[i * 4 + 3] = 1f
         }
         setFloatUniform("pal4", a)
+        f4("B", g.p("bright") * 0.4f, g.p("dither") * 0.3f, b(g.i("invert") != 0))
     }
 
     val PORTS: Map<ModType, Port> = mapOf(
@@ -165,18 +172,26 @@ float3 zxPick(float3 q, float v255) {
     float l = dot(v, float3(0.299, 0.587, 0.114));
     float q = A.y * A.z * 0.5 * (1.0 - l) * (1.0 - l);
     v += (1.0 - v) * q * float3(1.0, 1.0, 1.05);
-    return o4(v, s.a);""", F1) { g -> f4("A", max(1, ((0.003f + g.p("smear") * 0.014f) * g.u).roundToInt()).toFloat(), g.p("lift"), g.amt) },
+    v += float3(A.w * 0.08, 0.0, -A.w * 0.12);
+    float hx = floor(x / 2.0); float hy = floor(y / 2.0);
+    v += (float3(ghash(hx, hy, 1.0), ghash(hx, hy, 2.0), ghash(hx, hy, 3.0)) - 0.5) * B.x * (1.2 - l);
+    return o4(v, s.a);""", F1) { g -> f4("A", max(1, ((0.003f + g.p("smear") * 0.014f) * g.u).roundToInt()).toFloat(), g.p("lift"), g.amt, g.p("warm")); f4("B", g.p("noise") * 0.3f) },
         ModType.PORTRAIT_MODE_FAKE to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float3 bl = blurOf(x, y, A.x, s.rgb);
     float dx = (x - ctr.x) / A.y; float dy = (y - ctr.y) / A.z;
-    float d = length(float2(dx, dy)) + (${pfbm("x / B.y", "y / B.y", 3)} - 0.5) * A.w * 0.7;
-    float k = smk(1.0 - B.x, 1.0 + B.x, d) * B.z;
-    return o4(mix(s.rgb, bl, k), s.a);""", F1) { g ->
+    float d0 = length(float2(dx, dy));
+    if (B.w > 1.5) d0 = min(length(float2(dx / 0.55, (dy + 0.45) / 0.55)), length(float2(dx, (dy - 1.0) / 0.95)));
+    else if (B.w > 0.5) d0 = max(abs(dx), abs(dy));
+    float d = d0 + (${pfbm("x / B.y", "y / B.y", 3)} - 0.5) * A.w * 0.7;
+    float k = smk(1.0 - B.x, 1.0 + B.x, d);
+    if (C.x > 0.5) k = 1.0 - k;
+    return o4(mix(s.rgb, bl, k * B.z) * (1.0 - C.y * k), s.a);""", F1) { g ->
             val sz = g.p("size")
             f4("A", max(1, ((0.006f + g.amt * 0.03f) * g.u).roundToInt()).toFloat(), max(1f, g.bounds.width() * (0.12f + 0.4f * sz)), max(1f, g.bounds.height() * (0.16f + 0.45f * sz)), g.p("err"))
-            f4("B", 0.04f + g.p("soft") * 0.4f, max(2f, 0.18f * g.u), g.amt)
+            f4("B", 0.04f + g.p("soft") * 0.4f, max(2f, 0.18f * g.u), g.amt, g.i("shape").toFloat())
+            f4("C", b(g.i("swap") != 0), g.p("dark") * 0.7f)
         },
         ModType.BEAUTY_SMOOTH to Port("""
     float4 s = here(p);
@@ -187,18 +202,23 @@ float3 zxPick(float3 q, float v255) {
     float k = A.w * (1.0 - keep * (1.0 - A.z * 0.6));
     float q = B.x * A.w * 0.15;
     float3 v = mix(s.rgb, bl, k);
-    return o4(v + (1.0 - v) * q * float3(1.05, 1.0, 0.9), s.a);""", F1) { g ->
+    return o4(v + (glowC.rgb - v) * q * float3(1.05, 1.0, 0.9) + B.y * float3(1.0, -0.35, 0.2), s.a);""", F1 + "uniform float4 glowC;\n") { g ->
             val over = g.p("over")
             f4("A", max(1, ((0.004f + over * 0.014f) * g.u).roundToInt()).toFloat(), 0.04f + over * 0.25f, over, g.amt)
-            f4("B", g.p("glow"))
+            f4("B", g.p("glow"), g.p("rosy") * 0.14f)
+            color4("glowC", g.col("glowC"))
         },
         ModType.AUTO_SHARPEN_CRUNCH to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float3 bl = blurOf(x, y, A.x, s.rgb);
-    float3 v = s.rgb + (s.rgb - bl) * A.y;
+    float3 df = s.rgb - bl;
+    if (B.x > 0.5) df = float3(lum(df));
+    if (A.w > 1.5) df = min(df, float3(0.0)); else if (A.w > 0.5) df = max(df, float3(0.0));
+    float3 v = s.rgb + df * A.y;
     return o4(0.5 + (v - 0.5) * A.z, s.a);""", F1) { g ->
-            f4("A", max(1, ((0.002f + g.p("halo") * 0.014f) * g.u).roundToInt()).toFloat(), 1f + g.amt * 5f, 1f + g.p("crunch") * 0.7f)
+            f4("A", max(1, ((0.002f + g.p("halo") * 0.014f) * g.u).roundToInt()).toFloat(), 1f + g.amt * 5f, 1f + g.p("crunch") * 0.7f, g.i("side").toFloat())
+            f4("B", b(g.i("luma") != 0))
         },
         ModType.DIGITAL_MUSH to Port("""
     float4 s = here(p);
@@ -209,27 +229,29 @@ float3 zxPick(float3 q, float v255) {
         nx = gnoise(x / A.w + 1.5 * cos(a), y / A.w + 1.5 * sin(a), 1.0);
         ny = gnoise(x / A.w + 1.5 * cos(a), y / A.w + 1.5 * sin(a), 2.0);
     } else { nx = gnoise(x / A.w, y / A.w, 1.0); ny = gnoise(x / A.w, y / A.w, 2.0); }
-    float sx = clamp(floor(x + (nx - 0.5) * 2.0 * B.x + 0.5), 0.0, wh.x - 1.0);
-    float sy = clamp(floor(y + (ny - 0.5) * 2.0 * B.x + 0.5), 0.0, wh.y - 1.0);
+    float sx = clamp(floor(x + (nx - 0.5) * 2.0 * B.x * C.x + 0.5), 0.0, wh.x - 1.0);
+    float sy = clamp(floor(y + (ny - 0.5) * 2.0 * B.x * C.y + 0.5), 0.0, wh.y - 1.0);
     if (none(at(sx, sy))) { sx = x; sy = y; }
     float3 bl = blurOf(sx, sy, A.x, at(sx, sy).rgb);
     float q = B.z * 0.8;
     float3 post = floor(bl * (A.y - 1.0) + 0.5) * A.z;
     float3 r = mix(bl, post, q);
+    float rl = lum(r); r = rl + (r - rl) * C.z;
     return o4(mix(s.rgb, r, B.z), s.a);""", F1) { g ->
             val lv = g.i("levels").coerceAtLeast(2)
             f4("A", max(1, ((0.003f + g.p("size") * 0.012f) * g.u).roundToInt()).toFloat(), lv.toFloat(), 1f / (lv - 1), max(2f, (0.02f + g.p("size") * 0.08f) * g.u))
             f4("B", (0.01f + g.amt * 0.03f) * g.u, b(g.sp != 0), g.amt, g.n.toFloat())
+            f4("C", if (g.i("dir") == 2) 0f else 1f, if (g.i("dir") == 1) 0f else 1f, g.p("sat"))
         },
         ModType.RED_EYE_FLASH to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float small = blurLum(x, y, A.x, 1.0); float large = blurLum(x, y, A.x * 3.0, 1.0);
-    float e = clamp((small - large - A.y * 0.5) * 6.0, 0.0, 1.0) * smk(0.35, 0.7, small) * A.z;
+    float e = clamp((small - large - A.y * 0.5) * 6.0, 0.0, 1.0) * smk(A.w, A.w + 0.35, small) * A.z;
     if (e <= 0.0) return o4(s.rgb, s.a);
     float3 m = mix(s.rgb, redC.rgb, min(e, 1.0));
     return o4(m + float3(e * 0.15, 0.0, 0.0), s.a);""", F1 + "uniform float4 redC;\n") { g ->
-            f4("A", max(1, ((0.003f + g.p("size") * 0.012f) * g.u).roundToInt()).toFloat(), 0.02f + g.p("thresh") * 0.2f, g.amt * (if (g.sp == 0) 1f else g.pulse(g.n)))
+            f4("A", max(1, ((0.003f + g.p("size") * 0.012f) * g.u).roundToInt()).toFloat(), 0.02f + g.p("thresh") * 0.2f, g.amt * (if (g.sp == 0) 1f else if (g.i("timing") == 1) g.flashPop(g.fr(g.n * g.t)) else g.pulse(g.n)), g.p("floor"))
             color4("redC", g.col("red"))
         },
         ModType.GB_GREEN to lcd().let { l -> Port(l.body, l.decl + F1) { g ->
@@ -245,15 +267,15 @@ float3 zxPick(float3 q, float v255) {
         ModType.ZX_CLASH to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
-    float cell = A.x;
-    float x0 = floor(x / cell) * cell; float y0 = floor(y / cell) * cell;
-    float x1 = min(wh.x, x0 + cell); float y1 = min(wh.y, y0 + cell);
-    float st = max(1.0, floor(cell / 8.0));
+    float cw = A.x; float ch = A.w;
+    float x0 = floor(x / cw) * cw; float y0 = floor(y / ch) * ch;
+    float x1 = min(wh.x, x0 + cw); float y1 = min(wh.y, y0 + ch);
+    float stx = max(1.0, floor(cw / 8.0)); float sty = max(1.0, floor(ch / 8.0));
     float sl = 0.0; float cnt = 0.0; float mx = 0.0;
     for (int j = 0; j < 16; j++) {
-        float yy = y0 + float(j) * st; if (yy >= y1) break;
+        float yy = y0 + float(j) * sty; if (yy >= y1) break;
         for (int i = 0; i < 16; i++) {
-            float xx = x0 + float(i) * st; if (xx >= x1) break;
+            float xx = x0 + float(i) * stx; if (xx >= x1) break;
             float4 v = at(xx, yy);
             if (a8(v) >= 8.0) { float l = lum(v.rgb); sl += l; cnt += 1.0; mx = max(mx, l); }
         }
@@ -262,9 +284,9 @@ float3 zxPick(float3 q, float v255) {
     float ml = sl / cnt;
     float3 ds = float3(0.0); float dn = 0.0; float3 hs = float3(0.0); float hn = 0.0;
     for (int j = 0; j < 16; j++) {
-        float yy = y0 + float(j) * st; if (yy >= y1) break;
+        float yy = y0 + float(j) * sty; if (yy >= y1) break;
         for (int i = 0; i < 16; i++) {
-            float xx = x0 + float(i) * st; if (xx >= x1) break;
+            float xx = x0 + float(i) * stx; if (xx >= x1) break;
             float4 v = at(xx, yy);
             if (a8(v) >= 8.0) { if (lum(v.rgb) < ml) { ds += floor(v.rgb * 255.0 + 0.5); dn += 1.0; } else { hs += floor(v.rgb * 255.0 + 0.5); hn += 1.0; } }
         }
@@ -275,9 +297,13 @@ float3 zxPick(float3 q, float v255) {
     float3 ink = zxPick(floor(ds / dn), v255); float3 pap = zxPick(floor(hs / hn), v255);
     float3 s8 = floor(s.rgb * 255.0 + 0.5);
     float3 di = s8 - ink; float3 dp = s8 - pap;
-    float3 pick = dot(di, di) < dot(dp, dp) ? ink : pap;
+    float3 ip = ink - pap;
+    float off = ((bay4(x, y) + 0.5) / 16.0 - 0.5) * B.x * dot(ip, ip);
+    float3 pick = dot(di, di) < dot(dp, dp) + off ? ink : pap;
     return o4(mix(s.rgb, pick / 255.0, min(A.y, 1.0)), s.a);""", F1 + ZX) { g ->
-            f4("A", max(2, ((0.006f + g.p("size") * 0.03f) * g.u).toInt()).toFloat(), g.amt, g.p("bright"))
+            val cell = max(2, ((0.006f + g.p("size") * 0.03f) * g.u).toInt())
+            f4("A", (if (g.i("shape") == 1) cell * 2 else cell).toFloat(), g.amt, g.p("bright"), (if (g.i("shape") == 2) cell * 2 else cell).toFloat())
+            f4("B", g.p("dither"))
         },
     )
 }
