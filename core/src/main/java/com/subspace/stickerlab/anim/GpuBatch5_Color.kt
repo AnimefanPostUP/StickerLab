@@ -13,16 +13,18 @@ import kotlin.math.sin
 object GpuBatch5_Color {
     val RECOLORS: Map<ModType, Port> = mapOf(
         ModType.LENTICULAR_CARD to Port("""
-    float dx = x + 0.5 - ctr.x;
+    float dx = (x + 0.5 - ctr.x) * B.x + (y + 0.5 - ctr.y) * B.y;
     float q = fract(dx / A.x);
     float tilt = clamp(0.5 + 0.8 * sin(T * (sp * t + dx / (A.y * 2.4))), 0.0, 1.0);
     float bb = clamp((tilt - q) * A.x + 0.5, 0.0, 1.0);
     float3 alt = sat(hueRot(c.rgb, A.z), 1.4);
     float3 v = mix(c.rgb, alt, bb);
-    float cyl = 0.62 + 0.48 * sin(PI * q);
-    float gl = clamp(1.0 - abs(q - (0.2 + 0.6 * tilt)) * 6.0, 0.0, 1.0) * 0.3;
+    float cyl = 1.0 + (0.48 * sin(PI * q) - 0.38) * A.w;
+    float gl = clamp(1.0 - abs(q - (0.2 + 0.6 * tilt)) * 6.0, 0.0, 1.0) * B.z;
     return float4(mix(c.rgb, clamp(v * cyl + gl, 0.0, 1.0), clamp(amt, 0.0, 1.0)), c.a);""") { g ->
-            f4("A", g.cell5(3f, 0.02f, 0.05f), g.el5, g.p("shift"))
+            f4("A", g.cell5(3f, 0.02f, 0.05f), g.el5, g.p("shift"), g.p("relief"))
+            val tn = Turn1(g.p("turn"))
+            f4("B", tn.c, tn.s, g.p("gloss"))
         },
         ModType.SCANNER_BAR to Port("""
     float along = (x + 0.5 - A.x) * A.z + (y + 0.5 - A.y) * A.w;
