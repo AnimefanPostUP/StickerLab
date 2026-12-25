@@ -1456,7 +1456,7 @@ class FrameRenderer(
             below.draw(sf.canvas, 0f, 0f, null)
             val p = Paint(Paint.FILTER_BITMAP_FLAG)
             p.alpha = (ev.doc.opacityOf(s.el) * g.alpha * 255).toInt()
-            p.blendMode = blendOf(s.el.blend)
+            p.blendMode = blendOf(ontoScene(s.el))
             g.inFrame(sf.canvas, f, true, p)
             return Grabbed(sf.finish(), 0f, RectF(0f, 0f, f, f))
         }
@@ -1816,7 +1816,7 @@ class FrameRenderer(
                 (if (copies == null) unseen(ev, st, view, (doc.opacityOf(el) * st.fade * 255).toInt()) else (doc.opacityOf(el) * st.fade * 255).toInt() <= 0)) continue
             val settled = bundling && el.id !in cuts && screenMods(el).isEmpty() && !cutsBelow(el) && FramePerf.time("bundle check") { settled(ev, el) }
             for (k in 0 until (copies?.size ?: 1)) items += DrawItem(
-                copies?.let { st.drawnAs(it[k].el) } ?: st, (doc.opacityOf(el) * st.fade * 255).toInt(), el.blend,
+                copies?.let { st.drawnAs(it[k].el) } ?: st, (doc.opacityOf(el) * st.fade * 255).toInt(), ontoScene(el),
                 view = copies?.let { widened(ev.filmedView(el.id, it[k].shift)) } ?: view,
                 ev = if (tl != t) ev.sub(tl) else null,
                 t = if (tl != t) tl else null,
@@ -2025,6 +2025,7 @@ class FrameRenderer(
         )
         ctx.need = over / f
         ctx.element = elementNow(ev, el)
+        ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, q.toFloat()) }
         ctx.sceneDepth = { below -> elementDepth(ev, el.id, below, gpu, edge, q.toFloat(), onScreen = true) }
         val grabs = GrabPass.current.get() as? GrabScope
         val before = grabs?.onScreen
@@ -2255,6 +2256,17 @@ class FrameRenderer(
         return unchanged
     }
 
+    /**
+     * How [el]'s finished layer goes onto the scene. A Background has no picture of its own under
+     * its first effect, so in its layer that effect's blend mode has nothing to mix with: it is
+     * the mode the layer mixes with the scene below by (unless the element has one of its own).
+     */
+    private fun ontoScene(el: Element): com.subspace.stickerlab.data.ElementBlend {
+        if (el.kind != ElementKind.BACKGROUND || el.pattern.on || el.blend != com.subspace.stickerlab.data.ElementBlend.NORMAL) return el.blend
+        val first = activeMods(el).firstOrNull { it.opacity > 0f && it.id != "adjust" } ?: return el.blend
+        return com.subspace.stickerlab.data.ElementBlend.entries.firstOrNull { it.name == first.blend.name } ?: el.blend
+    }
+
     private fun blendOf(b: com.subspace.stickerlab.data.ElementBlend): android.graphics.BlendMode = when (b) {
         com.subspace.stickerlab.data.ElementBlend.NORMAL -> android.graphics.BlendMode.SRC_OVER
         com.subspace.stickerlab.data.ElementBlend.MULTIPLY -> android.graphics.BlendMode.MULTIPLY
@@ -2290,7 +2302,10 @@ class FrameRenderer(
      */
     private fun keyTail(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod> = activeMods(st.el), grabbedBy: Set<String> = emptySet(), time: String = timePart(ev, st, mods)): String {
         val sprite = ev.doc.element(st.el.particleSprite)?.let { ev.state(it.id)?.sticker }
-        return "$size|$fixedPad${GpuFast.keyMark}${NodeCopies.pass(mods)?.let { "|n$it" } ?: ""}|$time|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}" + grabKeys(ev, st.el, mods, grabbedBy)
+        // (the pictures a Background is cut to)
+        val cut = EffectReach.deep(mods).mapNotNull { it.cutElement }.flatMap { CutShapes.elements(ev.doc, it, st.el.id) }
+            .joinToString("") { "|c" + ElementKeys.serial(ev.state(it.id)?.sticker) }
+        return "$size|$fixedPad${GpuFast.keyMark}${NodeCopies.pass(mods)?.let { "|n$it" } ?: ""}|$time|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}$cut" + grabKeys(ev, st.el, mods, grabbedBy)
     }
 
     /**
@@ -2574,6 +2589,7 @@ class FrameRenderer(
         ctx.element = elementNow(ev, el)
         ctx.need = screenNeed / inner.toFloat()
         ctx.sceneDepth = { below -> elementDepth(ev, el.id, below, gpu, edge, o) }
+        ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, o) }
         // the element after only its first [at] effects, when that is kept: as the start of its
         // stack, or as its finished layer from before the others were added
         fun kept(at: Int): Layer? {
@@ -2877,6 +2893,17 @@ class FrameRenderer(
     }
 
     /** The element without effects at loop time [tt] (for the motion trail). */
+    /** The pictures [CutShapes.elements] of [id] at the time of [ev], without their effects, in a layer with [o] room; false = there are none. */
+    private fun drawShapeOf(ev: SceneEval, id: String, reader: String, c: Canvas, o: Float): Boolean {
+        val els = CutShapes.elements(ev.doc, id, reader)
+        if (els.isEmpty()) return false
+        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        c.save(); c.translate(o, o)
+        for (e in els) drawBase(ev.base, e.id, ev.t, c, p, ev)
+        c.restore()
+        return true
+    }
+
     /**
      * [st]'s picture placed in the frame; a text with text effects ([TextFx]) letter by letter at
      * loop time [t] instead.
@@ -2989,7 +3016,7 @@ class FrameRenderer(
 
         /** Effect [m] looks the same at every moment of the loop ([STILL]; a Node effect: when nothing in its graph moves). */
         private fun stillFx(m: com.subspace.stickerlab.data.VisualMod): Boolean {
-            if (m.anchor.mode != AnchorMode.DEFAULT) return false
+            if (m.anchor.mode != AnchorMode.DEFAULT || m.cutElement != null) return false
             if (m.type == com.subspace.stickerlab.data.ModType.NODE_FX) return NodePlans.still(m, ::stillFx)
             // a rainbow or flickering glow moves without a speed
             if (m.type == com.subspace.stickerlab.data.ModType.GLOW && (m.p("rainbow") > 0f || m.p("flicker") > 0f)) return false

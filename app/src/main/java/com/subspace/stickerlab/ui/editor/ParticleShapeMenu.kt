@@ -52,8 +52,6 @@ fun ParticleShapePanel(
     var orig by remember { mutableStateOf<Pair<String, Map<String, Float?>>?>(null) }
     if (open && el != null && orig?.first != el.id) orig = el.id to MENU_KEYS.associateWith { el.particles[it] }
     if (!open && orig != null) orig = null
-    val drawer = remember { ParticleDrawer(1f) }
-    val shapeImgs = remember { HashMap<Int, ImageBitmap>() }
     val trailImgs = remember { HashMap<Int, ImageBitmap>() }
     fun finish(keep: Boolean) {
         val o = orig
@@ -81,21 +79,8 @@ fun ParticleShapePanel(
         if (tab == 0) {
             val cur = el.particle("shape").roundToInt()
             val was = orig?.second?.get("shape")?.roundToInt()
-            val groups = listOf("Basic" to (0 until ParticleShapes.FIRST).toList()) + ParticleShapes.categories
-            groups.forEach { (title, ids) ->
-                PickerGroupTitle(title)
-                ColumnGrid(ids, columns) { id ->
-                    PickerTile(
-                        ParticleSpecs.SHAPES.getOrElse(id) { "?" } + if (id == cur && id == was) " ✓" else "", preview = id == cur && id != was, dim = false, picture = picture,
-                        onClick = { if (id == cur) finish(true) else vm.editSel(live = true) { it.copy(particles = it.particles + ("shape" to id.toFloat())) } }, onHold = null,
-                    ) {
-                        if (id == ParticleSpecs.SHAPE_STICKER) Icon(Icons.Filled.Image, null, Modifier.size(26.dp), tint = Color.White.copy(alpha = 0.8f))
-                        else {
-                            val img = shapeImgs.getOrPut(id) { (if (id >= ParticleShapes.FIRST) ParticleShapes.thumb(id, 96) else drawer.thumb(id)).asImageBitmap() }
-                            Image(img, null, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit)
-                        }
-                    }
-                }
+            ParticleShapeGrid(cur, was, columns, sticker = true) { id ->
+                if (id == cur) finish(true) else vm.editSel(live = true) { it.copy(particles = it.particles + ("shape" to id.toFloat())) }
             }
             Hint("Tap a shape to try it on the particles (orange); tap it again or ✓ to keep it, ✕ to go back to the one you had.")
         } else {
@@ -120,3 +105,31 @@ fun ParticleShapePanel(
         }
     }
 }
+
+/** All particle shapes by category: [cur] is marked, as tried when it is not [was]. [sticker]: also the one that shows a sticker. */
+@Composable
+internal fun ParticleShapeGrid(cur: Int, was: Int?, columns: Int, sticker: Boolean, onPick: (Int) -> Unit) {
+    val groups = remember(sticker) {
+        listOf("Basic" to (0 until ParticleShapes.FIRST).filter { sticker || it != ParticleSpecs.SHAPE_STICKER }) + ParticleShapes.categories
+    }
+    groups.forEach { (title, ids) ->
+        PickerGroupTitle(title)
+        ColumnGrid(ids, columns) { id ->
+            PickerTile(
+                ParticleSpecs.SHAPES.getOrElse(id) { "?" } + if (id == cur && id == was) " ✓" else "", preview = id == cur && id != was, dim = false, picture = Color(0xFF2E2E38),
+                onClick = { onPick(id) }, onHold = null,
+            ) {
+                if (id == ParticleSpecs.SHAPE_STICKER) Icon(Icons.Filled.Image, null, Modifier.size(26.dp), tint = Color.White.copy(alpha = 0.8f))
+                else Image(shapeImage(id), null, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit)
+            }
+        }
+    }
+}
+
+/** Particle shape [id] alone in white. */
+@Composable
+internal fun shapeImage(id: Int): ImageBitmap = remember(id) {
+    shapeImages.getOrPut(id) { (if (id >= ParticleShapes.FIRST) ParticleShapes.thumb(id, 96) else ParticleDrawer(1f).thumb(id)).asImageBitmap() }
+}
+
+private val shapeImages = HashMap<Int, ImageBitmap>()

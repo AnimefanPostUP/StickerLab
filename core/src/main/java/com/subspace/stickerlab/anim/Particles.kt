@@ -502,6 +502,13 @@ class ParticleDrawer(private val frame: Float) {
     /** Shape [shape] alone in white on a transparent picture (its box, at 64 px per radius): for the shape menu. */
     fun thumb(shape: Int): Bitmap = cell(shape, 0f).bmp
 
+    /** Shape [shape] of radius [r] at the origin, plain white. */
+    fun body(c: Canvas, shape: Int, r: Float) {
+        paint.reset(); paint.isAntiAlias = true; paint.color = Color.WHITE
+        shapeBody(c, shape, r, 0f, Color.WHITE, 1f)
+        paint.reset()
+    }
+
     /** Shape [shape] (a soft dot: [softness]) drawn once in white at [CELL_R], kept for every frame. */
     private fun cell(shape: Int, softness: Float): Cell {
         val soft = if (shape == 0 && softness > 0.01f) (softness * SOFT_STEPS).roundToInt().coerceIn(1, SOFT_STEPS) else 0

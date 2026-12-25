@@ -99,10 +99,13 @@ class ModContext(
     /** The element (or camera) the effects run on: the Element info / motion and Trail nodes; null = not known. */
     var element: ElementNow? = null
 
+    /** Draws the plain picture of the element with this id (a group: of all in it) where it is now, in layer pixels; false = there is none. */
+    var drawOther: ((id: String, c: Canvas) -> Boolean)? = null
+
     /** How far past the frame (shares of it) the result of the effects has to reach for what comes after them ([SampleReach]). */
     var need = 0f
 
-    private fun deep(from: ModContext): ModContext { depth = from.depth; sceneDepth = from.sceneDepth; need = from.need; element = from.element; return this }
+    private fun deep(from: ModContext): ModContext { depth = from.depth; sceneDepth = from.sceneDepth; need = from.need; element = from.element; drawOther = from.drawOther; return this }
 
     /** The same context for effects whose result has to reach [margin] past the frame: they see at least that much, as far as the layer goes. */
     fun seeing(margin: Float): ModContext {

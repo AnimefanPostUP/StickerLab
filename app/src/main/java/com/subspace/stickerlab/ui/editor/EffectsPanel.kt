@@ -676,7 +676,10 @@ private fun ModCard(
                 if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link the text") { host.open(textPath) }
             }
         }
-        val lookPart = if (look.isEmpty()) null else SettingPart(boxKey("look"), if (hasColors || hasPlace || hasMotion) "Look" else "Settings", look.size) { params(look) }
+        val lookPart = if (look.isEmpty()) null else SettingPart(boxKey("look"), if (hasColors || hasPlace || hasMotion) "Look" else "Settings", look.size) {
+            params(look)
+            if (m.type == ModType.BACKGROUND) CutShapeRow(m, elId, ui.doc, vm.appPrefs.settings.collectAsState().value.pickerColumns) { set(it, false) }
+        }
         val gradientPart = if (m.type != ModType.GRADIENT) null else SettingPart(boxKey("gradient"), "Gradient") {
             GradientVariableRow(m, elId, vm)
             GradientEditor(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)

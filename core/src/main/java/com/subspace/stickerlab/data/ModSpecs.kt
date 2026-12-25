@@ -855,6 +855,10 @@ enum class ModType {
 }
 
 object ModSpecs {
+    /** The Background's "Cut to a shape": one of the particles' shapes ("cutShape"), the shape of an element ([VisualMod.cutElement]). */
+    const val CUT_PARTICLE = 6
+    const val CUT_ELEMENT = 7
+
     /**
      * Effects that cost the most to draw (blurs and glows, pixel-by-pixel filters, frame history):
      * Performance mode skips them in the editor preview unless they are open in the Effects tab.
@@ -950,8 +954,10 @@ object ModSpecs {
                 f("detail", "Detail", 0f, 1f, 0.5f),
                 f("soft", "Softness", 0f, 1f, 0.1f, TrackHint.SOFTNESS),
                 n("seed", "Seed", 0, 99, 0, TrackHint.PLAIN),
-                ch("cutout", "Cut to a shape", 0, "No", "Circle", "Rounded square", "Star", "Heart", "Hexagon"),
-                f("cutSize", "Shape size", 0.2f, 1.5f, 0.9f, TrackHint.WIDTH).copy(visible = { it("cutout").toInt() != 0 }),
+                ch("cutout", "Cut to a shape", 0, "No", "Circle", "Rounded square", "Star", "Heart", "Hexagon", "Particle shape", "Element"),
+                hidden("cutShape", 0f, 9999f, 6f, ParamKind.INT),
+                f("cutSize", "Shape size", 0.2f, 1.5f, 0.9f, TrackHint.WIDTH).copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
+                f("cutTurn", "Shape turn", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°").copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
             ),
             listOf(col("c1", "Color 1", 0xFF1B1B3A), col("c2", "Color 2", 0xFFFF4D8D), col("c3", "Color 3", 0xFFFFFFFF)),
             blend = ModBlend.BEHIND, clip = true, anchorLabel = "Center",

@@ -550,6 +550,8 @@ data class VisualMod(
     val offset: Float = 0f,
     /** Gradient effect: a global GRADIENT [InputVariable] whose stops it uses (null = its own stops). */
     val gradientVar: String? = null,
+    /** Background effect cut to an element's shape ([ModSpecs.CUT_ELEMENT]): that element (a group: all in it); null = none picked. */
+    val cutElement: String? = null,
     /** On the screen: drawn after the camera, not moved or zoomed by it ([ScreenSpace]); null = as its type is by default. */
     val screen: Boolean? = null,
     /** Its things (stars, rocks, balloons) repeat over all the camera sees ([com.subspace.stickerlab.anim.SceneReach.hasElements]). */

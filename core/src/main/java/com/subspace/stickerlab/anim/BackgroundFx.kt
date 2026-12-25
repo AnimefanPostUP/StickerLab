@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Shader
+import com.subspace.stickerlab.data.ModSpecs
 import com.subspace.stickerlab.data.VisualMod
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -53,11 +54,33 @@ fun Effects.backgroundFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     }
     if (cutout != 0) {
         // everything outside the shape (around the center, sized by the frame) goes
-        val path = cutoutPath(cutout, ctr.x, ctr.y, unit * 0.5f * m.p("cutSize"))
-        path.fillType = Path.FillType.INVERSE_WINDING
-        p2.reset(); p2.isAntiAlias = true; p2.blendMode = BlendMode.CLEAR
-        c.drawPath(path, p2)
-        p2.blendMode = null
+        val r = unit * 0.5f * m.p("cutSize")
+        if (cutout == ModSpecs.CUT_PARTICLE || cutout == ModSpecs.CUT_ELEMENT) {
+            val other = ctx.drawOther
+            val id = m.cutElement
+            // (no element picked, or it is gone: not cut)
+            if (cutout == ModSpecs.CUT_PARTICLE || (other != null && id != null)) {
+                p2.reset(); p2.blendMode = BlendMode.DST_IN
+                val before = c.saveLayer(null, p2)
+                p2.blendMode = null
+                var there = true
+                if (cutout == ModSpecs.CUT_ELEMENT) there = other!!(id!!, c)
+                else {
+                    c.translate(ctr.x, ctr.y); c.rotate(m.p("cutTurn"))
+                    cutDrawer.get()!!.body(c, m.i("cutShape"), r)
+                }
+                if (!there) c.drawColor(-1)
+                c.restoreToCount(before)
+            }
+        } else {
+            val path = cutoutPath(cutout, ctr.x, ctr.y, r)
+            val turn = m.p("cutTurn")
+            if (turn != 0f) path.transform(Matrix().apply { setRotate(turn, ctr.x, ctr.y) })
+            path.fillType = Path.FillType.INVERSE_WINDING
+            p2.reset(); p2.isAntiAlias = true; p2.blendMode = BlendMode.CLEAR
+            c.drawPath(path, p2)
+            p2.blendMode = null
+        }
     }
     return when (m.i("area")) {
         1 -> Effects.Out.DRAWN
@@ -73,6 +96,9 @@ fun Effects.backgroundFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
         else -> Effects.Out.DRAWN_NO_CLIP
     }
 }
+
+/** Draws the particle shapes a Background is cut to. */
+private val cutDrawer = ThreadLocal.withInitial { ParticleDrawer(1f) }
 
 /** The Background's cut-out shapes, [r] from the middle: 1 circle, 2 rounded square, 3 star, 4 heart, 5 hexagon. */
 private fun cutoutPath(shape: Int, x: Float, y: Float, r: Float) = Path().apply {

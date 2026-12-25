@@ -136,7 +136,8 @@ class ExtendStyleTest {
         check(ModType.PAPER_STICKER, emptyMap(), with = mapOf("lift" to 1f), colors = mapOf("shadow" to green))
         check(ModType.PEEL_CORNER, mapOf("shade" to 3f))
         check(ModType.INNER_GLOW, mapOf("gradient" to 1f), with = mapOf("radius" to 1f))
-        each(ModType.BACKGROUND, "cutout"); check(ModType.BACKGROUND, mapOf("cutSize" to 0.4f), with = mapOf("cutout" to 1f))
+        for (k in 1..com.subspace.stickerlab.data.ModSpecs.CUT_PARTICLE) check(ModType.BACKGROUND, mapOf("cutout" to k.toFloat())) // (Element: CutShapeTest)
+        check(ModType.BACKGROUND, mapOf("cutSize" to 0.4f), with = mapOf("cutout" to 1f))
         report()
     }
 
