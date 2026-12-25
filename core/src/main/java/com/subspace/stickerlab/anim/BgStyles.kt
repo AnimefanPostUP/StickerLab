@@ -122,6 +122,45 @@ object BgStyles {
     /** Distance to the middle of the cell. */
     fun dotD(x: Float, y: Float) = len(fr(x) - 0.5f, fr(y) - 0.5f)
 
+    // ---- dots and lines a particle shape or a trail texture can take the place of ([BgPicks]) ----
+
+    /** What the dots ([shape]) and lines ([trail], [wide] times as wide) of the style being computed are drawn as; null = as they are. */
+    internal class Look(shapeId: Int?, trailId: Int?, val wide: Float) {
+        val shape = shapeId?.let { ShapeField.field(it) }
+        val trail = trailId?.let { ShapeField.trail(it) }
+    }
+
+    private val look = ThreadLocal<Look?>()
+    /** How many threads compute with a [Look]: with none there is nothing to look up for every pixel. */
+    private val looks = java.util.concurrent.atomic.AtomicInteger()
+
+    internal fun <T> with(l: Look?, draw: () -> T): T {
+        if (l == null) return draw()
+        val was = look.get(); look.set(l); looks.incrementAndGet()
+        try { return draw() } finally { look.set(was); looks.decrementAndGet() }
+    }
+
+    private fun shapeNow() = if (looks.get() == 0) null else look.get()?.shape
+    private fun trailNow() = if (looks.get() == 0) null else look.get()?.takeIf { it.trail != null }
+
+    /** Distance to the middle of a dot of radius [r] ([lx], [ly] from it): below [r] inside it, also when it is a shape. */
+    fun dotAt(lx: Float, ly: Float, r: Float): Float { val f = shapeNow() ?: return len(lx, ly); return r + ShapeField.sd(f, lx, ly, r) }
+    /** [dotAt] for a dot in the middle of each cell. */
+    fun dotD(x: Float, y: Float, r: Float) = dotAt(fr(x) - 0.5f, fr(y) - 0.5f, r)
+    /** Inside the dot of radius [r] in the middle of each cell. */
+    fun dotIn(x: Float, y: Float, r: Float) = inside(dotD(x, y, r), r)
+
+    /** The trail [t] on a line [s] from its middle, [hw] wide to each side; [along] = the way along it (one texture per unit). */
+    private fun trailOn(t: Look, s: Float, hw: Float, along: Float) = ShapeField.trailAt(t.trail!!, along, s / min(hw * t.wide, 0.5f).coerceAtLeast(1e-3f))
+    /** On a line of half width [w], [s] = the distance to its middle, with a sign. */
+    fun lineS(s: Float, w: Float, along: Float): Float { val t = trailNow() ?: return line(abs(s), w); return trailOn(t, s, w * 2.5f, along) }
+    /** [lineS] for the lines where [u] is a whole number. */
+    fun lineC(u: Float, w: Float, along: Float): Float { val t = trailNow() ?: return line(di(u), w); return trailOn(t, fr(u + 0.5f) - 0.5f, w * 2.5f, along) }
+    /** A glowing line, falling off by [k]. */
+    fun lineG(s: Float, k: Float, along: Float): Float { val t = trailNow() ?: return exp(-abs(s) * k); return trailOn(t, s, 1.6f / k, along) }
+    /** Stripes as wide as their gaps, [u] periods in. */
+    fun band(u: Float, along: Float): Float { val t = trailNow() ?: return sn(u); return trailOn(t, fr(u + 0.25f) - 0.5f, 0.3f, along) }
+
     /** Smooth value noise 0..1. */
     fun vn(x: Float, y: Float, s: Int): Float {
         val fx0 = floor(x); val fy0 = floor(y)
@@ -286,9 +325,10 @@ object BgStyles {
     fun render(
         st: BgStyle, w: Int, h: Int, cx: Float, cy: Float, unit: Float, t: Float, speed: Int,
         scale: Float, angle: Float, detail: Float, soft: Float, seed: Int, c1: Int, c2: Int, c3: Int,
+        shape: Int? = null, trail: Int? = null, wide: Float = 1f,
     ): Bitmap {
         // the same frame again (the loop plays on): kept, not computed again
-        val key = "${st.name}|$w|$h|$cx|$cy|$unit|${if (speed == 0) 0f else t}|$speed|$scale|$angle|$detail|$soft|$seed|$c1|$c2|$c3"
+        val key = "${st.name}|$w|$h|$cx|$cy|$unit|${if (speed == 0) 0f else t}|$speed|$scale|$angle|$detail|$soft|$seed|$c1|$c2|$c3|$shape|$trail|$wide"
         frames.get(key)?.let { return it }
         // one color: one pixel, stretched over the frame
         if (st.flat) {
@@ -297,7 +337,7 @@ object BgStyles {
             return Bitmap.createBitmap(px, 1, 1, Bitmap.Config.ARGB_8888).also { frames.put(key, it) }
         }
         val px = IntArray(w * h)
-        renderInto(px, st, w, h, cx, cy, unit, t, speed, scale, angle, detail, soft, seed, c1, c2, c3)
+        renderInto(px, st, w, h, cx, cy, unit, t, speed, scale, angle, detail, soft, seed, c1, c2, c3, shape, trail, wide)
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).also { frames.put(key, it) }
     }
 
@@ -314,7 +354,9 @@ object BgStyles {
     fun renderInto(
         px: IntArray, st: BgStyle, w: Int, h: Int, cx: Float, cy: Float, unit: Float, t: Float, speed: Int,
         scale: Float, angle: Float, detail: Float, soft: Float, seed: Int, c1: Int, c2: Int, c3: Int,
+        shape: Int? = null, trail: Int? = null, wide: Float = 1f,
     ) {
+        val lk = if (shape == null && trail == null) null else Look(shape, trail, wide)
         // cells across the frame's short side: 12 (small) … 1 (large)
         val k = 12f * exp(-2.5f * scale.coerceIn(0f, 1f)) / unit.coerceAtLeast(1f)
         val p = t * speed
@@ -325,7 +367,7 @@ object BgStyles {
         val z = seed * 101 + 7
         val f = st.field
         // every row on its own: in strips on all cores (the fields keep their scratch per thread)
-        Strips.run(h) { j0, j1 ->
+        Strips.run(h) { j0, j1 -> with(lk) {
             for (j in j0 until j1) {
                 val dy = (j + 0.5f - cy) * k
                 val row = j * w
@@ -335,7 +377,7 @@ object BgStyles {
                     px[row + i] = color(st.pal, if (v.isNaN()) 0f else cl(v), e, c1, c2, c3)
                 }
             }
-        }
+        } }
     }
 
     init {
@@ -360,22 +402,22 @@ object BgStyles {
     private fun basics() {
         flat("Solid", GRAD, 0xFFFFD43B, 0xFFFF4D8D, W) { _, _, _, _, _ -> 0f }
         s("Rainbow", HUE, 0xFFFF595E, 0xFFFFCA3A, 0xFF1982C4) { x, y, p, d, z -> fr(x * 0.25f + p) }
-        s("Stripes", TWO, 0xFFFFD43B, 0xFFFF4D8D, W) { x, y, p, d, z -> sn(x * 0.5f + p + 0.25f) }
+        s("Stripes", TWO, 0xFFFFD43B, 0xFFFF4D8D, W) { x, y, p, d, z -> band(x * 0.5f + p + 0.25f, y * 0.5f) }
         s("Rays", TWO, 0xFFFFD43B, 0xFFFF922B, W) { x, y, p, d, z -> sn(ang(x, y) * (4 + (d * 16f).roundToInt()) + p) }
         s("Checker", TWO, 0xFFFFD43B, 0xFFFF4D8D, W) { x, y, p, d, z ->
             cl(0.5f + 4f * sin(3.1415927f * (x + p)) * sin(3.1415927f * (y + p)))
         }
-        s("Dots", TWO, 0xFFFFD43B, 0xFFFF4D8D, W) { x, y, p, d, z -> inside(dotD(x + p, y), 0.15f + 0.25f * d) }
+        s("Dots", TWO, 0xFFFFD43B, 0xFFFF4D8D, W) { x, y, p, d, z -> dotIn(x + p, y, 0.15f + 0.25f * d) }
         flat("Flash", GRAD, 0xFFFFD43B, 0xFFFF4D8D, W) { _, _, p, _, _ -> 0.5f * ss(0f, 1f, 0.5f - 0.5f * cos(T * p)) }
     }
 
     // ---- the variations ----------------------------------------------------------------------------
 
     private fun stripes() {
-        s("Candy stripes", TWO, W, 0xFFFF4D6D, W) { x, y, p, d, z -> sn((x + y) * 0.7f + p) }
-        s("Pinstripes", TWO, 0xFF1B2A49, 0xFFE8EEF7, W) { x, y, p, d, z -> line(di(x * 1.5f + p), 0.02f + 0.08f * d) }
-        s("Wavy stripes", TWO, 0xFF2EC4B6, W, W) { x, y, p, d, z -> sn(x + (0.15f + 0.35f * d) * sin(T * (y * 0.4f + p))) }
-        s("Zigzag", TWO, 0xFFFFD43B, 0xFF222222, W) { x, y, p, d, z -> sn(y * 1.2f + (0.3f + 0.6f * d) * tri(x) + p) }
+        s("Candy stripes", TWO, W, 0xFFFF4D6D, W) { x, y, p, d, z -> band((x + y) * 0.7f + p, (x - y) * 0.7f) }
+        s("Pinstripes", TWO, 0xFF1B2A49, 0xFFE8EEF7, W) { x, y, p, d, z -> lineC(x * 1.5f + p, 0.02f + 0.08f * d, y) }
+        s("Wavy stripes", TWO, 0xFF2EC4B6, W, W) { x, y, p, d, z -> band(x + (0.15f + 0.35f * d) * sin(T * (y * 0.4f + p)), y) }
+        s("Zigzag", TWO, 0xFFFFD43B, 0xFF222222, W) { x, y, p, d, z -> band(y * 1.2f + (0.3f + 0.6f * d) * tri(x) + p, x) }
         s("Chevron", THREE, 0xFF0B3D91, W, 0xFFE63946) { x, y, p, d, z -> fr(y * 0.6f + abs(fr(x * 0.5f) - 0.5f) * (0.6f + d) + p) }
         s("Barber pole", THREE, 0xFFE63946, W, 0xFF1D4ED8) { x, y, p, d, z -> fr((x + y) * 0.35f + p) }
         s("Gradient stripes", GRAD, 0xFF7B2FF7, 0xFFF107A3, 0xFFFFC300) { x, y, p, d, z -> fr(x * 0.5f + p) }
@@ -389,7 +431,7 @@ object BgStyles {
             (tri(x * 1.2f + p) + tri(y * 1.2f) + 0.6f * line(di(x * 4f + 4f * p), 0.06f) + 0.6f * line(di(y * 4f), 0.06f)) / 3.2f
         }
         s("Rainbow stripes", CYCLE, 0xFFFF595E, 0xFFFFCA3A, 0xFF1982C4) { x, y, p, d, z -> fr(x * 0.4f + p) }
-        s("Neon lines", GLOW, 0xFF0A0A1A, 0xFFFF2BD6, W) { x, y, p, d, z -> exp(-abs(fr(x * 0.7f + p) - 0.5f) * (14f - 8f * d)) }
+        s("Neon lines", GLOW, 0xFF0A0A1A, 0xFFFF2BD6, W) { x, y, p, d, z -> lineG(fr(x * 0.7f + p) - 0.5f, 14f - 8f * d, y) }
         s("Ribbon waves", THREE, 0xFF264653, 0xFF2A9D8F, 0xFFE9C46A) { x, y, p, d, z -> fr(y * 0.4f + 0.35f * sin(T * (x * 0.25f + p))) }
         s("Corduroy", GRAD, 0xFF4A2C17, 0xFF8B5A2B, 0xFFC68B59) { x, y, p, d, z -> 0.7f * tri(x * 3f + p) + 0.3f * flow(x * 3f, y * 0.5f, p, 0f, 2f, z, 3) }
         s("Ticker tape", TWO, 0xFF111111, 0xFF00F5D4, W) { x, y, p, d, z ->
@@ -399,7 +441,7 @@ object BgStyles {
         }
         s("Cross hatch", TWO, 0xFFF5F0E1, 0xFF2B2B2B, W) { x, y, p, d, z ->
             val w = 0.03f + 0.07f * d
-            max(line(di(x + y + p), w), line(di(x - y), w))
+            max(lineC(x + y + p, w, x - y), lineC(x - y, w, x + y + p))
         }
         s("Sound bars", TWO, 0xFF0D1B2A, 0xFF3DDC97, W) { x, y, p, d, z ->
             val c = floor(x * 1.5f).toInt(); val hh = h(c, 5, z)
@@ -412,16 +454,16 @@ object BgStyles {
         }
         s("Speed streaks", GLOW, 0xFF0B132B, 0xFF5BC0EB, W) { x, y, p, d, z ->
             val r = floor(y * 4f).toInt(); val hh = h(r, 9, z); val n = 1 + (hh * 3f).toInt()
-            fr(x * 0.3f + hh * 7f - n * p).pow(6) * line(abs(fr(y * 4f) - 0.5f), 0.25f)
+            fr(x * 0.3f + hh * 7f - n * p).pow(6) * lineS(fr(y * 4f) - 0.5f, 0.25f, n * p - x * 0.3f - hh * 7f)
         }
     }
 
     private fun dots() {
-        s("Polka dots", TWO, 0xFFFF8FAB, W, W) { x, y, p, d, z -> inside(dotD(x + p, y), 0.12f + 0.25f * d) }
+        s("Polka dots", TWO, 0xFFFF8FAB, W, W) { x, y, p, d, z -> dotIn(x + p, y, 0.12f + 0.25f * d) }
         s("Offset dots", TWO, 0xFF1D3557, 0xFFF1FAEE, W) { x, y, p, d, z ->
-            inside(dotD(x + 0.5f * (floor(y).toInt() and 1) + p, y), 0.1f + 0.25f * d)
+            dotIn(x + 0.5f * (floor(y).toInt() and 1) + p, y, 0.1f + 0.25f * d)
         }
-        s("Halftone fade", TWO, W, 0xFF111111, W) { x, y, p, d, z -> inside(dotD(x * 2f, y * 2f), 0.05f + 0.5f * sn(x * 0.12f + y * 0.05f + p)) }
+        s("Halftone fade", TWO, W, 0xFF111111, W) { x, y, p, d, z -> dotIn(x * 2f, y * 2f, 0.05f + 0.5f * sn(x * 0.12f + y * 0.05f + p)) }
         s("Bubbles", GLOW, 0xFF023E8A, 0xFF48CAE4, W) { x, y, p, d, z ->
             val ix = floor(x).toInt(); val iy0 = floor(y).toInt()
             var v = 0f
@@ -430,18 +472,18 @@ object BgStyles {
                 val hh = h(ix, iy, z); val q = fr(p + hh)
                 val r = (0.1f + 0.2f * h(ix, iy, z + 3)) * sin(q * 3.1416f)
                 val bx = ix + 0.5f + 0.15f * sin(T * (2f * p + hh)); val by = iy + 1f - 1.6f * q
-                val dd = len(x - bx, y - by)
+                val dd = dotAt(x - bx, y - by, r)
                 v = max(v, exp(-abs(dd - r) * 30f) + 0.6f * exp(-len(x - bx + r * 0.4f, y - by + r * 0.4f) * 25f))
             }
             v
         }
-        s("Ring dots", TWO, 0xFF2B2D42, 0xFFEF233C, W) { x, y, p, d, z -> line(abs(dotD(x + p, y) - 0.28f), 0.03f + 0.06f * d) }
-        s("Pulse dots", TWO, 0xFF14213D, 0xFFFCA311, W) { x, y, p, d, z -> inside(dotD(x, y), 0.06f + 0.34f * sn(p + cellH(x, y, z))) }
+        s("Ring dots", TWO, 0xFF2B2D42, 0xFFEF233C, W) { x, y, p, d, z -> line(abs(dotD(x + p, y, 0.28f) - 0.28f), 0.03f + 0.06f * d) }
+        s("Pulse dots", TWO, 0xFF14213D, 0xFFFCA311, W) { x, y, p, d, z -> dotIn(x, y, 0.06f + 0.34f * sn(p + cellH(x, y, z))) }
         s("Confetti dots", CYCLE, W, 0xFFFF006E, 0xFF3A86FF) { x, y, p, d, z ->
             val xx = x * 1.5f; val yy = y * 1.5f; val hh = cellH(xx, yy, z)
-            inside(dotD(xx, yy), 0.15f + 0.2f * hh) * (0.2f + 0.75f * fr(hh + p))
+            dotIn(xx, yy, 0.15f + 0.2f * hh) * (0.2f + 0.75f * fr(hh + p))
         }
-        s("Concentric rings", TWO, 0xFF000000, W, W) { x, y, p, d, z -> sn(len(x, y) * 1.2f - p) }
+        s("Concentric rings", TWO, 0xFF000000, W, W) { x, y, p, d, z -> band(len(x, y) * 1.2f - p, ang(x, y) * 8f) }
         s("Target", THREE, W, 0xFFE63946, 0xFF1D3557) { x, y, p, d, z -> fr(len(x, y) * 0.6f - p) }
         s("Ripples", GRAD, 0xFF03045E, 0xFF0096C7, 0xFFCAF0F8) { x, y, p, d, z ->
             val r = len(x, y)
@@ -455,7 +497,7 @@ object BgStyles {
             (sn(len(x - o, y) * 2.5f) + sn(len(x + o, y) * 2.5f)) * 0.5f
         }
         s("Glow grid dots", GLOW, 0xFF0B0C10, 0xFF66FCF1, W) { x, y, p, d, z ->
-            exp(-dotD(x, y) * (12f - 8f * d)) * (0.55f + 0.45f * sn(p + cellH(x, y, z)))
+            exp(-dotD(x, y, 0.2f) * (12f - 8f * d)) * (0.55f + 0.45f * sn(p + cellH(x, y, z)))
         }
         s("Scallops", THREE, 0xFF0F4C5C, 0xFF5F0F40, 0xFFE36414) { x, y, p, d, z ->
             val yy = y * 1.4f + 2f * p; val row = floor(yy)
@@ -463,7 +505,7 @@ object BgStyles {
             fr(len(xx - floor(xx) - 0.5f, yy - row) * 1.6f)
         }
         s("Spheres", GRAD, 0xFF1B1B3A, 0xFF693668, 0xFFFFD6E0) { x, y, p, d, z ->
-            val k = cl(1f - dotD(x + p, y) * 2.4f)
+            val k = cl(1f - dotD(x + p, y, 0.2f) * 2.4f)
             if (k <= 0f) 0f else sqrt(k) * (0.6f + 0.4f * cl(1f - len(fr(x + p) - 0.38f, fr(y) - 0.38f) * 3f))
         }
         s("Snowfall", GLOW, 0xFF1C2541, 0xFFB8C0FF, W) { x, y, p, d, z ->
@@ -476,7 +518,7 @@ object BgStyles {
                     val hh = h(ix, iy, z + l); val q = fr(p * (1 + l) + hh)
                     val fx = ix + 0.2f + 0.6f * h(ix, iy, z + 13 + l) + 0.1f * sin(T * (p + hh))
                     val fy = iy + 0.5f + 1.2f * q
-                    v = max(v, exp(-len(xx - fx, yy - fy) * (18f + 10f * l)) * sin(q * 3.1416f))
+                    v = max(v, exp(-dotAt(xx - fx, yy - fy, 0.12f) * (18f + 10f * l)) * sin(q * 3.1416f))
                 }
             }
             v
@@ -495,7 +537,7 @@ object BgStyles {
             val rr = len(x, y) * 1.3f; val ring = floor(rr)
             val n = max(1f, round(T * (ring + 0.5f)))
             val dir = if ((ring.toInt() and 1) == 0) 1f else -1f
-            val dd = len(fr(rr) - 0.5f, (fr(ang(x, y) * n + p * dir) - 0.5f) * T * (ring + 0.5f) / n)
+            val dd = dotAt(fr(rr) - 0.5f, (fr(ang(x, y) * n + p * dir) - 0.5f) * T * (ring + 0.5f) / n, 0.18f + 0.15f * d)
             inside(dd, 0.18f + 0.15f * d)
         }
         s("Bokeh", GLOW, 0xFF0D0221, 0xFFF72585, 0xFFFFE5EC) { x, y, p, d, z ->
@@ -505,7 +547,7 @@ object BgStyles {
                 val ix = floor(xx).toInt(); val iy = floor(yy).toInt()
                 val hh = h(ix, iy, z + 5 + l)
                 val r = 0.12f + 0.2f * h(ix, iy, z + l)
-                val dd = len(fr(xx) - 0.5f - 0.12f * sin(T * (p + hh)), fr(yy) - 0.5f - 0.12f * cos(T * (p + hh)))
+                val dd = dotAt(fr(xx) - 0.5f - 0.12f * sin(T * (p + hh)), fr(yy) - 0.5f - 0.12f * cos(T * (p + hh)), r)
                 v = max(v, ss(r, r - 0.04f, dd) * (0.3f + 0.7f * sn(p + hh)))
             }
             v
@@ -515,9 +557,9 @@ object BgStyles {
     private fun grids() {
         s("Checkerboard", TWO, 0xFF000000, W, W) { x, y, p, d, z -> par(x + p, y + p) }
         s("Soft checker", GRAD, 0xFFFFC8DD, W, 0xFFBDE0FE) { x, y, p, d, z -> 0.5f + 0.5f * sin(T * (x * 0.5f + p)) * sin(T * y * 0.5f) }
-        s("Grid lines", TWO, 0xFF0F172A, 0xFF38BDF8, W) { x, y, p, d, z -> line(min(di(x + p), di(y)), 0.02f + 0.06f * d) }
+        s("Grid lines", TWO, 0xFF0F172A, 0xFF38BDF8, W) { x, y, p, d, z -> max(lineC(x + p, 0.02f + 0.06f * d, y), lineC(y, 0.02f + 0.06f * d, x + p)) }
         s("Blueprint", THREE, 0xFF0A3D91, 0xFF4F7CC4, 0xFFE6F0FF) { x, y, p, d, z ->
-            max(0.5f * line(min(di(x * 4f + 4f * p), di(y * 4f)), 0.04f), line(min(di(x + p), di(y)), 0.02f))
+            max(0.5f * max(lineC(x * 4f + 4f * p, 0.04f, y * 4f), lineC(y * 4f, 0.04f, x * 4f + 4f * p)), max(lineC(x + p, 0.02f, y), lineC(y, 0.02f, x + p)))
         }
         s("Tiles", THREE, 0xFF2B2B2B, 0xFFE9E3D5, 0xFFC9BBA2) { x, y, p, d, z ->
             val inT = inside(max(abs(fr(x) - 0.5f), abs(fr(y) - 0.5f)), 0.44f - 0.12f * d)
@@ -539,7 +581,7 @@ object BgStyles {
         s("Diamonds", TWO, 0xFF6A040F, 0xFFFFBA08, W) { x, y, p, d, z -> inside(abs(fr(x + p) - 0.5f) + abs(fr(y) - 0.5f), 0.3f + 0.15f * d) }
         s("Harlequin", THREE, 0xFF240046, 0xFFFFD60A, 0xFFE63946) { x, y, p, d, z ->
             val u = (x + y) * 0.7071f + 2f * p; val w = (x - y) * 0.7071f
-            val ln = line(min(di(u), di(w)), 0.025f)
+            val ln = max(lineC(u, 0.025f, w), lineC(w, 0.025f, u))
             par(u, w) * (1f - ln) + 0.5f * ln
         }
         s("Basketweave", TWO, 0xFF7F5539, 0xFFEDE0D4, W) { x, y, p, d, z ->
@@ -555,20 +597,20 @@ object BgStyles {
         s("Truchet arcs", TWO, 0xFF0B090A, 0xFFF5F3F4, W) { x, y, p, d, z ->
             var fx = fr(x); val fy = fr(y)
             if (fr(cellH(x, y, z) + p) > 0.5f) fx = 1f - fx
-            line(min(abs(len(fx, fy) - 0.5f), abs(len(1f - fx, 1f - fy) - 0.5f)), 0.04f + 0.08f * d)
+            max(lineS(len(fx, fy) - 0.5f, 0.04f + 0.08f * d, ang(fx, fy) * 4f), lineS(len(1f - fx, 1f - fy) - 0.5f, 0.04f + 0.08f * d, ang(1f - fx, 1f - fy) * 4f))
         }
         s("Truchet maze", TWO, 0xFF14213D, 0xFFE5E5E5, W) { x, y, p, d, z ->
             val xx = x * 1.5f; val yy = y * 1.5f
             val fx = fr(xx); val fy = fr(yy)
-            val dd = if (fr(cellH(xx, yy, z) + p) > 0.5f) abs(fx - fy) else abs(fx + fy - 1f)
-            line(dd * 0.7071f, 0.04f + 0.08f * d)
+            val dd = if (fr(cellH(xx, yy, z) + p) > 0.5f) fx - fy else fx + fy - 1f
+            lineS(dd * 0.7071f, 0.04f + 0.08f * d, fx)
         }
         s("Circuit board", THREE, 0xFF003B2B, 0xFF1FAB89, 0xFFC7F9CC) { x, y, p, d, z ->
             val xx = x * 1.5f; val yy = y * 1.5f
             val fx = fr(xx); val fy = fr(yy); val hh = cellH(xx, yy, z)
-            val dd = if (hh > 0.5f) abs(fx - fy) else abs(fx + fy - 1f)
-            val tr = line(dd * 0.7071f, 0.04f)
-            val pad = if (hh > 0.75f) inside(len(fx - 0.5f, fy - 0.5f), 0.12f) else 0f
+            val dd = if (hh > 0.5f) fx - fy else fx + fy - 1f
+            val tr = lineS(dd * 0.7071f, 0.04f, fx)
+            val pad = if (hh > 0.75f) inside(dotAt(fx - 0.5f, fy - 0.5f, 0.12f), 0.12f) else 0f
             max(tr * (0.5f + 0.5f * ss(0.85f, 0.95f, sn(hh - p))), pad)
         }
         s("Mosaic", CYCLE, 0xFF8338EC, 0xFFFF006E, 0xFFFFBE0B) { x, y, p, d, z ->
@@ -607,12 +649,12 @@ object BgStyles {
         }
         s("Op-art rings", TWO, 0xFF000000, W, W) { x, y, p, d, z -> sn(len(x, y) * 1.5f + 0.3f * sin(T * (ang(x, y) * 6f + p))) }
         s("Radar", GLOW, 0xFF001B0E, 0xFF2DC653, 0xFFB7EFC5) { x, y, p, d, z ->
-            max(fr(ang(x, y) - p).pow(10), 0.45f * line(di(len(x, y) * 1.2f), 0.02f))
+            max(fr(ang(x, y) - p).pow(10), 0.45f * lineC(len(x, y) * 1.2f, 0.02f, ang(x, y) * 8f))
         }
         s("Clock face", TWO, 0xFF1B263B, 0xFFE0E1DD, W) { x, y, p, d, z ->
             val r = len(x, y)
             val spoke = line(abs(fr(ang(x, y) * 12f) - 0.5f) * r * 0.5236f, 0.03f) * (if (r > 0.6f) 1f else 0f)
-            max(spoke, line(di(r * 0.8f + p), 0.02f))
+            max(spoke, lineC(r * 0.8f + p, 0.02f, ang(x, y) * 12f))
         }
         s("Sunbeams", GRAD, 0xFF003566, 0xFFFFC300, W) { x, y, p, d, z ->
             val yy = y + 3f; val a = ang(x, yy)
@@ -632,7 +674,7 @@ object BgStyles {
             fr(y * 0.5f + 0.25f * sin(T * (x * 0.35f + p)) + 0.1f * sin(T * (x * 0.9f - 2f * p)))
         }
         s("Sine lines", TWO, 0xFF0D1B2A, 0xFFFFD166, W) { x, y, p, d, z ->
-            line(di(y * 0.8f + (0.2f + 0.4f * d) * sin(T * (x * 0.35f + p))), 0.03f + 0.04f * d)
+            lineC(y * 0.8f + (0.2f + 0.4f * d) * sin(T * (x * 0.35f + p)), 0.03f + 0.04f * d, x)
         }
         s("Liquid", GRAD, 0xFF240046, 0xFF7B2CBF, 0xFF5EF38C) { x, y, p, d, z ->
             val q = flow(x * 0.4f, y * 0.4f, p, 1f, 0.5f, z, 3)
@@ -669,7 +711,7 @@ object BgStyles {
         }
         s("Crossing waves", TWO, 0xFF001D3D, 0xFFFFC300, W) { x, y, p, d, z ->
             val s1 = 0.3f * sin(T * (x * 0.3f + p))
-            max(line(di(y * 0.7f + s1), 0.03f), line(di(y * 0.7f - s1), 0.03f))
+            max(lineC(y * 0.7f + s1, 0.03f, x), lineC(y * 0.7f - s1, 0.03f, x))
         }
         s("Jelly", GRAD, 0xFF5A189A, 0xFFE0AAFF, W) { x, y, p, d, z ->
             sn(len(x, y) * 0.8f + flow(x * 0.5f, y * 0.5f, p, 0.5f, 0.5f, z, 3) * 1.5f - p)
@@ -718,7 +760,7 @@ object BgStyles {
         s("Ink blots", TWO, W, 0xFF111111, W) { x, y, p, d, z -> con(fbm(x * 0.5f, y * 0.5f, z, 4), 2f) + (sn(p) - 0.5f) * 0.4f + (d - 0.5f) * 0.4f }
         s("Dust", GLOW, 0xFF1A1423, 0xFF8E7DBE, 0xFFF1E3F3) { x, y, p, d, z ->
             val xx = x * 3f + p; val yy = y * 3f
-            val mote = if (cellH(xx, yy, z) > 0.7f) exp(-dotD(xx, yy) * 14f) else 0f
+            val mote = if (cellH(xx, yy, z) > 0.7f) exp(-dotD(xx, yy, 0.2f) * 14f) else 0f
             max(mote, 0.3f * fbm(x * 0.5f, y * 0.5f, z, 2))
         }
         s("Frost", GRAD, 0xFF0B2545, 0xFF8DA9C4, 0xFFEEF4ED) { x, y, p, d, z -> (1f - abs(fbm(x * 1.5f, y * 1.5f, z, 5) * 2f - 1f)).pow(3) + 0.08f * sn(p) }
@@ -840,7 +882,7 @@ object BgStyles {
             val q = T * p / 4f * (if (par(x, y) > 0.5f) 1f else -1f)
             inside(max(abs(lx * cos(q) - ly * sin(q)), abs(lx * sin(q) + ly * cos(q))), 0.18f + 0.12f * d)
         }
-        s("Rings", TWO, 0xFF0B090A, 0xFFF5CB5C, W) { x, y, p, d, z -> line(abs(dotD(x, y) - (0.1f + 0.25f * sn(p + cellH(x, y, z)))), 0.03f) }
+        s("Rings", TWO, 0xFF0B090A, 0xFFF5CB5C, W) { x, y, p, d, z -> line(abs(dotD(x, y, 0.1f + 0.25f * sn(p + cellH(x, y, z))) - (0.1f + 0.25f * sn(p + cellH(x, y, z)))), 0.03f) }
         s("Clovers", TWO, 0xFFE9F5DB, 0xFF2D6A4F, W) { x, y, p, d, z ->
             inside(len(abs(fr(x + p) - 0.5f) - 0.1f, abs(fr(y) - 0.5f) - 0.1f), 0.11f + 0.05f * d)
         }
@@ -881,18 +923,18 @@ object BgStyles {
             if (y <= 0.05f) 0.6f * exp(y * 1.5f)
             else {
                 val zz = 1.5f / y; val w = 0.03f + 0.01f * zz
-                max(max(line(di(x * zz * 0.5f), w), line(di(zz * 0.5f + p), w)) * cl(y), 0.6f * exp(-y * 3f))
+                max(max(lineC(x * zz * 0.5f, w, zz * 0.5f + p), lineC(zz * 0.5f + p, w, x * zz * 0.5f)) * cl(y), 0.6f * exp(-y * 3f))
             }
         }
         s("Comic burst", THREE, 0xFFFFE066, 0xFFFF6B6B, 0xFF1B1B1B) { x, y, p, d, z ->
             val ray = ss(0.45f, 0.55f, sn(ang(x, y) * 14f + p))
-            val dots = inside(dotD(x * 3f, y * 3f), 0.12f + 0.25f * cl(1f - len(x, y) * 0.3f))
+            val dots = dotIn(x * 3f, y * 3f, 0.12f + 0.25f * cl(1f - len(x, y) * 0.3f))
             max(ray * 0.5f, dots * 0.9f * (1f - ray))
         }
-        s("Pop art dots", TWO, 0xFF00B4D8, 0xFFFF006E, W) { x, y, p, d, z -> inside(dotD(x * 2f + 2f * p, y * 2f), 0.08f + 0.35f * cl(1f - len(x, y) * 0.3f)) }
+        s("Pop art dots", TWO, 0xFF00B4D8, 0xFFFF006E, W) { x, y, p, d, z -> dotIn(x * 2f + 2f * p, y * 2f, 0.08f + 0.35f * cl(1f - len(x, y) * 0.3f)) }
         s("Vaporwave", GRAD, 0xFF2D00F7, 0xFFFF71CE, 0xFF01CDFE) { x, y, p, d, z ->
             if (y < 0f) 0.6f + y * 0.2f
-            else { val zz = 1.2f / (y + 0.05f); 0.3f + 0.7f * max(line(di(x * zz * 0.4f), 0.05f), line(di(zz * 0.4f + p), 0.05f)) }
+            else { val zz = 1.2f / (y + 0.05f); 0.3f + 0.7f * max(lineC(x * zz * 0.4f, 0.05f, zz * 0.4f + p), lineC(zz * 0.4f + p, 0.05f, x * zz * 0.4f)) }
         }
         s("Memphis squiggles", CYCLE, W, 0xFFFF6392, 0xFF5AA9E6) { x, y, p, d, z ->
             val xx = x * 1.2f; val yy = y * 1.2f; val hh = cellH(xx, yy, z)
@@ -907,7 +949,7 @@ object BgStyles {
         }
         s("Disco", GLOW, 0xFF10002B, 0xFFC77DFF, W) { x, y, p, d, z ->
             val xx = x * 2f
-            exp(-dotD(xx, y * 2f) * 10f) * sn(p * 2f + cellH(xx, y * 2f, z))
+            exp(-dotD(xx, y * 2f, 0.2f) * 10f) * sn(p * 2f + cellH(xx, y * 2f, z))
         }
         s("Groovy", CYCLE, 0xFFF77F00, 0xFFD62828, 0xFFFCBF49) { x, y, p, d, z -> fr(len(x, y) * 0.5f + 0.25f * sin(T * (ang(x, y) * 5f + p))) }
         s("Tie-dye", CYCLE, 0xFF7400B8, 0xFF48BFE3, 0xFF80FFDB) { x, y, p, d, z ->
@@ -957,7 +999,7 @@ object BgStyles {
             val r = len(x, y) + 0.01f; val a = ang(x, y)
             val hh = h(floor(a * 90f).toInt(), 1, z)
             val q = fr(ln(r) * 0.8f + hh * 3f - p * (1 + (hh * 2f).toInt()))
-            q.pow(12) * line(abs(fr(a * 90f) - 0.5f), 0.25f) * cl(r * 0.6f)
+            q.pow(12) * lineS(fr(a * 90f) - 0.5f, 0.25f, -q) * cl(r * 0.6f)
         }
         s("Nebula clouds", GRAD, 0xFF03045E, 0xFF7209B7, 0xFFF72585) { x, y, p, d, z ->
             val a = flow(x * 0.35f, y * 0.35f, p, 0.3f, 0.1f, z, 5)
@@ -986,7 +1028,7 @@ object BgStyles {
             for (i in 0..5) {
                 val hh = h(i, 2, z)
                 val bx = 2.2f * sin(T * (p + hh) + i); val by = 1.6f * cos(T * (2f * p + hh * 2f) + i * 2f)
-                v += exp(-len(x - bx, y - by) * (2.5f - d)) * 0.5f
+                v += exp(-dotAt(x - bx, y - by, 0.5f) * (2.5f - d)) * 0.5f
             }
             v
         }
@@ -1021,7 +1063,7 @@ object BgStyles {
         }
         s("Hyperspace", GLOW, 0xFF000000, 0xFF4361EE, W) { x, y, p, d, z ->
             val r = len(x, y) + 0.05f
-            max(line(di(1.5f / r + 2f * p), 0.06f) * cl(r), line(abs(fr(ang(x, y) * 16f) - 0.5f), 0.04f) * cl(r * 0.8f))
+            max(lineC(1.5f / r + 2f * p, 0.06f, ang(x, y) * 16f) * cl(r), lineS(fr(ang(x, y) * 16f) - 0.5f, 0.04f, 1.5f / r + 2f * p) * cl(r * 0.8f))
         }
         s("Black hole", GRAD, 0xFF000000, 0xFFFF7B00, 0xFFFFF3B0) { x, y, p, d, z ->
             val r = len(x, y)
@@ -1031,7 +1073,7 @@ object BgStyles {
             val u = (x + y) * 0.7071f; val w = (x - y) * 0.7071f
             val hh = h(floor(w * 2f).toInt(), 7, z)
             val q = fr(u * 0.25f + hh * 5f - p * (1 + (hh * 2f).toInt()))
-            q.pow(16) * line(abs(fr(w * 2f) - 0.5f), 0.08f + 0.3f * q.pow(8))
+            q.pow(16) * lineS(fr(w * 2f) - 0.5f, 0.08f + 0.3f * q.pow(8), -q)
         }
         s("Moonlight", GRAD, 0xFF0B1D51, 0xFF725CAD, 0xFFFFF8E7) { x, y, p, d, z ->
             val dd = len(x - 1.2f, y + 1f)
@@ -1042,7 +1084,7 @@ object BgStyles {
             for (l in 0..1) {
                 val xx = x * (1f + l * 0.5f); val yy = y * (1f + l * 0.5f); val hh = cellH(xx, yy, z + l)
                 val ox = 0.5f + 0.3f * sin(T * (p + hh)); val oy = 0.5f + 0.3f * cos(T * (p + hh * 2f))
-                v = max(v, exp(-len(fr(xx) - ox, fr(yy) - oy) * 14f) * sn(p * 2f + hh * 4f))
+                v = max(v, exp(-dotAt(fr(xx) - ox, fr(yy) - oy, 0.12f) * 14f) * sn(p * 2f + hh * 4f))
             }
             v
         }
@@ -1052,7 +1094,7 @@ object BgStyles {
             for (j in -1..1) for (i in -1..1) {
                 val ci = ix + i; val cj = iy + j
                 val ax = ci + 0.2f + 0.6f * h(ci, cj, z); val ay = cj + 0.2f + 0.6f * h(ci, cj, z + 1)
-                v = max(v, exp(-len(x - ax, y - ay) * 18f) * (0.6f + 0.4f * sn(p + h(ci, cj, z + 2))))
+                v = max(v, exp(-dotAt(x - ax, y - ay, 0.1f) * 18f) * (0.6f + 0.4f * sn(p + h(ci, cj, z + 2))))
                 if (h(ci, cj, z + 3) > 0.5f) {
                     val bx = ci + 1.2f + 0.6f * h(ci + 1, cj, z); val by = cj + 0.2f + 0.6f * h(ci + 1, cj, z + 1)
                     v = max(v, 0.45f * line(segD(x, y, ax, ay, bx, by), 0.012f))

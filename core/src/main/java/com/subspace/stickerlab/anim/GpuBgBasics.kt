@@ -79,16 +79,16 @@ float ba_blobs(float x, float y, float p, float n, float size) {
     val BODIES: Map<String, String> = mapOf(
         // ---- basics (Solid and Flash are flat: not drawn by shaders) ----
         "Rainbow" to "return fr(x * 0.25 + p);",
-        "Stripes" to "return sn(x * 0.5 + p + 0.25);",
+        "Stripes" to "return band(x * 0.5 + p + 0.25, y * 0.5);",
         "Rays" to "return sn(ba_ang(x, y) * (4.0 + floor(d * 16.0 + 0.5)) + p);",
         "Checker" to "return cl(0.5 + 4.0 * sin(3.1415927 * (x + p)) * sin(3.1415927 * (y + p)));",
-        "Dots" to "return ba_in(dotD(x + p, y), 0.15 + 0.25 * d);",
+        "Dots" to "return dotIn(x + p, y, 0.15 + 0.25 * d);",
 
         // ---- stripes & lines ----
-        "Candy stripes" to "return sn((x + y) * 0.7 + p);",
-        "Pinstripes" to "return ba_ln(ba_di(x * 1.5 + p), 0.02 + 0.08 * d);",
-        "Wavy stripes" to "return sn(x + (0.15 + 0.35 * d) * sin(T * (y * 0.4 + p)));",
-        "Zigzag" to "return sn(y * 1.2 + (0.3 + 0.6 * d) * ba_tri(x) + p);",
+        "Candy stripes" to "return band((x + y) * 0.7 + p, (x - y) * 0.7);",
+        "Pinstripes" to "return lineC(x * 1.5 + p, 0.02 + 0.08 * d, y);",
+        "Wavy stripes" to "return band(x + (0.15 + 0.35 * d) * sin(T * (y * 0.4 + p)), y);",
+        "Zigzag" to "return band(y * 1.2 + (0.3 + 0.6 * d) * ba_tri(x) + p, x);",
         "Chevron" to "return fr(y * 0.6 + abs(fr(x * 0.5) - 0.5) * (0.6 + d) + p);",
         "Barber pole" to "return fr((x + y) * 0.35 + p);",
         "Gradient stripes" to "return fr(x * 0.5 + p);",
@@ -100,7 +100,7 @@ float ba_blobs(float x, float y, float p, float n, float size) {
         "Tartan" to """
     return (ba_tri(x * 1.2 + p) + ba_tri(y * 1.2) + 0.6 * ba_ln(ba_di(x * 4.0 + 4.0 * p), 0.06) + 0.6 * ba_ln(ba_di(y * 4.0), 0.06)) / 3.2;""",
         "Rainbow stripes" to "return fr(x * 0.4 + p);",
-        "Neon lines" to "return exp(-abs(fr(x * 0.7 + p) - 0.5) * (14.0 - 8.0 * d));",
+        "Neon lines" to "return lineG(fr(x * 0.7 + p) - 0.5, 14.0 - 8.0 * d, y);",
         "Ribbon waves" to "return fr(y * 0.4 + 0.35 * sin(T * (x * 0.25 + p)));",
         "Corduroy" to "return 0.7 * ba_tri(x * 3.0 + p) + 0.3 * flow(x * 3.0, y * 0.5, p, 0.0, 2.0, z, 3);",
         "Ticker tape" to """
@@ -109,7 +109,7 @@ float ba_blobs(float x, float y, float p, float n, float size) {
     return sn(x * (0.6 + hh) + n * p);""",
         "Cross hatch" to """
     float w = 0.03 + 0.07 * d;
-    return max(ba_ln(ba_di(x + y + p), w), ba_ln(ba_di(x - y), w));""",
+    return max(lineC(x + y + p, w, x - y), lineC(x - y, w, x + y + p));""",
         "Sound bars" to """
     float c = floor(x * 1.5); float hh = h(c, 5.0, z);
     float ht = 0.3 + 1.6 * sn(hh + p * (1.0 + floor(h(c, 6.0, z) * 3.0)));
@@ -119,12 +119,12 @@ float ba_blobs(float x, float y, float p, float n, float size) {
     return ba_par(xx, y * 2.0) < 0.5 ? 0.1 + 0.5 * ba_tri(y * 2.0) : 0.5 + 0.5 * ba_tri(xx);""",
         "Speed streaks" to """
     float r = floor(y * 4.0); float hh = h(r, 9.0, z); float n = 1.0 + floor(hh * 3.0);
-    return pow(fr(x * 0.3 + hh * 7.0 - n * p), 6.0) * ba_ln(abs(fr(y * 4.0) - 0.5), 0.25);""",
+    return pow(fr(x * 0.3 + hh * 7.0 - n * p), 6.0) * lineS(fr(y * 4.0) - 0.5, 0.25, n * p - x * 0.3 - hh * 7.0);""",
 
         // ---- dots & circles ----
-        "Polka dots" to "return ba_in(dotD(x + p, y), 0.12 + 0.25 * d);",
-        "Offset dots" to "return ba_in(dotD(x + 0.5 * mod(floor(y), 2.0) + p, y), 0.1 + 0.25 * d);",
-        "Halftone fade" to "return ba_in(dotD(x * 2.0, y * 2.0), 0.05 + 0.5 * sn(x * 0.12 + y * 0.05 + p));",
+        "Polka dots" to "return dotIn(x + p, y, 0.12 + 0.25 * d);",
+        "Offset dots" to "return dotIn(x + 0.5 * mod(floor(y), 2.0) + p, y, 0.1 + 0.25 * d);",
+        "Halftone fade" to "return dotIn(x * 2.0, y * 2.0, 0.05 + 0.5 * sn(x * 0.12 + y * 0.05 + p));",
         "Bubbles" to """
     float ix = floor(x); float iy0 = floor(y); float v = 0.0;
     for (int j = 0; j <= 1; j++) {
@@ -132,16 +132,16 @@ float ba_blobs(float x, float y, float p, float n, float size) {
         float hh = h(ix, iy, z); float q = fr(p + hh);
         float r = (0.1 + 0.2 * h(ix, iy, z + 3.0)) * sin(q * 3.1416);
         float bx = ix + 0.5 + 0.15 * sin(T * (2.0 * p + hh)); float by = iy + 1.0 - 1.6 * q;
-        float dd = len(x - bx, y - by);
+        float dd = dotAt(x - bx, y - by, r);
         v = max(v, exp(-abs(dd - r) * 30.0) + 0.6 * exp(-len(x - bx + r * 0.4, y - by + r * 0.4) * 25.0));
     }
     return v;""",
-        "Ring dots" to "return ba_ln(abs(dotD(x + p, y) - 0.28), 0.03 + 0.06 * d);",
-        "Pulse dots" to "return ba_in(dotD(x, y), 0.06 + 0.34 * sn(p + cellH(x, y, z)));",
+        "Ring dots" to "return ba_ln(abs(dotD(x + p, y, 0.28) - 0.28), 0.03 + 0.06 * d);",
+        "Pulse dots" to "return dotIn(x, y, 0.06 + 0.34 * sn(p + cellH(x, y, z)));",
         "Confetti dots" to """
     float xx = x * 1.5; float yy = y * 1.5; float hh = cellH(xx, yy, z);
-    return ba_in(dotD(xx, yy), 0.15 + 0.2 * hh) * (0.2 + 0.75 * fr(hh + p));""",
-        "Concentric rings" to "return sn(len(x, y) * 1.2 - p);",
+    return dotIn(xx, yy, 0.15 + 0.2 * hh) * (0.2 + 0.75 * fr(hh + p));""",
+        "Concentric rings" to "return band(len(x, y) * 1.2 - p, ang(x, y) * 8.0);",
         "Target" to "return fr(len(x, y) * 0.6 - p);",
         "Ripples" to """
     float r = len(x, y);
@@ -150,13 +150,13 @@ float ba_blobs(float x, float y, float p, float n, float size) {
         "Moiré rings" to """
     float o = 0.8 * sin(T * p);
     return (sn(len(x - o, y) * 2.5) + sn(len(x + o, y) * 2.5)) * 0.5;""",
-        "Glow grid dots" to "return exp(-dotD(x, y) * (12.0 - 8.0 * d)) * (0.55 + 0.45 * sn(p + cellH(x, y, z)));",
+        "Glow grid dots" to "return exp(-dotD(x, y, 0.2) * (12.0 - 8.0 * d)) * (0.55 + 0.45 * sn(p + cellH(x, y, z)));",
         "Scallops" to """
     float yy = y * 1.4 + 2.0 * p; float row = floor(yy);
     float xx = x + 0.5 * mod(row, 2.0);
     return fr(len(xx - floor(xx) - 0.5, yy - row) * 1.6);""",
         "Spheres" to """
-    float k = cl(1.0 - dotD(x + p, y) * 2.4);
+    float k = cl(1.0 - dotD(x + p, y, 0.2) * 2.4);
     if (k <= 0.0) return 0.0;
     return sqrt(k) * (0.6 + 0.4 * cl(1.0 - len(fr(x + p) - 0.38, fr(y) - 0.38) * 3.0));""",
         "Snowfall" to """
@@ -170,7 +170,7 @@ float ba_blobs(float x, float y, float p, float n, float size) {
             float hh = h(ix, iy, z + fl); float q = fr(p * (1.0 + fl) + hh);
             float fx = ix + 0.2 + 0.6 * h(ix, iy, z + 13.0 + fl) + 0.1 * sin(T * (p + hh));
             float fy = iy + 0.5 + 1.2 * q;
-            v = max(v, exp(-len(xx - fx, yy - fy) * (18.0 + 10.0 * fl)) * sin(q * 3.1416));
+            v = max(v, exp(-dotAt(xx - fx, yy - fy, 0.12) * (18.0 + 10.0 * fl)) * sin(q * 3.1416));
         }
     }
     return v;""",
@@ -188,7 +188,7 @@ float ba_blobs(float x, float y, float p, float n, float size) {
     float rr = len(x, y) * 1.3; float ring = floor(rr);
     float n = max(1.0, floor(T * (ring + 0.5) + 0.5));
     float dir = mod(ring, 2.0) < 0.5 ? 1.0 : -1.0;
-    float dd = len(fr(rr) - 0.5, (fr(ba_ang(x, y) * n + p * dir) - 0.5) * T * (ring + 0.5) / n);
+    float dd = dotAt(fr(rr) - 0.5, (fr(ba_ang(x, y) * n + p * dir) - 0.5) * T * (ring + 0.5) / n, 0.18 + 0.15 * d);
     return ba_in(dd, 0.18 + 0.15 * d);""",
         "Bokeh" to """
     float v = 0.0;
@@ -198,7 +198,7 @@ float ba_blobs(float x, float y, float p, float n, float size) {
         float ix = floor(xx); float iy = floor(yy);
         float hh = h(ix, iy, z + 5.0 + fl);
         float r = 0.12 + 0.2 * h(ix, iy, z + fl);
-        float dd = len(fr(xx) - 0.5 - 0.12 * sin(T * (p + hh)), fr(yy) - 0.5 - 0.12 * cos(T * (p + hh)));
+        float dd = dotAt(fr(xx) - 0.5 - 0.12 * sin(T * (p + hh)), fr(yy) - 0.5 - 0.12 * cos(T * (p + hh)), r);
         v = max(v, ss(r, r - 0.04, dd) * (0.3 + 0.7 * sn(p + hh)));
     }
     return v;""",
@@ -206,8 +206,8 @@ float ba_blobs(float x, float y, float p, float n, float size) {
         // ---- grids & tiles ----
         "Checkerboard" to "return ba_par(x + p, y + p);",
         "Soft checker" to "return 0.5 + 0.5 * sin(T * (x * 0.5 + p)) * sin(T * y * 0.5);",
-        "Grid lines" to "return ba_ln(min(ba_di(x + p), ba_di(y)), 0.02 + 0.06 * d);",
-        "Blueprint" to "return max(0.5 * ba_ln(min(ba_di(x * 4.0 + 4.0 * p), ba_di(y * 4.0)), 0.04), ba_ln(min(ba_di(x + p), ba_di(y)), 0.02));",
+        "Grid lines" to "return max(lineC(x + p, 0.02 + 0.06 * d, y), lineC(y, 0.02 + 0.06 * d, x + p));",
+        "Blueprint" to "return max(0.5 * max(lineC(x * 4.0 + 4.0 * p, 0.04, y * 4.0), lineC(y * 4.0, 0.04, x * 4.0 + 4.0 * p)), max(lineC(x + p, 0.02, y), lineC(y, 0.02, x + p)));",
         "Tiles" to """
     float inT = ba_in(max(abs(fr(x) - 0.5), abs(fr(y) - 0.5)), 0.44 - 0.12 * d);
     return inT * (fr(cellH(x, y, z) + p) > 0.5 ? 0.5 : 1.0);""",
@@ -225,7 +225,7 @@ float ba_blobs(float x, float y, float p, float n, float size) {
         "Diamonds" to "return ba_in(abs(fr(x + p) - 0.5) + abs(fr(y) - 0.5), 0.3 + 0.15 * d);",
         "Harlequin" to """
     float u = (x + y) * 0.7071 + 2.0 * p; float w = (x - y) * 0.7071;
-    float k = ba_ln(min(ba_di(u), ba_di(w)), 0.025);
+    float k = max(lineC(u, 0.025, w), lineC(w, 0.025, u));
     return ba_par(u, w) * (1.0 - k) + 0.5 * k;""",
         "Basketweave" to """
     float xx = x + 4.0 * p;
@@ -238,18 +238,18 @@ float ba_blobs(float x, float y, float p, float n, float size) {
         "Truchet arcs" to """
     float fx = fr(x); float fy = fr(y);
     if (fr(cellH(x, y, z) + p) > 0.5) fx = 1.0 - fx;
-    return ba_ln(min(abs(len(fx, fy) - 0.5), abs(len(1.0 - fx, 1.0 - fy) - 0.5)), 0.04 + 0.08 * d);""",
+    return max(lineS(len(fx, fy) - 0.5, 0.04 + 0.08 * d, ang(fx, fy) * 4.0), lineS(len(1.0 - fx, 1.0 - fy) - 0.5, 0.04 + 0.08 * d, ang(1.0 - fx, 1.0 - fy) * 4.0));""",
         "Truchet maze" to """
     float xx = x * 1.5; float yy = y * 1.5;
     float fx = fr(xx); float fy = fr(yy);
-    float dd = fr(cellH(xx, yy, z) + p) > 0.5 ? abs(fx - fy) : abs(fx + fy - 1.0);
-    return ba_ln(dd * 0.7071, 0.04 + 0.08 * d);""",
+    float dd = fr(cellH(xx, yy, z) + p) > 0.5 ? fx - fy : fx + fy - 1.0;
+    return lineS(dd * 0.7071, 0.04 + 0.08 * d, fx);""",
         "Circuit board" to """
     float xx = x * 1.5; float yy = y * 1.5;
     float fx = fr(xx); float fy = fr(yy); float hh = cellH(xx, yy, z);
-    float dd = hh > 0.5 ? abs(fx - fy) : abs(fx + fy - 1.0);
-    float tr = ba_ln(dd * 0.7071, 0.04);
-    float pad = hh > 0.75 ? ba_in(len(fx - 0.5, fy - 0.5), 0.12) : 0.0;
+    float dd = hh > 0.5 ? fx - fy : fx + fy - 1.0;
+    float tr = lineS(dd * 0.7071, 0.04, fx);
+    float pad = hh > 0.75 ? ba_in(dotAt(fx - 0.5, fy - 0.5, 0.12), 0.12) : 0.0;
     return max(tr * (0.5 + 0.5 * ss(0.85, 0.95, sn(hh - p))), pad);""",
         "Mosaic" to """
     float3 o = ba_vor(x, y, p, z, 0.1);
@@ -280,11 +280,11 @@ float ba_blobs(float x, float y, float p, float n, float size) {
     float rc = 2.2 * abs(cos((2.0 + floor(d * 5.0)) * ba_at(y, x) + T * p));
     return exp(-abs(len(x, y) - rc) * 5.0);""",
         "Op-art rings" to "return sn(len(x, y) * 1.5 + 0.3 * sin(T * (ba_ang(x, y) * 6.0 + p)));",
-        "Radar" to "return max(pow(fr(ba_ang(x, y) - p), 10.0), 0.45 * ba_ln(ba_di(len(x, y) * 1.2), 0.02));",
+        "Radar" to "return max(pow(fr(ba_ang(x, y) - p), 10.0), 0.45 * lineC(len(x, y) * 1.2, 0.02, ang(x, y) * 8.0));",
         "Clock face" to """
     float r = len(x, y);
     float spoke = ba_ln(abs(fr(ba_ang(x, y) * 12.0) - 0.5) * r * 0.5236, 0.03) * (r > 0.6 ? 1.0 : 0.0);
-    return max(spoke, ba_ln(ba_di(r * 0.8 + p), 0.02));""",
+    return max(spoke, lineC(r * 0.8 + p, 0.02, ang(x, y) * 12.0));""",
         "Sunbeams" to """
     float yy = y + 3.0; float a = ba_ang(x, yy);
     return sn(a * 40.0 + p + 0.3 * sin(T * (a * 7.0 - p))) * cl(1.3 - len(x, yy) * 0.2);""",
@@ -297,7 +297,7 @@ float ba_blobs(float x, float y, float p, float n, float size) {
 
         // ---- waves & flow ----
         "Ocean waves" to "return fr(y * 0.5 + 0.25 * sin(T * (x * 0.35 + p)) + 0.1 * sin(T * (x * 0.9 - 2.0 * p)));",
-        "Sine lines" to "return ba_ln(ba_di(y * 0.8 + (0.2 + 0.4 * d) * sin(T * (x * 0.35 + p))), 0.03 + 0.04 * d);",
+        "Sine lines" to "return lineC(y * 0.8 + (0.2 + 0.4 * d) * sin(T * (x * 0.35 + p)), 0.03 + 0.04 * d, x);",
         "Liquid" to """
     float q = flow(x * 0.4, y * 0.4, p, 1.0, 0.5, z, 3);
     return flow(x * 0.4 + q * (1.0 + 2.0 * d), y * 0.4 + q, p, -0.5, 1.0, z + 5.0, 3);""",
@@ -321,7 +321,7 @@ float ba_blobs(float x, float y, float p, float n, float size) {
     return v * v * 1.4;""",
         "Crossing waves" to """
     float s1 = 0.3 * sin(T * (x * 0.3 + p));
-    return max(ba_ln(ba_di(y * 0.7 + s1), 0.03), ba_ln(ba_di(y * 0.7 - s1), 0.03));""",
+    return max(lineC(y * 0.7 + s1, 0.03, x), lineC(y * 0.7 - s1, 0.03, x));""",
         "Jelly" to "return sn(len(x, y) * 0.8 + flow(x * 0.5, y * 0.5, p, 0.5, 0.5, z, 3) * 1.5 - p);",
         "Tide" to "return fr(y * 0.4 + 0.2 * sin(T * (x * 0.3 + p)) + 0.5 * sn(p));",
         "Wind" to "return pow(ba_tri(y * 2.0 + flow(x * 0.2, y * 0.4, p, 2.0, 0.0, z, 3) * 3.0), 8.0);",
@@ -353,7 +353,7 @@ float ba_blobs(float x, float y, float p, float n, float size) {
         "Ink blots" to "return ba_con(fbm(x * 0.5, y * 0.5, z, 4), 2.0) + (sn(p) - 0.5) * 0.4 + (d - 0.5) * 0.4;",
         "Dust" to """
     float xx = x * 3.0 + p; float yy = y * 3.0;
-    float mote = cellH(xx, yy, z) > 0.7 ? exp(-dotD(xx, yy) * 14.0) : 0.0;
+    float mote = cellH(xx, yy, z) > 0.7 ? exp(-dotD(xx, yy, 0.2) * 14.0) : 0.0;
     return max(mote, 0.3 * fbm(x * 0.5, y * 0.5, z, 2));""",
         "Frost" to "return pow(max(1.0 - abs(fbm(x * 1.5, y * 1.5, z, 5) * 2.0 - 1.0), 0.0), 3.0) + 0.08 * sn(p);",
         "Glitch blocks" to """
@@ -450,7 +450,7 @@ float ba_blobs(float x, float y, float p, float n, float size) {
     float lx = fr(x) - 0.5; float ly = fr(y) - 0.5;
     float q = T * p / 4.0 * (ba_par(x, y) > 0.5 ? 1.0 : -1.0);
     return ba_in(max(abs(lx * cos(q) - ly * sin(q)), abs(lx * sin(q) + ly * cos(q))), 0.18 + 0.12 * d);""",
-        "Rings" to "return ba_ln(abs(dotD(x, y) - (0.1 + 0.25 * sn(p + cellH(x, y, z)))), 0.03);",
+        "Rings" to "return ba_ln(abs(dotD(x, y, 0.1 + 0.25 * sn(p + cellH(x, y, z))) - (0.1 + 0.25 * sn(p + cellH(x, y, z)))), 0.03);",
         "Clovers" to "return ba_in(len(abs(fr(x + p) - 0.5) - 0.1, abs(fr(y) - 0.5) - 0.1), 0.11 + 0.05 * d);",
         "Arrows" to """
     float lx = fr(x * 1.2 + p) - 0.5; float ly = fr(y * 1.2) - 0.5;
@@ -481,16 +481,16 @@ float ba_blobs(float x, float y, float p, float n, float size) {
         "Retro grid" to """
     if (y <= 0.05) return 0.6 * exp(y * 1.5);
     float zz = 1.5 / y; float w = 0.03 + 0.01 * zz;
-    return max(max(ba_ln(ba_di(x * zz * 0.5), w), ba_ln(ba_di(zz * 0.5 + p), w)) * cl(y), 0.6 * exp(-y * 3.0));""",
+    return max(max(lineC(x * zz * 0.5, w, zz * 0.5 + p), lineC(zz * 0.5 + p, w, x * zz * 0.5)) * cl(y), 0.6 * exp(-y * 3.0));""",
         "Comic burst" to """
     float ray = ss(0.45, 0.55, sn(ba_ang(x, y) * 14.0 + p));
-    float dots = ba_in(dotD(x * 3.0, y * 3.0), 0.12 + 0.25 * cl(1.0 - len(x, y) * 0.3));
+    float dots = dotIn(x * 3.0, y * 3.0, 0.12 + 0.25 * cl(1.0 - len(x, y) * 0.3));
     return max(ray * 0.5, dots * 0.9 * (1.0 - ray));""",
-        "Pop art dots" to "return ba_in(dotD(x * 2.0 + 2.0 * p, y * 2.0), 0.08 + 0.35 * cl(1.0 - len(x, y) * 0.3));",
+        "Pop art dots" to "return dotIn(x * 2.0 + 2.0 * p, y * 2.0, 0.08 + 0.35 * cl(1.0 - len(x, y) * 0.3));",
         "Vaporwave" to """
     if (y < 0.0) return 0.6 + y * 0.2;
     float zz = 1.2 / (y + 0.05);
-    return 0.3 + 0.7 * max(ba_ln(ba_di(x * zz * 0.4), 0.05), ba_ln(ba_di(zz * 0.4 + p), 0.05));""",
+    return 0.3 + 0.7 * max(lineC(x * zz * 0.4, 0.05, zz * 0.4 + p), lineC(zz * 0.4 + p, 0.05, x * zz * 0.4));""",
         "Memphis squiggles" to """
     float xx = x * 1.2; float yy = y * 1.2; float hh = cellH(xx, yy, z);
     float lx = fr(xx) - 0.5; float ly = fr(yy) - 0.5; float q = hh * T;
@@ -502,7 +502,7 @@ float ba_blobs(float x, float y, float p, float n, float size) {
     return ba_par(x * k * 2.0, y * k * 2.0);""",
         "Disco" to """
     float xx = x * 2.0;
-    return exp(-dotD(xx, y * 2.0) * 10.0) * sn(p * 2.0 + cellH(xx, y * 2.0, z));""",
+    return exp(-dotD(xx, y * 2.0, 0.2) * 10.0) * sn(p * 2.0 + cellH(xx, y * 2.0, z));""",
         "Groovy" to "return fr(len(x, y) * 0.5 + 0.25 * sin(T * (ba_ang(x, y) * 5.0 + p)));",
         "Tie-dye" to "return fr(ba_ang(x, y) * 2.0 + len(x, y) * 0.35 + 0.3 * fbm(x * 0.8, y * 0.8, z, 3) - p);",
         "8-bit sky" to """
@@ -529,7 +529,7 @@ float ba_blobs(float x, float y, float p, float n, float size) {
     float r = len(x, y) + 0.01; float a = ba_ang(x, y);
     float hh = h(floor(a * 90.0), 1.0, z);
     float q = fr(log(r) * 0.8 + hh * 3.0 - p * (1.0 + floor(hh * 2.0)));
-    return pow(q, 12.0) * ba_ln(abs(fr(a * 90.0) - 0.5), 0.25) * cl(r * 0.6);""",
+    return pow(q, 12.0) * lineS(fr(a * 90.0) - 0.5, 0.25, -q) * cl(r * 0.6);""",
         "Nebula clouds" to """
     float a = flow(x * 0.35, y * 0.35, p, 0.3, 0.1, z, 5);
     return a * a * 1.8;""",
@@ -554,7 +554,7 @@ float ba_blobs(float x, float y, float p, float n, float size) {
         float fi = float(i);
         float hh = h(fi, 2.0, z);
         float bx = 2.2 * sin(T * (p + hh) + fi); float by = 1.6 * cos(T * (2.0 * p + hh * 2.0) + fi * 2.0);
-        v += exp(-len(x - bx, y - by) * (2.5 - d)) * 0.5;
+        v += exp(-dotAt(x - bx, y - by, 0.5) * (2.5 - d)) * 0.5;
     }
     return v;""",
         "Lens flare" to """
@@ -582,7 +582,7 @@ float ba_blobs(float x, float y, float p, float n, float size) {
         "Neon grid" to "return exp(-min(ba_di(x), ba_di(y)) * (18.0 - 10.0 * d)) * (0.6 + 0.4 * sn(p + (floor(x) + floor(y)) * 0.13));",
         "Hyperspace" to """
     float r = len(x, y) + 0.05;
-    return max(ba_ln(ba_di(1.5 / r + 2.0 * p), 0.06) * cl(r), ba_ln(abs(fr(ba_ang(x, y) * 16.0) - 0.5), 0.04) * cl(r * 0.8));""",
+    return max(lineC(1.5 / r + 2.0 * p, 0.06, ang(x, y) * 16.0) * cl(r), lineS(fr(ba_ang(x, y) * 16.0) - 0.5, 0.04, 1.5 / r + 2.0 * p) * cl(r * 0.8));""",
         "Black hole" to """
     float r = len(x, y);
     if (r < 0.7) return 0.0;
@@ -591,14 +591,14 @@ float ba_blobs(float x, float y, float p, float n, float size) {
     float u = (x + y) * 0.7071; float w = (x - y) * 0.7071;
     float hh = h(floor(w * 2.0), 7.0, z);
     float q = fr(u * 0.25 + hh * 5.0 - p * (1.0 + floor(hh * 2.0)));
-    return pow(q, 16.0) * ba_ln(abs(fr(w * 2.0) - 0.5), 0.08 + 0.3 * pow(q, 8.0));""",
+    return pow(q, 16.0) * lineS(fr(w * 2.0) - 0.5, 0.08 + 0.3 * pow(q, 8.0), -q);""",
         "Fireflies" to """
     float v = 0.0;
     for (int l = 0; l <= 1; l++) {
         float fl = float(l);
         float xx = x * (1.0 + fl * 0.5); float yy = y * (1.0 + fl * 0.5); float hh = cellH(xx, yy, z + fl);
         float ox = 0.5 + 0.3 * sin(T * (p + hh)); float oy = 0.5 + 0.3 * cos(T * (p + hh * 2.0));
-        v = max(v, exp(-len(fr(xx) - ox, fr(yy) - oy) * 14.0) * sn(p * 2.0 + hh * 4.0));
+        v = max(v, exp(-dotAt(fr(xx) - ox, fr(yy) - oy, 0.12) * 14.0) * sn(p * 2.0 + hh * 4.0));
     }
     return v;""",
         "Constellations" to """
@@ -607,7 +607,7 @@ float ba_blobs(float x, float y, float p, float n, float size) {
         for (int i = -1; i <= 1; i++) {
             float ci = ix + float(i); float cj = iy + float(j);
             float ax = ci + 0.2 + 0.6 * h(ci, cj, z); float ay = cj + 0.2 + 0.6 * h(ci, cj, z + 1.0);
-            v = max(v, exp(-len(x - ax, y - ay) * 18.0) * (0.6 + 0.4 * sn(p + h(ci, cj, z + 2.0))));
+            v = max(v, exp(-dotAt(x - ax, y - ay, 0.1) * 18.0) * (0.6 + 0.4 * sn(p + h(ci, cj, z + 2.0))));
             if (h(ci, cj, z + 3.0) > 0.5) {
                 float bx = ci + 1.2 + 0.6 * h(ci + 1.0, cj, z); float by = cj + 0.2 + 0.6 * h(ci + 1.0, cj, z + 1.0);
                 v = max(v, 0.45 * ba_ln(ba_segD(x, y, ax, ay, bx, by), 0.012));

@@ -381,12 +381,15 @@ fun GenReg.borderFxC() {
         val a = p("amount")
         val c1 = col("main"); val c2 = col("accent")
         val o = FloatArray(4)
+        val ownPath = Path()
         for (i in 0 until cnt) {
             txPt(frame, hash(i, 1, st) * perim, z * hash(i, 2, st).pow(pw), o)
             val dot = fade(if (hash(i, 4, st) < p("mix")) c2 else c1, a * (0.6f + 0.4f * hash(i, 5, st)))
             val s = rr * (0.5f + hash(i, 3, st))
             val x = o[0]; val y = o[1]
-            when (i("shape")) {
+            val own = com.subspace.stickerlab.data.ParamPick.of(p("shape"))
+            if (own != null) { fill(p, dot); OwnShape.path(ownPath, own, x, y, s * 1.4f); c.drawPath(ownPath, p) }
+            else when (i("shape")) {
                 1 -> { fill(p, dot); c.drawRect(x - s, y - s, x + s, y + s, p) }
                 // dashes point into the picture
                 2 -> { stroke(p, dot, s * 0.9f); c.drawLine(x - o[2] * s * 2f, y - o[3] * s * 2f, x + o[2] * s * 2f, y + o[3] * s * 2f, p) }
@@ -429,6 +432,7 @@ fun GenReg.borderFxC() {
         val gain = 0.45f + p("dot") * 0.4f
         val shape = i("shape")
         val toAccent = p("fade")
+        val own = com.subspace.stickerlab.data.ParamPick.of(p("shape"))
         // drifting moves whole grid pitches per loop, along the grid
         val off = if (sp == 0) 0f else fr(sp * t) * pit
         val diamond = Path()
@@ -445,7 +449,8 @@ fun GenReg.borderFxC() {
                     if (r > 0.6f) {
                         val dot = fade(if (toAccent > 0f) mix(c1, c2, toAccent * (1f - e)) else c1, a)
                         fill(p, dot)
-                        if (shape == 0) c.drawCircle(x, y, r, p)
+                        if (own != null) { OwnShape.path(diamond, own, x, y, r * 1.1f); c.drawPath(diamond, p) }
+                        else if (shape == 0) c.drawCircle(x, y, r, p)
                         else if (shape == 4) { stroke(p, dot, r * 0.45f); c.drawCircle(x, y, r * 0.8f, p) }
                         else {
                             val s = c.save()

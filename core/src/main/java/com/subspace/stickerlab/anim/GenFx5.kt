@@ -337,7 +337,7 @@ fun GenReg.fifthFx() {
                     if (A(v) < 60) continue
                     val lx = (x1 % s + 0.5f) / s - 0.5f; val ly = (y % s + 0.5f) / s - 0.5f
                     val rr = (0.08f + 0.42f * sqrt(lum(v))) * ds
-                    val e = sm(0.06f, -0.06f, CellShapes.sd(shape, lx, ly, rr))
+                    val e = sm(0.06f, -0.06f, CellShapes.sdOf(shape, lx, ly, rr))
                     val dot = if (one) dc else withA(sat(v, 1.25f), 255)
                     dst[y * w + x] = if (dk) mix(board, dot, e) else fade(dot, e)
                 }

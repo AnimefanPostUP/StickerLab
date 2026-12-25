@@ -960,6 +960,8 @@ object ModSpecs {
                 ch("cutout", "Cut to a shape", 0, "No", "Circle", "Rounded square", "Star", "Heart", "Hexagon", "Particle shape", "Element"),
                 hidden("cutShape", 0f, 9999f, 6f, ParamKind.INT),
                 f("cutSize", "Shape size", 0.2f, 1.5f, 0.9f, TrackHint.WIDTH).copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
+                *(ShapePicks.dots { com.subspace.stickerlab.anim.BgPicks.hasDots(it("style").toInt()) } +
+                    ShapePicks.lines { com.subspace.stickerlab.anim.BgPicks.hasLines(it("style").toInt()) }).toTypedArray(),
                 f("cutTurn", "Shape turn", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°").copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
             ),
             listOf(col("c1", "Color 1", 0xFF1B1B3A), col("c2", "Color 2", 0xFFFF4D8D), col("c3", "Color 3", 0xFFFFFFFF)),
@@ -1270,7 +1272,7 @@ object ModSpecs {
                 ParamSpec("taper", "Line shape", 0f, 2f, 0f, ParamKind.CHOICE, listOf("Wide outside", "Wide inside", "Pointed both ends"), visible = { k -> Math.round(k("mode")) == 0 }),
                 ParamSpec("reverse", "Run the other way", 0f, 1f, 0f, ParamKind.BOOL, visible = { k -> Math.round(k("mode")) != 0 }),
                 n("seed", "Seed", 0, 99, 0, TrackHint.PLAIN),
-            ),
+            ) + ShapePicks.lines(),
             listOf(col("color", "Line color", 0xFF000000), col("color2", "Every other line (alpha 0 = same)", 0x00000000)),
             blend = ModBlend.BEHIND, anchorLabel = "Focus point",
             description = "Manga speed / focus lines; a speed effect. Free = horizontal lines turned by the rotation.",

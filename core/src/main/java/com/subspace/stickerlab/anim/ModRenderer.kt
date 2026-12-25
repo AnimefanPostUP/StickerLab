@@ -20,6 +20,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.graphics.Typeface
+import com.subspace.stickerlab.data.ParamPick
 import com.subspace.stickerlab.data.Curves
 import com.subspace.stickerlab.data.Gradients
 import com.subspace.stickerlab.data.AnchorMode
@@ -1475,7 +1476,7 @@ abstract class Effects(val w: Int, val h: Int) {
             on = true, pattern = pat, colorA = m.c("a"), colorB = m.c("b"),
             speed = m.i("speed"), scale = m.p("scale"), angle = m.p("angle"), opacity = 1f,
         )
-        Patterns.paint(bd, ctx.unit.roundToInt().coerceAtLeast(1), ctx.t, paint)
+        Patterns.paint(bd, ctx.unit.roundToInt().coerceAtLeast(1), ctx.t, paint, ParamPick.of(m.p("dotShape")), ParamPick.of(m.p("lineLook")), m.p("lineWide"))
         val ctr = anchorOr(ctx, m, PointF(w / 2f, h / 2f))
         shiftShader(paint, ctr.x - w / 2f, ctr.y - h / 2f)
         val turn = m.p("turn"); val stretch = m.p("stretch")
@@ -1744,6 +1745,8 @@ abstract class Effects(val w: Int, val h: Int) {
         // the lines are laid out in the frame (without a camera: in the whole layer)
         val box = if (v == null) RectF(0f, 0f, w.toFloat(), h.toFloat()) else ctx.frame
         val path = Path()
+        // a trail texture in place of the plain lines
+        val trail = ParamPick.of(m.p("lineLook")); val wide = m.p("lineWide") * 1.5f
         when (val mode = m.i("mode")) {
             0 -> {
                 val rng = Rng(seed)
@@ -1759,6 +1762,18 @@ abstract class Effects(val w: Int, val h: Int) {
                     var end = outer
                     if (far > outer) { wd *= (far - r0) / (outer - r0).coerceAtLeast(1f); end = far }
                     val ca = cos(ang); val sa = sin(ang)
+                    if (trail != null) {
+                        val c1 = if (i % 2 == 1) col2 else col
+                        fun x(r: Float) = ctr.x + ca * r
+                        fun y(r: Float) = ctr.y + sa * r
+                        // its head at the wide end
+                        when (taper) {
+                            1 -> trailLine(c, trail, x(r0), y(r0), x(end), y(end), c1) { wd * wide * (1f - it) }
+                            2 -> { val mid = r0 + (min(end, box.width()) - r0) * 0.45f; val k = ((mid - r0) / (end - r0).coerceAtLeast(1f)).coerceIn(0.01f, 0.99f); trailLine(c, trail, x(r0), y(r0), x(end), y(end), c1) { wd * wide * (if (it < k) it / k else (1f - it) / (1f - k)) } }
+                            else -> trailLine(c, trail, x(end), y(end), x(r0), y(r0), c1) { wd * wide * (1f - it) }
+                        }
+                        continue
+                    }
                     path.reset()
                     fun move(r: Float, side: Float) = path.moveTo(ctr.x + ca * r - sa * side, ctr.y + sa * r + ca * side)
                     fun line(r: Float, side: Float) = path.lineTo(ctr.x + ca * r - sa * side, ctr.y + sa * r + ca * side)
@@ -1813,7 +1828,11 @@ abstract class Effects(val w: Int, val h: Int) {
                         val k1 = if (seen == null) 0 else floor((aHi - start) / pass).toInt()
                         for (k in k0..k1) {
                             val s = a0 + start + k * pass
-                            if (horizontal) c.drawRect(s, q - wd / 2, s + len, q + wd / 2, paint)
+                            if (trail != null) {
+                                // its head in front, the way the line runs
+                                val h = if (runs > 0) s else s + len; val e = if (runs > 0) s + len else s
+                                if (horizontal) trailLine(c, trail, h, q, e, q, paint.color) { wd * wide } else trailLine(c, trail, q, h, q, e, paint.color) { wd * wide }
+                            } else if (horizontal) c.drawRect(s, q - wd / 2, s + len, q + wd / 2, paint)
                             else c.drawRect(q - wd / 2, s, q + wd / 2, s + len, paint)
                         }
                     }

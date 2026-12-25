@@ -433,7 +433,7 @@ half4 main(float2 p) {
 
     // ---- StylizeFx ---------------------------------------------------------------------------------
 
-    private const val HALFTONE = HEAD + """
+    private val HALFTONE = HEAD + """
 uniform float cs;
 uniform float kind;
 uniform float keep;
@@ -444,7 +444,10 @@ uniform float2 ctr;
 uniform float grid;
 uniform float gain;
 uniform float flip;
-""" + CellShapes.AGSL + """
+""" + CellShapes.AGSL_OF + ShapeField.AGSL_TRAIL + """
+uniform float lineOn;
+uniform float lineWide;
+float onTrail(float dk, float s, float along) { return trailAt(along, s / max(min(max(dk, 0.0) * 0.9 * lineWide, 0.5), 0.001)); }
 // darkness at a cell center: ch < 0 = 1 - brightness, 0..3 = C, M, Y, K
 float darkOf(float px, float py, float ch) {
     float4 v = pxc(floor(px), floor(py));
@@ -460,18 +463,20 @@ float darkAt(float px, float py, float ch) { return darkOf(px, py, ch) * gain; }
 float cover(float x, float y, float ang, float ch) {
     float r = radians(ang); float co = cos(r); float si = sin(r);
     float u = ((x - ctr.x) * co + (y - ctr.y) * si) / cs; float v = (-(x - ctr.x) * si + (y - ctr.y) * co) / cs;
-    if (kind > 11.5) {
+    if (kind > 11.5 && kind < 50.0) {
         float ru = length(float2(u, v));
         float cr = floor(ru) + 0.5;
         float k = ru > 0.0 ? cr / ru : 0.0;
         float dk = darkAt(ctr.x + (u * k * co - v * k * si) * cs, ctr.y + (u * k * si + v * k * co) * cs, ch);
+        if (lineOn > 0.5) return onTrail(dk, ru - cr, (u == 0.0 && v == 0.0 ? 0.0 : atan(v, u) / 6.2831855) * max(1.0, floor(cr * 1.5)));
         return clamp((dk * 0.5 - abs(ru - cr)) * cs + 0.5, 0.0, 1.0);
     }
-    if (kind > 10.5) {
+    if (kind > 10.5 && kind < 50.0) {
         float v2 = v - 0.3 * sin(u * 1.5707964);
         float wu = floor(u) + 0.5; float wv = floor(v2) + 0.5;
         float vv = wv + 0.3 * sin(wu * 1.5707964);
         float dk = darkAt(ctr.x + (wu * co - vv * si) * cs, ctr.y + (wu * si + vv * co) * cs, ch);
+        if (lineOn > 0.5) return onTrail(dk, v2 - wv, u * 0.25);
         return clamp((dk * 0.5 - abs(v2 - wv)) * cs + 0.5, 0.0, 1.0);
     }
     float cu = floor(u) + 0.5; float cv = floor(v) + 0.5;
@@ -481,11 +486,12 @@ float cover(float x, float y, float ang, float ch) {
         cu = floor(u - shift) + 0.5 + shift; cv = (row + 0.5) * 0.866;
     }
     float dark = darkAt(ctr.x + (cu * co - cv * si) * cs, ctr.y + (cu * si + cv * co) * cs, ch);
+    if (abs(kind - 1.0) < 0.5 && lineOn > 0.5) return onTrail(dark, v - cv, u * 0.25);
     if (abs(kind - 1.0) < 0.5) return clamp((dark * 0.5 - abs(v - cv)) * cs + 0.5, 0.0, 1.0);
     float rd = sqrt(max(dark, 0.0)) * 0.71;
-    float shape = kind > 2.5 ? kind - 2.0 : 0.0;
+    float shape = kind > 50.0 ? kind : (kind > 2.5 ? kind - 2.0 : 0.0);
     if (shape > 0.5 && rd < 0.02) return 0.0;
-    return clamp(-cellSd(shape, u - cu, v - cv, rd) * cs + 0.5, 0.0, 1.0);
+    return clamp(-cellSdOf(shape, u - cu, v - cv, rd) * cs + 0.5, 0.0, 1.0);
 }
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
@@ -1029,7 +1035,9 @@ half4 main(float2 p) {
         setFloatUniform("rad", r); setFloatUniform("ex", e)
     }
 
-    fun halftone(cs: Float, kind: Int, keep: Boolean, ink: Int, paper: Int, ang: Float, cx: Float, cy: Float, grid: Int, gain: Float, flip: Boolean, w: Int, h: Int) = mk("halftone", w, h) {
+    fun halftone(cs: Float, kind: Int, keep: Boolean, ink: Int, paper: Int, ang: Float, cx: Float, cy: Float, grid: Int, gain: Float, flip: Boolean, line: Int?, wide: Float, w: Int, h: Int) = mk("halftone", w, h) {
+        ShapeField.setShape(this, com.subspace.stickerlab.data.ParamPick.of(kind.toFloat())); ShapeField.setTrail(this, line)
+        setFloatUniform("lineOn", b(line != null)); setFloatUniform("lineWide", wide)
         setFloatUniform("gain", gain); setFloatUniform("flip", b(flip))
         setFloatUniform("grid", grid.toFloat())
         setFloatUniform("cs", cs); setFloatUniform("kind", kind.toFloat()); setFloatUniform("keep", b(keep))

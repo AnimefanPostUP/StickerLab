@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.anim
 
+import kotlin.math.atan2
+import com.subspace.stickerlab.data.ParamPick
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
@@ -19,6 +21,10 @@ import kotlin.math.sqrt
 
 // ---- Halftone --------------------------------------------------------------------------------------
 
+/** The coverage of a halftone line drawn as trail [t]: [s] cells from its middle, [along] textures along it, wider the darker. */
+private fun onTrail(t: FloatArray, dark: Float, s: Float, along: Float, wide: Float) =
+    ShapeField.trailAt(t, along, s / minOf(dark.coerceAtLeast(0f) * 0.9f * wide, 0.5f).coerceAtLeast(1e-3f))
+
 fun Effects.halftone(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val cs = 3f + m.p("size") * 0.05f * ctx.unit
     val kind = m.i("kind")
@@ -28,10 +34,13 @@ fun Effects.halftone(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val cx = ctx.center.x; val cy = ctx.center.y
     val grid = m.i("grid")
     // kinds 3..10 are the cell shapes, 11 wavy lines, 12 concentric circles
-    val shape = if (kind in 3..10) kind - 2 else CellShapes.CIRCLE
-    val offsetRows = grid == 1 && kind != 1 && kind != 2 && kind < 11
+    val shape = if (kind in 3..10) kind - 2 else if (kind >= ParamPick.BASE) kind else CellShapes.CIRCLE
+    val offsetRows = grid == 1 && kind != 1 && kind != 2 && (kind < 11 || kind >= ParamPick.BASE)
+    // its lines as a trail texture
+    val line = if (kind == 1 || kind == 11 || kind == 12) ParamPick.of(m.p("lineLook")) else null
+    val trail = line?.let { ShapeField.trail(it) }; val wide = m.p("lineWide")
     val gain = m.p("gain"); val flip = m.p("flip") > 0.5f
-    if (this is GpuEffects) GpuPixelOps.halftone(cs, kind, keep, ink, paper, baseAng, cx, cy, grid, gain, flip, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
+    if (this is GpuEffects) GpuPixelOps.halftone(cs, kind, keep, ink, paper, baseAng, cx, cy, grid, gain, flip, line, wide, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         // coverage 0..1 of a screen at [ang] for darkness [dark] at the pixel
         fun cover(x: Float, y: Float, ang: Float, darkOf: (Float, Float) -> Float): Float {
@@ -43,6 +52,7 @@ fun Effects.halftone(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
                 val cr = floor(ru) + 0.5f
                 val k = if (ru > 0f) cr / ru else 0f
                 val dark = darkAt(cx + (u * k * co - v * k * si) * cs, cy + (u * k * si + v * k * co) * cs)
+                if (trail != null) return onTrail(trail, dark, ru - cr, atan2(v, u) / TAU * maxOf(1f, floor(cr * 1.5f)), wide)
                 return ((dark * 0.5f - abs(ru - cr)) * cs + 0.5f).coerceIn(0f, 1f)
             }
             if (kind == 11) {
@@ -50,6 +60,7 @@ fun Effects.halftone(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
                 val cu = floor(u) + 0.5f; val cv = floor(v2) + 0.5f
                 val vv = cv + 0.3f * sin(cu * 1.5707964f)
                 val dark = darkAt(cx + (cu * co - vv * si) * cs, cy + (cu * si + vv * co) * cs)
+                if (trail != null) return onTrail(trail, dark, v2 - cv, u * 0.25f, wide)
                 return ((dark * 0.5f - abs(v2 - cv)) * cs + 0.5f).coerceIn(0f, 1f)
             }
             var cu = floor(u) + 0.5f; var cv = floor(v) + 0.5f
@@ -61,13 +72,14 @@ fun Effects.halftone(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
             // the cell's center back in the picture
             val px = cx + (cu * co - cv * si) * cs; val py = cy + (cu * si + cv * co) * cs
             val dark = darkAt(px, py)
-            return if (kind == 1) {
+            return if (kind == 1 && trail != null) onTrail(trail, dark, v - cv, u * 0.25f, wide)
+            else if (kind == 1) {
                 val half = dark * 0.5f
                 ((half - abs(v - cv)) * cs + 0.5f).coerceIn(0f, 1f)
             } else {
                 val rad = sqrt(dark) * 0.71f
                 if (shape != CellShapes.CIRCLE && rad < 0.02f) 0f
-                else (-CellShapes.sd(shape, u - cu, v - cv, rad) * cs + 0.5f).coerceIn(0f, 1f)
+                else (-CellShapes.sdOf(shape, u - cu, v - cv, rad) * cs + 0.5f).coerceIn(0f, 1f)
             }
         }
         for (y in 0 until h) for (x in 0 until w) {

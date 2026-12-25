@@ -220,6 +220,7 @@ float len(float x, float y) { return sqrt(x * x + y * y); }
 float h(float a, float b, float s) { return hsh(a, b, s); }
 float cellH(float x, float y, float s) { return hsh(floor(x), floor(y), s); }
 float dotD(float x, float y) { return len(fr(x) - 0.5, fr(y) - 0.5); }
+float ang(float x, float y) { return (x == 0.0 && y == 0.0) ? 0.5 : atan(y, x) / T + 0.5; }
 float fbm(float x, float y, float s, int oct) {
     float sum = 0.0; float amp = 0.5; float f = 1.0; float tot = 0.0;
     for (int i = 0; i < 8; i++) {
@@ -239,6 +240,26 @@ float flow(float x, float y, float p, float dx, float dy, float s, int oct) {
     return cl(0.5 + (v - 0.5) / sqrt((1.0 - q) * (1.0 - q) + q * q));
 }
 """
+
+    /** The dots and lines of [BgStyles] ([BgStyles.dotAt] and on) as they are; or [shape]: as a particle shape, [trail]: as a trail texture. */
+    private fun looks(shape: Boolean, trail: Boolean) =
+        (if (shape) ShapeField.AGSL_SHAPE + "float dotAt(float x, float y, float r) { return r + ownCell(x, y, r); }\n"
+        else "float dotAt(float x, float y, float r) { return len(x, y); }\n") + """
+float dotD(float x, float y, float r) { return dotAt(fr(x) - 0.5, fr(y) - 0.5, r); }
+float dotIn(float x, float y, float r) { return cl(0.5 + (r - dotD(x, y, r)) * 6.0); }
+""" + (if (trail) ShapeField.AGSL_TRAIL + """
+uniform float trailWide;
+float trailOn(float s, float hw, float along) { return trailAt(along, s / max(min(hw * trailWide, 0.5), 0.001)); }
+float lineS(float s, float w, float along) { return trailOn(s, w * 2.5, along); }
+float lineC(float u, float w, float along) { return trailOn(fr(u + 0.5) - 0.5, w * 2.5, along); }
+float lineG(float s, float k, float along) { return trailOn(s, 1.6 / k, along); }
+float band(float u, float along) { return trailOn(fr(u + 0.25) - 0.5, 0.3, along); }
+""" else """
+float lineS(float s, float w, float along) { return cl(0.5 + (w - abs(s)) * 12.0); }
+float lineC(float u, float w, float along) { return cl(0.5 + (w - (0.5 - abs(fr(u) - 0.5))) * 12.0); }
+float lineG(float s, float k, float along) { return exp(-abs(s) * k); }
+float band(float u, float along) { return sn(u); }
+""")
 
     /** The palettes of [BgStyles.color]: value 0..1 → straight color. */
     private const val PALETTE = """
@@ -308,8 +329,8 @@ half4 main(float2 q) {
         listOf("" to BODIES, GpuBgBasics.EXTRA to GpuBgBasics.BODIES, GpuBgMore.EXTRA to GpuBgMore.BODIES, GpuBgExtra.EXTRA to GpuBgExtra.BODIES)
     }
 
-    private fun source(extra: String, body: String) =
-        LIB + extra + "\n" + PALETTE + "float field(float x, float y, float p, float d, float z) {" + body + "\n}\n" + MAIN
+    private fun source(extra: String, body: String, shape: Boolean = false, trail: Boolean = false) =
+        LIB + looks(shape, trail) + extra + "\n" + PALETTE + "float field(float x, float y, float p, float d, float z) {" + body + "\n}\n" + MAIN
 
     /** Full shader sources by style index, made once. */
     private val sources: Map<Int, String> by lazy {
@@ -327,6 +348,15 @@ half4 main(float2 q) {
 
     fun has(style: Int) = style in sources
 
+    private val picked = java.util.concurrent.ConcurrentHashMap<Int, String>()
+
+    /** [style]'s source with its dots as a shape and / or its lines as a trail; null = not ported. */
+    fun pickedSource(style: Int, shape: Boolean, trail: Boolean): String? {
+        val name = BgStyles.get(style).name
+        val (extra, bodies) = SETS.lastOrNull { name in it.second } ?: return null
+        return picked.getOrPut(style * 4 + (if (shape) 1 else 0) + (if (trail) 2 else 0)) { source(extra, bodies.getValue(name), shape, trail) }
+    }
+
     /**
      * Style [style] as a shader in layer pixels (see [BgStyles.render] for the settings): the
      * field centered on ([cx], [cy]) with [unit] pixels per frame side; null = not ported.
@@ -334,12 +364,15 @@ half4 main(float2 q) {
     fun shader(
         style: Int, cx: Float, cy: Float, unit: Float, t: Float, speed: Int,
         scale: Float, angle: Float, detail: Float, soft: Float, seed: Int, c1: Int, c2: Int, c3: Int,
+        shape: Int? = null, trail: Int? = null, wide: Float = 1f,
     ): RuntimeShader? {
-        val src = sources[style] ?: return null
+        val src = (if (shape == null && trail == null) sources[style] else pickedSource(style, shape != null, trail != null)) ?: return null
         val st = BgStyles.get(style)
         if (st.flat) return null
         val rad = Math.toRadians(angle.toDouble())
         return GpuPorts.make("background ${st.name}", src) {
+            if (shape != null) ShapeField.setShape(this, shape)
+            if (trail != null) { ShapeField.setTrail(this, trail); setFloatUniform("trailWide", wide) }
             setFloatUniform("center", cx, cy)
             // cells across the frame's short side: 12 (small) … 1 (large), as in renderInto
             setFloatUniform("kcell", 12f * kotlin.math.exp(-2.5f * scale.coerceIn(0f, 1f)) / unit.coerceAtLeast(1f))

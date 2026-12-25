@@ -25,7 +25,7 @@ val RAINBOW = IntArray(13) { i -> Color.HSVToColor(floatArrayOf((i * 30f) % 360f
  */
 object Patterns {
     /** A paint whose shader draws pattern [b] at loop time [t] over a [size]² frame. */
-    fun paint(b: BackdropSettings, size: Int, t: Float, paint: Paint = Paint(Paint.ANTI_ALIAS_FLAG)): Paint {
+    fun paint(b: BackdropSettings, size: Int, t: Float, paint: Paint = Paint(Paint.ANTI_ALIAS_FLAG), dotShape: Int? = null, line: Int? = null, wide: Float = 1f): Paint {
         paint.reset()
         paint.isAntiAlias = true
         paint.isFilterBitmap = true
@@ -45,7 +45,7 @@ object Patterns {
             }
             Pattern.STRIPES -> {
                 val period = s * (0.05f + b.scale * 0.35f)
-                paint.shader = stripes(
+                paint.shader = if (line != null) trails(line, wide, b, period, b.speed * t * period, s) else stripes(
                     intArrayOf(b.colorA, b.colorA, b.colorB, b.colorB), floatArrayOf(0f, 0.5f, 0.5f, 1f),
                     period, b.angle, b.speed * t * period, s,
                 )
@@ -70,7 +70,7 @@ object Patterns {
                 paint.shader = sweep
             }
             Pattern.CHECKER -> paint.shader = tile(cached("c", b) { checkerTile(b.colorA, b.colorB) }, s * (0.04f + b.scale * 0.2f) * 2, b, t)
-            Pattern.DOTS -> paint.shader = tile(cached("d", b) { dotsTile(b.colorA, b.colorB) }, s * (0.06f + b.scale * 0.3f), b, t)
+            Pattern.DOTS -> paint.shader = tile(cached("d$dotShape/", b) { dotsTile(b.colorA, b.colorB, dotShape) }, s * (0.06f + b.scale * 0.3f), b, t)
         }
         paint.alpha = (paint.alpha * alpha / 255f).roundToInt()
         return paint
@@ -90,6 +90,26 @@ object Patterns {
             postTranslate(ox, oy)
         })
         return g
+    }
+
+    /** [stripes] of the pattern's two colors, the second drawn as trail texture [id] ([wide] times half a period). */
+    private fun trails(id: Int, wide: Float, b: BackdropSettings, period: Float, shift: Float, size: Float): Shader {
+        val n = 64
+        val w = (0.6f * wide).coerceAtMost(1f)
+        val tile = cached("t$id/$w/", b) {
+            val bmp = Bitmap.createBitmap(TrailTextures.W, n, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp); c.drawColor(b.colorA)
+            val p = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = android.graphics.PorterDuffColorFilter(b.colorB, android.graphics.PorterDuff.Mode.SRC_IN) }
+            c.drawBitmap(TrailTextures.bitmap(id), null, android.graphics.RectF(0f, n / 2f * (1f - w), TrailTextures.W.toFloat(), n / 2f * (1f + w)), p)
+            bmp
+        }
+        val sh = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        sh.setLocalMatrix(Matrix().apply {
+            // the texture runs along the stripes (upright at angle 0), its shape kept
+            setScale(period / n, period / n); postRotate(90f); postTranslate(shift, 0f)
+            postRotate(b.angle, size / 2, size / 2)
+        })
+        return sh
     }
 
     private fun tile(tile: Bitmap, cell: Float, b: BackdropSettings, t: Float): Shader {
@@ -126,12 +146,19 @@ object Patterns {
         return bmp
     }
 
-    private fun dotsTile(a: Int, b: Int): Bitmap {
-        val n = 64
+    private fun dotsTile(a: Int, b: Int, shape: Int?): Bitmap {
+        val n = if (shape == null) 64 else 256
         val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(a)
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = b }
+        if (shape != null) {
+            val path = android.graphics.Path(OwnShape.outline(shape)); val bb = android.graphics.RectF().also { path.computeBounds(it, true) }
+            val k = n * 0.2f * 2f / max(bb.width(), bb.height()).coerceAtLeast(1e-3f)
+            path.transform(Matrix().apply { setTranslate(-bb.centerX(), -bb.centerY()); postScale(k, k); postTranslate(n / 4f, n / 4f) })
+            c.drawPath(path, p); c.translate(n / 2f, n / 2f); c.drawPath(path, p)
+            return bmp
+        }
         c.drawCircle(n / 4f, n / 4f, n * 0.16f, p)
         c.drawCircle(n * 3 / 4f, n * 3 / 4f, n * 0.16f, p)
         return bmp

@@ -45,6 +45,20 @@ object ShapePicks {
             "COMET_FLYBY METEOR_SHOWER METEOR_STRIKE FIREWORKS PLANE_SQUADRON LENS_DROPS",
     )
 
+    /** Key of the added "Line look" of patterns made of lines, and of how wide the picked texture is. */
+    const val LINE_KEY = "lineLook"
+    const val LINE_WIDE = "lineWide"
+
+    /** The line settings of a pattern whose lines can have a trail texture; [where] = when it has lines. */
+    fun lines(where: (key: (String) -> Float) -> Boolean = { true }) = listOf(
+        ParamSpec(LINE_KEY, "Line look", 0f, 0f, 0f, ParamKind.CHOICE, listOf("Its own"), visible = where, pick = ParamPick.TRAIL),
+        ParamSpec(LINE_WIDE, "Line width", 0.3f, 4f, 1f, track = TrackHint.WIDTH, format = "×%.2f", visible = { k -> where(k) && ParamPick.of(k(LINE_KEY)) != null }),
+    )
+
+    /** The shape setting of a pattern whose dots can be a particle shape; [where] = when it has dots. */
+    fun dots(where: (key: (String) -> Float) -> Boolean) =
+        listOf(ParamSpec("dotShape", "Dot shape", 0f, 0f, 0f, ParamKind.CHOICE, listOf("Its own"), visible = where, pick = ParamPick.SHAPE))
+
     private fun types(s: String) = s.split(' ').map { ModType.valueOf(it) }.toSet()
 
     private val asked: Map<ModType, Pair<String, String>> = buildMap {
@@ -53,6 +67,10 @@ object ShapePicks {
         for (t in types(ONLY_HEARTS)) put(t, SHAPE_KEY to "heart")
         for (t in types(ONLY_STARS)) put(t, SHAPE_KEY to "star")
         put(ModType.TEXT_SPARKLE, "shape" to "")
+        // dot screens and boards ([com.subspace.stickerlab.anim.CellShapes.sdOf])
+        put(ModType.HALFTONE, "kind" to ""); put(ModType.LED, "look" to ""); put(ModType.DOT_MATRIX, "shape" to "")
+        for (t in types("BORDER_TEX_STIPPLE BORDER_TEX_HALFTONE")) put(t, "shape" to "")
+        put(ModType.BORDER_PAT_POLKA, "shape" to "heart")
     }
 
     private val picks = java.util.concurrent.ConcurrentHashMap<ModType, Pick>()

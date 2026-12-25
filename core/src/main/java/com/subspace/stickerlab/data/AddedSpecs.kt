@@ -39,7 +39,7 @@ object AddedSpecs {
             f("share", "Time inverted", 0.05f, 0.95f, 0.5f, TrackHint.STROBE),
             ch("kind", "Inverts", 0, "All colors", "Only light and dark (keeps the hues)"),
         ),
-        ModType.PATTERN to listOf(f("turn", "Turn the pattern", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"), f("stretch", "Stretch", 0.2f, 5f, 1f, TrackHint.WIDTH, "×%.1f")),
+        ModType.PATTERN to listOf(f("turn", "Turn the pattern", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"), f("stretch", "Stretch", 0.2f, 5f, 1f, TrackHint.WIDTH, "×%.1f")) + ShapePicks.dots { k -> Math.round(k("pattern")) == Pattern.DOTS.ordinal } + ShapePicks.lines { k -> Math.round(k("pattern")) == Pattern.STRIPES.ordinal },
         ModType.POSTERIZE to listOf(
             f("bias", "Darker ↔ lighter steps", -1f, 1f, 0f, TrackHint.EXPOSURE),
             ch("by", "Steps in", 0, "Every color", "Brightness (keeps the hues)"),
@@ -67,7 +67,7 @@ object AddedSpecs {
         ModType.RIPPLE to listOf(f("phase", "Rings start at", 0f, 1f, 0f, TrackHint.PLAIN)),
         ModType.INFINITE_ZOOM to listOf(f("size", "Size", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("dim", "Smaller ones fade", 0f, 1f, 0f, TrackHint.OPACITY)),
         // ---- stylize and the others of the second set
-        ModType.HALFTONE to listOf(f("gain", "Dot size", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), b("flip", "Ink on the light parts", false).copy(visible = { k -> Math.round(k("kind")) != 2 })),
+        ModType.HALFTONE to listOf(f("gain", "Dot size", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), b("flip", "Ink on the light parts", false).copy(visible = { k -> Math.round(k("kind")) != 2 })) + ShapePicks.lines { k -> Math.round(k("kind")) in listOf(1, 11, 12) },
         ModType.DITHER to listOf(f("strength", "Dither strength", 0f, 2f, 1f, TrackHint.NOISE, "×%.1f"), f("bias", "Darker ↔ lighter", -0.5f, 0.5f, 0f, TrackHint.EXPOSURE)),
         ModType.RETRO_PALETTE to listOf(f("strength", "Dither strength", 0.2f, 4f, 1f, TrackHint.NOISE, "×%.1f").copy(visible = { k -> k("dither") > 0.5f })),
         ModType.EMBOSS to listOf(ch("profile", "Bevel edge", 0, "Round", "Straight", "Hollow").copy(visible = { k -> Math.round(k("kind")) == 1 })),

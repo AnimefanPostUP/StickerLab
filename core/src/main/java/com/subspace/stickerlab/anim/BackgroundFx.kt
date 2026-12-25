@@ -9,6 +9,7 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Shader
 import com.subspace.stickerlab.data.ModSpecs
+import com.subspace.stickerlab.data.ParamPick
 import com.subspace.stickerlab.data.VisualMod
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -22,6 +23,11 @@ import kotlin.math.sin
  */
 fun Effects.backgroundFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val st = BgStyles.get(m.i("style"))
+    // its dots as a particle shape, its lines as a trail texture (only where the style has them)
+    val style = m.i("style")
+    val shape = if (BgPicks.hasDots(style)) ParamPick.of(m.p("dotShape")) else null
+    val trail = if (BgPicks.hasLines(style)) ParamPick.of(m.p("lineLook")) else null
+    val wide = m.p("lineWide")
     val fr = ctx.frame
     val unit = min(fr.width(), fr.height()).coerceAtLeast(1f)
     val res = min(unit, BgStyles.MAX_RES.toFloat())
@@ -35,7 +41,7 @@ fun Effects.backgroundFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     // ported to the GPU: computed there for every pixel at full size, no picture made on the CPU
     val gpu = if (this is GpuEffects) GpuBgStyles.shader(
         m.i("style").coerceIn(0, BgStyles.size - 1), ctr.x, ctr.y, unit, ctx.t, m.i("speed"),
-        m.p("scale"), m.p("angle"), m.p("detail"), m.p("soft"), m.i("seed"), m.c("c1"), m.c("c2"), m.c("c3"),
+        m.p("scale"), m.p("angle"), m.p("detail"), m.p("soft"), m.i("seed"), m.c("c1"), m.c("c2"), m.c("c3"), shape, trail, wide,
     ) else null
     val cutout = m.i("cutout")
     // exact distortions: the pattern itself is the result, computed wherever later effects look
@@ -47,7 +53,7 @@ fun Effects.backgroundFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     } else {
         val bmp = BgStyles.render(
             st, rw, rh, ctr.x * k, ctr.y * k, res, ctx.t, m.i("speed"),
-            m.p("scale"), m.p("angle"), m.p("detail"), m.p("soft"), m.i("seed"), m.c("c1"), m.c("c2"), m.c("c3"),
+            m.p("scale"), m.p("angle"), m.p("detail"), m.p("soft"), m.i("seed"), m.c("c1"), m.c("c2"), m.c("c3"), shape, trail, wide,
         )
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
         c.drawBitmap(bmp, null, all, paint)

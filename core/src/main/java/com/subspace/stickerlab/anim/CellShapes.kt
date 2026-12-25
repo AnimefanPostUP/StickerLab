@@ -26,6 +26,9 @@ object CellShapes {
 
     private const val SEG = 1.2566371f
 
+    /** [sd] of cell shape [shape], or from [ParamPick.BASE][com.subspace.stickerlab.data.ParamPick] on of that particle shape. */
+    fun sdOf(shape: Int, x: Float, y: Float, r: Float): Float = if (shape < com.subspace.stickerlab.data.ParamPick.BASE) sd(shape, x, y, r) else ShapeField.sd(ShapeField.field(shape - com.subspace.stickerlab.data.ParamPick.BASE), x, y, r)
+
     /** Distance of ([x], [y]) (from the cell's center, y down) to the edge of [shape]; below 0 inside. */
     fun sd(shape: Int, x: Float, y: Float, r: Float): Float {
         val ax = abs(x); val ay = abs(y)
@@ -59,6 +62,9 @@ object CellShapes {
             else -> sqrt(x * x + y * y) - r
         }
     }
+
+    /** `cellSdOf` = [sdOf]; the shader also needs [ShapeField.setShape]. */
+    val AGSL_OF get() = AGSL + ShapeField.AGSL_SHAPE + "float cellSdOf(float sh, float x, float y, float r) { return sh > 99.5 ? ownCell(x, y, r) : cellSd(sh, x, y, r); }\n"
 
     const val AGSL = """
 float cellSd(float sh, float x, float y, float r) {
