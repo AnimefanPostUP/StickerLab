@@ -41,6 +41,7 @@ internal val particleVariants: List<FxFamily> = listOf(
         v("Star sparks", FIREWORKS, "shape" to 1, "size" to 0.6),
         v("Heart sparks", FIREWORKS, "shape" to 2, "sparks" to 24, colors = mapOf("color" to 0xFFFF4D8D)),
         v("Streaks", FIREWORKS, "shape" to 3, "sparks" to 36, "size" to 0.7),
+        v("Heart bursts", FIREWORKS, "pattern" to 3, "sparks" to 30, "gravity" to 0.1),
         v("Gold show", FIREWORKS, "count" to 10, "sparks" to 30, colors = mapOf("color" to 0xFFFFC94A)),
         v("Single pop", FIREWORK_POP),
     ),
@@ -48,6 +49,7 @@ internal val particleVariants: List<FxFamily> = listOf(
         BUBBLES,
         v("Fizz", BUBBLES, "count" to 45, "size" to 0.1, "speed" to 2),
         v("Big slow", BUBBLES, "count" to 6, "size" to 1.0),
+        v("Sinking", BUBBLES, "dir" to 1),
         v("Rising from it", RISING_BUBBLES),
         v("Foam", SOAP_FOAM),
     ),
@@ -149,6 +151,7 @@ internal val particleVariants: List<FxFamily> = listOf(
     family(
         CODE_RAIN,
         v("Dense", DIGITAL_RAIN_HEAVY),
+        v("Binary", CODE_RAIN, "glyphs" to 1, "count" to 30),
         v("Red alert", CODE_RAIN, "count" to 40, "speed" to 2, colors = mapOf("color" to 0xFFFF3040)),
     ),
     family(

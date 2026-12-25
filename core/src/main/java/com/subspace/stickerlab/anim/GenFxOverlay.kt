@@ -17,7 +17,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlin.math.sqrt
 
 private val CONFETTI_MARKS = intArrayOf(MarkShapes.DOT, MarkShapes.STAR, MarkShapes.HEART, MarkShapes.TRIANGLE, MarkShapes.DIAMOND, MarkShapes.SNOWFLAKE)
 
@@ -171,7 +170,8 @@ fun GenReg.overlayFx() {
                 val x = fr0.left + hash(k, 3) * fr0.width()
                 val y = fr0.top + fr(hash(k, 4) + q * q) * fr0.height()
                 if (run && q > 0.05f && trail > 0f) { stroke(p, 0x40FFFFFF, r * 0.6f); c.drawLine(x, y - q * q * fr0.height() * 0.6f * trail, x, y, p) }
-                fill(p, tint); c.drawOval(x - r, y - r * long, x + r, y + r * long, p)
+                fill(p, tint)
+                if (long == 1f) c.drawCircle(x, y, r, p) else c.drawOval(x - r, y - r * long, x + r, y + r * long, p)
                 stroke(p, 0x70FFFFFF, max(1f, r * 0.12f)); c.drawArc(x - r, y - r * long, x + r, y + r * long, 20f, 120f, false, p)
                 fill(p, 0xDDFFFFFF.toInt()); c.drawCircle(x - r * 0.35f, y - r * 0.35f, r * 0.18f, p)
             }
@@ -218,9 +218,10 @@ fun GenReg.overlayFx() {
         listOf(f("amount", "Bar height", 0f, 0.4f, 0.12f, TrackHint.WIDTH), speed("Breathes", 0, 4, 0),
             ch("sides", "Bars", 0, "Top and bottom", "Left and right", "All around", "Top only", "Bottom only"), f("soft", "Soft edge", 0f, 1f, 0f, TrackHint.SOFTNESS)),
         draw { c, p ->
-            val fr0 = frame; val grow = amt * (if (sp == 0) 1f else 0.6f + 0.4f * pulse())
+            val fr0 = frame
             val sides = i("sides"); val soft = p("soft"); val cc = col("color")
-            val bh = fr0.height() * grow; val bw = fr0.width() * grow
+            val k = if (sp == 0) 1f else 0.6f + 0.4f * pulse()
+            val bh = fr0.height() * amt * k; val bw = fr0.width() * amt * k
             // a bar from the frame's edge (x0, y0)-(x1, y1) fading out toward (fx, fy)
             fun bar(l: Float, top: Float, r: Float, bottom: Float, x0: Float, y0: Float, fx: Float, fy: Float) {
                 fill(p, cc)

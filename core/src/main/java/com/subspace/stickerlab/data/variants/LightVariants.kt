@@ -10,6 +10,7 @@ internal val lightVariants: List<FxFamily> = listOf(
     family(
         GLOW,
         v("Rainbow", RAINBOW_GLOW),
+        v("Two-color ring", RAINBOW_GLOW, "mode" to 1, "bands" to 2),
         v("Aura waves", AURA),
         v("Soft breathing", AURA_BREATH),
         v("Double halo", DOUBLE_HALO),
@@ -90,6 +91,7 @@ internal val lightVariants: List<FxFamily> = listOf(
         v("Stained spill", GLASS_SPILL),
         v("Stained window", WINDOW_GLOW),
         v("Disco sweep", DISCO_LIGHTS),
+        v("Disco circle", DISCO_LIGHTS, "move" to 1, "count" to 6),
     ),
     family(
         NEON_FLICKER,
