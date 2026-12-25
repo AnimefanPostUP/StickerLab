@@ -152,9 +152,9 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     float2 d = float2(x + 0.5 - A.x, y + 0.5 - A.y);
     float k = A.w * sm(B.x * 0.8, 1.0, length(d) / A.z);
     if (k <= 0.0005) return half4(content.eval(p));
-    float4 sg = here(p);
-    float4 sr = smz(A.x + d.x * (1.0 + k), A.y + d.y * (1.0 + k));
-    float4 sb = smz(A.x + d.x * (1.0 - k), A.y + d.y * (1.0 - k));
+    float4 sr = smz(A.x + d.x * (1.0 + k * B.z), A.y + d.y * (1.0 + k * B.w));
+    float4 s2 = smz(A.x + d.x * (1.0 - k * B.z), A.y + d.y * (1.0 - k * B.w));
+    float4 sb = B.y > 0.5 ? sr : s2; float4 sg = B.y > 0.5 ? s2 : here(p);
     float a = max(sr.a, max(sg.a, sb.a));
     if (a <= 0.0) return half4(0);
     return o4(float3(sr.r * sr.a / a, sg.g * sg.a / a, sb.b * sb.a / a), a);""", SMZ) { g ->
@@ -162,7 +162,7 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
             val r = g.scr(); val rr = hypot(r.width(), r.height()) * 0.5f
             val k0 = g.amt * 0.045f * (if (g.sp == 0) 1f else 0.6f + 0.4f * g.pulse())
             f4("A", r.centerX(), r.centerY(), rr, k0)
-            f4("B", g.p("center"))
+            f4("B", g.p("center"), b(g.i("fringe") == 1), b(g.i("way") != 2), b(g.i("way") != 1))
         },
         ModType.UNDERWATER_VIEW to Port("""
     float sx = x + 0.5 + sin(y / A.z * T + A.w) * A.y + sin((x + y) / A.z * T * 0.6 - A.w) * A.y * 0.5;
@@ -173,14 +173,15 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     float3 o = mix(s.rgb, wc.rgb, clamp(A.x * (0.35 + 0.4 * depth), 0.0, 1.0));
     if (C.y > 0.5) {
         float rx = (x - B.w) / C.x + (y - B.y) / B.z * 0.35;
-        float rb = pow(max(0.0, sin(rx * 28.0 + B.x)), 4.0) * (1.0 - depth) * 0.35;
-        o += rb;
+        float rb = pow(max(0.0, sin(rx * C.z + B.x)), 4.0) * (1.0 - depth) * 0.35;
+        o += rb * rc.rgb;
     }
-    return o4(o, s.a);""", "uniform float4 wc;\n$SMZ") { g ->
+    return o4(o, s.a);""", "uniform float4 wc;\nuniform float4 rc;\n$SMZ") { g ->
             val r = g.scr(); val ph = TAU * g.n * g.t
-            f4("A", g.p("tint"), g.amt * g.u * 0.012f, g.u * 0.18f, ph)
+            f4("A", g.p("tint"), g.amt * g.u * 0.012f, g.u * 0.18f * g.p("size"), ph)
             f4("B", sin(ph) * 1.2f, r.top, r.height(), r.centerX())
-            f4("C", r.width(), b(g.p("rays") > 0.5f))
+            f4("C", r.width(), b(g.p("rays") > 0.5f), g.i("count").toFloat())
+            color4("rc", g.col("ray"))
             color4("wc", g.col("color"))
         },
         ModType.LCD_PRESS to Port("""
@@ -190,11 +191,13 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     if (core + band < 0.003) return half4(content.eval(p));
     float pull = 1.0 - core * 0.12 * A.x;
     float4 s = smz(A.y + d2.x * pull, A.z + d2.y * pull);
-    float ph = d / (B.x * 0.12); float bk = band * A.x * 0.55; float dk = core * A.x * 0.8;
-    float a = max(s.a, min(1.0, bk * 0.8 + core * A.x * 0.7));
+    float ph = d / (B.x * 0.12) * C.x; float bk = band * A.x * 0.55; float dk = core * A.x * 0.8 * C.y;
+    float a = max(s.a, min(1.0, bk * 0.8 + core * A.x * 0.7 * C.y));
     if (a <= 0.0) return half4(0);
     float3 rb = float3(0.5 + 0.5 * sin(ph), 0.5 + 0.5 * sin(ph + 2.1), 0.5 + 0.5 * sin(ph + 4.2));
-    return o4((s.rgb * s.a * (1.0 - dk) + rb * bk) / a, a);""", SMZ) { g ->
+    if (C.z > 0.5) rb = oc.rgb * rb.r;
+    return o4((s.rgb * s.a * (1.0 - dk) + rb * bk) / a, a);""", "uniform float4 oc;\n$SMZ") { g ->
+            color4("oc", g.col("color")); f4("C", g.p("rings"), g.p("dark"), b(g.i("own") == 1))
             if (g.amt <= 0f) { f4("B", 1f, 1f, 0f); return@Port }
             val r = g.scr(); val q = g.fr(g.n * g.t); val cyc = kotlin.math.floor(g.n * g.t).toInt() % g.n
             val px = if (g.p("follow") > 0.5f) g.cx else r.left + (0.25f + 0.5f * g.hash(cyc, 1)) * r.width()

@@ -442,7 +442,7 @@ half4 main(float2 p) {
     return enc((dec(reg(x, y, k)) + Q.y * o) / (1.0 + Q.y));""", until = 3)
     private val ANAMORPHIC = last("""
     float v = (streak(x, max(0.0, y - 1.0)) + 2.0 * streak(x, y) + streak(x, min(wh.y - 1.0, y + 1.0))) * 0.25;
-    float st = (1.0 - exp(-v * 0.08)) * A.y;
+    float st = (1.0 - exp(-v * B.x)) * A.y;
     float4 s = float4(content.eval(p));
     if (st <= 0.002) return half4(s);
     float a = max(s.a, min(1.0, st));
@@ -843,14 +843,14 @@ float lines(float x, float y, float k) {
             }
         }
 
-        ModType.ANAMORPHIC -> {
+        ModType.ANAMORPHIC -> if (g.i("dir") != 0) null else {
             if (g.amt <= 0f) throw Nothing()
             val len = max(2f, (0.03f + g.p("length") * 0.5f) * g.w); val dec = exp(-1f / len)
             // values summed up by the doubling steps below, weighing (1 - dec^count) / (1 - dec) together
             val steps = ArrayList<Int>(); var count = 1
             while (count < min(g.w.toFloat(), len * 7f)) { steps += count; count *= 2 }
             val r = Run(st, g) {
-                f4("A", g.p("threshold"), g.amt * (if (g.sp == 0) 1f else 0.5f + 0.5f * g.pulse()), (1f - exp(-count / len)) / (1f - dec))
+                f4("A", g.p("threshold"), g.amt * (if (g.sp == 0) 1f else 0.5f + 0.5f * g.pulse()), (1f - exp(-count / len)) / (1f - dec)); f4("B", g.p("gain"))
                 color4("c1", g.col("color"))
             }
             r.start(3); r.pass(STREAK_START)
