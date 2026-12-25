@@ -389,19 +389,19 @@ half4 main(float2 p) {
     // ---- ReactionFx --------------------------------------------------------------------------------
 
     private const val BIG_EYES = HEAD + """
-uniform float2 eyes;
-uniform float lx;
-uniform float rx;
+uniform float2 le;
+uniform float2 re;
 uniform float rad;
 uniform float ex;
 half4 main(float2 p) {
     float fx = floor(p.x) + 0.5; float fy = floor(p.y) + 0.5;
-    float cx = abs(fx - lx) < abs(fx - rx) ? lx : rx;
-    float dx = fx - cx; float dy = fy - eyes.y;
+    float2 q = float2(fx, fy);
+    float2 c = dot(q - le, q - le) < dot(q - re, q - re) ? le : re;
+    float dx = fx - c.x; float dy = fy - c.y;
     float r = length(float2(dx, dy));
     if (r >= rad || r < 0.0001) return half4(content.eval(float2(fx, fy)));
     float k = rad * pow(r / rad, ex) / r;
-    return outp(smp(cx + dx * k, eyes.y + dy * k));
+    return outp(smp(c.x + dx * k, c.y + dy * k));
 }"""
 
     // ---- StylizeFx ---------------------------------------------------------------------------------
@@ -951,8 +951,8 @@ half4 main(float2 p) {
         setFloatUniform("amt", amt); cols("lut", lut, 6)
     }
 
-    fun bigEyes(ex: Float, ey: Float, lx: Float, rx: Float, r: Float, e: Float, w: Int, h: Int) = mk("big eyes", w, h) {
-        setFloatUniform("eyes", ex, ey); setFloatUniform("lx", lx); setFloatUniform("rx", rx)
+    fun bigEyes(lx: Float, ly: Float, rx: Float, ry: Float, r: Float, e: Float, w: Int, h: Int) = mk("big eyes", w, h) {
+        setFloatUniform("le", lx, ly); setFloatUniform("re", rx, ry)
         setFloatUniform("rad", r); setFloatUniform("ex", e)
     }
 

@@ -55,6 +55,10 @@ fun Effects.emotionMark(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
     val p = if (m.anchor.mode == AnchorMode.DEFAULT) def else ctx.anchor(m.anchor) ?: def
     paint.reset(); paint.isAntiAlias = true
+    val tilt = m.p("angle")
+    val spread = m.p("spread")
+    c.save()
+    if (tilt != 0f) c.rotate(tilt, p.x, p.y)
     when (kind) {
         0 -> { // anger vein: four bulging arcs around a cross
             val r = s * pl
@@ -82,7 +86,7 @@ fun Effects.emotionMark(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
             c.drawArc(RectF(p.x - s * 0.35f, y - s * 0.1f, p.x + s * 0.35f, y + s * 0.6f), 110f, 60f, false, paint)
         }
         2 -> { // blush: two soft ovals with hatch lines
-            val gap = b.width() * 0.22f
+            val gap = b.width() * 0.22f * spread
             for (side in intArrayOf(-1, 1)) {
                 val x = p.x + side * gap
                 paint.style = Paint.Style.FILL; paint.color = colorArgb(col, 0.45f * pl)
@@ -93,7 +97,7 @@ fun Effects.emotionMark(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
             }
         }
         3 -> { // sparkle eyes: twinkling four-point stars
-            val gap = b.width() * 0.15f
+            val gap = b.width() * 0.15f * spread
             for (side in intArrayOf(-1, 1)) {
                 val tw = if (m.i("speed") == 0) 1f else 0.6f + 0.4f * abs(sin(TAU * m.i("speed") * ctx.t + side))
                 val r = s * 0.8f * tw
@@ -116,6 +120,7 @@ fun Effects.emotionMark(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
             }
         }
     }
+    c.restore()
     return Effects.Out.DRAWN_NO_CLIP
 }
 
@@ -124,16 +129,22 @@ private val SYMBOLS = arrayOf("!", "?", "…", "Zzz", "♪", "!?", "♥", "★",
 fun Effects.symbolPop(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val p = topAnchor(ctx, m)
     val sp = m.i("speed").coerceAtLeast(1)
-    val u = frac(ctx.t * sp)
-    val sc = popScale(u)
-    if (sc <= 0.01f) return Effects.Out.DRAWN_NO_CLIP
-    val size = (0.06f + m.p("size") * 0.3f) * ctx.unit * sc
-    val y = p.y - size * 0.3f - m.p("float") * 0.15f * ctx.unit * u
+    val count = m.i("count").coerceIn(1, 5)
     val sym = SYMBOLS[m.i("symbol").coerceIn(0, SYMBOLS.size - 1)]
-    c.save()
-    c.rotate(8f * sin(TAU * u), p.x, y)
-    outlinedText(c, sym, p.x, y, size, m.c("color"), m.c("outline"))
-    c.restore()
+    val full = (0.06f + m.p("size") * 0.3f) * ctx.unit
+    for (k in 0 until count) {
+        val u = frac(ctx.t * sp - k * 0.12f)
+        val sc = popScale(u)
+        if (sc <= 0.01f) continue
+        val size = full * sc
+        val off = k - (count - 1) / 2f
+        val x = p.x + off * full * 0.8f
+        val y = p.y - size * 0.3f - m.p("float") * 0.15f * ctx.unit * u + off * off * full * 0.12f
+        c.save()
+        c.rotate(m.p("wobble") * sin(TAU * u), x, y)
+        outlinedText(c, sym, x, y, size, m.c("color"), m.c("outline"))
+        c.restore()
+    }
     return Effects.Out.DRAWN_NO_CLIP
 }
 
@@ -141,15 +152,19 @@ fun Effects.dizzy(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val p = topAnchor(ctx, m, 0.05f)
     val n = m.i("count").coerceAtLeast(1)
     val rx = (0.05f + m.p("radius") * 0.4f) * ctx.bounds.width().coerceAtLeast(ctx.unit * 0.2f)
-    val ry = rx * 0.3f
+    val ry = rx * m.p("flat")
+    val lean = Math.toRadians(m.p("angle").toDouble())
+    val lc = cos(lean).toFloat(); val ls = sin(lean).toFloat()
+    val two = m.p("two") > 0.5f
     val s = (0.02f + m.p("size") * 0.08f) * ctx.unit
-    val col = m.c("color")
     val kind = m.i("kind")
     val path = Path()
     paint.reset(); paint.isAntiAlias = true
     for (k in 0 until n) {
         val a = TAU * (k.toFloat() / n + m.i("speed") * ctx.t)
-        val x = p.x + cos(a) * rx; val y = p.y + sin(a) * ry
+        val ex = cos(a) * rx; val ey = sin(a) * ry
+        val x = p.x + ex * lc - ey * ls; val y = p.y + ex * ls + ey * lc
+        val col = if (two && k % 2 == 1) m.c("color2") else m.c("color")
         val depth = 0.7f + 0.3f * sin(a) // nearer = bigger
         val r = s * depth
         paint.alpha = 255
@@ -198,12 +213,12 @@ fun Effects.steam(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val col = m.c("color")
     paint.reset(); paint.isAntiAlias = true; paint.style = Paint.Style.FILL
     for (k in 0 until n) {
-        val spread = if (n == 1) 0f else (k / (n - 1f) - 0.5f) * 1.2f
+        val spread = if (n == 1) 0f else (k / (n - 1f) - 0.5f) * m.p("fan")
         val a = base + spread
         val ox = p.x + spread * ctx.bounds.width() * 0.3f
         for (j in 0..2) { // three puffs at different ages per stream
             val u = frac(ctx.t * sp + j / 3f + k * 0.17f)
-            val d = u * s * 4f
+            val d = u * s * m.p("reach")
             val r = s * (0.4f + u * 0.9f)
             val x = ox + cos(a) * d; val y = p.y + sin(a) * d
             paint.color = colorArgb(col, (1f - u) * 0.9f)
@@ -242,7 +257,8 @@ fun Effects.impactFrame(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     // radiating speed lines from the edges toward the focus
     val n = m.i("lines").coerceAtLeast(4)
     val far = max(fr.width(), fr.height())
-    val inner = min(ctx.bounds.width(), ctx.bounds.height()) * 0.55f
+    val inner = min(ctx.bounds.width(), ctx.bounds.height()) * m.p("clear")
+    val thick = m.p("lineW")
     val step = floor(ctx.t * sp * 12).toInt()
     paint.color = if (bw) Color.BLACK else Color.WHITE
     paint.style = Paint.Style.FILL
@@ -250,7 +266,7 @@ fun Effects.impactFrame(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     for (k in 0 until n) {
         val a = TAU * (k + hash01(k, step, 7) * 0.6f) / n
         val r0 = inner * (0.9f + hash01(k, step, 3) * 0.6f)
-        val wdt = TAU / n * (0.08f + hash01(k, step, 5) * 0.25f)
+        val wdt = TAU / n * (0.08f + hash01(k, step, 5) * 0.25f) * thick
         path.reset()
         path.moveTo(p.x + cos(a) * r0, p.y + sin(a) * r0)
         path.lineTo(p.x + cos(a - wdt) * far, p.y + sin(a - wdt) * far)
@@ -277,8 +293,8 @@ fun Effects.actionBurst(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val path = Path()
     for (k in 0 until pts * 2) {
         val a = TAU * k / (pts * 2)
-        val rr = if (k % 2 == 0) r * (0.9f + hash01(k, seed, 11) * 0.25f) else r * (0.55f + hash01(k, seed, 13) * 0.1f)
-        val px = x + cos(a) * rr * 1.25f; val py = y + sin(a) * rr
+        val rr = if (k % 2 == 0) r * (0.9f + hash01(k, seed, 11) * 0.25f) else r * (m.p("depth") + hash01(k, seed, 13) * 0.1f)
+        val px = x + cos(a) * rr * m.p("aspect"); val py = y + sin(a) * rr
         if (k == 0) path.moveTo(px, py) else path.lineTo(px, py)
     }
     path.close()
@@ -309,31 +325,43 @@ fun Effects.sunglasses(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val (v, _) = revealOf(ctx.t, m.i("speed"), m.p("hold"))
     val gw = (0.2f + m.p("size") * 0.6f) * b.width()
     val start = ctx.frame.top - gw * 0.3f
-    val y = start + (eyes.y - start) * v
-    paint.reset(); paint.isAntiAlias = m.p("pixel") <= 0.5f
+    val from = m.i("from")
+    var y = start + (eyes.y - start) * v
+    paint.reset()
+    c.save()
+    if (from == 1 || from == 2) {
+        // slide in level from a side
+        val edge = if (from == 1) ctx.frame.left - gw else ctx.frame.right + gw
+        c.translate((edge - eyes.x) * (1f - v), 0f)
+        y = eyes.y
+    } else if (from == 3) y = ctx.frame.bottom + gw * 0.3f + (eyes.y - ctx.frame.bottom - gw * 0.3f) * v
+    val tilt = m.p("angle")
+    if (tilt != 0f) c.rotate(tilt, eyes.x, y)
+    val frameColor = m.c("color"); paint.isAntiAlias = m.p("pixel") <= 0.5f
     if (m.p("pixel") > 0.5f) {
         val cell = gw / 16f
         val x0 = eyes.x - gw / 2; val y0 = y - cell * 1.5f
         for ((r, row) in GLASSES.withIndex()) for ((k, ch) in row.withIndex()) {
             if (ch == ' ') continue
-            paint.color = if (ch == 'W') Color.WHITE else Color.BLACK
+            paint.color = if (ch == 'W') Color.WHITE else frameColor
             c.drawRect(x0 + k * cell, y0 + r * cell, x0 + (k + 1) * cell + 0.5f, y0 + (r + 1) * cell + 0.5f, paint)
         }
     } else {
         val lw = gw * 0.42f; val lh = gw * 0.22f
-        paint.color = Color.BLACK
+        paint.color = frameColor
         paint.style = Paint.Style.STROKE; paint.strokeWidth = gw * 0.03f
         c.drawLine(eyes.x - gw / 2, y - lh * 0.3f, eyes.x + gw / 2, y - lh * 0.3f, paint)
         paint.style = Paint.Style.FILL
         for (side in intArrayOf(-1, 1)) {
             val cx = eyes.x + side * gw * 0.27f
             val r = RectF(cx - lw / 2, y - lh / 2, cx + lw / 2, y + lh / 2)
-            paint.color = Color.BLACK
+            paint.color = frameColor
             c.drawRoundRect(r, lh * 0.5f, lh * 0.5f, paint)
             paint.color = colorArgb(Color.WHITE, 0.5f)
             c.drawOval(RectF(r.left + lw * 0.15f, r.top + lh * 0.18f, r.left + lw * 0.4f, r.top + lh * 0.38f), paint)
         }
     }
+    c.restore()
     return Effects.Out.DRAWN_NO_CLIP
 }
 
@@ -345,22 +373,26 @@ fun Effects.laserEyes(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val sp = m.i("speed")
     val fl = if (sp == 0) 1f else 0.8f + 0.2f * jitter(ctx.t, sp, 2.2f)
     val wdt = (0.01f + m.p("width") * 0.05f) * ctx.unit * fl
-    val len = ctx.unit * 3f
+    val len = ctx.unit * 3f * m.p("length")
+    val diverge = Math.toRadians(m.p("diverge").toDouble()).toFloat()
+    val core = m.c("core")
     val col = m.c("color")
     paint.reset(); paint.isAntiAlias = true; paint.strokeCap = Paint.Cap.ROUND; paint.style = Paint.Style.STROKE
     for (side in intArrayOf(-1, 1)) {
         val x = eyes.x + side * gap; val y = eyes.y
-        val ex = x + cos(a) * len; val ey = y + sin(a) * len
+        // positive spreads them: each beam turns away from the other
+        val aim = a - side * diverge * (if (sin(a) >= 0f) 1f else -1f)
+        val ex = x + cos(aim) * len; val ey = y + sin(aim) * len
         for ((k, al) in floatArrayOf(0.15f, 0.3f, 0.7f).withIndex()) {
             paint.strokeWidth = wdt * (3f - k)
             paint.color = colorArgb(col, al)
             c.drawLine(x, y, ex, ey, paint)
         }
-        paint.strokeWidth = wdt * 0.4f; paint.color = Color.WHITE
+        paint.strokeWidth = wdt * 0.4f; paint.color = core
         c.drawLine(x, y, ex, ey, paint)
         paint.style = Paint.Style.FILL
         paint.color = colorArgb(col, 0.5f); c.drawCircle(x, y, wdt * 2.2f, paint)
-        paint.color = Color.WHITE; c.drawCircle(x, y, wdt * 0.9f, paint)
+        paint.color = core; c.drawCircle(x, y, wdt * 0.9f, paint)
         paint.style = Paint.Style.STROKE
     }
     return Effects.Out.DRAWN_NO_CLIP
@@ -370,10 +402,15 @@ fun Effects.bassBoost(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val a = m.p("amount")
     val sp = m.i("speed").coerceAtLeast(1)
     val beat = (1f - frac(ctx.t * sp)).pow(3)
+    // the shake moves the picture as it is fried
+    val jolt = m.p("shake") * 0.05f * ctx.unit * beat
+    val step = floor(ctx.t * sp * 8).toInt()
+    val dx = if (jolt > 0f) (hash01(step, 1, 5) - 0.5f) * 2f * jolt else 0f
+    val dy = if (jolt > 0f) (hash01(step, 2, 5) - 0.5f) * 2f * jolt else 0f
     val s = tempSurface()
     paint.reset(); paint.isFilterBitmap = true
     paint.colorFilter = ColorMatrixColorFilter(deepFryMatrix(a))
-    ctx.layer.draw(s.canvas, 0f, 0f, paint)
+    ctx.layer.draw(s.canvas, dx, dy, paint)
     paint.colorFilter = null
     val fried = s.finish()
     val e = 1f + 1.5f * a * beat
@@ -393,9 +430,13 @@ fun Effects.thumbShock(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     paint.reset(); paint.isAntiAlias = true
     paint.style = Paint.Style.STROKE; paint.strokeWidth = r * 0.12f; paint.color = col
     paint.setShadowLayer(r * 0.06f, 0f, 0f, Color.WHITE)
-    c.drawOval(RectF(p.x - r * 1.15f, p.y - r, p.x + r * 1.15f, p.y + r), paint)
+    when (m.i("shape")) {
+        1 -> c.drawCircle(p.x, p.y, r * 1.1f, paint)
+        2 -> c.drawRoundRect(RectF(p.x - r * 1.15f, p.y - r, p.x + r * 1.15f, p.y + r), r * 0.15f, r * 0.15f, paint)
+        else -> c.drawOval(RectF(p.x - r * 1.15f, p.y - r, p.x + r * 1.15f, p.y + r), paint)
+    }
     if (m.p("arrow") > 0.5f) {
-        val a = PIF * 0.75f // from the lower left
+        val a = PIF * 0.75f + Math.toRadians(m.p("angle").toDouble()).toFloat() // from the lower left
         val tipD = r * 1.25f; val tailD = r * 3.2f
         val tx = p.x + cos(a) * tipD; val ty = p.y + sin(a) * tipD
         val sx = p.x + cos(a) * tailD; val sy = p.y + sin(a) * tailD
@@ -424,7 +465,12 @@ fun Effects.cursed(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val wob = if (sp == 0) 0f else sin(TAU * sp * ctx.t)
     val cx = ctx.center.x + wob * ctx.radius * 0.25f
     val cy = ctx.center.y - ctx.radius * 0.15f + cos(TAU * sp * ctx.t) * ctx.radius * 0.1f * (if (sp == 0) 0f else 1f)
-    return remap(ctx.withLayer(l2), c, Warp.BULGE, cx, cy, max(2f, ctx.radius * 0.8f), 1f + a * 1.2f, 0f, 0f)
+    val rr = max(2f, ctx.radius * 0.8f)
+    return when (m.i("warp")) {
+        1 -> remap(ctx.withLayer(l2), c, Warp.BULGE, cx, cy, rr, 1f / (1f + a * 1.2f), 0f, 0f)
+        2 -> remap(ctx.withLayer(l2), c, Warp.TWIRL, cx, cy, rr, a * 180f, 0f, 0f)
+        else -> remap(ctx.withLayer(l2), c, Warp.BULGE, cx, cy, rr, 1f + a * 1.2f, 0f, 0f)
+    }
 }
 
 fun Effects.lowRes(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
@@ -445,13 +491,19 @@ fun Effects.bigEyes(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val r = max(2f, (0.03f + m.p("size") * 0.25f) * ctx.unit)
     val e = 1f + 1.5f * m.p("amount") * pulse(m.i("speed"), ctx.t)
     if (e <= 1.001f) { ctx.layer.draw(c, 0f, 0f, null); return Effects.Out.DRAWN_NO_CLIP }
-    val lx = eyes.x - gap; val rx = eyes.x + gap
+    val tilt = Math.toRadians(m.p("angle").toDouble())
+    val tx = cos(tilt).toFloat() * gap; val ty = sin(tilt).toFloat() * gap
+    val which = m.i("which")
+    // one eye only: both centers on it
+    val lx = if (which == 2) eyes.x + tx else eyes.x - tx; val rx = if (which == 1) eyes.x - tx else eyes.x + tx
+    val ly = if (which == 2) eyes.y + ty else eyes.y - ty; val ry = if (which == 1) eyes.y - ty else eyes.y + ty
     val o = FloatArray(2)
-    if (this is GpuEffects) GpuPixelOps.bigEyes(eyes.x, eyes.y, lx, rx, r, e, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
+    if (this is GpuEffects) GpuPixelOps.bigEyes(lx, ly, rx, ry, r, e, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val fx = x + 0.5f; val fy = y + 0.5f
-            val hit = Warp.source(Warp.BULGE, fx, fy, if (abs(fx - lx) < abs(fx - rx)) lx else rx, eyes.y, r, e, 0f, 0f, o)
+            val left = (fx - lx) * (fx - lx) + (fy - ly) * (fy - ly) < (fx - rx) * (fx - rx) + (fy - ry) * (fy - ry)
+            val hit = Warp.source(Warp.BULGE, fx, fy, if (left) lx else rx, if (left) ly else ry, r, e, 0f, 0f, o)
             dst[y * w + x] = if (hit) Px.sample(src, w, h, o[0], o[1]) else src[y * w + x]
         }
     }
@@ -465,12 +517,19 @@ fun Effects.recFrame(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val arm = min(r.width(), r.height()) * 0.12f
     val col = m.c("color")
     paint.reset(); paint.isAntiAlias = true
-    paint.style = Paint.Style.STROKE; paint.strokeWidth = 0.008f * u; paint.color = col; paint.strokeCap = Paint.Cap.SQUARE
+    paint.style = Paint.Style.STROKE; paint.strokeWidth = 0.008f * u * m.p("lineW"); paint.color = col; paint.strokeCap = Paint.Cap.SQUARE
+    val style = m.i("style")
+    if (style == 1) c.drawRect(r, paint)
     for ((x, y, dx, dy) in listOf(
         floatArrayOf(r.left, r.top, 1f, 1f), floatArrayOf(r.right, r.top, -1f, 1f),
         floatArrayOf(r.left, r.bottom, 1f, -1f), floatArrayOf(r.right, r.bottom, -1f, -1f),
     ).map { listOf(it[0], it[1], it[2], it[3]) }) {
-        c.drawLine(x, y, x + dx * arm, y, paint); c.drawLine(x, y, x, y + dy * arm, paint)
+        if (style != 1) { c.drawLine(x, y, x + dx * arm, y, paint); c.drawLine(x, y, x, y + dy * arm, paint) }
+    }
+    if (style == 2) {
+        val half = arm * 0.5f
+        c.drawLine(r.centerX() - half, r.centerY(), r.centerX() + half, r.centerY(), paint)
+        c.drawLine(r.centerX(), r.centerY() - half, r.centerX(), r.centerY() + half, paint)
     }
     val ts = 0.045f * u
     val on = frac(ctx.t * m.i("speed").coerceAtLeast(1)) < 0.5f
@@ -497,6 +556,9 @@ fun Effects.photoFrame(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val bd = (0.01f + m.p("size") * 0.08f) * u
     val col = m.c("color")
     paint.reset(); paint.isAntiAlias = true
+    val tilt = m.p("angle")
+    c.save()
+    if (tilt != 0f) c.rotate(tilt, b.centerX(), b.centerY())
     when (m.i("kind")) {
         0 -> { // polaroid: thick bottom, caption
             val o = RectF(b.left - bd, b.top - bd, b.right + bd, b.bottom + bd * 3.5f)
@@ -560,5 +622,6 @@ fun Effects.photoFrame(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
             }
         }
     }
+    c.restore()
     return Effects.Out.DRAWN_NO_CLIP
 }
