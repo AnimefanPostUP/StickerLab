@@ -15,18 +15,22 @@ object GpuBatch1 {
     val PASS: Map<ModType, Port> by lazy { GpuBatch1_A.PASS + GpuBatch1_B.PASS }
     val DIST: Map<ModType, DistPort> = emptyMap()
 
-    /** Puts a kernel's per-frame values into A, B, C, D and E. */
+    /** Puts a kernel's per-frame values into A, B and C (and D: a port of [portMore]). */
     internal fun RuntimeShader.pk(v: FloatArray) {
         fun at(i: Int) = v.getOrElse(i) { 0f }
         f4("A", at(0), at(1), at(2), at(3))
         if (v.size > 4) f4("B", at(4), at(5), at(6), at(7))
         if (v.size > 8) f4("C", at(8), at(9), at(10), at(11))
-        f4("D", at(12), at(13), at(14), at(15)); f4("E", at(16), at(17), at(18), at(19))
+        if (v.size > 12) f4("D", at(12), at(13), at(14), at(15))
     }
 
-    /** A port whose uniforms are the values [v], the colors named [colors] (uniform "c_<key>") and what [extra] sets. */
-    internal fun port(body: String, colors: List<String> = emptyList(), decl: String = "", extra: RuntimeShader.(Gx) -> Unit = {}, v: Gx.() -> FloatArray): Port =
-        Port(body, "uniform float4 D;\nuniform float4 E;\n" + colors.joinToString("") { "uniform float4 c_$it;\n" } + decl) { g ->
+    /** A port whose uniforms are the values [v] and the colors named [colors] (uniform "c_<key>"). */
+    internal fun port(body: String, colors: List<String> = emptyList(), decl: String = "", v: Gx.() -> FloatArray): Port =
+        portMore(body, colors, decl, {}, v)
+
+    /** A [port] with up to 16 values (the last four in D) and whatever [extra] sets. */
+    internal fun portMore(body: String, colors: List<String>, decl: String, extra: RuntimeShader.(Gx) -> Unit, v: Gx.() -> FloatArray): Port =
+        Port(body, (if ("uniform float4 D;" in decl) "" else "uniform float4 D;\n") + colors.joinToString("") { "uniform float4 c_$it;\n" } + decl) { g ->
             pk(g.v()); extra(g)
             for (k in colors) color4("c_$k", g.col(k))
         }

@@ -4,6 +4,7 @@ import com.subspace.stickerlab.anim.GpuBatch1.DIG
 import com.subspace.stickerlab.anim.GpuBatch1.H
 import com.subspace.stickerlab.anim.GpuBatch1.SKIP
 import com.subspace.stickerlab.anim.GpuBatch1.port
+import com.subspace.stickerlab.anim.GpuBatch1.portMore
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.data.ModType
@@ -52,7 +53,7 @@ internal object GpuBatch1_A {
     o = mix(o, lc, clamp(line * (0.35 + 0.65 * dark), 0.0, 1.0));
     return mix(c, float4(o, c.a), clamp(B.y, 0.0, 1.0));""", listOf("pink", "cyan", "base")) { k1Vapor() },
 
-        ModType.THERMAL_CAMERA_PAL to port("""
+        ModType.THERMAL_CAMERA_PAL to portMore("""
     float px = x + 0.5; float py = y + 0.5;
     float3 o = therm(lum(c.rgb) * 1.05 - 0.02 + 0.015 * sin(T * (B.w * 2.0 + py / max(2.0, A.z))));
     float lw1 = A.w;
@@ -79,7 +80,7 @@ internal object GpuBatch1_A {
         }
     }
     if (sight && C.x > 0.5) o = float3(1.0);
-    return mix(c, float4(o, c.a), clamp(B.z, 0.0, 1.0));""", decl = """
+    return mix(c, float4(o, c.a), clamp(B.z, 0.0, 1.0));""", emptyList(), """
 uniform float4 th0;
 uniform float4 th1;
 uniform float4 th2;
@@ -94,7 +95,7 @@ float3 therm(float v) {
     if (q < 4.0) return mix(th3.rgb, th4.rgb, q - 3.0);
     return mix(th4.rgb, th5.rgb, q - 4.0);
 }
-""" + DIG, extra = { g -> g.thermal1().forEachIndexed { k, c -> color4("th$k", c) } }) { k1Thermal() },
+""" + DIG, { g -> g.thermal1().forEachIndexed { k, c -> color4("th$k", c) } }) { k1Thermal() },
     )
 
     val PASS: Map<ModType, Port> = mapOf(
