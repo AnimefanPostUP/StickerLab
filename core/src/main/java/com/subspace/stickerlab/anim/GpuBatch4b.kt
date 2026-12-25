@@ -41,11 +41,12 @@ internal object GpuBatch4b {
     for (int k = 1; k <= 32; k++) {
         float f = float(k) * st;
         if (f > len + 0.5) break;
-        float4 hit = at(x, floor(y + 0.5 - f));
+        float4 hit = at(x, floor(y + 0.5 - f * B.x));
         if (a8(hit) >= 128.0) {
-            float4 from = smp(x + 0.5, y + 0.5 - f - 2.0);
+            float4 from = smp(x + 0.5, y + 0.5 - f * B.x - 2.0 * B.x);
             float4 cc = a8(from) >= 128.0 ? from : hit;
-            float gloss = max(0.0, gnoise(rel / (cw * 0.22), 3.0, 8.0) - 0.62) * 1.4;
+            cc.rgb = mix(cc.rgb, c1.rgb, B.z * clamp(f / max(1.0, mx) * 2.5, 0.0, 1.0));
+            float gloss = max(0.0, gnoise(rel / (cw * 0.22), 3.0, 8.0) - 0.62) * B.y;
             float4 col = addc(cc, gloss - 0.1 * f / max(1.0, mx));
             o = ov(s, float4(col.rgb * col.a, col.a));
             break;
