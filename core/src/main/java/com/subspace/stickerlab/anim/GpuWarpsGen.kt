@@ -27,18 +27,20 @@ object GpuWarpsGen {
         float by = (bnd.y + bnd.w) * 0.5 + sin(a) * dd * (bnd.w - bnd.y);
         float q = fract(A.z * t + ghash(fk, 3.0, 0.0));
         float r = A.y * (0.4 + 0.6 * ghash(fk, 4.0, 0.0)) * (0.2 + 0.8 * smoothstep(0.0, 0.8, q));
+        by += B.x * (0.5 - q);
         float dx = x - bx; float dy = y - by;
         if (abs(dx) > r || abs(dy) > r) continue;
         float d = sqrt(dx * dx + dy * dy); if (d >= r) continue;
         float st = amt * (q < 0.85 ? smoothstep(0.0, 0.3, q) : 1.0 - (q - 0.85) / 0.15);
-        float qq = 1.0 - d / r; float push = sqrt(qq) * st * 0.75;
+        float qq = 1.0 - d / r; float push = sqrt(qq) * st * 0.75 * B.y;
         o.xy = float2(bx + dx * (1.0 - push), by + dy * (1.0 - push));
         float rim = smoothstep(0.0, 0.12, qq) * (1.0 - smoothstep(0.12, 0.3, qq));
-        o.w = st * (0.35 * qq * (-(dx + dy) / r) + 0.25 * rim);
+        o.w = st * (0.35 * qq * (-(dx + dy) / r) + 0.25 * rim) * A.w;
         break;
     }""") { g ->
             val r0 = g.rad * (0.06f + g.p("size") * 0.2f)
-            f4("A", g.i("count").coerceIn(0, 40).toFloat(), r0, g.n.toFloat())
+            f4("A", g.i("count").coerceIn(0, 40).toFloat(), r0, g.n.toFloat(), g.p("light") * (if (g.i("way") == 1) -1f else 1f))
+            f4("B", g.p("rise") * 0.4f * g.bounds.height(), if (g.i("way") == 1) -1f else 1f)
         },
         // A = (shift, strip width, strips, height), B = (bottom, left, on)
         ModType.SHREDDER to Port("""
@@ -46,16 +48,17 @@ object GpuWarpsGen {
     o.y = y - A.x;
     if (y > B.x) {
         float below = y - B.x; float si = floor((x - B.y) / A.y);
-        float xs = x - (si + 0.5 - A.z / 2.0) * A.y * 0.3 * clamp(below / (A.w * 0.5), 0.0, 1.0);
-        xs += sin(below / (A.y * 2.0) + si) * A.y * 0.15 * clamp(below / A.w, 0.0, 1.0);
+        float xs = x - (si + 0.5 - A.z / 2.0) * A.y * B.w * clamp(below / (A.w * 0.5), 0.0, 1.0);
+        xs += sin(below / (A.y * 2.0) + si) * A.y * C.x * clamp(below / A.w, 0.0, 1.0);
         o.x = xs;
-        if (fract((xs - B.y) / A.y) > 0.88) o.z = 0.0; else o.z = 1.0 - clamp(below / (A.w * 0.45), 0.0, 1.0);
+        if (fract((xs - B.y) / A.y) > C.y) o.z = 0.0; else o.z = 1.0 - clamp(below / (A.w * 0.45), 0.0, 1.0);
         o.w = -0.12;
     }""") { g ->
             val f = g.rev.first; val gg = 1f - f; val hh = g.bounds.height()
             val sw = max(2f, g.bounds.width() / g.i("strips"))
             f4("A", gg * hh * 1.15f, sw, g.i("strips").toFloat(), hh)
-            f4("B", g.bounds.bottom, g.bounds.left, b(f < 0.999f))
+            f4("B", g.bounds.bottom, g.bounds.left, b(f < 0.999f), 0.3f * g.p("spread"))
+            f4("C", 0.15f * g.p("curl"), if (g.p("cut") == 0.12f) 0.88f else 1f - g.p("cut"))
         },
         // A = (tiles across, tile size, rows, order), B = (left, top, shown, max dist), on when B.z < 0.999
         ModType.FLIP_TILES to Port("""

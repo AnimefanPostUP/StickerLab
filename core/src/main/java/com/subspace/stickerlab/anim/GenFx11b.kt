@@ -108,15 +108,18 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.BOILING, "Boiling", D,
         "The surface bubbles like a boiling pot: bulges swell up and pop all over it.",
-        listOf(n("count", "Bubbles", 3, 40, 14, TrackHint.PLAIN), size("Bubble size", 0.45f), amount("Bulge", 0.8f), speed("Boils / loop", 1, 8, 2), seed()),
+        listOf(n("count", "Bubbles", 3, 40, 14, TrackHint.PLAIN), size("Bubble size", 0.45f), amount("Bulge", 0.8f), speed("Boils / loop", 1, 8, 2), seed(),
+            ch("way", "Bubbles", 0, "Swell out", "Sink in"), f("light", "Light", 0f, 2.5f, 1f, TrackHint.EXPOSURE, "×%.2f"), f("rise", "Rise while boiling", 0f, 1f, 0f, TrackHint.HEIGHT)),
         warp {
             if (amt <= 0f) return@warp null
+            val sg = if (i("way") == 1) -1f else 1f; val lk = p("light") * sg; val rise = p("rise") * 0.4f * bounds.height()
             val nb = i("count"); val r0 = rad * (0.06f + p("size") * 0.2f)
             val bx = FloatArray(nb); val by = FloatArray(nb); val rr = FloatArray(nb); val st = FloatArray(nb)
             for (k in 0 until nb) {
                 val a = TAU * hash(k, 1); val d = sqrt(hash(k, 2)) * 0.45f
                 bx[k] = bounds.centerX() + cos(a) * d * bounds.width(); by[k] = bounds.centerY() + sin(a) * d * bounds.height()
                 val q = fr(n * t + hash(k, 3))
+                if (rise > 0f) by[k] += rise * (0.5f - q)
                 rr[k] = r0 * (0.4f + 0.6f * hash(k, 4)) * (0.2f + 0.8f * sm(0f, 0.8f, q))
                 st[k] = amt * (if (q < 0.85f) sm(0f, 0.3f, q) else 1f - (q - 0.85f) / 0.15f)
             }
@@ -125,11 +128,11 @@ fun GenReg.eleventhFxB() {
                     val dx = x - bx[k]; val dy = y - by[k]; val r = rr[k]
                     if (abs(dx) > r || abs(dy) > r) continue
                     val d = sqrt(dx * dx + dy * dy); if (d >= r) continue
-                    val q = 1f - d / r; val push = sqrt(q) * st[k] * 0.75f
+                    val q = 1f - d / r; val push = sqrt(q) * st[k] * 0.75f * sg
                     o[0] = bx[k] + dx * (1f - push); o[1] = by[k] + dy * (1f - push)
                     // a dome: lit on the upper left, shaded on the lower right, a bright rim as it swells
                     val rim = sm(0.0f, 0.12f, q) * (1f - sm(0.12f, 0.3f, q))
-                    o[3] = st[k] * (0.35f * q * (-(dx + dy) / r) + 0.25f * rim)
+                    o[3] = st[k] * (0.35f * q * (-(dx + dy) / r) + 0.25f * rim) * lk
                     break
                 }
             }
@@ -138,11 +141,12 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.INFLATE, "Inflate", D,
         "Swells from the edges inward as if air were pumped in, rounding everything off (Breaths: it puffs up and lets go).",
-        listOf(amount("Air", 0.6f), f("round", "Roundness", 0f, 1f, 0.5f, TrackHint.WIDTH), b("shine", "Shine", true), speed("Breaths", 0, 8, 1)),
+        listOf(amount("Air", 0.6f), f("round", "Roundness", 0f, 1f, 0.5f, TrackHint.WIDTH), b("shine", "Shine", true), speed("Breaths", 0, 8, 1),
+            ang("light", "Light from", -135f).copy(visible = { k -> k("shine") > 0f }), f("gloss", "Shine strength", 0.2f, 3f, 1f, TrackHint.EXPOSURE, "×%.2f").copy(visible = { k -> k("shine") > 0f })),
         pass {
             val k = amt * pulse(sp); if (k <= 0.001f) return@pass null
-            val rb = max(2f, (0.03f + p("round") * 0.1f) * u); val shine = p("shine") > 0.5f
-            NativePass(NP_INFLATE, intArrayOf(if (shine) 1 else 0), floatArrayOf(k, rb)) { src, dst ->
+            val rb = max(2f, (0.03f + p("round") * 0.1f) * u); val shine = p("shine") > 0.5f; val lv = inflateLight(); val lx = lv[0]; val ly = lv[1]; val gs = p("gloss")
+            nativeIf(lx == 1f && ly == 1f && gs == 1f, NP_INFLATE, intArrayOf(if (shine) 1 else 0), floatArrayOf(k, rb)) { src, dst ->
                 val b = Px.blur(alphas(src), w, h, max(1, (rb * 0.5f).toInt()))
                 val push = k * rb * rb * 1.2f
                 for (y in 0 until h) for (x in 0 until w) {
@@ -151,7 +155,7 @@ fun GenReg.eleventhFxB() {
                     var s = sample(src, x + 0.5f + gx * push, y + 0.5f + gy * push)
                     if (A(s) == 0) continue
                     if (shine) {
-                        val l = cl((gx + gy) * rb * 1.4f) * 0.35f * k - cl(-(gx + gy) * rb * 1.4f) * 0.2f * k
+                        val l = cl((gx * lx + gy * ly) * rb * 1.4f) * 0.35f * k * gs - cl(-(gx * lx + gy * ly) * rb * 1.4f) * 0.2f * k * gs
                         s = rgb(A(s), rf(s) + l, gf(s) + l, bf(s) + l)
                     }
                     dst[y * w + x] = s
@@ -163,18 +167,20 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.GOOEY, "Gooey", D,
         "Turned to goo: blobs bud off the edge, stretch out on sticky necks and get pulled back in.",
-        listOf(n("count", "Blobs", 2, 16, 6, TrackHint.PLAIN), size("Blob size", 0.35f), f("reach", "Reach", 0f, 1f, 0.5f, TrackHint.WIDTH), b("gloss", "Gloss", true), speed("Drips / loop", 1, 6, 1), seed()),
+        listOf(n("count", "Blobs", 2, 16, 6, TrackHint.PLAIN), size("Blob size", 0.35f), f("reach", "Reach", 0f, 1f, 0.5f, TrackHint.WIDTH), b("gloss", "Gloss", true), speed("Drips / loop", 1, 6, 1), seed(),
+            ang("aim", "Aim", 90f), f("spread", "Spread", 0.05f, 1f, 1f, TrackHint.ANGLE), b("own", "Own goo color", false)),
         pass {
             val nb = i("count"); val br0 = rad * (0.05f + p("size") * 0.12f); val reach = p("reach") * rad * 0.7f
+            val own = i("own") == 1; val oc = withA(col("color"), 255)
             val gloss = p("gloss") > 0.5f; val sr = max(1, (u * 0.012f).toInt())
-            NativePass(NP_GOOEY, intArrayOf(nb, if (gloss) 1 else 0, sr, seed, n), floatArrayOf(br0, reach, rad, cx, cy, t)) { src, dst ->
+            nativeIf(!own && p("aim") == 90f && p("spread") >= 1f, NP_GOOEY, intArrayOf(nb, if (gloss) 1 else 0, sr, seed, n), floatArrayOf(br0, reach, rad, cx, cy, t)) { src, dst ->
                 val al = alphas(src)
                 val ex = FloatArray(nb); val ey = FloatArray(nb); val ec = IntArray(nb); val ux = FloatArray(nb); val uy = FloatArray(nb)
                 var ar = 0f; var ag = 0f; var ab = 0f; var an = 0f
                 for (i in src.indices) if (A(src[i]) > 128) { ar += rf(src[i]); ag += gf(src[i]); ab += bf(src[i]); an += 1f }
                 val avg = if (an > 0f) rgb(255, ar / an, ag / an, ab / an) else 0
                 for (k in 0 until nb) {
-                    val a = TAU * (k + hash(k, 1) * 0.7f) / nb + 0.5f * PIF
+                    val a = gooWay(k, nb)
                     ux[k] = cos(a); uy[k] = sin(a)
                     var d = 0f; var last = 0f
                     while (d < rad * 2.5f) {
@@ -213,7 +219,7 @@ fun GenReg.eleventhFxB() {
                     val a = sm(0.42f, 0.58f, v)
                     val s = src[i]
                     if (a <= 0f && A(s) == 0) continue
-                    var o = if (A(s) > 100) s else if (bk >= 0) ec[bk] else avg
+                    var o = if (A(s) > 100) s else if (own) oc else if (bk >= 0) ec[bk] else avg
                     if (gloss && A(s) <= 100) {
                         val l = 0.3f * cl(1f - abs(v - 0.62f) * 8f)
                         o = rgb(255, rf(o) + l, gf(o) + l, bf(o) + l)
@@ -223,6 +229,7 @@ fun GenReg.eleventhFxB() {
             }
         },
         clip = false,
+        colors = listOf(col("color", "Goo", 0xFF7BE04B)),
     )
     fx(
         ModType.MORPH_SHAPE, "Morph to shape", D,
@@ -272,17 +279,24 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.WIGGLEGRAM, "Wigglegram", D,
         "Fake 3D by wiggling between a few viewpoints: near parts move against far ones (Choppy: three views like a stereo camera).",
-        listOf(amount("Depth", 0.5f), ch("depth", "Depth from", 0, "Shape", "Brightness"), b("choppy", "Choppy (3 views)", true), speed("Wiggles / loop", 1, 12, 4)),
+        listOf(amount("Depth", 0.5f), ch("depth", "Depth from", 0, "Shape", "Brightness"), b("choppy", "Choppy (3 views)", true), speed("Wiggles / loop", 1, 12, 4),
+            ang(label = "Direction", def = 0f), f("focus", "Still depth", 0f, 1f, 0.5f)),
         pass {
             if (amt <= 0f) return@pass null
             val v = if (p("choppy") > 0.5f) intArrayOf(-1, 0, 1, 0)[(fr(n * t) * 4f).toInt().coerceIn(0, 3)].toFloat() else sin(TAU * n * t)
             val sh = amt * 0.07f * u * v; if (abs(sh) < 0.01f) return@pass null
-            val byLum = i("depth") == 1
-            NativePass(NP_WIGGLEGRAM, intArrayOf(if (byLum) 1 else 0), floatArrayOf(sh, rad)) { src, dst ->
+            val byLum = i("depth") == 1; val fo = p("focus"); val flat = p("angle") == 0f; val aa = p("angle") * PIF / 180f; val ca = cos(aa); val sa = sin(aa)
+            nativeIf(flat && fo == 0.5f, NP_WIGGLEGRAM, intArrayOf(if (byLum) 1 else 0), floatArrayOf(sh, rad)) { src, dst ->
                 val dep = if (byLum) FloatArray(src.size) { i -> lum(src[i]) } else heightOf(src, rad * 0.5f)
                 for (y in 0 until h) for (x in 0 until w) {
-                    val x1 = x + 0.5f - sh * (dep[y * w + x] - 0.5f) * 2f
-                    val x2 = x + 0.5f - sh * (bil(dep, x1, y + 0.5f) - 0.5f) * 2f
+                    if (!flat) {
+                        val k1 = sh * (dep[y * w + x] - fo) * 2f
+                        val k2 = sh * (bil(dep, x + 0.5f - k1 * ca, y + 0.5f - k1 * sa) - fo) * 2f
+                        dst[y * w + x] = sample(src, x + 0.5f - k2 * ca, y + 0.5f - k2 * sa)
+                        continue
+                    }
+                    val x1 = x + 0.5f - sh * (dep[y * w + x] - fo) * 2f
+                    val x2 = x + 0.5f - sh * (bil(dep, x1, y + 0.5f) - fo) * 2f
                     dst[y * w + x] = sample(src, x2, y + 0.5f)
                 }
             }
@@ -292,26 +306,28 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.LENTICULAR, "Lenticular", D,
         "A ridged lenticular print: as it tilts, the stripes switch between the element and another version of it.",
-        listOf(ch("other", "Other image", 0, "Mirrored", "Inverted", "Hue flipped", "Color"), size("Stripe width", 0.25f), speed("Tilts / loop", 1, 8, 1)),
+        listOf(ch("other", "Other image", 0, "Mirrored", "Inverted", "Hue flipped", "Color"), size("Stripe width", 0.25f), speed("Tilts / loop", 1, 8, 1),
+            ch("dir", "Stripes", 0, "Upright", "Level"), f("ridges", "Ridges", 0f, 3f, 1f, TrackHint.OPACITY, "×%.2f"), ang("hue", "Hue turn", 180f).copy(visible = { k -> Math.round(k("other")) == 2 })),
         pass {
             val s = max(2f, (0.004f + p("size") * 0.02f) * u); val ot = i("other"); val oc = col("color")
+            val level = i("dir") == 1; val rd = p("ridges"); val hue = p("hue"); val bt = bounds.top
             val f = 0.5f + 0.5f * sin(TAU * sp * t)
-            NativePass(NP_LENTICULAR, intArrayOf(ot, oc), floatArrayOf(s, f, cx, bounds.left)) { src, dst ->
+            nativeIf(!level && rd == 1f && hue == 180f, NP_LENTICULAR, intArrayOf(ot, oc), floatArrayOf(s, f, cx, bounds.left)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val a = src[y * w + x]
                     val bimg = when (ot) {
                         0 -> sample(src, 2f * cx - x - 0.5f, y + 0.5f)
                         1 -> if (A(a) == 0) 0 else rgb(A(a), 1f - rf(a), 1f - gf(a), 1f - bf(a))
-                        2 -> if (A(a) == 0) 0 else hueRot(a, 180f)
+                        2 -> if (A(a) == 0) 0 else hueRot(a, hue)
                         else -> if (A(a) == 0) 0 else mixRgb(a, oc, 0.75f)
                     }
                     if (A(a) == 0 && A(bimg) == 0) continue
-                    val uu = fr((x - bounds.left) / s)
-                    val view = f + (x - cx) / w * 0.4f
+                    val uu = if (level) fr((y - bt) / s) else fr((x - bounds.left) / s)
+                    val view = f + (if (level) (y - cy) / h else (x - cx) / w) * 0.4f
                     val bw = sm(0.4f, 0.6f, view + (uu - 0.5f) * 0.12f)
                     val o = if (A(a) == 0) fade(bimg, bw) else if (A(bimg) == 0) fade(a, 1f - bw) else mix(a, bimg, bw)
-                    val sh = 0.86f + 0.14f * sin(PIF * uu)
-                    val spc = cl(1f - abs(uu - fr(view)) * 5f).pow(6f) * 0.25f
+                    val sh = if (rd == 1f) 0.86f + 0.14f * sin(PIF * uu) else 1f - rd * 0.14f * (1f - sin(PIF * uu))
+                    val spc = cl(1f - abs(uu - fr(view)) * 5f).pow(6f) * 0.25f * rd
                     dst[y * w + x] = rgb(A(o), rf(o) * sh + spc, gf(o) * sh + spc, bf(o) * sh + spc)
                 }
             }
@@ -678,19 +694,20 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.SHREDDER, "Shredder", T,
         "Fed into a paper shredder: it slides down and comes out in strips, then comes back up whole.",
-        reveal(n("strips", "Strips", 4, 40, 14, TrackHint.PLAIN), seed()),
+        reveal(n("strips", "Strips", 4, 40, 14, TrackHint.PLAIN), seed(),
+            f("spread", "Strips fan out", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("curl", "Strips curl", 0f, 5f, 1f, TrackHint.NOISE, "×%.2f"), f("cut", "Space between strips", 0f, 0.8f, 0.12f, TrackHint.WIDTH)),
         warp {
             val f = shown() ?: return@warp null
             val g = 1f - f; val hh = bounds.height(); val y0 = bounds.bottom
-            val shift = g * hh * 1.15f; val sw = max(2f, bounds.width() / i("strips")); val ns = i("strips")
+            val shift = g * hh * 1.15f; val sw = max(2f, bounds.width() / i("strips")); val ns = i("strips"); val fan = 0.3f * p("spread"); val curl = 0.15f * p("curl"); val keep = if (p("cut") == 0.12f) 0.88f else 1f - p("cut")
             WarpFn { x, y, o ->
                 o[1] = y - shift
                 if (y > y0) {
                     val below = y - y0; val si = floor((x - bounds.left) / sw).toInt()
-                    var xs = x - (si + 0.5f - ns / 2f) * sw * 0.3f * cl(below / (hh * 0.5f))
-                    xs += sin(below / (sw * 2f) + si) * sw * 0.15f * cl(below / hh)
+                    var xs = x - (si + 0.5f - ns / 2f) * sw * fan * cl(below / (hh * 0.5f))
+                    xs += sin(below / (sw * 2f) + si) * sw * curl * cl(below / hh)
                     o[0] = xs
-                    if (fr((xs - bounds.left) / sw) > 0.88f) o[2] = 0f else o[2] = 1f - cl(below / (hh * 0.45f))
+                    if (fr((xs - bounds.left) / sw) > keep) o[2] = 0f else o[2] = 1f - cl(below / (hh * 0.45f))
                     o[3] = -0.12f
                 }
             }
@@ -728,12 +745,13 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.CRUMBLE_PILE, "Crumble", T,
         "Crumbles into grains that fall and pile up at the bottom, then jump back into place.",
-        reveal(size("Grain size", 0.2f), seed()),
+        reveal(size("Grain size", 0.2f), seed(),
+            f("scatter", "Scatter", 0f, 30f, 3f, TrackHint.WIDTH, "%.1f"), ch("order", "Crumbles", 0, "All over", "From the top", "From the bottom", "From the left")),
         pass {
             val f = shown() ?: return@pass null
             val g = 1f - f; val s = max(1, ((0.004f + p("size") * 0.03f) * u).toInt())
-            val floorY = bounds.bottom.toInt()
-            NativePass(NP_CRUMBLE_PILE, intArrayOf(s, floorY, seed), floatArrayOf(g)) { src, dst ->
+            val floorY = bounds.bottom.toInt(); val sca = p("scatter"); val ord = i("order")
+            nativeIf(sca == 3f && ord == 0, NP_CRUMBLE_PILE, intArrayOf(s, floorY, seed), floatArrayOf(g)) { src, dst ->
                 val gw = (w + s - 1) / s; val gh = (h + s - 1) / s
                 val solid = BooleanArray(gw * gh) { k -> A(src[min(h - 1, (k / gw) * s + s / 2) * w + min(w - 1, (k % gw) * s + s / 2)]) > 128 }
                 for (i in 0 until gw) {
@@ -742,10 +760,13 @@ fun GenReg.eleventhFxB() {
                         if (!solid[j * gw + i]) continue
                         val ty = floorY - (stack + 1) * s; stack++
                         val y0 = j * s
-                        val st = hash(i, j, 1) * 0.4f + (1f - j.toFloat() / gh) * 0.1f
+                        val st = if (ord == 0) hash(i, j, 1) * 0.4f + (1f - j.toFloat() / gh) * 0.1f
+                        else hash(i, j, 1) * 0.12f + 0.33f * cl(when (ord) {
+                            1 -> (y0 - bounds.top) / bounds.height(); 2 -> 1f - (y0 - bounds.top) / bounds.height(); else -> (i * s - bounds.left) / bounds.width()
+                        })
                         val e = cl((g - st) / 0.55f).let { it * it }
                         val ny = lerp(y0.toFloat(), max(ty.toFloat(), y0.toFloat()), e).toInt()
-                        val nx = i * s + ((hash(i, j, 2) - 0.5f) * s * 3f * e).toInt()
+                        val nx = i * s + ((hash(i, j, 2) - 0.5f) * s * sca * e).toInt()
                         for (yy in 0 until s) for (xx in 0 until s) {
                             val sx = i * s + xx; val sy = y0 + yy; val dx = nx + xx; val dy = ny + yy
                             if (sx >= w || sy >= h || dx !in 0 until w || dy !in 0 until h) continue
@@ -851,12 +872,13 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.LENS_DIRT, "Lens dirt", F,
         "Smudges and specks on the lens that light up near bright parts of the picture.",
-        listOf(amount(def = 0.7f), size("Smudge size", 0.5f), f("threshold", "Only bright", 0f, 1f, 0.5f), seed()),
+        listOf(amount(def = 0.7f), size("Smudge size", 0.5f), f("threshold", "Only bright", 0f, 1f, 0.5f), seed(),
+            f("specks", "Specks", 0f, 2f, 0.7f, TrackHint.OPACITY), f("scratch", "Fine scratches", 0f, 1f, 0f, TrackHint.OPACITY)),
         pass {
             if (amt <= 0f) return@pass null
             val sc = max(4f, (0.05f + p("size") * 0.25f) * u); val th = p("threshold"); val tc = col("color")
-            val cs = max(4, w / 24)
-            NativePass(NP_LENS_DIRT, intArrayOf(cs, tc, seed), floatArrayOf(sc, th, amt)) { src, dst ->
+            val cs = max(4, w / 24); val spk = p("specks"); val scr = p("scratch")
+            nativeIf(spk == 0.7f && scr == 0f, NP_LENS_DIRT, intArrayOf(cs, tc, seed), floatArrayOf(sc, th, amt)) { src, dst ->
                 val g = cellGrid(src, cs)
                 val gl = FloatArray(g.c.size) { k -> lum(g.c[k]) * A(g.c[k]) / 255f }
                 for (y in 0 until h) for (x in 0 until w) {
@@ -868,7 +890,8 @@ fun GenReg.eleventhFxB() {
                     val sm0 = fbm(x / sc, y / sc).let { cl((it - 0.45f) * 2.2f) }.pow(2f)
                     val v = vor(x.toFloat(), y.toFloat(), sc * 0.15f, 3)
                     val speck = if (v[2] < 0.25f) cl(1f - v[0] * 6f) else 0f
-                    val dirt = cl(sm0 * 0.8f + speck * 0.7f)
+                    val sct = if (scr > 0f) cl(1f - abs(fbm((x + y * 0.35f) / (sc * 0.25f), (y - x * 0.35f) / (sc * 3f), 21) - 0.5f) * 45f) * scr else 0f
+                    val dirt = cl(sm0 * 0.8f + speck * spk + sct)
                     val k = dirt * sm(th * 0.8f, 1f, bl) * amt
                     if (k <= 0.002f) { dst[i] = s; continue }
                     val a = max(A(s), (k * 255f).toInt())
@@ -881,14 +904,15 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.STEAMY_GLASS, "Steamy glass", F,
         "Seen through a fogged-up pane; a hand wipes a clear streak across it and it slowly fogs up again (Wipes: how often).",
-        listOf(amount("Fog", 0.75f), f("blur", "Blur", 0f, 1f, 0.6f), f("drops", "Clear drops", 0f, 1f, 0.4f), speed("Wipes / loop", 0, 4, 1), seed()),
+        listOf(amount("Fog", 0.75f), f("blur", "Blur", 0f, 1f, 0.6f), f("drops", "Clear drops", 0f, 1f, 0.4f), speed("Wipes / loop", 0, 4, 1), seed(),
+            ch("mark", "Wiped clear", 0, "A streak", "Heart", "Star", "Ring").copy(visible = { k -> k("speed") > 0f }), f("band", "Wiped size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { k -> k("speed") > 0f }), f("wipeY", "Wiped at height", 0f, 1f, 0.5f, TrackHint.HEIGHT).copy(visible = { k -> k("speed") > 0f })),
         pass {
             if (amt <= 0f) return@pass null
             val cs = max(2, ((0.01f + p("blur") * 0.04f) * u).toInt()); val fc = col("color"); val dr = p("drops")
             val r = view(); val q = if (sp == 0) -1f else fr(n * t)
             val xw = r.left + sm(0f, 0.15f, q) * r.width() * 1.1f; val clearK = 1f - sm(0.3f, 0.95f, q)
-            val bh = r.height() * 0.22f
-            NativePass(NP_STEAMY_GLASS, intArrayOf(cs, fc, seed), floatArrayOf(amt, dr, q, xw, clearK, bh, r.left, r.width(), r.centerY(), u)) { src, dst ->
+            val bh = r.height() * 0.22f * p("band"); val mark = steamMark(); val wy = steamY(r); val wx = r.centerX(); val ms = bh * 2.6f; val drawn = sm(0f, 0.1f, q) * clearK
+            nativeIf(mark == 0, NP_STEAMY_GLASS, intArrayOf(cs, fc, seed), floatArrayOf(amt, dr, q, xw, clearK, bh, r.left, r.width(), wy, u)) { src, dst ->
                 val g = cellGrid(src, cs)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val s = src[i]
@@ -899,8 +923,9 @@ fun GenReg.eleventhFxB() {
                     val fogA = max(A(bl).toFloat(), 255f * amt * 0.55f)
                     val fogged = withA(mix(withA(bl, 255), fc, 0.35f + 0.4f * amt * (1f - A(bl) / 255f)), fogA.toInt())
                     var clear = 0f
-                    if (q >= 0f && x < xw) {
-                        val yc = r.centerY() + sin((x - r.left) / r.width() * TAU) * bh * 0.25f
+                    if (q >= 0f && mark != 0) clear = sm(0.015f, -0.015f, CellShapes.sd(mark, (x + 0.5f - wx) / ms, (y + 0.5f - wy) / ms, 0.32f)) * drawn
+                    else if (q >= 0f && x < xw) {
+                        val yc = wy + sin((x - r.left) / r.width() * TAU) * bh * 0.25f
                         clear = (1f - sm(bh * 0.4f, bh * 0.55f, abs(y - yc) + (noise(x / (u * 0.02f), y / (u * 0.02f)) - 0.5f) * bh * 0.2f)) * clearK
                     }
                     if (dr > 0f) {
@@ -914,6 +939,25 @@ fun GenReg.eleventhFxB() {
         colors = listOf(col("color", "Fog", 0xFFDDE6EC)), clip = false,
     )
 }
+
+/** Inflate: where its light comes from (times the slope of the alpha, both renderers). */
+internal fun Gx.inflateLight(): FloatArray {
+    val a = p("light")
+    if (a == -135f) return floatArrayOf(1f, 1f)
+    val r = a * PIF / 180f
+    return floatArrayOf(-1.4142f * cos(r), -1.4142f * sin(r))
+}
+
+/** Gooey: the way blob [k] of [nb] buds off (radians, both renderers). */
+internal fun Gx.gooWay(k: Int, nb: Int): Float {
+    val aim = if (p("aim") == 90f) 0.5f * PIF else p("aim") * PIF / 180f; val spread = p("spread")
+    val q = k + hash(k, 1) * 0.7f
+    return if (spread >= 1f) TAU * q / nb + aim else TAU * ((q + 0.15f) / nb - 0.5f) * spread + aim
+}
+
+/** Steamy glass: the [CellShapes] shape wiped clear (0 = a streak), and at what height of the view [r]. */
+internal fun Gx.steamMark(): Int = when (i("mark")) { 1 -> CellShapes.HEART; 2 -> CellShapes.STAR; 3 -> CellShapes.RING; else -> 0 }
+internal fun Gx.steamY(r: RectF): Float = if (p("wipeY") == 0.5f) r.centerY() else r.top + r.height() * p("wipeY")
 
 /** What the camera sees of the layer (lens and frame overlays are placed in it). */
 private fun Gx.view(): RectF = ctx.view ?: frame

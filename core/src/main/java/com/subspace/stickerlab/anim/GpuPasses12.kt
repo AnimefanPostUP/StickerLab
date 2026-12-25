@@ -73,24 +73,24 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     if (B.x < 0.5) bimg = smz(2.0 * lcx - x - 0.5, y + 0.5);
     else if (!none(a)) {
         if (B.x < 1.5) bimg = float4(1.0 - a.rgb, a.a);
-        else if (B.x < 2.5) bimg = float4(hueRot(a.rgb, 180.0), a.a);
+        else if (B.x < 2.5) bimg = float4(hueRot(a.rgb, B.w), a.a);
         else bimg = float4(mix(a.rgb, C.rgb, 0.75), a.a);
     }
     if (none(a) && none(bimg)) return half4(0);
-    float uu = fract((x - bl) / s);
-    float view = f + (x - lcx) / wh.x * 0.4;
+    float uu = fract(((B.y > 0.5 ? y - bnd.y : x - bl)) / s);
+    float view = f + (B.y > 0.5 ? (y - ctr.y) / wh.y : (x - lcx) / wh.x) * 0.4;
     float bw = sm(0.4, 0.6, view + (uu - 0.5) * 0.12);
     float4 o;
     if (none(a)) o = float4(bimg.rgb, bimg.a * bw);
     else if (none(bimg)) o = float4(a.rgb, a.a * (1.0 - bw));
     else o = mix(a, bimg, bw);
-    float sh = 0.86 + 0.14 * sin(PI * uu);
-    float spc = pow(clamp(1.0 - abs(uu - fract(view)) * 5.0, 0.0, 1.0), 6.0) * 0.25;
+    float sh = 1.0 - B.z * 0.14 * (1.0 - sin(PI * uu));
+    float spc = pow(clamp(1.0 - abs(uu - fract(view)) * 5.0, 0.0, 1.0), 6.0) * 0.25 * B.z;
     return o4(o.rgb * sh + spc, o.a);""", SMZ) { g ->
             val s = max(2f, (0.004f + g.p("size") * 0.02f) * g.u)
             val f = 0.5f + 0.5f * sin(TAU * g.sp * g.t)
             f4("A", s, f, g.cx, g.bounds.left)
-            f4("B", g.i("other").toFloat())
+            f4("B", g.i("other").toFloat(), b(g.i("dir") == 1), g.p("ridges"), g.p("hue"))
             color4("C", g.col("color"))
         },
         ModType.LENS_DIRT to Port("""
@@ -99,7 +99,8 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     float sm0 = pow(clamp((gfbm(x / sc, y / sc, 0.0) - 0.45) * 2.2, 0.0, 1.0), 2.0);
     float3 v = vor(x, y, sc * 0.15, 3.0);
     float speck = v.z < 0.25 ? clamp(1.0 - v.x * 6.0, 0.0, 1.0) : 0.0;
-    float dirt = clamp(sm0 * 0.8 + speck * 0.7, 0.0, 1.0);
+    float sct = C.x > 0.0 ? clamp(1.0 - abs(gfbm((x + y * 0.35) / (sc * 0.25), (y - x * 0.35) / (sc * 3.0), 21.0) - 0.5) * 45.0, 0.0, 1.0) * C.x : 0.0;
+    float dirt = clamp(sm0 * 0.8 + speck * A.w + sct, 0.0, 1.0);
     if (dirt * amt <= 0.002) return half4(content.eval(p));
     float cw = ceil(wh.x / cs); float ch = ceil(wh.y / cs);
     float fx0 = clamp((x + 0.5) / cs - 0.5, 0.0, cw - 1.0); float fy0 = clamp((y + 0.5) / cs - 0.5, 0.0, ch - 1.0);
@@ -111,13 +112,15 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     float a = max(s.a, k);
     return o4(s.rgb * s.a / a + B.rgb * k, a);""", CELL_L) { g ->
             val sc = max(4f, (0.05f + g.p("size") * 0.25f) * g.u)
-            f4("A", sc, g.p("threshold"), max(4, g.w / 24).toFloat())
+            f4("A", sc, g.p("threshold"), max(4, g.w / 24).toFloat(), g.p("specks")); f4("C", g.p("scratch"))
             color4("B", g.col("color"))
         },
         ModType.STEAMY_GLASS to Port("""
     float dr = A.x; float q = A.y; float xw = A.z;
     float clear = 0.0;
-    if (q >= 0.0 && x < xw) {
+    if (q >= 0.0 && A.w > 0.5) {
+        clear = sm(0.015, -0.015, cellSd(A.w, (x + 0.5 - C.z) / (B.y * 2.6), (y + 0.5 - C.x) / (B.y * 2.6), 0.32)) * C.w;
+    } else if (q >= 0.0 && x < xw) {
         float yc = C.x + sin((x - B.z) / B.w * T) * B.y * 0.25;
         clear = (1.0 - sm(B.y * 0.4, B.y * 0.55, abs(y - yc) + (gnoise(x / (u * 0.02), y / (u * 0.02), 0.0) - 0.5) * B.y * 0.2)) * B.x;
     }
@@ -135,13 +138,13 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     float fogA = max(bl.a, amt * 0.55);
     float3 frgb = mix(bl.rgb, fc.rgb, clamp(0.35 + 0.4 * amt * (1.0 - bl.a), 0.0, 1.0));
     if (clear <= 0.0) return o4(frgb, fogA);
-    return o4(mix(frgb, s.rgb, clear), mix(fogA, s.a, clear));""", "uniform float4 fc;\n$CELL_C") { g ->
+    return o4(mix(frgb, s.rgb, clear), mix(fogA, s.a, clear));""", "uniform float4 fc;\n$CELL_C" + CellShapes.AGSL) { g ->
             val r = g.scr(); val q = if (g.sp == 0) -1f else g.fr(g.n * g.t)
             val xw = r.left + g.sm(0f, 0.15f, q) * r.width() * 1.1f; val clearK = 1f - g.sm(0.3f, 0.95f, q)
             val cs = max(2, ((0.01f + g.p("blur") * 0.04f) * g.u).toInt())
-            f4("A", g.p("drops"), q, xw)
-            f4("B", clearK, r.height() * 0.22f, r.left, r.width())
-            f4("C", r.centerY(), cs.toFloat())
+            f4("A", g.p("drops"), q, xw, g.steamMark().toFloat())
+            f4("B", clearK, r.height() * 0.22f * g.p("band"), r.left, r.width())
+            f4("C", g.steamY(r), cs.toFloat(), r.centerX(), g.sm(0f, 0.1f, q) * clearK)
             color4("fc", g.col("color"))
         },
         // ---- GenFx12a / GenFx12b ----

@@ -130,8 +130,17 @@ float2 alphaGrad(float x, float y) {
 
         ModType.WIGGLEGRAM to DistPort(Port("""
     float sh = A.x;
-    float x1 = x + 0.5 - sh * (depthAt(x, y) - 0.5) * 2.0;
-    float x2 = x + 0.5 - sh * (depthBil(x1, y) - 0.5) * 2.0;
+    if (B.y < 0.99999) {
+        float2 way = float2(B.y, B.z);
+        float2 q1 = float2(x, y) + 0.5 - way * sh * (depthAt(x, y) - B.w) * 2.0;
+        float ya = floor(q1.y - 0.5);
+        float de = mix(depthBil(q1.x, ya), depthBil(q1.x, ya + 1.0), q1.y - 0.5 - ya);
+        float2 q2 = float2(x, y) + 0.5 - way * sh * (de - B.w) * 2.0;
+        if (q2.x < 0.0 || q2.x >= wh.x || q2.y < 0.0 || q2.y >= wh.y) return half4(0);
+        return half4(content.eval(q2));
+    }
+    float x1 = x + 0.5 - sh * (depthAt(x, y) - B.w) * 2.0;
+    float x2 = x + 0.5 - sh * (depthBil(x1, y) - B.w) * 2.0;
     if (x2 < 0.0 || x2 >= wh.x) return half4(0);
     return half4(content.eval(float2(x2, y + 0.5)));""", HEIGHT) { g ->
             var sh = 0f
@@ -142,7 +151,8 @@ float2 alphaGrad(float x, float y) {
                 sh = g.amt * 0.07f * g.u * v
                 if (abs(sh) < 0.01f) sh = 0f
             }
-            f4("A", sh, g.rad * 0.5f); f4("B", b(g.i("depth") == 1))
+            f4("A", sh, g.rad * 0.5f); val aa = g.p("angle") * PIF / 180f
+            f4("B", b(g.i("depth") == 1), if (g.p("angle") == 0f) 1f else kotlin.math.min(0.9999f, cos(aa)), sin(aa), g.p("focus"))
         }, outside = false) { if (i("depth") == 1) 1f else rad * 0.5f * 1.5f + 2f },
 
         ModType.SHAPE_RIPPLES to DistPort(Port("""

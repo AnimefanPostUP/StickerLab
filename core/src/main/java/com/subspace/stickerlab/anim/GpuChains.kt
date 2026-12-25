@@ -189,7 +189,7 @@ half4 main(float2 p) {
     float4 s = smp(min(q.x, wh.x - 0.5), q.y);
     if (none(s)) return half4(0.0);
     float l = 0.0;
-    if (A.w > 0.5) l = clamp((gx + gy) * A.y * 1.4, 0.0, 1.0) * 0.35 * A.x - clamp(-(gx + gy) * A.y * 1.4, 0.0, 1.0) * 0.2 * A.x;
+    if (A.w > 0.5) l = (clamp((gx * B.x + gy * B.y) * A.y * 1.4, 0.0, 1.0) * 0.35 * A.x - clamp(-(gx * B.x + gy * B.y) * A.y * 1.4, 0.0, 1.0) * 0.2 * A.x) * B.z;
     return o4(s.rgb + l, s.a);""")
 
     /** The way the strokes run, from the blurred brightness. */
@@ -302,6 +302,7 @@ half4 main(float2 p) {
     float3 o = s.rgb;
     if (s.a * 255.0 < 100.5) {
         o = float4(content.eval(float2(wh.x * 2.0 + 37.5, bk + 0.5))).rgb;
+        if (B.x > 0.5) o = c1.rgb;
         if (A.z > 0.5) o += 0.3 * clamp(1.0 - abs(v - 0.62) * 8.0, 0.0, 1.0);
     }
     return o4(o, max(s.a, a));""", BLOB)
@@ -753,7 +754,7 @@ float lines(float x, float y, float k) {
         ModType.INFLATE -> {
             val k = g.amt * g.pulse(g.sp); if (k <= 0.001f) throw Nothing()
             val rb = max(2f, (0.03f + g.p("round") * 0.1f) * g.u)
-            val r = Run(st, g) { f4("A", k, rb, k * rb * rb * 1.2f, b(g.p("shine") > 0.5f)) }
+            val r = Run(st, g) { f4("A", k, rb, k * rb * rb * 1.2f, b(g.p("shine") > 0.5f)); val lv = g.inflateLight(); f4("B", lv[0], lv[1], g.p("gloss")) }
             r.start(2); r.blur(BLUR_ALPHA, max(1, (rb * 0.5f).toInt())); r.pass(INFLATE); r.sheet
         }
 
@@ -784,11 +785,11 @@ float lines(float x, float y, float k) {
             val nb = g.i("count"); val size = g.rad * (0.05f + g.p("size") * 0.12f); val reach = g.p("reach") * g.rad * 0.7f
             val blobs = FloatArray(BLOBS * 4)
             for (k in 0 until nb) {
-                val a = TAU * (k + g.hash(k, 1) * 0.7f) / nb + TAU / 4f; val q = sin(TAU / 2f * g.fr(g.n * g.t + g.hash(k, 2)))
+                val a = g.gooWay(k, nb); val q = sin(TAU / 2f * g.fr(g.n * g.t + g.hash(k, 2)))
                 blobs[k * 4] = cos(a); blobs[k * 4 + 1] = sin(a); blobs[k * 4 + 2] = reach * q; blobs[k * 4 + 3] = size * (1f - 0.3f * q)
             }
             var goo = false
-            val r = Run(st, g) { f4("A", nb.toFloat(), size, b(g.p("gloss") > 0.5f)); if (goo) setFloatUniform("gd", blobs) }
+            val r = Run(st, g) { f4("A", nb.toFloat(), size, b(g.p("gloss") > 0.5f)); f4("B", b(g.i("own") == 1)); color4("c1", g.col("color")); if (goo) setFloatUniform("gd", blobs) }
             r.start(2, strip = true); r.blur(BLUR_ALPHA, max(1, (g.u * 0.012f).toInt())); r.pass(GOO_GATHER)
             goo = true; r.pass(GOO_REACH); r.pass(GOO_COLOR); r.pass(GOOEY); r.sheet
         }
