@@ -501,15 +501,22 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     // upright (and on the bone screen) across the screen; landscape: only over the preview, so the panel beside it is as tall as the screen
     val barOverPreview = landscape && ui.rigTool == null
     val topBar: @Composable (Boolean) -> Unit = { overPreview ->
-        // over a narrow preview the (at most eight) buttons are narrower, so all of them fit
-        val button = if (!overPreview) Modifier else Modifier.width(((windowWidthDp().dp - sidePanelWidth(prefs) - 16.dp) / 8).coerceIn(30.dp, 48.dp))
+        // over a narrow preview the (at most six) buttons are narrower, so all of them fit
+        // the preview's buttons folded away: the Move tool and a menu of the others are here instead
+        val folded = ui.rigTool == null && !prefs.previewToolsShown && !prefs.previewButtonsShown
+        val room = windowWidthDp().dp - (if (overPreview) sidePanelWidth(prefs) else 0.dp)
+        val button = when {
+            folded -> Modifier.width(((room - 40.dp) / 8).coerceIn(28.dp, 48.dp))
+            !overPreview -> Modifier
+            else -> Modifier.width(((room - 16.dp) / 6).coerceIn(30.dp, 48.dp))
+        }
         CenterAlignedTopAppBar(
             windowInsets = if (overPreview) WindowInsets(0) else insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
             // low in landscape, where height is short
             expandedHeight = if (landscape) 44.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
             // undo / redo in the middle, away from back and save (as in StickerCreator)
             title = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(if (folded) 0.dp else 4.dp)) {
                     // one switch for the buttons over the preview (transform tools and view buttons)
                     if (ui.rigTool == null) {
                         val shown = prefs.previewToolsShown || prefs.previewButtonsShown
@@ -519,6 +526,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             vm.appPrefs.update { it.copy(previewToolsShown = !shown, previewButtonsShown = !shown) }
                         }) { Icon(if (shown) Icons.Filled.UnfoldLess else Icons.Filled.UnfoldMore, if (shown) "Hide the preview's buttons" else "Show the preview's buttons") }
                     }
+                    if (folded) FoldedPreviewTools(
+                        ui, vm, prefs, button, viewUnlocked, onUnlock = { viewUnlocked = it; if (!it) previewView = PreviewView() },
+                        onFit = if (viewUnlocked && !previewView.isDefault) ({ previewView = PreviewView() }) else null,
+                        onBackground = { backgroundOpen = true },
+                    )
                     IconButton(modifier = button, onClick = vm::undo, enabled = ui.canUndo) { Icon(Icons.AutoMirrored.Filled.Undo, "Undo") }
                     IconButton(modifier = button, onClick = vm::redo, enabled = ui.canRedo) { Icon(Icons.AutoMirrored.Filled.Redo, "Redo") }
                 }
@@ -537,25 +549,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     IconButton(modifier = button, onClick = vm::stopRig) { Icon(Icons.Filled.Check, "Done") }
                     return@CenterAlignedTopAppBar
                 }
-                ui.exportedUri?.let { uri ->
-                    IconButton(modifier = button, onClick = {
-                        val send = Intent(Intent.ACTION_SEND).apply {
-                            type = ctx.contentResolver.getType(uri) ?: "image/gif"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        ctx.startActivity(Intent.createChooser(send, "Share"))
-                    }) { Icon(Icons.Filled.Share, "Share the last saved file") }
-                }
-                if (ui.snapping) {
-                    CircularProgressIndicator(Modifier.size(24.dp).padding(horizontal = 2.dp))
-                } else {
-                    IconButton(modifier = button, onClick = vm::snapshotFrame, enabled = ui.loaded && !ui.exporting) { Icon(Icons.Filled.PhotoCamera, "Save this frame as a picture") }
-                }
                 if (ui.exporting) {
                     CircularProgressIndicator(Modifier.size(24.dp).padding(end = 4.dp))
                 } else {
-                    IconButton(modifier = button, onClick = { saveDialog = true }, enabled = ui.loaded) { Icon(Icons.Filled.Save, "Save GIF / video") }
+                    IconButton(modifier = button, onClick = { saveDialog = true }, enabled = ui.loaded) { Icon(Icons.Filled.Save, "Save GIF, video or this frame, or share") }
                 }
                 IconButton(modifier = button, onClick = { settingsOpen = !settingsOpen }) { Icon(Icons.Filled.Settings, "Settings") }
             },
@@ -1402,7 +1399,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             onDismissRequest = { saveDialog = false },
             title = { Text(when (exportFormat) { ExportFormat.VIDEO -> "Save video (MP4)"; ExportFormat.WEBP -> "Save animated WebP"; ExportFormat.GIF -> "Save GIF" }) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     com.subspace.stickerlab.ui.common.SegmentedBar(ExportFormat.entries.map { it.label }, exportFormat.ordinal) { exportFormat = ExportFormat.entries[it] }
                     if (exportVideo) {
                         val edge = com.subspace.stickerlab.anim.VideoExport.edge(o.size)
@@ -1450,6 +1447,34 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     Text(
                         "Size, frames and colors: Output tab.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    // the shown frame as a picture (the window stays, to share it), and the file saved last
+                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val pads = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
+                        androidx.compose.material3.OutlinedButton(vm::snapshotFrame, Modifier.weight(1f), enabled = ui.loaded && !ui.exporting && !ui.snapping, contentPadding = pads) {
+                            if (ui.snapping) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Filled.PhotoCamera, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp)); Text("Save frame", fontSize = 13.sp, maxLines = 1)
+                        }
+                        val last = ui.exportedUri
+                        androidx.compose.material3.OutlinedButton({
+                            if (last != null) {
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = ctx.contentResolver.getType(last) ?: "image/gif"
+                                    putExtra(Intent.EXTRA_STREAM, last)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                ctx.startActivity(Intent.createChooser(send, "Share"))
+                            }
+                        }, Modifier.weight(1f), enabled = last != null && !ui.snapping, contentPadding = pads) {
+                            Icon(Icons.Filled.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Share last", fontSize = 13.sp, maxLines = 1)
+                        }
+                    }
+                    // (the message about it is behind this window)
+                    val before = remember { ui.exportedUri }
+                    if (ui.exportedUri != before) Text(
+                        "Frame saved in Pictures/${com.subspace.stickerlab.anim.GifExport.FRAMES_FOLDER}.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
                     )
                 }
             },
@@ -1713,8 +1738,8 @@ private const val TIMELINE_TOUCH = 34
  */
 @Composable
 private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Modifier, vertical: Boolean = false) {
-    val el = ui.selected?.takeIf { !it.kind.folderLike && it.kind != ElementKind.BACKGROUND && it.kind != ElementKind.CAMERA }
-    val active = ui.placing?.takeIf { it.kind.isElement && it.id == el?.id }?.kind
+    val el = transformed(ui)
+    val active = transformTool(ui)
     val fill = previewButtonBrush(false)
     val tools: @Composable () -> Unit = {
         TRANSFORM_TOOLS.forEach { (k, label, icon) ->
@@ -1723,11 +1748,7 @@ private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, modifier: Modifi
             Box(
                 Modifier.size(width = if (vertical) 30.dp else 40.dp, height = if (vertical) 36.dp else 44.dp)
                     .clickable(enabled = el != null, onClickLabel = if (on) "Stop $label" else label) {
-                        val e = el ?: return@clickable
-                        if (on) vm.startPlacing(null) else {
-                            vm.commit()
-                            vm.startPlacing(Placing(k, e.id, e.name.ifBlank { e.kind.label }))
-                        }
+                        pickTransformTool(ui, vm, if (on) null else k)
                     },
                 contentAlignment = Alignment.Center,
             ) {
