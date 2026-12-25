@@ -135,6 +135,9 @@ class ModContext(
     /** The same context working on another [l]ayer (an effect turned to a free direction). */
     fun withLayer(l: Layer) = ModContext(w, h, t, unit, l, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view, particles, rigAt, rigSettings).deep(this)
 
+    /** The same context with [b] as the element's box (a warp turned around its point, [warpT]). */
+    fun withBounds(b: RectF) = ModContext(w, h, t, unit, layer, center, radius, b, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view, particles, rigAt, rigSettings).deep(this)
+
     /** The same context with [f] as its frame (a lens effect placed in what the camera sees). */
     fun withFrame(f: RectF) = ModContext(w, h, t, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, f, view, particles, rigAt, rigSettings).deep(this)
 }

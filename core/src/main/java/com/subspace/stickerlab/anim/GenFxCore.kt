@@ -67,7 +67,8 @@ class NativePass(val id: Int, val ints: IntArray, val floats: FloatArray, privat
 
 sealed class GenK {
     class Recolor(val make: Gx.() -> PixFn?) : GenK()
-    class Warp(val make: Gx.() -> WarpFn?) : GenK()
+    /** [turn]: how far the whole warp is turned (degrees); null = no turning and shading by the engine ([warpT]). */
+    class Warp(val make: Gx.() -> WarpFn?, val turn: (Gx.() -> Float)? = null) : GenK()
     class Mask(val make: Gx.() -> MaskFn?) : GenK()
     class Field(val res: Int, val make: Gx.() -> FieldFn?) : GenK()
     class Pass(val make: Gx.() -> PassFn?) : GenK()

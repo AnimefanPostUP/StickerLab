@@ -33,10 +33,23 @@ half4 main(float2 p) {
     return half4(o.z < 1.0 ? s * o.z : s);
 }"""
 
-    private fun src(type: ModType, port: Port): String {
+    /** What [warpT] adds to a warp: the place turned around `ctr` (cos, sin in spin.xy), its light scaled (spin.z). */
+    private const val TURNED = """
+float4 warp(float x, float y) {
+    float2 d = float2(x, y) - ctr;
+    float4 o = plainWarp(ctr.x + d.x * spin.x + d.y * spin.y, ctr.y - d.x * spin.y + d.y * spin.x);
+    d = o.xy - ctr;
+    o.xy = ctr + float2(d.x * spin.x - d.y * spin.y, d.x * spin.y + d.y * spin.x);
+    o.w *= spin.z;
+    return o;
+}
+"""
+
+    private fun src(type: ModType, port: Port, turned: Boolean = false): String {
         val arrays = if (type == ModType.BLOCK_GLITCH) "uniform float4 rects[16];\nuniform float4 offs[16];\n" else ""
-        return GpuGen.UNIFORMS + arrays + GpuGen.LIB + SHAPE_LEN_AGSL +
-            "float4 warp(float x, float y) {\n    float4 o = float4(x, y, 1.0, 0.0);\n" + port.body + "\n    return o;\n}\n" + MAIN
+        return GpuGen.UNIFORMS + arrays + (if (turned) "uniform float4 spin;\n" else "") + GpuGen.LIB + SHAPE_LEN_AGSL +
+            "float4 " + (if (turned) "plainWarp" else "warp") + "(float x, float y) {\n    float4 o = float4(x, y, 1.0, 0.0);\n" + port.body + "\n    return o;\n}\n" +
+            (if (turned) TURNED else "") + MAIN
     }
 
     private val PORTS: Map<ModType, Port> by lazy { BASE + GpuWarpsGen.PORTS + GpuWarpsExt1.PORTS + GpuRecolorsExt4.WARPS + GpuWarpsExt2.PORTS + GpuWarpsExt3.PORTS + GpuRecolorsExt6.WARPS + GpuWarpsExt4.PORTS + GpuWarpsExt5.PORTS + GpuWarpsExt6.PORTS + GpuBatch1.WARPS + GpuBatch2.WARPS + GpuBatch3.WARPS + GpuBatch4.WARPS + GpuBatch5.WARPS + GpuBatch6.WARPS + GpuBatch7.WARPS + GpuBatch8.WARPS + GpuBatch9.WARPS + GpuBatch10.WARPS + GpuBatch11.WARPS + GpuBatch12.WARPS + GpuBatch13.WARPS }
@@ -431,15 +444,26 @@ half4 main(float2 p) {
     )
 
     private val sources = HashMap<ModType, String>()
+    private val turnedSources = HashMap<ModType, String>()
+
+    private fun canTurn(type: ModType) = (GenFx.kernel(type) as? GenK.Warp)?.turn
 
     fun has(type: ModType) = type in PORTS
 
     /** Every warp's shader source by name (for [GpuGen.selfCheck]). */
-    fun sources(): Map<String, String> = PORTS.entries.associate { (k, v) -> "warp $k" to src(k, v) }
+    fun sources(): Map<String, String> = PORTS.entries.associate { (k, v) -> "warp $k" to src(k, v) } +
+        PORTS.entries.filter { canTurn(it.key) != null }.associate { (k, v) -> "turned warp $k" to src(k, v, turned = true) }
 
     /** [type]'s warp as a shader over the layer with [g]'s settings; null = not ported or does not compile. */
     fun shader(type: ModType, g: Gx): RuntimeShader? {
         val port = PORTS[type] ?: return null
+        val turn = canTurn(type)?.invoke(g) ?: 0f
+        val shade = if (canTurn(type) != null) g.warpShade() else 1f
+        if (turn != 0f || shade != 1f) {
+            val full = synchronized(turnedSources) { turnedSources.getOrPut(type) { src(type, port, turned = true) } }
+            val box = g.turnedBox(turn); val a = Math.toRadians(turn.toDouble()).toFloat()
+            return GpuPorts.make("${type.name.lowercase()} turned", full) { common(box, port); f4("spin", cos(a), sin(a), shade) }
+        }
         val src = synchronized(sources) { sources.getOrPut(type) { src(type, port) } }
         return GpuPorts.make(type.name.lowercase(), src) { common(g, port) }
     }
