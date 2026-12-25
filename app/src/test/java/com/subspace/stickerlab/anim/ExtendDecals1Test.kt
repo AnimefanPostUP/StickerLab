@@ -59,7 +59,7 @@ CHOKER EAR_FLOWER
 
     /** What a setting needs beside it to show. */
     private fun needs(t: ModType, key: String): Array<Pair<String, Float>> = when {
-        t == ModType.XP_POPUP && key == "gap" || t == ModType.KISS_MARK && key == "seed" -> arrayOf("count" to 4f)
+        t in setOf(ModType.XP_POPUP, ModType.PAPER_CLIP) && key == "gap" || t == ModType.KISS_MARK && key == "seed" -> arrayOf("count" to 4f)
         t == ModType.LOW_BATTERY && key == "level" -> arrayOf("speed" to 0f)
         else -> emptyArray()
     }
