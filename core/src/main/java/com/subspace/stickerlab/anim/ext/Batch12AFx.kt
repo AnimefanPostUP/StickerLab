@@ -292,7 +292,7 @@ internal fun GenReg.batch12AFx() {
         ModType.SPROCKET_ROLL, "Film border sprockets roll", O,
         "Film strip edges with sprocket holes and edge numbers rolling up the sides of the screen.",
         listOf(size("Strip width", 0.4f), speed("Rolls / loop", -4, 4, 1), ch("sides", "Sides", 0, "Both", "Left / top", "Right / bottom"),
-            ch("run", "Strips", 0, "At the sides", "Along top and bottom"), f("hole", "Hole size", 0.4f, 1.4f, 1f, TrackHint.WIDTH, "×%.2f"),
+            ch("run", "Strips", 0, "At the sides", "Along top and bottom"), f("holes", "Hole size", 0.4f, 1.4f, 1f, TrackHint.WIDTH, "×%.2f"),
         ),
         draw { c, p ->
             bK12Base(c)
@@ -303,7 +303,7 @@ internal fun GenReg.batch12AFx() {
             val s = if (!across) s0 else RectF(mx + s0.top - my, my - s0.right + mx, mx + s0.bottom - my, my - s0.left + mx)
             c.save(); if (across) c.rotate(90f, mx, my)
             val bw = f.width() * (0.09f + 0.09f * p("size"))
-            val pitch = bw * 0.62f; val hole = p("hole")
+            val pitch = bw * 0.62f; val hole = p("holes")
             // four holes per film frame: the strip repeats after that many
             val off = fr(sp * t) * pitch * 4f
             val first = floor((s.top - f.top - off) / pitch).toInt() - 1
