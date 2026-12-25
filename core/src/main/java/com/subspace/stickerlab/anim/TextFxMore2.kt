@@ -196,6 +196,10 @@ object TextFxMore2 {
                     val lk = looks[g.index]
                     if (up) lk.dy -= a * 0.25f * h * sin(PIF * u)
                     lk.rot += (if (up) 1f else -1f) * m.p("tilt") * 14f * sin(PIF * u)
+                    val side = m.p("step"); val squash = m.p("squash")
+                    // the letters on the ground step left and right by turns
+                    if (side > 0f) lk.dx += (if (Math.floorMod(beat, 2) == 0) 1f else -1f) * (if (up) 0.4f else 1f) * side * 0.25f * h * sin(PIF * u)
+                    if (squash > 0f && !up) { val k = 0.4f * squash * sin(PIF * u); lk.sy *= 1f - k; lk.sx *= 1f + 0.6f * k; lk.dy += k * l.ascent * 0.35f }
                 }
             }
             ModType.TEXT_POPCORN -> for (g in gl) {
@@ -203,9 +207,9 @@ object TextFxMore2 {
                 val k = bump(u, 0f, 0.2f)
                 val lk = looks[g.index]
                 lk.dy -= a * 0.5f * h * k
-                val s = 1f + 0.3f * a * k
+                val s = 1f + 0.3f * a * k * m.p("grow")
                 lk.sx *= s; lk.sy *= s
-                lk.rot += (hash(g.index, 4, 9) - 0.5f) * 40f * a * k
+                lk.rot += (hash(g.index, 4, 9) - 0.5f) * 40f * a * k * m.p("spin")
             }
             ModType.TEXT_SHUFFLE -> {
                 val q = tt * sp
@@ -225,6 +229,10 @@ object TextFxMore2 {
                         val lk = looks[g.index]
                         lk.dx += (o.x + o.width / 2 - g.x - g.width / 2) * k
                         lk.dy += (o.baseline - g.baseline) * k - a * 0.6f * h * sin(PIF * k) * (if (g.index % 2 == 0) 1f else -1f)
+                        // whole turns, so the letters stand upright in their new places
+                        lk.rot += 360f * m.i("spin") * k
+                        val s = 1f - m.p("shrink") * sin(PIF * k)
+                        lk.sx *= s; lk.sy *= s
                     }
                 }
             }
@@ -263,12 +271,16 @@ object TextFxMore2 {
             ModType.TEXT_PRESS -> {
                 val ang = Math.toRadians(m.p("angle").toDouble())
                 val d0 = a * 0.25f * h
-                val press = sin(PIF * frac(tt * sp)).let { it * it * it * it }
+                val stay = m.p("stay")
+                // staying down: the same press, wider and flat at the bottom
+                val press = sin(PIF * frac(tt * sp)).let { if (stay <= 0f) it * it * it * it else smooth((it - 0.3f * (1f - stay)) / (0.7f - 0.55f * stay)) }
                 val d = d0 * (1f - 0.85f * press)
                 deco.extDepth = d
                 deco.extDx = cos(ang).toFloat(); deco.extDy = sin(ang).toFloat()
                 deco.extColor = m.c("side")
                 for (g in gl) { looks[g.index].dx += deco.extDx * (d0 - d); looks[g.index].dy += deco.extDy * (d0 - d) }
+                val lit = m.c("lit")
+                if (Color.alpha(lit) > 0) for (g in gl) looks[g.index].color = Gradients.lerpArgb(looks[g.index].color ?: textColor, lit, press)
             }
             ModType.TEXT_TV_OFF -> {
                 val u = frac(tt * sp)
@@ -438,10 +450,12 @@ object TextFxMore2 {
                     val ch = g.text.firstOrNull() ?: continue
                     if (!ch.isLetter()) continue
                     val lk = looks[g.index]
-                    val up = hash(g.index, step, 81) < 0.5f
+                    val up = if (m.i("pick") == 1) Math.floorMod(g.index + step, 2) == 1 else hash(g.index, step, 81) < 0.5f
                     lk.text = if (up) g.text.uppercase() else g.text.lowercase()
                     lk.dy += (hash(g.index, step, 82) - 0.5f) * a * 0.15f * h
                     lk.rot += (hash(g.index, step, 83) - 0.5f) * a * 14f
+                    val s = 1f + m.p("sizes") * 0.9f * (hash(g.index, step, 84) - 0.5f)
+                    lk.sx *= s; lk.sy *= s
                 }
             }
             ModType.TEXT_LEET -> {
@@ -491,6 +505,8 @@ object TextFxMore2 {
                     lk.rot += a * 6f * sin(ph + 1f)
                     lk.alpha *= 1f - m.p("fade") * 0.6f * (0.5f + 0.5f * sin(2f * ph))
                     lk.blur = max(lk.blur, m.p("fade") * 0.03f * h * (0.5f + 0.5f * sin(2f * ph)))
+                    if (m.p("glow") > 0f) { lk.glow = max(lk.glow, m.p("glow") * (0.7f + 0.3f * sin(ph))); lk.glowColor = m.c("glowColor") }
+                    if (m.p("tall") > 0f) lk.sy *= 1f + m.p("tall") * 0.6f * (0.5f + 0.5f * sin(ph + 2f))
                 }
             }
             ModType.TEXT_SLEEPY -> for (g in gl) {
@@ -543,6 +559,13 @@ object TextFxMore2 {
                 if (v <= 0f) { lk.shown = false; continue }
                 val k = sin(PIF / 2f * v).coerceAtLeast(0.03f)
                 if (m.i("axis") == 1) lk.sx *= k else lk.sy *= k
+                // it opens around one of its edges instead of its middle
+                val hinge = m.i("hinge")
+                if (hinge != 0) {
+                    val way = if (hinge == 1) -1f else 1f
+                    if (m.i("axis") == 1) lk.dx += way * (1f - k) * g.width / 2f else lk.dy += way * (1f - k) * l.ascent * 0.35f
+                }
+                lk.rot += m.p("tilt") * 60f * (1f - k)
                 if (v < 1f) lk.color = Gradients.lerpArgb(lk.color ?: textColor, Color.BLACK, a * 0.5f * (1f - v))
             }
             ModType.TEXT_ROLL_IN -> {

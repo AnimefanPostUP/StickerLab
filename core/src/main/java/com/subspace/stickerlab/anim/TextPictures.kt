@@ -390,7 +390,13 @@ object TextFx {
                     val dur = 0.15f + 0.85f * (1f - m.p("spread"))
                     for (g in l.glyphs) {
                         val a = smooth((p - startOf(TextFxMore.ordered(m, g.index, n), n, dur)) / dur)
-                        looks[g.index].alpha *= when (phase) { 0 -> a; 1 -> 1f; else -> 1f - a }
+                        val lk = looks[g.index]
+                        val on = when (phase) { 0 -> a; 1 -> 1f; else -> 1f - a }
+                        lk.alpha *= on
+                        lk.dy += m.p("rise") * 0.6f * h * (1f - on)
+                        val s = 1f - m.p("grow") * 0.8f * (1f - on)
+                        lk.sx *= s; lk.sy *= s
+                        if (m.p("soft") > 0f) lk.blur = kotlin.math.max(lk.blur, m.p("soft") * 0.15f * h * (1f - on))
                     }
                 }
                 ModType.TEXT_SPIN -> if (speed != 0) {
