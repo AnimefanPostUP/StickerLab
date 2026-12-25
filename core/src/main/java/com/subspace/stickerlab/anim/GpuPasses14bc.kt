@@ -194,7 +194,7 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
     float3 pr = float3(mix(s0.r * s0.a, sr / tw, k0) + lr * streak, mix(s0.g * s0.a, sg / tw, k0) + lg * streak, mix(s0.b * s0.a, sb / tw, k0) + lb * streak);
     return o4(pr / la, la);""") { g ->
             val a = Math.toRadians((g.p("angle") + if (g.sp == 0) 0f else 12f * g.osc(g.n)).toDouble())
-            f4("A", cos(a).toFloat(), sin(a).toFloat(), max(1f, g.u * 0.006f), 0.9f - g.p("thresh") * 0.5f)
+            f4("A", cos(a).toFloat(), sin(a).toFloat(), max(1f, g.u * 0.006f) * g.p("length"), 0.9f - g.p("thresh") * 0.5f)
         },
         // ---- crafts & mosaics ----
         ModType.QUILT to Port("""
@@ -212,9 +212,10 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
     float3 o = mix(base, alt, pat * pk);
     float e = min(min(lx, ly), min(1.0 - lx, 1.0 - ly));
     o = o * (0.75 + 0.3 * sm(0.0, 0.25, e));
-    if (abs(e - 0.1) < 0.6 / s && fract((lx + ly) * 6.0) < 0.55) o = float3(248.0, 244.0, 234.0) / 255.0;
-    return o4(o, 1.0);""") { g ->
-            f4("A", max(4, ((0.04f + g.p("size") * 0.12f) * g.u + 0.5f).toInt()).toFloat(), g.p("pattern"))
+    if (A.z > 0.5 && abs(e - 0.1) < 0.6 / s && fract((lx + ly) * 6.0) < 0.55) o = tc.rgb;
+    return o4(o, 1.0);""", "uniform float4 tc;") { g ->
+            f4("A", max(4, ((0.04f + g.p("size") * 0.12f) * g.u + 0.5f).toInt()).toFloat(), g.p("pattern"), b(g.p("stitch") > 0.5f))
+            color4("tc", g.col("thread"))
         },
         ModType.TILE_MOSAIC to Port("""
     float s = A.x; float gw = A.y;
@@ -223,10 +224,12 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
     if (avg.a * 255.0 < 99.5) return half4(0);
     float lx = (x - ci * s + 0.5) / s; float ly = (y - cj * s + 0.5) / s;
     if (lx < gw || ly < gw || lx > 1.0 - gw || ly > 1.0 - gw) return o4(gc.rgb, 1.0);
-    float v = 0.9 + 0.2 * ghash(ci, cj, 2.0);
-    float bev = (lx < gw + 0.12 || ly < gw + 0.12) ? 1.12 : ((lx > 0.88 - gw || ly > 0.88 - gw) ? 0.85 : 1.0);
+    float v = 0.9 + 0.2 * ghash(ci, cj, 2.0); v = v + (v - 1.0) * A.z;
+    float bev = (lx < gw + 0.12 || ly < gw + 0.12) ? B.x : ((lx > 0.88 - gw || ly > 0.88 - gw) ? B.y : 1.0);
     return o4(avg.rgb * v * bev, 1.0);""", "uniform float4 gc;") { g ->
-            f4("A", max(3, ((0.015f + g.p("size") * 0.06f) * g.u + 0.5f).toInt()).toFloat(), 0.04f + g.p("grout") * 0.2f)
+            f4("A", max(3, ((0.015f + g.p("size") * 0.06f) * g.u + 0.5f).toInt()).toFloat(), 0.04f + g.p("grout") * 0.2f, g.p("vary") - 1f)
+            val bevel = g.p("bevel")
+            f4("B", 1.12f + 0.12f * (bevel - 1f), 0.85f - 0.15f * (bevel - 1f))
             color4("gc", g.col("grout"))
         },
         ModType.BUTTON_ART to Port("""

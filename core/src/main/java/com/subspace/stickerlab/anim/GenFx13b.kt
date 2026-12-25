@@ -757,7 +757,7 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.BURN_IN, "Screen burn-in", F,
         "Ghostly UI burned into the screen: a status bar, navigation buttons and a channel logo, faintly showing over everything.",
-        listOf(amount("Ghosting", 0.25f), b("status", "Status bar", true), b("nav", "Nav buttons", true), b("logo", "Channel logo", true), lineW(), lineSoft()),
+        listOf(amount("Ghosting", 0.25f), b("status", "Status bar", true), b("nav", "Nav buttons", true), b("logo", "Channel logo", true), lineW(), lineSoft(), n("channel", "Channel number", 1, 99, 5, TrackHint.PLAIN)),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val tc = withA(col("color"), ink(amt)); val pad = mn * 0.05f; val ts = mn * 0.05f
             val lw = max(1f, ts * 0.12f); var any = false
@@ -780,7 +780,7 @@ fun GenReg.thirteenthFxB() {
             if (p("logo") > 0.5f) {
                 any = true; val lx = r.right - pad - ts * 2.6f; val ly = r.bottom - pad * 3f - ts * 1.4f
                 stroke(p, tc, lw * 1.3f); c.drawRoundRect(lx, ly, lx + ts * 2.6f, ly + ts * 1.4f, ts * 0.35f, ts * 0.35f, p)
-                lbl(c, p, "CH 5", lx + ts * 1.3f, ly + ts * 0.7f, ts * 0.75f, tc, Paint.Align.CENTER, mono = false, shadow = 0)
+                lbl(c, p, "CH ${i("channel")}", lx + ts * 1.3f, ly + ts * 0.7f, ts * 0.75f, tc, Paint.Align.CENTER, mono = false, shadow = 0)
             }
             any
         },

@@ -154,10 +154,10 @@ object GpuWarpsGen {
     float a = A.w * c * c;
     float ca = cos(a); float sa = sin(a);
     o.xy = float2(A.x + dx * ca - dy * sa, A.y + dx * sa + dy * ca);
-    o.w = 0.12 * amt * sin(T * (d / B.x - 2.0 * B.y * t)) * c;""") { g ->
+    o.w = 0.12 * B.z * amt * sin(T * (d / B.x - 2.0 * B.y * t)) * c;""") { g ->
             val r = g.scr(); val big = max(1f, hypot(r.width(), r.height()) * 0.5f)
             f4("A", r.centerX(), r.centerY(), big, g.amt * 1.6f * sin(TAUF * g.n * g.t))
-            f4("B", max(4f, (0.04f + g.p("size") * 0.15f) * big), g.n.toFloat())
+            f4("B", max(4f, (0.04f + g.p("size") * 0.15f) * big), g.n.toFloat(), g.p("glow"))
         },
         // A = (drip width, melted, height, top), B = (on)
         ModType.MELT_AWAY to Port("""

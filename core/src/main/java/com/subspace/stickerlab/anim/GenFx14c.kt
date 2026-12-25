@@ -111,7 +111,7 @@ fun GenReg.fourteenthFxC() {
     fx(
         ModType.STUCK_BLOCKS, "Stuck frames", D,
         "Blocks of the picture freeze on an earlier moment, shifted and tinted, while the rest moves on.",
-        listOf(n("count", "Blocks", 1, 12, 5, TrackHint.PLAIN), size("Block size", 0.4f), speed("Jumps / loop", 1, 24, 6), seed()),
+        listOf(n("count", "Blocks", 1, 12, 5, TrackHint.PLAIN), size("Block size", 0.4f), speed("Jumps / loop", 1, 24, 6), seed(), f("jolt", "Sideways jolt", 0f, 5f, 1f)),
         draw { c, p ->
             lay(c, p)
             val st = step(n); val b = bounds; val bs = 0.08f + p("size") * 0.3f
@@ -122,7 +122,7 @@ fun GenReg.fourteenthFxC() {
                 val x0 = b.left + hash(k, st, 4) * (b.width() - bw); val y0 = b.top + hash(k, st, 5) * (b.height() - bh)
                 c.save(); c.clipRect(x0, y0, x0 + bw, y0 + bh)
                 c.drawColor(0, PorterDuff.Mode.CLEAR)
-                c.translate((hash(k, st, 6) - 0.5f) * rad * 0.15f, 0f)
+                c.translate((hash(k, st, 6) - 0.5f) * rad * 0.15f * p("jolt"), 0f)
                 p.reset(); p.isFilterBitmap = true; p.colorFilter = tint
                 drawAt(c, p, t - 0.05f - 0.1f * hash(k, st, 7))
                 c.restore()
@@ -136,9 +136,9 @@ fun GenReg.fourteenthFxC() {
     fx(
         ModType.QUILT, "Patchwork quilt", S,
         "Sewn from square fabric patches, striped, dotted, checked or plain, each puffy and stitched around.",
-        listOf(size("Patch size", 0.4f), f("pattern", "Patterns", 0f, 1f, 0.7f, TrackHint.OPACITY), seed()),
+        listOf(size("Patch size", 0.4f), f("pattern", "Patterns", 0f, 1f, 0.7f, TrackHint.OPACITY), seed(), b("stitch", "Stitching", true)),
         pass {
-            val s = max(4, ((0.04f + p("size") * 0.12f) * u + 0.5f).toInt()); val pk = p("pattern")
+            val s = max(4, ((0.04f + p("size") * 0.12f) * u + 0.5f).toInt()); val pk = p("pattern"); val stitch = p("stitch") > 0.5f; val thread = col("thread")
             PassFn { src, dst ->
                 val g = cellGrid(src, s)
                 for (y in 0 until h) for (x in 0 until w) {
@@ -157,18 +157,20 @@ fun GenReg.fourteenthFxC() {
                     var o = mix(base, alt, pat * pk)
                     val e = min(min(lx, ly), min(1f - lx, 1f - ly))
                     o = shade14(o, 0.75f + 0.3f * sm(0f, 0.25f, e))
-                    if (abs(e - 0.1f) < 0.6f / s && fr((lx + ly) * 6f) < 0.55f) o = 0xFFF8F4EA.toInt()
+                    if (stitch && abs(e - 0.1f) < 0.6f / s && fr((lx + ly) * 6f) < 0.55f) o = withA(thread, 255)
                     dst[y * w + x] = o
                 }
             }
         },
+        colors = listOf(col("thread", "Thread", 0xFFF8F4EA)),
     )
     fx(
         ModType.TILE_MOSAIC, "Tile mosaic", S,
         "Rebuilt from small glazed square tiles set in grout, each a little lighter or darker than its neighbor.",
-        listOf(size("Tile size", 0.3f), f("grout", "Grout width", 0f, 1f, 0.35f, TrackHint.WIDTH), seed()),
+        listOf(size("Tile size", 0.3f), f("grout", "Grout width", 0f, 1f, 0.35f, TrackHint.WIDTH), seed(), f("vary", "Tile variation", 0f, 4f, 1f), f("bevel", "Bevel", 0f, 3f, 1f)),
         pass {
-            val s = max(3, ((0.015f + p("size") * 0.06f) * u + 0.5f).toInt()); val gw = 0.04f + p("grout") * 0.2f; val grout = col("grout")
+            val s = max(3, ((0.015f + p("size") * 0.06f) * u + 0.5f).toInt()); val gw = 0.04f + p("grout") * 0.2f; val grout = col("grout"); val vary = p("vary"); val bevel = p("bevel")
+            val hi = 1.12f + 0.12f * (bevel - 1f); val lo = 0.85f - 0.15f * (bevel - 1f)
             PassFn { src, dst ->
                 val g = cellGrid(src, s)
                 for (y in 0 until h) for (x in 0 until w) {
@@ -177,8 +179,8 @@ fun GenReg.fourteenthFxC() {
                     if (A(avg) < 100) continue
                     val lx = (x - ci * s + 0.5f) / s; val ly = (y - cj * s + 0.5f) / s
                     if (lx < gw || ly < gw || lx > 1f - gw || ly > 1f - gw) { dst[y * w + x] = withA(grout, 255); continue }
-                    val v = 0.9f + 0.2f * hash(ci, cj, 2)
-                    val bev = if (lx < gw + 0.12f || ly < gw + 0.12f) 1.12f else if (lx > 0.88f - gw || ly > 0.88f - gw) 0.85f else 1f
+                    val v0 = 0.9f + 0.2f * hash(ci, cj, 2); val v = v0 + (v0 - 1f) * (vary - 1f)
+                    val bev = if (lx < gw + 0.12f || ly < gw + 0.12f) hi else if (lx > 0.88f - gw || ly > 0.88f - gw) lo else 1f
                     dst[y * w + x] = shade14(avg, v * bev)
                 }
             }
@@ -421,16 +423,16 @@ fun GenReg.fourteenthFxC() {
     fx(
         ModType.HYPNOTIZED, "Hypnotized", F,
         "The view twists in a slow spiral around the middle while rings of light pulse outward, as if under a spell.",
-        listOf(amount("Twist", 0.5f), size("Ring size", 0.35f), speed("Swirls / loop", 1, 6, 1)),
+        listOf(amount("Twist", 0.5f), size("Ring size", 0.35f), speed("Swirls / loop", 1, 6, 1), f("glow", "Ring brightness", 0f, 4f, 1f)),
         warp {
             val r = scr(); val rcx = r.centerX(); val rcy = r.centerY(); val big = max(1f, hypot(r.width(), r.height()) * 0.5f)
-            val tw = amt * 1.6f * sin(TAU * n * t); val per = max(4f, (0.04f + p("size") * 0.15f) * big)
+            val glow = p("glow"); val tw = amt * 1.6f * sin(TAU * n * t); val per = max(4f, (0.04f + p("size") * 0.15f) * big)
             WarpFn { x, y, o ->
                 val dx = x - rcx; val dy = y - rcy; val d = hypot(dx, dy)
                 val a = tw * (1f - cl(d / big)) * (1f - cl(d / big))
                 val ca = cos(a); val sa = sin(a)
                 o[0] = rcx + dx * ca - dy * sa; o[1] = rcy + dx * sa + dy * ca
-                o[3] = 0.12f * amt * sin(TAU * (d / per - 2f * n * t)) * (1f - cl(d / big))
+                o[3] = 0.12f * glow * amt * sin(TAU * (d / per - 2f * n * t)) * (1f - cl(d / big))
             }
         },
         clip = false,
@@ -517,10 +519,10 @@ fun GenReg.fourteenthFxC() {
     fx(
         ModType.ASTIGMATISM, "Astigmatism", F,
         "Blurry along one direction, with bright spots stretched into long streaks of light.",
-        listOf(amount(def = 0.6f), ang(def = 60f), f("thresh", "Streak spots", 0f, 1f, 0.5f), speed("Turns / loop", 0, 4, 0)),
+        listOf(amount(def = 0.6f), ang(def = 60f), f("thresh", "Streak spots", 0f, 1f, 0.5f), speed("Turns / loop", 0, 4, 0), f("length", "Streak length", 0.3f, 3f, 1f, TrackHint.WIDTH)),
         pass {
             val a = Math.toRadians((p("angle") + if (sp == 0) 0f else 12f * osc(n)).toDouble()); val ux = cos(a).toFloat(); val uy = sin(a).toFloat()
-            val kk = 12; val stp = max(1f, u * 0.006f); val th = 0.9f - p("thresh") * 0.5f
+            val kk = 12; val stp = max(1f, u * 0.006f) * p("length"); val th = 0.9f - p("thresh") * 0.5f
             PassFn { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     var sa = 0f; var sr = 0f; var sg = 0f; var sb = 0f; var lr = 0f; var lg = 0f; var lb = 0f
