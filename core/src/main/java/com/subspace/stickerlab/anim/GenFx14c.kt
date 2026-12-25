@@ -408,12 +408,12 @@ fun GenReg.fourteenthFxC() {
     fx(
         ModType.TIPSY, "Tipsy", F,
         "Everything sways and doubles up with a warm rosy tint, like after one drink too many.",
-        listOf(amount(def = 0.6f), speed("Sways / loop", 1, 6, 1)),
+        listOf(amount(def = 0.6f), speed("Sways / loop", 1, 6, 1), f("warm", "Rosy tint", 0f, 3f, 1f), f("double", "Double vision", 0f, 1f, 0.45f, TrackHint.OPACITY)),
         draw { c, p ->
             val r = scr(); val sw = osc(n) * amt; val sw2 = osc(n, 0.3f) * amt
-            val warm = scaleCm(1.06f, 0.97f, 0.95f)
+            val w = p("warm"); val warm = scaleCm(1f + 0.06f * w, 1f - 0.03f * w, 1f - 0.05f * w)
             lay(c, p, Matrix().apply { setRotate(sw * 3f, r.centerX(), r.centerY()); postTranslate(sw * r.width() * 0.015f, 0f) }, cm = warm)
-            lay(c, p, Matrix().apply { setRotate(-sw2 * 2f, r.centerX(), r.centerY()); postTranslate(r.width() * 0.03f * amt * (0.6f + 0.4f * sw2), r.height() * 0.01f * sw) }, 0.45f, warm)
+            lay(c, p, Matrix().apply { setRotate(-sw2 * 2f, r.centerX(), r.centerY()); postTranslate(r.width() * 0.03f * amt * (0.6f + 0.4f * sw2), r.height() * 0.01f * sw) }, p("double"), warm)
             true
         },
         clip = false,
@@ -438,36 +438,38 @@ fun GenReg.fourteenthFxC() {
     fx(
         ModType.FAINTING, "Passing out", F,
         "The view wobbles, loses its color and goes dark from the edges in, then slowly comes back.",
-        listOf(hold(0.2f), speed("Faints / loop", 1, 4, 1)),
+        listOf(hold(0.2f), speed("Faints / loop", 1, 4, 1), f("wobble", "Wobble", 0f, 3f, 1f)),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val hd = p("hold"); val go = (1f - hd) / 2f
             val env = if (q < go) sm(0f, 1f, q / go) else if (q < go + hd) 1f else 1f - sm(0f, 1f, (q - go - hd) / go)
             val cm = ColorMatrix().apply { setSaturation(1f - env * 0.85f) }
-            lay(c, p, Matrix().apply { setRotate(env * 5f * osc(3 * n), r.centerX(), r.centerY()); postScale(1f + env * 0.05f, 1f + env * 0.05f, r.centerX(), r.centerY()) }, cm = cm)
+            lay(c, p, Matrix().apply { setRotate(env * 5f * p("wobble") * osc(3 * n), r.centerX(), r.centerY()); postScale(1f + env * 0.05f, 1f + env * 0.05f, r.centerX(), r.centerY()) }, cm = cm)
             val big = hypot(r.width(), r.height()) * 0.55f
             val rd = max(1f, big * (1.25f - 1.15f * env))
-            radGrad(p, r.centerX(), r.centerY(), rd, intArrayOf(0, 0, withA(0xFF000000.toInt(), ink(0.6f + 0.4f * env))), floatArrayOf(0f, 0.55f, 1f))
+            radGrad(p, r.centerX(), r.centerY(), rd, intArrayOf(0, 0, withA(col("color"), ink(0.6f + 0.4f * env))), floatArrayOf(0f, 0.55f, 1f))
             c.drawRect(r, p); p.shader = null
-            if (rd < big) { fill(p, withA(0xFF000000.toInt(), ink(0.6f + 0.4f * env))); c.drawPath(frameHole(r, RectF(r.centerX() - rd, r.centerY() - rd, r.centerX() + rd, r.centerY() + rd), rd), p) }
+            if (rd < big) { fill(p, withA(col("color"), ink(0.6f + 0.4f * env))); c.drawPath(frameHole(r, RectF(r.centerX() - rd, r.centerY() - rd, r.centerX() + rd, r.centerY() + rd), rd), p) }
             true
         },
-        clip = false,
+        colors = listOf(col("color", "Darkness", 0xFF000000)), clip = false,
     )
     fx(
         ModType.SEEING_STARS, "Seeing stars", F,
         "Little bright stars pop and twinkle all over the view, as after a knock on the head.",
-        listOf(n("count", "Stars", 3, 40, 14, TrackHint.PLAIN), size("Star size", 0.35f), speed("Pops / loop", 1, 6, 2), seed()),
+        listOf(n("count", "Stars", 3, 40, 14, TrackHint.PLAIN), size("Star size", 0.35f), speed("Pops / loop", 1, 6, 2), seed(), n("points", "Star points", 3, 9, 4, TrackHint.PLAIN), ch("layout", "Where", 0, "All over", "Circling")),
         draw { c, p ->
             val r = scr(); val s0 = min(r.width(), r.height()) * (0.015f + p("size") * 0.05f); val path = Path()
             for (k in 0 until i("count")) {
                 val q = fr(n * t + hash(k, 1))
                 val e = sin(PIF * q); if (e < 0.05f) continue
-                val x = r.left + hash(k, 2) * r.width(); val y = r.top + hash(k, 3) * r.height()
+                val ring = i("layout") == 1; val th = TAU * (hash(k, 2) + n * t)
+                val x = if (ring) r.centerX() + cos(th) * r.width() * (0.3f + 0.1f * hash(k, 3)) else r.left + hash(k, 2) * r.width()
+                val y = if (ring) r.top + r.height() * (0.28f + 0.12f * sin(th)) else r.top + hash(k, 3) * r.height()
                 val sz = s0 * (0.5f + hash(k, 4)) * e
                 val cc = fromHsv(hash(k, 5), 0.35f, 1f)
                 radGrad(p, x, y, sz * 2.5f, intArrayOf(withA(cc, ink(0.5f * e)), withA(cc, 0)))
                 c.drawCircle(x, y, sz * 2.5f, p); p.shader = null
-                path.reset(); star(path, x, y, sz, 4, 0.22f, 360f * q * 0.25f)
+                path.reset(); star(path, x, y, sz, i("points"), 0.22f, 360f * q * 0.25f)
                 fill(p, withA(mix(cc, -1, 0.6f), ink(e))); c.drawPath(path, p)
             }
             true
@@ -477,7 +479,7 @@ fun GenReg.fourteenthFxC() {
     fx(
         ModType.ROSE_GLASSES, "Rose-tinted glasses", F,
         "Seen through rose-tinted glasses: a pink glow, dark rims at the edges and a glint sliding over the lenses.",
-        listOf(amount("Tint", 0.55f), f("frame", "Rims", 0f, 1f, 0.5f, TrackHint.OPACITY), speed("Glints / loop", 0, 4, 1)),
+        listOf(amount("Tint", 0.55f), f("frame", "Rims", 0f, 1f, 0.5f, TrackHint.OPACITY), speed("Glints / loop", 0, 4, 1), ch("shape", "Lenses", 0, "Oval", "Square", "Hearts")),
         draw { c, p ->
             val r = scr(); val tc = col("color")
             lay(c, p, cm = tintMx(tc, amt))
@@ -485,18 +487,26 @@ fun GenReg.fourteenthFxC() {
             val left = RectF(r.centerX() - lw - r.width() * 0.01f, r.centerY() - lh / 2f, r.centerX() - r.width() * 0.01f, r.centerY() + lh / 2f)
             val right = RectF(r.centerX() + r.width() * 0.01f, left.top, r.centerX() + lw + r.width() * 0.01f, left.bottom)
             val rimA = p("frame")
+            val shape = i("shape")
+            fun Path.lens(q: RectF) {
+                when (shape) {
+                    1 -> addRoundRect(q, q.width() * 0.18f, q.width() * 0.18f, Path.Direction.CW)
+                    2 -> Path().also { heart(it, q.centerX(), q.centerY(), min(q.width(), q.height()) * 0.55f); addPath(it) }
+                    else -> addOval(q, Path.Direction.CW)
+                }
+            }
             if (rimA > 0f) {
                 val path = Path().apply {
                     fillType = Path.FillType.EVEN_ODD
                     addRect(r.left - 4f, r.top - 4f, r.right + 4f, r.bottom + 4f, Path.Direction.CW)
-                    addOval(left, Path.Direction.CW); addOval(right, Path.Direction.CW)
+                    lens(left); lens(right)
                 }
                 fill(p, withA(0xFF14080C.toInt(), ink(rimA))); p.maskFilter = BlurMaskFilter(max(1f, r.width() * 0.03f), BlurMaskFilter.Blur.NORMAL)
                 c.drawPath(path, p); p.maskFilter = null
             }
             if (sp != 0) {
                 val gx = lerp(r.left - r.width() * 0.3f, r.right + r.width() * 0.3f, fr(n * t))
-                c.save(); c.clipPath(Path().apply { addOval(left, Path.Direction.CW); addOval(right, Path.Direction.CW) })
+                c.save(); c.clipPath(Path().apply { lens(left); lens(right) })
                 linGrad(p, gx - r.width() * 0.08f, r.top, gx + r.width() * 0.08f, r.top + r.height() * 0.3f, intArrayOf(0, 0x55FFFFFF, 0))
                 c.drawRect(r, p); p.shader = null; c.restore()
             }

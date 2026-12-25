@@ -129,11 +129,11 @@ fun GenReg.thirteenthFxB() {
         "An over-under shot: below a bobbing waterline the picture turns blue-green, wavy and refracted, with a bright meniscus and drops above.",
         listOf(
             f("level", "Water level", 0f, 1f, 0.55f), amount("Wobble", 0.5f), f("tint", "Tint", 0f, 1f, 0.6f),
-            b("drops", "Drops on the lens", true), speed("Bobs / loop", 1, 6, 1), seed(),
+            b("drops", "Drops on the lens", true), speed("Bobs / loop", 1, 6, 1), seed(), f("wave", "Wave height", 0f, 4f, 1f, TrackHint.HEIGHT),
         ),
         pass {
             val r = scr(); val wc = col("color"); val tn = p("tint"); val ph = TAU * n * t
-            val y0 = r.top + p("level") * r.height(); val amp = u * 0.02f; val wl = u * 0.25f; val ampW = amt * u * 0.01f
+            val y0 = r.top + p("level") * r.height(); val amp = u * 0.02f * p("wave"); val wl = u * 0.25f; val ampW = amt * u * 0.01f
             val drops = p("drops") > 0.5f; val dsz = u * 0.05f; val men = max(1f, u * 0.006f); val rim = mix(wc, black, 0.4f)
             NativePass(NP_WATERLINE, intArrayOf(wc, rim, b13Int(drops), seed), floatArrayOf(tn, ph, y0, amp, wl, ampW, dsz, men, r.bottom, r.height())) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
@@ -170,9 +170,9 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.SNOW_ON_LENS, "Snow on the lens", F,
         "Snowflakes land on the glass, sit there as little crystals, then melt into drops that slide away.",
-        listOf(n("count", "Flakes", 4, 60, 18, TrackHint.PLAIN), size("Flake size", 0.4f), speed("Snowfalls / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
+        listOf(n("count", "Flakes", 4, 60, 18, TrackHint.PLAIN), size("Flake size", 0.4f), speed("Snowfalls / loop", 1, 4, 1), seed(), lineW(), lineSoft(), n("arms", "Arms", 3, 12, 6, TrackHint.PLAIN)),
         draw { c, p ->
-            val r = scr(); val s0 = (0.015f + p("size") * 0.04f) * u; val fc = col("color")
+            val r = scr(); val s0 = (0.015f + p("size") * 0.04f) * u; val fc = col("color"); val arms = i("arms")
             for (k in 0 until i("count")) {
                 val ph = n * t + hash(k, 1); val cyc = floor(ph).toInt() % n; val q = fr(ph)
                 val x = r.left + hash(k, cyc, 2) * r.width(); val y = r.top + hash(k, cyc, 3) * r.height()
@@ -181,8 +181,8 @@ fun GenReg.thirteenthFxB() {
                 val arm = s * land * (1f - melt)
                 if (arm > 0.3f) {
                     stroke(p, withA(fc, ink(0.9f * (1f - melt * 0.5f))), max(1f, s * 0.1f))
-                    for (j in 0 until 6) {
-                        val a = (rot + j * 60f) * PIF / 180f
+                    for (j in 0 until arms) {
+                        val a = (rot + j * 360f / arms) * PIF / 180f
                         c.drawLine(x, y, x + cos(a) * arm, y + sin(a) * arm, p)
                         val bx = x + cos(a) * arm * 0.55f; val by = y + sin(a) * arm * 0.55f
                         for (sd in intArrayOf(-1, 1)) { val b2 = a + sd * 0.7f; c.drawLine(bx, by, bx + cos(b2) * arm * 0.3f, by + sin(b2) * arm * 0.3f, p) }
@@ -190,14 +190,14 @@ fun GenReg.thirteenthFxB() {
                 }
                 if (melt > 0f && gone > 0f) {
                     val dr = s * 0.45f * melt; val yy = y + sm(0.8f, 1f, q) * s * 1.5f
-                    fill(p, withA(0xFFA8D8FF.toInt(), ink(0.25f * gone))); c.drawCircle(x, yy, dr, p)
+                    fill(p, withA(col("drop"), ink(0.25f * gone))); c.drawCircle(x, yy, dr, p)
                     stroke(p, withA(-1, ink(0.45f * gone)), max(1f, dr * 0.12f)); c.drawArc(x - dr, yy - dr, x + dr, yy + dr, 20f, 120f, false, p)
                     fill(p, withA(-1, ink(0.85f * gone))); c.drawCircle(x - dr * 0.35f, yy - dr * 0.35f, dr * 0.18f, p)
                 }
             }
             true
         },
-        colors = listOf(col("color", "Flakes", 0xFFF4FAFF)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Flakes", 0xFFF4FAFF), col("drop", "Melt drops", 0xFFA8D8FF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.FILM_SPLICE, "Film splice", F,
@@ -215,18 +215,18 @@ fun GenReg.thirteenthFxB() {
             c.restore()
             if (p("tape") > 0.5f && q < 0.12f) {
                 val ty = r.top + r.height() * (0.25f + 0.5f * hash(cyc, 3)); val th = r.height() * 0.05f
-                fill(p, 0x50FFE9A0); c.drawRect(r.left, ty, r.right, ty + th, p)
+                fill(p, withA(col("color"), 0x50)); c.drawRect(r.left, ty, r.right, ty + th, p)
                 stroke(p, 0x90A08040.toInt(), max(1f, u * 0.003f)); c.drawLine(r.left, ty, r.right, ty, p); c.drawLine(r.left, ty + th, r.right, ty + th, p)
             }
-            if (q < 0.03f) { fill(p, withA(-1, ink(0.85f * (1f - q / 0.03f)))); c.drawRect(r, p) }
+            if (q < 0.03f) { fill(p, withA(col("flash"), ink(0.85f * (1f - q / 0.03f)))); c.drawRect(r, p) }
             true
         },
-        clip = false,
+        colors = listOf(col("color", "Tape", 0xFFFFE9A0), col("flash", "Flash", 0xFFFFFFFF)), clip = false,
     )
     fx(
         ModType.THROUGH_GLASS, "Through a window", F,
         "Shot through a window pane: a faint mirrored ghost of the picture on the glass and a diagonal glare streak.",
-        listOf(amount("Reflection", 0.35f), f("glare", "Glare", 0f, 1f, 0.5f), speed("Glare drifts", 0, 4, 1)),
+        listOf(amount("Reflection", 0.35f), f("glare", "Glare", 0f, 1f, 0.5f), speed("Glare drifts", 0, 4, 1), ang("angle", "Glare angle", 30f)),
         draw { c, p ->
             val r = scr()
             lay(c, p, cm = scaleCm(0.94f, 0.98f, 0.97f, 4f))
@@ -240,16 +240,16 @@ fun GenReg.thirteenthFxB() {
             if (gl > 0f) {
                 val d = hypot(r.width(), r.height()); val bw = r.width() * 0.12f
                 val x = r.centerX() + (if (sp == 0) -0.2f else 0.35f * osc(n)) * r.width()
-                c.save(); c.rotate(30f, r.centerX(), r.centerY())
-                linGrad(p, x - bw, 0f, x + bw, 0f, intArrayOf(0, withA(-1, ink(gl * 0.4f)), 0)); p.blendMode = BlendMode.PLUS
+                c.save(); c.rotate(p("angle"), r.centerX(), r.centerY())
+                linGrad(p, x - bw, 0f, x + bw, 0f, intArrayOf(0, withA(col("color"), ink(gl * 0.4f)), 0)); p.blendMode = BlendMode.PLUS
                 c.drawRect(x - bw, r.centerY() - d, x + bw, r.centerY() + d, p)
-                linGrad(p, x + bw * 1.4f, 0f, x + bw * 1.9f, 0f, intArrayOf(0, withA(-1, ink(gl * 0.25f)), 0)); p.blendMode = BlendMode.PLUS
+                linGrad(p, x + bw * 1.4f, 0f, x + bw * 1.9f, 0f, intArrayOf(0, withA(col("color"), ink(gl * 0.25f)), 0)); p.blendMode = BlendMode.PLUS
                 c.drawRect(x + bw * 1.4f, r.centerY() - d, x + bw * 1.9f, r.centerY() + d, p)
                 c.restore(); p.shader = null
             }
             true
         },
-        clip = false,
+        colors = listOf(col("color", "Glare", 0xFFFFFFFF)), clip = false,
     )
     fx(
         ModType.FLY_EYE, "Fly's eye", F,
@@ -285,28 +285,30 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.ZEBRA_STRIPES, "Zebra stripes", F,
         "A camera's exposure warning: crawling diagonal stripes over the parts of the picture that are too bright.",
-        listOf(f("threshold", "Above", 0.5f, 1f, 0.85f, TrackHint.EXPOSURE), amount(def = 0.8f), size("Stripe width", 0.3f), speed("Crawls / loop", 0, 8, 2)),
+        listOf(f("threshold", "Above", 0.5f, 1f, 0.85f, TrackHint.EXPOSURE), amount(def = 0.8f), size("Stripe width", 0.3f), speed("Crawls / loop", 0, 8, 2), ang("angle", "Stripe angle", 45f)),
         pass {
             if (amt <= 0f) return@pass null
-            val th = p("threshold"); val per = max(4f, (0.01f + p("size") * 0.04f) * u); val mv = sp * t
-            NativePass(NP_ZEBRA_STRIPES, intArrayOf(), floatArrayOf(th, per, mv, amt)) { src, dst ->
+            val th = p("threshold"); val per = max(4f, (0.01f + p("size") * 0.04f) * u); val mv = sp * t; val sc = col("color")
+            // (1, 1) at 45 degrees, exactly
+            val deg = p("angle"); val dirX = if (deg == 45f) 1f else cos(deg * PIF / 180f) * 1.4142135f; val dirY = if (deg == 45f) 1f else sin(deg * PIF / 180f) * 1.4142135f
+            NativePass(NP_ZEBRA_STRIPES, intArrayOf(sc), floatArrayOf(th, per, mv, amt, dirX, dirY)) { src, dst ->
                 for (qi in src.indices) {
                     val s = src[qi]
                     if (A(s) == 0 || lum(s) < th) { dst[qi] = s; continue }
-                    val ph = fr(((qi % w) + (qi / w)) / per - mv)
-                    dst[qi] = if (ph < 0.5f) mixRgb(s, black, amt) else mixRgb(s, -1, amt * 0.3f)
+                    val ph = fr(((qi % w) * dirX + (qi / w) * dirY) / per - mv)
+                    dst[qi] = if (ph < 0.5f) mixRgb(s, sc, amt) else mixRgb(s, -1, amt * 0.3f)
                 }
             }
         },
-        clip = false,
+        colors = listOf(col("color", "Stripes", 0xFF000000)), clip = false,
     )
     fx(
         ModType.SPLIT_PRISM, "Split-prism focus", F,
         "A rangefinder's focusing screen: in the center circle the top half is shifted against the bottom half until it snaps into focus, ringed by microprisms.",
-        listOf(size("Circle size", 0.4f), amount("Out of focus", 0.6f), b("ring", "Microprism ring", true), speed("Focuses / loop", 1, 4, 1)),
+        listOf(size("Circle size", 0.4f), amount("Out of focus", 0.6f), b("ring", "Microprism ring", true), speed("Focuses / loop", 1, 4, 1), f("x", "Across", 0f, 1f, 0.5f), f("y", "Height", 0f, 1f, 0.5f)),
         pass {
             val r = scr(); val mn = min(r.width(), r.height()); val rad = (0.08f + p("size") * 0.2f) * mn
-            val ox = r.centerX(); val oy = r.centerY(); val q = fr(n * t)
+            val ox = r.centerX() + (p("x") - 0.5f) * r.width(); val oy = r.centerY() + (p("y") - 0.5f) * r.height(); val q = fr(n * t)
             val focus = sm(0.3f, 0.45f, q) * (1f - sm(0.75f, 0.9f, q))
             val off = amt * rad * 0.5f * (1f - focus); val ring = p("ring") > 0.5f; val r2 = rad * 1.45f; val mp = max(2f, u * 0.008f)
             val veil = 0xFFE8E4DA.toInt()
@@ -357,12 +359,12 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.FILMED_SCREEN, "Filmed screen", F,
         "The view filmed off a monitor: moiré waves, a rolling refresh band, a slight keystone and the shimmer of the pixel grid.",
-        listOf(amount("Moiré", 0.5f), f("tilt", "Keystone", 0f, 1f, 0.4f), b("band", "Refresh band", true), size("Pixel grid", 0.3f), speed("Band rolls / loop", 1, 8, 2)),
+        listOf(amount("Moiré", 0.5f), f("tilt", "Keystone", 0f, 1f, 0.4f), b("band", "Refresh band", true), size("Pixel grid", 0.3f), speed("Band rolls / loop", 1, 8, 2), f("fine", "Moiré spacing", 0.4f, 4f, 1f)),
         pass {
             val r = scr(); val ks = p("tilt") * 0.08f; val ox = r.centerX(); val oy = r.centerY()
             val ps = max(2f, (0.003f + p("size") * 0.01f) * u); val bh = r.height() * 0.12f
             val bandY = r.top + fr(n * t) * r.height() * 1.3f - r.height() * 0.15f; val band = p("band") > 0.5f
-            val f1 = 1f / max(1.5f, u * 0.0125f); val f2 = f1 * 0.93f
+            val f1 = 1f / max(1.5f, u * 0.0125f * p("fine")); val f2 = f1 * 0.93f
             val c1 = cos(0.21f); val s1 = sin(0.21f); val c2 = cos(-0.17f); val s2 = sin(-0.17f); val ph = TAU * t
             NativePass(NP_FILMED_SCREEN, intArrayOf(b13Int(band)), floatArrayOf(ks, ox, oy, ps, bh, bandY, f1, f2, c1, s1, c2, s2, ph, amt, r.height())) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
@@ -383,10 +385,10 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.DIGITAL_ZOOM, "Digital zoom", F,
         "The camera zooms in digitally on the element: the picture turns into big blocky pixels, with a zoom readout, then zooms back out.",
-        listOf(f("zoom", "Zoom", 1.5f, 8f, 4f), b("readout", "Zoom readout", true), speed("Zooms / loop", 1, 4, 1), lineW(), lineSoft()),
+        listOf(f("zoom", "Zoom", 1.5f, 8f, 4f), b("readout", "Zoom readout", true), speed("Zooms / loop", 1, 4, 1), lineW(), lineSoft(), f("x", "Zoom across", -1f, 1f, 0f), f("y", "Zoom up / down", -1f, 1f, 0f)),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val k = sm(0.05f, 0.35f, q) * (1f - sm(0.65f, 0.95f, q)); val z = lerp(1f, p("zoom"), k)
-            val mx = Matrix(); mx.setScale(z, z, cx, cy)
+            val mx = Matrix(); mx.setScale(z, z, cx + p("x") * bounds.width() * 0.5f, cy + p("y") * bounds.height() * 0.5f)
             c.save(); c.clipRect(r)
             p.reset(); p.isFilterBitmap = false; p.isAntiAlias = false; ctx.layer.draw(c, mx, p)
             c.restore()
@@ -397,16 +399,16 @@ fun GenReg.thirteenthFxB() {
                 lbl(c, p, "W", bx0 - ts * 0.4f, by, ts * 0.7f, -1, Paint.Align.RIGHT); lbl(c, p, "T", bx1 + ts * 0.4f, by, ts * 0.7f, -1)
                 stroke(p, 0xCCFFFFFF.toInt(), max(1f, ts * 0.08f)); c.drawLine(bx0, by, bx1, by, p)
                 val zx = lerp(bx0, bx1, (z - 1f) / 7f)
-                fill(p, 0xFFFFD23F.toInt()); c.drawRect(zx - ts * 0.12f, by - ts * 0.35f, zx + ts * 0.12f, by + ts * 0.35f, p)
+                fill(p, col("color")); c.drawRect(zx - ts * 0.12f, by - ts * 0.35f, zx + ts * 0.12f, by + ts * 0.35f, p)
             }
             true
         },
-        clip = false,
+        colors = listOf(col("color", "Zoom marker", 0xFFFFD23F)), clip = false,
     )
     fx(
         ModType.NEARSIGHTED, "No glasses", F,
         "Everything is a blur until a pair of glasses slides up into view: inside the lenses it is sharp. Then they slide away again.",
-        listOf(amount("Blur", 0.6f), size("Lens size", 0.5f), speed("Glasses on / loop", 1, 4, 1), lineW(), lineSoft()),
+        listOf(amount("Blur", 0.6f), size("Lens size", 0.5f), speed("Glasses on / loop", 1, 4, 1), lineW(), lineSoft(), ch("shape", "Glasses", 0, "Rounded", "Round", "Square")),
         draw { c, p ->
             val r = scr(); val bl = fx.blurred(ctx.layer, max(2f, (0.01f + amt * 0.05f) * u), true, true)
             p.reset(); p.isFilterBitmap = true; bl.draw(c, 0f, 0f, p)
@@ -415,18 +417,22 @@ fun GenReg.thirteenthFxB() {
             val gy = lerp(r.bottom + lh, r.centerY(), k)
             val lx = r.centerX() - gap / 2f - lw / 2f; val rx = r.centerX() + gap / 2f + lw / 2f
             val lens = Path().apply {
-                addRoundRect(RectF(lx - lw / 2f, gy - lh / 2f, lx + lw / 2f, gy + lh / 2f), lh * 0.45f, lh * 0.45f, Path.Direction.CW)
-                addRoundRect(RectF(rx - lw / 2f, gy - lh / 2f, rx + lw / 2f, gy + lh / 2f), lh * 0.45f, lh * 0.45f, Path.Direction.CW)
+                val shape = i("shape")
+                for (mid in floatArrayOf(lx, rx)) {
+                    val box = RectF(mid - lw / 2f, gy - lh / 2f, mid + lw / 2f, gy + lh / 2f)
+                    if (shape == 1) addOval(box, Path.Direction.CW)
+                    else { val round = lh * (if (shape == 2) 0.08f else 0.45f); addRoundRect(box, round, round, Path.Direction.CW) }
+                }
             }
             c.save(); c.clipPath(lens); lay(c, p)
             linGrad(p, lx - lw / 2f, gy - lh / 2f, rx + lw / 2f, gy + lh / 2f, intArrayOf(0x28FFFFFF, 0, 0x18FFFFFF)); c.drawRect(r, p); p.shader = null
             c.restore()
-            stroke(p, 0xFF1A1A1A.toInt(), lw * 0.07f); c.drawPath(lens, p)
+            stroke(p, col("color"), lw * 0.07f); c.drawPath(lens, p)
             c.drawLine(lx + lw / 2f, gy - lh * 0.2f, rx - lw / 2f, gy - lh * 0.2f, p)
             c.drawLine(lx - lw / 2f, gy - lh * 0.25f, r.left - lw, gy - lh * 0.4f, p); c.drawLine(rx + lw / 2f, gy - lh * 0.25f, r.right + lw, gy - lh * 0.4f, p)
             true
         },
-        clip = false,
+        colors = listOf(col("color", "Frames", 0xFF1A1A1A)), clip = false,
     )
     fx(
         ModType.TEARY_EYES, "Teary eyes", F,
@@ -457,7 +463,7 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.COLOR_BLIND, "Color blindness", F,
         "How the view looks with red, green or blue color blindness, or with no color vision at all; can compare halves.",
-        listOf(ch("kind", "Kind", 0, "Protanopia (red)", "Deuteranopia (green)", "Tritanopia (blue)", "No color"), amount(def = 1f), b("split", "Compare halves", false)),
+        listOf(ch("kind", "Kind", 0, "Protanopia (red)", "Deuteranopia (green)", "Tritanopia (blue)", "No color"), amount(def = 1f), b("split", "Compare halves", false), ch("layout", "Halves", 0, "Left / right", "Top / bottom").copy(visible = { k -> k("split") > 0.5f })),
         draw { c, p ->
             val r = scr()
             val m3 = when (i("kind")) {
@@ -472,9 +478,11 @@ fun GenReg.thirteenthFxB() {
             val cm = ColorMatrix(a)
             if (p("split") > 0.5f) {
                 val big = 1e5f
-                c.save(); c.clipRect(-big, -big, r.centerX(), big); lay(c, p); c.restore()
-                c.save(); c.clipRect(r.centerX(), -big, big, big); lay(c, p, cm = cm); c.restore()
-                stroke(p, 0xCCFFFFFF.toInt(), max(1f, u * 0.004f)); c.drawLine(r.centerX(), r.top, r.centerX(), r.bottom, p)
+                val down = i("layout") == 1
+                c.save(); if (down) c.clipRect(-big, -big, big, r.centerY()) else c.clipRect(-big, -big, r.centerX(), big); lay(c, p); c.restore()
+                c.save(); if (down) c.clipRect(-big, r.centerY(), big, big) else c.clipRect(r.centerX(), -big, big, big); lay(c, p, cm = cm); c.restore()
+                stroke(p, 0xCCFFFFFF.toInt(), max(1f, u * 0.004f))
+                if (down) c.drawLine(r.left, r.centerY(), r.right, r.centerY(), p) else c.drawLine(r.centerX(), r.top, r.centerX(), r.bottom, p)
             } else lay(c, p, cm = cm)
             true
         },
@@ -483,12 +491,12 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.MIGRAINE_AURA, "Migraine aura", F,
         "A shimmering zigzag crescent slowly spreads out from near the middle of the view, the area inside it washed out.",
-        listOf(amount(def = 0.8f), n("zigs", "Zigzags", 8, 60, 28, TrackHint.PLAIN), f("wash", "Washed out inside", 0f, 1f, 0.5f), speed("Spreads / loop", 1, 4, 1)),
+        listOf(amount(def = 0.8f), n("zigs", "Zigzags", 8, 60, 28, TrackHint.PLAIN), f("wash", "Washed out inside", 0f, 1f, 0.5f), speed("Spreads / loop", 1, 4, 1), f("x", "Across", -0.5f, 0.5f, 0f), f("y", "Up / down", -0.5f, 0.5f, 0f)),
         pass {
             val r = scr(); val mn = min(r.width(), r.height()); val q = fr(n * t)
             val fade = sm(0f, 0.08f, q) * (1f - sm(0.85f, 1f, q)); if (fade <= 0.001f) return@pass null
             val rad = lerp(0.08f, 0.75f, q) * mn
-            val ox = r.centerX() + r.width() * 0.08f; val oy = r.centerY() - r.height() * 0.05f
+            val ox = r.centerX() + r.width() * (0.08f + p("x")); val oy = r.centerY() - r.height() * (0.05f - p("y"))
             val zz = i("zigs").toFloat(); val bw = u * (0.012f + 0.03f * q); val lw = max(1.2f, u * 0.005f); val wash = p("wash")
             NativePass(NP_MIGRAINE_AURA, intArrayOf(seed), floatArrayOf(fade, rad, ox, oy, zz, bw, lw, wash, amt, t)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
@@ -515,14 +523,14 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.EYE_FLOATERS, "Eye floaters", F,
         "Translucent squiggly strands and clusters of dots drift lazily across the view, lagging behind like floaters in the eye.",
-        listOf(n("count", "Floaters", 2, 20, 8, TrackHint.PLAIN), size("Size", 0.5f), amount("Visibility", 0.5f), speed("Drifts / loop", 1, 4, 1), seed(), lineW()),
+        listOf(n("count", "Floaters", 2, 20, 8, TrackHint.PLAIN), size("Size", 0.5f), amount("Visibility", 0.5f), speed("Drifts / loop", 1, 4, 1), seed(), lineW(), f("strands", "Strands vs dots", 0f, 1f, 0.6f)),
         draw { c, p ->
             val r = scr(); val s0 = (0.05f + p("size") * 0.15f) * min(r.width(), r.height()); val lw = max(1f, u * 0.004f)
             val blur = BlurMaskFilter(lw * 0.8f, BlurMaskFilter.Blur.NORMAL)
             for (k in 0 until i("count")) {
                 val bx = r.left + fr(hash(k, 1) + 0.12f * tnoise(n, hash(k, 2))) * r.width()
                 val by = r.top + fr(hash(k, 3) + t) * r.height() * 1.2f - r.height() * 0.1f + tnoise(n, hash(k, 9)) * s0 * 0.3f
-                if (hash(k, 4) < 0.6f) {
+                if (hash(k, 4) < p("strands")) {
                     val path = Path(); val dir = hash(k, 5) * TAU
                     for (j in 0..10) {
                         val f = j / 10f
@@ -530,19 +538,19 @@ fun GenReg.thirteenthFxB() {
                         val py = by + (f - 0.5f) * s0 * sin(dir) + cos(f * 5f + hash(k, 8) * 6f) * s0 * 0.12f
                         if (j == 0) path.moveTo(px, py) else path.lineTo(px, py)
                     }
-                    stroke(p, withA(0xFF202020.toInt(), ink(amt * 0.35f)), lw * 2.4f); p.maskFilter = blur; c.drawPath(path, p)
+                    stroke(p, withA(col("color"), ink(amt * 0.35f)), lw * 2.4f); p.maskFilter = blur; c.drawPath(path, p)
                     stroke(p, withA(-1, ink(amt * 0.3f)), lw * 0.8f); p.maskFilter = blur; c.drawPath(path, p)
                 } else {
                     for (j in 0..4) {
                         val x = bx + (hash(k, j, 10) - 0.5f) * s0 * 0.4f; val y = by + (hash(k, j, 11) - 0.5f) * s0 * 0.4f; val rr = lw * (1f + 2f * hash(k, j, 12))
-                        fill(p, withA(0xFF202020.toInt(), ink(amt * 0.3f))); p.maskFilter = blur; c.drawCircle(x, y, rr, p)
+                        fill(p, withA(col("color"), ink(amt * 0.3f))); p.maskFilter = blur; c.drawCircle(x, y, rr, p)
                         fill(p, withA(-1, ink(amt * 0.3f))); p.maskFilter = blur; c.drawCircle(x, y, rr * 0.45f, p)
                     }
                 }
             }
             p.maskFilter = null; true
         },
-        blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Shade", 0xFF202020)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.SUN_SPOT, "Sun spot", F,
@@ -553,12 +561,12 @@ fun GenReg.thirteenthFxB() {
             val x = r.centerX() + r.width() * 0.25f * sin(TAU * n * t) + r.width() * 0.05f * tnoise(n * 2, 0.3f)
             val y = r.centerY() + r.height() * 0.18f * sin(TAU * 2 * n * t + 0.9f) + r.height() * 0.04f * tnoise(n * 2, 0.8f)
             val mk = 0.5f + 0.5f * osc(n, 0.1f)
-            val c1 = mix(0xFFB040FF.toInt(), 0xFF40FF90.toInt(), mk); val c2 = mix(0xFF40FF90.toInt(), 0xFFFF40C0.toInt(), mk)
+            val c1 = mix(col("a"), col("b"), mk); val c2 = mix(col("b"), col("c"), mk)
             val a = amt * (0.7f + 0.3f * osc(n * 2, 0.4f))
-            radGrad(p, x, y, rad, intArrayOf(withA(0xFF301040.toInt(), ink(a * 0.7f)), withA(c1, ink(a * 0.5f)), withA(c2, ink(a * 0.25f)), 0), floatArrayOf(0f, 0.35f, 0.7f, 1f))
+            radGrad(p, x, y, rad, intArrayOf(withA(col("core"), ink(a * 0.7f)), withA(c1, ink(a * 0.5f)), withA(c2, ink(a * 0.25f)), 0), floatArrayOf(0f, 0.35f, 0.7f, 1f))
             c.drawCircle(x, y, rad, p); p.shader = null; true
         },
-        blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("a", "First", 0xFFB040FF), col("b", "Second", 0xFF40FF90), col("c", "Third", 0xFFFF40C0), col("core", "Core", 0xFF301040)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.VR_VIEW, "VR headset view", F,
@@ -591,10 +599,10 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.CRYSTAL_BALL, "Crystal ball", F,
         "A glass sphere in the middle of the view shows the scene upside down and bent; around it everything is blurred and darker.",
-        listOf(size("Ball size", 0.5f), amount("Blur around", 0.6f), b("dim", "Darken around", true), speed("Swirls", 0, 4, 1)),
+        listOf(size("Ball size", 0.5f), amount("Blur around", 0.6f), b("dim", "Darken around", true), speed("Swirls", 0, 4, 1), f("x", "Across", 0f, 1f, 0.5f), f("y", "Height", 0f, 1f, 0.5f)),
         pass {
             val r = scr(); val mn = min(r.width(), r.height()); val rad = (0.2f + 0.25f * p("size")) * mn
-            val ox = r.centerX(); val oy = r.centerY(); val cs = max(2, ((0.008f + amt * 0.04f) * u).toInt()); val dim = if (p("dim") > 0.5f) 0.3f else 0f
+            val ox = r.centerX() + (p("x") - 0.5f) * r.width(); val oy = r.centerY() + (p("y") - 0.5f) * r.height(); val cs = max(2, ((0.008f + amt * 0.04f) * u).toInt()); val dim = if (p("dim") > 0.5f) 0.3f else 0f
             val sw = if (sp == 0) 0f else osc(n) * rad * 0.25f; val glass = 0xFFDDEEFF.toInt(); val rim = 0xFF203040.toInt()
             NativePass(NP_CRYSTAL_BALL, intArrayOf(cs), floatArrayOf(rad, ox, oy, dim, sw)) { src, dst ->
                 val bl = b13Blur(src, cs)
@@ -641,12 +649,12 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.SPLIT_DIOPTER, "Split diopter", F,
         "The classic split-field lens: one half of the screen sharp, the other half blurred, joined by a soft seam.",
-        listOf(amount("Blur", 0.6f), ang(def = 0f), f("seam", "Seam softness", 0f, 1f, 0.3f, TrackHint.SOFTNESS), b("swap", "Swap sides", false), speed("Seam drifts", 0, 4, 0)),
+        listOf(amount("Blur", 0.6f), ang(def = 0f), f("seam", "Seam softness", 0f, 1f, 0.3f, TrackHint.SOFTNESS), b("swap", "Swap sides", false), speed("Seam drifts", 0, 4, 0), f("pos", "Seam position", -0.5f, 0.5f, 0f)),
         pass {
             if (amt <= 0f) return@pass null
             val r = scr(); val a = p("angle") * PIF / 180f; val ca = cos(a); val sa = sin(a); val sw = max(1f, p("seam") * u * 0.12f)
             val cs = max(2, ((0.01f + amt * 0.04f) * u).toInt()); val sgn = if (p("swap") > 0.5f) -1f else 1f
-            val ox = r.centerX() + (if (sp == 0) 0f else osc(n) * r.width() * 0.12f); val oy = r.centerY()
+            val ox = r.centerX() + p("pos") * r.width() + (if (sp == 0) 0f else osc(n) * r.width() * 0.12f); val oy = r.centerY()
             NativePass(NP_SPLIT_DIOPTER, intArrayOf(cs), floatArrayOf(ca, sa, sw, sgn, ox, oy)) { src, dst ->
                 val bl = b13Blur(src, cs)
                 for (qi in src.indices) {
@@ -661,10 +669,10 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.POLARIZER, "Polarizer", F,
         "A turning polarizing filter: a band across the picture darkens and grows richer in color as it rotates, bright glare dims.",
-        listOf(amount(def = 0.6f), size("Band width", 0.5f), speed("Turns / loop", 1, 4, 1)),
+        listOf(amount(def = 0.6f), size("Band width", 0.5f), speed("Turns / loop", 1, 4, 1), f("x", "Across", -0.5f, 0.5f, 0f), f("y", "Up / down", -0.5f, 0.5f, 0f)),
         pass {
             val r = scr(); val th = PIF * n * t; val ca = cos(th); val sa = sin(th)
-            val bw = (0.15f + 0.5f * p("size")) * min(r.width(), r.height()); val ox = r.centerX(); val oy = r.centerY()
+            val bw = (0.15f + 0.5f * p("size")) * min(r.width(), r.height()); val ox = r.centerX() + p("x") * r.width(); val oy = r.centerY() + p("y") * r.height()
             NativePass(NP_POLARIZER, intArrayOf(), floatArrayOf(ca, sa, bw, ox, oy, amt)) { src, dst ->
                 for (qi in src.indices) {
                     val s = src[qi]
@@ -681,10 +689,10 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.SCREEN_GLARE, "Sun on the screen", F,
         "A phone screen in sunlight: the picture washed out, with the bright reflection of a window sliding across the glass.",
-        listOf(amount("Wash out", 0.5f), f("glare", "Reflection", 0f, 1f, 0.6f), size("Window size", 0.5f), speed("Moves / loop", 1, 4, 1)),
+        listOf(amount("Wash out", 0.5f), f("glare", "Reflection", 0f, 1f, 0.6f), size("Window size", 0.5f), speed("Moves / loop", 1, 4, 1), f("height", "Window height", 0f, 1f, 0.15f, TrackHint.HEIGHT)),
         pass {
             val r = scr(); val ww = (0.25f + 0.4f * p("size")) * r.width(); val wh = ww * 1.1f; val q = fr(n * t)
-            val wx = lerp(r.left - ww * 0.6f, r.right + ww * 0.6f, q) - ww / 2f; val wy = r.top + r.height() * 0.15f + sin(TAU * q) * r.height() * 0.05f
+            val wx = lerp(r.left - ww * 0.6f, r.right + ww * 0.6f, q) - ww / 2f; val wy = r.top + r.height() * p("height") + sin(TAU * q) * r.height() * 0.05f
             val gl = p("glare"); val soft = max(2f, ww * 0.06f); val bar = max(1.5f, ww * 0.035f); val sky = 0xFFEAF4FF.toInt(); val k = amt * 0.6f
             NativePass(NP_SCREEN_GLARE, intArrayOf(), floatArrayOf(ww, wh, wx, wy, gl, soft, bar, k)) { src, dst ->
                 for (qi in src.indices) {

@@ -293,18 +293,19 @@ fn fly_eye(a: &Args, src: &[i32], dst: &mut [i32]) {
     }
 }
 
-/// ZEBRA_STRIPES. floats: threshold, per, mv (sp * t), amt.
+/// ZEBRA_STRIPES. ints: stripe color; floats: th, per, mv, amt, stripe direction (x, y).
 fn zebra_stripes(a: &Args, src: &[i32], dst: &mut [i32]) {
     let w = a.w;
     let (th, per, mv, amt) = (a.f(0), a.f(1), a.f(2), a.f(3));
+    let (dx, dy, col) = (a.f(4), a.f(5), a.i(0));
     for qi in 0..src.len() {
         let s = src[qi];
         if ca(s) == 0 || lum(s) < th {
             dst[qi] = s;
             continue;
         }
-        let ph = fr(((qi % w) + (qi / w)) as i32 as f32 / per - mv);
-        dst[qi] = if ph < 0.5 { mix_rgb(s, BLACK, amt) } else { mix_rgb(s, WHITE, amt * 0.3) };
+        let ph = fr(((qi % w) as i32 as f32 * dx + (qi / w) as i32 as f32 * dy) / per - mv);
+        dst[qi] = if ph < 0.5 { mix_rgb(s, col, amt) } else { mix_rgb(s, WHITE, amt * 0.3) };
     }
 }
 

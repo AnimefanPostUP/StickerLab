@@ -74,7 +74,7 @@ float4 cblur(float x, float y, float cs) {
     return fin(o);""", FX + "uniform float4 WC;\nuniform float4 RM;\n") { g ->
             val r = g.scr(); val wc = g.col("color"); val tn = g.p("tint"); val ph = TAU_F * g.n * g.t
             val y0 = r.top + g.p("level") * r.height(); val u = g.u
-            f4("A", tn, ph, y0, u * 0.02f)
+            f4("A", tn, ph, y0, u * 0.02f * g.p("wave"))
             f4("B", u * 0.25f, g.amt * u * 0.01f, u * 0.05f, max(1f, u * 0.006f))
             f4("C", r.bottom, r.height(), b(g.p("drops") > 0.5f))
             color4("WC", wc); val c3 = rgbf(wc)
@@ -108,9 +108,12 @@ float4 cblur(float x, float y, float cs) {
         ModType.ZEBRA_STRIPES to Port("""
     float4 s = here(p);
     if (none(s) || lum(s.rgb) < A.x) return fin(s);
-    float ph = fract((x + y) / A.y - A.z);
-    return ph < 0.5 ? fin(gMix(s, float3(0.0), A.w)) : fin(gMix(s, float3(1.0), A.w * 0.3));""", FX) { g ->
+    float ph = fract((x * B.x + y * B.y) / A.y - A.z);
+    return ph < 0.5 ? fin(gMix(s, ZC.rgb, A.w)) : fin(gMix(s, float3(1.0), A.w * 0.3));""", FX + "uniform float4 ZC;\n") { g ->
             f4("A", g.p("threshold"), max(4f, (0.01f + g.p("size") * 0.04f) * g.u), g.sp * g.t, g.amt)
+            val deg = g.p("angle"); val rd = deg * Math.PI.toFloat() / 180f
+            f4("B", if (deg == 45f) 1f else cos(rd) * 1.4142135f, if (deg == 45f) 1f else sin(rd) * 1.4142135f)
+            color4("ZC", g.col("color"))
         },
         ModType.SPLIT_PRISM to Port("""
     float dx = x + 0.5 - A.y; float dy = y + 0.5 - A.z; float d = sqrt(dx * dx + dy * dy);
@@ -128,7 +131,7 @@ float4 cblur(float x, float y, float cs) {
             val r = g.scr(); val mn = min(r.width(), r.height()); val rad = (0.08f + g.p("size") * 0.2f) * mn
             val q = g.fr(g.n * g.t); val focus = g.sm(0.3f, 0.45f, q) * (1f - g.sm(0.75f, 0.9f, q))
             val off = g.amt * rad * 0.5f * (1f - focus)
-            f4("A", rad, r.centerX(), r.centerY(), off)
+            f4("A", rad, r.centerX() + (g.p("x") - 0.5f) * r.width(), r.centerY() + (g.p("y") - 0.5f) * r.height(), off)
             f4("B", rad * 1.45f, max(2f, g.u * 0.008f), b(g.p("ring") > 0.5f))
         },
         ModType.HIGH_ISO to Port("""
@@ -154,7 +157,7 @@ float4 cblur(float x, float y, float cs) {
     float sub = mod(floor(x / A.w), 3.0); float gr = mod(floor(y / A.w), 3.0) > 1.5 ? 0.88 : 1.0;
     float cr = sub < 0.5 ? 1.12 : 0.94; float cg = (sub > 0.5 && sub < 1.5) ? 1.12 : 0.94; float cb = sub > 1.5 ? 1.12 : 0.94;
     return o4(s.rgb * float3(k * cr * gr, k * cg * gr, k * cb * gr), s.a);""", FX) { g ->
-            val r = g.scr(); val ps = max(2f, (0.003f + g.p("size") * 0.01f) * g.u); val f1 = 1f / max(1.5f, g.u * 0.0125f)
+            val r = g.scr(); val ps = max(2f, (0.003f + g.p("size") * 0.01f) * g.u); val f1 = 1f / max(1.5f, g.u * 0.0125f * g.p("fine"))
             f4("A", g.p("tilt") * 0.08f, r.centerX(), r.centerY(), ps)
             f4("B", r.height() * 0.12f, r.top + g.fr(g.n * g.t) * r.height() * 1.3f - r.height() * 0.15f, f1, f1 * 0.93f)
             f4("C", TAU_F * g.t, g.amt, r.height(), b(g.p("band") > 0.5f))
@@ -199,7 +202,7 @@ float4 cblur(float x, float y, float cs) {
             val r = g.scr(); val mn = min(r.width(), r.height()); val q = g.fr(g.n * g.t)
             val fade = g.sm(0f, 0.08f, q) * (1f - g.sm(0.85f, 1f, q))
             val rad = (0.08f + (0.75f - 0.08f) * q) * mn
-            f4("A", fade, rad, r.centerX() + r.width() * 0.08f, r.centerY() - r.height() * 0.05f)
+            f4("A", fade, rad, r.centerX() + r.width() * (0.08f + g.p("x")), r.centerY() - r.height() * (0.05f - g.p("y")))
             f4("B", g.i("zigs").toFloat(), g.u * (0.012f + 0.03f * q), max(1.2f, g.u * 0.005f), g.p("wash"))
             f4("C", g.amt)
         },
@@ -238,7 +241,7 @@ float4 cblur(float x, float y, float cs) {
             val r = g.scr(); val mn = min(r.width(), r.height()); val rad = (0.2f + 0.25f * g.p("size")) * mn
             val cs = max(2, ((0.008f + g.amt * 0.04f) * g.u).toInt())
             val sw = if (g.sp == 0) 0f else g.osc(g.n) * rad * 0.25f
-            f4("A", rad, r.centerX(), r.centerY(), if (g.p("dim") > 0.5f) 0.3f else 0f)
+            f4("A", rad, r.centerX() + (g.p("x") - 0.5f) * r.width(), r.centerY() + (g.p("y") - 0.5f) * r.height(), if (g.p("dim") > 0.5f) 0.3f else 0f)
             f4("B", sw, cs.toFloat())
         },
         ModType.FLY_SCREEN to Port("""
@@ -276,7 +279,7 @@ float4 cblur(float x, float y, float cs) {
     return o4(pm / a, a);""", FX + CBLUR) { g ->
             val r = g.scr(); val a = g.p("angle") * Math.PI.toFloat() / 180f
             val cs = max(2, ((0.01f + g.amt * 0.04f) * g.u).toInt())
-            val ox = r.centerX() + (if (g.sp == 0) 0f else g.osc(g.n) * r.width() * 0.12f)
+            val ox = r.centerX() + g.p("pos") * r.width() + (if (g.sp == 0) 0f else g.osc(g.n) * r.width() * 0.12f)
             f4("A", cos(a), sin(a), max(1f, g.p("seam") * g.u * 0.12f), if (g.p("swap") > 0.5f) -1f else 1f)
             f4("B", ox, r.centerY(), cs.toFloat())
         },
@@ -289,7 +292,7 @@ float4 cblur(float x, float y, float cs) {
     return o4(o * (1.0 - dk), s.a);""", FX) { g ->
             val r = g.scr(); val th = Math.PI.toFloat() * g.n * g.t
             f4("A", cos(th), sin(th), (0.15f + 0.5f * g.p("size")) * min(r.width(), r.height()), g.amt)
-            f4("B", r.centerX(), r.centerY())
+            f4("B", r.centerX() + g.p("x") * r.width(), r.centerY() + g.p("y") * r.height())
         },
         ModType.SCREEN_GLARE to Port("""
     float4 o = here(p);
@@ -303,7 +306,7 @@ float4 cblur(float x, float y, float cs) {
     return fin(o);""", FX) { g ->
             val r = g.scr(); val ww = (0.25f + 0.4f * g.p("size")) * r.width(); val q = g.fr(g.n * g.t)
             val wx = g.lerp(r.left - ww * 0.6f, r.right + ww * 0.6f, q) - ww / 2f
-            val wy = r.top + r.height() * 0.15f + sin(TAU_F * q) * r.height() * 0.05f
+            val wy = r.top + r.height() * g.p("height") + sin(TAU_F * q) * r.height() * 0.05f
             f4("A", ww, ww * 1.1f, wx, wy)
             f4("B", g.p("glare"), max(2f, ww * 0.06f), max(1.5f, ww * 0.035f), g.amt * 0.6f)
         },

@@ -365,12 +365,12 @@ fun GenReg.fourteenthFxB() {
     fx(
         ModType.CARD_FAN, "Card fan", D,
         "Copies fan out behind the element like a hand of cards, opening and closing.",
-        listOf(n("count", "Copies", 1, 6, 3, TrackHint.PLAIN), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Fans / loop", 0, 6, 1)),
+        listOf(n("count", "Copies", 1, 6, 3, TrackHint.PLAIN), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Fans / loop", 0, 6, 1), ch("pivot", "Held at", 0, "Bottom", "Top"), f("shade", "Darkening", 0f, 0.16f, 0.12f)),
         draw { c, p ->
             val nk = i("count"); val spread = p("spread") * 50f * (if (sp == 0) 1f else 0.55f + 0.45f * osc(n))
-            val px = bounds.centerX(); val py = bounds.bottom + rad * 0.5f
+            val px = bounds.centerX(); val py = if (i("pivot") == 1) bounds.top - rad * 0.5f else bounds.bottom + rad * 0.5f
             for (k in nk downTo 1) for (side in intArrayOf(-1, 1)) {
-                val dk = 1f - 0.12f * k
+                val dk = 1f - p("shade") * k
                 lay(c, p, Matrix().apply { setRotate(side * spread * k / nk, px, py) }, cm = scaleCm(dk, dk, dk))
             }
             lay(c, p); true
@@ -380,13 +380,13 @@ fun GenReg.fourteenthFxB() {
     fx(
         ModType.SPIRAL_CLONES, "Spiral copies", D,
         "Smaller and smaller copies curl inward along a spiral that slowly turns.",
-        listOf(n("count", "Copies", 2, 12, 6, TrackHint.PLAIN), f("twist", "Twist", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Turns / loop", -4, 4, 1)),
+        listOf(n("count", "Copies", 2, 12, 6, TrackHint.PLAIN), f("twist", "Twist", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Turns / loop", -4, 4, 1), f("radius", "Spiral size", 0.5f, 3f, 1.5f, TrackHint.WIDTH), f("shrink", "Shrinking", 0f, 0.9f, 0.65f)),
         draw { c, p ->
             val nk = i("count"); val rot = 360f * sp * t; val tw = 30f + p("twist") * 90f
             for (k in nk downTo 1) {
                 val f = k.toFloat() / nk
                 val th = Math.toRadians((rot + k * tw).toDouble())
-                val dist = rad * 1.5f * f; val s = 1f - 0.65f * f
+                val dist = rad * p("radius") * f; val s = 1f - p("shrink") * f
                 val mx = Matrix(); mx.postScale(s, s, cx, cy); mx.postRotate(rot + k * tw, cx, cy)
                 mx.postTranslate(cos(th).toFloat() * dist, sin(th).toFloat() * dist)
                 lay(c, p, mx, 1f - 0.55f * f)
@@ -398,7 +398,7 @@ fun GenReg.fourteenthFxB() {
     fx(
         ModType.PARADE, "Parade", D,
         "A line of small copies hops along behind the element, marching across the frame.",
-        listOf(size("Copy size", 0.45f), f("gap", "Spacing", 0f, 1f, 0.4f, TrackHint.WIDTH), ch("dir", "Marching", 0, "Right", "Left"), speed("Steps / loop", 1, 6, 1)),
+        listOf(size("Copy size", 0.45f), f("gap", "Spacing", 0f, 1f, 0.4f, TrackHint.WIDTH), ch("dir", "Marching", 0, "Right", "Left"), speed("Steps / loop", 1, 6, 1), f("hop", "Hop height", 0f, 4f, 1f, TrackHint.HEIGHT)),
         draw { c, p ->
             val s = 0.3f + p("size") * 0.5f; val sx = bounds.width() * s * (1.05f + p("gap") * 1.2f)
             if (sx < 1f) return@draw false
@@ -408,7 +408,7 @@ fun GenReg.fourteenthFxB() {
             val k0 = floor((fl.left - cx) / sx).toInt() - 2; val k1 = floor((fl.right - cx) / sx).toInt() + 2
             for (k in k0..k1) {
                 val x = k * sx + off
-                val hop = abs(sin(PIF * 2f * (x / sx))) * rad * 0.15f
+                val hop = abs(sin(PIF * 2f * (x / sx))) * rad * 0.15f * p("hop")
                 val mx = Matrix(); mx.postScale(s, s, cx, bounds.bottom); mx.postTranslate(x, -hop)
                 lay(c, p, mx, 0.9f, scaleCm(0.85f, 0.85f, 0.85f))
             }
@@ -419,7 +419,7 @@ fun GenReg.fourteenthFxB() {
     fx(
         ModType.MIRROR_GRID, "Mirror room", D,
         "The element repeated in every direction, each neighbor mirrored, fading into the distance.",
-        listOf(f("gap", "Gap", 0f, 1f, 0.1f, TrackHint.WIDTH), f("fade", "Fade", 0f, 1f, 0.4f, TrackHint.OPACITY), speed("Scrolls / loop", -3, 3, 0)),
+        listOf(f("gap", "Gap", 0f, 1f, 0.1f, TrackHint.WIDTH), f("fade", "Fade", 0f, 1f, 0.4f, TrackHint.OPACITY), speed("Scrolls / loop", -3, 3, 0), b("mirror", "Mirror neighbors", true)),
         draw { c, p ->
             val bw = bounds.width() * (1f + p("gap")); val bh = bounds.height() * (1f + p("gap"))
             if (bw < 2f || bh < 2f) return@draw false
@@ -428,8 +428,8 @@ fun GenReg.fourteenthFxB() {
             val nx = min(6, (fl.width() / bw).toInt() / 2 + 2); val ny = min(6, (fl.height() / bh).toInt() / 2 + 2)
             for (j in -ny - 2..ny) for (ii in -nx - 2..nx) {
                 val tx = ii * bw + ox; val ty = j * bh + oy
-                val mx = Matrix()
-                mx.postScale(if (ii and 1 == 1) -1f else 1f, if (j and 1 == 1) -1f else 1f, bounds.centerX(), bounds.centerY())
+                val mx = Matrix(); val mirror = p("mirror") > 0.5f
+                mx.postScale(if (mirror && ii and 1 == 1) -1f else 1f, if (mirror && j and 1 == 1) -1f else 1f, bounds.centerX(), bounds.centerY())
                 mx.postTranslate(tx, ty)
                 val dist = abs(tx) / bw + abs(ty) / bh
                 lay(c, p, mx, max(0.2f, 1f - p("fade") * 0.25f * dist))
@@ -441,13 +441,13 @@ fun GenReg.fourteenthFxB() {
     fx(
         ModType.NESTED_COPIES, "Nesting dolls", D,
         "Bigger flat-colored copies nest behind the element in layers, each breathing in turn.",
-        listOf(n("count", "Layers", 1, 6, 3, TrackHint.PLAIN), f("gap", "Layer size", 0f, 1f, 0.35f, TrackHint.WIDTH), speed("Breaths / loop", 0, 6, 1)),
+        listOf(n("count", "Layers", 1, 6, 3, TrackHint.PLAIN), f("gap", "Layer size", 0f, 1f, 0.35f, TrackHint.WIDTH), speed("Breaths / loop", 0, 6, 1), f("detail", "Art showing through", 0f, 1f, 0.15f)),
         draw { c, p ->
             val nk = i("count"); val gp = 0.06f + p("gap") * 0.2f; val c1 = col("a"); val c2 = col("b")
             for (k in nk downTo 1) {
                 val br = if (sp == 0) 0f else 0.25f * gp * osc(n, k * 0.15f)
                 val s = 1f + k * gp + br
-                lay(c, p, Matrix().apply { setScale(s, s, cx, cy) }, cm = solidCm(if (k % 2 == 1) c1 else c2, 0.15f))
+                lay(c, p, Matrix().apply { setScale(s, s, cx, cy) }, cm = solidCm(if (k % 2 == 1) c1 else c2, p("detail")))
             }
             lay(c, p); true
         },
@@ -456,12 +456,15 @@ fun GenReg.fourteenthFxB() {
     fx(
         ModType.MANDALA_COPIES, "Mandala", D,
         "Small copies set in a ring around the element, each turned outward like petals, the ring slowly turning.",
-        listOf(n("count", "Petals", 3, 16, 8, TrackHint.PLAIN), size("Petal size", 0.45f), f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Turns / loop", -4, 4, 1)),
+        listOf(n("count", "Petals", 3, 16, 8, TrackHint.PLAIN), size("Petal size", 0.45f), f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Turns / loop", -4, 4, 1), ch("facing", "Petals face", 0, "Outward", "Upright", "Inward")),
         draw { c, p ->
             val nk = i("count"); val s = 0.25f + p("size") * 0.5f; val dist = rad * (0.6f + p("dist") * 1.2f)
             val rot = 360f * sp * t / nk
             for (k in 0 until nk) {
-                val mx = Matrix(); mx.postScale(s, s, cx, cy); mx.postTranslate(0f, -dist); mx.postRotate(rot + 360f * k / nk, cx, cy)
+                val mx = Matrix(); mx.postScale(s, s, cx, cy)
+                val turn = rot + 360f * k / nk
+                when (i("facing")) { 1 -> mx.postRotate(-turn, cx, cy); 2 -> mx.postRotate(180f, cx, cy) }
+                mx.postTranslate(0f, -dist); mx.postRotate(turn, cx, cy)
                 lay(c, p, mx, 0.9f)
             }
             lay(c, p); true
@@ -471,7 +474,7 @@ fun GenReg.fourteenthFxB() {
     fx(
         ModType.STICKER_BOMB, "Sticker bomb", D,
         "Copies of the element, each with a white sticker edge, pop up scattered all over the frame behind it.",
-        listOf(n("count", "Stickers", 3, 40, 14, TrackHint.PLAIN), size("Sticker size", 0.4f), speed("Pops / loop", 0, 4, 1), seed()),
+        listOf(n("count", "Stickers", 3, 40, 14, TrackHint.PLAIN), size("Sticker size", 0.4f), speed("Pops / loop", 0, 4, 1), seed(), f("edge", "Edge width", 0f, 0.3f, 0.08f, TrackHint.WIDTH), f("tilt", "Tilt", 0f, 360f, 80f, TrackHint.ANGLE)),
         draw { c, p ->
             val fl = frame; val bc = bounds.centerX(); val bcy = bounds.centerY()
             for (k in 0 until i("count")) {
@@ -479,14 +482,14 @@ fun GenReg.fourteenthFxB() {
                 if (e <= 0.01f) continue
                 val s = (0.2f + p("size") * 0.4f) * (0.7f + 0.6f * hash(k, 2)) * e
                 val x = fl.left + hash(k, 3) * fl.width(); val y = fl.top + hash(k, 4) * fl.height()
-                val mx = Matrix(); mx.postScale(s, s, bc, bcy); mx.postRotate((hash(k, 5) - 0.5f) * 80f, bc, bcy); mx.postTranslate(x - bc, y - bcy)
-                val edge = Matrix(mx); edge.preScale(1.08f, 1.08f, bc, bcy)
-                lay(c, p, edge, cm = solidCm(-1))
+                val mx = Matrix(); mx.postScale(s, s, bc, bcy); mx.postRotate((hash(k, 5) - 0.5f) * p("tilt"), bc, bcy); mx.postTranslate(x - bc, y - bcy)
+                val edge = Matrix(mx); edge.preScale(1f + p("edge"), 1f + p("edge"), bc, bcy)
+                if (p("edge") > 0f) lay(c, p, edge, cm = solidCm(col("edge")))
                 lay(c, p, mx)
             }
             lay(c, p); true
         },
-        clip = false,
+        colors = listOf(col("edge", "Sticker edge", 0xFFFFFFFF)), clip = false,
     )
 
     // ---- blur & echoes -------------------------------------------------------------------------------

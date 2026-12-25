@@ -278,10 +278,10 @@ fun GenReg.fourteenthFxA() {
     fx(
         ModType.MAGNET_FIELD, "Magnetic field", L,
         "Looping field lines curve from pole to pole around the element, with dashes flowing along them.",
-        listOf(n("count", "Lines", 1, 6, 3, TrackHint.PLAIN), size("Spread", 0.4f), ang(def = 0f), speed("Flows / loop", -6, 6, 1), lineW(), lineSoft()),
+        listOf(n("count", "Lines", 1, 6, 3, TrackHint.PLAIN), size("Spread", 0.4f), ang(def = 0f), speed("Flows / loop", -6, 6, 1), lineW(), lineSoft(), f("dash", "Dash length", 0.3f, 4f, 1f, TrackHint.WIDTH)),
         draw { c, p ->
             val nl = i("count"); val cc = col("color"); val lw = max(1f, u * 0.006f)
-            val dash = max(3f, u * 0.025f); val per = dash * 2f
+            val dash = max(3f, u * 0.025f * p("dash")); val per = dash * 2f
             c.save(); c.rotate(p("angle"), cx, cy)
             for (k in 0 until nl) {
                 val big = rad * (0.9f + (0.3f + p("size") * 0.6f) * (k + 1))
@@ -308,9 +308,9 @@ fun GenReg.fourteenthFxA() {
     fx(
         ModType.PUDDLE_RIPPLES, "Puddle ripples", L,
         "The element stands in a shallow puddle with its rippling reflection and rings spreading from its feet.",
-        listOf(size("Puddle size", 0.5f), amount("Reflection", 0.45f), n("count", "Rings", 1, 5, 3, TrackHint.PLAIN), speed("Rings / loop", 1, 6, 1), lineW(), lineSoft()),
+        listOf(size("Puddle size", 0.5f), amount("Reflection", 0.45f), n("count", "Rings", 1, 5, 3, TrackHint.PLAIN), speed("Rings / loop", 1, 6, 1), lineW(), lineSoft(), f("depth", "Puddle depth", 0.08f, 0.6f, 0.22f, TrackHint.HEIGHT)),
         draw { c, p ->
-            val b = bounds; val pw = b.width() * (0.7f + p("size") * 0.9f); val ph = pw * 0.22f
+            val b = bounds; val pw = b.width() * (0.7f + p("size") * 0.9f); val flat = p("depth"); val ph = pw * flat
             val px = b.centerX(); val py = b.bottom
             val oval = RectF(px - pw / 2f, py - ph / 2f, px + pw / 2f, py + ph / 2f)
             val wc = col("water")
@@ -323,17 +323,17 @@ fun GenReg.fourteenthFxA() {
             for (k in 0 until nr) {
                 val q = fr(n * t + k.toFloat() / nr)
                 val rw = pw * (0.15f + 0.5f * q)
-                stroke(p, withA(-1, ink(0.6f * (1f - q))), max(1f, u * 0.005f))
-                c.drawOval(px - rw / 2f, py - rw * 0.11f, px + rw / 2f, py + rw * 0.11f, p)
+                stroke(p, withA(col("ring"), ink(0.6f * (1f - q))), max(1f, u * 0.005f))
+                c.drawOval(px - rw / 2f, py - rw * flat / 2f, px + rw / 2f, py + rw * flat / 2f, p)
             }
             c.restore(); true
         },
-        colors = listOf(col("water", "Water", 0x885A8FB8)), blend = ModBlend.BEHIND, clip = false,
+        colors = listOf(col("water", "Water", 0x885A8FB8), col("ring", "Rings", 0xFFFFFFFF)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
         ModType.CHARGE_UP, "Charging up", L,
         "Streaks of energy rush in, a glow builds around the element, then bursts out in a ring.",
-        listOf(n("count", "Streaks", 6, 60, 24, TrackHint.PLAIN), amount("Glow", 0.7f), speed("Charges / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
+        listOf(n("count", "Streaks", 6, 60, 24, TrackHint.PLAIN), amount("Glow", 0.7f), speed("Charges / loop", 1, 4, 1), seed(), lineW(), lineSoft(), f("length", "Streak length", 0.2f, 3f, 1f, TrackHint.WIDTH)),
         draw { c, p ->
             val q = fr(n * t); val cc = col("color"); val lw = max(1f, u * 0.006f)
             val g = amt * sm(0f, 0.9f, q) * (if (q > 0.92f) 0f else 1f)
@@ -343,18 +343,18 @@ fun GenReg.fourteenthFxA() {
             }
             if (q < 0.88f) for (k in 0 until i("count")) {
                 val a = TAU * hash(k, 1); val f = fr(q * 3f + hash(k, 2))
-                val r0 = rad * 2.4f; val r = lerp(r0, rad * 0.55f, f * f); val len = rad * 0.35f * (1f - f)
+                val r0 = rad * 2.4f; val r = lerp(r0, rad * 0.55f, f * f); val len = rad * 0.35f * p("length") * (1f - f)
                 stroke(p, withA(mix(cc, -1, 0.5f), ink(sin(PIF * f))), lw)
                 c.drawLine(cx + cos(a) * r, cy + sin(a) * r, cx + cos(a) * (r + len), cy + sin(a) * (r + len), p)
             }
             if (q > 0.88f) {
                 val e = (q - 0.88f) / 0.12f
-                stroke(p, withA(-1, ink(1f - e)), lw * 4f * (1f - e) + lw)
+                stroke(p, withA(col("burst"), ink(1f - e)), lw * 4f * (1f - e) + lw)
                 c.drawCircle(cx, cy, rad * (0.8f + 1.8f * e), p)
             }
             true
         },
-        colors = listOf(col("color", "Energy", 0xFF5AD1FF)), blend = ModBlend.ADD, clip = false,
+        colors = listOf(col("color", "Energy", 0xFF5AD1FF), col("burst", "Burst ring", 0xFFFFFFFF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
         ModType.PLASMA_SKIN, "Plasma skin", L,
@@ -442,18 +442,18 @@ fun GenReg.fourteenthFxA() {
     fx(
         ModType.SMOKE_RINGS, "Smoke rings", L,
         "Round smoke rings puff up from the top of the element, widen and fade.",
-        listOf(n("count", "Rings", 1, 6, 3, TrackHint.PLAIN), size("Ring size", 0.4f), f("rise", "Rise", 0f, 1f, 0.5f, TrackHint.HEIGHT), speed("Puffs / loop", 1, 4, 1), lineW()),
+        listOf(n("count", "Rings", 1, 6, 3, TrackHint.PLAIN), size("Ring size", 0.4f), f("rise", "Rise", 0f, 1f, 0.5f, TrackHint.HEIGHT), speed("Puffs / loop", 1, 4, 1), lineW(), f("wind", "Wind", -1f, 1f, 0f), f("flat", "Ring tilt", 0.15f, 1f, 0.38f, TrackHint.HEIGHT)),
         draw { c, p ->
             val nr = i("count"); val cc = col("color"); val s0 = rad * (0.1f + p("size") * 0.25f)
             for (k in 0 until nr) {
                 val q = fr(n * t + k.toFloat() / nr)
                 val y = cy - q * rad * (1.2f + p("rise") * 2.5f)
-                val x = cx + sin(TAU * (q + k * 0.37f)) * rad * 0.15f
+                val x = cx + sin(TAU * (q + k * 0.37f)) * rad * 0.15f + p("wind") * q * rad * 1.5f
                 val rr = s0 * (0.6f + 1.4f * q)
                 val a = (1f - q) * sm(0f, 0.08f, q)
                 stroke(p, withA(cc, ink(a * (A(cc) / 255f))), rr * 0.28f)
                 p.maskFilter = BlurMaskFilter(max(0.5f, rr * 0.12f), BlurMaskFilter.Blur.NORMAL)
-                c.drawOval(x - rr, y - rr * 0.38f, x + rr, y + rr * 0.38f, p); p.maskFilter = null
+                c.drawOval(x - rr, y - rr * p("flat"), x + rr, y + rr * p("flat"), p); p.maskFilter = null
             }
             true
         },
@@ -462,7 +462,7 @@ fun GenReg.fourteenthFxA() {
     fx(
         ModType.SPARKLER, "Sparkler", L,
         "A sparkler fizzes at a point, spraying bright sparks that arc, branch and fade.",
-        listOf(n("count", "Sparks", 10, 120, 50, TrackHint.PLAIN), size("Spray size", 0.5f), speed("Bursts / loop", 1, 8, 3), seed(), lineW(), lineSoft()),
+        listOf(n("count", "Sparks", 10, 120, 50, TrackHint.PLAIN), size("Spray size", 0.5f), speed("Bursts / loop", 1, 8, 3), seed(), lineW(), lineSoft(), f("gravity", "Gravity", -0.5f, 1.5f, 0.4f), f("branch", "Forking sparks", 0f, 1f, 0.3f)),
         draw { c, p ->
             val cc = col("color"); val reach = rad * (0.3f + p("size") * 1.2f); val lw = max(1f, u * 0.004f)
             val fl = 0.75f + 0.25f * loopNoise(0.3f, 0.7f, n * 3)
@@ -472,11 +472,11 @@ fun GenReg.fourteenthFxA() {
                 val q = fr(n * t + hash(k, 1))
                 val a = TAU * hash(k, 2); val sp0 = reach * (0.5f + 0.5f * hash(k, 3))
                 val vx = cos(a) * sp0; val vy = sin(a) * sp0
-                val x = cx + vx * q; val y = cy + vy * q + reach * 0.4f * q * q
-                val tx = x - vx * 0.15f; val ty = y - (vy + reach * 0.8f * q) * 0.15f
+                val x = cx + vx * q; val grav = p("gravity"); val y = cy + vy * q + reach * grav * q * q
+                val tx = x - vx * 0.15f; val ty = y - (vy + reach * 2f * grav * q) * 0.15f
                 stroke(p, withA(mix(cc, -1, 1f - q), ink(1f - q)), lw * (1.5f - q))
                 c.drawLine(tx, ty, x, y, p)
-                if (hash(k, 4) < 0.3f && q > 0.5f) {
+                if (hash(k, 4) < p("branch") && q > 0.5f) {
                     val bl = reach * 0.08f
                     for (b in 0 until 3) {
                         val ba = TAU * (b / 3f + hash(k, 5))

@@ -54,10 +54,10 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.DAMAGE_FLASH, "Damage flash", L,
         "Taking a hit: the view jolts, flashes red and the red edges fade out again.",
-        listOf(amount(def = 0.7f), speed("Hits / loop", 1, 6, 2)),
+        listOf(amount(def = 0.7f), speed("Hits / loop", 1, 6, 2), f("shake", "Jolt", 0f, 4f, 1f)),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val e = exp(-q * 7f)
-            val sh = e * amt * r.width() * 0.025f
+            val sh = e * amt * r.width() * 0.025f * p("shake")
             lay(c, p, Matrix().apply { setTranslate(sh * sin(q * 97f), sh * cos(q * 71f)) })
             fill(p, withA(col("color"), ink(e * 0.45f * amt))); c.drawRect(r, p)
             radGrad(p, r.centerX(), r.centerY(), hypot(r.width(), r.height()) * 0.55f, intArrayOf(0, 0, withA(col("color"), ink(amt * (0.25f + 0.6f * e)))), floatArrayOf(0f, 0.55f, 1f))
@@ -68,13 +68,26 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.DIP_TO_BLACK, "Dip to black", L,
         "The view fades smoothly to a solid color, holds there for a moment, and fades back in.",
-        listOf(amount("Darkness", 1f), hold(0.2f), speed("Dips / loop", 1, 4, 1)),
+        listOf(amount("Darkness", 1f), hold(0.2f), speed("Dips / loop", 1, 4, 1), ch("mode", "Closes as", 0, "Fade", "Iris", "Wipe")),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val hd = p("hold"); val go = (1f - hd) / 2f
             val ctr0 = 0.5f - hd / 2f
             val e = if (q < ctr0 - go / 2f) 0f else if (q < ctr0) sm(ctr0 - go / 2f, ctr0, q) else if (q < ctr0 + hd) 1f else 1f - sm(ctr0 + hd, ctr0 + hd + go / 2f, q)
             lay(c, p)
-            fill(p, withA(col("color"), ink(e * amt))); c.drawRect(r, p); true
+            when (i("mode")) {
+                1 -> if (e > 0f) {
+                    val open = hypot(r.width(), r.height()) * 0.55f * (1f - e)
+                    fill(p, withA(col("color"), ink(amt)))
+                    c.drawPath(Path().apply { fillType = Path.FillType.EVEN_ODD; addRect(r, Path.Direction.CW); if (open > 0f) addCircle(r.centerX(), r.centerY(), open, Path.Direction.CW) }, p)
+                }
+                2 -> if (e > 0f) {
+                    fill(p, withA(col("color"), ink(amt)))
+                    // closes from the left, opens on to the right
+                    if (q < ctr0 + hd) c.drawRect(r.left, r.top, r.left + r.width() * e, r.bottom, p) else c.drawRect(r.right - r.width() * e, r.top, r.right, r.bottom, p)
+                }
+                else -> { fill(p, withA(col("color"), ink(e * amt))); c.drawRect(r, p) }
+            }
+            true
         },
         colors = listOf(col("color", "Color", 0xFF000000)), clip = false,
     )
@@ -89,32 +102,32 @@ fun GenReg.fourteenthFxD() {
                 if (e < 0.01f) continue
                 glow = max(glow, e)
                 val x = r.left + hash(k, 2) * r.width(); val y = r.top + hash(k, 3) * r.height() * 0.8f
-                radGrad(p, x, y, fs, intArrayOf(withA(-1, ink(e)), withA(0xFFDDEBFF.toInt(), ink(e * 0.4f)), 0))
+                radGrad(p, x, y, fs, intArrayOf(withA(col("color"), ink(e)), withA(col("halo"), ink(e * 0.4f)), 0))
                 c.drawCircle(x, y, fs, p); p.shader = null
-                stroke(p, withA(-1, ink(e * 0.8f)), max(1f, mn * 0.004f))
+                stroke(p, withA(col("color"), ink(e * 0.8f)), max(1f, mn * 0.004f))
                 c.drawLine(x - fs * 1.6f, y, x + fs * 1.6f, y, p); c.drawLine(x, y - fs * 1.2f, x, y + fs * 1.2f, p)
             }
-            if (glow > 0f) { fill(p, withA(-1, ink(glow * 0.18f))); c.drawRect(r, p) }
+            if (glow > 0f) { fill(p, withA(col("color"), ink(glow * 0.18f))); c.drawRect(r, p) }
             true
         },
-        blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Flash", 0xFFFFFFFF), col("halo", "Halo", 0xFFDDEBFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.MAGIC_BURST, "Magic burst", L,
         "A magical transformation flash: turning rays of light and sparkles burst from the element and the view goes white.",
-        listOf(amount(def = 0.7f), n("count", "Rays", 4, 24, 12, TrackHint.PLAIN), speed("Bursts / loop", 1, 4, 1), seed()),
+        listOf(amount(def = 0.7f), n("count", "Rays", 4, 24, 12, TrackHint.PLAIN), speed("Bursts / loop", 1, 4, 1), seed(), f("width", "Ray width", 0.05f, 0.9f, 0.35f, TrackHint.WIDTH), f("turn", "Ray turning", -360f, 360f, 90f, TrackHint.ANGLE), n("sparks", "Sparkles", 0, 48, 16, TrackHint.PLAIN)),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val e = exp(-q * 4f) * (1f - sm(0.9f, 1f, q)); val cc = col("color")
             lay(c, p)
             if (e < 0.005f) return@draw true
-            val big = hypot(r.width(), r.height()); val nr = i("count"); val rot = 90f * q
+            val big = hypot(r.width(), r.height()); val nr = i("count"); val rot = p("turn") * q; val rw = p("width")
             fill(p, withA(cc, ink(e * 0.5f * amt)))
             for (k in 0 until nr) {
-                val a0 = Math.toRadians((rot + 360f * k / nr).toDouble()); val a1 = Math.toRadians((rot + 360f * (k + 0.35f) / nr).toDouble())
+                val a0 = Math.toRadians((rot + 360f * k / nr).toDouble()); val a1 = Math.toRadians((rot + 360f * (k + rw) / nr).toDouble())
                 c.drawPath(Path().apply { moveTo(cx, cy); lineTo(cx + cos(a0).toFloat() * big, cy + sin(a0).toFloat() * big); lineTo(cx + cos(a1).toFloat() * big, cy + sin(a1).toFloat() * big); close() }, p)
             }
             val path = Path(); val mn = min(r.width(), r.height())
-            for (k in 0 until 16) {
+            for (k in 0 until i("sparks")) {
                 val a = TAU * hash(k, 1); val d = mn * (0.1f + 0.5f * hash(k, 2)) * (0.5f + q)
                 path.reset(); star(path, cx + cos(a) * d, cy + sin(a) * d, mn * 0.025f * (0.5f + hash(k, 3)), 4, 0.3f)
                 fill(p, withA(mix(cc, -1, 0.6f), ink(e))); c.drawPath(path, p)
@@ -126,37 +139,47 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.HAZARD_ALERT, "Hazard alert", L,
         "Yellow and black hazard stripes scroll along the top and bottom while the edges pulse amber and a warning sign blinks.",
-        listOf(size("Stripe height", 0.35f), amount("Glow", 0.6f), speed("Scrolls / loop", 1, 6, 1)),
+        listOf(size("Stripe height", 0.35f), amount("Glow", 0.6f), speed("Scrolls / loop", 1, 6, 1), ch("where", "Stripes on", 0, "Top and bottom", "Sides", "All around"), b("sign", "Warning sign", true)),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val bh = mn * (0.03f + p("size") * 0.08f); val sw = bh * 0.9f
             val yel = col("color"); val pu = 0.5f + 0.5f * cos(TAU * 2f * n * t)
             linGrad(p, 0f, r.top, 0f, r.top + mn * 0.3f, intArrayOf(withA(yel, ink(amt * 0.5f * pu)), 0)); c.drawRect(r.left, r.top, r.right, r.top + mn * 0.3f, p)
             linGrad(p, 0f, r.bottom, 0f, r.bottom - mn * 0.3f, intArrayOf(withA(yel, ink(amt * 0.5f * pu)), 0)); c.drawRect(r.left, r.bottom - mn * 0.3f, r.right, r.bottom, p); p.shader = null
             val off = fr(n * t) * sw * 4f
-            for ((bi, top) in floatArrayOf(r.top, r.bottom - bh).withIndex()) {
-                c.save(); c.clipRect(r.left, top, r.right, top + bh)
-                fill(p, yel); c.drawRect(r.left, top, r.right, top + bh, p)
-                fill(p, 0xFF141414.toInt())
-                var x = r.left - bh * 2f - sw * 4f + (if (bi == 0) off else -off)
-                while (x < r.right + bh) {
-                    c.drawPath(Path().apply { moveTo(x, top + bh); lineTo(x + sw, top + bh); lineTo(x + sw + bh, top); lineTo(x + bh, top); close() }, p)
-                    x += sw * 2f
+            val dark = col("dark")
+            fun bands(a: RectF) {
+                for ((bi, top) in floatArrayOf(a.top, a.bottom - bh).withIndex()) {
+                    c.save(); c.clipRect(a.left, top, a.right, top + bh)
+                    fill(p, yel); c.drawRect(a.left, top, a.right, top + bh, p)
+                    fill(p, dark)
+                    var x = a.left - bh * 2f - sw * 4f + (if (bi == 0) off else -off)
+                    while (x < a.right + bh) {
+                        c.drawPath(Path().apply { moveTo(x, top + bh); lineTo(x + sw, top + bh); lineTo(x + sw + bh, top); lineTo(x + bh, top); close() }, p)
+                        x += sw * 2f
+                    }
+                    c.restore()
                 }
+            }
+            val where = i("where")
+            if (where != 1) bands(r)
+            if (where != 0) {
+                c.save(); c.rotate(90f, r.centerX(), r.centerY())
+                bands(RectF(r.centerX() - r.height() / 2f, r.centerY() - r.width() / 2f, r.centerX() + r.height() / 2f, r.centerY() + r.width() / 2f))
                 c.restore()
             }
-            if (fr(n * t * 4f) < 0.6f) {
+            if (p("sign") > 0.5f && fr(n * t * 4f) < 0.6f) {
                 val s = mn * 0.09f; val x = r.right - s * 1.6f; val y = r.top + bh + s * 1.4f
                 fill(p, yel); c.drawPath(Path().apply { moveTo(x, y - s); lineTo(x + s, y + s * 0.75f); lineTo(x - s, y + s * 0.75f); close() }, p)
                 text(c, p, "!", x, y + s * 0.2f, s * 1.2f, 0xFF141414.toInt())
             }
             true
         },
-        colors = listOf(col("color", "Stripes", 0xFFFFC21A)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Stripes", 0xFFFFC21A), col("dark", "Other stripes", 0xFF141414)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.SPOTTED, "Spotted!", L,
         "A big red exclamation mark pops up above the element as the edges flash red, like a guard in a stealth game spotting you.",
-        listOf(size("Mark size", 0.5f), amount("Flash", 0.5f), speed("Times / loop", 1, 4, 1), lineW(), lineSoft()),
+        listOf(size("Mark size", 0.5f), amount("Flash", 0.5f), speed("Times / loop", 1, 4, 1), lineW(), lineSoft(), ch("symbol", "Mark", 0, "!", "?", "!!")),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val pop = easeOutBack(sm(0f, 0.15f, q)) * (1f - sm(0.82f, 1f, q))
             val e = exp(-q * 5f) * amt; val red = col("color")
@@ -165,7 +188,7 @@ fun GenReg.fourteenthFxD() {
             if (pop > 0.01f) {
                 val sz = rad * (0.35f + p("size") * 0.6f) * pop
                 val x = bounds.centerX(); val y = bounds.top - sz * 0.6f
-                text(c, p, "!", x, y, sz, red, -1)
+                text(c, p, when (i("symbol")) { 1 -> "?"; 2 -> "!!"; else -> "!" }, x, y, sz, red, -1)
                 stroke(p, red, max(1f, sz * 0.06f))
                 for (k in -1..1) {
                     val a = -PIF / 2f + k * 0.55f
@@ -223,23 +246,23 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.ASH_FALL, "Falling ash", O,
         "Grey ash flakes drift and tumble down through a smoky haze, a few still glowing.",
-        listOf(n("count", "Flakes", 10, 150, 60, TrackHint.PLAIN), size("Flake size", 0.35f), amount("Haze", 0.35f), speed("Falls / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Flakes", 10, 150, 60, TrackHint.PLAIN), size("Flake size", 0.35f), amount("Haze", 0.35f), speed("Falls / loop", 1, 4, 1), seed(), f("wind", "Wind slant", -1f, 1f, 0f), f("embers", "Glowing share", 0f, 1f, 0.12f)),
         draw { c, p ->
             val fl = frame; val s0 = min(fl.width(), fl.height()) * (0.004f + p("size") * 0.012f)
-            fill(p, withA(0xFF6E6560.toInt(), ink(amt * 0.3f))); c.drawRect(fl, p)
+            fill(p, withA(col("haze"), ink(amt * 0.3f))); c.drawRect(fl, p)
             for (k in 0 until i("count")) {
                 val y = span14(fl.top, fl.bottom, s0 * 3f, fr(n * t + hash(k, 1)))
-                val x = fl.left + hash(k, 2) * fl.width() + s0 * 4f * osc(n * 2, hash(k, 3))
+                val x = fl.left + hash(k, 2) * fl.width() + s0 * 4f * osc(n * 2, hash(k, 3)) + p("wind") * (y - fl.centerY())
                 val s = s0 * (0.5f + hash(k, 4))
                 c.save(); c.rotate(360f * hash(k, 5) + 360f * n * t * (k % 3 - 1), x, y); c.scale(1f, 0.35f + 0.65f * abs(cos(TAU * (n * t * 2f + hash(k, 6)))), x, y)
-                val ember = hash(k, 7) < 0.12f
-                if (ember) { fill(p, withA(0xFFFF6A1A.toInt(), ink(0.5f + 0.5f * osc(n * 3, hash(k, 8))))); c.drawCircle(x, y, s * 1.3f, p) }
+                val ember = hash(k, 7) < p("embers")
+                if (ember) { fill(p, withA(col("ember"),  ink(0.5f + 0.5f * osc(n * 3, hash(k, 8))))); c.drawCircle(x, y, s * 1.3f, p) }
                 fill(p, mix(0xFF4A4644.toInt(), 0xFFBDB6B0.toInt(), hash(k, 9))); c.drawRect(x - s, y - s * 0.7f, x + s, y + s * 0.7f, p)
                 c.restore()
             }
             true
         },
-        blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("haze", "Haze", 0xFF6E6560), col("ember", "Embers", 0xFFFF6A1A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.RAIN_SOAKED, "Rain-soaked", O,
@@ -280,7 +303,7 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.METEOR_STRIKE, "Meteor strike", O,
         "A blazing meteor streaks down beside the element and hits with a flash, a shockwave and flying debris.",
-        listOf(size("Meteor size", 0.4f), ch("side", "Lands", 0, "Right", "Left"), speed("Strikes / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
+        listOf(size("Meteor size", 0.4f), ch("side", "Lands", 0, "Right", "Left"), speed("Strikes / loop", 1, 4, 1), seed(), lineW(), lineSoft(), n("debris", "Debris", 0, 60, 14, TrackHint.PLAIN)),
         draw { c, p ->
             val q = fr(n * t); val sg = if (i("side") == 0) 1f else -1f
             val tx = bounds.centerX() + sg * rad * 1.1f; val ty = bounds.bottom
@@ -299,7 +322,7 @@ fun GenReg.fourteenthFxD() {
                 c.drawCircle(tx, ty, rad * (0.3f + 0.6f * e), p); p.shader = null
                 val rr = rad * (0.2f + 1.8f * e)
                 stroke(p, withA(-1, ink(1f - e)), max(1f, ms * 0.4f * (1f - e))); c.drawOval(tx - rr, ty - rr * 0.25f, tx + rr, ty + rr * 0.25f, p)
-                for (k in 0 until 14) {
+                for (k in 0 until i("debris")) {
                     val a = -PIF * (0.1f + 0.8f * hash(k, 1)); val v = rad * (0.6f + 0.8f * hash(k, 2))
                     val x = tx + cos(a) * v * e; val y = ty + sin(a) * v * e + rad * 1.2f * e * e
                     fill(p, withA(mix(0xFF4A3A30.toInt(), hot, hash(k, 3) * 0.6f), ink(1f - e))); c.drawCircle(x, y, ms * 0.35f * (0.5f + hash(k, 4)), p)
@@ -312,10 +335,11 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.WINDY_DAY, "Windy day", O,
         "Leaves and paper scraps whip across in the wind, spinning, with swooshing gust lines.",
-        listOf(n("count", "Pieces", 3, 60, 18, TrackHint.PLAIN), size("Piece size", 0.35f), speed("Gusts / loop", 1, 6, 1), seed(), lineW(), lineSoft()),
+        listOf(n("count", "Pieces", 3, 60, 18, TrackHint.PLAIN), size("Piece size", 0.35f), speed("Gusts / loop", 1, 6, 1), seed(), lineW(), lineSoft(), ch("dir", "Blows", 0, "Rightward", "Leftward"), n("gusts", "Gust lines", 0, 16, 5, TrackHint.PLAIN)),
         draw { c, p ->
             val fl = frame; val mn = min(fl.width(), fl.height()); val s0 = mn * (0.012f + p("size") * 0.03f)
-            for (k in 0 until 5) {
+            c.save(); if (i("dir") == 1) c.scale(-1f, 1f, fl.centerX(), 0f)
+            for (k in 0 until i("gusts")) {
                 val m = 1 + k % 2; val x = span14(fl.left, fl.right, mn * 0.3f, fr(n * t * m + hash(k, 11))); val y = fl.top + hash(k, 12) * fl.height()
                 val path = Path().apply { moveTo(x - mn * 0.25f, y); quadTo(x, y - mn * 0.04f, x + mn * 0.12f, y + mn * 0.01f); quadTo(x + mn * 0.2f, y + mn * 0.03f, x + mn * 0.16f, y - mn * 0.02f) }
                 stroke(p, withA(-1, ink(0.55f)), max(1f, mn * 0.004f)); c.drawPath(path, p)
@@ -331,7 +355,7 @@ fun GenReg.fourteenthFxD() {
                 }
                 c.restore()
             }
-            true
+            c.restore(); true
         },
         blend = ModBlend.OVER, clip = false,
     )
@@ -347,11 +371,11 @@ fun GenReg.fourteenthFxD() {
                 val y = ground - rr - bounce
                 if (ph < 0.12f || ph > 0.88f) {
                     val e = if (ph < 0.12f) ph / 0.12f else (1f - ph) / 0.12f
-                    fill(p, withA(0xFFC8B28C.toInt(), ink(0.5f * (1f - e))))
+                    fill(p, withA(col("dust"), ink(0.5f * (1f - e))))
                     for (d in -1..1) c.drawCircle(x + d * rr * 0.5f, ground - rr * 0.1f, rr * 0.25f * (1.5f - e), p)
                 }
                 c.save(); c.rotate(x / rr * 57.3f, x, y)
-                stroke(p, 0xFF8A6A3A.toInt(), max(1f, rr * 0.05f))
+                stroke(p, col("color"), max(1f, rr * 0.05f))
                 for (a in 0 until 9) {
                     val ar = rr * (0.55f + 0.45f * hash(k, a, 3)); val ox = rr * 0.2f * (hash(k, a, 4) - 0.5f)
                     c.drawArc(x - ar + ox, y - ar, x + ar + ox, y + ar, 360f * hash(k, a, 5), 140f + 120f * hash(k, a, 6), false, p)
@@ -360,7 +384,7 @@ fun GenReg.fourteenthFxD() {
             }
             true
         },
-        blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Twigs", 0xFF8A6A3A), col("dust", "Dust", 0xFFC8B28C)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.DOWNPOUR, "Downpour", O,
@@ -403,15 +427,15 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.SUN_SHOWER, "Sunshower", O,
         "Rain falls through warm sunlight: golden streaks, glinting drops and a glow from the sunny corner.",
-        listOf(n("count", "Drops", 10, 150, 60, TrackHint.PLAIN), amount("Sun glow", 0.6f), speed("Falls / loop", 1, 6, 2), seed(), lineW(), lineSoft()),
+        listOf(n("count", "Drops", 10, 150, 60, TrackHint.PLAIN), amount("Sun glow", 0.6f), speed("Falls / loop", 1, 6, 2), seed(), lineW(), lineSoft(), f("slant", "Rain slant", -0.6f, 0.6f, 0.15f)),
         draw { c, p ->
             val fl = frame; val mn = min(fl.width(), fl.height()); val gold = col("color")
             radGrad(p, fl.right, fl.top, mn * 1.1f, intArrayOf(withA(gold, ink(amt * 0.55f)), withA(gold, ink(amt * 0.15f)), 0))
             val see = seen
             c.drawRect(see ?: fl, p); p.shader = null
-            val ln = mn * 0.05f; val lw = max(1f, mn * 0.003f); val path = Path()
+            val ln = mn * 0.05f; val lw = max(1f, mn * 0.003f); val path = Path(); val lean = p("slant")
             fun drop(k: Int, x: Float, y: Float) {
-                stroke(p, withA(mix(gold, -1, 0.5f), ink(0.6f)), lw); c.drawLine(x, y, x - ln * 0.15f, y - ln, p)
+                stroke(p, withA(mix(gold, -1, 0.5f), ink(0.6f)), lw); c.drawLine(x, y, x - ln * lean, y - ln, p)
                 if (hash(k, 3) < 0.15f) {
                     val e = 0.5f + 0.5f * osc(n * 3, hash(k, 4))
                     path.reset(); star(path, x, y, lw * 4f * e, 4, 0.25f); fill(p, withA(-1, ink(e))); c.drawPath(path, p)
@@ -421,10 +445,10 @@ fun GenReg.fourteenthFxD() {
                 val v = n * t + hash(k, 1)
                 if (see == null) {
                     val y = span14(fl.top, fl.bottom, ln, fr(v))
-                    drop(k, fl.left + hash(k, 2) * fl.width() + (y - fl.top) * 0.15f, y)
+                    drop(k, fl.left + hash(k, 2) * fl.width() + (y - fl.top) * lean, y)
                 } else along14(fl.top, fl.bottom, ln, v, n, see.top, see.bottom) { y, a ->
                     // the slant goes on down the path; a column of rain for every frame width it crosses
-                    val slant = (y - fl.top) * 0.15f
+                    val slant = (y - fl.top) * lean
                     val from = floor((see.left - fl.left - slant) / fl.width()).toInt() - 1
                     val to = floor((see.right + ln - fl.left - slant) / fl.width()).toInt()
                     for (col in from..to) {
@@ -443,16 +467,17 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.DANDELION_SEEDS, "Dandelion seeds", O,
         "Fluffy dandelion seeds float up and drift sideways on the breeze, gently swaying.",
-        listOf(n("count", "Seeds", 3, 60, 18, TrackHint.PLAIN), size("Seed size", 0.4f), speed("Drifts / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
+        listOf(n("count", "Seeds", 3, 60, 18, TrackHint.PLAIN), size("Seed size", 0.4f), speed("Drifts / loop", 1, 4, 1), seed(), lineW(), lineSoft(), ch("dir", "Float", 0, "Up", "Down")),
         draw { c, p ->
             val fl = frame; val s0 = min(fl.width(), fl.height()) * (0.02f + p("size") * 0.04f); val lw = max(0.7f, s0 * 0.04f); val cc = col("color")
             for (k in 0 until i("count")) {
                 val s = s0 * (0.6f + 0.6f * hash(k, 1))
-                val y = span14(fl.bottom, fl.top, s * 2f, fr(n * t + hash(k, 2)))
+                val q = fr(n * t + hash(k, 2))
+                val y = if (i("dir") == 1) span14(fl.top, fl.bottom, s * 2f, q) else span14(fl.bottom, fl.top, s * 2f, q)
                 val x = span14(fl.left, fl.right, s * 2f, fr(n * t + hash(k, 3)))
                 c.save(); c.rotate(20f * osc(n * 2, hash(k, 4)), x, y)
                 stroke(p, withA(cc, 200), lw); c.drawLine(x, y, x, y + s * 1.4f, p)
-                fill(p, 0xFF8A6A3A.toInt()); c.drawOval(x - lw * 1.5f, y + s * 1.35f, x + lw * 1.5f, y + s * 1.7f, p)
+                fill(p, col("seed")); c.drawOval(x - lw * 1.5f, y + s * 1.35f, x + lw * 1.5f, y + s * 1.7f, p)
                 stroke(p, withA(cc, 170), lw * 0.7f)
                 for (j in 0 until 11) {
                     val a = PIF + PIF * j / 10f
@@ -462,16 +487,17 @@ fun GenReg.fourteenthFxD() {
             }
             true
         },
-        colors = listOf(col("color", "Fluff", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Fluff", 0xFFFFFFFF), col("seed", "Seed", 0xFF8A6A3A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.PARTY_POPPERS, "Party poppers", O,
         "Party poppers in the bottom corners go off, blasting confetti and curly streamers up into the air.",
-        listOf(n("count", "Confetti", 10, 150, 60, TrackHint.PLAIN), size("Piece size", 0.3f), speed("Pops / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
+        listOf(n("count", "Confetti", 10, 150, 60, TrackHint.PLAIN), size("Piece size", 0.3f), speed("Pops / loop", 1, 4, 1), seed(), lineW(), lineSoft(), ch("source", "Poppers", 0, "Both corners", "Left", "Right"), f("spread", "Spread", 0f, 2f, 1f, TrackHint.ANGLE)),
         draw { c, p ->
             val fl = frame; val q = fr(n * t); val mn = min(fl.width(), fl.height()); val s0 = mn * (0.006f + p("size") * 0.015f)
             val fade = 1f - sm(0.75f, 1f, q); val pop = n * 31
-            for (side in intArrayOf(-1, 1)) {
+            val sides = when (i("source")) { 1 -> intArrayOf(-1); 2 -> intArrayOf(1); else -> intArrayOf(-1, 1) }; val spread = p("spread")
+            for (side in sides) {
                 val bx = if (side < 0) fl.left + mn * 0.06f else fl.right - mn * 0.06f; val by = fl.bottom - mn * 0.04f
                 c.save(); c.rotate(side * 35f, bx, by)
                 fill(p, 0xFFFFC21A.toInt()); c.drawPath(Path().apply { moveTo(bx, by + mn * 0.05f); lineTo(bx - mn * 0.03f, by - mn * 0.06f); lineTo(bx + mn * 0.03f, by - mn * 0.06f); close() }, p)
@@ -479,7 +505,7 @@ fun GenReg.fourteenthFxD() {
                 c.restore()
                 if (fade <= 0f) continue
                 for (k in 0 until i("count")) {
-                    val a = -PIF / 2f + side * (0.2f + 0.55f * hash(k, side + 5, pop))
+                    val a = -PIF / 2f + side * (0.2f + 0.55f * spread * hash(k, side + 5, pop))
                     val v = fl.height() * (0.8f + 0.6f * hash(k, side + 7, pop))
                     val e = 1f - (1f - q) * (1f - q)
                     val x = bx + cos(a) * v * e * 0.8f; val y = by + sin(a) * v * e + fl.height() * 0.5f * q * q
@@ -500,7 +526,7 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.CANDY_RAIN, "Candy rain", O,
         "Wrapped sweets and lollipops tumble down from the sky in bright colors.",
-        listOf(n("count", "Candies", 3, 80, 24, TrackHint.PLAIN), size("Candy size", 0.35f), speed("Falls / loop", 1, 6, 1), seed(), lineW(), lineSoft()),
+        listOf(n("count", "Candies", 3, 80, 24, TrackHint.PLAIN), size("Candy size", 0.35f), speed("Falls / loop", 1, 6, 1), seed(), lineW(), lineSoft(), ch("kind", "Sweets", 0, "Mixed", "Wrapped", "Lollipops")),
         draw { c, p ->
             val fl = frame; val s0 = min(fl.width(), fl.height()) * (0.015f + p("size") * 0.035f)
             for (k in 0 until i("count")) {
@@ -508,7 +534,7 @@ fun GenReg.fourteenthFxD() {
                 val y = span14(fl.top, fl.bottom, s * 3f, fr(n * t + hash(k, 2))); val x = fl.left + hash(k, 3) * fl.width()
                 val cc = fromHsv(hash(k, 4), 0.7f, 1f)
                 c.save(); c.rotate(360f * hash(k, 5) + 360f * n * t * (k % 3 - 1), x, y)
-                if (k % 3 == 0) {
+                if (when (i("kind")) { 1 -> false; 2 -> true; else -> k % 3 == 0 }) {
                     stroke(p, 0xFFF4F1EA.toInt(), s * 0.18f); c.drawLine(x, y, x, y + s * 2.2f, p)
                     fill(p, cc); c.drawCircle(x, y, s, p)
                     stroke(p, -1, s * 0.18f); c.drawArc(x - s * 0.6f, y - s * 0.6f, x + s * 0.6f, y + s * 0.6f, 0f, 270f, false, p)
@@ -528,7 +554,7 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.JELLYFISH, "Jellyfish", O,
         "See-through glowing jellyfish drift upward, their bells pulsing and their tentacles trailing.",
-        listOf(n("count", "Jellyfish", 1, 20, 6, TrackHint.PLAIN), size("Size", 0.4f), speed("Rises / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
+        listOf(n("count", "Jellyfish", 1, 20, 6, TrackHint.PLAIN), size("Size", 0.4f), speed("Rises / loop", 1, 4, 1), seed(), lineW(), lineSoft(), n("arms", "Tentacles", 1, 10, 5, TrackHint.PLAIN), f("trail", "Tentacle length", 0.3f, 3f, 1f, TrackHint.HEIGHT)),
         draw { c, p ->
             val fl = frame; val s0 = min(fl.width(), fl.height()) * (0.03f + p("size") * 0.07f); val cc = col("color")
             for (k in 0 until i("count")) {
@@ -540,9 +566,10 @@ fun GenReg.fourteenthFxD() {
                 val tint = mix(cc, fromHsv(hash(k, 6), 0.6f, 1f), 0.35f)
                 radGrad(p, x, y, s * 2.2f, intArrayOf(withA(tint, 60), withA(tint, 0))); c.drawCircle(x, y, s * 2.2f, p); p.shader = null
                 stroke(p, withA(tint, 150), max(0.8f, s * 0.05f))
-                for (j in 0 until 5) {
-                    val tx = x - bw * 0.7f + j * bw * 0.35f
-                    c.drawPath(Path().apply { moveTo(tx, y); for (m in 1..8) lineTo(tx + s * 0.15f * sin(m * 0.9f + TAU * (n * t * 2f + j * 0.2f)), y + m * s * 0.28f) }, p)
+                val arms = i("arms"); val trail = p("trail")
+                for (j in 0 until arms) {
+                    val tx = x - bw * 0.7f + bw * (if (arms == 5) j * 0.35f else if (arms == 1) 0.7f else j * 1.4f / (arms - 1))
+                    c.drawPath(Path().apply { moveTo(tx, y); for (m in 1..8) lineTo(tx + s * 0.15f * sin(m * 0.9f + TAU * (n * t * 2f + j * 0.2f)), y + m * s * 0.28f * trail) }, p)
                 }
                 fill(p, withA(tint, 150)); c.drawArc(x - bw, y - bh, x + bw, y + bh, 180f, 180f, true, p)
                 fill(p, 0x66FFFFFF); c.drawOval(x - bw * 0.5f, y - bh * 0.8f, x - bw * 0.05f, y - bh * 0.45f, p)
@@ -553,8 +580,8 @@ fun GenReg.fourteenthFxD() {
     )
     fx(
         ModType.BIRDS_FLYING, "Flying birds", O,
-        "A loose flock of birds flaps across the sky in a V.",
-        listOf(n("count", "Birds", 1, 15, 7, TrackHint.PLAIN), size("Bird size", 0.35f), ch("dir", "Flying", 0, "Right", "Left"), speed("Passes / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
+        "A loose flock of birds flaps across the sky.",
+        listOf(n("count", "Birds", 1, 15, 7, TrackHint.PLAIN), size("Bird size", 0.35f), ch("dir", "Flying", 0, "Right", "Left"), speed("Passes / loop", 1, 4, 1), seed(), lineW(), lineSoft(), ch("formation", "Formation", 0, "V", "Line", "Scattered")),
         draw { c, p ->
             val fl = frame; val s0 = min(fl.width(), fl.height()) * (0.015f + p("size") * 0.035f); val sg = if (i("dir") == 0) 1f else -1f
             val nb = i("count"); val span = s0 * 3f * (nb + 1)
@@ -563,8 +590,11 @@ fun GenReg.fourteenthFxD() {
             stroke(p, col("color"), max(1f, s0 * 0.18f)); p.strokeCap = Paint.Cap.ROUND
             for (k in 0 until nb) {
                 val row = (k + 1) / 2; val side = if (k % 2 == 0) 1f else -1f
-                val x = lx - sg * row * s0 * 2.6f + (hash(k, 3) - 0.5f) * s0
-                val y = ly + side * row * s0 * 1.6f + s0 * 0.4f * osc(n * 2, hash(k, 4))
+                val form = i("formation")
+                val back = when (form) { 1 -> k * s0 * 2.6f; 2 -> hash(k, 6) * nb * s0 * 2.6f; else -> row * s0 * 2.6f }
+                val off = when (form) { 1 -> (k - nb / 2f) * s0 * 0.8f; 2 -> (hash(k, 7) - 0.5f) * s0 * 12f; else -> side * row * s0 * 1.6f }
+                val x = lx - sg * back + (hash(k, 3) - 0.5f) * s0
+                val y = ly + off + s0 * 0.4f * osc(n * 2, hash(k, 4))
                 val fl0 = osc(n * 8, hash(k, 5)); val wy = s0 * 0.6f * fl0
                 c.drawPath(Path().apply { moveTo(x - s0, y - wy); quadTo(x - s0 * 0.5f, y - s0 * 0.4f - wy * 0.5f, x, y); quadTo(x + s0 * 0.5f, y - s0 * 0.4f - wy * 0.5f, x + s0, y - wy) }, p)
             }
@@ -575,10 +605,11 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.FISH_SCHOOL, "School of fish", O,
         "A school of little fish swims past, wiggling their tails and weaving up and down together.",
-        listOf(n("count", "Fish", 3, 40, 14, TrackHint.PLAIN), size("Fish size", 0.35f), speed("Passes / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Fish", 3, 40, 14, TrackHint.PLAIN), size("Fish size", 0.35f), speed("Passes / loop", 1, 4, 1), seed(), ch("dir", "Swimming", 0, "Right", "Left")),
         draw { c, p ->
             val fl = frame; val s0 = min(fl.width(), fl.height()) * (0.015f + p("size") * 0.035f); val c1 = col("a"); val c2 = col("b")
             val sw = fl.width() * 0.35f; val cx0 = span14(fl.left, fl.right, sw, fr(n * t)); val cy0 = fl.top + fl.height() * 0.5f + fl.height() * 0.12f * osc(n)
+            c.save(); if (i("dir") == 1) c.scale(-1f, 1f, fl.centerX(), 0f)
             for (k in 0 until i("count")) {
                 val x = cx0 + (hash(k, 1) - 0.5f) * sw; val y = cy0 + (hash(k, 2) - 0.5f) * fl.height() * 0.35f + s0 * osc(n * 3, hash(k, 3))
                 val s = s0 * (0.7f + 0.5f * hash(k, 4)); val tail = osc(n * 10, hash(k, 5)) * s * 0.35f
@@ -588,20 +619,20 @@ fun GenReg.fourteenthFxD() {
                 fill(p, -1); c.drawCircle(x + s * 0.55f, y - s * 0.08f, s * 0.15f, p)
                 fill(p, 0xFF111111.toInt()); c.drawCircle(x + s * 0.6f, y - s * 0.08f, s * 0.07f, p)
             }
-            true
+            c.restore(); true
         },
         colors = listOf(col("a", "First", 0xFFFF9F3A), col("b", "Second", 0xFF3AC7FF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.POPCORN, "Popcorn", O,
         "Popcorn kernels pop up from the bottom, tumble through the air and drop back down.",
-        listOf(n("count", "Pieces", 3, 80, 25, TrackHint.PLAIN), size("Piece size", 0.35f), speed("Pops / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Pieces", 3, 80, 25, TrackHint.PLAIN), size("Piece size", 0.35f), speed("Pops / loop", 1, 4, 1), seed(), f("height", "Pop height", 0.2f, 1.5f, 1f, TrackHint.HEIGHT)),
         draw { c, p ->
             val fl = frame; val s0 = min(fl.width(), fl.height()) * (0.012f + p("size") * 0.025f)
             for (k in 0 until i("count")) {
                 val q = fr(n * t * 2f + hash(k, 1)); val s = s0 * (0.7f + 0.6f * hash(k, 2))
                 val x = fl.left + hash(k, 3) * fl.width() + (hash(k, 4) - 0.5f) * fl.width() * 0.2f * q
-                val y = fl.bottom + s * 2f - 4f * fl.height() * (0.35f + 0.4f * hash(k, 5)) * q * (1f - q)
+                val y = fl.bottom + s * 2f - 4f * fl.height() * (0.35f + 0.4f * hash(k, 5)) * q * (1f - q) * p("height")
                 c.save(); c.rotate(720f * q * (if (k % 2 == 0) 1f else -1f), x, y)
                 fill(p, 0xFFFFF4D6.toInt())
                 for (j in 0 until 4) c.drawCircle(x + cos(j * 1.7f) * s * 0.5f, y + sin(j * 1.7f) * s * 0.45f, s * (0.55f + 0.15f * hash(k, j, 6)), p)
@@ -656,7 +687,7 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.BLOB_BACKDROP, "Blob backdrop", O,
         "A soft organic blob wobbles behind the element with a colored shadow and a few orbiting dots.",
-        listOf(size("Blob size", 0.5f), f("wobble", "Wobble", 0f, 1f, 0.5f, TrackHint.NOISE), speed("Wobbles / loop", 0, 4, 1)),
+        listOf(size("Blob size", 0.5f), f("wobble", "Wobble", 0f, 1f, 0.5f, TrackHint.NOISE), speed("Wobbles / loop", 0, 4, 1), n("dots", "Orbiting dots", 0, 12, 3, TrackHint.PLAIN)),
         draw { c, p ->
             val r0 = rad * (0.8f + p("size") * 0.9f); val wb = p("wobble"); val ph = TAU * n * t * (if (sp == 0) 0f else 1f)
             fun blob(ox: Float, oy: Float): Path = Path().apply {
@@ -671,9 +702,10 @@ fun GenReg.fourteenthFxD() {
             fill(p, col("b")); c.drawPath(blob(r0 * 0.07f, r0 * 0.09f), p)
             fill(p, col("a")); c.drawPath(blob(0f, 0f), p)
             fill(p, col("b"))
-            for (k in 0 until 3) {
-                val a = TAU * (n * t + k / 3f); val rr = r0 * 1.15f
-                c.drawCircle(cx + cos(a) * rr, cy + sin(a) * rr * 0.9f, r0 * (0.05f + 0.03f * k), p)
+            val dots = i("dots")
+            for (k in 0 until dots) {
+                val a = TAU * (n * t + k / dots.toFloat()); val rr = r0 * 1.15f
+                c.drawCircle(cx + cos(a) * rr, cy + sin(a) * rr * 0.9f, r0 * (0.05f + 0.03f * (k % 3)), p)
             }
             true
         },
@@ -726,7 +758,7 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.STUDIO_BACKDROP, "Studio backdrop", O,
         "A seamless photo-studio backdrop: a wall curving into the floor, a soft light behind the element and a shadow under it.",
-        listOf(amount("Light", 0.6f), f("horizon", "Floor line", 0f, 1f, 0.75f, TrackHint.HEIGHT), speed("Breathes / loop", 0, 4, 0)),
+        listOf(amount("Light", 0.6f), f("horizon", "Floor line", 0f, 1f, 0.75f, TrackHint.HEIGHT), speed("Breathes / loop", 0, 4, 0), f("shadow", "Floor shadow", 0f, 1f, 0.35f, TrackHint.OPACITY)),
         draw { c, p ->
             val fl = frame; val wall = col("color"); val hy = p("horizon")
             linGrad(p, 0f, fl.top, 0f, fl.bottom, intArrayOf(shade14(wall, 0.72f), shade14(wall, 0.95f), mix(wall, -1, 0.35f)), floatArrayOf(0f, hy, 1f))
@@ -734,7 +766,7 @@ fun GenReg.fourteenthFxD() {
             val br = amt * (if (sp == 0) 1f else 0.8f + 0.2f * osc(n))
             radGrad(p, cx, cy, rad * 2.2f, intArrayOf(withA(-1, ink(br * 0.55f)), withA(-1, 0))); c.drawCircle(cx, cy, rad * 2.2f, p); p.shader = null
             val b = bounds
-            fill(p, withA(0xFF000000.toInt(), ink(0.35f))); p.maskFilter = BlurMaskFilter(max(1f, b.width() * 0.06f), BlurMaskFilter.Blur.NORMAL)
+            fill(p, withA(0xFF000000.toInt(), ink(p("shadow")))); p.maskFilter = BlurMaskFilter(max(1f, b.width() * 0.06f), BlurMaskFilter.Blur.NORMAL)
             c.drawOval(b.centerX() - b.width() * 0.42f, b.bottom - b.height() * 0.05f, b.centerX() + b.width() * 0.42f, b.bottom + b.height() * 0.06f, p)
             p.maskFilter = null; true
         },
@@ -743,7 +775,7 @@ fun GenReg.fourteenthFxD() {
     fx(
         ModType.WORD_WALLPAPER, "Word wallpaper", O,
         "Behind the element: rows of a big repeated word, alternately filled and outlined, sliding in opposite directions.",
-        listOf(size("Text size", 0.35f), speed("Slides / loop", -4, 4, 1)),
+        listOf(size("Text size", 0.35f), speed("Slides / loop", -4, 4, 1), ch("style", "Rows", 0, "Alternating", "All filled", "All outlined")),
         draw { c, p ->
             val fl = frame; val word = m.text.ifBlank { "STICKER" }.uppercase() + "  "
             // a camera that looks past the frame: the same rows go on over all it sees
@@ -764,7 +796,7 @@ fun GenReg.fourteenthFxD() {
                 // whole words back, so they stay where they are in the frame
                 if (v != null) while (x > area.left - tw) x -= tw
                 val y = fl.top + (j + 0.85f) * rowH
-                if (even) { p.style = Paint.Style.FILL } else { p.style = Paint.Style.STROKE; p.strokeWidth = max(1f, ts * 0.04f) }
+                if (when (i("style")) { 1 -> true; 2 -> false; else -> even }) { p.style = Paint.Style.FILL } else { p.style = Paint.Style.STROKE; p.strokeWidth = max(1f, ts * 0.04f) }
                 p.color = fg
                 var guard = 0
                 while (x < area.right + tw && guard < 1000) { c.drawText(word, x, y, p); x += tw; guard++ }
