@@ -72,7 +72,9 @@ class HoverPanelSizeTest {
     @Test fun handleSetsTheHeight() {
         start(200.dp)
         drag(700f, 210f, 0f, -100f); near(300f, height)
-        drag(700f, 110f, 0f, 60f); near(240f, height)
+        val h = height!!.value
+        drag(700f, 400f - h + 10f, 0f, 60f); near(h - 60f, height)
+        assertTrue(height!!.value < h - 30f)
         assertTrue(open)
         assertEquals(400.dp, width)
     }
@@ -94,9 +96,12 @@ class HoverPanelSizeTest {
     @Test fun leftEdgeSetsTheWidth() {
         start(250.dp)
         drag(507f, 300f, -100f, 0f); near(500f, width)
-        drag(407f, 300f, 60f, 0f); near(440f, width)
+        val w = width.value
+        drag(900f - w + 7f, 300f, 60f, 0f); near(w - 60f, width)
+        assertTrue(width.value < w - 30f)
         assertEquals(250.dp, height)
         // (away from the edge nothing is sized)
-        drag(700f, 300f, -100f, 0f); near(440f, width)
+        val now = width
+        drag(700f, 300f, -100f, 0f); assertEquals(now, width)
     }
 }
