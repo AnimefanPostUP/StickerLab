@@ -134,8 +134,9 @@ object MoreModSpecs {
         ),
         ModSpec(
             ModType.INNER_GLOW, "Inner glow / shadow", ModGroup.MATERIAL,
-            listOf(ch("kind", "Kind", 0, "Inner glow", "Inner shadow"), f("radius", "Size", 0f, 1f, 0.3f, TrackHint.WIDTH), f("amount", "Strength", 0f, 1f, 0.8f), ang("angle", "Light from", -45f), n("speed", "Pulses", 0, 8, 0)),
-            listOf(col("color", "Color", 0xFFFFE680)),
+            listOf(ch("kind", "Kind", 0, "Inner glow", "Inner shadow"), f("radius", "Size", 0f, 1f, 0.3f, TrackHint.WIDTH), f("amount", "Strength", 0f, 1f, 0.8f), ang("angle", "Light from", -45f), n("speed", "Pulses", 0, 8, 0),
+                b("gradient", "Two colors (glow)", false).copy(visible = { it("kind").toInt() == 0 })),
+            listOf(col("color", "Color", 0xFFFFE680), col("color2", "Inner color", 0xFFFF4D8D)),
             clip = true,
             description = "Light or shadow along the inside of the edge.",
             blend = ModBlend.OVER,
@@ -170,7 +171,7 @@ object MoreModSpecs {
         ),
         ModSpec(
             ModType.PEEL_CORNER, "Peel corner", ModGroup.MATERIAL,
-            listOf(f("amount", "Peel size", 0f, 1f, 0.35f, TrackHint.WIDTH), ch("corner", "Corner", 3, "Top left", "Top right", "Bottom left", "Bottom right"), n("speed", "Peels / loop", 0, 4, 1)),
+            listOf(f("amount", "Peel size", 0f, 1f, 0.35f, TrackHint.WIDTH), ch("corner", "Corner", 3, "Top left", "Top right", "Bottom left", "Bottom right"), n("speed", "Peels / loop", 0, 4, 1), f("shade", "Fold shadow", 0f, 3f, 1f, TrackHint.OPACITY, "×%.1f")),
             listOf(col("back", "Back side", 0xFFF2F2F2)),
             description = "A corner that curls back like a sticker being peeled.",
         ),

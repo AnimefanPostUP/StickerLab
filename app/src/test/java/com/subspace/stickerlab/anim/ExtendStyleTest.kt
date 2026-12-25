@@ -71,6 +71,12 @@ class ExtendStyleTest {
         each(ModType.TERMINAL_GREEN, "dir"); check(ModType.TERMINAL_GREEN, mapOf("gap" to 3f)); check(ModType.TERMINAL_GREEN, mapOf("speed" to 3f))
         check(ModType.LOW_KEY, mapOf("size" to 0.4f)); check(ModType.LOW_KEY, mapOf("floor" to 0.9f))
         check(ModType.ANAGLYPH, mapOf("angle" to 90f)); each(ModType.ANAGLYPH, "glasses")
+        check(ModType.SAT_PULSE, mapOf("spread" to 1f))
+        each(ModType.TEMP_SWEEP, "axis", with = mapOf("speed" to 0f))
+        each(ModType.CANDY_COLORS, "set")
+        check(ModType.DAY_NIGHT, mapOf("start" to 0.5f))
+        check(ModType.HUE_CELLS, mapOf("border" to 1f))
+        check(ModType.DUOTONE, mapOf("balance" to 0.4f))
         report()
     }
 
@@ -128,6 +134,8 @@ class ExtendStyleTest {
         check(ModType.LONG_SHADOW, emptyMap(), colors = mapOf("end" to green))
         check(ModType.PAPER_STICKER, mapOf("shadowAngle" to -90f), with = mapOf("lift" to 1f))
         check(ModType.PAPER_STICKER, emptyMap(), with = mapOf("lift" to 1f), colors = mapOf("shadow" to green))
+        check(ModType.PEEL_CORNER, mapOf("shade" to 3f))
+        check(ModType.INNER_GLOW, mapOf("gradient" to 1f), with = mapOf("radius" to 1f))
         each(ModType.BACKGROUND, "cutout"); check(ModType.BACKGROUND, mapOf("cutSize" to 0.4f), with = mapOf("cutout" to 1f))
         report()
     }

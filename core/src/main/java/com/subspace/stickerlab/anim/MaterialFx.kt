@@ -177,13 +177,17 @@ fun Effects.innerGlow(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val sp = m.i("speed")
     val amt = m.p("amount") * (if (sp == 0) 1f else 0.55f + 0.45f * cos(TAU * sp * ctx.t))
     val L = lightDir(m, ctx, m.p("angle"))
+    val inner = m.c("color2")
+    val blend = m.p("gradient") > 0.5f
     return pixelOp(ctx, c) { src, dst ->
         if (!shadow) {
             val d = Px.distance(src, w, h, cap = r)
             for (i in src.indices) {
                 val al = Px.a(src[i]); if (al == 0) continue
                 val k = (1f - d[i] / r).coerceIn(0f, 1f)
-                dst[i] = Px.withAlpha(col, (al * k * k * amt * Color.alpha(col) / 255f).roundToInt())
+                // from the second color deep inside to the first at the edge
+                val cc = if (blend) Px.lerp(inner, col, k) else col
+                dst[i] = Px.withAlpha(cc, (al * k * k * amt * Color.alpha(col) / 255f).roundToInt())
             }
         } else {
             // the outside, moved along the light, blurred: shadow falling in from the lit edge
@@ -380,7 +384,8 @@ fun Effects.peelCorner(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val nx = -ox * 0.7071f; val ny = -oy * 0.7071f
     val flap = Path(tri).apply { transform(refl) }
     paint.reset(); paint.isAntiAlias = true
-    paint.shader = LinearGradient(mid.x, mid.y, mid.x + nx * d * 1.4f, mid.y + ny * d * 1.4f, 0x55000000, 0x00000000, Shader.TileMode.CLAMP)
+    val dark = (0x55 * m.p("shade")).roundToInt().coerceIn(0, 255) shl 24
+    paint.shader = LinearGradient(mid.x, mid.y, mid.x + nx * d * 1.4f, mid.y + ny * d * 1.4f, dark, 0x00000000, Shader.TileMode.CLAMP)
     c.save(); c.clipPath(flap)
     paint.blendMode = BlendMode.SRC_ATOP
     c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)

@@ -35,6 +35,17 @@ private fun focusDist(shape: Int, dx: Float, dy: Float): Float = when (shape) {
     else -> sqrt(dx * dx + dy * dy)
 }
 
+/** What a swing of the Warm / cool sweep adds to red, green and blue. */
+internal val TEMP_AXES = arrayOf(floatArrayOf(1f, 0.15f, -1f), floatArrayOf(0.7f, -1f, 0.7f), floatArrayOf(0.8f, 0.45f, -0.8f))
+
+/** The six candy hues of each set of Candy colors. */
+internal val CANDY_SETS = arrayOf(
+    floatArrayOf(0.95f, 0.13f, 0.42f, 0.55f, 0.77f, 0.07f),
+    floatArrayOf(0.02f, 0.11f, 0.13f, 0.25f, 0.55f, 0.92f),
+    floatArrayOf(0.16f, 0.25f, 0.33f, 0.5f, 0.85f, 0.11f),
+    floatArrayOf(0.58f, 0.66f, 0.74f, 0.83f, 0.91f, 0.5f),
+)
+
 /** Red, green, blue factors of the black and white film tones. */
 internal val BW_TONES = arrayOf(floatArrayOf(1f, 1f, 1f), floatArrayOf(1.08f, 0.94f, 0.74f), floatArrayOf(1.04f, 0.94f, 0.98f), floatArrayOf(0.86f, 0.96f, 1.12f), floatArrayOf(0.88f, 1.06f, 0.88f))
 
@@ -114,8 +125,15 @@ fun GenReg.colorFx() {
     )
     fx(
         ModType.SAT_PULSE, "Saturation pulse", C, "Saturation breathes between two levels.",
-        listOf(f("from", "From", 0f, 2f, 0f, TrackHint.SATURATION), f("to", "To", 0f, 2.5f, 1.8f, TrackHint.SATURATION), speed("Pulses", 1, 8, 2)),
-        recolor { val k = lerp(p("from"), p("to"), pulse()); PixFn { c, _, _ -> sat(c, k) } },
+        listOf(f("from", "From", 0f, 2f, 0f, TrackHint.SATURATION), f("to", "To", 0f, 2.5f, 1.8f, TrackHint.SATURATION), speed("Pulses", 1, 8, 2), f("spread", "Runs across as a wave", 0f, 1f, 0f, TrackHint.WIDTH), ang(def = 0f).copy(visible = { it("spread") > 0f })),
+        recolor {
+            val from = p("from"); val to = p("to"); val spread = p("spread")
+            val k = lerp(from, to, pulse())
+            val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
+            // waves per pixel: up to four of them over the frame
+            val per = spread * 4f / u
+            PixFn { c, x, y -> sat(c, if (spread <= 0f) k else lerp(from, to, 0.5f - 0.5f * cos(TAU * (sp * t - (x * ca + y * sa) * per)))) }
+        },
     )
     fx(
         ModType.SOLARIZE, "Solarize", C, "The darkroom effect: tones above a threshold turn negative (Sweeps: the threshold moves).",
@@ -143,10 +161,11 @@ fun GenReg.colorFx() {
     )
     fx(
         ModType.TEMP_SWEEP, "Warm / cool sweep", C, "The color temperature swings between warm and cool (0 = stays warm).",
-        listOf(amount(def = 0.6f), speed("Swings", 0, 8, 1)),
+        listOf(amount(def = 0.6f), speed("Swings", 0, 8, 1), ch("axis", "Swings between", 0, "Warm and cool", "Magenta and green", "Gold and violet")),
         recolor {
             val k = amt * (if (sp == 0) 1f else sin(TAU * sp * t)) * 0.22f
-            PixFn { c, _, _ -> rgb(A(c), rf(c) + k, gf(c) + k * 0.15f, bf(c) - k) }
+            val f = TEMP_AXES[i("axis").coerceIn(0, TEMP_AXES.size - 1)]
+            PixFn { c, _, _ -> rgb(A(c), rf(c) + k * f[0], gf(c) + k * f[1], bf(c) + k * f[2]) }
         },
     )
     fx(
@@ -220,20 +239,20 @@ fun GenReg.colorFx() {
     )
     fx(
         ModType.DAY_NIGHT, "Day–night cycle", C, "Grades the colors through day, dusk, night and dawn.",
-        listOf(amount(def = 0.8f), speed("Days / loop", 1, 4, 1)),
+        listOf(amount(def = 0.8f), speed("Days / loop", 1, 4, 1), f("start", "Time of day at the start", 0f, 1f, 0f)),
         recolor {
             // keyframes: day, dusk, night, dawn (channel factors)
             val keys = arrayOf(floatArrayOf(1f, 1f, 1f), floatArrayOf(1.12f, 0.8f, 0.6f), floatArrayOf(0.35f, 0.45f, 0.78f), floatArrayOf(1.02f, 0.82f, 0.88f))
-            val q = fr(sp * t) * 4f; val a = floor(q).toInt() % 4; val f0 = sm(0f, 1f, q - floor(q))
+            val q = fr(sp * t + p("start")) * 4f; val a = floor(q).toInt() % 4; val f0 = sm(0f, 1f, q - floor(q))
             val kr = lerp(keys[a][0], keys[(a + 1) % 4][0], f0); val kg = lerp(keys[a][1], keys[(a + 1) % 4][1], f0); val kb = lerp(keys[a][2], keys[(a + 1) % 4][2], f0)
             PixFn { c, _, _ -> mixRgb(c, rgb(255, rf(c) * kr, gf(c) * kg, bf(c) * kb), amt) }
         },
     )
     fx(
         ModType.CANDY_COLORS, "Candy colors", C, "Snaps colors to a sweet candy palette (Shifts: the candy colors trade places).",
-        listOf(amount(def = 0.8f), speed("Shifts / loop", 0, 4, 0)),
+        listOf(amount(def = 0.8f), speed("Shifts / loop", 0, 4, 0), ch("set", "Sweets", 0, "Candy", "Ice cream", "Sour", "Berries")),
         recolor {
-            val pal = floatArrayOf(0.95f, 0.13f, 0.42f, 0.55f, 0.77f, 0.07f)
+            val pal = CANDY_SETS[i("set").coerceIn(0, CANDY_SETS.size - 1)]
             val shift = if (sp == 0) 0 else step(n * 6)
             val hs = FloatArray(3)
             PixFn { c, _, _ ->
@@ -284,12 +303,14 @@ fun GenReg.colorFx() {
     )
     fx(
         ModType.HUE_CELLS, "Hue cells", C, "Patches whose hues drift apart and back.",
-        listOf(size("Patch size", 0.4f), f("amount", "Shift", 0f, 180f, 60f, TrackHint.HUE, "%.0f°"), speed("Drifts", 1, 8, 1), seed()),
+        listOf(size("Patch size", 0.4f), f("amount", "Shift", 0f, 180f, 60f, TrackHint.HUE, "%.0f°"), speed("Drifts", 1, 8, 1), seed(), f("border", "Patch borders", 0f, 1f, 0f, TrackHint.WIDTH)),
         recolor {
             val s = (0.04f + p("size") * 0.4f) * u
+            val border = p("border") * 0.15f
             PixFn { c, x, y ->
                 val o = vor(x.toFloat(), y.toFloat(), s)
-                hueRot(c, amt * sin(TAU * (o[2] + sp * t)))
+                val v = hueRot(c, amt * sin(TAU * (o[2] + sp * t)))
+                if (border > 0f && o[1] < border) rgb(A(v), rf(v) * 0.35f, gf(v) * 0.35f, bf(v) * 0.35f) else v
             }
         },
     )
@@ -312,12 +333,13 @@ fun GenReg.filterFx() {
     val F = ModGroup.FILTER
     fx(
         ModType.DUOTONE, "Duotone", F, "Two colors only: dark tones to one, light tones to the other.",
-        listOf(f("contrast", "Contrast", -1f, 1f, 0.2f, TrackHint.CONTRAST), amount(def = 1f), speed("Swaps", 0, 4, 0)),
+        listOf(f("contrast", "Contrast", -1f, 1f, 0.2f, TrackHint.CONTRAST), amount(def = 1f), speed("Swaps", 0, 4, 0), f("balance", "Balance", -0.5f, 0.5f, 0f, TrackHint.EXPOSURE)),
         recolor {
+            val bal = p("balance")
             val swap = sp != 0 && step(n * 2) % 2 == 1
             val d = if (swap) col("light") else col("dark"); val l0 = if (swap) col("dark") else col("light")
             val k = 1f + p("contrast")
-            PixFn { c, _, _ -> mixRgb(c, mix(d, l0, cl((lum(c) - 0.5f) * k + 0.5f)), amt) }
+            PixFn { c, _, _ -> mixRgb(c, mix(d, l0, cl((lum(c) - 0.5f) * k + 0.5f + bal)), amt) }
         },
         colors = listOf(col("dark", "Dark", 0xFF1A1A6E), col("light", "Light", 0xFFFF6F91)),
     )

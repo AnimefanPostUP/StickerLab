@@ -22,13 +22,11 @@ float3 mixRgb(float3 c, float3 tgt, float f) { return f <= 0.0 ? c : mix(c, tgt,
 """
 
     private const val CANDY = H + """
+uniform float hues[6];
 float candyHue(float i) {
-    if (i < 0.5) return 0.95;
-    if (i < 1.5) return 0.13;
-    if (i < 2.5) return 0.42;
-    if (i < 3.5) return 0.55;
-    if (i < 4.5) return 0.77;
-    return 0.07;
+    float h = hues[0];
+    for (int k = 1; k < 6; k++) { if (float(k) == i) h = hues[k]; }
+    return h;
 }
 """
 
@@ -76,8 +74,12 @@ float wph(float x, float y) {
             f4("C", g.i("shape").toFloat(), waveSpokes(g.p("length")).toFloat())
         },
         ModType.SAT_PULSE to Port("""
-    return float4(sat(c.rgb, A.x), c.a);""", H) { g ->
-            f4("A", g.lerp(g.p("from"), g.p("to"), g.pulse()))
+    float k = A.x;
+    if (B.x > 0.0) k = mix(A.y, A.z, 0.5 - 0.5 * cos(T * (A.w - (x * B.y + y * B.z) * B.x)));
+    return float4(sat(c.rgb, k), c.a);""", H) { g ->
+            f4("A", g.lerp(g.p("from"), g.p("to"), g.pulse()), g.p("from"), g.p("to"), g.sp * g.t)
+            val a = rad(g.p("angle"))
+            f4("B", g.p("spread") * 4f / g.u, cos(a).toFloat(), sin(a).toFloat())
         },
         ModType.SOLARIZE to Port("""
     float3 v = c.rgb;
@@ -98,7 +100,9 @@ float wph(float x, float y) {
             f4("A", g.p("balance") * 0.5f, g.amt)
         },
         ModType.TEMP_SWEEP to Port("""
-    return float4(clamp(c.rgb + float3(A.x, A.x * 0.15, -A.x), 0.0, 1.0), c.a);""", H) { g ->
+    return float4(clamp(c.rgb + A.x * B.rgb, 0.0, 1.0), c.a);""", H) { g ->
+            val f = TEMP_AXES[g.i("axis").coerceIn(0, TEMP_AXES.size - 1)]
+            f4("B", f[0], f[1], f[2])
             f4("A", g.amt * (if (g.sp == 0) 1f else sin(TAU * g.sp * g.t)) * 0.22f)
         },
         ModType.NEONIZE to Port("""
@@ -149,7 +153,7 @@ float wph(float x, float y) {
         ModType.DAY_NIGHT to Port("""
     return float4(mixRgb(c.rgb, clamp(c.rgb * A.rgb, 0.0, 1.0), A.w), c.a);""", H) { g ->
             val keys = arrayOf(floatArrayOf(1f, 1f, 1f), floatArrayOf(1.12f, 0.8f, 0.6f), floatArrayOf(0.35f, 0.45f, 0.78f), floatArrayOf(1.02f, 0.82f, 0.88f))
-            val q = g.fr(g.sp * g.t) * 4f; val a = floor(q).toInt() % 4; val f0 = g.sm(0f, 1f, q - floor(q))
+            val q = g.fr(g.sp * g.t + g.p("start")) * 4f; val a = floor(q).toInt() % 4; val f0 = g.sm(0f, 1f, q - floor(q))
             val b = (a + 1) % 4
             f4("A", g.lerp(keys[a][0], keys[b][0], f0), g.lerp(keys[a][1], keys[b][1], f0), g.lerp(keys[a][2], keys[b][2], f0), g.amt)
         },
@@ -158,6 +162,7 @@ float wph(float x, float y) {
     float idx = mod(floor(h.x * 6.0 + 0.5) + A.x, 6.0);
     return float4(mixRgb(c.rgb, hsv2rgb(candyHue(idx), h.y < 0.1 ? 0.15 : 0.6, 0.55 + 0.45 * h.z), A.y), c.a);""", CANDY) { g ->
             f4("A", (if (g.sp == 0) 0 else g.step(g.n * 6)).toFloat(), g.amt)
+            setFloatUniform("hues", CANDY_SETS[g.i("set").coerceIn(0, CANDY_SETS.size - 1)])
         },
         ModType.HUE_AROUND to Port("""
     return float4(hueRot(c.rgb, A.x * 360.0 * turnsOf(y - ctr.y, x - ctr.x) * A.z + 360.0 * A.y), c.a);""", H) { g ->
@@ -191,8 +196,10 @@ float wph(float x, float y) {
         },
         ModType.HUE_CELLS to Port("""
     float3 o = vor(x, y, A.x, 0.0);
-    return float4(hueRot(c.rgb, A.y * sin(T * (o.z + A.z))), c.a);""", H) { g ->
-            f4("A", (0.04f + g.p("size") * 0.4f) * g.u, g.amt, g.sp * g.t)
+    float3 v = hueRot(c.rgb, A.y * sin(T * (o.z + A.z)));
+    if (o.y < A.w) v *= 0.35;
+    return float4(v, c.a);""", H) { g ->
+            f4("A", (0.04f + g.p("size") * 0.4f) * g.u, g.amt, g.sp * g.t, g.p("border") * 0.15f)
         },
         ModType.BRIGHT_WAVE to Port("""
     float d = B.x * 0.45 * sin(T * (wph(x, y) - A.w));
@@ -206,12 +213,12 @@ float wph(float x, float y) {
 
         // ---- filterFx ----
         ModType.DUOTONE to Port("""
-    float f = clamp((lum(c.rgb) - 0.5) * A.x + 0.5, 0.0, 1.0);
+    float f = clamp((lum(c.rgb) - 0.5) * A.x + 0.5 + A.z, 0.0, 1.0);
     return float4(mixRgb(c.rgb, mix(B.rgb, C.rgb, f), A.y), c.a);""", H) { g ->
             val swap = g.sp != 0 && g.step(g.n * 2) % 2 == 1
             color4("B", if (swap) g.col("light") else g.col("dark"))
             color4("C", if (swap) g.col("dark") else g.col("light"))
-            f4("A", 1f + g.p("contrast"), g.amt)
+            f4("A", 1f + g.p("contrast"), g.amt, g.p("balance"))
         },
         ModType.CYANOTYPE to Port("""
     float f = clamp(pow(lum(c.rgb), 0.9) + (ghash(floor(x / 2.0), floor(y / 2.0), 0.0) - 0.5) * A.x, 0.0, 1.0);
