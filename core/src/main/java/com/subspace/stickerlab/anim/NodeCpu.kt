@@ -103,8 +103,19 @@ object NodeCpu {
         return res
     }
 
-    /** The pixels [from] until [until] of [fields], on this thread. */
-    private fun part(ir: Ir, code: StageCode, al: Alloc, vals: FloatArray, tex: Array<Tex?>, w: Int, edge: Boolean, res: List<IntArray>, from: Int, until: Int) {
+    /** Takes a field's values as they are: field [j]'s x, y, z, w for [n] pixels from pixel [start] on. */
+    fun interface Sink { fun take(j: Int, o: Array<FloatArray>, start: Int, n: Int) }
+
+    /** The values (not colors) of [fields], a field of [plan] each, over the picture ([NodeRanges]). */
+    fun scan(fx: Effects, plan: NodePlan, env: NodeEnv, vals: FloatArray, fields: List<V>, sink: Sink) {
+        val tex = arrayOfNulls<Tex>(plan.ir.images.size)
+        stages(fx, plan, env, vals, tex, plan.stagesFor(fields, emptyList()))
+        val code = plan.code(fields)
+        part(plan.ir, code, alloc(plan.ir, code), vals, tex, fx.w, env.edge, emptyList(), 0, fx.w * fx.h, sink)
+    }
+
+    /** The pixels [from] until [until] of [fields], on this thread; [sink]: takes the values, no colors are made. */
+    private fun part(ir: Ir, code: StageCode, al: Alloc, vals: FloatArray, tex: Array<Tex?>, w: Int, edge: Boolean, res: List<IntArray>, from: Int, until: Int, sink: Sink? = null) {
         val regs = Array(al.count) { FloatArray(TILE) }
         val bc = HashMap<Int, FloatArray>()
         fun uni(id: Int) = bc.getOrPut(id) { FloatArray(TILE).also { it.fill(vals[id]) } }
@@ -136,7 +147,8 @@ object NodeCpu {
                 val out = outArr[i]
                 run(o, id, ir, a, out, cnt, start, w, tex, edge, tmp)
             }
-            for ((j, o) in outs.withIndex()) {
+            if (sink != null) for ((j, o) in outs.withIndex()) sink.take(j, o, start, cnt)
+            else for ((j, o) in outs.withIndex()) {
                 val px = res[j]
                 val r = o[0]; val g = o[1]; val b = o[2]; val aa = o[3]
                 for (k in 0 until cnt) {

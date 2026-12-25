@@ -68,6 +68,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -117,6 +118,8 @@ data class StackTarget(val elId: String, val modId: String, val node: String)
 data class NodeThumbView(
     val stills: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap(),
     val live: Pair<String, com.subspace.stickerlab.anim.FrameStrip>? = null,
+    /** The lowest and highest value of the nodes that give numbers or vectors, as text ([com.subspace.stickerlab.anim.NodeRanges]). */
+    val ranges: Map<String, String> = emptyMap(),
 )
 
 class FrameDebug(val image: androidx.compose.ui.graphics.ImageBitmap, val times: Map<String, Long>, val upTo: String?, val index: Int, val totalNs: Long, val upToFx: String? = null)
@@ -685,6 +688,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(loaded = true, doc = doc, title = meta.title, selectedId = sel, cameraView = cameraKept) }
                 updateSourceImage()
                 startLoop()
+                watchRanges()
             }.onFailure { e -> _ui.update { it.copy(message = "Could not open: ${e.message}") } }
         }
     }
@@ -4478,7 +4482,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
             val stills = _nodeThumbs.value.stills.filterKeys { it in ids }.toMutableMap()
             ensureActive()
-            _nodeThumbs.value = NodeThumbView(stills.toMap(), live)
+            _nodeThumbs.value = NodeThumbView(stills.toMap(), live, _nodeThumbs.value.ranges)
 
             val r = nodeStillRenderer?.takeIf { it.size == px } ?: FrameRenderer(px).also { nodeStillRenderer = it }
             val srcSmall = StickerCache({ previews }) { el -> ceil(px * el.transform.size * 1.3f).toInt() }
@@ -4495,10 +4499,61 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 stills[id] = bmp.asImageBitmap()
                 nodeStillKeys[id] = key
                 val now = System.nanoTime()
-                if (now - shown > THUMB_PUBLISH_NS) { _nodeThumbs.value = NodeThumbView(stills.toMap(), live); shown = now }
+                if (now - shown > THUMB_PUBLISH_NS) { _nodeThumbs.value = NodeThumbView(stills.toMap(), live, _nodeThumbs.value.ranges); shown = now }
             }
             ensureActive()
-            _nodeThumbs.value = NodeThumbView(stills.toMap(), live)
+            _nodeThumbs.value = NodeThumbView(stills.toMap(), live, _nodeThumbs.value.ranges)
+
+            // and the range of each node's values
+            val nr = com.subspace.stickerlab.anim.NodeRanges
+            val rangeKey = stillKeys.keys.map { nt.signature(m, it) }.hashCode() * 31 + base
+            if (rangeKey != nodeRangeKey) {
+                val wants = ids.filter { id -> g.node(id)?.let { com.subspace.stickerlab.anim.NodeLib.of(it) }?.outs?.firstOrNull()?.type.let { it == com.subspace.stickerlab.anim.ST.FLOAT || it == com.subspace.stickerlab.anim.ST.VECTOR } }.map { com.subspace.stickerlab.anim.NodeRanges.Want(it) }
+                val ranges = try { nr.sample(rangeSource(), doc, elId, modId, wants) { ensureActive() } } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyMap() }
+                ensureActive()
+                _nodeThumbs.value = _nodeThumbs.value.copy(ranges = ranges.entries.associate { it.key.node to nr.text(it.value) })
+                nodeRangeKey = rangeKey
+            }
+        }
+    }
+
+    private var nodeRangeKey: Int? = null
+
+    private fun rangeSource() = com.subspace.stickerlab.anim.NodeRanges.SIZE.let { px -> StickerCache({ previews }) { el -> ceil(px * el.transform.size * 1.3f).toInt() } }
+
+    /**
+     * Keeps the Normalize nodes' sampled ranges right: a moment after a change the values that go
+     * into them are sampled ([com.subspace.stickerlab.anim.NodeRanges.normalized]) and what was
+     * found is stored in the effect, with the change itself (no undo step of its own).
+     */
+    private fun watchRanges() {
+        val nr = com.subspace.stickerlab.anim.NodeRanges
+        val nt = com.subspace.stickerlab.anim.NodeThumbs
+        // what each effect was sampled for last
+        val done = HashMap<String, Int>()
+        viewModelScope.launch {
+            _ui.map { it.doc.takeIf { _ -> it.loaded } }.distinctUntilChanged { a, b -> a === b }.collectLatest { doc ->
+                if (doc == null) return@collectLatest
+                val todo = doc.elements.flatMap { e -> e.mods.filter { nr.auto(it).isNotEmpty() }.map { e to it } }
+                if (todo.isEmpty()) return@collectLatest
+                delay(150)
+                for ((e, m) in todo) {
+                    if (e.isSticker && !e.placeholder && previews[e.image] == null) continue
+                    val set = withContext(Dispatchers.Default) {
+                        val key = nr.auto(m).map { nt.signature(m, it.id) }.hashCode() * 31 + nt.baseKey(doc, e.id, m.id) * 31 + imagesVersion
+                        if (done[e.id + m.id] == key) null
+                        else try { nr.normalized(rangeSource(), doc, e.id, m.id) { ensureActive() }.also { if (it.isEmpty()) done[e.id + m.id] = key } }
+                        catch (x: CancellationException) { throw x } catch (x: Exception) { done[e.id + m.id] = key; null }
+                    } ?: continue
+                    if (set.isEmpty()) continue
+                    val before = _ui.value.doc
+                    // (changed meanwhile: it is sampled again)
+                    if (before.element(e.id)?.mods?.firstOrNull { it.id == m.id } != m) continue
+                    val committed = historyPos >= 0 && history[historyPos] == before
+                    update { d -> d.updateElement(e.id) { x -> x.updateMod(m.id) { it.copy(params = it.params + set) } } }
+                    if (committed) { history[historyPos] = _ui.value.doc; scheduleSave() }
+                }
+            }
         }
     }
 
@@ -4522,7 +4577,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun clearNodeThumbs() {
         nodeThumbJob?.cancel()
-        nodeStillKeys.clear(); nodeLiveKey = null
+        nodeStillKeys.clear(); nodeLiveKey = null; nodeRangeKey = null
         _nodeThumbs.value = NodeThumbView()
     }
 

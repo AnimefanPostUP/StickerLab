@@ -337,6 +337,41 @@ object NodeLib2 {
                 }
             },
             NodeDef(
+                NodeRanges.TYPE, "Normalize", NodeCat.CONVERTER,
+                "Makes any value fill 0 to 1 (or To min to To max): after every change its lowest and highest value over the whole loop are sampled and used as its range. " +
+                    "Turn Sample off to keep the range as it is, or to set it yourself.",
+                listOf(fIn("value", "Value", 0.5f), fIn(NodeRanges.LO, "Sampled min", 0f), fIn(NodeRanges.HI, "Sampled max", 1f), fIn("tmin", "To min", 0f), fIn("tmax", "To max", 1f)),
+                listOf(fOut("result", "Result"), fOut("min", "Min"), fOut("max", "Max")),
+                listOf(
+                    toggle(NodeRanges.AUTO, "Sample", true), choice(NodeRanges.WHERE, "Over", 0, "Element", "Everywhere"),
+                    choice(NodeRanges.AROUND, "Range", 0, "Min to max", "Around 0"), count(NodeRanges.TRIM, "Leave out extremes %", 0, 0, 20), toggle("clamp", "Clamp", true),
+                ),
+            ) {
+                outF("result") { normalize(f("value"), f(NodeRanges.LO), f(NodeRanges.HI), f("tmin"), f("tmax"), prop("clamp") == 1) }
+                outF("min") { f(NodeRanges.LO) }
+                outF("max") { f(NodeRanges.HI) }
+            },
+            NodeDef(
+                NodeRanges.VTYPE, "Normalize range (vector)", NodeCat.VECTOR,
+                "Makes the x, y and z of any vector fill 0 to 1 (or To min to To max): after every change their lowest and highest values over the whole loop are sampled and used as the range. " +
+                    "For a vector of length 1 use Vector math, Normalize.",
+                listOf(vIn("vector", "Vector"), vIn(NodeRanges.LO, "Sampled min"), vIn(NodeRanges.HI, "Sampled max", 1f, 1f, 1f), fIn("tmin", "To min", 0f), fIn("tmax", "To max", 1f)),
+                listOf(vOut("vector", "Vector"), vOut("min", "Min"), vOut("max", "Max")),
+                listOf(
+                    toggle(NodeRanges.AUTO, "Sample", true), choice(NodeRanges.WHERE, "Over", 0, "Element", "Everywhere"),
+                    choice(NodeRanges.AROUND, "Range", 0, "Min to max", "Around 0"), choice(NodeRanges.SAME, "Axes", 0, "Each its own", "All the same"),
+                    count(NodeRanges.TRIM, "Leave out extremes %", 0, 0, 20), toggle("clamp", "Clamp", true),
+                ),
+            ) {
+                out("vector") {
+                    val x = v("vector"); val lo = v(NodeRanges.LO); val hi = v(NodeRanges.HI)
+                    fun n(a: Int, l: Int, h: Int) = normalize(a, l, h, f("tmin"), f("tmax"), prop("clamp") == 1)
+                    ir.vec(n(x.x, lo.x, hi.x), n(x.y, lo.y, hi.y), n(x.z, lo.z, hi.z))
+                }
+                out("min") { v(NodeRanges.LO) }
+                out("max") { v(NodeRanges.HI) }
+            },
+            NodeDef(
                 "clamp", "Clamp", NodeCat.CONVERTER, "Keeps a value between Min and Max.",
                 listOf(fIn("value", "Value", 1f), fIn("min", "Min", 0f), fIn("max", "Max", 1f)),
                 listOf(fOut("result", "Result")),
@@ -642,4 +677,10 @@ object NodeLib2 {
             NodeDef(NodeLib.REROUTE, "Joint", NodeCat.LAYOUT, "A dot a wire runs through, to tidy or branch it (Reroute, Junction).", listOf(Sock("in", "", ST.ANY)), listOf(Sock("out", "", ST.ANY))) {},
         )
     }
+}
+
+/** [v] from [lo]..[hi] to [tmin]..[tmax] (a range of nothing: [tmin]). */
+private fun NB.normalize(v: Int, lo: Int, hi: Int, tmin: Int, tmax: Int, clamp: Boolean): Int {
+    val t = ir.div(ir.sub(v, lo), ir.sub(hi, lo)).let { if (clamp) ir.clamp01(it) else it }
+    return ir.add(tmin, ir.mul(t, ir.sub(tmax, tmin)))
 }

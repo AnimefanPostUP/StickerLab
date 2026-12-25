@@ -1991,14 +1991,14 @@ internal fun recommendedNodes(t: ST, into: Boolean): List<NodeDef> {
         ST.IMAGE -> listOf("element", NodeLib.PICTURE, com.subspace.stickerlab.data.Grabs.READ, NodeLib.EFFECTS, "blur", "filter", "noise", NodeLib.COLOR_RAMP)
         ST.COLOR -> listOf("rgb", "mix_color", NodeLib.COLOR_RAMP, "combine_color", "hsv", "element", "noise")
         ST.VECTOR -> listOf("texcoord", "vector", "combine_xyz", "vector_math", "mapping", "polar", "noise")
-        ST.FLOAT -> listOf("value", "math", "time", "loop", "map_range", "noise", "random_value", NodeLib.DEPTH)
+        ST.FLOAT -> listOf("value", "math", "time", "loop", "map_range", com.subspace.stickerlab.anim.NodeRanges.TYPE, "noise", "random_value", NodeLib.DEPTH)
         ST.MATRIX -> listOf(com.subspace.stickerlab.anim.MotionNodes.TRANSFORM, com.subspace.stickerlab.anim.MotionNodes.STACK)
         ST.ANY -> listOf("value", "rgb", "vector", "math", "mix_color", "element", "noise")
     } else when (t) {
         ST.IMAGE -> listOf(NodeLib.EFFECTS, "blur", "filter", "mix_color", "alpha_over", "bright_contrast", "sample", com.subspace.stickerlab.data.Grabs.STORE)
         ST.COLOR -> listOf("mix_color", "separate_color", NodeLib.COLOR_RAMP, "hsv", "bright_contrast", "set_alpha", com.subspace.stickerlab.anim.ExtraNodes.COLOR_TO_VECTOR)
-        ST.VECTOR -> listOf("separate_xyz", "vector_math", "mapping", "vector_rotate", "mix_vector", "noise", "sample")
-        ST.FLOAT -> listOf("math", "map_range", NodeLib.COLOR_RAMP, "mix_value", com.subspace.stickerlab.anim.FloatCurve.TYPE, "clamp", "combine_xyz", NodeLib.DEPTH_OUT)
+        ST.VECTOR -> listOf("separate_xyz", "vector_math", com.subspace.stickerlab.anim.NodeRanges.VTYPE, "mapping", "vector_rotate", "mix_vector", "noise", "sample")
+        ST.FLOAT -> listOf("math", com.subspace.stickerlab.anim.NodeRanges.TYPE, "map_range", NodeLib.COLOR_RAMP, "mix_value", com.subspace.stickerlab.anim.FloatCurve.TYPE, "clamp", "combine_xyz", NodeLib.DEPTH_OUT)
         ST.MATRIX -> listOf(com.subspace.stickerlab.anim.MotionNodes.TRANSFORM, "vector_math", "mapping")
         ST.ANY -> listOf("math", "vector_math", "mix_color", NodeLib.COLOR_RAMP, "map_range", NodeLib.EFFECTS)
     }
@@ -2184,6 +2184,11 @@ private fun NodeThumbsLayer(nodes: List<NodeLayout>, thumbs: NodeThumbView, sele
             CheckerBackdrop()
             if (sel && live != null) androidx.compose.foundation.Image(live[tick], null, Modifier.fillMaxSize())
             else if (still != null) androidx.compose.foundation.Image(still, null, Modifier.fillMaxSize(), filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
+            // the lowest and highest value it gives over the loop
+            thumbs.ranges[id]?.let { t ->
+                val fs = with(LocalDensity.current) { (7.5f * zoom()).dp.toSp() }
+                Text(t, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.62f)), color = Color.White, fontSize = fs, lineHeight = fs * 1.25f, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
         }
     }
 }

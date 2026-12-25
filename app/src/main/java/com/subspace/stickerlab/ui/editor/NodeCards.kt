@@ -348,7 +348,7 @@ internal class NodeLayout(
         /** A range slider's height: room for its two sockets a row apart. */
         const val PAIR_H = 2 * ROW
         /** Inputs shown as one range slider (min, max) by node type. */
-        val RANGE_PAIRS = mapOf("map_range" to listOf("fmin" to "fmax", "tmin" to "tmax"))
+        val RANGE_PAIRS = mapOf("map_range" to listOf("fmin" to "fmax", "tmin" to "tmax"), com.subspace.stickerlab.anim.NodeRanges.TYPE to listOf("lo" to "hi", "tmin" to "tmax"))
         /** The narrowest a card gets. */
         const val MIN_W = 128f
         /** The Math stack: its width, an operation's bar, a compact (unlinked) input row, the add row, the list's top gap. */

@@ -454,6 +454,14 @@ object NodeCompiler {
             return out to outImg
         }
 
+        /** A value as it is, not as a picture ([NodeRanges.Want.view]): node "n"'s first output, or what goes into "n<input"; null: it is no number or vector. */
+        fun raw(what: String): V? {
+            val n = nodes[what.substringBefore('<')] ?: return null
+            if ('<' in what) return nb(n)?.inp(what.substringAfter('<'))
+            val o = NodeLib.of(n)?.outs?.firstOrNull()?.let { outputOf(n.id, it.key) } as? Out.F ?: return null
+            return o.v.takeIf { o.type == ST.FLOAT || o.type == ST.VECTOR }?.let { if (o.type == ST.FLOAT) V.all(it.x) else it }
+        }
+
         fun run(viewIds: List<String> = emptyList()): NodePlan {
             val layer = ir.image(ImgSrc.Layer)
             val (out, outImg) = try { shown(g.view?.let { nodes[it] }, layer) } catch (e: RuntimeException) {
@@ -464,6 +472,7 @@ object NodeCompiler {
             }
             // (one that fails is left out: drawn on its own then, which says what is wrong)
             val views = if ("graph" in errors) emptyMap() else viewIds.mapNotNull { id ->
+                if (id.startsWith("=")) return@mapNotNull runCatching { raw(id.substring(1))?.let { v -> id to (v to -1) } }.getOrNull()
                 nodes[id]?.let { n -> runCatching { id to shown(n, layer) }.getOrNull() }
             }.toMap()
             // a Repeat node: the whole graph drawn Count times, its Index set for each pass

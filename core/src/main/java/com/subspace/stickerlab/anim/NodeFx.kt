@@ -17,6 +17,7 @@ import java.lang.ref.WeakReference
  */
 fun Effects.drawNodeFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     if (NodeViews.current.get()?.draw(this, m, ctx, c) == true) return Effects.Out.DRAWN
+    if (NodeRanges.current.get()?.draw(this, m, ctx) == true) return Effects.Out.DRAWN
     val g = m.graph ?: NodeDefaults.graph
     val plan = NodePlans.of(g, m)
     val env = NodeEnv(this, m, ctx)

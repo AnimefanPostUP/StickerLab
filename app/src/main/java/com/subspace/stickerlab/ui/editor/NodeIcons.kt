@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Stairs
+import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tonality
 import androidx.compose.material.icons.filled.TrackChanges
@@ -161,6 +162,7 @@ internal fun nodeLook(d: NodeDef): NodeLook = when (d.id) {
     "blackbody" -> look(Icons.Filled.LocalFireDepartment, 0xFFE0703A)
     com.subspace.stickerlab.anim.MotionNodes.STACK -> look(Icons.Filled.Animation, 0xFFC0509E)
     com.subspace.stickerlab.anim.MotionNodes.TRANSFORM -> look(Icons.Filled.OpenWith, 0xFFC0509E)
+    com.subspace.stickerlab.anim.NodeRanges.TYPE, com.subspace.stickerlab.anim.NodeRanges.VTYPE -> look(Icons.Filled.Straighten, 0xFF3FA37A)
     "map_range" -> look(Icons.Filled.SwapHoriz, 0xFF4A90C8)
     com.subspace.stickerlab.anim.FloatCurve.TYPE -> look(Icons.Filled.ShowChart, 0xFF4A90C8)
     "clamp" -> look(Icons.Filled.Compress, 0xFF3E9CB0)
