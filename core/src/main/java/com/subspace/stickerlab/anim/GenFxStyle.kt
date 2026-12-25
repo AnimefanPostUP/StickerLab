@@ -59,7 +59,7 @@ private fun Gx.cellsW(s: Int) = (w + s - 1) / s
 private fun Gx.cellPx(lo: Float, hi: Float, min: Int = 3) = max(min, ((lo + p("size") * (hi - lo)) * u).roundToInt())
 
 /** The pass as it is with its native version while [plain] (the added settings as at first), else the Kotlin one alone. */
-private fun nativeIf(plain: Boolean, id: Int, ints: IntArray, floats: FloatArray, k: PassFn): PassFn = if (plain) NativePass(id, ints, floats, k) else k
+internal fun nativeIf(plain: Boolean, id: Int, ints: IntArray, floats: FloatArray, k: PassFn): PassFn = if (plain) NativePass(id, ints, floats, k) else k
 
 private const val WHITE = 0xFFFFFFFF.toInt()
 private const val MARBLE_VEIN = 0xFF5E5E66.toInt()

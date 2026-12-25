@@ -10,6 +10,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -31,15 +32,15 @@ object GpuRecolorsGen {
 
     private val BASE: Map<ModType, Port> = mapOf(
         ModType.GLOW_IN_DARK to rc("""
-    float g = A.x * (0.25 + 0.75 * pow(lum(c.rgb), 1.3));
+    float g = A.x * (0.25 + 0.75 * pow(A.z > 1.5 ? 1.0 : (A.z > 0.5 ? clamp(1.0 - lum(c.rgb), 0.0, 1.0) : lum(c.rgb)), 1.3));
     return float4(
         c.r * (1.0 - A.y) * 0.95 + glc.r * g,
         c.g * (1.0 - A.y) * 0.97 + glc.g * g,
         c.b * (1.0 - A.y * 0.85) + glc.b * g, c.a);""", "uniform float4 glc;\n") { g ->
             val q = g.fr(g.n * g.t)
             val light = when { q < 0.4f -> 1f; q < 0.48f -> 1f - g.sm(0.4f, 0.48f, q); q < 0.94f -> 0f; else -> g.sm(0.94f, 1f, q) }
-            val glow = if (q < 0.44f) 0f else exp(-g.cl((q - 0.44f) / 0.5f) * 1.8f) * (1f - light)
-            f4("A", glow * g.amt * 1.5f, g.p("dark") * (1f - light))
+            val glow = if (q < 0.44f) 0f else exp(-g.cl((q - 0.44f) / 0.5f) * g.p("fade")) * (1f - light)
+            f4("A", glow * g.amt * 1.5f, g.p("dark") * (1f - light), g.i("glows").toFloat())
             color4("glc", g.col("color"))
         },
         ModType.MOIRE to rc("""
@@ -56,22 +57,22 @@ object GpuRecolorsGen {
         },
         ModType.ANTIQUE_PHOTO to rc("""
     float d = length(float2(x, y) - ctr) / B.y;
-    float vig = 1.0 - amt * 0.65 * sm(0.45, 1.2, d);
+    float vig = 1.0 - amt * 0.65 * sm(0.45, 1.2, d) * A.w;
     float fl = A.y;
     if (A.x < 0.5) {
         float l = sm(0.03, 0.97, lum(c.rgb)) * vig * fl;
         if (ghash(x, 0.0, 3.0) < 0.004 * amt) l = clamp(l + 0.25, 0.0, 1.0);
-        return float4(0.05 + l * 0.86, 0.05 + l * 0.83, 0.04 + l * 0.72, c.a);
+        return float4(clamp(float3(0.05 + l * 0.86, 0.05 + l * 0.83, 0.04 + l * 0.72) * C.rgb, 0.0, 1.0), c.a);
     }
     float id = floor(ghash(floor(x / A.z), floor(y / A.z), 9.0) * 3.0);
     float fr0 = id < 0.5 ? 1.0 : 0.4; float fg = (id > 0.5 && id < 1.5) ? 0.95 : 0.45; float fb = id > 1.5 ? 1.0 : 0.4;
     float k = 0.45 + 0.25 * amt;
     return float4(
-        (c.r * (1.0 - k + k * fr0) * 1.25 + 0.04) * vig * fl,
-        (c.g * (1.0 - k + k * fg) * 1.2 + 0.03) * vig * fl,
-        (c.b * (1.0 - k + k * fb) * 1.1) * vig * fl, c.a);""") { g ->
+        (c.r * (1.0 - k + k * fr0) * 1.25 + 0.04) * vig * fl * C.r,
+        (c.g * (1.0 - k + k * fg) * 1.2 + 0.03) * vig * fl * C.g,
+        (c.b * (1.0 - k + k * fb) * 1.1) * vig * fl * C.b, c.a);""") { g ->
             val fl = if (g.sp == 0) 1f else 1f + 0.06f * g.tnoise(g.sp, 0.3f)
-            f4("A", b(g.i("style") == 1), fl, max(1f, g.u * 0.004f)); f4("B", 0f, g.rad * 1.4f)
+            f4("A", b(g.i("style") == 1), fl, max(1f, g.u * 0.004f), g.p("vignette")); val tn = antiqueTone(g.i("tone")); f4("C", tn[0], tn[1], tn[2]); f4("B", 0f, g.rad * 1.4f)
         },
         ModType.SEQUIN_FLIP to rc("""
     float s = A.x; float rs = A.y;
@@ -109,7 +110,7 @@ object GpuRecolorsGen {
     val MORE: Map<ModType, Port> = mapOf(
         ModType.GUILLOCHE to rc("""
     float dx = x + 0.5 - ctr.x; float dy = y + 0.5 - ctr.y;
-    float r = length(float2(dx, dy)); float a = turnsOf(dy, dx); float k = 0.8 * clamp(r / rad, 0.0, 1.0);
+    float r = shapeLen(dx, dy, B.y); float a = turnsOf(dy, dx); float k = B.x * clamp(r / rad, 0.0, 1.0);
     float v1 = 0.5 + 0.5 * cos(T * (r / A.x + k * sin(T * (a * A.y + A.z))));
     float v2 = 0.5 + 0.5 * cos(T * (r / A.x - k * sin(T * (a * A.y - A.z))));
     float th = 0.12 + 0.8 * (1.0 - lum(c.rgb));
@@ -118,32 +119,35 @@ object GpuRecolorsGen {
     float3 pap = A.w > 0.5 ? mix(c.rgb, float3(1.0), 0.7) : pap0.rgb;
     return float4(mix(pap, ink, line), c.a);""", "uniform float4 ink0;\nuniform float4 pap0;\n") { g ->
             f4("A", max(2f, (0.005f + g.p("lines") * 0.025f) * g.u), g.i("petals").toFloat(), g.sp * g.t, b(g.p("own") > 0.5f))
+            f4("B", g.p("wave"), g.i("shape").toFloat())
             color4("ink0", g.col("ink")); color4("pap0", g.col("paper"))
         },
         ModType.TURING_PATTERN to rc("""
     float sc = A.x;
-    float wx = x / sc + 2.2 * ${fb("x / (A.x * 4.0) + A.z", "y / (A.x * 4.0) + A.w", 0)};
-    float wy = y / sc + 2.2 * ${fb("x / (A.x * 4.0) - A.w + 5.0", "y / (A.x * 4.0) + A.z + 5.0", 3)};
+    if (B.y != 1.0) { float x0 = x; x = (x0 * C.x + y * C.y) * B.y; y = (y * C.x - x0 * C.y) / B.y; }
+    float wx = x / sc + B.z * ${fb("x / (A.x * 4.0) + A.z", "y / (A.x * 4.0) + A.w", 0)};
+    float wy = y / sc + B.z * ${fb("x / (A.x * 4.0) - A.w + 5.0", "y / (A.x * 4.0) + A.z + 5.0", 3)};
     float v = (cos(T * wx * 0.5) + cos(T * wy * 0.5)) * 0.5;
     float pat;
     if (A.y < 0.5) pat = 1.0 - sm(0.12, 0.3, abs(v));
     else if (A.y < 1.5) pat = sm(0.45, 0.6, v);
     else pat = sm(0.55, 0.75, abs(sin(T * (v * 0.8 + ${fb("wx * 0.3", "wy * 0.3", 7)}))));
-    return mixRgb(c, B.x > 0.5 ? mix(c.rgb, float3(0.0), 0.65) : pc.rgb, amt * pat);""", "uniform float4 pc;\n") { g ->
+    return mixRgb(B.w > 0.5 ? mixRgb(c, gc.rgb, amt) : c, B.x > 0.5 ? mix(c.rgb, float3(0.0), 0.65) : pc.rgb, amt * pat);""", "uniform float4 pc;\nuniform float4 gc;\n") { g ->
             val oa = TAU * g.sp * g.t
             f4("A", max(2f, (0.012f + g.p("size") * 0.05f) * g.u), g.i("style").toFloat(), 0.6f * cos(oa), 0.6f * sin(oa))
-            f4("B", b(g.p("own") > 0.5f)); color4("pc", g.col("color"))
+            val ta = g.p("angle") * PIF / 180f
+            f4("B", b(g.p("own") > 0.5f), 2f.pow(g.p("stretch")), g.p("bend"), b(g.i("base") == 1)); f4("C", cos(ta), sin(ta)); color4("gc", g.col("ground")); color4("pc", g.col("color"))
         },
         ModType.CRAQUELURE to rc("""
     float sc = A.x;
     float jx = x + (gnoise(x / sc, y / sc, 4.0) - 0.5) * sc * 0.6; float jy = y + (gnoise(x / sc, y / sc, 8.0) - 0.5) * sc * 0.6;
-    float3 v1 = vor(jx, jy, sc, 0.0); float e1 = 1.0 - sm(0.0, 0.05, v1.y);
-    float e2 = 1.0 - sm(0.0, 0.04, vor(jx, jy, sc * 0.45, 5.0).y);
-    float crack = max(e1, e2 * 0.55);
-    float3 base = mix(c.rgb, float3(200.0, 160.0, 74.0) / 255.0, amt * 0.35);
+    float3 v1 = vor(jx, jy, sc, 0.0); float e1 = 1.0 - sm(0.0, 0.05 * A.y, v1.y);
+    float e2 = 1.0 - sm(0.0, 0.04 * A.y, vor(jx, jy, sc * 0.45, 5.0).y);
+    float crack = max(e1, e2 * A.z);
+    float3 base = mix(c.rgb, vn.rgb, amt * 0.35);
     float k = 0.94 + 0.1 * v1.z;
-    return mixRgb(float4(clamp(base * k, 0.0, 1.0), c.a), cc.rgb, crack * (0.4 + 0.6 * amt));""", "uniform float4 cc;\n") { g ->
-            f4("A", max(3f, (0.02f + g.p("size") * 0.1f) * g.u)); color4("cc", g.col("color"))
+    return mixRgb(float4(clamp(base * k, 0.0, 1.0), c.a), cc.rgb, crack * (0.4 + 0.6 * amt));""", "uniform float4 cc;\nuniform float4 vn;\n") { g ->
+            f4("A", max(3f, (0.02f + g.p("size") * 0.1f) * g.u), g.p("width"), g.p("fine")); color4("vn", g.col("varnish")); color4("cc", g.col("color"))
         },
         ModType.LIQUID_FILL to rc("""
     float sy = A.x + A.y * sin(T * ((x - B.x) / (A.w * 0.6) + 2.0 * t)) + A.z * (x - B.y) / A.w;

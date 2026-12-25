@@ -202,6 +202,7 @@ half4 main(float2 p) {
 
     val RELIGHT_LIGHT = RELIEF + """
 uniform float4 rlc;
+uniform float4 rlc2;
 half4 main(float2 p) {
     if (p.x >= wh.x) return half4(0.0);
     float x = floor(p.x); float y = floor(p.y);
@@ -209,11 +210,15 @@ half4 main(float2 p) {
     if (none(c)) return half4(0.0);
     float dp = B.z * 0.35;
     float3 nv = normalize(float3((height(x - 1.0, y) - height(x + 1.0, y)) * dp, (height(x, y - 1.0) - height(x, y + 1.0)) * dp, 1.0));
-    float sq = sqrt(1.0 - 0.55 * 0.55);
-    float3 l = float3(cos(A.y) * sq, sin(A.y) * sq, 0.55);
+    float sq = sqrt(1.0 - A.x * A.x);
+    float3 l = float3(cos(A.y) * sq, sin(A.y) * sq, A.x);
     float di = max(0.0, dot(nv, l)) * amt;
     float sv = pow(max(0.0, dot(nv, normalize(l + float3(0.0, 0.0, 1.0)))), 10.0 + A.w * 40.0) * A.w * amt;
-    return o4(c.rgb * (A.z + di * rlc.rgb * 1.2) + sv * rlc.rgb, c.a);
+    // the second lamp (a = there is one), across from the first
+    float3 l2 = float3(-l.xy, l.z);
+    float d2 = max(0.0, dot(nv, l2)) * amt * rlc2.a;
+    float s2 = pow(max(0.0, dot(nv, normalize(l2 + float3(0.0, 0.0, 1.0)))), 10.0 + A.w * 40.0) * A.w * amt * rlc2.a;
+    return o4(c.rgb * (A.z + (di * rlc.rgb + d2 * rlc2.rgb) * 1.2) + sv * rlc.rgb + s2 * rlc2.rgb, c.a);
 }"""
 
     /** [d]'s shader with the height read instead of worked out ([GpuPassesStyle.HEIGHT]); null = it has none. */
@@ -250,8 +255,9 @@ float hbl(float x, float y, float bv) {
         setRelief(rs, g, bevel(g), reliefReach(g))
         if (!light) return
         rs.setFloatUniform("amt", g.amt)
-        rs.setFloatUniform("A", 0f, Math.toRadians(((g.p("angle") + 360f * g.sp * g.t) % 360f).toDouble()).toFloat(), g.p("ambient"), g.p("shine"))
+        rs.setFloatUniform("A", g.p("height"), Math.toRadians(((g.p("angle") + 360f * g.sp * g.t) % 360f).toDouble()).toFloat(), g.p("ambient"), g.p("shine"))
         rs.color4("rlc", g.col("color"))
+        rs.color4("rlc2", if (g.i("two") == 1) g.col("color2") or (0xFF shl 24) else 0)
     }
 
     /** Relight of [g]'s layer, a pack whose left half is the picture; null = the shaders do not compile here. */
