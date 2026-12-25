@@ -82,6 +82,7 @@ internal val screenVariants: List<FxFamily> = listOf(
     ),
     family(
         SEARCHLIGHTS,
+        v("Two-color premiere", SEARCHLIGHTS, "two" to 1, "count" to 4),
         v("Follow spots", FOLLOW_SPOTS),
         v("Moving heads", MOVING_HEADS),
         v("Concert haze", CONCERT_HAZE),
@@ -91,6 +92,7 @@ internal val screenVariants: List<FxFamily> = listOf(
         LASER_SHOW,
         v("From the top", LASER_SHOW, "from" to 1, "count" to 16),
         v("Corners", LASER_SHOW, "from" to 2),
+        v("Narrow fan", LASER_SHOW, "fan" to 0.45f),
         v("Security grid", LASER_GRID),
     ),
     family(

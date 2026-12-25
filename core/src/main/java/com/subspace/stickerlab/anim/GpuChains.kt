@@ -934,7 +934,8 @@ float lines(float x, float y, float k) {
                 1 -> g.heart(path, cx, cy + r * 0.15f, r * 0.85f)
                 2 -> g.star(path, cx, cy, r * 1.1f, 5, 0.5f)
                 3 -> path.addRect(RectF(cx - r * 0.85f, cy - r * 0.85f, cx + r * 0.85f, cy + r * 0.85f), Path.Direction.CW)
-                else -> { path.moveTo(cx, cy - r * 1.15f); path.lineTo(cx + r * 0.9f, cy); path.lineTo(cx, cy + r * 1.15f); path.lineTo(cx - r * 0.9f, cy); path.close() }
+                4 -> { path.moveTo(cx, cy - r * 1.15f); path.lineTo(cx + r * 0.9f, cy); path.lineTo(cx, cy + r * 1.15f); path.lineTo(cx - r * 0.9f, cy); path.close() }
+                else -> morphExtra(path, g.i("shape"), cx, cy, r)
             }
         }
     }

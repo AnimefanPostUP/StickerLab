@@ -120,7 +120,7 @@ fun GenReg.twelfthFxA() {
         "Thin laser beams fan out from the edge of the screen and sweep through the air, flickering to the beat.",
         listOf(
             amount(def = 0.8f), n("count", "Beams", 2, 24, 10, TrackHint.PLAIN), ch("from", "From", 0, "Bottom", "Top", "Corners"),
-            b("rainbow", "Rainbow", true), speed("Sweeps / loop", 1, 8, 2), seed(), lineW(), lineSoft()
+            b("rainbow", "Rainbow", true), speed("Sweeps / loop", 1, 8, 2), seed(), lineW(), lineSoft(), f("fan", "Fan width", 0.2f, 2f, 1f, TrackHint.WIDTH),
         ),
         draw { c, p ->
             if (amt <= 0f) return@draw false
@@ -132,7 +132,7 @@ fun GenReg.twelfthFxA() {
                 val oy = if (from == 1) r.top else r.bottom
                 val base = when (from) { 0 -> -90f; 1 -> 90f; else -> if (left) -40f else -140f }
                 val f = if (from == 2) (k / 2 + 0.5f) / ((nb + 1) / 2) else (k + 0.5f) / nb
-                val spread = if (from == 2) 35f else 65f
+                val spread = (if (from == 2) 35f else 65f) * p("fan")
                 val deg = base + (f - 0.5f) * 2f * spread * (0.7f + 0.3f * osc(n, 0.25f)) + 14f * osc(n, hash(k, 1))
                 val a = deg * PIF / 180f
                 val ex = ox + cos(a) * len; val ey = oy + sin(a) * len
@@ -150,14 +150,19 @@ fun GenReg.twelfthFxA() {
     fx(
         ModType.TV_GLOW, "TV glow", L,
         "Watching TV in a dark room: a cool, flickering glow that changes color with every cut.",
-        listOf(amount("Darkness", 0.6f), f("flicker", "Flicker", 0f, 1f, 0.5f), speed("Cuts / loop", 1, 16, 6), seed()),
+        listOf(amount("Darkness", 0.6f), f("flicker", "Flicker", 0f, 1f, 0.5f), speed("Cuts / loop", 1, 16, 6), seed(), f("hue", "Color range", 0f, 1f, 0.5f), ch("from", "Glow from", 0, "Below", "Above", "Left", "Right")),
         draw { c, p ->
             val r = scr(); val st = step(n)
-            val lc = fromHsv(0.5f + (hash(st, 1) - 0.5f) * 0.5f, 0.2f + 0.4f * hash(st, 2), 1f)
+            val lc = fromHsv(0.5f + (hash(st, 1) - 0.5f) * p("hue"), 0.2f + 0.4f * hash(st, 2), 1f)
             val lev = (0.7f + 0.3f * hash(st, 3)) * (1f - p("flicker") * 0.3f * (0.5f + 0.5f * tnoise(24, hash(st, 4))))
             val dark = 1f - amt * 0.8f; val lit = (1f - dark) * lev
             lay(c, p, cm = scaleCm(dark + lit * rf(lc), dark + lit * gf(lc), dark + lit * bf(lc)))
-            lightOn(c, p, r, r.centerX(), r.bottom + r.height() * 0.1f, r.height() * 0.9f, lc, 0.35f * amt * lev)
+            when (i("from")) {
+                1 -> lightOn(c, p, r, r.centerX(), r.top - r.height() * 0.1f, r.height() * 0.9f, lc, 0.35f * amt * lev)
+                2 -> lightOn(c, p, r, r.left - r.width() * 0.1f, r.centerY(), r.width() * 0.9f, lc, 0.35f * amt * lev)
+                3 -> lightOn(c, p, r, r.right + r.width() * 0.1f, r.centerY(), r.width() * 0.9f, lc, 0.35f * amt * lev)
+                else -> lightOn(c, p, r, r.centerX(), r.bottom + r.height() * 0.1f, r.height() * 0.9f, lc, 0.35f * amt * lev)
+            }
             true
         },
         clip = false,
@@ -165,14 +170,14 @@ fun GenReg.twelfthFxA() {
     fx(
         ModType.CAR_HEADLIGHTS, "Passing car", L,
         "Night: a car drives past, its two headlights sweeping across the screen and lighting up the scene.",
-        listOf(amount("Darkness", 0.6f), size("Light size", 0.5f), b("glare", "Lens glare", true), speed("Cars / loop", 1, 6, 1)),
+        listOf(amount("Darkness", 0.6f), size("Light size", 0.5f), b("glare", "Lens glare", true), speed("Cars / loop", 1, 6, 1), ch("way", "Drives", 0, "Left to right", "Right to left"), f("road", "Light height", 0f, 1f, 0.62f, TrackHint.HEIGHT)),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val lc = col("color"); val dark = 1f - amt * 0.8f
-            val x = lerp(r.left - r.width() * 0.6f, r.right + r.width() * 0.6f, q)
+            val x = lerp(r.left - r.width() * 0.6f, r.right + r.width() * 0.6f, if (i("way") == 1) 1f - q else q)
             val near = 1f - cl(abs(x - r.centerX()) / (r.width() * 0.9f))
             val lit = (1f - dark) * near * 1.2f
             lay(c, p, cm = scaleCm(dark * 0.8f + lit * rf(lc), dark * 0.85f + lit * gf(lc), dark + lit * bf(lc)))
-            val y = r.top + r.height() * 0.62f; val s = (0.12f + p("size") * 0.3f) * r.height()
+            val y = r.top + r.height() * p("road"); val s = (0.12f + p("size") * 0.3f) * r.height()
             radGrad(p, x, y, s * 2.4f, intArrayOf(withA(lc, ink(0.45f * near)), withA(lc, 0)))
             p.blendMode = BlendMode.PLUS; c.drawRect(r, p)
             for (j in 0..1) {
@@ -193,27 +198,30 @@ fun GenReg.twelfthFxA() {
         "A far lighthouse lamp turns: its beam sweeps across the screen and flashes bright when it faces you.",
         listOf(
             amount(def = 0.8f), size("Beam width", 0.4f), f("x", "Lamp across", 0f, 1f, 0.75f), f("y", "Lamp height", 0f, 1f, 0.35f),
-            speed("Turns / loop", 1, 6, 1),
+            speed("Turns / loop", 1, 6, 1), n("beams", "Beams", 1, 4, 1, TrackHint.PLAIN),
         ),
         draw { c, p ->
             if (amt <= 0f) return@draw false
             val r = scr(); val lc = col("color")
             val lx = r.left + p("x") * r.width(); val ly = r.top + p("y") * r.height()
-            val ph = TAU * sp * t; val face = cos(ph); val side = sin(ph)
-            val len = r.width() * 1.6f * max(0.12f, abs(side)); val dir = if (side >= 0f) 1f else -1f
-            val hw = (0.05f + p("size") * 0.18f) * r.height()
-            val tip = lx + dir * len; val a = amt * (if (face > -0.2f) 1f else 0.45f)
-            val wedge = Path().apply {
-                moveTo(lx, ly - hw * 0.08f); lineTo(tip, ly - hw); lineTo(tip, ly + hw); lineTo(lx, ly + hw * 0.08f); close()
-            }
-            linGrad(p, lx, ly, tip, ly, intArrayOf(withA(lc, ink(a * 0.7f)), withA(lc, 0)))
-            c.drawPath(wedge, p)
-            radGrad(p, lx, ly, hw * 0.7f, intArrayOf(withA(-1, ink(amt)), withA(lc, ink(amt * 0.6f)), withA(lc, 0)))
-            c.drawCircle(lx, ly, hw * 0.7f, p)
-            val fl = max(0f, face).pow(30f) * amt
-            if (fl > 0.01f) {
-                radGrad(p, lx, ly, r.width() * 1.2f, intArrayOf(withA(-1, ink(fl * 0.9f)), withA(lc, ink(fl * 0.4f)), withA(lc, 0)))
-                c.drawRect(r, p)
+            val beams = i("beams")
+            for (j in 0 until beams) {
+                val ph = TAU * sp * t + TAU * j / beams; val face = cos(ph); val side = sin(ph)
+                val len = r.width() * 1.6f * max(0.12f, abs(side)); val dir = if (side >= 0f) 1f else -1f
+                val hw = (0.05f + p("size") * 0.18f) * r.height()
+                val tip = lx + dir * len; val a = amt * (if (face > -0.2f) 1f else 0.45f)
+                val wedge = Path().apply {
+                    moveTo(lx, ly - hw * 0.08f); lineTo(tip, ly - hw); lineTo(tip, ly + hw); lineTo(lx, ly + hw * 0.08f); close()
+                }
+                linGrad(p, lx, ly, tip, ly, intArrayOf(withA(lc, ink(a * 0.7f)), withA(lc, 0)))
+                c.drawPath(wedge, p)
+                radGrad(p, lx, ly, hw * 0.7f, intArrayOf(withA(-1, ink(amt)), withA(lc, ink(amt * 0.6f)), withA(lc, 0)))
+                c.drawCircle(lx, ly, hw * 0.7f, p)
+                val fl = max(0f, face).pow(30f) * amt
+                if (fl > 0.01f) {
+                    radGrad(p, lx, ly, r.width() * 1.2f, intArrayOf(withA(-1, ink(fl * 0.9f)), withA(lc, ink(fl * 0.4f)), withA(lc, 0)))
+                    c.drawRect(r, p)
+                }
             }
             p.shader = null; true
         },
@@ -222,17 +230,18 @@ fun GenReg.twelfthFxA() {
     fx(
         ModType.PRISM_LIGHT, "Prism rainbow", L,
         "A band of rainbow light thrown across the screen by a prism, drifting and shimmering.",
-        listOf(amount(def = 0.55f), ang(def = -35f), size("Band width", 0.4f), b("second", "Second band", true), speed("Drifts", 0, 4, 1)),
+        listOf(amount(def = 0.55f), ang(def = -35f), size("Band width", 0.4f), b("second", "Second band", true), speed("Drifts", 0, 4, 1), b("reverse", "Colors reversed", false), f("gap", "Band distance", 0.5f, 5f, 2.2f, TrackHint.WIDTH)),
         draw { c, p ->
             if (amt <= 0f) return@draw false
             val r = scr(); val bw = (0.08f + p("size") * 0.3f) * min(r.width(), r.height())
             val shift = if (sp == 0) 0f else osc(n) * r.width() * 0.12f
             val d = hypot(r.width(), r.height())
             val spec = intArrayOf(0xFFFF2A2A.toInt(), 0xFFFF9A1F.toInt(), 0xFFFFF03A.toInt(), 0xFF3DFF5A.toInt(), 0xFF2AD9FF.toInt(), 0xFF3A5BFF.toInt(), 0xFFB03AFF.toInt())
+            if (p("reverse") > 0.5f) spec.reverse()
             c.save(); c.rotate(p("angle"), r.centerX(), r.centerY()); c.translate(shift, 0f)
             for (j in 0 until (if (p("second") > 0.5f) 2 else 1)) {
                 val a = amt * (0.85f + 0.15f * osc(n * 2, 0.3f + j * 0.5f)) * (if (j == 0) 1f else 0.45f)
-                val w0 = bw * (if (j == 0) 1f else 0.6f); val x0 = r.centerX() + j * bw * 2.2f - w0 / 2f
+                val w0 = bw * (if (j == 0) 1f else 0.6f); val x0 = r.centerX() + j * bw * p("gap") - w0 / 2f
                 val cols = IntArray(spec.size + 2); cols[0] = 0
                 for (k in spec.indices) cols[k + 1] = withA(spec[k], ink(a * 0.6f))
                 cols[cols.size - 1] = 0
@@ -248,17 +257,20 @@ fun GenReg.twelfthFxA() {
         "Colored stage lights shine down from above through haze and pool on the floor, changing color with the beat.",
         listOf(
             amount(def = 0.7f), n("count", "Lights", 2, 8, 4, TrackHint.PLAIN), b("haze", "Haze", true), b("pools", "Floor pools", true),
-            speed("Color changes", 1, 16, 4), seed(),
+            speed("Color changes", 1, 16, 4), seed(), ch("colors", "Colors", 0, "Changing", "One color"), b("below", "Lit from below", false),
         ),
         draw { c, p ->
             if (amt <= 0f) return@draw false
             val r = scr(); val nl = i("count"); val st = step(n); val q = fr(n * t)
             val lev = amt * (1f + 0.4f * (1f - q).pow(4))
             val hz = if (p("haze") > 0.5f) 0.45f else 0.2f
+            val one = i("colors") == 1
+            c.save()
+            if (p("below") > 0.5f) c.scale(1f, -1f, r.centerX(), r.centerY())
             for (k in 0 until nl) {
                 val x = r.left + r.width() * (k + 0.5f) / nl
                 val tw = r.width() * 0.025f; val bw = r.width() / nl * 0.85f
-                val cc = fromHsv(hash(k, st, 1), 0.85f, 1f)
+                val cc = if (one) col("color") else fromHsv(hash(k, st, 1), 0.85f, 1f)
                 val cone = Path().apply { moveTo(x - tw, r.top); lineTo(x + tw, r.top); lineTo(x + bw, r.bottom); lineTo(x - bw, r.bottom); close() }
                 linGrad(p, 0f, r.top, 0f, r.bottom, intArrayOf(withA(cc, ink(lev * hz)), withA(cc, ink(lev * hz * 0.25f))))
                 c.drawPath(cone, p)
@@ -269,9 +281,9 @@ fun GenReg.twelfthFxA() {
                 radGrad(p, x, r.top, tw * 3f, intArrayOf(withA(-1, ink(lev)), withA(cc, 0)))
                 c.drawCircle(x, r.top, tw * 3f, p)
             }
-            p.shader = null; true
+            c.restore(); p.shader = null; true
         },
-        blend = ModBlend.ADD, clip = false,
+        colors = listOf(col("color", "Light", 0xFF4F8CFF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
         ModType.NIGHT_DRIVE, "Night drive", L,
@@ -294,7 +306,7 @@ fun GenReg.twelfthFxA() {
     fx(
         ModType.RED_ALERT, "Red alert", L,
         "Alarm! The scene pulses red under a spinning warning beacon, with hazard stripes along the edges.",
-        listOf(amount(def = 0.7f), b("beacon", "Spinning beacon", true), b("stripes", "Hazard stripes", true), speed("Pulses / loop", 1, 8, 2)),
+        listOf(amount(def = 0.7f), b("beacon", "Spinning beacon", true), b("stripes", "Hazard stripes", true), speed("Pulses / loop", 1, 8, 2), f("bar", "Stripe height", 0.5f, 3f, 1f, TrackHint.WIDTH)),
         draw { c, p ->
             val r = scr(); val lc = col("color"); val k = amt * (0.35f + 0.65f * pulse(n))
             lay(c, p, cm = tintMx(lc, k * 0.85f))
@@ -308,7 +320,7 @@ fun GenReg.twelfthFxA() {
                 c.restore(); p.shader = null
             }
             if (p("stripes") > 0.5f) {
-                val bh = r.height() * 0.045f; val sw = bh * 1.4f; val off = fr(n * t) * sw * 2f
+                val bh = r.height() * 0.045f * p("bar"); val sw = bh * 1.4f; val off = fr(n * t) * sw * 2f
                 for (edge in 0..1) {
                     val y0 = if (edge == 0) r.top else r.bottom - bh
                     c.save(); c.clipRect(r.left, y0, r.right, y0 + bh)
@@ -331,11 +343,12 @@ fun GenReg.twelfthFxA() {
         "Hundreds of little light specks from a turning mirror ball glide across the screen.",
         listOf(
             amount(def = 0.8f), n("count", "Specks", 20, 400, 160, TrackHint.PLAIN), size("Speck size", 0.3f), b("rainbow", "Colored", false),
-            speed("Turns / loop", 1, 4, 1), seed(),
+            speed("Turns / loop", 1, 4, 1), seed(), ch("shape", "Specks", 0, "Round", "Square", "Star"),
         ),
         draw { c, p ->
             if (amt <= 0f) return@draw false
             val r = scr(); val s0 = (0.002f + p("size") * 0.008f) * u; val lc = col("color"); val rb = p("rainbow") > 0.5f
+            val shape = i("shape"); val bit = Path()
             for (k in 0 until i("count")) {
                 val lon = hash(k, 1) * TAU + TAU * sp * t; val lat = (hash(k, 2) - 0.5f) * PIF * 0.9f
                 val z = cos(lat) * cos(lon); if (z < 0.05f) continue
@@ -344,7 +357,12 @@ fun GenReg.twelfthFxA() {
                 val a = amt * sm(0.05f, 0.4f, z) * (0.7f + 0.3f * osc(3, hash(k, 5)))
                 val cc = if (rb) fromHsv(hash(k, 4), 0.6f, 1f) else lc
                 fill(p, withA(cc, ink(a * 0.25f))); c.drawCircle(x, y, rr * 2.5f, p)
-                fill(p, withA(cc, ink(a))); c.drawCircle(x, y, rr, p)
+                fill(p, withA(cc, ink(a)))
+                when (shape) {
+                    1 -> c.drawRect(x - rr, y - rr, x + rr, y + rr, p)
+                    2 -> { star(bit, x, y, rr * 1.8f, 4, 0.3f); c.drawPath(bit, p) }
+                    else -> c.drawCircle(x, y, rr, p)
+                }
             }
             true
         },
@@ -368,12 +386,12 @@ fun GenReg.twelfthFxA() {
     fx(
         ModType.SWINGING_LAMP, "Swinging lamp", L,
         "A bare lamp swings on its cord above, its pool of light swaying back and forth in the dark.",
-        listOf(amount("Darkness", 0.85f), size("Light pool", 0.5f), f("swing", "Swing", 0f, 1f, 0.5f), b("lamp", "Show the lamp", true), speed("Swings / loop", 1, 6, 1), lineW(), lineSoft()),
+        listOf(amount("Darkness", 0.85f), size("Light pool", 0.5f), f("swing", "Swing", 0f, 1f, 0.5f), b("lamp", "Show the lamp", true), speed("Swings / loop", 1, 6, 1), lineW(), lineSoft(), f("cord", "Cord length", 0.2f, 0.8f, 0.4f, TrackHint.HEIGHT)),
         draw { c, p ->
             val r = scr(); val lc = col("color")
             val ang = p("swing") * 35f * osc(n); val a = ang * PIF / 180f
             val px0 = r.centerX(); val py0 = r.top - r.height() * 0.15f
-            val bx = px0 + sin(a) * r.height() * 0.4f; val by = py0 + cos(a) * r.height() * 0.4f
+            val bx = px0 + sin(a) * r.height() * p("cord"); val by = py0 + cos(a) * r.height() * p("cord")
             val poolX = px0 + sin(a) * r.height() * 1.1f; val poolY = r.top + r.height() * 0.62f
             val pr = (0.25f + p("size") * 0.5f) * max(r.width(), r.height())
             radGrad(p, poolX, poolY, pr, intArrayOf(withA(lc, 50), withA(lc, 0), 0, withA(0xFF000000.toInt(), ink(amt))), floatArrayOf(0f, 0.35f, 0.45f, 1f))
@@ -398,14 +416,19 @@ fun GenReg.twelfthFxA() {
         "Pitch dark, but for a shaky flashlight beam searching around the screen.",
         listOf(
             amount("Darkness", 0.92f), size("Beam size", 0.4f), f("shake", "Hand shake", 0f, 1f, 0.4f),
-            b("follow", "Search around the element", false), speed("Searches / loop", 1, 4, 1), seed(),
+            b("follow", "Search around the element", false), speed("Searches / loop", 1, 4, 1), seed(), ch("path", "Moves", 0, "Searching", "In circles", "Side to side"),
         ),
         draw { c, p ->
             val r = scr(); val lc = col("color")
             val ox = if (p("follow") > 0.5f) cx else r.centerX(); val oy = if (p("follow") > 0.5f) cy else r.centerY()
             val sh = p("shake") * u * 0.012f
+            val path = i("path")
             val x = ox + r.width() * 0.28f * sin(TAU * (n * t + hash(0, 1))) + sh * tnoise(9, 0.3f)
-            val y = oy + r.height() * 0.2f * sin(TAU * (2 * n * t + hash(0, 2))) + sh * tnoise(11, 0.7f)
+            val y = oy + r.height() * when (path) {
+                1 -> 0.25f * cos(TAU * (n * t + hash(0, 1)))
+                2 -> 0f
+                else -> 0.2f * sin(TAU * (2 * n * t + hash(0, 2)))
+            } + sh * tnoise(11, 0.7f)
             val br = (0.12f + p("size") * 0.3f) * min(r.width(), r.height())
             val dk = ink(amt)
             radGrad(
@@ -420,7 +443,7 @@ fun GenReg.twelfthFxA() {
     fx(
         ModType.SUNRISE, "Sunrise", L,
         "Night turns into day: the blue dark warms up as the sun rises from below, then it sets again.",
-        listOf(amount(def = 0.8f), b("sun", "Sun glow", true), speed("Days / loop", 1, 4, 1)),
+        listOf(amount(def = 0.8f), b("sun", "Sun glow", true), speed("Days / loop", 1, 4, 1), f("x", "Sun across", 0f, 1f, 0.5f)),
         draw { c, p ->
             val r = scr(); val d = pulse(n); val dawn = sin(PIF * d)
             val sr = lerp(1f, lerp(0.25f, 1f, d) + dawn * 0.35f, amt)
@@ -429,16 +452,16 @@ fun GenReg.twelfthFxA() {
             lay(c, p, cm = scaleCm(sr, sg, sb))
             if (p("sun") > 0.5f) {
                 val sy = lerp(r.bottom + r.height() * 0.3f, r.top + r.height() * 0.3f, d)
-                lightOn(c, p, r, r.centerX(), sy, r.height() * 0.9f, 0xFFFFB25A.toInt(), amt * (0.15f + 0.45f * dawn))
+                lightOn(c, p, r, r.centerX() + (p("x") - 0.5f) * r.width(), sy, r.height() * 0.9f, col("color"), amt * (0.15f + 0.45f * dawn))
             }
             true
         },
-        clip = false,
+        colors = listOf(col("color", "Sun", 0xFFFFB25A)), clip = false,
     )
     fx(
         ModType.GOBO_LIGHT, "Gobo light", L,
         "A light pattern projected over the screen like a stage gobo: stars, dots, leaves, a window or waves, slowly turning.",
-        listOf(amount(def = 0.6f), ch("shape", "Pattern", 0, "Stars", "Dots", "Leaves", "Window", "Waves"), size("Pattern size", 0.4f), speed("Turns / loop", 0, 4, 1), seed()),
+        listOf(amount(def = 0.6f), ch("shape", "Pattern", 0, "Stars", "Dots", "Leaves", "Window", "Waves", "Hearts", "Rings"), size("Pattern size", 0.4f), speed("Turns / loop", 0, 4, 1), seed()),
         draw { c, p ->
             if (amt <= 0f) return@draw false
             val r = scr(); val lc = col("color"); val s = (0.04f + p("size") * 0.12f) * u
@@ -478,6 +501,11 @@ fun GenReg.twelfthFxA() {
                                 when (shape) {
                                     0 -> { star(path, jx, jy, s * 0.6f, 5, 0.45f, hash(j, k, 3) * TAU); c.drawPath(path, p) }
                                     1 -> c.drawCircle(jx, jy, s * (0.3f + 0.25f * hash(j, k, 3)), p)
+                                    5 -> { heart(path, jx, jy, s * 0.55f); c.drawPath(path, p) }
+                                    6 -> {
+                                        stroke(p, withA(lc, a), s * 0.16f); p.maskFilter = blur
+                                        c.drawCircle(jx, jy, s * (0.35f + 0.25f * hash(j, k, 3)), p)
+                                    }
                                     else -> {
                                         c.save(); c.rotate(hash(j, k, 3) * 360f, jx, jy)
                                         c.drawOval(jx - s * 0.75f, jy - s * 0.28f, jx + s * 0.75f, jy + s * 0.28f, p); c.restore()
@@ -574,7 +602,7 @@ fun GenReg.twelfthFxA() {
     fx(
         ModType.CUE_MARKS, "Cue marks", F,
         "The round reel-change dots flash in the top corner of the picture, with a bit of film flicker.",
-        listOf(size("Dot size", 0.4f), f("flicker", "Film flicker", 0f, 1f, 0.3f), speed("Reel changes / loop", 1, 4, 1), seed()),
+        listOf(size("Dot size", 0.4f), f("flicker", "Film flicker", 0f, 1f, 0.3f), speed("Reel changes / loop", 1, 4, 1), seed(), ch("corner", "Corner", 0, "Top right", "Top left", "Bottom right", "Bottom left")),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val cyc = floor(n * t).toInt() % n
             val on = q in 0.30f..0.35f || q in 0.80f..0.85f
@@ -582,7 +610,9 @@ fun GenReg.twelfthFxA() {
             if (fl > 0.005f) { fill(p, withA(if (tnoise(17, 0.5f) > 0f) -1 else 0xFF000000.toInt(), ink(fl))); c.drawRect(r, p) }
             if (on) {
                 val rad = (0.02f + p("size") * 0.05f) * min(r.width(), r.height())
-                val x = r.right - r.width() * 0.1f; val y = r.top + r.height() * 0.12f
+                val corner = i("corner")
+                val x = if (corner % 2 == 0) r.right - r.width() * 0.1f else r.left + r.width() * 0.1f
+                val y = if (corner < 2) r.top + r.height() * 0.12f else r.bottom - r.height() * 0.12f
                 val path = Path()
                 for (j in 0 until 24) {
                     val a = TAU * j / 24f; val rr = rad * (0.88f + 0.24f * hash(cyc, j, 3))
@@ -695,28 +725,31 @@ fun GenReg.twelfthFxA() {
     fx(
         ModType.GATE_HAIR, "Hair in the gate", F,
         "A hair caught in the projector gate wiggles at the edge of the picture.",
-        listOf(size("Hair length", 0.5f), f("thick", "Thickness", 0f, 1f, 0.3f), ch("edge", "Edge", 0, "Bottom", "Top", "Left", "Right"), speed("Wiggles", 1, 12, 4), seed()),
+        listOf(size("Hair length", 0.5f), f("thick", "Thickness", 0f, 1f, 0.3f), ch("edge", "Edge", 0, "Bottom", "Top", "Left", "Right"), speed("Wiggles", 1, 12, 4), seed(), n("count", "Hairs", 1, 5, 1, TrackHint.PLAIN)),
         draw { c, p ->
             val r = scr(); val hc = col("color"); val edge = i("edge")
-            val pos = 0.2f + 0.6f * hash(0, 1)
-            val (bx, by) = when (edge) {
-                0 -> r.left + pos * r.width() to r.bottom; 1 -> r.left + pos * r.width() to r.top
-                2 -> r.left to r.top + pos * r.height(); else -> r.right to r.top + pos * r.height()
+            for (h0 in 0 until i("count")) {
+                val pos = 0.2f + 0.6f * hash(h0, 1)
+                val (bx, by) = when (edge) {
+                    0 -> r.left + pos * r.width() to r.bottom; 1 -> r.left + pos * r.width() to r.top
+                    2 -> r.left to r.top + pos * r.height(); else -> r.right to r.top + pos * r.height()
+                }
+                val ix = when (edge) { 2 -> 1f; 3 -> -1f; else -> 0f }; val iy = when (edge) { 0 -> -1f; 1 -> 1f; else -> 0f }
+                val len = (0.08f + p("size") * 0.3f) * min(r.width(), r.height())
+                val jx = tnoise(n * 3, 0.1f + h0 * 0.23f) * u * 0.003f; val jy = tnoise(n * 3, 0.6f + h0 * 0.31f) * u * 0.003f
+                val path = Path()
+                for (j in 0..20) {
+                    val f = j / 20f
+                    val along = len * 0.6f * sin(f * PIF * 0.9f) + len * 0.15f * f
+                    val lat = len * 0.35f * (sin(f * 5f + hash(h0, 2) * 6f) + 0.5f * tnoise(n, f * 0.7f + hash(h0, 3))) * f
+                    val x = bx + ix * along - iy * lat + jx; val y = by + iy * along + ix * lat + jy
+                    if (j == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                val lw = max(1f, u * (0.002f + p("thick") * 0.006f))
+                stroke(p, withA(hc, 225), lw); p.maskFilter = BlurMaskFilter(lw * 0.6f, BlurMaskFilter.Blur.NORMAL)
+                c.drawPath(path, p); p.maskFilter = null
             }
-            val ix = when (edge) { 2 -> 1f; 3 -> -1f; else -> 0f }; val iy = when (edge) { 0 -> -1f; 1 -> 1f; else -> 0f }
-            val len = (0.08f + p("size") * 0.3f) * min(r.width(), r.height())
-            val jx = tnoise(n * 3, 0.1f) * u * 0.003f; val jy = tnoise(n * 3, 0.6f) * u * 0.003f
-            val path = Path()
-            for (j in 0..20) {
-                val f = j / 20f
-                val along = len * 0.6f * sin(f * PIF * 0.9f) + len * 0.15f * f
-                val lat = len * 0.35f * (sin(f * 5f + hash(0, 2) * 6f) + 0.5f * tnoise(n, f * 0.7f + hash(0, 3))) * f
-                val x = bx + ix * along - iy * lat + jx; val y = by + iy * along + ix * lat + jy
-                if (j == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            val lw = max(1f, u * (0.002f + p("thick") * 0.006f))
-            stroke(p, withA(hc, 225), lw); p.maskFilter = BlurMaskFilter(lw * 0.6f, BlurMaskFilter.Blur.NORMAL)
-            c.drawPath(path, p); p.maskFilter = null; true
+            true
         },
         colors = listOf(col("color", "Hair", 0xFF111111)), blend = ModBlend.OVER, clip = false,
     )
@@ -791,36 +824,40 @@ fun GenReg.twelfthFxA() {
     fx(
         ModType.LENS_BUG, "Bug on the lens", F,
         "A little bug walks across the glass, big and out of focus, stops to look around, then walks on.",
-        listOf(size("Bug size", 0.5f), f("blur", "Out of focus", 0f, 1f, 0.5f), speed("Crossings / loop", 1, 4, 1), seed(), lineW()),
+        listOf(size("Bug size", 0.5f), f("blur", "Out of focus", 0f, 1f, 0.5f), speed("Crossings / loop", 1, 4, 1), seed(), lineW(), n("count", "Bugs", 1, 4, 1, TrackHint.PLAIN)),
         draw { c, p ->
-            val r = scr(); val q = fr(n * t); val cyc = floor(n * t).toInt() % n; val bc = col("color")
-            val s = (0.04f + p("size") * 0.12f) * min(r.width(), r.height())
-            val y0 = r.top + (0.2f + 0.6f * hash(cyc, 1)) * r.height(); val y1 = r.top + (0.2f + 0.6f * hash(cyc, 2)) * r.height()
-            val ltr = hash(cyc, 3) < 0.5f
-            val g = when { q < 0.4f -> q / 0.4f * 0.5f; q < 0.6f -> 0.5f; else -> 0.5f + (q - 0.6f) / 0.4f * 0.5f }
-            fun px(v: Float): Float { val gg = if (ltr) v else 1f - v; return lerp(r.left - s * 2f, r.right + s * 2f, gg) }
-            fun py(v: Float): Float { val gg = if (ltr) v else 1f - v; return lerp(y0, y1, gg) + sin(gg * TAU * 1.5f) * r.height() * 0.08f }
-            val x = px(g); val y = py(g)
-            val head = atan2(py(g + 0.005f) - py(g - 0.005f), px(g + 0.005f) - px(g - 0.005f)) * 180f / PIF
-            val walking = q < 0.4f || q >= 0.6f; val legPh = g * 40f
-            val blur = BlurMaskFilter(max(0.5f, s * (0.02f + p("blur") * 0.2f)), BlurMaskFilter.Blur.NORMAL)
-            c.save(); c.translate(x, y); c.rotate(head)
-            for (side in intArrayOf(-1, 1)) for (j in 0..2) {
-                val bx = (j - 1) * s * 0.28f
-                val swing = if (walking) sin(legPh * TAU + j * 2.1f + side * 1.57f) * 0.35f else 0f
-                val fx0 = bx + (j - 1) * s * 0.25f + swing * s * 0.3f; val fy0 = side * s * 0.6f
-                stroke(p, withA(bc, 220), s * 0.06f); p.maskFilter = blur
-                c.drawLine(bx, 0f, (bx + fx0) / 2f, side * s * 0.42f, p); c.drawLine((bx + fx0) / 2f, side * s * 0.42f, fx0, fy0, p)
+            for (j0 in 0 until i("count")) {
+                val r = scr(); val at = n * t + j0 / i("count").toFloat()
+                val q = fr(at); val cyc = floor(at).toInt() % n + j0 * 17; val bc = col("color")
+                val s = (0.04f + p("size") * 0.12f) * min(r.width(), r.height())
+                val y0 = r.top + (0.2f + 0.6f * hash(cyc, 1)) * r.height(); val y1 = r.top + (0.2f + 0.6f * hash(cyc, 2)) * r.height()
+                val ltr = hash(cyc, 3) < 0.5f
+                val g = when { q < 0.4f -> q / 0.4f * 0.5f; q < 0.6f -> 0.5f; else -> 0.5f + (q - 0.6f) / 0.4f * 0.5f }
+                fun px(v: Float): Float { val gg = if (ltr) v else 1f - v; return lerp(r.left - s * 2f, r.right + s * 2f, gg) }
+                fun py(v: Float): Float { val gg = if (ltr) v else 1f - v; return lerp(y0, y1, gg) + sin(gg * TAU * 1.5f) * r.height() * 0.08f }
+                val x = px(g); val y = py(g)
+                val head = atan2(py(g + 0.005f) - py(g - 0.005f), px(g + 0.005f) - px(g - 0.005f)) * 180f / PIF
+                val walking = q < 0.4f || q >= 0.6f; val legPh = g * 40f
+                val blur = BlurMaskFilter(max(0.5f, s * (0.02f + p("blur") * 0.2f)), BlurMaskFilter.Blur.NORMAL)
+                c.save(); c.translate(x, y); c.rotate(head)
+                for (side in intArrayOf(-1, 1)) for (j in 0..2) {
+                    val bx = (j - 1) * s * 0.28f
+                    val swing = if (walking) sin(legPh * TAU + j * 2.1f + side * 1.57f) * 0.35f else 0f
+                    val fx0 = bx + (j - 1) * s * 0.25f + swing * s * 0.3f; val fy0 = side * s * 0.6f
+                    stroke(p, withA(bc, 220), s * 0.06f); p.maskFilter = blur
+                    c.drawLine(bx, 0f, (bx + fx0) / 2f, side * s * 0.42f, p); c.drawLine((bx + fx0) / 2f, side * s * 0.42f, fx0, fy0, p)
+                }
+                for (side in intArrayOf(-1, 1)) {
+                    val aa = side * (0.4f + 0.15f * osc(n * 6, side * 0.2f))
+                    stroke(p, withA(bc, 200), s * 0.04f); p.maskFilter = blur
+                    c.drawLine(s * 0.65f, side * s * 0.06f, s * 0.65f + cos(aa) * s * 0.45f, sin(aa) * s * 0.45f, p)
+                }
+                fill(p, withA(bc, 235)); p.maskFilter = blur
+                c.drawOval(-s * 0.5f, -s * 0.27f, s * 0.45f, s * 0.27f, p); c.drawCircle(s * 0.55f, 0f, s * 0.17f, p)
+                fill(p, 0x30FFFFFF); p.maskFilter = blur; c.drawOval(-s * 0.35f, -s * 0.18f, s * 0.2f, s * 0.02f, p)
+                c.restore(); p.maskFilter = null
             }
-            for (side in intArrayOf(-1, 1)) {
-                val aa = side * (0.4f + 0.15f * osc(n * 6, side * 0.2f))
-                stroke(p, withA(bc, 200), s * 0.04f); p.maskFilter = blur
-                c.drawLine(s * 0.65f, side * s * 0.06f, s * 0.65f + cos(aa) * s * 0.45f, sin(aa) * s * 0.45f, p)
-            }
-            fill(p, withA(bc, 235)); p.maskFilter = blur
-            c.drawOval(-s * 0.5f, -s * 0.27f, s * 0.45f, s * 0.27f, p); c.drawCircle(s * 0.55f, 0f, s * 0.17f, p)
-            fill(p, 0x30FFFFFF); p.maskFilter = blur; c.drawOval(-s * 0.35f, -s * 0.18f, s * 0.2f, s * 0.02f, p)
-            c.restore(); p.maskFilter = null; true
+            true
         },
         colors = listOf(col("color", "Bug", 0xFF15120E)), blend = ModBlend.OVER, clip = false,
     )

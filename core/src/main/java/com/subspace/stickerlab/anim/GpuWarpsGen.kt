@@ -64,7 +64,9 @@ object GpuWarpsGen {
     float dl;
     if (A.w < 0.5) dl = (ti + tj) / max(1.0, A.x + A.z - 2.0);
     else if (A.w < 1.5) dl = ghash(ti, tj, 3.0);
-    else { float ax = ti + 0.5 - A.x / 2.0; float ay = tj + 0.5 - A.z / 2.0; dl = clamp(sqrt(ax * ax + ay * ay) / B.w, 0.0, 1.0); }
+    else if (A.w < 2.5) { float ax = ti + 0.5 - A.x / 2.0; float ay = tj + 0.5 - A.z / 2.0; dl = clamp(sqrt(ax * ax + ay * ay) / B.w, 0.0, 1.0); }
+    else if (A.w < 3.5) dl = clamp(tj / max(1.0, A.z - 1.0), 0.0, 1.0);
+    else dl = clamp(ti / max(1.0, A.x - 1.0), 0.0, 1.0);
     float pr = clamp((B.z - dl * 0.5) / 0.5, 0.0, 1.0);
     float cs = cos((1.0 - pr) * PI);
     float tcx = B.x + (ti + 0.5) * A.y; float lx = x - tcx;

@@ -353,54 +353,86 @@ fun GenReg.fifthFx() {
     // ---- light -------------------------------------------------------------------------------------
     fx(
         ModType.SEARCHLIGHTS, "Searchlights", L, "Beams of light sweeping up from the bottom, like a movie premiere.",
-        listOf(amount(def = 0.6f), n("count", "Beams", 1, 6, 3, TrackHint.PLAIN), size("Beam width", 0.3f), speed("Sweeps", 1, 6, 1)),
+        listOf(amount(def = 0.6f), n("count", "Beams", 1, 6, 3, TrackHint.PLAIN), size("Beam width", 0.3f), speed("Sweeps", 1, 6, 1),
+            ch("from", "Beams from", 0, "Bottom", "Top"), f("swing", "Swing", 0f, 1f, 0.5f), b("two", "Two colors", false)),
         k = field(160) {
-            val nb = i("count"); val fr0 = frame; val bw = 0.03f + p("size") * 0.12f; val cc = col("color")
+            val nb = i("count"); val fr0 = frame; val bw = 0.03f + p("size") * 0.12f; val cc = col("color"); val c2 = col("color2"); val two = i("two") == 1
+            val top = i("from") == 1; val swing = p("swing")
             val bx = FloatArray(nb) { fr0.left + fr0.width() * (it + 0.5f) / nb }
-            val ba = FloatArray(nb) { -PIF / 2f + 0.5f * sin(TAU * (sp * t + it * 0.29f)) }
-            val by = fr0.bottom
+            val ba = FloatArray(nb) { (if (top) PIF / 2f else -PIF / 2f) + swing * sin(TAU * (sp * t + it * 0.29f)) }
+            val by = if (top) fr0.top else fr0.bottom
             FieldFn { x, y ->
-                var v = 0f
+                var v = 0f; var v2 = 0f
                 for (k in 0 until nb) {
                     val dx = x - bx[k]; val dy = y - by
                     val a = kotlin.math.atan2(dy, dx) - ba[k]
                     val dist = sqrt(dx * dx + dy * dy) / fr0.height().coerceAtLeast(1f)
-                    v += exp(-(a / bw).let { it * it }) * (1f - 0.6f * cl(dist))
+                    val add = exp(-(a / bw).let { it * it }) * (1f - 0.6f * cl(dist))
+                    v += add
+                    if (two && k % 2 == 1) v2 += add
                 }
                 val k = cl(v * amt)
-                rgb((k * 255).toInt(), rf(cc), gf(cc), bf(cc))
+                if (two) {
+                    val f = if (v > 0f) v2 / v else 0f
+                    rgb((k * 255).toInt(), lerp(rf(cc), rf(c2), f), lerp(gf(cc), gf(c2), f), lerp(bf(cc), bf(c2), f))
+                } else rgb((k * 255).toInt(), rf(cc), gf(cc), bf(cc))
             }
         },
-        colors = listOf(col("color", "Light", 0xFFFFF3C4)), blend = ModBlend.ADD, clip = false,
+        colors = listOf(col("color", "Light", 0xFFFFF3C4), col("color2", "Second light", 0xFF9FD8FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
         ModType.SUNBURST, "Sunburst rays", L, "Bold rays fanning out behind the element, turning.",
-        listOf(n("rays", "Rays", 4, 32, 14, TrackHint.PLAIN), size("Reach", 0.7f), amount("Opacity", 0.6f, TrackHint.OPACITY), speed("Turns (±)", -4, 4, 1)),
+        listOf(n("rays", "Rays", 4, 32, 14, TrackHint.PLAIN), size("Reach", 0.7f), amount("Opacity", 0.6f, TrackHint.OPACITY), speed("Turns (±)", -4, 4, 1),
+            f("fill", "Ray width", 0.1f, 0.9f, 0.5f, TrackHint.WIDTH), f("swirl", "Swirl", -1f, 1f, 0f), b("two", "Two colors", false)),
         draw { c, p ->
             val nr = i("rays"); val rr = rad * (0.8f + p("size") * 2.2f)
             val rot = sp * t * 720f / nr
             fill(p, fade(col("color"), amt))
             val path = Path()
-            for (k in 0 until nr) {
-                val a0 = Math.toRadians((rot + k * 360f / nr).toDouble()).toFloat(); val a1 = a0 + PIF / nr
-                path.moveTo(cx, cy); path.lineTo(cx + rr * cos(a0), cy + rr * sin(a0)); path.lineTo(cx + rr * cos(a1), cy + rr * sin(a1)); path.close()
+            val wide = p("fill") * 2f; val bend = p("swirl") * 1.2f
+            fun wedge(out: Path, a0: Float, a1: Float) {
+                out.moveTo(cx, cy)
+                if (bend == 0f) {
+                    out.lineTo(cx + rr * cos(a0), cy + rr * sin(a0)); out.lineTo(cx + rr * cos(a1), cy + rr * sin(a1))
+                } else {
+                    val half = rr * 0.55f
+                    out.quadTo(cx + half * cos(a0), cy + half * sin(a0), cx + rr * cos(a0 + bend), cy + rr * sin(a0 + bend))
+                    out.lineTo(cx + rr * cos(a1 + bend), cy + rr * sin(a1 + bend))
+                    out.quadTo(cx + half * cos(a1), cy + half * sin(a1), cx, cy)
+                }
+                out.close()
             }
-            c.drawPath(path, p); true
+            for (k in 0 until nr) {
+                val a0 = Math.toRadians((rot + k * 360f / nr).toDouble()).toFloat(); val a1 = a0 + PIF / nr * wide
+                wedge(path, a0, a1)
+            }
+            c.drawPath(path, p)
+            if (i("two") == 1) {
+                fill(p, fade(col("color2"), amt)); path.reset()
+                for (k in 0 until nr) {
+                    val a0 = Math.toRadians((rot + k * 360f / nr).toDouble()).toFloat()
+                    wedge(path, a0 + PIF / nr * wide, a0 + TAU / nr)
+                }
+                c.drawPath(path, p)
+            }
+            true
         },
-        colors = listOf(col("color", "Rays", 0xFFFFC93C)), blend = ModBlend.BEHIND, clip = false, anchor = "Center",
+        colors = listOf(col("color", "Rays", 0xFFFFC93C), col("color2", "Between rays", 0xFFFF7A3C)), blend = ModBlend.BEHIND, clip = false, anchor = "Center",
     )
 
     // ---- fire, ice & energy ------------------------------------------------------------------------
     fx(
         ModType.ICE_CUBE, "Frozen in ice", L, "Stuck inside a block of ice: cold tint, frosted glass and a glint sliding by.",
-        listOf(amount("Cold", 0.6f), size("Block margin", 0.3f), speed("Glints", 0, 4, 1), lineW(), lineSoft()),
+        listOf(amount("Cold", 0.6f), size("Block margin", 0.3f), speed("Glints", 0, 4, 1), lineW(), lineSoft(), f("round", "Corner roundness", 0f, 3f, 1f)),
         draw { c, p ->
-            layerDraw(c, p, tintCm(0xFF9FE3FF.toInt(), amt * 0.7f))
+            val ice = col("ice"); val plain = ice == 0xFF9FE3FF.toInt()
+            layerDraw(c, p, tintCm(ice, amt * 0.7f))
             val mg = rad * (0.05f + p("size") * 0.3f)
             val r = RectF(bounds.left - mg, bounds.top - mg, bounds.right + mg, bounds.bottom + mg)
-            val cr = mg + rad * 0.08f
-            fill(p, 0x406EC6FF); c.drawRoundRect(r, cr, cr, p)
-            stroke(p, 0xB0E8F8FF.toInt(), max(1f, u * 0.006f)); c.drawRoundRect(r, cr, cr, p)
+            val round = p("round")
+            val cr = if (round == 1f) mg + rad * 0.08f else ((mg + rad * 0.08f) * round).coerceAtMost(min(r.width(), r.height()) / 2f)
+            fill(p, if (plain) 0x406EC6FF else withA(ice, 0x40)); c.drawRoundRect(r, cr, cr, p)
+            stroke(p, if (plain) 0xB0E8F8FF.toInt() else withA(mix(ice, -1, 0.6f), 0xB0), max(1f, u * 0.006f)); c.drawRoundRect(r, cr, cr, p)
             stroke(p, 0x70FFFFFF, max(1f, u * 0.004f)); c.drawLine(r.left + cr, r.top + cr * 0.6f, r.left + r.width() * 0.45f, r.top + cr * 0.6f, p)
             if (sp != 0) {
                 val q = fr(sp * t); val gx = lerp(r.left - r.width() * 0.3f, r.right + r.width() * 0.3f, q)
@@ -410,17 +442,19 @@ fun GenReg.fifthFx() {
             }
             true
         },
-        clip = false,
+        colors = listOf(col("ice", "Ice", 0xFF9FE3FF)), clip = false,
     )
     fx(
         ModType.SMOKE_WISPS, "Smoke wisps", L, "Gray smoke curling up off the top of the element.",
-        listOf(n("count", "Puffs", 2, 30, 10, TrackHint.PLAIN), size("Puff size", 0.4f), speed("Rises / loop", 1, 6, 1), seed()),
+        listOf(n("count", "Puffs", 2, 30, 10, TrackHint.PLAIN), size("Puff size", 0.4f), speed("Rises / loop", 1, 6, 1), seed(),
+            f("wind", "Wind", -1f, 1f, 0f), f("rise", "Height", 0.3f, 2f, 1f, TrackHint.HEIGHT), f("sway", "Sway", 0f, 3f, 1f)),
         draw { c, p ->
             val s0 = rad * (0.08f + p("size") * 0.25f); val cc = col("color")
+            val wind = p("wind") * rad * 1.2f; val rise = p("rise"); val sway = p("sway")
             for (k in 0 until i("count")) {
                 val q = fr(sp * t + hash(k, 1))
-                val x = bounds.left + bounds.width() * (0.2f + 0.6f * hash(k, 2)) + s0 * 1.5f * sin(TAU * (q + hash(k, 3)))
-                val y = bounds.top + bounds.height() * 0.15f - q * rad * 1.3f
+                val x = bounds.left + bounds.width() * (0.2f + 0.6f * hash(k, 2)) + s0 * 1.5f * sway * sin(TAU * (q + hash(k, 3))) + wind * q * q
+                val y = bounds.top + bounds.height() * 0.15f - q * rad * 1.3f * rise
                 fill(p, fade(cc, sin(PIF * q) * 0.55f)); c.drawCircle(x, y, s0 * (0.4f + q), p)
             }
             true
@@ -429,21 +463,24 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.SPARK_SHOWER, "Spark shower", L, "Hot sparks spraying out and falling, like from a grinder (put the anchor where they come from).",
-        listOf(n("count", "Sparks", 5, 120, 40, TrackHint.PLAIN), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Bursts / loop", 1, 6, 2), seed(), lineW(), lineSoft()),
+        listOf(n("count", "Sparks", 5, 120, 40, TrackHint.PLAIN), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Bursts / loop", 1, 6, 2), seed(), lineW(), lineSoft(),
+            ang("aim", "Aim", -90f), f("gravity", "Gravity", 0f, 2f, 1f), f("tail", "Streak length", 0.01f, 0.15f, 0.04f, TrackHint.WIDTH)),
         draw { c, p ->
             val src = anchorAt(0.5f, 0.85f); val sp0 = p("spread"); val L0 = rad * 1.2f
+            val aim = -PIF / 2f + (p("aim") + 90f) * PIF / 180f; val gk = L0 * 1.6f * p("gravity"); val tail = p("tail")
+            val hot = col("hot"); val cool = col("cool")
             for (k in 0 until i("count")) {
                 val q = fr(sp * t + hash(k, 1))
-                val ang = -PIF / 2f + (hash(k, 2) - 0.5f) * PIF * (0.3f + sp0 * 1.4f)
+                val ang = aim + (hash(k, 2) - 0.5f) * PIF * (0.3f + sp0 * 1.4f)
                 val v = L0 * (0.6f + 0.8f * hash(k, 3))
-                val x = src.x + cos(ang) * v * q; val y = src.y + sin(ang) * v * q + L0 * 1.6f * q * q
-                val px = src.x + cos(ang) * v * (q - 0.04f); val py = src.y + sin(ang) * v * (q - 0.04f) + L0 * 1.6f * (q - 0.04f) * (q - 0.04f)
-                stroke(p, withA(mix(0xFFFFF3B0.toInt(), 0xFFFF5A10.toInt(), q), ((1f - q) * 255).toInt()), max(1f, u * 0.004f))
+                val x = src.x + cos(ang) * v * q; val y = src.y + sin(ang) * v * q + gk * q * q
+                val px = src.x + cos(ang) * v * (q - tail); val py = src.y + sin(ang) * v * (q - tail) + gk * (q - tail) * (q - tail)
+                stroke(p, withA(mix(hot, cool, q), ((1f - q) * 255).toInt()), max(1f, u * 0.004f))
                 c.drawLine(px, py, x, y, p)
             }
             true
         },
-        blend = ModBlend.ADD, clip = false, anchor = "Where the sparks start",
+        colors = listOf(col("hot", "Hot", 0xFFFFF3B0), col("cool", "Cooling", 0xFFFF5A10)), blend = ModBlend.ADD, clip = false, anchor = "Where the sparks start",
     )
 
     // ---- blur & echoes -----------------------------------------------------------------------------
@@ -472,15 +509,23 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.DOUBLE_VISION, "Double vision", D, "Seeing double: two see-through copies drifting apart and back together.",
-        listOf(f("distance", "Distance", 0f, 1f, 0.4f, TrackHint.WIDTH), ang(def = 0f), speed("Wobbles", 1, 8, 1)),
+        listOf(f("distance", "Distance", 0f, 1f, 0.4f, TrackHint.WIDTH), ang(def = 0f), speed("Wobbles", 1, 8, 1), n("copies", "Copies", 2, 6, 2, TrackHint.PLAIN), ch("look", "Copy colors", 0, "Own", "Red and cyan")),
         draw { c, p ->
             val d = p("distance") * 0.06f * u * pulse()
             val a = Math.toRadians(p("angle").toDouble()); val dx = cos(a).toFloat() * d; val dy = sin(a).toFloat() * d
-            val m1 = Matrix(); m1.setTranslate(-dx, -dy); layerDraw(c, p, mx = m1, alpha = 0.6f)
-            val m2 = Matrix(); m2.setTranslate(dx, dy); layerDraw(c, p, mx = m2, alpha = 0.6f)
+            val nc = i("copies")
+            val tints = if (i("look") == 1) listOf(tintCm(col("a"), 0.85f), tintCm(col("b"), 0.85f)) else null
+            if (nc == 2) {
+                val m1 = Matrix(); m1.setTranslate(-dx, -dy); layerDraw(c, p, tints?.get(0), m1, 0.6f)
+                val m2 = Matrix(); m2.setTranslate(dx, dy); layerDraw(c, p, tints?.get(1), m2, 0.6f)
+            } else for (k in 0 until nc) {
+                val ak = a.toFloat() + PIF + TAU * k / nc
+                val mx = Matrix(); mx.setTranslate(cos(ak) * d, sin(ak) * d)
+                layerDraw(c, p, tints?.get(k % 2), mx, 1.2f / nc)
+            }
             true
         },
-        clip = false,
+        colors = listOf(col("a", "Red copy", 0xFFFF3040), col("b", "Cyan copy", 0xFF20D8FF)), clip = false,
     )
 
     // ---- glitch ------------------------------------------------------------------------------------
@@ -538,14 +583,15 @@ fun GenReg.fifthFx() {
     // ---- warp & bend -------------------------------------------------------------------------------
     fx(
         ModType.TWIST_3D, "3D twist", D, "Twisted around its upright axis like a ribbon: the top turns one way, the bottom the other.",
-        listOf(f("amount", "Twist", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Twists", 1, 8, 1)),
+        listOf(f("amount", "Twist", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Twists", 1, 8, 1), ch("axis", "Twists around", 0, "Upright axis", "Level axis")),
         warp {
-            val bh = bounds.height().coerceAtLeast(1f); val k = amt * PIF * sin(TAU * sp * t)
+            val level = i("axis") == 1
+            val bh = (if (level) bounds.width() else bounds.height()).coerceAtLeast(1f); val k = amt * PIF * sin(TAU * sp * t)
             WarpFn { x, y, o ->
-                val a = k * (y - cy) / bh
+                val a = k * (if (level) x - cx else y - cy) / bh
                 val ca = cos(a)
                 if (abs(ca) < 0.06f) { o[2] = 0f; return@WarpFn }
-                o[0] = cx + (x - cx) / ca
+                if (level) o[1] = cy + (y - cy) / ca else o[0] = cx + (x - cx) / ca
                 o[3] = -(1f - abs(ca)) * 0.45f
             }
         },
@@ -553,14 +599,14 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.BLACK_HOLE, "Black hole", D, "Sucked into a swirling black hole at the anchor, and spat back out.",
-        listOf(amount(def = 0.7f), f("radius", "Reach", 0.2f, 2f, 1f, TrackHint.WIDTH), speed("Swallows", 1, 4, 1)),
+        listOf(amount(def = 0.7f), f("radius", "Reach", 0.2f, 2f, 1f, TrackHint.WIDTH), speed("Swallows", 1, 4, 1), f("swirl", "Swirl", -2f, 2f, 1f)),
         warp {
-            val rr = p("radius") * rad * 1.3f; val q = amt * pulse()
+            val rr = p("radius") * rad * 1.3f; val q = amt * pulse(); val swirl = p("swirl")
             WarpFn { x, y, o ->
                 val dx = x - cx; val dy = y - cy; val r = sqrt(dx * dx + dy * dy)
                 if (r < rr && r > 0.01f) {
                     val k = 1f - r / rr
-                    val th = q * 4f * k * k
+                    val th = q * 4f * k * k * swirl
                     val sc = 1f + q * 2f * k
                     val ca = cos(th); val sa = sin(th)
                     o[0] = cx + (dx * ca - dy * sa) * sc; o[1] = cy + (dx * sa + dy * ca) * sc
@@ -572,16 +618,18 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.PAPER_FOLD, "Paper fold", D, "Folds up like a paper fan or a map, then opens again (shaded in the creases).",
-        listOf(n("folds", "Panels", 2, 12, 6, TrackHint.PLAIN), amount("Fold", 0.7f), speed("Folds", 1, 6, 1)),
+        listOf(n("folds", "Panels", 2, 12, 6, TrackHint.PLAIN), amount("Fold", 0.7f), speed("Folds", 1, 6, 1), ch("axis", "Panels", 0, "Side by side", "Stacked")),
         warp {
             val np = i("folds"); val a = amt * pulse() * 1.35f; val ca = cos(a); val sa = sin(a)
-            val bw = bounds.width().coerceAtLeast(1f); val pw = bw / np
-            val left = cx - bw * ca / 2f
-            WarpFn { x, _, o ->
-                val local = (x - left) / (pw * ca)
+            val stacked = i("axis") == 1
+            val bw = (if (stacked) bounds.height() else bounds.width()).coerceAtLeast(1f); val pw = bw / np
+            val left = (if (stacked) cy else cx) - bw * ca / 2f
+            val start = if (stacked) bounds.top else bounds.left
+            WarpFn { x, y, o ->
+                val local = ((if (stacked) y else x) - left) / (pw * ca)
                 if (local < 0f || local >= np) { o[2] = 0f; return@WarpFn }
                 val k = floor(local); val f = local - k
-                o[0] = bounds.left + (k + f) * pw
+                o[if (stacked) 1 else 0] = start + (k + f) * pw
                 o[3] = (if (k.toInt() % 2 == 0) 0.2f else -0.3f) * sa
             }
         },
@@ -591,27 +639,40 @@ fun GenReg.fifthFx() {
     // ---- mirror & repeat ---------------------------------------------------------------------------
     fx(
         ModType.CLONE_RING, "Clone ring", D, "Small copies circling around the element.",
-        listOf(n("count", "Copies", 2, 12, 6, TrackHint.PLAIN), size("Copy size", 0.35f), f("radius", "Circle size", 0.3f, 2f, 1f, TrackHint.WIDTH), speed("Laps (±)", -4, 4, 1)),
+        listOf(n("count", "Copies", 2, 12, 6, TrackHint.PLAIN), size("Copy size", 0.35f), f("radius", "Circle size", 0.3f, 2f, 1f, TrackHint.WIDTH), speed("Laps (±)", -4, 4, 1), f("flat", "Flatten ring", 0f, 1f, 0f), b("turn", "Copies turn with the ring", false)),
         draw { c, p ->
             val nc = i("count"); val sc = 0.15f + p("size") * 0.6f; val rr = rad * p("radius")
-            for (k in 0 until nc) {
-                val a = TAU * (k / nc.toFloat() + sp * t)
-                val mx = Matrix(); mx.setScale(sc, sc, cx, cy); mx.postTranslate(rr * cos(a), rr * sin(a))
+            val flat = p("flat"); val ry = rr * (1f - flat); val turn = i("turn") == 1
+            fun copy(k: Int, a: Float) {
+                val mx = Matrix(); mx.setScale(sc, sc, cx, cy)
+                if (turn) mx.postRotate(a * 180f / PIF + 90f, cx, cy)
+                mx.postTranslate(rr * cos(a), ry * sin(a))
                 layerDraw(c, p, mx = mx)
             }
-            layerDraw(c, p); true
+            // a flattened ring goes round the element: the far half is drawn behind it
+            val front = ArrayList<Pair<Int, Float>>()
+            for (k in 0 until nc) {
+                val a = TAU * (k / nc.toFloat() + sp * t)
+                if (flat > 0f && sin(a) > 0f) front += k to a else copy(k, a)
+            }
+            layerDraw(c, p)
+            for ((k, a) in front) copy(k, a)
+            true
         },
         anchor = "Center", clip = false,
     )
     fx(
         ModType.STACK_COPIES, "Stacked copies", D, "A trail of tinted copies fanning out behind the element (Spreads: they slide out and back).",
-        listOf(n("count", "Copies", 1, 10, 4, TrackHint.PLAIN), f("distance", "Spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), ang(def = 135f), speed("Spreads", 0, 8, 1)),
+        listOf(n("count", "Copies", 1, 10, 4, TrackHint.PLAIN), f("distance", "Spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), ang(def = 135f), speed("Spreads", 0, 8, 1),
+            f("tint", "Tint", 0f, 1f, 0.85f), f("hueStep", "Hue step", -0.25f, 0.25f, 0.08f), f("shrink", "Shrink", -0.15f, 0.15f, 0f)),
         draw { c, p ->
             val nc = i("count"); val d = p("distance") * 0.06f * u * (if (sp == 0) 1f else pulse())
             val a = Math.toRadians(p("angle").toDouble()); val dx = cos(a).toFloat() * d; val dy = sin(a).toFloat() * d
             for (k in nc downTo 1) {
-                val mx = Matrix(); mx.setTranslate(dx * k, dy * k)
-                layerDraw(c, p, tintCm(fromHsv(fr(hsv(col("color"), FloatArray(3))[0] + k * 0.08f), 0.8f, 1f), 0.85f), mx, 1f - k / (nc + 1.5f))
+                val mx = Matrix(); val shrink = p("shrink")
+                if (shrink == 0f) mx.setTranslate(dx * k, dy * k)
+                else { val s = (1f - shrink * k).coerceAtLeast(0.05f); mx.setScale(s, s, cx, cy); mx.postTranslate(dx * k, dy * k) }
+                layerDraw(c, p, tintCm(fromHsv(fr(hsv(col("color"), FloatArray(3))[0] + k * p("hueStep")), 0.8f, 1f), p("tint")), mx, 1f - k / (nc + 1.5f))
             }
             layerDraw(c, p); true
         },
@@ -621,36 +682,43 @@ fun GenReg.fifthFx() {
     // ---- transitions -------------------------------------------------------------------------------
     fx(
         ModType.CLOCK_WIPE, "Clock wipe", T, "Revealed by a hand sweeping around like a clock, then hidden the same way.",
-        reveal(soft(), ang("start", "Start angle", 0f), ch("way", "Hand turns", 0, "Clockwise", "Counter-clockwise", "Both ways")),
+        reveal(soft(), ang("start", "Start angle", 0f), ch("way", "Hand turns", 0, "Clockwise", "Counter-clockwise", "Both ways"), n("hands", "Hands", 1, 6, 1, TrackHint.PLAIN)),
         wipe5 { f, s ->
-            val start = p("start") / 360f; val way = i("way")
+            val start = p("start") / 360f; val way = i("way"); val hands = i("hands")
             MaskFn { x, y ->
                 var a = fr(turnsOf(y - cy, x - cx) + 0.25f - start)
                 val r = max(1f, sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)))
                 if (way == 1) a = 1f - a
-                if (way == 2) sm(-s, s, (f - min(a, 1f - a) * 2f) * TAU * r * 0.5f) else sm(-s, s, (f - a) * TAU * r)
+                if (hands > 1) a = fr(a * hands)
+                if (way == 2) sm(-s, s, (f - min(a, 1f - a) * 2f) * TAU * r * 0.5f / hands) else sm(-s, s, (f - a) * TAU * r / hands)
             }
         },
         anchor = "Center",
     )
     fx(
         ModType.BLINDS, "Venetian blinds", T, "Slats turn open to show the element, then close again.",
-        reveal(n("slats", "Slats", 2, 48, 8, TrackHint.PLAIN), ch("dir", "Slats", 0, "Across", "Upright", "Diagonal")),
+        reveal(n("slats", "Slats", 2, 48, 8, TrackHint.PLAIN), ch("dir", "Slats", 0, "Across", "Upright", "Diagonal"), ch("open", "Slats open", 0, "From one side", "From the middle")),
         wipe5 { f, _ ->
-            val ns = i("slats"); val dir = i("dir"); val vert = dir == 1; val diag = dir == 2
+            val ns = i("slats"); val dir = i("dir"); val middle = i("open") == 1; val vert = dir == 1; val diag = dir == 2
             val st = (if (diag) (bounds.width() + bounds.height()) * 0.70710678f else if (vert) bounds.width() else bounds.height()) / ns
             val o0 = if (diag) (bounds.left + bounds.top) * 0.70710678f else if (vert) bounds.left else bounds.top
-            MaskFn { x, y -> if (fr(((if (diag) (x + y) * 0.70710678f else if (vert) x else y) - o0) / st.coerceAtLeast(1f)) < f) 1f else 0f }
+            MaskFn { x, y ->
+                val v = fr(((if (diag) (x + y) * 0.70710678f else if (vert) x else y) - o0) / st.coerceAtLeast(1f))
+                if ((if (middle) abs(v - 0.5f) * 2f else v) < f) 1f else 0f
+            }
         },
     )
     fx(
         ModType.CIRCLE_WIPE, "Shape wipe", T, "A shape opening from the anchor to show the element, then closing.",
-        reveal(soft(), ch("shape", "Shape", 0, "Circle", "Square", "Hexagon", "Triangle", "Flower")),
+        reveal(soft(), ch("shape", "Shape", 0, "Circle", "Square", "Hexagon", "Triangle", "Flower"), ang("turn", "Turn", 0f), f("stretch", "Stretch", -1f, 1f, 0f)),
         wipe5 { f, s ->
             val r = f * rad * 1.8f
             val shape = i("shape")
+            val rot = p("turn") * PIF / 180f; val rc = cos(rot); val rs = sin(rot); val st = p("stretch")
+            val kx = 1f / (1f + max(0f, st)); val ky = 1f / (1f + max(0f, -st))
             MaskFn { x, y ->
-                val dx = x - cx; val dy = y - cy
+                val qx = (x - cx) * kx; val qy = (y - cy) * ky
+                val dx = qx * rc + qy * rs; val dy = qy * rc - qx * rs
                 val d = when (shape) {
                     1 -> max(abs(dx), abs(dy))
                     2 -> max(abs(dx) * 0.8660254f + abs(dy) * 0.5f, abs(dy))
@@ -665,13 +733,23 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.PIXEL_SCATTER, "Pixel scatter", T, "Flies together from scattered blocks, then scatters again.",
-        reveal(size("Block size", 0.2f), f("spread", "Spread", 0f, 1f, 0.6f, TrackHint.WIDTH), seed()),
+        reveal(size("Block size", 0.2f), f("spread", "Spread", 0f, 1f, 0.6f, TrackHint.WIDTH), seed(), ch("way", "Blocks fly", 0, "Every way", "Up and down", "Sideways", "From the middle")),
         warp {
-            val f = rev.first; val bs = (1f + p("size") * 0.05f * u); val spread = (1f - f) * (1f - f) * rad * (0.3f + p("spread") * 2f)
+            val way = i("way"); val f = rev.first; val bs = (1f + p("size") * 0.05f * u); val spread = (1f - f) * (1f - f) * rad * (0.3f + p("spread") * 2f)
             if (f >= 0.999f) null else WarpFn { x, y, o ->
                 val ix = floor(x / bs).toInt(); val iy = floor(y / bs).toInt()
                 val a = TAU * hash(ix, iy, 1)
-                o[0] = x + cos(a) * spread * hash(ix, iy, 2); o[1] = y + sin(a) * spread * hash(ix, iy, 2)
+                var ux = cos(a); var uy = sin(a)
+                when (way) {
+                    1 -> { ux = 0f; uy = if (uy < 0f) -1f else 1f }
+                    2 -> { uy = 0f; ux = if (ux < 0f) -1f else 1f }
+                    3 -> {
+                        // the block is read from nearer the middle, so it shows farther out
+                        val mx = cx - (ix + 0.5f) * bs; val my = cy - (iy + 0.5f) * bs
+                        val l = sqrt(mx * mx + my * my).coerceAtLeast(1f); ux = mx / l; uy = my / l
+                    }
+                }
+                o[0] = x + ux * spread * hash(ix, iy, 2); o[1] = y + uy * spread * hash(ix, iy, 2)
                 o[2] = sm(0f, 0.6f, f + hash(ix, iy, 3) * 0.3f)
             }
         },
@@ -681,28 +759,34 @@ fun GenReg.fifthFx() {
     // ---- camera ------------------------------------------------------------------------------------
     fx(
         ModType.BEAT_ZOOM, "Beat zoom", K, "Punches in on every beat and eases back out, like a music video.",
-        listOf(amount("Punch", 0.5f), speed("Beats / loop", 1, 16, 4)),
+        listOf(amount("Punch", 0.5f), speed("Beats / loop", 1, 16, 4), f("twist", "Twist", -30f, 30f, 0f, TrackHint.ANGLE, "%.0f°"), f("snap", "Snap back", 2f, 20f, 7f)),
         warp {
-            val kick = exp(-fr(n * t) * 7f); val z = 1f + amt * 0.3f * kick
-            WarpFn { x, y, o -> o[0] = cx + (x - cx) / z; o[1] = cy + (y - cy) / z }
+            val kick = exp(-fr(n * t) * p("snap")); val z = 1f + amt * 0.3f * kick
+            val th = p("twist") * PIF / 180f * kick; val tc = cos(th); val ts = sin(th)
+            WarpFn { x, y, o ->
+                val dx = x - cx; val dy = y - cy
+                o[0] = cx + (dx * tc - dy * ts) / z; o[1] = cy + (dx * ts + dy * tc) / z
+            }
         },
         anchor = "Center", clip = false,
     )
     fx(
         ModType.BINOCULARS, "Binoculars", K, "Looking through binoculars: two round views, black around them, swaying a little.",
-        listOf(size("View size", 0.55f), amount("Darkness", 1f, TrackHint.OPACITY), speed("Sways", 0, 4, 1)),
+        listOf(size("View size", 0.55f), amount("Darkness", 1f, TrackHint.OPACITY), speed("Sways", 0, 4, 1), f("gap", "Lens spacing", 0f, 1.4f, 0.7f, TrackHint.WIDTH)),
         k = field(220) {
             val fr0 = frame; val r = fr0.width() * (0.2f + p("size") * 0.2f)
             val sx = if (sp == 0) 0f else fr0.width() * 0.04f * osc(sp); val sy = if (sp == 0) 0f else fr0.height() * 0.03f * osc(sp, 0.25f)
             val y0 = fr0.centerY() + sy
-            val x1 = fr0.centerX() - r * 0.7f + sx; val x2 = fr0.centerX() + r * 0.7f + sx
+            val gap = p("gap")
+            val x1 = fr0.centerX() - r * gap + sx; val x2 = fr0.centerX() + r * gap + sx
+            val around = col("color") and 0xFFFFFF
             val soft = r * 0.06f
             FieldFn { x, y ->
                 val d = min(sqrt((x - x1) * (x - x1) + (y - y0) * (y - y0)), sqrt((x - x2) * (x - x2) + (y - y0) * (y - y0)))
-                ((sm(r - soft, r + soft, d) * amt * 255).toInt() shl 24)
+                ((sm(r - soft, r + soft, d) * amt * 255).toInt() shl 24) or around
             }
         },
-        blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Around", 0xFF000000)), blend = ModBlend.OVER, clip = false,
     )
 
     // ---- decals ------------------------------------------------------------------------------------
@@ -726,13 +810,16 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.HEART_EYES, "Heart eyes", R, "Two big hearts over the eyes, beating.",
-        listOf(size("Heart size", 0.4f), f("gap", "Eye distance", 0f, 1f, 0.45f, TrackHint.WIDTH), speed("Beats", 0, 8, 2)),
+        listOf(size("Heart size", 0.4f), f("gap", "Eye distance", 0f, 1f, 0.45f, TrackHint.WIDTH), speed("Beats", 0, 8, 2), ch("shape", "Eyes", 0, "Hearts", "Stars", "Rings")),
         draw { c, p ->
             val e = anchorAt(0.5f, 0.38f); val s = rad * (0.08f + p("size") * 0.2f) * (if (sp == 0) 1f else 1f + 0.18f * pulse())
-            val g = bounds.width() * (0.1f + p("gap") * 0.3f); val path = Path()
+            val g = bounds.width() * (0.1f + p("gap") * 0.3f); val path = Path(); val shape = i("shape")
             for (side in listOf(-1f, 1f)) {
-                heart(path, e.x + side * g, e.y, s)
-                fill(p, col("color")); c.drawPath(path, p)
+                when (shape) {
+                    1 -> { star(path, e.x + side * g, e.y, s * 1.2f, 5, 0.5f); fill(p, col("color")); c.drawPath(path, p) }
+                    2 -> for (k in 0..2) { stroke(p, col("color"), s * 0.18f); c.drawCircle(e.x + side * g, e.y, s * (1f - 0.33f * k), p) }
+                    else -> { heart(path, e.x + side * g, e.y, s); fill(p, col("color")); c.drawPath(path, p) }
+                }
                 fill(p, 0xAAFFFFFF.toInt()); c.drawCircle(e.x + side * g - s * 0.45f, e.y - s * 0.4f, s * 0.15f, p)
             }
             true
@@ -741,12 +828,12 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.SLEEPY_ZZZ, "Sleepy Zzz", R, "Z's drifting up from the head, growing and fading.",
-        listOf(n("count", "Z's", 1, 6, 3, TrackHint.PLAIN), size("Size", 0.4f), speed("Rises / loop", 1, 4, 1)),
+        listOf(n("count", "Z's", 1, 6, 3, TrackHint.PLAIN), size("Size", 0.4f), speed("Rises / loop", 1, 4, 1), f("drift", "Drift sideways", -2f, 2f, 1f)),
         draw { c, p ->
             val hd = anchorAt(0.7f, 0.05f); val s = rad * (0.1f + p("size") * 0.3f); val nz = i("count")
             for (k in 0 until nz) {
                 val q = fr(sp * t + k / nz.toFloat())
-                text(c, p, "Z", hd.x + q * s * 1.6f + s * 0.2f * sin(TAU * q), hd.y - q * s * 2.2f, s * (0.5f + q * 0.7f), fade(col("color"), sin(PIF * q)), fade(0xFF1A1A2E.toInt(), sin(PIF * q)))
+                text(c, p, "Z", hd.x + q * s * 1.6f * p("drift") + s * 0.2f * sin(TAU * q), hd.y - q * s * 2.2f, s * (0.5f + q * 0.7f), fade(col("color"), sin(PIF * q)), fade(0xFF1A1A2E.toInt(), sin(PIF * q)))
             }
             true
         },
@@ -754,7 +841,7 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.MUSIC_NOTES, "Music notes", R, "Little music notes bobbing up and away, as if singing or humming.",
-        listOf(n("count", "Notes", 1, 10, 4, TrackHint.PLAIN), size("Size", 0.4f), speed("Rises / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Notes", 1, 10, 4, TrackHint.PLAIN), size("Size", 0.4f), speed("Rises / loop", 1, 4, 1), seed(), ch("look", "Note colors", 0, "Many colors", "One color")),
         draw { c, p ->
             val src = anchorAt(0.65f, 0.3f); val s = rad * (0.1f + p("size") * 0.25f); val nn = i("count")
             val notes = arrayOf("♪", "♫", "♬")
@@ -762,24 +849,36 @@ fun GenReg.fifthFx() {
                 val q = fr(sp * t + k / nn.toFloat())
                 val x = src.x + q * s * (1.5f + hash(k, 1)) + s * 0.3f * sin(TAU * (2 * q + hash(k, 2)))
                 val y = src.y - q * s * 3f
-                val cc = fromHsv(hash(k, 3), 0.6f, 1f)
+                val cc = if (i("look") == 1) col("color") else fromHsv(hash(k, 3), 0.6f, 1f)
                 text(c, p, notes[k % 3], x, y, s * (0.7f + 0.3f * q), fade(cc, sin(PIF * q)), fade(0xFF202020.toInt(), sin(PIF * q) * 0.8f))
             }
             true
         },
-        blend = ModBlend.OVER, clip = false, anchor = "Mouth",
+        colors = listOf(col("color", "Notes", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false, anchor = "Mouth",
     )
     fx(
         ModType.PARTY_HAT, "Party hat", R, "A striped party hat with a pompom on top of the head, wobbling.",
-        listOf(size("Hat size", 0.4f), ang("tilt", "Tilt", 12f), speed("Wobbles", 0, 8, 2), lineW(), lineSoft()),
+        listOf(size("Hat size", 0.4f), ang("tilt", "Tilt", 12f), speed("Wobbles", 0, 8, 2), lineW(), lineSoft(), ch("pattern", "Pattern", 0, "Stripes", "Dots", "Bands")),
         draw { c, p ->
             val hd = anchorAt(0.5f, 0.03f); val s = rad * (0.2f + p("size") * 0.4f)
             c.save(); c.rotate(p("tilt") + (if (sp == 0) 0f else 6f * osc(sp)), hd.x, hd.y)
             val path = Path(); path.moveTo(hd.x - s * 0.45f, hd.y); path.lineTo(hd.x, hd.y - s * 1.2f); path.lineTo(hd.x + s * 0.45f, hd.y); path.close()
             fill(p, col("a")); c.drawPath(path, p)
             c.save(); c.clipPath(path)
-            stroke(p, col("b"), s * 0.12f)
-            for (k in -3..3) c.drawLine(hd.x + k * s * 0.3f - s * 0.5f, hd.y + s * 0.1f, hd.x + k * s * 0.3f + s * 0.5f, hd.y - s * 1.3f, p)
+            when (i("pattern")) {
+                1 -> {
+                    fill(p, col("b"))
+                    for (row in 0..4) for (k in -2..2) c.drawCircle(hd.x + (k + 0.5f * (row % 2)) * s * 0.27f, hd.y - s * (0.12f + 0.24f * row), s * 0.065f, p)
+                }
+                2 -> {
+                    stroke(p, col("b"), s * 0.1f)
+                    for (k in 0..3) c.drawLine(hd.x - s, hd.y - s * (0.14f + 0.3f * k), hd.x + s, hd.y - s * (0.14f + 0.3f * k), p)
+                }
+                else -> {
+                    stroke(p, col("b"), s * 0.12f)
+                    for (k in -3..3) c.drawLine(hd.x + k * s * 0.3f - s * 0.5f, hd.y + s * 0.1f, hd.x + k * s * 0.3f + s * 0.5f, hd.y - s * 1.3f, p)
+                }
+            }
             c.restore()
             fill(p, 0xFFFFFFFF.toInt()); c.drawCircle(hd.x, hd.y - s * 1.2f, s * 0.13f, p)
             stroke(p, 0x40000000, s * 0.03f); c.drawPath(path, p)
@@ -808,13 +907,14 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.TYPING_DOTS, "Typing dots", R, "A chat bubble with three dots bouncing, as if someone is typing…",
-        listOf(size("Bubble size", 0.4f), speed("Bounces", 1, 8, 2)),
+        listOf(size("Bubble size", 0.4f), speed("Bounces", 1, 8, 2), n("dots", "Dots", 2, 6, 3, TrackHint.PLAIN)),
         draw { c, p ->
             val hd = anchorAt(0.85f, 0f); val s = rad * (0.2f + p("size") * 0.4f)
-            val r = RectF(hd.x - s * 0.1f, hd.y - s * 0.7f, hd.x + s * 1.1f, hd.y - s * 0.15f)
+            val nd = i("dots")
+            val r = RectF(hd.x - s * 0.1f, hd.y - s * 0.7f, hd.x + s * 1.1f + s * 0.3f * (nd - 3), hd.y - s * 0.15f)
             fill(p, col("fill")); c.drawRoundRect(r, s * 0.28f, s * 0.28f, p)
             c.drawCircle(hd.x - s * 0.08f, hd.y - s * 0.08f, s * 0.07f, p)
-            for (k in 0 until 3) {
+            for (k in 0 until nd) {
                 val ph = fr(sp * t - k * 0.15f)
                 val up = bump01(ph, 0f, 0.3f)
                 fill(p, mix(col("dot"), 0xFFFFFFFF.toInt(), 0.35f * (1f - up)))
@@ -826,7 +926,7 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.LIKE_POPS, "Like pops", R, "Little hearts with a +1 popping up and floating away, like on a live stream.",
-        listOf(n("count", "Likes", 1, 12, 5, TrackHint.PLAIN), size("Size", 0.35f), speed("Rises / loop", 1, 4, 1), seed()),
+        listOf(n("count", "Likes", 1, 12, 5, TrackHint.PLAIN), size("Size", 0.35f), speed("Rises / loop", 1, 4, 1), seed(), ch("shape", "Icons", 0, "Hearts", "Stars", "Dots"), b("plus", "Show +1", true)),
         draw { c, p ->
             val src = anchorAt(0.85f, 0.85f); val s = rad * (0.06f + p("size") * 0.15f); val path = Path()
             for (k in 0 until i("count")) {
@@ -835,8 +935,13 @@ fun GenReg.fifthFx() {
                 val y = src.y - q * rad * 1.2f
                 val sc = s * (if (q < 0.1f) q / 0.1f else 1f)
                 val a = if (q > 0.7f) (1f - q) / 0.3f else 1f
-                heart(path, x, y, sc); fill(p, fade(fromHsv(0.95f + hash(k, 3) * 0.12f, 0.8f, 1f), a)); c.drawPath(path, p)
-                if (k % 3 == 0) text(c, p, "+1", x + sc * 1.6f, y - sc, sc * 1.1f, fade(-1, a), fade(0xFF000000.toInt(), a * 0.6f))
+                when (i("shape")) {
+                    1 -> star(path, x, y, sc * 1.2f, 5, 0.5f)
+                    2 -> { path.reset(); path.addCircle(x, y, sc * 0.9f, Path.Direction.CW) }
+                    else -> heart(path, x, y, sc)
+                }
+                fill(p, fade(fromHsv(0.95f + hash(k, 3) * 0.12f, 0.8f, 1f), a)); c.drawPath(path, p)
+                if (k % 3 == 0 && i("plus") == 1) text(c, p, "+1", x + sc * 1.6f, y - sc, sc * 1.1f, fade(-1, a), fade(0xFF000000.toInt(), a * 0.6f))
             }
             true
         },
@@ -846,14 +951,14 @@ fun GenReg.fifthFx() {
     // ---- meme --------------------------------------------------------------------------------------
     fx(
         ModType.SUBTITLES, "Subtitles", M, "Movie subtitles at the bottom of the frame, typed in word by word.",
-        listOf(size("Text size", 0.4f), b("box", "Dark box", false), speed("Times / loop", 1, 4, 1)),
+        listOf(size("Text size", 0.4f), b("box", "Dark box", false), speed("Times / loop", 1, 4, 1), f("lift", "Raise", 0f, 1f, 0f, TrackHint.HEIGHT)),
         draw { c, p ->
             val words = m.text.split(' ').filter { it.isNotEmpty() }
             if (words.isEmpty()) return@draw false
             val q = fr(sp * t); val shown = (words.size * min(1f, q / 0.6f)).toInt().coerceIn(1, words.size)
             val line = words.take(shown).joinToString(" ")
             val fr0 = frame; val ts = fr0.width() * (0.035f + p("size") * 0.05f)
-            val y = fr0.bottom - ts * 1.3f
+            val y = fr0.bottom - ts * 1.3f - p("lift") * (fr0.height() - ts * 2.6f)
             if (i("box") == 1) {
                 p.reset(); p.textSize = ts; p.typeface = android.graphics.Typeface.DEFAULT_BOLD
                 val tw = p.measureText(line)
@@ -866,7 +971,7 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.HEALTH_BAR, "Health bar", M, "A game health bar over the head that drains and refills.",
-        listOf(size("Bar size", 0.5f), f("low", "Lowest", 0f, 1f, 0.15f, TrackHint.WIDTH), speed("Drains", 1, 4, 1)),
+        listOf(size("Bar size", 0.5f), f("low", "Lowest", 0f, 1f, 0.15f, TrackHint.WIDTH), speed("Drains", 1, 4, 1), n("parts", "Segments", 1, 10, 1, TrackHint.PLAIN)),
         draw { c, p ->
             val hd = anchorAt(0.5f, 0f); val bw = rad * (0.6f + p("size") * 1.2f); val bh = bw * 0.12f
             val hp = lerp(1f, p("low"), sin(PIF * fr(sp * t)).let { it * it })
@@ -874,6 +979,11 @@ fun GenReg.fifthFx() {
             fill(p, 0xDD202024.toInt()); c.drawRoundRect(r, bh * 0.3f, bh * 0.3f, p)
             val fillC = if (hp > 0.5f) mix(0xFFFFD23F.toInt(), 0xFF3DDC5A.toInt(), (hp - 0.5f) * 2f) else mix(0xFFFF3B30.toInt(), 0xFFFFD23F.toInt(), hp * 2f)
             fill(p, fillC); c.drawRoundRect(RectF(r.left + bh * 0.15f, r.top + bh * 0.15f, r.left + bh * 0.15f + (r.width() - bh * 0.3f) * hp, r.bottom - bh * 0.15f), bh * 0.2f, bh * 0.2f, p)
+            val parts = i("parts")
+            for (k in 1 until parts) {
+                val x = r.left + r.width() * k / parts
+                fill(p, 0xDD202024.toInt()); c.drawRect(x - bh * 0.09f, r.top, x + bh * 0.09f, r.bottom, p)
+            }
             text(c, p, "HP", r.left - bh * 1.1f, r.centerY(), bh * 1.1f, -1, 0xFF000000.toInt())
             true
         },
@@ -883,29 +993,34 @@ fun GenReg.fifthFx() {
     // ---- frame-filling (Backgrounds tab) -----------------------------------------------------------
     fx(
         ModType.AURORA_SKY, "Northern lights", O, "Curtains of green and violet light waving across the sky, behind the element.",
-        listOf(amount(def = 0.8f), f("height", "Height", 0f, 1f, 0.3f, TrackHint.HEIGHT), speed("Waves", 1, 4, 1)),
+        listOf(amount(def = 0.8f), f("height", "Height", 0f, 1f, 0.3f, TrackHint.HEIGHT), speed("Waves", 1, 4, 1), n("bands", "Curtains", 1, 3, 1, TrackHint.PLAIN)),
         k = field(140) {
             val fr0 = frame; val fw = fr0.width().coerceAtLeast(1f); val fh = fr0.height().coerceAtLeast(1f)
-            val c1 = col("a"); val c2 = col("b"); val hy = 0.15f + p("height") * 0.5f
+            val c1 = col("a"); val c2 = col("b"); val hy = 0.15f + p("height") * 0.5f; val bands = i("bands")
             FieldFn { x, y ->
                 val nx = (x - fr0.left) / fw; val ny = (y - fr0.top) / fh
-                val wave = hy + 0.08f * sin(TAU * (nx * 1.5f + sp * t)) + 0.04f * sin(TAU * (nx * 3.7f - sp * t))
-                val band = exp(-((ny - wave) / 0.14f).let { it * it }) * (0.55f + 0.45f * loopNoise(nx * 6f, 0f, sp))
-                val curtain = 0.6f + 0.4f * sin(TAU * (nx * 9f + 0.3f * sin(TAU * sp * t)))
-                val k = cl(band * curtain * amt)
-                withA(mix(c1, c2, cl((wave - ny) * 4f + 0.5f)), (k * 255).toInt())
+                var best = 0f; var tone = 0f
+                for (j in 0 until bands) {
+                    val ph = j * 0.37f
+                    val wave = hy + j * 0.2f + 0.08f * sin(TAU * (nx * 1.5f + ph + sp * t)) + 0.04f * sin(TAU * (nx * 3.7f + ph - sp * t))
+                    val band = exp(-((ny - wave) / 0.14f).let { it * it }) * (0.55f + 0.45f * loopNoise(nx * 6f, j * 3f, sp))
+                    val curtain = 0.6f + 0.4f * sin(TAU * (nx * 9f + ph + 0.3f * sin(TAU * sp * t)))
+                    val k = cl(band * curtain * amt)
+                    if (j == 0 || k > best) { best = k; tone = cl((wave - ny) * 4f + 0.5f) }
+                }
+                withA(mix(c1, c2, tone), (best * 255).toInt())
             }
         },
         colors = listOf(col("a", "Lower", 0xFF3DFFA8), col("b", "Upper", 0xFFA05CFF)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
         ModType.MONEY_RAIN, "Money rain", O, "Bank notes fluttering down all over.",
-        listOf(n("count", "Notes", 3, 80, 20, TrackHint.PLAIN), size("Note size", 0.35f), speed("Falls / loop", 1, 6, 1), seed(), lineW(), lineSoft()),
+        listOf(n("count", "Notes", 3, 80, 20, TrackHint.PLAIN), size("Note size", 0.35f), speed("Falls / loop", 1, 6, 1), seed(), lineW(), lineSoft(), f("wind", "Wind", -1f, 1f, 0f)),
         draw { c, p ->
-            val fr0 = frame; val s = (0.02f + p("size") * 0.05f) * u
+            val fr0 = frame; val s = (0.02f + p("size") * 0.05f) * u; val wind = p("wind") * fr0.width() * 0.6f
             for (k in 0 until i("count")) {
                 val y = fr0.top - s * 2 + fr(sp * t + hash(k, 1)) * (fr0.height() + s * 4)
-                val x = fr0.left + hash(k, 2) * fr0.width() + s * 1.5f * osc(1 + k % 2, hash(k, 3))
+                val x = fr0.left + hash(k, 2) * fr0.width() + s * 1.5f * osc(1 + k % 2, hash(k, 3)) + wind * (fr(sp * t + hash(k, 1)) - 0.5f)
                 val flip = cos(TAU * ((1 + k % 3) * t + hash(k, 4)))
                 c.save(); c.rotate(360f * hash(k, 5) + 30f * osc(1, hash(k, 6)), x, y); c.scale(1f, 0.25f + 0.75f * abs(flip), x, y)
                 val r = RectF(x - s, y - s * 0.5f, x + s, y + s * 0.5f)
@@ -920,16 +1035,17 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.STREAMERS, "Streamers", O, "Curly party streamers twirling down.",
-        listOf(n("count", "Streamers", 2, 30, 10, TrackHint.PLAIN), size("Length", 0.4f), speed("Falls / loop", 1, 6, 1), seed(), lineW(), lineSoft()),
+        listOf(n("count", "Streamers", 2, 30, 10, TrackHint.PLAIN), size("Length", 0.4f), speed("Falls / loop", 1, 6, 1), seed(), lineW(), lineSoft(), f("curl", "Curl", 0f, 3f, 1f), ch("way", "Move", 0, "Fall", "Rise")),
         draw { c, p ->
-            val fr0 = frame; val len = (0.06f + p("size") * 0.15f) * u; val path = Path()
+            val fr0 = frame; val len = (0.06f + p("size") * 0.15f) * u; val path = Path(); val curl = p("curl"); val rise = i("way") == 1
             for (k in 0 until i("count")) {
-                val y0 = fr0.top - len + fr(sp * t + hash(k, 1)) * (fr0.height() + len * 2)
+                val q0 = fr(sp * t + hash(k, 1))
+                val y0 = fr0.top - len + (if (rise) 1f - q0 else q0) * (fr0.height() + len * 2)
                 val x0 = fr0.left + hash(k, 2) * fr0.width()
                 path.reset(); path.moveTo(x0, y0)
                 for (j in 1..16) {
                     val q = j / 16f
-                    path.lineTo(x0 + len * 0.18f * sin(TAU * (q * 2.5f + (1 + k % 3) * t + hash(k, 3))), y0 - q * len)
+                    path.lineTo(x0 + len * 0.18f * curl * sin(TAU * (q * 2.5f + (1 + k % 3) * t + hash(k, 3))), y0 - q * len)
                 }
                 stroke(p, fromHsv(hash(k, 4), 0.75f, 1f), max(1f, u * 0.006f)); c.drawPath(path, p)
             }
@@ -939,9 +1055,14 @@ fun GenReg.fifthFx() {
     )
     fx(
         ModType.FILM_STRIP, "Film strip", O, "Film edges with sprocket holes running down both sides of the frame.",
-        listOf(size("Border width", 0.3f), speed("Runs (±)", -8, 8, 2)),
+        listOf(size("Border width", 0.3f), speed("Runs (±)", -8, 8, 2), ch("sides", "Edges", 0, "Left and right", "Top and bottom")),
         draw { c, p ->
-            val fr0 = frame; val bw = fr0.width() * (0.05f + p("size") * 0.08f)
+            // top and bottom: the same drawing with x and y swapped
+            val flip = i("sides") == 1
+            val fr0 = if (flip) RectF(frame.top, frame.left, frame.bottom, frame.right) else frame
+            val bw = fr0.width() * (0.05f + p("size") * 0.08f)
+            c.save()
+            if (flip) c.concat(Matrix().apply { setValues(floatArrayOf(0f, 1f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)) })
             fill(p, col("color"))
             c.drawRect(fr0.left, fr0.top, fr0.left + bw, fr0.bottom, p); c.drawRect(fr0.right - bw, fr0.top, fr0.right, fr0.bottom, p)
             val hole = bw * 0.5f; val pitch = hole * 1.8f
@@ -953,7 +1074,7 @@ fun GenReg.fifthFx() {
                 val y = fr0.top + k * pitch + off
                 for (xx in listOf(fr0.left + bw / 2f, fr0.right - bw / 2f)) c.drawRoundRect(xx - hole / 2f, y, xx + hole / 2f, y + hole * 0.75f, hole * 0.15f, hole * 0.15f, p)
             }
-            true
+            c.restore(); true
         },
         colors = listOf(col("color", "Film", 0xFF141414)), blend = ModBlend.OVER, clip = false,
     )

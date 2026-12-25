@@ -236,24 +236,32 @@ $body""", HELP) { g ->
     float a = fract(turnsOf(y - ctr.y, x - ctr.x) + 0.25 - B.x);
     float r = max(1.0, length(float2(x, y) - ctr));
     if (B.y > 0.5 && B.y < 1.5) a = 1.0 - a;
-    if (B.y > 1.5) return sm(-s, s, (f - min(a, 1.0 - a) * 2.0) * T * r * 0.5);
-    return sm(-s, s, (f - a) * T * r);""") { g -> f4("B", g.p("start") / 360f, g.i("way").toFloat()) },
+    if (B.z > 1.5) a = fract(a * B.z);
+    if (B.y > 1.5) return sm(-s, s, (f - min(a, 1.0 - a) * 2.0) * T * r * 0.5 / B.z);
+    return sm(-s, s, (f - a) * T * r / B.z);""") { g -> f4("B", g.p("start") / 360f, g.i("way").toFloat(), g.i("hands").coerceAtLeast(1).toFloat()) },
         ModType.BLINDS to wipe("""
     float v = B.x > 1.5 ? (x + y) * 0.70710678 : (B.x > 0.5 ? x : y);
-    return fract((v - B.z) / B.y) < f ? 1.0 : 0.0;""") { g ->
+    float q = fract((v - B.z) / B.y);
+    if (B.w > 0.5) q = abs(q - 0.5) * 2.0;
+    return q < f ? 1.0 : 0.0;""") { g ->
             val dir = g.i("dir"); val vert = dir == 1; val diag = dir == 2
             val span = if (diag) (g.bounds.width() + g.bounds.height()) * 0.70710678f else if (vert) g.bounds.width() else g.bounds.height()
             val from = if (diag) (g.bounds.left + g.bounds.top) * 0.70710678f else if (vert) g.bounds.left else g.bounds.top
-            f4("B", dir.toFloat(), (span / g.i("slats")).coerceAtLeast(1f), from)
+            f4("B", dir.toFloat(), (span / g.i("slats")).coerceAtLeast(1f), from, g.i("open").toFloat())
         },
         ModType.CIRCLE_WIPE to wipe("""
-    float2 q = float2(x, y) - ctr;
+    float2 p0 = (float2(x, y) - ctr) * C.zw;
+    float2 q = float2(p0.x * C.x + p0.y * C.y, p0.y * C.x - p0.x * C.y);
     float d = length(q);
     if (B.x > 0.5 && B.x < 1.5) d = max(abs(q.x), abs(q.y));
     else if (B.x > 1.5 && B.x < 2.5) d = max(abs(q.x) * 0.8660254 + abs(q.y) * 0.5, abs(q.y));
     else if (B.x > 2.5 && B.x < 3.5) d = max(q.y, 0.8660254 * abs(q.x) - 0.5 * q.y);
     else if (B.x > 3.5) d = d / (0.8 + 0.2 * abs(cos(turnsOf(q.y, q.x) * T * 3.0)));
-    return sm(-s, s, f * rad * 1.8 - d);""") { g -> f4("B", g.i("shape").toFloat()) },
+    return sm(-s, s, f * rad * 1.8 - d);""") { g ->
+            f4("B", g.i("shape").toFloat())
+            val rot = g.p("turn") * PIF / 180f; val st = g.p("stretch")
+            f4("C", cos(rot), sin(rot), 1f / (1f + max(0f, st)), 1f / (1f + max(0f, -st)))
+        },
 
         // ---- GenFxTransition ----
         ModType.HEART_WIPE to wipe("""

@@ -122,6 +122,7 @@ internal val lightVariants: List<FxFamily> = listOf(
         v("Tesla arcs", TESLA_ARCS),
         v("Holy", GOD_RAYS, "rays" to 24, "length" to 1.0f, "width" to 0.7f),
         v("Comic burst", SUNBURST, "rays" to 28, "size" to 1.0f, "amount" to 1.0f),
+        v("Swirl burst", SUNBURST, "swirl" to 0.7f, "two" to 1),
     ),
     family(
         AURORA_BACKLIGHT,

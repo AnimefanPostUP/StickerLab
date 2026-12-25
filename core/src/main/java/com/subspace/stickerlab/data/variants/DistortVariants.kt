@@ -139,6 +139,7 @@ internal val distortVariants: List<FxFamily> = listOf(
     family(
         TWIST_3D,
         v("Ribbon twist", RIBBON_TWIST),
+        v("Sideways twist", TWIST_3D, "axis" to 1),
         v("Twist bands", TWIST_BANDS),
         v("Spinning strips", SPINNING_STRIPS),
         v("Barber pole", BARBER_TWIST),
@@ -146,6 +147,7 @@ internal val distortVariants: List<FxFamily> = listOf(
     family(
         PAPER_FOLD,
         v("Accordion", ACCORDION_FOLD),
+        v("Stacked fold", PAPER_FOLD, "axis" to 1),
         v("Fan fold", FAN_FOLD),
         v("Curtain pleats", CURTAIN_PLEATS),
         v("Origami creases", ORIGAMI_CREASE),

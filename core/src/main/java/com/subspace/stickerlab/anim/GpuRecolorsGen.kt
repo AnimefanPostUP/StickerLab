@@ -44,13 +44,14 @@ object GpuRecolorsGen {
         },
         ModType.MOIRE to rc("""
     float dx = x + 0.5 - ctr.x; float dy = y + 0.5 - ctr.y;
-    float v1 = 0.5 + 0.5 * cos(T * (dx * A.x + dy * A.y) / B.x);
-    float v2 = 0.5 + 0.5 * cos(T * (dx * A.z + dy * A.w) / (B.x * 1.03));
+    float ex = dx - B.x * 2.0 * A.z; float ey = dy - B.x * 2.0 * A.w;
+    float v1 = 0.5 + 0.5 * cos(T * (B.y > 0.5 ? length(float2(dx, dy)) : dx * A.x + dy * A.y) / B.x);
+    float v2 = 0.5 + 0.5 * cos(T * (B.y > 0.5 ? length(float2(ex, ey)) : dx * A.z + dy * A.w) / (B.x * 1.03));
     return mixRgb(c, ink.rgb, amt * 0.85 * max(sm(0.6, 0.9, v1), sm(0.6, 0.9, v2)));""", "uniform float4 ink;\n") { g ->
             val per = max(2f, (0.006f + g.p("lines") * 0.03f) * g.u)
             val a1 = Math.toRadians(g.p("angle").toDouble()).toFloat()
             val a2 = a1 + Math.toRadians((4.0 + (if (g.sp == 0) 0.0 else 3.0 * g.osc(g.sp))).toDouble()).toFloat()
-            f4("A", cos(a1), sin(a1), cos(a2), sin(a2)); f4("B", per)
+            f4("A", cos(a1), sin(a1), cos(a2), sin(a2)); f4("B", per, g.i("pattern").toFloat())
             color4("ink", g.col("color"))
         },
         ModType.ANTIQUE_PHOTO to rc("""
@@ -82,7 +83,10 @@ object GpuRecolorsGen {
     float sq = max(clamp(abs(wv) * 3.0, 0.0, 1.0), 0.15);
     float dx = x + 0.5 - scx; float dy = (y + 0.5 - scy) / sq;
     float rr = s * 0.56;
-    if (dx * dx + dy * dy > rr * rr) return float4(c.rgb * 0.4, c.a);
+    bool outside = dx * dx + dy * dy > rr * rr;
+    if (B.w > 0.5 && B.w < 1.5) outside = max(abs(dx), abs(dy)) > s * 0.45;
+    else if (B.w > 1.5) outside = abs(dx) + abs(dy) > s * 0.66;
+    if (outside) return float4(c.rgb * 0.4, c.a);
     float3 face = wv >= 0.0 ? sat(c.rgb, 1.25) : other.rgb;
     float gl = 0.8 + 0.4 * ghash(i, j, 3.0);
     float tw = pow(0.5 + 0.5 * cos(T * (2.0 * t + ghash(i, j, 5.0))), 24.0);
@@ -90,14 +94,15 @@ object GpuRecolorsGen {
     return float4(face * gl * sq + hl, c.a);""", "uniform float4 other;\n") { g ->
             val s = max(3f, (0.012f + g.p("size") * 0.04f) * g.u)
             val a = Math.toRadians(g.p("angle").toDouble()).toFloat()
-            f4("A", s, s * 0.87f, cos(a), sin(a)); f4("B", g.rad * 2f, b(g.sp != 0), g.sp * g.t)
+            f4("A", s, s * 0.87f, cos(a), sin(a)); f4("B", g.rad * 2f, b(g.sp != 0), g.sp * g.t, g.i("shape").toFloat())
             color4("other", g.col("color"))
         },
         ModType.RADAR_REVEAL to rc("""
     float a = fract(turnsOf(y - ctr.y, x - ctr.x) + 0.25);
+    if (A.z > 1.5) a = fract(a * A.z);
     if (a > A.x) return float4(0.0);
     return mixRgb(c, glc.rgb, A.y * 0.9 * exp(-(A.x - a) * 10.0));""", "uniform float4 glc;\n") { g ->
-            f4("A", g.rev.first, g.p("glow")); color4("glc", g.col("color"))
+            f4("A", g.rev.first, g.p("glow"), g.i("arms").toFloat()); color4("glc", g.col("color"))
         },
     )
 
@@ -144,7 +149,7 @@ object GpuRecolorsGen {
     float sy = A.x + A.y * sin(T * ((x - B.x) / (A.w * 0.6) + 2.0 * t)) + A.z * (x - B.y) / A.w;
     if (y + 0.5 < sy) return B.w > 0.5 ? float4(c.r * 0.8, c.g * 0.8, c.b * 0.85, c.a) : c;
     float depth = clamp((y - sy) / max(1.0, B.z), 0.0, 1.0);
-    float4 o = mixRgb(c, lc.rgb, amt * (0.6 + 0.25 * depth));
+    float4 o = mixRgb(c, C.y > 0.5 ? mix(lc.rgb, dc.rgb, depth) : lc.rgb, amt * (0.6 + 0.25 * depth));
     o = float4(clamp(o.rgb * float3(1.0 - depth * 0.25, 1.0 - depth * 0.25, 1.0 - depth * 0.2), 0.0, 1.0), o.a);
     if (y + 0.5 - sy < C.x) o = mixRgb(o, float3(1.0), 0.45);
     for (int k = 0; k < 14; k++) {
@@ -152,21 +157,21 @@ object GpuRecolorsGen {
         float d = length(float2(x + 0.5 - bub[k].x, y + 0.5 - bub[k].y));
         if (d < bub[k].z) { o = mixRgb(o, float3(1.0), d > bub[k].z * 0.6 ? 0.6 : 0.15); break; }
     }
-    return o;""", "uniform float4 lc;\nuniform float4 bub[14];\n") { g ->
+    return o;""", "uniform float4 lc;\nuniform float4 dc;\nuniform float4 bub[14];\n") { g ->
             val lvl = g.p("level") * (if (g.sp == 0) 1f else 0.5f - 0.5f * cos(TAU * g.n * g.t))
             val bn = g.bounds
             val bw = max(1f, bn.width()); val bh = bn.height()
             val ys = bn.bottom - lvl * bh; val amp = g.p("wave") * 0.035f * g.u
             val tilt = amp * 0.8f * g.osc(1)
             val bub = FloatArray(56)
-            for (k in 0 until 14) {
+            for (k in 0 until g.i("bubbles").coerceIn(0, 14)) {
                 bub[k * 4] = bn.left + bw * (0.1f + 0.8f * g.hash(k, 1))
                 bub[k * 4 + 1] = bn.bottom - g.fr(g.hash(k, 2) + (1 + k % 2) * g.t) * (bn.bottom - ys)
                 bub[k * 4 + 2] = g.u * 0.008f * (0.5f + g.hash(k, 3))
             }
             setFloatUniform("bub", bub)
-            f4("A", ys, amp, tilt, bw); f4("B", bn.left, bn.centerX(), bh, b(g.p("empty") > 0.5f)); f4("C", max(1f, g.u * 0.006f))
-            color4("lc", g.col("color"))
+            f4("A", ys, amp, tilt, bw); f4("B", bn.left, bn.centerX(), bh, b(g.p("empty") > 0.5f)); f4("C", max(1f, g.u * 0.006f), b(g.p("two") > 0.5f))
+            color4("lc", g.col("color")); color4("dc", g.col("deep"))
         },
         ModType.PETRIFY to rc("""
     float sc = A.z; float edge = A.y; float front = A.x;

@@ -297,45 +297,55 @@ half4 main(float2 p) {
             f4("B", off[0], off[1], off[2], off[3])
         },
         ModType.TWIST_3D to Port("""
-    float ca = cos(A.y * (y - ctr.y) / A.x);
+    bool level = A.z > 0.5;
+    float ca = cos(A.y * (level ? x - ctr.x : y - ctr.y) / A.x);
     if (abs(ca) < 0.06) { o.z = 0.0; return o; }
-    o.x = ctr.x + (x - ctr.x) / ca;
+    if (level) o.y = ctr.y + (y - ctr.y) / ca; else o.x = ctr.x + (x - ctr.x) / ca;
     o.w = -(1.0 - abs(ca)) * 0.45;""") { g ->
-            f4("A", g.bounds.height().coerceAtLeast(1f), g.amt * PIF * sin(TAU * g.sp * g.t))
+            val level = g.i("axis") == 1
+            f4("A", (if (level) g.bounds.width() else g.bounds.height()).coerceAtLeast(1f), g.amt * PIF * sin(TAU * g.sp * g.t), b(level))
         },
         ModType.BLACK_HOLE to Port("""
     float dx = x - ctr.x; float dy = y - ctr.y; float r = length(float2(dx, dy));
     if (r < A.x && r > 0.01) {
         float k = 1.0 - r / A.x;
         float sc = 1.0 + A.y * 2.0 * k;
-        o.xy = ctr + (turn(dx, dy, A.y * 4.0 * k * k) - ctr) * sc;
+        o.xy = ctr + (turn(dx, dy, A.y * 4.0 * k * k * A.z) - ctr) * sc;
         float e = r / (A.x * 0.18);
         o.w = -A.y * exp(-e * e);
     }""") { g ->
-            f4("A", g.p("radius") * g.rad * 1.3f, g.amt * g.pulse())
+            f4("A", g.p("radius") * g.rad * 1.3f, g.amt * g.pulse(), g.p("swirl"))
         },
         ModType.PAPER_FOLD to Port("""
-    float lc = (x - A.y) / A.z;
+    bool stacked = B.z > 0.5;
+    float lc = ((stacked ? y : x) - A.y) / A.z;
     if (lc < 0.0 || lc >= A.x) { o.z = 0.0; return o; }
     float k = floor(lc);
-    o.x = B.x + lc * B.y;
+    if (stacked) o.y = B.x + lc * B.y; else o.x = B.x + lc * B.y;
     o.w = (mod(k, 2.0) < 0.5 ? 0.2 : -0.3) * A.w;""") { g ->
             val np = g.i("folds").coerceAtLeast(1); val a = g.amt * g.pulse() * 1.35f; val ca = cos(a)
-            val bw = g.bounds.width().coerceAtLeast(1f); val pw = bw / np
-            f4("A", np.toFloat(), g.cx - bw * ca / 2f, pw * ca, sin(a))
-            f4("B", g.bounds.left, pw)
+            val stacked = g.i("axis") == 1
+            val bw = (if (stacked) g.bounds.height() else g.bounds.width()).coerceAtLeast(1f); val pw = bw / np
+            f4("A", np.toFloat(), (if (stacked) g.cy else g.cx) - bw * ca / 2f, pw * ca, sin(a))
+            f4("B", if (stacked) g.bounds.top else g.bounds.left, pw, b(stacked))
         },
         ModType.PIXEL_SCATTER to Port("""
     float ix = floor(x / A.y); float iy = floor(y / A.y);
     float a = T * ghash(ix, iy, 1.0); float h2 = ghash(ix, iy, 2.0);
-    o.xy += float2(cos(a), sin(a)) * A.z * h2;
+    float2 d = float2(cos(a), sin(a));
+    if (A.w > 0.5 && A.w < 1.5) d = float2(0.0, d.y < 0.0 ? -1.0 : 1.0);
+    else if (A.w > 1.5 && A.w < 2.5) d = float2(d.x < 0.0 ? -1.0 : 1.0, 0.0);
+    else if (A.w > 2.5) { float2 m = ctr - (float2(ix, iy) + 0.5) * A.y; d = m / max(1.0, length(m)); }
+    o.xy += d * A.z * h2;
     o.z = smoothstep(0.0, 0.6, A.x + ghash(ix, iy, 3.0) * 0.3);""") { g ->
             val f = g.rev.first
-            f4("A", f, 1f + g.p("size") * 0.05f * g.u, (1f - f) * (1f - f) * g.rad * (0.3f + g.p("spread") * 2f))
+            f4("A", f, 1f + g.p("size") * 0.05f * g.u, (1f - f) * (1f - f) * g.rad * (0.3f + g.p("spread") * 2f), g.i("way").toFloat())
         },
         ModType.BEAT_ZOOM to Port("""
-    o.xy = ctr + (float2(x, y) - ctr) / A.x;""") { g ->
-            f4("A", 1f + g.amt * 0.3f * exp(-g.fr(g.n * g.t) * 7f))
+    float2 q = float2(x, y) - ctr;
+    o.xy = ctr + float2(q.x * A.y - q.y * A.z, q.x * A.z + q.y * A.y) / A.x;""") { g ->
+            val kick = exp(-g.fr(g.n * g.t) * g.p("snap")); val th = g.p("twist") * PIF / 180f * kick
+            f4("A", 1f + g.amt * 0.3f * kick, cos(th), sin(th))
         },
     )
 

@@ -40,6 +40,18 @@ private const val NP_STEAMY_GLASS = 408
 /** Where along a transition the element is (0 = gone, 1 = whole); null when nothing changes. */
 private fun Gx.shown(): Float? = rev.first.takeIf { it < 0.999f }
 
+/** [ModType.MORPH_SHAPE]'s later shapes: triangle, hexagon, flower (both renderers draw them). */
+internal fun morphExtra(path: Path, shape: Int, cx: Float, cy: Float, r: Float) {
+    val n = when (shape) { 5 -> 3; 6 -> 6; else -> 60 }
+    for (k in 0 until n) {
+        val a = -PIF / 2f + TAU * k / n
+        val rr = r * when (shape) { 5 -> 1.25f; 6 -> 1.05f; else -> 0.9f + 0.25f * cos(TAU * k / n * 6f) }
+        val x = cx + cos(a) * rr; val y = cy + (if (shape == 5) r * 0.2f else 0f) + sin(a) * rr
+        if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+}
+
 /** The signed distance of every pixel to the edge of the shape in [px] (alpha ≥ 128): + inside, − outside. */
 private fun Gx.signedDistance(px: IntArray, cap: Float): FloatArray {
     val din = Px.distance(px, w, h, cap = cap)
@@ -61,13 +73,13 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.LIQUID_FILL, "Liquid fill", M,
         "Fills up with sloshing liquid and rising bubbles, then drains (Fills: how often; at 0 it stays at its level).",
-        listOf(f("level", "Level", 0f, 1f, 0.7f), amount("Tint", 0.7f), f("wave", "Slosh", 0f, 1f, 0.5f), b("empty", "Dim the empty part", true), speed("Fills / loop", 0, 4, 1)),
+        listOf(f("level", "Level", 0f, 1f, 0.7f), amount("Tint", 0.7f), f("wave", "Slosh", 0f, 1f, 0.5f), b("empty", "Dim the empty part", true), speed("Fills / loop", 0, 4, 1), n("bubbles", "Bubbles", 0, 14, 14, TrackHint.PLAIN), b("two", "Two colors", false)),
         recolor {
             val lvl = p("level") * (if (sp == 0) 1f else 0.5f - 0.5f * cos(TAU * n * t))
             val bw = max(1f, bounds.width()); val bh = bounds.height()
             val ys = bounds.bottom - lvl * bh; val amp = p("wave") * 0.035f * u
             val tilt = amp * 0.8f * osc(1); val lc = col("color"); val dim = p("empty") > 0.5f
-            val nb = 14; val bx = FloatArray(nb); val by = FloatArray(nb); val br = FloatArray(nb)
+            val nb = i("bubbles").coerceIn(0, 14); val two = p("two") > 0.5f; val deep = col("deep"); val bx = FloatArray(nb); val by = FloatArray(nb); val br = FloatArray(nb)
             for (k in 0 until nb) {
                 bx[k] = bounds.left + bw * (0.1f + 0.8f * hash(k, 1))
                 by[k] = bounds.bottom - fr(hash(k, 2) + (1 + k % 2) * t) * (bounds.bottom - ys)
@@ -78,7 +90,7 @@ fun GenReg.eleventhFxB() {
                 val sy = ys + amp * sin(TAU * ((x - bounds.left) / (bw * 0.6f) + 2f * t)) + tilt * (x - bounds.centerX()) / bw
                 if (y + 0.5f < sy) return@PixFn if (dim) rgb(A(c), rf(c) * 0.8f, gf(c) * 0.8f, bf(c) * 0.85f) else c
                 val depth = cl((y - sy) / max(1f, bh))
-                var o = mixRgb(c, lc, amt * (0.6f + 0.25f * depth))
+                var o = mixRgb(c, if (two) mix(lc, deep, depth) else lc, amt * (0.6f + 0.25f * depth))
                 o = rgb(A(o), rf(o) * (1f - depth * 0.25f), gf(o) * (1f - depth * 0.25f), bf(o) * (1f - depth * 0.2f))
                 if (y + 0.5f - sy < mw) o = mixRgb(o, -1, 0.45f)
                 for (k in 0 until nb) {
@@ -89,7 +101,7 @@ fun GenReg.eleventhFxB() {
                 o
             }
         },
-        colors = listOf(col("color", "Liquid", 0xFF2E9BFF)),
+        colors = listOf(col("color", "Liquid", 0xFF2E9BFF), col("deep", "Deep down", 0xFF6A2BD9)),
     )
 
     // ---- shape warps -----------------------------------------------------------------------------------
@@ -215,7 +227,7 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.MORPH_SHAPE, "Morph to shape", D,
         "Melts into a simple shape and back (Morphs: how often; at 0 it stays between the two by Morph).",
-        listOf(ch("shape", "Shape", 0, "Circle", "Heart", "Star", "Square", "Diamond"), amount("Morph", 1f), size("Shape size", 0.5f), b("fill", "Fill with color", false), speed("Morphs / loop", 0, 8, 1)),
+        listOf(ch("shape", "Shape", 0, "Circle", "Heart", "Star", "Square", "Diamond", "Triangle", "Hexagon", "Flower"), amount("Morph", 1f), size("Shape size", 0.5f), b("fill", "Fill with color", false), speed("Morphs / loop", 0, 8, 1)),
         pass {
             val k0 = amt * (if (sp == 0) 1f else pulse(sp)); if (k0 <= 0.001f) return@pass null
             val k = k0 * k0 * (3f - 2f * k0)
@@ -228,7 +240,8 @@ fun GenReg.eleventhFxB() {
                     1 -> heart(path, cx, cy + r * 0.15f, r * 0.85f)
                     2 -> star(path, cx, cy, r * 1.1f, 5, 0.5f)
                     3 -> path.addRect(cx - r * 0.85f, cy - r * 0.85f, cx + r * 0.85f, cy + r * 0.85f, Path.Direction.CW)
-                    else -> { path.moveTo(cx, cy - r * 1.15f); path.lineTo(cx + r * 0.9f, cy); path.lineTo(cx, cy + r * 1.15f); path.lineTo(cx - r * 0.9f, cy); path.close() }
+                    4 -> { path.moveTo(cx, cy - r * 1.15f); path.lineTo(cx + r * 0.9f, cy); path.lineTo(cx, cy + r * 1.15f); path.lineTo(cx - r * 0.9f, cy); path.close() }
+                    else -> morphExtra(path, shp, cx, cy, r)
                 }
                 c.drawPath(path, pt)
             }
@@ -310,10 +323,11 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.ONION_SKIN, "Onion skin", ModGroup.CAMERA,
         "Shows the frames before (red) and after (green) faintly around the element, like animation software.",
-        listOf(n("count", "Frames each way", 1, 6, 2, TrackHint.PLAIN), f("gap", "Frame gap", 0f, 1f, 0.3f), f("opacity", "Opacity", 0f, 1f, 0.5f), b("future", "Show next frames", true)),
+        listOf(n("count", "Frames each way", 1, 6, 2, TrackHint.PLAIN), f("gap", "Frame gap", 0f, 1f, 0.3f), f("opacity", "Opacity", 0f, 1f, 0.5f), b("future", "Show next frames", true), f("spread", "Side offset", 0f, 1f, 0f, TrackHint.WIDTH), ang(def = 0f)),
         draw { c, p ->
             val nc = i("count"); val dt = 0.01f + p("gap") * 0.08f; val op = p("opacity"); val fut = p("future") > 0.5f
             val cp = col("past"); val cn = col("next")
+            val away = p("spread") * u * 0.06f; val ar = Math.toRadians(p("angle").toDouble()).toFloat()
             for (k in nc downTo 1) {
                 val a = op * (1f - (k - 1f) / nc)
                 for (side in 0..1) {
@@ -321,7 +335,10 @@ fun GenReg.eleventhFxB() {
                     p.reset(); p.isFilterBitmap = true; p.isAntiAlias = true
                     p.colorFilter = android.graphics.ColorMatrixColorFilter(solidCm(if (side == 0) cp else cn, 0.45f))
                     p.alpha = (a * 255f).toInt()
+                    val d = away * k * (if (side == 0) -1f else 1f)
+                    c.save(); c.translate(cos(ar) * d, sin(ar) * d)
                     drawAt(c, p, if (side == 0) t - k * dt else t + k * dt)
+                    c.restore()
                 }
             }
             lay(c, p); true
@@ -331,7 +348,7 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.SPEED_RAMP, "Speed ramp", K,
         "Plays the element's motion at another pace: slow motion, held poses, backwards or there and back (draws the bare element when it cannot move the layer).",
-        listOf(ch("mode", "Timing", 0, "Slow in the middle", "Freeze frames", "Reverse", "Boomerang", "Fast in the middle"), amount(def = 0.7f), speed("Repeats / loop", 1, 4, 1)),
+        listOf(ch("mode", "Timing", 0, "Slow in the middle", "Freeze frames", "Reverse", "Boomerang", "Fast in the middle", "Stutter"), amount(def = 0.7f), speed("Repeats / loop", 1, 4, 1)),
         draw { c, p ->
             if (ctx.moveTo == null && ctx.drawBase == null) return@draw false
             val tn = TAU * n
@@ -340,7 +357,9 @@ fun GenReg.eleventhFxB() {
                 1 -> { val segs = 4 * n; val q = t * segs; (floor(q) + sm(amt.coerceAtMost(0.95f), 1f, fr(q))) / segs }
                 2 -> 1f - t
                 3 -> 1f - abs(1f - 2f * fr(n * t))
-                else -> t - amt * sin(tn * t) / tn
+                4 -> t - amt * sin(tn * t) / tn
+                // every third step jumps back and plays again
+                else -> { val segs = 12 * n; val k = floor(t * segs); if (k.toInt() % 3 == 2) t - amt / segs else t }
             }
             p.reset(); p.isFilterBitmap = true; p.isAntiAlias = true
             drawAt(c, p, g); true
@@ -350,9 +369,9 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.ZOETROPE, "Zoetrope", ModGroup.CAMERA,
         "Copies of the element at different moments spin around a drum and flicker past its slits, like a Victorian zoetrope.",
-        listOf(n("count", "Frames", 6, 24, 12, TrackHint.PLAIN), size("Drum size", 0.5f), b("slits", "Slits", true), speed("Turns / loop", -4, 4, 1), lineW(), lineSoft()),
+        listOf(n("count", "Frames", 6, 24, 12, TrackHint.PLAIN), size("Drum size", 0.5f), b("slits", "Slits", true), speed("Turns / loop", -4, 4, 1), lineW(), lineSoft(), f("view", "Seen from above", 0.05f, 0.8f, 0.28f)),
         draw { c, p ->
-            val nc = i("count"); val rx = rad * (0.9f + p("size") * 0.9f); val ry = rx * 0.28f
+            val nc = i("count"); val rx = rad * (0.9f + p("size") * 0.9f); val ry = rx * p("view")
             val sc = (TAU * rx / nc / max(bounds.width(), bounds.height())) * 0.85f
             val dc = col("drum"); val ch0 = bounds.height() * sc
             // back wall of the drum
@@ -417,7 +436,7 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.SNOW_GLOBE, "Snow globe", E,
         "Inside a snow globe: shaken, the snow swirls up and settles slowly back down.",
-        listOf(size("Globe size", 0.5f), n("count", "Snowflakes", 10, 200, 70, TrackHint.PLAIN), speed("Shakes / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
+        listOf(size("Globe size", 0.5f), n("count", "Snowflakes", 10, 200, 70, TrackHint.PLAIN), speed("Shakes / loop", 1, 4, 1), seed(), lineW(), lineSoft(), ch("flakes", "Inside", 0, "Snow", "Hearts", "Stars", "Confetti")),
         draw { c, p ->
             val gr = rad * (1.05f + p("size") * 0.6f)
             val gx = bounds.centerX(); val gy = bounds.bottom - gr * 0.8f
@@ -429,11 +448,22 @@ fun GenReg.eleventhFxB() {
             c.save(); c.clipPath(globe)
             fill(p, col("snow"))
             val floorY = gy + gr * 0.72f
+            val kind = i("flakes"); val bit = Path()
             for (k in 0 until i("count")) {
                 val rxp = gx + (hash(k, 1) - 0.5f) * gr * 1.3f; val ryp = floorY - hash(k, 2) * gr * 0.08f
                 val ax = gx + (hash(k, 3) - 0.5f) * gr * 1.6f + sin(TAU * (2f * q + hash(k, 4))) * gr * 0.18f
                 val ay = gy + (hash(k, 5) - 0.6f) * gr * 1.5f
-                c.drawCircle(lerp(rxp, ax, lift), lerp(ryp, ay, lift), max(0.8f, u * 0.006f * (0.5f + hash(k, 6))), p)
+                val fx0 = lerp(rxp, ax, lift); val fy0 = lerp(ryp, ay, lift); val fs = max(0.8f, u * 0.006f * (0.5f + hash(k, 6)))
+                when (kind) {
+                    1 -> { heart(bit, fx0, fy0, fs * 1.8f); c.drawPath(bit, p) }
+                    2 -> { star(bit, fx0, fy0, fs * 2.2f, 5, 0.45f, hash(k, 7) * TAU); c.drawPath(bit, p) }
+                    3 -> {
+                        fill(p, fromHsv(hash(k, 8), 0.75f, 1f))
+                        c.save(); c.rotate(hash(k, 7) * 360f + q * 360f, fx0, fy0)
+                        c.drawRect(fx0 - fs * 1.8f, fy0 - fs, fx0 + fs * 1.8f, fy0 + fs, p); c.restore()
+                    }
+                    else -> c.drawCircle(fx0, fy0, fs, p)
+                }
             }
             c.restore()
             stroke(p, 0x70FFFFFF, max(1f, u * 0.006f)); c.drawPath(globe, p)
@@ -450,7 +480,7 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.HOLO_PROJECTOR, "Hologram projector", L,
         "Beamed up from a projector: see-through blue light, scan lines, flicker and the odd glitch.",
-        listOf(amount("Flicker", 0.5f), f("lines", "Scan lines", 0f, 1f, 0.5f), b("base", "Projector", true), speed("Glitches / loop", 0, 8, 2), lineW(), lineSoft()),
+        listOf(amount("Flicker", 0.5f), f("lines", "Scan lines", 0f, 1f, 0.5f), b("base", "Projector", true), speed("Glitches / loop", 0, 8, 2), lineW(), lineSoft(), f("spacing", "Line spacing", 0.5f, 4f, 1f)),
         draw { c, p ->
             val hc = col("color"); val bw = bounds.width(); val bh = bounds.height()
             val ex = bounds.centerX(); val ey = bounds.bottom + bh * 0.08f; val ew = bw * 0.22f
@@ -465,7 +495,7 @@ fun GenReg.eleventhFxB() {
             val sl = c.saveLayer(null, null)
             val mx = Matrix(); mx.setTranslate(gl, 0f)
             lay(c, p, mx, 0.8f * fl, solidCm(hc, 0.75f))
-            val ls = max(2f, u * 0.008f); val lh = ls * 0.45f * p("lines")
+            val ls = max(2f, u * 0.008f) * p("spacing"); val lh = ls * 0.45f * p("lines")
             if (lh > 0.2f) {
                 p.reset(); p.blendMode = BlendMode.DST_OUT; p.color = 0xC0000000.toInt()
                 var y = bounds.top - ls + fr(2f * t) * ls
@@ -485,7 +515,7 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.TRACTOR_BEAM, "Tractor beam", E,
         "A flying saucer beams the element up, wobbling and stretching, then sets it back down.",
-        listOf(f("lift", "Lift height", 0f, 1f, 0.5f, TrackHint.WIDTH), size("Saucer size", 0.4f), speed("Lifts / loop", 1, 4, 1), lineW(), lineSoft()),
+        listOf(f("lift", "Lift height", 0f, 1f, 0.5f, TrackHint.WIDTH), size("Saucer size", 0.4f), speed("Lifts / loop", 1, 4, 1), lineW(), lineSoft(), n("lights", "Saucer lights", 3, 12, 5, TrackHint.PLAIN)),
         draw { c, p ->
             val bw = bounds.width(); val bh = bounds.height(); val q = fr(n * t)
             val up = sm(0.1f, 0.45f, q) * (1f - sm(0.6f, 0.95f, q))
@@ -511,10 +541,12 @@ fun GenReg.eleventhFxB() {
             val shc = col("ship")
             fill(p, mix(shc, -1, 0.5f)); c.drawOval(sx - sw * 0.22f, sy - sw * 0.24f, sx + sw * 0.22f, sy + sw * 0.08f, p)
             fill(p, shc); c.drawOval(sx - sw * 0.5f, sy - sw * 0.08f, sx + sw * 0.5f, sy + sw * 0.1f, p)
-            for (k in 0 until 5) {
+            val nl = i("lights")
+            for (k in 0 until nl) {
                 val on = (step(10) + k) % 2 == 0
                 fill(p, if (on) 0xFFFFE14D.toInt() else 0xFF7A6A20.toInt())
-                c.drawCircle(sx + (k - 2) * sw * 0.18f, sy + sw * 0.01f, max(1f, sw * 0.025f), p)
+                val lx = if (nl == 5) sx + (k - 2) * sw * 0.18f else sx + (k - (nl - 1) / 2f) * sw * 0.72f / (nl - 1)
+                c.drawCircle(lx, sy + sw * 0.01f, max(1f, sw * 0.025f), p)
             }
             true
         },
@@ -525,12 +557,13 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.PORTAL, "Portal", T,
         "A swirling portal opens underneath, the element rises out of it and it closes, then the other way round.",
-        reveal(size("Portal size", 0.5f)),
+        reveal(size("Portal size", 0.5f), ch("side", "Portal", 0, "Below", "Above")),
         draw { c, p ->
             val f = rev.first
             if (f >= 0.999f) { lay(c, p); return@draw true }
             val bh = bounds.height()
-            val pcx = bounds.centerX(); val pcy = bounds.bottom
+            val above = i("side") == 1
+            val pcx = bounds.centerX(); val pcy = if (above) bounds.top else bounds.bottom
             // the portal opens, holds while the element rises, and closes as it is out
             val ps = sqrt(sin(PIF * f).coerceAtLeast(0f))
             val prx = bounds.width() * (0.4f + p("size") * 0.4f) * ps
@@ -544,12 +577,13 @@ fun GenReg.eleventhFxB() {
                 fill(p, 0xFF0A0418.toInt()); c.drawOval(pcx - prx * 0.72f, pcy - pry * 0.72f, pcx + prx * 0.72f, pcy + pry * 0.72f, p)
             }
             val e = sm(0.12f, 0.9f, f)
-            c.save(); c.clipRect(-w.toFloat(), -h.toFloat(), 2f * w, pcy)
-            val mx = Matrix(); mx.setTranslate(0f, (1f - e) * bh * 1.05f)
+            c.save()
+            if (above) c.clipRect(-w.toFloat(), pcy, 2f * w, 2f * h) else c.clipRect(-w.toFloat(), -h.toFloat(), 2f * w, pcy)
+            val mx = Matrix(); mx.setTranslate(0f, (1f - e) * bh * 1.05f * (if (above) -1f else 1f))
             lay(c, p, mx); c.restore()
             if (prx > 0.5f) {
                 stroke(p, c2, max(1.5f, pry * 0.25f))
-                c.drawArc(RectF(pcx - prx * 0.86f, pcy - pry * 0.86f, pcx + prx * 0.86f, pcy + pry * 0.86f), 0f, 180f, false, p)
+                c.drawArc(RectF(pcx - prx * 0.86f, pcy - pry * 0.86f, pcx + prx * 0.86f, pcy + pry * 0.86f), if (above) 180f else 0f, 180f, false, p)
             }
             true
         },
@@ -558,12 +592,12 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.PUNCH_THROUGH, "Punch through", T,
         "Bursts through a paper wall, leaving a torn hole with curled flaps, then goes back behind it.",
-        reveal(f("margin", "Paper margin", 0f, 1f, 0.4f, TrackHint.WIDTH), seed()),
+        reveal(f("margin", "Paper margin", 0f, 1f, 0.4f, TrackHint.WIDTH), seed(), n("points", "Tear points", 6, 40, 18, TrackHint.PLAIN)),
         draw { c, p ->
             val f = rev.first
             val mg = rad * (0.1f + p("margin") * 0.4f)
             val paper = RectF(bounds.left - mg, bounds.top - mg, bounds.right + mg, bounds.bottom + mg)
-            val hr = rad * 1.35f * sm(0f, 0.7f, f); val nv = 18
+            val hr = rad * 1.35f * sm(0f, 0.7f, f); val nv = i("points")
             val hx = FloatArray(nv); val hy = FloatArray(nv)
             for (k in 0 until nv) {
                 val a = TAU * k / nv; val r = hr * (0.75f + 0.4f * hash(k, 1))
@@ -592,12 +626,13 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.RADAR_REVEAL, "Radar sweep", T,
         "Revealed by a sweeping radar arm with a green afterglow, then swept away again.",
-        reveal(f("glow", "Afterglow", 0f, 1f, 0.6f)),
+        reveal(f("glow", "Afterglow", 0f, 1f, 0.6f), n("arms", "Arms", 1, 6, 1, TrackHint.PLAIN)),
         recolor {
             val f = rev.first; if (f >= 0.999f) return@recolor null
-            val gc = col("color"); val gl = p("glow")
+            val gc = col("color"); val gl = p("glow"); val arms = i("arms")
             PixFn { c, x, y ->
-                val a = fr(turnsOf(y - cy, x - cx) + 0.25f)
+                var a = fr(turnsOf(y - cy, x - cx) + 0.25f)
+                if (arms > 1) a = fr(a * arms)
                 if (a > f) 0 else mixRgb(c, gc, gl * 0.9f * kotlin.math.exp(-(f - a) * 10f))
             }
         },
@@ -606,13 +641,18 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.EYE_BLINK, "Eye blink", K,
         "The view blinks like an eye: lids close from the top and bottom, then open again.",
-        listOf(speed("Blinks / loop", 1, 6, 2), f("length", "Blink length", 0f, 1f, 0.4f), b("double", "Double blink", false)),
+        listOf(speed("Blinks / loop", 1, 6, 2), f("length", "Blink length", 0f, 1f, 0.4f), b("double", "Double blink", false), ch("way", "Lids close", 0, "From top and bottom", "From the sides")),
         draw { c, p ->
             val q = fr(n * t); val dur = 0.06f + p("length") * 0.2f
             var cl0 = if (q < dur) sin(PIF * q / dur) else 0f
             if (p("double") > 0.5f && q >= dur && q < 2f * dur) cl0 = sin(PIF * (q - dur) / dur)
             if (cl0 <= 0.001f) return@draw false
-            val r = view(); val hh = r.height(); val pad = r.width() * 0.1f
+            // from the sides: the same lids with x and y swapped
+            val sides = i("way") == 1
+            val r = view().let { if (sides) RectF(it.top, it.left, it.bottom, it.right) else it }
+            val hh = r.height(); val pad = r.width() * 0.1f
+            c.save()
+            if (sides) c.concat(Matrix().apply { setValues(floatArrayOf(0f, 1f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)) })
             val lc = col("color")
             fill(p, withA(lc, (90 * cl0).toInt())); c.drawRect(r, p)
             for (pass0 in 0..1) {
@@ -631,7 +671,7 @@ fun GenReg.eleventhFxB() {
                 }
                 c.drawPath(botLid, p)
             }
-            true
+            c.restore(); true
         },
         colors = listOf(col("color", "Lids", 0xFF000000)), blend = ModBlend.OVER, clip = false,
     )
@@ -660,7 +700,7 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.FLIP_TILES, "Flip tiles", T,
         "Appears on a grid of tiles that flip over one after another, then flip away again.",
-        reveal(n("tiles", "Tiles across", 2, 16, 6, TrackHint.PLAIN), ch("order", "Order", 0, "Diagonal", "Random", "From the center"), seed()),
+        reveal(n("tiles", "Tiles across", 2, 16, 6, TrackHint.PLAIN), ch("order", "Order", 0, "Diagonal", "Random", "From the center", "Rows", "Columns"), seed()),
         warp {
             val f = shown() ?: return@warp null
             val nx = i("tiles"); val ts = max(2f, bounds.width() / nx); val ny = max(1, (bounds.height() / ts + 0.999f).toInt())
@@ -670,7 +710,9 @@ fun GenReg.eleventhFxB() {
                 val dl = when (ord) {
                     0 -> (ti + tj) / max(1f, (nx + ny - 2).toFloat())
                     1 -> hash(ti, tj, 3)
-                    else -> cl(sqrt((ti + 0.5f - nx / 2f).let { it * it } + (tj + 0.5f - ny / 2f).let { it * it }) / maxd)
+                    2 -> cl(sqrt((ti + 0.5f - nx / 2f).let { it * it } + (tj + 0.5f - ny / 2f).let { it * it }) / maxd)
+                    3 -> cl(tj / max(1f, ny - 1f))
+                    else -> cl(ti / max(1f, nx - 1f))
                 }
                 val pr = cl((f - dl * 0.5f) / 0.5f)
                 val cs = cos((1f - pr) * PIF)
@@ -718,7 +760,7 @@ fun GenReg.eleventhFxB() {
     fx(
         ModType.FLOCK_AWAY, "Flock away", T,
         "Breaks up into a flock of birds or butterflies that fly off, then come back and settle into the element.",
-        reveal(n("count", "Birds", 5, 80, 30, TrackHint.PLAIN), ch("kind", "Becomes", 0, "Birds", "Butterflies"), seed()),
+        reveal(n("count", "Birds", 5, 80, 30, TrackHint.PLAIN), ch("kind", "Becomes", 0, "Birds", "Butterflies", "Leaves"), seed()),
         draw { c, p ->
             val f = rev.first
             if (f >= 0.999f) { lay(c, p); return@draw true }
@@ -733,7 +775,7 @@ fun GenReg.eleventhFxB() {
             val bmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             c.drawBitmap(bmp, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
             val src = picture { cc, pp -> lay(cc, pp) }
-            val bfly = i("kind") == 1; val path = Path()
+            val kind = i("kind"); val bfly = kind == 1; val path = Path()
             for (k in 0 until i("count")) {
                 var ox = cx; var oy = cy; var oc = 0
                 for (tr in 0 until 10) {
@@ -750,7 +792,12 @@ fun GenReg.eleventhFxB() {
                 val bs = u * 0.02f * (0.6f + 0.6f * hash(k, 6)) * (0.6f + 0.4f * e)
                 val wing = sin(TAU * (6f * t + hash(k, 7)))
                 val al = (1f - sm(0.8f, 1f, e)) * sm(0f, 0.08f, e)
-                if (!bfly) {
+                if (kind == 2) {
+                    fill(p, fade(oc, al))
+                    c.save(); c.rotate(360f * (hash(k, 8) + e * 2f) * dir, bx, by)
+                    c.drawOval(bx - bs * 0.75f, by - bs * 0.3f * (0.4f + 0.6f * abs(wing)), bx + bs * 0.75f, by + bs * 0.3f * (0.4f + 0.6f * abs(wing)), p)
+                    c.restore()
+                } else if (!bfly) {
                     stroke(p, fade(oc, al), max(0.8f, bs * 0.22f))
                     path.reset(); path.moveTo(bx - bs, by - bs * 0.5f * wing)
                     path.quadTo(bx - bs * 0.45f, by - bs * 0.35f * wing - bs * 0.15f, bx, by)

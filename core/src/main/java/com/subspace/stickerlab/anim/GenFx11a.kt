@@ -6,6 +6,7 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import com.subspace.stickerlab.data.ModGroup
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.TrackHint
@@ -313,17 +314,20 @@ fun GenReg.eleventhFxA() {
     fx(
         ModType.MOIRE, "Moiré", S,
         "Two fine line screens over the element, one turning a little, so their interference shimmers.",
-        listOf(f("lines", "Line spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), amount(def = 0.6f), ang(def = 20f), speed("Turns", -6, 6, 1)),
+        listOf(f("lines", "Line spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), amount(def = 0.6f), ang(def = 20f), speed("Turns", -6, 6, 1), ch("pattern", "Screens", 0, "Lines", "Rings")),
         recolor {
             if (amt <= 0f) return@recolor null
             val per = max(2f, (0.006f + p("lines") * 0.03f) * u)
             val a1 = Math.toRadians(p("angle").toDouble()).toFloat()
             val a2 = a1 + Math.toRadians((4.0 + (if (sp == 0) 0.0 else 3.0 * osc(sp))).toDouble()).toFloat()
             val c1 = cos(a1); val s1 = sin(a1); val c2 = cos(a2); val s2 = sin(a2); val ink = col("color")
+            val rings = i("pattern") == 1
             PixFn { c, x, y ->
                 val dx = x + 0.5f - cx; val dy = y + 0.5f - cy
-                val v1 = 0.5f + 0.5f * cos(TAU * (dx * c1 + dy * s1) / per)
-                val v2 = 0.5f + 0.5f * cos(TAU * (dx * c2 + dy * s2) / (per * 1.03f))
+                // rings: a second set, its middle a few lines off and going round as the angle turns
+                val ex = dx - per * 2f * c2; val ey = dy - per * 2f * s2
+                val v1 = 0.5f + 0.5f * cos(TAU * (if (rings) sqrt(dx * dx + dy * dy) else dx * c1 + dy * s1) / per)
+                val v2 = 0.5f + 0.5f * cos(TAU * (if (rings) sqrt(ex * ex + ey * ey) else dx * c2 + dy * s2) / (per * 1.03f))
                 mixRgb(c, ink, amt * 0.85f * max(sm(0.6f, 0.9f, v1), sm(0.6f, 0.9f, v2)))
             }
         },
@@ -421,7 +425,7 @@ fun GenReg.eleventhFxA() {
         "Thread wound between nails around the element, denser where it is dark (Weaves: the threads go on one by one, then come off).",
         listOf(
             n("nails", "Nails", 24, 240, 120, TrackHint.PLAIN), n("threads", "Threads", 50, 1500, 600, TrackHint.PLAIN),
-            f("width", "Thread width", 0f, 1f, 0.3f, TrackHint.WIDTH), b("board", "Board", true), speed("Weaves / loop", 0, 4, 0), seed(),
+            f("width", "Thread width", 0f, 1f, 0.3f, TrackHint.WIDTH), b("board", "Board", true), speed("Weaves / loop", 0, 4, 0), seed(), ch("frame", "Nails on", 0, "Oval", "Square", "Diamond"),
         ),
         draw { c, p ->
             val px = picture { cc, pp -> lay(cc, pp) }
@@ -432,10 +436,19 @@ fun GenReg.eleventhFxA() {
                 A(v) / 255f * (1f - lum(v))
             }
             val nn = i("nails"); val rx = bounds.width() * 0.53f; val ry = bounds.height() * 0.53f; val bcx = bounds.centerX(); val bcy = bounds.centerY()
-            val nx = FloatArray(nn) { k -> bcx + rx * cos(TAU * k / nn) }; val ny = FloatArray(nn) { k -> bcy + ry * sin(TAU * k / nn) }
+            // how far out the nail at each angle sits, for a square or diamond frame
+            val shape = i("frame")
+            val far = FloatArray(nn) { k ->
+                val ac = abs(cos(TAU * k / nn)); val asn = abs(sin(TAU * k / nn))
+                when (shape) { 1 -> 1f / max(ac, asn); 2 -> 1.25f / (ac + asn); else -> 1f }
+            }
+            val nx = FloatArray(nn) { k -> bcx + rx * cos(TAU * k / nn) * far[k] }; val ny = FloatArray(nn) { k -> bcy + ry * sin(TAU * k / nn) * far[k] }
             if (p("board") > 0.5f) {
                 fill(p, col("board"))
-                c.drawRoundRect(bcx - rx * 1.08f, bcy - ry * 1.08f, bcx + rx * 1.08f, bcy + ry * 1.08f, u * 0.02f, u * 0.02f, p)
+                if (shape == 2) {
+                    val d = Path().apply { moveTo(bcx, bcy - ry * 1.35f); lineTo(bcx + rx * 1.35f, bcy); lineTo(bcx, bcy + ry * 1.35f); lineTo(bcx - rx * 1.35f, bcy); close() }
+                    c.drawPath(d, p)
+                } else c.drawRoundRect(bcx - rx * 1.08f, bcy - ry * 1.08f, bcx + rx * 1.08f, bcy + ry * 1.08f, u * 0.02f, u * 0.02f, p)
             }
             val total = i("threads")
             val shown = if (sp == 0) total else (total * (0.5f - 0.5f * cos(TAU * n * t))).toInt()
@@ -605,7 +618,7 @@ fun GenReg.eleventhFxA() {
     fx(
         ModType.WORD_FILL, "Word fill", S,
         "The element rebuilt from your words, written over and over in its colors, heavier where it is dark (Scroll: the rows slide).",
-        listOf(size("Text size", 0.25f), f("weight", "Weight by darkness", 0f, 1f, 0.6f), b("own", "Element colors", true), speed("Scroll", -4, 4, 1)),
+        listOf(size("Text size", 0.25f), f("weight", "Weight by darkness", 0f, 1f, 0.6f), b("own", "Element colors", true), speed("Scroll", -4, 4, 1), ang("angle", "Row angle", 0f), f("spacing", "Row spacing", 0.8f, 2f, 1.05f)),
         draw { c, p ->
             val px = picture { cc, pp -> lay(cc, pp) }
             val ts = max(4f, (0.02f + p("size") * 0.06f) * u)
@@ -615,17 +628,31 @@ fun GenReg.eleventhFxA() {
             for (k in word.indices) { adv[k] = p.measureText(word[k].toString()); wd += adv[k] }
             if (wd < 1f) return@draw false
             val own = p("own") > 0.5f; val tc = col("color"); val wt = p("weight")
-            val rows = (bounds.height() / (ts * 1.05f)).toInt() + 1
+            val gap = p("spacing"); val tilt = p("angle")
+            // tilted rows cover a square that holds the element at any angle
+            val half = if (tilt == 0f) 0f else sqrt(bounds.width() * bounds.width() + bounds.height() * bounds.height()) / 2f
+            val bl = if (tilt == 0f) bounds.left else bounds.centerX() - half
+            val br = if (tilt == 0f) bounds.right else bounds.centerX() + half
+            val bt = if (tilt == 0f) bounds.top else bounds.centerY() - half
+            val bh = if (tilt == 0f) bounds.height() else half * 2f
+            val tr = Math.toRadians(tilt.toDouble()).toFloat(); val tc0 = cos(tr); val ts0 = sin(tr)
+            val rows = (bh / (ts * gap)).toInt() + 1
             var drew = false
+            c.save(); c.rotate(tilt, bounds.centerX(), bounds.centerY())
             for (r in 0..rows) {
-                val by = bounds.top + r * ts * 1.05f + ts * 0.8f
+                val by = bt + r * ts * gap + ts * 0.8f
                 val dir = if (r % 2 == 0) 1f else -1f
-                var x = bounds.left - wd + (if (sp == 0) 0f else fr(sp * t) * wd * dir) - fr(r * 0.37f) * wd
+                var x = bl - wd + (if (sp == 0) 0f else fr(sp * t) * wd * dir) - fr(r * 0.37f) * wd
                 var k = 0
-                while (x < bounds.right) {
+                while (x < br) {
                     val ch = word[k % word.length]; val a = adv[k % word.length]
                     if (ch != ' ') {
-                        val v = sample(px, x + a * 0.5f, by - ts * 0.35f)
+                        var sx = x + a * 0.5f; var sy = by - ts * 0.35f
+                        if (tilt != 0f) {
+                            val dx = sx - bounds.centerX(); val dy = sy - bounds.centerY()
+                            sx = bounds.centerX() + dx * tc0 - dy * ts0; sy = bounds.centerY() + dx * ts0 + dy * tc0
+                        }
+                        val v = sample(px, sx, sy)
                         if (A(v) > 40) {
                             val dk = 1f - lum(v)
                             p.style = Paint.Style.FILL_AND_STROKE; p.strokeWidth = ts * 0.09f * dk * wt
@@ -636,6 +663,7 @@ fun GenReg.eleventhFxA() {
                     x += a; k++
                 }
             }
+            c.restore()
             drew
         },
         colors = listOf(col("color", "Text", 0xFF111111)), text = "STICKER",
@@ -791,11 +819,11 @@ fun GenReg.eleventhFxA() {
     fx(
         ModType.SEQUIN_FLIP, "Sequin flip", M,
         "Covered in two-sided sequins; a wave brushes over them and flips them to the other color, then back.",
-        listOf(size("Sequin size", 0.3f), ang(def = 0f), speed("Flips / loop", 0, 6, 1)),
+        listOf(size("Sequin size", 0.3f), ang(def = 0f), speed("Flips / loop", 0, 6, 1), ch("shape", "Sequins", 0, "Round", "Square", "Diamond")),
         recolor {
             val s = max(3f, (0.012f + p("size") * 0.04f) * u); val rs = s * 0.87f
             val a = Math.toRadians(p("angle").toDouble()).toFloat(); val ca = cos(a); val sa = sin(a)
-            val other = col("color"); val tq = sp * t
+            val other = col("color"); val tq = sp * t; val shape = i("shape")
             PixFn { c, x, y ->
                 val j = floor(y / rs).toInt(); val xo = if (j and 1 == 1) s * 0.5f else 0f
                 val i = floor((x - xo) / s).toInt()
@@ -805,7 +833,12 @@ fun GenReg.eleventhFxA() {
                 val sq = cl(abs(wv) * 3f).coerceAtLeast(0.15f)
                 val dx = x + 0.5f - scx; val dy = (y + 0.5f - scy) / sq
                 val rr = s * 0.56f
-                if (dx * dx + dy * dy > rr * rr) return@PixFn rgb(A(c), rf(c) * 0.4f, gf(c) * 0.4f, bf(c) * 0.4f)
+                val out = when (shape) {
+                    1 -> max(abs(dx), abs(dy)) > s * 0.45f
+                    2 -> abs(dx) + abs(dy) > s * 0.66f
+                    else -> dx * dx + dy * dy > rr * rr
+                }
+                if (out) return@PixFn rgb(A(c), rf(c) * 0.4f, gf(c) * 0.4f, bf(c) * 0.4f)
                 val face = if (wv >= 0f) sat(c, 1.25f) else other
                 val gl = 0.8f + 0.4f * hash(i, j, 3)
                 val tw = (0.5f + 0.5f * cos(TAU * (2f * t + hash(i, j, 5)))).pow(24f)
