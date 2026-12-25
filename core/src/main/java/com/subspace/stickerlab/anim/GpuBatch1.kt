@@ -15,18 +15,19 @@ object GpuBatch1 {
     val PASS: Map<ModType, Port> by lazy { GpuBatch1_A.PASS + GpuBatch1_B.PASS }
     val DIST: Map<ModType, DistPort> = emptyMap()
 
-    /** Puts a kernel's per-frame values into A, B and C. */
+    /** Puts a kernel's per-frame values into A, B, C, D and E. */
     internal fun RuntimeShader.pk(v: FloatArray) {
         fun at(i: Int) = v.getOrElse(i) { 0f }
         f4("A", at(0), at(1), at(2), at(3))
         if (v.size > 4) f4("B", at(4), at(5), at(6), at(7))
         if (v.size > 8) f4("C", at(8), at(9), at(10), at(11))
+        f4("D", at(12), at(13), at(14), at(15)); f4("E", at(16), at(17), at(18), at(19))
     }
 
-    /** A port whose uniforms are the values [v] and the colors named [colors] (uniform "c_<key>"). */
-    internal fun port(body: String, colors: List<String> = emptyList(), decl: String = "", v: Gx.() -> FloatArray): Port =
-        Port(body, colors.joinToString("") { "uniform float4 c_$it;\n" } + decl) { g ->
-            pk(g.v())
+    /** A port whose uniforms are the values [v], the colors named [colors] (uniform "c_<key>") and what [extra] sets. */
+    internal fun port(body: String, colors: List<String> = emptyList(), decl: String = "", extra: RuntimeShader.(Gx) -> Unit = {}, v: Gx.() -> FloatArray): Port =
+        Port(body, "uniform float4 D;\nuniform float4 E;\n" + colors.joinToString("") { "uniform float4 c_$it;\n" } + decl) { g ->
+            pk(g.v()); extra(g)
             for (k in colors) color4("c_$k", g.col(k))
         }
 
@@ -56,7 +57,12 @@ float dig(float d, float cx, float cy) {
     return mod(floor(code / pw), 2.0);
 }
 """
-    internal const val H = FIN + DIG
+    /** [Turn1] for a turn cs = (cos, sin): into the turned pattern, and back out of it. */
+    internal const val TURN = """
+float2 tn1(float2 q, float2 cs) { return float2(q.x * cs.x + q.y * cs.y, q.y * cs.x - q.x * cs.y); }
+float2 bk1(float2 q, float2 cs) { return float2(q.x * cs.x - q.y * cs.y, q.x * cs.y + q.y * cs.x); }
+"""
+    internal const val H = FIN + DIG + TURN
     internal const val SKIP = """
     float4 s = here(p);
     if (none(s)) return half4(0);

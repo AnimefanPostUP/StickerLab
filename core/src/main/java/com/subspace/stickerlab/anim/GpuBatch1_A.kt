@@ -5,6 +5,7 @@ import com.subspace.stickerlab.anim.GpuBatch1.H
 import com.subspace.stickerlab.anim.GpuBatch1.SKIP
 import com.subspace.stickerlab.anim.GpuBatch1.port
 import com.subspace.stickerlab.anim.GpuGen.Port
+import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.data.ModType
 
 /** The ports of `ext/Batch1AFx.kt`; A, B, C hold the values of each effect's k1... function. */
@@ -46,10 +47,10 @@ internal object GpuBatch1_A {
     float e0 = B.z * 0.6;
     float kk = clamp((lum(c.rgb) - e0) / 0.45, 0.0, 1.0);
     float dark = 1.0 - kk * kk * (3.0 - 2.0 * kk);
-    float3 bg = mix(c.rgb * 0.55, float3(0.227, 0.055, 0.388), 0.6);
+    float3 bg = mix(c.rgb * 0.55, c_base.rgb, 0.6);
     float3 o = mix(c.rgb, bg, dark);
     o = mix(o, lc, clamp(line * (0.35 + 0.65 * dark), 0.0, 1.0));
-    return mix(c, float4(o, c.a), clamp(B.y, 0.0, 1.0));""", listOf("pink", "cyan")) { k1Vapor() },
+    return mix(c, float4(o, c.a), clamp(B.y, 0.0, 1.0));""", listOf("pink", "cyan", "base")) { k1Vapor() },
 
         ModType.THERMAL_CAMERA_PAL to port("""
     float px = x + 0.5; float py = y + 0.5;
@@ -57,7 +58,7 @@ internal object GpuBatch1_A {
     float lw1 = A.w;
     float barL = bnd.z - (bnd.z - bnd.x) * 0.13; float barR = bnd.z - (bnd.z - bnd.x) * 0.07;
     float barT = bnd.y + (bnd.w - bnd.y) * 0.24; float barB = bnd.w - (bnd.w - bnd.y) * 0.24;
-    if (px >= barL - lw1 && px <= barR + lw1 && py >= barT - lw1 && py <= barB + lw1) {
+    if (C.y > 0.5 && px >= barL - lw1 && px <= barR + lw1 && py >= barT - lw1 && py <= barB + lw1) {
         o = (px < barL || px > barR || py < barT || py > barB) ? float3(1.0) : therm((barB - py) / max(1.0, barB - barT));
     }
     float dx = px - A.x; float dy = py - A.y; float rr = A.z;
@@ -65,7 +66,7 @@ internal object GpuBatch1_A {
     bool sight = abs(d - rr * 0.62) < lw1;
     if ((abs(dx) < lw1 * 0.7 && abs(dy) > rr * 0.3 && abs(dy) < rr * 1.2) || (abs(dy) < lw1 * 0.7 && abs(dx) > rr * 0.3 && abs(dx) < rr * 1.2)) sight = true;
     float tx = (px - A.x) / B.y + 6.5; float ty = (py - (A.y + rr * 1.4)) / B.y;
-    if (tx >= -1.0 && tx < 14.0 && ty >= -1.0 && ty < 6.0) {
+    if (C.x > 0.5 && tx >= -1.0 && tx < 14.0 && ty >= -1.0 && ty < 6.0) {
         o *= 0.35;
         float col = floor(tx); float row = floor(ty);
         if (col >= 0.0) {
@@ -77,26 +78,30 @@ internal object GpuBatch1_A {
             if (on > 0.5) o = float3(1.0);
         }
     }
-    if (sight) o = float3(1.0);
+    if (sight && C.x > 0.5) o = float3(1.0);
     return mix(c, float4(o, c.a), clamp(B.z, 0.0, 1.0));""", decl = """
+uniform float4 th0;
+uniform float4 th1;
+uniform float4 th2;
+uniform float4 th3;
+uniform float4 th4;
+uniform float4 th5;
 float3 therm(float v) {
     float q = clamp(v, 0.0, 1.0) * 5.0;
-    float3 a = float3(0.078, 0.039, 0.314); float3 b = float3(0.039, 0.424, 1.0); float3 c = float3(0.0, 0.824, 0.549);
-    float3 d = float3(1.0, 0.902, 0.0); float3 e = float3(1.0, 0.196, 0.078); float3 f = float3(1.0, 0.961, 0.902);
-    if (q < 1.0) return mix(a, b, q);
-    if (q < 2.0) return mix(b, c, q - 1.0);
-    if (q < 3.0) return mix(c, d, q - 2.0);
-    if (q < 4.0) return mix(d, e, q - 3.0);
-    return mix(e, f, q - 4.0);
+    if (q < 1.0) return mix(th0.rgb, th1.rgb, q);
+    if (q < 2.0) return mix(th1.rgb, th2.rgb, q - 1.0);
+    if (q < 3.0) return mix(th2.rgb, th3.rgb, q - 2.0);
+    if (q < 4.0) return mix(th3.rgb, th4.rgb, q - 3.0);
+    return mix(th4.rgb, th5.rgb, q - 4.0);
 }
-""" + DIG) { k1Thermal() },
+""" + DIG, extra = { g -> g.thermal1().forEachIndexed { k, c -> color4("th$k", c) } }) { k1Thermal() },
     )
 
     val PASS: Map<ModType, Port> = mapOf(
         ModType.DUOTONE_OFFSET to port("""
     float4 s1 = here(p); float4 s2 = smp(x + 0.5 - A.x, y + 0.5 - A.y);
     if (s1.a <= 0.0 && s2.a <= 0.0) return half4(0);
-    float k1 = s1.a * cl1((0.75 - lum(s1.rgb)) * 2.2);
+    float k1 = s1.a * cl1((A.w - lum(s1.rgb)) * 2.2);
     float k2 = s2.a * cl1(0.95 - lum(s2.rgb) * 0.8);
     float3 o = c_paper.rgb * (1.0 - k1 * (1.0 - c_ink1.rgb)) * (1.0 - k2 * (1.0 - c_ink2.rgb));
     return fin(s1, float4(o, max(s1.a, s2.a)), A.z);""", listOf("ink1", "ink2", "paper"), H) { k1Duo() },
@@ -108,17 +113,17 @@ $SKIP
     float3 o = c_paper.rgb;
     if (gx >= 0.0 && gy >= 0.0 && gx < cols && gy < rows) {
         float ci = floor(gx); float cj = floor(gy);
-        bool pair = ghash(floor(ci / 2.0), cj, 4.0) < 0.35;
+        bool pair = ghash(floor(ci / 2.0), cj, 4.0) < C.y;
         float left = pair ? floor(ci / 2.0) * 2.0 : ci;
         float wide = pair ? 2.0 : 1.0;
-        float gap = max(0.6, A.z * 0.05);
+        float gap = max(0.6, A.z * 0.05 * C.z);
         float inX = (gx - left) * A.z; float inY = (gy - cj) * A.w;
         if (inX > gap && inX < wide * A.z - gap && inY > gap && inY < A.w - gap) {
             float4 c = smp(A.x + (left + wide * 0.5) * A.z, A.y + (cj + 0.5) * A.w);
             if (c.a < 100.0 / 255.0) c = s;
             float l = lum(c.rgb);
             o = l < 0.3 ? c_ink.rgb : (l < 0.5 ? c_second.rgb : (l < 0.7 ? c_accent.rgb : (l < 0.86 ? c_warm.rgb : c_paper.rgb)));
-            if (st > 0.5 && ci + 1.0 == st && ghash(cj, ci, 9.0) < 0.5) o = (l >= 0.86) ? c_accent.rgb : c_paper.rgb;
+            if (st > 0.5 && (C.w > 1.5 ? ci + cj : (C.w > 0.5 ? cj : ci)) + 1.0 == st && ghash(cj, ci, 9.0) < 0.5) o = (l >= 0.86) ? c_accent.rgb : c_paper.rgb;
         }
     } else if (gy >= rows) {
         float below = (y + 0.5 - (A.y + rows * A.w)) / m;
@@ -136,8 +141,8 @@ $SKIP
     float inX = fract((px - ox + ghash(row, 3.0, 0.0) * bw) / bw) * bw;
     float inY = fract((py - oy) / bs) * bs;
     float mine = hAt(px, py);
-    float g = 0.34 + 0.46 * mine + (gnoise(px / e, py / e, 0.0) - 0.5) * 0.16;
-    if (ghash(floor(px / e), floor(py / e), 11.0) > 0.93) g -= 0.13;
+    float g = 0.34 + 0.46 * mine + (gnoise(px / e, py / e, 0.0) - 0.5) * 0.16 * B.z;
+    if (ghash(floor(px / e), floor(py / e), 11.0) > 0.93) g -= 0.13 * B.z;
     if ((A.z > 0.0 && inX < e) || (A.w > 0.0 && inY < e)) g += 0.16;
     if ((A.z > 0.0 && inX > bw - e) || (A.w > 0.0 && inY > bs - e)) g -= 0.2;
     float h1 = hAt(px - A.z * 0.5, py - A.w * 0.5); float h2 = hAt(px - A.z, py - A.w);
@@ -162,7 +167,7 @@ float hAt(float px, float py) {
         if (s.a <= 0.0) continue;
         al = max(al, s.a);
         float k = 1.0 - (j == 0 ? s.g : (j == 1 ? s.r : s.b));
-        k = cl1(k * 1.1 + 0.06) * s.a;
+        k = cl1((k * 1.1 + 0.06) * C.x) * s.a;
         float hz = ghash(floor((x + 0.5) / B.z), floor((y + 0.5) / B.z), float(j));
         k *= 1.0 - B.w * 0.75 * hz * hz;
         float3 ink = j == 0 ? c_pink.rgb : (j == 1 ? c_blue.rgb : c_yellow.rgb);
@@ -189,8 +194,8 @@ float hAt(float px, float py) {
             float hy = j * rowH;
             float4 s = smp(ox + hx, oy + hy);
             if (s.a < 100.0 / 255.0) continue;
-            float wave = 0.5 + 0.5 * sin(T * (A.z - (k + shift + j) * 0.11));
-            float lift = A.y * (lum(s.rgb) * 0.65 + wave * 0.35);
+            float wave = 0.5 + 0.5 * sin(T * (A.z - (B.z < 0.5 ? (k + shift + j) * 0.11 : (B.z < 1.5 ? (k + shift) * 0.16 : (B.z < 2.5 ? -j * 0.16 : sqrt(hx * hx + hy * hy) / colW * 0.16)))));
+            float lift = A.y * (lum(s.rgb) * B.x + wave * B.y);
             float dy = py - (hy - lift);
             float hf = r - abs(dx) * 0.577;
             if (dy < -hf || dy > hf + lift) continue;
@@ -218,13 +223,13 @@ $SKIP
     float fa = a - i0; float fb = b - j0;
     float4 c = smp(ox + (i0 - j0) * tw * 0.5, oy + (i0 + j0 + 1.0) * th * 0.5);
     if (c.a < 100.0 / 255.0) c = s;
-    float3 q = floor(c.rgb * 4.0 + 0.5) / 4.0;
+    float3 q = floor(c.rgb * B.y + 0.5) / B.y;
     q = clamp(q, 0.0, 1.0);
     float k = mod(i0 + j0, 2.0) < 0.5 ? 1.04 : 0.94;
     float add = 0.0;
-    float wave = fract((i0 + j0) * 0.09 - A.z + ghash(i0, j0, 0.0) * 0.12);
+    float wave = B.z > 2.5 ? fract(ghash(i0, j0, 0.0) - A.z) : fract((B.z > 1.5 ? i0 - j0 : (B.z > 0.5 ? -(i0 + j0) : i0 + j0)) * 0.09 - A.z + ghash(i0, j0, 0.0) * 0.12);
     if (wave < 0.14) add += 0.14;
-    if (fa > 0.74) { k = 0.45; add = 0.0; } else if (fb > 0.74) { k = 0.68; add = 0.0; }
+    if (fa > B.x) { k = 0.45; add = 0.0; } else if (fb > B.x) { k = 0.68; add = 0.0; }
     else if (fa < 0.12 || fb < 0.12) add += 0.22;
     return fin(s, float4(clamp(q * k + add, 0.0, 1.0), s.a), A.w);""", emptyList(), H) { k1PixelIso() },
 
@@ -242,7 +247,7 @@ $SKIP
         float4 s = smp(ox + (ci + 0.5) * cw, oy + (j + 0.5) * rd);
         if (s.a < 100.0 / 255.0) continue;
         float base = (j + 1.0) * rd;
-        float hh = hm * lum(s.rgb) * (0.78 + 0.22 * sin(T * (A.w - ci * 0.09 - j * 0.13)));
+        float hh = hm * lum(s.rgb) * (B.z + B.y * sin(T * (C.x > 2.5 ? A.w + ghash(ci, j, 21.0) : (C.x > 1.5 ? A.w - j * 0.13 : (C.x > 0.5 ? A.w - ci * 0.13 : A.w - ci * 0.09 - j * 0.13)))));
         float roof = base - hh;
         if (py < base && py >= roof - rd) {
             float3 col;
@@ -252,7 +257,7 @@ $SKIP
                 float k = fx0 > 0.7 ? 0.42 : 0.68; float add = 0.0;
                 float wh1 = max(2.0, cw * 0.42);
                 float row = floor((py - roof) / wh1); float wy = fract((py - roof) / wh1);
-                if (cw >= 5.0 && fx0 > 0.18 && fx0 < 0.55 && wy > 0.35 && wy < 0.75 && base - py > 1.0 && ghash(ci, j, row) < 0.4) { k = 1.1; add = 0.25; }
+                if (cw >= 5.0 && fx0 > 0.18 && fx0 < 0.55 && wy > 0.35 && wy < 0.75 && base - py > 1.0 && ghash(ci, j, row) < B.w) { k = 1.1; add = 0.25; }
                 col = clamp(s.rgb * k + add, 0.0, 1.0);
             }
             if (fx0 * cw < 0.8) col *= 0.6;
@@ -266,17 +271,19 @@ $SKIP
 
         ModType.BARCODE_ART to port("""
 $SKIP
-    float pitch = A.x; float ox = (bnd.x + bnd.z) * 0.5;
-    float gx = (x + 0.5 - ox) / pitch; float ci = floor(gx);
-    float4 c = smp(ox + (ci + 0.5) * pitch, y + 0.5);
+    float pitch = A.x; float2 mid = float2(bnd.x + bnd.z, bnd.y + bnd.w) * 0.5;
+    float2 q = tn1(float2(x + 0.5, y + 0.5) - mid, B.xy);
+    float gx = q.x / pitch; float ci = floor(gx);
+    float2 at0 = mid + bk1(float2((ci + 0.5) * pitch, q.y), B.xy);
+    float4 c = smp(at0.x, at0.y);
     if (c.a < 100.0 / 255.0) c = s;
     float dark = cl1((1.0 - lum(c.rgb)) * 1.15);
-    float wid = pitch * (0.14 + 0.8 * dark) * (0.65 + 0.35 * ghash(ci, 2.0, 0.0));
+    float wid = pitch * (0.14 + 0.8 * dark) * (0.65 + 0.35 * ghash(ci, 2.0, 0.0)) * B.z;
     float cover = cl1(wid * 0.5 - abs(gx - ci - 0.5) * pitch + 0.5);
     if (ghash(ci, 8.0, 0.0) < 0.08) cover = cl1(pitch * 0.45 - abs(gx - ci - 0.5) * pitch + 0.5);
     float3 o = mix(c_paper.rgb, c_ink.rgb, cover);
     if (sp != 0.0) {
-        float d = abs(y + 0.5 - A.y) / A.z;
+        float d = abs(q.y + mid.y - A.y) / A.z;
         if (d < 4.0) o = mix(o, c_laser.rgb, d < 0.7 ? 1.0 : (1.0 - d / 4.0) * 0.6);
     }
     return fin(s, float4(o, s.a), A.w);""", listOf("ink", "paper", "laser"), H) { k1Bar() },
@@ -289,14 +296,22 @@ $SKIP
     float4 c = smp(B.x + (qx + 0.5) * m, B.y + (qy + 0.5) * m);
     if (c.a < 100.0 / 255.0) c = s;
     float st1 = ghash(qx, qy, 1.0) < 0.12 ? st : 0.0;
-    bool black = lum(c.rgb) + (ghash(qx, qy, 3.0 + st1 * 7.0) - 0.5) * (0.35 + B.z * 1.4) < 0.62;
+    bool black = lum(c.rgb) + (ghash(qx, qy, 3.0 + st1 * 7.0) - 0.5) * (0.35 + B.z * 1.4) < C.x;
+    bool sharp = false;
     for (int k = 0; k < 3; k++) {
         float fx0 = k == 1 ? cols - 1.0 - half1 - 1.0 : half1 + 1.0;
         float fy0 = k == 2 ? rows - 1.0 - half1 - 1.0 : half1 + 1.0;
         float d = max(abs(qx - fx0), abs(qy - fy0));
+        if (C.z < 0.5) break;
+        if (d <= half1 + 1.0) sharp = true;
         if (d <= half1 + 1.0) black = d == half1 || d <= half1 - 2.0 || (half1 == 1.0 && d == 0.0);
     }
-    return fin(s, float4(black ? c_ink.rgb : c_paper.rgb, s.a), B.w);""", listOf("ink", "paper"), H) { k1Qr() },
+    float3 o = black ? c_ink.rgb : c_paper.rgb;
+    if (black && C.y > 0.5 && !sharp) {
+        float dx = abs(x + 0.5 - B.x - (qx + 0.5) * m); float dy = abs(y + 0.5 - B.y - (qy + 0.5) * m);
+        o = mix(c_paper.rgb, c_ink.rgb, cl1(m * 0.5 - (C.y < 1.5 ? sqrt(dx * dx + dy * dy) : dx + dy) + 0.5));
+    }
+    return fin(s, float4(o, s.a), B.w);""", listOf("ink", "paper"), H) { k1Qr() },
 
         ModType.CIRCUIT_SKIN to port("""
 $SKIP
@@ -319,10 +334,10 @@ $SKIP
     float pulse = (phase < 0.22 && sp != 0.0) ? 1.0 - phase / 0.22 : 0.0;
     float t1 = cl1(tw * 0.5 - d + 0.5);
     o = mix(o, mix(c_copper.rgb * 0.8, c_pulse.rgb, pulse), t1);
-    float e = sm(0.45, 0.8, sobel(x, y));
+    float e = sm(0.45, 0.8, sobel(x, y)) * B.y;
     o = mix(o, mix(c_copper.rgb, c_pulse.rgb, pulse * 0.6), e);
     float4 sc = smp(ox + (ci + 0.5) * pitch, oy + (cj + 0.5) * pitch);
-    if (ghash(ci, cj, 5.0) < 0.28 && sc.a > 100.0 / 255.0) {
+    if (ghash(ci, cj, 5.0) < B.x && sc.a > 100.0 / 255.0) {
         float r = sqrt(dx * dx + dy * dy);
         o = mix(o, mix(float3(0.91, 0.894, 0.784), c_pulse.rgb, pulse), cl1(pitch * 0.27 - r + 0.5));
         o = mix(o, float3(0.063, 0.078, 0.055), cl1(pitch * 0.1 - r + 0.5));
@@ -340,17 +355,17 @@ $SKIP
     float gy = (hAt(px, py + 1.0) - hAt(px, py - 1.0)) * 0.5 * lv;
     float grad = max(0.04, sqrt(gx * gx + gy * gy));
     float level = floor(q + 0.5);
-    bool major = mod(level, 5.0) < 0.5;
+    bool major = mod(level, C.y) < 0.5;
     float dist = abs(q - level) / grad;
     float g = cl1(floor(q) / lv);
     float3 o = g < 0.5 ? mix(c_low.rgb, c_mid.rgb, g * 2.0) : mix(c_mid.rgb, c_high.rgb, g * 2.0 - 1.0);
-    o = mix(o, c_ink.rgb, cl1((major ? 1.2 : 0.55) - dist + 0.5) * (major ? 0.95 : 0.7));
+    o = mix(o, c_ink.rgb, cl1((major ? 1.2 : 0.55) * C.z - dist + 0.5) * (major ? 0.95 : 0.7));
     float ci = floor((px - ox) / lab); float cj = floor((py - oy) / lab);
     float mx = ox + (ci + 0.5) * lab; float my = oy + (cj + 0.5) * lab;
     float bx = (px - mx) / ds + 5.5; float by = (py - my) / ds + 2.5;
-    if (bx >= -1.0 && bx < 12.0 && by >= -1.0 && by < 6.0) {
+    if (C.w > 0.5 && bx >= -1.0 && bx < 12.0 && by >= -1.0 && by < 6.0) {
         float mq = hAt(mx, my) * lv;
-        float near = floor(mq / 5.0 + 0.5) * 5.0;
+        float near = floor(mq / C.y + 0.5) * C.y;
         if (abs(mq - near) < 1.3 && near > 0.0) {
             o = mix(c_high.rgb, c_mid.rgb, 0.25);
             float value = mod(floor(near * 20.0 + 0.5), 1000.0);
@@ -366,7 +381,7 @@ $SKIP
 float hAt(float x, float y) {
     float ox = (bnd.x + bnd.z) * 0.5; float oy = (bnd.y + bnd.w) * 0.5;
     float l = blurLum(clamp(floor(x), 0.0, wh.x - 1.0), clamp(floor(y), 0.0, wh.y - 1.0), A.x, 0.0);
-    return l * 0.75 + gnoise((x - ox) / B.w + A.z, (y - oy) / B.w + A.w, 3.0) * 0.3;
+    return l * 0.75 + gnoise((x - ox) / B.w + A.z, (y - oy) / B.w + A.w, 3.0) * C.x;
 }
 """) { k1Topo() },
 
@@ -378,10 +393,10 @@ $SKIP
     float k = floor(py / block); float inY = py - k * block;
     float3 o = mix(c_paper.rgb, s.rgb, 0.16);
     float line = 0.0;
-    for (int q = 0; q < 5; q++) line = max(line, cl1(max(0.5, ls * 0.11) - abs(inY - (2.0 + float(q)) * ls) + 0.5));
-    o = mix(o, c_ink.rgb, line * 0.75);
+    for (int q = 0; q < 5; q++) line = max(line, cl1(max(0.5, ls * 0.11) * B.z - abs(inY - (2.0 + float(q)) * ls) + 0.5));
+    o = mix(o, c_ink.rgb, (B.z <= 0.0 ? 0.0 : line) * 0.75);
     float si = floor(px / sw);
-    if (mod(si, 4.0) < 0.5 && px - si * sw < 1.0 && inY >= 2.0 * ls && inY <= 6.0 * ls) o = mix(o, c_ink.rgb, 0.8);
+    if (mod(si, B.w) < 0.5 && px - si * sw < 1.0 && inY >= 2.0 * ls && inY <= 6.0 * ls) o = mix(o, c_ink.rgb, 0.8);
     float best = -1.0; float bl = A.w;
     float nx = (si + 0.5) * sw;
     for (int q = 0; q < 9; q++) {
@@ -394,10 +409,15 @@ $SKIP
         float ny = (2.0 + best * 0.5) * ls;
         float grow = 1.0 + near * 0.3;
         float ex = (px - nx) / (ls * 0.78 * grow); float ey = (inY - ny + (px - nx) * 0.25) / (ls * 0.55 * grow);
-        float cover = cl1((1.0 - sqrt(ex * ex + ey * ey)) * ls * 0.55 + 0.5);
+        float hr = sqrt(ex * ex + ey * ey);
+        float hd = 1.0 - hr;
+        if (C.x > 2.5) hd = hr > 1.1 ? -1.0 : 0.2 - min(abs(ex - ey), abs(ex + ey)) * 0.7;
+        else if (C.x > 1.5) hd = 1.0 - abs(ex) - abs(ey);
+        else if (C.x > 0.5) hd = 0.24 - abs(hr - 0.76);
+        float cover = cl1(hd * ls * 0.55 + 0.5);
         bool up = best >= 4.0;
         float stemX = nx + (up ? ls * 0.68 : -ls * 0.68);
-        if (abs(px - stemX) < max(0.6, ls * 0.14) && (up ? (inY <= ny && inY >= ny - ls * 3.0) : (inY >= ny && inY <= ny + ls * 3.0))) cover = 1.0;
+        if (C.y > 0.5 && abs(px - stemX) < max(0.6, ls * 0.14) && (up ? (inY <= ny && inY >= ny - ls * 3.0) : (inY >= ny && inY <= ny + ls * 3.0))) cover = 1.0;
         o = mix(o, mix(c_ink.rgb, c_play.rgb, near), cover);
     }
     if (abs(x + 0.5 - A.z) < max(0.7, ls * 0.2)) o = mix(o, c_play.rgb, 0.6);
@@ -407,7 +427,7 @@ $SKIP
 $SKIP
     float gap = A.x; float sx = A.y;
     float ox = (bnd.x + bnd.z) * 0.5; float oy = (bnd.y + bnd.w) * 0.5;
-    float px = x + 0.5 - ox; float py = y + 0.5 - oy;
+    float2 q0 = tn1(float2(x + 0.5 - ox, y + 0.5 - oy), B.zw); float px = q0.x; float py = q0.y;
     float q = gap * 0.5;
     float gx = abs(fract(px / q + 0.5) - 0.5) * q; float gy = abs(fract(py / q + 0.5) - 0.5) * q;
     float3 o = mix(c_paper.rgb, c_grid.rgb, max(cl1(1.0 - gx), cl1(1.0 - gy)) * 0.55);
@@ -416,8 +436,9 @@ $SKIP
     for (int m = -1; m <= 1; m++) {
         float k = k0 + float(m);
         float base = (k + 0.5) * gap;
-        float4 c = smp(x + 0.5, oy + base);
-        float amp = gap * (0.06 + 1.05 * (lum(c.rgb) * c.a));
+        float2 b0 = bk1(float2(px, base), B.zw);
+        float4 c = smp(ox + b0.x, oy + b0.y);
+        float amp = gap * (0.06 + 1.05 * (lum(c.rgb) * c.a)) * B.y;
         float at0 = px / sx + A.z;
         float n0 = floor(at0); float f = at0 - n0;
         float m0 = mod(n0, 32.0);
