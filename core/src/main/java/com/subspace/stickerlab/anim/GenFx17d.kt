@@ -308,43 +308,49 @@ fun GenReg.seventeenthFxD() {
     fx(
         ModType.MOON_ORBITS, "Orbiting moons", O,
         "Little moons circle the element on tilted orbits, passing behind it and in front of it as they go.",
-        listOf(n("count", "Moons", 1, 6, 3, TrackHint.PLAIN), size("Moon size", 0.3f), f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Orbits / loop", -4, 4, 1)),
+        listOf(n("count", "Moons", 1, 6, 3, TrackHint.PLAIN), size("Moon size", 0.3f), f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Orbits / loop", -4, 4, 1), f("tilt", "Orbit tilt", -90f, 90f, 0f, TrackHint.ANGLE, "%.0f°"), b("rings", "Rings", false)),
         draw { c, p ->
-            val nk = i("count")
+            val nk = i("count"); val one = col("color"); val ta = Math.toRadians(p("tilt").toDouble()); val tc = cos(ta).toFloat(); val ts = sin(ta).toFloat()
             fun moon(k: Int, front: Boolean) {
                 val rr = rad * (1.2f + p("dist") * 1.2f) * (1f + 0.25f * k); val a = TAU * (sp * t * (1 + (nk - 1 - k) % 2) + hash(k, 1)); val z = sin(a)
                 if ((z >= 0f) != front) return
-                val tilt = 0.25f + 0.2f * hash(k, 2); val x = cx + cos(a) * rr; val y = cy + z * rr * tilt - cos(a) * rr * 0.15f * (hash(k, 3) - 0.5f)
-                ball(c, p, x, y, rad * (0.06f + p("size") * 0.15f) * (1f + 0.2f * z), PLANET_COLORS[(k + 3) % PLANET_COLORS.size], (cx - x) / rr, -0.3f, if (front) 0.35f else 0.2f)
+                val tilt = 0.25f + 0.2f * hash(k, 2); var x = cx + cos(a) * rr; var y = cy + z * rr * tilt - cos(a) * rr * 0.15f * (hash(k, 3) - 0.5f)
+                if (p("tilt") != 0f) { val ox = x - cx; val oy = y - cy; x = cx + ox * tc - oy * ts; y = cy + ox * ts + oy * tc }
+                val r = rad * (0.06f + p("size") * 0.15f) * (1f + 0.2f * z); val mc = if (A(one) > 0) one else PLANET_COLORS[(k + 3) % PLANET_COLORS.size]; val rg = i("rings") == 1
+                if (rg) ring(c, p, x, y, r * 1.6f, r * 0.45f, -18f, tone(mc, 1.4f), false)
+                ball(c, p, x, y, r, mc, (cx - x) / rr, -0.3f, if (front) 0.35f else 0.2f)
+                if (rg) ring(c, p, x, y, r * 1.6f, r * 0.45f, -18f, tone(mc, 1.4f), true)
             }
             for (k in 0 until nk) moon(k, false)
             lay(c, p)
             for (k in 0 until nk) moon(k, true)
             true
         },
-        clip = false,
+        colors = listOf(col("color", "Moons (see-through = mixed)", 0x00D8D2C4)), clip = false,
     )
     fx(
         ModType.SATELLITES, "Satellites", O,
         "Satellites with blue solar panels circle the element on crossing orbits, blinking as they pass in front.",
-        listOf(n("count", "Satellites", 1, 6, 3, TrackHint.PLAIN), f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Orbits / loop", -4, 4, 1)),
+        listOf(n("count", "Satellites", 1, 6, 3, TrackHint.PLAIN), f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Orbits / loop", -4, 4, 1), f("size", "Satellite size", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.1f"), n("turn", "Tumbles / loop", 0, 4, 0)),
         draw { c, p ->
             val nk = i("count")
             fun sat(k: Int, front: Boolean) {
                 val rr = rad * (1.3f + p("dist") * 1.3f); val a = TAU * (sp * t + k.toFloat() / nk); val z = sin(a); if ((z >= 0f) != front) return
                 val tilt = (k - (nk - 1) / 2f) * 25f; val lx = cos(a) * rr; val ly = z * rr * 0.3f
                 val rt = Math.toRadians(tilt.toDouble()); val x = cx + (lx * cos(rt) - ly * sin(rt)).toFloat(); val y = cy + (lx * sin(rt) + ly * cos(rt)).toFloat()
-                val s = rad * 0.12f * (1f + 0.25f * z)
-                fill(p, 0xFF2A4A9A.toInt()); c.drawRect(x - s * 2.2f, y - s * 0.4f, x - s * 0.6f, y + s * 0.4f, p); c.drawRect(x + s * 0.6f, y - s * 0.4f, x + s * 2.2f, y + s * 0.4f, p)
-                fill(p, 0xFFD8DCE2.toInt()); c.drawRect(x - s * 0.6f, y - s * 0.6f, x + s * 0.6f, y + s * 0.6f, p)
-                if (front && sin(TAU * 6 * t + k) > 0.6f) puff(c, p, x, y - s * 0.7f, s * 0.6f, 0xFFFF4A3A.toInt(), 0.9f)
+                val s = rad * 0.12f * (1f + 0.25f * z) * p("size"); val turn = i("turn")
+                if (turn != 0) { c.save(); c.rotate(360f * (turn * t + hash(k, 1)), x, y) }
+                fill(p, col("panel")); c.drawRect(x - s * 2.2f, y - s * 0.4f, x - s * 0.6f, y + s * 0.4f, p); c.drawRect(x + s * 0.6f, y - s * 0.4f, x + s * 2.2f, y + s * 0.4f, p)
+                fill(p, col("body")); c.drawRect(x - s * 0.6f, y - s * 0.6f, x + s * 0.6f, y + s * 0.6f, p)
+                if (front && sin(TAU * 6 * t + k) > 0.6f) puff(c, p, x, y - s * 0.7f, s * 0.6f, col("light"), 0.9f)
+                if (turn != 0) c.restore()
             }
             for (k in 0 until nk) sat(k, false)
             lay(c, p)
             for (k in 0 until nk) sat(k, true)
             true
         },
-        clip = false,
+        colors = listOf(col("panel", "Panels", 0xFF2A4A9A), col("body", "Body", 0xFFD8DCE2), col("light", "Blinking light", 0xFFFF4A3A)), clip = false,
     )
     fx(
         ModType.ROCKET_FLYBY, "Rocket flyby", O,

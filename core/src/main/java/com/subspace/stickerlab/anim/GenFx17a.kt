@@ -188,18 +188,23 @@ fun GenReg.seventeenthFxA() {
     fx(
         ModType.STAIRWAY_COPIES, "Stairway", D,
         "Copies climb a staircase that runs up and back into the distance, one step at a time.",
-        listOf(n("count", "Copies", 2, 14, 6, TrackHint.PLAIN), f("rise", "Step height", 0f, 1f, 0.4f, TrackHint.HEIGHT), fogAmt(0.5f), speed("Steps / loop", 0, 6, 1)),
+        listOf(n("count", "Copies", 2, 14, 6, TrackHint.PLAIN), f("rise", "Step height", 0f, 1f, 0.4f, TrackHint.HEIGHT), fogAmt(0.5f), speed("Steps / loop", 0, 6, 1), ch("side", "Climbs to", 0, "The right", "The left"), f("run", "Step length", 0.3f, 1.2f, 0.55f, TrackHint.WIDTH), b("up", "Walking up and away", false)),
         draw { c, p ->
-            val nk = i("count"); val q = if (sp == 0) 0f else fr(n * t); val rise = bounds.height() * (0.15f + p("rise") * 0.35f)
+            val nk = i("count"); val q = if (sp == 0) 0f else fr((if (i("up") == 1) -n else n) * t); val sg = if (i("side") == 1) -1f else 1f; val run = p("run"); val rise = bounds.height() * (0.15f + p("rise") * 0.35f)
             val stair = tone(col("stairs"), 1f); val out = ArrayList<Cp>()
             for (j in nk + 1 downTo 1) {
                 val s = pk(j - 1f, 0.35f)
-                val x = bounds.centerX() + bounds.width() * 0.55f * (j - 1); val y = bounds.bottom - rise * (j - 1)
-                fill(p, tone(stair, 0.75f + 0.25f * s)); c.drawRect(x - bounds.width() * 0.45f * s, y, x + bounds.width() * 0.6f, y + rise * 0.35f, p)
+                val x = bounds.centerX() + bounds.width() * run * (j - 1) * sg; val y = bounds.bottom - rise * (j - 1)
+                fill(p, tone(stair, 0.75f + 0.25f * s)); 
+                // (each step reaches under the next one)
+                val lo = bounds.width() * 0.45f * s; val hi = bounds.width() * (0.05f + run)
+                if (run == 0.55f && sg > 0f) c.drawRect(x - lo, y, x + bounds.width() * 0.6f, y + rise * 0.35f, p)
+                else if (sg > 0f) c.drawRect(x - lo, y, x + hi, y + rise * 0.35f, p)
+                else c.drawRect(x - hi, y, x + lo, y + rise * 0.35f, p)
             }
             for (j in 1..nk) {
                 val z = j - q; val s = pk(z, 0.35f); val hop = abs(sin(PIF * q)) * rise * 0.5f
-                out += Cp(bounds.centerX() + bounds.width() * 0.55f * z, bounds.bottom - rise * z - hop, s, z)
+                out += Cp(bounds.centerX() + bounds.width() * run * z * sg, bounds.bottom - rise * z - hop, s, z)
             }
             drawCopies(c, p, out, col("fog"), p("fogK"))
             lay(c, p); true
@@ -391,16 +396,21 @@ fun GenReg.seventeenthFxA() {
     fx(
         ModType.SIZE_LINEUP, "Size line-up", D,
         "Copies line up beside the element from big to tiny, like a family photo, each giving a little hop in turn.",
-        listOf(n("count", "Copies", 1, 10, 4, TrackHint.PLAIN), f("shrink", "Step", 0f, 1f, 0.35f, TrackHint.WIDTH), ch("side", "Side", 0, "Right", "Left", "Both"), speed("Hops / loop", 0, 6, 1)),
+        listOf(n("count", "Copies", 1, 10, 4, TrackHint.PLAIN), f("shrink", "Step", 0f, 1f, 0.35f, TrackHint.WIDTH), ch("side", "Side", 0, "Right", "Left", "Both"), speed("Hops / loop", 0, 6, 1), f("gap", "Space between", -0.5f, 1f, 0f, TrackHint.WIDTH), f("fade", "Fades out", 0f, 1f, 0f, TrackHint.OPACITY), ch("move", "Movement", 0, "Hop", "Sway", "Stretch")),
         draw { c, p ->
             val nk = i("count"); val st = 0.08f + p("shrink") * 0.2f; val side = i("side")
             for (dir in if (side == 2) intArrayOf(-1, 1) else intArrayOf(if (side == 0) 1 else -1)) {
                 var x = bounds.centerX() + dir * bounds.width() * 0.5f
                 for (j in 1..nk) {
                     val s = max(0.08f, 1f - st * j)
-                    x += dir * bounds.width() * s * 0.55f
+                    x += dir * bounds.width() * s * (0.55f + p("gap"))
+                    val wave = if (sp == 0) 0f else sin(TAU * (n * t - j.toFloat() / (nk + 1))); val a = 1f - p("fade") * j / (nk + 1f)
                     val hop = if (sp == 0) 0f else max(0f, sin(TAU * (n * t - j.toFloat() / (nk + 1)))) * bounds.height() * 0.1f * s
-                    copyOn(c, p, x, bounds.bottom - hop, s)
+                    when (i("move")) {
+                        0 -> copyOn(c, p, x, bounds.bottom - hop, s, alpha = a)
+                        1 -> copyOn(c, p, x, bounds.bottom, s, rot = 14f * wave, alpha = a)
+                        else -> copyOn(c, p, x, bounds.bottom, s, alpha = a, sy = 1f + 0.22f * wave)
+                    }
                     x += dir * bounds.width() * s * 0.5f
                 }
             }
@@ -708,14 +718,14 @@ fun GenReg.seventeenthFxA() {
     fx(
         ModType.BOUNCE_HOUSE, "Bounce house", D,
         "Copies bounce all over the floor at their own rhythm, squashing as they land, near ones big, far ones small.",
-        listOf(n("count", "Copies", 2, 30, 10, TrackHint.PLAIN), f("height", "Bounce height", 0f, 1f, 0.5f, TrackHint.HEIGHT), fogAmt(0.4f), speed("Bounces / loop", 1, 8, 3), seed()),
+        listOf(n("count", "Copies", 2, 30, 10, TrackHint.PLAIN), f("height", "Bounce height", 0f, 1f, 0.5f, TrackHint.HEIGHT), fogAmt(0.4f), speed("Bounces / loop", 1, 8, 3), seed(), f("size", "Copy size", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("lean", "Lean in the air", 0f, 1f, 0f, TrackHint.ANGLE), b("rainbow", "Every copy its own color", false)),
         draw { c, p ->
             val fl = frame; val out = ArrayList<Cp>(); val top = fl.top + fl.height() * 0.45f
             for (k in 0 until i("count")) {
-                val d = hash(k, 1); val s = 0.2f + 0.5f * d; val gy = top + (fl.bottom - top) * d
+                val d = hash(k, 1); val s = (0.2f + 0.5f * d) * p("size"); val gy = top + (fl.bottom - top) * d
                 val q = fr(n * t + hash(k, 2)); val up = 4f * q * (1f - q)
                 val squash = if (q < 0.08f || q > 0.92f) 0.75f else 1f
-                out += Cp(fl.left + fl.width() * hash(k, 3), gy - up * bounds.height() * p("height") * s, s, 1f - d, sy = squash)
+                out += Cp(fl.left + fl.width() * hash(k, 3), gy - up * bounds.height() * p("height") * s, s, 1f - d, rot = p("lean") * 45f * sin(TAU * q) * (if (k % 2 == 0) 1f else -1f), sy = squash, hue = if (i("rainbow") == 1) 30f + 300f * hash(k, 4) else 0f)
             }
             drawCopies(c, p, out, col("fog"), p("fogK"), shadow = true); true
         },
@@ -742,21 +752,21 @@ fun GenReg.seventeenthFxA() {
     fx(
         ModType.ESCALATOR, "Escalators", D,
         "Two escalators cross behind the element: copies ride one up and the other down, smaller toward the top.",
-        listOf(n("count", "Per escalator", 2, 10, 5, TrackHint.PLAIN), size("Copy size", 0.35f), speed("Rides / loop", 1, 4, 1), lineW(), lineSoft()),
+        listOf(n("count", "Per escalator", 2, 10, 5, TrackHint.PLAIN), size("Copy size", 0.35f), speed("Rides / loop", 1, 4, 1), lineW(), lineSoft(), ch("way", "Riding", 0, "Up and down", "All up", "All down"), f("top", "Upper end", 0f, 0.8f, 0.25f, TrackHint.HEIGHT)),
         draw { c, p ->
             val fl = frame; val nk = i("count"); val s0 = 0.18f + p("size") * 0.4f; val rail = col("rail")
             for (side in intArrayOf(-1, 1)) {
                 val x0 = fl.centerX() + side * fl.width() * 0.35f; val x1 = fl.centerX() - side * fl.width() * 0.05f
-                val y0 = fl.bottom; val y1 = fl.top + fl.height() * 0.25f
+                val y0 = fl.bottom; val y1 = fl.top + fl.height() * p("top")
                 stroke(p, rail, max(2f, fmin * 0.02f)); c.drawLine(x0, y0, x1, y1, p)
                 for (k in 0 until nk) {
-                    var q = fr(n * t + k.toFloat() / nk); if (side < 0) q = 1f - q
-                    copyOn(c, p, lerp(x0, x1, q), lerp(y0, y1, q) - fmin * 0.01f, s0 * (1f - 0.4f * q), cm = fogCm(0xFFB8C6D9.toInt(), q * 0.4f))
+                    var q = fr(n * t + k.toFloat() / nk); if (if (i("way") == 0) side < 0 else i("way") == 2) q = 1f - q
+                    copyOn(c, p, lerp(x0, x1, q), lerp(y0, y1, q) - fmin * 0.01f, s0 * (1f - 0.4f * q), cm = fogCm(col("fog"), q * 0.4f))
                 }
             }
             lay(c, p); true
         },
-        colors = listOf(col("rail", "Rails", 0xFF5C6270)), clip = false,
+        colors = listOf(col("rail", "Rails", 0xFF5C6270), fog()), clip = false,
     )
     fx(
         ModType.TUMBLE_COPIES, "Tumbling copies", D,

@@ -380,26 +380,26 @@ fun GenReg.seventeenthFxB() {
     fx(
         ModType.HARBOR, "Harbor city", O,
         "A harbor skyline mirrored in rippling water, little boats bobbing as they cross.",
-        listOf(f("horizon", "Water line", 0f, 1f, 0.6f, TrackHint.HEIGHT), n("count", "Boats", 0, 5, 2, TrackHint.PLAIN), speed("Crossings / loop", 1, 4, 1), lineW(), lineSoft()),
+        listOf(f("horizon", "Water line", 0f, 1f, 0.6f, TrackHint.HEIGHT), n("count", "Boats", 0, 5, 2, TrackHint.PLAIN), speed("Crossings / loop", 1, 4, 1), lineW(), lineSoft(), f("tall", "City height", 0.3f, 2f, 1f, TrackHint.HEIGHT, "×%.1f"), f("size", "Boat size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.1f").copy(visible = { k -> k("count") > 0.5f })),
         draw { c, p ->
-            val fl = frame; val wl = fl.top + fl.height() * (0.35f + 0.4f * p("horizon"))
+            val fl = frame; val tall = p("tall"); val city = col("city"); val wl = fl.top + fl.height() * (0.35f + 0.4f * p("horizon"))
             sky(c, p, RectF(fl.left, fl.top, fl.right, wl), col("sky"), mix(col("sky"), 0xFFFFE0B0.toInt(), 0.6f))
-            buildings(c, p, fl, wl, fl.width(), 0f, 7, fl.height() * 0.1f, fl.height() * 0.35f, 0xFF3F4C66.toInt(), 0x99FFE7A0.toInt(), 14)
+            buildings(c, p, fl, wl, fl.width(), 0f, 7, fl.height() * 0.1f * tall, fl.height() * 0.35f * tall, city, withA(col("win"), 0x99), 14)
             c.save(); c.clipRect(fl.left, wl, fl.right, fl.bottom); c.scale(1f, -0.6f, 0f, wl)
-            buildings(c, p, fl, wl, fl.width(), 0f, 7, fl.height() * 0.1f, fl.height() * 0.35f, 0xFF2C3850.toInt(), 0x55FFE7A0, 14)
+            buildings(c, p, fl, wl, fl.width(), 0f, 7, fl.height() * 0.1f * tall, fl.height() * 0.35f * tall, if (city == 0xFF3F4C66.toInt()) 0xFF2C3850.toInt() else tone(city, 0.72f), withA(col("win"), 0x55), 14)
             c.restore()
             fill(p, withA(col("water"), 200)); c.drawRect(fl.left, wl, fl.right, fl.bottom, p)
             stroke(p, 0x55FFFFFF, max(1f, fmin * 0.004f))
             for (k in 0 until 14) { val y = wl + (fl.bottom - wl) * hash(k, 1, 5); val x = fl.left + fl.width() * fr(hash(k, 2, 5) + 0.05f * osc(2, hash(k, 3))); c.drawLine(x, y, x + fmin * 0.06f, y, p) }
             for (k in 0 until i("count")) {
                 val q = fr(n * t + k * 0.5f); val x = lerp(fl.left - fmin * 0.2f, fl.right + fmin * 0.2f, if (k % 2 == 0) q else 1f - q)
-                val y = wl + (fl.bottom - wl) * (0.3f + 0.4f * k / 4f) + osc(n * 4, k * 0.3f) * fmin * 0.005f; val s = fmin * 0.1f
+                val y = wl + (fl.bottom - wl) * (0.3f + 0.4f * k / 4f) + osc(n * 4, k * 0.3f) * fmin * 0.005f; val s = fmin * 0.1f * p("size")
                 fill(p, 0xFFF4F4F4.toInt()); c.drawPath(Path().apply { moveTo(x - s, y); lineTo(x + s, y); lineTo(x + s * 0.7f, y + s * 0.3f); lineTo(x - s * 0.7f, y + s * 0.3f); close() }, p)
-                fill(p, 0xFFE9563B.toInt()); c.drawPath(Path().apply { moveTo(x, y - s * 1.1f); lineTo(x, y - s * 0.05f); lineTo(x + s * 0.6f, y - s * 0.05f); close() }, p)
+                fill(p, col("sail")); c.drawPath(Path().apply { moveTo(x, y - s * 1.1f); lineTo(x, y - s * 0.05f); lineTo(x + s * 0.6f, y - s * 0.05f); close() }, p)
             }
             true
         },
-        colors = listOf(col("sky", "Sky", 0xFF86B2DE), col("water", "Water", 0xFF2D5E8C)),
+        colors = listOf(col("sky", "Sky", 0xFF86B2DE), col("water", "Water", 0xFF2D5E8C), col("city", "Buildings", 0xFF3F4C66), col("win", "Windows", 0xFFFFE7A0), col("sail", "Sails", 0xFFE9563B)),
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(

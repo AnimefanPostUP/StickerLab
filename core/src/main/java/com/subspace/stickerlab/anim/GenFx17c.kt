@@ -60,16 +60,17 @@ fun GenReg.seventeenthFxC() {
     fx(
         ModType.PINE_FOREST, "Pine forest", O,
         "Rows of pine trees rush past behind the element, darker and faster the closer they are, mist between them.",
-        listOf(hz(0.7f), n("count", "Trees / row", 3, 20, 9, TrackHint.PLAIN), sp1(), seed()),
+        listOf(hz(0.7f), n("count", "Trees / row", 3, 20, 9, TrackHint.PLAIN), sp1(), seed(), ch("kind", "Trees", 0, "Pines", "Round trees"), f("size", "Tree height", 0.3f, 2f, 1f, TrackHint.HEIGHT, "×%.1f"), f("mist", "Mist", 0f, 1f, 0.2f, TrackHint.OPACITY), f("wind", "Wind", 0f, 1f, 0f, TrackHint.ANGLE)),
         draw { c, p ->
-            val fl = frame; val g = fl.top + fl.height() * (0.4f + 0.5f * p("horizon")); val per = fl.width() * 1.6f; val m = i("count"); val lc = col("leaf")
+            val fl = frame; val g = fl.top + fl.height() * (0.4f + 0.5f * p("horizon")); val per = fl.width() * 1.6f; val m = i("count"); val lc = col("leaf"); val ts = p("size"); val wind = if (sp == 0) 0f else p("wind")
             sky(c, p, fl, col("sky"), mix(col("sky"), -1, 0.6f))
             for (l in 0..2) {
                 val off = shift(l + 1, per); val ht = fl.height() * (0.25f + l * 0.12f); val base = g + fl.height() * 0.04f * l
                 strip(fl.left, fl.right, per / m, off, m) { x, id ->
-                    tree(c, p, x + per / m * 0.5f * hash(id, l, 7), base, ht * (0.75f + 0.4f * hash(id, l, 8)), mix(lc, col("sky"), 0.6f - l * 0.3f), pine = true)
+                    val th = ht * (0.75f + 0.4f * hash(id, l, 8)) * ts
+                    tree(c, p, x + per / m * 0.5f * hash(id, l, 7), base, th, mix(lc, col("sky"), 0.6f - l * 0.3f), pine = i("kind") == 0, sway = if (wind == 0f) 0f else wind * th * 0.12f * (0.4f + sin(TAU * (n * t + hash(id, l, 9)))))
                 }
-                fill(p, withA(mix(col("sky"), -1, 0.5f), 50)); c.drawRect(fl.left, base - ht * 0.3f, fl.right, base, p)
+                fill(p, withA(mix(col("sky"), -1, 0.5f), Math.round(250f * p("mist")))); c.drawRect(fl.left, base - ht * 0.3f, fl.right, base, p)
             }
             fill(p, tone(lc, 0.5f)); c.drawRect(fl.left, g + fl.height() * 0.08f, fl.right, fl.bottom, p)
             true
@@ -105,7 +106,7 @@ fun GenReg.seventeenthFxC() {
     fx(
         ModType.OCEAN_WAVES, "Open sea", O,
         "The open sea to the horizon: rows of waves roll toward you, bigger up close, white crests catching the light.",
-        listOf(hz(0.4f), n("rows", "Wave rows", 3, 12, 7, TrackHint.PLAIN), speed("Waves / loop", 1, 6, 1), lineW(), lineSoft()),
+        listOf(hz(0.4f), n("rows", "Wave rows", 3, 12, 7, TrackHint.PLAIN), speed("Waves / loop", 1, 6, 1), lineW(), lineSoft(), f("height", "Wave height", 0f, 4f, 1f, TrackHint.HEIGHT, "×%.1f"), f("length", "Wave length", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.1f")),
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * (0.2f + 0.5f * p("horizon")); val wc = col("water"); val nr = i("rows")
             sky(c, p, RectF(fl.left, fl.top, fl.right, hy), col("sky"), mix(col("sky"), -1, 0.7f))
@@ -114,16 +115,16 @@ fun GenReg.seventeenthFxC() {
             for (r in nr downTo 0) {
                 val z = r + 1f - q; val k = 1f / z; val y = hy + (fl.bottom - hy) * k
                 if (y <= hy) continue
-                val amp = fl.height() * 0.03f * k; val per = fl.width() * 0.5f * k + 4f
+                val amp = fl.height() * 0.03f * k * p("height"); val per = fl.width() * 0.5f * k * p("length") + 4f
                 val path = Path(); path.moveTo(fl.left - 2f, fl.bottom); var x = fl.left - 2f
                 while (x <= fl.right + 4f) { path.lineTo(x, y - amp * (0.5f + 0.5f * sin(TAU * (x / per + r * 0.37f)))); x += max(2f, per / 12f) }
                 path.lineTo(fl.right + 4f, fl.bottom); path.close()
                 fill(p, tone(wc, 0.8f + 0.35f * k)); c.drawPath(path, p)
-                stroke(p, withA(-1, ink(0.6f * k)), max(1f, amp * 0.25f)); c.drawPath(path, p)
+                stroke(p, withA(col("crest"), ink(0.6f * k)), max(1f, amp * 0.25f)); c.drawPath(path, p)
             }
             true
         },
-        colors = listOf(col("sky", "Sky", 0xFF8FC6F0), col("water", "Sea", 0xFF1F6FA8)),
+        colors = listOf(col("sky", "Sky", 0xFF8FC6F0), col("water", "Sea", 0xFF1F6FA8), col("crest", "Crests", 0xFFFFFFFF)),
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
@@ -308,23 +309,31 @@ fun GenReg.seventeenthFxC() {
     fx(
         ModType.CANYON, "Red canyon", O,
         "Layered red-rock mesas and canyon walls slide past in the warm afternoon light.",
-        listOf(hz(0.55f), sp1(), seed(), lineW(), lineSoft()),
+        listOf(hz(0.55f), sp1(), seed(), lineW(), lineSoft(), ch("kind", "Rocks", 0, "Flat mesas", "Pointed peaks", "Round domes"), f("tall", "Rock height", 0.2f, 3f, 1f, TrackHint.HEIGHT, "×%.1f")),
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * (0.3f + 0.45f * p("horizon")); val per = fl.width() * 2f; val rk = col("rock")
-            sky(c, p, fl, 0xFF7FB6E6.toInt(), 0xFFFBE2C0.toInt())
+            sky(c, p, fl, col("sky"), col("haze"))
             for (l in 0..2) {
                 val off = shift(l + 1, per); val gap = per / 4f; val base = hy + fl.height() * 0.12f * l
-                fill(p, mix(rk, 0xFFFBE2C0.toInt(), 0.5f - l * 0.22f))
+                fill(p, mix(rk, col("haze"), 0.5f - l * 0.22f))
                 strip(fl.left, fl.right, gap, off, 4) { x, id ->
-                    val h = fl.height() * (0.12f + 0.15f * hash(id, l, 91)); val w = gap * (0.5f + 0.4f * hash(id, l, 92))
-                    c.drawPath(Path().apply { moveTo(x, base); lineTo(x + w * 0.1f, base - h); lineTo(x + w * 0.9f, base - h); lineTo(x + w, base); close() }, p)
+                    val h = fl.height() * (0.12f + 0.15f * hash(id, l, 91)) * p("tall"); val w = gap * (0.5f + 0.4f * hash(id, l, 92))
+                    c.drawPath(Path().apply { 
+                        moveTo(x, base)
+                        when (i("kind")) {
+                            0 -> { lineTo(x + w * 0.1f, base - h); lineTo(x + w * 0.9f, base - h) }
+                            1 -> { lineTo(x + w * 0.35f, base - h); lineTo(x + w * 0.5f, base - h * 0.7f); lineTo(x + w * 0.7f, base - h * 1.15f) }
+                            else -> cubicTo(x + w * 0.05f, base - h * 1.35f, x + w * 0.95f, base - h * 1.35f, x + w, base)
+                        }
+                        lineTo(x + w, base); close()
+                    }, p)
                 }
                 c.drawRect(fl.left, base, fl.right, fl.bottom, p)
                 stroke(p, withA(tone(rk, 0.7f), 90), max(1f, fmin * 0.004f)); c.drawLine(fl.left, base - fl.height() * 0.03f, fl.right, base - fl.height() * 0.03f, p)
             }
             true
         },
-        colors = listOf(col("rock", "Rock", 0xFFB5552E)),
+        colors = listOf(col("rock", "Rock", 0xFFB5552E), col("sky", "Sky", 0xFF7FB6E6), col("haze", "Haze", 0xFFFBE2C0)),
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
