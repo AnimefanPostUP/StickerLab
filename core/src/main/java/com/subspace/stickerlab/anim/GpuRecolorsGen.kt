@@ -241,41 +241,50 @@ object GpuRecolorsGen {
             color4("kraft", g.col("color"))
         },
         ModType.GRANITE to rc("""
-    float gx = floor(x / A.x); float gy = floor(y / A.x);
+    float gx = floor(x / (A.x * A.w)); float gy = floor(y / A.x);
     float hv = ghash(gx, gy, 3.0);
     float3 grain;
-    if (hv < 0.16) grain = float3(26.0, 26.0, 28.0) / 255.0;
-    else if (hv < 0.28) grain = float3(242.0, 238.0, 232.0) / 255.0;
-    else if (hv < 0.36) grain = float3(201.0, 146.0, 138.0) / 255.0;
+    if (hv < 0.16 * A.z) grain = fd.rgb;
+    else if (hv < 0.28 * A.z) grain = fw.rgb;
+    else if (hv < 0.36 * A.z) grain = ft.rgb;
     else grain = sh14(base.rgb, 0.85 + 0.3 * ghash(gx, gy, 4.0));
     float3 o = mix(sh14(grain, 0.55 + 0.6 * lum(c.rgb)), c.rgb, A.y);
-    return mixRgb(c, o, amt);""", "uniform float4 base;\n") { g ->
-            f4("A", max(1, ((0.003f + g.p("size") * 0.012f) * g.u + 0.5f).toInt()).toFloat(), g.p("tint"))
+    return mixRgb(c, o, amt);""", "uniform float4 base;\nuniform float4 fd;\nuniform float4 fw;\nuniform float4 ft;\n") { g ->
+            f4("A", max(1, ((0.003f + g.p("size") * 0.012f) * g.u + 0.5f).toInt()).toFloat(), g.p("tint"), g.p("flecks"), g.i("stretch").toFloat())
+            color4("fd", g.col("dark")); color4("fw", g.col("light")); color4("ft", g.col("third"))
             color4("base", g.col("color"))
         },
         ModType.CONCRETE to rc("""
     float gi = floor(x / A.x); float gj = floor(y / A.x);
     float hole = 0.0;
-    if (ghash(gi, gj, 5.0) > 0.9) {
+    if (ghash(gi, gj, 5.0) > B.x) {
         float hx = (gi + 0.5) * A.x; float hy = (gj + 0.5) * A.x;
         hole = clamp(1.0 - length(float2(x - hx, y - hy)) / (A.x * 0.4 * (0.5 + ghash(gi, gj, 6.0))), 0.0, 1.0);
     }
     float st = A.y * (${fb("x / A.z", "y / A.z", 7)} - 0.5) * 0.5;
     float l = (0.55 + 0.55 * lum(c.rgb)) * (0.92 + 0.12 * ghash(x, y, 8.0) + st) * (1.0 - 0.5 * hole);
+    if (B.y > 0.5) {
+        float sy0 = min(fract(y / B.z), 1.0 - fract(y / B.z)) * B.z; float sx0 = B.y > 1.5 ? min(fract(x / B.z), 1.0 - fract(x / B.z)) * B.z : 1e6;
+        l *= 1.0 - 0.55 * clamp(B.w + 0.5 - min(sx0, sy0), 0.0, 1.0);
+    }
     return mixRgb(c, sh14(base.rgb, l), amt);""", "uniform float4 base;\n") { g ->
             f4("A", max(2f, (0.006f + g.p("size") * 0.02f) * g.u), g.p("stain"), max(4f, g.u * 0.15f))
+            f4("B", 1f - g.p("holes"), g.i("seams").toFloat(), max(4f, g.p("seamSize") * g.u), max(0.7f, g.u * 0.004f))
             color4("base", g.col("color"))
         },
         ModType.TREE_BARK to rc("""
-    float v = gnoise(x / A.x, y / (A.x * 7.0), 3.0) * 0.75 + gnoise(x / (A.x * 0.4), y / (A.x * 3.0), 4.0) * 0.25;
+    float x0 = x; x = x0 * B.x + y * B.y; y = y * B.x - x0 * B.y;
+    float v = gnoise(x / A.x, y / (A.x * 7.0 * A.z), 3.0) * 0.75 + gnoise(x / (A.x * 0.4), y / (A.x * 3.0 * A.z), 4.0) * 0.25;
     float groove = 1.0 - clamp(abs(v - 0.5) * 7.0, 0.0, 1.0);
     float l = (0.5 + 0.65 * lum(c.rgb)) * (0.95 + 0.2 * (v - 0.5)) * (1.0 - A.y * 0.75 * groove);
-    return mixRgb(c, sh14(bark.rgb, l), amt);""", "uniform float4 bark;\n") { g ->
-            f4("A", max(2f, (0.01f + g.p("size") * 0.05f) * g.u), g.p("deep"))
+    if (A.w > 0.5) return mixRgb(c, mix(sh14(bark.rgb, (0.5 + 0.65 * lum(c.rgb)) * (0.95 + 0.2 * (v - 0.5))), sh14(crk.rgb, 0.5 + 0.65 * lum(c.rgb)), clamp(A.y * groove, 0.0, 1.0)), amt);
+    return mixRgb(c, sh14(bark.rgb, l), amt);""", "uniform float4 bark;\nuniform float4 crk;\n") { g ->
+            f4("A", max(2f, (0.01f + g.p("size") * 0.05f) * g.u), g.p("deep"), g.p("long"), b(g.i("own") == 1))
+            val ta = g.p("angle") * PIF / 180f; f4("B", cos(ta), sin(ta)); color4("crk", g.col("crack"))
             color4("bark", g.col("color"))
         },
         ModType.SCALES to rc("""
-    float px = x + 0.5; float py = y + 0.5;
+    float px = x + 0.5; float py = B.x > 0.5 ? -(y + 0.5) : y + 0.5;
     float j0 = floor(py / A.x); float best = -1.0;
     for (int jj = 0; jj < 3; jj++) {
         float j = j0 + 1.0 - float(jj);
@@ -289,11 +298,12 @@ object GpuRecolorsGen {
     }
     if (best < 0.0) return c;
     float edge = sm(0.7, 1.0, best);
-    float3 o = sh14(c.rgb, 1.15 - 0.45 * best - 0.35 * edge);
+    float3 o = sh14(B.z > 0.5 ? C.rgb * (0.4 + 0.8 * lum(c.rgb)) : c.rgb, max(0.0, 1.0 + (0.15 - 0.45 * best - 0.35 * edge) * B.y));
     if (A.y > 0.0) o = mix(o, hueRot(o, 360.0 * fract((px + py) / (A.x * 12.0) - A.w)), clamp(A.y * 0.5 * (1.0 - best), 0.0, 1.0));
     return mixRgb(c, o, amt);""") { g ->
             val s = max(3f, (0.012f + g.p("size") * 0.05f) * g.u)
             f4("A", s, g.p("irid"), s * 0.78f, if (g.sp == 0) 0f else g.n * g.t)
+            f4("B", b(g.i("lay") == 1), g.p("depth"), b(g.i("own") == 1)); color4("C", g.col("color"))
         },
         ModType.PALETTE_GLITCH to rc("""
     float idx = min(A.x - 1.0, floor(lum(c.rgb) * A.x));

@@ -384,16 +384,16 @@ float4 pile(float4 o, float x, float y, float e, float th) {
     // a thread waves into the rows (columns) beside the one it hangs from
     for (int j = -14; j <= 14; j++) {
         float w = float(j);
-        if (abs(w) > A.w || y - w < 0.0 || y - w >= wh.y || ghash(y - w, 1.0, 0.0) > A.y) continue;
+        if (B.x > 1.5 || abs(w) > A.w || y - w < 0.0 || y - w >= wh.y || ghash(y - w, 1.0, 0.0) > A.y) continue;
         float2 d = dfDec(reg(x, y - w, 1.0));
         o = thread(o, d.x, w, x + d.x, y - w, y - w, 10.0);
         o = thread(o, d.y, w, x - d.y, y - w, y - w, 20.0);
     }
     for (int j = -14; j <= 14; j++) {
         float w = float(j);
-        if (abs(w) > A.w || x - w < 0.0 || x - w >= wh.x || ghash(x - w, 2.0, 0.0) > A.y) continue;
+        if ((B.x > 0.5 && B.x < 1.5) || abs(w) > A.w || x - w < 0.0 || x - w >= wh.x || ghash(x - w, 2.0, 0.0) > A.y) continue;
         float2 d = dfDec(reg(x - w, y, 2.0));
-        o = thread(o, d.x, w, x - w, y + d.x, x - w, 30.0);
+        if (B.x < 2.5) o = thread(o, d.x, w, x - w, y + d.x, x - w, 30.0);
         o = thread(o, d.y, w, x - w, y - d.y, x - w, 40.0);
     }
     return half4(o);""", """
@@ -405,7 +405,7 @@ float4 thread(float4 o, float d, float w, float sx, float sy, float key, float s
     float wv = sp == 0.0 ? 0.0 : A.z * q * q * sin(T * (abs(sp) * t + ghash(key, 5.0, side)));
     if (tr(wv + 0.5) != w) return o;
     float a = 1.0 - q * 0.6;
-    return float4(clamp(atc(sx, sy).rgb * (0.9 - 0.2 * q), 0.0, 1.0) * a, a) + o * (1.0 - a);
+    return float4(clamp((B.y > 0.5 ? c1.rgb : atc(sx, sy).rgb) * (0.9 - 0.2 * q), 0.0, 1.0) * a, a) + o * (1.0 - a);
 }
 """)
 
@@ -821,8 +821,8 @@ float lines(float x, float y, float k) {
         }
 
         ModType.FRAYED_EDGES -> {
-            val len = max(2f, (0.01f + g.p("length") * 0.08f) * g.u); val amp = max(1f, g.u * 0.006f)
-            val r = Run(st, g) { f4("A", len, 0.15f + 0.6f * g.p("dense"), amp, if (g.sp == 0) 0.5f else amp + 1f) }
+            val len = max(2f, (0.01f + g.p("length") * 0.08f) * g.u); val amp = max(1f, g.u * 0.006f) * g.p("wave")
+            val r = Run(st, g) { f4("A", len, 0.15f + 0.6f * g.p("dense"), amp, if (g.sp == 0) 0.5f else amp + 1f); f4("B", g.i("sides").toFloat(), b(g.i("own") == 1)); color4("c1", g.col("color")) }
             if (amp > 13f) null else {
                 r.start(3); r.pass(FRAY_START)
                 var s = 1f; var seen = 0f

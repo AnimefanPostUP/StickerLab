@@ -68,19 +68,19 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
     float dx = x + 0.5 - ctr.x; float dy = y + 0.5 - ctr.y; float dl = length(float2(dx, dy));
     if (dl < 1.0) return o4(s.rgb, s.a);
     float a = turnsOf(dy, dx);
-    float lj = A.x * (1.0 - A.y + A.y * ghash(floor(a * 90.0), 2.0, 0.0));
+    float lj = A.x * (1.0 - A.y + A.y * ghash(floor(a * A.z), 2.0, 0.0));
     float ux = dx / dl; float uy = dy / dl; float stp = A.x / 24.0;
     float4 o = float4(0.0);
     for (int k = 1; k <= 24; k++) {
         float back = float(k) * stp;
         if (back > lj || back > dl) break;
         float4 c = at(tr(x - ux * back), tr(y - uy * back));
-        if (a8(c) > 128.0) { o = float4(c.rgb, floor(clamp(0.85 * (1.0 - back / lj), 0.0, 1.0) * 255.0 + 0.5) / 255.0); break; }
+        if (a8(c) > 128.0) { o = float4(A.w > 0.5 ? B.rgb : c.rgb, floor(clamp(0.85 * (1.0 - back / lj), 0.0, 1.0) * 255.0 + 0.5) / 255.0); break; }
     }
     float4 sp0 = float4(s.rgb * s.a, s.a);
     return half4(float4(o.rgb * o.a, o.a) + sp0 * (1.0 - o.a));""") { g ->
             val len = max(2f, (0.03f + g.p("length") * 0.35f) * g.u) * (if (g.sp == 0) 1f else 0.4f + 0.6f * g.pulse())
-            f4("A", len, g.p("spiky"))
+            f4("A", len, g.p("spiky"), g.i("rays").toFloat(), b(g.i("own") == 1)); color4("B", g.col("color"))
         },
         ModType.SWIRL_SMEAR to Port("""
     float4 s = here(p);
@@ -88,18 +88,18 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
     float dx = x + 0.5 - ctr.x; float dy = y + 0.5 - ctr.y; float r = length(float2(dx, dy));
     if (r < 1.0) return o4(s.rgb, s.a);
     float ring = floor(r / A.y);
-    float aj = A.x * (0.45 + 0.55 * ghash(ring, 3.0, 0.0));
+    float aj = A.x * (1.0 - A.z + A.z * ghash(ring, 3.0, 0.0));
     float4 o = float4(0.0);
     for (int k = 1; k <= 24; k++) {
         float da = aj * float(k) / 24.0;
         float ca = cos(-da); float sa = sin(-da);
         float4 c = at(tr(ctr.x + dx * ca - dy * sa), tr(ctr.y + dx * sa + dy * ca));
-        if (a8(c) > 128.0) { o = float4(c.rgb, floor(clamp(0.8 * (1.0 - float(k) / 24.0), 0.0, 1.0) * 255.0 + 0.5) / 255.0); break; }
+        if (a8(c) > 128.0) { o = float4(A.w > 0.5 ? B.rgb : c.rgb, floor(clamp(0.8 * (1.0 - float(k) / 24.0), 0.0, 1.0) * 255.0 + 0.5) / 255.0); break; }
     }
     float4 sp0 = float4(s.rgb * s.a, s.a);
     return half4(float4(o.rgb * o.a, o.a) + sp0 * (1.0 - o.a));""") { g ->
             val maxA = (0.1f + g.p("length") * 1.4f) * (if (g.sp < 0) -1f else 1f) * (0.75f + 0.25f * cos(TAU * g.n * g.t))
-            f4("A", maxA, max(2f, g.u * 0.015f))
+            f4("A", maxA, max(2f, g.u * 0.015f * g.p("ring")), g.p("uneven"), b(g.i("own") == 1)); color4("B", g.col("color"))
         },
         ModType.JITTER_BLUR to Port("""
     float4 sum = float4(0.0);
@@ -111,8 +111,8 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
     }
     if (sum.a <= 0.002) return half4(0);
     return half4(sum / 11.0);""") { g ->
-            val st = g.step(g.n); val a = TAU * g.hash(st, 1)
-            val len = max(1f, g.amt * 0.06f * g.u * (0.3f + 0.7f * g.hash(st, 2)))
+            val st = g.step(g.n); val a = g.jitterWay(st); val vr = g.p("vary")
+            val len = max(1f, g.amt * 0.06f * g.u * (1f - vr + vr * g.hash(st, 2)))
             f4("A", cos(a) * len, sin(a) * len)
         },
         ModType.BOKEH_BLUR to Port("""
@@ -128,24 +128,25 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             float sx = min(wh.x - 1.0, gx + floor(ghash(gx, gy, 1.0) * gs));
             float sy = min(wh.y - 1.0, gy + floor(ghash(gx, gy, 2.0) * gs));
             float rr = dr * (0.7 + 0.5 * ghash(gx, gy, 4.0));
-            float d = length(float2(x - sx, y - sy)) / rr;
+            float d = shapeLen(x - sx, y - sy, B.z) * (B.z > 1.5 && B.z < 2.5 ? 1.4142 : 1.0) / rr;
             if (d >= 1.0) continue;
             float4 s = at(sx, sy);
             if (a8(s) < 128.0) continue;
             float l = lum(s.rgb);
             if (l < th) continue;
             float kk = (l - th) / (1.0 - th + 0.001) * (B.y > 0.5 ? 0.65 + 0.35 * sin(T * (B.x + ghash(gx, gy, 3.0))) : 1.0);
-            float a = kk * 0.35 * (0.7 + 0.3 * sm(0.6, 0.95, d)) * clamp((1.0 - d) * rr, 0.0, 1.0);
-            c = clamp(c + s.rgb * a, 0.0, 1.0);
+            float a = kk * B.w * (0.7 + 0.3 * sm(0.6, 0.95, d)) * clamp((1.0 - d) * rr, 0.0, 1.0);
+            c = clamp(c + (C.a > 0.0 ? C.rgb : s.rgb) * a, 0.0, 1.0);
         }
     }
-    return o4(c, bl.a);""", BLIB) { g ->
+    return o4(c, bl.a);""", BLIB + SHAPE_LEN_AGSL) { g ->
             val dr = max(2f, (0.01f + g.p("size") * 0.05f) * g.u)
             f4("A", blurR(g, g.amt).toFloat(), dr, 0.85f - g.p("thresh") * 0.45f, max(2, (dr * 0.9f).toInt()).toFloat())
-            f4("B", g.n * g.t, b(g.sp != 0))
+            f4("B", g.n * g.t, b(g.sp != 0), g.i("shape").toFloat(), g.p("bright"))
+            color4("C", if (g.i("own") == 1) g.col("color") or (0xFF shl 24) else 0)
         },
         ModType.BLUR_WAVE to Port("""
-    float k = 0.5 + 0.5 * sin(T * ((x * A.x + y * A.y) / A.z - sp * t));
+    float k = clamp(0.5 + B.y * (sin(T * ((B.x > 0.5 ? length(float2(x, y) - ctr) : x * A.x + y * A.y) / A.z - sp * t)) + B.z), 0.0, 1.0);
     float4 s = float4(content.eval(p));
     float4 o = s;
     if (k > 0.0) o = mix(s, blurPm(x, y, A.w), k);
@@ -153,16 +154,19 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
     return half4(o);""", BLIB) { g ->
             val a = Math.toRadians(g.p("angle").toDouble())
             f4("A", cos(a).toFloat(), sin(a).toFloat(), max(4f, (0.1f + g.p("size") * 0.8f) * g.u), blurR(g, g.amt).toFloat())
+            f4("B", b(g.i("shape") == 1), 0.5f * g.p("hard"), g.p("bias"))
         },
         ModType.FOCUS_SPOT to Port("""
-    float k = sm(A.z * 0.7, A.z * 1.3, length(float2(x - A.x, y - A.y)));
+    float k = sm(A.z * (1.0 - B.y), A.z * (1.0 + B.y), shapeLen(x - A.x, y - A.y, B.x));
+    if (B.z > 0.5) k = 1.0 - k;
     float4 s = float4(content.eval(p));
     float4 o = s;
     if (k > 0.0) o = mix(s, blurPm(x, y, A.w), k);
     if (o.a <= 0.002) return half4(0);
-    return half4(o);""", BLIB) { g ->
-            val fx0 = g.cx + g.rad * 0.55f * sin(TAU * g.n * g.t); val fy0 = g.cy + g.rad * 0.4f * sin(TAU * 2f * g.n * g.t)
-            f4("A", fx0, fy0, g.rad * (0.2f + g.p("size") * 0.8f), blurR(g, g.amt).toFloat())
+    return half4(o);""", BLIB + SHAPE_LEN_AGSL) { g ->
+            val at = g.focusAt()
+            f4("B", g.i("shape").toFloat(), g.p("soft"), b(g.i("flip") == 1))
+            f4("A", at[0], at[1], g.rad * (0.2f + g.p("size") * 0.8f), blurR(g, g.amt).toFloat())
         },
         ModType.CHROMA_BLUR to Port("""
     float4 b1 = blurPm(x, y, A.x); float4 b2 = blurPm(x, y, A.y); float4 b3 = blurPm(x, y, A.z);
@@ -170,8 +174,8 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
     if (al <= 0.002) return half4(0);
     return o4(float3(b1.r, b2.g, b3.b) / al, al);""", BLIB) { g ->
             val k = if (g.sp == 0) 1f else 0.6f + 0.4f * g.osc(g.n)
-            f4("A", max(1, (g.amt * 0.04f * g.u * k).toInt()).toFloat(), max(1, (g.amt * 0.015f * g.u).toInt()).toFloat(),
-                max(1, (g.amt * 0.03f * g.u * (1.6f - k)).toInt()).toFloat())
+            f4("A", max(1, (g.amt * 0.04f * g.u * k * g.p("red")).toInt()).toFloat(), max(1, (g.amt * 0.015f * g.u * g.p("green")).toInt()).toFloat(),
+                max(1, (g.amt * 0.03f * g.u * (1.6f - k) * g.p("blue")).toInt()).toFloat())
         },
         ModType.ASTIGMATISM to Port("""
     float sa = 0.0; float sr = 0.0; float sg = 0.0; float sb = 0.0; float lr = 0.0; float lg = 0.0; float lb = 0.0; float tw = 0.0;

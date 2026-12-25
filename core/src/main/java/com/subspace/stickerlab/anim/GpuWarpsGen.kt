@@ -87,6 +87,8 @@ object GpuWarpsGen {
     if (B.z <= 0.0) return o;
     float dx = x - (bnd.x + bnd.z) * 0.5; float dy = y - (bnd.y + bnd.w) * 0.5;
     float s = dx * A.x + dy * A.y; float pp = -dx * A.y + dy * A.x;
+    pp -= C.x * sin(s * T / (A.z * 0.9));
+    pp -= (clamp(floor(pp / (A.w * 2.2) + (B.w - 1.0) * 0.5 + 0.5), 0.0, B.w - 1.0) - (B.w - 1.0) * 0.5) * A.w * 2.2;
     if (abs(pp) >= A.w || s > B.y || s < -A.z) return o;
     float across = 1.0 - (pp / A.w) * (pp / A.w);
     float k = B.z * across * B.x * smoothstep(0.0, A.w * 0.5, B.y - s) * smoothstep(-A.z, -A.z + A.w, s);
@@ -96,14 +98,15 @@ object GpuWarpsGen {
             val wd = max(2f, (0.04f + g.p("size") * 0.2f) * g.u); val ln = max(2f, (0.03f + g.p("length") * 0.3f) * g.u)
             val q = g.fr(g.n * g.t); val env = g.sm(0f, 0.08f, q) * (1f - g.sm(0.82f, 1f, q)); val pos = g.lerp(-half, half, g.sm(0f, 0.75f, q))
             f4("A", ux, uy, half, wd)
-            f4("B", ln, pos, env)
+            f4("B", ln, pos, env, g.i("fingers").toFloat())
+            f4("C", g.p("wavy") * 0.12f * g.u)
         },
         // A = (dir x, dir y, half, drag), B = (streaks, blade, row scale)
         ModType.SQUEEGEE to Port("""
     float dx = x - (bnd.x + bnd.z) * 0.5; float dy = y - (bnd.y + bnd.w) * 0.5;
-    float s = dx * A.x + dy * A.y;
-    if (s > B.y) return o;
     float pp = -dx * A.y + dy * A.x;
+    float s = dx * A.x + dy * A.y - B.w * pp * pp;
+    if (s > B.y) return o;
     float row = 1.0 - B.x + B.x * gnoise(0.5, pp / B.z, 3.0);
     float k = exp((s - B.y) / A.w) * row;
     float sr = mix(s, B.y, k * 0.85);
@@ -111,25 +114,28 @@ object GpuWarpsGen {
             val a = Math.toRadians(g.p("angle").toDouble()); val ux = cos(a).toFloat(); val uy = sin(a).toFloat()
             val half = max(g.bounds.width(), g.bounds.height()) * 0.6f + 1f
             val dd = max(2f, (0.03f + g.p("length") * 0.25f) * g.u)
-            val blade = g.lerp(-half - dd * 0.2f, half + dd * 5f, g.fr(g.n * g.t))
+            val room = kotlin.math.abs(g.p("bend")) * half
+            val blade = g.lerp(-half - dd * 0.2f - room, half + dd * 5f + room, g.fr(g.n * g.t))
             f4("A", ux, uy, half, dd)
-            f4("B", g.p("streaks"), blade, max(2f, g.u * 0.01f))
+            f4("B", g.p("streaks"), blade, max(2f, g.u * 0.01f * g.p("grain")), g.p("bend") / half)
         },
         // A = (run length, density, streak width, n)
         ModType.RAIN_WASH to Port("""
-    float col = floor(x / A.z);
+    float col = floor(((B.x > 0.5 ? y : x) + B.z * sin((B.x > 0.5 ? x : y) * T / (u * 0.25))) / A.z);
     if (ghash(col, 1.0, 0.0) > A.y) return o;
     float k = ghash(col, 2.0, 0.0);
     float off = A.x * k * k * (0.55 + 0.45 * cos(T * (A.w * t + ghash(col, 3.0, 0.0))));
-    o.y -= off; o.w = 0.07 * k;""") { g ->
+    if (B.x > 0.5) o.x -= off * B.y; else o.y -= off * B.y; o.w = 0.07 * k;""") { g ->
             f4("A", max(2f, (0.02f + g.p("length") * 0.2f) * g.u), g.p("dense"), max(1f, (0.002f + g.p("size") * 0.02f) * g.u), g.n.toFloat())
+            f4("B", b(g.i("dir") > 1), if (g.i("dir") % 2 == 1) -1f else 1f, g.p("wavy") * g.u * 0.03f)
         },
         // A = (radius, step)
         ModType.SCATTER_BLUR to Port("""
-    float xi = floor(x); float yi = floor(y);
-    o.x = x + (ghash(xi, yi, A.y * 2.0) - 0.5) * 2.0 * A.x;
-    o.y = y + (ghash(xi, yi, A.y * 2.0 + 1.0) - 0.5) * 2.0 * A.x;""") { g ->
-            f4("A", max(1f, g.amt * 0.025f * g.u), if (g.sp == 0) 0f else g.step(g.n).toFloat())
+    float xi = floor(floor(x) / A.z); float yi = floor(floor(y) / A.z);
+    o.x = x + (ghash(xi, yi, A.y * 2.0) - 0.5) * 2.0 * A.x * B.x;
+    o.y = y + (ghash(xi, yi, A.y * 2.0 + 1.0) - 0.5) * 2.0 * A.x * B.y;""") { g ->
+            f4("A", max(1f, g.amt * 0.025f * g.u), if (g.sp == 0) 0f else g.step(g.n).toFloat(), max(1, (g.p("grain") * 0.06f * g.u).toInt()).toFloat())
+            f4("B", b(g.i("way") != 2), b(g.i("way") != 1))
         },
         // A = (line y, band height, offset, row height), B = (step)
         ModType.SCAN_GLITCH to Port("""

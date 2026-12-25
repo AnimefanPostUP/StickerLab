@@ -22,10 +22,15 @@ object GpuPassesDist2c {
     if (none(c)) return half4(0);
     float nz = gnoise(x / A.z + B.x, y / A.z + B.y, 4.0);
     float f = A.x * (1.0 - A.y * 0.6 + A.y * 1.2 * nz);
-    return o4(c.rgb, c.a * sm(0.0, max(1.0, f), dist(x, y)));""") { g ->
+    float k = sm(0.0, max(1.0, f), dist(x, y));
+    if (A.w > 0.5) {
+        float ax = (x - bnd.x) / (bnd.z - bnd.x); float ay = (y - bnd.y) / (bnd.w - bnd.y);
+        k = mix(1.0, k, sm(0.35, 0.75, A.w < 1.5 ? 1.0 - ay : (A.w < 2.5 ? ay : (A.w < 3.5 ? 1.0 - ax : ax))));
+    }
+    return o4(c.rgb, c.a * k);""") { g ->
             val fe = max(2f, (0.01f + g.p("size") * 0.12f) * g.u)
             val a = TAU * g.n * g.t
-            f4("A", fe, g.p("wisps"), max(3f, g.u * 0.04f))
+            f4("A", fe, g.p("wisps"), max(3f, g.u * 0.04f * g.p("grain")), g.i("side").toFloat())
             if (g.sp == 0) f4("B") else f4("B", 1.2f * cos(a), 1.2f * sin(a))
         }, outside = false) { max(2f, (0.01f + p("size") * 0.12f) * u) * 1.6f + 2f },
 
@@ -92,7 +97,7 @@ object GpuPassesDist2c {
     }
     float dd = dist(x, y);
     if (dd <= 0.0 || dd > len) return half4(0);
-    float sway = sp == 0.0 ? 0.0 : 0.25 * sin(B.x + y / (len * 3.0)) * (dd / len);
+    float sway = sp == 0.0 ? 0.0 : B.y * sin(B.x + y / (len * 3.0)) * (dd / len);
     float a = turns * A.z + sway;
     float id = floor(a); float fa = a - id;
     if (ghash(id, 1.0, 0.0) > A.y) return half4(0);
@@ -108,11 +113,12 @@ object GpuPassesDist2c {
     }
     if (!found) return half4(0);
     float q = dd / hl;
+    if (B.z > 0.5) hit.rgb = mix(hit.rgb, C.rgb, q);
     return o4(hit.rgb * (1.0 - 0.35 * q), (1.0 - q * q) * clamp(min(fa, 0.55 - fa) * 10.0, 0.0, 1.0));""") { g ->
             val len = max(2f, (0.01f + g.p("size") * 0.06f) * g.u); val dense = 0.3f + 0.6f * g.p("dense")
-            val hw = max(1f, g.u * 0.004f); val per = max(8f, floor(TAU * g.rad / (hw * 2.5f)))
+            val hw = max(1f, g.u * 0.004f * g.p("thick")); val per = max(8f, floor(TAU * g.rad / (hw * 2.5f)))
             f4("A", len, dense, per)
-            f4("B", TAU * g.n * g.t)
+            f4("B", TAU * g.n * g.t, 0.25f * g.p("sway"), if (g.i("two") == 1) 1f else 0f); color4("C", g.col("tip"))
         }, outside = true) { max(2f, (0.01f + p("size") * 0.06f) * u) + 2f },
     )
 }
