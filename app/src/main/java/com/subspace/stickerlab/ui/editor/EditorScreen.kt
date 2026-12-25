@@ -1155,7 +1155,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 },
                 scroll = moNav.scroll,
                 pageAt = if (moQuery.isNotBlank()) null else moTab * 100 + if (moAll[moTab] == true) 0 else com.subspace.stickerlab.data.MotionPage.of(moTab).indexOf(shownMotionPage(moTab, moPages[moTab])) + 1,
-                side = { PickerStrip(moNav) },
                 // swipe sideways: the next / previous page of the sub navbar (not while searching)
                 onSwipe = { dir ->
                     if (moQuery.isBlank()) {
@@ -1177,7 +1176,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     PickerListHeader(
                         moQuery.isNotBlank(), prefs.pickerColumns, columnsSetter,
                         favorite = (if (moStack != null) moTried else trying?.second?.takeIf { it.startsWith("mo:") }?.removePrefix("mo:"))?.let { com.subspace.stickerlab.data.Favorites.motion(it) },
-                        onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst, tabs = { MotionTabIcons(moTab) { moTab = it } }) {
+                        onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst, nav = moNav, tabs = { MotionTabIcons(moTab) { moTab = it } }) {
                         MotionPageBar(moTab, shownMotionPage(moTab, moPages[moTab]), all = moAll[moTab] == true, onAll = { moAll[moTab] = true }) {
                             moAll[moTab] = false; moPages[moTab] = it
                         }
@@ -1242,7 +1241,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 pageAt = shownFxTab(fxTab, fxKind).let { t ->
                     if (fxQuery.isNotBlank()) null else t * 100 + if (fxAll[t] == true) 0 else com.subspace.stickerlab.data.FxPage.of(t).indexOf(shownFxPage(t, fxPages[t])) + 1
                 },
-                side = { PickerStrip(fxNav) },
                 // swipe sideways: the next / previous page of the sub navbar (not while searching)
                 onSwipe = { dir ->
                     if (fxQuery.isBlank()) {
@@ -1265,7 +1263,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     PickerListHeader(
                         fxQuery.isNotBlank(), prefs.pickerColumns, columnsSetter,
                         favorite = trying?.let { vm.triedBackground()?.let { i -> com.subspace.stickerlab.data.Favorites.bg(i) } ?: vm.triedEffectType()?.let { t -> com.subspace.stickerlab.data.Favorites.fx(t) } },
-                        onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst, tabs = { FxTabIcons(fxKind, fxTab, cell = 27.dp) { fxTab = it } }) {
+                        onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst, nav = fxNav, tabs = { FxTabIcons(fxKind, fxTab, cell = 27.dp) { fxTab = it } }) {
                         val t = shownFxTab(fxTab, fxKind)
                         FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }) { fxAll[t] = false; fxPages[t] = it }
                     }
