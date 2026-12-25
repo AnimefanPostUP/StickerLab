@@ -414,13 +414,19 @@ bool opf(float ix, float iy, float s) {
     float bs = B.x;
     float bx = A.x + floor((x - A.x) / bs) * bs; float by = A.y + floor((y - A.y) / bs) * bs;
     if (x < A.x || y < A.y || bx >= A.z || by >= A.w || c0.a < 0.5 / 255.0) return half4(c0);
+    if (B.y > 0.5) {
+        float ox = (bx + bs * 0.5 - C.x) / C.z; float oy = (by + bs * 0.5 - C.y) / C.w;
+        if (ox * ox + oy * oy > 1.0) return half4(c0);
+    }
     return o4(blockAvg(bx, by, bs).rgb, c0.a);""") { g ->
             val pc = g.anchorAt(0.5f, 0.35f); val r = g.rad * (0.2f + g.p("size") * 0.8f)
             val bs = max(2, ((0.01f + g.p("block") * 0.05f) * g.u).toInt())
-            val x0 = max(0, (pc.x - r).toInt() / bs * bs); val y0 = max(0, (pc.y - r * 0.6f).toInt() / bs * bs)
-            val x1 = min(g.w, (pc.x + r).toInt()); val y1 = min(g.h, (pc.y + r * 0.6f).toInt())
+            val rh = r * g.p("tall")
+            val x0 = max(0, (pc.x - r).toInt() / bs * bs); val y0 = max(0, (pc.y - rh).toInt() / bs * bs)
+            val x1 = min(g.w, (pc.x + r).toInt()); val y1 = min(g.h, (pc.y + rh).toInt())
             f4("A", x0.toFloat(), y0.toFloat(), x1.toFloat(), y1.toFloat())
-            f4("B", bs.toFloat())
+            f4("B", bs.toFloat(), if (g.i("shape") == 1) 1f else 0f)
+            f4("C", pc.x, pc.y, r, rh)
         },
 
         // ---- GenFxTransition ----
