@@ -395,7 +395,7 @@ object NodeCompiler {
                 val cols = EffectDrives.activeColors(node, g).filter { used == null || it.d.mod in used }.mapNotNull { d ->
                     val v = inp(d.d.sock)
                     if (listOf(v.x, v.y, v.z, v.w).any { ir.vary[it] }) {
-                        err(node.id, "${d.fx.title} · ${d.spec.label} must be the same everywhere (link a color that does not change per pixel)")
+                        err(node.id, "${d.fx.title} · ${d.spec.label} must be the same everywhere (a color that does not change per pixel; a color input with nothing linked can stand for the element's own colors: link a Color node there)")
                         null
                     } else EffectDrives.Override(d.d.mod, d.d.key, d.d.to, v.x, intArrayOf(v.y, v.z, v.w))
                 }

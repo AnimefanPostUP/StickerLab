@@ -1173,6 +1173,7 @@ fun AddEffectGrid(
     LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
     val bs = com.subspace.stickerlab.anim.BgStyles
     val marks = LocalFavorites.current
+    val look = LocalFxTileLook.current
     // types that are a variant of another entry are found in that one's variants (a favorite stays listed)
     fun listed() = menuCats(kind).map { (c, l) ->
         c to l.filter { it.type !in com.subspace.stickerlab.data.FxVariants.merged || com.subspace.stickerlab.data.Favorites.fx(it.type) in marks }
@@ -1181,7 +1182,7 @@ fun AddEffectGrid(
     fun bgTiles(indices: List<Int>) = ColumnGrid(indices, columns) { i ->
         val st = bs.styles[i]
         PickerTile(
-            st.name, favorite = com.subspace.stickerlab.data.Favorites.bg(i) in marks, preview = i == triedBg, dim = false, picture = Color(st.colors[0]),
+            st.name, favorite = com.subspace.stickerlab.data.Favorites.bg(i) in marks, named = look.names || bgPreviews[i] == null, preview = i == triedBg, dim = false, picture = Color(st.colors[0]),
             onClick = { if (onTryBg == null || i == triedBg) onPickBg?.invoke(i) else onTryBg(i) },
             onHold = null,
         ) {
@@ -1457,8 +1458,12 @@ private fun EffectTiles(
     previews: Map<ModType, com.subspace.stickerlab.anim.FrameStrip>, tick: Int,
     tried: ModType?, onTry: ((ModType) -> Unit)?, onPick: (ModType) -> Unit,
 ) = ColumnGrid(specs, columns) { s ->
+    val look = LocalFxTileLook.current
     PickerTile(
-        s.label, favorite = com.subspace.stickerlab.data.Favorites.fx(s.type) in LocalFavorites.current, preview = s.type == tried, dim = false, picture = Color.Transparent,
+        s.label, count = if (look.counts) remember(s.type, look.saved) { com.subspace.stickerlab.data.FxVariants.count(s.type, look.saved) } else 0,
+        // (without a picture the name is all there is to go by)
+        named = look.names || previews[s.type] == null,
+        favorite = com.subspace.stickerlab.data.Favorites.fx(s.type) in LocalFavorites.current, preview = s.type == tried, dim = false, picture = Color.Transparent,
         // tap = try it (tap it again = keep it); holding does nothing
         onClick = { if (onTry == null || s.type == tried) onPick(s.type) else onTry(s.type) },
         onHold = null,

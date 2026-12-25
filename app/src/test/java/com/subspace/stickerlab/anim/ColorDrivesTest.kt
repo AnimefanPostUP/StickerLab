@@ -47,4 +47,54 @@ class ColorDrivesTest {
         val c = middle(false, m)
         assertEquals("its own color stays", 0xFF00FF00.toInt(), c)
     }
+
+    /** Two copies side by side of a solid Background effect (each cut to half the frame), its color from [src]'s [out]: the colors at the left and the right. */
+    private fun copies(gpu: Boolean, src: GNode, out: String, wires: List<GLink>, params: Map<String, Float> = emptyMap(), colors: Map<String, Int> = emptyMap(), blend: ModBlend = ModBlend.OVER): Pair<Int, Int> {
+        val rep = GNode("r", ExtraNodes.REPEAT)
+        val g = NodeGraph(
+            listOfNotNull(rep, src.takeIf { it.id != "r" }, GNode("s", NodeLib.EFFECTS, mods = listOf(VisualMod.create(ModType.GRADIENT_MAP).copy(id = "b"))), GNode("o", NodeLib.OUTPUT)),
+            wires + ModSpecs.spec(ModType.GRADIENT_MAP).colors.filter { !it.hidden }.map { GLink(src.id, out, "s", EffectDrives.Drive("b", EffectDrives.colorKey(it.key)).sock) } + listOf(GLink("r", "fraction", "s", "offx"), GLink("s", "image", "o", "color")),
+        )
+        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, params = mapOf("r.count" to 2f) + params, colors = colors, blend = blend)
+        assertTrue(NodePlans.of(g, m).errors.toString(), NodePlans.of(g, m).errors.isEmpty())
+        val bmp = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+        val e = Element(id = "a", kind = ElementKind.SHAPE, transform = Transform(x = 0.3f, size = 0.3f), mods = listOf(m))
+        FrameRenderer(200, allowGpu = gpu).render({ null }, AnimDoc(version = 2, elements = listOf(e)), 0f, bmp, cameraView = true)
+        val row = (0 until 200).map { bmp.getPixel(it, 100) }
+        val on = row.indices.filter { Color.alpha(row[it]) > 128 }
+        return row[on.first() + 6] to row[on.last() - 6]
+    }
+
+    @Test fun eachCopyOfARepeatHasItsColor() {
+        for (gpu in listOf(false, true)) {
+            fun check(what: String, p: Pair<Int, Int>) {
+                val (a, b) = p; val t = "gpu $gpu $what ${Integer.toHexString(a)} ${Integer.toHexString(b)}"
+                assertTrue(t, Color.red(a) > Color.blue(a) + 60); assertTrue(t, Color.blue(b) > Color.red(b) + 60)
+            }
+            val red = 0xFFFF0000.toInt(); val blue = 0xFF0000FF.toInt()
+            check("its own colors", copies(gpu, GNode("r", ExtraNodes.REPEAT), "color", emptyList(), colors = mapOf("r.first" to red, "r.last" to blue)))
+            check("through the hues", copies(gpu, GNode("r", ExtraNodes.REPEAT), "color", emptyList(), mapOf("r.colors" to 1f), mapOf("r.first" to red, "r.last" to blue)))
+            check("a ramp", copies(gpu, GNode("c", NodeLib.COLOR_RAMP), "color", listOf(GLink("r", "fraction", "c", "fac")), colors = mapOf("c.c0" to red, "c.c1" to blue)))
+            check("from its channels", copies(gpu, GNode("c", "combine_color"), "color", listOf(GLink("r", "fraction", "c", "b")), mapOf("c.r" to 0f, "c.g" to 0f)).let { (a, b) -> red to b })
+        }
+    }
+
+    /** Copies of a pattern that fills the frame (Flower of life, two sizes) in two colors. */
+    @Test fun aPatternsCopiesToo() {
+        val style = BgStyles.styles.indexOfFirst { it.name == "Flower of life" }
+        val spec = ModSpecs.spec(ModType.BACKGROUND)
+        for (gpu in listOf(false, true)) for (key in spec.colors.filter { !it.hidden }.map { it.key }.filter { it != "c1" }) for (blend in listOf(ModBlend.OVER, ModBlend.ADD)) {
+            fun draw(): List<Int> {
+                val fx = VisualMod.create(ModType.BACKGROUND).let { it.copy(id = "b", blend = blend, params = it.params + mapOf("style" to style.toFloat(), "speed" to 0f, "clear" to 1f), colors = it.colors + mapOf("c1" to 0xFF000000.toInt(), "c2" to 0xFFFFFFFF.toInt(), "c3" to 0xFFFFFFFF.toInt())) }
+                val g = NodeGraph(listOf(GNode("r", ExtraNodes.REPEAT), GNode("s", NodeLib.EFFECTS, mods = listOf(fx)), GNode("o", NodeLib.OUTPUT)),
+                    listOf(GLink("r", "fraction", "s", EffectDrives.Drive("b", "scale").sock), GLink("s", "image", "o", "color"), GLink("r", "color", "s", EffectDrives.Drive("b", EffectDrives.colorKey(key)).sock)))
+                val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, params = mapOf("r.count" to 2f), colors = mapOf("r.first" to 0xFFFF0000.toInt(), "r.last" to 0xFF0000FF.toInt()))
+                val bmp = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)
+                FrameRenderer(160, allowGpu = gpu).render({ null }, AnimDoc(version = 2, elements = listOf(Element(id = "a", kind = ElementKind.BACKGROUND, mods = listOf(m)))), 0f, bmp, cameraView = true)
+                return IntArray(160 * 160).also { bmp.getPixels(it, 0, 160, 0, 0, 160, 160) }.toList()
+            }
+            val p = draw()
+            assertTrue("gpu $gpu $key $blend", p.count { Color.red(it) > Color.blue(it) + 60 } > 300 && p.count { Color.blue(it) > Color.red(it) + 60 } > 300)
+        }
+    }
 }

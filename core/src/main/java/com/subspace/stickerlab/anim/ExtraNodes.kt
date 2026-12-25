@@ -16,14 +16,24 @@ object ExtraNodes {
         listOf(
             NodeDef(
                 REPEAT, "Repeat", NodeCat.SPECIAL,
-                "Draws the whole node effect Count times, each pass over the ones before. Index: which pass (0, 1, 2 …); Fraction: 0 on the first, 1 on the last. Use them to move, turn, fade or recolor each copy, or link one to the Output's Depth shift: then the copies are parallax layers, each at its own depth for the camera. Copies blend, Auto: copies of a background pattern in an Effect stack go onto the image one after another with the pattern's own blend mode and opacity; others go over each other, or as the Output's blend mode says (Add, Screen …). Over: each copy whole, covering the ones below.",
-                listOf(fIn("count", "Count", 3f, 1f, 64f, 1f)),
-                listOf(fOut("index", "Index"), fOut("fraction", "Fraction"), fOut("total", "Count")),
-                listOf(choice("order", "On top", 0, "Last pass", "First pass"), choice("mix", "Copies blend", 0, "Auto", "Over", "Add", "Screen", "Lighten", "Multiply")),
+                "Draws the whole node effect Count times, each pass over the ones before. Index: which pass (0, 1, 2 …); Fraction: 0 on the first, 1 on the last; Color: from First color to Last color (wire it into an effect's color). Use them to move, turn, fade or recolor each copy, or link one to the Output's Depth shift: then the copies are parallax layers, each at its own depth for the camera. Copies blend, Auto: copies of a background pattern in an Effect stack go onto the image one after another with the pattern's own blend mode and opacity; others go over each other, or as the Output's blend mode says (Add, Screen …). Over: each copy whole, covering the ones below.",
+                listOf(fIn("count", "Count", 3f, 1f, 64f, 1f), cIn("first", "First color", 0xFFFF5C8A), cIn("last", "Last color", 0xFF5C8AFF)),
+                listOf(fOut("index", "Index"), fOut("fraction", "Fraction"), fOut("total", "Count"), cOut("color", "Color")),
+                listOf(choice("order", "On top", 0, "Last pass", "First pass"), choice("mix", "Copies blend", 0, "Auto", "Over", "Add", "Screen", "Lighten", "Multiply"), choice("colors", "Colors", 0, "Mix", "Through the hues")),
             ) {
                 val i = b(NodeBuiltin.ITER); val n = b(NodeBuiltin.ITERS)
                 outF("index") { i }
-                outF("fraction") { ir.div(i, ir.max(ir.sub(n, c(1f)), c(1f))) }
+                val at by lazy { ir.div(i, ir.max(ir.sub(n, c(1f)), c(1f))) }
+                outF("fraction") { at }
+                out("color") {
+                    val a = col("first"); val z = col("last")
+                    if (prop("colors") == 1) {
+                        val h = rgb2hsv(a); val k = rgb2hsv(z)
+                        // the short way around the hues
+                        val turn = ir.sub(ir.fract(ir.add(ir.sub(k.x, h.x), c(0.5f))), c(0.5f))
+                        hsv2rgb(ir.fract(ir.add(h.x, ir.mul(turn, at))), ir.mix(h.y, k.y, at), ir.mix(h.z, k.z, at), ir.mix(a.w, z.w, at))
+                    } else V(ir.mix(a.x, z.x, at), ir.mix(a.y, z.y, at), ir.mix(a.z, z.z, at), ir.mix(a.w, z.w, at))
+                }
                 outF("total") { n }
             },
             NodeDef(

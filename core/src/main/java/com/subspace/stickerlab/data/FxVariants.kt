@@ -63,6 +63,9 @@ object FxVariants {
             saved.filter { it.mod.type in types && it.mod.type != ModType.NODE_FX }.map { FxVariant(it.name, it.mod.type, saved = it) }
     }
 
+    /** How many variants an effect of type [t] has, besides its default. */
+    fun count(t: ModType, saved: List<SavedFx>): Int = of(t, saved).size - 1
+
     /** [current] turned into variant [to]: it stays where and as it is (place, opacity, timing), the settings are the variant's. */
     fun apply(current: VisualMod, to: FxVariant): VisualMod {
         to.saved?.let { return it.mod.copy(id = current.id, on = current.on, anchor = current.anchor, space = current.space) }

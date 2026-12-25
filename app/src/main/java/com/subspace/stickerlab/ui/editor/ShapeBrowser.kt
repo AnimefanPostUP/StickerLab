@@ -76,7 +76,7 @@ internal fun ShapeBrowserPanel(browser: ShapeBrowser, columns: Int, onColumns: (
         visible = ask != null, onClose = { browser.finish(true) }, onCancel = { browser.finish(false) }, modifier = modifier,
         header = {
             Text(last?.title.orEmpty(), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            ColumnsButton(columns, onColumns)
+            ColumnsButton(columns, onChange = onColumns)
         },
     ) {
         val a = last ?: return@HoverPanel

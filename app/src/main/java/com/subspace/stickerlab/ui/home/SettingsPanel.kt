@@ -77,6 +77,12 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "Effect, motion and particle shape menus: pictures close together with the name written over them (off: larger cards with the name under the picture)", prefs.compactTiles, title = "Compact menus",
                 ) { v -> set { it.copy(compactTiles = v) } }
                 CompactToggle(
+                    "The names on the pictures of the add-effect menu (off: only the one being tried has its name)", prefs.fxNames, title = "Effect names",
+                ) { v -> set { it.copy(fxNames = v) } }
+                CompactToggle(
+                    "The add-effect menu shows on each effect how many variants it has, your saved ones included", prefs.fxVariantCounts, title = "Number of variants",
+                ) { v -> set { it.copy(fxVariantCounts = v) } }
+                CompactToggle(
                     "Effect and motion menus: favorites in a section of their own at the top (off: only marked with a star where they are)", prefs.favoritesFirst, title = "Favorites first",
                 ) { v -> set { it.copy(favoritesFirst = v) } }
                 CompactToggle(

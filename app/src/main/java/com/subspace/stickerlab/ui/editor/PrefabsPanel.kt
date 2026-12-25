@@ -108,7 +108,7 @@ fun PrefabsPanel(
             }
         }
         Spacer(Modifier.weight(1f))
-        ColumnsButton(columns, onColumns)
+        ColumnsButton(columns, onChange = onColumns)
     }
     // the kind's name, its explanation behind "?", and Save
     Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {

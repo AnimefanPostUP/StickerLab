@@ -1,6 +1,9 @@
 package com.subspace.stickerlab.ui.editor
 
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.Canvas
 import com.subspace.stickerlab.ui.common.LocalHoldMarks
 import com.subspace.stickerlab.ui.common.holdHint
@@ -218,9 +221,17 @@ fun PickerStrip(nav: PickerNav) {
     }
 }
 
+/** A switch for what an add menu's tiles show, in the list of the [ColumnsButton]. */
+class TileToggle(val label: String, val on: Boolean, val onToggle: () -> Unit)
+
 /** The items-per-row button: tap cycles [AppSettings.MIN_PICKER_COLUMNS]..[AppSettings.MAX_PICKER_COLUMNS], hold for a list of them. */
 @Composable
-fun ColumnsButton(columns: Int, onChange: (Int) -> Unit) {
+fun ColumnsButton(
+    columns: Int,
+    /** More about how the tiles look, over the numbers in the list. */
+    looks: List<TileToggle> = emptyList(),
+    onChange: (Int) -> Unit,
+) {
     val min = AppSettings.MIN_PICKER_COLUMNS
     val max = AppSettings.MAX_PICKER_COLUMNS
     val next = if (columns >= max) min else columns + 1
@@ -237,6 +248,11 @@ fun ColumnsButton(columns: Int, onChange: (Int) -> Unit) {
             Icon(Icons.Filled.GridView, "Items per row: $columns (tap for $next, hold to choose)", Modifier.size(16.dp))
         }
         DropdownMenu(menu, { menu = false }) {
+            for (t in looks) DropdownMenuItem(
+                text = { Text(t.label, fontSize = 13.sp) },
+                trailingIcon = { if (t.on) Icon(Icons.Filled.Check, "On", Modifier.size(16.dp)) },
+                onClick = t.onToggle, modifier = Modifier.height(36.dp),
+            )
             Text("Items per row", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             for (n in min..max) {
                 DropdownMenuItem(
@@ -253,6 +269,11 @@ fun ColumnsButton(columns: Int, onChange: (Int) -> Unit) {
 data class FavoriteMarks(val keys: Set<String> = emptySet(), val first: Boolean = false) {
     operator fun contains(key: String) = key in keys
 }
+
+/** What the add-effect menu's tiles show: the effects' [names], how many variants each has ([counts], with the user's [saved] ones). */
+data class FxTileLook(val names: Boolean = true, val counts: Boolean = false, val saved: List<com.subspace.stickerlab.data.SavedFx> = emptyList())
+
+val LocalFxTileLook = compositionLocalOf { FxTileLook() }
 
 val LocalFavorites = compositionLocalOf { FavoriteMarks() }
 
@@ -295,6 +316,7 @@ fun RowScope.PickerListHeader(
     favorite: String?, onFavorite: (String?) -> Unit, onFavoritesFirst: () -> Unit,
     /** A button right of the favorite star. */
     extra: (@Composable () -> Unit)? = null,
+    looks: List<TileToggle> = emptyList(),
     tabs: @Composable () -> Unit, pages: @Composable () -> Unit,
 ) {
     if (!searching) tabs()
@@ -306,7 +328,7 @@ fun RowScope.PickerListHeader(
     FavoriteButton(favorite?.let { it in marks }, marks.first, { onFavorite(favorite) }, onFavoritesFirst)
     Spacer(Modifier.width(2.dp))
     extra?.let { it(); Spacer(Modifier.width(2.dp)) }
-    ColumnsButton(columns, onColumns)
+    ColumnsButton(columns, looks, onColumns)
 }
 
 /** Grids with this many cells per row or more: tiles get a smaller label. */
@@ -358,7 +380,8 @@ fun AsTiles(columns: Int, content: @Composable () -> Unit) =
  * A tile of an add menu: a square picture and its name. Tap = [onClick]; hold = [onHold]
  * (try it). [preview]: marked as tried (orange outline, "preview" over the picture). Compact
  * ([LocalCompactTiles]): the picture fills the tile, sharper corners, the name over its bottom on a dark gradient.
- * [favorite]: a star in the picture's corner.
+ * [favorite]: a star in the picture's corner; [count]: a number in its other corner (0 = none).
+ * [named] false: no name, but while it is being tried (then over the picture, so the tile keeps its size).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -370,6 +393,8 @@ fun PickerTile(
     onClick: (() -> Unit)?,
     onHold: (() -> Unit)?,
     favorite: Boolean = false,
+    count: Int = 0,
+    named: Boolean = true,
     image: @Composable BoxScope.() -> Unit,
 ) {
     val compact = LocalCompactTiles.current
@@ -388,7 +413,7 @@ fun PickerTile(
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(if (compact) shape else RoundedCornerShape(8.dp)).background(picture), contentAlignment = Alignment.Center) {
             image()
             // (white on black, whatever the theme: it is on the picture)
-            if (compact) Text(
+            if (if (named) compact else preview) Text(
                 label, fontSize = if (dense) 8.sp else 10.sp, lineHeight = if (dense) 9.sp else 11.sp, maxLines = 2, textAlign = TextAlign.Center,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = if (dim) 0.6f else 1f),
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -399,13 +424,20 @@ fun PickerTile(
                 Modifier.align(Alignment.TopEnd).padding(2.dp).size(if (dense) 12.dp else 16.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Filled.Star, "Favorite", Modifier.size(if (dense) 9.dp else 12.dp), tint = FavoriteGold) }
+            // (small tiles have no room for it beside "preview")
+            if (count > 0 && !(dense && preview)) Text(
+                "$count", fontSize = if (dense) 8.sp else 10.sp, lineHeight = if (dense) 9.sp else 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.TopStart).padding(2.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                    .widthIn(min = if (dense) 12.dp else 16.dp).padding(horizontal = 3.dp, vertical = if (dense) 1.dp else 2.dp)
+                    .semantics { contentDescription = if (count == 1) "1 variant" else "$count variants" },
+            )
             if (preview) Text(
                 "preview", fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, color = PreviewOrange,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp)
                     .background(Color.Black.copy(alpha = 0.2f), RectangleShape).padding(horizontal = 4.dp, vertical = 1.dp),
             )
         }
-        if (!compact) Text(
+        if (!compact && named) Text(
             label, fontSize = if (dense) 8.sp else 11.sp, lineHeight = if (dense) 9.sp else 12.sp, maxLines = 2, textAlign = TextAlign.Center,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(top = 3.dp),

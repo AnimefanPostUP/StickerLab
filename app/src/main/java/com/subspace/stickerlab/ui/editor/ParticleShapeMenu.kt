@@ -70,7 +70,7 @@ fun ParticleShapePanel(
             Spacer(Modifier.width(4.dp))
             FilterChip(tab == 1, { onTab(1) }, label = { Text("Trails", fontSize = 11.sp) }, leadingIcon = { Icon(Icons.Filled.Timeline, null, Modifier.size(14.dp)) })
             Spacer(Modifier.width(6.dp))
-            ColumnsButton(columns, onColumns)
+            ColumnsButton(columns, onChange = onColumns)
         },
     ) {
         if (el == null) return@HoverPanel

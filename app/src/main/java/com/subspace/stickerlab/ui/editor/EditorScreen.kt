@@ -508,6 +508,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     androidx.compose.runtime.CompositionLocalProvider(
         com.subspace.stickerlab.ui.common.LocalTypingHost provides typing,
         LocalShapeBrowser provides shapeBrowser,
+        LocalFxTileLook provides FxTileLook(prefs.fxNames, prefs.fxVariantCounts, vm.savedFx.collectAsStateWithLifecycle().value),
         // the blend menus stay under the picture (over the timeline is fine), wherever the node editor has pushed it
         com.subspace.stickerlab.ui.common.LocalMenuTop provides remember(landscape) {
             // (landscape: beside the picture, so as high as they like)
@@ -1303,6 +1304,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         favorite = trying?.let { vm.triedBackground()?.let { i -> com.subspace.stickerlab.data.Favorites.bg(i) } ?: vm.triedEffectType()?.let { t -> com.subspace.stickerlab.data.Favorites.fx(t) } },
                         onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst,
                         extra = { VariantsButton(variantsOpen) { variantsOpen = !variantsOpen } },
+                        looks = listOf(
+                            TileToggle("Effect names", prefs.fxNames) { vm.appPrefs.update { it.copy(fxNames = !it.fxNames) } },
+                            TileToggle("Number of variants", prefs.fxVariantCounts) { vm.appPrefs.update { it.copy(fxVariantCounts = !it.fxVariantCounts) } },
+                        ),
                         tabs = { FxTabIcons(fxKind, fxTab) { fxTab = it } }) {
                         val t = shownFxTab(fxTab, fxKind)
                         FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }) { fxAll[t] = false; fxPages[t] = it }

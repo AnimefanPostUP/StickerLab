@@ -217,6 +217,10 @@ data class AppSettings(
     val compactSliders: Boolean = true,
     /** Add menus: tiles close together, each only its picture with the name written over it (off: the name under it, in a rounded card). */
     val compactTiles: Boolean = true,
+    /** The add-effect menu's tiles have the effect's name. */
+    val fxNames: Boolean = true,
+    /** The add-effect menu's tiles have the number of the effect's variants. */
+    val fxVariantCounts: Boolean = false,
     /**
      * Effect and motion cards: their settings bundled behind one row of category buttons, the
      * picked bundle in a container (false = every group a foldout box, all below each other).
