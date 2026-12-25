@@ -204,13 +204,17 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
     float4 c = here(p);
     if (none(c)) return half4(0);
     float d = dist(x, y);
-    float fib = 0.82 + 0.25 * gnoise(x / u * 220.0, y / u * 220.0, 0.0) + 0.08 * ghash(x, y, 0.0);
+    float fib = 0.82 + 0.25 * gnoise(x / u * A.y, y / u * A.y, 0.0) + 0.08 * ghash(x, y, 0.0);
     float k = mix(1.0, fib, amt);
-    float3 b0 = sat(mix(c.rgb, float3(1.0), 0.06), 0.85);
+    if (A.z > 0.0 && abs(d - A.z) < 0.005 * u && fract((x + y) / (0.03 * u)) < 0.6) return o4(c2.rgb, c.a);
+    float3 base = c1.a > 0.0 ? clamp(c1.rgb * (0.5 + 0.65 * lum(c.rgb)), 0.0, 1.0) : c.rgb;
+    float3 b0 = sat(mix(base, float3(1.0), 0.06), 0.85);
     float a = d < A.x ? c.a * clamp(d / A.x + (ghash(x, y, 7.0) - 0.5) * 1.2, 0.0, 1.0) : c.a;
-    return o4(b0 * k, a);""", HELP) { g ->
-            f4("A", 1f + g.p("fuzz") * 0.01f * g.u)
-        }, outside = false) { (1f + p("fuzz") * 0.01f * u) * 2f },
+    return o4(b0 * k, a);""", HELP + "uniform float4 c1;\nuniform float4 c2;\n") { g ->
+            val edge = 1f + g.p("fuzz") * 0.01f * g.u
+            f4("A", edge, 220f / g.p("fiber"), if (g.i("stitch") == 1) edge * 0.5f + 0.022f * g.u else 0f)
+            color4("c1", g.col("felt")); color4("c2", g.col("thread"))
+        }, outside = false) { val edge = 1f + p("fuzz") * 0.01f * u; if (i("stitch") == 1) maxOf(edge * 2f, (edge * 0.5f + 0.022f * u) * 1.5f) else edge * 2f },
 
         ModType.LEATHER to DistPort(Port("""
     float4 c = here(p);
@@ -233,12 +237,14 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
     float e = pedge(x, y);
     float glint = 0.0;
     if (sp != 0.0) { float q = (fract((x + y - frameOrg.x - frameOrg.y) / A.z - sp * t) - 0.5) * 12.0; glint = exp(-q * q) * 0.5; }
-    if (d < A.y || e > 0.15) {
+    if (d < A.y || e > A.w) {
         float k = 0.75 + 0.35 * sin(d / A.y * PI);
-        return o4(c1.rgb * k + glint, c.a);
+        return o4(c1.rgb * k + glint * c2.rgb, c.a);
     }
-    return o4(post + glint, c.a);""", HELP + """
+    float gh = B.x > 0.0 ? max(0.0, ghash(floor((x - frameOrg.x) / 2.0), floor((y - frameOrg.y) / 2.0), 11.0) - 0.8) * 3.5 * B.x : 0.0;
+    return o4(post + glint * c2.rgb + gh, c.a);""", HELP + """
 uniform float4 c1;
+uniform float4 c2;
 float3 qz(float3 v) { return floor(v * (A.x - 1.0) + 0.5) / (A.x - 1.0); }
 float pl(float x, float y) { return lum(qz(atc(x, y).rgb)); }
 float pedge(float x, float y) {
@@ -248,8 +254,8 @@ float pedge(float x, float y) {
 }
 """) { g ->
             val bw = 1.5f + g.p("border") * 0.025f * g.u
-            f4("A", g.i("levels").coerceAtLeast(2).toFloat(), bw, g.bounds.width() + g.bounds.height())
-            color4("c1", g.col("metal"))
+            f4("A", g.i("levels").coerceAtLeast(2).toFloat(), bw, g.bounds.width() + g.bounds.height(), g.p("fewer"))
+            f4("B", g.p("glitter")); color4("c1", g.col("metal")); color4("c2", g.col("glint"))
         }, outside = false) { (1.5f + p("border") * 0.025f * u) * 2f },
 
         ModType.PUFFY to DistPort(Port("""
@@ -266,10 +272,11 @@ float pedge(float x, float y) {
     if (none(c)) return half4(0);
     float3 nv = nrmAt(x, y, A.z, A.z);
     float3 v = sat(c.rgb * 0.88, 1.15);
-    float gs = sspec(nv, -120.0, 40.0) * 0.7;
+    float gs = sspec(nv, B.x, 40.0) * B.y;
     float s = A.x;
     float ix = floor(x / s); float gy = y / s;
     float off = sp == 0.0 ? 0.0 : fract(sp * t + ghash(ix, 0.0, 5.0));
+    if (B.z > 0.5 && sp != 0.0) off = 1.0 - off;
     float yy = gy - off; float iy = floor(yy);
     if (ghash(ix, iy, 6.0) < A.y) {
         float dx = fract(x / s) - 0.3 - 0.4 * ghash(ix, iy, 7.0); float dy = fract(yy) - 0.5;
@@ -284,6 +291,7 @@ float pedge(float x, float y) {
     }
     return o4(v + gs, c.a);""", HELP) { g ->
             f4("A", (0.03f + g.p("size") * 0.1f) * g.u, g.p("drops"), 2f + 0.03f * g.u)
+            f4("B", g.p("light"), g.p("shine"), g.i("dir").toFloat())
         }, outside = false) { capOf(2f + 0.03f * u) },
 
         ModType.SOAP_BUBBLE to DistPort(Port("""

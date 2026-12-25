@@ -295,8 +295,9 @@ bool opf(float ix, float iy, float s) {
     if (none(c)) return half4(0);
     float l = blurLum(x, y, A.x, 0.0);
     float wash = pow(clamp(1.0 - l, 0.0, 1.0), 1.4) * (0.85 + 0.3 * (pfbm(x * 6.0 / u, y * 6.0 / u, 0.0) - 0.5)) * amt * 1.2;
-    return o4(mix(C.rgb, B.rgb, clamp(wash + sobel(x, y) * 0.8, 0.0, 1.0)), c.a);""") { g ->
-            f4("A", max(1, (g.p("bleed") * 0.01f * g.u).roundToInt()).toFloat())
+    if (A.z > 0.5) wash = floor(clamp(wash, 0.0, 1.0) * A.z + 0.5) / A.z;
+    return o4(mix(C.rgb, B.rgb, clamp(wash + sobel(x, y) * A.y, 0.0, 1.0)), c.a);""") { g ->
+            f4("A", max(1, (g.p("bleed") * 0.01f * g.u).roundToInt()).toFloat(), g.p("lines"), g.i("washes").toFloat())
             color4("B", g.col("ink")); color4("C", g.col("paper"))
         },
 

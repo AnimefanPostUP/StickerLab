@@ -552,17 +552,19 @@ fun GenReg.stylizeFx() {
     )
     fx(
         ModType.INK_WASH, "Ink wash", S, "Soft gray washes of black ink on rice paper.",
-        listOf(amount("Ink", 0.8f), f("bleed", "Bleed", 0f, 1f, 0.4f, TrackHint.SOFTNESS)),
+        listOf(amount("Ink", 0.8f), f("bleed", "Bleed", 0f, 1f, 0.4f, TrackHint.SOFTNESS), f("lines", "Ink lines", 0f, 2f, 0.8f, TrackHint.WIDTH), n("washes", "Separate washes (0 = smooth)", 0, 6, 0, TrackHint.PLAIN)),
         pass {
             val ink = col("ink"); val paper = col("paper"); val br = max(1, (p("bleed") * 0.01f * u).roundToInt())
-            NativePass(NP_INK_WASH, intArrayOf(ink, paper, br, seed), floatArrayOf(u, amt)) { src, dst ->
+            val ln = p("lines"); val lv = i("washes")
+            nativeIf(ln == 0.8f && lv == 0, NP_INK_WASH, intArrayOf(ink, paper, br, seed), floatArrayOf(u, amt)) { src, dst ->
                 val l = Px.blur(Px.lums(src), w, h, br)
                 val e = Px.edges(Px.lums(src, alphaWeighted = true), w, h)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
                     if (A(c) == 0) continue
-                    val wash = cl(1f - l[i]).pow(1.4f) * (0.85f + 0.3f * (fbm(x * 6f / u, y * 6f / u) - 0.5f)) * amt * 1.2f
-                    dst[i] = withA(mix(paper, ink, cl(wash + e[i] * 0.8f)), A(c))
+                    var wash = cl(1f - l[i]).pow(1.4f) * (0.85f + 0.3f * (fbm(x * 6f / u, y * 6f / u) - 0.5f)) * amt * 1.2f
+                    if (lv > 0) wash = floor(cl(wash) * lv + 0.5f) / lv
+                    dst[i] = withA(mix(paper, ink, cl(wash + e[i] * ln)), A(c))
                 }
             }
         },
@@ -861,22 +863,27 @@ fun GenReg.materialFx() {
     )
     fx(
         ModType.FELT, "Felt", M, "Fuzzy felt: matte, fibrous, with a fluffy edge.",
-        listOf(f("fuzz", "Fuzz", 0f, 1f, 0.5f, TrackHint.NOISE), amount(def = 0.9f)),
+        listOf(f("fuzz", "Fuzz", 0f, 1f, 0.5f, TrackHint.NOISE), amount(def = 0.9f), f("fiber", "Fiber size", 0.4f, 6f, 1f, TrackHint.WIDTH, "×%.1f"), b("stitch", "Stitched edge", false)),
         pass {
             val fz = p("fuzz"); val edge = 1f + fz * 0.01f * u
-            NativePass(NP_FELT, intArrayOf(seed), floatArrayOf(edge, u, amt)) { src, dst ->
-                val dIn = Px.distance(src, w, h, cap = edge * 2f)
+            val fs = 220f / p("fiber"); val st = i("stitch") == 1; val tint = col("felt"); val thread = col("thread"); val own = A(tint) > 0
+            val inset = edge * 0.5f + 0.022f * u
+            nativeIf(fs == 220f && !st && !own, NP_FELT, intArrayOf(seed), floatArrayOf(edge, u, amt)) { src, dst ->
+                val dIn = Px.distance(src, w, h, cap = if (st) max(edge * 2f, inset * 1.5f) else edge * 2f)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
                     if (A(c) == 0) continue
-                    val fib = 0.82f + 0.25f * noise(x / u * 220f, y / u * 220f) + 0.08f * hash(x, y)
+                    val fib = 0.82f + 0.25f * noise(x / u * fs, y / u * fs) + 0.08f * hash(x, y)
                     val k = lerp(1f, fib, amt)
-                    val b0 = sat(mixRgb(c, 0xFFFFFFFF.toInt(), 0.06f), 0.85f)
+                    if (st && abs(dIn[i] - inset) < 0.005f * u && fr((x + y) / (0.03f * u)) < 0.6f) { dst[i] = withA(thread, A(c)); continue }
+                    val base = if (own) shade14(tint, 0.5f + 0.65f * lum(c), A(c)) else c
+                    val b0 = sat(mixRgb(base, 0xFFFFFFFF.toInt(), 0.06f), 0.85f)
                     val a = if (dIn[i] < edge) A(c) * cl(dIn[i] / edge + (hash(x, y, 7) - 0.5f) * 1.2f) else A(c).toFloat()
                     dst[i] = rgb(a.toInt(), rf(b0) * k, gf(b0) * k, bf(b0) * k)
                 }
             }
         },
+        colors = listOf(col("felt", "Felt color (see-through = the element's)", 0x00D65A5A), col("thread", "Thread", 0xFFF6EBD0)),
     )
     fx(
         ModType.LEATHER, "Leather", M, "Pebbled leather with a stitched edge.",
@@ -899,11 +906,12 @@ fun GenReg.materialFx() {
     )
     fx(
         ModType.ENAMEL_PIN, "Enamel pin", M, "A shiny enamel pin: flat colors fenced by gold lines (Shines: a glint passes).",
-        listOf(n("levels", "Color levels", 2, 8, 4, TrackHint.PLAIN), f("border", "Metal border", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Shines / loop", 0, 4, 1)),
+        listOf(n("levels", "Color levels", 2, 8, 4, TrackHint.PLAIN), f("border", "Metal border", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Shines / loop", 0, 4, 1), f("fewer", "Fewer inner lines", 0.03f, 1.5f, 0.15f, TrackHint.CONTRAST), f("glitter", "Glitter", 0f, 1f, 0f, TrackHint.NOISE)),
         pass {
             val lv = i("levels").coerceAtLeast(2); val bw = 1.5f + p("border") * 0.025f * u; val metal = col("metal")
             fun q(v: Float) = (v * (lv - 1)).roundToInt() / (lv - 1f)
-            NativePass(NativePass.ENAMEL_PIN, intArrayOf(lv, sp, metal), floatArrayOf(bw, t, bounds.width() + bounds.height(), orgX.toFloat(), orgY.toFloat())) { src, dst ->
+            val few = p("fewer"); val glt = p("glitter"); val gc = col("glint"); val gr = rf(gc); val gg = gf(gc); val gb = bf(gc)
+            nativeIf(few == 0.15f && glt == 0f && withA(gc, 255) == -1, NativePass.ENAMEL_PIN, intArrayOf(lv, sp, metal), floatArrayOf(bw, t, bounds.width() + bounds.height(), orgX.toFloat(), orgY.toFloat())) { src, dst ->
                 val dIn = Px.distance(src, w, h, cap = bw * 2f)
                 val post = IntArray(w * h) { k -> val c = src[k]; rgb(A(c), q(rf(c)), q(gf(c)), q(bf(c))) }
                 val e = Px.edges(Px.lums(post), w, h)
@@ -911,14 +919,17 @@ fun GenReg.materialFx() {
                     val i = y * w + x; val c = src[i]
                     if (A(c) == 0) continue
                     val glint = if (sp == 0) 0f else exp(-((fr((x - orgX + y - orgY) / (bounds.width() + bounds.height()) - sp * t) - 0.5f) * 12f).let { it * it }) * 0.5f
-                    dst[i] = if (dIn[i] < bw || e[i] > 0.15f) {
+                    dst[i] = if (dIn[i] < bw || e[i] > few) {
                         val k = 0.75f + 0.35f * sin(dIn[i] / bw * PIF)
-                        rgb(A(c), rf(metal) * k + glint, gf(metal) * k + glint, bf(metal) * k + glint)
-                    } else rgb(A(c), rf(post[i]) + glint, gf(post[i]) + glint, bf(post[i]) + glint)
+                        rgb(A(c), rf(metal) * k + glint * gr, gf(metal) * k + glint * gg, bf(metal) * k + glint * gb)
+                    } else {
+                        val gh = if (glt > 0f) max(0f, hash((x - orgX) / 2, (y - orgY) / 2, 11) - 0.8f) * 3.5f * glt else 0f
+                        rgb(A(c), rf(post[i]) + glint * gr + gh, gf(post[i]) + glint * gg + gh, bf(post[i]) + glint * gb + gh)
+                    }
                 }
             }
         },
-        colors = listOf(col("metal", "Metal", 0xFFE8C15A)),
+        colors = listOf(col("metal", "Metal", 0xFFE8C15A), col("glint", "Glint", 0xFFFFFFFF)),
     )
     fx(
         ModType.PUFFY, "Puffy", M, "Inflated like a balloon: deeply rounded and shiny (Turns: the light goes around).",
@@ -940,19 +951,20 @@ fun GenReg.materialFx() {
     )
     fx(
         ModType.WET_GLOSS, "Wet gloss", M, "Wet and glossy with water drops sliding down.",
-        listOf(f("drops", "Drops", 0f, 1f, 0.5f), size("Drop size", 0.3f), speed("Slides / loop", 0, 4, 1), seed()),
+        listOf(f("drops", "Drops", 0f, 1f, 0.5f), size("Drop size", 0.3f), speed("Slides / loop", 0, 4, 1), seed(), ang("light", "Light from", -120f), f("shine", "Shine", 0f, 2f, 0.7f, TrackHint.EXPOSURE), ch("dir", "Slides", 0, "Down", "Up")),
         pass {
             val s = (0.03f + p("size") * 0.1f) * u; val dens = p("drops"); val bv = 2f + 0.03f * u
-            NativePass(NP_WET_GLOSS, intArrayOf(sp, seed), floatArrayOf(s, dens, bv, t)) { src, dst ->
+            val ld = p("light"); val shine = p("shine"); val up = i("dir") == 1
+            nativeIf(ld == -120f && shine == 0.7f && !(up && sp != 0), NP_WET_GLOSS, intArrayOf(sp, seed), floatArrayOf(s, dens, bv, t)) { src, dst ->
                 val hg = heightOf(src, bv)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
                     if (A(c) == 0) continue
                     val nv = normal(hg, x, y, bv)
                     var v = sat(rgb(255, rf(c) * 0.88f, gf(c) * 0.88f, bf(c) * 0.88f), 1.15f)
-                    val gs = specular(nv, -120f, 40f) * 0.7f
+                    val gs = specular(nv, ld, 40f) * shine
                     val ix = floor(x / s).toInt(); val gy = y / s
-                    val off = if (sp == 0) 0f else fr(sp * t + hash(ix, 0, 5))
+                    val o0 = if (sp == 0) 0f else fr(sp * t + hash(ix, 0, 5)); val off = if (up && sp != 0) 1f - o0 else o0
                     val yy = gy - off; val iy = floor(yy).toInt()
                     if (hash(ix, iy, 6) < dens) {
                         val dx = fr(x / s) - 0.3f - 0.4f * hash(ix, iy, 7); val dy = fr(yy) - 0.5f
@@ -1024,19 +1036,19 @@ fun GenReg.materialFx() {
     )
     fx(
         ModType.LAVA_ROCK, "Lava rock", M, "Black volcanic crust with glowing cracks (Throbs: the glow pulses).",
-        listOf(size("Crack size", 0.4f), f("width", "Crack width", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Throbs", 0, 8, 2), seed()),
+        listOf(size("Crack size", 0.4f), f("width", "Crack width", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Throbs", 0, 8, 2), seed(), f("bright", "Crust brightness", 0f, 4f, 1f, TrackHint.EXPOSURE, "×%.1f")),
         recolor {
-            val s = (0.03f + p("size") * 0.15f) * u; val cw = 0.02f + p("width") * 0.08f; val glowC = col("glow")
+            val s = (0.03f + p("size") * 0.15f) * u; val cw = 0.02f + p("width") * 0.08f; val glowC = col("glow"); val hc = col("hot"); val br = p("bright"); val cr = col("crust"); val own = A(cr) > 0; val r1 = if (own) rf(cr) * 2.2f else 1.05f; val g1 = if (own) gf(cr) * 2.2f else 0.95f; val b1 = if (own) bf(cr) * 2.2f else 0.9f
             PixFn { c, x, y ->
                 val o = vor(x.toFloat(), y.toFloat(), s)
                 val th = if (sp == 0) 1f else 0.6f + 0.4f * sin(TAU * (sp * t + o[2]))
                 val crack = sm(cw, cw * 0.3f, o[1]) * th
-                val crust = 0.12f + 0.25f * lum(c) + 0.08f * hash(x / 2, y / 2)
-                val hot = mix(glowC, 0xFFFFF3A0.toInt(), crack * crack)
-                rgb(A(c), lerp(crust * 1.05f, rf(hot), crack), lerp(crust * 0.95f, gf(hot), crack), lerp(crust * 0.9f, bf(hot), crack))
+                val crust = (0.12f + 0.25f * lum(c) + 0.08f * hash(x / 2, y / 2)) * br
+                val hot = mix(glowC, hc, crack * crack)
+                rgb(A(c), lerp(crust * r1, rf(hot), crack), lerp(crust * g1, gf(hot), crack), lerp(crust * b1, bf(hot), crack))
             }
         },
-        colors = listOf(col("glow", "Glow", 0xFFFF5A00)),
+        colors = listOf(col("glow", "Glow", 0xFFFF5A00), col("hot", "Hottest", 0xFFFFF3A0), col("crust", "Crust (see-through = as it is)", 0x004A3A5A)),
     )
     fx(
         ModType.CRYSTAL, "Crystal facets", M, "Cut like a gem: tinted facets with sparkling edges.",

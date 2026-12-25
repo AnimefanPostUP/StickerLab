@@ -249,11 +249,12 @@ float4 grad3(float v, float4 a, float4 b, float4 c) { return v < 0.5 ? mix(a, b,
     float3 o = vor(x, y, A.x, 0.0);
     float th = A.w > 0.5 ? 1.0 : 0.6 + 0.4 * sin(T * (A.z + o.z));
     float crack = sm(A.y, A.y * 0.3, o.y) * th;
-    float crust = 0.12 + 0.25 * lum(c.rgb) + 0.08 * ghash(floor(x / 2.0), floor(y / 2.0), 0.0);
-    float4 hot = mix(gc, ${argb(0xFFFFF3A0)}, clamp(crack * crack, 0.0, 1.0));
-    return float4(mix(crust * float3(1.05, 0.95, 0.9), hot.rgb, crack), c.a);""", "uniform float4 gc;\n") { g ->
+    float crust = (0.12 + 0.25 * lum(c.rgb) + 0.08 * ghash(floor(x / 2.0), floor(y / 2.0), 0.0)) * B.x;
+    float4 hot = mix(gc, hc, clamp(crack * crack, 0.0, 1.0));
+    return float4(mix(crust * (cc.a > 0.0 ? cc.rgb * 2.2 : float3(1.05, 0.95, 0.9)), hot.rgb, crack), c.a);""", "uniform float4 gc;\nuniform float4 hc;\nuniform float4 cc;\n") { g ->
             f4("A", (0.03f + g.p("size") * 0.15f) * g.u, 0.02f + g.p("width") * 0.08f, g.sp * g.t, b(g.sp == 0))
-            color4("gc", g.col("glow"))
+            f4("B", g.p("bright"))
+            color4("gc", g.col("glow")); color4("hc", g.col("hot")); color4("cc", g.col("crust"))
         },
         ModType.CRYSTAL to rc("""
     float3 o = vor(x, y, A.x, 0.0);
