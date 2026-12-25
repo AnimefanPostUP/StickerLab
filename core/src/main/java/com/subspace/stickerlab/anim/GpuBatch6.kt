@@ -42,6 +42,11 @@ float3 rim6(float x, float y, float r) {
 }
 """
 
+    /** This recolor with its pattern turned by the setting [key] ([fxTurn]): its body reads x and y turned. */
+    internal fun Port.turned(key: String = "turn"): Port = Port(
+        "    float2 tq = float2(x * Q.x + y * Q.y + Q.z, y * Q.x - x * Q.y + Q.w); x = tq.x; y = tq.y;\n" + body, "uniform float4 Q;\n" + decl,
+    ) { g -> this@turned.set(this, g); val q = g.fxTurn(key); setFloatUniform("Q", q[0], q[1], q[2], q[3]) }
+
     /** A material recolor: [out6] with its helpers. */
     internal fun mat(body: String, colors: List<String>, v: Gx.() -> FloatArray) = port(body, colors, OUT, v)
 }
