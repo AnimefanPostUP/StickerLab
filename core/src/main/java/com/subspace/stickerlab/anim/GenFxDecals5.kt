@@ -187,31 +187,44 @@ private fun GenReg.gameDecals5() {
     }
     decal(
         ModType.WIFI_BARS, "Wi-Fi signal", "A Wi-Fi icon whose arcs light up one after another.",
-        listOf(size("Icon size", 0.4f), speed("Scans", 0, 8, 2), lineW(), lineSoft()), "Icon center", listOf(col("color", "Signal", 0xFF2E7DFF)),
+        listOf(size("Icon size", 0.4f), speed("Scans", 0, 8, 2), ch("kind", "Icon", 0, "Wi-Fi arcs", "Signal bars"), lineW(), lineSoft()), "Icon center", listOf(col("color", "Signal", 0xFF2E7DFF), col("off", "Unlit", 0x553A3A44)), lean = 0.88f to 0.1f,
     ) { c, p ->
         val an = anchorAt(0.88f, 0.1f); val s = rad * (0.1f + p("size") * 0.2f); val q = if (sp == 0) 1f else fr(sp * t)
         val lit = if (sp == 0) 4 else (q * 5f).toInt()
-        fill(p, if (lit >= 1) col("color") else 0x553A3A44); c.drawCircle(an.x, an.y + s * 0.4f, s * 0.12f, p)
+        if (i("kind") == 1) {
+            // four bars, one more lit at each step
+            for (k in 0 until 4) { fill(p, if (lit > k) col("color") else col("off")); val x = an.x + (k - 1.5f) * s * 0.42f; c.drawRoundRect(x - s * 0.15f, an.y + s * (0.15f - 0.25f * k), x + s * 0.15f, an.y + s * 0.5f, s * 0.05f, s * 0.05f, p) }
+            return@decal true
+        }
+        fill(p, if (lit >= 1) col("color") else col("off")); c.drawCircle(an.x, an.y + s * 0.4f, s * 0.12f, p)
         for (k in 1..3) {
-            stroke(p, if (lit > k) col("color") else 0x553A3A44, s * 0.13f)
+            stroke(p, if (lit > k) col("color") else col("off"), s * 0.13f)
             val r = s * 0.3f * k + s * 0.15f; c.drawArc(RectF(an.x - r, an.y + s * 0.4f - r, an.x + r, an.y + s * 0.4f + r), 225f, 90f, false, p)
         }
         true
     }
     decal(
         ModType.TYPING_CURSOR, "Typing text", "Your text typed out letter by letter with a blinking cursor.",
-        listOf(size("Text size", 0.4f), speed("Types / loop", 1, 4, 1)), "Text center",
-        listOf(col("color", "Text", 0xFF3DDC5A), col("box", "Box", 0xCC101014)), text = "hello world",
+        listOf(size("Text size", 0.4f), speed("Types / loop", 1, 4, 1), ch("cursor", "Cursor", 0, "Line", "Block", "Underline", "None"), n("blinks", "Blinks per text", 0, 16, 8), b("back", "Deletes it again", false)), "Text center",
+        listOf(col("color", "Text", 0xFF3DDC5A), col("box", "Box", 0xCC101014)), text = "hello world", lean = 0.5f to 1.08f,
     ) { c, p ->
         val an = anchorAt(0.5f, 1.08f); val full = m.text; val q = fr(sp * t)
         val ts = dcFit(p, full.ifEmpty { " " }, bounds.width() * 0.9f, rad * (0.08f + p("size") * 0.12f))
-        val shown = full.take((full.length * min(1f, q / 0.6f)).toInt())
+        val shown = full.take((full.length * (if (i("back") == 1 && q > 0.75f) 1f - (q - 0.75f) / 0.25f else min(1f, q / 0.6f))).toInt())
         p.reset(); p.isAntiAlias = true; p.textSize = ts; p.typeface = android.graphics.Typeface.MONOSPACE
         val fw = p.measureText(full.ifEmpty { " " }); val sw = p.measureText(shown); val x0 = an.x - fw / 2f
         fill(p, col("box")); c.drawRoundRect(x0 - ts * 0.4f, an.y - ts * 0.8f, x0 + fw + ts * 0.8f, an.y + ts * 0.6f, ts * 0.2f, ts * 0.2f, p)
         p.reset(); p.isAntiAlias = true; p.textSize = ts; p.typeface = android.graphics.Typeface.MONOSPACE; p.color = col("color")
         c.drawText(shown, x0, an.y + ts * 0.3f, p)
-        if (fr(q * 8f) < 0.5f) { fill(p, col("color")); c.drawRect(x0 + sw + ts * 0.05f, an.y - ts * 0.55f, x0 + sw + ts * 0.15f, an.y + ts * 0.4f, p) }
+        val cur = i("cursor")
+        if (cur < 3 && fr(q * i("blinks").toFloat()) < 0.5f) {
+            fill(p, col("color")); val cx0 = x0 + sw + ts * 0.05f
+            when (cur) {
+                0 -> c.drawRect(x0 + sw + ts * 0.05f, an.y - ts * 0.55f, x0 + sw + ts * 0.15f, an.y + ts * 0.4f, p)
+                1 -> c.drawRect(cx0, an.y - ts * 0.55f, cx0 + ts * 0.55f, an.y + ts * 0.4f, p)
+                else -> c.drawRect(cx0, an.y + ts * 0.34f, cx0 + ts * 0.55f, an.y + ts * 0.44f, p)
+            }
+        }
         true
     }
     decal(
@@ -230,58 +243,68 @@ private fun GenReg.gameDecals5() {
     }
     decal(
         ModType.ROBOT_CHECK, "Not a robot", "An \"I'm not a robot\" checkbox getting ticked.",
-        listOf(size("Box size", 0.4f), speed("Checks / loop", 0, 4, 1), lineW(), lineSoft()), "Box center",
-        listOf(col("color", "Check", 0xFF2ECC71)), text = "I'm not a robot",
+        listOf(size("Box size", 0.4f), speed("Checks / loop", 0, 4, 1), b("spin", "Loading circle first", false), lineW(), lineSoft()), "Box center",
+        listOf(col("color", "Check", 0xFF2ECC71), col("box", "Box", 0xFFF9F9F9), col("ink", "Text", 0xFF333333)), text = "I'm not a robot", lean = 0.5f to 1.08f,
     ) { c, p ->
         val an = anchorAt(0.5f, 1.08f); val s = rad * (0.12f + p("size") * 0.2f); val q = if (sp == 0) 1f else fr(sp * t)
         val txt = m.text.ifEmpty { " " }; val ts = s * 0.35f; val tw = dcTextW(p, txt, ts)
         val r = RectF(an.x - tw / 2f - s * 0.9f, an.y - s * 0.5f, an.x + tw / 2f + s * 0.4f, an.y + s * 0.5f)
-        fill(p, 0xFFF9F9F9.toInt()); c.drawRoundRect(r, s * 0.08f, s * 0.08f, p)
+        fill(p, col("box")); c.drawRoundRect(r, s * 0.08f, s * 0.08f, p)
         stroke(p, 0xFFD3D3D3.toInt(), s * 0.03f); c.drawRoundRect(r, s * 0.08f, s * 0.08f, p)
         val bx = r.left + s * 0.5f
         stroke(p, 0xFFC1C1C1.toInt(), s * 0.05f); c.drawRect(bx - s * 0.22f, an.y - s * 0.22f, bx + s * 0.22f, an.y + s * 0.22f, p)
+        if (i("spin") == 1 && sp != 0 && q > 0.02f && q < 0.3f) {
+            stroke(p, col("color"), s * 0.07f); c.drawArc(RectF(bx - s * 0.32f, an.y - s * 0.32f, bx + s * 0.32f, an.y + s * 0.32f), 360f * q * 6f, 250f, false, p)
+        }
         val ck = Path(); ck.moveTo(bx - s * 0.18f, an.y); ck.lineTo(bx - s * 0.03f, an.y + s * 0.16f); ck.lineTo(bx + s * 0.25f, an.y - s * 0.22f)
         stroke(p, col("color"), s * 0.09f); dcPartial(c, p, ck, if (sp == 0) 1f else cl((q - 0.3f) / 0.15f) * (1f - sm(0.92f, 1f, q)))
-        text(c, p, txt, bx + s * 0.4f + tw / 2f, an.y, ts, 0xFF333333.toInt(), bold = false)
+        text(c, p, txt, bx + s * 0.4f + tw / 2f, an.y, ts, col("ink"), bold = false)
         true
     }
     decal(
         ModType.DOWNLOAD_ICON, "Download", "A download arrow bouncing into a tray.",
-        listOf(size("Icon size", 0.4f), speed("Bounces", 0, 8, 2), lineW(), lineSoft()), "Icon center", listOf(col("color", "Icon", 0xFF2E7DFF)),
+        listOf(size("Icon size", 0.4f), speed("Bounces", 0, 8, 2), ch("way", "Arrow", 0, "Down (download)", "Up (upload)"), lineW(), lineSoft()), "Icon center", listOf(col("color", "Icon", 0xFF2E7DFF), col("back", "Backing", 0xEEFFFFFF)), lean = 0.88f to 0.15f,
     ) { c, p ->
         val an = anchorAt(0.88f, 0.15f); val s = rad * (0.1f + p("size") * 0.2f); val dy = if (sp == 0) 0f else s * 0.2f * abs(sin(PIF * sp * t))
-        fill(p, 0xEEFFFFFF.toInt()); c.drawCircle(an.x, an.y, s * 1.1f, p)
+        fill(p, col("back")); c.drawCircle(an.x, an.y, s * 1.1f, p)
         stroke(p, col("color"), s * 0.15f)
         c.drawLine(an.x - s * 0.55f, an.y + s * 0.3f, an.x - s * 0.55f, an.y + s * 0.55f, p); c.drawLine(an.x - s * 0.55f, an.y + s * 0.55f, an.x + s * 0.55f, an.y + s * 0.55f, p)
         c.drawLine(an.x + s * 0.55f, an.y + s * 0.55f, an.x + s * 0.55f, an.y + s * 0.3f, p)
+        c.save(); if (i("way") == 1) c.scale(1f, -1f, an.x, an.y - s * 0.15f)
         c.drawLine(an.x, an.y - s * 0.6f + dy, an.x, an.y + s * 0.2f + dy, p)
         c.drawLine(an.x - s * 0.3f, an.y - s * 0.1f + dy, an.x, an.y + s * 0.2f + dy, p); c.drawLine(an.x + s * 0.3f, an.y - s * 0.1f + dy, an.x, an.y + s * 0.2f + dy, p)
+        c.restore()
         true
     }
     decal(
         ModType.LIKE_COUNTER, "Like counter", "A heart button and a like count going up, the heart popping each time.",
-        listOf(size("Size", 0.4f), n("count", "Likes", 1, 99, 12, TrackHint.PLAIN), speed("Counts / loop", 1, 4, 1)), "Counter center",
-        listOf(col("color", "Heart", 0xFFFF2D55), col("ink", "Number", 0xFF1A1A1A)),
+        listOf(size("Size", 0.4f), n("count", "Likes", 1, 99, 12, TrackHint.PLAIN), speed("Counts / loop", 1, 4, 1), n("from", "Counts from", 0, 98, 0, TrackHint.PLAIN), ch("icon", "Icon", 0, "Heart", "Star", "Diamond")), "Counter center",
+        listOf(col("color", "Heart", 0xFFFF2D55), col("ink", "Number", 0xFF1A1A1A), col("back", "Backing", 0xEEFFFFFF)), lean = 0.85f to 1.05f,
     ) { c, p ->
-        val an = anchorAt(0.85f, 1.05f); val s = rad * (0.08f + p("size") * 0.15f); val q = fr(sp * t); val nl = i("count")
+        val an = anchorAt(0.85f, 1.05f); val s = rad * (0.08f + p("size") * 0.15f); val q = fr(sp * t); val n0 = i("from"); val nl = max(1, i("count") - n0)
         val k = (q * nl).toInt().coerceIn(0, nl - 1) + 1; val ph = fr(q * nl); val pop = 1f + 0.3f * (1f - ph) * (1f - ph)
-        fill(p, 0xEEFFFFFF.toInt()); c.drawRoundRect(an.x - s * 1.4f, an.y - s * 0.7f, an.x + s * 1.6f, an.y + s * 0.7f, s * 0.7f, s * 0.7f, p)
-        val path = Path(); heart(path, an.x - s * 0.6f, an.y - s * 0.05f, s * 0.45f * pop); fill(p, col("color")); c.drawPath(path, p)
-        text(c, p, k.toString(), an.x + s * 0.6f, an.y, s * 0.75f, col("ink"))
+        fill(p, col("back")); c.drawRoundRect(an.x - s * 1.4f, an.y - s * 0.7f, an.x + s * 1.6f, an.y + s * 0.7f, s * 0.7f, s * 0.7f, p)
+        val path = Path(); if (i("icon") == 0) heart(path, an.x - s * 0.6f, an.y - s * 0.05f, s * 0.45f * pop) else dcMark(path, if (i("icon") == 1) 1 else 4, an.x - s * 0.6f, an.y, s * 0.5f * pop); fill(p, col("color")); c.drawPath(path, p)
+        text(c, p, (n0 + k).toString(), an.x + s * 0.6f, an.y, s * 0.75f, col("ink"))
         true
     }
     decal(
         ModType.SUBSCRIBE_BUTTON, "Subscribe button", "A red subscribe button that gets clicked and turns gray.",
-        listOf(size("Button size", 0.4f), speed("Clicks / loop", 1, 4, 1)), "Button center",
-        listOf(col("color", "Button", 0xFFE62117)), text = "SUBSCRIBE",
+        listOf(size("Button size", 0.4f), speed("Clicks / loop", 1, 4, 1), f("round", "Round corners", 0f, 0.9f, 0.3f, TrackHint.WIDTH), b("hand", "Mouse pointer", false)), "Button center",
+        listOf(col("color", "Button", 0xFFE62117), col("ink", "Text", 0xFFFFFFFF), col("done", "Clicked button", 0xFFDADADA)), text = "SUBSCRIBE", lean = 0.5f to 1.08f,
     ) { c, p ->
         val an = anchorAt(0.5f, 1.08f); val s = rad * (0.15f + p("size") * 0.25f); val q = fr(sp * t); val done = q in 0.45f..0.92f
         val press = if (q in 0.4f..0.47f) 0.92f else 1f
         val txt = if (done) "SUBSCRIBED ✓" else m.text.ifEmpty { " " }; val ts = s * 0.32f; val tw = dcTextW(p, txt, ts)
         dcScaled(c, press, press, an.x, an.y) {
             val r = RectF(an.x - tw / 2f - ts * 0.8f, an.y - ts * 0.9f, an.x + tw / 2f + ts * 0.8f, an.y + ts * 0.9f)
-            fill(p, if (done) 0xFFDADADA.toInt() else col("color")); c.drawRoundRect(r, ts * 0.3f, ts * 0.3f, p)
-            text(c, p, txt, an.x, an.y, ts, if (done) 0xFF555555.toInt() else -1)
+            fill(p, if (done) col("done") else col("color")); c.drawRoundRect(r, ts * p("round"), ts * p("round"), p)
+            text(c, p, txt, an.x, an.y, ts, if (done) 0xFF555555.toInt() else col("ink"))
+        }
+        if (i("hand") == 1) {
+            // comes in, clicks, goes again
+            val away = 1f - sm(0.1f, 0.38f, q) * (1f - sm(0.6f, 0.9f, q)); val hx = an.x + ts * (0.6f + 4f * away); val hy = an.y + ts * (0.2f + 3f * away); val h1 = ts * 1.1f * press
+            dcShape(c, p, dcPoly(Path(), hx, hy, hx, hy + h1, hx + h1 * 0.24f, hy + h1 * 0.78f, hx + h1 * 0.4f, hy + h1 * 1.12f, hx + h1 * 0.55f, hy + h1 * 1.04f, hx + h1 * 0.4f, hy + h1 * 0.72f, hx + h1 * 0.72f, hy + h1 * 0.7f), -1, ts * 0.08f, DC_BLACK)
         }
         true
     }
@@ -307,18 +330,23 @@ private fun GenReg.gameDecals5() {
     }
     decal(
         ModType.KEY_PICKUP, "Golden key", "A golden key floating and spinning, ready to be picked up.",
-        listOf(size("Key size", 0.4f), speed("Spins", 0, 4, 1), lineW(), lineSoft()), "Key center", listOf(col("color", "Key", 0xFFFFC21A)),
+        listOf(size("Key size", 0.4f), speed("Spins", 0, 4, 1), ch("head", "Handle", 0, "Ring", "Heart", "Clover"), ang("angle", "Angle", -45f), lineW(), lineSoft()), "Key center", listOf(col("color", "Key", 0xFFFFC21A), col("glint", "Glint", 0xFFFFFFFF)),
     ) { c, p ->
         val an = anchorAt(0.88f, 0.25f); val s = rad * (0.1f + p("size") * 0.2f); val y = an.y + dcWob(s * 0.15f)
         val sx = if (sp == 0) 1f else max(0.1f, abs(cos(TAU * sp * t))); val cc = col("color")
         dcScaled(c, sx, 1f, an.x, y) {
-            dcTurned(c, -45f, an.x, y) {
-                stroke(p, cc, s * 0.18f); c.drawCircle(an.x - s * 0.6f, y, s * 0.3f, p)
+            dcTurned(c, p("angle"), an.x, y) {
+                stroke(p, cc, s * 0.18f)
+                when (i("head")) {
+                    0 -> c.drawCircle(an.x - s * 0.6f, y, s * 0.3f, p)
+                    1 -> { val h = Path(); dcTurned(c, -90f, an.x - s * 0.6f, y) { heart(h, an.x - s * 0.6f, y, s * 0.36f); c.drawPath(h, p) } }
+                    else -> for (k in 0 until 3) { val a = PIF * (0.5f + 0.5f * k); c.drawCircle(an.x - s * 0.55f + cos(a) * s * 0.22f, y + sin(a) * s * 0.22f, s * 0.17f, p) }
+                }
                 c.drawLine(an.x - s * 0.3f, y, an.x + s * 0.8f, y, p); c.drawLine(an.x + s * 0.55f, y, an.x + s * 0.55f, y + s * 0.25f, p); c.drawLine(an.x + s * 0.8f, y, an.x + s * 0.8f, y + s * 0.3f, p)
             }
         }
         val gl = if (sp == 0) 0f else dcBump(fr(sp * 2 * t), 0f, 0.3f)
-        if (gl > 0f) { val st = Path(); star(st, an.x - s * 0.3f, y - s * 0.4f, s * 0.35f * gl, 4, 0.2f); fill(p, fade(-1, gl)); c.drawPath(st, p) }
+        if (gl > 0f) { val st = Path(); star(st, an.x - s * 0.3f, y - s * 0.4f, s * 0.35f * gl, 4, 0.2f); fill(p, fade(col("glint"), gl)); c.drawPath(st, p) }
         true
     }
     decal(
@@ -481,15 +509,16 @@ private fun GenReg.doodleDecals5() {
     }
     decal(
         ModType.TALLY_MARKS, "Tally marks", "Chalky tally marks counting up, five at a time.",
-        listOf(size("Size", 0.4f), n("count", "Count to", 1, 20, 7, TrackHint.PLAIN), speed("Counts / loop", 1, 4, 1), lineW(), lineSoft()), "Marks start",
-        listOf(col("color", "Ink", 0xFF1A1A1A)),
+        listOf(size("Size", 0.4f), n("count", "Count to", 1, 20, 7, TrackHint.PLAIN), speed("Counts / loop", 1, 4, 1), f("lean", "Slant", -0.4f, 0.4f, 0.03f, TrackHint.ANGLE), f("gap", "Space between", 0.6f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), lineW(), lineSoft()), "Marks start",
+        listOf(col("color", "Ink", 0xFF1A1A1A), col("cross", "Every fifth (see-through = same)", 0x00E0242B)), lean = 0.05f to 1.08f,
     ) { c, p ->
         val an = anchorAt(0.05f, 1.08f); val s = rad * (0.08f + p("size") * 0.12f); val nn = i("count"); val shown = (nn * min(1f, fr(sp * t) / 0.7f)).toInt()
-        stroke(p, col("color"), s * 0.08f)
+        stroke(p, col("color"), s * 0.08f); val gp = p("gap"); val c5 = if (A(col("cross")) > 0) col("cross") else col("color")
         for (k in 0 until shown) {
-            val grp = k / 5; val inG = k % 5; val gx = an.x + grp * s * 1.4f
-            if (inG < 4) c.drawLine(gx + inG * s * 0.22f, an.y - s * 0.5f, gx + inG * s * 0.22f + s * 0.03f, an.y + s * 0.5f, p)
-            else c.drawLine(gx - s * 0.12f, an.y + s * 0.3f, gx + s * 0.8f, an.y - s * 0.3f, p)
+            val grp = k / 5; val inG = k % 5; val gx = an.x + grp * s * 1.4f * gp
+            p.color = if (inG < 4) col("color") else c5
+            if (inG < 4) c.drawLine(gx + inG * s * 0.22f * gp, an.y - s * 0.5f, gx + inG * s * 0.22f * gp + s * p("lean"), an.y + s * 0.5f, p)
+            else c.drawLine(gx - s * 0.12f, an.y + s * 0.3f, gx + s * 0.8f * gp, an.y - s * 0.3f, p)
         }
         true
     }
@@ -513,19 +542,27 @@ private fun GenReg.doodleDecals5() {
     }
     decal(
         ModType.X_MARKS_SPOT, "X marks the spot", "A dashed treasure-map trail ending in a red X under the element.",
-        listOf(size("Trail length", 0.5f), speed("Draws / loop", 0, 4, 1), lineW(), lineSoft()), "The spot",
+        listOf(size("Trail length", 0.5f), speed("Draws / loop", 0, 4, 1), ch("mark", "Mark", 0, "X", "Flag", "Star", "Ring"), times("big", "Mark size", 4f), b("mirror", "Comes from the right", false), lineW(), lineSoft()), "The spot",
         listOf(col("color", "Trail", 0xFF5A3A1A), col("x", "X", 0xFFE0242B)),
     ) { c, p ->
         val an = anchorAt(0.6f, 1.02f); val ln = bounds.width() * (0.3f + p("size") * 0.4f); val q = if (sp == 0) 1f else cl(fr(sp * t) / 0.5f)
         val path = Path(); path.moveTo(an.x - ln, an.y - ln * 0.1f); path.cubicTo(an.x - ln * 0.6f, an.y + ln * 0.25f, an.x - ln * 0.4f, an.y - ln * 0.25f, an.x - ln * 0.08f, an.y)
-        stroke(p, col("color"), u * 0.005f); p.pathEffect = DashPathEffect(floatArrayOf(u * 0.015f, u * 0.012f), 0f); dcPartial(c, p, path, q); p.pathEffect = null
-        if (q >= 1f) { val s = u * 0.025f; stroke(p, col("x"), u * 0.01f); c.drawLine(an.x - s, an.y - s, an.x + s, an.y + s, p); c.drawLine(an.x - s, an.y + s, an.x + s, an.y - s, p) }
+        c.save(); if (i("mirror") == 1) c.scale(-1f, 1f, an.x, an.y)
+        stroke(p, col("color"), u * 0.005f); p.pathEffect = DashPathEffect(floatArrayOf(u * 0.015f, u * 0.012f), 0f); dcPartial(c, p, path, q); p.pathEffect = null; c.restore()
+        if (q >= 1f) { val s = u * 0.025f * p("big"); stroke(p, col("x"), u * 0.01f * p("big"))
+            when (i("mark")) {
+                0 -> { c.drawLine(an.x - s, an.y - s, an.x + s, an.y + s, p); c.drawLine(an.x - s, an.y + s, an.x + s, an.y - s, p) }
+                1 -> { stroke(p, dcInk(col("color"), 0.2f), s * 0.2f); c.drawLine(an.x, an.y, an.x, an.y - s * 2.4f, p); fill(p, col("x")); c.drawPath(dcPoly(path, an.x, an.y - s * 2.5f, an.x + s * 1.7f, an.y - s * 1.85f, an.x, an.y - s * 1.2f), p) }
+                2 -> { star(path, an.x, an.y, s * 1.4f); fill(p, col("x")); c.drawPath(path, p) }
+                else -> { c.drawOval(an.x - s * 1.3f, an.y - s * 0.8f, an.x + s * 1.3f, an.y + s * 0.8f, p); fill(p, col("x")); c.drawCircle(an.x, an.y, s * 0.3f, p) }
+            }
+        }
         true
     }
     decal(
         ModType.DOODLE_CLOUD, "Doodle cloud", "A hand-drawn cloud outline floating above the head.",
-        listOf(size("Cloud size", 0.4f), b("boil", "Hand-drawn wiggle", true), speed("Drifts", 0, 4, 1), lineW(), lineSoft()), "Cloud center",
-        listOf(col("color", "Ink", 0xFF5A6B8C)),
+        listOf(size("Cloud size", 0.4f), b("boil", "Hand-drawn wiggle", true), speed("Drifts", 0, 4, 1), ch("under", "Below it", 0, "Nothing", "Rain", "Snow", "Lightning"), lineW(), lineSoft()), "Cloud center",
+        listOf(col("color", "Ink", 0xFF5A6B8C), col("fill", "Inside", 0xCCFFFFFF), col("drops", "Rain, snow and lightning", 0xFF3D8BFF)), lean = 0.3f to -0.1f,
     ) { c, p ->
         val an = anchorAt(0.3f, -0.1f); val s = rad * (0.25f + p("size") * 0.4f); val bl = if (i("boil") == 1) step(8) else 0
         val x = an.x + dcWob(s * 0.1f); val y = an.y; val path = Path()
@@ -533,7 +570,14 @@ private fun GenReg.doodleDecals5() {
         val bumps = floatArrayOf(-0.6f, -0.3f, 0.05f, 0.4f, 0.65f)
         for (k in 0 until bumps.size - 1) { val mx = x + (bumps[k] + bumps[k + 1]) / 2f * s; path.quadTo(mx, y - s * (0.45f + 0.15f * hash(k, bl, 1)), x + bumps[k + 1] * s, y + (if (k == bumps.size - 2) s * 0.2f else -s * 0.05f)) }
         path.quadTo(x, y + s * 0.4f, x - s * 0.6f, y + s * 0.2f)
-        fill(p, 0xCCFFFFFF.toInt()); c.drawPath(path, p)
+        val under = i("under"); val dc = col("drops")
+        if (under == 1 || under == 2) for (k in 0 until 6) {
+            val q = fr((if (under == 1) 3 else 1) * t + hash(k, 2)); val dx = x + (k - 2.5f) * s * 0.2f; val dy = y + s * (0.25f + 0.75f * q); val a = 1f - sm(0.7f, 1f, q)
+            if (under == 1) { stroke(p, fade(dc, a), u * 0.006f); c.drawLine(dx, dy, dx - s * 0.04f, dy + s * 0.12f, p) }
+            else { fill(p, fade(dc, a)); c.drawCircle(dx + sin(TAU * (q + hash(k, 3))) * s * 0.05f, dy, s * 0.04f, p) }
+        }
+        if (under == 3 && fr(2f * t) < 0.6f) dcShape(c, p, dcPoly(Path(), x + s * 0.05f, y + s * 0.15f, x - s * 0.15f, y + s * 0.55f, x, y + s * 0.52f, x - s * 0.1f, y + s * 0.95f, x + s * 0.2f, y + s * 0.42f, x + s * 0.05f, y + s * 0.44f, x + s * 0.2f, y + s * 0.15f), dc, u * 0.004f)
+        fill(p, col("fill")); c.drawPath(path, p)
         stroke(p, col("color"), u * 0.005f); c.drawPath(path, p)
         true
     }
@@ -594,18 +638,27 @@ private fun GenReg.critterDecals5() {
     }
     decal(
         ModType.SNAIL, "Snail", "A little snail crawling slowly along the bottom of the element.",
-        listOf(size("Snail size", 0.4f), speed("Crawls / loop", -4, 4, 1), lineW(), lineSoft()), null,
-        listOf(col("color", "Shell", 0xFFD9822B), col("body", "Body", 0xFFB8C96A)),
+        listOf(size("Snail size", 0.4f), speed("Crawls / loop", -4, 4, 1), ch("shell", "Shell", 0, "Spiral", "Stripes", "Dots", "Plain"), f("trail", "Slime trail", 0f, 1f, 0f, TrackHint.OPACITY), lineW(), lineSoft()), null,
+        listOf(col("color", "Shell", 0xFFD9822B), col("body", "Body", 0xFFB8C96A), col("slime", "Slime", 0xFFBFE8D0)),
     ) { c, p ->
         val s = rad * (0.08f + p("size") * 0.14f); val q = if (sp == 0) 0.5f else fr(sp * t); val x = lerp(bounds.left - s * 2f, bounds.right + s * 2f, if (sp < 0) fr(-sp * t) else q); val y = bounds.bottom
         val st = 1f + 0.06f * sin(TAU * 8f * q)
         // a negative speed crawls the other way: the picture mirrored about the element's middle
         if (sp < 0) { c.save(); c.scale(-1f, 1f, bounds.centerX(), y) }
+        if (p("trail") > 0f) {
+            fill(p, fade(col("slime"), p("trail"))); val tx = max(bounds.left - s * 2f, x - bounds.width() * 0.45f)
+            c.drawRoundRect(tx, y - s * 0.1f, x, y + s * 0.06f, s * 0.08f, s * 0.08f, p)
+        }
         fill(p, col("body")); c.drawRoundRect(x - s * 1.1f * st, y - s * 0.35f, x + s * 1.2f, y, s * 0.2f, s * 0.2f, p)
         stroke(p, col("body"), s * 0.08f); c.drawLine(x + s, y - s * 0.3f, x + s * 1.2f, y - s * 0.75f, p); c.drawLine(x + s * 0.9f, y - s * 0.3f, x + s * 0.95f, y - s * 0.75f, p)
         fill(p, DC_BLACK); c.drawCircle(x + s * 1.2f, y - s * 0.75f, s * 0.07f, p); c.drawCircle(x + s * 0.95f, y - s * 0.75f, s * 0.07f, p)
         dcBall(c, p, x - s * 0.1f, y - s * 0.6f, s * 0.6f, col("color"))
-        val path = Path(); dcSpiral(path, x - s * 0.1f, y - s * 0.6f, s * 0.5f, 2f); stroke(p, dcInk(col("color"), 0.35f), s * 0.07f); c.drawPath(path, p)
+        val path = Path(); val shx = x - s * 0.1f; val shy = y - s * 0.6f
+        when (i("shell")) {
+            0 -> { dcSpiral(path, x - s * 0.1f, y - s * 0.6f, s * 0.5f, 2f); stroke(p, dcInk(col("color"), 0.35f), s * 0.07f); c.drawPath(path, p) }
+            1 -> { stroke(p, dcInk(col("color"), 0.35f), s * 0.09f); for (k in -1..1) c.drawLine(shx + k * s * 0.28f, shy - s * (0.5f - 0.12f * abs(k)), shx + k * s * 0.28f, shy + s * (0.5f - 0.12f * abs(k)), p) }
+            2 -> { fill(p, dcInk(col("color"), 0.35f)); for (k in 0 until 5) { val a = TAU * k / 5f; c.drawCircle(shx + cos(a) * s * 0.33f, shy + sin(a) * s * 0.33f, s * 0.1f, p) }; c.drawCircle(shx, shy, s * 0.1f, p) }
+        }
         if (sp < 0) c.restore()
         true
     }
@@ -676,7 +729,7 @@ private fun GenReg.critterDecals5() {
     }
     decal(
         ModType.FROG_PEEK, "Peeking frog", "A frog peeking over the bottom edge, blinking.",
-        listOf(size("Frog size", 0.4f), speed("Blinks", 0, 4, 1), lineW(), lineSoft()), "Peek spot", listOf(col("color", "Frog", 0xFF5BC236)),
+        listOf(size("Frog size", 0.4f), speed("Blinks", 0, 4, 1), ch("mouth", "Mouth", 0, "Smile", "Tongue out", "Open"), b("crown", "Little crown", false), lineW(), lineSoft()), "Peek spot", listOf(col("color", "Frog", 0xFF5BC236), col("iris", "Eyes", 0xFFFFFFFF)), lean = 0.25f to 1f,
     ) { c, p ->
         val an = anchorAt(0.25f, 1f); val s = rad * (0.1f + p("size") * 0.18f); val cc = col("color")
         val blink = sp != 0 && fr(sp * t) in 0.9f..0.97f
@@ -685,9 +738,13 @@ private fun GenReg.critterDecals5() {
             val ex = an.x + side * s * 0.5f; val ey = an.y - s * 0.75f
             fill(p, cc); c.drawCircle(ex, ey, s * 0.35f, p)
             if (blink) { stroke(p, DC_BLACK, s * 0.06f); c.drawLine(ex - s * 0.2f, ey, ex + s * 0.2f, ey, p) }
-            else { fill(p, -1); c.drawCircle(ex, ey, s * 0.25f, p); fill(p, DC_BLACK); c.drawCircle(ex, ey, s * 0.12f, p) }
+            else { fill(p, col("iris")); c.drawCircle(ex, ey, s * 0.25f, p); fill(p, DC_BLACK); c.drawCircle(ex, ey, s * 0.12f, p) }
         }
-        stroke(p, dcInk(cc, 0.5f), s * 0.05f); c.drawArc(RectF(an.x - s * 0.5f, an.y - s * 0.6f, an.x + s * 0.5f, an.y - s * 0.15f), 20f, 140f, false, p)
+        val mouth = i("mouth")
+        if (mouth == 2) { fill(p, dcInk(cc, 0.75f)); c.drawArc(RectF(an.x - s * 0.5f, an.y - s * 0.65f, an.x + s * 0.5f, an.y - s * 0.05f), 0f, 180f, true, p) }
+        else { stroke(p, dcInk(cc, 0.5f), s * 0.05f); c.drawArc(RectF(an.x - s * 0.5f, an.y - s * 0.6f, an.x + s * 0.5f, an.y - s * 0.15f), 20f, 140f, false, p) }
+        if (mouth == 1) { fill(p, 0xFFFF6F91.toInt()); c.drawRoundRect(an.x - s * 0.12f, an.y - s * 0.18f, an.x + s * 0.12f, an.y + s * 0.2f, s * 0.12f, s * 0.12f, p) }
+        if (i("crown") == 1) dcShape(c, p, dcPoly(Path(), an.x - s * 0.22f, an.y - s * 0.78f, an.x - s * 0.28f, an.y - s * 1.2f, an.x - s * 0.1f, an.y - s * 1f, an.x, an.y - s * 1.28f, an.x + s * 0.1f, an.y - s * 1f, an.x + s * 0.28f, an.y - s * 1.2f, an.x + s * 0.22f, an.y - s * 0.78f), 0xFFFFC21A.toInt(), s * 0.03f)
         true
     }
     decal(

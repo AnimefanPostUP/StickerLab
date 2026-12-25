@@ -143,34 +143,34 @@ private fun GenReg.objectDecals6() {
     }
     decal(
         ModType.PHOTO_CAMERA, "Photo camera", "A little camera beside the element that flashes.",
-        listOf(size("Camera size", 0.4f), speed("Flashes", 0, 4, 1), lineW(), lineSoft()), "Camera center",
-        listOf(col("color", "Body", 0xFF2D2D35)),
+        listOf(size("Camera size", 0.4f), speed("Flashes", 0, 4, 1), times("flash", "Flash size", 3f), n("burst", "Flashes at once", 1, 4, 1, TrackHint.PLAIN), lineW(), lineSoft()), "Camera center",
+        listOf(col("color", "Body", 0xFF2D2D35), col("lens", "Lens", 0xFF3A5A9A), col("light", "Flash", 0xFFFFFFFF)), lean = 0.88f to 0.15f,
     ) { c, p ->
         val an = anchorAt(0.88f, 0.15f); val s = rad * (0.12f + p("size") * 0.18f); val cc = col("color"); val q = if (sp == 0) 1f else fr(sp * t)
-        val fl = if (sp == 0) 0f else dcBump(q, 0.5f, 0.62f)
+        val nb = i("burst"); val fl = if (sp == 0) 0f else if (nb == 1) dcBump(q, 0.5f, 0.62f) else if (q > 0.4f && q < 0.85f) dcBump(fr((q - 0.4f) / 0.45f * nb), 0f, 0.6f) else 0f; val fs = rad * 2f * p("flash"); val lc = col("light")
         if (fl > 0f) {
             p.reset(); p.isAntiAlias = true
-            p.shader = RadialGradient(an.x, an.y, rad * 2f, intArrayOf(fade(-1, fl * 0.9f), fade(-1, 0f)), null, Shader.TileMode.CLAMP)
-            c.drawCircle(an.x, an.y, rad * 2f, p); p.shader = null
+            p.shader = RadialGradient(an.x, an.y, fs, intArrayOf(fade(lc, fl * 0.9f), fade(lc, 0f)), null, Shader.TileMode.CLAMP)
+            c.drawCircle(an.x, an.y, fs, p); p.shader = null
         }
         fill(p, cc); c.drawRoundRect(an.x - s * 0.3f, an.y - s * 0.65f, an.x + s * 0.15f, an.y - s * 0.4f, s * 0.06f, s * 0.06f, p)
         c.drawRoundRect(an.x - s * 0.8f, an.y - s * 0.5f, an.x + s * 0.8f, an.y + s * 0.5f, s * 0.15f, s * 0.15f, p)
-        dcBall(c, p, an.x, an.y, s * 0.38f, 0xFF3A5A9A.toInt()); stroke(p, 0xFFC9CED6.toInt(), s * 0.08f); c.drawCircle(an.x, an.y, s * 0.4f, p)
-        fill(p, if (fl > 0f) -1 else 0xFFFFE08A.toInt()); c.drawRoundRect(an.x + s * 0.4f, an.y - s * 0.4f, an.x + s * 0.68f, an.y - s * 0.25f, s * 0.04f, s * 0.04f, p)
+        dcBall(c, p, an.x, an.y, s * 0.38f, col("lens")); stroke(p, 0xFFC9CED6.toInt(), s * 0.08f); c.drawCircle(an.x, an.y, s * 0.4f, p)
+        fill(p, if (fl > 0f) lc else 0xFFFFE08A.toInt()); c.drawRoundRect(an.x + s * 0.4f, an.y - s * 0.4f, an.x + s * 0.68f, an.y - s * 0.25f, s * 0.04f, s * 0.04f, p)
         fill(p, 0xFFE0242B.toInt()); c.drawCircle(an.x - s * 0.6f, an.y - s * 0.35f, s * 0.06f, p)
         true
     }
     decal(
         ModType.BOOK_STACK, "Book stack", "A stack of colorful books beside the element, the top one wobbling.",
-        listOf(size("Stack size", 0.4f), n("count", "Books", 2, 6, 3, TrackHint.PLAIN), speed("Wobbles", 0, 6, 1), seed()), "Stack base",
+        listOf(size("Stack size", 0.4f), n("count", "Books", 2, 6, 3, TrackHint.PLAIN), speed("Wobbles", 0, 6, 1), seed(), times("thick", "Book thickness", 2.5f, TrackHint.HEIGHT), f("messy", "Messy", 0f, 4f, 1f, TrackHint.NOISE, "×%.1f")), "Stack base", listOf(col("color", "Books (see-through = mixed)", 0x00B23A48), col("pages", "Pages", 0xFFF4EBD8)),
     ) { c, p ->
         val an = anchorAt(0.9f, 1f); val s = rad * (0.15f + p("size") * 0.22f); val nb = i("count"); var y = an.y
         for (k in 0 until nb) {
-            val bh = s * (0.2f + 0.08f * hash(k, 1)); val bw = s * (1f + 0.3f * hash(k, 2)); val x = an.x + (hash(k, 3) - 0.5f) * s * 0.2f
-            val tilt = if (k == nb - 1) dcWob(5f) else (hash(k, 4) - 0.5f) * 4f; val cc = DC_PARTY[(k + (hash(0, 5) * 6).toInt()) % DC_PARTY.size]
+            val bh = s * (0.2f + 0.08f * hash(k, 1)) * p("thick"); val bw = s * (1f + 0.3f * hash(k, 2)); val x = an.x + (hash(k, 3) - 0.5f) * s * 0.2f * p("messy")
+            val tilt = if (k == nb - 1) dcWob(5f) else (hash(k, 4) - 0.5f) * 4f * p("messy"); val cc = if (A(col("color")) > 0) shade14(col("color"), 1f - 0.16f * (k % 3), A(col("color"))) else DC_PARTY[(k + (hash(0, 5) * 6).toInt()) % DC_PARTY.size]
             dcTurned(c, tilt, x, y - bh / 2f) {
                 val r = RectF(x - bw / 2f, y - bh, x + bw / 2f, y)
-                fill(p, 0xFFF4EBD8.toInt()); c.drawRect(r.left + bw * 0.05f, r.top + bh * 0.12f, r.right, r.bottom - bh * 0.12f, p)
+                fill(p, col("pages")); c.drawRect(r.left + bw * 0.05f, r.top + bh * 0.12f, r.right, r.bottom - bh * 0.12f, p)
                 fill(p, cc); c.drawRoundRect(r.left, r.top, r.right - bw * 0.04f, r.top + bh * 0.2f, bh * 0.1f, bh * 0.1f, p); c.drawRoundRect(r.left, r.bottom - bh * 0.2f, r.right - bw * 0.04f, r.bottom, bh * 0.1f, bh * 0.1f, p)
                 c.drawRoundRect(r.left, r.top, r.left + bw * 0.1f, r.bottom, bh * 0.1f, bh * 0.1f, p)
                 fill(p, mix(cc, -1, 0.5f)); c.drawRect(r.left + bw * 0.3f, r.top + bh * 0.04f, r.left + bw * 0.5f, r.top + bh * 0.16f, p)
@@ -253,8 +253,8 @@ private fun GenReg.objectDecals6() {
     }
     decal(
         ModType.CARTOON_BOMB, "Cartoon bomb", "A round cartoon bomb with a sizzling fuse that goes BOOM.",
-        listOf(size("Bomb size", 0.4f), speed("Booms / loop", 1, 4, 1), lineW(), lineSoft()), "Bomb center",
-        listOf(col("color", "Bomb", 0xFF2A2A33)), text = "BOOM!",
+        listOf(size("Bomb size", 0.4f), speed("Booms / loop", 1, 4, 1), ch("face", "Face", 0, "None", "Angry", "Scared", "Skull"), times("blast", "Blast size", 3f), lineW(), lineSoft()), "Bomb center",
+        listOf(col("color", "Bomb", 0xFF2A2A33), col("boom", "Blast", 0xFFFF7A1A), col("core", "Blast middle", 0xFFFFE04A)), text = "BOOM!", lean = 0.88f to 0.85f,
     ) { c, p ->
         val an = anchorAt(0.88f, 0.85f); val s = rad * (0.1f + p("size") * 0.16f); val q = fr(sp * t)
         if (q < 0.8f) {
@@ -264,10 +264,23 @@ private fun GenReg.objectDecals6() {
             fill(p, 0xFFFFC21A.toInt()); c.drawPath(st, p)
             fill(p, 0xFF555560.toInt()); c.drawRect(an.x + s * 0.3f, an.y - s * 0.9f, an.x + s * 0.6f, an.y - s * 0.65f, p)
             dcBall(c, p, an.x, an.y, s * 0.8f, col("color"))
+            val face = i("face")
+            if (face == 3) {
+                fill(p, -1); c.drawCircle(an.x, an.y - s * 0.08f, s * 0.36f, p); c.drawRect(an.x - s * 0.2f, an.y + s * 0.15f, an.x + s * 0.2f, an.y + s * 0.42f, p)
+                fill(p, DC_BLACK); for (side in DC_SIDES) { c.drawCircle(an.x + side * s * 0.15f, an.y - s * 0.05f, s * 0.1f, p); c.drawRect(an.x + side * s * 0.07f - s * 0.015f, an.y + s * 0.24f, an.x + side * s * 0.07f + s * 0.015f, an.y + s * 0.42f, p) }
+            } else if (face > 0) {
+                for (side in DC_SIDES) {
+                    val ex = an.x + side * s * 0.28f; val er = s * (if (face == 1) 0.17f else 0.22f)
+                    fill(p, -1); c.drawCircle(ex, an.y - s * 0.1f, er, p); fill(p, DC_BLACK); c.drawCircle(ex - side * s * 0.03f, an.y - s * 0.08f, er * 0.45f, p)
+                    if (face == 1) { stroke(p, -1, s * 0.08f); c.drawLine(ex + side * s * 0.2f, an.y - s * 0.42f, ex - side * s * 0.16f, an.y - s * 0.24f, p) }
+                }
+                if (face == 1) { stroke(p, -1, s * 0.07f); c.drawArc(RectF(an.x - s * 0.25f, an.y + s * 0.25f, an.x + s * 0.25f, an.y + s * 0.6f), 200f, 140f, false, p) }
+                else { fill(p, -1); c.drawOval(an.x - s * 0.12f, an.y + s * 0.22f, an.x + s * 0.12f, an.y + s * 0.5f, p) }
+            }
         } else {
-            val bq = (q - 0.8f) / 0.2f; val sc = dcPop(bq, 0.3f); val st = Path()
-            star(st, an.x, an.y, s * 1.6f * sc, 12, 0.6f); fill(p, fade(0xFFFF7A1A.toInt(), 1f - bq * 0.5f)); c.drawPath(st, p)
-            star(st, an.x, an.y, s * 1.1f * sc, 12, 0.6f, 0.2f); fill(p, fade(0xFFFFE04A.toInt(), 1f - bq * 0.5f)); c.drawPath(st, p)
+            val bq = (q - 0.8f) / 0.2f; val sc = dcPop(bq, 0.3f) * p("blast"); val st = Path()
+            star(st, an.x, an.y, s * 1.6f * sc, 12, 0.6f); fill(p, fade(col("boom"), 1f - bq * 0.5f)); c.drawPath(st, p)
+            star(st, an.x, an.y, s * 1.1f * sc, 12, 0.6f, 0.2f); fill(p, fade(col("core"), 1f - bq * 0.5f)); c.drawPath(st, p)
             val txt = m.text.ifEmpty { " " }; text(c, p, txt, an.x, an.y, dcFit(p, txt, s * 1.8f, s * 0.6f) * sc, 0xFFE0242B.toInt(), -1)
         }
         true
@@ -302,18 +315,19 @@ private fun GenReg.objectDecals6() {
     }
     decal(
         ModType.BOUQUET, "Bouquet", "A bouquet of flowers held in front, wrapped in paper.",
-        listOf(size("Bouquet size", 0.4f), speed("Sways", 0, 4, 1), lineW(), lineSoft()), "Wrap bottom",
-        listOf(col("color", "Wrap", 0xFFF6E6C8), col("a", "Flowers", 0xFFFF6F91), col("b", "More flowers", 0xFFFFC21A)),
+        listOf(size("Bouquet size", 0.4f), speed("Sways", 0, 4, 1), n("count", "Flowers", 3, 13, 7, TrackHint.PLAIN), times("bloom", "Flower size", 2.5f), ang("tilt", "Tilt", -10f), lineW(), lineSoft()), "Wrap bottom",
+        listOf(col("color", "Wrap", 0xFFF6E6C8), col("a", "Flowers", 0xFFFF6F91), col("b", "More flowers", 0xFFFFC21A), col("stem", "Leaves", 0xFF3E9B4F)),
     ) { c, p ->
         val an = anchorAt(0.3f, 1.02f); val s = rad * (0.18f + p("size") * 0.25f)
-        dcTurned(c, -10f + dcWob(5f), an.x, an.y) {
+        val nf = i("count")
+        dcTurned(c, p("tilt") + dcWob(5f), an.x, an.y) {
             val top = an.y - s * 1.2f
-            for (k in 0 until 7) {
-                val a = PIF * (1.1f + 0.8f * k / 6f); val x = an.x + cos(a) * s * 0.45f; val y = top + sin(a) * s * 0.35f + s * 0.1f
-                stroke(p, 0xFF3E9B4F.toInt(), s * 0.03f); c.drawLine(an.x, an.y - s * 0.3f, x, y, p)
-                dcFlower(c, p, x, y, s * 0.2f, if (k % 2 == 0) col("a") else col("b"), 0xFFFFF2B3.toInt(), k * 0.4f)
+            for (k in 0 until nf) {
+                val a = PIF * (1.1f + 0.8f * k / (nf - 1f)); val x = an.x + cos(a) * s * 0.45f; val y = top + sin(a) * s * 0.35f + s * 0.1f
+                stroke(p, col("stem"), s * 0.03f); c.drawLine(an.x, an.y - s * 0.3f, x, y, p)
+                dcFlower(c, p, x, y, s * 0.2f * p("bloom"), if (k % 2 == 0) col("a") else col("b"), 0xFFFFF2B3.toInt(), k * 0.4f)
             }
-            fill(p, 0xFF3E9B4F.toInt()); for (side in DC_SIDES) c.drawOval(an.x + side * s * 0.15f - s * 0.12f, top + s * 0.1f, an.x + side * s * 0.15f + s * 0.12f, top + s * 0.55f, p)
+            fill(p, col("stem")); for (side in DC_SIDES) c.drawOval(an.x + side * s * 0.15f - s * 0.12f, top + s * 0.1f, an.x + side * s * 0.15f + s * 0.12f, top + s * 0.55f, p)
             val wrap = dcPoly(Path(), an.x - s * 0.55f, top + s * 0.25f, an.x + s * 0.55f, top + s * 0.25f, an.x + s * 0.12f, an.y, an.x - s * 0.12f, an.y)
             dcShape(c, p, wrap, col("color"), s * 0.03f)
             fill(p, col("a")); c.drawCircle(an.x, an.y - s * 0.4f, s * 0.08f, p)
@@ -341,15 +355,23 @@ private fun GenReg.objectDecals6() {
     }
     decal(
         ModType.ALARM_CLOCK, "Alarm clock", "A ringing alarm clock rattling beside the element.",
-        listOf(size("Clock size", 0.4f), speed("Rattles", 0, 16, 8), lineW(), lineSoft()), "Clock center",
-        listOf(col("color", "Clock", 0xFFE0242B)),
+        listOf(size("Clock size", 0.4f), speed("Rattles", 0, 16, 8), b("marks", "Hour marks", false), ch("hands", "Hands", 0, "As they are", "Race round", "Ten past ten"), lineW(), lineSoft()), "Clock center",
+        listOf(col("color", "Clock", 0xFFE0242B), col("face", "Clock face", 0xFFFFFFFF), col("ink", "Hands and marks", 0xFF000000)), lean = 0.9f to 0.15f,
     ) { c, p ->
         val an = anchorAt(0.9f, 0.15f); val r = rad * (0.09f + p("size") * 0.15f); val sh = if (sp == 0) 0f else 8f * osc(sp)
         dcTurned(c, sh, an.x, an.y + r) {
             stroke(p, 0xFF333333.toInt(), r * 0.12f); for (side in DC_SIDES) c.drawLine(an.x + side * r * 0.5f, an.y + r * 0.8f, an.x + side * r * 0.75f, an.y + r * 1.15f, p)
             fill(p, 0xFFC9CED6.toInt()); for (side in DC_SIDES) c.drawArc(RectF(an.x + side * r * 0.75f - r * 0.4f, an.y - r * 1.25f, an.x + side * r * 0.75f + r * 0.4f, an.y - r * 0.45f), 180f, 180f, true, p)
-            dcBall(c, p, an.x, an.y, r, col("color")); fill(p, -1); c.drawCircle(an.x, an.y, r * 0.78f, p)
-            stroke(p, DC_BLACK, r * 0.08f); c.drawLine(an.x, an.y, an.x, an.y - r * 0.55f, p); c.drawLine(an.x, an.y, an.x + r * 0.38f, an.y + r * 0.1f, p)
+            dcBall(c, p, an.x, an.y, r, col("color")); fill(p, col("face")); c.drawCircle(an.x, an.y, r * 0.78f, p)
+            val ic = col("ink"); val hands = i("hands")
+            if (i("marks") == 1) { stroke(p, ic, r * 0.05f); for (k in 0 until 12) { val a = TAU * k / 12f; val r0 = r * (if (k % 3 == 0) 0.55f else 0.64f); c.drawLine(an.x + cos(a) * r0, an.y + sin(a) * r0, an.x + cos(a) * r * 0.7f, an.y + sin(a) * r * 0.7f, p) } }
+            stroke(p, ic, r * 0.08f)
+            if (hands == 0) { c.drawLine(an.x, an.y, an.x, an.y - r * 0.55f, p); c.drawLine(an.x, an.y, an.x + r * 0.38f, an.y + r * 0.1f, p) }
+            else {
+                // minute and hour hand, in turns from twelve
+                val mt = if (hands == 1) (if (sp == 0) 0f else fr(n * t)) else 0.167f; val ht = if (hands == 1) 0.25f + mt * 2f else 0.847f
+                c.drawLine(an.x, an.y, an.x + sin(TAU * mt) * r * 0.6f, an.y - cos(TAU * mt) * r * 0.6f, p); c.drawLine(an.x, an.y, an.x + sin(TAU * ht) * r * 0.38f, an.y - cos(TAU * ht) * r * 0.38f, p)
+            }
         }
         if (sp != 0) { stroke(p, 0xFF333333.toInt(), r * 0.08f); for (side in DC_SIDES) for (k in 1..2) c.drawArc(RectF(an.x - r * (1.2f + 0.3f * k), an.y - r * (1.2f + 0.3f * k), an.x + r * (1.2f + 0.3f * k), an.y + r * (1.2f + 0.3f * k)), if (side < 0f) 200f else -20f, if (side < 0f) -40f else 40f, false, p) }
         true
@@ -380,15 +402,20 @@ private fun GenReg.symbolDecals6() {
     }
     decal(
         ModType.YIN_YANG, "Yin yang", "A turning yin-yang symbol beside the head.",
-        listOf(size("Symbol size", 0.4f), speed("Turns", -4, 4, 1), lineW(), lineSoft()), "Symbol center",
-        listOf(col("a", "Dark", 0xFF1A1A1A), col("b", "Light", 0xFFFFFFFF)),
+        listOf(size("Symbol size", 0.4f), speed("Turns", -4, 4, 1), times("dots", "Dot size", 2.5f), f("glow", "Glow", 0f, 1f, 0f, TrackHint.OPACITY), lineW(), lineSoft()), "Symbol center",
+        listOf(col("a", "Dark", 0xFF1A1A1A), col("b", "Light", 0xFFFFFFFF), col("glowc", "Glow", 0xFFFFE27A)), lean = 0.9f to 0.1f,
     ) { c, p ->
         val an = anchorAt(0.9f, 0.1f); val r = rad * (0.08f + p("size") * 0.15f); val a = col("a"); val b = col("b")
+        if (p("glow") > 0f) {
+            p.reset(); p.isAntiAlias = true; val gc = col("glowc")
+            p.shader = RadialGradient(an.x, an.y, r * 1.9f, intArrayOf(fade(gc, p("glow")), fade(gc, p("glow")), fade(gc, 0f)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            c.drawCircle(an.x, an.y, r * 1.9f, p); p.shader = null
+        }
         dcTurned(c, 360f * sp * t, an.x, an.y) {
             fill(p, b); c.drawCircle(an.x, an.y, r, p)
             fill(p, a); c.drawArc(RectF(an.x - r, an.y - r, an.x + r, an.y + r), 90f, 180f, true, p)
             c.drawCircle(an.x, an.y + r * 0.5f, r * 0.5f, p); fill(p, b); c.drawCircle(an.x, an.y - r * 0.5f, r * 0.5f, p)
-            fill(p, a); c.drawCircle(an.x, an.y - r * 0.5f, r * 0.14f, p); fill(p, b); c.drawCircle(an.x, an.y + r * 0.5f, r * 0.14f, p)
+            fill(p, a); c.drawCircle(an.x, an.y - r * 0.5f, r * 0.14f * p("dots"), p); fill(p, b); c.drawCircle(an.x, an.y + r * 0.5f, r * 0.14f * p("dots"), p)
             stroke(p, a, r * 0.05f); c.drawCircle(an.x, an.y, r, p)
         }
         true
@@ -424,14 +451,14 @@ private fun GenReg.symbolDecals6() {
     }
     decal(
         ModType.HASHTAG, "Hashtag", "A big hashtag with your tag text beside it.",
-        listOf(size("Size", 0.4f), speed("Bounces", 0, 4, 1), lineW(), lineSoft()), "Tag center",
-        listOf(col("color", "Color", 0xFF2E7DFF)), text = "mood",
+        listOf(size("Size", 0.4f), speed("Bounces", 0, 4, 1), ch("side", "Sign", 0, "Before the text", "After the text"), times("sign", "Sign size", 2.5f), lineW(), lineSoft()), "Tag center",
+        listOf(col("color", "Color", 0xFF2E7DFF), col("edge", "Text outline", 0xFFFFFFFF)), text = "mood", lean = 0.5f to 1.08f,
     ) { c, p ->
         val an = anchorAt(0.5f, 1.08f); val txt = m.text; val ts = rad * (0.1f + p("size") * 0.15f) * (if (sp == 0) 1f else 1f + 0.06f * pulse())
-        val tw = dcTextW(p, txt, ts); val hs = ts * 0.9f; val x0 = an.x - (tw + hs * 1.2f) / 2f; val hx = x0 + hs * 0.5f
+        val tw = dcTextW(p, txt, ts); val hs = ts * 0.9f * p("sign"); val x0 = an.x - (tw + hs * 1.2f) / 2f; val after = i("side") == 1; val hx = if (after) x0 + tw + hs * 0.7f else x0 + hs * 0.5f
         stroke(p, col("color"), hs * 0.14f)
         for (side in DC_SIDES) { c.drawLine(hx + side * hs * 0.18f + hs * 0.08f, an.y - hs * 0.5f, hx + side * hs * 0.18f - hs * 0.08f, an.y + hs * 0.5f, p); c.drawLine(hx - hs * 0.45f, an.y + side * hs * 0.18f, hx + hs * 0.45f, an.y + side * hs * 0.18f, p) }
-        if (txt.isNotEmpty()) text(c, p, txt, x0 + hs * 1.2f + tw / 2f, an.y, ts, col("color"), -1)
+        if (txt.isNotEmpty()) text(c, p, txt, if (after) x0 + tw / 2f else x0 + hs * 1.2f + tw / 2f, an.y, ts, col("color"), col("edge"))
         true
     }
     decal(
@@ -488,30 +515,52 @@ private fun GenReg.symbolDecals6() {
     }
     decal(
         ModType.DIAMOND_ICON, "Diamond", "A faceted gem with a twinkle on its edge.",
-        listOf(size("Gem size", 0.4f), speed("Twinkles", 0, 6, 2), lineW(), lineSoft()), "Gem center",
-        listOf(col("color", "Gem", 0xFF4FD6FF)),
+        listOf(size("Gem size", 0.4f), speed("Twinkles", 0, 6, 2), ch("cut", "Cut", 0, "Brilliant", "Emerald", "Hexagon"), n("glints", "Twinkles at once", 1, 4, 1, TrackHint.PLAIN), lineW(), lineSoft()), "Gem center",
+        listOf(col("color", "Gem", 0xFF4FD6FF), col("glint", "Twinkle", 0xFFFFFFFF)), lean = 0.9f to 0.12f,
     ) { c, p ->
         val an = anchorAt(0.9f, 0.12f); val s = rad * (0.1f + p("size") * 0.18f); val cc = col("color")
         val y = an.y + dcWob(s * 0.08f)
+        val cut = i("cut")
+        if (cut == 0) {
         val gem = dcPoly(Path(), an.x - s * 0.7f, y - s * 0.2f, an.x - s * 0.4f, y - s * 0.55f, an.x + s * 0.4f, y - s * 0.55f, an.x + s * 0.7f, y - s * 0.2f, an.x, y + s * 0.7f)
         dcShape(c, p, gem, cc, s * 0.05f)
         fill(p, mix(cc, -1, 0.45f)); c.drawPath(dcPoly(Path(), an.x - s * 0.4f, y - s * 0.55f, an.x, y - s * 0.2f, an.x - s * 0.7f, y - s * 0.2f), p)
         fill(p, dcInk(cc, 0.2f)); c.drawPath(dcPoly(Path(), an.x, y - s * 0.2f, an.x + s * 0.7f, y - s * 0.2f, an.x, y + s * 0.7f), p)
         stroke(p, dcInk(cc, 0.5f), s * 0.03f); c.drawLine(an.x - s * 0.7f, y - s * 0.2f, an.x + s * 0.7f, y - s * 0.2f, p); c.drawLine(an.x - s * 0.4f, y - s * 0.55f, an.x, y - s * 0.2f, p); c.drawLine(an.x + s * 0.4f, y - s * 0.55f, an.x, y - s * 0.2f, p)
+        } else {
+            // the outer edge and a smaller flat top, joined corner to corner
+            val nc = if (cut == 1) 8 else 6; val ox = FloatArray(nc); val oy = FloatArray(nc)
+            for (k in 0 until nc) {
+                if (cut == 1) { val sx = if (k in 2..5) -1f else 1f; val sy = if (k in 0..3) 1f else -1f; val out = k % 4 == 0 || k % 4 == 3; ox[k] = sx * s * (if (out) 0.55f else 0.37f); oy[k] = sy * s * (if (out) 0.5f else 0.7f) }
+                else { val a = TAU * (k + 0.5f) / 6f; ox[k] = cos(a) * s * 0.7f; oy[k] = sin(a) * s * 0.7f }
+            }
+            for (k in 0 until nc) {
+                val j = (k + 1) % nc; val light = (-(ox[k] + ox[j]) - (oy[k] + oy[j])) / (s * 2.4f)
+                fill(p, if (light > 0f) mix(cc, -1, 0.55f * light) else dcInk(cc, -0.4f * light))
+                c.drawPath(dcPoly(Path(), an.x + ox[k], y + oy[k], an.x + ox[j], y + oy[j], an.x + ox[j] * 0.55f, y + oy[j] * 0.55f, an.x + ox[k] * 0.55f, y + oy[k] * 0.55f), p)
+            }
+            val top = Path(); val rim = Path()
+            for (k in 0 until nc) { if (k == 0) { top.moveTo(an.x + ox[k] * 0.55f, y + oy[k] * 0.55f); rim.moveTo(an.x + ox[k], y + oy[k]) } else { top.lineTo(an.x + ox[k] * 0.55f, y + oy[k] * 0.55f); rim.lineTo(an.x + ox[k], y + oy[k]) } }
+            top.close(); rim.close(); dcShape(c, p, top, mix(cc, -1, 0.25f), s * 0.03f, dcInk(cc, 0.5f)); stroke(p, dcInk(cc), s * 0.05f); c.drawPath(rim, p)
+        }
         val tw = if (sp == 0) 1f else dcBump(fr(sp * t), 0f, 0.4f)
-        if (tw > 0f) { val st = Path(); star(st, an.x + s * 0.45f, y - s * 0.5f, s * 0.35f * tw, 4, 0.2f); fill(p, -1); c.drawPath(st, p) }
+        if (tw > 0f) { val st = Path(); star(st, an.x + s * 0.45f, y - s * 0.5f, s * 0.35f * tw, 4, 0.2f); fill(p, col("glint")); c.drawPath(st, p) }
+        for (k in 1 until i("glints")) {
+            val tk = if (sp == 0) 1f else dcBump(fr(sp * t + k * 0.27f), 0f, 0.4f); if (tk <= 0f) continue
+            val a = TAU * (0.1f + k * 0.31f); val st = Path(); star(st, an.x + cos(a) * s * 0.6f, y + sin(a) * s * 0.5f, s * 0.28f * tk, 4, 0.2f); fill(p, col("glint")); c.drawPath(st, p)
+        }
         true
     }
     decal(
         ModType.MOON_ICON, "Crescent moon", "A sleepy crescent moon with closed eyes and a floating Zz.",
-        listOf(size("Moon size", 0.4f), speed("Zz", 0, 4, 1), lineW(), lineSoft()), "Moon center",
-        listOf(col("color", "Moon", 0xFFFFE07A)),
+        listOf(size("Moon size", 0.4f), speed("Zz", 0, 4, 1), f("phase", "How full", 0.2f, 1.6f, 0.55f, TrackHint.WIDTH), b("face", "Sleeping face", true), n("zs", "Zz at once", 0, 4, 1, TrackHint.PLAIN), lineW(), lineSoft()), "Moon center",
+        listOf(col("color", "Moon", 0xFFFFE07A), col("zc", "Zz", 0xFFFFFFFF)), lean = 0.9f to 0.1f,
     ) { c, p ->
         val an = anchorAt(0.9f, 0.1f); val s = rad * (0.1f + p("size") * 0.16f); val cc = col("color")
-        val moon = Path(); moon.addCircle(an.x, an.y, s, Path.Direction.CW); val cut = Path(); cut.addCircle(an.x + s * 0.55f, an.y - s * 0.25f, s * 0.85f, Path.Direction.CW); moon.op(cut, Path.Op.DIFFERENCE)
+        val moon = Path(); moon.addCircle(an.x, an.y, s, Path.Direction.CW); val cut = Path(); cut.addCircle(an.x + s * p("phase"), an.y - s * 0.25f, s * 0.85f, Path.Direction.CW); moon.op(cut, Path.Op.DIFFERENCE)
         dcShape(c, p, moon, cc, s * 0.05f)
-        stroke(p, dcInk(cc, 0.6f), s * 0.06f); c.drawArc(RectF(an.x - s * 0.65f, an.y - s * 0.05f, an.x - s * 0.35f, an.y + s * 0.15f), 20f, 140f, false, p)
-        if (sp != 0) { val q = fr(sp * t); text(c, p, "z", an.x + s * (0.3f + 0.5f * q), an.y - s * (0.3f + 0.9f * q), s * (0.3f + 0.3f * q), fade(-1, 1f - q), fade(DC_BLACK, 1f - q)) }
+        if (i("face") == 1) { stroke(p, dcInk(cc, 0.6f), s * 0.06f); c.drawArc(RectF(an.x - s * 0.65f, an.y - s * 0.05f, an.x - s * 0.35f, an.y + s * 0.15f), 20f, 140f, false, p) }
+        if (sp != 0) for (k in 0 until i("zs")) { val q = fr(sp * t + k.toFloat() / i("zs")); text(c, p, "z", an.x + s * (0.3f + 0.5f * q), an.y - s * (0.3f + 0.9f * q), s * (0.3f + 0.3f * q), fade(col("zc"), 1f - q), fade(DC_BLACK, 1f - q)) }
         true
     }
     decal(
@@ -530,31 +579,42 @@ private fun GenReg.symbolDecals6() {
     }
     decal(
         ModType.ANCHOR_ICON, "Anchor", "A swinging ship's anchor hanging beside the element.",
-        listOf(size("Anchor size", 0.4f), speed("Swings", 0, 4, 1), lineW(), lineSoft()), "Hang point",
-        listOf(col("color", "Anchor", 0xFF2A3A5A)),
+        listOf(size("Anchor size", 0.4f), speed("Swings", 0, 4, 1), f("swing", "Swing width", 0f, 60f, 12f, TrackHint.ANGLE, "%.0f°"), times("drop", "Line length", 4f, TrackHint.HEIGHT), b("rope", "Rope round it", false), lineW(), lineSoft()), "Hang point",
+        listOf(col("color", "Anchor", 0xFF2A3A5A), col("line", "Line and rope", 0xFF9AA3AE)),
     ) { c, p ->
         val an = anchorAt(0.9f, 0f); val s = rad * (0.12f + p("size") * 0.2f); val cc = col("color")
-        dcTurned(c, dcWob(12f), an.x, an.y) {
-            val y = an.y + s * 0.8f
-            stroke(p, 0xFF9AA3AE.toInt(), s * 0.05f); c.drawLine(an.x, an.y, an.x, y - s * 0.4f, p)
+        dcTurned(c, dcWob(p("swing")), an.x, an.y) {
+            val y = an.y + s * 0.8f + s * 0.4f * (p("drop") - 1f)
+            stroke(p, col("line"), s * 0.05f); c.drawLine(an.x, an.y, an.x, y - s * 0.4f, p)
             stroke(p, cc, s * 0.12f); c.drawCircle(an.x, y - s * 0.3f, s * 0.12f, p); c.drawLine(an.x, y - s * 0.18f, an.x, y + s * 0.8f, p)
             c.drawLine(an.x - s * 0.3f, y, an.x + s * 0.3f, y, p); c.drawArc(RectF(an.x - s * 0.55f, y + s * 0.1f, an.x + s * 0.55f, y + s * 0.85f), 20f, 140f, false, p)
             fill(p, cc); for (side in DC_SIDES) c.drawPath(dcPoly(Path(), an.x + side * s * 0.6f, y + s * 0.35f, an.x + side * s * 0.4f, y + s * 0.42f, an.x + side * s * 0.6f, y + s * 0.55f), p)
+            if (i("rope") == 1) {
+                val rp = Path(); rp.moveTo(an.x, y - s * 0.4f); rp.cubicTo(an.x + s * 0.5f, y - s * 0.1f, an.x + s * 0.35f, y + s * 0.2f, an.x, y + s * 0.25f)
+                rp.cubicTo(an.x - s * 0.45f, y + s * 0.3f, an.x - s * 0.35f, y + s * 0.6f, an.x + s * 0.1f, y + s * 0.62f); rp.quadTo(an.x + s * 0.4f, y + s * 0.65f, an.x + s * 0.3f, y + s)
+                stroke(p, dcInk(col("line"), 0.5f), s * 0.1f); c.drawPath(rp, p); stroke(p, col("line"), s * 0.06f); c.drawPath(rp, p)
+            }
         }
         true
     }
     decal(
         ModType.LOCK_ICON, "Padlock", "A padlock that clicks shut and opens again.",
-        listOf(size("Lock size", 0.4f), speed("Clicks / loop", 0, 4, 1), lineW(), lineSoft()), "Lock center",
-        listOf(col("color", "Lock", 0xFFFFC21A)),
+        listOf(size("Lock size", 0.4f), speed("Clicks / loop", 0, 4, 1), ch("shape", "Shape", 0, "Square", "Round", "Heart"), ch("hole", "Keyhole", 0, "Keyhole", "Heart", "None"), b("open", "Starts locked", false), lineW(), lineSoft()), "Lock center",
+        listOf(col("color", "Lock", 0xFFFFC21A), col("shackle", "Shackle", 0xFF9AA3AE)), lean = 0.9f to 0.12f,
     ) { c, p ->
         val an = anchorAt(0.9f, 0.12f); val s = rad * (0.1f + p("size") * 0.16f); val q = if (sp == 0) 1f else fr(sp * t)
-        val shut = sm(0.2f, 0.3f, q) * (1f - sm(0.8f, 0.9f, q)); val lift = s * 0.3f * (1f - shut)
-        stroke(p, 0xFF9AA3AE.toInt(), s * 0.15f); c.drawArc(RectF(an.x - s * 0.35f, an.y - s * 0.75f - lift, an.x + s * 0.35f, an.y - s * 0.05f - lift), 180f, 180f, false, p)
+        val s0 = sm(0.2f, 0.3f, q) * (1f - sm(0.8f, 0.9f, q)); val shut = if (i("open") == 1) 1f - s0 else s0; val lift = s * 0.3f * (1f - shut)
+        stroke(p, col("shackle"), s * 0.15f); c.drawArc(RectF(an.x - s * 0.35f, an.y - s * 0.75f - lift, an.x + s * 0.35f, an.y - s * 0.05f - lift), 180f, 180f, false, p)
         c.drawLine(an.x + s * 0.35f, an.y - s * 0.4f - lift, an.x + s * 0.35f, an.y - lift, p); c.drawLine(an.x - s * 0.35f, an.y - s * 0.4f - lift, an.x - s * 0.35f, an.y - s * 0.4f * shut, p)
-        val body = Path(); body.addRoundRect(RectF(an.x - s * 0.55f, an.y - s * 0.3f, an.x + s * 0.55f, an.y + s * 0.5f), s * 0.12f, s * 0.12f, Path.Direction.CW)
+        val body = Path(); val kind = i("shape")
+        if (kind == 1) body.addCircle(an.x, an.y + s * 0.15f, s * 0.6f, Path.Direction.CW) else if (kind == 2) heart(body, an.x, an.y + s * 0.15f, s * 0.8f)
+        else body.addRoundRect(RectF(an.x - s * 0.55f, an.y - s * 0.3f, an.x + s * 0.55f, an.y + s * 0.5f), s * 0.12f, s * 0.12f, Path.Direction.CW)
         dcShape(c, p, body, col("color"), s * 0.05f)
-        fill(p, dcInk(col("color"), 0.6f)); c.drawCircle(an.x, an.y + s * 0.05f, s * 0.1f, p); c.drawRect(an.x - s * 0.04f, an.y + s * 0.05f, an.x + s * 0.04f, an.y + s * 0.28f, p)
+        fill(p, dcInk(col("color"), 0.6f))
+        when (i("hole")) {
+            0 -> { c.drawCircle(an.x, an.y + s * 0.05f, s * 0.1f, p); c.drawRect(an.x - s * 0.04f, an.y + s * 0.05f, an.x + s * 0.04f, an.y + s * 0.28f, p) }
+            1 -> { val hp = Path(); heart(hp, an.x, an.y + s * 0.12f, s * 0.2f); c.drawPath(hp, p) }
+        }
         true
     }
     decal(
@@ -649,17 +709,20 @@ private fun GenReg.seasonDecals6() {
     }
     decal(
         ModType.WITCH_HAT, "Witch hat", "A pointy witch hat with a buckle, its tip bending.",
-        hatParams("Hat size", -8f) + listOf(lineW(), lineSoft()), "Head top",
-        listOf(col("color", "Hat", 0xFF3A2A5A), col("band", "Band", 0xFFB04DFF)),
+        hatParams("Hat size", -8f) + listOf(times("height", "Hat height", 2f, TrackHint.HEIGHT), times("brim", "Brim width", 1.8f), ch("deco", "On the band", 0, "Buckle", "Star", "Nothing"), lineW(), lineSoft()), "Head top",
+        listOf(col("color", "Hat", 0xFF3A2A5A), col("band", "Band", 0xFFB04DFF), col("buckle", "Buckle", 0xFFFFC21A)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.02f); val s = rad * (0.3f + p("size") * 0.4f); val cc = col("color")
         dcTurned(c, p("tilt"), hd.x, hd.y) {
-            val bend = dcWob(s * 0.12f)
-            fill(p, cc); c.drawOval(hd.x - s * 0.75f, hd.y - s * 0.12f, hd.x + s * 0.75f, hd.y + s * 0.12f, p)
-            val cone = Path(); cone.moveTo(hd.x - s * 0.38f, hd.y); cone.quadTo(hd.x - s * 0.2f, hd.y - s * 0.7f, hd.x + s * 0.25f + bend, hd.y - s * 1.1f)
-            cone.quadTo(hd.x + s * 0.05f, hd.y - s * 0.6f, hd.x + s * 0.38f, hd.y); cone.close(); fill(p, cc); c.drawPath(cone, p)
+            val bend = dcWob(s * 0.12f); val ht = p("height")
+            fill(p, cc); c.drawOval(hd.x - s * 0.75f * p("brim"), hd.y - s * 0.12f, hd.x + s * 0.75f * p("brim"), hd.y + s * 0.12f, p)
+            val cone = Path(); cone.moveTo(hd.x - s * 0.38f, hd.y); cone.quadTo(hd.x - s * 0.2f, hd.y - s * 0.7f * ht, hd.x + s * 0.25f + bend, hd.y - s * 1.1f * ht)
+            cone.quadTo(hd.x + s * 0.05f, hd.y - s * 0.6f * ht, hd.x + s * 0.38f, hd.y); cone.close(); fill(p, cc); c.drawPath(cone, p)
             fill(p, col("band")); c.drawRect(hd.x - s * 0.37f, hd.y - s * 0.17f, hd.x + s * 0.37f, hd.y - s * 0.03f, p)
-            stroke(p, 0xFFFFC21A.toInt(), s * 0.03f); c.drawRect(hd.x - s * 0.08f, hd.y - s * 0.19f, hd.x + s * 0.08f, hd.y - s * 0.01f, p)
+            when (i("deco")) {
+                0 -> { stroke(p, col("buckle"), s * 0.03f); c.drawRect(hd.x - s * 0.08f, hd.y - s * 0.19f, hd.x + s * 0.08f, hd.y - s * 0.01f, p) }
+                1 -> { val st = Path(); star(st, hd.x, hd.y - s * 0.1f, s * 0.14f); fill(p, col("buckle")); c.drawPath(st, p) }
+            }
         }
         true
     }
@@ -873,17 +936,17 @@ private fun GenReg.seasonDecals6() {
     }
     decal(
         ModType.LEPRECHAUN_HAT, "Lucky hat", "A green top hat with a gold buckle and a four-leaf clover.",
-        hatParams("Hat size", 8f) + listOf(lineW(), lineSoft()), "Head top",
-        listOf(col("color", "Hat", 0xFF2E9E4A), col("band", "Band", 0xFF1A1A1A)),
+        hatParams("Hat size", 8f) + listOf(times("height", "Hat height", 2f, TrackHint.HEIGHT), ch("leaf", "Clover", 0, "Four leaves", "Three leaves", "None"), times("leafSize", "Clover size", 3f), lineW(), lineSoft()), "Head top",
+        listOf(col("color", "Hat", 0xFF2E9E4A), col("band", "Band", 0xFF1A1A1A), col("buckle", "Buckle", 0xFFFFC21A), col("clover", "Clover", 0xFF7BD66B)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.02f); val s = rad * (0.28f + p("size") * 0.35f); val cc = col("color")
         dcTurned(c, p("tilt"), hd.x, hd.y) {
             fill(p, cc); c.drawOval(hd.x - s * 0.7f, hd.y - s * 0.12f, hd.x + s * 0.7f, hd.y + s * 0.12f, p)
-            c.drawPath(dcPoly(Path(), hd.x - s * 0.38f, hd.y, hd.x - s * 0.45f, hd.y - s * 0.8f, hd.x + s * 0.45f, hd.y - s * 0.8f, hd.x + s * 0.38f, hd.y), p)
+            c.drawPath(dcPoly(Path(), hd.x - s * 0.38f, hd.y, hd.x - s * 0.45f, hd.y - s * 0.8f * p("height"), hd.x + s * 0.45f, hd.y - s * 0.8f * p("height"), hd.x + s * 0.38f, hd.y), p)
             fill(p, col("band")); c.drawPath(dcPoly(Path(), hd.x - s * 0.39f, hd.y - s * 0.08f, hd.x - s * 0.41f, hd.y - s * 0.25f, hd.x + s * 0.41f, hd.y - s * 0.25f, hd.x + s * 0.39f, hd.y - s * 0.08f), p)
-            stroke(p, 0xFFFFC21A.toInt(), s * 0.04f); c.drawRect(hd.x - s * 0.1f, hd.y - s * 0.26f, hd.x + s * 0.1f, hd.y - s * 0.07f, p)
-            val cx = hd.x + s * 0.28f; val cy = hd.y - s * 0.55f
-            dcTurned(c, 360f * sp * t * 0.25f, cx, cy) { fill(p, 0xFF7BD66B.toInt()); for (k in 0 until 4) { val a = TAU * k / 4f + PIF / 4f; c.drawCircle(cx + cos(a) * s * 0.07f, cy + sin(a) * s * 0.07f, s * 0.07f, p) } }
+            stroke(p, col("buckle"), s * 0.04f); c.drawRect(hd.x - s * 0.1f, hd.y - s * 0.26f, hd.x + s * 0.1f, hd.y - s * 0.07f, p)
+            val cx = hd.x + s * 0.28f; val cy = hd.y - s * 0.55f * p("height"); val nl = when (i("leaf")) { 0 -> 4; 1 -> 3; else -> 0 }; val ls = s * p("leafSize")
+            dcTurned(c, (if (nl == 3) 360f * sp * t / 3f else 360f * sp * t * 0.25f), cx, cy) { fill(p, col("clover")); for (k in 0 until nl) { val a = TAU * k / nl.toFloat() + PIF / 4f; c.drawCircle(cx + cos(a) * ls * 0.07f, cy + sin(a) * ls * 0.07f, ls * 0.07f, p) } }
         }
         true
     }
