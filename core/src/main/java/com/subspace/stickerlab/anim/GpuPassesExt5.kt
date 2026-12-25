@@ -67,34 +67,36 @@ float bay4(float x, float y) { return 4.0 * m2b(mod(x, 2.0), mod(y, 2.0)) + m2b(
         // ---- color --------------------------------------------------------------------------------------------
         ModType.EDGE_TINT to p("""
 $SKIP
-    float e = cl1(sobel(x, y) * A.x - 0.15) * A.y;
+    float e0 = cl1(length(sob2(x, y, A.z)) * A.x - 0.15); float e = e0 * A.y;
     float m = 0.35 + 0.9 * lum(s.rgb);
-    return o4(mix(s.rgb, tint.rgb * m, e), s.a);""", TINT) { g ->
-            f4("A", 1.5f + g.p("sens") * 8f, g.amt)
+    return o4(mix(s.rgb, tint.rgb * m, e) * (1.0 - A.w * (1.0 - e0)), s.a);""", TINT) { g ->
+            f4("A", 1.5f + g.p("sens") * 8f, g.amt, (if (g.p("width") > 0f) 1 + max(1, (g.p("width") * g.u * 0.02f).roundToInt()) else 1).toFloat(), g.p("dim") * 0.9f)
             color4("tint", if (g.sp == 0) g.col("tint") else g.hueRot(g.col("tint"), 360f * g.sp * g.t))
         },
         ModType.FLAT_AREA_TINT to p("""
 $SKIP
-    float fl0 = (1.0 - sm(A.z * 0.4, A.z, det5(x, y, A.w))) * A.x;
-    float m = 0.25 + 0.95 * lum(s.rgb);
+    float dt = sm(A.z * 0.4, A.z, det5(x, y, A.w)); float fl0 = (B.x > 0.5 ? dt : 1.0 - dt) * A.x;
+    float m = (0.25 + 0.95 * lum(s.rgb)) * A.y + 0.9 * (1.0 - A.y);
     return o4(mix(s.rgb, tint.rgb * m, fl0), s.a);""", TINT) { g ->
             val k = g.amt * (if (g.sp == 0) 1f else 0.5f + 0.5f * g.pulse(g.n))
-            f4("A", k, 0f, 0.05f + g.p("sens") * 0.5f, max(1, ((0.004f + 0.02f * g.p("size")) * g.u).roundToInt()).toFloat())
+            f4("B", if (g.i("where") == 1) 1f else 0f)
+            f4("A", k, g.p("keep"), 0.05f + g.p("sens") * 0.5f, max(1, ((0.004f + 0.02f * g.p("size")) * g.u).roundToInt()).toFloat())
             color4("tint", g.col("tint"))
         },
         ModType.DETAIL_COLOR_POP to p("""
 $SKIP
     float mk = sm(A.z * 0.3, A.z, det5(x, y, A.w));
-    return o4(sat(s.rgb, 1.0 + A.x * mk - A.y * (1.0 - mk)), s.a);""") { g ->
-            f4("A", g.amt * 2f, g.p("mute") * 0.9f, 0.05f + (1f - g.p("sens")) * 0.5f, max(1, (g.u * 0.006f).roundToInt()).toFloat())
+    return o4(sat(s.rgb, 1.0 + A.x * mk - A.y * (1.0 - mk)) * (1.0 + B.x * mk), s.a);""") { g ->
+            f4("B", g.p("light") * 0.5f)
+            f4("A", g.amt * 2f, g.p("mute") * 0.9f, 0.05f + (1f - g.p("sens")) * 0.5f, max(1, (g.u * 0.006f * g.p("size")).roundToInt()).toFloat())
         },
         ModType.COLOR_DRIP_DOWN to p("""
 $SKIP
-    float ci = floor(x / A.x);
-    float ln = A.y * (0.25 + 0.75 * ghash(ci, 1.0, 0.0)) * (A.z < 0.5 ? 1.0 : 0.5 - 0.5 * cos(T * (A.w * t + ghash(ci, 2.0, 0.0))));
+    float ci = floor((B.y > 1.5 ? y : x) / A.x);
+    float ln = A.y * (1.0 - B.z + B.z * ghash(ci, 1.0, 0.0)) * (A.z < 0.5 ? 1.0 : 0.5 - 0.5 * cos(T * (A.w * t + ghash(ci, 2.0, 0.0))));
     float3 sc = float3(0.0); float sw = 0.0;
     for (int j = 1; j <= 8; j++) {
-        float4 v = at(x, floor(y - float(j) * ln / 8.0));
+        float4 v = B.y < 0.5 ? at(x, floor(y - float(j) * ln / 8.0)) : (B.y < 1.5 ? at(x, floor(y + float(j) * ln / 8.0)) : (B.y < 2.5 ? at(floor(x + float(j) * ln / 8.0), y) : at(floor(x - float(j) * ln / 8.0), y)));
         if (v.a > 0.0) {
             float tw = (1.0 - float(j) / 9.0) * (0.15 + max(v.r, max(v.g, v.b)) - min(v.r, min(v.g, v.b))) * v.a;
             sc += v.rgb * tw; sw += tw;
@@ -104,37 +106,40 @@ $SKIP
     float k = B.x * cl1(sw * 0.5);
     return o4(mix(s.rgb, sc / sw, k), s.a);""") { g ->
             f4("A", max(1f, g.u * (0.004f + 0.02f * g.p("size"))), g.u * (0.02f + 0.18f * g.p("len")), if (g.sp == 0) 0f else 1f, g.n.toFloat())
-            f4("B", g.amt * 0.85f)
+            f4("B", g.amt * 0.85f, g.i("dir").toFloat(), g.p("vary"))
         },
         ModType.BLEED_RIGHT to p("""
 $SKIP
     float3 cs = float3(0.0); float sw = 0.0;
-    for (int j = 0; j <= 11; j++) {
-        float4 v = at(floor(x - float(j) * A.x / 11.0), y);
-        float wt = exp(-float(j) * 0.25) * v.a;
+    for (int j = -11; j <= 11; j++) {
+        if (B.z < 0.5 && j < 0) continue;
+        float4 v = at(floor(x - float(j) * A.x / 11.0 * B.x), floor(y - float(j) * A.x / 11.0 * B.y));
+        float wt = exp(-abs(float(j)) * 0.25) * v.a;
         if (wt > 0.0) { cs += (v.rgb - lum(v.rgb)) * wt; sw += wt; }
     }
     if (sw <= 1e-4) return half4(content.eval(p));
     float l0 = lum(s.rgb);
     return o4(l0 + mix(s.rgb - l0, cs * (A.z / sw), A.y), s.a);""") { g ->
+            val a = Math.toRadians(g.p("angle").toDouble()).toFloat()
+            f4("B", cos(a), sin(a), if (g.i("both") != 0) 1f else 0f)
             f4("A", g.u * (0.01f + 0.1f * g.p("len")) * (if (g.sp == 0) 1f else 0.7f + 0.3f * g.osc(g.n)), g.amt, 1f + g.p("boost"))
         },
         ModType.BLEED_UP to p("""
 $SKIP
-    float fx0 = x / A.z;
+    float fx0 = (B.z > 1.5 ? y : x) / A.z;
     float nz = B.x < 0.5 ? gnoise(fx0, 0.5, 5.0) : gnoise(fx0 + cos(T * B.y * t), 0.5 + sin(T * B.y * t), 5.0);
     float ln = A.x * (1.0 - A.w * (1.0 - nz));
     float3 cs = float3(0.0); float sw = 0.0;
     for (int j = 0; j <= 11; j++) {
-        float4 v = at(x, floor(y + float(j) * ln / 11.0));
+        float4 v = B.z < 0.5 ? at(x, floor(y + float(j) * ln / 11.0)) : (B.z < 1.5 ? at(x, floor(y - float(j) * ln / 11.0)) : (B.z < 2.5 ? at(floor(x + float(j) * ln / 11.0), y) : at(floor(x - float(j) * ln / 11.0), y)));
         float wt = exp(-float(j) * 0.2) * v.a;
         if (wt > 0.0) { cs += (v.rgb - lum(v.rgb)) * wt; sw += wt; }
     }
     if (sw <= 1e-4) return half4(content.eval(p));
     float l0 = lum(s.rgb);
-    return o4(l0 + mix(s.rgb - l0, cs * (1.15 / sw), A.y), s.a);""") { g ->
+    return o4(l0 + mix(s.rgb - l0, cs * (B.w / sw), A.y), s.a);""") { g ->
             f4("A", g.u * (0.01f + 0.12f * g.p("len")), g.amt, max(1f, g.u * 0.015f), g.p("fiber") * 0.75f)
-            f4("B", if (g.sp == 0) 0f else 1f, g.n.toFloat())
+            f4("B", if (g.sp == 0) 0f else 1f, g.n.toFloat(), g.i("dir").toFloat(), g.p("boost"))
         },
         ModType.CHROMA_SUBSAMPLE to p("""
 $SKIP
@@ -148,27 +153,32 @@ $SKIP
         for (int i = 0; i < 12; i++) {
             float xx = x0 + float(i) * stx;
             if (xx >= xe) break;
-            float4 v = at(xx, yy);
+            float4 v = at(xx - A.w, yy);
             sa += v.a; sc += v.rgb * v.a;
         }
     }
     if (sa <= 1e-4) return half4(content.eval(p));
     float3 av = sc / sa; float al0 = lum(av); float l0 = lum(s.rgb);
-    return o4(l0 + mix(s.rgb - l0, av - al0, A.z), s.a);""") { g ->
+    return o4(l0 + mix(s.rgb - l0, (av - al0) * B.x, A.z), s.a);""") { g ->
             val mul = if (g.sp == 0) 1 else 1 + g.step(g.n) % 3
             val s0 = max(2, ((0.006f + 0.04f * g.p("size")) * g.u).toInt()) * mul
             val mode = g.i("mode")
             val bw = when (mode) { 1 -> s0 * 2; 2 -> max(1, s0 / 2); else -> s0 }
             val bh = when (mode) { 1 -> max(1, s0 / 2); 2 -> s0 * 2; else -> s0 }
-            f4("A", bw.toFloat(), bh.toFloat(), g.amt)
+            f4("A", bw.toFloat(), bh.toFloat(), g.amt, (g.p("shift") * g.u * 0.06f).toInt().toFloat())
+            f4("B", g.p("boost"))
         },
         ModType.PRISM_RIM_COLORS to p("""
 $SKIP
     float2 gd = sob2(x, y, A.x);
     float e = cl1(length(gd) * A.y - 0.15) * A.z;
     if (e <= 0.0) return half4(content.eval(p));
-    float3 sc = hsv2rgb(turnsOf(gd.y, gd.x) + A.w, 0.85, 1.0);
+    float hh = turnsOf(gd.y, gd.x) * B.x + A.w;
+    float tri = 1.0 - abs(2.0 * fract(hh) - 1.0);
+    if (B.y > 1.5) hh = 0.45 + 0.33 * tri; else if (B.y > 0.5) hh = 0.92 + 0.25 * tri;
+    float3 sc = hsv2rgb(hh, B.z, 1.0);
     return o4(mix(s.rgb, sc, e), s.a);""") { g ->
+            f4("B", g.i("bands").toFloat(), g.i("palette").toFloat(), g.p("sat"))
             f4("A", max(1, (1f + g.p("width") * g.u * 0.006f).roundToInt()).toFloat(), 1.5f + g.p("sens") * 8f, g.amt, g.sp * g.t)
         },
 
@@ -184,11 +194,13 @@ $SKIP
         gl += cl1(sobel(xx, yy) * A.x - 0.3);
     }
     gl /= 16.0;
-    float bright = B.x > 0.5 ? 1.0 - 0.35 * fract(B.y - (y - bnd.y) / B.z) : 1.0;
+    float q = B.w > 1.5 ? (x - bnd.x) / max(bnd.z - bnd.x, 1.0) : (y - bnd.y) / B.z;
+    if ((B.w > 0.5 && B.w < 1.5) || B.w > 2.5) q = 1.0 - q;
+    float bright = B.x > 0.5 ? 1.0 - 0.35 * fract(B.y - q) : 1.0;
     float k2 = (core + gl * A.z * 0.9) * bright; float wc = core * core * 0.4 * bright;
-    return o4(beam.rgb * k2 + wc, s.a);""", "uniform float4 beam;\n") { g ->
-            f4("A", 2f + g.p("sens") * 10f, max(2f, g.u * 0.012f), g.amt)
-            f4("B", if (g.sp == 0) 0f else 1f, g.fr(g.t * g.n), max(1f, g.bounds.height()))
+    return o4(beam.rgb * k2 + wc + s.rgb * A.w, s.a);""", "uniform float4 beam;\n") { g ->
+            f4("A", 2f + g.p("sens") * 10f, max(2f, g.u * 0.012f * g.p("size")), g.amt, g.p("ghost") * 0.7f)
+            f4("B", if (g.sp == 0) 0f else 1f, g.fr(g.t * g.n), max(1f, g.bounds.height()), g.i("dir").toFloat())
             color4("beam", g.col("beam"))
         },
         ModType.PLASMA_PANEL to p("""
@@ -198,24 +210,27 @@ $SKIP
     float v = a8(avg) < 0.5 ? 0.0 : floor(lum(avg.rgb) * A.y + 0.5) / A.y;
     if (B.x > 0.5) v *= 1.0 - 0.15 * ghash(cx0, cy0, B.y);
     float fx0 = (x + 0.5 - cx0 * A.x) / A.x - 0.5; float fy0 = (y + 0.5 - cy0 * A.x) / A.x - 0.5;
-    float d = sqrt(fx0 * fx0 + fy0 * fy0) * 2.0;
+    float d = B.z < 0.5 ? sqrt(fx0 * fx0 + fy0 * fy0) * 2.0 : (B.z < 1.5 ? max(abs(fx0), abs(fy0)) * 2.0 : (B.z < 2.5 ? (abs(fx0) + abs(fy0)) * 1.6 : abs(fx0) * 2.0));
+    float3 dotc = mix(dc.rgb, avg.rgb / max(0.01, max(avg.r, max(avg.g, avg.b))), B.w);
     float dm = 1.0 - sm(0.55, 0.8, d); float halo = exp(-d * d * 2.5) * A.z * 0.6;
     float q = v * (dm + halo); float wc = v * v * dm * 0.25;
-    return o4(bgc.rgb + dc.rgb * q + wc, s.a);""", "uniform float4 dc;\nuniform float4 bgc;\n") { g ->
+    return o4(bgc.rgb + dotc * q + wc, s.a);""", "uniform float4 dc;\nuniform float4 bgc;\n") { g ->
             f4("A", max(3, ((0.006f + 0.02f * g.p("size")) * g.u).toInt()).toFloat(), (max(2, g.i("levels")) - 1).toFloat(), g.p("glow"))
-            f4("B", if (g.sp == 0) 0f else 1f, if (g.sp == 0) 0f else g.step(g.n).toFloat())
+            f4("B", if (g.sp == 0) 0f else 1f, if (g.sp == 0) 0f else g.step(g.n).toFloat(), g.i("shape").toFloat(), g.p("own"))
             color4("dc", g.col("dot")); color4("bgc", g.col("bg"))
         },
         ModType.VFD_DISPLAY to p("""
 $SKIP
     float ix = floor(x / A.x); float iy = floor(y / A.y);
     float fx0 = (x + 0.5) / A.x - ix; float fy0 = (y + 0.5) / A.y - iy;
-    float m = (1.0 - sm(0.38, 0.44, abs(fx0 - 0.5))) * (1.0 - sm(0.34, 0.42, abs(fy0 - 0.5)));
+    float2 aq = abs(float2(fx0, fy0) - 0.5);
+    if (B.w > 1.5) aq = aq.yx;
+    float m = (B.w > 0.5 && B.w < 1.5) ? 1.0 - sm(0.34, 0.46, length(aq)) : (1.0 - sm(0.38, 0.44, aq.x)) * (1.0 - sm(0.34, 0.42, aq.y));
     float o0 = vfdOn(ix, iy);
     float nb = vfdOn(ix - 1.0, iy) + vfdOn(ix + 1.0, iy) + vfdOn(ix, iy - 1.0) + vfdOn(ix, iy + 1.0);
     float halo = A.w * 0.3 * (o0 * (1.0 - m) + nb * 0.125);
     float mx = fract(x / B.x); float my = fract(y / B.x);
-    float mesh = 1.0 - 0.35 * max(1.0 - sm(0.06, 0.14, min(mx, 1.0 - mx)), 1.0 - sm(0.06, 0.14, min(my, 1.0 - my)));
+    float mesh = 1.0 - C.x * max(1.0 - sm(0.06, 0.14, min(mx, 1.0 - mx)), 1.0 - sm(0.06, 0.14, min(my, 1.0 - my)));
     float diag = ((x - bnd.x) / B.y + (y - bnd.y) / B.z) * 0.5;
     float refl = sm(0.25, 0.3, diag) * (1.0 - sm(0.42, 0.5, diag)) * 0.06;
     float q = o0 * m * mesh + halo;
@@ -227,9 +242,11 @@ float vfdOn(float ix, float iy) {
     return a8(v) < 128.0 ? 0.0 : sm(A.z - 0.03, A.z + 0.03, lum(v.rgb));
 }
 """) { g ->
-            val cw = max(3, ((0.006f + 0.025f * g.p("size")) * g.u).toInt()); val chh = max(2, cw * 2 / 3)
+            val s0 = max(3, ((0.006f + 0.025f * g.p("size")) * g.u).toInt()); val s1 = max(2, s0 * 2 / 3); val shp = g.i("shape")
+            val cw = if (shp == 2) s1 else s0; val chh = if (shp == 0) s1 else s0
+            f4("C", g.p("mesh"))
             f4("A", cw.toFloat(), chh.toFloat(), 0.1f + g.p("thresh") * 0.7f, g.p("glow"))
-            f4("B", max(2f, cw / 3f), max(1f, g.bounds.width()), max(1f, g.bounds.height()))
+            f4("B", max(2f, s0 / 3f), max(1f, g.bounds.width()), max(1f, g.bounds.height()), shp.toFloat())
             color4("pc", g.col("glow")); color4("gc", g.col("glass"))
         },
         ModType.NIXIE_GLOW to p("""
@@ -237,12 +254,12 @@ $SKIP
     float wire = cl1(sobel(x, y) * A.x - 0.3);
     float hl = blurLum(x, y, A.y, 1.0) * A.z * 1.1 + lum(s.rgb) * s.a * 0.15;
     float d1 = fract((x + y) / A.w); float d2 = fract((x - y) / A.w);
-    float mesh = 1.0 - 0.3 * max(1.0 - sm(0.04, 0.1, min(d1, 1.0 - d1)), 1.0 - sm(0.04, 0.1, min(d2, 1.0 - d2)));
+    float mesh = 1.0 - B.y * max(1.0 - sm(0.04, 0.1, min(d1, 1.0 - d1)), 1.0 - sm(0.04, 0.1, min(d2, 1.0 - d2)));
     float3 wc = mix(gc.rgb, float3(1.0, 0.9, 0.6), wire * 0.6);
     float k = B.x * mesh;
     return o4((float3(0.03, 0.01, 0.0) + gc.rgb * hl + wc * wire) * k, s.a);""", "uniform float4 gc;\n") { g ->
-            f4("A", 2f + g.p("wire") * 10f, max(1, (g.u * 0.012f).roundToInt()).toFloat(), g.amt, max(3f, g.u * 0.02f))
-            f4("B", if (g.sp == 0) 1f else 0.9f + 0.1f * g.hash(g.step(g.n), 1))
+            f4("A", 2f + g.p("wire") * 10f, max(1, (g.u * 0.012f * g.p("size")).roundToInt()).toFloat(), g.amt, max(3f, g.u * 0.02f))
+            f4("B", if (g.sp == 0) 1f else 0.9f + 0.1f * g.hash(g.step(g.n), 1), g.p("mesh"))
             color4("gc", g.col("glow"))
         },
 
@@ -251,7 +268,7 @@ $SKIP
 $SKIP
     float3 pp = pap.rgb;
     if (B.w > 0.5) {
-        if (mod(floor((y - bnd.y) / C.x), 2.0) > 0.5) pp = mix(pp, float3(0.82, 0.95, 0.82), 0.3);
+        if (mod(floor((y - bnd.y) / C.x), 2.0) > 0.5) pp = mix(pp, barq.rgb, barq.a);
         float hx = x - bnd.x < (bnd.z - bnd.x) * 0.5 ? bnd.x + C.y : bnd.z - C.y;
         float hy = bnd.y + (floor((y - bnd.y) / C.z) + 0.5) * C.z;
         float ddx = x + 0.5 - hx; float ddy = y + 0.5 - hy;
@@ -267,18 +284,21 @@ $SKIP
             if ((1.0 - lum(v.rgb)) * 1.1 > thr) {
                 float cov = 1.0 - sm(A.y * 0.7, A.y, length(float2(x + 0.5 - ccx, y + 0.5 - ccy)));
                 inkv = cov * A.z * (0.75 + 0.25 * ghash(floor(iy / 8.0), 3.0, 0.0)) * (0.85 + 0.15 * ghash(ix, iy, 5.0));
+                inkv *= 1.0 - B.z * (0.3 + 0.7 * gnoise(ix * 0.15, floor(iy / 8.0) * 0.9, 13.0));
             }
         }
     }
-    return o4(mix(pp, ink.rgb, inkv), s.a);""", "uniform float4 ink;\nuniform float4 pap;\n") { g ->
+    return o4(mix(pp, ink.rgb, inkv), s.a);""", "uniform float4 ink;\nuniform float4 pap;\nuniform float4 barq;\n") { g ->
             val cell = max(2f, (0.004f + 0.012f * g.p("size")) * g.u)
             f4("A", cell, cell * 0.48f, g.amt)
-            f4("B", max(1f, g.bounds.height()), if (g.sp == 0) 2f else g.fr(g.t * g.n) * 1.15f, 0f, if (g.i("tractor") != 0) 1f else 0f)
+            f4("B", max(1f, g.bounds.height()), if (g.sp == 0) 2f else g.fr(g.t * g.n) * 1.15f, g.p("worn"), if (g.i("tractor") != 0) 1f else 0f)
             f4("C", max(2f, g.u * 0.04f), g.u * 0.03f, max(3f, g.u * 0.06f), g.u * 0.012f)
+            val bq = M1_BARS[g.i("bars").coerceIn(0, 2)]; f4("barq", bq[0], bq[1], bq[2], if (g.i("bars") == 3) 0f else 0.3f)
             color4("ink", g.col("ink")); color4("pap", g.col("paper"))
         },
         ModType.THERMAL_PRINTER to p("""
 $SKIP
+    if (B.z > 0.5) { float z = abs(fract((x + 0.5 - bnd.x) / B.z) - 0.5) * B.z * 1.4; if (y + 0.5 - bnd.y < z || bnd.w - y - 0.5 < z) return half4(0); }
     float ix = floor(x / A.x); float iy = floor(y / A.x);
     float4 v = smp((ix + 0.5) * A.x, (iy + 0.5) * A.x);
     float bi = floor((y + A.z) / A.y);
@@ -286,14 +306,14 @@ $SKIP
     if (ghash(bi, 9.0, 0.0) > 0.9) dark += A.w * 0.3;
     float thr = (bay4(ix, iy) + 0.5) / 16.0;
     float on = (a8(v) >= 128.0 && dark > thr) ? 1.0 - A.w * 0.45 * ghash(bi, 7.0, 0.0) : 0.0;
-    if (ghash(ix, 11.0, 0.0) < 0.015) on = 0.0;
+    if (ghash(ix, 11.0, 0.0) < B.w) on = 0.0;
     float fb = pfbm(x / B.x, y / B.x, 4.0);
     float fade = cl1(B.y * (0.5 + 0.8 * fb)) * 0.7; float yel = B.y * 0.4 * fb;
     float3 pp = mix(pap.rgb, float3(0.93, 0.88, 0.75), yel);
     return o4(mix(pp, ink.rgb, on * (1.0 - fade)), s.a);""", "uniform float4 ink;\nuniform float4 pap;\n") { g ->
             val bandH = max(2f, g.u * 0.012f)
             f4("A", max(1f, (0.002f + 0.008f * g.p("size")) * g.u), bandH, if (g.sp == 0) 0f else g.t * g.n * 8f * bandH, g.p("band"))
-            f4("B", max(2f, g.u * 0.15f), g.amt)
+            f4("B", max(2f, g.u * 0.15f), g.amt, if (g.i("tear") != 0) max(2f, g.u * 0.03f) else 0f, g.p("dead"))
             color4("ink", g.col("ink")); color4("pap", g.col("paper"))
         },
         ModType.FAX_MACHINE to p("""
@@ -305,11 +325,13 @@ $SKIP
     if (r < A.z * 0.12) blank = 1.0; else if (r < A.z * 0.22) sy -= A.x;
     if (ghash(li, B.x, 5.0) < A.z * 0.15) sx += (ghash(li, B.x, 6.0) - 0.5) * A.w;
     if (ghash(li, B.x, 9.0) < A.z * 0.03) black = 1.0;
-    float v = lum(smp(sx, sy).rgb) + (ghash(floor(x / A.x), li, 8.0) - 0.5) * 0.12;
+    float v = lum(smp(sx, sy).rgb) + (ghash(floor(x / A.x), li, 8.0) - 0.5) * 0.12 + ((bay4(floor(x / A.x), li) + 0.5) / 16.0 - 0.5) * B.y;
     bool inkb = blank < 0.5 && (black > 0.5 || v < A.y);
-    return inkb ? o4(float3(0.08, 0.08, 0.09), s.a) : o4(float3(0.96, 0.96, 0.94), s.a);""") { g ->
+    return inkb ? o4(ink.rgb, s.a) : o4(pap.rgb, s.a);""", "uniform float4 ink;\nuniform float4 pap;\n") { g ->
             f4("A", max(1f, (0.002f + 0.01f * g.p("size")) * g.u), 0.25f + 0.5f * g.p("thresh"), g.amt, g.u * 0.05f)
-            f4("B", if (g.sp == 0) 0f else g.step(g.n).toFloat())
+            f4("B", if (g.sp == 0) 0f else g.step(g.n).toFloat(), g.p("tone") * 0.8f)
+            val ic = g.toneOf("ink", 0.08f, 0.08f, 0.09f); f4("ink", ic[0], ic[1], ic[2], 1f)
+            val pc = g.toneOf("paper", 0.96f, 0.96f, 0.94f); f4("pap", pc[0], pc[1], pc[2], 1f)
         },
         ModType.TELETEXT_BLOCKS to p("""
 $SKIP
@@ -338,11 +360,13 @@ $SKIP
         fg = float3(f.r > lim ? 1.0 : 0.0, f.g > lim ? 1.0 : 0.0, f.b > lim ? 1.0 : 0.0);
         if (fg.r + fg.g + fg.b < 0.5) fg = float3(1.0);
     }
+    if (B.x > 1.5) fg = float3(0.0, 1.0, 0.0); else if (B.x > 0.5) fg = float3(1.0);
     if (A.z > 0.5 && myOn > 0.5) {
         float lx = (x - x0 - qx * S + 0.5) / S; float ly = (y - y0 - qy * S + 0.5) / S;
         if (lx < 0.2 || ly < 0.2) myOn = 0.0;
     }
-    return o4(mix(s.rgb, fg * myOn, A.w), s.a);""") { g ->
+    return o4(mix(s.rgb, myOn > 0.5 ? fg : backC.rgb, A.w), s.a);""", "uniform float4 backC;\n") { g ->
+            f4("B", g.i("one").toFloat()); color4("backC", g.col("back"))
             f4("A", max(2, ((0.005f + 0.025f * g.p("size")) * g.u).toInt()).toFloat(), 0.05f + g.p("thresh") * 0.8f, if (g.i("sep") != 0) 1f else 0f, g.amt)
         },
         ModType.TUBE_BLOOM to p("""
@@ -355,12 +379,14 @@ $SKIP
     if (none(s)) return half4(0);
     float bx = clamp(tr(sx), 0.0, wh.x - 1.0); float by = clamp(tr(sy), 0.0, wh.y - 1.0);
     float3 bl = blurOf(bx, by, B.y, s.rgb);
-    float vig = 1.0 - 0.6 * (1.0 - (1.0 - sm(0.8, 1.0, abs(ux))) * (1.0 - sm(0.8, 1.0, abs(uy))));
+    float vig = 1.0 - B.w * (1.0 - (1.0 - sm(0.8, 1.0, abs(ux))) * (1.0 - sm(0.8, 1.0, abs(uy))));
+    vig *= 1.0 - C.x * (0.5 - 0.5 * cos(T * sy / C.y));
     float k = 1.8 * B.z;
-    return o4((s.rgb + max(bl - 0.45, float3(0.0)) * k) * vig, s.a);""") { g ->
+    return o4((s.rgb + max(bl - 0.45, float3(0.0)) * k * glowC.rgb) * vig, s.a);""", "uniform float4 glowC;\n") { g ->
             f4("A", g.bounds.centerX(), g.bounds.centerY(), max(1f, g.bounds.width() * 0.5f), max(1f, g.bounds.height() * 0.5f))
             f4("B", g.p("curve") * 0.25f, max(1, ((0.004f + 0.025f * g.p("size")) * g.u).roundToInt()).toFloat(),
-                g.amt * (if (g.sp == 0) 1f else 0.85f + 0.15f * g.osc(g.n)))
+                g.amt * (if (g.sp == 0) 1f else 0.85f + 0.15f * g.osc(g.n)), g.p("vig"))
+            f4("C", g.p("scan") * 0.7f, max(2f, g.u * 0.012f)); color4("glowC", g.col("glow"))
         },
         ModType.DREAMY_HAZE to p("""
 $SKIP
@@ -371,10 +397,10 @@ $SKIP
     float tk = sm(0.2, 0.8, lum(v));
     float hz = cl1(((x - ctr.x) * B.x + (y - ctr.y) * B.y) / rad * 0.5 + 0.5);
     float ck = 0.5 * tk + 0.5 * hz;
-    float3 cc = mix(bu.rgb, pk.rgb, ck) * (0.35 * A.y + 0.1);
+    float3 cc = mix(bu.rgb, pk.rgb, ck) * (A.w * A.y + 0.1);
     return o4(1.0 - (1.0 - v) * (1.0 - cc), s.a);""", "uniform float4 pk;\nuniform float4 bu;\n") { g ->
-            val dir = (if (g.sp == 0) 0f else TAU * g.n * g.t) + 0.8f
-            f4("A", max(1, ((0.006f + 0.03f * g.p("size")) * g.u).roundToInt()).toFloat(), g.amt, 0.04f + 0.2f * g.p("lift"))
+            val dir = (if (g.sp == 0) 0f else TAU * g.n * g.t) + 0.8f + Math.toRadians(g.p("angle").toDouble()).toFloat()
+            f4("A", max(1, ((0.006f + 0.03f * g.p("size")) * g.u).roundToInt()).toFloat(), g.amt, 0.04f + 0.2f * g.p("lift"), g.p("cast"))
             f4("B", cos(dir), sin(dir))
             color4("pk", g.col("pink")); color4("bu", g.col("blue"))
         },
@@ -385,13 +411,17 @@ $SKIP
         ModType.GEL_FLASH_RIM to DistPort(p("""
 $SKIP
     float rim = 1.0 - sm(0.0, A.x, dist(x, y));
-    float sd = sm(-0.7, 0.7, A.w * (x - ctr.x) / rad);
-    float wg = cl1(rim * (0.35 + 0.65 * sd) * A.y + A.y * 0.12);
-    return o4(1.0 - (1.0 - s.rgb) * (1.0 - gel.rgb * wg), s.a);""", "uniform float4 gel;\n") { g ->
+    float sd = sm(-0.7, 0.7, A.w * ((x - ctr.x) * B.x + (y - ctr.y) * B.y) / rad);
+    float wg = cl1(rim * (0.35 + 0.65 * sd) * A.y + A.y * B.z);
+    float w2 = B.w * cl1(rim * (0.35 + 0.65 * (1.0 - sd)) * A.y + A.y * B.z);
+    return o4(1.0 - (1.0 - s.rgb) * (1.0 - gel.rgb * wg) * (1.0 - gel2.rgb * w2), s.a);""", "uniform float4 gel;\nuniform float4 gel2;\n") { g ->
             val rimW = max(2f, (0.015f + g.p("size") * 0.1f) * g.u)
             val f0 = g.fr(g.t * g.n); val left = g.step(g.n) % 2 == 0
             val env = exp(-f0 * (3f + (1f - g.p("decay")) * 12f))
             f4("A", rimW, g.amt * env, 0f, if (left) -1f else 1f)
+            val a = Math.toRadians(g.p("angle").toDouble()).toFloat()
+            f4("B", cos(a), sin(a), g.p("fill"), if (g.i("order") == 1) 1f else 0f)
+            color4("gel2", if (left) g.col("gelB") else g.col("gelA"))
             color4("gel", if (left) g.col("gelA") else g.col("gelB"))
         }, outside = false) { max(2f, (0.015f + p("size") * 0.1f) * u) * 1.5f + 2f },
     )
