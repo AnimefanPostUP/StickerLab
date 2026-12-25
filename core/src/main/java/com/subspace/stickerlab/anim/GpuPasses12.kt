@@ -211,18 +211,19 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
         ModType.PEEPHOLE to Port("""
     float2 dd = float2(x + 0.5 - A.y, y + 0.5 - A.z); float d = length(dd) / A.x;
     if (d >= 1.0) {
-        if (d < 1.07) return o4(mix(float3(107.0, 90.0, 58.0) / 255.0, dc.rgb, sm(1.0, 1.07, d)), 1.0);
+        if (d < B.x) return o4(mix(mc.rgb, dc.rgb, sm(1.0, B.x, d)), 1.0);
         return o4(dc.rgb, 1.0);
     }
     float f = d < 1e-4 ? 0.0 : pow(d, A.w - 1.0) * 1.7;
     float4 s = smz(A.y + dd.x * f, A.z + dd.y * f);
-    float dk = sm(0.65, 1.0, d) * 0.7;
+    float dk = min(1.0, sm(0.65, 1.0, d) * B.y);
     if (none(s)) return dk > 0.01 ? o4(float3(0.0), dk) : half4(0);
-    return o4(mix(s.rgb, float3(0.0), dk), s.a);""", "uniform float4 dc;\n$SMZ") { g ->
+    return o4(mix(s.rgb, float3(0.0), dk), s.a);""", "uniform float4 dc;\nuniform float4 mc;\n$SMZ") { g ->
             val r = g.scr(); val rr = min(r.width(), r.height()) * (0.3f + 0.2f * g.p("size"))
             val ox = r.centerX() + (if (g.sp == 0) 0f else g.osc(g.n) * rr * 0.03f)
             val oy = r.centerY() + (if (g.sp == 0) 0f else g.osc(g.n, 0.25f) * rr * 0.02f)
             f4("A", rr, ox, oy, 1f + g.amt * 1.5f)
+            f4("B", 1f + g.p("rimW"), g.p("dark")); color4("mc", g.col("rim"))
             color4("dc", g.col("color") or (0xFF shl 24))
         },
         // ---- GenFx14d ----
