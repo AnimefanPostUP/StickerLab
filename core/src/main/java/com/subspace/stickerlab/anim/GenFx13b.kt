@@ -94,12 +94,12 @@ fun GenReg.thirteenthFxB() {
         ModType.SHAPED_BOKEH, "Shaped bokeh", F,
         "The bright spots of the picture bloom into soft out-of-focus shapes: hearts, stars, hexagons or circles.",
         listOf(
-            amount(def = 0.7f), ch("shape", "Shape", 0, "Hearts", "Stars", "Hexagons", "Circles"),
+            amount(def = 0.7f), ch("shape", "Shape", 0, "Hearts", "Stars", "Hexagons", "Circles", "Diamonds", "Rings"),
             f("threshold", "Only bright", 0f, 0.95f, 0.7f, TrackHint.EXPOSURE), size("Shape size", 0.4f), speed("Twinkles", 0, 8, 1),
-        ),
+            ang(label = "Turned", def = 0f), f("white", "Whitened", 0f, 1f, 0.3f, TrackHint.OPACITY)),
         pass {
             if (amt <= 0f) return@pass null
-            val th = p("threshold"); val shape = i("shape"); val cs = max(4, (u * 0.04f).toInt()); val s0 = (0.015f + p("size") * 0.05f) * u
+            val th = p("threshold"); val shape = i("shape"); val wh = p("white"); val ta = p("angle"); val cs = max(4, (u * 0.04f).toInt()); val s0 = (0.015f + p("size") * 0.05f) * u
             PassFn { src, dst ->
                 val g = cellGrid(src, cs)
                 val ov = picture { c, pp ->
@@ -110,13 +110,17 @@ fun GenReg.thirteenthFxB() {
                         val k = (v - th) / max(0.02f, 1f - th)
                         val tw = if (sp == 0) 1f else 0.75f + 0.25f * osc(n, hash(ii, j, 1))
                         val rr = s0 * (0.6f + 0.6f * k) * tw; val x = (ii + 0.5f) * cs; val y = (j + 0.5f) * cs
-                        fill(pp, withA(mix(withA(cc, 255), -1, 0.3f), ink(amt * 0.45f * k * tw))); pp.maskFilter = blur
+                        fill(pp, withA(mix(withA(cc, 255), -1, wh), ink(amt * 0.45f * k * tw))); pp.maskFilter = blur
+                        if (ta != 0f) { c.save(); c.rotate(ta, x, y) }
                         when (shape) {
                             0 -> { heart(path, x, y, rr * 0.7f); c.drawPath(path, pp) }
                             1 -> { star(path, x, y, rr, 5, 0.45f); c.drawPath(path, pp) }
                             2 -> { b13Hex(path, x, y, rr); c.drawPath(path, pp) }
+                            4 -> { path.reset(); path.moveTo(x, y - rr); path.lineTo(x + rr * 0.72f, y); path.lineTo(x, y + rr); path.lineTo(x - rr * 0.72f, y); path.close(); c.drawPath(path, pp) }
+                            5 -> { path.reset(); path.addCircle(x, y, rr, Path.Direction.CW); path.addCircle(x, y, rr * 0.6f, Path.Direction.CCW); c.drawPath(path, pp) }
                             else -> c.drawCircle(x, y, rr, pp)
                         }
+                        if (ta != 0f) c.restore()
                     }
                 }
                 for (qi in src.indices) { val o = ov[qi]; dst[qi] = if (A(o) == 0) src[qi] else b13Add(src[qi], o, A(o) / 255f) }
@@ -254,26 +258,27 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.FLY_EYE, "Fly's eye", F,
         "Seen through a compound insect eye: hexagon facets, each showing its own tiny copy of the view, dark between them.",
-        listOf(size("Facet size", 0.35f), amount("Dark edges", 0.7f), b("amber", "Amber tint", false), speed("Looks around", 0, 4, 1)),
+        listOf(size("Facet size", 0.35f), amount("Dark edges", 0.7f), b("amber", "Amber tint", false), speed("Looks around", 0, 4, 1),
+            ch("shape", "Facets", 0, "Hexagons", "Squares"), f("zoom", "Size of the copies", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
-            val r = scr(); val cs = max(6f, (0.04f + p("size") * 0.12f) * u); val rowH = cs * 0.866f
-            val k = r.width() / cs * 0.8f; val sh = if (sp == 0) 0f else osc(n) * r.width() * 0.1f; val amb = p("amber") > 0.5f
+            val r = scr(); val cs = max(6f, (0.04f + p("size") * 0.12f) * u); val sq = i("shape") == 1; val rowH = if (sq) cs else cs * 0.866f; val tc = col("tint")
+            val k = r.width() / cs * 0.8f / p("zoom"); val sh = if (sp == 0) 0f else osc(n) * r.width() * 0.1f; val amb = p("amber") > 0.5f
             val vx = r.centerX(); val vy = r.centerY()
-            NativePass(NP_FLY_EYE, intArrayOf(b13Int(amb)), floatArrayOf(cs, rowH, k, sh, vx, vy, amt)) { src, dst ->
+            nativeIf(!sq && (!amb || (tc and 0xFFFFFF) == 0xFFB040), NP_FLY_EYE, intArrayOf(b13Int(amb)), floatArrayOf(cs, rowH, k, sh, vx, vy, amt)) { src, dst ->
                 for (y in 0 until h) {
                     val jr = Math.round(y / rowH)
                     for (x in 0 until w) {
                         var best = 1e9f; var bx = 0f; var by = 0f
                         for (jj in jr - 1..jr + 1) {
-                            val off = if ((jj and 1) == 1) cs / 2f else 0f; val ir = Math.round((x - off) / cs)
+                            val off = if (!sq && (jj and 1) == 1) cs / 2f else 0f; val ir = Math.round((x - off) / cs)
                             for (ii in ir - 1..ir + 1) {
                                 val ccx = ii * cs + off; val ccy = jj * rowH; val d = (x - ccx) * (x - ccx) + (y - ccy) * (y - ccy)
                                 if (d < best) { best = d; bx = ccx; by = ccy }
                             }
                         }
-                        val d = sqrt(best) / (cs * 0.5f)
+                        val d = (if (sq) max(abs(x - bx), abs(y - by)) else sqrt(best)) / (cs * 0.5f)
                         var s = sample(src, vx + (x - bx) * k + (bx - vx) * 0.5f + sh, vy + (y - by) * k + (by - vy) * 0.5f)
-                        if (amb && A(s) > 0) s = mixRgb(s, 0xFFFFB040.toInt(), 0.25f)
+                        if (amb && A(s) > 0) s = mixRgb(s, tc, 0.25f)
                         val dk = sm(0.55f, 1.05f, d) * amt
                         dst[y * w + x] = if (A(s) == 0) (if (dk > 0.01f) withA(black, ink(dk * 0.8f)) else 0) else mixRgb(s, black, dk * 0.85f)
                     }
@@ -281,6 +286,7 @@ fun GenReg.thirteenthFxB() {
             }
         },
         clip = false,
+        colors = listOf(col("tint", "Tint", 0xFFFFB040)),
     )
     fx(
         ModType.ZEBRA_STRIPES, "Zebra stripes", F,
@@ -335,20 +341,22 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.HIGH_ISO, "High ISO noise", F,
         "Digital low-light noise: colored speckle and faint banding, mostly in the dark parts, changing all the time.",
-        listOf(amount("Noise", 0.6f), f("banding", "Banding", 0f, 1f, 0.4f), size("Grain size", 0.2f), speed("Changes / loop", 1, 24, 12), seed()),
+        listOf(amount("Noise", 0.6f), f("banding", "Banding", 0f, 1f, 0.4f), size("Grain size", 0.2f), speed("Changes / loop", 1, 24, 12), seed(),
+            f("color", "Color noise", 0f, 2f, 1f, TrackHint.SATURATION, "×%.2f"), f("bright", "In bright parts", 0f, 1f, 0.08f, TrackHint.EXPOSURE), ch("bands", "Bands run", 0, "Across", "Down").copy(visible = { k -> k("banding") > 0f })),
         pass {
             if (amt <= 0f) return@pass null
-            val fk = step(n) * 7919; val gs = max(1, ((0.002f + p("size") * 0.01f) * u).toInt()); val bd = p("banding")
-            NativePass(NP_HIGH_ISO, intArrayOf(fk, gs, seed), floatArrayOf(bd, amt)) { src, dst ->
+            val fk = step(n) * 7919; val gs = max(1, ((0.002f + p("size") * 0.01f) * u).toInt()); val bd = p("banding"); val ck = p("color"); val br = p("bright"); val down = i("bands") == 1
+            nativeIf(ck == 1f && br == 0.08f && !down, NP_HIGH_ISO, intArrayOf(fk, gs, seed), floatArrayOf(bd, amt)) { src, dst ->
                 for (y in 0 until h) {
-                    val band = (hash(y / (gs * 2), fk, 9) - 0.5f) * 0.12f * bd
+                    val band0 = (hash(y / (gs * 2), fk, 9) - 0.5f) * 0.12f * bd
                     for (x in 0 until w) {
                         val qi = y * w + x; val s = src[qi]
                         if (A(s) == 0) { dst[qi] = s; continue }
-                        val l = lum(s); val wd = ((1f - l) * (1f - l) + 0.08f) * amt
+                        val band = if (down) (hash(x / (gs * 2), fk, 9) - 0.5f) * 0.12f * bd else band0
+                        val l = lum(s); val wd = ((1f - l) * (1f - l) + br) * amt
                         val bx = x / gs; val by = y / gs + fk
                         val ln = (hash(bx, by, 1) - 0.5f) * 0.25f
-                        val nr = (hash(bx, by, 2) - 0.5f) * 0.6f; val ng = (hash(bx, by, 3) - 0.5f) * 0.45f; val nb = (hash(bx, by, 4) - 0.5f) * 0.7f
+                        val nr = (hash(bx, by, 2) - 0.5f) * 0.6f * ck; val ng = (hash(bx, by, 3) - 0.5f) * 0.45f * ck; val nb = (hash(bx, by, 4) - 0.5f) * 0.7f * ck
                         dst[qi] = rgb(A(s), rf(s) + (ln + nr + band) * wd, gf(s) + (ln + ng + band) * wd, bf(s) + (ln + nb + band) * wd)
                     }
                 }
@@ -437,16 +445,17 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.TEARY_EYES, "Teary eyes", F,
         "Tears well up at the bottom of the view, wobbling and magnifying the picture with a shiny edge, until a blink clears them.",
-        listOf(amount(def = 0.7f), f("height", "Tear height", 0f, 1f, 0.5f), b("blink", "Blink", true), speed("Tears / loop", 1, 4, 1)),
+        listOf(amount(def = 0.7f), f("height", "Tear height", 0f, 1f, 0.5f), b("blink", "Blink", true), speed("Tears / loop", 1, 4, 1),
+            f("waves", "Waves", 0f, 5f, 1f, TrackHint.HEIGHT, "×%.2f"), f("shine", "Shiny edge", 0.3f, 6f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
             val r = scr(); val q = fr(n * t); val well = 0.12f + 0.88f * sm(0f, 0.8f, q); val ph = TAU * n * t * 3f
-            val top = r.bottom - well * p("height") * r.height() * 0.45f; val amp = u * 0.008f; val men = max(1f, u * 0.008f)
+            val top = r.bottom - well * p("height") * r.height() * 0.45f; val amp = u * 0.008f * p("waves"); val men = max(1f, u * 0.008f * p("shine")); val skin = withA(col("lid"), 255)
             val lid = if (p("blink") > 0.5f && q > 0.84f && q < 0.97f) sin(PIF * (q - 0.84f) / 0.13f) else 0f
             val wc = col("color")
-            NativePass(NP_TEARY_EYES, intArrayOf(wc), floatArrayOf(r.top, r.bottom, r.height(), top, amp, men, lid, ph, u, amt)) { src, dst ->
+            nativeIf(skin == black, NP_TEARY_EYES, intArrayOf(wc), floatArrayOf(r.top, r.bottom, r.height(), top, amp, men, lid, ph, u, amt)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val qi = y * w + x
-                    if (lid > 0f && (y < r.top + lid * r.height() * 0.5f || y > r.bottom - lid * r.height() * 0.5f)) { dst[qi] = black; continue }
+                    if (lid > 0f && (y < r.top + lid * r.height() * 0.5f || y > r.bottom - lid * r.height() * 0.5f)) { dst[qi] = skin; continue }
                     val yl = top + sin(x / (u * 0.12f) * TAU + ph) * amp + sin(x / (u * 0.05f) * TAU - ph) * amp * 0.4f
                     val dl = y - yl
                     if (dl < 0f) { dst[qi] = src[qi]; continue }
@@ -458,7 +467,7 @@ fun GenReg.thirteenthFxB() {
                 }
             }
         },
-        colors = listOf(col("color", "Tears", 0xFFBFE3FF)), clip = false,
+        colors = listOf(col("color", "Tears", 0xFFBFE3FF), col("lid", "Eyelid", 0xFF000000)), clip = false,
     )
     fx(
         ModType.COLOR_BLIND, "Color blindness", F,
@@ -571,19 +580,20 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.VR_VIEW, "VR headset view", F,
         "The view as a VR headset renders it: twice side by side in rounded, barrel-bent lenses with color-fringed edges and dark around.",
-        listOf(amount("Lens bend", 0.5f), size("Lens size", 0.7f), f("fringe", "Color fringe", 0f, 1f, 0.5f), speed("Head sway", 0, 4, 1)),
+        listOf(amount("Lens bend", 0.5f), size("Lens size", 0.7f), f("fringe", "Color fringe", 0f, 1f, 0.5f), speed("Head sway", 0, 4, 1),
+            ch("shape", "Lenses", 0, "Rounded square", "Round"), f("zoom", "Zoom", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("apart", "Eye distance", -6f, 10f, 1f, TrackHint.WIDTH, "×%.1f")),
         pass {
             val r = scr(); val rad = min(r.width() * 0.24f, r.height() * 0.46f) * (0.7f + 0.3f * p("size"))
             val lx = r.left + r.width() * 0.25f; val rx = r.left + r.width() * 0.75f; val oy = r.centerY()
             val kb = amt * 0.6f; val fg = p("fringe") * 0.04f; val sway = if (sp == 0) 0f else osc(n) * r.width() * 0.04f
-            val ff = min(r.width(), r.height()) * 0.5f; val vx = r.centerX() + sway
-            NativePass(NP_VR_VIEW, intArrayOf(), floatArrayOf(r.centerX(), lx, rx, oy, rad, kb, fg, ff, vx, u)) { src, dst ->
+            val ff = min(r.width(), r.height()) * 0.5f / p("zoom"); val round = i("shape") == 1; val eye = u * 0.01f * p("apart"); val ac = withA(col("around"), 255); val vx = r.centerX() + sway
+            nativeIf(!round && p("apart") == 1f && ac == 0xFF060606.toInt(), NP_VR_VIEW, intArrayOf(), floatArrayOf(r.centerX(), lx, rx, oy, rad, kb, fg, ff, vx, u)) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val qi = y * w + x; val left = x < r.centerX(); val lcx = if (left) lx else rx
                     val nx = (x + 0.5f - lcx) / rad; val ny = (y + 0.5f - oy) / rad
-                    val ax = abs(nx); val ay = abs(ny); val d = (ax * ax * ax + ay * ay * ay).pow(1f / 3f)
-                    if (d >= 1f) { dst[qi] = 0xFF060606.toInt(); continue }
-                    val rr = nx * nx + ny * ny; val bend = 1f + kb * rr; val eo = if (left) -u * 0.01f else u * 0.01f
+                    val ax = abs(nx); val ay = abs(ny); val d = if (round) sqrt(nx * nx + ny * ny) else (ax * ax * ax + ay * ay * ay).pow(1f / 3f)
+                    if (d >= 1f) { dst[qi] = ac; continue }
+                    val rr = nx * nx + ny * ny; val bend = 1f + kb * rr; val eo = if (left) -eye else eye
                     val sg = sample(src, vx + eo + nx * bend * ff, oy + ny * bend * ff)
                     val kr = 1f + fg * rr; val sr = sample(src, vx + eo + nx * bend * kr * ff, oy + ny * bend * kr * ff)
                     val kbl = 1f - fg * rr; val sb = sample(src, vx + eo + nx * bend * kbl * ff, oy + ny * bend * kbl * ff)
@@ -595,6 +605,7 @@ fun GenReg.thirteenthFxB() {
             }
         },
         clip = false,
+        colors = listOf(col("around", "Around", 0xFF060606)),
     )
     fx(
         ModType.CRYSTAL_BALL, "Crystal ball", F,
@@ -624,16 +635,18 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.FLY_SCREEN, "Fly screen", F,
         "Seen through a window's insect screen: a fine wire mesh, the view a little darker, a few blurry specks caught in it.",
-        listOf(size("Mesh size", 0.3f), amount("Wire darkness", 0.6f), n("specks", "Specks", 0, 12, 4, TrackHint.PLAIN), seed()),
+        listOf(size("Mesh size", 0.3f), amount("Wire darkness", 0.6f), n("specks", "Specks", 0, 12, 4, TrackHint.PLAIN), seed(),
+            ang(label = "Mesh angle", def = 0f), f("thick", "Wire thickness", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
-            val r = scr(); val per = max(3f, (0.006f + p("size") * 0.02f) * u); val wt = max(0.6f, per * 0.18f); val ns = i("specks")
+            val r = scr(); val per = max(3f, (0.006f + p("size") * 0.02f) * u); val wt = max(0.6f, per * 0.18f * p("thick")); val ns = i("specks")
             val sx = FloatArray(ns) { r.left + hash(it, 1) * r.width() }; val sy = FloatArray(ns) { r.top + hash(it, 2) * r.height() }
             val sr = FloatArray(ns) { u * (0.015f + 0.025f * hash(it, 3)) }
-            val wire = 0xFF2A2A2A.toInt(); val speck = 0xFF1A1410.toInt()
-            NativePass(NP_FLY_SCREEN, intArrayOf(ns), floatArrayOf(per, wt, amt) + sx + sy + sr) { src, dst ->
+            val wire = withA(col("wire"), 255); val ta = p("angle") * PIF / 180f; val ca = cos(ta); val sa = sin(ta); val turned = p("angle") != 0f; val speck = 0xFF1A1410.toInt()
+            nativeIf(!turned && wire == 0xFF2A2A2A.toInt(), NP_FLY_SCREEN, intArrayOf(ns), floatArrayOf(per, wt, amt) + sx + sy + sr) { src, dst ->
                 for (y in 0 until h) for (x in 0 until w) {
                     val qi = y * w + x
-                    val fx0 = fr((x + 0.5f + sin(y / per * 0.7f) * per * 0.06f) / per); val fy0 = fr((y + 0.5f) / per)
+                    val mx = if (turned) x * ca + y * sa else x.toFloat(); val my = if (turned) y * ca - x * sa else y.toFloat()
+                    val fx0 = fr((mx + 0.5f + sin(my / per * 0.7f) * per * 0.06f) / per); val fy0 = fr((my + 0.5f) / per)
                     val dxw = min(fx0, 1f - fx0) * per; val dyw = min(fy0, 1f - fy0) * per
                     val cov = max(1f - sm(wt * 0.5f, wt * 0.5f + 0.9f, dxw), 1f - sm(wt * 0.5f, wt * 0.5f + 0.9f, dyw))
                     var s = src[qi]
@@ -645,6 +658,7 @@ fun GenReg.thirteenthFxB() {
             }
         },
         clip = false,
+        colors = listOf(col("wire", "Wire", 0xFF2A2A2A)),
     )
     fx(
         ModType.SPLIT_DIOPTER, "Split diopter", F,
@@ -713,18 +727,19 @@ fun GenReg.thirteenthFxB() {
     fx(
         ModType.SMUDGED_SCREEN, "Smudged screen", F,
         "Fingerprint whorls and swipe smears on the glass that light up where the picture behind them is bright.",
-        listOf(amount(def = 0.6f), n("prints", "Fingerprints", 0, 8, 3, TrackHint.PLAIN), n("swipes", "Swipe smears", 0, 6, 2, TrackHint.PLAIN), speed("Light moves", 0, 4, 1), seed()),
+        listOf(amount(def = 0.6f), n("prints", "Fingerprints", 0, 8, 3, TrackHint.PLAIN), n("swipes", "Swipe smears", 0, 6, 2, TrackHint.PLAIN), speed("Light moves", 0, 4, 1), seed(),
+            f("size", "Fingerprint size", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { k -> k("prints") > 0f }), f("ridge", "Ridge spacing", 0.4f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
             if (amt <= 0f) return@pass null
             val r = scr(); val mn = min(r.width(), r.height()); val np = i("prints"); val nw = i("swipes")
             val px = FloatArray(np) { r.left + (0.15f + 0.7f * hash(it, 1)) * r.width() }; val py = FloatArray(np) { r.top + (0.15f + 0.7f * hash(it, 2)) * r.height() }
-            val pr = FloatArray(np) { mn * (0.07f + 0.04f * hash(it, 3)) }; val pc = FloatArray(np) { cos(hash(it, 4) * PIF) }; val ps = FloatArray(np) { sin(hash(it, 4) * PIF) }
+            val pr = FloatArray(np) { mn * (0.07f + 0.04f * hash(it, 3)) * p("size") }; val pc = FloatArray(np) { cos(hash(it, 4) * PIF) }; val ps = FloatArray(np) { sin(hash(it, 4) * PIF) }
             val wx = FloatArray(nw) { r.left + hash(it, 5) * r.width() }; val wy = FloatArray(nw) { r.bottom + mn * (0.2f + 0.6f * hash(it, 6)) }
             val wr = FloatArray(nw) { mn * (0.5f + 0.4f * hash(it, 7)) }; val wa = FloatArray(nw) { -PIF * (0.3f + 0.4f * hash(it, 8)) }
-            val sww = mn * 0.06f; val ridge = max(2f, u * 0.006f)
+            val sww = mn * 0.06f; val ridge = max(2f, u * 0.006f * p("ridge"))
             val lp = if (sp == 0) 0.5f else fr(n * t); val lx0 = lerp(r.left - r.width() * 0.3f, r.right + r.width() * 0.3f, lp); val lw0 = r.width() * 0.2f
-            val smudge = 0xFFF2F6FF.toInt()
-            NativePass(NP_SMUDGED_SCREEN, intArrayOf(np, nw, seed), floatArrayOf(amt, sww, ridge, lx0, lw0) + px + py + pr + pc + ps + wx + wy + wr + wa) { src, dst ->
+            val smudge = withA(col("color"), 255)
+            nativeIf(smudge == 0xFFF2F6FF.toInt(), NP_SMUDGED_SCREEN, intArrayOf(np, nw, seed), floatArrayOf(amt, sww, ridge, lx0, lw0) + px + py + pr + pc + ps + wx + wy + wr + wa) { src, dst ->
                 val cs0 = max(4, w / 24); val g = cellGrid(src, cs0)
                 for (y in 0 until h) for (x in 0 until w) {
                     val qi = y * w + x; val s = src[qi]
@@ -753,6 +768,7 @@ fun GenReg.thirteenthFxB() {
             }
         },
         clip = false,
+        colors = listOf(col("color", "Smudges", 0xFFF2F6FF)),
     )
     fx(
         ModType.BURN_IN, "Screen burn-in", F,

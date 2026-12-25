@@ -470,9 +470,10 @@ half4 main(float2 p) {
         float k = (v - A.z) / max(0.02, 1.0 - A.z);
         float tw = sp == 0.0 ? 1.0 : 0.75 + 0.25 * sin(T * (abs(sp) * t + ghash(c.x, c.y, 1.0)));
         d /= A.y * (0.6 + 0.6 * k) * tw * ${ROOM};
+        d = float2(d.x * B.x + d.y * B.y, d.y * B.x - d.x * B.y);
         if (max(abs(d.x), abs(d.y)) >= 0.98) continue;
         float a = clamp(amt * 0.45 * k * tw, 0.0, 1.0) * float(content.eval(float2(wh.x * 2.0, 0.0) + (d * 0.5 + 0.5) * $STAMP.0).a);
-        o = float4(mix(cc.rgb, float3(1.0), 0.3) * a, a) + o * (1.0 - a);
+        o = float4(mix(cc.rgb, float3(1.0), B.z) * a, a) + o * (1.0 - a);
     }
     if (o.a <= 0.002) return half4(s);
     float a = max(s.a, o.a);
@@ -489,6 +490,8 @@ half4 main(float2 p) {
                     0 -> g.heart(path, m, m, r * 0.7f)
                     1 -> g.star(path, m, m, r, 5, 0.45f)
                     2 -> for (i in 0..5) { val a = TAU * i / 6f + TAU / 12f; val px = m + cos(a) * r; val py = m + sin(a) * r; if (i == 0) path.moveTo(px, py) else path.lineTo(px, py) }
+                    4 -> { path.moveTo(m, m - r); path.lineTo(m + r * 0.72f, m); path.lineTo(m, m + r); path.lineTo(m - r * 0.72f, m) }
+                    5 -> { path.addCircle(m, m, r, Path.Direction.CW); path.addCircle(m, m, r * 0.6f, Path.Direction.CCW) }
                     else -> path.addCircle(m, m, r, Path.Direction.CW)
                 }
                 path.close()
@@ -861,7 +864,7 @@ float lines(float x, float y, float k) {
         ModType.SHAPED_BOKEH -> if (g.h < STAMP) null else {
             if (g.amt <= 0f) throw Nothing()
             val cell = max(4, (g.u * 0.04f).toInt()); val size = (0.015f + g.p("size") * 0.05f) * g.u
-            val r = Run(st, g) { f4("A", cell.toFloat(), size, g.p("threshold")) }
+            val r = Run(st, g) { f4("A", cell.toFloat(), size, g.p("threshold")); val ta = g.p("angle") * PIF / 180f; f4("B", cos(ta), sin(ta), g.p("white")) }
             r.w = g.w * 2 + STAMP
             r.sheet = st.sheet(r.w, g.h) { c -> r.put(c, g.ctx.layer, 0); c.drawBitmap(stamp(g, g.i("shape")), g.w * 2f, 0f, null) }
             r.pass(CELLS); r.pass(SHAPED_BOKEH); r.sheet
