@@ -24,6 +24,20 @@ object Buffers {
     /** What Buffer read nodes on this thread give now, by name. Null = not a frame with buffers. */
     val reading = ThreadLocal<Map<String, Bitmap>?>()
 
+    /**
+     * Who runs the passes: told how far they are (0 to 1, then -1 when it stops), and asked before
+     * each frame whether they are still of use.
+     */
+    class Watch(val wanted: () -> Boolean, val progress: (Float) -> Unit)
+
+    /** [doc] without what moving its nodes about changes: buffers of the same one are the same. */
+    fun picture(doc: AnimDoc): AnimDoc {
+        fun plain(el: Element) = if (el.mods.all { it.graph == null }) el else el.copy(
+            mods = el.mods.map { m -> m.graph?.let { g -> m.copy(graph = g.copy(nodes = g.nodes.map { it.copy(x = 0f, y = 0f, collapsed = false) })) } ?: m },
+        )
+        return doc.copy(elements = doc.elements.map(::plain), camera = plain(doc.camera))
+    }
+
     /** One element (or the camera) with only what makes the image of one Buffer write of it. */
     class Write(val name: String, val el: Element)
 
@@ -92,7 +106,7 @@ object Buffers {
         if (!used(doc)) return block()
         val n = doc.output.frames.coerceAtLeast(1)
         val i = Math.floorMod(Math.round(t * n), n)
-        val store = synchronized(stores) { stores.getOrPut(Key(doc, renderer.size, cameraView, (src as? StickerCache)?.generation ?: 0)) { Store(n) } }
+        val store = synchronized(stores) { stores.getOrPut(Key(picture(doc), renderer.size, cameraView, (src as? StickerCache)?.generation ?: 0)) { Store(n) } }
         var read = store.read
         if (read == null && !renderer.draftBuffers) read = synchronized(store) { store.read ?: run(renderer, src, doc, n, cameraView).also { store.read = it } }
         val now = read?.get(i) ?: store.draft[Math.floorMod(i - 1, n)].orEmpty()
@@ -110,13 +124,18 @@ object Buffers {
         val r = renderer.forBuffers()
         var state = emptyMap<String, Bitmap>()
         val read = arrayOfNulls<Map<String, Bitmap>>(n)
+        val watch = renderer.buffersWatch
         try {
             for (k in 0 until 2 * n - 1) {
+                if (watch != null) {
+                    if (!watch.wanted()) throw java.util.concurrent.CancellationException("the scene changed")
+                    watch.progress(k / (2f * n - 1))
+                }
                 if (k >= n) read[k - n] = state
                 reading.set(state)
                 state = state + r.bufferPass(src, doc, (k % n) / n.toFloat(), cameraView)
             }
-        } finally { reading.set(null) }
+        } finally { reading.set(null); watch?.progress(-1f) }
         read[n - 1] = state
         @Suppress("UNCHECKED_CAST")
         return read as Array<Map<String, Bitmap>>

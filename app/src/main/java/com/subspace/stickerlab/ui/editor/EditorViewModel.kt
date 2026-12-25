@@ -379,6 +379,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val _cachedFrames = MutableStateFlow(BooleanArray(0))
     /** Which preview frames are rendered (cached) already, one flag per frame (shown on the timeline). */
     val cachedFrames: StateFlow<BooleanArray> = _cachedFrames.asStateFlow()
+
+    /** How far the Buffer nodes' passes are (0 to 1), before which no frame can be kept; -1 = none running. */
+    private val _buffering = MutableStateFlow(-1f)
+    val buffering: StateFlow<Float> = _buffering.asStateFlow()
     private val _playing = MutableStateFlow(true)
     val playing: StateFlow<Boolean> = _playing.asStateFlow()
     private val _blendFrame = MutableStateFlow<Int?>(null)
@@ -3878,6 +3882,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val from = _index.value
             val next = AtomicInteger(0)
             val workers = aheadRenderers(previewSize(fc.doc))
+            watchBuffers(workers, fc)
             coroutineScope {
                 for (r in workers) launch {
                     while (isActive && frameCache === fc) {
@@ -3948,6 +3953,25 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * [workers]' Buffer passes show how far they are, and stop once what is shown has other buffers
+     * than [fc]'s (an edit; not nodes only moved about).
+     */
+    private fun watchBuffers(workers: List<FrameRenderer>, fc: FrameCache) {
+        var seen: FrameCache = fc
+        var same = true
+        val wanted = {
+            val now = frameCache
+            if (now !== seen) {
+                seen = now ?: fc
+                same = now != null && com.subspace.stickerlab.anim.Buffers.picture(now.doc) == com.subspace.stickerlab.anim.Buffers.picture(fc.doc)
+            }
+            same && now != null
+        }
+        val watch = com.subspace.stickerlab.anim.Buffers.Watch(wanted) { _buffering.value = it }
+        for (r in workers) r.buffersWatch = watch
+    }
+
+    /**
      * Loops too long to keep whole: the workers keep the [FrameCache.window] frames after the
      * playhead rendered, nearest first, as long as [fc] is shown. Playback then only picks up
      * finished frames instead of waiting for each one to be drawn; when the window is full they
@@ -3955,7 +3979,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun fillWindow(fc: FrameCache, window: Int = fc.window, go: () -> Boolean = { true }) = coroutineScope {
         val n = fc.n
-        for (r in aheadRenderers(previewSize(fc.doc))) launch {
+        val workers = aheadRenderers(previewSize(fc.doc))
+        watchBuffers(workers, fc)
+        for (r in workers) launch {
             while (isActive && frameCache === fc && go()) {
                 awaitAhead()
                 if (frameCache !== fc) break

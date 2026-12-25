@@ -875,6 +875,9 @@ class FrameRenderer(
     /** The live preview: does not wait for the Buffer passes ([Buffers]), draws with what there is. */
     var draftBuffers = false
 
+    /** Told how far the Buffer passes this renderer runs are, and asked if they are still of use. */
+    var buffersWatch: Buffers.Watch? = null
+
     /**
      * [el] is drawn as a [ShaderChain] first (on the GPU): a Background (no old pattern of its
      * own) always, a sticker / text / shape without moving letters in [chainMode], with effects; not when its effects

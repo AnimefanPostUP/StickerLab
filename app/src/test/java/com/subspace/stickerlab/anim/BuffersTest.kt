@@ -152,4 +152,25 @@ class BuffersTest {
             assertTrue("speed of frame $i: ${Color.green(col)}", Color.green(col) > 5)
         }
     }
+
+    @Test fun thePassesTellHowFarAndStopWhenNotWanted() {
+        val d = doc(listOf(fx(trail)))
+        val seen = ArrayList<Float>()
+        val stopping = FrameRenderer(n, allowGpu = false).also { it.buffersWatch = Buffers.Watch({ seen.size < 3 }, { p -> seen.add(p) }) }
+        assertTrue(runCatching { shot(d, 0, stopping) }.exceptionOrNull() is java.util.concurrent.CancellationException)
+        assertEquals(-1f, seen.last(), 0f)
+        seen.clear()
+        val r = FrameRenderer(n, allowGpu = false).also { it.buffersWatch = Buffers.Watch({ true }, { p -> seen.add(p) }) }
+        shot(d, 0, r)
+        assertEquals(2 * frames, seen.size)
+        assertTrue(seen.dropLast(1).zipWithNext().all { (a, b) -> b > a })
+    }
+
+    @Test fun movingANodeKeepsTheBuffers() {
+        val mod = fx(trail)
+        shot(doc(listOf(mod)), 0)
+        val moved = trail.copy(nodes = trail.nodes.map { it.copy(x = it.x + 40f, collapsed = true) })
+        shot(doc(listOf(mod.copy(graph = moved))), 1, FrameRenderer(n, allowGpu = false).also { it.draftBuffers = true })
+        assertTrue(!Buffers.draftDrawn)
+    }
 }

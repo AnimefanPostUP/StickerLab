@@ -231,6 +231,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val nodeThumbs = vm.nodeThumbs.collectAsStateWithLifecycle()
     val indexState = vm.index.collectAsStateWithLifecycle()
     val cachedState = vm.cachedFrames.collectAsStateWithLifecycle()
+    val buffering = vm.buffering.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
     val renderingState = vm.rendering.collectAsStateWithLifecycle()
     val prefs by vm.appPrefs.settings.collectAsStateWithLifecycle()
@@ -785,7 +786,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 // timeline: play / pause, scrub through the frames
                 LiveScope {
                     Timeline(
-                        playing = playing, index = indexState.value, frames = doc.output.frames, cached = cachedState.value,
+                        playing = playing, index = indexState.value, frames = doc.output.frames, cached = cachedState.value, buffering = buffering.value,
                         onPlay = vm::setPlaying, onSeek = vm::seek,
                         // a thin line in the layout; what takes the finger reaches further up, over the preview
                         modifier = Modifier.fillMaxWidth().onGloballyPositioned { timelineBottom = it.boundsInRoot().bottom }
@@ -1645,6 +1646,8 @@ private fun Timeline(
     index: Int,
     frames: Int,
     cached: BooleanArray,
+    /** The Buffer passes run before frames can be cached: how far (0 to 1); -1 = none. */
+    buffering: Float,
     onPlay: (Boolean) -> Unit,
     onSeek: (Int) -> Unit,
     modifier: Modifier,
@@ -1687,6 +1690,8 @@ private fun Timeline(
                 while (j < n && cached[j]) j++
                 drawRect(Color(0xFFFFD600).copy(alpha = 0.6f), Offset(size.width * start / n, y + h / 2), Size(size.width * (j - start) / n, h))
             }
+            // before any of them: the Buffer passes, in purple
+            if (buffering >= 0f) drawRect(Color(0xFFAB47BC), Offset(0f, y + h / 2), Size(size.width * buffering, h * 2))
             drawCircle(accent, 5.dp.toPx(), Offset(x, y))
         }
         Box(Modifier.width(48.dp).height(TIMELINE_H.dp), contentAlignment = Alignment.Center) {
