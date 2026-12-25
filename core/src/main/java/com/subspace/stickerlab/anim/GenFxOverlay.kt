@@ -169,7 +169,7 @@ fun GenReg.overlayFx() {
                 val q = if (run) fr(sp * t + hash(k, 2)) else 0f
                 val x = fr0.left + hash(k, 3) * fr0.width()
                 val y = fr0.top + fr(hash(k, 4) + q * q) * fr0.height()
-                if (run && q > 0.05f && trail > 0f) { stroke(p, 0x40FFFFFF, r * 0.6f); c.drawLine(x, y - q * q * fr0.height() * 0.6f * trail, x, y, p) }
+                if (run && q > 0.05f && trail > 0f && !ownTrail(c, 8, r, 0xA0FFFFFF.toInt()) { f, o -> o.set(x, y - q * q * fr0.height() * 0.6f * trail * f) }) { stroke(p, 0x40FFFFFF, r * 0.6f); c.drawLine(x, y - q * q * fr0.height() * 0.6f * trail, x, y, p) }
                 fill(p, tint)
                 if (long == 1f) c.drawCircle(x, y, r, p) else c.drawOval(x - r, y - r * long, x + r, y + r * long, p)
                 stroke(p, 0x70FFFFFF, max(1f, r * 0.12f)); c.drawArc(x - r, y - r * long, x + r, y + r * long, 20f, 120f, false, p)
@@ -339,6 +339,7 @@ fun GenReg.overlayFx() {
                     }
                     val x = bx + ux * rr; val y = by + uy * rr + q * q * r0 * gravity
                     val dot = u * 0.004f * (0.4f + a) * big
+                    ownTrail(c, 6, dot * 2.5f, p.color) { f, o -> o.set(bx + (x - bx) * (1f - 0.45f * f), by + (y - by) * (1f - 0.45f * f)) }
                     when (shape) {
                         1, 2 -> { MarkShapes.path(path, if (shape == 1) MarkShapes.STAR else MarkShapes.HEART, x, y, dot * 3f); c.drawPath(path, p) }
                         3 -> {
@@ -401,13 +402,16 @@ fun GenReg.overlayFx() {
             ch("dir", "Direction", 0, "To the right", "To the left"), f("swoop", "Swoop", 0f, 4f, 1f, TrackHint.HEIGHT, "×%.2f"), f("trail", "Flight trail", 0f, 1f, 0f)),
         draw { c, p ->
             val fr0 = frame; val s = (0.02f + p("size") * 0.05f) * u
-            val left = i("dir") == 1; val swoop = p("swoop"); val trail = p("trail")
+            val left = i("dir") == 1; val swoop = p("swoop"); val trail = if (trailPicked && p("trail") == 0f) 0.5f else p("trail")
             for (k in 0 until i("count")) {
                 val q = fr(sp * t + hash(k, 1))
                 val x = fr0.left - s * 2 + (if (left) 1f - q else q) * (fr0.width() + s * 4)
                 val ph = TAU * (2 * q + hash(k, 3))
                 val y = fr0.top + (0.2f + 0.6f * hash(k, 2)) * fr0.height() + s * 2f * swoop * sin(ph)
-                if (trail > 0f) {
+                if (trail > 0f && !ownTrail(c, 24, s * 0.6f, 0xE0FFFFFF.toInt()) { f, o ->
+                        val back = q - f * trail * 0.3f
+                        o.set(fr0.left - s * 2 + (if (left) 1f - back else back) * (fr0.width() + s * 4), fr0.top + (0.2f + 0.6f * hash(k, 2)) * fr0.height() + s * 2f * swoop * sin(TAU * (2 * back + hash(k, 3))))
+                    }) {
                     // dashes where the plane has just been
                     stroke(p, 0xB0FFFFFF.toInt(), max(1f, s * 0.08f))
                     for (j in 1..(trail * 10f).toInt()) {
@@ -583,9 +587,11 @@ fun GenReg.overlayFx() {
                 val e = q * 2f
                 val sx = fr0.left + hash(k, 2) * fr0.width() - dx * span * 0.4f; val sy = fr0.top + hash(k, 3) * fr0.height() * 0.6f - dy * span * 0.4f
                 val x = sx + dx * span * e; val y = sy + dy * span * e
+                if (!ownTrail(c, 6, u * 0.016f * thick, cc) { f, o -> o.set(x - dx * len * f, y - dy * len * f) }) {
                 p.reset(); p.isAntiAlias = true; p.strokeCap = Paint.Cap.ROUND; p.style = Paint.Style.STROKE; p.strokeWidth = u * 0.006f * thick
                 p.shader = android.graphics.LinearGradient(x, y, x - dx * len, y - dy * len, cc, withA(cc, 0), Shader.TileMode.CLAMP)
                 c.drawLine(x, y, x - dx * len, y - dy * len, p); p.shader = null
+                }
                 fill(p, col("color2"))
                 if (head == 0) c.drawCircle(x, y, u * 0.006f * thick, p)
                 else {

@@ -709,7 +709,8 @@ object TextFx {
         for ((k, sp) in deco.sparkles.withIndex()) {
             val x = sp[0]; val y = sp[1]; val r = sp[2]
             path.reset()
-            when (deco.sparkleShape) {
+            val own = com.subspace.stickerlab.data.ParamPick.of(deco.sparkleShape.toFloat())
+            if (own != null) OwnShape.path(path, own, x, y, r) else when (deco.sparkleShape) {
                 1 -> MarkShapes.path(path, MarkShapes.STAR, x, y, r)
                 2 -> path.addCircle(x, y, r * 0.55f, android.graphics.Path.Direction.CW)
                 3 -> MarkShapes.path(path, MarkShapes.HEART, x, y, r)

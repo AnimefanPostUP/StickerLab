@@ -149,6 +149,7 @@ fun ParamControl(
             com.subspace.stickerlab.ui.common.ChoiceBar(
                 spec.options.indices.toList(), { Math.round(value) == it }, { spec.options[it] },
             ) { onChange(it.toFloat()); onCommit() }
+            PickRow(spec, value, onChange, onCommit)
         }
     }
 }

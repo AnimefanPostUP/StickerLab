@@ -1,0 +1,84 @@
+package com.subspace.stickerlab.data
+
+/** What a choice of an effect can also be picked from besides its own options: a value from [ParamPick.BASE] on is number (value - BASE) there. */
+enum class ParamPick {
+    /** The particles' shapes ([ParticleSpecs.SHAPES]). */
+    SHAPE,
+    /** The particles' trail textures ([com.subspace.stickerlab.anim.TrailTextures]). */
+    TRAIL;
+
+    companion object {
+        const val BASE = 100
+
+        /** The number picked with value [v] of a choice; null = one of its own options. */
+        fun of(v: Float): Int? = Math.round(v).takeIf { it >= BASE }?.let { it - BASE }
+    }
+}
+
+/** The effects whose drawn shapes can be any particle shape, and those whose trails can have a trail texture. */
+object ShapePicks {
+    /** Key of the added "Trail look" of [TRAILS]; option 0 = as the effect draws it. */
+    const val TRAIL_KEY = "trailTex"
+    /** Key of the added shape choice of effects that only have one shape. */
+    const val SHAPE_KEY = "ownShape"
+
+    /**
+     * How an effect draws a picked shape: as its option [via] of the choice [key], with the [mark] ("heart" or "star") that
+     * option draws replaced by the picked shape ([com.subspace.stickerlab.anim.OwnShape]). [mark] "" = the effect knows picked values itself.
+     */
+    class Pick(val key: String, val mark: String, val via: Int)
+
+    private val HEARTS = listOf(
+        "shape" to "CONFETTI BOKEH_LIGHTS GLITTER_RAIN BALLOONS FIREWORKS PULSE_RINGS SPARKLES STARFIELD GLINTS FRECKLES CLOWN_NOSE FAIRY_DUST STAR_RATING FACE_GEMS " +
+            "HOOP_EARRINGS CHOKER BALLOON_STRING HEART_GARLAND SHAPED_BOKEH HEART_EYES LIKE_POPS MORPH_SHAPE DISCO_DOTS GOBO_LIGHT",
+        "head" to "SHOOTING_STARS KEY_PICKUP", "symbol" to "HEARTS HEART_BUBBLE POWER_ORB", "kind" to "WEATHER DIZZY", "tip" to "ANTENNAE CUPID_ARROW",
+        "marks" to "CHALK_STARS", "emblem" to "MEDAL SHIELD_BADGE", "icon" to "LIKE_COUNTER STREAM_ALERT", "flakes" to "SNOW_GLOBE", "face" to "SPINNING_COINS",
+        "bulb" to "FAIRY_STRING", "food" to "PAC_CHASE", "ball" to "PONG_RALLY", "mark" to "PLATFORM_COINS",
+    )
+    private val STARS = listOf("shape" to "NEON_DUST GLITTER_BOMB CONFETTI_CANNONS CONFETTI_BURST SAKURA_PETALS MIRROR_BALL")
+    private const val ONLY_HEARTS = "HEART_ORBIT DOODLE_HEARTS HEART_STICKER LOVE_LETTERS KISS_CAM HEART_GLASSES"
+    private const val ONLY_STARS = "WISH_STARS"
+
+    /** Effects with a trail that can be drawn with a trail texture. */
+    val TRAILS: Set<ModType> = types(
+        "SHOOTING_STARS PAPER_PLANES SPARK_SHOWER WISH_STARS SOUL_WISPS PIXIE_TRAILS PLANES_FLYBY LASER_TRACER SPARKLER_LOOPS COMET_ORBIT COMET_PAIR " +
+            "COMET_FLYBY METEOR_SHOWER METEOR_STRIKE FIREWORKS PLANE_SQUADRON LENS_DROPS",
+    )
+
+    private fun types(s: String) = s.split(' ').map { ModType.valueOf(it) }.toSet()
+
+    private val asked: Map<ModType, Pair<String, String>> = buildMap {
+        for ((k, l) in HEARTS) for (t in types(l)) put(t, k to "heart")
+        for ((k, l) in STARS) for (t in types(l)) put(t, k to "star")
+        for (t in types(ONLY_HEARTS)) put(t, SHAPE_KEY to "heart")
+        for (t in types(ONLY_STARS)) put(t, SHAPE_KEY to "star")
+        put(ModType.TEXT_SPARKLE, "shape" to "")
+    }
+
+    private val picks = java.util.concurrent.ConcurrentHashMap<ModType, Pick>()
+
+    /** How [type] takes a picked shape; null = it cannot. */
+    fun of(type: ModType): Pick? {
+        ModSpecs.spec(type)
+        return picks[type]
+    }
+
+    /** [s] with its shape choice open to the particle shapes and its trail to the trail textures. */
+    fun extend(s: ModSpec): ModSpec {
+        var ps = s.params
+        val direct = BorderSets.isBorder(s.type) && ps.any { it.key == "shape" && it.options.firstOrNull() in listOf("Own", "Circle") && it.options.size >= 5 }
+        val (key, mark) = asked[s.type] ?: if (direct) "shape" to "" else (null to "")
+        if (key != null) {
+            if (ps.none { it.key == key }) {
+                require(key == SHAPE_KEY) { "${s.type} has no $key" }
+                ps = ps + ParamSpec(SHAPE_KEY, "Shape", 0f, 0f, 0f, ParamKind.CHOICE, listOf(if (mark == "star") "Star" else "Heart"))
+            }
+            ps = ps.map { if (it.key == key) it.copy(pick = ParamPick.SHAPE) else it }
+            val via = ps.first { it.key == key }.options.indexOfFirst { it.contains(mark, ignoreCase = true) }
+            require(via >= 0) { "${s.type} has no $mark" }
+            picks[s.type] = Pick(key, mark, via)
+        }
+        if (s.type in TRAILS) ps = ps + ParamSpec(TRAIL_KEY, "Trail look", 0f, 0f, 0f, ParamKind.CHOICE, listOf("Its own"), pick = ParamPick.TRAIL)
+        return if (ps === s.params) s else s.copy(params = ps)
+    }
+}

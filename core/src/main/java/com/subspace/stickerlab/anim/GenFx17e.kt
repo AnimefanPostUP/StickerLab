@@ -498,7 +498,7 @@ fun GenReg.seventeenthFxE() {
                 val out = fmin * max(0.1f, 0.06f * p("size")); val x = if (dir > 0) lerp(fl.left - out, fl.right + out, q) else lerp(fl.right + out, fl.left - out, q); val s = fmin * 0.05f * p("size")
                 var tail = if (dir > 0) fl.left - out else fl.right + out; val tl = p("trail"); val tr = col("trailc")
                 if (tl < 1f) tail = if (dir > 0) max(tail, x - fl.width() * tl) else min(tail, x + fl.width() * tl)
-                if (tl > 0f) { linGrad(p, tail, 0f, x, 0f, intArrayOf(withA(tr, 0), withA(tr, 0xCC))); c.drawRect(min(tail, x), y - s * 0.08f, max(tail, x), y + s * 0.08f, p); p.shader = null }
+                if (tl > 0f && !ownTrail(c, 8, s * 0.3f, withA(tr, 0xCC), 0f) { f, o -> o.set(lerp(x, tail, f), y) }) { linGrad(p, tail, 0f, x, 0f, intArrayOf(withA(tr, 0), withA(tr, 0xCC))); c.drawRect(min(tail, x), y - s * 0.08f, max(tail, x), y + s * 0.08f, p); p.shader = null }
                 c.save(); c.translate(x, y); c.scale(dir, 1f)
                 fill(p, col("body")); c.drawRoundRect(-s, -s * 0.12f, s, s * 0.12f, s * 0.12f, s * 0.12f, p)
                 c.drawPath(Path().apply { moveTo(-s * 0.1f, 0f); lineTo(-s * 0.5f, s * 0.6f); lineTo(-s * 0.3f, s * 0.6f); lineTo(s * 0.2f, 0f); close(); moveTo(-s * 0.8f, 0f); lineTo(-s * 1f, -s * 0.4f); lineTo(-s * 0.85f, -s * 0.4f); lineTo(-s * 0.6f, 0f); close() }, p)
@@ -824,8 +824,10 @@ fun GenReg.seventeenthFxE() {
                 val way = if (i("dir") == 0) 1f else -1f; val x = sx + way * q * fl.width() * p("slant"); val y = sy + q * fl.height() * 0.8f; val l = fmin * (0.1f + 0.15f * hash(k, 3))
                 // the trail lies along the way it came
                 val dx = way * l * p("slant"); val dy = l * 0.8f
+                if (!ownTrail(c, 6, fmin * 0.014f, col("trail")) { f, o -> o.set(x - dx * f, y - dy * f) }) {
                 linGrad(p, x - dx, y - dy, x, y, intArrayOf(if (col("trail") == 0xDDFFB04A.toInt()) 0x00FF7A2A else col("trail") and 0xFFFFFF, col("trail")))
                 c.drawPath(Path().apply { moveTo(x, y); lineTo(x - dx - way * fmin * 0.006f, y - dy + fmin * 0.006f); lineTo(x - dx + way * fmin * 0.006f, y - dy - fmin * 0.006f); close() }, p); p.shader = null
+                }
                 puff(c, p, x, y, fmin * 0.015f, 0xFFFFE6A0.toInt(), 0.9f)
             }
             true

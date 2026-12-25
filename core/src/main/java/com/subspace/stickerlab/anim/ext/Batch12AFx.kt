@@ -399,7 +399,8 @@ internal fun GenReg.batch12AFx() {
                 for (dx in -copies..copies) for (dy in -copies..copies) {
                     val x = bx + dx * f.width(); val y = by + dy * f.height()
                     if (x < f.left - s * 4 || x > f.right + s * 4 || y < f.top - s * 2 || y > f.bottom + s * 2) continue
-                    if (p("trail") > 0.5f) for (d in 1..6) {
+                    val drawn = p("trail") > 0.5f && ownTrail(c, 8, s * 0.3f, col("color")) { g, o -> val d = s * (0.4f + 1.6f * g); o.set(x - dir * d, y - dir * d * slope) }
+                    if (p("trail") > 0.5f && !drawn) for (d in 1..6) {
                         fill(p, withA(col("color"), 200 - d * 28))
                         c.drawCircle(x - dir * (s * 0.5f + d * s * 0.22f), y - dir * (s * 0.5f + d * s * 0.22f) * slope, max(1f, s * 0.035f), p)
                     }

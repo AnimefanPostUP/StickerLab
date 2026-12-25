@@ -139,6 +139,11 @@ internal fun GenReg.batch11AFx() {
                 val tilt = TAU * hash(k, 1); val ph = hash(k, 2)
                 val rx = e * (0.48f + 0.2f * hash(k, 3)) * p("reach"); val ry = e * (0.16f + 0.22f * hash(k, 4)) * p("reach")
                 val ca = cos(tilt); val sa = sin(tilt)
+                val drawn = ownTrail(c, steps, max(3f, e * 0.05f), fade(cc, op)) { f, o ->
+                    val a = TAU * (way * (t - span * f) + ph)
+                    val lx = cos(a) * rx; val ly = sin(a) * ry + sin(3f * a) * e * 0.05f
+                    o.set(at.x + lx * ca - ly * sa, at.y + lx * sa + ly * ca)
+                }
                 for (j in steps downTo 0) {
                     val tt = t - span * j / steps
                     val a = TAU * (way * tt + ph)
@@ -150,8 +155,10 @@ internal fun GenReg.batch11AFx() {
                         fill(p, fade(-1, op)); c.drawCircle(x, y, max(1.5f, e * 0.018f), p)
                         star(path, x, y, max(3f, e * 0.065f), 4, 0.15f, 0f); c.drawPath(path, p)
                     } else {
-                        fill(p, fade(cc, 0.3f * g * op)); c.drawCircle(x, y, max(2f, e * 0.04f * g), p)
-                        fill(p, fade(mix(cc, -1, 0.4f), min(1f, 1.3f * g) * op)); c.drawCircle(x, y, max(1f, e * 0.022f * g), p)
+                        if (!drawn) {
+                            fill(p, fade(cc, 0.3f * g * op)); c.drawCircle(x, y, max(2f, e * 0.04f * g), p)
+                            fill(p, fade(mix(cc, -1, 0.4f), min(1f, 1.3f * g) * op)); c.drawCircle(x, y, max(1f, e * 0.022f * g), p)
+                        }
                         // glitter shaken off the tail
                         if (!glitter) continue
                         val h1 = hash(k, j, 5); val tw = 0.5f + 0.5f * sin(TAU * (6f * t + h1))

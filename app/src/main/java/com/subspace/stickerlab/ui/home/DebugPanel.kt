@@ -265,8 +265,29 @@ private object DebugRun {
         val heat = context.getSystemService(PowerManager::class.java)?.currentThermalStatus ?: -1
         return "Sticker Lab $app, build ${build(context)}, ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (${android.os.Build.SOC_MODEL}), Android ${android.os.Build.VERSION.RELEASE}\n" +
             "cores ${Runtime.getRuntime().availableProcessors()}, GPU ${GpuFx.available}${GpuFx.failReason?.let { " ($it)" } ?: ""}, " +
-            "native ${NativeCore.available}, layer cache ${LayerCache.available}, heat $heat"
+            "native ${NativeCore.available}, layer cache ${LayerCache.available}, heat $heat" +
+            lastEnds(context)
     }
+
+    /** Why the app's last runs ended, as Android noted it (a line "did not finish" alone does not say whether it crashed or was updated). */
+    private fun lastEnds(context: Context): String = runCatching {
+        val all = context.getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 4)
+        val at = java.text.SimpleDateFormat("dd.MM. HH:mm", java.util.Locale.ROOT)
+        all.joinToString("") { e ->
+            val why = when (e.reason) {
+                android.app.ApplicationExitInfo.REASON_CRASH -> "crash"
+                android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "crash in native code or the graphics driver"
+                android.app.ApplicationExitInfo.REASON_ANR -> "did not respond"
+                android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "out of memory"
+                android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "used too much of the phone"
+                android.app.ApplicationExitInfo.REASON_SIGNALED -> "killed (signal ${e.status})"
+                android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "closed by the user or updated"
+                android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "closed itself"
+                else -> "reason ${e.reason}"
+            }
+            "\nended ${at.format(java.util.Date(e.timestamp))}: $why${e.description?.let { " (${it.take(80)})" }.orEmpty()}, ${e.rss / 1024} MB"
+        }
+    }.getOrDefault("")
 
     /** The sections in their order, those that have lines (effects slowest first). */
     fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, SHORTCUTS, GPU_FX, DIFFS, PROJECTS, COSTS, BENCH, NODES, EFFECTS).mapNotNull { title ->

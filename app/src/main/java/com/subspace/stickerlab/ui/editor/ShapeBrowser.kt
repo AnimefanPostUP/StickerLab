@@ -1,0 +1,129 @@
+package com.subspace.stickerlab.ui.editor
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.anim.TrailTextures
+import com.subspace.stickerlab.data.ParamPick
+import com.subspace.stickerlab.data.ParamSpec
+import com.subspace.stickerlab.data.ParticleSpecs
+import com.subspace.stickerlab.ui.common.HoverPanel
+
+/** One setting that is being picked from the particles' shapes or trails: [set] tries number n (null = back to what was there), [commit] keeps it. */
+internal class ShapeAsk(val title: String, val pick: ParamPick, val was: Int?, val set: (Int?) -> Unit, val commit: () -> Unit)
+
+/** The editor's particle shape browser, for any setting to open. */
+internal class ShapeBrowser {
+    var ask by mutableStateOf<ShapeAsk?>(null)
+        private set
+
+    fun open(a: ShapeAsk) { finish(true); ask = a }
+
+    fun finish(keep: Boolean) {
+        val a = ask ?: return
+        ask = null
+        if (!keep) a.set(null)
+        a.commit()
+    }
+}
+
+/** null = none here (a dialog instead). */
+internal val LocalShapeBrowser = staticCompositionLocalOf<ShapeBrowser?> { null }
+
+private fun nameOf(pick: ParamPick, id: Int) = (if (pick == ParamPick.SHAPE) ParticleSpecs.SHAPES else TrailTextures.names).getOrElse(id) { "?" }
+
+@Composable
+private fun PickGrid(pick: ParamPick, cur: Int, was: Int?, columns: Int, onPick: (Int) -> Unit) =
+    if (pick == ParamPick.SHAPE) ParticleShapeGrid(cur, was, columns, sticker = false, onPick) else TrailTextureGrid(cur, was, columns, onPick)
+
+/** The browser as a panel, like the one of the particles: a tap tries, ✓ or closing keeps, ✕ puts back what was there. */
+@Composable
+internal fun ShapeBrowserPanel(browser: ShapeBrowser, columns: Int, onColumns: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val ask = browser.ask
+    // (its content stays while it slides away)
+    var last by remember { mutableStateOf<ShapeAsk?>(null) }
+    if (ask != null) last = ask
+    HoverPanel(
+        visible = ask != null, onClose = { browser.finish(true) }, onCancel = { browser.finish(false) }, modifier = modifier,
+        header = {
+            Text(last?.title.orEmpty(), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            ColumnsButton(columns, onColumns)
+        },
+    ) {
+        val a = last ?: return@HoverPanel
+        var cur by remember(a) { mutableIntStateOf(a.was ?: -1) }
+        PickGrid(a.pick, cur, a.was, columns) { id -> if (id == cur) browser.finish(true) else { cur = id; a.set(id) } }
+        Hint("Tap to try it on the effect (orange); tap it again or ✓ to keep it, ✕ to go back to what you had.")
+    }
+}
+
+/** A button that shows what is picked ([cur]; null = nothing) and opens the browser. */
+@Composable
+internal fun PickRow(title: String, pick: ParamPick, cur: Int?, onOpen: () -> Unit = {}, onSet: (Int?) -> Unit, onCommit: () -> Unit) {
+    val browser = LocalShapeBrowser.current
+    // the setting as it is by then: other values of the effect may change while the browser is open
+    val set by rememberUpdatedState(onSet); val commit by rememberUpdatedState(onCommit)
+    var mine by remember { mutableStateOf<ShapeAsk?>(null) }
+    var dialog by remember { mutableStateOf(false) }
+    DisposableEffect(browser) { onDispose { if (mine != null && browser?.ask === mine) browser?.finish(true) } }
+    val on = cur != null
+    val ink = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    Row(
+        Modifier.fillMaxWidth().padding(top = 3.dp).clip(RoundedCornerShape(8.dp))
+            .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable {
+                onOpen()
+                if (browser == null) dialog = true
+                else ShapeAsk(title, pick, cur, { set(it) }, { commit() }).let { mine = it; browser.open(it) }
+            }.padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (cur != null && pick == ParamPick.SHAPE) Image(shapeImage(cur), null, Modifier.padding(end = 8.dp).size(18.dp), colorFilter = ColorFilter.tint(ink))
+        Text(if (cur != null) nameOf(pick, cur) + " ▾" else if (pick == ParamPick.SHAPE) "Particle shapes…" else "Particle trails…", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = ink)
+    }
+    if (dialog) AlertDialog(
+        onDismissRequest = { dialog = false }, confirmButton = { TextButton({ dialog = false }) { Text("Close") } }, title = { Text(title, fontSize = 16.sp) },
+        text = { Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) { PickGrid(pick, cur ?: -1, cur, 4) { set(it); commit(); dialog = false } } },
+    )
+}
+
+/** Under a choice that also takes particle shapes or trails ([ParamSpec.pick]). */
+@Composable
+internal fun PickRow(spec: ParamSpec, value: Float, onChange: (Float) -> Unit, onCommit: () -> Unit) {
+    val pick = spec.pick ?: return
+    // (before the first try: what ✕ goes back to)
+    val from = remember { floatArrayOf(value) }
+    PickRow(
+        spec.label, pick, ParamPick.of(value), onOpen = { from[0] = value },
+        onSet = { id -> onChange(if (id == null) from[0] else (ParamPick.BASE + id).toFloat()) }, onCommit = onCommit,
+    )
+}

@@ -407,7 +407,8 @@ abstract class Effects(val w: Int, val h: Int) {
     } else ctx
 
     /** Applies [mods] to [ctx]'s layer, in order; returns the finished layer. */
-    fun apply(mods: List<VisualMod>, ctx: ModContext): Layer {
+    fun apply(mods0: List<VisualMod>, ctx: ModContext): Layer {
+        val mods = OwnShape.ready(mods0)
         var cur = ctx
         var next0 = 0
         // what an effect reads past the frame, the ones before it draw ([SampleReach]); only where
@@ -429,7 +430,7 @@ abstract class Effects(val w: Int, val h: Int) {
             // and its time offset (later in the loop)
             val mc = ownTime(m, cur)
             val t0 = System.nanoTime()
-            val o = runCatching { drawInView(m, mc, rc) }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
+            val o = runCatching { OwnShape.during(m) { drawInView(m, mc, rc) } }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
             if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); debugFx.get()?.invoke(m, System.nanoTime() - t0); continue }
             // a border draws the element itself (cut to its edge) and applies its blend to the border alone
             val blend = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) ModBlend.REPLACE else m.blend
@@ -2570,6 +2571,7 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
 /** Shapes for particles and overlays. */
 object Shapes {
     fun heart(path: Path, x: Float, y: Float, s: Float) {
+        if (OwnShape.instead("heart", path, x, y, s)) return
         path.reset()
         path.moveTo(x, y + s * 0.9f)
         path.cubicTo(x - s * 1.3f, y + s * 0.1f, x - s * 0.9f, y - s * 1.0f, x, y - s * 0.35f)
@@ -2578,6 +2580,7 @@ object Shapes {
     }
 
     fun star(path: Path, x: Float, y: Float, r: Float, points: Int = 5, inner: Float = 0.45f) {
+        if (OwnShape.instead("star", path, x, y, r)) return
         path.reset()
         for (i in 0 until points * 2) {
             val rr = if (i % 2 == 0) r else r * inner

@@ -500,8 +500,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
 
     // typing into a panel's field happens in a box right above the keyboard (it covers the panels)
     val typing = remember { com.subspace.stickerlab.ui.common.TypingHost() }
+    // the particles' shapes and trails, for effects (their shape and trail settings open it)
+    val shapeBrowser = remember { ShapeBrowser() }
     androidx.compose.runtime.CompositionLocalProvider(
         com.subspace.stickerlab.ui.common.LocalTypingHost provides typing,
+        LocalShapeBrowser provides shapeBrowser,
         // the blend menus stay under the picture (over the timeline is fine), wherever the node editor has pushed it
         com.subspace.stickerlab.ui.common.LocalMenuTop provides remember(landscape) {
             // (landscape: beside the picture, so as high as they like)
@@ -1364,6 +1367,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     modifier = panelPlace,
                 )
             }
+            ShapeBrowserPanel(shapeBrowser, prefs.pickerColumns, columnsSetter, panelPlace)
+            androidx.activity.compose.BackHandler(enabled = shapeBrowser.ask != null) { shapeBrowser.finish(false) }
             // over the node editor (opened from the top bar while it is open)
             HoverPanel(
                 visible = settingsOpen,

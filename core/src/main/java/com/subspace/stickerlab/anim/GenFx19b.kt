@@ -667,7 +667,8 @@ fun GenReg.laserFx() {
                 }
             }
             val head = fr(sp * t); val dir = if (sp < 0) -1f else 1f
-            for (s in 0 until segs) {
+            val drawn = ownTrail(c, segs, bw() * 3.5f, fade(ltHue(rb(), col("color"), head), cl(amt)), 0.4f) { f, o -> val (x0, y0) = at(head - dir * trail * f); o.set(x0, y0) }
+            if (!drawn) for (s in 0 until segs) {
                 val f0 = s.toFloat() / segs; val f1 = (s + 1f) / segs
                 val (x0, y0) = at(head - dir * trail * f0); val (x1, y1) = at(head - dir * trail * f1)
                 ltLaser(c, p, x0, y0, x1, y1, ltHue(rb(), col("color"), head - f0 * trail), amt * (1f - f0), bw() * (1f - 0.6f * f0), add = true)

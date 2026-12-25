@@ -539,7 +539,9 @@ fun GenReg.fifthFx() {
                 val v = L0 * (0.6f + 0.8f * hash(k, 3))
                 val x = src.x + cos(ang) * v * q; val y = src.y + sin(ang) * v * q + gk * q * q
                 val px = src.x + cos(ang) * v * (q - tail); val py = src.y + sin(ang) * v * (q - tail) + gk * (q - tail) * (q - tail)
-                stroke(p, withA(mix(hot, cool, q), ((1f - q) * 255).toInt()), max(1f, u * 0.004f))
+                val sc = withA(mix(hot, cool, q), ((1f - q) * 255).toInt())
+                if (ownTrail(c, 8, max(2f, u * 0.012f), sc) { f, o -> val qq = q - tail * f; o.set(src.x + cos(ang) * v * qq, src.y + sin(ang) * v * qq + gk * qq * qq) }) continue
+                stroke(p, sc, max(1f, u * 0.004f))
                 c.drawLine(px, py, x, y, p)
             }
             true

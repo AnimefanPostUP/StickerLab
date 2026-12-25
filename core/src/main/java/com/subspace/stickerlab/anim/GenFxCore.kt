@@ -348,6 +348,7 @@ class Gx(
     // ---- drawing ----------------------------------------------------------------------------------
 
     fun star(path: Path, x: Float, y: Float, r: Float, points: Int = 5, inner: Float = 0.45f, turn: Float = 0f) {
+        if (OwnShape.instead("star", path, x, y, r, turn)) return
         path.reset()
         for (k in 0 until points * 2) {
             val a = -PIF / 2f + turn + PIF * k / points
@@ -359,6 +360,7 @@ class Gx(
     }
 
     fun heart(path: Path, x: Float, y: Float, s: Float) {
+        if (OwnShape.instead("heart", path, x, y, s)) return
         path.reset()
         path.moveTo(x, y + s * 0.9f)
         path.cubicTo(x - s * 1.4f, y - s * 0.1f, x - s * 0.6f, y - s * 1.1f, x, y - s * 0.35f)

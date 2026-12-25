@@ -264,7 +264,7 @@ fun GenReg.seventeenthFxD() {
             val q = fr(n * t); val way = if (i("dir") == 0) 1f else -1f
             val x = if (way > 0f) lerp(fl.left - fl.width() * 0.2f, fl.right + fl.width() * 0.2f, q) else lerp(fl.right + fl.width() * 0.2f, fl.left - fl.width() * 0.2f, q); val y = lerp(fl.top + fl.height() * 0.2f, fl.top + fl.height() * 0.6f, q)
             val r = fmin * (0.015f + p("size") * 0.04f); val tc = col("tail")
-            for (k in 12 downTo 1) { val f = k / 12f; puff(c, p, x - way * f * fmin * 0.5f, y - f * fmin * 0.15f, r * (1f + f * 3f), tc, 0.25f * (1f - f)) }
+            if (!ownTrail(c, 8, r * 3f, tc, 0f) { f, o -> o.set(x - way * f * fmin * 0.5f, y - f * fmin * 0.15f) }) for (k in 12 downTo 1) { val f = k / 12f; puff(c, p, x - way * f * fmin * 0.5f, y - f * fmin * 0.15f, r * (1f + f * 3f), tc, 0.25f * (1f - f)) }
             puff(c, p, x, y, r * 3f, tc, 0.6f); fill(p, -1); c.drawCircle(x, y, r, p)
             true
         },

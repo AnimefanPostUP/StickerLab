@@ -552,7 +552,11 @@ fun GenReg.overlay1Fx() {
                 val x0 = fr0.left + hash(k, 2) * fr0.width() * 1.2f - fr0.width() * 0.1f
                 val dx = fr0.width() * p("slant"); val dy = fr0.height() + s * 6f
                 val life = sin(PIF * q)
-                for (j in 11 downTo 1) {
+                val drawn = ownTrail(c, 20, s * 1.4f, withA(cc, (220 * life).toInt())) { f, o ->
+                    val qq = q - f * 0.132f * tail
+                    o.set(x0 + qq * dx + s * 0.5f * osc(3, hash(k, 3) + f * 0.55f), fr0.top - s * 3f + qq * dy)
+                }
+                if (!drawn) for (j in 11 downTo 1) {
                     val qq = q - j * 0.012f * tail
                     val x = x0 + qq * dx + s * 0.5f * osc(3, hash(k, 3) + j * 0.05f); val y = fr0.top - s * 3f + qq * dy
                     o1Glow(c, p, x, y, s * (0.3f + 1.2f * (1f - j / 12f)), withA(cc, (150 * life * (1f - j / 12f)).toInt()))
@@ -603,7 +607,11 @@ fun GenReg.overlay1Fx() {
                 val fx1 = 1 + k % 2; val fy1 = 1 + (k + 1) % 2
                 val hx = 0.15f + 0.7f * hash(k, 1); val hy = 0.2f + 0.6f * hash(k, 2)
                 val ph1 = hash(k, 3); val ph2 = hash(k, 4)
-                for (j in 12 downTo 0) {
+                val drawn = ownTrail(c, 24, s * 1.6f, withA(cc, 210)) { f, o ->
+                    val tt = t - f * 0.144f * tail
+                    o.set(fr0.left + fr0.width() * (hx + 0.12f * wander * sin(TAU * (fx1 * n * tt + ph1))), fr0.top + fr0.height() * (hy + 0.1f * wander * sin(TAU * (fy1 * n * tt + ph2))))
+                }
+                for (j in (if (drawn) 0 else 12) downTo 0) {
                     val tt = t - j * 0.012f * tail
                     val x = fr0.left + fr0.width() * (hx + 0.12f * wander * sin(TAU * (fx1 * n * tt + ph1)))
                     val y = fr0.top + fr0.height() * (hy + 0.1f * wander * sin(TAU * (fy1 * n * tt + ph2)))

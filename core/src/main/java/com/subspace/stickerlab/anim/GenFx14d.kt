@@ -317,9 +317,11 @@ fun GenReg.fourteenthFxD() {
             if (q < 0.45f) {
                 val f = sm(0f, 1f, q / 0.45f); val x = lerp(sx, tx, f); val y = lerp(sy, ty, f)
                 val dx = sx - tx; val dy = sy - ty; val dl = max(1f, hypot(dx, dy)); val tl = rad * 1.2f
+                if (!ownTrail(c, 8, ms * 1.6f, hot) { g, o -> o.set(x + dx / dl * tl * g, y + dy / dl * tl * g) }) {
                 linGrad(p, x, y, x + dx / dl * tl, y + dy / dl * tl, intArrayOf(withA(hot, 230), withA(hot, 0)))
                 p.strokeWidth = ms * 1.6f; p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND
                 c.drawLine(x, y, x + dx / dl * tl, y + dy / dl * tl, p); p.shader = null
+                }
                 radGrad(p, x, y, ms * 2.5f, intArrayOf(-1, withA(hot, 200), 0)); c.drawCircle(x, y, ms * 2.5f, p); p.shader = null
             } else {
                 val e = (q - 0.45f) / 0.55f

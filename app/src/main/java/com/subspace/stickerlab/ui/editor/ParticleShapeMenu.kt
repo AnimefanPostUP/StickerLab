@@ -52,7 +52,6 @@ fun ParticleShapePanel(
     var orig by remember { mutableStateOf<Pair<String, Map<String, Float?>>?>(null) }
     if (open && el != null && orig?.first != el.id) orig = el.id to MENU_KEYS.associateWith { el.particles[it] }
     if (!open && orig != null) orig = null
-    val trailImgs = remember { HashMap<Int, ImageBitmap>() }
     fun finish(keep: Boolean) {
         val o = orig
         if (!keep && o != null && o.first == el?.id) {
@@ -75,7 +74,6 @@ fun ParticleShapePanel(
         },
     ) {
         if (el == null) return@HoverPanel
-        val picture = Color(0xFF2E2E38)
         if (tab == 0) {
             val cur = el.particle("shape").roundToInt()
             val was = orig?.second?.get("shape")?.roundToInt()
@@ -88,20 +86,28 @@ fun ParticleShapePanel(
             val on = el.particle("trail") > 0.5f
             val was = orig?.second?.get("trailTex")?.roundToInt() ?: 0
             val wasOn = (orig?.second?.get("trail") ?: 0f) > 0.5f
-            TrailTextures.categories.forEach { (title, ids) ->
-                PickerGroupTitle(title)
-                ColumnGrid(ids, columns) { id ->
-                    val same = id == cur && on
-                    PickerTile(
-                        TrailTextures.defs[id].name + if (same && id == was && wasOn) " ✓" else "", preview = same && !(id == was && wasOn), dim = false, picture = picture,
-                        onClick = { if (same) finish(true) else vm.editSel(live = true) { it.copy(particles = it.particles + ("trailTex" to id.toFloat()) + ("trail" to 1f)) } }, onHold = null,
-                    ) {
-                        val img = trailImgs.getOrPut(id) { TrailTextures.bitmap(id).asImageBitmap() }
-                        Image(img, null, Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 14.dp), contentScale = ContentScale.FillWidth)
-                    }
-                }
+            TrailTextureGrid(if (on) cur else -1, if (wasOn) was else null, columns) { id ->
+                if (id == cur && on) finish(true) else vm.editSel(live = true) { it.copy(particles = it.particles + ("trailTex" to id.toFloat()) + ("trail" to 1f)) }
             }
             Hint("Textures laid along the trail of every particle (the trail turns on when you try one). Length, width and fade are in the Trail settings.")
+        }
+    }
+}
+
+/** All trail textures by category: [cur] is marked, as tried when it is not [was]. */
+@Composable
+internal fun TrailTextureGrid(cur: Int, was: Int?, columns: Int, onPick: (Int) -> Unit) {
+    val images = remember { HashMap<Int, ImageBitmap>() }
+    TrailTextures.categories.forEach { (title, ids) ->
+        PickerGroupTitle(title)
+        ColumnGrid(ids, columns) { id ->
+            PickerTile(
+                TrailTextures.defs[id].name + if (id == cur && id == was) " ✓" else "", preview = id == cur && id != was, dim = false, picture = Color(0xFF2E2E38),
+                onClick = { onPick(id) }, onHold = null,
+            ) {
+                val img = images.getOrPut(id) { TrailTextures.bitmap(id).asImageBitmap() }
+                Image(img, null, Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 14.dp), contentScale = ContentScale.FillWidth)
+            }
         }
     }
 }

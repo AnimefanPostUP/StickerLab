@@ -273,12 +273,13 @@ fun GenReg.batch5BFx() {
             fun py(q: Float) = by + sin(TAU * q) * ry + sin(TAU * q * (lo + 1)) * el * 0.14f * curl
             val wd = max(1f, el * 0.018f) * p("thick")
             val count = 90
+            val drawn = ownTrail(c, count, wd * 3f, fade(cc, amt)) { f, o -> o.set(px(head - len * f), py(head - len * f)) }
             for (k in count downTo 1) {
                 val f = k.toFloat() / count
                 val q0 = head - len * f; val q1 = head - len * (k - 1) / count
                 val life = (1f - f) * (1f - f) * 0.9f + 0.1f * (1f - f)
-                c.drawLine(px(q0), py(q0), px(q1), py(q1), stroke(p, fade(cc, life * amt * 0.35f), wd * 3.5f))
-                c.drawLine(px(q0), py(q0), px(q1), py(q1), stroke(p, fade(mix(cc, -1, 1f - f), life * amt), wd * (1.2f - f * 0.6f)))
+                if (!drawn) c.drawLine(px(q0), py(q0), px(q1), py(q1), stroke(p, fade(cc, life * amt * 0.35f), wd * 3.5f))
+                if (!drawn) c.drawLine(px(q0), py(q0), px(q1), py(q1), stroke(p, fade(mix(cc, -1, 1f - f), life * amt), wd * (1.2f - f * 0.6f)))
                 // sparks that fall off the line
                 val sx = (hash(k, 3) - 0.5f) * el * 0.16f * f; val sy = (hash(k, 4) - 0.5f) * el * 0.12f * f + f * f * el * 0.09f
                 if (hash(k, 5) < 0.55f) c.drawCircle(px(q0) + sx, py(q0) + sy, wd * 0.6f * (1f - f * 0.6f), fill(p, fade(mix(cc, -1, 0.3f), (1f - f) * amt)))

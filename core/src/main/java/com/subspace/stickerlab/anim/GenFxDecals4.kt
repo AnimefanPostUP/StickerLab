@@ -111,7 +111,8 @@ private fun GenReg.aroundDecals4() {
         val nc = i("count"); val fl = p("flat"); val s = p("item"); val step = (if (sp < 0) -0.06f else 0.06f) * p("tail")
         dcTurned(c, p("tilt"), ce.x, ce.y) { for (j in 0 until nc) {
             val off = TAU * j / nc
-            for (k in 0 until 16) {
+            val drawn = ownTrail(c, 32, u * 0.02f * s, cc) { f, o -> val a = TAU * (sp * t) - f * 16f * step + off; o.set(ce.x + cos(a) * r0, ce.y + sin(a) * r0 * fl) }
+            if (!drawn) for (k in 0 until 16) {
                 val a = TAU * (sp * t) - k * step + off; val x = ce.x + cos(a) * r0; val y = ce.y + sin(a) * r0 * fl
                 fill(p, fade(cc, (1f - k / 16f) * 0.7f)); c.drawCircle(x, y, u * 0.012f * (1f - k / 20f) * s, p)
             }

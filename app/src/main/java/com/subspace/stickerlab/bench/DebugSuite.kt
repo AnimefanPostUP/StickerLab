@@ -309,8 +309,9 @@ class DebugSuite(internal val size: Int = 400) {
      * One shortcut of the renderer ([switch] turns it on and off): the frames of [d] must look the
      * same either way; the time per frame of both (the best of ten rounds, taken in turns). [grain]:
      * its random parts fall elsewhere (the GPU's noise is another one), so the average color is compared.
+     * [bySight]: judged like an approximate path (a blur of a smaller picture is rounded a few steps differently).
      */
-    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, approximate: Boolean = false, grain: Boolean = false, switch: (Boolean) -> Unit) = Case(name) {
+    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, approximate: Boolean = false, bySight: Boolean = false, grain: Boolean = false, switch: (Boolean) -> Unit) = Case(name) {
         if (gpu && !GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
         fresh()
         try {
@@ -333,7 +334,7 @@ class DebugSuite(internal val size: Int = 400) {
             repeat(if (gpu) 10 else 4) { r -> for (on in if (r % 2 == 0) listOf(false, true) else listOf(true, false)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
             if (gpu && !GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
             // an approximate path is judged by what can be seen: few pixels far off (it is for the editor only)
-            val same = if (grain) tone <= 3f else if (approximate) seen.share(CLEARLY) <= 0.5f else worst <= limit
+            val same = if (grain) tone <= 3f else if (approximate || bySight) seen.share(CLEARLY) <= 0.5f else worst <= limit
             check(same && shown > 0, (if (approximate) "approximate: " else "") + "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + (if (grain) " (its random parts fall elsewhere), the average color by ${f1(tone.toDouble())} of 255" else "") + if (shown == 0) "; NOTHING DRAWN" else "", seen)
         } finally { switch(rest) }
     }
@@ -639,9 +640,9 @@ class DebugSuite(internal val size: Int = 400) {
             shortcut("Frames stay on the GPU, 1024 px", st(ModType.GLOW), px = 1024, onScreen = true, rest = fast) { GpuFast.frames = it },
             shortcut("Frame drawn straight into its buffer", st(ModType.GLOW), rest = fast) { GpuFast.flat = it },
             shortcut("Frame drawn straight into its buffer, camera effect, 1024 px", st(ModType.GLOW).let { d -> d.copy(camera = d.camera.copy(mods = listOf(VisualMod.create(ModType.WAVE)))) }, px = 1024, onScreen = true, rest = fast) { GpuFast.flat = it },
-            shortcut("Only where the picture is: 6 small stickers", smalls, limit = 0.5f, rest = fast) { GpuFast.areas = it },
-            shortcut("Only where the picture is, 1024 px", smalls, px = 1024, limit = 0.5f, rest = fast) { GpuFast.areas = it },
-            shortcut("Only where the picture is: one large sticker, 1024 px", st(ModType.OUTLINE, ModType.HALFTONE, ModType.GLOW, ModType.SHADOW), px = 1024, limit = 0.5f, rest = fast) { GpuFast.areas = it },
+            shortcut("Only where the picture is: 6 small stickers", smalls, limit = 0.5f, rest = fast, bySight = true) { GpuFast.areas = it },
+            shortcut("Only where the picture is, 1024 px", smalls, px = 1024, limit = 0.5f, rest = fast, bySight = true) { GpuFast.areas = it },
+            shortcut("Only where the picture is: one large sticker, 1024 px", st(ModType.OUTLINE, ModType.HALFTONE, ModType.GLOW, ModType.SHADOW), px = 1024, limit = 0.5f, rest = fast, bySight = true) { GpuFast.areas = it },
             oneLoop("Only where the picture is: layers kept", smalls, rest = fast) { GpuFast.areas = it },
             shortcut("Elements that cannot be seen left out", unseen, rest = fast) { GpuFast.cull = it },
             shortcut("Replacing effects: no extra layer", st(ModType.WAVE, ModType.HUE_CYCLE, ModType.BLUR, ModType.POSTERIZE, ModType.FISHEYE), rest = fast) { GpuFast.direct = it },

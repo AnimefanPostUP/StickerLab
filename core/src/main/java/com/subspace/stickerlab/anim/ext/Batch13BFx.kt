@@ -405,7 +405,8 @@ internal fun GenReg.batch13BFx() {
                 val tl = min(tail, room + tail * 0.15f)
                 val ux = -dir * dx; val uy = -dy
                 val color = col(if (k == 0) "c1" else "c2")
-                for (layer in 0 until 3) {
+                val drawn = ownTrail(c, 8, head * 2f, withA(color, (255 * env).toInt()), 0.3f) { f, o -> o.set(x + ux * tl * f, y + uy * tl * f) }
+                if (!drawn) for (layer in 0 until 3) {
                     val wd = head * (1.5f - layer * 0.45f); val ll = tl * (1f - layer * 0.22f)
                     path.reset()
                     path.moveTo(x - uy * wd, y + ux * wd)

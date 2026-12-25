@@ -74,6 +74,7 @@ internal fun cornerOn(set: Int, q: Int) = when (set) {
 /** Unit [kind] (1.. of [BORDER_SHAPES]) around (0, 0) with half size [r]. */
 internal fun Gx.borderShape(c: Canvas, p: Paint, path: Path, kind: Int, r: Float, color: Int) {
     fill(p, color)
+    com.subspace.stickerlab.data.ParamPick.of(kind.toFloat())?.let { OwnShape.path(path, it, 0f, 0f, r); c.drawPath(path, p); return }
     path.reset()
     when (kind) {
         1 -> {
@@ -141,6 +142,7 @@ internal fun irisCover(kind: Int) = when (kind) { 0 -> 1f; 2 -> 2.4f; else -> 1.
 
 /** Puts the opening [kind] of [IRIS_SHAPES] around ([x], [y]) with radius [r] into [path], replacing what it held. */
 internal fun Gx.irisHole(path: Path, kind: Int, x: Float, y: Float, r: Float) {
+    com.subspace.stickerlab.data.ParamPick.of(kind.toFloat())?.let { OwnShape.path(path, it, x, y, r * 1.1f); return }
     path.reset()
     when (kind) {
         1 -> heart(path, x, y, r * 1.1f)

@@ -678,7 +678,7 @@ private fun ModCard(
         }
         val lookPart = if (look.isEmpty()) null else SettingPart(boxKey("look"), if (hasColors || hasPlace || hasMotion) "Look" else "Settings", look.size) {
             params(look)
-            if (m.type == ModType.BACKGROUND) CutShapeRow(m, elId, ui.doc, vm.appPrefs.settings.collectAsState().value.pickerColumns) { set(it, false) }
+            if (m.type == ModType.BACKGROUND) CutShapeRow(m, elId, ui.doc, { set(it, true) }, vm::commit)
         }
         val gradientPart = if (m.type != ModType.GRADIENT) null else SettingPart(boxKey("gradient"), "Gradient") {
             GradientVariableRow(m, elId, vm)

@@ -20,9 +20,12 @@ data class ParamSpec(
     /** Shown only when this returns true for the current values. */
     val visible: ((key: (String) -> Float) -> Boolean)? = null,
     val format: String? = null,
+    /** A choice that also takes any of the particles' shapes or trail textures (values from [ParamPick.BASE] on). */
+    val pick: ParamPick? = null,
 ) {
     val span get() = (max - min).takeIf { it != 0f } ?: 1f
     fun clamp(v: Float): Float {
+        if (pick != null && ParamPick.of(v) != null) return Math.round(v).toFloat()
         val c = v.coerceIn(min, max)
         return if (kind == ParamKind.FLOAT) c else Math.round(c).toFloat()
     }
@@ -1550,7 +1553,7 @@ object ModSpecs {
             ),
             description = "Letters drop in from above and bounce, then fall away again.",
         ),
-    ).let { it + MoreModSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + Grabs.spec + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { AddedSpecs.extend(it) }.associateBy { it.type }
+    ).let { it + MoreModSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + Grabs.spec + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { ShapePicks.extend(AddedSpecs.extend(it)) }.associateBy { it.type }
 
     fun spec(type: ModType): ModSpec = all.getValue(type)
     val types: List<ModType> get() = ModType.entries
