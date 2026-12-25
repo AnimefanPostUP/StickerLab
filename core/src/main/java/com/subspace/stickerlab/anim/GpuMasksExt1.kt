@@ -43,7 +43,7 @@ float4 hexAt(float px, float py, float cs) {
     float jd = iy * 2.0 + (up ? 0.0 : 1.0);
     float q = clamp((f - (B.y < 0.5 ? ghash(ix, jd, 0.0) : startAt(B.y, ctr.x + (ix + 0.5) * B.x, ctr.y + (iy + 0.5) * B.x)) * 0.6) / 0.4, 0.0, 1.0);
     float bary = min(lx, min(ly, 1.0 - lx - ly)) * 3.0;
-    return sm(-s, s, (bary - (1.0 - q) * 1.05) * B.x * 0.3);""") { g -> f4("B", (0.05f + g.p("size") * 0.25f) * g.u, g.i("order").toFloat()) },
+    return sm(-s, s, (bary - (1.0 - q) * 1.05) * B.x * 0.3 + (wo.z > 0.5 ? s * q : 0.0));""") { g -> f4("B", (0.05f + g.p("size") * 0.25f) * g.u, g.i("order").toFloat()) },
         ModType.HEX_BLOOM_WIPE to wipe("""
     float dx0 = x - ctr.x; float dy0 = y - ctr.y;
     float2 qr = hexAt(dx0, dy0, B.x).xy;

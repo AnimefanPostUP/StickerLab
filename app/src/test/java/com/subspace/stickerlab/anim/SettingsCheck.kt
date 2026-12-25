@@ -14,6 +14,7 @@ import org.junit.Assert.assertTrue
  */
 object SettingsCheck {
     private const val N = 12
+    private const val FINE = 40
     private const val SIZE = 112
 
     fun run(table: String) {
@@ -30,7 +31,9 @@ object SettingsCheck {
             val closed by lazy { LoopSeam.closes(base, size - 0.05f) }
             for (w in words(tried)) {
                 val m = with(base, w, bad)
-                if ((0 until N).none { !px(m, it, size).contentEquals(plain[it]) }) bad += "$name $w changes nothing"
+                // what moves in steps can stand still in all 12 moments: 40 are looked at before it is called idle
+                val shows = (0 until N).any { !px(m, it, size).contentEquals(plain[it]) } || (0 until FINE).any { !px(m, it, size, FINE).contentEquals(px(base, it, size, FINE)) }
+                if (!shows) bad += "$name $w changes nothing"
                 else if (!LoopSeam.closes(m, size - 0.05f) && closed) bad += "$name $w: the loop jumps"
             }
         }
@@ -51,11 +54,11 @@ object SettingsCheck {
         return m.copy(params = m.params + (key to v))
     }
 
-    private fun px(m: VisualMod, frame: Int, size: Float): IntArray {
-        val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = N), elements = listOf(
+    private fun px(m: VisualMod, frame: Int, size: Float, frames: Int = N): IntArray {
+        val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = frames), elements = listOf(
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = size), mods = listOf(m)),
         ))
-        val b = FrameRenderer(SIZE, allowGpu = false).render(StickerSource { null }, d, frame, N)
+        val b = FrameRenderer(SIZE, allowGpu = false).render(StickerSource { null }, d, frame, frames)
         return IntArray(SIZE * SIZE).also { b.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
     }
 }

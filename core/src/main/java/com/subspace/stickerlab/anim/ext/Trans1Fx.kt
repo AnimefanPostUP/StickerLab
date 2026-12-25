@@ -41,6 +41,8 @@ fun GenReg.trans1Fx() {
         viewWipe { f, s ->
             val cs = (0.05f + p("size") * 0.25f) * u
             val order = i("order")
+            // inside out, the lines between the full triangles would stay until the last moment, then go at once
+            val seam = if (revAs != null) s else 0f
             MaskFn { x, y ->
                 val gx = (x - cx) / cs; val gy = (y - cy) / cs
                 val ix = floor(gx); val iy = floor(gy)
@@ -50,7 +52,7 @@ fun GenReg.trans1Fx() {
                 val id = ix.toInt(); val jd = iy.toInt() * 2 + (if (up) 0 else 1)
                 val q = cl((f - (if (order == 0) hash(id, jd) else startAt(order, cx + (ix + 0.5f) * cs, cy + (iy + 0.5f) * cs)) * 0.6f) / 0.4f)
                 val bary = min(lx, min(ly, 1f - lx - ly)) * 3f
-                tEdge((bary - (1f - q) * 1.05f) * cs * 0.3f, s)
+                tEdge((bary - (1f - q) * 1.05f) * cs * 0.3f + seam * q, s)
             }
         },
     )

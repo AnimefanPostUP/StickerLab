@@ -104,7 +104,7 @@ class SettingsBatchDTest {
         EMBOSSED_SEAL | ring=0.25 beads=12 beads=0 depth=3
         DEBOSSED_LEATHER | depth=3 pore=4 edge=0
         GOLD_LEAF | crack=3 glint=2 @color @dark @light
-        PORCELAIN | mesh=4 pattern=1 pattern=2 pattern=3 picture=0
+        PORCELAIN | mesh=4 pattern=1 pattern=2 pattern=3
         """,
     )
 
