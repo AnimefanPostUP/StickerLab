@@ -84,7 +84,7 @@ abstract class LoopProbe(private val part: Int) {
 
     private val candidates get() = ModType.entries.filter {
         it.name.hashCode().mod(3) == part && (all || it in LoopPeriod.LOOPING || it in LoopPeriod.TIMELESS) &&
-        !it.isText && it !in setOf(ModType.NODE_FX, ModType.SHADER_FX, ModType.GRAB_PASS, ModType.BEND, ModType.TRAIL, ModType.MOTION_BLUR, ModType.AFTERIMAGE)
+        !it.isText && it !in setOf(ModType.NODE_FX, ModType.SHADER_FX, ModType.GRAB_PASS, ModType.MASK, ModType.BEND, ModType.TRAIL, ModType.MOTION_BLUR, ModType.AFTERIMAGE)
     }
 
     private val still = MotionSettings()
