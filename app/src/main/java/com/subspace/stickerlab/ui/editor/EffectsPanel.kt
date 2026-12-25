@@ -932,6 +932,7 @@ fun ColorAdjustSection(ui: EditorUi, vm: EditorViewModel) {
 fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c) {
     FxCat.COLOR_SHIFT -> Icons.Filled.Gradient
     FxCat.COLOR -> Icons.Filled.Palette
+    FxCat.SPECIAL -> Icons.Filled.AccountTree
     FxCat.FILTER -> Icons.Filled.FilterVintage
     FxCat.CAM_FILTER -> Icons.Filled.CameraAlt
     FxCat.RETRO -> Icons.Filled.Tv
@@ -1022,6 +1023,7 @@ fun pageIcon(p: FxPage): ImageVector = when (p) {
     FxPage.FX_GLITCH -> Icons.Filled.BrokenImage
     FxPage.FX_MOMENTS -> Icons.Filled.SwapHoriz
     FxPage.FX_DEPTH -> Icons.Filled.Layers
+    FxPage.FX_SPECIAL -> Icons.Filled.AccountTree
     FxPage.DC_WEAR -> Icons.Filled.Face
     FxPage.DC_AROUND -> Icons.Filled.AutoAwesome
     FxPage.DC_SIGNS -> Icons.Filled.ChatBubble

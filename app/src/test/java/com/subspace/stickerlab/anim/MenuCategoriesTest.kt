@@ -71,7 +71,7 @@ class MenuCategoriesTest {
         val fxTabs = listOf(FxTab.EFFECTS, FxTab.DECALS, FxTab.BACKGROUNDS, FxTab.SCREEN, FxTab.BORDERS, FxTab.TEXT)
         for (tab in fxTabs) {
             val pages = FxPage.of(tab)
-            assertTrue("tab $tab: ${pages.size} pages", pages.size in 2..8)
+            assertTrue("tab $tab: ${pages.size} pages", pages.size in 2..9)
             for (p in pages) {
                 val cats = FxCat.entries.filter { it.page == p && !FxCategories.byCat[it].isNullOrEmpty() }
                 val sections = cats.size + BgPages.of(p).size
@@ -89,6 +89,7 @@ class MenuCategoriesTest {
         assertEquals(FxCat.FIRE, FxCategories.of(ModType.BLAZE))
         assertEquals(FxCat.OUTLINE, FxCategories.of(ModType.OUTLINE))
         assertEquals(FxCat.SCREEN_DEVICE, FxCategories.of(ModType.PHONE_FRAME))
+        for (t in listOf(ModType.NODE_FX, ModType.MASK, ModType.GRAB_PASS)) assertEquals(FxCat.SPECIAL, FxCategories.of(t))
         // listed order: Outline comes first in its category
         assertEquals(ModType.OUTLINE, FxCategories.byCat[FxCat.OUTLINE]!!.first().type)
     }

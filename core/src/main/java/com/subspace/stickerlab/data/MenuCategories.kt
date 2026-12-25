@@ -287,6 +287,7 @@ object FxCategories {
     private val explicit: Map<ModType, FxCat> = buildMap {
         fun put(cat: FxCat, vararg types: ModType) = types.forEach { put(it, cat); rank[it] = rank.size }
         // ---- Effects tab -------------------------------------------------------------------------
+        put(FxCat.SPECIAL, NODE_FX, MASK, GRAB_PASS)
         put(
             FxCat.COLOR_SHIFT,
             HUE_CYCLE, STROBE, TINT_PULSE, RAINBOW, HUE_WAVE, SAT_PULSE, TEMP_SWEEP, LUMA_RAINBOW, PALETTE_SHUFFLE,
