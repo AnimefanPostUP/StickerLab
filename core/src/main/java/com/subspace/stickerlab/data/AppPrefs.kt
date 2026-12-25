@@ -83,6 +83,9 @@ data class AppSettings(
     /** The settings panel's height as dragged, upright and in the landscape layout (0 = not dragged yet: its usual height). */
     val settingsHeightDp: Int = 0,
     val settingsSideHeightDp: Int = 0,
+    /** The add menus' test settings: their share of the preview's room, under it and beside it. */
+    val testShareUnder: Float = 0.5f,
+    val testShareSide: Float = 0.5f,
     val background: PreviewBackground = PreviewBackground.CHECKER_LIGHT,
     val customBackgroundArgb: Int = 0xFF7E57C2.toInt(),
     val colorPickerView: Int = 0,
@@ -289,6 +292,9 @@ data class AppSettings(
         const val MIN_PANEL_HEIGHT = 160
         /** The bottom panel goes up to this part of the screen's height. */
         const val MAX_PANEL_FRACTION = 0.8f
+        /** [testShareUnder] / [testShareSide] stay between these: neither the picture nor the settings vanish. */
+        const val MIN_TEST_SHARE = 0.2f
+        const val MAX_TEST_SHARE = 0.8f
         /** The bottom panel's greatest height (dp) on a screen [screenHeightDp] high: [MAX_PANEL_FRACTION] of it. */
         fun maxPanelHeight(screenHeightDp: Int): Int = maxOf(MIN_PANEL_HEIGHT, (screenHeightDp * MAX_PANEL_FRACTION).toInt())
         /** The settings panel's dragged height on a screen [screenHeightDp] high; null = not dragged yet. */

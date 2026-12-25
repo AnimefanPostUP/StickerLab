@@ -417,6 +417,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     val dockHeight = belowTimeline.takeIf { !landscape && timelineBottom > 0f && it > 0.dp }
     // the add-effect / add-motion menus: under the timeline (landscape: the whole right side)
     val addMenuHeight = if (landscape) with(density) { screenBounds.height.toDp() }.takeIf { it > 0.dp } else dockHeight
+    // the bottom panel, the add menus and the settings are one height: dragging any of them sizes all (landscape: as tall as the screen)
+    val mostPanel = AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp)
+    val dockOnHeight: ((androidx.compose.ui.unit.Dp) -> Unit)? = if (landscape) null else { h ->
+        val to = (h.value.roundToInt() - TAB_ROW_H).coerceIn(ADD_MENU_MIN - TAB_ROW_H, maxOf(ADD_MENU_MIN - TAB_ROW_H, mostPanel))
+        vm.appPrefs.update { it.copy(panelHeightDp = to) }
+    }
     var settingsOpen by remember { mutableStateOf(false) }
     // the add menus' Test split: the preview in the upper half above the menu, the settings of what is tried under it
     var testSplit by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -434,7 +440,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     }?.takeIf { it > previewBounds.top + 120f }
     // its layout: false = the preview on top, the settings under it; true = the preview left, the settings right
     var testSide by rememberSaveable { mutableStateOf(false) }
-    val splitMid = splitPanelTop?.let { previewBounds.top + (it - previewBounds.top) / 2f }
+    // the settings' share of that room, as dragged (each layout its own)
+    val testShare = (if (testSide) prefs.testShareSide else prefs.testShareUnder).coerceIn(AppSettings.MIN_TEST_SHARE, AppSettings.MAX_TEST_SHARE)
+    val splitMid = splitPanelTop?.let { previewBounds.top + (it - previewBounds.top) * (1f - testShare) }
     // the node side preview: the scene in the left half of the upper screen, the node's result in the right half
     val sidePreview by vm.sidePreview.collectAsStateWithLifecycle()
     val sideFrame by vm.sideFrame.collectAsStateWithLifecycle()
@@ -445,7 +453,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var nodeStacked by rememberSaveable { mutableStateOf(false) }
     val nodeRoomBottom = minOf(previewBounds.bottom, nodePanelTop ?: previewBounds.bottom)
     val nodeMid = previewBounds.top + (nodeRoomBottom - previewBounds.top) / 2f
-    val sidePad = with(density) { (if (splitMid != null && testSide) previewBounds.width / 2f else 0f).toDp() }
+    val sidePad = with(density) { (if (splitMid != null && testSide) previewBounds.width * testShare else 0f).toDp() }
     // the scene's canvas and the node's: halves of the preview, both fitted above the node editor
     val nodeHalfW = with(density) { (previewBounds.width / 2f).toDp() }
     val nodeTopH = with(density) { (nodeMid - previewBounds.top).coerceAtLeast(0f).toDp() }
@@ -1154,7 +1162,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 onCancel = { closeMotions(false) },
                 modifier = panelPlace.onGloballyPositioned { moPanelTop = it.boundsInRoot().top },
                 // as tall as the bottom panel under the timeline: the timeline stays in sight
-                height = addMenuHeight,
+                height = addMenuHeight, onHeight = dockOnHeight,
                 edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
                 header = {
                     AddMenuGrip(if (moStack != null) "Add motion → Motion stack" else "Add motion to ${ui.selected?.name ?: ""}", vm.appPrefs, Modifier.weight(1f))
@@ -1231,7 +1239,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 onCancel = { vm.discardTry(); addEffectOpen = false; fxStack = null },
                 modifier = panelPlace.onGloballyPositioned { fxPanelTop = it.boundsInRoot().top },
                 // as tall as the bottom panel under the timeline: the timeline stays in sight
-                height = addMenuHeight,
+                height = addMenuHeight, onHeight = dockOnHeight,
                 edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
                 header = {
                     AddMenuGrip(if (fxStack != null) "Fx → Effect stack" else "Fx → ${ui.selected?.name ?: ""}", vm.appPrefs, Modifier.weight(1f))
@@ -1327,13 +1335,24 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             if (splitPanelTop != null && splitMid != null) {
                 val gap = with(density) { 6.dp.toPx() }
                 val top = if (testSide) previewBounds.top else splitMid
-                val x = if (testSide) previewBounds.left + previewBounds.width / 2f else previewBounds.left
-                val w = if (testSide) previewBounds.width / 2f else previewBounds.width
+                val x = if (testSide) previewBounds.left + previewBounds.width * (1f - testShare) else previewBounds.left
+                val w = if (testSide) previewBounds.width * testShare else previewBounds.width
+                // its edge toward the preview is dragged: what the finger wants, not cut off, so it stays with it past an end
+                val room = (if (testSide) previewBounds.width else splitPanelTop - previewBounds.top).coerceAtLeast(1f)
+                val want = remember { floatArrayOf(0f) }
+                val grip = Modifier.gripDrag(
+                    if (testSide) androidx.compose.foundation.gestures.Orientation.Horizontal else androidx.compose.foundation.gestures.Orientation.Vertical,
+                    onStart = { want[0] = testShare },
+                ) { d ->
+                    want[0] -= d / room
+                    val to = want[0].coerceIn(AppSettings.MIN_TEST_SHARE, AppSettings.MAX_TEST_SHARE)
+                    vm.appPrefs.update { if (testSide) it.copy(testShareSide = to) else it.copy(testShareUnder = to) }
+                }
                 TriedSettings(
                     ui, vm, tryingNow?.takeIf { (e, w) -> e == ui.selected?.id && (if (addEffectOpen) w.startsWith("fx:") || w.startsWith("st:") else w.startsWith("mo:")) },
                     Modifier.offset { IntOffset((x - screenBounds.left + gap).roundToInt(), (top - screenBounds.top + gap).roundToInt()) }
                         .size(with(density) { (w - 2 * gap).coerceAtLeast(0f).toDp() }, with(density) { (splitPanelTop - top - 2 * gap).coerceAtLeast(0f).toDp() }),
-                    side = testSide, onLayout = { testSide = !testSide }, onColor = { openColor(it) },
+                    side = testSide, grip = grip, onLayout = { testSide = !testSide }, onColor = { openColor(it) },
                 )
             }
             // the particle shape / trail texture menu (try, ✓ keeps, ✕ puts back)
@@ -1350,8 +1369,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 visible = settingsOpen,
                 onClose = { settingsOpen = false },
                 modifier = panelPlace,
-                height = settingsHeight(prefs, landscape) ?: dockHeight,
-                onHeight = { keepSettingsHeight(vm.appPrefs, landscape, it) },
+                height = if (landscape) settingsHeight(prefs, true) else dockHeight,
+                onHeight = dockOnHeight ?: { keepSettingsHeight(vm.appPrefs, true, it) },
                 edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
                 header = { Text("Settings", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
                 subHeader = { com.subspace.stickerlab.ui.home.SettingsTabs(settingsTab) { settingsTab = it } },
