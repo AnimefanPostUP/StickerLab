@@ -73,6 +73,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
 
     /** The three tones of `m1Tones`, and the gradient through them. */
     private val TONES = listOf("k0" to "dark", "k1" to "color", "k2" to "light2")
+    private val DARK = TONES.take(2)
     private val PAIR = listOf("k1" to "color", "k2" to "color2")
     private val THREE = PAIR + ("k3" to "color3")
     private fun tones(name: String) = "grad3($name, k0.rgb, k1.rgb, k2.rgb)"
@@ -171,7 +172,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
     float lnn = pow(max(0.0, 1.0 - abs(fract(hv * B.y) - 0.5) * 2.0), 6.0) * 0.08 * B.z;
     float q = ((x - ctr.x) + (y - ctr.y) * 0.5) / rad;
     float g = (fract(q * 0.4 - A.w * t) - 0.5) * 5.0;
-    float3 mo = ${tones("clamp(tone + 0.04 * lm, 0.0, 1.0)")} + rim + lnn + exp(-g * g) * 0.06 + sspec(nv, A.y, 20.0) * 0.12 * (0.4 + rn);""", colors = TONES) { g ->
+    float3 mo = grad3(clamp(tone + 0.04 * lm, 0.0, 1.0), k0.rgb, k1.rgb, ${lit(0xFF6A645E)}) + rim + lnn + exp(-g * g) * 0.06 + sspec(nv, A.y, 20.0) * 0.12 * (0.4 + rn);""", colors = DARK) { g ->
             f4("A", bevelPx(g), g.p("light"), g.p("rough"), g.sp.toFloat()); f4("B", 0.78f + (0.22f - g.p("pits")), g.p("rings"), if (g.i("rings") == 0) 0f else g.p("ring"))
         },
         ModType.RUSTED_SHEET to mat("""
@@ -215,10 +216,10 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
     float q = (nv.x * A.z + nv.y * A.w) * 3.0 + ((x - ctr.x) * A.z + (y - ctr.y) * A.w) / rad * 1.2;
     float f1 = fract(q * 0.9 * B.y - B.x * t);
     float band = sm(0.40, 0.43, f1) * (1.0 - sm(0.47 + B.z, 0.5 + B.z, f1)) * B.w;
-    float3 base = ${tones("clamp(0.08 + 0.25 * d, 0.0, 1.0)")};
+    float3 base = grad3(clamp(0.08 + 0.25 * d, 0.0, 1.0), k0.rgb, k1.rgb, ${lit(0xFF343A52)});
     float e = pow(max(1.0 - hv, 0.0), 3.0) * 0.2;
     float sp0 = sspec(nv, A.y, 90.0);
-    float3 mo = float3(base.r + band * 0.5 + sp0 + e * 0.7, base.g + band * 0.52 + sp0 + e * 0.5, base.b + band * 0.6 + sp0 + e);""", 0.1f, colors = TONES) { g ->
+    float3 mo = float3(base.r + band * 0.5 + sp0 + e * 0.7, base.g + band * 0.52 + sp0 + e * 0.5, base.b + band * 0.6 + sp0 + e);""", 0.1f, colors = DARK) { g ->
             val la = Math.toRadians(g.p("light").toDouble())
             f4("A", bevelPx(g, 0.1f), g.p("light"), cos(la).toFloat(), sin(la).toFloat())
             f4("B", g.sp.toFloat(), g.p("bands"), g.p("wide"), g.p("shine"))

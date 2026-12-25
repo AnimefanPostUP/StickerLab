@@ -240,7 +240,7 @@ fun GenReg.material1Fx() {
         m1Params(0.5f, "Sheens / loop", 0, 4, 1, f("rough", "Roughness", 0f, 1f, 0.7f, TrackHint.NOISE), f("pits", "Pits", 0f, 0.6f, 0.22f, TrackHint.NOISE), n("rings", "Contours", 0, 12, 4, TrackHint.PLAIN), f("ring", "Contour strength", 0f, 6f, 1f, format = "×%.2f")),
         pass {
             val bv = m1Bv(); val ld = p("light"); val rough = p("rough"); val pit = 0.78f + (0.22f - p("pits")); val rings = i("rings"); val ring = if (rings == 0) 0f else p("ring"); val kk = sp
-            val i0 = col("dark"); val i1 = col("color"); val i2 = col("light2")
+            val i0 = col("dark"); val i1 = col("color"); val i2 = m1Hex(0xFF6A645E)
             PassFn { src, dst ->
                 m1Shade(src, dst, bv, amt) { c, nv, hv, x, y ->
                     val rn = fbm(x / u * 30f, y / u * 30f, 2); val rn2 = noise(x / u * 90f, y / u * 90f, 8)
@@ -255,7 +255,7 @@ fun GenReg.material1Fx() {
                 }
             }
         },
-        colors = m1Tones("Iron", 0xFF050505, 0xFF1F1D1C, 0xFF6A645E),
+        colors = listOf(col("color", "Iron", 0xFF1F1D1C), col("dark", "Shadows", 0xFF050505)),
     )
 
     fx(
@@ -392,7 +392,7 @@ fun GenReg.material1Fx() {
         pass {
             val bv = m1Bv(0.1f); val ld = p("light"); val kk = sp
             val la = Math.toRadians(ld.toDouble()); val lc = cos(la).toFloat(); val ls = sin(la).toFloat()
-            val o0 = col("dark"); val o1 = col("color"); val o2 = col("light2"); val fq = p("bands"); val wd = p("wide"); val sh = p("shine")
+            val o0 = col("dark"); val o1 = col("color"); val o2 = m1Hex(0xFF343A52); val fq = p("bands"); val wd = p("wide"); val sh = p("shine")
             PassFn { src, dst ->
                 m1Shade(src, dst, bv, amt) { _, nv, hv, x, y ->
                     val d = diffuse(nv, ld)
@@ -405,7 +405,7 @@ fun GenReg.material1Fx() {
                 }
             }
         },
-        colors = m1Tones("Glass", 0xFF040406, 0xFF10121A, 0xFF343A52),
+        colors = listOf(col("color", "Glass", 0xFF10121A), col("dark", "Shadows", 0xFF040406)),
     )
 
     fx(
