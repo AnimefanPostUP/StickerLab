@@ -12,8 +12,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -183,11 +185,18 @@ internal class NodeLayout(
         return maxOf(if (masked) 176f else MIN_W, title, leftW + outW + 10f, bank, rows, vectors, picker).coerceAtMost(240f)
     }
 
+    /** The settings in their rows: all toggles together as buttons, where the first of them was. */
+    val propRows: List<List<Prop>> = props.filter { it.toggle }.let { toggles ->
+        // short names go three to a row, longer ones two
+        val perRow = if (toggles.all { it.label.length <= 8 }) 3 else 2
+        props.flatMap { p -> if (!p.toggle) listOf(listOf(p)) else if (p === toggles.first()) toggles.chunked(perRow) else emptyList() }
+    }
+
     /** The node's own outputs, in the box at the top; the others sit at a stack's operations / effects ([NodeLib.isItemOut]). */
     val boxOuts = outs.filter { !NodeLib.isItemOut(it.key) }
 
     /** The top section: the settings and side inputs (left) in the rows of the outputs (right, in a box). */
-    val leftH = (if (masked) 0 else props.size) * PROP + (if (extra) PROP else 0f) + side.size * ROW
+    val leftH = (if (masked) 0 else propRows.size) * PROP + (if (extra) PROP else 0f) + side.size * ROW
     val outsH = if (boxOuts.isEmpty()) 0f else boxOuts.size * ROW + 2 * BOX_PAD
     val topH = if (leftH == 0f && outsH == 0f) 0f else maxOf(leftH, outsH) + 2 * SEC_PAD
     val hTop = HEAD + topH
@@ -331,7 +340,7 @@ internal class NodeLayout(
             return Offset(n.x, n.y + listTop + y)
         }
         side.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { j ->
-            return Offset(n.x, n.y + HEAD + SEC_PAD + props.size * PROP + (if (extra) PROP else 0f) + j * ROW + ROW / 2)
+            return Offset(n.x, n.y + HEAD + SEC_PAD + propRows.size * PROP + (if (extra) PROP else 0f) + j * ROW + ROW / 2)
         }
         sliders.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { return Offset(n.x, n.y + sliderY(it)) }
         // a horizontal slider's socket: at its track
@@ -471,60 +480,71 @@ internal fun CardMenu(actions: () -> List<NodeAction>, tint: Color = Color.White
 }
 
 /**
- * [actions] laid out by kind ([NodeAction.group], a line between kinds, a heading over a kind
- * that has one): copy / paste rows full width, the rest [columns] side by side.
+ * [actions] as two rows of titled boxes: what is done with the node (icons with their names, a box
+ * per [NodeAction.group]); under them the drawn ones (the sockets) beside copy / paste.
  */
 @Composable
 internal fun ActionsBody(actions0: List<NodeAction>, onDismiss: () -> Unit, columns: Int = 2) {
-    // icon-only actions in one row, each kind on its own bar: from the left, the last kind (delete) at the right end;
-    // the drawn ones under it; switches and renaming go in the header
-    val icons = actions0.filter { it.compact }
-    val bars = icons.groupBy { it.group }.values.toList()
-    if (icons.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        bars.forEachIndexed { i, bar ->
-            if (i > 0 && i == bars.lastIndex) Spacer(Modifier.weight(1f))
-            Row(
-                Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) { for (a in bar) IconAction(a, Modifier.width(42.dp)) { onDismiss(); a.run() } }
-        }
-    }
-    val actions = actions0.filter { !it.compact && !it.toggle && !it.inTitle && it.custom == null }
-    val customs = actions0.filter { it.custom != null }
+    // switches and renaming go in the header
+    val actions = actions0.filter { !it.toggle && !it.inTitle }
+    val icons = actions.filter { it.compact }
     val rows = actions.filter { it.paste != null }
-    val rest = actions.filter { it.paste == null }
-    if (customs.isNotEmpty() && rows.isNotEmpty()) {
-        // the drawn ones (the sockets box) and the copy / paste rows side by side
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { for (a in customs) a.custom?.invoke() }
-            androidx.compose.material3.VerticalDivider(Modifier.padding(vertical = 4.dp).height(((rows.size + 1) * 36).dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-            Column(Modifier.weight(1f)) { CopyPasteColumn(rows, onDismiss) }
+    val customs = actions.filter { it.custom != null }
+    val rest = actions.filter { !it.compact && it.paste == null && it.custom == null }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (icons.isNotEmpty()) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((group, list) in icons.groupBy { it.group }) {
+                val (title, tint) = when (group) {
+                    10 -> "Arrange" to GROUP_COLOR
+                    11 -> "Remove" to MaterialTheme.colorScheme.error
+                    else -> "View" to Color(0xFFB69DF8)
+                }
+                ActionBox(title, tint, Modifier.weight(list.size.toFloat()).fillMaxHeight()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { for (a in list) LabeledAction(a, Modifier.weight(1f)) { onDismiss(); a.run() } }
+                }
+            }
         }
-        if (rest.isEmpty()) return
-        androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 3.dp, horizontal = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-        ActionKinds(rest, onDismiss, columns); return
-    }
-    for (a in customs) a.custom?.invoke()
-    if (icons.isNotEmpty() || customs.isNotEmpty()) {
-        if (actions.isEmpty()) return
-        androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 3.dp, horizontal = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-    }
-    // wide: the other actions on the left, the copy / paste rows in a column on the right
-    if (rows.isEmpty() || rest.isEmpty()) { ActionKinds(actions, onDismiss, columns); return }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1.3f)) { ActionKinds(rest, onDismiss, columns) }
-        androidx.compose.material3.VerticalDivider(Modifier.padding(vertical = 4.dp).height(((rows.size + 1) * 36).dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-        Column(Modifier.weight(1f)) { CopyPasteColumn(rows, onDismiss) }
+        // the sockets box keeps its size; copy / paste (and the number switches) fill the rest
+        val sockets = customs.firstOrNull { it.label == "Sockets" }
+        val others = customs.filter { it !== sockets }
+        if (sockets != null || rows.isNotEmpty() || others.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (sockets != null) ActionBox(null, MaterialTheme.colorScheme.primary, Modifier.width(184.dp)) { sockets.custom?.invoke() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (rows.isNotEmpty()) ActionBox("Copy · Paste", ACT_COPY, Modifier.fillMaxWidth()) { for (a in rows) CopyPasteRow(a, onDismiss, compact = true) }
+                for (a in others) ActionBox(null, MaterialTheme.colorScheme.primary, Modifier.fillMaxWidth()) { a.custom?.invoke() }
+            }
+        }
+        if (rest.isNotEmpty()) ActionBox(null, MaterialTheme.colorScheme.primary, Modifier.fillMaxWidth()) { ActionKinds(rest, onDismiss, columns) }
     }
 }
 
-/** The copy / paste rows under their heading, narrow. */
+/** A box of a kind of actions, its [title] in its [tint] over it. */
 @Composable
-private fun CopyPasteColumn(rows: List<NodeAction>, onDismiss: () -> Unit) {
-    rows.firstNotNullOfOrNull { it.heading }?.let {
-        Text(it.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 2.dp, bottom = 2.dp))
+private fun ActionBox(title: String?, tint: Color, modifier: Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) = Column(
+    modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+        .border(1.dp, tint.copy(alpha = 0.4f), RoundedCornerShape(14.dp)).padding(4.dp),
+) {
+    if (title != null) Text(title.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, color = tint, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
+    content()
+}
+
+/** An action as its icon over its name; lit while on. */
+@Composable
+private fun LabeledAction(a: NodeAction, modifier: Modifier, onClick: () -> Unit) {
+    val ink = (a.tint ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = if (a.enabled) 1f else 0.38f)
+    Column(
+        modifier.height(52.dp).clip(RoundedCornerShape(10.dp))
+            .background(ink.copy(alpha = if (a.on) 0.28f else 0.08f))
+            .then(if (a.on) Modifier.border(1.5.dp, ink, RoundedCornerShape(10.dp)) else Modifier)
+            .clickable(enabled = a.enabled, onClick = onClick).padding(horizontal = 1.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        androidx.compose.material3.Icon(a.icon, null, Modifier.size(20.dp), tint = ink)
+        Text(
+            a.label, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (a.enabled) 1f else 0.38f),
+        )
     }
-    for (a in rows) CopyPasteRow(a, onDismiss, compact = true)
 }
 
 /** [actions] by kind, a line between kinds, a heading over a kind that has one. */
@@ -1256,7 +1276,7 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
     val def = lay.def ?: return
     Row(Modifier.fillMaxWidth().height(lay.topH.dp).padding(vertical = NodeLayout.SEC_PAD.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            if (!lay.masked) for (p in lay.props) PropRow(n, p, ed)
+            if (!lay.masked) for (row in lay.propRows) if (row[0].toggle) ToggleRow(n, row, ed) else PropRow(n, row[0], ed)
             if (def.id == NodeLib.COLOR_RAMP) RampBar(n.id, m, Modifier.padding(horizontal = 8.dp, vertical = 5.dp).fillMaxWidth().height((NodeLayout.PROP - 10).dp).clickable { onRamp() })
             if (def.id == NodeLib.PICTURE) PictureRow(n, ed)
             if (def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ) GrabRow(n, ed)
@@ -1307,6 +1327,28 @@ private fun MaskRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<Stri
     }
 }
 
+/** Toggles side by side: a button each, lit while it is on. */
+@Composable
+private fun ToggleRow(n: GNode, toggles: List<Prop>, ed: NodeEd) {
+    Row(Modifier.fillMaxWidth().height(NodeLayout.PROP.dp).padding(horizontal = 8.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        for (p in toggles) {
+            val on = ed.prop(n.id, p.key) == 1
+            ToggleButton(p.label, on, Modifier.weight(1f)) { ed.setParam(NodeGraph.key(n.id, p.key), if (on) 0f else 1f, false) }
+        }
+    }
+}
+
+/** A setting that is on or off: a small button, lit while on. */
+@Composable
+internal fun ToggleButton(label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(
+    modifier.fillMaxHeight().clip(nodeCorners(6f))
+        .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+        .clickable(onClick = onClick).padding(horizontal = 3.dp),
+    contentAlignment = Alignment.Center,
+) {
+    Text(label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 /** A node setting: a choice (menu), a whole number (− / +) or a toggle. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -1321,10 +1363,7 @@ private fun PropRow(n: GNode, p: Prop, ed: NodeEd) {
     }
     Row(Modifier.fillMaxWidth().height(NodeLayout.PROP.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         when {
-            p.toggle -> Text(
-                (if (v == 1) "☑ " else "☐ ") + p.label, fontSize = 11.sp,
-                modifier = Modifier.weight(1f).clickable { setParam(key, if (v == 1) 0f else 1f, false) },
-            )
+            p.toggle -> Box(Modifier.weight(1f).padding(vertical = 3.dp)) { ToggleButton(p.label, v == 1, Modifier.fillMaxWidth()) { setParam(key, if (v == 1) 0f else 1f, false) } }
             // blend modes: a tap opens / closes the menu of them (as on the Effects tab), with their previews
             p.options.isNotEmpty() && p.key == "blend" -> {
                 var open by remember { mutableStateOf(false) }

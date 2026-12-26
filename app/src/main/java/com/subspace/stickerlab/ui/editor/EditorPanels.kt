@@ -1326,10 +1326,19 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
         listOf(
             "Shape" to {
             // the shape is picked in the browser only (no list of buttons here)
+            val anim = el.particle("anim").roundToInt()
             androidx.compose.material3.FilledTonalButton(onClick = { vm.openShapeMenu(0) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Shape: ${ParticleSpecs.SHAPES.getOrElse(el.particle("shape").roundToInt()) { "?" }} — browse ${ParticleSpecs.SHAPES.size} shapes & textures…", fontSize = 12.sp, maxLines = 1)
+                Text("Shape: ${if (anim > 0) "(spritesheet)" else ParticleSpecs.SHAPES.getOrElse(el.particle("shape").roundToInt()) { "?" }} — browse ${ParticleSpecs.SHAPES.size} shapes & textures…", fontSize = 12.sp, maxLines = 1)
             }
-            if (el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_STICKER) {
+            val sheets = com.subspace.stickerlab.anim.AnimSheets.defs
+            androidx.compose.material3.FilledTonalButton(onClick = { vm.openShapeMenu(2) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Spritesheet: ${sheets.getOrNull(anim - 1)?.name ?: "none"} — browse ${sheets.size} animations…", fontSize = 12.sp, maxLines = 1)
+            }
+            if (anim > 0) {
+                val sm = ParticleSpecs.param("sheetMode")!!
+                ParamControl(sm, el.particle("sheetMode"), { v -> vm.editSel { it.copy(particles = it.particles + ("sheetMode" to v)) } }, {}, Props.particle(el.id, "sheetMode"))
+            }
+            if (anim == 0 && el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_STICKER) {
                 val stickers = doc.elements.filter { it.kind == ElementKind.STICKER }
                 if (stickers.isEmpty()) Hint("Add a sticker to the scene to use it as the particle.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

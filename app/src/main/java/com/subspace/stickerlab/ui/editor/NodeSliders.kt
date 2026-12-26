@@ -578,25 +578,28 @@ internal fun toggleInt(ed: NodeEd, n: GNode, socks: List<Sock>, keys: List<Strin
 @Composable
 internal fun IntTogglesPanel(ed: NodeEd, id: String, socks: List<Sock>) {
     val n = ed.graph().node(id) ?: return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Text("Whole numbers", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        for (s in socks) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
+        Text("WHOLE NUMBERS", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ButtonRows(socks) { s, m ->
             val key = NodeGraph.key(n.id, s.key)
             val keys = if (s.type == ST.VECTOR) listOf("$key.x", "$key.y", "$key.z") else listOf(key)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(s.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                androidx.compose.material3.Switch(isInt(n, s), { toggleInt(ed, n, listOf(s), keys) }, modifier = Modifier.scale(0.7f))
-            }
+            ToggleButton(s.label, isInt(n, s), m) { toggleInt(ed, n, listOf(s), keys) }
         }
         // vectors: set as one number (a float, or whole with the switch above) instead of x and y
         val vecs = socks.filter { it.type == ST.VECTOR && it.implicit == Implicit.NONE }
         if (vecs.isNotEmpty()) {
-            Text("One value (x = y = z)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-            for (s in vecs) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(s.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                androidx.compose.material3.Switch(isSingle(n, s), { toggleSingle(ed, n, s) }, modifier = Modifier.scale(0.7f))
-            }
+            Text("ONE VALUE (X = Y = Z)", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            ButtonRows(vecs) { s, m -> ToggleButton(s.label, isSingle(n, s), m) { toggleSingle(ed, n, s) } }
         }
+    }
+}
+
+/** [list] as buttons, two to a row. */
+@Composable
+private fun ButtonRows(list: List<Sock>, button: @Composable (Sock, Modifier) -> Unit) {
+    for (pair in list.chunked(2)) Row(Modifier.fillMaxWidth().height(28.dp).padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (s in pair) button(s, Modifier.weight(1f))
+        if (pair.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
     }
 }
 

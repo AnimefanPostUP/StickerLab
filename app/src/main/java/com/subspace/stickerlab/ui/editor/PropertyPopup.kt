@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -223,7 +224,8 @@ fun PropertyPopupContent(
             ?.let { m -> VariantRow(vm, m) { v -> vm.applyVariant(elId, m.id, v) } }
     }
     // which buttons and sliders the bars show: the effects' and the motions' each their own
-    if (type == Props.Type.EFFECT || type == Props.Type.MOTION) BarItems(type == Props.Type.EFFECT, vm)
+    // (the effects': only in the ⋮ of the whole list, not in each effect's menu)
+    if (type == Props.Type.EFFECT && path.split('/').size == 3 || type == Props.Type.MOTION) BarItems(type == Props.Type.EFFECT, vm)
     // the input field: which variable it follows
     if (field != null) Foldout("pp/input", "Input field ✎", Icons.Filled.Edit) {
         InputBindingSection(path, doc, vm)
@@ -245,10 +247,13 @@ fun PropertyPopupContent(
     if (slot != null) Foldout("pp/clipboard", "Clipboard: ${slot.label}" + if (entries.isEmpty()) " (empty)" else " (${entries.size})", Icons.Filled.ContentPaste) {
         if (entries.isEmpty()) Hint("Empty: copy a ${slot.label.lowercase().trimEnd('s')} first (tap a value, then Copy).")
         entries.forEach { e ->
-            val canLink = e.sourcePath.isNotEmpty() && e.sourcePath != path && Props.exists(doc, e.sourcePath) &&
+            // one effect's menu: a copy of another kind of effect (or of several) does not fit it: grayed out, only added as new
+            val here = if (type == Props.Type.EFFECT && path.split('/').size == 4) doc.element(Props.elementOf(path))?.mod(path.substringAfterLast('/'))?.type else null
+            val fits = here == null || e.mods?.singleOrNull()?.type == here
+            val canLink = fits && e.sourcePath.isNotEmpty() && e.sourcePath != path && Props.exists(doc, e.sourcePath) &&
                 Links.compatible(e.sourcePath, path)
             Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).alpha(if (fits) 1f else 0.38f)) {
                     Text(e.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(preview(e), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -261,7 +266,7 @@ fun PropertyPopupContent(
                     else -> "Overwrite this effect"
                 }
                 val fxTint = { c: Color -> if (type == Props.Type.EFFECT) c else Color.Unspecified }
-                MiniButton(Icons.Filled.ContentPaste, pasteLabel, tint = fxTint(ACT_COPY)) { vm.paste(e, path) }
+                MiniButton(Icons.Filled.ContentPaste, pasteLabel, enabled = fits, tint = fxTint(ACT_COPY)) { vm.paste(e, path) }
                 MiniButton(Icons.Filled.Link, "Link to it (live)", enabled = canLink, tint = fxTint(ACT_LINK)) { vm.linkFrom(e, path) }
             }
         }

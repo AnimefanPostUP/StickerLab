@@ -256,7 +256,14 @@ class ParticleDrawer(private val frame: Float) {
         /** The hierarchy's force fields, by where the system was at a particle's birth ([SceneFields.of]). */
         fields: ((Matrix) -> List<com.subspace.stickerlab.data.ForceField>)? = null,
     ) {
-        this.sheet = if (sprite != null && sheet != null && sheet.active) sheet else null
+        // a built-in animation stands in for the shape and the sprite, with its own colors
+        val anim = el.particle("anim").roundToInt().coerceIn(0, AnimSheets.defs.size)
+        @Suppress("NAME_SHADOWING")
+        val sprite = if (anim > 0) AnimSheets.bitmap(anim - 1) else sprite
+        this.sheet = if (anim > 0) {
+            // (on the sticker's timing: once through each second or so)
+            AnimSheets.SHEET.copy(plays = seconds.roundToInt().coerceAtLeast(1))
+        } else if (sprite != null && sheet != null && sheet.active) sheet else null
         sheetMode = el.particle("sheetMode").roundToInt()
         sheetT = t; sheetSeconds = seconds
         val behind0 = systemAt != null && el.particle("leaveBehind") > 0.5f
@@ -269,7 +276,7 @@ class ParticleDrawer(private val frame: Float) {
             drawTrails(c, el, ps, t, rotAt, anchor, gradient, system, if (behind0) systemAt else null, com.subspace.stickerlab.data.PARTICLE_BLENDS[com.subspace.stickerlab.data.particleBlendIndex(el)].second, more)
             paint.reset()
         }
-        val shape = el.particle("shape").roundToInt()
+        val shape = if (anim > 0) ParticleSpecs.SHAPE_STICKER else el.particle("shape").roundToInt()
         val softness = el.particle("softness")
         val blend = com.subspace.stickerlab.data.PARTICLE_BLENDS[com.subspace.stickerlab.data.particleBlendIndex(el)].second
         val wrap = el.particle("clipToFrame") > 0.5f

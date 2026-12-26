@@ -905,15 +905,15 @@ internal fun NodeEditorPanel(
         val items = if (id in selection) selection - SCOPE_IN - SCOPE_OUT else setOf(id)
         val gr = g.group(id)
         if (gr != null) return listOf(
-            NodeAction("Open group", Icons.Filled.OpenInFull) { open(id) },
+            NodeAction("Open group", Icons.Filled.OpenInFull, compact = true) { open(id) },
             NodeAction("Rename", Icons.Filled.Edit, inTitle = true) { renameFor = id },
-            NodeAction("Pack into a group", Icons.Filled.Inventory2, GROUP_COLOR, group = 10) { pack(items) },
-            NodeAction("Unpack", Icons.Filled.Unarchive, BLUE, group = 10) { ed.setGraph(false) { it.unpack(id) }; selection = emptySet() },
+            NodeAction("Pack", Icons.Filled.Inventory2, GROUP_COLOR, group = 10, compact = true) { pack(items) },
+            NodeAction("Unpack", Icons.Filled.Unarchive, BLUE, group = 10, compact = true) { ed.setGraph(false) { it.unpack(id) }; selection = emptySet() },
             NodeAction(
                 "Node", Icons.Filled.Inventory2, BLUE, heading = "Copy · Paste",
                 paste = { paste(NodeClipboard.entries.firstOrNull { it is NodeClipboard.Nodes }) }, canPaste = NodeClipboard.entries.any { it is NodeClipboard.Nodes },
             ) { copyItems(viewNow(), cur, items)?.let { NodeClipboard.add(it) } },
-            NodeAction("Delete", Icons.Filled.Delete, RED, group = 11) { ed.change(false) { mm, gg -> deleted(mm, gg, items) }; selection = emptySet() },
+            NodeAction("Delete", Icons.Filled.Delete, RED, group = 11, compact = true) { ed.change(false) { mm, gg -> deleted(mm, gg, items) }; selection = emptySet() },
         )
         val n = g.node(id) ?: return emptyList()
         val d = NodeLib.of(n)
@@ -1041,6 +1041,8 @@ internal fun NodeEditorPanel(
                 }
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    // as on the Effects tab: what belongs together over one bracket (here: what is shown)
+                    Row(Modifier.padding(end = 4.dp).bracket(Color(0xFFB69DF8)), verticalAlignment = Alignment.CenterVertically) {
                     // the Node effect on / off (off: the element draws without it)
                     androidx.compose.material3.Switch(m.on, { v -> ed.change(false) { mm, g -> mm.copy(graph = g, on = v) } }, Modifier.scale(0.75f))
                     // the preview on / off: off = the Output and the scene; on again = what was previewed last
@@ -1070,9 +1072,10 @@ internal fun NodeEditorPanel(
                         if (sideNode != null) split(null)
                         else listOfNotNull(selOne, graph.view, graph.nodes.firstOrNull { it.type == NodeLib.OUTPUT }?.id).firstOrNull { graph.node(it) != null }?.let { split(it) }
                     }
+                    }
                     // a wire selected: an orange dot, and the new node goes into it
                     val into = selLink?.takeIf { l -> graph.links.any { it.same(l) } }
-                    Box {
+                    Box(Modifier.padding(end = 4.dp).bracket(GREEN)) {
                         ToolButton(Icons.Filled.Add, if (into != null) "Add a node into the selected wire" else "Add a node", GREEN) {
                             val center = toWorld(Offset(size.width / 2f, size.height / 3f))
                             addReq = if (into != null) AddReq(wireMid(into) ?: center, wire = into) else AddReq(center)
@@ -1081,15 +1084,17 @@ internal fun NodeEditorPanel(
                     }
                     // a wire selected: its shape, in a dropdown
                     into?.let { l -> WireShapeButton(graph, l, onAll = { st -> ed.setGraph(false) { g -> g.copy(lineStyle = st, links = g.links.map { it.copy(style = -1) }) } }) { st -> ed.setGraph(false) { g -> g.copy(links = g.links.map { if (it.same(l)) it.copy(style = st) else it }) } } }
+                    Row(Modifier.bracket(BLUE)) {
                     ToolButton(Icons.Filled.ContentCopy, when { selSock != null -> "Copy the socket"; mode == EdMode.CONNECT -> "Copy the wire's output"; else -> "Copy" }, BLUE, enabled = selSock != null || if (mode == EdMode.CONNECT) selLink != null else selection.isNotEmpty()) { copySelection() }
                     PasteButton(enabled = NodeClipboard.entries.isNotEmpty()) { paste() }
+                    }
                     if (mode == EdMode.SELECT) ToolButton(Icons.Filled.Inventory2, "Pack into a group", GROUP_COLOR, enabled = selection.any { it != SCOPE_IN && it != SCOPE_OUT }) { pack(selection) }
                     ToolButton(Icons.Filled.Delete, if (mode == EdMode.CONNECT || selLink != null) "Delete the wire" else "Delete", RED, enabled = if (mode == EdMode.CONNECT || selLink != null) selLink != null else selection.any { graph.node(it)?.type != NodeLib.OUTPUT }) { deleteSelection() }
                     if (mode == EdMode.CONNECT) WireActions(graph, ed, onAutoSpace = { ed.setGraph(false) { autoSpace(viewNow()) } }, selLink = selLink, onDisconnect = { deleteSelection() })
                     else ToolButton(Icons.Filled.MoreHoriz, "Node actions", null) {
                         actionReq = ActionReq(
                             selection.singleOrNull()?.let { id -> graph.node(id)?.let { NodeLib.of(it)?.label } ?: graph.group(id)?.name } ?: "Node actions",
-                            { selection.firstOrNull()?.let { actionsFor(it) }.orEmpty() + NodeAction("Prefab", Icons.Filled.BookmarkAdd, group = 4) { onSave() } },
+                            { selection.firstOrNull()?.let { actionsFor(it) }.orEmpty() + NodeAction("Prefab", Icons.Filled.BookmarkAdd, group = 10, compact = true) { onSave() } },
                             clipboard = true,
                         )
                     }
@@ -1984,14 +1989,14 @@ internal fun AddNodePanel(
                     Text(sub.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = if (usual) FIT_GREEN else catLight(cat))
                     Box(Modifier.padding(start = 6.dp).weight(1f).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)))
                 }
-                for (pair in nodes.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (d in pair) key(d.id) {
+                for (four in nodes.chunked(ADD_COLUMNS)) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    for (d in four) key(d.id) {
                         val fit = fromType?.let { fitOf(d, it) }
                         Box(Modifier.weight(1f)) {
                             AddNodeBox(d, showCat = query.isNotBlank() || usual, fit = fit) { onPick(d) }
                         }
                     }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    repeat(ADD_COLUMNS - four.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -2000,6 +2005,8 @@ internal fun AddNodePanel(
 
 private const val RECOMMENDED = "Recommended"
 private const val SWATCH_ALPHA = 0.2f
+private const val ADD_COLUMNS = 4
+private const val ART_ALPHA = 0.3f
 
 /** One tab of the add menu. */
 @Composable
@@ -2086,31 +2093,32 @@ private fun AddNodeBox(d: NodeDef, showCat: Boolean, fit: NodeFit? = null, onCli
         if (value == null && com.subspace.stickerlab.anim.NodeSwatches.has(d))
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.subspace.stickerlab.anim.NodeSwatches.of(d) }?.asImageBitmap()
     }
-    Box(Modifier.fillMaxWidth().height(62.dp)) {
-        Row(
+    val ink = lerp(cat, MaterialTheme.colorScheme.onSurface, 0.3f).copy(alpha = ART_ALPHA)
+    Box(Modifier.fillMaxWidth().height(52.dp)) {
+        Box(
             Modifier.fillMaxSize().clip(shape)
                 .background(Brush.linearGradient(0f to base, 0.38f to base, 1f to cat.copy(alpha = 0.28f), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)))
                 .drawBehind {
-                    swatch?.let { im ->
+                    // behind the name: a texture's own picture, else a drawing of what the node does
+                    val im = swatch
+                    if (im != null) {
                         // fills the tile, cut to its middle
                         val cut = (im.width * size.height / size.width).toInt().coerceIn(1, im.height)
                         drawImage(
                             im, srcOffset = androidx.compose.ui.unit.IntOffset(0, (im.height - cut) / 2), srcSize = androidx.compose.ui.unit.IntSize(im.width, cut),
                             dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), alpha = SWATCH_ALPHA,
                         )
-                    }
+                    } else if (!com.subspace.stickerlab.anim.NodeSwatches.has(d)) nodeArt(d.id, ink)
                 }
                 .border(if (fit == null || fit == NodeFit.NONE) 1.dp else 1.5.dp, outline, shape)
-                .clickable(onClick = onClick).padding(start = 10.dp, end = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .clickable(onClick = onClick),
         ) {
-            Icon(nodeLook(d).icon, null, Modifier.size(24.dp), tint = lerp(nodeLook(d).color, Color.White, 0.25f))
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(d.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 15.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                if (showCat) Text(catChip(d.cat).second, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Icon(nodeLook(d).icon, null, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 5.dp).size(17.dp), tint = lerp(nodeLook(d).color, Color.White, 0.25f))
+            com.subspace.stickerlab.ui.common.InfoButton(d.desc, Modifier.align(Alignment.TopEnd))
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 6.dp, end = 4.dp, bottom = 5.dp)) {
+                Text(d.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 12.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (showCat) Text(catChip(d.cat).second, fontSize = 9.sp, lineHeight = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
-            com.subspace.stickerlab.ui.common.InfoButton(d.desc)
         }
         // the sockets it has: inputs left, outputs right
         val ins = d.ins.filter { !it.hidden }.map { it.type }.distinct().take(4)

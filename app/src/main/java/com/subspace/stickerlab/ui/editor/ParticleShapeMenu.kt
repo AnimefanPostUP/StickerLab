@@ -44,7 +44,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.anim.AnimSheets
 import com.subspace.stickerlab.anim.ParticleDrawer
+import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import com.subspace.stickerlab.anim.ParticleShapes
 import com.subspace.stickerlab.anim.TrailTextures
 import com.subspace.stickerlab.data.Element
@@ -53,12 +58,12 @@ import com.subspace.stickerlab.ui.common.HoverPanel
 import kotlin.math.roundToInt
 
 /** The values the particle shape menu changes: kept on opening so ✕ can put them back. */
-private val MENU_KEYS = listOf("shape", "trail", "trailTex")
+private val MENU_KEYS = listOf("shape", "trail", "trailTex", "anim", "sheetMode")
 
 /**
  * The particle shape and trail texture menu (like the add-motion / add-effect menus): a tap tries a shape or texture on
  * the system at once (orange), ✓ or closing keeps what is tried, ✕ puts back what was there when the menu opened.
- * [tab] 0 = shapes, 1 = trail textures.
+ * [tab] 0 = shapes, 1 = trail textures, 2 = animated spritesheets.
  */
 @Composable
 fun ParticleShapePanel(
@@ -76,8 +81,8 @@ fun ParticleShapePanel(
         } else vm.commit()
         vm.closeShapeMenu()
     }
-    val pick = if (tab == 0) ParamPick.SHAPE else ParamPick.TRAIL
-    val page = rememberLookPage(pick, open to el?.id, el?.particle(if (tab == 0) "shape" else "trailTex")?.roundToInt())
+    val pick = when (tab) { 0 -> ParamPick.SHAPE; 1 -> ParamPick.TRAIL; else -> ParamPick.SHEET }
+    val page = rememberLookPage(pick, open to el?.id, el?.particle(when (tab) { 0 -> "shape"; 1 -> "trailTex"; else -> "anim" })?.roundToInt()?.let { if (tab == 2) it - 1 else it })
     HoverPanel(
         visible = open && el != null, scroll = page.scroll,
         subHeader = { LookCategories(page) }, onSwipe = { page.next(it) }, pageAt = page.at,
@@ -89,18 +94,33 @@ fun ParticleShapePanel(
             FilterChip(tab == 0, { onTab(0) }, label = { Text("Shapes", fontSize = 11.sp) }, leadingIcon = { Icon(Icons.Filled.AutoAwesome, null, Modifier.size(14.dp)) })
             Spacer(Modifier.width(4.dp))
             FilterChip(tab == 1, { onTab(1) }, label = { Text("Trails", fontSize = 11.sp) }, leadingIcon = { Icon(Icons.Filled.Timeline, null, Modifier.size(14.dp)) })
+            Spacer(Modifier.width(4.dp))
+            FilterChip(tab == 2, { onTab(2) }, label = { Text("Sheets", fontSize = 11.sp) }, leadingIcon = { Icon(Icons.Filled.Movie, null, Modifier.size(14.dp)) })
             Spacer(Modifier.width(6.dp))
             ColumnsButton(columns, onChange = onColumns)
         },
     ) {
         if (el == null) return@HoverPanel
         if (tab == 0) {
-            val cur = el.particle("shape").roundToInt()
-            val was = orig?.second?.get("shape")?.roundToInt()
+            val anim = el.particle("anim").roundToInt()
+            // (a spritesheet stands in for the shape: then no shape is the current one)
+            val cur = if (anim > 0) -1 else el.particle("shape").roundToInt()
+            val was = if ((orig?.second?.get("anim") ?: 0f) > 0.5f) null else orig?.second?.get("shape")?.roundToInt()
             ParticleShapeGrid(page, cur, was, columns, sticker = true) { id ->
-                if (id == cur) finish(true) else vm.editSel(live = true) { it.copy(particles = it.particles + ("shape" to id.toFloat())) }
+                if (id == cur) finish(true) else vm.editSel(live = true) { it.copy(particles = it.particles - "anim" + ("shape" to id.toFloat())) }
             }
             Hint("Tap a shape to try it on the particles (orange); tap it again or ✓ to keep it, ✕ to go back to the one you had.")
+        } else if (tab == 2) {
+            val cur = el.particle("anim").roundToInt() - 1
+            val was = (orig?.second?.get("anim")?.roundToInt() ?: 0) - 1
+            AnimSheetGrid(page, cur, was, columns) { id ->
+                if (id == cur) finish(true) else vm.editSel(live = true) {
+                    // each particle plays it from its own start, unless the frames were set otherwise
+                    val mode = it.particles["sheetMode"] ?: com.subspace.stickerlab.anim.SpriteSheets.MODE_LOOP.toFloat()
+                    it.copy(particles = it.particles + ("anim" to (id + 1).toFloat()) + ("sheetMode" to mode))
+                }
+            }
+            Hint("Animations each particle plays, in their own colors. How the frames are picked: \"Sheet frames\" in the Shape settings. Picking a shape takes the animation off.")
         } else {
             val cur = el.particle("trailTex").roundToInt()
             val on = el.particle("trail") > 0.5f
@@ -117,6 +137,7 @@ fun ParticleShapePanel(
 /** The categories of the particles' shapes ([sticker]: with the one that shows a sticker) or trails, with their numbers. */
 internal fun lookGroups(pick: ParamPick, sticker: Boolean = true): List<Pair<String, List<Int>>> =
     if (pick == ParamPick.TRAIL) TrailTextures.categories
+    else if (pick == ParamPick.SHEET) com.subspace.stickerlab.anim.AnimSheets.categories
     else listOf("Basic" to (0 until ParticleShapes.FIRST).filter { sticker || it != ParticleSpecs.SHAPE_STICKER }) + ParticleShapes.categories
 
 /** Which category a shape or trail browser shows. */
@@ -204,6 +225,29 @@ internal fun TrailTextureGrid(page: LookPage, cur: Int, was: Int?, columns: Int,
         ) {
             val img = images.getOrPut(id) { TrailTextures.bitmap(id).asImageBitmap() }
             Image(img, null, Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 14.dp), contentScale = ContentScale.FillWidth)
+        }
+    }
+}
+
+/** The built-in spritesheets of [page]'s category, playing: [cur] is marked, as tried when it is not [was]. */
+@Composable
+internal fun AnimSheetGrid(page: LookPage, cur: Int, was: Int, columns: Int, onPick: (Int) -> Unit) {
+    var frame by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(80); frame = (frame + 1) % AnimSheets.FRAMES } }
+    LookGrid(page, AnimSheets.categories, columns) { id ->
+        PickerTile(
+            AnimSheets.defs[id].name + if (id == cur && id == was) " ✓" else "", preview = id == cur && id != was, dim = false, picture = Color(0xFF2E2E38),
+            onClick = { onPick(id) }, onHold = null,
+        ) {
+            val img = remember(id) { AnimSheets.bitmap(id).asImageBitmap() }
+            Canvas(Modifier.fillMaxSize().padding(6.dp)) {
+                val cell = img.width / AnimSheets.COLS
+                val edge = minOf(size.width, size.height).toInt()
+                drawImage(
+                    img, srcOffset = IntOffset(frame % AnimSheets.COLS * cell, frame / AnimSheets.COLS * cell), srcSize = IntSize(cell, cell),
+                    dstOffset = IntOffset((size.width.toInt() - edge) / 2, (size.height.toInt() - edge) / 2), dstSize = IntSize(edge, edge),
+                )
+            }
         }
     }
 }

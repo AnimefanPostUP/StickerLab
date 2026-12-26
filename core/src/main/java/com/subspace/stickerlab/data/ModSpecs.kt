@@ -1644,8 +1644,10 @@ object ParticleSpecs {
         // a spritesheet sticker as the sprite: which of its frames each particle shows
         ParamSpec(
             "sheetMode", "Sheet frames", 0f, (com.subspace.stickerlab.anim.SpriteSheets.PARTICLE_MODES.size - 1).toFloat(), 0f, ParamKind.CHOICE,
-            com.subspace.stickerlab.anim.SpriteSheets.PARTICLE_MODES, visible = { k -> Math.round(k("shape")) == SHAPE_STICKER },
+            com.subspace.stickerlab.anim.SpriteSheets.PARTICLE_MODES, visible = { k -> Math.round(k("shape")) == SHAPE_STICKER || Math.round(k("anim")) > 0 },
         ),
+        // a built-in animated spritesheet ([com.subspace.stickerlab.anim.AnimSheets]) in place of the shape; 0 = none
+        ch("anim", "Spritesheet", 0, *(listOf("None") + com.subspace.stickerlab.anim.AnimSheets.defs.map { it.name }).toTypedArray()),
         // emitter
         ch("emitter", "Emitter", 0, *EMITTERS.toTypedArray()),
         f("emitW", "Emitter width", 0f, 1.5f, 0.3f, TrackHint.WIDTH),

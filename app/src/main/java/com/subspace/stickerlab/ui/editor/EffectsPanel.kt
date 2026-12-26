@@ -252,10 +252,6 @@ fun EffectsPanel(
             val latest = effectSlot.firstOrNull()
             GroupButton { MiniButton(Icons.Filled.ContentPaste, "Paste effects as new", enabled = latest != null, tint = ACT_COPY) { latest?.let { vm.pasteEffectsAsNew(it, el.id) } } }
         }
-        // all effects as one: copy / paste / link, Pack (as the Motion tab's ⋮)
-        if (host != null) MiniButton(Icons.Filled.MoreVert, "${el.name.ifBlank { el.kind.label }}: all effects (copy / paste / link / pack)") {
-            host.open(Props.effectsAll(el.id))
-        }
         Spacer(Modifier.weight(1f))
         // one button for all cards: folds them, or unfolds them when all are folded already
         com.subspace.stickerlab.ui.common.Folds.Init()
@@ -295,6 +291,10 @@ fun EffectsPanel(
                 }
             }
             GroupButton(44.dp, onClick = { vm.insertBelow = null; onAdd() }) { Icon(Icons.Filled.Add, "Add an effect", Modifier.size(20.dp), tint = ADD_GREEN) }
+        }
+        // last on the bar: all effects as one: copy / paste / link, Pack (as the Motion tab's ⋮)
+        if (host != null) MiniButton(Icons.Filled.MoreVert, "${el.name.ifBlank { el.kind.label }}: all effects (copy / paste / link / pack)") {
+            host.open(Props.effectsAll(el.id))
         }
         if (importing) ShaderImportDialog(onAdd = { vm.addShader(it); importing = false }, onDismiss = { importing = false })
     }
@@ -384,20 +384,20 @@ fun EffectsPanel(
 /** Orange: effects made of nodes or shader code. */
 private val CODE_ORANGE = Color(0xFFF08A24)
 
-/** Buttons that belong together ([GroupButton]s): a bracket in their [color] under them. */
+/** A bracket in [color] along the bottom: what it spans belongs together. */
+internal fun Modifier.bracket(color: Color): Modifier = drawBehind {
+    val w = 1.5.dp.toPx(); val x = w / 2 + 1.dp.toPx(); val b = size.height - w / 2; val t = b - 4.dp.toPx(); val c = 3.dp.toPx()
+    val p = androidx.compose.ui.graphics.Path().apply {
+        moveTo(x, t); lineTo(x, b - c); quadraticTo(x, b, x + c, b)
+        lineTo(size.width - x - c, b); quadraticTo(size.width - x, b, size.width - x, b - c); lineTo(size.width - x, t)
+    }
+    drawPath(p, color, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+}
+
+/** Buttons that belong together ([GroupButton]s): a [bracket] in their [color] under them. */
 @Composable
 private fun ButtonGroup(color: Color, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    Row(
-        Modifier.drawBehind {
-            val w = 1.5.dp.toPx(); val x = w / 2 + 1.dp.toPx(); val b = size.height - w / 2; val t = b - 4.dp.toPx(); val c = 3.dp.toPx()
-            val p = androidx.compose.ui.graphics.Path().apply {
-                moveTo(x, t); lineTo(x, b - c); quadraticTo(x, b, x + c, b)
-                lineTo(size.width - x - c, b); quadraticTo(size.width - x, b, size.width - x, b - c); lineTo(size.width - x, t)
-            }
-            drawPath(p, color, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-        }.padding(bottom = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp), content = content,
-    )
+    Row(Modifier.bracket(color).padding(bottom = 7.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), content = content)
 }
 
 /** A button of a [ButtonGroup], without a box of its own; [onClick]: the whole of it is the button. */
@@ -577,15 +577,18 @@ private fun ModCard(
     ) {
         // the title, blend mode, opacity and switch in one row, the effect's buttons in a row under it
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Filled.DragIndicator, "Drag to reorder",
-                dragHandle.size(width = 18.dp, height = 36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            )
-            Box(
-                Modifier.size(width = 26.dp, height = 40.dp).clip(RoundedCornerShape(6.dp))
-                    .combinedClickable(onLongClickLabel = "Fold / unfold all settings", onLongClick = toggleAll) { toggle() },
-                contentAlignment = Alignment.Center,
-            ) { Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Close the settings" else "Open the settings", Modifier.size(20.dp)) }
+            // the grip, and under it the arrow that opens the settings
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    Icons.Filled.DragIndicator, "Drag to reorder",
+                    dragHandle.size(width = 26.dp, height = 28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                )
+                Box(
+                    Modifier.size(width = 26.dp, height = 28.dp).clip(RoundedCornerShape(6.dp))
+                        .combinedClickable(onLongClickLabel = "Fold / unfold all settings", onLongClick = toggleAll) { toggle() },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Close the settings" else "Open the settings", Modifier.size(20.dp)) }
+            }
             Column(Modifier.weight(1f).padding(start = 2.dp)) {
                 // the name, how it is mixed in (blend mode, opacity) and the on / off switch
                 Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -632,7 +635,8 @@ private fun ModCard(
                         onLongClick = { if (copied?.mods?.size == 1) vm.paste(copied, fxPath) },
                     ) { copied?.let { vm.pasteEffectsUnder(it, elId, m.id) } }
                     val into = Links.into(ui.doc, fxPath)
-                    val canLink = copied != null && copied.sourcePath.isNotEmpty() && Links.compatible(copied.sourcePath, fxPath) && Props.exists(ui.doc, copied.sourcePath)
+                    // (only to a copy of the same kind of effect)
+                    val canLink = copied != null && copied.mods?.singleOrNull()?.type == m.type && copied.sourcePath.isNotEmpty() && Links.compatible(copied.sourcePath, fxPath) && Props.exists(ui.doc, copied.sourcePath)
                     // (a link of all the element's effects is undone in the menu)
                     if (!bar.shows(com.subspace.stickerlab.data.FxBarItem.LINK)) Unit
                     else if (into != null) BarButton(Icons.Filled.LinkOff, "Unlink", tint = ACT_LINK) { if (into.target == fxPath) vm.removeLink(into.id) else onMenu() }

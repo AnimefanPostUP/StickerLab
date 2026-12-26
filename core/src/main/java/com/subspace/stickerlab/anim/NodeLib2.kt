@@ -189,10 +189,10 @@ object NodeLib2 {
         listOf(
             // ---- color ----------------------------------------------------------------------------
             NodeDef(
-                "mix_color", "Mix color", NodeCat.COLOR, "Blends B onto A with a blend mode, by Factor (Use alpha: B's alpha too).",
+                "mix_color", "Mix color", NodeCat.COLOR, "Blends B onto A with a blend mode, by Factor (Alpha: B's alpha too).",
                 listOf(fIn("fac", "Factor", 0.5f, 0f, 1f), cIn("a", "A", 0xFF808080, Implicit.ELEMENT_COLOR), cIn("b", "B", 0xFFFF5C8A)),
                 listOf(cOut("color", "Result")),
-                listOf(choice("blend", "Blend", 0, *BLENDS.toTypedArray()), toggle("alpha", "Use alpha", true), toggle("clamp", "Clamp", true)),
+                listOf(choice("blend", "Blend", 0, *BLENDS.toTypedArray()), toggle("alpha", "Alpha", true), toggle("clamp", "Clamp", true)),
             ) {
                 out("color") { blend(prop("blend"), col("a"), col("b"), f("fac"), prop("alpha") == 1, prop("clamp") == 1) }
             },
