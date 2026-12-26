@@ -221,13 +221,29 @@ object NodeLib2 {
             NodeDef(
                 com.subspace.stickerlab.data.Masks.NODE, "Mask", NodeCat.COLOR,
                 "Shows the color only where the mask is: by the mask's shape (alpha), brightness or one of its channels. Keep: inside it or outside. Cut at a level: a clear edge there, Softness wide.",
-                listOf(cIn("color", "Color", 0xFFFFFFFF, Implicit.ELEMENT_COLOR), cIn("mask", "Mask", 0xFFFFFFFF), fIn("amount", "Strength", 1f, 0f, 1f), fIn("level", "Level", 0.5f, 0f, 1f), fIn("soft", "Softness", 0.05f, 0f, 1f), cIn("under", "Under", 0x00000000)),
+                listOf(cIn("color", "Color", 0xFFFFFFFF, Implicit.ELEMENT_COLOR), cIn("mask", "Mask", 0xFFFFFFFF), fIn("amount", "Strength", 1f, 0f, 1f), fIn("level", "Level", 0.5f, 0f, 1f), fIn("soft", "Softness", 0.05f, 0f, 1f), cIn("under", "Under", 0x00000000),
+                    fIn("size", "Size", 0.9f, 0.05f, 2f), fIn("turn", "Turn", 0f, -180f, 180f)),
                 listOf(cOut("color", "Color"), fOut("value", "Mask")),
-                listOf(Prop("by", "Use its", 0, com.subspace.stickerlab.data.Masks.BY), choice("keep", "Keep", 0, "Inside", "Outside"), toggle("hard", "Cut at a level", false), toggle("over", "Fade from Under", false)),
-                shown = { p -> setOf("color", "mask", "amount") + (if (p("hard") == 1) setOf("level", "soft") else emptySet()) + if (p("over") == 1) setOf("under") else emptySet() },
+                listOf(Prop("by", "Use its", 0, com.subspace.stickerlab.data.Masks.BY), choice("keep", "Keep", 0, "Inside", "Outside"), toggle("hard", "Cut at a level", false), toggle("over", "Fade from Under", false),
+                    choice("from", "Mask from", 0, "Input", "Particle shape", "Trail"), count("shape", "Shape", 6, 0, 9999), count("trail", "Trail", 0, 0, 9999)),
+                shown = { p -> setOf("color", "amount") + (if (p("from") == 0) setOf("mask") else setOf("size", "turn")) + (if (p("hard") == 1) setOf("level", "soft") else emptySet()) + if (p("over") == 1) setOf("under") else emptySet() },
             ) {
                 val value by lazy {
-                    val k = col("mask")
+                    // the mask: what is linked, or a particle shape / trail texture in the middle of the element
+                    val from = prop("from")
+                    val k = if (from == 0) col("mask") else {
+                        val trail = from == 2
+                        val im = ir.image(ImgSrc.Picture(if (trail) NodeData.TRAIL_PIC + prop("trail") else NodeData.SHAPE_PIC + prop("shape")))
+                        val o = obj()
+                        val t = ir.mul(f("turn"), c(0.017453292f))
+                        val cs = ir.cos(t); val sn = ir.sin(t)
+                        val x = ir.add(ir.mul(o.x, cs), ir.mul(o.y, sn))
+                        val y = ir.sub(ir.mul(o.y, cs), ir.mul(o.x, sn))
+                        val w = ir.max(f("size"), c(0.01f))
+                        val h = if (trail) ir.mul(w, c(0.25f)) else w
+                        val (ix, iy) = uvToImg(im, ir.add(ir.div(x, w), c(0.5f)), ir.add(ir.div(y, h), c(0.5f)))
+                        sample(im, ix, iy)
+                    }
                     val a = ir.clamp01(k.w)
                     var x = when (prop("by")) { 0 -> a; 1 -> ir.mul(ir.lum(k), a); 2 -> ir.mul(k.x, a); 3 -> ir.mul(k.y, a); else -> ir.mul(k.z, a) }
                     if (prop("hard") == 1) x = ir.add(ir.div(ir.sub(x, f("level")), ir.max(f("soft"), c(0.01f))), c(0.5f))

@@ -18,6 +18,20 @@ import kotlin.math.roundToInt
 object NodeData {
     /** Image id prefix of a bone's skin weights ([boneWeights]), then the bone's id. */
     const val BONE_PIC = "\u0001bone:"
+    /** Image id prefixes of a particle shape and a trail texture (the Mask node), then its number. */
+    const val SHAPE_PIC = "\u0001shape:"
+    const val TRAIL_PIC = "\u0001trail:"
+
+    private val shapes = java.util.concurrent.ConcurrentHashMap<Int, android.graphics.Bitmap>()
+
+    /** Particle shape [i] in white, filling a square (made once). */
+    fun shapePicture(i: Int): android.graphics.Bitmap = shapes.getOrPut(i) {
+        android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+            val c = android.graphics.Canvas(b)
+            c.translate(128f, 128f)
+            ParticleDrawer(1f).body(c, i, 124f)
+        }
+    }
     /** Particle system node: the nearest-particle data starts here, [STRIDE] values per particle. */
     const val NEAR = 100
     const val STRIDE = 8

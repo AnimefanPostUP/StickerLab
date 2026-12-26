@@ -112,6 +112,8 @@ internal class NodeLayout(
     val wired: Set<String> = emptySet(),
     /** Every number a one-bar row, its name and value inside ([SliderLook]); else rows of name over track, and the bank. */
     val compact: Boolean = SliderLook.compact,
+    /** The Mask node: where its mask is from. */
+    val from: Int = 0,
 ) {
     /** A junction (Reroute: a dot) or a Jump (a one-row pill): its sockets at its middle height. */
     val pill = n.type == NodeLib.REROUTE || n.type == NodeGraph.JUMP_IN || n.type == NodeGraph.JUMP_OUT
@@ -121,6 +123,9 @@ internal class NodeLayout(
     /** The Motion stack: its motions listed under its sockets ([MotionList]). */
     val mostack = n.type == com.subspace.stickerlab.anim.MotionNodes.STACK
 
+    /** The Mask node: its rows in two sections, mask source and mask target ([maskRows]). */
+    val masked = n.type == com.subspace.stickerlab.data.Masks.NODE && def != null
+
     /** Min / max inputs shown as one range slider with two handles ([RANGE_PAIRS]), both shown. */
     val pairs: List<Pair<Sock, Sock>> = RANGE_PAIRS[n.type].orEmpty().mapNotNull { (a, b) ->
         val sa = ins.firstOrNull { it.key == a && it.type == ST.FLOAT }; val sb = ins.firstOrNull { it.key == b && it.type == ST.FLOAT }
@@ -128,7 +133,7 @@ internal class NodeLayout(
     }
     private val paired = pairs.flatMap { listOf(it.first.key, it.second.key) }.toSet()
     // (an Effect stack's driven values: rows beside its image, see [side])
-    private val numbers = if (mstack || stack) emptyList() else ins.filter { it.type == ST.FLOAT && it.key !in paired }
+    private val numbers = if (mstack || stack || masked) emptyList() else ins.filter { it.type == ST.FLOAT && it.key !in paired }
     /**
      * Few numbers alone in a row of the bank (1 or 2 left over after its full rows of [COLS]):
      * those go horizontal, the bank keeps full rows. Under [MIN_BANK] numbers all are horizontal.
@@ -145,7 +150,8 @@ internal class NodeLayout(
     /** Vectors to type in (x and y): full rows under the sliders. */
     val wide = ins.filter { it.type == ST.VECTOR && it.implicit == Implicit.NONE }
     /** The other inputs (images, colors, implicit vectors…): beside the outputs, under the settings. */
-    val side = if (mstack) ins.filter { it.key == "a" }
+    val side = if (masked) emptyList()
+        else if (mstack) ins.filter { it.key == "a" }
         // an Effect stack: its image; its driven values too unless they sit at their sliders in the list
         else if (stack) (if (NodeStack.socketsInList(n)) ins.filter { !NodeStack.isDriveSock(it.key) } else ins)
         else ins.filter { it.type != ST.FLOAT && !(it.type == ST.VECTOR && it.implicit == Implicit.NONE) }
@@ -174,14 +180,14 @@ internal class NodeLayout(
             else maxOf(140f, hsliders.maxOfOrNull { 80f + it.label.length * 5.4f + (if (isInt(n, it)) 38f else 0f) } ?: 0f)
         val vectors = if (wide.isEmpty()) 0f else 176f
         val picker = if (hasNodePicker(n)) 184f else if (hasCurve(n)) 224f else 0f
-        return maxOf(MIN_W, title, leftW + outW + 10f, bank, rows, vectors, picker).coerceAtMost(240f)
+        return maxOf(if (masked) 176f else MIN_W, title, leftW + outW + 10f, bank, rows, vectors, picker).coerceAtMost(240f)
     }
 
     /** The node's own outputs, in the box at the top; the others sit at a stack's operations / effects ([NodeLib.isItemOut]). */
     val boxOuts = outs.filter { !NodeLib.isItemOut(it.key) }
 
     /** The top section: the settings and side inputs (left) in the rows of the outputs (right, in a box). */
-    val leftH = props.size * PROP + (if (extra) PROP else 0f) + side.size * ROW
+    val leftH = (if (masked) 0 else props.size) * PROP + (if (extra) PROP else 0f) + side.size * ROW
     val outsH = if (boxOuts.isEmpty()) 0f else boxOuts.size * ROW + 2 * BOX_PAD
     val topH = if (leftH == 0f && outsH == 0f) 0f else maxOf(leftH, outsH) + 2 * SEC_PAD
     val hTop = HEAD + topH
@@ -224,6 +230,23 @@ internal class NodeLayout(
     }
     private val mathH = if (!mstack) 0f else (mrows.lastOrNull()?.let { it.top + it.h } ?: (listTop + M_PAD)) - listTop + ADD_H
 
+    val maskRows: List<MaskRow> = if (!masked) emptyList() else buildList {
+        var y = listTop
+        fun row(kind: Char, key: String, h: Float) { add(MaskRow(kind, key, y, h)); y += h }
+        fun input(k: String) { if (ins.any { it.key == k }) row('i', k, ROW) }
+        row('h', "Mask source", SEC_HEAD)
+        row('p', "from", PROP)
+        if (from != 0) row('k', if (from == 2) "trail" else "shape", PROP + 6f)
+        input("mask"); input("size"); input("turn")
+        row('p', "by", PROP); row('p', "keep", PROP); row('p', "hard", PROP)
+        input("level"); input("soft")
+        row('h', "Mask target", SEC_HEAD)
+        input("color"); input("amount")
+        row('p', "over", PROP)
+        input("under")
+    }
+    private val maskH = maskRows.lastOrNull()?.let { it.top + it.h - listTop } ?: 0f
+
     val h = when {
         n.type == NodeLib.REROUTE -> DOT
         pill -> PILL
@@ -233,6 +256,7 @@ internal class NodeLayout(
         mostack -> listTop + NodeMotion.listHeight(n) + FOOT
         hasNodePicker(n) -> listTop + NODE_PICKER_H + FOOT
         hasCurve(n) -> listTop + CURVE_H + FOOT
+        masked -> listTop + maskH + FOOT
         else -> listTop + FOOT
     }
 
@@ -318,6 +342,7 @@ internal class NodeLayout(
             return Offset(n.x, n.y + pairTop + j * pairRow + (if (upper) pairRow / 4 else pairRow * 3 / 4))
         }
         wide.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { return Offset(n.x, n.y + wideTop + it * ROW + ROW / 2) }
+        maskRows.firstOrNull { it.kind == 'i' && it.key == key }?.let { return Offset(n.x, n.y + it.top + it.h / 2) }
         mrows.firstOrNull { it.key == key || it.inline == key }?.let { return Offset(n.x, n.y + it.top + it.h / 2) }
         return null
     }
@@ -326,6 +351,8 @@ internal class NodeLayout(
         const val HEAD = 28f
         const val ROW = 24f
         const val PROP = 28f
+        /** A section's title bar (the Mask node). */
+        const val SEC_HEAD = 20f
         const val FOOT = 6f
         /** A junction dot's size. */
         const val DOT = 18f
@@ -384,10 +411,13 @@ internal class NodeLayout(
                 if (n.type == NodeLib.EFFECTS && !NodeStack.socketsInList(n)) all.filter { !NodeStack.isDriveSock(it.key) || wired?.invoke(it.key) == true } else all
             }
             val w = if (n.type in MathStack.TYPES || n.type == NodeLib.EFFECTS) ins.filter { wired?.invoke(it.key) == true }.map { it.key }.toSet() else emptySet()
-            return NodeLayout(n, def, props, extra, def.outs, ins, w)
+            return NodeLayout(n, def, props, extra, def.outs, ins, w, from = if (n.type == com.subspace.stickerlab.data.Masks.NODE) prop(n.id, "from") else 0)
         }
     }
 }
+
+/** A row of the Mask node: a section's title ('h'), a setting ('p'), an input ('i') or the texture pick ('k'). */
+internal class MaskRow(val kind: Char, val key: String, val top: Float, val h: Float)
 
 /** A row of the Math stack: operation [step]'s bar ([key] null; [inline]: the input in it) or its input [key]'s row. */
 internal class MathRow(val step: String, val key: String?, val inline: String?, val top: Float, val h: Float)
@@ -860,6 +890,7 @@ internal fun NodeCard(
                 if (lay.sliders.isNotEmpty()) SliderBank(lay, ed, m, linked)
                 val exposed = ed.graph().exposed
                 for (s in lay.wide) InputRow(n, s, ed, m, s.key in linked, exposed)
+                if (lay.masked) MaskRows(lay, ed, m, linked)
                 if (hasNodePicker(n)) NodeColorPicker(n, ed, m, "color" in linked)
                 if (lay.mstack) MathSteps(lay, ed, m, linked)
                 if (lay.mostack) MotionList(lay, ed)
@@ -1225,7 +1256,7 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
     val def = lay.def ?: return
     Row(Modifier.fillMaxWidth().height(lay.topH.dp).padding(vertical = NodeLayout.SEC_PAD.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            for (p in lay.props) PropRow(n, p, ed)
+            if (!lay.masked) for (p in lay.props) PropRow(n, p, ed)
             if (def.id == NodeLib.COLOR_RAMP) RampBar(n.id, m, Modifier.padding(horizontal = 8.dp, vertical = 5.dp).fillMaxWidth().height((NodeLayout.PROP - 10).dp).clickable { onRamp() })
             if (def.id == NodeLib.PICTURE) PictureRow(n, ed)
             if (def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ) GrabRow(n, ed)
@@ -1247,6 +1278,31 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
                     Text(def.outLabel?.invoke(o.key) { k -> ed.prop(n.id, k) } ?: o.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+        }
+    }
+}
+
+/** The Mask node's two sections ([NodeLayout.maskRows]). */
+@Composable
+private fun MaskRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<String>) {
+    val n = lay.n
+    val def = lay.def ?: return
+    val exposed = ed.graph().exposed
+    for (r in lay.maskRows) when (r.kind) {
+        'h' -> Box(Modifier.fillMaxWidth().height(r.h.dp).padding(horizontal = 6.dp, vertical = 2.dp).clip(nodeCorners(4f)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)), contentAlignment = Alignment.CenterStart) {
+            Text(r.key, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+        }
+        'p' -> def.props.firstOrNull { it.key == r.key }?.let { PropRow(n, it, ed) }
+        'i' -> lay.ins.firstOrNull { it.key == r.key }?.let { InputRow(n, it, ed, m, it.key in linked, exposed, height = r.h) }
+        else -> Box(Modifier.fillMaxWidth().height(r.h.dp).padding(horizontal = 8.dp)) {
+            val trail = r.key == "trail"
+            val key = NodeGraph.key(n.id, r.key)
+            val cur = ed.prop(n.id, r.key)
+            val was = remember(r.key) { intArrayOf(cur) }
+            PickRow(
+                if (trail) "Mask by a trail" else "Mask by a particle shape", if (trail) com.subspace.stickerlab.data.ParamPick.TRAIL else com.subspace.stickerlab.data.ParamPick.SHAPE, cur,
+                onOpen = { was[0] = cur }, onSet = { ed.setParam(key, (it ?: was[0]).toFloat(), true) }, onCommit = ed.commit,
+            )
         }
     }
 }

@@ -163,7 +163,7 @@ class SceneEval(
     val warped: Boolean = false,
 ) {
     /** The document at this moment: values driven by curves set to their value now ([Drivers]). */
-    val doc: AnimDoc = com.subspace.stickerlab.data.FxSwitch.apply(com.subspace.stickerlab.data.Drivers.apply(base, t))
+    val doc: AnimDoc = com.subspace.stickerlab.data.Masks.resolve(com.subspace.stickerlab.data.FxSwitch.apply(com.subspace.stickerlab.data.Drivers.apply(base, t)))
     /** Where the stickers come from (for evaluating other moments of the same scene). */
     val source: StickerSource get() = src
     val s = size.toFloat()
