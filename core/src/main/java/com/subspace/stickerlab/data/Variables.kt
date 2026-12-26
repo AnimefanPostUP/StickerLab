@@ -38,6 +38,8 @@ data class InputVariable(
     val points: List<CurvePoint> = ValueDriver.DEFAULT_POINTS,
     val shape: CurveShape = CurveShape.SMOOTH,
     val repeats: Int = 1,
+    /** CURVE: the end runs back into the start ([ValueDriver.loop]). */
+    val loop: Boolean = true,
     val stops: List<GradientStop> = DEFAULT_STOPS,
     /** INT / FLOAT: its slider slides freely, by a share of the value at the drag's start, past [min] and [max] too. */
     val free: Boolean = false,
@@ -58,7 +60,7 @@ data class InputVariable(
     /** CURVE: the curve (0..1) at loop time [t], shifted later by [offset]. */
     fun curve(t: Float, offset: Float = 0f): Float {
         val x = (t - offset) * repeats.coerceAtLeast(1)
-        return ValueDriver.eval(points, shape, x - floor(x))
+        return ValueDriver.eval(points, shape, x - floor(x), loop)
     }
 }
 
@@ -188,7 +190,7 @@ object Variables {
             variables = doc.variables.filter { it.id != id },
             inputs = doc.inputs.map { if (it.variable == id) it.copy(variable = null) else it },
             drivers = doc.drivers.map {
-                if (it.variable == id) it.copy(variable = null, points = v.points, shape = v.shape, repeats = v.repeats) else it
+                if (it.variable == id) it.copy(variable = null, points = v.points, shape = v.shape, repeats = v.repeats, loop = v.loop) else it
             },
         )
     }

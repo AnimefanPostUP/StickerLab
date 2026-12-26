@@ -2,6 +2,8 @@ package com.subspace.stickerlab.ui.editor
 
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
 import androidx.compose.material.icons.filled.ArrowDropDown
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.grabbed
@@ -116,8 +118,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.UnfoldMore
-import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -254,14 +254,32 @@ fun EffectsPanel(
         }
         val openNodes = LocalNodeEditor.current
         var importing by remember { mutableStateOf(false) }
-        ButtonGroup(CODE_ORANGE) {
-            // a Node effect straight away, its editor opened
-            GroupButton { MiniButton(Icons.Filled.AccountTree, "Add a node system", tint = CODE_ORANGE) {
-                vm.addMod(ModType.NODE_FX)
-                vm.ui.value.selected?.mods?.lastOrNull { it.type == ModType.NODE_FX }?.let { nm -> openNodes?.invoke(el.id, nm.id) }
-            } }
-            // a Shadertoy-style shader, imported with its settings (docs/shader-import.md)
-            GroupButton { MiniButton(Icons.Filled.Code, "Import a shader (GLSL)", tint = CODE_ORANGE) { importing = true } }
+        // adding: one effect, or one written as nodes or code
+        ButtonGroup(ADD_GREEN) {
+            GroupButton(44.dp, onClick = { vm.insertBelow = null; onAdd() }) { Icon(Icons.Filled.Add, "Add an effect", Modifier.size(20.dp), tint = ADD_GREEN) }
+            var making by remember { mutableStateOf(false) }
+            GroupButton(40.dp, onClick = { making = true }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.AccountTree, "Add a node system or a shader", Modifier.size(17.dp), tint = ADD_GREEN)
+                    Text("▾", fontSize = 10.sp, color = ADD_GREEN)
+                }
+                androidx.compose.material3.DropdownMenu(making, { making = false }) {
+                    // a Node effect straight away, its editor opened
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Node system", fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Filled.AccountTree, null, Modifier.size(18.dp)) },
+                        onClick = {
+                            making = false
+                            vm.addMod(ModType.NODE_FX)
+                            vm.ui.value.selected?.mods?.lastOrNull { it.type == ModType.NODE_FX }?.let { nm -> openNodes?.invoke(el.id, nm.id) }
+                        },
+                    )
+                    // a Shadertoy-style shader, imported with its settings (docs/shader-import.md)
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Shader code (GLSL)", fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Filled.Code, null, Modifier.size(18.dp)) },
+                        onClick = { making = false; importing = true },
+                    )
+                }
+            }
         }
         if (importing) ShaderImportDialog(onAdd = { vm.addShader(it); importing = false }, onDismiss = { importing = false })
         Spacer(Modifier.weight(1f))
@@ -270,12 +288,9 @@ fun EffectsPanel(
         val cardKeys = el.mods.filter { it.type != ModType.BEND }.map { "fx/${el.id}/${it.id}" }
         val anyOpen = cardKeys.any { com.subspace.stickerlab.ui.common.Folds.isOpen(it, default = false) }
         GroupButton {
-            MiniButton(if (anyOpen) Icons.Filled.UnfoldLess else Icons.Filled.UnfoldMore, if (anyOpen) "Fold all effects" else "Unfold all effects", enabled = cardKeys.isNotEmpty()) {
+            MiniButton(if (anyOpen) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown, if (anyOpen) "Fold all effects" else "Unfold all effects", enabled = cardKeys.isNotEmpty()) {
                 com.subspace.stickerlab.ui.common.setFolds(cardKeys, !anyOpen)
             }
-        }
-        FilledTonalButton(onClick = { vm.insertBelow = null; onAdd() }, modifier = Modifier.width(44.dp).height(30.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-            Icon(Icons.Filled.Add, "Add an effect", Modifier.size(18.dp))
         }
         // all effects as one: copy / paste / link, Pack (as the Motion tab's ⋮)
         if (host != null) MiniButton(Icons.Filled.MoreVert, "${el.name.ifBlank { el.kind.label }}: all effects (copy / paste / link / pack)") {
@@ -384,12 +399,16 @@ private fun ButtonGroup(color: Color, content: @Composable androidx.compose.foun
     )
 }
 
-/** A button's own background in a [ButtonGroup]. */
+/** A button's own background in a [ButtonGroup]; [onClick]: the whole of it is the button. */
 @Composable
-private fun GroupButton(content: @Composable () -> Unit) = Box(
-    Modifier.size(width = 28.dp, height = 30.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+private fun GroupButton(width: androidx.compose.ui.unit.Dp = 28.dp, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) = Box(
+    Modifier.size(width = width, height = 30.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     contentAlignment = Alignment.Center,
 ) { content() }
+
+/** Green: adding an effect. */
+private val ADD_GREEN = Color(0xFF3DBB6A)
 
 /** Light orange: the chip of a Background's first drawn effect, which sets the Background's blend over the scene. */
 private val SCENE_BLEND_ORANGE = Color(0xFFFFB74D)

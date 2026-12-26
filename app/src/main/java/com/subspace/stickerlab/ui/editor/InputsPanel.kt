@@ -58,7 +58,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.text.input.KeyboardType
 import com.subspace.stickerlab.data.AnimDoc
-import com.subspace.stickerlab.data.CurveShape
 import com.subspace.stickerlab.data.InputVariable
 import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.data.ValueDriver
@@ -215,12 +214,15 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
                 RangeRow(v.min, v.max, int) { mn, mx -> vm.updateVariable(v.id) { it.copy(min = mn, max = mx) } }
             }
             VarType.CURVE -> {
-                com.subspace.stickerlab.ui.common.ChoiceBar(CurveShape.entries.toList(), { v.shape == it }, { it.label }) { sh -> vm.updateVariable(v.id) { it.copy(shape = sh) } }
                 CompactSlider(
                     "Repeats", v.repeats.toFloat(), 1f..8f, 1f,
                     { x -> vm.updateVariable(v.id, live = true) { it.copy(repeats = Math.round(x)) } }, vm::commit, "%.0f× / loop", whole = true,
                 )
-                ValueCurveGraph(v.points, v.shape, v.repeats, t, "1", "0") { pts, live -> vm.updateVariable(v.id, live) { it.copy(points = pts) } }
+                ValueCurveGraph(
+                    v.points, v.shape, v.repeats, t, "1", "0",
+                    onShape = { sh -> vm.updateVariable(v.id) { it.copy(shape = sh) } },
+                    loop = v.loop, onLoop = { l -> vm.updateVariable(v.id) { it.copy(loop = l) } },
+                ) { pts, live -> vm.updateVariable(v.id, live) { it.copy(points = pts) } }
                 com.subspace.stickerlab.ui.common.ChoiceBar(ValueDriver.PRESETS, { v.points == it.second }, { it.first }) { (_, pts) -> vm.updateVariable(v.id) { it.copy(points = pts) } }
             }
             VarType.GRADIENT -> {

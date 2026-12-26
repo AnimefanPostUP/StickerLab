@@ -1,5 +1,9 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.data.CurveShapes
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.foundation.Canvas
@@ -106,6 +110,8 @@ fun CurveEditor(
     var trashRoot by remember { mutableStateOf(Rect.Zero) }
     var trashHot by remember { mutableStateOf(false) }
     var ghost by remember { mutableStateOf<Offset?>(null) }
+    // the joint last touched: whose handle the chips below set
+    var sel by remember { mutableIntStateOf(-1) }
     val hitPx = with(LocalDensity.current) { 28.dp.toPx() }
     val insetPx = with(LocalDensity.current) { GRAPH_INSET.toPx() }
     val ghostPx = with(LocalDensity.current) { 10.dp.toPx() }
@@ -127,7 +133,7 @@ fun CurveEditor(
                     trashHot,
                     onTrashBounds = { trashRoot = it },
                     onGhost = { ghost = it },
-                    onDrop = { pos -> pointAt(pos)?.let { p -> change(cur.copy(points = (cur.points + p).sortedBy { it.x }), false) } },
+                    onDrop = { pos -> pointAt(pos)?.let { p -> val next = (cur.points + p).sortedBy { it.x }; sel = next.indexOf(p); change(cur.copy(points = next), false) } },
                 )
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -155,19 +161,23 @@ fun CurveEditor(
                                         if (!ch.pressed) { ch.consume(); break }
                                         if (ch.position != ch.previousPosition) {
                                             moved = true
-                                            work = work.toMutableList().also { it[idx] = toPt(ch.position) }
+                                            work = work.toMutableList().also { it[idx] = toPt(ch.position).copy(type = it[idx].type) }
                                             change(cur.copy(points = work), true)
                                             trashHot = trashRoot.contains(graphRoot.topLeft + ch.position)
                                         }
                                         ch.consume()
                                     }
+                                    val touched = if (trashHot && moved) null else work[idx]
                                     if (trashHot && moved) work = work.filterIndexed { i, _ -> i != idx }
                                     trashHot = false
-                                    change(cur.copy(points = work.sortedBy { it.x }), false)
+                                    val next = work.sortedBy { it.x }
+                                    sel = next.indexOf(touched)
+                                    change(cur.copy(points = next), false)
                                 }
                             },
                     ) {
                         drawCurve(curve, u, accent, grid, insetPx, markers)
+                        curve.points.getOrNull(sel)?.let { p -> drawCircle(accent, 12.dp.toPx(), GraphMap(size.width, size.height, insetPx).at(p.x, p.y), style = Stroke(2.dp.toPx())) }
                         // the keys: a line where each is, its name up it, the curve's value there
                         val kx = keyTime ?: { k: Float -> if (curve.perCycle) (k * cycles).let { it - floor(it) } else k }
                         drawMarkers(GraphMap(size.width, size.height, insetPx), keys, kx, { x -> curve.eval(x) }) { x -> "%.0f%%".format(curve.eval(x) * 100f) }
@@ -180,6 +190,12 @@ fun CurveEditor(
                 "Drag joints from the box onto the graph; they join in order of time. Drag them to shape the timing, " +
                     "onto the trash to delete. Steeper = faster; the duration stays the same.",
                 fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp),
+            )
+
+            CurveOptions(
+                curve.points.getOrNull(sel)?.type, { t -> change(curve.copy(points = curve.points.mapIndexed { i, p -> if (i == sel) p.copy(type = t) else p }), false) },
+                curve.falloff, CurveShapes.FALLOFFS.indices.toList(), { change(curve.copy(falloff = it), false) },
+                curve.loop, { change(curve.copy(loop = it), false) },
             )
 
             // where the motion is now: linear (gray) vs. with the curve (accent)
@@ -223,6 +239,44 @@ fun CurveEditor(
             )
         }
     }
+}
+
+/**
+ * What a curve editor offers below its graph: the handle of the joint last touched ([type], null =
+ * none), the falloff between joints (one of [falloffs], indices of [CurveShapes.FALLOFFS]) and
+ * whether the loop is closed.
+ */
+@Composable
+internal fun CurveOptions(type: Int?, onType: (Int) -> Unit, falloff: Int, falloffs: List<Int>, onFalloff: (Int) -> Unit, loop: Boolean, onLoop: (Boolean) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Joint", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, end = 2.dp))
+        CurveShapes.POINTS.forEachIndexed { i, label ->
+            CurveChip(label, on = type == i, enabled = type != null) { onType(i) }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Falloff", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+        Box {
+            CurveChip(CurveShapes.FALLOFFS.getOrElse(falloff) { "?" } + " ▾", on = false) { open = true }
+            DropdownMenu(open, { open = false }) {
+                for (i in falloffs) DropdownMenuItem(text = { Text(CurveShapes.FALLOFFS[i], fontSize = 13.sp) }, onClick = { open = false; onFalloff(i) })
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        CurveChip(if (loop) "Loop closed ✓" else "Close the loop", on = loop) { onLoop(!loop) }
+    }
+}
+
+@Composable
+private fun CurveChip(label: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    Text(
+        label, fontSize = 11.sp, maxLines = 1,
+        color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.4f),
+        modifier = Modifier.clip(RoundedCornerShape(12.dp))
+            .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
+    )
 }
 
 /** Linear Path in small: its line, its points (labels) and where the element is at progress [progress] of a cycle. */

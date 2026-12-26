@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.clickable
+import com.subspace.stickerlab.data.CurveShapes
 import androidx.compose.foundation.Canvas
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.IntOffset
@@ -77,19 +79,26 @@ internal fun curvePoints(m: VisualMod, id: String, prefix: String = ""): List<Of
     }
 }
 
+/** The handles ([CurveShapes.POINTS]) of the joints of [curvePoints], one each. */
+internal fun curveTypes(m: VisualMod, id: String, prefix: String = ""): List<Int> {
+    val packed = m.params["$id.${prefix}types"]?.toInt() ?: 0
+    return curvePoints(m, id, prefix).indices.map { (packed shr (it * 2)) and 3 }
+}
+
 /** [m] with node [id]'s curve points [pts] (2 … [FloatCurve.MAX], each 0..1). */
-internal fun withCurve(m: VisualMod, id: String, pts: List<Offset>, prefix: String = ""): VisualMod {
+internal fun withCurve(m: VisualMod, id: String, pts: List<Offset>, prefix: String = "", types: List<Int>? = null): VisualMod {
     val s = pts.take(FloatCurve.MAX)
     if (s.size < 2) return m
     val p = m.params.filterKeys { k -> (0 until FloatCurve.MAX).none { k == "$id.${prefix}px$it" || k == "$id.${prefix}py$it" } && k != "$id.${prefix}n" }.toMutableMap()
     p["$id.${prefix}n"] = s.size.toFloat()
+    if (types != null) p["$id.${prefix}types"] = types.take(s.size).foldIndexed(0) { i, all, t -> all or (t shl (i * 2)) }.toFloat()
     s.forEachIndexed { i, o -> p["$id.${prefix}px$i"] = o.x.coerceIn(0f, 1f); p["$id.${prefix}py$i"] = o.y.coerceIn(0f, 1f) }
     return m.copy(params = p)
 }
 
 /** [m] with node [id]'s curve exactly as [from] has it. */
 private fun withCurveOf(m: VisualMod, id: String, from: VisualMod): VisualMod {
-    fun mine(k: String) = listOf("", "r_", "g_", "b_").any { k == "$id.${it}n" || k.startsWith("$id.${it}px") || k.startsWith("$id.${it}py") }
+    fun mine(k: String) = listOf("", "r_", "g_", "b_").any { k == "$id.${it}types" || k == "$id.${it}n" || k.startsWith("$id.${it}px") || k.startsWith("$id.${it}py") }
     return m.copy(params = m.params.filterKeys { !mine(it) } + from.params.filterKeys { mine(it) })
 }
 
@@ -122,13 +131,16 @@ private suspend fun AwaitPointerEventScope.follow(down: PointerInputChange, onMo
     }
 }
 
-/** The curve (smooth: monotone cubic, or linear, as the node works it out), sampled at [x]. */
-internal fun curveAt(pts: List<Offset>, x: Float, smooth: Boolean): Float {
-    val s = pts.sortedBy { it.x }
+/** The curve through [pts] at [x], as the node works it out: the falloff, each joint's handle ([types]) and a closed loop. */
+internal fun curveAt(pts: List<Offset>, x: Float, falloff: Int, types: List<Int> = emptyList(), loop: Boolean = false): Float {
+    val s = pts.sortedBy { it.x }.toMutableList()
     val n = s.size
+    if (loop) s[n - 1] = Offset(s[n - 1].x, s[0].y)
+    fun type(i: Int) = types.getOrElse(i) { CurveShapes.AUTO }
     fun div(p: Float, q: Float) = p / (if (kotlin.math.abs(q) > 1e-6f) q else 1e-6f)
     val d = FloatArray(n - 1) { div(s[it + 1].y - s[it].y, s[it + 1].x - s[it].x) }
     val m = FloatArray(n)
+    val smooth = falloff == CurveShapes.SMOOTH
     if (smooth) {
         m[0] = d[0]; m[n - 1] = d[n - 2]
         for (k in 1 until n - 1) m[k] = if (d[k - 1] * d[k] > 0f) (d[k - 1] + d[k]) * 0.5f else 0f
@@ -142,9 +154,16 @@ internal fun curveAt(pts: List<Offset>, x: Float, smooth: Boolean): Float {
     for (i in 1 until n) if (x < s[i].x || i == n - 1) {
         val a = s[i - 1]; val b = s[i]; val h = b.x - a.x
         val t = if (h > 1e-6f) ((x - a.x) / h).coerceIn(0f, 1f) else if (x < b.x) 0f else 1f
-        if (!smooth) return a.y + (b.y - a.y) * t
+        if (type(i - 1) == CurveShapes.STEP || falloff == CurveShapes.CONSTANT) return if (x < b.x) a.y else b.y
+        if (!smooth) return a.y + (b.y - a.y) * CurveShapes.ease(falloff, t)
+        fun slope(k: Int) = when {
+            type(k) == CurveShapes.CORNER -> d[i - 1]
+            type(k) == CurveShapes.FLAT -> 0f
+            loop && (k == 0 || k == n - 1) -> (d[0] + d[n - 2]) * 0.5f
+            else -> m[k]
+        }
         val t2 = t * t; val t3 = t2 * t
-        return (2 * t3 - 3 * t2 + 1) * a.y + (t3 - 2 * t2 + t) * h * m[i - 1] + (-2 * t3 + 3 * t2) * b.y + (t3 - t2) * h * m[i]
+        return (2 * t3 - 3 * t2 + 1) * a.y + (t3 - 2 * t2 + t) * h * slope(i - 1) + (-2 * t3 + 3 * t2) * b.y + (t3 - t2) * h * slope(i)
     }
     return s.last().y
 }
@@ -160,11 +179,19 @@ internal fun curveAt(pts: List<Offset>, x: Float, smooth: Boolean): Float {
 internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
     val prefix = curvePrefix(m, n.type, n.id)
     val pts = curvePoints(m, n.id, prefix)
-    val smooth = ed.prop(n.id, "interp") == 1
+    val falloff = ed.prop(n.id, "interp")
+    val loop = ed.prop(n.id, "loop") == 1
+    val types = curveTypes(m, n.id, prefix)
     val accent = MaterialTheme.colorScheme.primary
     val grid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    val inner = pts.filter { it.x > 0.001f && it.x < 0.999f }.sortedBy { it.x }
+    // the joints between the ends, each with its handle
+    val joints = pts.zip(types).filter { it.first.x > 0.001f && it.first.x < 0.999f }.sortedBy { it.first.x }
+    val inner = joints.map { it.first }
     val cur by rememberUpdatedState(inner)
+    val curTypes by rememberUpdatedState(joints.map { it.second })
+    val ends by rememberUpdatedState(types.first() to types.last())
+    /** The joint last touched (whose handle the button sets). */
+    var sel by remember(prefix) { mutableIntStateOf(-1) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val inset = with(density) { 8.dp.toPx() }
     val hit = with(density) { 16.dp.toPx() }
@@ -178,9 +205,11 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
     val haptic = LocalHapticFeedback.current
     val maxInner = FloatCurve.MAX - 2
 
-    fun set(list: List<Offset>, live: Boolean) {
-        val next = listOf(Offset(0f, 0f)) + list.sortedBy { it.x }.take(maxInner) + Offset(1f, 1f)
-        ed.change(live) { mm, g -> withCurve(mm.copy(graph = g), n.id, next, prefix) }
+    fun set(list: List<Offset>, live: Boolean, handles: List<Int> = curTypes) {
+        val sorted = list.indices.map { list[it] to handles.getOrElse(it) { CurveShapes.AUTO } }.sortedBy { it.first.x }.take(maxInner)
+        val next = listOf(Offset(0f, 0f)) + sorted.map { it.first } + Offset(1f, 1f)
+        val t = listOf(ends.first) + sorted.map { it.second } + ends.second
+        ed.change(live) { mm, g -> withCurve(mm.copy(graph = g), n.id, next, prefix, t) }
     }
     // the graph's own position of a point of the card (null: off the graph)
     fun inGraph(p: Offset): Offset? {
@@ -237,6 +266,16 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
                     Icon(Icons.Filled.Delete, "Trash", Modifier.size(16.dp), tint = tint)
                     Text("Trash", fontSize = 9.sp, color = tint)
                 }
+                // the handle of the joint last touched: tap for the next kind
+                val picked = sel.takeIf { it in inner.indices }
+                Text(
+                    picked?.let { CurveShapes.POINTS[curTypes[it]] } ?: "Handle", fontSize = 9.sp, maxLines = 1,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (picked == null) 0.4f else 1f),
+                    modifier = Modifier.width(44.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable(enabled = picked != null) { set(cur, false, curTypes.mapIndexed { i, t -> if (i == picked) (t + 1) % CurveShapes.POINTS.size else t }) }
+                        .padding(vertical = 4.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
             }
             Spacer(Modifier.width(8.dp))
             val shape = RoundedCornerShape(8.dp)
@@ -252,18 +291,23 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
                                 ?.takeIf { (toPx(cur[it], w, h) - down.position).getDistance() < hit } ?: -1
                             val how = grab(down)
                             if (how == Grab.GONE || (near < 0 && cur.size >= maxInner)) return@awaitEachGesture
-                            if (how == Grab.TAP) { if (near < 0) set(cur + toPt(down.position, w, h), false); return@awaitEachGesture }
+                            if (how == Grab.TAP) {
+                                if (near >= 0) sel = near else { val p = toPt(down.position, w, h); sel = (cur + p).sortedBy { it.x }.indexOf(p); set(cur + p, false) }
+                                return@awaitEachGesture
+                            }
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             val before = ed.mod()
                             var work = cur
-                            val idx = if (near >= 0) near else { work = work + toPt(down.position, w, h); set(work, true); work.lastIndex }
+                            // (their handles, in the same order as work)
+                            val kinds = curTypes.toList() + CurveShapes.AUTO
+                            val idx = if (near >= 0) near else { work = work + toPt(down.position, w, h); set(work, true, kinds); work.lastIndex }
                             var moved = false
                             held = work[idx]
                             val done = follow(down) { p ->
                                 moved = true
                                 work = work.toMutableList().also { it[idx] = toPt(p, w, h) }
                                 held = work[idx]
-                                set(work, true)
+                                set(work, true, kinds)
                                 val r = root; val gc = graphC
                                 trashHot = r != null && gc != null && onTrash(r.localPositionOf(gc, p))
                             }
@@ -271,7 +315,11 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
                             trashHot = false; held = null
                             // a second finger: a pan / zoom after all, the curve is as it was
                             if (!done) { ed.change(true) { mm, g -> withCurveOf(mm.copy(graph = g), n.id, before) }; ed.commit() }
-                            else set(if (trash && moved) work.filterIndexed { i, _ -> i != idx } else work, false)
+                            else {
+                                val gone = trash && moved
+                                sel = if (gone) -1 else work.sortedBy { it.x }.indexOf(work[idx])
+                                set(if (gone) work.filterIndexed { i, _ -> i != idx } else work, false, if (gone) kinds.filterIndexed { i, _ -> i != idx } else kinds)
+                            }
                         }
                     },
             ) {
@@ -286,11 +334,13 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
                 val path = Path()
                 for (s in 0..64) {
                     val x = s / 64f
-                    val p = toPx(Offset(x, curveAt(pts, x, smooth).coerceIn(0f, 1f)), w, h)
+                    val p = toPx(Offset(x, curveAt(pts, x, falloff, types, loop).coerceIn(0f, 1f)), w, h)
                     if (s == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
                 }
                 drawPath(path, accent, style = Stroke(2.dp.toPx()))
-                for (q in pts) {
+                inner.getOrNull(sel)?.let { drawCircle(accent, 9.dp.toPx(), toPx(it, w, h), style = Stroke(1.5f.dp.toPx())) }
+                for (p in pts) {
+                    val q = if (loop && p.x >= 0.999f) Offset(p.x, pts.first().y) else p
                     val c = toPx(q, w, h)
                     val end = q.x <= 0.001f || q.x >= 0.999f
                     drawCircle(Color.White, (if (end) 3f else 5f).dp.toPx(), c)

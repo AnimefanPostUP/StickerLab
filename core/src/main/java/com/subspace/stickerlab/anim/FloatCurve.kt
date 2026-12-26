@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.anim
 
+import com.subspace.stickerlab.data.CurveShapes
+
 /**
  * The Float curve node (as Blender's): a value through a curve drawn on the card (points from
  * (0, 0) to (1, 1), up to [MAX]), mixed in by Factor. The points are kept by index in the
@@ -8,6 +10,8 @@ package com.subspace.stickerlab.anim
 object FloatCurve {
     const val TYPE = "float_curve"
     const val MAX = 8
+    /** The joints' handles ([CurveShapes.POINTS]) packed two bits each, in order of x. */
+    const val TYPES_MAX = 65535
 
     val defs: List<NodeDef> = with(NodeDsl) {
         listOf(
@@ -16,18 +20,20 @@ object FloatCurve {
                 listOf(fIn("fac", "Factor", 1f, 0f, 1f), fIn("value", "Value", 0.5f, 0f, 1f)) +
                     points(""),
                 listOf(fOut("value", "Value")),
-                listOf(choice("interp", "Interpolation", 1, "Linear", "Smooth"), count("n", "Points", 2, 2, MAX)),
+                listOf(choice("interp", "Falloff", 1, *CurveShapes.FALLOFFS.toTypedArray()), toggle("loop", "Closed loop", false), count("n", "Points", 2, 2, MAX), count("types", "Joint handles", 0, 0, TYPES_MAX)),
             ) {
                 outF("value") {
                     val x = f("value")
-                    ir.mix(x, curve(x, "", prop("n"), prop("interp") == 1), f("fac"))
+                    ir.mix(x, curve(x, "", prop("n"), prop("interp"), prop("types"), prop("loop") == 1), f("fac"))
                 }
             },
         )
     }
 
     /** [x] through the curve whose points are the node's inputs "[prefix]px0…" / "[prefix]py0…", [count] of them. */
-    fun NB.curve(x: Int, prefix: String, count: Int, smooth: Boolean): Int {
+    fun NB.curve(x: Int, prefix: String, count: Int, falloff: Int, types: Int, loop: Boolean): Int {
+        val smooth = falloff == CurveShapes.SMOOTH
+        fun type(i: Int) = (types shr (i * 2)) and 3
         val n = count.coerceIn(2, MAX)
         val pts = (0 until n).map { f("${prefix}px$it") to f("${prefix}py$it") }.toMutableList()
         // sorted by x (a sorting network: with fixed points it runs once a frame)
@@ -37,7 +43,8 @@ object FloatCurve {
             pts[j] = ir.sel(sw, bx, ax) to ir.sel(sw, by, ay)
             pts[j + 1] = ir.sel(sw, ax, bx) to ir.sel(sw, ay, by)
         }
-        val xs = pts.map { it.first }; val ys = pts.map { it.second }
+        val xs = pts.map { it.first }; val ys = pts.map { it.second }.toMutableList()
+        if (loop) ys[n - 1] = ys[0]
         // each part's slope, and (Smooth) the slopes at the points of a curve that never
         // overshoots between two points (Fritsch–Carlson, as the curve builder draws it)
         fun safeDiv(p: Int, q: Int) = ir.div(p, ir.sel(ir.gt(ir.abs(q), c(1e-6f)), q, c(1e-6f)))
@@ -63,14 +70,30 @@ object FloatCurve {
             val x0 = xs[i - 1]; val x1 = xs[i]; val y0 = ys[i - 1]; val y1 = ys[i]
             val h = ir.sub(x1, x0)
             val t = ir.sel(ir.gt(h, c(1e-6f)), ir.clamp01(ir.div(ir.sub(x, x0), h)), ir.sel(ir.lt(x, x1), c(0f), c(1f)))
-            val seg = if (!smooth) ir.mix(y0, y1, t) else {
+            val seg = if (type(i - 1) == CurveShapes.STEP || falloff == CurveShapes.CONSTANT) ir.sel(ir.lt(x, x1), y0, y1)
+            else if (!smooth) ir.mix(y0, y1, when (falloff) {
+                2 -> ir.mul(t, t)
+                3 -> ir.sub(c(1f), ir.mul(ir.sub(c(1f), t), ir.sub(c(1f), t)))
+                4 -> ir.mul(ir.mul(t, t), ir.sub(c(3f), ir.mul(c(2f), t)))
+                5 -> ir.sqrt(t)
+                6 -> ir.sqrt(ir.mul(t, ir.sub(c(2f), t)))
+                7 -> ir.mul(ir.mul(t, t), ir.mul(t, t))
+                else -> t
+            }) else {
                 // a cubic Hermite part
                 val t2 = ir.mul(t, t); val t3 = ir.mul(t2, t)
                 val h00 = ir.add(ir.sub(ir.mul(c(2f), t3), ir.mul(c(3f), t2)), c(1f))
                 val h10 = ir.add(ir.sub(t3, ir.mul(c(2f), t2)), t)
                 val h01 = ir.add(ir.mul(c(-2f), t3), ir.mul(c(3f), t2))
                 val h11 = ir.sub(t3, t2)
-                ir.add(ir.add(ir.mul(h00, y0), ir.mul(ir.mul(h10, h), m[i - 1])), ir.add(ir.mul(h01, y1), ir.mul(ir.mul(h11, h), m[i])))
+                fun slope(k: Int): Int = when {
+                    type(k) == CurveShapes.CORNER -> d[i - 1]
+                    type(k) == CurveShapes.FLAT -> c(0f)
+                    // a closed loop runs through its seam without a kink
+                    loop && (k == 0 || k == n - 1) -> ir.mul(ir.add(d[0], d[n - 2]), c(0.5f))
+                    else -> m[k]
+                }
+                ir.add(ir.add(ir.mul(h00, y0), ir.mul(ir.mul(h10, h), slope(i - 1))), ir.add(ir.mul(h01, y1), ir.mul(ir.mul(h11, h), slope(i))))
             }
             y = ir.sel(ir.lt(x, x0), y, seg)
         }

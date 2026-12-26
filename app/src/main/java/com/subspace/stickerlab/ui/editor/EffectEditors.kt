@@ -106,9 +106,9 @@ fun GradientStopsEditor(
     fun with(st: List<Gradients.Stop>) = st.take(Gradients.MAX_STOPS)
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text("Color stops", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
-        Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(56.dp)) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(GRADIENT_H)) {
             Canvas(
-                Modifier.fillMaxWidth().height(56.dp)
+                Modifier.fillMaxWidth().height(GRADIENT_H)
                     .pointerInput(key) {
                         detectTapGestures { o ->
                             val st = cur
@@ -143,7 +143,7 @@ fun GradientStopsEditor(
                         }
                     },
             ) {
-                val barH = size.height * 0.55f
+                val barH = GRADIENT_BAR.toPx()
                 // checker behind, for see-through colors
                 val cell = barH / 3
                 var cx = 0f
@@ -158,12 +158,13 @@ fun GradientStopsEditor(
                 drawRect(outline, Offset.Zero, Size(size.width, barH), style = Stroke(1f))
                 stops.forEachIndexed { i, s ->
                     val x = s.pos * size.width
-                    val y = barH + handleR + 2f
-                    // a pointer up to the bar
-                    val p = Path().apply { moveTo(x, barH); lineTo(x - handleR * 0.6f, y - handleR * 0.6f); lineTo(x + handleR * 0.6f, y - handleR * 0.6f); close() }
-                    drawPath(p, if (i == sel) accent else Color.White)
-                    drawCircle(if (i == sel) accent else Color.White, handleR, Offset(x, y))
-                    drawCircle(Color(s.color).copy(alpha = 1f), handleR * 0.68f, Offset(x, y))
+                    // a tall handle: a stem from the bar down to a long grip with the stop's color
+                    val top = barH + 7.dp.toPx()
+                    val tall = size.height - top - 1.dp.toPx()
+                    val color = if (i == sel) accent else Color.White
+                    drawLine(color, Offset(x, barH - 5.dp.toPx()), Offset(x, top), 3.dp.toPx())
+                    drawRoundRect(color, Offset(x - handleR, top), Size(handleR * 2, tall), androidx.compose.ui.geometry.CornerRadius(handleR))
+                    drawRoundRect(Color(s.color).copy(alpha = 1f), Offset(x - handleR * 0.68f, top + handleR * 0.32f), Size(handleR * 1.36f, tall - handleR * 0.64f), androidx.compose.ui.geometry.CornerRadius(handleR * 0.68f))
                 }
             }
         }
@@ -228,6 +229,10 @@ fun GradientStopsEditor(
         }
     }
 }
+
+/** The stop editor's gradient bar, and its whole height with the handles below. */
+private val GRADIENT_BAR = 31.dp
+private val GRADIENT_H = 80.dp
 
 /** A small strip of [stops] (lists, chips). */
 @Composable

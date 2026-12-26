@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.anim
 
+import com.subspace.stickerlab.data.CurveShapes
+
 
 /*
  * Color and filter nodes other node systems have: keying, curves, color balance, dither, glow,
@@ -66,14 +68,16 @@ object EffectNodes {
                 listOf(fIn("fac", "Factor", 1f, 0f, 1f), colorIn) + FloatCurve.points("") + FloatCurve.points("r_") + FloatCurve.points("g_") + FloatCurve.points("b_"),
                 listOf(cOut("result", "Color")),
                 listOf(
-                    choice("channel", "Edit", 0, "All", "Red", "Green", "Blue"), choice("interp", "Interpolation", 1, "Linear", "Smooth"),
+                    choice("channel", "Edit", 0, "All", "Red", "Green", "Blue"), choice("interp", "Falloff", 1, *CurveShapes.FALLOFFS.toTypedArray()), toggle("loop", "Closed loop", false),
                     count("n", "Points", 2, 2, FloatCurve.MAX), count("r_n", "Red points", 2, 2, FloatCurve.MAX),
                     count("g_n", "Green points", 2, 2, FloatCurve.MAX), count("b_n", "Blue points", 2, 2, FloatCurve.MAX),
+                    count("types", "Joint handles", 0, 0, FloatCurve.TYPES_MAX), count("r_types", "Red handles", 0, 0, FloatCurve.TYPES_MAX),
+                    count("g_types", "Green handles", 0, 0, FloatCurve.TYPES_MAX), count("b_types", "Blue handles", 0, 0, FloatCurve.TYPES_MAX),
                 ),
             ) {
                 out("result") {
-                    val col = col("color"); val smooth = prop("interp") == 1
-                    fun ch(v: Int, prefix: String) = with(FloatCurve) { curve(curve(v, "", prop("n"), smooth), prefix, prop("${prefix}n"), smooth) }
+                    val col = col("color"); val fall = prop("interp"); val loop = prop("loop") == 1
+                    fun ch(v: Int, prefix: String) = with(FloatCurve) { curve(curve(v, "", prop("n"), fall, prop("types"), loop), prefix, prop("${prefix}n"), fall, prop("${prefix}types"), loop) }
                     lerpC(col, V(ch(col.x, "r_"), ch(col.y, "g_"), ch(col.z, "b_"), col.w), ir.clamp01(f("fac")))
                 }
             },

@@ -14,10 +14,16 @@ enum class DriveMode(val label: String) {
 
 /** How the joints of a value curve are joined. */
 @Serializable
-enum class CurveShape(val label: String) {
-    SMOOTH("Smooth"),
-    LINEAR("Linear"),
-    STEPS("Steps"),
+enum class CurveShape(val label: String, /** [CurveShapes.FALLOFFS] */ val falloff: Int) {
+    SMOOTH("Smooth", CurveShapes.SMOOTH),
+    LINEAR("Linear", CurveShapes.LINEAR),
+    STEPS("Steps", CurveShapes.CONSTANT),
+    EASE_IN("Ease in", 2),
+    EASE_OUT("Ease out", 3),
+    EASE_IN_OUT("Ease in-out", 4),
+    ROOT("Root", 5),
+    SPHERE("Sphere", 6),
+    SHARP("Sharp", 7),
 }
 
 /**
@@ -35,6 +41,8 @@ data class ValueDriver(
     val points: List<CurvePoint> = DEFAULT_POINTS,
     val shape: CurveShape = CurveShape.SMOOTH,
     val repeats: Int = 1,
+    /** The end runs back into the start; off: the value holds before the first joint and after the last. */
+    val loop: Boolean = true,
     val gain: Float = 1f,
     /** The curve shifted later in the loop by this share of it (0..1). */
     val offset: Float = 0f,
@@ -42,12 +50,12 @@ data class ValueDriver(
     val variable: String? = null,
 ) {
     /** The curve (0..1) at loop time [t]. */
-    fun curve(t: Float): Float = eval(points, shape, frac((t - offset) * repeats.coerceAtLeast(1)))
+    fun curve(t: Float): Float = eval(points, shape, frac((t - offset) * repeats.coerceAtLeast(1)), loop)
 
     /** This driver with the curve of its global variable (if it uses one that still exists). */
     fun resolved(doc: AnimDoc): ValueDriver {
         val v = Variables.of(doc, variable)?.takeIf { it.type == VarType.CURVE } ?: return this
-        return copy(points = v.points, shape = v.shape, repeats = v.repeats)
+        return copy(points = v.points, shape = v.shape, repeats = v.repeats, loop = v.loop)
     }
 
     companion object {
@@ -65,27 +73,31 @@ data class ValueDriver(
 
         private fun frac(x: Float) = x - floor(x)
 
-        /** The wrapping curve through [pts] at [u] (0..1). */
-        fun eval(pts: List<CurvePoint>, shape: CurveShape, u: Float): Float {
+        /** The curve through [pts] at [u] (0..1), wrapping around when [loop]. */
+        fun eval(pts: List<CurvePoint>, shape: CurveShape, u: Float, loop: Boolean = true): Float {
             if (pts.isEmpty()) return 1f
             val p = pts.sortedBy { it.x }
             if (p.size == 1) return p[0].y.coerceIn(0f, 1f)
             val n = p.size
             // the segment u lies in: from joint i to joint i + 1 (the last one wraps to the first)
             val before = u < p[0].x
+            if (!loop && (before || u >= p[n - 1].x)) return (if (before) p[0] else p[n - 1]).y.coerceIn(0f, 1f)
             var i = n - 1
             if (!before) for (k in 0 until n) if (p[k].x <= u) i = k
             val x0 = if (before) p[n - 1].x - 1f else p[i].x
             val x1 = if (i + 1 < n) p[i + 1].x else p[0].x + (if (before) 0f else 1f)
             val y0 = p[i].y; val y1 = p[(i + 1) % n].y
-            if (shape == CurveShape.STEPS) return y0.coerceIn(0f, 1f)
+            if (shape == CurveShape.STEPS || p[i].type == CurveShapes.STEP) return y0.coerceIn(0f, 1f)
             val span = (x1 - x0).takeIf { it > 1e-5f } ?: return y1
             val s = ((u - x0) / span).coerceIn(0f, 1f)
-            if (shape == CurveShape.LINEAR) return (y0 + (y1 - y0) * s).coerceIn(0f, 1f)
-            // Catmull-Rom through the neighbors (wrapping), kept inside 0..1
-            val ym = p[(i - 1 + n) % n].y; val y2 = p[(i + 2) % n].y
+            if (shape != CurveShape.SMOOTH) return (y0 + (y1 - y0) * CurveShapes.ease(shape.falloff, s)).coerceIn(0f, 1f)
+            // Catmull-Rom through the neighbors (wrapping, or the ends themselves), kept inside 0..1
+            val ym = if (!loop && i == 0) y0 else p[(i - 1 + n) % n].y
+            val y2 = if (!loop && i + 2 >= n) y1 else p[(i + 2) % n].y
+            fun slope(k: Int, auto: Float) = when (p[k].type) { CurveShapes.CORNER -> y1 - y0; CurveShapes.FLAT -> 0f; else -> auto }
+            val m0 = slope(i, (y1 - ym) / 2f); val m1 = slope((i + 1) % n, (y2 - y0) / 2f)
             val s2 = s * s; val s3 = s2 * s
-            val v = 0.5f * ((2 * y0) + (-ym + y1) * s + (2 * ym - 5 * y0 + 4 * y1 - y2) * s2 + (-ym + 3 * y0 - 3 * y1 + y2) * s3)
+            val v = (2 * s3 - 3 * s2 + 1) * y0 + (s3 - 2 * s2 + s) * m0 + (-2 * s3 + 3 * s2) * y1 + (s3 - s2) * m1
             return v.coerceIn(0f, 1f)
         }
     }
