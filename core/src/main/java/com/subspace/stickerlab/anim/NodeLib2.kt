@@ -221,10 +221,10 @@ object NodeLib2 {
             NodeDef(
                 com.subspace.stickerlab.data.Masks.NODE, "Mask", NodeCat.COLOR,
                 "Shows the color only where the mask is: by the mask's shape (alpha), brightness or one of its channels. Keep: inside it or outside. Cut at a level: a clear edge there, Softness wide.",
-                listOf(cIn("color", "Color", 0xFFFFFFFF, Implicit.ELEMENT_COLOR), cIn("mask", "Mask", 0xFFFFFFFF), fIn("amount", "Strength", 1f, 0f, 1f), fIn("level", "Level", 0.5f, 0f, 1f), fIn("soft", "Softness", 0.05f, 0f, 1f)),
+                listOf(cIn("color", "Color", 0xFFFFFFFF, Implicit.ELEMENT_COLOR), cIn("mask", "Mask", 0xFFFFFFFF), fIn("amount", "Strength", 1f, 0f, 1f), fIn("level", "Level", 0.5f, 0f, 1f), fIn("soft", "Softness", 0.05f, 0f, 1f), cIn("under", "Under", 0x00000000)),
                 listOf(cOut("color", "Color"), fOut("value", "Mask")),
-                listOf(Prop("by", "Use its", 0, com.subspace.stickerlab.data.Masks.BY), choice("keep", "Keep", 0, "Inside", "Outside"), toggle("hard", "Cut at a level", false)),
-                shown = { p -> setOf("color", "mask", "amount") + if (p("hard") == 1) setOf("level", "soft") else emptySet() },
+                listOf(Prop("by", "Use its", 0, com.subspace.stickerlab.data.Masks.BY), choice("keep", "Keep", 0, "Inside", "Outside"), toggle("hard", "Cut at a level", false), toggle("over", "Fade from Under", false)),
+                shown = { p -> setOf("color", "mask", "amount") + (if (p("hard") == 1) setOf("level", "soft") else emptySet()) + if (p("over") == 1) setOf("under") else emptySet() },
             ) {
                 val value by lazy {
                     val k = col("mask")
@@ -235,7 +235,17 @@ object NodeLib2 {
                     if (prop("keep") == 1) x = ir.sub(c(1f), x)
                     ir.mix(c(1f), x, ir.clamp01(f("amount")))
                 }
-                out("color") { val cc = col("color"); V(cc.x, cc.y, cc.z, ir.mul(cc.w, value)) }
+                out("color") {
+                    val cc = col("color")
+                    if (prop("over") != 1) V(cc.x, cc.y, cc.z, ir.mul(cc.w, value))
+                    else {
+                        // from Under to the color by the mask, alpha and all
+                        val u = col("under")
+                        val al = ir.mix(u.w, cc.w, value)
+                        fun ch(a: Int, b: Int) = ir.div(ir.mix(ir.mul(a, u.w), ir.mul(b, cc.w), value), ir.max(al, c(0.0001f)))
+                        V(ch(u.x, cc.x), ch(u.y, cc.y), ch(u.z, cc.z), al)
+                    }
+                }
                 outF("value") { value }
             },
             NodeDef(

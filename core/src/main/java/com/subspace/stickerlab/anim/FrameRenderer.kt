@@ -1159,7 +1159,7 @@ class FrameRenderer(
                         val pic = scene.copy(Bitmap.Config.ARGB_8888, true)
                         val ctx = cameraContext(drawn, BitmapLayer(pic), t) { _, _, _ -> }
                         grabs.camera(w.el.mods, ctx)
-                        mods.apply(w.el.mods.filter { it.on }, ctx)
+                        mods.apply(com.subspace.stickerlab.data.Masks.paired(w.el.mods.filter { it.on }), ctx)
                         out[w.name] = pic
                     }
                 }
@@ -1183,7 +1183,7 @@ class FrameRenderer(
 
     /** The camera's effects, if they apply (as at [t]: the scene's evaluation there, which drawing it uses again). */
     private fun cameraFx(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean) = (if (doc.drivers.isEmpty()) doc.camera else evalAt(doc, src, t).doc.camera).let { cam ->
-        if (!cameraFx || !cam.visible) emptyList() else listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on && cam.fxOn && !CameraMoves.folds(it) }
+        if (!cameraFx || !cam.visible) emptyList() else com.subspace.stickerlab.data.Masks.paired(listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on && cam.fxOn && !CameraMoves.folds(it) })
     }
 
     /** The camera's effects context on the finished scene [layer]. */
@@ -2006,7 +2006,7 @@ class FrameRenderer(
 
     /** [el]'s screen space effects ([com.subspace.stickerlab.data.ScreenSpace]), in their order. */
     private fun screenMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> =
-        el.mods.filter { it.on && ScreenDefault.on(it, el) }
+        com.subspace.stickerlab.data.Masks.paired(el.mods.filter { it.on && ScreenDefault.on(it, el) })
 
     /** CPU: the element as the camera shows it, for its screen space effects. */
     private val screenBitmap by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
@@ -2404,9 +2404,9 @@ class FrameRenderer(
             it.on && !it.type.isText && !ScreenDefault.on(it, el) &&
                 (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE)
         }
-        val adj = el.adjustMod() ?: return mods
+        val adj = el.adjustMod() ?: return com.subspace.stickerlab.data.Masks.paired(mods)
         val at = if (el.kind == ElementKind.BACKGROUND) mods.indexOfFirst { it.type != com.subspace.stickerlab.data.ModType.BACKGROUND }.let { if (it < 0) mods.size else it } else 0
-        return mods.subList(0, at) + adj + mods.subList(at, mods.size)
+        return com.subspace.stickerlab.data.Masks.paired(mods.subList(0, at) + adj + mods.subList(at, mods.size))
     }
 
     /**

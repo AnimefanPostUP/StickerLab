@@ -84,4 +84,15 @@ class MaskFxTest {
         // renamed with its grab pass
         assertEquals("H", Grabs.rename(doc(red(mask(Masks.FROM_GRAB).copy(text = "G"))), "G", "H").element("r")!!.mods[1].text)
     }
+
+    /** "Effect target": only the effect drawn after the Mask is cut, what was there before stays. */
+    @Test fun onlyTheEffectAfterIt() {
+        val m = mask(Masks.FROM_BEHIND, Masks.CUTS to 1f)
+        val b = draw(doc(star("s", 0.25f), red(m, flat(Color.GREEN, "g").copy(blend = ModBlend.OVER))))
+        assertEquals(Color.GREEN, b.getPixel(24, 48)); assertTrue(b.isRed(48) && b.isRed(72))
+        // no effect after it: nothing is cut
+        draw(doc(star("s", 0.25f), red(m))).let { assertTrue(it.isRed(24) && it.isRed(72)) }
+        // off: the effect after it is whole
+        assertEquals(Color.GREEN, draw(doc(star("s", 0.25f), red(m.copy(on = false), flat(Color.GREEN, "g").copy(blend = ModBlend.OVER)))).getPixel(72, 48))
+    }
 }

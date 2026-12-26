@@ -46,6 +46,10 @@ internal fun MaskSettings(m: VisualMod, elId: String, doc: AnimDoc, vm: EditorVi
             vm::commit, Props.modParam(elId, m.id, p.key),
         )
         if (p.key == Masks.SOURCE) SourceRow(m, elId, doc) { set(it, false) }
+        if (p.key == Masks.CUTS && m.i(Masks.CUTS) == Masks.CUTS_EFFECT) {
+            val next = doc.element(elId)?.mods.orEmpty().let { l -> l.drop(l.indexOfFirst { it.id == m.id } + 1) }.firstOrNull { it.on && it.opacity > 0f }
+            Hint(if (next == null) "There is no effect after this Mask: nothing is cut" else "Cuts ${next.title}, the effect drawn right after this Mask")
+        }
     }
 }
 

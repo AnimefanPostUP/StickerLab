@@ -19,6 +19,9 @@ object Masks {
 
     const val SOURCE = "source"
     const val HIDE = "hide"
+    /** What it cuts: all the element shows so far, or only the effect drawn right after it. */
+    const val CUTS = "cuts"
+    const val CUTS_EFFECT = 1
     const val FROM_BEHIND = 0
     const val FROM_CHILDREN = 1
     const val FROM_BELOW = 2
@@ -34,6 +37,7 @@ object Masks {
     val spec = ModSpec(
         ModType.MASK, "Mask", ModGroup.STYLIZE,
         listOf(
+            ParamSpec(CUTS, "Cuts", 0f, 1f, 0f, ParamKind.CHOICE, listOf("Layer", "Effect target")),
             ParamSpec(SOURCE, "Mask from", 0f, 5f, 0f, ParamKind.CHOICE, listOf("Layer behind", "Children", "All below", "Pick a layer", "Grab pass", "Buffer"), menu = true),
             ParamSpec(HIDE, "Hide the mask layer", 0f, 1f, 1f, ParamKind.BOOL, visible = { k -> k(SOURCE).let { it < 1.5f || it in 2.5f..3.5f } }),
             ParamSpec("by", "Use its", 0f, 4f, 0f, ParamKind.CHOICE, BY),
@@ -47,7 +51,7 @@ object Masks {
         ),
         blend = ModBlend.REPLACE,
         description = "Shows the element only where another picture is: the layer behind it, its children, a grab pass or a buffer, with all their effects. " +
-            "Brightness: for pictures that fill the frame, like backgrounds. Effects above it in the list are cut, later ones are not.",
+            "Brightness: for pictures that fill the frame, like backgrounds. Layer: everything drawn before it is cut. Effect target: only the effect drawn right after it.",
     )
 
     /** What Mask effect [m] reads as a Grab texture; "" = nothing is picked (or it reads a buffer). */
@@ -60,8 +64,31 @@ object Masks {
         else -> ""
     }
 
-    /** [m] as a Node effect with the same id. */
-    fun nodes(m: VisualMod): VisualMod {
+    /**
+     * [mods] with every Mask that cuts its "Effect target" and the effect drawn after it made into
+     * one Node effect: that effect, shown only where the mask is, the picture as it was elsewhere.
+     */
+    fun paired(mods: List<VisualMod>): List<VisualMod> {
+        if (mods.none { it.targets }) return mods
+        val out = ArrayList<VisualMod>(mods.size)
+        var mask: VisualMod? = null
+        for (m in mods) {
+            val k = mask
+            when {
+                !m.on || m.opacity <= 0f -> out += m
+                m.targets -> mask = m
+                k != null -> { out += nodes(k, m); mask = null }
+                else -> out += m
+            }
+        }
+        // a Mask with no effect after it has nothing to cut
+        return out
+    }
+
+    private val VisualMod.targets get() = type == ModType.MASK && on && opacity > 0f && i(CUTS) == CUTS_EFFECT
+
+    /** [m] as a Node effect with the same id; [target]: the one effect it cuts (null = the layer). */
+    fun nodes(m: VisualMod, target: VisualMod? = null): VisualMod {
         val buffer = m.i(SOURCE) == FROM_BUFFER
         val soft = m.p("feather") > 0f
         val read = if (buffer) GNode("r", NodeLib.BUFFER_READ, ref = m.text) else GNode("r", Grabs.READ, ref = ref(m))
@@ -70,11 +97,14 @@ object Masks {
         for (k in listOf("by", "keep", "amount", "hard", "level", "soft")) put("m", k)
         if (!buffer) put("r", "place")
         if (soft) put("b", "size", "feather")
+        if (target != null) vals[NodeGraph.key("m", "over")] = 1f
+        val fx = if (target == null) emptyList() else listOf(GNode("e", "element"), GNode("s", NodeLib.EFFECTS, mods = listOf(target)))
+        val fxLinks = if (target == null) emptyList() else listOf(GLink("e", "image", "s", "image"), GLink("s", "image", "m", "color"), GLink("e", "color", "m", "under"))
         return m.copy(
             type = ModType.NODE_FX, params = vals, text = "", cutElement = null,
             graph = NodeGraph(
-                listOfNotNull(read, if (soft) GNode("b", "blur") else null, GNode("m", NODE), GNode("o", NodeLib.OUTPUT)),
-                (if (soft) listOf(GLink("r", "image", "b", "image"), GLink("b", "image", "m", "mask")) else listOf(GLink("r", "color", "m", "mask"))) + GLink("m", "color", "o", "color"),
+                fx + listOfNotNull(read, if (soft) GNode("b", "blur") else null, GNode("m", NODE), GNode("o", NodeLib.OUTPUT)),
+                (if (soft) listOf(GLink("r", "image", "b", "image"), GLink("b", "image", "m", "mask")) else listOf(GLink("r", "color", "m", "mask"))) + fxLinks + GLink("m", "color", "o", "color"),
             ),
         )
     }
