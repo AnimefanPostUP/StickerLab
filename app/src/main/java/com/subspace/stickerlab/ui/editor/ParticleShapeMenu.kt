@@ -239,8 +239,12 @@ internal fun AnimSheetGrid(page: LookPage, cur: Int, was: Int, columns: Int, onP
             AnimSheets.defs[id].name + if (id == cur && id == was) " ✓" else "", preview = id == cur && id != was, dim = false, picture = Color(0xFF2E2E38),
             onClick = { onPick(id) }, onHold = null,
         ) {
-            val img = remember(id) { AnimSheets.bitmap(id).asImageBitmap() }
+            // (made off the main thread: the noisy ones take a moment the first time)
+            val made by androidx.compose.runtime.produceState<ImageBitmap?>(null, id) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { AnimSheets.bitmap(id) }.asImageBitmap()
+            }
             Canvas(Modifier.fillMaxSize().padding(6.dp)) {
+                val img = made ?: return@Canvas
                 val cell = img.width / AnimSheets.COLS
                 val edge = minOf(size.width, size.height).toInt()
                 drawImage(

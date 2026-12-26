@@ -28,7 +28,12 @@ object AnimSheets {
     /** The grid of every one of them. */
     val SHEET = SpriteSheet(on = true, cols = COLS, rows = COLS)
 
-    class Def(val name: String, val category: String, val draw: Pen.(Float) -> Unit)
+    class Def(
+        val name: String, val category: String,
+        /** Computed pixel by pixel instead of drawn: the color at x, y (-1..1, up negative) at phase p. */
+        val pixel: ((x: Float, y: Float, p: Float) -> Int)? = null,
+        val draw: Pen.(Float) -> Unit = {},
+    )
 
     private val made = java.util.concurrent.ConcurrentHashMap<Int, Bitmap>()
 
@@ -38,6 +43,15 @@ object AnimSheets {
         val bmp = Bitmap.createBitmap(CELL * COLS, CELL * COLS, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val pen = Pen(c)
+        d.pixel?.let { at ->
+            val px = IntArray(CELL * CELL)
+            for (f in 0 until FRAMES) {
+                val p = f / FRAMES.toFloat()
+                for (j in 0 until CELL) for (i in 0 until CELL) px[j * CELL + i] = at((i + 0.5f) / CELL * 2f - 1f, (j + 0.5f) / CELL * 2f - 1f, p)
+                bmp.setPixels(px, 0, CELL, (f % COLS) * CELL, (f / COLS) * CELL, CELL, CELL)
+            }
+            return@getOrPut bmp
+        }
         for (f in 0 until FRAMES) {
             val save = c.save()
             val x = (f % COLS) * CELL.toFloat(); val y = (f / COLS) * CELL.toFloat()
@@ -338,7 +352,7 @@ object AnimSheets {
             squeezed(1f, max(0.06f, open)) { oval(0f, 0f, 0.85f, 0.55f, a(0xFFFFFFFF)); dot(0.2f * s(min(p, 0.75f) / 0.75f), 0f, 0.34f, a(0xFF3C86E0)); dot(0.2f * s(min(p, 0.75f) / 0.75f), 0f, 0.17f, a(0xFF101018)); dot(0.2f * s(min(p, 0.75f) / 0.75f) - 0.09f, -0.1f, 0.07f, a(0xFFFFFFFF)) }
             arc(0f, 0.42f * max(0.06f, open), 0.95f, 0.66f, 0.18f, 0.07f, a(0xFF4A3A34))
         },
-    )
+    ) + RealisticSheets.defs
 
     /** The sheets by category, as numbers into [defs]. */
     val categories: List<Pair<String, List<Int>>> by lazy { defs.indices.groupBy { defs[it].category }.toList() }
