@@ -8,7 +8,7 @@ object BgPicks {
         "Pop art split", "Phased array", "Soft polka", "Moiré dots", "Pop targets", "Dots & stripes", "Pulsing rings", "Ripple dots", "Wave halftone", 
         "LED matrix", "Wave dots", "Circuit board", "Mandala dot rings", "Soda fizz", "Bubble tea", "Strawberry seeds", "Snow swirl", "Hailstorm", "Crystal lattice",
         "Circuit pulses", "Hermann grid", "Wrapping paper", "Sequins", "String lights", "Pepperoni", "Dotted circles", "Bokeh", "Bubbles", "Snowfall", "Fireflies",
-        "Constellations", "Drizzle ripples", "Blizzard", "Glow orbs", "Snow squall", "Rising bubbles", "Bubble pop", "Bubble float",
+        "Constellations", "Drizzle ripples", "Blizzard", "Glow orbs", "Snow squall", "Rising bubbles", "Bubble pop", "Bubble float", "Flower meadow",
     )
     private val LINES = setOf(
         "Pinstripes", "Cross hatch", "Speed streaks", "Grid lines", "Blueprint", "Harlequin", "Radar", "Clock face", "Sine lines", "Crossing waves", "Retro grid",

@@ -495,5 +495,5 @@ object MoreModSpecs {
             listOf(col("edge", "Vignette color", 0xFF000000)),
             description = "A slow documentary zoom and pan with a vignette (zooms out again to loop).",
         ),
-    ) + MoreTextSpecs.specs + MoreTextSpecs2.specs
+    ) + MoreTextSpecs.specs + MoreTextSpecs2.specs + MoreTextSpecs3.specs
 }

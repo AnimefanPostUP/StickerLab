@@ -560,7 +560,7 @@ internal fun NodeEditorPanel(
     }
     val view by viewState
     fun viewNow() = ScopeView(ed.graph(), sc, ::layoutOf, ::shift)
-    /** [insetNode], with room made for it (View options › Insert moves the nodes before). */
+    /** [insetNode], with room made for it (the canvas menu › Make room). */
     fun inset(g: NodeGraph, l: GLink, id: String, at: Offset): NodeGraph {
         val w = g.node(id)?.let { layoutOf(it).w }
         return if (!prefs.nodeInsertMoves || w == null) insetNode(g, l, id, at)
@@ -571,10 +571,10 @@ internal fun NodeEditorPanel(
         val at = viewNow().node(id)?.let { Offset(w.x - it.w / 2f, w.y - NodeLayout.HEAD - NodeLayout.ROW / 2f) } ?: w
         ed.setGraph(false) { g -> inset(g, l, id, at) }
     }
-    /** [g] ready for [items] to be deleted: the gap they leave closed (View options › Delete moves the nodes before). */
+    /** [g] ready for [items] to be deleted: the gap they leave closed (the canvas menu › Close gap). */
     fun closed(g: NodeGraph, items: Set<String>): NodeGraph =
         if (prefs.nodeDeleteMoves) closeGap(ScopeView(g, sc, ::layoutOf, ::shift), items, if (grid) GRID else 0f) else g
-    /** [items] deleted: a node leaves a joint on its wires (View options › Delete leaves a joint); [bridge]: the junctions among them keep theirs joined. */
+    /** [items] deleted: a node leaves a joint on its wires (the canvas menu › Keep joint); [bridge]: the junctions among them keep theirs joined. */
     fun deleted(m: VisualMod, g0: NodeGraph, items: Set<String>, bridge: Boolean = false): VisualMod {
         val g = closed(g0, items).let { if (bridge) bridgeJunctions(it, items) else it }
         return if (prefs.nodeDeleteJoint) deleteLeavingJoints(m, ScopeView(g, sc, ::layoutOf, ::shift), items) else deleteItems(m, g, items)
@@ -1188,7 +1188,7 @@ internal fun NodeEditorPanel(
                                     if (ch.positionChanged()) {
                                         if (drawing) { pts += ch.position; stroke = pts.map(::toWorld); last = ch.position }
                                         // one finger pans only once it has been down a moment (a second one may still come: a pinch); then it catches up
-                                        // (View options › Pan with two fingers only: never)
+                                        // (the canvas menu › 2 fingers: never)
                                         else if (!prefs.twoFingerPan && ch.uptimeMillis - t0 >= CANVAS_PAN_DELAY) { pan += ch.position - last; last = ch.position }
                                         ch.consume()
                                     }
@@ -1458,68 +1458,7 @@ internal fun NodeEditorPanel(
                     Box {
                         var menu by remember { mutableStateOf(false) }
                         FloatButton(Icons.Filled.MoreVert, "View options", MaterialTheme.colorScheme.onSurface, grid || menu) { menu = true }
-                        androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Snap to the grid", fontSize = 13.sp) },
-                                leadingIcon = { Icon(Icons.Filled.GridOn, null, Modifier.size(18.dp)) },
-                                trailingIcon = { androidx.compose.material3.Checkbox(grid, null) },
-                                onClick = { appPrefs.update { it.copy(nodeGrid = !it.nodeGrid) } },
-                            )
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Previews over the nodes", fontSize = 13.sp) },
-                                leadingIcon = { Icon(Icons.Filled.Image, null, Modifier.size(18.dp)) },
-                                trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodePreviews, null) },
-                                onClick = { appPrefs.update { it.copy(nodePreviews = !it.nodePreviews) } },
-                            )
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Output ranges of the selected node", fontSize = 13.sp) },
-                                leadingIcon = { Icon(Icons.Filled.Straighten, null, Modifier.size(18.dp)) },
-                                trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodeOutRanges, null) },
-                                onClick = { appPrefs.update { it.copy(nodeOutRanges = !it.nodeOutRanges) } },
-                            )
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Big sockets of the selected node", fontSize = 13.sp) },
-                                leadingIcon = { Icon(Icons.Filled.ViewAgenda, null, Modifier.size(18.dp)) },
-                                trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodeDock, null) },
-                                onClick = { appPrefs.update { it.copy(nodeDock = !it.nodeDock) } },
-                            )
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Big sockets of a node held over", fontSize = 13.sp) },
-                                leadingIcon = { Icon(Icons.Filled.TouchApp, null, Modifier.size(18.dp)) },
-                                trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodeHoldFields, null) },
-                                onClick = { appPrefs.update { it.copy(nodeHoldFields = !it.nodeHoldFields) } },
-                            )
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Pan with two fingers only", fontSize = 13.sp) },
-                                leadingIcon = { Icon(Icons.Filled.OpenWith, null, Modifier.size(18.dp)) },
-                                trailingIcon = { androidx.compose.material3.Checkbox(prefs.twoFingerPan, null) },
-                                onClick = { appPrefs.update { it.copy(twoFingerPan = !it.twoFingerPan) } },
-                            )
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("One-finger pan corner", fontSize = 13.sp) },
-                                leadingIcon = { Icon(Icons.Filled.OpenWith, null, Modifier.size(18.dp)) },
-                                trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodePanZone, null) },
-                                onClick = { appPrefs.update { it.copy(nodePanZone = !it.nodePanZone) } },
-                            )
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Insert moves the nodes before", fontSize = 13.sp) },
-                                leadingIcon = { Icon(Icons.Filled.Login, null, Modifier.size(18.dp)) },
-                                trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodeInsertMoves, null) },
-                                onClick = { appPrefs.update { it.copy(nodeInsertMoves = !it.nodeInsertMoves) } },
-                            )
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Delete leaves a joint", fontSize = 13.sp) },
-                                leadingIcon = { Icon(Icons.Filled.Commit, null, Modifier.size(18.dp)) },
-                                trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodeDeleteJoint, null) },
-                                onClick = { appPrefs.update { it.copy(nodeDeleteJoint = !it.nodeDeleteJoint) } },
-                            )
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Delete moves the nodes before", fontSize = 13.sp) },
-                                leadingIcon = { Icon(Icons.Filled.Delete, null, Modifier.size(18.dp)) },
-                                trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodeDeleteMoves, null) },
-                                onClick = { appPrefs.update { it.copy(nodeDeleteMoves = !it.nodeDeleteMoves) } },
-                            )
-                        }
+                        CanvasMenu(menu, prefs, { change -> appPrefs.update(change) }) { menu = false }
                     }
                 }
                 // ---- the big sockets ----
@@ -1908,6 +1847,57 @@ private fun WireActions(graph: NodeGraph, ed: NodeEd, onAutoSpace: () -> Unit, s
             onDismiss = { open = false },
             header = { Text("Wire actions", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) },
         )
+    }
+}
+
+/** A switch of the canvas's "…" menu: its short [name], what it does ([help]), whether it is on and what a tap makes of the settings. */
+private class CanvasSwitch(
+    val name: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val help: String,
+    val on: (com.subspace.stickerlab.data.AppSettings) -> Boolean, val flip: (com.subspace.stickerlab.data.AppSettings) -> com.subspace.stickerlab.data.AppSettings,
+)
+
+private class CanvasSwitches(val title: String, val tint: Color, val all: List<CanvasSwitch>)
+
+private val CANVAS_SWITCHES by lazy {
+    listOf(
+        CanvasSwitches("Show", Color(0xFFB69DF8), listOf(
+            CanvasSwitch("Previews", Icons.Filled.Image, "Pictures of their results over the nodes", { it.nodePreviews }) { it.copy(nodePreviews = !it.nodePreviews) },
+            CanvasSwitch("Ranges", Icons.Filled.Straighten, "The output ranges of the selected node", { it.nodeOutRanges }) { it.copy(nodeOutRanges = !it.nodeOutRanges) },
+            CanvasSwitch("Sockets", Icons.Filled.ViewAgenda, "Big sockets at the sides for the selected node", { it.nodeDock }) { it.copy(nodeDock = !it.nodeDock) },
+        )),
+        CanvasSwitches("Touch", Color(0xFF64B5F6), listOf(
+            CanvasSwitch("Hold", Icons.Filled.TouchApp, "Big sockets of a node a wire is held over", { it.nodeHoldFields }) { it.copy(nodeHoldFields = !it.nodeHoldFields) },
+            CanvasSwitch("2 fingers", Icons.Filled.OpenWith, "Only two fingers pan the canvas", { it.twoFingerPan }) { it.copy(twoFingerPan = !it.twoFingerPan) },
+            CanvasSwitch("Pan pad", Icons.Filled.Gesture, "A corner of the canvas that pans with one finger", { it.nodePanZone }) { it.copy(nodePanZone = !it.nodePanZone) },
+        )),
+        CanvasSwitches("Edit", Color(0xFF81C784), listOf(
+            CanvasSwitch("Snap", Icons.Filled.GridOn, "Nodes snap to the grid", { it.nodeGrid }) { it.copy(nodeGrid = !it.nodeGrid) },
+            CanvasSwitch("Make room", Icons.Filled.Login, "Inserting a node moves the nodes before it", { it.nodeInsertMoves }) { it.copy(nodeInsertMoves = !it.nodeInsertMoves) },
+            CanvasSwitch("Close gap", Icons.Filled.Delete, "Deleting a node moves the nodes before it up", { it.nodeDeleteMoves }) { it.copy(nodeDeleteMoves = !it.nodeDeleteMoves) },
+            CanvasSwitch("Keep joint", Icons.Filled.Commit, "Deleting a node leaves a joint in its wire", { it.nodeDeleteJoint }) { it.copy(nodeDeleteJoint = !it.nodeDeleteJoint) },
+        )),
+    )
+}
+
+/** The canvas's "…" menu: its switches as tiles in three columns, boxed by kind; it stays open, and says below what the one tapped last does. */
+@Composable
+private fun CanvasMenu(open: Boolean, prefs: com.subspace.stickerlab.data.AppSettings, update: ((com.subspace.stickerlab.data.AppSettings) -> com.subspace.stickerlab.data.AppSettings) -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.DropdownMenu(open, onDismiss, shape = RoundedCornerShape(18.dp)) {
+        var last by remember { mutableStateOf<CanvasSwitch?>(null) }
+        Column(Modifier.width(264.dp).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (kind in CANVAS_SWITCHES) ActionBox(kind.title, kind.tint, Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    for (row in kind.all.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        for (s in row) LabeledAction(NodeAction(s.name, s.icon, kind.tint, on = s.on(prefs)) {}, Modifier.weight(1f)) { last = s; update(s.flip) }
+                        repeat(3 - row.size) { Box(Modifier.weight(1f)) }
+                    }
+                }
+            }
+            Text(
+                last?.let { it.help + if (it.on(prefs)) ": on" else ": off" } ?: "Tap a tile to switch it",
+                fontSize = 11.sp, lineHeight = 13.sp, minLines = 2, maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            )
+        }
     }
 }
 

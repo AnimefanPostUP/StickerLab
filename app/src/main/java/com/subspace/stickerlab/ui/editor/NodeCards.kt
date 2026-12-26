@@ -520,7 +520,7 @@ internal fun ActionsBody(actions0: List<NodeAction>, onDismiss: () -> Unit, colu
 
 /** A box of a kind of actions, its [title] in its [tint] over it. */
 @Composable
-private fun ActionBox(title: String?, tint: Color, modifier: Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) = Column(
+internal fun ActionBox(title: String?, tint: Color, modifier: Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) = Column(
     modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
         .border(1.dp, tint.copy(alpha = 0.4f), RoundedCornerShape(14.dp)).padding(4.dp),
 ) {
@@ -530,7 +530,7 @@ private fun ActionBox(title: String?, tint: Color, modifier: Modifier, content: 
 
 /** An action as its icon over its name; lit while on. */
 @Composable
-private fun LabeledAction(a: NodeAction, modifier: Modifier, onClick: () -> Unit) {
+internal fun LabeledAction(a: NodeAction, modifier: Modifier, onClick: () -> Unit) {
     val ink = (a.tint ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = if (a.enabled) 1f else 0.38f)
     Column(
         modifier.height(52.dp).clip(RoundedCornerShape(10.dp))

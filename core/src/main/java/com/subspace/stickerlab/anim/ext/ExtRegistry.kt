@@ -51,5 +51,8 @@ fun GenReg.extFx() {
     batch13AFx()
     batch13BFx()
     depthFx()
+    gagsMoveFx()
+    gagsDrawFx()
+    gagsScreenFx()
     // myNewFx()   <- one line per file in this folder
 }

@@ -55,6 +55,9 @@ import com.subspace.stickerlab.data.FxVariant
 import com.subspace.stickerlab.data.FxVariants
 import com.subspace.stickerlab.data.VisualMod
 
+/** A Background's style (its variants go by it); 0 for other effects. */
+private fun bgStyle(m: VisualMod) = if (m.type == com.subspace.stickerlab.data.ModType.BACKGROUND) m.i("style") else 0
+
 /**
  * The variants of effect [mod] (being tried on [elId]) in a column of small pictures
  * ([VariantsButton] shows and hides it). Holding a saved one asks to delete it.
@@ -63,7 +66,7 @@ import com.subspace.stickerlab.data.VisualMod
 @Composable
 internal fun VariantStrip(vm: EditorViewModel, elId: String, mod: VisualMod, width: Dp, columns: Int, onPick: (FxVariant) -> Unit) {
     val saved by vm.savedFx.collectAsState()
-    val variants = remember(mod.type, saved) { FxVariants.of(mod.type, saved) }
+    val variants = remember(mod.type, bgStyle(mod), saved) { FxVariants.of(mod, saved) }
     var deleting by remember { mutableStateOf<FxVariant?>(null) }
     AsTiles(columns) {
         LazyColumn(Modifier.padding(start = 4.dp).width(width).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(if (LocalCompactTiles.current) 3.dp else 6.dp)) {
@@ -113,7 +116,7 @@ internal fun VariantsButton(open: Boolean, onToggle: () -> Unit) {
 @Composable
 internal fun VariantMenuButton(vm: EditorViewModel, m: VisualMod, onPick: (FxVariant) -> Unit) {
     val saved by vm.savedFx.collectAsState()
-    val variants = remember(m.type, saved) { FxVariants.of(m.type, saved) }
+    val variants = remember(m.type, bgStyle(m), saved) { FxVariants.of(m, saved) }
     var open by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     Box {
@@ -148,7 +151,7 @@ private fun SaveVariantDialog(vm: EditorViewModel, m: VisualMod, onDone: () -> U
 @Composable
 internal fun VariantRow(vm: EditorViewModel, m: VisualMod, onPick: (FxVariant) -> Unit) {
     val saved by vm.savedFx.collectAsState()
-    val variants = remember(m.type, saved) { FxVariants.of(m.type, saved) }
+    val variants = remember(m.type, bgStyle(m), saved) { FxVariants.of(m, saved) }
     var open by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {

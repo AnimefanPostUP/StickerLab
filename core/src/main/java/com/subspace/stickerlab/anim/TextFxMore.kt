@@ -68,6 +68,14 @@ class TextDeco {
     /** (x, top, width, length) of drips, with the letter's color. */
     val drips = ArrayList<FloatArray>()
     val dripColors = ArrayList<Int>()
+    /** Drawn behind / over the letters, and copies of the whole text behind them ([TextFxMore3]). */
+    val under = ArrayList<TextDraw>()
+    val over = ArrayList<TextDraw>()
+    val copies = ArrayList<TextCopy>()
+    /** Laid over the letters: how much of them shows, a color on them, and what they are filled with. */
+    var mask: TextSheet? = null
+    var tint: TextSheet? = null
+    var fill: TextSheet? = null
 }
 
 object TextFxMore {

@@ -326,7 +326,7 @@ half4 main(float2 q) {
 
     /** Ported bodies with the extra helpers they need: these and those of GpuBgBasics, GpuBgMore, GpuBgExtra. */
     private val SETS: List<Pair<String, Map<String, String>>> by lazy {
-        listOf("" to BODIES, GpuBgBasics.EXTRA to GpuBgBasics.BODIES, GpuBgMore.EXTRA to GpuBgMore.BODIES, GpuBgExtra.EXTRA to GpuBgExtra.BODIES)
+        listOf("" to BODIES, GpuBgBasics.EXTRA to GpuBgBasics.BODIES, GpuBgMore.EXTRA to GpuBgMore.BODIES, GpuBgExtra.EXTRA to GpuBgExtra.BODIES, GpuBgNew.EXTRA to GpuBgNew.BODIES)
     }
 
     private fun source(extra: String, body: String, shape: Boolean = false, trail: Boolean = false) =

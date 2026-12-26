@@ -172,6 +172,7 @@ internal val screenVariants: List<FxFamily> = listOf(
         v("Short video", SHORT_VIDEO),
         v("Story", STORY_BARS),
         v("Live stream", LIVE_STREAM),
+        v("Chat spam", LIVE_STREAM, "speed" to 12, "hearts" to 0),
         v("Swipe card", SWIPE_CARD),
     ),
     family(

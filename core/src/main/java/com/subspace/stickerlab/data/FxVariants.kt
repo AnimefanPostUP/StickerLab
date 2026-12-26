@@ -20,6 +20,8 @@ data class FxVariant(
     val colors: Map<String, Int> = emptyMap(),
     /** Saved by the user: the whole effect as it was. */
     val saved: SavedFx? = null,
+    /** Its own words; null = the type's. */
+    val text: String? = null,
 )
 
 /** The variants of the effect [head] listed in the add menu. */
@@ -28,8 +30,8 @@ class FxFamily(val head: ModType, val variants: List<FxVariant>)
 /** [FxFamily] of [head]; each entry "name" to (type, params, colors) by [v]. */
 fun family(head: ModType, vararg variants: FxVariant) = FxFamily(head, variants.toList())
 
-fun v(name: String, type: ModType, vararg params: Pair<String, Number>, colors: Map<String, Long> = emptyMap()) =
-    FxVariant(name, type, params.associate { it.first to it.second.toFloat() }, colors.mapValues { it.value.toInt() })
+fun v(name: String, type: ModType, vararg params: Pair<String, Number>, colors: Map<String, Long> = emptyMap(), text: String? = null) =
+    FxVariant(name, type, params.associate { it.first to it.second.toFloat() }, colors.mapValues { it.value.toInt() }, text = text)
 
 /** A user's own variant: an effect saved under a name. */
 @Serializable
@@ -39,7 +41,7 @@ object FxVariants {
     /** Every family; each list is in its own file under data/variants. */
     val families: List<FxFamily> by lazy {
         borderVariants + outlineVariants + colorVariants + styleVariants + distortVariants +
-            lightVariants + particleVariants + screenVariants + decalVariants + transitionVariants + textVariants
+            lightVariants + particleVariants + screenVariants + decalVariants + transitionVariants + textVariants + gagVariants
     }
     private val byType: Map<ModType, FxFamily> by lazy {
         HashMap<ModType, FxFamily>().apply {
@@ -63,6 +65,14 @@ object FxVariants {
             saved.filter { it.mod.type in types && it.mod.type != ModType.NODE_FX }.map { FxVariant(it.name, it.mod.type, saved = it) }
     }
 
+    /** What the strip offers for effect [m]: as for its type, a Background's by its style ([BgVariants]). */
+    fun of(m: VisualMod, saved: List<SavedFx>): List<FxVariant> {
+        if (m.type != ModType.BACKGROUND) return of(m.type, saved)
+        val style = m.i("style")
+        return listOf(FxVariant("Default", m.type, mapOf("style" to style.toFloat()))) + BgVariants.of(style) +
+            saved.filter { it.mod.type == m.type }.map { FxVariant(it.name, it.mod.type, saved = it) }
+    }
+
     /** How many variants an effect of type [t] has, besides its default. */
     fun count(t: ModType, saved: List<SavedFx>): Int = of(t, saved).size - 1
 
@@ -78,7 +88,7 @@ object FxVariants {
             clip = if (current.clip == was.clip) spec.clip else current.clip,
             params = to.params, colors = to.colors,
             // words the user typed stay (a bubble, a sign); the old entry's own words give way to the new one's
-            text = if (spec.text != null && current.text.isNotEmpty() && current.text != was.text.orEmpty()) current.text else spec.text.orEmpty(),
+            text = if (spec.text != null && current.text.isNotEmpty() && current.text != was.text.orEmpty() && familyOf(current.type)?.variants?.any { it.text == current.text } != true) current.text else to.text ?: spec.text.orEmpty(),
         )
     }
 
@@ -86,6 +96,11 @@ object FxVariants {
     fun isAt(m: VisualMod, to: FxVariant): Boolean {
         val s = to.saved?.mod
         if (s != null) return m.type == s.type && m.params == s.params && m.colors == s.colors
+        if (m.type == ModType.BACKGROUND && to.type == m.type) {
+            // set one by one in the menu, some of its settings are there as their defaults; no colors: the style's
+            val st = com.subspace.stickerlab.anim.BgStyles.get(m.i("style")); val made = m.copy(params = to.params, colors = to.colors)
+            return m.spec.params.all { m.p(it.key) == made.p(it.key) } && listOf("c1", "c2", "c3").withIndex().all { (k, c) -> (m.colors[c] ?: st.colors[k]) == (to.colors[c] ?: st.colors[k]) }
+        }
         return m.type == to.type && m.params == to.params && m.colors == to.colors
     }
 }

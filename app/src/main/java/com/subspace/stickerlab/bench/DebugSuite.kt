@@ -408,6 +408,12 @@ class DebugSuite(internal val size: Int = 400) {
             ),
             node("Displace node, color", listOf(element, GNode("d", NodeLib.DISPLACE)), listOf(GLink("e", "image", "d", "image"), GLink("e", "image", "d", "map"), GLink("d", "color", "o", "color"))),
             node("Displace node, slope", listOf(element, GNode("d", NodeLib.DISPLACE)), listOf(GLink("e", "image", "d", "image"), GLink("e", "image", "d", "map"), GLink("d", "color", "o", "color")), mapOf("d.kind" to 1f)),
+            // (a map that reads no image is a stage of its own that draws nothing)
+            node(
+                "Displace node, noise map", listOf(element, GNode("n", "noise"), GNode("d", NodeLib.DISPLACE)),
+                listOf(GLink("e", "image", "d", "image"), GLink("n", "color", "d", "map"), GLink("d", "image", "o", "color")), mapOf("d.x" to 0.4f, "d.y" to 0.4f),
+            ),
+            node("Texture node, blurred", listOf(GNode("n", "noise"), GNode("b", "blur")), listOf(GLink("n", "color", "b", "image"), GLink("b", "image", "o", "color"))),
         )
     }
 

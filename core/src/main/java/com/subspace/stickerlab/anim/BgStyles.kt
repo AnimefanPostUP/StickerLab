@@ -396,6 +396,7 @@ object BgStyles {
         // the later ones (BgStylesMore.kt, BgStylesExtra.kt)
         moreStyles()
         extraStyles()
+        BgNew.add()
     }
 
     /** The Background element's former patterns (in [com.subspace.stickerlab.data.Pattern]'s order, from [BASICS]). */

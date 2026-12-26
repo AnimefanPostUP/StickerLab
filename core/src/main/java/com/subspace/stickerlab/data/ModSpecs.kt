@@ -855,6 +855,9 @@ enum class ModType {
     DEPTH_GLITCH,
     /** Cuts the element to another picture: a layer, a grab pass, a buffer ([Masks]). */
     MASK,
+    // the last of docs/effect-ideas, merged into effects with kinds (MoreTextSpecs3, ext/Gags*Fx.kt)
+    TEXT_MOVES, TEXT_ENTER, TEXT_REVEAL, TEXT_FILL, TEXT_EXTRAS,
+    BODY_GAG, SPLIT_GAG, HAND_GAG, BREATH_STREAM, STATUS_AURA, FLYING_PROP, UI_POPUP, CRASH_SCREEN, STONKS, MEME_FORMAT, GAG_RAIN,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([ModGroup.TEXT]). */

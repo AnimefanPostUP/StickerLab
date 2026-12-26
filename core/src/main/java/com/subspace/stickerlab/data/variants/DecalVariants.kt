@@ -170,7 +170,7 @@ internal val decalVariants: List<FxFamily> = listOf(
     family(BOUNCING_ARROW, v("Doodle arrow", DOODLE_ARROW), v("Callout arrow", CALLOUT_ARROW), v("Look chevrons", BOUNCING_ARROW, "style" to 1)),
     // ---- stamps & badges ---------------------------------------------------------------------------
     family(CENSOR_BAR, v("Pixelated", PIXEL_CENSOR)),
-    family(STAMP_SLAM, v("Round stamp", CIRCLE_STAMP), v("Paw stamp", PAW_STAMP), v("Oval stamp", STAMP_SLAM, "frame" to 2)),
+    family(STAMP_SLAM, v("Round stamp", CIRCLE_STAMP), v("Paw stamp", PAW_STAMP), v("Oval stamp", STAMP_SLAM, "frame" to 2), v("Cancelled", STAMP_SLAM, "frame" to 1, "size" to 0.9, text = "CANCELLED")),
     family(
         STARBURST_BADGE,
         v("Sale sticker", DISCOUNT_TAG),
@@ -180,7 +180,7 @@ internal val decalVariants: List<FxFamily> = listOf(
         v("VIP", CROWN_BADGE),
         v("Pin button", PIN_BUTTON),
     ),
-    family(VERIFIED_CHECK, v("Green check", GREEN_CHECK)),
+    family(VERIFIED_CHECK, v("Green check", GREEN_CHECK), v("Fake, glitching", VERIFIED_CHECK, "glitch" to 0.8f)),
     family(HEART_STICKER, v("Smiley", SMILEY_STICKER), v("Gold star", GOLD_STAR), v("Grinning smiley", SMILEY_STICKER, "mood" to 1)),
     family(WAX_SEAL, v("Certificate", CERT_SEAL), v("Rosette", ROSETTE)),
     family(REJECTED_X, v("Crossed out", CROSS_OUT)),

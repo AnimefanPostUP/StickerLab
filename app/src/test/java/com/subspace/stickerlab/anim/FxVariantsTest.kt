@@ -70,6 +70,26 @@ class FxVariantsTest {
         assertTrue("look as the plain one: $same", same.size <= FxVariants.families.size / 4)
     }
 
+    @Test fun backgroundVariantsGoByTheirStyle() {
+        val wrong = ArrayList<String>()
+        for ((style, list) in BgVariants.own) {
+            val i = BgStyles.indexOf(style)
+            if (i < 0) { wrong += "no style $style"; continue }
+            val m = VisualMod.create(ModType.BACKGROUND).copy(params = mapOf("style" to i.toFloat()))
+            val all = FxVariants.of(m, emptyList())
+            if (all.map { it.name }.toSet().size != all.size) wrong += "$style: a name twice"
+            if (!all[0].let { FxVariants.isAt(m, it) }) wrong += "$style: Default is not lit"
+            val plain = shot(m)
+            for (v in all.drop(1).take(list.size)) {
+                val made = FxVariants.apply(m, v)
+                if (made.i("style") != i || !FxVariants.isAt(made, v)) wrong += "$style/${v.name}: not applied"
+                for ((k, x) in v.params) made.spec.param(k)!!.let { if (x < it.min || x > it.max) wrong += "$style/${v.name}: $k = $x" }
+                if (shot(made).sameAs(plain)) wrong += "$style/${v.name}: as the plain one"
+            }
+        }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
     @Test fun typedWordsStayAcrossVariants() {
         val type = ModType.entries.first { ModSpecs.spec(it).text?.isNotEmpty() == true }
         val typed = VisualMod.create(type).copy(text = "my words")

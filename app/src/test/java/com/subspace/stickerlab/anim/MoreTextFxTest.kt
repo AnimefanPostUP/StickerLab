@@ -58,6 +58,7 @@ class MoreTextFxTest {
     /** Those that change on purpose every few frames (a new random look each step): no smooth seam to check. */
     private val stepped = setOf(
         ModType.TEXT_BOIL, ModType.TEXT_DISCO, ModType.TEXT_MOCKING, ModType.TEXT_LEET, ModType.TEXT_SLOT, ModType.TEXT_MATRIX, ModType.TEXT_ANGRY,
+        ModType.TEXT_EXTRAS, // (sparks, by default)
     )
 
     private fun render(l: TextPictures.TextLayout, m: VisualMod, t: Float): IntArray {
