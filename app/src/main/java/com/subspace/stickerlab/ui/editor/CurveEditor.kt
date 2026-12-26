@@ -150,6 +150,9 @@ fun CurveEditor(
                                     var work = cur.points
                                     // grab the joint under the finger, or put a new one there
                                     var idx = m.nearest(work, down.position, hitPx)
+                                    // (a fixed end: only picked)
+                                    val end = if (idx >= 0) 0 else if ((m.at(0f, 0f) - down.position).getDistance() < hitPx) -2 else if ((m.at(1f, 1f) - down.position).getDistance() < hitPx) -3 else 0
+                                    if (end != 0) { sel = end; return@awaitEachGesture }
                                     if (idx < 0) {
                                         work = work + toPt(down.position); idx = work.lastIndex
                                         change(cur.copy(points = work), true)
@@ -161,7 +164,7 @@ fun CurveEditor(
                                         if (!ch.pressed) { ch.consume(); break }
                                         if (ch.position != ch.previousPosition) {
                                             moved = true
-                                            work = work.toMutableList().also { it[idx] = toPt(ch.position).copy(type = it[idx].type) }
+                                            work = work.toMutableList().also { it[idx] = toPt(ch.position).copy(type = it[idx].type, fall = it[idx].fall) }
                                             change(cur.copy(points = work), true)
                                             trashHot = trashRoot.contains(graphRoot.topLeft + ch.position)
                                         }
@@ -177,7 +180,8 @@ fun CurveEditor(
                             },
                     ) {
                         drawCurve(curve, u, accent, grid, insetPx, markers)
-                        curve.points.getOrNull(sel)?.let { p -> drawCircle(accent, 12.dp.toPx(), GraphMap(size.width, size.height, insetPx).at(p.x, p.y), style = Stroke(2.dp.toPx())) }
+                        (if (sel == -2) CurvePoint(0f, 0f) else if (sel == -3) CurvePoint(1f, 1f) else curve.points.getOrNull(sel))
+                            ?.let { p -> drawCircle(accent, 12.dp.toPx(), GraphMap(size.width, size.height, insetPx).at(p.x, p.y), style = Stroke(2.dp.toPx())) }
                         // the keys: a line where each is, its name up it, the curve's value there
                         val kx = keyTime ?: { k: Float -> if (curve.perCycle) (k * cycles).let { it - floor(it) } else k }
                         drawMarkers(GraphMap(size.width, size.height, insetPx), keys, kx, { x -> curve.eval(x) }) { x -> "%.0f%%".format(curve.eval(x) * 100f) }
@@ -196,6 +200,18 @@ fun CurveEditor(
                 curve.points.getOrNull(sel)?.type, { t -> change(curve.copy(points = curve.points.mapIndexed { i, p -> if (i == sel) p.copy(type = t) else p }), false) },
                 curve.falloff, CurveShapes.FALLOFFS.indices.toList(), { change(curve.copy(falloff = it), false) },
                 curve.loop, { change(curve.copy(loop = it), false) },
+                // left of a joint: the part the one before it starts (the first: from the start)
+                left = when {
+                    sel == -3 -> curve.points.lastOrNull()?.fall ?: curve.startFall
+                    sel in curve.points.indices -> if (sel == 0) curve.startFall else curve.points[sel - 1].fall
+                    else -> null
+                },
+                onLeft = { f ->
+                    val before = if (sel == -3) curve.points.lastIndex else sel - 1
+                    change(if (before < 0) curve.copy(startFall = f) else curve.copy(points = curve.points.mapIndexed { i, p -> if (i == before) p.copy(fall = f) else p }), false)
+                },
+                right = if (sel == -2) curve.startFall else curve.points.getOrNull(sel)?.fall,
+                onRight = { f -> change(if (sel == -2) curve.copy(startFall = f) else curve.copy(points = curve.points.mapIndexed { i, p -> if (i == sel) p.copy(fall = f) else p }), false) },
             )
 
             // where the motion is now: linear (gray) vs. with the curve (accent)
@@ -247,7 +263,11 @@ fun CurveEditor(
  * whether the loop is closed.
  */
 @Composable
-internal fun CurveOptions(type: Int?, onType: (Int) -> Unit, falloff: Int, falloffs: List<Int>, onFalloff: (Int) -> Unit, loop: Boolean, onLoop: (Boolean) -> Unit) {
+internal fun CurveOptions(
+    type: Int?, onType: (Int) -> Unit, falloff: Int, falloffs: List<Int>, onFalloff: (Int) -> Unit, loop: Boolean, onLoop: (Boolean) -> Unit,
+    /** The falloff left and right of the picked joint (-1 = the curve's; null = no part on that side, or none picked). */
+    left: Int? = null, onLeft: (Int) -> Unit = {}, right: Int? = null, onRight: (Int) -> Unit = {},
+) {
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Joint", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, end = 2.dp))
@@ -265,6 +285,34 @@ internal fun CurveOptions(type: Int?, onType: (Int) -> Unit, falloff: Int, fallo
         }
         Spacer(Modifier.weight(1f))
         CurveChip(if (loop) "Loop closed ✓" else "Close the loop", on = loop) { onLoop(!loop) }
+    }
+    FallSides(left, onLeft, right, onRight)
+}
+
+/** One row: the falloff of the part left of the picked joint and of the one right of it. */
+@Composable
+internal fun FallSides(left: Int?, onLeft: (Int) -> Unit, right: Int?, onRight: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FallSide("◀ Left", left, onLeft, Modifier.weight(1f))
+        FallSide("Right ▶", right, onRight, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun FallSide(title: String, fall: Int?, onFall: (Int) -> Unit, modifier: Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Text(
+            title + if (fall == null) "" else ": " + CurveShapes.FALLOFFS.getOrElse(fall) { "as curve" } + " ▾", fontSize = 11.sp, maxLines = 1,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (fall == null) 0.35f else 1f),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable(enabled = fall != null) { open = true }.padding(horizontal = 6.dp, vertical = 5.dp),
+        )
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem(text = { Text("As curve", fontSize = 13.sp) }, onClick = { open = false; onFall(-1) })
+            CurveShapes.FALLOFFS.forEachIndexed { i, l -> DropdownMenuItem(text = { Text(l, fontSize = 13.sp) }, onClick = { open = false; onFall(i) }) }
+        }
     }
 }
 

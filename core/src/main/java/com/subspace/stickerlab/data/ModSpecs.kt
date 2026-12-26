@@ -865,6 +865,8 @@ object ModSpecs {
     /** The Background's "Cut to a shape": one of the particles' shapes ("cutShape"), the shape of an element ([VisualMod.cutElement]). */
     const val CUT_PARTICLE = 6
     const val CUT_ELEMENT = 7
+    /** One of the particle trails ("cutTrail"), laid across the middle. */
+    const val CUT_TRAIL = 8
 
     /**
      * Effects that cost the most to draw (blurs and glows, pixel-by-pixel filters, frame history):
@@ -962,7 +964,8 @@ object ModSpecs {
                 f("soft", "Softness", 0f, 1f, 0.1f, TrackHint.SOFTNESS),
                 n("seed", "Seed", 0, 99, 0, TrackHint.PLAIN),
                 b("clear", "See-through ground (no color 1)", false),
-                ch("cutout", "Cut to a shape", 0, "No", "Circle", "Rounded square", "Star", "Heart", "Hexagon", "Particle shape", "Element").copy(menu = true),
+                ch("cutout", "Cut to a shape", 0, "No", "Circle", "Rounded square", "Star", "Heart", "Hexagon", "Particle shape", "Element", "Trail shape").copy(menu = true, visible = { false }),
+                hidden("cutTrail", 0f, 9999f, 0f, ParamKind.INT),
                 hidden("cutShape", 0f, 9999f, 6f, ParamKind.INT),
                 f("cutSize", "Shape size", 0.2f, 1.5f, 0.9f, TrackHint.WIDTH).copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
                 *(ShapePicks.dots { com.subspace.stickerlab.anim.BgPicks.hasDots(it("style").toInt()) } +

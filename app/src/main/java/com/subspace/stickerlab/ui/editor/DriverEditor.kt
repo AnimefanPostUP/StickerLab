@@ -260,7 +260,7 @@ fun ValueCurveGraph(
                                         if (!ch.pressed) { ch.consume(); break }
                                         if (ch.position != ch.previousPosition) {
                                             moved = true
-                                            work = work.toMutableList().also { it[idx] = toPt(ch.position).copy(type = it[idx].type) }
+                                            work = work.toMutableList().also { it[idx] = toPt(ch.position).copy(type = it[idx].type, fall = it[idx].fall) }
                                             change(work, true)
                                             trashHot = trashRoot.contains(graphRoot.topLeft + ch.position)
                                         }
@@ -307,6 +307,11 @@ fun ValueCurveGraph(
                 points.getOrNull(sel)?.type, { t -> change(points.mapIndexed { i, p -> if (i == sel) p.copy(type = t) else p }, false) },
                 shape.falloff, CurveShape.entries.sortedBy { it.falloff }.map { it.falloff }, { f -> onShape(CurveShape.entries.first { it.falloff == f }) },
                 loop, onLoop,
+                // (the joints are kept in order of time; a closed loop's last part runs on to the first)
+                left = if (sel !in points.indices || !loop && sel == 0) null else points[(sel - 1 + points.size) % points.size].fall,
+                onLeft = { f -> val at = (sel - 1 + points.size) % points.size; change(points.mapIndexed { i, p -> if (i == at) p.copy(fall = f) else p }, false) },
+                right = if (!loop && sel == points.lastIndex) null else points.getOrNull(sel)?.fall,
+                onRight = { f -> change(points.mapIndexed { i, p -> if (i == sel) p.copy(fall = f) else p }, false) },
             )
             Text(
                 "Drag joints from the box onto the graph (or tap it); they join in order of time. Drag them to shape the curve, " +

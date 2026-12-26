@@ -73,11 +73,17 @@ object EffectNodes {
                     count("g_n", "Green points", 2, 2, FloatCurve.MAX), count("b_n", "Blue points", 2, 2, FloatCurve.MAX),
                     count("types", "Joint handles", 0, 0, FloatCurve.TYPES_MAX), count("r_types", "Red handles", 0, 0, FloatCurve.TYPES_MAX),
                     count("g_types", "Green handles", 0, 0, FloatCurve.TYPES_MAX), count("b_types", "Blue handles", 0, 0, FloatCurve.TYPES_MAX),
+                    count("falls", "Part falloffs", 0, 0, FloatCurve.FALLS_MAX), count("falls2", "Part falloffs 2", 0, 0, FloatCurve.FALLS2_MAX),
+                    count("r_falls", "Red part falloffs", 0, 0, FloatCurve.FALLS_MAX), count("r_falls2", "Red part falloffs 2", 0, 0, FloatCurve.FALLS2_MAX),
+                    count("g_falls", "Green part falloffs", 0, 0, FloatCurve.FALLS_MAX), count("g_falls2", "Green part falloffs 2", 0, 0, FloatCurve.FALLS2_MAX),
+                    count("b_falls", "Blue part falloffs", 0, 0, FloatCurve.FALLS_MAX), count("b_falls2", "Blue part falloffs 2", 0, 0, FloatCurve.FALLS2_MAX),
                 ),
             ) {
                 out("result") {
                     val col = col("color"); val fall = prop("interp"); val loop = prop("loop") == 1
-                    fun ch(v: Int, prefix: String) = with(FloatCurve) { curve(curve(v, "", prop("n"), fall, prop("types"), loop), prefix, prop("${prefix}n"), fall, prop("${prefix}types"), loop) }
+                    fun ch(v: Int, prefix: String) = with(FloatCurve) {
+                    curve(curve(v, "", prop("n"), fall, prop("types"), loop, prop("falls"), prop("falls2")), prefix, prop("${prefix}n"), fall, prop("${prefix}types"), loop, prop("${prefix}falls"), prop("${prefix}falls2"))
+                }
                     lerpC(col, V(ch(col.x, "r_"), ch(col.y, "g_"), ch(col.z, "b_"), col.w), ir.clamp01(f("fac")))
                 }
             },

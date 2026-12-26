@@ -1385,7 +1385,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     modifier = panelPlace,
                 )
             }
-            ShapeBrowserPanel(shapeBrowser, prefs.pickerColumns, columnsSetter, panelPlace)
+            ShapeBrowserPanel(
+                shapeBrowser, prefs.pickerColumns, columnsSetter, panelPlace, height = addMenuHeight, onHeight = dockOnHeight,
+                edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
+            )
             androidx.activity.compose.BackHandler(enabled = shapeBrowser.ask != null) { shapeBrowser.finish(false) }
             // over the node editor (opened from the top bar while it is open)
             HoverPanel(

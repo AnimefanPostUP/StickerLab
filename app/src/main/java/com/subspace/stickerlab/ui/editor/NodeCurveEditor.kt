@@ -67,7 +67,7 @@ internal fun curvePrefix(m: VisualMod, type: String, id: String): String =
     if (type != EffectNodes.RGB_CURVES) "" else listOf("", "r_", "g_", "b_")[NodePlans.prop(m, id, "channel").coerceIn(0, 3)]
 
 /** The curve editor's height (card dp). */
-internal const val CURVE_H = 150f
+internal const val CURVE_H = 182f
 
 /** Float curve node [id]'s points (by index) as [m] has them. */
 internal fun curvePoints(m: VisualMod, id: String, prefix: String = ""): List<Offset> {
@@ -79,10 +79,15 @@ internal fun curvePoints(m: VisualMod, id: String, prefix: String = ""): List<Of
     }
 }
 
-/** The handles ([CurveShapes.POINTS]) of the joints of [curvePoints], one each. */
+/**
+ * The joints of [curvePoints], one code each: its handle ([CurveShapes.POINTS], two bits) and above
+ * that the falloff of the part to its right + 1 (0 = the node's own).
+ */
 internal fun curveTypes(m: VisualMod, id: String, prefix: String = ""): List<Int> {
     val packed = m.params["$id.${prefix}types"]?.toInt() ?: 0
-    return curvePoints(m, id, prefix).indices.map { (packed shr (it * 2)) and 3 }
+    val falls = m.params["$id.${prefix}falls"]?.toInt() ?: 0
+    val falls2 = m.params["$id.${prefix}falls2"]?.toInt() ?: 0
+    return curvePoints(m, id, prefix).indices.map { ((packed shr (it * 2)) and 3) or ((FloatCurve.fallOf(it, -1, falls, falls2) + 1) shl 2) }
 }
 
 /** [m] with node [id]'s curve points [pts] (2 … [FloatCurve.MAX], each 0..1). */
@@ -91,14 +96,20 @@ internal fun withCurve(m: VisualMod, id: String, pts: List<Offset>, prefix: Stri
     if (s.size < 2) return m
     val p = m.params.filterKeys { k -> (0 until FloatCurve.MAX).none { k == "$id.${prefix}px$it" || k == "$id.${prefix}py$it" } && k != "$id.${prefix}n" }.toMutableMap()
     p["$id.${prefix}n"] = s.size.toFloat()
-    if (types != null) p["$id.${prefix}types"] = types.take(s.size).foldIndexed(0) { i, all, t -> all or (t shl (i * 2)) }.toFloat()
+    if (types != null) {
+        p["$id.${prefix}types"] = types.take(s.size).foldIndexed(0) { i, all, t -> all or ((t and 3) shl (i * 2)) }.toFloat()
+        // the parts' falloffs: the last joint has none
+        var a = 0; var b = 0
+        types.take(s.size - 1).forEachIndexed { i, t -> val f = (t shr 2) and 15; if (i < 4) a = a or (f shl (i * 4)) else b = b or (f shl ((i - 4) * 4)) }
+        p["$id.${prefix}falls"] = a.toFloat(); p["$id.${prefix}falls2"] = b.toFloat()
+    }
     s.forEachIndexed { i, o -> p["$id.${prefix}px$i"] = o.x.coerceIn(0f, 1f); p["$id.${prefix}py$i"] = o.y.coerceIn(0f, 1f) }
     return m.copy(params = p)
 }
 
 /** [m] with node [id]'s curve exactly as [from] has it. */
 private fun withCurveOf(m: VisualMod, id: String, from: VisualMod): VisualMod {
-    fun mine(k: String) = listOf("", "r_", "g_", "b_").any { k == "$id.${it}types" || k == "$id.${it}n" || k.startsWith("$id.${it}px") || k.startsWith("$id.${it}py") }
+    fun mine(k: String) = listOf("", "r_", "g_", "b_").any { k == "$id.${it}types" || k == "$id.${it}falls" || k == "$id.${it}falls2" || k == "$id.${it}n" || k.startsWith("$id.${it}px") || k.startsWith("$id.${it}py") }
     return m.copy(params = m.params.filterKeys { !mine(it) } + from.params.filterKeys { mine(it) })
 }
 
@@ -136,12 +147,12 @@ internal fun curveAt(pts: List<Offset>, x: Float, falloff: Int, types: List<Int>
     val s = pts.sortedBy { it.x }.toMutableList()
     val n = s.size
     if (loop) s[n - 1] = Offset(s[n - 1].x, s[0].y)
-    fun type(i: Int) = types.getOrElse(i) { CurveShapes.AUTO }
+    fun type(i: Int) = types.getOrElse(i) { CurveShapes.AUTO } and 3
+    fun fall(i: Int) = (((types.getOrElse(i) { 0 } shr 2) and 15) - 1).let { if (it < 0) falloff else it }
     fun div(p: Float, q: Float) = p / (if (kotlin.math.abs(q) > 1e-6f) q else 1e-6f)
     val d = FloatArray(n - 1) { div(s[it + 1].y - s[it].y, s[it + 1].x - s[it].x) }
     val m = FloatArray(n)
-    val smooth = falloff == CurveShapes.SMOOTH
-    if (smooth) {
+    if ((0 until n - 1).any { fall(it) == CurveShapes.SMOOTH }) {
         m[0] = d[0]; m[n - 1] = d[n - 2]
         for (k in 1 until n - 1) m[k] = if (d[k - 1] * d[k] > 0f) (d[k - 1] + d[k]) * 0.5f else 0f
         for (k in 0 until n - 1) {
@@ -154,8 +165,9 @@ internal fun curveAt(pts: List<Offset>, x: Float, falloff: Int, types: List<Int>
     for (i in 1 until n) if (x < s[i].x || i == n - 1) {
         val a = s[i - 1]; val b = s[i]; val h = b.x - a.x
         val t = if (h > 1e-6f) ((x - a.x) / h).coerceIn(0f, 1f) else if (x < b.x) 0f else 1f
-        if (type(i - 1) == CurveShapes.STEP || falloff == CurveShapes.CONSTANT) return if (x < b.x) a.y else b.y
-        if (!smooth) return a.y + (b.y - a.y) * CurveShapes.ease(falloff, t)
+        val part = fall(i - 1)
+        if (type(i - 1) == CurveShapes.STEP || part == CurveShapes.CONSTANT) return if (x < b.x) a.y else b.y
+        if (part != CurveShapes.SMOOTH) return a.y + (b.y - a.y) * CurveShapes.ease(part, t)
         fun slope(k: Int) = when {
             type(k) == CurveShapes.CORNER -> d[i - 1]
             type(k) == CurveShapes.FLAT -> 0f
@@ -190,7 +202,7 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
     val cur by rememberUpdatedState(inner)
     val curTypes by rememberUpdatedState(joints.map { it.second })
     val ends by rememberUpdatedState(types.first() to types.last())
-    /** The joint last touched (whose handle the button sets). */
+    /** The joint picked (in order, the ends too: 0 and the last): whose handle and falloffs can be set. */
     var sel by remember(prefix) { mutableIntStateOf(-1) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val inset = with(density) { 8.dp.toPx() }
@@ -225,8 +237,17 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
     fun toPt(q: Offset, w: Float, h: Float) = Offset(((q.x - inset) / (w - 2 * inset)).coerceIn(0.02f, 0.98f), (1f - (q.y - inset) / (h - 2 * inset)).coerceIn(0f, 1f))
     fun toPx(p: Offset, w: Float, h: Float) = Offset(inset + p.x * (w - 2 * inset), inset + (1f - p.y) * (h - 2 * inset))
 
+    // all joints' codes, in order: for the falloff row
+    val all = listOf(types.first()) + joints.map { it.second } + types.last()
+    fun setFall(at: Int, f: Int) {
+        val next = all.mapIndexed { i, c -> if (i == at) (c and 3) or ((f + 1) shl 2) else c }
+        ed.change(false) { mm, g -> withCurve(mm.copy(graph = g), n.id, listOf(Offset(0f, 0f)) + inner + Offset(1f, 1f), prefix, next) }
+    }
+    fun fallAt(at: Int) = ((all[at] shr 2) and 15) - 1
+
     Box(Modifier.fillMaxWidth().height(CURVE_H.dp).padding(horizontal = 8.dp, vertical = 6.dp).onGloballyPositioned { root = it }.claimsCanvas()) {
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 // the Joint box: drag one out onto the graph
                 var at by remember { mutableStateOf(Offset.Zero) }
@@ -267,12 +288,12 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
                     Text("Trash", fontSize = 9.sp, color = tint)
                 }
                 // the handle of the joint last touched: tap for the next kind
-                val picked = sel.takeIf { it in inner.indices }
+                val picked = (sel - 1).takeIf { it in inner.indices }
                 Text(
-                    picked?.let { CurveShapes.POINTS[curTypes[it]] } ?: "Handle", fontSize = 9.sp, maxLines = 1,
+                    picked?.let { CurveShapes.POINTS[curTypes[it] and 3] } ?: "Handle", fontSize = 9.sp, maxLines = 1,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (picked == null) 0.4f else 1f),
                     modifier = Modifier.width(44.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .clickable(enabled = picked != null) { set(cur, false, curTypes.mapIndexed { i, t -> if (i == picked) (t + 1) % CurveShapes.POINTS.size else t }) }
+                        .clickable(enabled = picked != null) { set(cur, false, curTypes.mapIndexed { i, t -> if (i == picked) (t and 3.inv()) or ((t + 1) and 3) else t }) }
                         .padding(vertical = 4.dp),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
@@ -290,9 +311,13 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
                             val near = cur.indices.minByOrNull { (toPx(cur[it], w, h) - down.position).getDistance() }
                                 ?.takeIf { (toPx(cur[it], w, h) - down.position).getDistance() < hit } ?: -1
                             val how = grab(down)
+                            // a tap on a fixed end picks it
+                            val end = if (near >= 0) -1 else if ((toPx(Offset(0f, 0f), w, h) - down.position).getDistance() < hit) 0
+                                else if ((toPx(Offset(1f, 1f), w, h) - down.position).getDistance() < hit) cur.size + 1 else -1
+                            if (how == Grab.TAP && end >= 0) { sel = end; return@awaitEachGesture }
                             if (how == Grab.GONE || (near < 0 && cur.size >= maxInner)) return@awaitEachGesture
                             if (how == Grab.TAP) {
-                                if (near >= 0) sel = near else { val p = toPt(down.position, w, h); sel = (cur + p).sortedBy { it.x }.indexOf(p); set(cur + p, false) }
+                                if (near >= 0) sel = near + 1 else { val p = toPt(down.position, w, h); sel = (cur + p).sortedBy { it.x }.indexOf(p) + 1; set(cur + p, false) }
                                 return@awaitEachGesture
                             }
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -317,7 +342,7 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
                             if (!done) { ed.change(true) { mm, g -> withCurveOf(mm.copy(graph = g), n.id, before) }; ed.commit() }
                             else {
                                 val gone = trash && moved
-                                sel = if (gone) -1 else work.sortedBy { it.x }.indexOf(work[idx])
+                                sel = if (gone) -1 else work.sortedBy { it.x }.indexOf(work[idx]) + 1
                                 set(if (gone) work.filterIndexed { i, _ -> i != idx } else work, false, if (gone) kinds.filterIndexed { i, _ -> i != idx } else kinds)
                             }
                         }
@@ -338,7 +363,7 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
                     if (s == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
                 }
                 drawPath(path, accent, style = Stroke(2.dp.toPx()))
-                inner.getOrNull(sel)?.let { drawCircle(accent, 9.dp.toPx(), toPx(it, w, h), style = Stroke(1.5f.dp.toPx())) }
+                (listOf(Offset(0f, 0f)) + inner + Offset(1f, 1f)).getOrNull(sel)?.let { drawCircle(accent, 9.dp.toPx(), toPx(it, w, h), style = Stroke(1.5f.dp.toPx())) }
                 for (p in pts) {
                     val q = if (loop && p.x >= 0.999f) Offset(p.x, pts.first().y) else p
                     val c = toPx(q, w, h)
@@ -348,6 +373,12 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
                 }
             }
         }
+        FallSides(
+            if (sel in 1..all.lastIndex) fallAt(sel - 1) else null, { setFall(sel - 1, it) },
+            if (sel in 0 until all.lastIndex) fallAt(sel) else null, { setFall(sel, it) },
+            Modifier.padding(top = 4.dp),
+        )
+      }
         ghost?.let { g ->
             val r = with(density) { 8.dp.toPx() }
             Box(

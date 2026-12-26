@@ -252,11 +252,25 @@ fun EffectsPanel(
             val latest = effectSlot.firstOrNull()
             GroupButton { MiniButton(Icons.Filled.ContentPaste, "Paste effects as new", enabled = latest != null, tint = ACT_COPY) { latest?.let { vm.pasteEffectsAsNew(it, el.id) } } }
         }
+        // all effects as one: copy / paste / link, Pack (as the Motion tab's ⋮)
+        if (host != null) MiniButton(Icons.Filled.MoreVert, "${el.name.ifBlank { el.kind.label }}: all effects (copy / paste / link / pack)") {
+            host.open(Props.effectsAll(el.id))
+        }
+        Spacer(Modifier.weight(1f))
+        // one button for all cards: folds them, or unfolds them when all are folded already
+        com.subspace.stickerlab.ui.common.Folds.Init()
+        val cardKeys = el.mods.filter { it.type != ModType.BEND }.map { "fx/${el.id}/${it.id}" }
+        val anyOpen = cardKeys.any { com.subspace.stickerlab.ui.common.Folds.isOpen(it, default = false) }
+        GroupButton {
+            MiniButton(if (anyOpen) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown, if (anyOpen) "Fold all effects" else "Unfold all effects", enabled = cardKeys.isNotEmpty()) {
+                com.subspace.stickerlab.ui.common.setFolds(cardKeys, !anyOpen)
+            }
+        }
+        Spacer(Modifier.weight(1f))
         val openNodes = LocalNodeEditor.current
         var importing by remember { mutableStateOf(false) }
-        // adding: one effect, or one written as nodes or code
+        // adding, at the right end: one written as nodes or code, and one effect (outermost)
         ButtonGroup(ADD_GREEN) {
-            GroupButton(44.dp, onClick = { vm.insertBelow = null; onAdd() }) { Icon(Icons.Filled.Add, "Add an effect", Modifier.size(20.dp), tint = ADD_GREEN) }
             var making by remember { mutableStateOf(false) }
             GroupButton(40.dp, onClick = { making = true }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -280,22 +294,9 @@ fun EffectsPanel(
                     )
                 }
             }
+            GroupButton(44.dp, onClick = { vm.insertBelow = null; onAdd() }) { Icon(Icons.Filled.Add, "Add an effect", Modifier.size(20.dp), tint = ADD_GREEN) }
         }
         if (importing) ShaderImportDialog(onAdd = { vm.addShader(it); importing = false }, onDismiss = { importing = false })
-        Spacer(Modifier.weight(1f))
-        // one button for all cards: folds them, or unfolds them when all are folded already
-        com.subspace.stickerlab.ui.common.Folds.Init()
-        val cardKeys = el.mods.filter { it.type != ModType.BEND }.map { "fx/${el.id}/${it.id}" }
-        val anyOpen = cardKeys.any { com.subspace.stickerlab.ui.common.Folds.isOpen(it, default = false) }
-        GroupButton {
-            MiniButton(if (anyOpen) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown, if (anyOpen) "Fold all effects" else "Unfold all effects", enabled = cardKeys.isNotEmpty()) {
-                com.subspace.stickerlab.ui.common.setFolds(cardKeys, !anyOpen)
-            }
-        }
-        // all effects as one: copy / paste / link, Pack (as the Motion tab's ⋮)
-        if (host != null) MiniButton(Icons.Filled.MoreVert, "${el.name.ifBlank { el.kind.label }}: all effects (copy / paste / link / pack)") {
-            host.open(Props.effectsAll(el.id))
-        }
     }
     if (el.mods.isEmpty()) {
         Hint("No effects yet: tap +.")
@@ -399,10 +400,10 @@ private fun ButtonGroup(color: Color, content: @Composable androidx.compose.foun
     )
 }
 
-/** A button's own background in a [ButtonGroup]; [onClick]: the whole of it is the button. */
+/** A button of a [ButtonGroup], without a box of its own; [onClick]: the whole of it is the button. */
 @Composable
 private fun GroupButton(width: androidx.compose.ui.unit.Dp = 28.dp, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) = Box(
-    Modifier.size(width = width, height = 30.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+    Modifier.size(width = width, height = 30.dp).clip(RoundedCornerShape(8.dp))
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     contentAlignment = Alignment.Center,
 ) { content() }
@@ -702,7 +703,7 @@ private fun ModCard(
         }
         val lookPart = if (look.isEmpty()) null else SettingPart(boxKey("look"), if (hasColors || hasPlace || hasMotion) "Look" else "Settings", look.size) {
             params(look)
-            if (m.type == ModType.BACKGROUND) CutShapeRow(m, elId, ui.doc, { set(it, true) }, vm::commit)
+            if (m.type == ModType.BACKGROUND) CutShapeRow(m, { set(it, true) }, vm::commit)
         }
         val gradientPart = if (m.type != ModType.GRADIENT) null else SettingPart(boxKey("gradient"), "Gradient") {
             GradientVariableRow(m, elId, vm)

@@ -87,10 +87,12 @@ data class ValueDriver(
             val x0 = if (before) p[n - 1].x - 1f else p[i].x
             val x1 = if (i + 1 < n) p[i + 1].x else p[0].x + (if (before) 0f else 1f)
             val y0 = p[i].y; val y1 = p[(i + 1) % n].y
-            if (shape == CurveShape.STEPS || p[i].type == CurveShapes.STEP) return y0.coerceIn(0f, 1f)
+            if (shape == CurveShape.STEPS && p[i].fall < 0 || p[i].type == CurveShapes.STEP) return y0.coerceIn(0f, 1f)
             val span = (x1 - x0).takeIf { it > 1e-5f } ?: return y1
             val s = ((u - x0) / span).coerceIn(0f, 1f)
-            if (shape != CurveShape.SMOOTH) return (y0 + (y1 - y0) * CurveShapes.ease(shape.falloff, s)).coerceIn(0f, 1f)
+            val fall = if (p[i].fall >= 0) p[i].fall else shape.falloff
+            if (fall == CurveShapes.CONSTANT) return y0.coerceIn(0f, 1f)
+            if (fall != CurveShapes.SMOOTH) return (y0 + (y1 - y0) * CurveShapes.ease(fall, s)).coerceIn(0f, 1f)
             // Catmull-Rom through the neighbors (wrapping, or the ends themselves), kept inside 0..1
             val ym = if (!loop && i == 0) y0 else p[(i - 1 + n) % n].y
             val y2 = if (!loop && i + 2 >= n) y1 else p[(i + 2) % n].y

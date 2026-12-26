@@ -27,6 +27,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,7 +67,11 @@ private fun PickGrid(page: LookPage, pick: ParamPick, cur: Int, was: Int?, colum
 
 /** The browser as a panel, like the one of the particles: a tap tries, ✓ or closing keeps, ✕ puts back what was there. */
 @Composable
-internal fun ShapeBrowserPanel(browser: ShapeBrowser, columns: Int, onColumns: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun ShapeBrowserPanel(
+    browser: ShapeBrowser, columns: Int, onColumns: (Int) -> Unit, modifier: Modifier = Modifier,
+    /** As the other menus at the bottom: as tall as the panel under it, sized by the handle at its top. */
+    height: Dp? = null, onHeight: ((Dp) -> Unit)? = null, edge: Modifier? = null,
+) {
     val ask = browser.ask
     // (its content stays while it slides away)
     var last by remember { mutableStateOf<ShapeAsk?>(null) }
@@ -74,6 +79,7 @@ internal fun ShapeBrowserPanel(browser: ShapeBrowser, columns: Int, onColumns: (
     val page = rememberLookPage(last?.pick ?: ParamPick.SHAPE, last, last?.was)
     HoverPanel(
         visible = ask != null, onClose = { browser.finish(true) }, onCancel = { browser.finish(false) }, modifier = modifier,
+        height = height, onHeight = onHeight, edge = edge,
         subHeader = { LookCategories(page) }, onSwipe = { page.next(it) }, pageAt = page.at, scroll = page.scroll,
         header = {
             Text(last?.title.orEmpty(), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -89,7 +95,11 @@ internal fun ShapeBrowserPanel(browser: ShapeBrowser, columns: Int, onColumns: (
 
 /** A button that shows what is picked ([cur]; null = nothing) and opens the browser. */
 @Composable
-internal fun PickRow(title: String, pick: ParamPick, cur: Int?, onOpen: () -> Unit = {}, onSet: (Int?) -> Unit, onCommit: () -> Unit) {
+internal fun PickRow(
+    title: String, pick: ParamPick, cur: Int?, onOpen: () -> Unit = {}, onSet: (Int?) -> Unit, onCommit: () -> Unit,
+    /** Set = drawn in place of the row's own button; calling its argument opens the browser. */
+    button: (@Composable (() -> Unit) -> Unit)? = null,
+) {
     val browser = LocalShapeBrowser.current
     // the setting as it is by then: other values of the effect may change while the browser is open
     val set by rememberUpdatedState(onSet); val commit by rememberUpdatedState(onCommit)
@@ -98,14 +108,15 @@ internal fun PickRow(title: String, pick: ParamPick, cur: Int?, onOpen: () -> Un
     DisposableEffect(browser) { onDispose { if (mine != null && browser?.ask === mine) browser?.finish(true) } }
     val on = cur != null
     val ink = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    Row(
+    val open = {
+        onOpen()
+        if (browser == null) dialog = true
+        else ShapeAsk(title, pick, cur, { set(it) }, { commit() }).let { mine = it; browser.open(it) }
+    }
+    if (button != null) button(open) else Row(
         Modifier.fillMaxWidth().padding(top = 3.dp).clip(RoundedCornerShape(8.dp))
             .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable {
-                onOpen()
-                if (browser == null) dialog = true
-                else ShapeAsk(title, pick, cur, { set(it) }, { commit() }).let { mine = it; browser.open(it) }
-            }.padding(horizontal = 10.dp, vertical = 6.dp),
+            .clickable { open() }.padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (cur != null && pick == ParamPick.SHAPE) Image(shapeImage(cur), null, Modifier.padding(end = 8.dp).size(18.dp), colorFilter = ColorFilter.tint(ink))

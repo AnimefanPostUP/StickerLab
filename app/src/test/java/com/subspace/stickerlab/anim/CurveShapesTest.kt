@@ -46,6 +46,27 @@ class CurveShapesTest {
         assertEquals(0.1f, ValueDriver.eval(v.map { it.copy(type = CurveShapes.STEP) }, CurveShape.SMOOTH, 0.5f), 1e-6f)
     }
 
+    /** Each part may have a falloff of its own. */
+    @Test fun partFalloffs() {
+        val c = TimeCurve(listOf(CurvePoint(0.5f, 0.5f, fall = CurveShapes.CONSTANT)), falloff = CurveShapes.LINEAR, startFall = 2)
+        assertEquals("ease in from the start", 0.125f, c.eval(0.25f), 1e-4f)
+        assertEquals("constant after the joint", 0.5f, c.eval(0.75f), 1e-4f)
+        assertEquals(0.5f, ValueDriver.eval(listOf(CurvePoint(0.2f, 0.5f, fall = CurveShapes.CONSTANT), CurvePoint(0.8f, 1f)), CurveShape.LINEAR, 0.5f), 1e-6f)
+        // the node: part 0 eases in, part 1 is the node's own (linear)
+        val inner = listOf(Offset(0f, 0f), Offset(0.5f, 0.5f), Offset(1f, 1f))
+        val g = NodeGraph(listOf(GNode("n", FloatCurve.TYPE), GNode("o", NodeLib.OUTPUT)), listOf(GLink("n", "value", "o", "color")))
+        for ((x, want) in listOf(0.25f to 0.125f, 0.75f to 0.75f)) {
+            val params = mutableMapOf("n.n" to 3f, "n.interp" to 0f, "n.falls" to 3f, "n.value" to x)
+            inner.forEachIndexed { i, o -> params["n.px$i"] = o.x; params["n.py$i"] = o.y }
+            val m = VisualMod("m", ModType.NODE_FX, graph = g, params = params)
+            val plan = NodePlans.of(g, m)
+            val vals = FloatArray(plan.ir.size); val tup = arrayOfNulls<FloatArray>(plan.ir.size)
+            plan.uniformPass(FloatArray(plan.ir.inputs.size) { i -> val src = plan.ir.inputs[i]; if (src is InSrc.Param) m.params[src.key] ?: src.def else 0f }, vals, tup)
+            assertEquals(want, vals[plan.out.x], 1e-3f)
+            assertEquals(want, curveAt(inner, x, 0, listOf(3 shl 2, 0, 0)), 1e-4f)
+        }
+    }
+
     /** The node works out what its editor draws. */
     @Test fun nodeCurveMatchesItsPicture() {
         val inner = listOf(Offset(0f, 0f), Offset(0.3f, 0.7f), Offset(0.6f, 0.4f), Offset(1f, 1f))

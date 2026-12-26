@@ -7,7 +7,14 @@ import kotlin.math.sqrt
 
 /** A joint of a [TimeCurve]: [x] = time, [y] = progress (both 0..1). */
 @Serializable
-data class CurvePoint(val x: Float, val y: Float, /** [CurveShapes.POINTS] */ val type: Int = CurveShapes.AUTO)
+data class CurvePoint(
+    val x: Float,
+    val y: Float,
+    /** [CurveShapes.POINTS] */
+    val type: Int = CurveShapes.AUTO,
+    /** Falloff of the part from this joint to the next ([CurveShapes.FALLOFFS]); -1 = the curve's own. */
+    val fall: Int = -1,
+)
 
 /**
  * The speed curve of a motion: how its progress runs over time, with the duration unchanged.
@@ -24,17 +31,23 @@ data class TimeCurve(
     val falloff: Int = CurveShapes.SMOOTH,
     /** The speed at the end runs on into the speed at the start (no jolt where the loop turns over). */
     val loop: Boolean = false,
+    /** Falloff of the part from the start to the first joint (as [CurvePoint.fall]). */
+    val startFall: Int = -1,
 ) {
-    val isLinear get() = points.isEmpty() && (falloff == CurveShapes.LINEAR || falloff == CurveShapes.SMOOTH)
+    val isLinear get() = points.isEmpty() && fallAt(startFall).let { it == CurveShapes.LINEAR || it == CurveShapes.SMOOTH }
+
+    private fun fallAt(own: Int) = if (own >= 0) own else falloff
 
     /** Joints sorted by time with the fixed ends, and the slopes of a monotone cubic through them. */
     @Transient private val xs: FloatArray = nodes().first
     @Transient private val ys: FloatArray = nodes().second
     @Transient private val types: IntArray = nodes().let { (x, _) -> IntArray(x.size) { i -> points.firstOrNull { kotlin.math.abs(it.x.coerceIn(0.001f, 0.999f) - x[i]) < 1e-4f }?.type ?: CurveShapes.AUTO } }
+    /** The falloff of each part, from its first joint. */
+    @Transient private val falls: IntArray = nodes().let { (x, _) -> IntArray(x.size) { i -> fallAt(if (i == 0) startFall else points.firstOrNull { kotlin.math.abs(it.x.coerceIn(0.001f, 0.999f) - x[i]) < 1e-4f }?.fall ?: -1) } }
     @Transient private val ms: FloatArray = slopes(xs, ys)
 
     private fun nodes(): Pair<FloatArray, FloatArray> {
-        val inner = points.map { CurvePoint(it.x.coerceIn(0.001f, 0.999f), it.y.coerceIn(0f, 1f), it.type) }.sortedBy { it.x }
+        val inner = points.map { CurvePoint(it.x.coerceIn(0.001f, 0.999f), it.y.coerceIn(0f, 1f), it.type, it.fall) }.sortedBy { it.x }
         val all = ArrayList<CurvePoint>(inner.size + 2)
         all += CurvePoint(0f, 0f)
         for (p in inner) if (p.x - all.last().x > 1e-4f) all += p
@@ -52,8 +65,9 @@ data class TimeCurve(
         val h = xs[i + 1] - xs[i]
         val s = (u - xs[i]) / h
         if (u >= 1f) return ys.last()
-        if (types[i] == CurveShapes.STEP || falloff == CurveShapes.CONSTANT) return ys[i]
-        if (falloff != CurveShapes.SMOOTH) return ys[i] + (ys[i + 1] - ys[i]) * CurveShapes.ease(falloff, s.coerceIn(0f, 1f))
+        val fall = falls[i]
+        if (types[i] == CurveShapes.STEP || fall == CurveShapes.CONSTANT) return ys[i]
+        if (fall != CurveShapes.SMOOTH) return ys[i] + (ys[i + 1] - ys[i]) * CurveShapes.ease(fall, s.coerceIn(0f, 1f))
         // the slopes out of this joint and into the next: a corner's are the straight line, a flat one's level
         val straight = (ys[i + 1] - ys[i]) / h
         val seam = if (loop) (ys[1] / xs[1] + (1f - ys[xs.size - 2]) / (1f - xs[xs.size - 2])) / 2f else null
@@ -83,7 +97,7 @@ data class TimeCurve(
     }
 
     /** The preset this curve is (null = own curve). */
-    val presetName: String? get() = PRESETS.firstOrNull { it.second.points == points && falloff == CurveShapes.SMOOTH }?.first
+    val presetName: String? get() = PRESETS.firstOrNull { it.second.points == points && falloff == CurveShapes.SMOOTH && startFall < 0 }?.first
 
     companion object {
         val LINEAR = TimeCurve()

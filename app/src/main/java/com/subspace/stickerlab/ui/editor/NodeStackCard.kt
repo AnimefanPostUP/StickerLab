@@ -653,9 +653,7 @@ private fun StackFxContent(fx: VisualMod, el: String, set: (VisualMod, Boolean) 
         GradientEditor(fx, el, set, ed.commit, ed.onColor)
     }
     if (fx.type == ModType.CURVES) CurvesEditor(fx, set, ed.commit)
-    if (fx.type == ModType.BACKGROUND && tools != null) CutShapeRow(
-        fx, el, tools.vm.ui.collectAsState().value.doc, { set(it, true) }, ed.commit,
-    )
+    if (fx.type == ModType.BACKGROUND && tools != null) CutShapeRow(fx, { set(it, true) }, ed.commit)
 }
 
 /** A stack node's title bar actions: paste (null: nothing to paste) and a green + to add one [what]. */

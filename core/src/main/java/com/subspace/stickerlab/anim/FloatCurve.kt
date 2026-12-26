@@ -12,6 +12,13 @@ object FloatCurve {
     const val MAX = 8
     /** The joints' handles ([CurveShapes.POINTS]) packed two bits each, in order of x. */
     const val TYPES_MAX = 65535
+    /** The falloff of each part, four bits each in order of x (0 = the node's own): parts 0..3 in "falls", 4..6 in "falls2". */
+    const val FALLS_MAX = 65535
+    const val FALLS2_MAX = 4095
+
+    /** The falloff of part [i] as packed in [falls] / [falls2], else [own]. */
+    fun fallOf(i: Int, own: Int, falls: Int, falls2: Int): Int =
+        (((if (i < 4) falls shr (i * 4) else falls2 shr ((i - 4) * 4)) and 15) - 1).let { if (it < 0) own else it }
 
     val defs: List<NodeDef> = with(NodeDsl) {
         listOf(
@@ -20,21 +27,23 @@ object FloatCurve {
                 listOf(fIn("fac", "Factor", 1f, 0f, 1f), fIn("value", "Value", 0.5f, 0f, 1f)) +
                     points(""),
                 listOf(fOut("value", "Value")),
-                listOf(choice("interp", "Falloff", 1, *CurveShapes.FALLOFFS.toTypedArray()), toggle("loop", "Closed loop", false), count("n", "Points", 2, 2, MAX), count("types", "Joint handles", 0, 0, TYPES_MAX)),
+                listOf(choice("interp", "Falloff", 1, *CurveShapes.FALLOFFS.toTypedArray()), toggle("loop", "Closed loop", false), count("n", "Points", 2, 2, MAX), count("types", "Joint handles", 0, 0, TYPES_MAX),
+                    count("falls", "Part falloffs", 0, 0, FALLS_MAX), count("falls2", "Part falloffs 2", 0, 0, FALLS2_MAX)),
             ) {
                 outF("value") {
                     val x = f("value")
-                    ir.mix(x, curve(x, "", prop("n"), prop("interp"), prop("types"), prop("loop") == 1), f("fac"))
+                    ir.mix(x, curve(x, "", prop("n"), prop("interp"), prop("types"), prop("loop") == 1, prop("falls"), prop("falls2")), f("fac"))
                 }
             },
         )
     }
 
     /** [x] through the curve whose points are the node's inputs "[prefix]px0…" / "[prefix]py0…", [count] of them. */
-    fun NB.curve(x: Int, prefix: String, count: Int, falloff: Int, types: Int, loop: Boolean): Int {
-        val smooth = falloff == CurveShapes.SMOOTH
+    fun NB.curve(x: Int, prefix: String, count: Int, falloff: Int, types: Int, loop: Boolean, falls: Int = 0, falls2: Int = 0): Int {
         fun type(i: Int) = (types shr (i * 2)) and 3
         val n = count.coerceIn(2, MAX)
+        fun fall(i: Int) = fallOf(i, falloff, falls, falls2)
+        val smooth = (0 until n - 1).any { fall(it) == CurveShapes.SMOOTH }
         val pts = (0 until n).map { f("${prefix}px$it") to f("${prefix}py$it") }.toMutableList()
         // sorted by x (a sorting network: with fixed points it runs once a frame)
         for (i in 0 until n) for (j in 0 until n - 1 - i) {
@@ -70,8 +79,9 @@ object FloatCurve {
             val x0 = xs[i - 1]; val x1 = xs[i]; val y0 = ys[i - 1]; val y1 = ys[i]
             val h = ir.sub(x1, x0)
             val t = ir.sel(ir.gt(h, c(1e-6f)), ir.clamp01(ir.div(ir.sub(x, x0), h)), ir.sel(ir.lt(x, x1), c(0f), c(1f)))
-            val seg = if (type(i - 1) == CurveShapes.STEP || falloff == CurveShapes.CONSTANT) ir.sel(ir.lt(x, x1), y0, y1)
-            else if (!smooth) ir.mix(y0, y1, when (falloff) {
+            val part = fall(i - 1)
+            val seg = if (type(i - 1) == CurveShapes.STEP || part == CurveShapes.CONSTANT) ir.sel(ir.lt(x, x1), y0, y1)
+            else if (part != CurveShapes.SMOOTH) ir.mix(y0, y1, when (part) {
                 2 -> ir.mul(t, t)
                 3 -> ir.sub(c(1f), ir.mul(ir.sub(c(1f), t), ir.sub(c(1f), t)))
                 4 -> ir.mul(ir.mul(t, t), ir.sub(c(3f), ir.mul(c(2f), t)))
