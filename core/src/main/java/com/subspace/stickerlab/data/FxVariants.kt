@@ -40,8 +40,11 @@ data class SavedFx(val id: String, val name: String, val mod: VisualMod)
 object FxVariants {
     /** Every family; each list is in its own file under data/variants. */
     val families: List<FxFamily> by lazy {
-        borderVariants + outlineVariants + colorVariants + styleVariants + distortVariants +
+        val own = borderVariants + outlineVariants + colorVariants + styleVariants + distortVariants +
             lightVariants + particleVariants + screenVariants + decalVariants + transitionVariants + textVariants + gagVariants
+        val later = extendedVariants.groupBy { v -> own.firstOrNull { f -> f.head == v.type || f.variants.any { it.type == v.type } }?.head ?: v.type }
+        own.map { f -> later[f.head]?.let { FxFamily(f.head, f.variants + it) } ?: f } +
+            later.filterKeys { h -> own.none { it.head == h } }.map { (h, l) -> FxFamily(h, l) }
     }
     private val byType: Map<ModType, FxFamily> by lazy {
         HashMap<ModType, FxFamily>().apply {

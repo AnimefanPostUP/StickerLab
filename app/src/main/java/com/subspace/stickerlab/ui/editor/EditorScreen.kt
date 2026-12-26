@@ -1470,7 +1470,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else
-                    Text("${o.size} × ${o.size} px · ${o.frames} frames · %.2f s · %.1f fps".format(o.seconds, o.fps))
+                    Text("${o.size} × ${o.size} px · ${framesText(o)} frames · %.2f s · %.1f fps".format(o.seconds, o.fps))
                     if (exportFormat == ExportFormat.WEBP) {
                         val q = o.webpQuality
                         Text(if (q >= 100) "Quality: lossless" else "Quality: $q")

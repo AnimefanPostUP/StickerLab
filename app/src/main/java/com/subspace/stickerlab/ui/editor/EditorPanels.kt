@@ -174,6 +174,9 @@ private const val MAX_LENGTH_S = 10f
 /** Longest loop while the frame rate is unlocked (1200 frames at 10 fps). */
 private const val MAX_FREE_LENGTH_S = 120f
 
+/** The frame count as set, and what fitting it changes: "30 (+2)". */
+internal fun framesText(o: OutputSettings): String = if (o.fitAdd == 0) "${o.frames}" else "%d (%+d)".format(o.ownFrames, o.fitAdd)
+
 /** Frames per second of a GIF frame delay of [delayCs] (1/100 s): "20 fps", "16.7 fps". */
 private fun fpsText(delayCs: Int): String {
     val fps = 100f / delayCs
@@ -1466,7 +1469,7 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
     val commit = vm::commit
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            "${o.size} × ${o.size} px export · ${doc.editorSize}px editor · ${o.frames} frames · %.2f s · %.1f fps".format(o.seconds, o.fps),
+            "${o.size} × ${o.size} px export · ${doc.editorSize}px editor · ${framesText(o)} frames · %.2f s · %.1f fps".format(o.seconds, o.fps),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f).padding(start = 4.dp),
         )
         com.subspace.stickerlab.ui.common.InfoButton("Timing: tap a value's name to lock it: changing one of the other two then changes the third.")
@@ -1491,8 +1494,10 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
     // tap a label to lock that value: changing one of the other two then changes the third
     val mark: (TimingLock) -> Unit = { l -> vm.edit { it.copy(output = it.output.locked(l)) } }
     CompactSlider(
-        "Frames", o.frames.toFloat(), OutputSettings.MIN_FRAMES.toFloat()..o.maxFrames.toFloat(), DEF_OUTPUT.frames.toFloat(),
-        { v -> set { withFrames(v.roundToInt()) } }, commit, "%.0f", icon = Icons.Filled.Layers, track = LabTracks.Speed,
+        "Frames", o.ownFrames.toFloat(), OutputSettings.MIN_FRAMES.toFloat()..o.maxFrames.toFloat(), DEF_OUTPUT.frames.toFloat(),
+        { v -> set { withFrames(v.roundToInt()) } }, commit,
+        // (what the fit adds shows in brackets)
+        valueText = { v -> v.roundToInt().let { n -> if (n == o.ownFrames) framesText(o) else "$n" } }, icon = Icons.Filled.Layers, track = LabTracks.Speed,
         marked = o.lock == TimingLock.FRAMES, onMark = { mark(TimingLock.FRAMES) }, whole = true,
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1542,6 +1547,13 @@ fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDe
             )
         }
     }
+    CompactToggle("The frame count goes to the nearest one that gives every picture of a spritesheet the same time. Your own count and the length stay", o.fitSheets, title = "Fit frames to spritesheets") { v ->
+        vm.edit { it.copy(output = it.output.copy(fitSheets = v)) }
+    }
+    CompactSlider(
+        "Frames in steps of", o.frameStep.toFloat(), 1f..24f, 1f, { v -> set { copy(frameStep = v.roundToInt().coerceAtLeast(1)) } }, commit,
+        icon = Icons.Filled.Layers, valueText = { v -> if (v.roundToInt() <= 1) "any" else "%d".format(v.roundToInt()) }, whole = true,
+    )
     // in 0.05 s steps
     val lengthShown = (if (o.lock == TimingLock.LENGTH) o.targetCs else o.actualCs) / 100f
     val maxLength = if (o.fpsUnlocked) MAX_FREE_LENGTH_S else MAX_LENGTH_S

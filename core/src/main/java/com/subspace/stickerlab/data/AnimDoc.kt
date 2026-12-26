@@ -432,7 +432,22 @@ data class OutputSettings(
     val fpsUnlocked: Boolean = false,
     /** Frames per second while [fpsUnlocked]. */
     val freeFps: Int = 60,
+    /**
+     * Frames added to (or taken from) the count that was set, so that spritesheets and [frameStep] come out even
+     * ([FrameFit]): [frames] is with them, [ownFrames] what was set. The loop keeps the length of [ownFrames].
+     */
+    val fitAdd: Int = 0,
+    /** Whether spritesheets fit the frame count to them. */
+    val fitSheets: Boolean = true,
+    /** The frame count is a multiple of this (1 = any). */
+    val frameStep: Int = 1,
 ) {
+    /** The frames as set, without [fitAdd]. */
+    val ownFrames: Int get() = (frames - fitAdd).coerceAtLeast(1)
+    /** The settings without [fitAdd]: what a change of the timing starts from. */
+    fun unfitted(): OutputSettings = if (fitAdd == 0) this else copy(frames = ownFrames, fitAdd = 0)
+    private val ownFps: Float get() = if (fpsUnlocked) freeFps.coerceIn(MIN_FREE_FPS, MAX_FREE_FPS).toFloat() else 100f / delayCs
+
     /**
      * Applies the alpha clip to [px] (unpremultiplied ARGB) in place: below [clipAt] transparent,
      * above it opaque, with a ramp as wide as [clipHardness] leaves.
@@ -462,19 +477,24 @@ data class OutputSettings(
         }
     }
 
-    val fps: Float get() = if (fpsUnlocked) freeFps.coerceIn(MIN_FREE_FPS, MAX_FREE_FPS).toFloat() else 100f / delayCs
+    /** Frames a second as they are shown ([fitAdd] changes it a little: the length stays). */
+    val fps: Float get() = if (fitAdd == 0) ownFps else ownFps * frames / ownFrames
     /** The most frames allowed: more while the frame rate is unlocked. */
     val maxFrames: Int get() = if (fpsUnlocked) MAX_FREE_FRAMES else MAX_FRAMES
     /** How long one frame is shown (ms). */
     val frameMs: Float get() = 1000f / fps
     val seconds: Float get() = frames / fps
     /** The actual length (1/100 s). */
-    val actualCs: Int get() = if (fpsUnlocked) Math.round(seconds * 100f) else frames * delayCs
+    val actualCs: Int get() = if (fpsUnlocked) Math.round(seconds * 100f) else ownFrames * delayCs
     /** The length aimed at (1/100 s): the locked one, else the actual one. */
     val targetCs: Int get() = if (lock == TimingLock.LENGTH && lengthCs > 0) lengthCs else actualCs
 
     /** The delay of frame [i] in whole ms, spread so the loop keeps its exact length (WebP). */
     fun frameMsAt(i: Int): Int = (Math.round((i + 1) * frameMs) - Math.round(i * frameMs)).coerceAtLeast(1)
+
+    /** The delay of frame [i] in 1/100 s for a GIF: [delayCs], or spread so the loop keeps its length ([fitAdd]). */
+    fun frameCsAt(i: Int): Int =
+        if (fitAdd == 0) delayCs else (Math.round((i + 1) * actualCs / frames.toFloat()) - Math.round(i * actualCs / frames.toFloat())).coerceAtLeast(MIN_DELAY_CS)
 
     /** [l] locked (the length as it is now, when it is the length). */
     fun locked(l: TimingLock) = copy(lock = l, lengthCs = if (l == TimingLock.LENGTH) actualCs else 0)
@@ -482,6 +502,7 @@ data class OutputSettings(
     /** The frame rate unlocked ([on]) or back on GIF delays, keeping it as close as each allows. */
     fun withUnlocked(on: Boolean): OutputSettings {
         if (on == fpsUnlocked) return this
+        if (fitAdd != 0) return unfitted().withUnlocked(on)
         val keep = targetCs
         val next = if (on) copy(fpsUnlocked = true, freeFps = Math.round(100f / delayCs).coerceIn(MIN_FREE_FPS, MAX_FREE_FPS))
         else copy(fpsUnlocked = false, delayCs = delayForFps(fps), frames = frames.coerceAtMost(MAX_FRAMES))
@@ -490,6 +511,7 @@ data class OutputSettings(
 
     /** [p] frames per second (unlocked rate): with the length locked the frame count follows. */
     fun withFps(p: Int): OutputSettings {
+        if (fitAdd != 0) return unfitted().withFps(p)
         val fp = p.coerceIn(MIN_FREE_FPS, MAX_FREE_FPS)
         val next = copy(freeFps = fp, delayCs = delayForFps(fp.toFloat()))
         return if (lock == TimingLock.LENGTH) next.copy(frames = framesForFps(targetCs, fp)) else next
@@ -500,6 +522,7 @@ data class OutputSettings(
      * delays get), else the frame rate stays and the length follows.
      */
     fun withFrames(n: Int): OutputSettings {
+        if (fitAdd != 0) return unfitted().withFrames(n)
         val f = n.coerceIn(MIN_FRAMES, maxFrames)
         return when {
             lock != TimingLock.LENGTH -> copy(frames = f)
@@ -510,6 +533,7 @@ data class OutputSettings(
 
     /** A delay of [d] (1/100 s): with the length locked the frame count follows, else the frames stay. */
     fun withDelay(d: Int): OutputSettings {
+        if (fitAdd != 0) return unfitted().withDelay(d)
         val dc = d.coerceIn(MIN_DELAY_CS, MAX_DELAY_CS)
         return if (lock == TimingLock.LENGTH) copy(delayCs = dc, frames = framesFor(targetCs, dc)) else copy(delayCs = dc)
     }
@@ -519,6 +543,7 @@ data class OutputSettings(
      * locked, or the length itself) the frames stay and the frame rate follows.
      */
     fun withLength(cs: Int): OutputSettings = when {
+        fitAdd != 0 -> unfitted().withLength(cs)
         lock == TimingLock.RATE -> copy(frames = if (fpsUnlocked) framesForFps(cs, freeFps) else framesFor(cs, delayCs))
         fpsUnlocked -> fpsFor(cs, frames).let { fp ->
             copy(freeFps = fp, delayCs = delayForFps(fp.toFloat()), lengthCs = if (lock == TimingLock.LENGTH) cs.coerceAtLeast(1) else lengthCs)

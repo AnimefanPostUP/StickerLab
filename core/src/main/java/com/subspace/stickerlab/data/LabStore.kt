@@ -60,7 +60,7 @@ object LabStore {
         if (gif != null) {
             val up = Migration.upgrade(doc)
             val sheet = gif.sheet.copy(plays = sheetPlays(gif.seconds, up.output.seconds))
-            return create(ctx, gif.bitmap, up.copy(elements = up.elements.map { if (it.image == STICKER) it.copy(sheet = sheet) else it }), title, folder)
+            return create(ctx, gif.bitmap, up.copy(elements = up.elements.map { if (it.image == STICKER) it.copy(sheet = sheet) else it }).let(FrameFit::apply), title, folder)
         }
         return create(ctx, decode(ctx, uri), doc, title, folder)
     }

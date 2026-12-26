@@ -6,6 +6,28 @@ choice options go at the end, so saved projects keep their look.
 
 Size: **S** = settings on the drawing that is there, **M** = new drawing code and shader, **L** = a rebuild.
 
+## What is built
+
+All 30 effects have new settings (`data/ExtraSpecs.kt`, drawn in `anim/ExtraFx*.kt`) and variants
+(`data/variants/ExtendedVariants.kt`). Blocks A, B and D are on every effect but the text effects, Mask, Grab pass and
+Color key (`data/SharedFx.kt`; A only where an effect adds something of its own). E is a setting of the single effects.
+The "Has" lines below overlooked settings of `data/AddedSpecs.kt`; what was there already was not added twice.
+
+Lightning (its target), Tile (every other tile) and Weather (the flake) can use another element.
+
+Not built, or simpler than the idea:
+
+- **C**: Wipe, Dissolve and Shatter each got their own orders; there is no shared picture, Disintegrate and Letter reveal are as they were.
+- **Outline, Lightning**: no line look from the trail textures; the lines of an Outline share one width and gap.
+- **Shine**: ring, arc, star and edge, not any shape. **Flame outline**: no heat shimmer behind it.
+- **Tile**: not along a path. **Displace**: no image or element as the pattern.
+- **Glitch**: no share of the picture hit. **Pixelate**: not any shape as the cell. **Shatter**: no letters as pieces.
+- **Sparkles**: around the box, not exactly on the outline, on bright spots or along a path; three colors, not a list.
+- **Weather**: piles up on the ground, not on the element. **Speed lines**: no color by length.
+- **Frame**: only the bottom is wider, not each side. **3D extrude**: no light angle or tilt.
+- **Halftone**: no own angle per ink, no third ink. **Holographic foil**: no stars or own shape as the pattern, not on the background only.
+- **Chrome**: no scratches, no dark room. **Toon**: "Soft bands" is a blend with the picture.
+
 ## Building blocks shared by many effects
 
 One piece of work each, then offered in every effect it fits.

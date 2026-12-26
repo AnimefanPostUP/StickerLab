@@ -722,6 +722,9 @@ private fun ModCard(
         val maskPart = if (m.type != ModType.MASK) null else SettingPart(boxKey("mask"), "Mask") {
             MaskSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         }
+        val linkPart = com.subspace.stickerlab.data.ExtraSpecs.link(m)?.let { label ->
+            SettingPart(boxKey("link"), "Other element") { LinkedElementRow(label, m, elId, ui.doc) { set(it, false) } }
+        }
         val nodesPart = if (m.type != ModType.NODE_FX) null else SettingPart(boxKey("nodes"), "Nodes") {
             NodeGraphSummary(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
         }
@@ -758,6 +761,14 @@ private fun ModCard(
                 TimeOffsetRow(m.offset, { v -> set(m.copy(offset = v), true) }, vm::commit, Props.modParam(elId, m.id, "@offset"))
             }
         }
+        // what every effect has: where and when it applies, a gradient in place of its colors
+        fun shared(gradient: Boolean) = sharedRows(m, gradient, { set(it, true) }, vm::commit, { Props.modParam(elId, m.id, it) }) { cs ->
+            val path = Props.modColor(elId, m.id, cs.key)
+            HueRow(cs.label, m.c(cs.key), { v -> set(m.copy(colors = m.colors + (cs.key to v)), true) }, vm::commit, onCustom = { onColor("${m.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path)
+        }
+        val gradRows = shared(true); val whereRows = shared(false)
+        val ownGradientPart = if (gradRows.isEmpty()) null else SettingPart(boxKey("owngradient"), "Gradient colors", gradRows.size) { gradRows.forEach { it.body() } }
+        val wherePart = if (whereRows.isEmpty()) null else SettingPart(boxKey("where"), "Where and when", whereRows.size) { whereRows.forEach { it.body() } }
         // how it is combined with the picture
         // (the blend mode, the opacity and the switch: on the effect's bar; here when hidden there)
         val mixPart = SettingPart(boxKey("mix"), "Mixing", (if (particles) 2 else 1) + (if (cutParam != null) 1 else 0)) {
@@ -804,9 +815,9 @@ private fun ModCard(
         SettingBundles(
             "fxtab/${m.type.name}",
             listOf(
-                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, lookPart, gradientPart, curvesPart)),
-                SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(mixPart, colorsPart)),
-                SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(motionPart, placePart)),
+                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, lookPart, linkPart, gradientPart, curvesPart)),
+                SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(mixPart, colorsPart, ownGradientPart)),
+                SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(motionPart, placePart, wherePart)),
             ),
         )
         if (m.type == com.subspace.stickerlab.data.ModType.BEND) {

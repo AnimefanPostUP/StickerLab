@@ -2062,6 +2062,7 @@ class FrameRenderer(
         ctx.need = over / f
         ctx.element = elementNow(ev, el)
         ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, q.toFloat()) }
+        ctx.otherBox = { id -> shapeBox(ev, id, el.id, q.toFloat()) }
         ctx.sceneDepth = { below -> elementDepth(ev, el.id, below, gpu, edge, q.toFloat(), onScreen = true) }
         val grabs = GrabPass.current.get() as? GrabScope
         val before = grabs?.onScreen
@@ -2626,6 +2627,7 @@ class FrameRenderer(
         ctx.need = screenNeed / inner.toFloat()
         ctx.sceneDepth = { below -> elementDepth(ev, el.id, below, gpu, edge, o) }
         ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, o) }
+        ctx.otherBox = { id -> shapeBox(ev, id, el.id, o) }
         // the element after only its first [at] effects, when that is kept: as the start of its
         // stack, or as its finished layer from before the others were added
         fun kept(at: Int): Layer? {
@@ -2940,6 +2942,13 @@ class FrameRenderer(
     }
 
     /** The element without effects at loop time [tt] (for the motion trail). */
+    /** The box around what [drawShapeOf] draws; null = nothing. */
+    private fun shapeBox(ev: SceneEval, id: String, reader: String, o: Float): RectF? {
+        val boxes = CutShapes.elements(ev.doc, id, reader).mapNotNull { e -> ev.state(e.id)?.let { ev.bounds(it) } }
+        if (boxes.isEmpty()) return null
+        return RectF(boxes.minOf { it.left } + o, boxes.minOf { it.top } + o, boxes.maxOf { it.right } + o, boxes.maxOf { it.bottom } + o)
+    }
+
     /** The pictures [CutShapes.elements] of [id] at the time of [ev], without their effects, in a layer with [o] room; false = there are none. */
     private fun drawShapeOf(ev: SceneEval, id: String, reader: String, c: Canvas, o: Float): Boolean {
         val els = CutShapes.elements(ev.doc, id, reader)
@@ -3064,6 +3073,7 @@ class FrameRenderer(
         /** Effect [m] looks the same at every moment of the loop ([STILL]; a Node effect: when nothing in its graph moves). */
         private fun stillFx(m: com.subspace.stickerlab.data.VisualMod): Boolean {
             if (m.anchor.mode != AnchorMode.DEFAULT || m.cutElement != null) return false
+            if (com.subspace.stickerlab.data.SharedFx.used(m) || com.subspace.stickerlab.data.ExtraSpecs.used(m)) return false
             if (m.type == com.subspace.stickerlab.data.ModType.NODE_FX) return NodePlans.still(m, ::stillFx)
             // a rainbow or flickering glow moves without a speed
             if (m.type == com.subspace.stickerlab.data.ModType.GLOW && (m.p("rainbow") > 0f || m.p("flicker") > 0f)) return false

@@ -712,7 +712,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Live change (while dragging): no undo step yet. Links are applied after every change. */
     fun update(f: (AnimDoc) -> AnimDoc) {
-        _ui.update { it.copy(doc = Links.apply(com.subspace.stickerlab.data.LinkedElements.adopt(it.doc, com.subspace.stickerlab.data.Variables.sync(it.doc, f(it.doc))))) }
+        _ui.update { it.copy(doc = com.subspace.stickerlab.data.FrameFit.apply(Links.apply(com.subspace.stickerlab.data.LinkedElements.adopt(it.doc, com.subspace.stickerlab.data.Variables.sync(it.doc, f(it.doc)))))) }
     }
 
     /** Ends a change: one undo step (if anything changed) and an autosave. */
@@ -2296,7 +2296,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         })
         val frames = (doc.output.frames * st.boneFrames).roundToInt().coerceIn(4, 240)
         d = d.copy(
-            output = d.output.copy(frames = frames),
+            output = d.output.unfitted().copy(frames = frames),
             solo = setOf(id) + (if (st.boneHideChildren) emptySet() else descendants(doc, id)),
         )
         testKey = key; testDocV = d

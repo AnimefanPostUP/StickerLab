@@ -62,6 +62,14 @@ class GifEncoder(private val out: OutputStream, private val width: Int, private 
     }
 
     private fun short(v: Int) { out.write(v and 0xFF); out.write((v shr 8) and 0xFF) }
+
+    companion object {
+        /** An encoded [frame] ([addEncoded]) shown for [delayCs] instead: a copy, the same bytes may stand for more frames. */
+        fun withDelay(frame: ByteArray, delayCs: Int): ByteArray {
+            if (frame.size < 8 || frame[0] != 0x21.toByte() || frame[1] != 0xF9.toByte()) return frame
+            return frame.copyOf().also { it[4] = delayCs.toByte(); it[5] = (delayCs shr 8).toByte() }
+        }
+    }
 }
 
 /** GIF-flavored LZW (variable code size up to 12 bits, clear on a full table), in 255-byte sub-blocks. */

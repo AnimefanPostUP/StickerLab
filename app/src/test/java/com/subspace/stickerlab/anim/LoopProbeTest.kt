@@ -73,7 +73,8 @@ abstract class LoopProbe(private val part: Int) {
             ParamKind.CHOICE -> (s.min.toInt()..s.max.toInt()).map { it.toFloat() }.filter { it != s.default }
             ParamKind.FLOAT, ParamKind.INT -> listOf(s.min, s.max).filter { it != s.default }
             else -> emptyList()
-        }
+        // (with the later settings LoopPeriod does not count on it repeating)
+        }.filterNot { v -> com.subspace.stickerlab.data.ExtraSpecs.used(VisualMod.create(type).let { it.copy(params = it.params + (s.key to v)) }) }
     }
 
     private fun with(m: VisualMod, key: String, v: Float) = m.copy(params = m.params + (key to v))

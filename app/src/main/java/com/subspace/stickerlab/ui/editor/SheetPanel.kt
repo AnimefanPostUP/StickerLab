@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -73,6 +74,10 @@ fun SheetSection(el: Element, vm: EditorViewModel) {
         }
         ParamControl(OFFSET, sh.offset, { v -> set(true) { it.copy(offset = v) } }, vm::commit, null)
         CompactToggle("Ping-pong (forward, then back)", sh.pingPong) { v -> set(false) { it.copy(pingPong = v) } }
+        val out = vm.ui.collectAsState().value.doc.output
+        CompactToggle("The loop gets ${framesText(out)} frames, so every picture is shown equally long. Your own frame count and the length stay", out.fitSheets, title = "Fit the frame count (whole project)") { v ->
+            vm.edit { it.copy(output = it.output.copy(fitSheets = v)) }
+        }
         if (sh.cells <= 1) Hint("Set the columns and rows of the grid: the picture is cut into that many frames.")
         else Hint("Effects, motion and particles that use this sticker see one frame at a time. Particles can also pick their own frame (Particles › Visual › Shape).")
     }

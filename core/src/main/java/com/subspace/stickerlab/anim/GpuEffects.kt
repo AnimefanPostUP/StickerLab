@@ -139,6 +139,14 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         chained = null
     }
 
+    override fun resultAsPicture() {
+        val sh = chained ?: return
+        chained = null
+        ShaderLayer(sh).draw(result!!.canvas, 0f, 0f, null)
+    }
+
+    override fun drewFar() { drewIn = null }
+
     /** A chained result put onto [layer] as [endResult] would; null = it has to be drawn as a picture. */
     private fun endChained(res: Shader, layer: Layer, clip: Boolean, blend: ModBlend, opacity: Float): Layer? {
         val base = (layer as? ShaderLayer) ?: return null

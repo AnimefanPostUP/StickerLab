@@ -56,7 +56,7 @@ object GifExport {
                     },
                     use = { i, bytes ->
                         coroutineContext.ensureActive()
-                        gif.addEncoded(bytes)
+                        gif.addEncoded(if (o.fitAdd == 0) bytes else GifEncoder.withDelay(bytes, o.frameCsAt(i)))
                         progress((i + 1f) / o.frames)
                     },
                     period = period,
@@ -77,7 +77,7 @@ object GifExport {
                 },
                 use = { i, indexed ->
                     coroutineContext.ensureActive()
-                    gif.addFrame(indexed, o.delayCs)
+                    gif.addFrame(indexed, o.frameCsAt(i))
                     progress((i + 1f) / o.frames)
                 },
                 period = period,

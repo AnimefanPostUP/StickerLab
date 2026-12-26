@@ -1282,7 +1282,7 @@ internal fun NodeEditorPanel(
                         }
                     }
                 }
-                if (!sideActive) NodeThumbsLayer(view.nodes, thumbs, selOne, { zoom }, ::toScreen, (doc.output.delayCs * doc.output.frames * 10L).coerceAtLeast(200L))
+                if (!sideActive) NodeThumbsLayer(view.nodes, thumbs, selOne, { zoom }, ::toScreen, (doc.output.actualCs * 10L).coerceAtLeast(200L))
                 val sockPick = SockPick(selSock) { r -> selSock = if (r.input && selSock == r) null else r; selLink = null }
                 // a Math / Vector operation dragged onto another such card: moved there, at the place under the finger
                 val stepDrop: (String, String, Offset) -> Boolean = { from, step, root ->

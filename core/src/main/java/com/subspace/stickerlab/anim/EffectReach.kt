@@ -20,7 +20,7 @@ object EffectReach {
     /** The reach of effect [m] on a frame of [s] pixels; [half] = half the element's box. */
     fun of(m: VisualMod, s: Float, half: Float = s / 2): Float {
         if (!m.on || m.opacity <= 0f) return 0f
-        return when (m.type) {
+        return extra(m, s, half) + when (m.type) {
             // a Gaussian reaches about twice its radius before it fades out (sigma ≈ 0.58 r)
             ModType.BLUR -> if (m.i("kind") == 0) 2f * m.p("radius") * 0.06f * s else 0.12f * s
             ModType.GLOW -> m.p("offset") * 0.1f * s + 2f * (1f + (if (Color.alpha(m.c("color2")) > 0) m.p("radius") * 2.2f + 0.3f else m.p("radius")) * 0.08f * s)
@@ -53,6 +53,18 @@ object EffectReach {
                 NodeReach.of(m, s, half),
             )
             ModType.GRAB_PASS, ModType.MASK -> of(com.subspace.stickerlab.data.Grabs.nodes(m), s, half)
+            else -> 0f
+        }
+    }
+
+    /** What the later settings add ([com.subspace.stickerlab.data.ExtraSpecs]). */
+    private fun extra(m: VisualMod, s: Float, half: Float): Float {
+        if (!com.subspace.stickerlab.data.ExtraSpecs.used(m)) return 0f
+        return when (m.type) {
+            ModType.OUTLINE -> (m.p("space") * 0.05f + (m.i("lines") - 1) * (m.p("width") * 0.04f + m.p("between") * 0.05f) + (m.p("wobble") + m.p("uneven")) * 0.02f) * s
+            ModType.SHADOW -> (m.p("soften") * 0.12f + m.p("jump") * 0.3f) * s
+            ModType.FLAME_OUTLINE -> ((if (m.i("sparks") > 0 || m.p("fumes") > 0f) 0.15f + m.p("height") * 0.2f else 0f) + m.p("gust") * 0.1f) * s
+            ModType.TRAIL -> (m.p("blurEach") * 0.1f + m.p("jit") * 0.1f + m.p("wave") * 0.07f) * s + min(2f, abs(m.p("spinEach")) * m.i("count") * 0.01746f) * 1.42f * half
             else -> 0f
         }
     }

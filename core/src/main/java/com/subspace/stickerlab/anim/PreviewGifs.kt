@@ -120,7 +120,7 @@ object PreviewGifs {
                     frame.getPixels(px, 0, EDGE, 0, 0, EDGE, EDGE)
                     // transparent, so the tile shows through like on the static thumbnail
                     val indexed = Quantizer.quantize(px, EDGE, o.colors, true, o.matteArgb, false)
-                    gif.addFrame(indexed, max(2, o.delayCs * step))
+                    gif.addFrame(indexed, max(2, Math.round(o.actualCs / n.toFloat() * step)))
                 }
                 gif.finish()
             }

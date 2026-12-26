@@ -103,10 +103,13 @@ class ModContext(
     /** Draws the plain picture of the element with this id (a group: of all in it) where it is now, in layer pixels; false = there is none. */
     var drawOther: ((id: String, c: Canvas) -> Boolean)? = null
 
+    /** The box of what [drawOther] draws, in layer pixels; null = there is none. */
+    var otherBox: ((id: String) -> RectF?)? = null
+
     /** How far past the frame (shares of it) the result of the effects has to reach for what comes after them ([SampleReach]). */
     var need = 0f
 
-    private fun deep(from: ModContext): ModContext { depth = from.depth; sceneDepth = from.sceneDepth; need = from.need; element = from.element; drawOther = from.drawOther; return this }
+    private fun deep(from: ModContext): ModContext { depth = from.depth; sceneDepth = from.sceneDepth; need = from.need; element = from.element; drawOther = from.drawOther; otherBox = from.otherBox; return this }
 
     /** The same context for effects whose result has to reach [margin] past the frame: they see at least that much, as far as the layer goes. */
     fun seeing(margin: Float): ModContext {
@@ -281,6 +284,9 @@ abstract class Effects(val w: Int, val h: Int) {
     /** All the effect drew into [c] is [mask], moved by [reach] pixels at most. */
     protected open fun drewOnly(c: Canvas, ctx: ModContext, mask: Layer, reach: Float) {}
 
+    /** The effect drew more than a drawing inside it said with [drewOnly]. */
+    open fun drewFar() {}
+
     /** The effect drew nothing: its result is dropped. */
     abstract fun dropResult()
 
@@ -387,6 +393,12 @@ abstract class Effects(val w: Int, val h: Int) {
     /** The result begun, finished on its own (cut to [layer] when [clip]) to be put onto layers with [putResult]; null = not here (use [endResult]). */
     protected open fun finishResult(layer: Layer, clip: Boolean): Layer? = null
 
+    /** The result begun is a picture from here on (the GPU may keep it as a shader), to be drawn over. */
+    protected open fun resultAsPicture() {}
+
+    /** [new] as what [layer] is now: the CPU's layer is changed in place, since others hold on to it. */
+    protected open fun laid(layer: Layer, new: Layer): Layer = new
+
     /** [layer] with the finished result [res] put onto it. */
     protected open fun putResult(layer: Layer, res: Layer, blend: ModBlend, opacity: Float): Layer = layer
 
@@ -422,9 +434,15 @@ abstract class Effects(val w: Int, val h: Int) {
             if (sheet == null && debugFx.get() == null) together(mods, i, cur)?.let { (l, end) -> cur = cur.withLayer(l); next0 = end }
             if (i < next0) continue
             // a sheet's effect drawn for an earlier cell: only blended here (a border's blend is part of its drawing)
-            val sh = sheet?.takeIf { it.sameResult && it.modId == m.id && !com.subspace.stickerlab.data.BorderSets.isBorder(m.type) }
+            val shared = com.subspace.stickerlab.data.SharedFx.used(m)
+            val sh = sheet?.takeIf { !shared && it.sameResult && it.modId == m.id && !com.subspace.stickerlab.data.BorderSets.isBorder(m.type) }
             val drawn = sh?.results?.get(cur.layer)
             if (drawn != null) { cur = cur.withLayer(putResult(cur.layer, drawn, m.blend, m.opacity)); continue }
+            val beat = if (shared) com.subspace.stickerlab.data.SharedFx.strength(m, shifted(cur.t, m.offset)) else 1f
+            if (beat <= 0.002f) continue
+            // where it applies, and the picture as it was for everywhere else (the CPU changes the layer in place)
+            val area = if (shared) SharedDraw.area(this, m, cur, cur.layer) else null
+            val before = if (area != null) made { cur.layer.draw(it, 0f, 0f, null) } else null
             val rc = beginResult()
             begins(cur.layer, m.clip, cur.view != null)
             // the effect's speed curve: its own time, per cycle (speed) or over the loop
@@ -435,12 +453,14 @@ abstract class Effects(val w: Int, val h: Int) {
                 // (one layer of copies that draws nothing now: not the element instead, [CopyDepth])
                 .let { if (it == Out.NONE && m.type != ModType.NODE_FX && (m.params[NodeCopies.PASS] ?: 0f) > 0f) Out.DRAWN_NO_CLIP else it }
             if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); debugFx.get()?.invoke(m, System.nanoTime() - t0); continue }
+            if (shared && com.subspace.stickerlab.data.SharedFx.gradient(m) != 0) { resultAsPicture(); SharedDraw.recolor(this, m, mc, rc) }
             // a border draws the element itself (cut to its edge) and applies its blend to the border alone
-            val blend = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) ModBlend.REPLACE else m.blend
+            val blend = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) ModBlend.REPLACE else blendFor(m)
             val clip = m.clip && o == Out.DRAWN
             val res = if (sh != null) finishResult(cur.layer, clip) else null
             if (res != null) sh?.results?.put(cur.layer, res)
-            val next = if (res != null) putResult(cur.layer, res, blend, m.opacity) else endResult(cur.layer, clip, blend, m.opacity)
+            var next = if (res != null) putResult(cur.layer, res, blend, m.opacity) else endResult(cur.layer, clip, blend, m.opacity * beat)
+            if (area != null && before != null) next = laid(cur.layer, SharedDraw.mixed(this, m, before, next, area))
             FramePerf.add("fx ${m.type}", System.nanoTime() - t0)
             debugFx.get()?.invoke(m, System.nanoTime() - t0)
             // an effect that cannot join the chain: the element is drawn again as a picture, whatever
@@ -823,6 +843,7 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     fun drawEffect(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        drawExtra(m, ctx, c)?.let { return it }
         drawCoreMore(m, ctx, c)?.let { return it }
         drawWrapped(m, ctx, c)?.let { return it }
         drawAdded(m, ctx, c)?.let { return it }
@@ -2252,6 +2273,13 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
     }
 
     override fun dropResult() { rc = null }
+
+    override fun laid(layer: Layer, new: Layer): Layer {
+        val c = Canvas(layer.bitmap)
+        c.drawColor(0, PorterDuff.Mode.CLEAR)
+        new.draw(c, 0f, 0f, null)
+        return layer
+    }
 
     override fun endResult(layer: Layer, clip: Boolean, blend: ModBlend, opacity: Float): Layer {
         if (clip) clipTo(rc!!, layer.bitmap)

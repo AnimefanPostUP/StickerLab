@@ -572,15 +572,19 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
         by[FxSection.PLACE].orEmpty().forEach { add(param(it)) }
         if (spec.anchorLabel != null && tools != null) add(StackCell(null, true) { StackAnchor(fx, el, set, ed, tools) })
     }
+    fun shared(gradient: Boolean) = sharedRows(fx, gradient, { set(it, true) }, ed.commit, { Props.modParam(el, fx.id, it) }) { cs ->
+        val path = Props.modColor(el, fx.id, cs.key)
+        HueRow(cs.label, fx.c(cs.key), { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), true) }, ed.commit, onCustom = { ed.onColor("${fx.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path)
+    }.map { StackCell(null, it.key == "@steps", it.body) }
     // behind the category buttons of the Effects tab, its boxes in them
     fun part(key: String, title: String, cells: List<StackCell>) =
         if (cells.isEmpty()) null else SettingPart("fxbox/${fx.type.name}/$key", title) { StackGrid(key, cells, rows, inList) }
     SettingBundles(
         "nodetab/${fx.type.name}",
         listOf(
-            SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(part("look", "Look", look))),
-            SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(part("mix", "Mixing", mix), part("colors", "Colors", colors))),
-            SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(part("motion", "Motion", motion), part("place", "Placement", place))),
+            SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(part("look", "Look", look), part("link", "Other element", listOfNotNull(com.subspace.stickerlab.data.ExtraSpecs.link(fx)?.let { label -> StackCell(null, true) { LinkedElementRow(label, fx, el, ed.doc) { set(it, false) } } })))),
+            SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(part("mix", "Mixing", mix), part("colors", "Colors", colors), part("owngradient", "Gradient colors", shared(true)))),
+            SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(part("motion", "Motion", motion), part("place", "Placement", place), part("where", "Where and when", shared(false)))),
         ),
         // the left edge is the sockets': nothing between them and their settings
         buttonsRight = true,
