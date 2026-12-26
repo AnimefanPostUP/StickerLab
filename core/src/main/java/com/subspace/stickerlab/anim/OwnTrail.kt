@@ -50,9 +50,6 @@ internal fun Gx.ownTrail(c: Canvas, steps: Int, half: Float, color: Int, taper: 
     return true
 }
 
-/** The categories of [TrailTextures] that are one thing from head to tail; the others repeat along a long line. */
-private val WHOLE = setOf("Lines", "Energy & fire")
-
 /** A straight line drawn as trail texture [id], its head at ([x0], [y0]), [half] wide to each side at 0..1 along it. */
 internal fun trailLine(c: Canvas, id: Int, x0: Float, y0: Float, x1: Float, y1: Float, color: Int, half: (Float) -> Float) {
     val dx = x1 - x0; val dy = y1 - y0
@@ -63,7 +60,7 @@ internal fun trailLine(c: Canvas, id: Int, x0: Float, y0: Float, x1: Float, y1: 
     var most = 0f
     for (i in 0..steps) most = max(most, half(i / steps.toFloat()))
     if (most < 0.05f) return
-    val whole = TrailTextures.defs[id.coerceIn(0, TrailTextures.defs.size - 1)].cat in WHOLE
+    val whole = TrailTextures.defs[id.coerceIn(0, TrailTextures.defs.size - 1)].cat in TrailTextures.WHOLE
     val times = if (whole) 1f else max(1f, Math.round(l / (most * 2f * TrailTextures.W / TrailTextures.H)).toFloat())
     val n = steps + 1
     val v = FloatArray(n * 4); val uv = FloatArray(n * 4); val cs = IntArray(n * 2) { color }; val ix = ShortArray(steps * 6)

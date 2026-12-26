@@ -319,7 +319,7 @@ object ParticleShapes {
         add("Rings of three") { c, p, r -> stroke(p, r * 0.1f); c.drawCircle(-r * 0.35f, r * 0.2f, r * 0.5f, p); c.drawCircle(r * 0.35f, r * 0.2f, r * 0.5f, p); c.drawCircle(0f, -r * 0.4f, r * 0.5f, p) }
         add("Triangle fan") { c, p, r -> for (i in 0 until 6) { c.save(); c.rotate(60f * i); val h = Path(); h.moveTo(0f, 0f); h.lineTo(r, -r * 0.2f); h.lineTo(r, r * 0.2f); h.close(); p.alpha = if (i % 2 == 0) 255 else 140; c.drawPath(h, p); c.restore() }; p.alpha = 255 }
 
-        return out
+        return out + moreParticleShapes()
     }
 
     private fun gear(c: Canvas, p: Paint, r: Float, teeth: Int, body: Float, hole: Float = 0.28f) {

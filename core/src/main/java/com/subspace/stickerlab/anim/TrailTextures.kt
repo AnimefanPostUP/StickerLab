@@ -20,6 +20,9 @@ object TrailTextures {
     const val W = 128
     const val H = 32
 
+    /** The categories that are one thing from head to tail; the others repeat along a long line. */
+    val WHOLE = setOf("Lines", "Energy & fire", "Brushes")
+
     class Def(val name: String, val cat: String, val draw: (Canvas, Paint) -> Unit)
 
     val defs: List<Def> by lazy { build() }
@@ -102,6 +105,6 @@ object TrailTextures {
         add("Sparkle chain") { c, p -> p.color = -1; for (i in 0 until 4) { val x = 16f + i * 32f; val s = 12f - i * 1.5f; val h = Path(); h.moveTo(x, MID - s); h.quadTo(x, MID, x + s, MID); h.quadTo(x, MID, x, MID + s); h.quadTo(x, MID, x - s, MID); h.quadTo(x, MID, x, MID - s); c.drawPath(h, p) } }
         add("Paint stroke") { c, p -> p.color = -1; val h = Path(); h.moveTo(0f, 8f); h.cubicTo(30f, 3f, 70f, 10f, Wf, 7f); h.lineTo(Wf, 22f); h.cubicTo(80f, 27f, 40f, 20f, 0f, 26f); h.close(); c.drawPath(h, p); p.color = 0; p.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR); for (i in 0 until 5) c.drawRect(20f + i * 22f, 9f + rnd(i) * 6f, 22f + i * 22f, 12f + rnd(i) * 6f, p); p.xfermode = null }
 
-        return out
+        return out + moreTrailTextures()
     }
 }
