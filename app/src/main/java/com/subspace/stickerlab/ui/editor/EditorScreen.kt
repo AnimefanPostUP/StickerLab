@@ -1367,6 +1367,15 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     side = testSide, grip = grip, onLayout = { vm.appPrefs.update { it.copy(testSide = !it.testSide) } }, onColor = { openColor(it) },
                 )
             }
+            // the menu of new particle systems (try, ✓ keeps, ✕ takes it out)
+            run {
+                val particlesOpen by vm.particleMenu.collectAsStateWithLifecycle()
+                ParticleAddPanel(
+                    vm, particlesOpen, prefs.pickerColumns, columnsSetter, panelPlace, height = addMenuHeight, onHeight = dockOnHeight,
+                    edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
+                )
+                androidx.activity.compose.BackHandler(enabled = particlesOpen) { vm.closeParticleMenu(keep = false) }
+            }
             // the particle shape / trail texture menu (try, ✓ keeps, ✕ puts back)
             run {
                 val shapeTab by vm.shapeMenu.collectAsStateWithLifecycle()
@@ -1863,7 +1872,7 @@ private fun PerfOverlay(p: PerfStats, modifier: Modifier = Modifier) {
 
 /** The magnifier in an add menu's title row: opens the search field under it, closes it again ([on]: it is open). */
 @Composable
-private fun MenuSearchButton(on: Boolean, onClick: () -> Unit) {
+internal fun MenuSearchButton(on: Boolean, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
         Icon(Icons.Filled.Search, if (on) "Close the search" else "Search", tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -1919,7 +1928,7 @@ private fun Modifier.panelResize(appPrefs: com.subspace.stickerlab.data.AppPrefs
  * panel's own, so dragging it up / down sizes the panel, and the menu over it with it.
  */
 @Composable
-private fun AddMenuGrip(title: String, appPrefs: com.subspace.stickerlab.data.AppPrefs, modifier: Modifier) {
+internal fun AddMenuGrip(title: String, appPrefs: com.subspace.stickerlab.data.AppPrefs, modifier: Modifier) {
     Row(
         modifier.padding(end = 6.dp).height(40.dp).clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))

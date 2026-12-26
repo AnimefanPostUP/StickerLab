@@ -1225,19 +1225,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         select(el.id)
     }
 
-    fun addParticles(preset: String? = null) {
-        val values = ParticleSpecs.PRESETS.firstOrNull { it.first == preset }?.second ?: emptyMap()
-        val colors = ParticleSpecs.PRESET_COLORS[preset]?.let { (a, b) -> mapOf("a" to a, "b" to b) } ?: emptyMap()
-        insertElement(
-            Element(
-                id = Ids.new("px"), name = preset ?: "Particles", kind = ElementKind.PARTICLES,
-                transform = Transform(x = 0.5f, y = if (values["direction"]?.let { it > 0 } == true) 0.05f else 0.6f),
-                particles = values, particleColors = colors,
-                motion = MotionSettings(),
-            ),
-        )
-    }
-
     /** Empty placeholder: position / rotation / scale / motion for its children, no picture. */
     fun addGroup() = insertElement(Element(id = Ids.new("gr"), name = "Empty", kind = ElementKind.GROUP))
 
@@ -1758,6 +1745,56 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun openShapeMenu(tab: Int) { _shapeMenu.value = tab }
     fun closeShapeMenu() { _shapeMenu.value = null }
 
+    // ---- the menu of new particle systems ---------------------------------------------------
+
+    private val _particleMenu = MutableStateFlow(false)
+    val particleMenu: StateFlow<Boolean> = _particleMenu.asStateFlow()
+    fun openParticleMenu() { discardTry(); _particleMenu.value = true }
+    /** Closes it; the system tried stays ([keep]) or is taken out again. */
+    fun closeParticleMenu(keep: Boolean) {
+        if (triedParticles() != null) { if (keep) keepTry() else discardTry() }
+        _particleMenu.value = false
+    }
+
+    private class ParticleTry(val name: String, val selected: String?, val folded: Boolean)
+    /** The particle system being tried: its name in the menu, what was selected before it and if that was a folded folder. */
+    private var particleTry: ParticleTry? = null
+
+    /** The ready-made particle system being tried (null = none). */
+    fun triedParticles(): String? = particleTry?.name?.takeIf { _trying.value?.second?.startsWith("px:") == true }
+
+    /** Ready-made particle system [name] added under the selected element for a look (the previous one tried goes). */
+    fun tryParticles(name: String) {
+        discardTry()
+        val sel = _ui.value.selected
+        val el = com.subspace.stickerlab.data.ParticlePresets.element(name, Ids.new("px"))
+        particleTry = ParticleTry(name, sel?.id, sel?.collapsed == true)
+        update { d -> com.subspace.stickerlab.data.NewElements.under(d, el, sel?.id) }
+        select(el.id)
+        _playing.value = true
+        _trying.value = el.id to "px:$name"
+    }
+
+    private val _particleThumbs = MutableStateFlow<Map<String, com.subspace.stickerlab.anim.FrameStrip>>(emptyMap())
+    /** Live previews of the ready-made particle systems, by name. */
+    val particleThumbs: StateFlow<Map<String, com.subspace.stickerlab.anim.FrameStrip>> = _particleThumbs.asStateFlow()
+    private var particleThumbJob: Job? = null
+
+    fun requestParticleThumbs() {
+        val names = com.subspace.stickerlab.data.ParticlePresets.names
+        if (_particleThumbs.value.size == names.size || particleThumbJob?.isActive == true) return
+        particleThumbJob = viewModelScope.launch(Dispatchers.Default) {
+            for (n in names) {
+                if (n in _particleThumbs.value) continue
+                kotlinx.coroutines.yield()
+                val frames = com.subspace.stickerlab.anim.StylePreviews.particles(ctx, n) ?: continue
+                _particleThumbs.update { it + (n to frames) }
+            }
+        }
+    }
+
+    fun releaseParticleThumbs() { particleThumbJob?.cancel(); _particleThumbs.value = emptyMap() }
+
     private val _trying = MutableStateFlow<Pair<String, String>?>(null)
     val trying: StateFlow<Pair<String, String>?> = _trying.asStateFlow()
 
@@ -1888,6 +1925,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         depthBefore = null
         com.subspace.stickerlab.anim.CpuTry.target = null
         commit()
+        if (t.second.startsWith("px:")) { particleTry = null; return }
         if (t.second.startsWith("st:")) return
         if (t.second.startsWith("fx:")) com.subspace.stickerlab.ui.common.Folds.set("fx/${t.first}/${t.second.removePrefix("fx:")}", true)
         else com.subspace.stickerlab.ui.common.Folds.set("mo/${t.first}/${t.second.removePrefix("mo:")}", true)
@@ -1898,6 +1936,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val (elId, what) = _trying.value ?: return
         _trying.value = null
         com.subspace.stickerlab.anim.CpuTry.target = null
+        if (what.startsWith("px:")) {
+            val was = particleTry
+            particleTry = null
+            update { d ->
+                val rest = d.copy(elements = d.elements.filter { it.id != elId })
+                if (was?.folded == true && was.selected != null) rest.updateElement(was.selected) { it.copy(collapsed = true) } else rest
+            }
+            select(was?.selected)
+            return
+        }
         stackTried(elId, what)?.let { (t, id) -> update(stackEdit(t) { l -> l.filter { it.id != id } }); return }
         update { d ->
             d.updateElement(elId) { e ->

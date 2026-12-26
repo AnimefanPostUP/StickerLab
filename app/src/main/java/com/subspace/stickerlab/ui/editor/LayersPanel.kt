@@ -573,11 +573,10 @@ private fun CameraRow(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Mo
 
 /**
  * The menu of new elements (Layers › New, the small hierarchy's +): stickers, text, shapes,
- * particles (then their presets), backgrounds, folders, empties and FX bundles.
+ * particles (then the menu of the ready-made ones, [ParticleAddPanel]), backgrounds, folders, empties and FX bundles.
  */
 @Composable
 fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel, onAddFromGallery: () -> Unit, onAddFromFiles: () -> Unit) {
-    var addParticles by remember { mutableStateOf(false) }
     var addSticker by remember { mutableStateOf(false) }
     fun e(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
         com.subspace.stickerlab.ui.common.CategoryEntry(label, icon, onClick)
@@ -586,7 +585,7 @@ fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel
             e("Sticker…", Icons.Filled.PhotoLibrary) { addSticker = true },
             e("Text", Icons.Filled.TextFields) { vm.addText() },
             e("Shape", Icons.Filled.Category) { vm.addShape() },
-            e("Particle…", Icons.Filled.Grain) { addParticles = true },
+            e("Particle…", Icons.Filled.Grain) { vm.openParticleMenu() },
         )),
         Triple("Structure", androidx.compose.ui.graphics.Color(0xFF8E8E93), listOf(
             e("Panel", Icons.Filled.Wallpaper) { vm.addBackground() },
@@ -607,12 +606,6 @@ fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel
     DropdownMenu(addSticker, { addSticker = false }) {
         DropdownMenuItem(text = { Text("Gallery", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null) }, onClick = { addSticker = false; onAddFromGallery() })
         DropdownMenuItem(text = { Text("Files", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.FileOpen, null) }, onClick = { addSticker = false; onAddFromFiles() })
-    }
-    DropdownMenu(addParticles, { addParticles = false }) {
-        DropdownMenuItem(text = { Text("Empty system") }, onClick = { addParticles = false; vm.addParticles(null) })
-        ParticleSpecs.PRESETS.forEach { (name, _) ->
-            DropdownMenuItem(text = { Text(name) }, onClick = { addParticles = false; vm.addParticles(name) })
-        }
     }
 }
 

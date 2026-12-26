@@ -1,0 +1,133 @@
+package com.subspace.stickerlab.ui.editor
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Grain
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.subspace.stickerlab.anim.FrameStrip
+import com.subspace.stickerlab.data.Favorites
+import com.subspace.stickerlab.data.ParticlePresets
+import com.subspace.stickerlab.ui.common.HoverPanel
+import com.subspace.stickerlab.ui.common.MenuBar
+
+/**
+ * The menu of new particle systems (as the add-effect and add-motion menus): each with a live preview, by category. A tap
+ * tries one in the scene (orange), a second tap or ✓ keeps it, ✕ takes it out again.
+ */
+@Composable
+internal fun ParticleAddPanel(
+    vm: EditorViewModel, open: Boolean, columns: Int, onColumns: (Int) -> Unit,
+    modifier: Modifier, height: Dp?, onHeight: ((Dp) -> Unit)?, edge: Modifier?,
+) {
+    val cats = ParticlePresets.categories
+    val nav = remember { PickerNav() }
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    var all by rememberSaveable { mutableStateOf(true) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var search by remember { mutableStateOf(false) }
+    val trying by vm.trying.collectAsStateWithLifecycle()
+    val tried = trying?.let { vm.triedParticles() }
+    LaunchedEffect(open) {
+        if (open) vm.requestParticleThumbs()
+        // (closed for a while: the pictures are let go, and come back from the disk cache)
+        else { search = false; kotlinx.coroutines.delay(20_000); vm.releaseParticleThumbs() }
+    }
+    HoverPanel(
+        visible = open,
+        onClose = { vm.closeParticleMenu(keep = true) },
+        onCancel = { vm.closeParticleMenu(keep = false) },
+        modifier = modifier, height = height, onHeight = onHeight, edge = edge,
+        header = {
+            AddMenuGrip("Add particles", vm.appPrefs, Modifier.weight(1f))
+            val searching = search || query.isNotEmpty()
+            MenuSearchButton(searching) { search = !searching; query = "" }
+        },
+        scroll = nav.scroll,
+        side = { PickerStrip(nav) },
+        pageAt = if (query.isNotBlank()) null else if (all) 0 else page + 1,
+        onSwipe = { dir -> if (query.isBlank()) swipePage(cats.indices.toList(), page, all, dir).let { (a, p) -> all = a; page = p } },
+        bars = true,
+        subHeader = {
+            if (search || query.isNotEmpty()) MenuBar {
+                MenuSearchField(query, { query = it }, "Search particles", Modifier.weight(1f), focus = search) { if (query.isBlank()) { query = ""; search = false } }
+            }
+        },
+        contentHeader = {
+            PickerListHeader(
+                query.isNotBlank(), columns, onColumns, favorite = tried?.let { Favorites.particles(it) },
+                onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst, tabs = {},
+            ) { MenuPageBar(cats.map { it.first }, page, all, { all = true }) { all = false; page = it } }
+        },
+    ) {
+        val previews by vm.particleThumbs.collectAsStateWithLifecycle()
+        LaunchedEffect(page, all, query.isBlank()) { nav.scroll.scrollTo(0) }
+        ParticlePresetGrid(previews, columns, nav, tried, if (all) null else page, query) { n -> if (n == tried) vm.closeParticleMenu(keep = true) else vm.tryParticles(n) }
+        Hint("Tap one to try it in the scene (orange); tap it again or ✓ to keep it, ✕ to drop it. Shape, colors and movement can all be changed in its settings.")
+    }
+}
+
+/** The ready-made systems of category [page] (null = of all) or that match [query]; [tried] is marked. */
+@Composable
+private fun ParticlePresetGrid(previews: Map<String, FrameStrip>, columns: Int, nav: PickerNav, tried: String?, page: Int?, query: String, onTap: (String) -> Unit) {
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(90); tick++ } }
+    val marks = LocalFavorites.current
+    val q = query.trim().lowercase()
+    val cats = ParticlePresets.categories
+    val found = when {
+        q.isNotEmpty() -> cats.map { (c, l) -> c to l.filter { q in c.lowercase() || q in it.lowercase() } }.filter { it.second.isNotEmpty() }
+        page != null -> listOf(cats[page])
+        else -> cats
+    }
+    val favs = if (!marks.first) emptyList() else (if (q.isEmpty()) ParticlePresets.names else found.flatMap { it.second }).filter { Favorites.particles(it) in marks }
+    val groups = (if (favs.isEmpty()) emptyList() else listOf(FAVORITES_TITLE to favs)) + Favorites.without(found, favs)
+    SideEffect { nav.groups = groups.map { it.first to categoryIcon(it.first) } }
+    if (groups.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
+    CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalHoldMarks provides null) {
+        groups.forEachIndexed { i, (title, names) ->
+            PickerSection(i, title, nav) { ColumnGrid(names, columns) { n ->
+                PickerTile(
+                    n, favorite = Favorites.particles(n) in marks, preview = n == tried, dim = false, picture = Color(0xFF2E2E38),
+                    onClick = { onTap(n) }, onHold = null,
+                ) {
+                    val frames = previews[n]
+                    if (frames == null) Icon(Icons.Filled.Grain, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f))
+                    else Image(frames[tick % 12 * frames.size / 12], n, Modifier.fillMaxSize())
+                }
+            } }
+        }
+    }
+}
+
+private fun categoryIcon(name: String): ImageVector = when (name) {
+    FAVORITES_TITLE -> Icons.Filled.Star
+    "Weather" -> Icons.Filled.Cloud
+    "Fire & smoke" -> Icons.Filled.LocalFireDepartment
+    "Party & love" -> Icons.Filled.Celebration
+    "Debris & space" -> Icons.Filled.AutoAwesome
+    else -> Icons.Filled.Grain
+}
