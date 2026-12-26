@@ -84,5 +84,5 @@ internal class ShapePen(val c: Canvas, val p: Paint, private val s: Float) {
     /** The points of a curve as "M x y x y …": [f] for 0..1. */
     inline fun curve(n: Int = 48, f: (Float) -> Pair<Float, Float>): String = StringBuilder("M").apply { for (i in 0..n) { val (x, y) = f(i / n.toFloat()); append(" $x $y") } }.toString()
     /** A spiral from radius [r0] to [r1] in [turns] turns. */
-    fun spiral(r0: Float, r1: Float, turns: Float, start: Float = 0f) = curve(64) { f -> val a = start + f * turns * 6.2831855f; val r = r0 + (r1 - r0) * f; cos(a) * r to sin(a) * r }
+    fun spiral(r0: Float, r1: Float, turns: Float, start: Float = 0f) = curve((kotlin.math.abs(turns) * 48f).toInt().coerceAtLeast(64)) { f -> val a = start + f * turns * 6.2831855f; val r = r0 + (r1 - r0) * f; cos(a) * r to sin(a) * r }
 }

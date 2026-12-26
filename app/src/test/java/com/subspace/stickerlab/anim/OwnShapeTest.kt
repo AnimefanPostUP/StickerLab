@@ -35,8 +35,8 @@ class OwnShapeTest {
         val p = android.graphics.Paint(1).apply { color = -1 }
         for (id in ParticleSpecs.SHAPES.indices) {
             if (id == ParticleSpecs.SHAPE_STICKER) continue
-            fun pic(d: (Canvas) -> Unit) = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888).also { val c = Canvas(it); c.translate(60f, 60f); d(c) }.let { b -> IntArray(14400).also { b.getPixels(it, 0, 120, 0, 0, 120, 120) } }
-            val a = pic { ParticleDrawer(1f).body(it, id, 28f) }; val o = pic { it.drawPath(OwnShape.outline(id).let { q -> android.graphics.Path(q).apply { transform(android.graphics.Matrix().apply { setScale(28f, 28f) }) } }, p) }
+            fun pic(d: (Canvas) -> Unit) = Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888).also { val c = Canvas(it); c.translate(120f, 120f); d(c) }.let { b -> IntArray(57600).also { b.getPixels(it, 0, 240, 0, 0, 240, 240) } }
+            val a = pic { ParticleDrawer(1f).body(it, id, 56f) }; val o = pic { it.drawPath(OwnShape.outline(id).let { q -> android.graphics.Path(q).apply { transform(android.graphics.Matrix().apply { setScale(56f, 56f) }) } }, p) }
             val inO = o.count { (it ushr 24) > 128 }; val top = a.maxOf { it ushr 24 }
             val both = a.indices.count { (a[it] ushr 24) > top * 0.35f && (o[it] ushr 24) > 128 }; val inA = a.count { (it ushr 24) > top * 0.35f }
             if (inO == 0 || both < 0.85f * maxOf(inA, inO)) bad += "${ParticleSpecs.SHAPES[id]} $both of $inA / $inO"

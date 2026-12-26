@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -62,8 +61,8 @@ internal val LocalShapeBrowser = staticCompositionLocalOf<ShapeBrowser?> { null 
 private fun nameOf(pick: ParamPick, id: Int) = (if (pick == ParamPick.SHAPE) ParticleSpecs.SHAPES else TrailTextures.names).getOrElse(id) { "?" }
 
 @Composable
-private fun PickGrid(pick: ParamPick, cur: Int, was: Int?, columns: Int, onPick: (Int) -> Unit) =
-    if (pick == ParamPick.SHAPE) ParticleShapeGrid(cur, was, columns, sticker = false, onPick) else TrailTextureGrid(cur, was, columns, onPick)
+private fun PickGrid(page: LookPage, pick: ParamPick, cur: Int, was: Int?, columns: Int, onPick: (Int) -> Unit) =
+    if (pick == ParamPick.SHAPE) ParticleShapeGrid(page, cur, was, columns, sticker = false, onPick) else TrailTextureGrid(page, cur, was, columns, onPick)
 
 /** The browser as a panel, like the one of the particles: a tap tries, ✓ or closing keeps, ✕ puts back what was there. */
 @Composable
@@ -72,8 +71,10 @@ internal fun ShapeBrowserPanel(browser: ShapeBrowser, columns: Int, onColumns: (
     // (its content stays while it slides away)
     var last by remember { mutableStateOf<ShapeAsk?>(null) }
     if (ask != null) last = ask
+    val page = rememberLookPage(last?.pick ?: ParamPick.SHAPE, last, last?.was)
     HoverPanel(
         visible = ask != null, onClose = { browser.finish(true) }, onCancel = { browser.finish(false) }, modifier = modifier,
+        subHeader = { LookCategories(page) }, onSwipe = { page.next(it) }, pageAt = page.at, scroll = page.scroll,
         header = {
             Text(last?.title.orEmpty(), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             ColumnsButton(columns, onChange = onColumns)
@@ -81,7 +82,7 @@ internal fun ShapeBrowserPanel(browser: ShapeBrowser, columns: Int, onColumns: (
     ) {
         val a = last ?: return@HoverPanel
         var cur by remember(a) { mutableIntStateOf(a.was ?: -1) }
-        PickGrid(a.pick, cur, a.was, columns) { id -> if (id == cur) browser.finish(true) else { cur = id; a.set(id) } }
+        PickGrid(page, a.pick, cur, a.was, columns) { id -> if (id == cur) browser.finish(true) else { cur = id; a.set(id) } }
         Hint("Tap to try it on the effect (orange); tap it again or ✓ to keep it, ✕ to go back to what you had.")
     }
 }
@@ -112,7 +113,7 @@ internal fun PickRow(title: String, pick: ParamPick, cur: Int?, onOpen: () -> Un
     }
     if (dialog) AlertDialog(
         onDismissRequest = { dialog = false }, confirmButton = { TextButton({ dialog = false }) { Text("Close") } }, title = { Text(title, fontSize = 16.sp) },
-        text = { Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) { PickGrid(pick, cur ?: -1, cur, 4) { set(it); commit(); dialog = false } } },
+        text = { val page = rememberLookPage(pick, Unit, cur); Column { LookCategories(page); Column(Modifier.heightIn(max = 420.dp).verticalScroll(page.scroll)) { PickGrid(page, pick, cur ?: -1, cur, 4) { set(it); commit(); dialog = false } } } },
     )
 }
 

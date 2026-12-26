@@ -21,7 +21,7 @@ import java.io.File
 class ParticleShapesTest {
     @Test fun everyShapeAndTrailDraws() {
         val n = ParticleShapes.defs.size
-        assertTrue("$n shapes", n >= 220)
+        assertTrue("$n shapes", n >= 420)
         assertEquals(ParticleShapes.FIRST + n, ParticleSpecs.SHAPES.size)
         assertEquals("names are unique", n, ParticleShapes.names.toSet().size)
         for (i in 0 until n) {
