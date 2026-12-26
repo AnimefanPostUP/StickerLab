@@ -164,6 +164,7 @@ object TextFxMore3 {
         val b = Box(l); val gl = b.gl; val h = b.h; val n = gl.size
         val a = m.p("amount"); val way = if (m.p("reverse") > 0.5f) -1f else 1f
         val kind = m.i("kind"); val word = if (kind == 6) words(l) else null
+        if (kind == 9) { pile(m, tt, l, looks, b); return }
         for (g in gl) {
             val i = g.index; val lk = looks[i]
             val on = if (word != null) letterIn(m, tt, word[i].toFloat(), word.last() + 1) else letterIn(m, tt, TextFxMore.ordered(m, i, n), n)
@@ -206,8 +207,50 @@ object TextFxMore3 {
                     lk.dy -= (1f - bounceOut(on)) * (1.5f + 3f * a) * h; lk.alpha *= smooth(on * 5f)
                     lk.rot += off * 14f * (if (word!![i] % 2 == 0) 1f else -1f)
                 }
+                8 -> if (off > 0f) { lk.shards = shards(b, g, off, a); lk.alpha *= smooth(on * 5f) }
                 7 -> { turnAbout(lk, way * 90f * (1f - bounceOut(on)), way * g.width / 2, l.ascent * 0.35f); lk.alpha *= smooth(on * 5f) }
             }
+        }
+    }
+
+    /** Letter [g] in pieces: cracks run from a point in it to all sides; [off] 0 (whole) .. 1 (they have fallen). */
+    private fun shards(b: Box, g: TextPictures.Glyph, off: Float, a: Float): List<TextShard> {
+        val h = b.h; val i = g.index; val rays = 7
+        val px = b.cx(g) + (hash(i, 1, 61) - 0.5f) * g.width * 0.4f; val py = b.cy(g) + (hash(i, 2, 61) - 0.5f) * h * 0.4f
+        val an = FloatArray(rays + 1) { k -> TAU * (k + (if (k < rays) 0.7f * (hash(i, k, 62) - 0.5f) else 0f)) / rays }.also { it[rays] = it[0] + TAU }
+        val ring = FloatArray(rays + 1) { k -> h * (0.2f + 0.16f * hash(i, k % rays, 63)) }
+        // first it only cracks, then the pieces come loose, the outer ones ahead
+        val crack = smooth(off / 0.18f); val loose = max(0f, (off - 0.18f) / 0.82f)
+        return (0 until rays * 2).map { j ->
+            val k = j / 2; val outer = j % 2 == 1; val x0 = cos(an[k]); val y0 = sin(an[k]); val x1 = cos(an[k + 1]); val y1 = sin(an[k + 1])
+            val cut = Path(); val far = h * 3f
+            if (outer) { cut.moveTo(px + x0 * ring[k], py + y0 * ring[k]); cut.lineTo(px + x0 * far, py + y0 * far); cut.lineTo(px + x1 * far, py + y1 * far); cut.lineTo(px + x1 * ring[k + 1], py + y1 * ring[k + 1]) }
+            else { cut.moveTo(px, py); cut.lineTo(px + x0 * ring[k], py + y0 * ring[k]); cut.lineTo(px + x1 * ring[k + 1], py + y1 * ring[k + 1]) }
+            cut.close()
+            val mid = (an[k] + an[k + 1]) / 2; val r = ring[k] * if (outer) 1.4f else 0.6f; val f = hash(i, j, 64)
+            val go = max(0f, loose - (if (outer) 0f else 0.12f) * (1f - loose)); val out = crack * 0.03f * h + go * (0.25f + a) * h * (0.4f + f)
+            TextShard(cut, px + cos(mid) * r, py + sin(mid) * r, cos(mid) * out, sin(mid) * out * 0.6f + go * go * (1.2f + 3f * a) * h * (0.7f + 0.6f * f), (f - 0.5f) * 420f * go)
+        }
+    }
+
+    /** The letters fall onto a heap one by one, then hop from it to their places; at the end back onto it, and it drops away. */
+    private fun pile(m: VisualMod, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, b: Box) {
+        val h = b.h; val n = b.gl.size; val a = m.p("amount"); val u = frac(tt * m.i("speed").coerceAtLeast(1)); val hold = m.p("hold").coerceIn(0f, 0.9f); val travel = (1f - hold) / 2f
+        val leaves = u >= travel + hold; val p = if (u < travel) u / travel else if (!leaves) 1f else (1f - u) / travel
+        if (p >= 1f) return
+        val foot = b.gl.maxOf { it.baseline }; val slot = b.gl.maxOf { it.width } * 0.95f
+        var base = 1; while (base * (base + 1) / 2 < n) base++
+        for (g in b.gl) {
+            val i = g.index; val lk = looks[i]; val r = TextFxMore.ordered(m, i, n); val e = if (n <= 1) 0f else r / (n - 1f)
+            // its place on the heap: rows, each one shorter than the one below
+            var k = r.toInt().coerceIn(0, n - 1); var row = 0; while (k >= base - row) { k -= base - row; row++ }
+            val x = b.midX + (k - (base - row - 1) / 2f) * slot + (hash(i, 5, 71) - 0.5f) * slot * 0.25f; val y = foot - row * h * 0.62f
+            val st = e * m.p("spread") * 0.4f; val q = cl((p - st) / (0.62f - st).coerceIn(0.2f, 0.42f))
+            val home = smooth((p - 0.7f - 0.1f * e) / 0.2f); val hx = x - b.cx(g); val hy = y - g.baseline; val lean = (hash(i, 6, 71) - 0.5f) * 80f
+            lk.dx += hx * (1f - home); lk.dy += hy * (1f - home) - h * 0.5f * bump(home, 0f, 1f); lk.rot += lean * (1f - home)
+            if (leaves) lk.dy += (1f - q) * (1f - q) * (1.5f + 3f * a) * h
+            else { lk.dy -= (1f - bounceOut(q)) * (1.5f + 3f * a) * h; lk.rot += (1f - q) * 120f * (hash(i, 7, 71) - 0.5f) }
+            lk.alpha *= smooth(q * 5f)
         }
     }
 

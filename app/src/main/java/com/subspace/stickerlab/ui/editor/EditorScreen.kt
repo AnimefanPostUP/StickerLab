@@ -1301,7 +1301,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                     // six tabs: narrow, so the kinds keep room
                     PickerListHeader(
                         fxQuery.isNotBlank(), prefs.pickerColumns, columnsSetter,
-                        favorite = trying?.let { vm.triedBackground()?.let { i -> com.subspace.stickerlab.data.Favorites.bg(i) } ?: vm.triedEffectType()?.let { t -> com.subspace.stickerlab.data.Favorites.fx(t) } },
+                        favorite = trying?.let { vm.triedBackground()?.let { i -> com.subspace.stickerlab.data.Favorites.bg(com.subspace.stickerlab.data.ScreenStyles.style(i)) } ?: vm.triedEffectType()?.let { t -> com.subspace.stickerlab.data.Favorites.fx(t) } },
                         onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst,
                         extra = { VariantsButton(variantsOpen) { variantsOpen = !variantsOpen } },
                         looks = listOf(

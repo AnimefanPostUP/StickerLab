@@ -90,6 +90,16 @@ class FxVariantsTest {
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
 
+    @Test fun backgroundTilesShowOnlyTheBackground() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val i = BgStyles.indexOf("Terrazzo"); val st = BgStyles.get(i)
+        val m = VisualMod.create(ModType.BACKGROUND).copy(params = mapOf("style" to i.toFloat(), "speed" to 0f), colors = mapOf("c1" to st.colors[0], "c2" to st.colors[1], "c3" to st.colors[2]))
+        val b = StylePreviews.variant(ctx, m)!!; val s = b.width; val px = IntArray(s * s)
+        BgStyles.renderInto(px, st, s, s, s / 2f, s / 2f, s.toFloat(), 0f, 0, 0.5f, 0f, 0.5f, 0.1f, 0, st.colors[0], st.colors[1], st.colors[2])
+        val off = px.indices.count { k -> (0..2).any { q -> kotlin.math.abs(((px[k] ushr (8 * q)) and 255) - ((b.getPixel(k % s, k / s) ushr (8 * q)) and 255)) > 40 } }
+        assertTrue("$off of ${px.size} pixels are not the background's", off < px.size / 20)
+    }
+
     @Test fun typedWordsStayAcrossVariants() {
         val type = ModType.entries.first { ModSpecs.spec(it).text?.isNotEmpty() == true }
         val typed = VisualMod.create(type).copy(text = "my words")

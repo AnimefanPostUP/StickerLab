@@ -22,7 +22,7 @@
 17. ✅ **Pop Rocks** · `TEXT_POP_ROCKS` · warp — Letters twitch and jump randomly like popping candy. → TEXT_MOVES › Pop rocks
 18. ✅ **Slinky Stairs** · `TEXT_SLINKY` · warp — Letters step down in a rolling slinky motion. → TEXT_MOVES › Slinky stairs
 19. ✅ **Chain Reaction** · `TEXT_CHAIN_REACTION` · warp — One letter kicks off a chain of knocks along the word. → TEXT_MOVES › Chain reaction
-20. ✅ **Gravity Drop & Stack** · `TEXT_GRAVITY_STACK` · warp — Letters fall from above and pile up at the baseline. → was there: TEXT_DROP
+20. ✅ **Gravity Drop & Stack** · `TEXT_GRAVITY_STACK` · warp — Letters fall from above and pile up at the baseline. → TEXT_ENTER › Pile up
 
 ## Appearing and disappearing
 21. ✅ **Ink Spread In** · `TEXT_INK_SPREAD_IN` · mask — Letters bloom out of a drop of ink. → TEXT_REVEAL
@@ -34,7 +34,7 @@
 27. ✅ **Paint Roller** · `TEXT_ROLLER_IN` · mask — A roller sweeps over and fills the letters. → TEXT_REVEAL › Paint roller
 28. ✅ **Domino In** · `TEXT_DOMINO_IN` · warp — Letters tip over upright one after another. → TEXT_ENTER › Domino in
 29. ✅ **Pixel Assemble** · `TEXT_PIXEL_ASSEMBLE` · warp — Each letter builds from flying pixel blocks. → TEXT_REVEAL › Pixel blocks
-30. ✅ **Shatter Out** · `TEXT_SHATTER_OUT` · warp — Letters crack and fall as shards. → close to it, was there: TEXT_FALL_APART (whole letters, no shards)
+30. ✅ **Shatter Out** · `TEXT_SHATTER_OUT` · warp — Letters crack and fall as shards. → TEXT_ENTER › Shatter
 31. ✅ **Wind Blow Out** · `TEXT_WIND_OUT` · warp — Letters are blown away in a stream of fragments. → TEXT_ENTER › Wind blow
 32. ✅ **Vacuum Suck** · `TEXT_VACUUM` · warp — Letters are pulled into a point and vanish. → TEXT_ENTER
 33. ✅ **Blink Pop** · `TEXT_BLINK_POP` · warp — Letters blink on and off in a random sequence. → TEXT_ENTER › Blink pop

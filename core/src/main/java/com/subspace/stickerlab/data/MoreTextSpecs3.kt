@@ -17,7 +17,7 @@ object MoreTextSpecs3 {
         "Heartbeat", "Seesaw", "Elevator", "Ripple through", "Spring coil", "Zipper", "Leapfrog", "Ferris wheel", "Pop rocks",
         "Slinky stairs", "Chain reaction", "Pair orbit", "Fish swim", "Case flip", "Font ripple",
     )
-    val ENTRIES = listOf("Vacuum", "Trapdoor", "Chant build", "Peel off", "Wind blow", "Blink pop", "Word stack", "Domino in")
+    val ENTRIES = listOf("Vacuum", "Trapdoor", "Chant build", "Peel off", "Wind blow", "Blink pop", "Word stack", "Domino in", "Shatter", "Pile up")
     val REVEALS = listOf("Ink spread", "Flash print", "Burn in", "Ice over", "Sand write", "Smoke", "Paint roller", "Curtain", "Laser scribe", "Stencil spray", "Redacted", "Pixel blocks")
     val FILLS = listOf("Candy stripes", "Chrome", "Lava", "Galaxy", "Water", "Hologram", "Rust", "Pastel pulse", "Glass", "Gold foil")
     val EXTRAS = listOf("Lightning", "Shadow chase", "Underlight", "Marquee bulbs", "Bouncing ball", "Mirror word", "Depth tunnel", "Caption words")
@@ -38,7 +38,7 @@ object MoreTextSpecs3 {
             ModType.TEXT_ENTER, "Letter entrances", ModGroup.TEXT,
             listOf(ch("kind", "Entrance", ENTRIES), f("amount", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH)) + come() +
                 listOf(ch("to", "Toward", listOf("Middle", "Left", "Right", "Above", "Below")).on(0), b("reverse", "Other side").on(3, 4, 7), order()),
-            description = "Letters come in, hold and leave: sucked into a point, through a trapdoor, peeled off, blown away.",
+            description = "Letters come in, hold and leave: sucked into a point, through a trapdoor, peeled off, blown away, shattered, onto a heap.",
         ),
         ModSpec(
             ModType.TEXT_REVEAL, "Letter reveal", ModGroup.TEXT,

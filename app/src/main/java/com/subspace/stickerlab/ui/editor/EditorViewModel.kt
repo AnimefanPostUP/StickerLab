@@ -1630,15 +1630,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         com.subspace.stickerlab.ui.common.Folds.set("fx/${el.id}/${mod.id}", true)
     }
 
-    /** A Background effect of variation [style] ([com.subspace.stickerlab.anim.BgStyles]): its name and colors. */
-    internal fun backgroundMod(style: Int): VisualMod {
-        val st = com.subspace.stickerlab.anim.BgStyles.get(style)
-        return VisualMod.create(ModType.BACKGROUND).copy(
-            label = st.name,
-            params = mapOf("style" to style.toFloat()),
-            colors = mapOf("c1" to st.colors[0], "c2" to st.colors[1], "c3" to st.colors[2]),
-        )
-    }
+    /** A Background effect of variation [style] (a menu entry, see [com.subspace.stickerlab.data.ScreenStyles]): its name and colors. */
+    internal fun backgroundMod(style: Int): VisualMod = com.subspace.stickerlab.data.ScreenStyles.mod(style)
 
     /** The blend mode effects added (or tried) from the add-effect menu get; null = each effect's own. */
     val newFxBlend = MutableStateFlow<com.subspace.stickerlab.data.ModBlend?>(null)
@@ -1709,10 +1702,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun triedBackground(): Int? = _trying.value?.let { (e, w) ->
         if (w.startsWith("st:")) return@let stackTried(e, w)?.let { (t, id) ->
             _ui.value.doc.element(e)?.mods?.firstOrNull { it.id == t.modId }?.graph?.node(t.node)?.mods?.firstOrNull { it.id == id }
-                ?.takeIf { it.type == ModType.BACKGROUND }?.i("style")
+                ?.takeIf { it.type == ModType.BACKGROUND }?.let(com.subspace.stickerlab.data.ScreenStyles::entry)
         }
         if (!w.startsWith("fx:")) return@let null
-        _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.takeIf { it.type == ModType.BACKGROUND }?.i("style")
+        _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.takeIf { it.type == ModType.BACKGROUND }?.let(com.subspace.stickerlab.data.ScreenStyles::entry)
     }
 
     /** Marks [key] ([com.subspace.stickerlab.data.Favorites]) as a favorite of the add menus, or no longer; null (nothing tried): says how. */
@@ -1857,7 +1850,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = _ui.value.doc
         val made = com.subspace.stickerlab.data.FxVariants.apply(mod, to)
         // (as the effects' previews: on the sample picture, unless they are drawn on the sticker)
-        if (cachedEffectsOnly) return@withContext com.subspace.stickerlab.anim.StylePreviews.variant(ctx, made)?.asImageBitmap()
+        // (a background always alone: the sticker would hide most of it)
+        if (cachedEffectsOnly || made.type == ModType.BACKGROUND) return@withContext com.subspace.stickerlab.anim.StylePreviews.variant(ctx, made)?.asImageBitmap()
         val el = doc.element(elId) ?: return@withContext null
         val mods = if (el.mods.any { it.id == mod.id }) el.mods.map { if (it.id == mod.id) made else it } else el.mods + made
         val shown = doc.updateElement(elId) { it.copy(mods = mods) }

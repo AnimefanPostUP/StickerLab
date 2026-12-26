@@ -86,7 +86,9 @@ object FxVariants {
             timing = current.timing, offset = current.offset, screen = current.screen, label = current.label,
             blend = if (current.blend == was.blend) spec.blend else current.blend,
             clip = if (current.clip == was.clip) spec.clip else current.clip,
-            params = to.params, colors = to.colors,
+            // (a background laid over the picture stays see-through)
+            params = if (to.type == ModType.BACKGROUND && current.type == to.type && "clear" in current.params) to.params + ("clear" to current.p("clear")) else to.params,
+            colors = to.colors,
             // words the user typed stay (a bubble, a sign); the old entry's own words give way to the new one's
             text = if (spec.text != null && current.text.isNotEmpty() && current.text != was.text.orEmpty() && familyOf(current.type)?.variants?.any { it.text == current.text } != true) current.text else to.text ?: spec.text.orEmpty(),
         )
@@ -99,7 +101,7 @@ object FxVariants {
         if (m.type == ModType.BACKGROUND && to.type == m.type) {
             // set one by one in the menu, some of its settings are there as their defaults; no colors: the style's
             val st = com.subspace.stickerlab.anim.BgStyles.get(m.i("style")); val made = m.copy(params = to.params, colors = to.colors)
-            return m.spec.params.all { m.p(it.key) == made.p(it.key) } && listOf("c1", "c2", "c3").withIndex().all { (k, c) -> (m.colors[c] ?: st.colors[k]) == (to.colors[c] ?: st.colors[k]) }
+            return m.spec.params.all { it.key == "clear" || m.p(it.key) == made.p(it.key) } && listOf("c1", "c2", "c3").withIndex().all { (k, c) -> (m.colors[c] ?: st.colors[k]) == (to.colors[c] ?: st.colors[k]) }
         }
         return m.type == to.type && m.params == to.params && m.colors == to.colors
     }

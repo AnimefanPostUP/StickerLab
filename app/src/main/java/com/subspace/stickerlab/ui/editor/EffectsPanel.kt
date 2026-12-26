@@ -1063,6 +1063,7 @@ fun pageIcon(p: FxPage): ImageVector = when (p) {
     FxPage.SC_LIGHTS -> Icons.Filled.LightMode
     FxPage.SC_VIEWS -> Icons.Filled.CropFree
     FxPage.SC_SCREENS -> Icons.Filled.Smartphone
+    FxPage.SC_OVER -> Icons.Filled.Thunderstorm
     FxPage.BD_LINES -> Icons.Filled.BorderStyle
     FxPage.BD_SHAPES -> Icons.Filled.Category
     FxPage.BD_SHADES -> Icons.Filled.Contrast
@@ -1203,11 +1204,12 @@ fun AddEffectGrid(
         c to l.filter { it.type !in com.subspace.stickerlab.data.FxVariants.merged || com.subspace.stickerlab.data.Favorites.fx(it.type) in marks }
     }.filter { it.second.isNotEmpty() }
     @Composable
-    fun bgTiles(indices: List<Int>) = ColumnGrid(indices, columns) { i ->
+    fun bgTiles(indices: List<Int>) = ColumnGrid(indices, columns) { entry ->
+        val i = com.subspace.stickerlab.data.ScreenStyles.style(entry)
         val st = bs.styles[i]
         PickerTile(
-            st.name, favorite = com.subspace.stickerlab.data.Favorites.bg(i) in marks, named = look.names || bgPreviews[i] == null, preview = i == triedBg, dim = false, picture = Color(st.colors[0]),
-            onClick = { if (onTryBg == null || i == triedBg) onPickBg?.invoke(i) else onTryBg(i) },
+            st.name, favorite = com.subspace.stickerlab.data.Favorites.bg(i) in marks, named = look.names || bgPreviews[i] == null, preview = entry == triedBg, dim = false, picture = Color(st.colors[0]),
+            onClick = { if (onTryBg == null || entry == triedBg) onPickBg?.invoke(entry) else onTryBg(entry) },
             onHold = null,
         ) {
             val frames = bgPreviews[i]
@@ -1243,13 +1245,15 @@ fun AddEffectGrid(
             .map { (c, l) -> c to l.filter { hit(it.label, c.label, c.page.label, tabNames[c.tab].orEmpty(), *com.subspace.stickerlab.data.FxVariants.namesOf(it.type).toTypedArray()) } }.filter { it.second.isNotEmpty() }
         val bgHits = bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci && hit(bs.styles[it].name, bs.CATEGORIES[ci]) } }
             .filter { it.second.isNotEmpty() }
+        val overHits = overGroups().map { (t, l) -> t to l.filter { hit(t, bs.styles[com.subspace.stickerlab.data.ScreenStyles.style(it)].name, "screen space") } }.filter { it.second.isNotEmpty() }
         val favFx = liftFx(fxHits)
         val favBg = liftBg(bgHits.flatMap { it.second })
         val fx = com.subspace.stickerlab.data.Favorites.without(fxHits, favFx)
         val bgs = com.subspace.stickerlab.data.Favorites.without(bgHits, favBg)
         val at = if (favFx.isEmpty() && favBg.isEmpty()) 0 else 1
         if (nav != null) androidx.compose.runtime.SideEffect {
-            nav.groups = favoriteGroup.take(at) + fx.map { (c, _) -> found(c) to catIcon(c) } + bgs.map { (ci, _) -> bs.CATEGORIES[ci] to bgCategoryIcon(ci) }
+            nav.groups = favoriteGroup.take(at) + fx.map { (c, _) -> found(c) to catIcon(c) } + bgs.map { (ci, _) -> bs.CATEGORIES[ci] to bgCategoryIcon(ci) } +
+                overHits.mapIndexed { i, (t, _) -> t to overIcon(i) }
         }
         favoriteSection(favFx, favBg)
         fx.forEachIndexed { i, (c, specs) ->
@@ -1258,7 +1262,8 @@ fun AddEffectGrid(
         bgs.forEachIndexed { i, (ci, list) ->
             PickerSection(at + fx.size + i, bs.CATEGORIES[ci], nav) { bgTiles(list) }
         }
-        if (fxHits.isEmpty() && bgHits.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
+        overHits.forEachIndexed { i, (t, list) -> PickerSection(at + fx.size + bgs.size + i, "Screen space › $t", nav) { bgTiles(list) } }
+        if (fxHits.isEmpty() && bgHits.isEmpty() && overHits.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
         return
     }
     // tabs (icons in the title row): the normal effects, the backgrounds and the effects only a text has
@@ -1303,11 +1308,15 @@ fun AddEffectGrid(
     val favs = liftFx(listed().filter { it.first.tab == shownTab })
     val at = if (favs.isEmpty()) 0 else 1
     val groups = com.subspace.stickerlab.data.Favorites.without(inPages, favs)
-    if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = favoriteGroup.take(at) + groups.map { (c, _) -> c.label to catIcon(c) } }
+    // the background styles that go over the picture
+    val overs = if (screenTab && (allPages || pg == FxPage.SC_OVER)) overGroups() else emptyList()
+    if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = favoriteGroup.take(at) + groups.map { (c, _) -> c.label to catIcon(c) } + overs.mapIndexed { i, (t, _) -> t to overIcon(i) } }
     favoriteSection(favs, emptyList())
+    if (overs.isNotEmpty()) LaunchedEffect(Unit) { onBackgrounds() }
     groups.forEachIndexed { i, (c, specs) ->
         PickerSection(at + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
     }
+    overs.forEachIndexed { i, (t, list) -> PickerSection(at + groups.size + i, t, nav) { bgTiles(list) } }
     if (borderTab) Hint("Borders are drawn around the frame and cut off the element outside them (turn off Cut off outside to keep it). Their blend mode applies to the border itself. Tap one to try it; tap it again or ✓ to keep it.")
     else if (screenTab) Hint("Screen space effects sit on the screen, not in the scene: camera moves and zooms do not move or cut them. Tap one to try it; tap it again or ✓ to keep it.")
     else if (decalTab) Hint("Decals are drawn on or around the element (move them with the anchor). Tap one to try it; tap it again or ✓ to keep it.")
@@ -1502,6 +1511,10 @@ private fun EffectTiles(
         }
     }
 }
+
+/** The Screen space tab's background styles ([com.subspace.stickerlab.data.ScreenStyles]) as menu entries. */
+private fun overGroups() = com.subspace.stickerlab.data.ScreenStyles.GROUPS.map { (t, l) -> t to l.map { it + com.subspace.stickerlab.data.ScreenStyles.OVER } }
+private fun overIcon(i: Int) = listOf(Icons.Filled.Thunderstorm, Icons.Filled.WbSunny, Icons.Filled.BrokenImage, Icons.Filled.Celebration)[i % 4]
 
 /** The jump strip's icon of a background category ([com.subspace.stickerlab.anim.BgStyles.CATEGORIES]). */
 private fun bgCategoryIcon(i: Int): androidx.compose.ui.graphics.vector.ImageVector = when (i) {

@@ -40,7 +40,12 @@ class TextLook(
     var glow = 0f
     var glowColor = 0
     var tube = false
+    /** Broken into these pieces (null = whole), each moved on its own. */
+    var shards: List<TextShard>? = null
 }
+
+/** The part of a letter within [cut], moved by [dx] / [dy] and turned by [rot] around [cx] / [cy] (reference units). */
+class TextShard(val cut: android.graphics.Path, val cx: Float, val cy: Float, val dx: Float, val dy: Float, val rot: Float)
 
 /** What the text effects draw besides the letters. */
 class TextDeco {

@@ -557,7 +557,13 @@ object TextFx {
             val blur = lk.blur
             if (blur > 0.5f) paint.maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL)
             val (txt, x) = glyphText(g, lk)
-            if (lk.slice != 0f) {
+            val shards = lk.shards
+            if (shards != null) {
+                for (s in shards) {
+                    c.save(); c.translate(s.dx, s.dy); c.rotate(s.rot, s.cx, s.cy); c.clipPath(s.cut)
+                    c.drawText(txt, x, g.baseline, paint); c.restore()
+                }
+            } else if (lk.slice != 0f) {
                 // the top half moved aside, the bottom half in place
                 val cut = g.baseline - l.ascent * 0.45f
                 c.save(); c.clipRect(x - l.glyphH, cut - l.glyphH * 2, x + g.width + l.glyphH, cut)

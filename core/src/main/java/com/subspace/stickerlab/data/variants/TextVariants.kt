@@ -115,6 +115,8 @@ internal val textVariants: List<FxFamily> = listOf(
         v("Blink pop", TEXT_ENTER, "kind" to 5),
         v("Word stack", TEXT_ENTER, "kind" to 6),
         v("Domino in", TEXT_ENTER, "kind" to 7),
+        v("Shatter", TEXT_ENTER, "kind" to 8),
+        v("Pile up", TEXT_ENTER, "kind" to 9),
     ),
     family(
         TEXT_REVEAL,

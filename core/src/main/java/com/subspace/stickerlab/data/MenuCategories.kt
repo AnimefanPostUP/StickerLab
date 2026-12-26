@@ -123,6 +123,8 @@ enum class FxPage(val label: String, val tab: Int, val short: String = label) {
     SC_LIGHTS("Lights", FxTab.SCREEN),
     SC_VIEWS("Views", FxTab.SCREEN),
     SC_SCREENS("Screens & HUDs", FxTab.SCREEN, "HUD"),
+    /** Background styles laid over the picture ([ScreenStyles]). */
+    SC_OVER("Weather & overlays", FxTab.SCREEN, "Over"),
 
     // Borders tab
     BD_LINES("Lines", FxTab.BORDERS),

@@ -310,11 +310,12 @@ object StylePreviews {
 
     /**
      * One frame of effect [mod] as the menu's previews show effects: on the sample sticker (a
-     * text effect on the sample text).
+     * text effect on the sample text); a background alone, with nothing in front of it.
      */
     fun variant(ctx: Context, mod: VisualMod): Bitmap? = runCatching {
-        val el = if (mod.type.isText) sampleText else effectElement(effectBase(logoElement), mod.type)
-        val src = if (mod.type.isText) noImages else logoSource(ctx)
+        val el = if (mod.type == ModType.BACKGROUND) Element(id = "fxthumbbg", name = "Background", kind = ElementKind.BACKGROUND)
+        else if (mod.type.isText) sampleText else effectElement(effectBase(logoElement), mod.type)
+        val src = if (mod.type.isText || mod.type == ModType.BACKGROUND) noImages else logoSource(ctx)
         renderer(ctx).render(src, AnimDoc(version = 2, elements = listOf(el.copy(mods = listOf(mod)))), FRAMES / 3, FRAMES)
     }.getOrNull()
 
