@@ -23,4 +23,6 @@ A ✅ before an entry marks an idea that is built (in `anim/ext/`, with its GPU 
 variant of an effect several ideas share (no variant: the effect as it is added); "was there": an older effect already did it. Ideas
 07 and 08 are the Text effects and the Background effect's styles.
 
+[09-extend.md](09-extend.md) is a different list: 30 effects that are there already and what could be added to them.
+
 Ideas are sketches. Some will need a smaller scope or a merge with a near neighbor once built.
