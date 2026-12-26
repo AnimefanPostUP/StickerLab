@@ -281,7 +281,13 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
                 Column(
                     Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
                         .background(if (trashHot) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.errorContainer)
-                        .onGloballyPositioned { trashC = it },
+                        .onGloballyPositioned { trashC = it }
+                        // a tap deletes the picked joint (the ends stay)
+                        .clickable(enabled = (sel - 1) in inner.indices) {
+                            val at = sel - 1
+                            sel = -1
+                            set(cur.filterIndexed { i, _ -> i != at }, false, curTypes.filterIndexed { i, _ -> i != at })
+                        },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(Icons.Filled.Delete, "Trash", Modifier.size(16.dp), tint = tint)

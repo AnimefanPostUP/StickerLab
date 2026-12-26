@@ -134,6 +134,7 @@ fun CurveEditor(
                     onTrashBounds = { trashRoot = it },
                     onGhost = { ghost = it },
                     onDrop = { pos -> pointAt(pos)?.let { p -> val next = (cur.points + p).sortedBy { it.x }; sel = next.indexOf(p); change(cur.copy(points = next), false) } },
+                    onDelete = if (sel !in curve.points.indices) null else ({ val at = sel; sel = -1; change(cur.copy(points = cur.points.filterIndexed { i, _ -> i != at }), false) }),
                 )
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -278,9 +279,19 @@ internal fun CurveOptions(
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Falloff", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
         Box {
-            CurveChip(CurveShapes.FALLOFFS.getOrElse(falloff) { "?" } + " ▾", on = false) { open = true }
+            Row(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .clickable { open = true }.padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FallIcon(falloff)
+                Text(CurveShapes.FALLOFFS.getOrElse(falloff) { "?" } + " ▾", fontSize = 11.sp, maxLines = 1)
+            }
             DropdownMenu(open, { open = false }) {
-                for (i in falloffs) DropdownMenuItem(text = { Text(CurveShapes.FALLOFFS[i], fontSize = 13.sp) }, onClick = { open = false; onFalloff(i) })
+                for (i in falloffs) DropdownMenuItem(
+                    text = { Text(CurveShapes.FALLOFFS[i], fontSize = 13.sp) }, leadingIcon = { FallIcon(i, Modifier.size(36.dp, 26.dp)) },
+                    onClick = { open = false; onFalloff(i) },
+                )
             }
         }
         Spacer(Modifier.weight(1f))
@@ -302,16 +313,23 @@ internal fun FallSides(left: Int?, onLeft: (Int) -> Unit, right: Int?, onRight: 
 private fun FallSide(title: String, fall: Int?, onFall: (Int) -> Unit, modifier: Modifier) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        Text(
-            title + if (fall == null) "" else ": " + CurveShapes.FALLOFFS.getOrElse(fall) { "as curve" } + " ▾", fontSize = 11.sp, maxLines = 1,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (fall == null) 0.35f else 1f),
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .clickable(enabled = fall != null) { open = true }.padding(horizontal = 6.dp, vertical = 5.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable(enabled = fall != null) { open = true }.padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            if (fall != null && fall >= 0) FallIcon(fall, Modifier.padding(end = 4.dp).size(20.dp, 14.dp))
+            Text(
+                title + if (fall == null) "" else ": " + CurveShapes.FALLOFFS.getOrElse(fall) { "as curve" } + " ▾", fontSize = 11.sp, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (fall == null) 0.35f else 1f),
+            )
+        }
         DropdownMenu(open, { open = false }) {
             DropdownMenuItem(text = { Text("As curve", fontSize = 13.sp) }, onClick = { open = false; onFall(-1) })
-            CurveShapes.FALLOFFS.forEachIndexed { i, l -> DropdownMenuItem(text = { Text(l, fontSize = 13.sp) }, onClick = { open = false; onFall(i) }) }
+            CurveShapes.FALLOFFS.forEachIndexed { i, l ->
+                DropdownMenuItem(text = { Text(l, fontSize = 13.sp) }, leadingIcon = { FallIcon(i, Modifier.size(36.dp, 26.dp)) }, onClick = { open = false; onFall(i) })
+            }
         }
     }
 }
@@ -442,6 +460,8 @@ internal fun JointTrashColumn(
     onTrashBounds: (Rect) -> Unit,
     onGhost: (Offset?) -> Unit,
     onDrop: (Offset) -> Unit,
+    /** Set = a joint is picked: tapping the trash deletes it. */
+    onDelete: (() -> Unit)? = null,
 ) {
     val ghost by rememberUpdatedState(onGhost)
     val drop by rememberUpdatedState(onDrop)
@@ -468,12 +488,33 @@ internal fun JointTrashColumn(
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp))
                 .background(if (trashHot) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.errorContainer)
-                .onGloballyPositioned { onTrashBounds(it.boundsInRoot()) },
+                .onGloballyPositioned { onTrashBounds(it.boundsInRoot()) }
+                .clickable(enabled = onDelete != null) { onDelete?.invoke() },
         ) {
             val tint = if (trashHot) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer
             Icon(Icons.Filled.Delete, "Trash", Modifier.size(20.dp), tint = tint)
             Text("Trash", fontSize = 10.sp, color = tint)
         }
+    }
+}
+
+/** A tiny picture of falloff [f] ([CurveShapes.FALLOFFS]): the way from one joint (left, low) to the next. */
+@Composable
+internal fun FallIcon(f: Int, modifier: Modifier = Modifier.size(22.dp, 16.dp), color: Color = MaterialTheme.colorScheme.primary) {
+    Canvas(modifier) {
+        val pad = 2.dp.toPx()
+        fun at(x: Float, y: Float) = Offset(pad + x * (size.width - 2 * pad), pad + (1f - y) * (size.height - 2 * pad))
+        // Smooth runs through its neighbors: shown with a joint in the middle
+        val smooth = if (f == CurveShapes.SMOOTH) TimeCurve(listOf(CurvePoint(0.35f, 0.72f))) else null
+        val path = Path()
+        for (i in 0..24) {
+            val x = i / 24f
+            val y = smooth?.eval(x) ?: if (f == CurveShapes.CONSTANT) (if (i == 24) 1f else 0f) else CurveShapes.ease(f, x)
+            val p = at(x, y)
+            if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+        }
+        drawPath(path, color, style = Stroke(1.5.dp.toPx()))
+        for (o in listOfNotNull(at(0f, 0f), at(1f, 1f), if (smooth != null) at(0.35f, 0.72f) else null)) drawCircle(color, 1.8.dp.toPx(), o)
     }
 }
 

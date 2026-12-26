@@ -1352,12 +1352,28 @@ private fun PropRow(n: GNode, p: Prop, ed: NodeEd) {
             p.options.isNotEmpty() -> {
                 var open by remember { mutableStateOf(false) }
                 Box(Modifier.weight(1f)) {
-                    Text(
+                    // falloffs are picked by their pictures
+                    val falls = p.options == com.subspace.stickerlab.data.CurveShapes.FALLOFFS
+                    if (falls) Row(
+                        Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FallIcon(v)
+                        Text(p.options.getOrElse(v) { "?" } + " ▾", fontSize = 11.sp, maxLines = 1)
+                    }
+                    if (falls) androidx.compose.material3.DropdownMenu(open, { open = false }) {
+                        p.options.forEachIndexed { i, l ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(l, fontSize = 13.sp) }, leadingIcon = { FallIcon(i, Modifier.size(36.dp, 26.dp)) },
+                                onClick = { open = false; setParam(key, i.toFloat(), false) },
+                            )
+                        }
+                    }
+                    if (!falls) Text(
                         p.options.getOrElse(v) { "?" } + " ▾", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth().clip(nodeCorners(4f)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .clickable { open = true }.padding(horizontal = 6.dp, vertical = 3.dp),
                     )
-                    DropdownMenu(open, { open = false }) {
+                    if (!falls) DropdownMenu(open, { open = false }) {
                         Text(p.label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                         p.options.forEachIndexed { i, o ->
                             DropdownMenuItem(

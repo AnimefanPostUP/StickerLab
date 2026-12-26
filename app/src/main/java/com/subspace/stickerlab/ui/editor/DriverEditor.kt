@@ -233,6 +233,8 @@ fun ValueCurveGraph(
                     onTrashBounds = { trashRoot = it },
                     onGhost = { ghost = it },
                     onDrop = { pos -> pointAt(pos)?.let { p -> val next = (cur + p).sortedBy { it.x }; sel = next.indexOf(p); change(next, false) } },
+                    // (one joint always stays)
+                    onDelete = if (sel !in points.indices || points.size < 2) null else ({ val at = sel; sel = -1; change(cur.filterIndexed { i, _ -> i != at }, false) }),
                 )
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
