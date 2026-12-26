@@ -290,6 +290,11 @@ object TextFx {
         }
     }
 
+    /** [s] as a paint over its box (its edges go on outside). */
+    private fun sheetShader(s: TextSheet) = android.graphics.BitmapShader(s.bmp, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP).apply {
+        setLocalMatrix(android.graphics.Matrix().apply { setRectToRect(android.graphics.RectF(0f, 0f, s.bmp.width.toFloat(), s.bmp.height.toFloat()), s.box, android.graphics.Matrix.ScaleToFit.FILL) })
+    }
+
     /** Draws [l]'s letters at loop time [t] with the text effects [mods] into [c] (picture pixels). */
     fun draw(c: Canvas, l: TextPictures.TextLayout, mods: List<VisualMod>, t: Float) {
         val n = l.glyphs.size
@@ -552,7 +557,13 @@ object TextFx {
             val blur = lk.blur
             if (blur > 0.5f) paint.maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL)
             val (txt, x) = glyphText(g, lk)
-            if (lk.slice != 0f) {
+            val shards = lk.shards
+            if (shards != null) {
+                for (s in shards) {
+                    c.save(); c.translate(s.dx, s.dy); c.rotate(s.rot, s.cx, s.cy); c.clipPath(s.cut)
+                    c.drawText(txt, x, g.baseline, paint); c.restore()
+                }
+            } else if (lk.slice != 0f) {
                 // the top half moved aside, the bottom half in place
                 val cut = g.baseline - l.ascent * 0.45f
                 c.save(); c.clipRect(x - l.glyphH, cut - l.glyphH * 2, x + g.width + l.glyphH, cut)
@@ -565,6 +576,22 @@ object TextFx {
             c.restore()
         }
         fun visible(lk: TextLook) = lk.shown && lk.alpha > 0f
+        // what is added behind the letters, and copies of the whole text
+        paint.style = Paint.Style.FILL
+        val placeAt = { g: TextPictures.Glyph -> place(g, looks[g.index]) }
+        for (d in deco.under) d.draw(c, paint, placeAt)
+        for (cp in deco.copies) {
+            c.save(); c.concat(cp.m); paint.style = Paint.Style.FILL
+            for (g in l.glyphs) {
+                val lk = looks[g.index]
+                if (!visible(lk)) continue
+                face(lk); paint.color = if (cp.color != 0) cp.color else lk.color ?: t0.colorArgb
+                val keep = lk.alpha; lk.alpha *= cp.alpha; letter(g, lk); lk.alpha = keep
+            }
+            c.restore()
+        }
+        val sheeted = deco.mask != null || deco.tint != null
+        if (sheeted) c.saveLayer(null, null)
         // paper scraps behind (ransom note)
         paint.style = Paint.Style.FILL
         for (g in l.glyphs) {
@@ -687,7 +714,9 @@ object TextFx {
                 continue
             }
             paint.color = col
+            deco.fill?.let { paint.shader = sheetShader(it) }
             letter(g, lk)
+            paint.shader = null
             if (lk.fillFrac > 0f) {
                 // karaoke: the sung part in its color
                 c.save()
@@ -699,6 +728,15 @@ object TextFx {
             }
         }
         paint.typeface = baseFace
+        if (sheeted) {
+            for ((sh, mode) in listOf(deco.tint to android.graphics.PorterDuff.Mode.SRC_ATOP, deco.mask to android.graphics.PorterDuff.Mode.DST_IN)) {
+                sh ?: continue
+                c.drawPaint(Paint(Paint.FILTER_BITMAP_FLAG).apply { shader = sheetShader(sh); xfermode = android.graphics.PorterDuffXfermode(mode) })
+            }
+            c.restore()
+        }
+        paint.style = Paint.Style.FILL
+        for (d in deco.over) { d.draw(c, paint, placeAt); paint.style = Paint.Style.FILL }
         // drips under melting letters
         for ((k, d) in deco.drips.withIndex()) {
             paint.style = Paint.Style.FILL; paint.color = deco.dripColors[k]

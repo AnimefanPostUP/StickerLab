@@ -142,6 +142,8 @@ data class Overlay(
     /** The selected element's path as it moves along it (a polyline), and its curve handles (point → handle). */
     val pathLine: List<Pair<Float, Float>> = emptyList(),
     val handleLines: List<Pair<Pair<Float, Float>, Pair<Float, Float>>> = emptyList(),
+    /** The selected element's force fields: their reach and the way they blow (polylines). */
+    val fieldLines: List<List<Pair<Float, Float>>> = emptyList(),
 )
 
 /** An Empty on the preview: origin ([x], [y]) and the ends of its local X / Y axes. */
@@ -895,7 +897,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ),
             )
             el.kind.draws -> listOf(base)
-            el.kind == ElementKind.FAKE_MOTION || el.kind == ElementKind.FAKE_TIME || el.kind == ElementKind.CAMERA -> return null
+            el.kind == ElementKind.FAKE_MOTION || el.kind == ElementKind.FAKE_TIME || el.kind == ElementKind.CAMERA || el.kind == ElementKind.FORCE_FIELD -> return null
             // containers: with everything inside them, where it sits in the frame
             else -> {
                 val inside = doc.elements.filter { it.id != el.id && doc.isInside(it.id, el.id) }
@@ -1225,24 +1227,24 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         select(el.id)
     }
 
-    fun addParticles(preset: String? = null) {
-        val values = ParticleSpecs.PRESETS.firstOrNull { it.first == preset }?.second ?: emptyMap()
-        val colors = ParticleSpecs.PRESET_COLORS[preset]?.let { (a, b) -> mapOf("a" to a, "b" to b) } ?: emptyMap()
-        insertElement(
-            Element(
-                id = Ids.new("px"), name = preset ?: "Particles", kind = ElementKind.PARTICLES,
-                transform = Transform(x = 0.5f, y = if (values["direction"]?.let { it > 0 } == true) 0.05f else 0.6f),
-                particles = values, particleColors = colors,
-                motion = MotionSettings(),
-            ),
-        )
-    }
-
     /** Empty placeholder: position / rotation / scale / motion for its children, no picture. */
     fun addGroup() = insertElement(Element(id = Ids.new("gr"), name = "Empty", kind = ElementKind.GROUP))
 
     /** A Fake motion container ([ElementKind.FAKE_MOTION]): its motion is felt by its content, which stays in place. */
     fun addFakeMotion() = insertElement(Element(id = Ids.new("fm"), name = "Fake motion", kind = ElementKind.FAKE_MOTION))
+
+    /** A force field of [kind] standing in the hierarchy ([ElementKind.FORCE_FIELD]): it moves the particles of the whole scene. */
+    fun addFieldElement(kind: Int) {
+        val wind = kind == com.subspace.stickerlab.data.ForceFields.WIND
+        insertElement(Element(
+            id = Ids.new("fo"), name = com.subspace.stickerlab.data.ForceFields.KINDS.getOrElse(kind) { "Force field" }, kind = ElementKind.FORCE_FIELD,
+            forceFields = listOf(com.subspace.stickerlab.data.ForceField(
+                kind = kind, strength = if (kind == com.subspace.stickerlab.data.ForceFields.TURBULENCE) 0.3f else 0.5f,
+                // wind blows evenly over the whole frame, the others around their place
+                radius = if (wind) 1.5f else 0.6f, falloff = if (wind) 2 else 1,
+            )),
+        ))
+    }
 
     /** A Fake time container ([ElementKind.FAKE_TIME]): its content (or, [global], the whole scene) runs on its time curve. */
     fun addFakeTime(global: Boolean = false) = insertElement(
@@ -1628,15 +1630,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         com.subspace.stickerlab.ui.common.Folds.set("fx/${el.id}/${mod.id}", true)
     }
 
-    /** A Background effect of variation [style] ([com.subspace.stickerlab.anim.BgStyles]): its name and colors. */
-    internal fun backgroundMod(style: Int): VisualMod {
-        val st = com.subspace.stickerlab.anim.BgStyles.get(style)
-        return VisualMod.create(ModType.BACKGROUND).copy(
-            label = st.name,
-            params = mapOf("style" to style.toFloat()),
-            colors = mapOf("c1" to st.colors[0], "c2" to st.colors[1], "c3" to st.colors[2]),
-        )
-    }
+    /** A Background effect of variation [style] (a menu entry, see [com.subspace.stickerlab.data.ScreenStyles]): its name and colors. */
+    internal fun backgroundMod(style: Int): VisualMod = com.subspace.stickerlab.data.ScreenStyles.mod(style)
 
     /** The blend mode effects added (or tried) from the add-effect menu get; null = each effect's own. */
     val newFxBlend = MutableStateFlow<com.subspace.stickerlab.data.ModBlend?>(null)
@@ -1707,10 +1702,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun triedBackground(): Int? = _trying.value?.let { (e, w) ->
         if (w.startsWith("st:")) return@let stackTried(e, w)?.let { (t, id) ->
             _ui.value.doc.element(e)?.mods?.firstOrNull { it.id == t.modId }?.graph?.node(t.node)?.mods?.firstOrNull { it.id == id }
-                ?.takeIf { it.type == ModType.BACKGROUND }?.i("style")
+                ?.takeIf { it.type == ModType.BACKGROUND }?.let(com.subspace.stickerlab.data.ScreenStyles::entry)
         }
         if (!w.startsWith("fx:")) return@let null
-        _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.takeIf { it.type == ModType.BACKGROUND }?.i("style")
+        _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.takeIf { it.type == ModType.BACKGROUND }?.let(com.subspace.stickerlab.data.ScreenStyles::entry)
     }
 
     /** Marks [key] ([com.subspace.stickerlab.data.Favorites]) as a favorite of the add menus, or no longer; null (nothing tried): says how. */
@@ -1758,6 +1753,73 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun openShapeMenu(tab: Int) { _shapeMenu.value = tab }
     fun closeShapeMenu() { _shapeMenu.value = null }
 
+    // ---- the menu of new particle systems ---------------------------------------------------
+
+    private val _particleMenu = MutableStateFlow(false)
+    val particleMenu: StateFlow<Boolean> = _particleMenu.asStateFlow()
+    fun openParticleMenu() { discardTry(); particleInto = null; _particleMenu.value = true }
+
+    /** Set: the menu changes this system (as it was when the menu opened) instead of adding one. */
+    var particleInto: Element? = null
+        private set
+    /** The same menu for the selected particle system: what is picked replaces its settings. */
+    fun openParticleMenuFor(el: Element) { discardTry(); particleInto = _ui.value.doc.element(el.id) ?: return; _particleMenu.value = true }
+    /** Closes it; the system tried stays ([keep]) or is taken out again. */
+    fun closeParticleMenu(keep: Boolean) {
+        if (triedParticles() != null) { if (keep) keepTry() else discardTry() }
+        _particleMenu.value = false
+    }
+
+    private class ParticleTry(val name: String, val selected: String?, val folded: Boolean)
+    /** The particle system being tried: its name in the menu, what was selected before it and if that was a folded folder. */
+    private var particleTry: ParticleTry? = null
+
+    /** The ready-made particle system being tried (null = none). */
+    fun triedParticles(): String? = particleTry?.name?.takeIf { _trying.value?.second?.let { it.startsWith("px:") || it.startsWith("pr:") } == true }
+
+    /**
+     * Ready-made particle system [name] added under the selected element for a look (the previous one tried goes), or its
+     * settings put on the system the menu was opened for ([particleInto]).
+     */
+    fun tryParticles(name: String) {
+        discardTry()
+        particleInto?.let { was ->
+            val from = com.subspace.stickerlab.data.ParticlePresets.element(name, was.id)
+            particleTry = ParticleTry(name, was.id, false)
+            update { d -> d.updateElement(was.id) { com.subspace.stickerlab.data.ParticlePresets.onto(it, from) } }
+            _playing.value = true
+            _trying.value = was.id to "pr:$name"
+            return
+        }
+        val sel = _ui.value.selected
+        val el = com.subspace.stickerlab.data.ParticlePresets.element(name, Ids.new("px"))
+        particleTry = ParticleTry(name, sel?.id, sel?.collapsed == true)
+        update { d -> com.subspace.stickerlab.data.NewElements.under(d, el, sel?.id) }
+        select(el.id)
+        _playing.value = true
+        _trying.value = el.id to "px:$name"
+    }
+
+    private val _particleThumbs = MutableStateFlow<Map<String, com.subspace.stickerlab.anim.FrameStrip>>(emptyMap())
+    /** Live previews of the ready-made particle systems, by name. */
+    val particleThumbs: StateFlow<Map<String, com.subspace.stickerlab.anim.FrameStrip>> = _particleThumbs.asStateFlow()
+    private var particleThumbJob: Job? = null
+
+    fun requestParticleThumbs() {
+        val names = com.subspace.stickerlab.data.ParticlePresets.names
+        if (_particleThumbs.value.size == names.size || particleThumbJob?.isActive == true) return
+        particleThumbJob = viewModelScope.launch(Dispatchers.Default) {
+            for (n in names) {
+                if (n in _particleThumbs.value) continue
+                kotlinx.coroutines.yield()
+                val frames = com.subspace.stickerlab.anim.StylePreviews.particles(ctx, n) ?: continue
+                _particleThumbs.update { it + (n to frames) }
+            }
+        }
+    }
+
+    fun releaseParticleThumbs() { particleThumbJob?.cancel(); _particleThumbs.value = emptyMap() }
+
     private val _trying = MutableStateFlow<Pair<String, String>?>(null)
     val trying: StateFlow<Pair<String, String>?> = _trying.asStateFlow()
 
@@ -1788,7 +1850,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = _ui.value.doc
         val made = com.subspace.stickerlab.data.FxVariants.apply(mod, to)
         // (as the effects' previews: on the sample picture, unless they are drawn on the sticker)
-        if (cachedEffectsOnly) return@withContext com.subspace.stickerlab.anim.StylePreviews.variant(ctx, made)?.asImageBitmap()
+        // (a background always alone: the sticker would hide most of it)
+        if (cachedEffectsOnly || made.type == ModType.BACKGROUND) return@withContext com.subspace.stickerlab.anim.StylePreviews.variant(ctx, made)?.asImageBitmap()
         val el = doc.element(elId) ?: return@withContext null
         val mods = if (el.mods.any { it.id == mod.id }) el.mods.map { if (it.id == mod.id) made else it } else el.mods + made
         val shown = doc.updateElement(elId) { it.copy(mods = mods) }
@@ -1888,6 +1951,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         depthBefore = null
         com.subspace.stickerlab.anim.CpuTry.target = null
         commit()
+        if (t.second.startsWith("px:") || t.second.startsWith("pr:")) { particleTry = null; return }
         if (t.second.startsWith("st:")) return
         if (t.second.startsWith("fx:")) com.subspace.stickerlab.ui.common.Folds.set("fx/${t.first}/${t.second.removePrefix("fx:")}", true)
         else com.subspace.stickerlab.ui.common.Folds.set("mo/${t.first}/${t.second.removePrefix("mo:")}", true)
@@ -1898,6 +1962,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val (elId, what) = _trying.value ?: return
         _trying.value = null
         com.subspace.stickerlab.anim.CpuTry.target = null
+        if (what.startsWith("pr:")) {
+            particleTry = null
+            particleInto?.let { was -> update { d -> d.updateElement(elId) { it.copy(particles = was.particles, particleColors = was.particleColors, forceFields = was.forceFields) } } }
+            return
+        }
+        if (what.startsWith("px:")) {
+            val was = particleTry
+            particleTry = null
+            update { d ->
+                val rest = d.copy(elements = d.elements.filter { it.id != elId })
+                if (was?.folded == true && was.selected != null) rest.updateElement(was.selected) { it.copy(collapsed = true) } else rest
+            }
+            select(was?.selected)
+            return
+        }
         stackTried(elId, what)?.let { (t, id) -> update(stackEdit(t) { l -> l.filter { it.id != id } }); return }
         update { d ->
             d.updateElement(elId) { e ->
@@ -4106,6 +4185,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             parentLine = o.parentLine.map(sel),
             pathLine = o.pathLine.map(sel),
             handleLines = o.handleLines.map { (a, b) -> sel(a) to sel(b) },
+            fieldLines = o.fieldLines.map { it.map(sel) },
             // the rig tool works without the camera
             rig = null,
         )
@@ -4235,7 +4315,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val s = size.toFloat()
         val sel = u.selected
         val corners = sel?.let { el ->
-            if (el.kind == ElementKind.GROUP || el.kind == ElementKind.FX_BUNDLE || el.kind == ElementKind.FAKE_MOTION) return@let emptyList<Pair<Float, Float>>()
+            if (el.kind == ElementKind.GROUP || el.kind == ElementKind.FX_BUNDLE || el.kind == ElementKind.FAKE_MOTION || el.kind == ElementKind.FORCE_FIELD) return@let emptyList<Pair<Float, Float>>()
             if (el.kind.folderLike) {
                 // a folder: the box around everything inside it
                 val r = android.graphics.RectF()
@@ -4249,7 +4329,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }.orEmpty()
         val center = sel?.takeIf { it.kind.hasSpace }?.let { ev.center(it.id) }?.let { it.x / s to it.y / s }
         val axis = s * 0.06f
-        val empties = doc.elements.filter { (it.kind == ElementKind.GROUP || it.kind == ElementKind.FX_BUNDLE || it.kind == ElementKind.FAKE_MOTION) && doc.shown(it) }.mapNotNull { e ->
+        val empties = doc.elements.filter { (it.kind == ElementKind.GROUP || it.kind == ElementKind.FX_BUNDLE || it.kind == ElementKind.FAKE_MOTION || it.kind == ElementKind.FORCE_FIELD) && doc.shown(it) }.mapNotNull { e ->
             val st = ev.state(e.id) ?: return@mapNotNull null
             // a Fake motion container's cross shows the motion its content feels
             val wm = if (e.kind == ElementKind.FAKE_MOTION) st.felt else st.world
@@ -4300,6 +4380,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val id = "${sel.id}/${f.id}"
             AnchorMark("ff:$id", com.subspace.stickerlab.data.ForceFields.KINDS.getOrElse(f.kind) { "Field" }, p.x / s, p.y / s, 0xFF26C6DA.toInt(), u.placing?.kind == Placing.Kind.FIELD && u.placing.id == id)
         }.orEmpty()
+        // how far they reach (a ring), and the way a Wind blows (a line from its center)
+        val fieldRings = sel?.forceFields?.filter { it.on }?.flatMap { f ->
+            val w = ev.state(sel.id)?.world ?: return@flatMap emptyList()
+            fun at(a: Double, r: Float) = MatrixMath.map(w, (f.x + kotlin.math.cos(a).toFloat() * r) * s, (f.y + kotlin.math.sin(a).toFloat() * r) * s).let { it.x / s to it.y / s }
+            val ring = (0..48).map { at(it * Math.PI / 24, f.radius) }
+            if (f.kind != com.subspace.stickerlab.data.ForceFields.WIND) return@flatMap listOf(ring)
+            val a = Math.toRadians(f.angle.toDouble())
+            val l = 0.16f
+            listOf(ring, listOf(at(a, 0f), at(a, l), at(a + 0.25, l * 0.75f), at(a, l), at(a - 0.25, l * 0.75f)))
+        }.orEmpty()
         val ownMarks = pathMarks + handleMarks + listOfNotNull(pivotMark) + fieldMarks
         val box = transformed(u)?.let { el ->
             val w = ev.state(el.id)?.world ?: return@let null
@@ -4308,7 +4398,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val c4 = corners.takeIf { it.size == 4 } ?: listOf(-k to -k, k to -k, k to k, -k to k).map { (x, y) -> MatrixMath.map(w, x, y).let { it.x / s to it.y / s } }
             BoxMark(c4, pivotMark?.let { it.x to it.y } ?: center ?: MatrixMath.map(w, 0f, 0f).let { it.x / s to it.y / s })
         }
-        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, box = box, pivots = ownMarks, empties = empties, parentLine = parentLine, pathLine = pathLine, handleLines = handleLines)
+        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, box = box, pivots = ownMarks, empties = empties, parentLine = parentLine, pathLine = pathLine, handleLines = handleLines, fieldLines = fieldRings)
         val marks = doc.anchors.mapNotNull { a ->
             ev.anchorWorld(a.id)?.let { AnchorMark(a.id, a.name, it.x / s, it.y / s, a.colorArgb, a.id == u.selectedAnchorId) }
         }
@@ -4320,7 +4410,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ev.refWorld(el, ref)?.let { AnchorMark(path, Props.label(doc, path).substringAfter("› ").substringBeforeLast(" › Anchor"), it.x / s, it.y / s, 0xFF00B0FF.toInt(), u.placing?.id == path) }
             }
         }.orEmpty()
-        return Overlay(marks, corners, center, box, pivots + ownMarks, empties, parentLine, pathLine = pathLine, handleLines = handleLines)
+        return Overlay(marks, corners, center, box, pivots + ownMarks, empties, parentLine, pathLine = pathLine, handleLines = handleLines, fieldLines = fieldRings)
     }
 
     // ---- preset thumbnails ----------------------------------------------------------------

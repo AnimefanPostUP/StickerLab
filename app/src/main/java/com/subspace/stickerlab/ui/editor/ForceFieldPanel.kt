@@ -38,6 +38,7 @@ import com.subspace.stickerlab.data.ForceField
 import com.subspace.stickerlab.data.ForceFields
 import com.subspace.stickerlab.ui.common.ChoiceBar
 import com.subspace.stickerlab.ui.common.CompactSlider
+import com.subspace.stickerlab.ui.common.CompactToggle
 
 /**
  * The force fields of [el] (Particles: what its particles fly through; Bones: what the floppy bones lean into): a list
@@ -95,4 +96,46 @@ fun ColumnScope.ForceFieldSection(el: Element, vm: EditorViewModel, what: String
         }
     }
     if (el.forceFields.isEmpty()) Hint("No fields yet: add one above.")
+}
+
+/** A Force field element ([com.subspace.stickerlab.data.ElementKind.FORCE_FIELD]): what it reaches, and its fields. */
+@Composable
+fun ColumnScope.FieldElementSection(el: Element, doc: com.subspace.stickerlab.data.AnimDoc, vm: EditorViewModel) {
+    CompactToggle("Only what is inside its parent (off: the whole scene)", el.fieldLocal) { v -> vm.editSel { it.copy(fieldLocal = v) } }
+    val hit = doc.elements.filter { it.kind == com.subspace.stickerlab.data.ElementKind.PARTICLES && el in com.subspace.stickerlab.anim.SceneFields.reaching(doc, it) }
+    Hint(
+        when {
+            !el.visible -> "Hidden: it moves nothing."
+            hit.isEmpty() -> "It reaches no particle system yet: add one to the scene."
+            else -> "Moves the particles of " + hit.joinToString(", ") { p ->
+                val k = p.particle("fieldPull")
+                p.name.ifBlank { "Particles" } + if (k != 1f) " (×%.2f)".format(k) else ""
+            } + ". How much each one feels it: its Movement › Fields."
+        },
+    )
+    ForceFieldSection(el, vm, "of this element act on the scene's particle systems")
+}
+
+/**
+ * On a particle system ([el]): how much the hierarchy's force fields move it ([amount] = the slider),
+ * and which ones reach it; a tap on one selects it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ColumnScope.SceneFieldList(el: Element, doc: com.subspace.stickerlab.data.AnimDoc, vm: EditorViewModel, amount: @Composable () -> Unit) {
+    amount()
+    val fields = com.subspace.stickerlab.anim.SceneFields.reaching(doc, el)
+    if (fields.isEmpty()) {
+        Hint("No Force field in the hierarchy reaches this system. Add one with + › Force field: it moves every particle system of the scene.")
+        return
+    }
+    Hint("Force fields of the hierarchy: 1 = as they are, 0 = this system ignores them, below 0 = the other way round.")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        fields.forEach { f ->
+            FilterChip(
+                false, { vm.select(f.id) }, label = { Text(f.name.ifBlank { "Force field" }, fontSize = 11.sp, maxLines = 1) },
+                leadingIcon = { Icon(fieldIcon(f.forceFields.first().kind), null, Modifier.size(14.dp)) }, modifier = Modifier.height(28.dp),
+            )
+        }
+    }
 }

@@ -12,8 +12,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -112,6 +114,8 @@ internal class NodeLayout(
     val wired: Set<String> = emptySet(),
     /** Every number a one-bar row, its name and value inside ([SliderLook]); else rows of name over track, and the bank. */
     val compact: Boolean = SliderLook.compact,
+    /** The Mask node: where its mask is from. */
+    val from: Int = 0,
 ) {
     /** A junction (Reroute: a dot) or a Jump (a one-row pill): its sockets at its middle height. */
     val pill = n.type == NodeLib.REROUTE || n.type == NodeGraph.JUMP_IN || n.type == NodeGraph.JUMP_OUT
@@ -121,6 +125,9 @@ internal class NodeLayout(
     /** The Motion stack: its motions listed under its sockets ([MotionList]). */
     val mostack = n.type == com.subspace.stickerlab.anim.MotionNodes.STACK
 
+    /** The Mask node: its rows in two sections, mask source and mask target ([maskRows]). */
+    val masked = n.type == com.subspace.stickerlab.data.Masks.NODE && def != null
+
     /** Min / max inputs shown as one range slider with two handles ([RANGE_PAIRS]), both shown. */
     val pairs: List<Pair<Sock, Sock>> = RANGE_PAIRS[n.type].orEmpty().mapNotNull { (a, b) ->
         val sa = ins.firstOrNull { it.key == a && it.type == ST.FLOAT }; val sb = ins.firstOrNull { it.key == b && it.type == ST.FLOAT }
@@ -128,7 +135,7 @@ internal class NodeLayout(
     }
     private val paired = pairs.flatMap { listOf(it.first.key, it.second.key) }.toSet()
     // (an Effect stack's driven values: rows beside its image, see [side])
-    private val numbers = if (mstack || stack) emptyList() else ins.filter { it.type == ST.FLOAT && it.key !in paired }
+    private val numbers = if (mstack || stack || masked) emptyList() else ins.filter { it.type == ST.FLOAT && it.key !in paired }
     /**
      * Few numbers alone in a row of the bank (1 or 2 left over after its full rows of [COLS]):
      * those go horizontal, the bank keeps full rows. Under [MIN_BANK] numbers all are horizontal.
@@ -145,7 +152,8 @@ internal class NodeLayout(
     /** Vectors to type in (x and y): full rows under the sliders. */
     val wide = ins.filter { it.type == ST.VECTOR && it.implicit == Implicit.NONE }
     /** The other inputs (images, colors, implicit vectors…): beside the outputs, under the settings. */
-    val side = if (mstack) ins.filter { it.key == "a" }
+    val side = if (masked) emptyList()
+        else if (mstack) ins.filter { it.key == "a" }
         // an Effect stack: its image; its driven values too unless they sit at their sliders in the list
         else if (stack) (if (NodeStack.socketsInList(n)) ins.filter { !NodeStack.isDriveSock(it.key) } else ins)
         else ins.filter { it.type != ST.FLOAT && !(it.type == ST.VECTOR && it.implicit == Implicit.NONE) }
@@ -174,14 +182,21 @@ internal class NodeLayout(
             else maxOf(140f, hsliders.maxOfOrNull { 80f + it.label.length * 5.4f + (if (isInt(n, it)) 38f else 0f) } ?: 0f)
         val vectors = if (wide.isEmpty()) 0f else 176f
         val picker = if (hasNodePicker(n)) 184f else if (hasCurve(n)) 224f else 0f
-        return maxOf(MIN_W, title, leftW + outW + 10f, bank, rows, vectors, picker).coerceAtMost(240f)
+        return maxOf(if (masked) 176f else MIN_W, title, leftW + outW + 10f, bank, rows, vectors, picker).coerceAtMost(240f)
+    }
+
+    /** The settings in their rows: all toggles together as buttons, where the first of them was. */
+    val propRows: List<List<Prop>> = props.filter { it.toggle }.let { toggles ->
+        // short names go three to a row, longer ones two
+        val perRow = if (toggles.all { it.label.length <= 8 }) 3 else 2
+        props.flatMap { p -> if (!p.toggle) listOf(listOf(p)) else if (p === toggles.first()) toggles.chunked(perRow) else emptyList() }
     }
 
     /** The node's own outputs, in the box at the top; the others sit at a stack's operations / effects ([NodeLib.isItemOut]). */
     val boxOuts = outs.filter { !NodeLib.isItemOut(it.key) }
 
     /** The top section: the settings and side inputs (left) in the rows of the outputs (right, in a box). */
-    val leftH = props.size * PROP + (if (extra) PROP else 0f) + side.size * ROW
+    val leftH = (if (masked) 0 else propRows.size) * PROP + (if (extra) PROP else 0f) + side.size * ROW
     val outsH = if (boxOuts.isEmpty()) 0f else boxOuts.size * ROW + 2 * BOX_PAD
     val topH = if (leftH == 0f && outsH == 0f) 0f else maxOf(leftH, outsH) + 2 * SEC_PAD
     val hTop = HEAD + topH
@@ -224,6 +239,23 @@ internal class NodeLayout(
     }
     private val mathH = if (!mstack) 0f else (mrows.lastOrNull()?.let { it.top + it.h } ?: (listTop + M_PAD)) - listTop + ADD_H
 
+    val maskRows: List<MaskRow> = if (!masked) emptyList() else buildList {
+        var y = listTop
+        fun row(kind: Char, key: String, h: Float) { add(MaskRow(kind, key, y, h)); y += h }
+        fun input(k: String) { if (ins.any { it.key == k }) row('i', k, ROW) }
+        row('h', "Mask source", SEC_HEAD)
+        row('p', "from", PROP)
+        if (from != 0) row('k', if (from == 2) "trail" else "shape", PROP + 6f)
+        input("mask"); input("size"); input("turn")
+        row('p', "by", PROP); row('p', "keep", PROP); row('p', "hard", PROP)
+        input("level"); input("soft")
+        row('h', "Mask target", SEC_HEAD)
+        input("color"); input("amount")
+        row('p', "over", PROP)
+        input("under")
+    }
+    private val maskH = maskRows.lastOrNull()?.let { it.top + it.h - listTop } ?: 0f
+
     val h = when {
         n.type == NodeLib.REROUTE -> DOT
         pill -> PILL
@@ -233,6 +265,7 @@ internal class NodeLayout(
         mostack -> listTop + NodeMotion.listHeight(n) + FOOT
         hasNodePicker(n) -> listTop + NODE_PICKER_H + FOOT
         hasCurve(n) -> listTop + CURVE_H + FOOT
+        masked -> listTop + maskH + FOOT
         else -> listTop + FOOT
     }
 
@@ -307,7 +340,7 @@ internal class NodeLayout(
             return Offset(n.x, n.y + listTop + y)
         }
         side.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { j ->
-            return Offset(n.x, n.y + HEAD + SEC_PAD + props.size * PROP + (if (extra) PROP else 0f) + j * ROW + ROW / 2)
+            return Offset(n.x, n.y + HEAD + SEC_PAD + propRows.size * PROP + (if (extra) PROP else 0f) + j * ROW + ROW / 2)
         }
         sliders.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { return Offset(n.x, n.y + sliderY(it)) }
         // a horizontal slider's socket: at its track
@@ -318,6 +351,7 @@ internal class NodeLayout(
             return Offset(n.x, n.y + pairTop + j * pairRow + (if (upper) pairRow / 4 else pairRow * 3 / 4))
         }
         wide.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { return Offset(n.x, n.y + wideTop + it * ROW + ROW / 2) }
+        maskRows.firstOrNull { it.kind == 'i' && it.key == key }?.let { return Offset(n.x, n.y + it.top + it.h / 2) }
         mrows.firstOrNull { it.key == key || it.inline == key }?.let { return Offset(n.x, n.y + it.top + it.h / 2) }
         return null
     }
@@ -326,6 +360,8 @@ internal class NodeLayout(
         const val HEAD = 28f
         const val ROW = 24f
         const val PROP = 28f
+        /** A section's title bar (the Mask node). */
+        const val SEC_HEAD = 20f
         const val FOOT = 6f
         /** A junction dot's size. */
         const val DOT = 18f
@@ -377,17 +413,20 @@ internal class NodeLayout(
         fun of(n: GNode, prop: (String, String) -> Int, wired: ((String) -> Boolean)?): NodeLayout {
             val def = NodeLib.of(n) ?: return NodeLayout(n, null, emptyList(), false, emptyList(), emptyList())
             // the Math stack's settings are on its operations' bars
-            val props = if (n.type in MathStack.TYPES) emptyList() else def.props.filter { !((def.id == NodeLib.COLOR_RAMP || def.id == com.subspace.stickerlab.anim.FloatCurve.TYPE) && it.key == "n") }
+            val props = if (n.type in MathStack.TYPES) emptyList() else def.props.filter { !((def.id == NodeLib.COLOR_RAMP || def.id == com.subspace.stickerlab.anim.FloatCurve.TYPE || def.id == com.subspace.stickerlab.anim.EffectNodes.RGB_CURVES) && (it.key == "n" || it.key.endsWith("_n") || it.key.endsWith("types") || it.key.endsWith("falls") || it.key.endsWith("falls2"))) }
             val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ || def.id == NodeLib.BUFFER_WRITE || def.id == NodeLib.BUFFER_READ || def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES
             // an Effect stack: a socket for every number value; with the inputs off the left edge only the wired ones show
             val ins = def.visibleInputs { k -> prop(n.id, k) }.let { all ->
                 if (n.type == NodeLib.EFFECTS && !NodeStack.socketsInList(n)) all.filter { !NodeStack.isDriveSock(it.key) || wired?.invoke(it.key) == true } else all
             }
             val w = if (n.type in MathStack.TYPES || n.type == NodeLib.EFFECTS) ins.filter { wired?.invoke(it.key) == true }.map { it.key }.toSet() else emptySet()
-            return NodeLayout(n, def, props, extra, def.outs, ins, w)
+            return NodeLayout(n, def, props, extra, def.outs, ins, w, from = if (n.type == com.subspace.stickerlab.data.Masks.NODE) prop(n.id, "from") else 0)
         }
     }
 }
+
+/** A row of the Mask node: a section's title ('h'), a setting ('p'), an input ('i') or the texture pick ('k'). */
+internal class MaskRow(val kind: Char, val key: String, val top: Float, val h: Float)
 
 /** A row of the Math stack: operation [step]'s bar ([key] null; [inline]: the input in it) or its input [key]'s row. */
 internal class MathRow(val step: String, val key: String?, val inline: String?, val top: Float, val h: Float)
@@ -441,60 +480,71 @@ internal fun CardMenu(actions: () -> List<NodeAction>, tint: Color = Color.White
 }
 
 /**
- * [actions] laid out by kind ([NodeAction.group], a line between kinds, a heading over a kind
- * that has one): copy / paste rows full width, the rest [columns] side by side.
+ * [actions] as two rows of titled boxes: what is done with the node (icons with their names, a box
+ * per [NodeAction.group]); under them the drawn ones (the sockets) beside copy / paste.
  */
 @Composable
 internal fun ActionsBody(actions0: List<NodeAction>, onDismiss: () -> Unit, columns: Int = 2) {
-    // icon-only actions in one row, each kind on its own bar: from the left, the last kind (delete) at the right end;
-    // the drawn ones under it; switches and renaming go in the header
-    val icons = actions0.filter { it.compact }
-    val bars = icons.groupBy { it.group }.values.toList()
-    if (icons.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        bars.forEachIndexed { i, bar ->
-            if (i > 0 && i == bars.lastIndex) Spacer(Modifier.weight(1f))
-            Row(
-                Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) { for (a in bar) IconAction(a, Modifier.width(42.dp)) { onDismiss(); a.run() } }
-        }
-    }
-    val actions = actions0.filter { !it.compact && !it.toggle && !it.inTitle && it.custom == null }
-    val customs = actions0.filter { it.custom != null }
+    // switches and renaming go in the header
+    val actions = actions0.filter { !it.toggle && !it.inTitle }
+    val icons = actions.filter { it.compact }
     val rows = actions.filter { it.paste != null }
-    val rest = actions.filter { it.paste == null }
-    if (customs.isNotEmpty() && rows.isNotEmpty()) {
-        // the drawn ones (the sockets box) and the copy / paste rows side by side
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { for (a in customs) a.custom?.invoke() }
-            androidx.compose.material3.VerticalDivider(Modifier.padding(vertical = 4.dp).height(((rows.size + 1) * 36).dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-            Column(Modifier.weight(1f)) { CopyPasteColumn(rows, onDismiss) }
+    val customs = actions.filter { it.custom != null }
+    val rest = actions.filter { !it.compact && it.paste == null && it.custom == null }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (icons.isNotEmpty()) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((group, list) in icons.groupBy { it.group }) {
+                val (title, tint) = when (group) {
+                    10 -> "Arrange" to GROUP_COLOR
+                    11 -> "Remove" to MaterialTheme.colorScheme.error
+                    else -> "View" to Color(0xFFB69DF8)
+                }
+                ActionBox(title, tint, Modifier.weight(list.size.toFloat()).fillMaxHeight()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { for (a in list) LabeledAction(a, Modifier.weight(1f)) { onDismiss(); a.run() } }
+                }
+            }
         }
-        if (rest.isEmpty()) return
-        androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 3.dp, horizontal = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-        ActionKinds(rest, onDismiss, columns); return
-    }
-    for (a in customs) a.custom?.invoke()
-    if (icons.isNotEmpty() || customs.isNotEmpty()) {
-        if (actions.isEmpty()) return
-        androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 3.dp, horizontal = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-    }
-    // wide: the other actions on the left, the copy / paste rows in a column on the right
-    if (rows.isEmpty() || rest.isEmpty()) { ActionKinds(actions, onDismiss, columns); return }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1.3f)) { ActionKinds(rest, onDismiss, columns) }
-        androidx.compose.material3.VerticalDivider(Modifier.padding(vertical = 4.dp).height(((rows.size + 1) * 36).dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-        Column(Modifier.weight(1f)) { CopyPasteColumn(rows, onDismiss) }
+        // the sockets box keeps its size; copy / paste (and the number switches) fill the rest
+        val sockets = customs.firstOrNull { it.label == "Sockets" }
+        val others = customs.filter { it !== sockets }
+        if (sockets != null || rows.isNotEmpty() || others.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (sockets != null) ActionBox(null, MaterialTheme.colorScheme.primary, Modifier.width(184.dp)) { sockets.custom?.invoke() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (rows.isNotEmpty()) ActionBox("Copy · Paste", ACT_COPY, Modifier.fillMaxWidth()) { for (a in rows) CopyPasteRow(a, onDismiss, compact = true) }
+                for (a in others) ActionBox(null, MaterialTheme.colorScheme.primary, Modifier.fillMaxWidth()) { a.custom?.invoke() }
+            }
+        }
+        if (rest.isNotEmpty()) ActionBox(null, MaterialTheme.colorScheme.primary, Modifier.fillMaxWidth()) { ActionKinds(rest, onDismiss, columns) }
     }
 }
 
-/** The copy / paste rows under their heading, narrow. */
+/** A box of a kind of actions, its [title] in its [tint] over it. */
 @Composable
-private fun CopyPasteColumn(rows: List<NodeAction>, onDismiss: () -> Unit) {
-    rows.firstNotNullOfOrNull { it.heading }?.let {
-        Text(it.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 2.dp, bottom = 2.dp))
+internal fun ActionBox(title: String?, tint: Color, modifier: Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) = Column(
+    modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+        .border(1.dp, tint.copy(alpha = 0.4f), RoundedCornerShape(14.dp)).padding(4.dp),
+) {
+    if (title != null) Text(title.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, color = tint, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
+    content()
+}
+
+/** An action as its icon over its name; lit while on. */
+@Composable
+internal fun LabeledAction(a: NodeAction, modifier: Modifier, onClick: () -> Unit) {
+    val ink = (a.tint ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = if (a.enabled) 1f else 0.38f)
+    Column(
+        modifier.height(52.dp).clip(RoundedCornerShape(10.dp))
+            .background(ink.copy(alpha = if (a.on) 0.28f else 0.08f))
+            .then(if (a.on) Modifier.border(1.5.dp, ink, RoundedCornerShape(10.dp)) else Modifier)
+            .clickable(enabled = a.enabled, onClick = onClick).padding(horizontal = 1.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        androidx.compose.material3.Icon(a.icon, null, Modifier.size(20.dp), tint = ink)
+        Text(
+            a.label, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (a.enabled) 1f else 0.38f),
+        )
     }
-    for (a in rows) CopyPasteRow(a, onDismiss, compact = true)
 }
 
 /** [actions] by kind, a line between kinds, a heading over a kind that has one. */
@@ -746,7 +796,7 @@ internal fun Modifier.headerDrag(key: Any, density: Float, onStart: () -> Unit, 
 }
 
 /** How long a finger must stay on a socket before dragging it takes a wire (a quicker swipe pans the canvas). */
-internal const val SOCKET_GRAB = 260L
+internal const val SOCKET_GRAB = 156L
 
 /** How long one finger on the empty canvas waits (for a second finger: a pinch) before it pans; the move so far is caught up then. */
 internal const val CANVAS_PAN_DELAY = 160L
@@ -860,6 +910,7 @@ internal fun NodeCard(
                 if (lay.sliders.isNotEmpty()) SliderBank(lay, ed, m, linked)
                 val exposed = ed.graph().exposed
                 for (s in lay.wide) InputRow(n, s, ed, m, s.key in linked, exposed)
+                if (lay.masked) MaskRows(lay, ed, m, linked)
                 if (hasNodePicker(n)) NodeColorPicker(n, ed, m, "color" in linked)
                 if (lay.mstack) MathSteps(lay, ed, m, linked)
                 if (lay.mostack) MotionList(lay, ed)
@@ -1225,7 +1276,7 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
     val def = lay.def ?: return
     Row(Modifier.fillMaxWidth().height(lay.topH.dp).padding(vertical = NodeLayout.SEC_PAD.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            for (p in lay.props) PropRow(n, p, ed)
+            if (!lay.masked) for (row in lay.propRows) if (row[0].toggle) ToggleRow(n, row, ed) else PropRow(n, row[0], ed)
             if (def.id == NodeLib.COLOR_RAMP) RampBar(n.id, m, Modifier.padding(horizontal = 8.dp, vertical = 5.dp).fillMaxWidth().height((NodeLayout.PROP - 10).dp).clickable { onRamp() })
             if (def.id == NodeLib.PICTURE) PictureRow(n, ed)
             if (def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ) GrabRow(n, ed)
@@ -1251,6 +1302,53 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
     }
 }
 
+/** The Mask node's two sections ([NodeLayout.maskRows]). */
+@Composable
+private fun MaskRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<String>) {
+    val n = lay.n
+    val def = lay.def ?: return
+    val exposed = ed.graph().exposed
+    for (r in lay.maskRows) when (r.kind) {
+        'h' -> Box(Modifier.fillMaxWidth().height(r.h.dp).padding(horizontal = 6.dp, vertical = 2.dp).clip(nodeCorners(4f)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)), contentAlignment = Alignment.CenterStart) {
+            Text(r.key, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+        }
+        'p' -> def.props.firstOrNull { it.key == r.key }?.let { PropRow(n, it, ed) }
+        'i' -> lay.ins.firstOrNull { it.key == r.key }?.let { InputRow(n, it, ed, m, it.key in linked, exposed, height = r.h) }
+        else -> Box(Modifier.fillMaxWidth().height(r.h.dp).padding(horizontal = 8.dp)) {
+            val trail = r.key == "trail"
+            val key = NodeGraph.key(n.id, r.key)
+            val cur = ed.prop(n.id, r.key)
+            val was = remember(r.key) { intArrayOf(cur) }
+            PickRow(
+                if (trail) "Mask by a trail" else "Mask by a particle shape", if (trail) com.subspace.stickerlab.data.ParamPick.TRAIL else com.subspace.stickerlab.data.ParamPick.SHAPE, cur,
+                onOpen = { was[0] = cur }, onSet = { ed.setParam(key, (it ?: was[0]).toFloat(), true) }, onCommit = ed.commit,
+            )
+        }
+    }
+}
+
+/** Toggles side by side: a button each, lit while it is on. */
+@Composable
+private fun ToggleRow(n: GNode, toggles: List<Prop>, ed: NodeEd) {
+    Row(Modifier.fillMaxWidth().height(NodeLayout.PROP.dp).padding(horizontal = 8.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        for (p in toggles) {
+            val on = ed.prop(n.id, p.key) == 1
+            ToggleButton(p.label, on, Modifier.weight(1f)) { ed.setParam(NodeGraph.key(n.id, p.key), if (on) 0f else 1f, false) }
+        }
+    }
+}
+
+/** A setting that is on or off: a small button, lit while on. */
+@Composable
+internal fun ToggleButton(label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(
+    modifier.fillMaxHeight().clip(nodeCorners(6f))
+        .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+        .clickable(onClick = onClick).padding(horizontal = 3.dp),
+    contentAlignment = Alignment.Center,
+) {
+    Text(label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 /** A node setting: a choice (menu), a whole number (− / +) or a toggle. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -1265,10 +1363,7 @@ private fun PropRow(n: GNode, p: Prop, ed: NodeEd) {
     }
     Row(Modifier.fillMaxWidth().height(NodeLayout.PROP.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         when {
-            p.toggle -> Text(
-                (if (v == 1) "☑ " else "☐ ") + p.label, fontSize = 11.sp,
-                modifier = Modifier.weight(1f).clickable { setParam(key, if (v == 1) 0f else 1f, false) },
-            )
+            p.toggle -> Box(Modifier.weight(1f).padding(vertical = 3.dp)) { ToggleButton(p.label, v == 1, Modifier.fillMaxWidth()) { setParam(key, if (v == 1) 0f else 1f, false) } }
             // blend modes: a tap opens / closes the menu of them (as on the Effects tab), with their previews
             p.options.isNotEmpty() && p.key == "blend" -> {
                 var open by remember { mutableStateOf(false) }
@@ -1296,12 +1391,28 @@ private fun PropRow(n: GNode, p: Prop, ed: NodeEd) {
             p.options.isNotEmpty() -> {
                 var open by remember { mutableStateOf(false) }
                 Box(Modifier.weight(1f)) {
-                    Text(
+                    // falloffs are picked by their pictures
+                    val falls = p.options == com.subspace.stickerlab.data.CurveShapes.FALLOFFS
+                    if (falls) Row(
+                        Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FallIcon(v)
+                        Text(p.options.getOrElse(v) { "?" } + " ▾", fontSize = 11.sp, maxLines = 1)
+                    }
+                    if (falls) androidx.compose.material3.DropdownMenu(open, { open = false }) {
+                        p.options.forEachIndexed { i, l ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(l, fontSize = 13.sp) }, leadingIcon = { FallIcon(i, Modifier.size(36.dp, 26.dp)) },
+                                onClick = { open = false; setParam(key, i.toFloat(), false) },
+                            )
+                        }
+                    }
+                    if (!falls) Text(
                         p.options.getOrElse(v) { "?" } + " ▾", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth().clip(nodeCorners(4f)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .clickable { open = true }.padding(horizontal = 6.dp, vertical = 3.dp),
                     )
-                    DropdownMenu(open, { open = false }) {
+                    if (!falls) DropdownMenu(open, { open = false }) {
                         Text(p.label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                         p.options.forEachIndexed { i, o ->
                             DropdownMenuItem(

@@ -5,7 +5,9 @@ enum class ParamPick {
     /** The particles' shapes ([ParticleSpecs.SHAPES]). */
     SHAPE,
     /** The particles' trail textures ([com.subspace.stickerlab.anim.TrailTextures]). */
-    TRAIL;
+    TRAIL,
+    /** The particles' built-in spritesheets ([com.subspace.stickerlab.anim.AnimSheets]); no effect's choice has these. */
+    SHEET;
 
     companion object {
         const val BASE = 100

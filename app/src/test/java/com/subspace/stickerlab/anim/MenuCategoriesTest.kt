@@ -74,7 +74,7 @@ class MenuCategoriesTest {
             assertTrue("tab $tab: ${pages.size} pages", pages.size in 2..9)
             for (p in pages) {
                 val cats = FxCat.entries.filter { it.page == p && !FxCategories.byCat[it].isNullOrEmpty() }
-                val sections = cats.size + BgPages.of(p).size
+                val sections = cats.size + BgPages.of(p).size + if (p == FxPage.SC_OVER) com.subspace.stickerlab.data.ScreenStyles.GROUPS.size else 0
                 assertTrue("$p: $sections sections", sections in 1..7)
             }
         }

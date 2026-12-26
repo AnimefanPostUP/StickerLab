@@ -19,12 +19,20 @@ object Masks {
 
     const val SOURCE = "source"
     const val HIDE = "hide"
+    /** What it cuts: all the element shows so far, or only the effect drawn right after it. */
+    const val CUTS = "cuts"
+    const val CUTS_EFFECT = 1
+    const val CUTS_AFTER = 2
     const val FROM_BEHIND = 0
     const val FROM_CHILDREN = 1
     const val FROM_BELOW = 2
     const val FROM_PICKED = 3
     const val FROM_GRAB = 4
     const val FROM_BUFFER = 5
+    const val FROM_SHAPE = 6
+    const val FROM_TRAIL = 7
+    /** One effect of the scene, by reference ([VisualMod.text] = [Props.mod]): what it draws is the mask. */
+    const val FROM_EFFECT = 8
 
     /** The node that does it, for graphs too. */
     const val NODE = "mask"
@@ -34,12 +42,17 @@ object Masks {
     val spec = ModSpec(
         ModType.MASK, "Mask", ModGroup.STYLIZE,
         listOf(
-            ParamSpec(SOURCE, "Mask from", 0f, 5f, 0f, ParamKind.CHOICE, listOf("Layer behind", "Children", "All below", "Pick a layer", "Grab pass", "Buffer"), menu = true),
-            ParamSpec(HIDE, "Hide the mask layer", 0f, 1f, 1f, ParamKind.BOOL, visible = { k -> k(SOURCE).let { it < 1.5f || it in 2.5f..3.5f } }),
+            ParamSpec(CUTS, "Cuts", 0f, 2f, 0f, ParamKind.CHOICE, listOf("Layer", "Effect target", "All after")),
+            ParamSpec(SOURCE, "Mask from", 0f, 8f, 0f, ParamKind.CHOICE, listOf("Layer behind", "Children", "All below", "Pick a layer", "Grab pass", "Buffer", "Particle shape", "Trail", "An effect"), menu = true),
+            ParamSpec("shape", "Shape", 0f, 9999f, 6f, ParamKind.INT, visible = { false }),
+            ParamSpec("trail", "Trail", 0f, 9999f, 0f, ParamKind.INT, visible = { false }),
+            ParamSpec("size", "Size", 0.05f, 2f, 0.9f, visible = { k -> k(SOURCE) in 5.5f..7.5f }),
+            ParamSpec("turn", "Turn", -180f, 180f, 0f, format = "%.0f°", visible = { k -> k(SOURCE) in 5.5f..7.5f }),
+            ParamSpec(HIDE, "Hide the mask source", 0f, 1f, 1f, ParamKind.BOOL, visible = { k -> k(SOURCE).let { it < 1.5f || it in 2.5f..3.5f || it > 7.5f } }),
             ParamSpec("by", "Use its", 0f, 4f, 0f, ParamKind.CHOICE, BY),
             ParamSpec("keep", "Keep", 0f, 1f, 0f, ParamKind.CHOICE, listOf("Inside", "Outside")),
             ParamSpec("amount", "Strength", 0f, 1f, 1f),
-            ParamSpec("feather", "Feather", 0f, 0.3f, 0f),
+            ParamSpec("feather", "Feather", 0f, 0.3f, 0f, visible = { k -> k(SOURCE) < 5.5f || k(SOURCE) > 7.5f }),
             ParamSpec("hard", "Cut at a level", 0f, 1f, 0f, ParamKind.BOOL),
             ParamSpec("level", "Level", 0f, 1f, 0.5f, visible = { k -> k("hard") > 0.5f }),
             ParamSpec("soft", "Softness", 0f, 1f, 0.05f, visible = { k -> k("hard") > 0.5f }),
@@ -47,7 +60,8 @@ object Masks {
         ),
         blend = ModBlend.REPLACE,
         description = "Shows the element only where another picture is: the layer behind it, its children, a grab pass or a buffer, with all their effects. " +
-            "Brightness: for pictures that fill the frame, like backgrounds. Effects above it in the list are cut, later ones are not.",
+            "Brightness: for pictures that fill the frame, like backgrounds. Layer: everything drawn before it is cut. Effect target: only the effect drawn right after it. All after: every effect drawn after it. " +
+            "An effect as the mask: what it draws is the shape; with Hide on it is not drawn on its own.",
     )
 
     /** What Mask effect [m] reads as a Grab texture; "" = nothing is picked (or it reads a buffer). */
@@ -60,21 +74,96 @@ object Masks {
         else -> ""
     }
 
-    /** [m] as a Node effect with the same id. */
-    fun nodes(m: VisualMod): VisualMod {
+    /**
+     * [doc] with every Mask that takes an effect as its mask holding that effect (in its graph),
+     * ready for [paired].
+     */
+    fun resolve(doc: AnimDoc): AnimDoc {
+        fun uses(e: Element) = e.mods.any { it.type == ModType.MASK && it.i(SOURCE) == FROM_EFFECT }
+        if (doc.elements.none(::uses) && !uses(doc.camera)) return doc
+        val all = (doc.elements + doc.camera).flatMap { e -> e.mods.map { Props.mod(e.id, it.id) to it } }.toMap()
+        fun held(e: Element) = if (!uses(e)) e else e.copy(mods = e.mods.map { m ->
+            val src = if (m.type == ModType.MASK && m.i(SOURCE) == FROM_EFFECT) all[m.text]?.takeIf { it.id != m.id && it.type != ModType.MASK } else null
+            if (src == null) m else m.copy(graph = NodeGraph(listOf(GNode(HELD, NodeLib.EFFECTS, mods = listOf(src.copy(on = true)))), emptyList()))
+        })
+        return doc.copy(elements = doc.elements.map(::held), camera = held(doc.camera))
+    }
+
+    private const val HELD = "src"
+
+    private val VisualMod.held get() = if (type == ModType.MASK && i(SOURCE) == FROM_EFFECT) graph?.node(HELD)?.mods?.firstOrNull() else null
+
+    private val VisualMod.works get() = type == ModType.MASK && on && opacity > 0f
+
+    /**
+     * [mods] as they are drawn: an effect a Mask takes as its mask is left out, and every Mask that
+     * cuts what comes after it is made, with those effects, into one Node effect: them, shown only
+     * where the mask is, the picture as it was elsewhere.
+     */
+    fun paired(mods: List<VisualMod>): List<VisualMod> {
+        if (mods.none { it.works && (it.i(CUTS) != 0 || it.held != null) }) return mods
+        val used = mods.mapNotNullTo(HashSet()) { if (it.works && it.p(HIDE) >= 0.5f) it.held?.id else null }
+        return pair(mods.filter { it.id !in used })
+    }
+
+    private fun pair(mods: List<VisualMod>): List<VisualMod> {
+        val at = mods.indexOfFirst { it.works && it.i(CUTS) != 0 }
+        if (at < 0) return mods
+        val k = mods[at]
+        val before = mods.subList(0, at)
+        val after = mods.subList(at + 1, mods.size)
+        if (k.i(CUTS) == CUTS_AFTER) {
+            val targets = pair(after).filter { it.on && it.opacity > 0f }
+            return if (targets.isEmpty()) before else before + nodes(k, targets)
+        }
+        // only the next effect that shows; a Mask with none after it has nothing to cut
+        val next = after.indexOfFirst { it.on && it.opacity > 0f }
+        if (next < 0) return before + after
+        return before + nodes(k, listOf(after[next])) + pair(after.subList(next + 1, after.size))
+    }
+
+    /** [m] as a Node effect with the same id; [targets]: the effects it cuts (none = the layer). */
+    fun nodes(m: VisualMod, targets: List<VisualMod> = emptyList()): VisualMod {
         val buffer = m.i(SOURCE) == FROM_BUFFER
-        val soft = m.p("feather") > 0f
-        val read = if (buffer) GNode("r", NodeLib.BUFFER_READ, ref = m.text) else GNode("r", Grabs.READ, ref = ref(m))
+        val source = m.held
+        val effect = m.i(SOURCE) == FROM_EFFECT
+        val texture = m.i(SOURCE) == FROM_SHAPE || m.i(SOURCE) == FROM_TRAIL
+        val soft = m.p("feather") > 0f && !texture && !effect
+        val read = if (texture || effect) null else if (buffer) GNode("r", NodeLib.BUFFER_READ, ref = m.text) else GNode("r", Grabs.READ, ref = ref(m))
         val vals = HashMap<String, Float>()
         fun put(node: String, key: String, from: String = key) { vals[NodeGraph.key(node, key)] = m.p(from) }
         for (k in listOf("by", "keep", "amount", "hard", "level", "soft")) put("m", k)
-        if (!buffer) put("r", "place")
+        if (texture) {
+            vals[NodeGraph.key("m", "from")] = (m.i(SOURCE) - FROM_SHAPE + 1).toFloat()
+            for (k in listOf("shape", "trail", "size", "turn")) put("m", k)
+        } else if (!buffer && !effect) put("r", "place")
         if (soft) put("b", "size", "feather")
+        if (targets.isNotEmpty()) vals[NodeGraph.key("m", "over")] = 1f
+        val fx = ArrayList<GNode>()
+        val fxLinks = ArrayList<GLink>()
+        var colors = m.colors
+        if (targets.isNotEmpty() || source != null) fx += GNode("e", "element")
+        if (targets.isNotEmpty()) {
+            fx += GNode("s", NodeLib.EFFECTS, mods = targets)
+            fxLinks += listOf(GLink("e", "image", "s", "image"), GLink("s", "image", "m", "color"), GLink("e", "color", "m", "under"))
+        }
+        if (source != null) {
+            // an effect that draws of its own (a background, an overlay) on a clear picture; one that
+            // changes the picture (a glow, a distortion) on the element
+            val alone = source.type == ModType.BACKGROUND || source.spec.group == ModGroup.OVERLAY
+            fx += GNode("x", NodeLib.EFFECTS, mods = listOf(if (source.type == ModType.BACKGROUND) source.copy(blend = ModBlend.OVER) else source))
+            if (alone) {
+                fx += GNode("clear", "rgb")
+                colors = colors + (NodeGraph.key("clear", "color") to 0)
+                fxLinks += GLink("clear", "color", "x", "image")
+            } else fxLinks += GLink("e", "image", "x", "image")
+            fxLinks += GLink("x", "image", "m", "mask")
+        }
         return m.copy(
-            type = ModType.NODE_FX, params = vals, text = "", cutElement = null,
+            type = ModType.NODE_FX, params = vals, colors = colors, text = "", cutElement = null,
             graph = NodeGraph(
-                listOfNotNull(read, if (soft) GNode("b", "blur") else null, GNode("m", NODE), GNode("o", NodeLib.OUTPUT)),
-                (if (soft) listOf(GLink("r", "image", "b", "image"), GLink("b", "image", "m", "mask")) else listOf(GLink("r", "color", "m", "mask"))) + GLink("m", "color", "o", "color"),
+                fx + listOfNotNull(read, if (soft) GNode("b", "blur") else null, GNode("m", NODE), GNode("o", NodeLib.OUTPUT)),
+                (if (soft) listOf(GLink("r", "image", "b", "image"), GLink("b", "image", "m", "mask")) else if (read != null) listOf(GLink("r", "color", "m", "mask")) else emptyList()) + fxLinks + GLink("m", "color", "o", "color"),
             ),
         )
     }

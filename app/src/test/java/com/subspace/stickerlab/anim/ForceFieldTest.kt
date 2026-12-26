@@ -2,6 +2,9 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Bone
+import com.subspace.stickerlab.data.Fx
+import com.subspace.stickerlab.data.MotionSettings
+import com.subspace.stickerlab.data.Transform
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.ForceField
@@ -40,6 +43,71 @@ class ForceFieldTest {
         assertTrue("attracted to the right: ${meanX(none)} -> ${meanX(pulled)}", meanX(pulled) > meanX(none) + 5.0)
         val pushed = ParticleSystem(s).simulate(system(listOf(ForceField(kind = ForceFields.PUSH, x = 0.6f, y = 0f, radius = 1.5f, strength = 1f, falloff = 2))), 0.5f)
         assertTrue("pushed away to the left", meanX(pushed) < meanX(none) - 5.0)
+    }
+
+    // ---- fields standing in the hierarchy ----
+
+    private fun scene(field: Element, vararg set: Pair<String, Float>, place: Transform = Transform(x = 0.5f, y = 0.5f), more: List<Element> = emptyList()): AnimDoc =
+        AnimDoc(version = 2, elements = more + listOf(
+            system(emptyList()).let { it.copy(transform = place, particles = it.particles + mapOf("speed" to 0.05f, "noise" to 0f) + set) }, field,
+        ))
+
+    private fun field(x: Float, y: Float, f: ForceField = ForceField(kind = ForceFields.ATTRACT, radius = 1.5f, strength = 1f, falloff = 2)) =
+        Element(id = "f", kind = ElementKind.FORCE_FIELD, forceFields = listOf(f), transform = Transform(x = x, y = y))
+
+    /** The middle of what is drawn, in shares of the frame. */
+    private fun middle(d: AnimDoc, t: Float = 0.3f): Pair<Float, Float> {
+        val b = android.graphics.Bitmap.createBitmap(200, 200, android.graphics.Bitmap.Config.ARGB_8888)
+        FrameRenderer(200).render({ null }, d, t, b)
+        var n = 0; var x = 0f; var y = 0f
+        for (j in 0 until 200) for (i in 0 until 200) if (android.graphics.Color.alpha(b.getPixel(i, j)) > 60) { n++; x += i; y += j }
+        assertTrue("something is drawn", n > 0)
+        return x / n / 200f to y / n / 200f
+    }
+
+    @Test fun hierarchyFieldMovesSystemsAsMuchAsTheyLetIt() {
+        val f = field(0.9f, 0.5f)
+        val still = middle(scene(f, "fieldPull" to 0f)).first
+        val pulled = middle(scene(f)).first
+        assertEquals(0.5f, still, 0.04f)
+        assertTrue("$still -> $pulled", pulled > still + 0.05f)
+        assertTrue("the other way round", middle(scene(f, "fieldPull" to -1f)).first < still - 0.03f)
+        assertEquals("hidden", still, middle(scene(f.copy(visible = false))).first, 1e-3f)
+        assertEquals("faded", still, middle(scene(f.copy(transform = f.transform.copy(opacity = 0f)))).first, 1e-3f)
+        // however the system is turned and scaled, it is pulled the same way
+        val turned = middle(scene(f, place = Transform(x = 0.5f, y = 0.5f, rotation = 120f, scale = 1.5f)))
+        assertTrue("$turned", turned.first > 0.53f && kotlin.math.abs(turned.second - 0.5f) < 0.05f)
+        // a wind blows where its element is turned to
+        val wind = field(0.5f, 0.5f, ForceField(kind = ForceFields.WIND, radius = 1.5f, strength = 0.6f, falloff = 2))
+        val down = middle(scene(wind.copy(transform = wind.transform.copy(rotation = 90f)), place = Transform(x = 0.5f, y = 0.5f, rotation = -50f)))
+        assertTrue("$down", down.second > 0.53f && kotlin.math.abs(down.first - 0.5f) < 0.05f)
+    }
+
+    @Test fun hierarchyFieldStaysWithItsParentIfAsked() {
+        val box = Element(id = "g", kind = ElementKind.GROUP)
+        val f = field(0.9f, 0.5f).copy(parentId = "g", fieldLocal = true)
+        val outside = scene(f, more = listOf(box))
+        val inside = outside.copy(elements = outside.elements.map { if (it.id == "p") it.copy(parentId = "g") else it })
+        assertTrue(SceneFields.acting(outside, outside.element("p")!!).isEmpty())
+        assertEquals(listOf("f"), SceneFields.acting(inside, inside.element("p")!!).map { it.id })
+    }
+
+    @Test fun hierarchyFieldCountsInTheKeptLayers() {
+        val d = scene(field(0.9f, 0.5f))
+        fun key(doc: AnimDoc) = ElementKeys(doc).key("p")
+        fun with(g: (Element) -> Element) = d.copy(elements = d.elements.map { if (it.id == "f") g(it) else it })
+        val changes = listOf(
+            with { it.copy(transform = it.transform.copy(x = 0.2f)) }, with { it.copy(visible = false) },
+            with { it.copy(transform = it.transform.copy(opacity = 0.5f)) }, with { e -> e.copy(forceFields = e.forceFields.map { it.copy(strength = 0.3f) }) },
+        )
+        for (c in changes) assertTrue(key(c) != key(d))
+        // a system that ignores the fields is not drawn again for them
+        val off = scene(field(0.9f, 0.5f), "fieldPull" to 0f)
+        assertEquals(key(off), key(off.copy(elements = off.elements.map { if (it.id == "f") it.copy(transform = it.transform.copy(x = 0.2f)) else it })))
+        // moving fields, a system left behind and a trail: the loop closes
+        val m = scene(field(0.7f, 0.4f).copy(motion = MotionSettings(orbit = Fx(true, 0.5f, 1))), "leaveBehind" to 1f, "trail" to 1f)
+        val a = middle(m, 0f); val b = middle(m, 1f)
+        assertEquals(a.first, b.first, 2e-3f); assertEquals(a.second, b.second, 2e-3f)
     }
 
     @Test fun particleLoopStaysSeamless() {

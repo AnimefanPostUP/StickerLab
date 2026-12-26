@@ -338,8 +338,14 @@ internal fun laneHandle(c: List<Offset>): Offset? =
 /** The middle of a wire's polyline, for its handle: of its one line, else its middle corner. */
 internal fun polyMiddle(l: List<Offset>): Offset = if (l.size == 2) (l[0] + l[1]) / 2f else l[l.size / 2]
 
+/** Sockets closer than this (canvas dp) are joined by a straight line, whatever the wires' style: a bend has no room there. */
+internal const val WIRE_NEAR = 56f
+
+private fun near(a: Offset, b: Offset) = (b - a).getDistance() < WIRE_NEAR
+
 /** A wire as a polyline (a curve sampled), for hit tests. */
 internal fun wirePolyline(a: Offset, b: Offset, lane: Float?, style: Int, aSide: Int = NodeSides.RIGHT, bSide: Int = NodeSides.LEFT, slope: Float = 0f): List<Offset> {
+    if (near(a, b)) return listOf(a, b)
     if (style != NodeGraph.WIRE_CURVED) return wireCorners(a, b, lane, style, aSide, bSide, slope)
     val (c1, c2) = curveHandles(wireCorners(a, b, lane, style, aSide, bSide))
     return (0..16).map { i ->
@@ -373,7 +379,10 @@ internal fun uprightsOf(wires: List<List<Offset>>): Uprights = Uprights(wires.fl
  */
 internal fun DrawScope.drawWire(c: List<Offset>, style: Int, from: Color, to: Color, scale: Float, map: (Offset) -> Offset, others: Uprights?, glow: Color? = null, width: Float = 2.5f, dashed: Boolean = false) {
     val p = Path()
-    if (style == NodeGraph.WIRE_CURVED) {
+    if (near(c.first(), c.last())) {
+        val a = map(c.first()); val b = map(c.last())
+        p.moveTo(a.x, a.y); p.lineTo(b.x, b.y)
+    } else if (style == NodeGraph.WIRE_CURVED) {
         val a = map(c.first()); val b = map(c.last())
         val (h1, h2) = curveHandles(c).let { (x, y) -> map(x) to map(y) }
         p.moveTo(a.x, a.y); p.cubicTo(h1.x, h1.y, h2.x, h2.y, b.x, b.y)

@@ -276,13 +276,8 @@ object Prefabs {
         Element(id = Ids.new("st"), name = name, kind = ElementKind.STICKER, placeholder = true, parentId = parent, transform = tr, motion = motion)
 
     private fun particles(preset: String, parent: String? = null, tr: Transform? = null): Element {
-        val values = ParticleSpecs.PRESETS.firstOrNull { it.first == preset }?.second ?: emptyMap()
-        val colors = ParticleSpecs.PRESET_COLORS[preset]?.let { (a, b) -> mapOf("a" to a, "b" to b) } ?: emptyMap()
-        return Element(
-            id = Ids.new("px"), name = preset, kind = ElementKind.PARTICLES, parentId = parent,
-            transform = tr ?: Transform(x = 0.5f, y = if (values["direction"]?.let { it > 0 } == true) 0.05f else 0.6f),
-            particles = values, particleColors = colors,
-        )
+        val el = ParticlePresets.element(preset, Ids.new("px"))
+        return el.copy(parentId = parent, transform = tr ?: el.transform)
     }
 
     /**

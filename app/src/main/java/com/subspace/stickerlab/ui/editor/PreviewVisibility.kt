@@ -34,6 +34,7 @@ fun shownOverlay(o: Overlay, prefs: AppSettings, placing: Boolean): Overlay {
     return o.copy(
         anchors = if (off(OverlayPart.ANCHORS) && !placing) emptyList() else o.anchors,
         pivots = if (off(OverlayPart.POINTS) && !placing) emptyList() else o.pivots,
+        fieldLines = if (off(OverlayPart.POINTS) && !placing) emptyList() else o.fieldLines,
         selection = if (off(OverlayPart.SELECTION)) emptyList() else o.selection,
         box = if (off(OverlayPart.SELECTION)) null else o.box,
         selectionCenter = if (off(OverlayPart.SELECTION)) null else o.selectionCenter,

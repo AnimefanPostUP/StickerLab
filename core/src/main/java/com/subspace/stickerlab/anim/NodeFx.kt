@@ -277,6 +277,8 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
 
     fun picture(id: String): Bitmap? = pics.getOrPut(id) {
         if (id.isEmpty()) null
+        else if (id.startsWith(NodeData.SHAPE_PIC)) NodeData.shapePicture(id.removePrefix(NodeData.SHAPE_PIC).toInt())
+        else if (id.startsWith(NodeData.TRAIL_PIC)) TrailTextures.bitmap(id.removePrefix(NodeData.TRAIL_PIC).toInt())
         else if (id.startsWith(NodeData.BONE_PIC)) NodeData.boneWeights(this, id.removePrefix(NodeData.BONE_PIC))
         else NodePictures.current.get()?.invoke(id)
     }

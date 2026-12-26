@@ -70,6 +70,36 @@ class FxVariantsTest {
         assertTrue("look as the plain one: $same", same.size <= FxVariants.families.size / 4)
     }
 
+    @Test fun backgroundVariantsGoByTheirStyle() {
+        val wrong = ArrayList<String>()
+        for ((style, list) in BgVariants.own) {
+            val i = BgStyles.indexOf(style)
+            if (i < 0) { wrong += "no style $style"; continue }
+            val m = VisualMod.create(ModType.BACKGROUND).copy(params = mapOf("style" to i.toFloat()))
+            val all = FxVariants.of(m, emptyList())
+            if (all.map { it.name }.toSet().size != all.size) wrong += "$style: a name twice"
+            if (!all[0].let { FxVariants.isAt(m, it) }) wrong += "$style: Default is not lit"
+            val plain = shot(m)
+            for (v in all.drop(1).take(list.size)) {
+                val made = FxVariants.apply(m, v)
+                if (made.i("style") != i || !FxVariants.isAt(made, v)) wrong += "$style/${v.name}: not applied"
+                for ((k, x) in v.params) made.spec.param(k)!!.let { if (x < it.min || x > it.max) wrong += "$style/${v.name}: $k = $x" }
+                if (shot(made).sameAs(plain)) wrong += "$style/${v.name}: as the plain one"
+            }
+        }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    @Test fun backgroundTilesShowOnlyTheBackground() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val i = BgStyles.indexOf("Terrazzo"); val st = BgStyles.get(i)
+        val m = VisualMod.create(ModType.BACKGROUND).copy(params = mapOf("style" to i.toFloat(), "speed" to 0f), colors = mapOf("c1" to st.colors[0], "c2" to st.colors[1], "c3" to st.colors[2]))
+        val b = StylePreviews.variant(ctx, m)!!; val s = b.width; val px = IntArray(s * s)
+        BgStyles.renderInto(px, st, s, s, s / 2f, s / 2f, s.toFloat(), 0f, 0, 0.5f, 0f, 0.5f, 0.1f, 0, st.colors[0], st.colors[1], st.colors[2])
+        val off = px.indices.count { k -> (0..2).any { q -> kotlin.math.abs(((px[k] ushr (8 * q)) and 255) - ((b.getPixel(k % s, k / s) ushr (8 * q)) and 255)) > 40 } }
+        assertTrue("$off of ${px.size} pixels are not the background's", off < px.size / 20)
+    }
+
     @Test fun typedWordsStayAcrossVariants() {
         val type = ModType.entries.first { ModSpecs.spec(it).text?.isNotEmpty() == true }
         val typed = VisualMod.create(type).copy(text = "my words")

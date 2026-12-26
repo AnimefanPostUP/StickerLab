@@ -98,7 +98,7 @@ object LoopPeriod {
             if (!doc.shown(el)) continue
             if (!el.kind.draws) {
                 // containers only place their content (seen in its matrices); anything else is unknown
-                if ((el.kind != ElementKind.GROUP && el.kind != ElementKind.FOLDER) || el.mods.any { it.on }) sceneRepeats = false
+                if ((el.kind != ElementKind.GROUP && el.kind != ElementKind.FOLDER && el.kind != ElementKind.FORCE_FIELD) || el.mods.any { it.on }) sceneRepeats = false
                 continue
             }
             val checks = drawnChecks(el, n, size)

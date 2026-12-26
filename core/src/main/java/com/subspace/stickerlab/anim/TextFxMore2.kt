@@ -19,23 +19,23 @@ import kotlin.math.sqrt
  * loop, and the ones that come in also leave again, so the loop stays seamless.
  */
 object TextFxMore2 {
-    private fun hash(a: Int, b: Int, c: Int): Float {
+    internal fun hash(a: Int, b: Int, c: Int): Float {
         var h = a * 374761393 + b * 668265263 + c * 1274126177
         h = (h xor (h ushr 13)) * 1274126177
         h = h xor (h ushr 16)
         return (h and 0xFFFFFF) / 16777215f
     }
 
-    private fun smooth(x: Float): Float { val k = x.coerceIn(0f, 1f); return k * k * (3 - 2 * k) }
+    internal fun smooth(x: Float): Float { val k = x.coerceIn(0f, 1f); return k * k * (3 - 2 * k) }
 
     /** A half sine from [lo] to [hi] (0 outside). */
-    private fun bump(x: Float, lo: Float, hi: Float): Float = if (x <= lo || x >= hi) 0f else sin(PIF * (x - lo) / (hi - lo))
+    internal fun bump(x: Float, lo: Float, hi: Float): Float = if (x <= lo || x >= hi) 0f else sin(PIF * (x - lo) / (hi - lo))
 
-    private fun hsv(hue: Float, sat: Float = 0.85f, v: Float = 1f, alpha: Int = 255): Int =
+    internal fun hsv(hue: Float, sat: Float = 0.85f, v: Float = 1f, alpha: Int = 255): Int =
         Color.HSVToColor(alpha, floatArrayOf(((hue % 360f) + 360f) % 360f, sat, v))
 
     /** Comes in over the first part of every repeat, holds, and leaves again (as [TextFxMore]'s letters). */
-    private fun letterIn(m: VisualMod, tt: Float, pos: Float, n: Int): Float {
+    internal fun letterIn(m: VisualMod, tt: Float, pos: Float, n: Int): Float {
         val u = frac(tt * m.i("speed").coerceAtLeast(1))
         val h = m.p("hold").coerceIn(0f, 0.9f)
         val travel = (1f - h) / 2f
@@ -51,7 +51,7 @@ object TextFxMore2 {
     }
 
     /** Turns letter [lk] by [deg] about a point [px] / [py] away from its center (instead of the center). */
-    private fun turnAbout(lk: TextLook, deg: Float, px: Float, py: Float) {
+    internal fun turnAbout(lk: TextLook, deg: Float, px: Float, py: Float) {
         val r = Math.toRadians(deg.toDouble())
         val c = cos(r).toFloat(); val s = sin(r).toFloat()
         lk.rot += deg
@@ -60,9 +60,9 @@ object TextFxMore2 {
     }
 
     /** Ease-out with an overshoot of [over] (0 = none). */
-    private fun backOut(x: Float, over: Float): Float { val k = x - 1f; return 1f + (over + 1f) * k * k * k + over * k * k }
+    internal fun backOut(x: Float, over: Float): Float { val k = x - 1f; return 1f + (over + 1f) * k * k * k + over * k * k }
 
-    private fun bounceOut(x0: Float): Float {
+    internal fun bounceOut(x0: Float): Float {
         val x = x0.coerceIn(0f, 1f)
         val n1 = 7.5625f; val d1 = 2.75f
         return when {
@@ -646,7 +646,7 @@ object TextFxMore2 {
                 lk.alpha *= v
                 lk.blur = max(lk.blur, u * 0.1f * h)
             }
-            else -> return false
+            else -> return TextFxMore3.apply(m, tt, l, looks, deco)
         }
         return true
     }

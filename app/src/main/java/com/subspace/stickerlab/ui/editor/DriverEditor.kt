@@ -116,7 +116,6 @@ fun DriverSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     if (global != null) Hint("Global curve \"${global.name}\": editing it here changes every value curve that uses it (also in Resources › Inputs).")
 
     com.subspace.stickerlab.ui.common.ChoiceBar(DriveMode.entries.toList(), { dr.mode == it }, { it.label }) { m -> set(false) { it.copy(mode = m) } }
-    com.subspace.stickerlab.ui.common.ChoiceBar(CurveShape.entries.toList(), { dr.shape == it }, { it.label }) { s -> setCurve(false) { it.copy(shape = s) } }
     if (dr.mode == DriveMode.MULTIPLY) {
         CompactSlider("Gain", dr.gain, 0f..4f, 1f, { v -> set(true) { it.copy(gain = v) } }, vm::commit, "×%.2f", track = LabTracks.Speed)
     }
@@ -143,6 +142,7 @@ fun DriverSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
         keyX = { k -> ((k - dr.offset) * dr.repeats.coerceAtLeast(1)).let { it - floor(it) } },
         valueText = valueText,
         onAddMarker = { vm.addMarker() }, onMarker = { id, on -> vm.updateMarker(id) { it.copy(on = on) } },
+        onShape = { s -> setCurve(false) { it.copy(shape = s) } }, loop = dr.loop, onLoop = { l -> setCurve(false) { it.copy(loop = l) } },
     ) { pts, live -> setCurve(live) { it.copy(points = pts) } }
 
     com.subspace.stickerlab.ui.common.ChoiceBar(ValueDriver.PRESETS, { dr.points == it.second }, { it.first }) { (_, pts) -> setCurve(false) { it.copy(points = pts) } }
@@ -157,7 +157,7 @@ fun DriverSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     }
     Hint(
         "Time runs → (one loop, " +
-            "or one repeat), the end runs back into the start so the loop stays seamless. The slider keeps its value: " +
+            "or one repeat); with the loop closed the end runs back into the start, so it stays seamless. The slider keeps its value: " +
             if (dr.mode == DriveMode.MULTIPLY) "the curve multiplies it (top = ×gain)." else "in Input mode it is ignored, the curve is the value.",
     )
 }
@@ -198,8 +198,12 @@ fun ValueCurveGraph(
     valueText: (Float) -> String = { "%.2f".format(it) },
     onAddMarker: (() -> Unit)? = null,
     onMarker: ((String, Boolean) -> Unit)? = null,
+    onShape: (CurveShape) -> Unit = {},
+    loop: Boolean = true,
+    onLoop: (Boolean) -> Unit = {},
     onChange: (List<CurvePoint>, Boolean) -> Unit,
 ) {
+    var sel by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
     val cur by rememberUpdatedState(points)
     val change by rememberUpdatedState(onChange)
     var editorRoot by remember { mutableStateOf(Offset.Zero) }
@@ -228,7 +232,9 @@ fun ValueCurveGraph(
                     trashHot,
                     onTrashBounds = { trashRoot = it },
                     onGhost = { ghost = it },
-                    onDrop = { pos -> pointAt(pos)?.let { p -> change((cur + p).sortedBy { it.x }, false) } },
+                    onDrop = { pos -> pointAt(pos)?.let { p -> val next = (cur + p).sortedBy { it.x }; sel = next.indexOf(p); change(next, false) } },
+                    // (one joint always stays)
+                    onDelete = if (sel !in points.indices || points.size < 2) null else ({ val at = sel; sel = -1; change(cur.filterIndexed { i, _ -> i != at }, false) }),
                 )
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -256,16 +262,20 @@ fun ValueCurveGraph(
                                         if (!ch.pressed) { ch.consume(); break }
                                         if (ch.position != ch.previousPosition) {
                                             moved = true
-                                            work = work.toMutableList().also { it[idx] = toPt(ch.position) }
+                                            work = work.toMutableList().also { it[idx] = toPt(ch.position).copy(type = it[idx].type, fall = it[idx].fall) }
                                             change(work, true)
                                             trashHot = trashRoot.contains(graphRoot.topLeft + ch.position)
                                         }
                                         ch.consume()
                                     }
                                     // dropped on the trash: gone (one joint always stays)
-                                    if (trashHot && moved && work.size > 1) work = work.filterIndexed { i, _ -> i != idx }
+                                    val gone = trashHot && moved && work.size > 1
+                                    val touched = if (gone) null else work[idx]
+                                    if (gone) work = work.filterIndexed { i, _ -> i != idx }
                                     trashHot = false
-                                    change(work.sortedBy { it.x }, false)
+                                    val next = work.sortedBy { it.x }
+                                    sel = next.indexOf(touched)
+                                    change(next, false)
                                 }
                             },
                     ) {
@@ -278,14 +288,15 @@ fun ValueCurveGraph(
                         val steps = 120
                         for (i in 0..steps) {
                             val x = i / steps.toFloat()
-                            val p = m.at(x, ValueDriver.eval(points, shape, x))
+                            val p = m.at(x, ValueDriver.eval(points, shape, x, loop))
                             if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
                         }
                         drawPath(path, accent, style = Stroke(3.dp.toPx()))
                         drawLine(accent.copy(alpha = 0.4f), Offset(m.x(u), 0f), Offset(m.x(u), size.height), 2f)
-                        drawCircle(accent, 5.dp.toPx(), m.at(u, ValueDriver.eval(points, shape, u)))
+                        drawCircle(accent, 5.dp.toPx(), m.at(u, ValueDriver.eval(points, shape, u, loop)))
+                        points.getOrNull(sel)?.let { p -> drawCircle(accent, 12.dp.toPx(), m.at(p.x, p.y), style = Stroke(2.dp.toPx())) }
                         for (p in points) drawJoint(m.at(p.x, p.y))
-                        drawMarkers(m, keys, keyX, { x -> ValueDriver.eval(points, shape, x) }) { x -> valueText(ValueDriver.eval(points, shape, x)) }
+                        drawMarkers(m, keys, keyX, { x -> ValueDriver.eval(points, shape, x, loop) }) { x -> valueText(ValueDriver.eval(points, shape, x, loop)) }
                     }
                 }
                 Column(Modifier.padding(start = 4.dp).height(120.dp), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -294,9 +305,19 @@ fun ValueCurveGraph(
                 }
             }
             if (onAddMarker != null || keys.isNotEmpty()) MarkerBar(keys, onAddMarker, onMarker)
+            CurveOptions(
+                points.getOrNull(sel)?.type, { t -> change(points.mapIndexed { i, p -> if (i == sel) p.copy(type = t) else p }, false) },
+                shape.falloff, CurveShape.entries.sortedBy { it.falloff }.map { it.falloff }, { f -> onShape(CurveShape.entries.first { it.falloff == f }) },
+                loop, onLoop,
+                // (the joints are kept in order of time; a closed loop's last part runs on to the first)
+                left = if (sel !in points.indices || !loop && sel == 0) null else points[(sel - 1 + points.size) % points.size].fall,
+                onLeft = { f -> val at = (sel - 1 + points.size) % points.size; change(points.mapIndexed { i, p -> if (i == at) p.copy(fall = f) else p }, false) },
+                right = if (!loop && sel == points.lastIndex) null else points.getOrNull(sel)?.fall,
+                onRight = { f -> change(points.mapIndexed { i, p -> if (i == sel) p.copy(fall = f) else p }, false) },
+            )
             Text(
                 "Drag joints from the box onto the graph (or tap it); they join in order of time. Drag them to shape the curve, " +
-                    "onto the trash to delete. The end runs back into the start.",
+                    "onto the trash to delete." + if (loop) " The end runs back into the start." else "",
                 fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp),
             )
         }

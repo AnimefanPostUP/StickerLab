@@ -40,7 +40,12 @@ class TextLook(
     var glow = 0f
     var glowColor = 0
     var tube = false
+    /** Broken into these pieces (null = whole), each moved on its own. */
+    var shards: List<TextShard>? = null
 }
+
+/** The part of a letter within [cut], moved by [dx] / [dy] and turned by [rot] around [cx] / [cy] (reference units). */
+class TextShard(val cut: android.graphics.Path, val cx: Float, val cy: Float, val dx: Float, val dy: Float, val rot: Float)
 
 /** What the text effects draw besides the letters. */
 class TextDeco {
@@ -68,6 +73,14 @@ class TextDeco {
     /** (x, top, width, length) of drips, with the letter's color. */
     val drips = ArrayList<FloatArray>()
     val dripColors = ArrayList<Int>()
+    /** Drawn behind / over the letters, and copies of the whole text behind them ([TextFxMore3]). */
+    val under = ArrayList<TextDraw>()
+    val over = ArrayList<TextDraw>()
+    val copies = ArrayList<TextCopy>()
+    /** Laid over the letters: how much of them shows, a color on them, and what they are filled with. */
+    var mask: TextSheet? = null
+    var tint: TextSheet? = null
+    var fill: TextSheet? = null
 }
 
 object TextFxMore {

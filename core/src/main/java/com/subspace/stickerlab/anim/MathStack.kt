@@ -34,6 +34,8 @@ object MathStack {
         in NodeLib2.VMATH_UNARY -> emptyList()
         4, 20 -> listOf("b", "c")
         25 -> listOf("b", "angle")
+        27 -> listOf("b", "scale")
+        28 -> listOf("b", "c")
         26 -> listOf("b", "scale", "angle")
         else -> listOf("b")
     } else when (op) {

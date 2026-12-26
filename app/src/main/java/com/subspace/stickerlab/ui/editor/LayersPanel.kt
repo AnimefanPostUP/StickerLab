@@ -4,6 +4,11 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.CloseFullscreen
+import androidx.compose.material.icons.filled.Cyclone
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.VideocamOff
@@ -163,6 +168,16 @@ internal fun kindIcon(k: ElementKind, open: Boolean = true) = when (k) {
     ElementKind.SHAPE -> Icons.Filled.Category
     ElementKind.FAKE_MOTION -> Icons.Filled.Vibration
     ElementKind.FAKE_TIME -> Icons.Filled.HourglassEmpty
+    ElementKind.FORCE_FIELD -> Icons.Filled.Cyclone
+}
+
+/** The icon of a force field of [kind] ([com.subspace.stickerlab.data.ForceFields.KINDS]). */
+internal fun fieldIcon(kind: Int) = when (kind) {
+    com.subspace.stickerlab.data.ForceFields.ATTRACT -> Icons.Filled.CloseFullscreen
+    com.subspace.stickerlab.data.ForceFields.PUSH -> Icons.Filled.OpenInFull
+    com.subspace.stickerlab.data.ForceFields.WIND -> Icons.Filled.Air
+    com.subspace.stickerlab.data.ForceFields.TURBULENCE -> Icons.Filled.Waves
+    else -> Icons.Filled.Cyclone
 }
 
 /** A row being dragged: the finger in root coordinates where it started and where it is now. */
@@ -573,11 +588,10 @@ private fun CameraRow(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Mo
 
 /**
  * The menu of new elements (Layers › New, the small hierarchy's +): stickers, text, shapes,
- * particles (then their presets), backgrounds, folders, empties and FX bundles.
+ * particles (then the menu of the ready-made ones, [ParticleAddPanel]), backgrounds, folders, empties and FX bundles.
  */
 @Composable
 fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel, onAddFromGallery: () -> Unit, onAddFromFiles: () -> Unit) {
-    var addParticles by remember { mutableStateOf(false) }
     var addSticker by remember { mutableStateOf(false) }
     fun e(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
         com.subspace.stickerlab.ui.common.CategoryEntry(label, icon, onClick)
@@ -586,7 +600,7 @@ fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel
             e("Sticker…", Icons.Filled.PhotoLibrary) { addSticker = true },
             e("Text", Icons.Filled.TextFields) { vm.addText() },
             e("Shape", Icons.Filled.Category) { vm.addShape() },
-            e("Particle…", Icons.Filled.Grain) { addParticles = true },
+            e("Particle…", Icons.Filled.Grain) { vm.openParticleMenu() },
         )),
         Triple("Structure", androidx.compose.ui.graphics.Color(0xFF8E8E93), listOf(
             e("Panel", Icons.Filled.Wallpaper) { vm.addBackground() },
@@ -601,18 +615,14 @@ fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel
             e("Global Time", Icons.Filled.HourglassEmpty) { vm.addFakeTime(global = true) },
             e("Fake Time", Icons.Filled.HourglassEmpty) { vm.addFakeTime() },
         )),
+        Triple("Force field", androidx.compose.ui.graphics.Color(0xFF26C6DA),
+            com.subspace.stickerlab.data.ForceFields.KINDS.mapIndexed { k, name -> e(name, fieldIcon(k)) { vm.addFieldElement(k) } }),
     )
     com.subspace.stickerlab.ui.common.CategoryMenu(expanded, onDismiss, cats)
     // the source of a Sticker
     DropdownMenu(addSticker, { addSticker = false }) {
         DropdownMenuItem(text = { Text("Gallery", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null) }, onClick = { addSticker = false; onAddFromGallery() })
         DropdownMenuItem(text = { Text("Files", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.FileOpen, null) }, onClick = { addSticker = false; onAddFromFiles() })
-    }
-    DropdownMenu(addParticles, { addParticles = false }) {
-        DropdownMenuItem(text = { Text("Empty system") }, onClick = { addParticles = false; vm.addParticles(null) })
-        ParticleSpecs.PRESETS.forEach { (name, _) ->
-            DropdownMenuItem(text = { Text(name) }, onClick = { addParticles = false; vm.addParticles(name) })
-        }
     }
 }
 

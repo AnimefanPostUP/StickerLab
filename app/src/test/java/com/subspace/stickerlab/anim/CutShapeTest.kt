@@ -60,6 +60,14 @@ class CutShapeTest {
         }
     }
 
+    @Test fun aTrailCuts() {
+        val b = draw(back(bg(ModSpecs.CUT_TRAIL)))
+        val visible = (0 until s).sumOf { y -> (0 until s).count { x -> Color.alpha(b.getPixel(x, y)) > 10 } }
+        // a band across the middle: the top of the frame is gone
+        assertTrue("$visible", visible in 30 until s * s / 2)
+        assertEquals(0, Color.alpha(b.getPixel(s / 2, 4)))
+    }
+
     @Test fun sizeAndTurnWork() {
         fun n(size: Float) = filled(draw(back(bg(ModSpecs.CUT_PARTICLE, shape = 1, size = size))))
         assertTrue(n(0.4f) * 3 < n(0.8f))

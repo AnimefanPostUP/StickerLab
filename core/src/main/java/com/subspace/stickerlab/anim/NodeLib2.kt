@@ -32,7 +32,7 @@ object NodeLib2 {
         "Distance", "Length", "Scale", "Normalize", "Absolute", "Minimum", "Maximum", "Floor", "Ceil", "Fraction",
         "Modulo", "Wrap", "Snap", "Sine", "Cosine", "Tangent",
         // added later (keep the order: stored by index)
-        "Rotate", "Mapping",
+        "Rotate", "Mapping", "Refract", "Faceforward",
     )
     val VMATH_UNARY = setOf(10, 12, 13, 16, 17, 18, 22, 23, 24)
 
@@ -161,6 +161,17 @@ object NodeLib2 {
             24 -> vv(vmap(a) { op(Op.TAN, it) })
             25 -> { val (x, y) = rot(sub(a.x, b.x), sub(a.y, b.y), deg(ang)); vv(V(add(x, b.x), add(y, b.y), a.z, a.w)) }
             26 -> { val (x, y) = rot(mul(a.x, s), mul(a.y, s), deg(ang)); vv(V(add(x, b.x), add(y, b.y), add(mul(a.z, s), b.z), a.w)) }
+            27 -> {
+                // a through a surface with normal b, the index of refraction ratio s (Snell); total reflection: 0
+                val nl = len(b); val n = vmap(b) { div(it, nl) }
+                val al = len(a); val i = vmap(a) { div(it, al) }
+                val d = dot(n, i)
+                val k = sub(c(1f), mul(mul(s, s), sub(c(1f), mul(d, d))))
+                val t = vsub(vscale(i, s), vscale(n, add(mul(s, d), sqrt(max(k, zero)))))
+                val ok = gt(k, zero)
+                vv(vmap(t) { sel(ok, it, zero) })
+            }
+            28 -> { val keep = lt(dot(cv, b), zero); vv(vzip(a, vscale(a, c(-1f))) { x, y -> sel(keep, x, y) }) }
             else -> V.all(zero) to zero
         }.let { (v, l) -> V(v.x, v.y, v.z, c(1f)) to l }
     }
@@ -178,10 +189,10 @@ object NodeLib2 {
         listOf(
             // ---- color ----------------------------------------------------------------------------
             NodeDef(
-                "mix_color", "Mix color", NodeCat.COLOR, "Blends B onto A with a blend mode, by Factor (Use alpha: B's alpha too).",
+                "mix_color", "Mix color", NodeCat.COLOR, "Blends B onto A with a blend mode, by Factor (Alpha: B's alpha too).",
                 listOf(fIn("fac", "Factor", 0.5f, 0f, 1f), cIn("a", "A", 0xFF808080, Implicit.ELEMENT_COLOR), cIn("b", "B", 0xFFFF5C8A)),
                 listOf(cOut("color", "Result")),
-                listOf(choice("blend", "Blend", 0, *BLENDS.toTypedArray()), toggle("alpha", "Use alpha", true), toggle("clamp", "Clamp", true)),
+                listOf(choice("blend", "Blend", 0, *BLENDS.toTypedArray()), toggle("alpha", "Alpha", true), toggle("clamp", "Clamp", true)),
             ) {
                 out("color") { blend(prop("blend"), col("a"), col("b"), f("fac"), prop("alpha") == 1, prop("clamp") == 1) }
             },
@@ -210,13 +221,29 @@ object NodeLib2 {
             NodeDef(
                 com.subspace.stickerlab.data.Masks.NODE, "Mask", NodeCat.COLOR,
                 "Shows the color only where the mask is: by the mask's shape (alpha), brightness or one of its channels. Keep: inside it or outside. Cut at a level: a clear edge there, Softness wide.",
-                listOf(cIn("color", "Color", 0xFFFFFFFF, Implicit.ELEMENT_COLOR), cIn("mask", "Mask", 0xFFFFFFFF), fIn("amount", "Strength", 1f, 0f, 1f), fIn("level", "Level", 0.5f, 0f, 1f), fIn("soft", "Softness", 0.05f, 0f, 1f)),
+                listOf(cIn("color", "Color", 0xFFFFFFFF, Implicit.ELEMENT_COLOR), cIn("mask", "Mask", 0xFFFFFFFF), fIn("amount", "Strength", 1f, 0f, 1f), fIn("level", "Level", 0.5f, 0f, 1f), fIn("soft", "Softness", 0.05f, 0f, 1f), cIn("under", "Under", 0x00000000),
+                    fIn("size", "Size", 0.9f, 0.05f, 2f), fIn("turn", "Turn", 0f, -180f, 180f)),
                 listOf(cOut("color", "Color"), fOut("value", "Mask")),
-                listOf(Prop("by", "Use its", 0, com.subspace.stickerlab.data.Masks.BY), choice("keep", "Keep", 0, "Inside", "Outside"), toggle("hard", "Cut at a level", false)),
-                shown = { p -> setOf("color", "mask", "amount") + if (p("hard") == 1) setOf("level", "soft") else emptySet() },
+                listOf(Prop("by", "Use its", 0, com.subspace.stickerlab.data.Masks.BY), choice("keep", "Keep", 0, "Inside", "Outside"), toggle("hard", "Cut at a level", false), toggle("over", "Fade from Under", false),
+                    choice("from", "Mask from", 0, "Input", "Particle shape", "Trail"), count("shape", "Shape", 6, 0, 9999), count("trail", "Trail", 0, 0, 9999)),
+                shown = { p -> setOf("color", "amount") + (if (p("from") == 0) setOf("mask") else setOf("size", "turn")) + (if (p("hard") == 1) setOf("level", "soft") else emptySet()) + if (p("over") == 1) setOf("under") else emptySet() },
             ) {
                 val value by lazy {
-                    val k = col("mask")
+                    // the mask: what is linked, or a particle shape / trail texture in the middle of the element
+                    val from = prop("from")
+                    val k = if (from == 0) col("mask") else {
+                        val trail = from == 2
+                        val im = ir.image(ImgSrc.Picture(if (trail) NodeData.TRAIL_PIC + prop("trail") else NodeData.SHAPE_PIC + prop("shape")))
+                        val o = obj()
+                        val t = ir.mul(f("turn"), c(0.017453292f))
+                        val cs = ir.cos(t); val sn = ir.sin(t)
+                        val x = ir.add(ir.mul(o.x, cs), ir.mul(o.y, sn))
+                        val y = ir.sub(ir.mul(o.y, cs), ir.mul(o.x, sn))
+                        val w = ir.max(f("size"), c(0.01f))
+                        val h = if (trail) ir.mul(w, c(0.25f)) else w
+                        val (ix, iy) = uvToImg(im, ir.add(ir.div(x, w), c(0.5f)), ir.add(ir.div(y, h), c(0.5f)))
+                        sample(im, ix, iy)
+                    }
                     val a = ir.clamp01(k.w)
                     var x = when (prop("by")) { 0 -> a; 1 -> ir.mul(ir.lum(k), a); 2 -> ir.mul(k.x, a); 3 -> ir.mul(k.y, a); else -> ir.mul(k.z, a) }
                     if (prop("hard") == 1) x = ir.add(ir.div(ir.sub(x, f("level")), ir.max(f("soft"), c(0.01f))), c(0.5f))
@@ -224,7 +251,17 @@ object NodeLib2 {
                     if (prop("keep") == 1) x = ir.sub(c(1f), x)
                     ir.mix(c(1f), x, ir.clamp01(f("amount")))
                 }
-                out("color") { val cc = col("color"); V(cc.x, cc.y, cc.z, ir.mul(cc.w, value)) }
+                out("color") {
+                    val cc = col("color")
+                    if (prop("over") != 1) V(cc.x, cc.y, cc.z, ir.mul(cc.w, value))
+                    else {
+                        // from Under to the color by the mask, alpha and all
+                        val u = col("under")
+                        val al = ir.mix(u.w, cc.w, value)
+                        fun ch(a: Int, b: Int) = ir.div(ir.mix(ir.mul(a, u.w), ir.mul(b, cc.w), value), ir.max(al, c(0.0001f)))
+                        V(ch(u.x, cc.x), ch(u.y, cc.y), ch(u.z, cc.z), al)
+                    }
+                }
                 outF("value") { value }
             },
             NodeDef(

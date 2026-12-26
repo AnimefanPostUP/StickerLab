@@ -1,5 +1,9 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.data.CurveShapes
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.foundation.Canvas
@@ -106,6 +110,8 @@ fun CurveEditor(
     var trashRoot by remember { mutableStateOf(Rect.Zero) }
     var trashHot by remember { mutableStateOf(false) }
     var ghost by remember { mutableStateOf<Offset?>(null) }
+    // the joint last touched: whose handle the chips below set
+    var sel by remember { mutableIntStateOf(-1) }
     val hitPx = with(LocalDensity.current) { 28.dp.toPx() }
     val insetPx = with(LocalDensity.current) { GRAPH_INSET.toPx() }
     val ghostPx = with(LocalDensity.current) { 10.dp.toPx() }
@@ -127,7 +133,8 @@ fun CurveEditor(
                     trashHot,
                     onTrashBounds = { trashRoot = it },
                     onGhost = { ghost = it },
-                    onDrop = { pos -> pointAt(pos)?.let { p -> change(cur.copy(points = (cur.points + p).sortedBy { it.x }), false) } },
+                    onDrop = { pos -> pointAt(pos)?.let { p -> val next = (cur.points + p).sortedBy { it.x }; sel = next.indexOf(p); change(cur.copy(points = next), false) } },
+                    onDelete = if (sel !in curve.points.indices) null else ({ val at = sel; sel = -1; change(cur.copy(points = cur.points.filterIndexed { i, _ -> i != at }), false) }),
                 )
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -144,6 +151,9 @@ fun CurveEditor(
                                     var work = cur.points
                                     // grab the joint under the finger, or put a new one there
                                     var idx = m.nearest(work, down.position, hitPx)
+                                    // (a fixed end: only picked)
+                                    val end = if (idx >= 0) 0 else if ((m.at(0f, 0f) - down.position).getDistance() < hitPx) -2 else if ((m.at(1f, 1f) - down.position).getDistance() < hitPx) -3 else 0
+                                    if (end != 0) { sel = end; return@awaitEachGesture }
                                     if (idx < 0) {
                                         work = work + toPt(down.position); idx = work.lastIndex
                                         change(cur.copy(points = work), true)
@@ -155,19 +165,24 @@ fun CurveEditor(
                                         if (!ch.pressed) { ch.consume(); break }
                                         if (ch.position != ch.previousPosition) {
                                             moved = true
-                                            work = work.toMutableList().also { it[idx] = toPt(ch.position) }
+                                            work = work.toMutableList().also { it[idx] = toPt(ch.position).copy(type = it[idx].type, fall = it[idx].fall) }
                                             change(cur.copy(points = work), true)
                                             trashHot = trashRoot.contains(graphRoot.topLeft + ch.position)
                                         }
                                         ch.consume()
                                     }
+                                    val touched = if (trashHot && moved) null else work[idx]
                                     if (trashHot && moved) work = work.filterIndexed { i, _ -> i != idx }
                                     trashHot = false
-                                    change(cur.copy(points = work.sortedBy { it.x }), false)
+                                    val next = work.sortedBy { it.x }
+                                    sel = next.indexOf(touched)
+                                    change(cur.copy(points = next), false)
                                 }
                             },
                     ) {
                         drawCurve(curve, u, accent, grid, insetPx, markers)
+                        (if (sel == -2) CurvePoint(0f, 0f) else if (sel == -3) CurvePoint(1f, 1f) else curve.points.getOrNull(sel))
+                            ?.let { p -> drawCircle(accent, 12.dp.toPx(), GraphMap(size.width, size.height, insetPx).at(p.x, p.y), style = Stroke(2.dp.toPx())) }
                         // the keys: a line where each is, its name up it, the curve's value there
                         val kx = keyTime ?: { k: Float -> if (curve.perCycle) (k * cycles).let { it - floor(it) } else k }
                         drawMarkers(GraphMap(size.width, size.height, insetPx), keys, kx, { x -> curve.eval(x) }) { x -> "%.0f%%".format(curve.eval(x) * 100f) }
@@ -180,6 +195,24 @@ fun CurveEditor(
                 "Drag joints from the box onto the graph; they join in order of time. Drag them to shape the timing, " +
                     "onto the trash to delete. Steeper = faster; the duration stays the same.",
                 fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp),
+            )
+
+            CurveOptions(
+                curve.points.getOrNull(sel)?.type, { t -> change(curve.copy(points = curve.points.mapIndexed { i, p -> if (i == sel) p.copy(type = t) else p }), false) },
+                curve.falloff, CurveShapes.FALLOFFS.indices.toList(), { change(curve.copy(falloff = it), false) },
+                curve.loop, { change(curve.copy(loop = it), false) },
+                // left of a joint: the part the one before it starts (the first: from the start)
+                left = when {
+                    sel == -3 -> curve.points.lastOrNull()?.fall ?: curve.startFall
+                    sel in curve.points.indices -> if (sel == 0) curve.startFall else curve.points[sel - 1].fall
+                    else -> null
+                },
+                onLeft = { f ->
+                    val before = if (sel == -3) curve.points.lastIndex else sel - 1
+                    change(if (before < 0) curve.copy(startFall = f) else curve.copy(points = curve.points.mapIndexed { i, p -> if (i == before) p.copy(fall = f) else p }), false)
+                },
+                right = if (sel == -2) curve.startFall else curve.points.getOrNull(sel)?.fall,
+                onRight = { f -> change(if (sel == -2) curve.copy(startFall = f) else curve.copy(points = curve.points.mapIndexed { i, p -> if (i == sel) p.copy(fall = f) else p }), false) },
             )
 
             // where the motion is now: linear (gray) vs. with the curve (accent)
@@ -223,6 +256,93 @@ fun CurveEditor(
             )
         }
     }
+}
+
+/**
+ * What a curve editor offers below its graph: the handle of the joint last touched ([type], null =
+ * none), the falloff between joints (one of [falloffs], indices of [CurveShapes.FALLOFFS]) and
+ * whether the loop is closed.
+ */
+@Composable
+internal fun CurveOptions(
+    type: Int?, onType: (Int) -> Unit, falloff: Int, falloffs: List<Int>, onFalloff: (Int) -> Unit, loop: Boolean, onLoop: (Boolean) -> Unit,
+    /** The falloff left and right of the picked joint (-1 = the curve's; null = no part on that side, or none picked). */
+    left: Int? = null, onLeft: (Int) -> Unit = {}, right: Int? = null, onRight: (Int) -> Unit = {},
+) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Joint", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, end = 2.dp))
+        CurveShapes.POINTS.forEachIndexed { i, label ->
+            CurveChip(label, on = type == i, enabled = type != null) { onType(i) }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Falloff", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+        Box {
+            Row(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .clickable { open = true }.padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FallIcon(falloff)
+                Text(CurveShapes.FALLOFFS.getOrElse(falloff) { "?" } + " ▾", fontSize = 11.sp, maxLines = 1)
+            }
+            DropdownMenu(open, { open = false }) {
+                for (i in falloffs) DropdownMenuItem(
+                    text = { Text(CurveShapes.FALLOFFS[i], fontSize = 13.sp) }, leadingIcon = { FallIcon(i, Modifier.size(36.dp, 26.dp)) },
+                    onClick = { open = false; onFalloff(i) },
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        CurveChip(if (loop) "Loop closed ✓" else "Close the loop", on = loop) { onLoop(!loop) }
+    }
+    FallSides(left, onLeft, right, onRight)
+}
+
+/** One row: the falloff of the part left of the picked joint and of the one right of it. */
+@Composable
+internal fun FallSides(left: Int?, onLeft: (Int) -> Unit, right: Int?, onRight: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FallSide("◀ Left", left, onLeft, Modifier.weight(1f))
+        FallSide("Right ▶", right, onRight, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun FallSide(title: String, fall: Int?, onFall: (Int) -> Unit, modifier: Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable(enabled = fall != null) { open = true }.padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            if (fall != null && fall >= 0) FallIcon(fall, Modifier.padding(end = 4.dp).size(20.dp, 14.dp))
+            Text(
+                title + if (fall == null) "" else ": " + CurveShapes.FALLOFFS.getOrElse(fall) { "as curve" } + " ▾", fontSize = 11.sp, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (fall == null) 0.35f else 1f),
+            )
+        }
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem(text = { Text("As curve", fontSize = 13.sp) }, onClick = { open = false; onFall(-1) })
+            CurveShapes.FALLOFFS.forEachIndexed { i, l ->
+                DropdownMenuItem(text = { Text(l, fontSize = 13.sp) }, leadingIcon = { FallIcon(i, Modifier.size(36.dp, 26.dp)) }, onClick = { open = false; onFall(i) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun CurveChip(label: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    Text(
+        label, fontSize = 11.sp, maxLines = 1,
+        color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.4f),
+        modifier = Modifier.clip(RoundedCornerShape(12.dp))
+            .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
+    )
 }
 
 /** Linear Path in small: its line, its points (labels) and where the element is at progress [progress] of a cycle. */
@@ -340,6 +460,8 @@ internal fun JointTrashColumn(
     onTrashBounds: (Rect) -> Unit,
     onGhost: (Offset?) -> Unit,
     onDrop: (Offset) -> Unit,
+    /** Set = a joint is picked: tapping the trash deletes it. */
+    onDelete: (() -> Unit)? = null,
 ) {
     val ghost by rememberUpdatedState(onGhost)
     val drop by rememberUpdatedState(onDrop)
@@ -366,12 +488,33 @@ internal fun JointTrashColumn(
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp))
                 .background(if (trashHot) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.errorContainer)
-                .onGloballyPositioned { onTrashBounds(it.boundsInRoot()) },
+                .onGloballyPositioned { onTrashBounds(it.boundsInRoot()) }
+                .clickable(enabled = onDelete != null) { onDelete?.invoke() },
         ) {
             val tint = if (trashHot) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer
             Icon(Icons.Filled.Delete, "Trash", Modifier.size(20.dp), tint = tint)
             Text("Trash", fontSize = 10.sp, color = tint)
         }
+    }
+}
+
+/** A tiny picture of falloff [f] ([CurveShapes.FALLOFFS]): the way from one joint (left, low) to the next. */
+@Composable
+internal fun FallIcon(f: Int, modifier: Modifier = Modifier.size(22.dp, 16.dp), color: Color = MaterialTheme.colorScheme.primary) {
+    Canvas(modifier) {
+        val pad = 2.dp.toPx()
+        fun at(x: Float, y: Float) = Offset(pad + x * (size.width - 2 * pad), pad + (1f - y) * (size.height - 2 * pad))
+        // Smooth runs through its neighbors: shown with a joint in the middle
+        val smooth = if (f == CurveShapes.SMOOTH) TimeCurve(listOf(CurvePoint(0.35f, 0.72f))) else null
+        val path = Path()
+        for (i in 0..24) {
+            val x = i / 24f
+            val y = smooth?.eval(x) ?: if (f == CurveShapes.CONSTANT) (if (i == 24) 1f else 0f) else CurveShapes.ease(f, x)
+            val p = at(x, y)
+            if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+        }
+        drawPath(path, color, style = Stroke(1.5.dp.toPx()))
+        for (o in listOfNotNull(at(0f, 0f), at(1f, 1f), if (smooth != null) at(0.35f, 0.72f) else null)) drawCircle(color, 1.8.dp.toPx(), o)
     }
 }
 

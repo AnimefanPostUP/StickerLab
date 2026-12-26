@@ -14,6 +14,9 @@ object Favorites {
 
     fun motion(name: String): String = "mo:$name"
 
+    /** Ready-made particle system [name] ([ParticlePresets]). */
+    fun particles(name: String): String = "px:$name"
+
     /** The key of an effect on an element: a Background's is its variation, the Bones' the motion menu's. */
     fun of(mod: VisualMod): String = when (mod.type) {
         ModType.BACKGROUND -> bg(mod.i("style"))

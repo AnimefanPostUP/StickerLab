@@ -1015,10 +1015,12 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
         Hint("Fake motion: give it a motion (Motion tab). Everything inside stays where it is, but feels that motion: Jiggle and floppy bones swing, motion blur and trails smear, particles are left behind as if it moved. The cross on the preview shows the motion felt.")
     }
     if (el.kind == ElementKind.FAKE_TIME) FakeTimeSection(el, doc, vm)
+    if (el.kind == ElementKind.FORCE_FIELD) Foldout("field", "Fields", Icons.Filled.Air) { FieldElementSection(el, doc, vm) }
     if (el.kind == ElementKind.GROUP) {
         Hint("An Empty is an invisible placeholder: everything inside it moves, turns, scales and fades with it, its motion included. Shown as a cross on the preview while selected.")
     }
-    if (!el.kind.draws) Hint("Opacity multiplies into everything inside.")
+    if (el.kind == ElementKind.FORCE_FIELD) Hint("Opacity fades the field's strength (and everything inside).")
+    else if (!el.kind.draws) Hint("Opacity multiplies into everything inside.")
 }
 
 /** A Text element: its text, font, alignment, colors, outline and spacing. */
@@ -1229,19 +1231,10 @@ private val TRAIL = listOf("trailLen", "trailWidth", "trailTaper", "trailFade", 
 @Composable
 private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, imageThumbs: Map<String, ImageBitmap>, onColor: ColorOpener) {
     PanelTitle("Particle system", Icons.Filled.Grain, Props.particlesAll(el.id))
-    Foldout("ps/presets", "Ready-made", Icons.Filled.Bookmarks) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        ParticleSpecs.PRESETS.forEach { (name, values) ->
-            FilterChip(
-                selected = false,
-                onClick = {
-                    val cols = ParticleSpecs.PRESET_COLORS[name]?.let { (a, b) -> mapOf("a" to a, "b" to b) }
-                    vm.editSel { it.copy(particles = values, particleColors = cols ?: it.particleColors) }
-                },
-                label = { Text(name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp),
-            )
-        }
-    }
+    // the menu new systems are added from; here it changes this one
+    androidx.compose.material3.FilledTonalButton(onClick = { vm.openParticleMenuFor(el) }, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Filled.Bookmarks, null, Modifier.size(16.dp))
+        Text("Browse ${com.subspace.stickerlab.data.ParticlePresets.names.size} ready-made systems…", fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
     }
     Spacer(Modifier.height(10.dp))
     @Composable
@@ -1315,7 +1308,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
         listOf(
             "Forces" to { params(FORCES); spaceInfo("gravitySpace", "Gravity direction") },
             "Behavior" to { params(BEHAVIOR) },
-            "Fields" to { ForceFieldSection(el, vm, "pull on the particles as they fly") },
+            "Fields" to { SceneFieldList(el, doc, vm) { params(listOf("fieldPull")) }; ForceFieldSection(el, vm, "pull on the particles as they fly") },
             "Spin" to { params(SPIN); random("spinR"); random("angleR") },
         ),
     )
@@ -1324,10 +1317,19 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
         listOf(
             "Shape" to {
             // the shape is picked in the browser only (no list of buttons here)
+            val anim = el.particle("anim").roundToInt()
             androidx.compose.material3.FilledTonalButton(onClick = { vm.openShapeMenu(0) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Shape: ${ParticleSpecs.SHAPES.getOrElse(el.particle("shape").roundToInt()) { "?" }} — browse ${ParticleSpecs.SHAPES.size} shapes & textures…", fontSize = 12.sp, maxLines = 1)
+                Text("Shape: ${if (anim > 0) "(spritesheet)" else ParticleSpecs.SHAPES.getOrElse(el.particle("shape").roundToInt()) { "?" }} — browse ${ParticleSpecs.SHAPES.size} shapes & textures…", fontSize = 12.sp, maxLines = 1)
             }
-            if (el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_STICKER) {
+            val sheets = com.subspace.stickerlab.anim.AnimSheets.defs
+            androidx.compose.material3.FilledTonalButton(onClick = { vm.openShapeMenu(2) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Spritesheet: ${sheets.getOrNull(anim - 1)?.name ?: "none"} — browse ${sheets.size} animations…", fontSize = 12.sp, maxLines = 1)
+            }
+            if (anim > 0) {
+                val sm = ParticleSpecs.param("sheetMode")!!
+                ParamControl(sm, el.particle("sheetMode"), { v -> vm.editSel { it.copy(particles = it.particles + ("sheetMode" to v)) } }, {}, Props.particle(el.id, "sheetMode"))
+            }
+            if (anim == 0 && el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_STICKER) {
                 val stickers = doc.elements.filter { it.kind == ElementKind.STICKER }
                 if (stickers.isEmpty()) Hint("Add a sticker to the scene to use it as the particle.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

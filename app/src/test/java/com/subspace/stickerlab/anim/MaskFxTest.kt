@@ -84,4 +84,41 @@ class MaskFxTest {
         // renamed with its grab pass
         assertEquals("H", Grabs.rename(doc(red(mask(Masks.FROM_GRAB).copy(text = "G"))), "G", "H").element("r")!!.mods[1].text)
     }
+
+    /** "Effect target": only the effect drawn after the Mask is cut, what was there before stays. */
+    @Test fun onlyTheEffectAfterIt() {
+        val m = mask(Masks.FROM_BEHIND, Masks.CUTS to 1f)
+        val b = draw(doc(star("s", 0.25f), red(m, flat(Color.GREEN, "g").copy(blend = ModBlend.OVER))))
+        assertEquals(Color.GREEN, b.getPixel(24, 48)); assertTrue(b.isRed(48) && b.isRed(72))
+        // no effect after it: nothing is cut
+        draw(doc(star("s", 0.25f), red(m))).let { assertTrue(it.isRed(24) && it.isRed(72)) }
+        // off: the effect after it is whole
+        assertEquals(Color.GREEN, draw(doc(star("s", 0.25f), red(m.copy(on = false), flat(Color.GREEN, "g").copy(blend = ModBlend.OVER)))).getPixel(72, 48))
+    }
+
+    /** A particle shape or a trail texture as the mask: in the middle of the element. */
+    @Test fun byATexture() {
+        val circle = draw(doc(red(mask(Masks.FROM_SHAPE, "shape" to 0f, "size" to 0.5f))))
+        assertTrue(circle.isRed(48)); assertEquals(0, circle.a(4))
+        val outside = draw(doc(red(mask(Masks.FROM_SHAPE, "shape" to 0f, "size" to 0.5f, "keep" to 1f))))
+        assertEquals(0, outside.a(48)); assertTrue(outside.isRed(4))
+        val trail = draw(doc(red(mask(Masks.FROM_TRAIL, "size" to 0.8f))))
+        assertTrue(trail.a(48) > 100)
+        assertEquals("a band: nothing at the top", 0, Color.alpha(trail.getPixel(48, 4)))
+    }
+
+    /** One effect as the mask of everything drawn after the Mask; it is not drawn itself. */
+    @Test fun byAnEffect() {
+        val shape = flat(Color.WHITE, "shape").copy(blend = ModBlend.OVER, params = mapOf("speed" to 0f, "cutout" to 1f, "cutSize" to 0.5f))
+        val m = mask(Masks.FROM_EFFECT, Masks.CUTS to 2f).copy(text = Props.mod("r", "shape"))
+        val green = flat(Color.GREEN, "g").copy(blend = ModBlend.OVER)
+        val blue = flat(Color.BLUE, "b").copy(blend = ModBlend.ADD)
+        val b = draw(doc(red(shape, m, green, blue)))
+        assertEquals("both after it, inside the circle", Color.CYAN, b.getPixel(48, 48)); assertTrue("outside: as before", b.isRed(4))
+        // not hidden: the picked effect is drawn as usual too
+        val seen = draw(doc(red(shape, m.copy(params = m.params + (Masks.HIDE to 0f)), blue)))
+        assertEquals("its white, plus blue", Color.WHITE, seen.getPixel(48, 48))
+        // no effect picked: nothing is cut
+        assertEquals(Color.GREEN, draw(doc(red(m.copy(text = ""), green))).getPixel(4, 48))
+    }
 }

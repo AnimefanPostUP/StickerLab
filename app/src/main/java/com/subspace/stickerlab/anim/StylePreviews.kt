@@ -101,6 +101,8 @@ object StylePreviews {
     private fun fxFile(ctx: Context, t: ModType) = File(sized(ctx), "fx_${t.name}.png")
     private fun motionFile(ctx: Context, n: String) = File(sized(ctx), "mo_$n.png")
 
+    private fun particleFile(ctx: Context, n: String) = File(sized(ctx), "px_${n.replace(' ', '_')}.png")
+
     /** Renderers at the cache's resolution (one per thread: renderers keep state). */
     private val renderers = ThreadLocal<FrameRenderer>()
     private fun renderer(ctx: Context): FrameRenderer {
@@ -308,11 +310,12 @@ object StylePreviews {
 
     /**
      * One frame of effect [mod] as the menu's previews show effects: on the sample sticker (a
-     * text effect on the sample text).
+     * text effect on the sample text); a background alone, with nothing in front of it.
      */
     fun variant(ctx: Context, mod: VisualMod): Bitmap? = runCatching {
-        val el = if (mod.type.isText) sampleText else effectElement(effectBase(logoElement), mod.type)
-        val src = if (mod.type.isText) noImages else logoSource(ctx)
+        val el = if (mod.type == ModType.BACKGROUND) Element(id = "fxthumbbg", name = "Background", kind = ElementKind.BACKGROUND)
+        else if (mod.type.isText) sampleText else effectElement(effectBase(logoElement), mod.type)
+        val src = if (mod.type.isText || mod.type == ModType.BACKGROUND) noImages else logoSource(ctx)
         renderer(ctx).render(src, AnimDoc(version = 2, elements = listOf(el.copy(mods = listOf(mod)))), FRAMES / 3, FRAMES)
     }.getOrNull()
 
@@ -324,6 +327,21 @@ object StylePreviews {
         save(f, frames)
         return FrameStrip.of(frames)
     }
+
+    /** Ready-made particle system [name]'s preview ([com.subspace.stickerlab.data.ParticlePresets]): from the cache, or drawn now (and kept). */
+    fun particles(ctx: Context, name: String): FrameStrip? {
+        val f = particleFile(ctx, name)
+        load(f, FRAMES)?.let { return it }
+        val frames = runCatching { renderParticles(renderer(ctx), name) }.getOrNull() ?: return null
+        save(f, frames)
+        return FrameStrip.of(frames)
+    }
+
+    private fun renderParticles(r: FrameRenderer, name: String): List<Bitmap> =
+        renderEl(r, noImages, com.subspace.stickerlab.data.ParticlePresets.element(name, "pxpreview").let { e ->
+            // (a ring around its place: whole in the picture)
+            if (e.particle("emitter") == 4f) e.copy(transform = e.transform.copy(y = 0.5f)) else e
+        })
 
     /** The cached logo previews of the motions [names], for the Add motion menu until its own are drawn. */
     fun cachedMotions(ctx: Context, names: List<String>): Map<String, FrameStrip> =
@@ -338,7 +356,8 @@ object StylePreviews {
             val texts = ModType.entries.filter { it.isText }
             val effects = ModType.entries.filter { !it.isText }
             val motions = MotionSettings.DEFAULT_ORDER
-            val total = BgStyles.size + texts.size + effects.size + motions.size
+            val particles = com.subspace.stickerlab.data.ParticlePresets.names
+            val total = BgStyles.size + texts.size + effects.size + motions.size + particles.size
             var done = 0
             _progress.value = 0 to total
             /** Draws [f] with [draw] unless it is there already. */
@@ -358,6 +377,7 @@ object StylePreviews {
                 for (t in effects) one(fxFile(ctx, t)) { renderEl(r, src, effectElement(fxBase, t)) }
                 val moBase = motionBase(logoElement)
                 for (n in motions) one(motionFile(ctx, n)) { renderMotion(r, src, moBase, n) }
+                for (n in particles) one(particleFile(ctx, n)) { renderParticles(r, n) }
             } finally {
                 _progress.value = null
                 refreshSize(ctx)

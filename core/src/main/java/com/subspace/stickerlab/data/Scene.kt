@@ -59,6 +59,13 @@ enum class ElementKind(val label: String) {
      * and the camera instead (a global time curve).
      */
     FAKE_TIME("Fake time"),
+
+    /**
+     * Force field: an invisible element whose [Element.forceFields] act on the particle systems of
+     * the whole scene (or only of its parent, [Element.fieldLocal]). Placed, turned, scaled and
+     * moved like an Empty; how much a system feels it is the system's setting ("fieldPull").
+     */
+    FORCE_FIELD("Force field"),
     ;
 
     /** Only groups elements (no space of its own: its content keeps its parent's coordinate system). */
@@ -70,8 +77,8 @@ enum class ElementKind(val label: String) {
     val pictured get() = this == STICKER || this == TEXT || this == SHAPE
     /** Has a coordinate system for its children (position, rotation, scale). */
     val hasSpace get() = !folderLike
-    /** Holds other elements without a picture of its own. */
-    val isContainer get() = !draws && this != CAMERA
+    /** Holds other elements without a picture of its own (new ones go into it). */
+    val isContainer get() = !draws && this != CAMERA && this != FORCE_FIELD
 }
 
 /** Fonts of a Text element (system fonts, available everywhere; [TextSettings.fontFile] picks any other). */
@@ -324,6 +331,8 @@ data class Element(
     val particleDist: Map<String, List<CurvePoint>> = emptyMap(),
     /** Force fields that pull / push / swirl this element's particles and bones (see [ForceFields]). */
     val forceFields: List<ForceField> = emptyList(),
+    /** FORCE_FIELD: it only acts on what is inside its own parent (off, or without a parent: the whole scene). */
+    val fieldLocal: Boolean = false,
     /** Hierarchy list: children folded. */
     val collapsed: Boolean = false,
     /**

@@ -171,6 +171,9 @@ object NodeGpu {
             for (k in 0 until n) setFloatUniform("cell$k", (k % cols * w).toFloat(), (k / cols * h).toFloat(), w.toFloat(), h.toFloat())
         } ?: return onCpu(g, plan, code, env, vals, tex)
         val s = g.nodeSurface(if (n <= 1) w else cols * w, if (n <= 1) h else rows * h)
+        // a field that reads no image (a texture node as a map, blurred, baked…): Android leaves out a node
+        // that draws nothing, and its shader with it, so it draws something for the shader to be on
+        if (n == 0) s.canvas.drawColor(android.graphics.Color.BLACK)
         for (k in 0 until n) {
             val l = layerOf(g, plan, ns.cells[k], env, tex)
             val ox = (k % cols * w).toFloat(); val oy = (k / cols * h).toFloat()

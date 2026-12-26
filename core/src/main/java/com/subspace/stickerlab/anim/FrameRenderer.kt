@@ -163,7 +163,7 @@ class SceneEval(
     val warped: Boolean = false,
 ) {
     /** The document at this moment: values driven by curves set to their value now ([Drivers]). */
-    val doc: AnimDoc = com.subspace.stickerlab.data.FxSwitch.apply(com.subspace.stickerlab.data.Drivers.apply(base, t))
+    val doc: AnimDoc = com.subspace.stickerlab.data.Masks.resolve(com.subspace.stickerlab.data.FxSwitch.apply(com.subspace.stickerlab.data.Drivers.apply(base, t)))
     /** Where the stickers come from (for evaluating other moments of the same scene). */
     val source: StickerSource get() = src
     val s = size.toFloat()
@@ -228,7 +228,7 @@ class SceneEval(
                 }
                 ElementKind.PARTICLES -> { hw = el.particle("emitW") * s / 2; hh = el.particle("emitH") * s / 2 }
                 ElementKind.BACKGROUND, ElementKind.CAMERA -> { hw = s / 2; hh = s / 2 }
-                ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME -> {}
+                ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD -> {}
             }
             val rest = rest(el)
             val restInv = MatrixMath.inverse(rest)
@@ -1159,7 +1159,7 @@ class FrameRenderer(
                         val pic = scene.copy(Bitmap.Config.ARGB_8888, true)
                         val ctx = cameraContext(drawn, BitmapLayer(pic), t) { _, _, _ -> }
                         grabs.camera(w.el.mods, ctx)
-                        mods.apply(w.el.mods.filter { it.on }, ctx)
+                        mods.apply(com.subspace.stickerlab.data.Masks.paired(w.el.mods.filter { it.on }), ctx)
                         out[w.name] = pic
                     }
                 }
@@ -1183,7 +1183,7 @@ class FrameRenderer(
 
     /** The camera's effects, if they apply (as at [t]: the scene's evaluation there, which drawing it uses again). */
     private fun cameraFx(src: StickerSource, doc: AnimDoc, t: Float, cameraFx: Boolean) = (if (doc.drivers.isEmpty()) doc.camera else evalAt(doc, src, t).doc.camera).let { cam ->
-        if (!cameraFx || !cam.visible) emptyList() else listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on && cam.fxOn && !CameraMoves.folds(it) }
+        if (!cameraFx || !cam.visible) emptyList() else com.subspace.stickerlab.data.Masks.paired(listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on && cam.fxOn && !CameraMoves.folds(it) })
     }
 
     /** The camera's effects context on the finished scene [layer]. */
@@ -2006,7 +2006,7 @@ class FrameRenderer(
 
     /** [el]'s screen space effects ([com.subspace.stickerlab.data.ScreenSpace]), in their order. */
     private fun screenMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> =
-        el.mods.filter { it.on && ScreenDefault.on(it, el) }
+        com.subspace.stickerlab.data.Masks.paired(el.mods.filter { it.on && ScreenDefault.on(it, el) })
 
     /** CPU: the element as the camera shows it, for its screen space effects. */
     private val screenBitmap by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
@@ -2404,9 +2404,9 @@ class FrameRenderer(
             it.on && !it.type.isText && !ScreenDefault.on(it, el) &&
                 (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE)
         }
-        val adj = el.adjustMod() ?: return mods
+        val adj = el.adjustMod() ?: return com.subspace.stickerlab.data.Masks.paired(mods)
         val at = if (el.kind == ElementKind.BACKGROUND) mods.indexOfFirst { it.type != com.subspace.stickerlab.data.ModType.BACKGROUND }.let { if (it < 0) mods.size else it } else 0
-        return mods.subList(0, at) + adj + mods.subList(at, mods.size)
+        return com.subspace.stickerlab.data.Masks.paired(mods.subList(0, at) + adj + mods.subList(at, mods.size))
     }
 
     /**
@@ -2506,7 +2506,7 @@ class FrameRenderer(
         }
         when (el.kind) {
             ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> if (st.sticker == null) return null
-            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.CAMERA -> return null
+            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD, ElementKind.CAMERA -> return null
             ElementKind.PARTICLES, ElementKind.BACKGROUND -> {}
         }
         val active = activeMods(el)
@@ -2571,7 +2571,7 @@ class FrameRenderer(
             ElementKind.PARTICLES -> drawParticles(ev, st, t, lc)
             // (old documents: its own pattern, now a Background effect, see Migration.patternsToEffects)
             ElementKind.BACKGROUND -> if (el.pattern.on) lc.drawRect(-o, -o, s + o, s + o, Patterns.paint(el.pattern, size, t, patternPaint))
-            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.CAMERA -> {}
+            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD, ElementKind.CAMERA -> {}
         }
         val drawnBase = surface.finish()
         // a picture (its letters not moving on their own) lies within its box
@@ -2739,6 +2739,16 @@ class FrameRenderer(
         BitmapLayer(if (bmp === soft) soft else bmp.copy(Bitmap.Config.ARGB_8888, false))
     }
 
+    /** The hierarchy's force fields on the system [st], by where the system was at a particle's birth ([SceneFields.of]). */
+    private fun fieldsOf(ev: SceneEval, st: ElementState): ((Matrix) -> List<com.subspace.stickerlab.data.ForceField>)? {
+        val f = SceneFields.of(ev, st.el) ?: return null
+        if (st.felt === st.world) return f
+        // in a Fake motion container: by where it is shown
+        val shown = MatrixMath.inverse(st.felt).apply { postConcat(st.world) }
+        val made = java.util.IdentityHashMap<Matrix, Matrix>()
+        return { m -> f(made.getOrPut(m) { Matrix(m).apply { postConcat(shown) } }) }
+    }
+
     private fun drawParticles(ev: SceneEval, st: ElementState, t: Float, c: Canvas) {
         val el = st.el
         val spriteEl = ev.doc.element(el.particleSprite)?.takeIf { it.kind.pictured }
@@ -2764,7 +2774,7 @@ class FrameRenderer(
                 // a felt drift: where it was then, the short way round the loop
                 drift(ev, el.id, tk)?.let { p -> Matrix(m).apply { postTranslate(p.x, p.y) } } ?: m
             }
-        }, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient), sheet, ev.doc.output.seconds)
+        }, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient), sheet, ev.doc.output.seconds, fieldsOf(ev, st))
         c.restoreToCount(n)
     }
 
@@ -2855,7 +2865,8 @@ class FrameRenderer(
             val behind = el.particle("leaveBehind") > 0.5f
             val rot0 = MatrixMath.rotation(st.felt)
             val ps = particleQuery.simulate(el, tt, { tb -> if (behind) MatrixMath.rotation(sysAt(tb)) else rot0 }, anchor,
-                com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient))
+                com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient),
+                fieldsOf(ev, st)?.let { f -> { tb -> f(if (behind) sysAt(tb) else st.felt) } })
             // in a Fake motion container: simulated where the system feels it is, then shown where it is
             val shown = if (st.felt !== st.world) MatrixMath.inverse(st.felt).apply { postConcat(st.world) } else null
             val pt = FloatArray(2)
@@ -2986,7 +2997,7 @@ class FrameRenderer(
                 else c.drawBitmap(tmp, Matrix(fake).apply { postTranslate(dx, 0f) }, paint)
             }
             // ghosts of a background: it is the same everywhere, nothing to trail
-            ElementKind.BACKGROUND, ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.CAMERA -> {}
+            ElementKind.BACKGROUND, ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD, ElementKind.CAMERA -> {}
         }
     }
 

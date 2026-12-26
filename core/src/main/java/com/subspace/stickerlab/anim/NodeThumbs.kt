@@ -52,7 +52,7 @@ object NodeThumbs {
     /**
      * The scene node [node]'s picture is drawn from: element [elId] alone (a picture centered and
      * still, as in the hierarchy's previews), its effects up to Node effect [modId], which shows
-     * that node's result (the Output node: the whole effect). Other stickers stay in, hidden, for
+     * that node's result (the Output node: the whole effect). Other stickers, texts and shapes stay in, hidden, for
      * Picture nodes. On the camera: the whole scene. Null when the element, the effect or the node is gone.
      */
     fun doc(doc: AnimDoc, elId: String, modId: String, node: String): AnimDoc? {
@@ -73,7 +73,7 @@ object NodeThumbs {
         }
         // (those with a grab pass it reads keep their effects)
         val grabbed = com.subspace.stickerlab.data.Grabs.needed(doc, elId, mods)
-        val others = doc.elements.filter { it.id != elId && (it.isSticker || it.id in grabbed) }
+        val others = doc.elements.filter { it.id != elId && (it.kind.pictured || it.id in grabbed) }
             .map { it.copy(visible = false, parentId = null, mods = if (it.id in grabbed) it.mods else emptyList()) }
         return AnimDoc(version = 2, output = doc.output, elements = others + base)
     }

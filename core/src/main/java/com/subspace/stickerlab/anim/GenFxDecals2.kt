@@ -392,18 +392,24 @@ private fun GenReg.badgeDecals() {
     }
     decal(
         ModType.VERIFIED_CHECK, "Verified badge", "A blue verified badge with a check mark, popping.",
-        listOf(size("Badge size", 0.4f), speed("Pops", 0, 4, 1), n("points", "Scallops", 3, 20, 12, TrackHint.PLAIN), lineW(), lineSoft()), "Beside the head", listOf(col("color", "Badge", 0xFF1D9BF0), col("ink", "Check", 0xFFFFFFFF)),
+        listOf(size("Badge size", 0.4f), speed("Pops", 0, 4, 1), n("points", "Scallops", 3, 20, 12, TrackHint.PLAIN), f("glitch", "Glitch", 0f, 1f, 0f), lineW(), lineSoft()), "Beside the head", listOf(col("color", "Badge", 0xFF1D9BF0), col("ink", "Check", 0xFFFFFFFF)),
     ) { c, p ->
         val an = anchorAt(0.9f, 0.1f); val s = rad * (0.08f + p("size") * 0.2f)
         val sc = if (sp == 0) 1f else 1f + 0.15f * dcBump(fr(sp * t), 0f, 0.2f)
-        dcScaled(c, sc, sc, an.x, an.y) {
+        // for a moment of each pop it breaks up and shows what it is
+        val gl = p("glitch"); val q = fr(sp * t); val broken = gl > 0f && sp > 0 && q > 0.4f && q < 0.75f
+        fun badge(dx: Float) = dcScaled(c, sc, sc, an.x, an.y) {
+            c.save(); c.translate(dx, 0f)
             val path = Path(); star(path, an.x, an.y, s, i("points"), 0.86f)
             stroke(p, -1, s * 0.2f); c.drawPath(path, p)
-            fill(p, col("color")); c.drawPath(path, p)
+            fill(p, if (broken) dcInk(col("color"), 0.55f) else col("color")); c.drawPath(path, p)
             stroke(p, col("ink"), s * 0.16f)
-            val ck = Path(); ck.moveTo(an.x - s * 0.38f, an.y + s * 0.02f); ck.lineTo(an.x - s * 0.1f, an.y + s * 0.3f); ck.lineTo(an.x + s * 0.4f, an.y - s * 0.25f)
-            c.drawPath(ck, p)
+            val ck = Path()
+            if (broken) { ck.moveTo(an.x - s * 0.3f, an.y - s * 0.3f); ck.lineTo(an.x + s * 0.3f, an.y + s * 0.3f); ck.moveTo(an.x + s * 0.3f, an.y - s * 0.3f); ck.lineTo(an.x - s * 0.3f, an.y + s * 0.3f) }
+            else { ck.moveTo(an.x - s * 0.38f, an.y + s * 0.02f); ck.lineTo(an.x - s * 0.1f, an.y + s * 0.3f); ck.lineTo(an.x + s * 0.4f, an.y - s * 0.25f) }
+            c.drawPath(ck, p); c.restore()
         }
+        if (!broken) badge(0f) else { val st = (q * 24).toInt(); val h = s * 0.5f; for (k in 0 until 6) { val y = an.y - 3 * h + k * h; c.save(); c.clipRect(an.x - s * 3, y, an.x + s * 3, y + h); badge((hash(st, k) - 0.5f) * s * gl); c.restore() } }
         true
     }
     decal(
