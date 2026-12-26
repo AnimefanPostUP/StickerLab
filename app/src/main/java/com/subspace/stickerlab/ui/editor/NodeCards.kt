@@ -776,7 +776,7 @@ internal fun Modifier.headerDrag(key: Any, density: Float, onStart: () -> Unit, 
 }
 
 /** How long a finger must stay on a socket before dragging it takes a wire (a quicker swipe pans the canvas). */
-internal const val SOCKET_GRAB = 260L
+internal const val SOCKET_GRAB = 156L
 
 /** How long one finger on the empty canvas waits (for a second finger: a pinch) before it pans; the move so far is caught up then. */
 internal const val CANVAS_PAN_DELAY = 160L
