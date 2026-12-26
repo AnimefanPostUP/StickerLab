@@ -4727,11 +4727,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Draws [t] once in every one of its modes at [blendFrame] (Settings › Blend mode previews (px)). */
     fun requestBlendPreviews(t: BlendTarget) {
         val px = appPrefs.settings.value.blendPx
-        val doc = _ui.value.doc
+        // the scene as the preview shows it: "show alone", the camera's view or not
+        val u = _ui.value
+        val doc = previewDoc(u).takeIf { withBlend(it, t, 0) != null } ?: u.doc
+        val cam = (u.cameraView && u.rigTool == null) || t.elId == AnimDoc.CAMERA_ID
         val frames = doc.output.frames.coerceAtLeast(1)
         val i = (_blendFrame.value ?: _index.value.also { _blendFrame.value = it }).coerceIn(0, frames - 1)
         // the document without the mode chosen: picking another one draws nothing again
-        val key = listOf(t, px, withBlend(doc, t, 0) ?: return, i, imagesVersion)
+        val key = listOf(t, px, withBlend(doc, t, 0) ?: return, i, imagesVersion, cam)
         if (key == blendKey && blendJob?.isActive == true) return
         if (key == blendKey && _blendPreviews.value?.let { it.first == t && it.second.size == t.count } == true) return
         blendKey = key
@@ -4742,8 +4745,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             before?.cancelAndJoin()
             delay(120)
             val r = blendRenderer?.takeIf { it.size == px } ?: FrameRenderer(px).also { blendRenderer = it }
-            val src = StickerCache({ previews }) { el -> ceil(px * el.transform.size * 1.3f).toInt() }
+            val src = StickerCache({ previews }) { el -> ceil(px * el.transform.size * el.transform.maxScale.coerceIn(1f, 2.5f) * 1.3f).toInt() }
             val docs = List(t.count) { b -> withBlend(doc, t, b) ?: return@launch }
+            r.newSheet()
             // the old pictures stay until each is drawn again
             val have = kept?.second?.toMutableMap() ?: mutableMapOf()
             // all in one picture; big ones in a few, to bound the GPU memory
@@ -4751,7 +4755,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ensureActive()
                 val cols = ceil(kotlin.math.sqrt(part.size.toFloat())).toInt()
                 val shared = com.subspace.stickerlab.anim.BlendSheet(t.elId, t.modId, sameResult = t is BlendTarget.Fx || t is BlendTarget.Scene)
-                val sheet = r.renderSheet(src, part.map { docs[it] }, i, frames, cols, BLEND_SHEET_GAP, shared)?.asImageBitmap()
+                val sheet = r.renderSheet(src, part.map { docs[it] }, i, frames, cols, BLEND_SHEET_GAP, shared, cam) { isActive }?.asImageBitmap()
                 if (sheet != null) {
                     val step = px + BLEND_SHEET_GAP
                     part.forEachIndexed { k, b -> have[b] = BitmapPainter(sheet, IntOffset(k % cols * step, k / cols * step), IntSize(px, px)) }
@@ -4760,7 +4764,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 } else for (b in part) {
                     // no GPU: one by one
                     ensureActive()
-                    val bmp = runCatching { r.render(src, docs[b], i, frames) }.getOrNull() ?: continue
+                    val bmp = runCatching { r.render(src, docs[b], i, frames, cam) }.getOrNull()
+                    // (not an old picture for good)
+                    if (bmp == null) { have.remove(b); continue }
                     have[b] = BitmapPainter(bmp.asImageBitmap())
                     _blendPreviews.value = t to have.toMap()
                 }

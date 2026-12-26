@@ -575,7 +575,7 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
     fun shared(gradient: Boolean) = sharedRows(fx, gradient, { set(it, true) }, ed.commit, { Props.modParam(el, fx.id, it) }) { cs ->
         val path = Props.modColor(el, fx.id, cs.key)
         HueRow(cs.label, fx.c(cs.key), { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), true) }, ed.commit, onCustom = { ed.onColor("${fx.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path)
-    }.map { StackCell(null, it.key == "@steps", it.body) }
+    }.map { StackCell(null, it.wide, it.body) }
     // behind the category buttons of the Effects tab, its boxes in them
     fun part(key: String, title: String, cells: List<StackCell>) =
         if (cells.isEmpty()) null else SettingPart("fxbox/${fx.type.name}/$key", title) { StackGrid(key, cells, rows, inList) }

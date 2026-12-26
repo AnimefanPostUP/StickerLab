@@ -1048,33 +1048,62 @@ class FrameRenderer(
      * recorded together, drawn on the GPU in one pass and read back once (see [BlendSheet]).
      * However small the frames. Null = not done (no GPU): render them one by one.
      */
-    fun renderSheet(src: StickerSource, docs: List<AnimDoc>, index: Int, frames: Int, columns: Int, gap: Int, shared: BlendSheet): Bitmap? {
+    fun renderSheet(
+        src: StickerSource, docs: List<AnimDoc>, index: Int, frames: Int, columns: Int, gap: Int, shared: BlendSheet,
+        cameraView: Boolean = true, alive: () -> Boolean = { true },
+    ): Bitmap? {
         if (!allowGpu || !GpuFx.available || docs.isEmpty()) return null
         val t = index / frames.coerceAtLeast(1).toFloat()
         val all = docs.map { Migration.upgrade(it) }
         val step = size + gap
         val cols = columns.coerceIn(1, all.size)
         val rows = (all.size + cols - 1) / cols
-        return NodePictures.around({ id -> all[0].element(id)?.let { el -> runCatching { src.get(el)?.sticker }.getOrNull() } }) {
-            ShaderPool.frame {
-                sheet = shared
-                try {
-                    val cells = all.map { d -> recordFrame(src, d, com.subspace.stickerlab.data.FakeTime.global(d, t), cameraFx = true, cameraView = true) }
-                    GpuFx.render(cols * step - gap, rows * step - gap) { c ->
-                        cells.forEachIndexed { k, cell -> cell.draw(c, (k % cols * step).toFloat(), (k / cols * step).toFloat(), null) }
-                    }
-                } catch (e: Throwable) {
-                    // only the sheet failed: the preview keeps its GPU
-                    android.util.Log.w("StickerLabPerf", "sheet not drawn", e)
-                    null
-                } finally {
-                    sheet = null
-                    gpuEffects.values.forEach { it.sheet = null }
-                    if (ownsNodes) nodes.reset()
+        fun cell(d: AnimDoc) = recordFrame(src, d, com.subspace.stickerlab.data.FakeTime.global(d, t), cameraFx = cameraView, cameraView = cameraView)
+        fun <T> frame(block: () -> T): T = NodePictures.around({ id -> all[0].element(id)?.let { el -> runCatching { src.get(el)?.sticker }.getOrNull() } }) {
+            ShaderPool.frame { try { block() } finally { if (ownsNodes) nodes.reset() } }
+        }
+        val whole = if (!sheetsTogether) null else frame {
+            sheet = shared
+            try {
+                val at = GpuFx.drawn.get()!![0]
+                val cells = ArrayList<NodeLayer>()
+                for (d in all) {
+                    cells += cell(d)
+                    // an effect read a picture back: that left the nodes it was made of empty ([GpuFx.drawn]), also
+                    // those the other cells draw, which came out blank or without a layer
+                    if (GpuFx.drawn.get()!![0] != at) { sheetsTogether = false; break }
                 }
+                if (!sheetsTogether) null else GpuFx.render(cols * step - gap, rows * step - gap) { c ->
+                    cells.forEachIndexed { k, one -> one.draw(c, (k % cols * step).toFloat(), (k / cols * step).toFloat(), null) }
+                }
+            } catch (e: Throwable) {
+                // only the sheet failed: the preview keeps its GPU
+                android.util.Log.w("StickerLabPerf", "sheet not drawn", e)
+                null
+            } finally {
+                sheet = null
+                gpuEffects.values.forEach { it.sheet = null }
             }
         }
+        if (whole != null) { sheetsTogether = true; return whole }
+        // each cell a frame of its own, as the preview draws it
+        val out = Bitmap.createBitmap(cols * step - gap, rows * step - gap, Bitmap.Config.ARGB_8888)
+        val oc = Canvas(out)
+        all.forEachIndexed { k, d ->
+            if (!alive()) return null
+            val one = try { frame { cell(d).let { l -> GpuFx.render(size, size) { c -> l.draw(c, 0f, 0f, null) } } } } catch (e: Throwable) {
+                android.util.Log.w("StickerLabPerf", "sheet cell not drawn", e)
+                null
+            } ?: return null
+            oc.drawBitmap(one, (k % cols * step).toFloat(), (k / cols * step).toFloat(), null)
+        }
+        return out
     }
+
+    /** The scene's effects leave the cells of a sheet whole when drawn together ([renderSheet]); tried again by a new sheet ([newSheet]). */
+    private var sheetsTogether = true
+    /** The next [renderSheet] is of another scene. */
+    fun newSheet() { sheetsTogether = true }
 
     /** One picture for every sticker (tests, single-sticker previews). */
     fun render(p: PreparedSticker, doc: AnimDoc, index: Int, frames: Int = doc.output.frames): Bitmap =

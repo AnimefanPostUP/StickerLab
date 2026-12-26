@@ -35,8 +35,8 @@ import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.SharedFx
 import com.subspace.stickerlab.data.VisualMod
 
-/** One row of a shared setting ([SharedFx]): a control, or all the steps of a rhythm in one row. */
-internal class SharedRow(val key: String, val body: @Composable () -> Unit)
+/** One row of a shared setting ([SharedFx]): a control, or ([wide]) a picker that needs the whole width. */
+internal class SharedRow(val key: String, val wide: Boolean = false, val body: @Composable () -> Unit)
 
 /** The shared settings [m] shows, as rows: [gradient] = those of its gradient, else where and when it applies. */
 internal fun sharedRows(
@@ -47,13 +47,19 @@ internal fun sharedRows(
     fun mine(k: String) = k.startsWith("@g") == gradient
     val out = ArrayList<SharedRow>()
     val params: List<ParamSpec> = SharedFx.params(m).filter { mine(it.key) }
-    for (p in params.filterNot { it.isStep() }) {
+    val pick = { nm: VisualMod -> set(nm); commit() }
+    // (switched beside the names of the two pickers)
+    for (p in params.filterNot { it.isStep() || it.key == "@flip" || it.key == "@pick" }) {
+        if (p.key == "@turn") out += SharedRow("@arrows", true) { SideArrows(m, pick) }
+        if (p.key == SharedFx.WHERE) out += SharedRow(p.key, true) { WhereRow(p, m, path(p.key), pick) }
+        else if (p.key == SharedFx.BEAT) out += SharedRow(p.key, true) { WhenRow(p, m, path(p.key), pick) }
+        else
         out += SharedRow(p.key) { ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v))) }, commit, path(p.key)) }
         // what a choice needs right after it
         if (p.key == SharedFx.WHERE || p.key == SharedFx.GRAD) SharedFx.colors(m).filter { it.key.startsWith("@g") == gradient }.forEach { cs -> out += SharedRow(cs.key) { color(cs) } }
     }
     val steps = params.filter { it.isStep() }
-    if (steps.isNotEmpty()) out += SharedRow("@steps") { StepsRow(steps, m) { nm -> set(nm); commit() } }
+    if (steps.isNotEmpty()) out += SharedRow("@steps", true) { StepsRow(steps, m) { nm -> set(nm); commit() } }
     return out
 }
 

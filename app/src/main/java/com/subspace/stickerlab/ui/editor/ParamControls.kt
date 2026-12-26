@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.Anchor
 import com.subspace.stickerlab.data.AnchorMode
 import com.subspace.stickerlab.data.AnchorRef
+import com.subspace.stickerlab.data.Directions
 import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.TrackHint
@@ -139,7 +140,9 @@ fun ParamControl(
             icon = icon, track = track ?: trackOf(spec.track), propPath = path, whole = spec.kind == ParamKind.INT,
         )
         ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f) { v -> onChange(if (v) 1f else 0f); onCommit() }
-        ParamKind.CHOICE -> if (spec.menu) ChoiceMenuRow(spec, value, if (path != null && host != null) ({ host.open(path) }) else null) { onChange(it); onCommit() } else {
+        ParamKind.CHOICE -> if (Directions.signs(spec).isNotEmpty()) {
+            DirectionRow(spec, value, Directions.signs(spec), if (path != null && host != null) ({ host.open(path) }) else null) { onChange(it); onCommit() }
+        } else if (spec.menu) ChoiceMenuRow(spec, value, if (path != null && host != null) ({ host.open(path) }) else null) { onChange(it); onCommit() } else {
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     spec.label, fontSize = 12.sp,

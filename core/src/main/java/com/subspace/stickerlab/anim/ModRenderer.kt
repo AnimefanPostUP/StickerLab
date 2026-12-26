@@ -142,6 +142,17 @@ class ModContext(
     /** The same context working on another [l]ayer (an effect turned to a free direction). */
     fun withLayer(l: Layer) = ModContext(w, h, t, unit, l, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view, particles, rigAt, rigSettings).deep(this)
 
+    /** The same context with the layer moved by [go] (layer → layer, [by] times as large): [l] is the picture there. */
+    fun moved(go: Matrix, by: Float, l: Layer, box: RectF, area: RectF): ModContext {
+        val back = Matrix().also { go.invert(it) }
+        fun pt(p: PointF): PointF { val f = floatArrayOf(p.x, p.y); go.mapPoints(f); return PointF(f[0], f[1]) }
+        return ModContext(
+            w, h, t, unit * by, l, pt(center), radius * by, box, keyMask, keyMatrix?.let { Matrix(it).apply { postConcat(go) } }, { ref -> anchor(ref)?.let(::pt) },
+            drawBase?.let { d -> { tt, c, p -> c.save(); c.concat(go); d(tt, c, p); c.restore() } }, seed, pivot?.let(::pt), rig,
+            moveTo?.let { f -> { tt -> f(tt)?.let { Matrix(back).apply { postConcat(it); postConcat(go) } } } }, area, null, particles, rigAt, rigSettings,
+        ).deep(this)
+    }
+
     /** The same context with [b] as the element's box (a warp turned around its point, [warpT]). */
     fun withBounds(b: RectF) = ModContext(w, h, t, unit, layer, center, radius, b, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view, particles, rigAt, rigSettings).deep(this)
 
@@ -436,8 +447,8 @@ abstract class Effects(val w: Int, val h: Int) {
             // a sheet's effect drawn for an earlier cell: only blended here (a border's blend is part of its drawing)
             val shared = com.subspace.stickerlab.data.SharedFx.used(m)
             val sh = sheet?.takeIf { !shared && it.sameResult && it.modId == m.id && !com.subspace.stickerlab.data.BorderSets.isBorder(m.type) }
-            val drawn = sh?.results?.get(cur.layer)
-            if (drawn != null) { cur = cur.withLayer(putResult(cur.layer, drawn, m.blend, m.opacity)); continue }
+            val drawn = sh?.result(cur.layer, m, cur.t)
+            if (drawn != null) { cur = cur.withLayer(putResult(cur.layer, drawn, blendFor(m), m.opacity)); continue }
             val beat = if (shared) com.subspace.stickerlab.data.SharedFx.strength(m, shifted(cur.t, m.offset)) else 1f
             if (beat <= 0.002f) continue
             // where it applies, and the picture as it was for everywhere else (the CPU changes the layer in place)
@@ -458,7 +469,7 @@ abstract class Effects(val w: Int, val h: Int) {
             val blend = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) ModBlend.REPLACE else blendFor(m)
             val clip = m.clip && o == Out.DRAWN
             val res = if (sh != null) finishResult(cur.layer, clip) else null
-            if (res != null) sh?.results?.put(cur.layer, res)
+            if (res != null) sh?.keep(cur.layer, m, cur.t, res)
             var next = if (res != null) putResult(cur.layer, res, blend, m.opacity) else endResult(cur.layer, clip, blend, m.opacity * beat)
             if (area != null && before != null) next = laid(cur.layer, SharedDraw.mixed(this, m, before, next, area))
             FramePerf.add("fx ${m.type}", System.nanoTime() - t0)
@@ -481,6 +492,8 @@ abstract class Effects(val w: Int, val h: Int) {
      */
     private fun drawInView(m: VisualMod, ctx: ModContext, c: Canvas): Out {
         val v = ctx.view ?: return draw(m, ctx, c)
+        // turned, it is drawn across all of it at once
+        if (com.subspace.stickerlab.data.FreeDirection.on(m)) return draw(m, ctx, c)
         if (!m.repeat && SceneReach.hasElements(m.type)) {
             // its things once; a sky of its own still goes on as far as the camera sees
             // (Sailing ships carries its sky and sea on itself)
@@ -635,6 +648,7 @@ abstract class Effects(val w: Int, val h: Int) {
 
     /** An effect, turned when its direction is free (or a direction made by turning). */
     fun draw(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+        com.subspace.stickerlab.data.FreeDirection.parts(m)?.let { (own, deg) -> return drawFree(own, deg, ctx, c) }
         val d = m.spec.direction ?: return drawEffect(m, ctx, c)
         // seen by a camera, speed lines turn themselves: a turned picture would end at the layer's edges
         if (m.type == ModType.SPEED_LINES && ctx.view != null) return drawEffect(m, ctx, c)
