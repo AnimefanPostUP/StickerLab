@@ -1015,10 +1015,12 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
         Hint("Fake motion: give it a motion (Motion tab). Everything inside stays where it is, but feels that motion: Jiggle and floppy bones swing, motion blur and trails smear, particles are left behind as if it moved. The cross on the preview shows the motion felt.")
     }
     if (el.kind == ElementKind.FAKE_TIME) FakeTimeSection(el, doc, vm)
+    if (el.kind == ElementKind.FORCE_FIELD) Foldout("field", "Fields", Icons.Filled.Air) { FieldElementSection(el, doc, vm) }
     if (el.kind == ElementKind.GROUP) {
         Hint("An Empty is an invisible placeholder: everything inside it moves, turns, scales and fades with it, its motion included. Shown as a cross on the preview while selected.")
     }
-    if (!el.kind.draws) Hint("Opacity multiplies into everything inside.")
+    if (el.kind == ElementKind.FORCE_FIELD) Hint("Opacity fades the field's strength (and everything inside).")
+    else if (!el.kind.draws) Hint("Opacity multiplies into everything inside.")
 }
 
 /** A Text element: its text, font, alignment, colors, outline and spacing. */
@@ -1315,7 +1317,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
         listOf(
             "Forces" to { params(FORCES); spaceInfo("gravitySpace", "Gravity direction") },
             "Behavior" to { params(BEHAVIOR) },
-            "Fields" to { ForceFieldSection(el, vm, "pull on the particles as they fly") },
+            "Fields" to { SceneFieldList(el, doc, vm) { params(listOf("fieldPull")) }; ForceFieldSection(el, vm, "pull on the particles as they fly") },
             "Spin" to { params(SPIN); random("spinR"); random("angleR") },
         ),
     )

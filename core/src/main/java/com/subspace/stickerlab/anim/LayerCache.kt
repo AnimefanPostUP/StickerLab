@@ -509,6 +509,7 @@ class ElementKeys(private val doc: AnimDoc) {
         /** Elements whose whole look counts (the element, the FX Bundles drawn onto it); the rest: where they are. */
         val whole = HashSet<String>()
         val anchors = sortedSetOf<String>()
+        val fields = sortedSetOf<String>()
         fun text(eid: String, el: Element) = when {
             eid == id && own != null -> own
             eid in whole -> textOf(el)
@@ -531,6 +532,8 @@ class ElementKeys(private val doc: AnimDoc) {
             bundles.effects[eid]?.forEach { visit(it.id, eid == id) }
             bundles.motion[eid]?.forEach { visit(it.id, false) }
             motionFrom[eid]?.forEach { visit(it.id, false) }
+            // the force fields of the hierarchy that move its particles
+            SceneFields.acting(doc, el).forEach { fields.add(it.id); visit(it.id, false) }
         }
         visit(id, true)
         return buildString {
@@ -543,6 +546,8 @@ class ElementKeys(private val doc: AnimDoc) {
                 t?.let { append(if (e in whole) 'W' else 'P').append(it.text).append('\n') }
             }
             for (a in anchors) append(anchorText[a]?.text).append('\n')
+            // (which ones act, and how strongly: a field fades with its opacity)
+            for (f in fields) append('F').append(f).append(doc.element(f)?.let { doc.opacityOf(it) }).append('\n')
         }
     }
 

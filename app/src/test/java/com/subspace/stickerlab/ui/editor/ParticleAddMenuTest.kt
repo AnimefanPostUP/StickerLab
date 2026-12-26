@@ -2,6 +2,7 @@ package com.subspace.stickerlab.ui.editor
 
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.findViewTreeViewModelStoreOwner
+import androidx.compose.ui.graphics.asAndroidBitmap
 import com.subspace.stickerlab.anim.StylePreviews
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
@@ -23,6 +24,7 @@ class ParticleAddMenuTest : RealEditor() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         val strips = ParticlePresets.names.map { n -> StylePreviews.particles(app, n)!! }
         for ((k, s) in strips.withIndex()) assertTrue(ParticlePresets.names[k], drawn(s.image) > 200)
+        System.getenv("SHEET_DIR")?.let { sheet(java.io.File(it), strips.map { s -> s.image }) }
 
         open(AnimDoc(elements = listOf(Element(id = "s", name = "Pic", kind = ElementKind.STICKER))))
         prefs.update { it.copy(panelHeightDp = 560) }; idle()
@@ -35,7 +37,7 @@ class ParticleAddMenuTest : RealEditor() {
         menu()
         find("Fountain")
         // tried: in the scene, selected and marked; another one takes its place; ✕ leaves the project as it was
-        click("Rain"); find("preview")
+        click("Weather"); click("Rain"); find("preview")
         assertEquals(setOf("Pic", "Rain"), names().toSet())
         click("Snow")
         assertEquals(1, nodes().count { text(it) == "preview" })
@@ -44,7 +46,7 @@ class ParticleAddMenuTest : RealEditor() {
         assertEquals(before, vm.ui.value.doc); assertEquals(selected, vm.ui.value.selected?.id); assertTrue(!vm.ui.value.canUndo)
         // one category at a time; ✓ keeps it as one step to undo
         menu(); click("Weather")
-        assertTrue(shown("Fog") && !shown("Confetti"))
+        assertTrue(shown("Fog") && !shown("Fountain"))
         click("Fog"); click("Keep")
         assertEquals(setOf("Pic", "Fog"), names().toSet()); assertTrue(vm.ui.value.canUndo && !vm.particleMenu.value)
         vm.undo(); assertEquals(listOf("Pic"), names())
@@ -61,6 +63,24 @@ class ParticleAddMenuTest : RealEditor() {
             click(t)
         } finally { root = main }
         idle()
+    }
+
+    /** The previews as contact sheets of 20 strips (to look at them). */
+    private fun sheet(dir: java.io.File, images: List<androidx.compose.ui.graphics.ImageBitmap>) {
+        dir.mkdirs()
+        images.chunked(20).forEachIndexed { n, part ->
+            val h = 84
+            val b = android.graphics.Bitmap.createBitmap(1500, h * part.size, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(b); c.drawColor(0xFF2E2E38.toInt())
+            val p = android.graphics.Paint().apply { color = -1; textSize = 18f; isFilterBitmap = true }
+            part.forEachIndexed { i, im ->
+                val a = im.asAndroidBitmap()
+                val w = a.width * h / a.height
+                c.drawBitmap(a, null, android.graphics.Rect(200, i * h, 200 + w, i * h + h), p)
+                c.drawText(ParticlePresets.names[n * 20 + i], 6f, i * h + 48f, p)
+            }
+            java.io.File(dir, "presets$n.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
     }
 
     private fun drawn(b: androidx.compose.ui.graphics.ImageBitmap): Int {

@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.LocalFlorist
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Grain
@@ -126,6 +129,9 @@ private fun ParticlePresetGrid(previews: Map<String, FrameStrip>, columns: Int, 
 private fun categoryIcon(name: String): ImageVector = when (name) {
     FAVORITES_TITLE -> Icons.Filled.Star
     "Weather" -> Icons.Filled.Cloud
+    "Nature" -> Icons.Filled.LocalFlorist
+    "Magic & light" -> Icons.Filled.AutoFixHigh
+    "Comic & memes" -> Icons.Filled.EmojiEmotions
     "Fire & smoke" -> Icons.Filled.LocalFireDepartment
     "Party & love" -> Icons.Filled.Celebration
     "Debris & space" -> Icons.Filled.AutoAwesome

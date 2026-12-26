@@ -142,6 +142,8 @@ data class Overlay(
     /** The selected element's path as it moves along it (a polyline), and its curve handles (point → handle). */
     val pathLine: List<Pair<Float, Float>> = emptyList(),
     val handleLines: List<Pair<Pair<Float, Float>, Pair<Float, Float>>> = emptyList(),
+    /** The selected element's force fields: their reach and the way they blow (polylines). */
+    val fieldLines: List<List<Pair<Float, Float>>> = emptyList(),
 )
 
 /** An Empty on the preview: origin ([x], [y]) and the ends of its local X / Y axes. */
@@ -895,7 +897,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ),
             )
             el.kind.draws -> listOf(base)
-            el.kind == ElementKind.FAKE_MOTION || el.kind == ElementKind.FAKE_TIME || el.kind == ElementKind.CAMERA -> return null
+            el.kind == ElementKind.FAKE_MOTION || el.kind == ElementKind.FAKE_TIME || el.kind == ElementKind.CAMERA || el.kind == ElementKind.FORCE_FIELD -> return null
             // containers: with everything inside them, where it sits in the frame
             else -> {
                 val inside = doc.elements.filter { it.id != el.id && doc.isInside(it.id, el.id) }
@@ -1230,6 +1232,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A Fake motion container ([ElementKind.FAKE_MOTION]): its motion is felt by its content, which stays in place. */
     fun addFakeMotion() = insertElement(Element(id = Ids.new("fm"), name = "Fake motion", kind = ElementKind.FAKE_MOTION))
+
+    /** A force field of [kind] standing in the hierarchy ([ElementKind.FORCE_FIELD]): it moves the particles of the whole scene. */
+    fun addFieldElement(kind: Int) {
+        val wind = kind == com.subspace.stickerlab.data.ForceFields.WIND
+        insertElement(Element(
+            id = Ids.new("fo"), name = com.subspace.stickerlab.data.ForceFields.KINDS.getOrElse(kind) { "Force field" }, kind = ElementKind.FORCE_FIELD,
+            forceFields = listOf(com.subspace.stickerlab.data.ForceField(
+                kind = kind, strength = if (kind == com.subspace.stickerlab.data.ForceFields.TURBULENCE) 0.3f else 0.5f,
+                // wind blows evenly over the whole frame, the others around their place
+                radius = if (wind) 1.5f else 0.6f, falloff = if (wind) 2 else 1,
+            )),
+        ))
+    }
 
     /** A Fake time container ([ElementKind.FAKE_TIME]): its content (or, [global], the whole scene) runs on its time curve. */
     fun addFakeTime(global: Boolean = false) = insertElement(
@@ -4154,6 +4169,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             parentLine = o.parentLine.map(sel),
             pathLine = o.pathLine.map(sel),
             handleLines = o.handleLines.map { (a, b) -> sel(a) to sel(b) },
+            fieldLines = o.fieldLines.map { it.map(sel) },
             // the rig tool works without the camera
             rig = null,
         )
@@ -4283,7 +4299,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val s = size.toFloat()
         val sel = u.selected
         val corners = sel?.let { el ->
-            if (el.kind == ElementKind.GROUP || el.kind == ElementKind.FX_BUNDLE || el.kind == ElementKind.FAKE_MOTION) return@let emptyList<Pair<Float, Float>>()
+            if (el.kind == ElementKind.GROUP || el.kind == ElementKind.FX_BUNDLE || el.kind == ElementKind.FAKE_MOTION || el.kind == ElementKind.FORCE_FIELD) return@let emptyList<Pair<Float, Float>>()
             if (el.kind.folderLike) {
                 // a folder: the box around everything inside it
                 val r = android.graphics.RectF()
@@ -4297,7 +4313,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }.orEmpty()
         val center = sel?.takeIf { it.kind.hasSpace }?.let { ev.center(it.id) }?.let { it.x / s to it.y / s }
         val axis = s * 0.06f
-        val empties = doc.elements.filter { (it.kind == ElementKind.GROUP || it.kind == ElementKind.FX_BUNDLE || it.kind == ElementKind.FAKE_MOTION) && doc.shown(it) }.mapNotNull { e ->
+        val empties = doc.elements.filter { (it.kind == ElementKind.GROUP || it.kind == ElementKind.FX_BUNDLE || it.kind == ElementKind.FAKE_MOTION || it.kind == ElementKind.FORCE_FIELD) && doc.shown(it) }.mapNotNull { e ->
             val st = ev.state(e.id) ?: return@mapNotNull null
             // a Fake motion container's cross shows the motion its content feels
             val wm = if (e.kind == ElementKind.FAKE_MOTION) st.felt else st.world
@@ -4348,6 +4364,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val id = "${sel.id}/${f.id}"
             AnchorMark("ff:$id", com.subspace.stickerlab.data.ForceFields.KINDS.getOrElse(f.kind) { "Field" }, p.x / s, p.y / s, 0xFF26C6DA.toInt(), u.placing?.kind == Placing.Kind.FIELD && u.placing.id == id)
         }.orEmpty()
+        // how far they reach (a ring), and the way a Wind blows (a line from its center)
+        val fieldRings = sel?.forceFields?.filter { it.on }?.flatMap { f ->
+            val w = ev.state(sel.id)?.world ?: return@flatMap emptyList()
+            fun at(a: Double, r: Float) = MatrixMath.map(w, (f.x + kotlin.math.cos(a).toFloat() * r) * s, (f.y + kotlin.math.sin(a).toFloat() * r) * s).let { it.x / s to it.y / s }
+            val ring = (0..48).map { at(it * Math.PI / 24, f.radius) }
+            if (f.kind != com.subspace.stickerlab.data.ForceFields.WIND) return@flatMap listOf(ring)
+            val a = Math.toRadians(f.angle.toDouble())
+            val l = 0.16f
+            listOf(ring, listOf(at(a, 0f), at(a, l), at(a + 0.25, l * 0.75f), at(a, l), at(a - 0.25, l * 0.75f)))
+        }.orEmpty()
         val ownMarks = pathMarks + handleMarks + listOfNotNull(pivotMark) + fieldMarks
         val box = transformed(u)?.let { el ->
             val w = ev.state(el.id)?.world ?: return@let null
@@ -4356,7 +4382,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val c4 = corners.takeIf { it.size == 4 } ?: listOf(-k to -k, k to -k, k to k, -k to k).map { (x, y) -> MatrixMath.map(w, x, y).let { it.x / s to it.y / s } }
             BoxMark(c4, pivotMark?.let { it.x to it.y } ?: center ?: MatrixMath.map(w, 0f, 0f).let { it.x / s to it.y / s })
         }
-        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, box = box, pivots = ownMarks, empties = empties, parentLine = parentLine, pathLine = pathLine, handleLines = handleLines)
+        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, box = box, pivots = ownMarks, empties = empties, parentLine = parentLine, pathLine = pathLine, handleLines = handleLines, fieldLines = fieldRings)
         val marks = doc.anchors.mapNotNull { a ->
             ev.anchorWorld(a.id)?.let { AnchorMark(a.id, a.name, it.x / s, it.y / s, a.colorArgb, a.id == u.selectedAnchorId) }
         }
@@ -4368,7 +4394,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ev.refWorld(el, ref)?.let { AnchorMark(path, Props.label(doc, path).substringAfter("› ").substringBeforeLast(" › Anchor"), it.x / s, it.y / s, 0xFF00B0FF.toInt(), u.placing?.id == path) }
             }
         }.orEmpty()
-        return Overlay(marks, corners, center, box, pivots + ownMarks, empties, parentLine, pathLine = pathLine, handleLines = handleLines)
+        return Overlay(marks, corners, center, box, pivots + ownMarks, empties, parentLine, pathLine = pathLine, handleLines = handleLines, fieldLines = fieldRings)
     }
 
     // ---- preset thumbnails ----------------------------------------------------------------

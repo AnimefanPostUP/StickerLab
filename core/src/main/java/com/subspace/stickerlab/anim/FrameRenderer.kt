@@ -228,7 +228,7 @@ class SceneEval(
                 }
                 ElementKind.PARTICLES -> { hw = el.particle("emitW") * s / 2; hh = el.particle("emitH") * s / 2 }
                 ElementKind.BACKGROUND, ElementKind.CAMERA -> { hw = s / 2; hh = s / 2 }
-                ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME -> {}
+                ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD -> {}
             }
             val rest = rest(el)
             val restInv = MatrixMath.inverse(rest)
@@ -2506,7 +2506,7 @@ class FrameRenderer(
         }
         when (el.kind) {
             ElementKind.STICKER, ElementKind.TEXT, ElementKind.SHAPE -> if (st.sticker == null) return null
-            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.CAMERA -> return null
+            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD, ElementKind.CAMERA -> return null
             ElementKind.PARTICLES, ElementKind.BACKGROUND -> {}
         }
         val active = activeMods(el)
@@ -2571,7 +2571,7 @@ class FrameRenderer(
             ElementKind.PARTICLES -> drawParticles(ev, st, t, lc)
             // (old documents: its own pattern, now a Background effect, see Migration.patternsToEffects)
             ElementKind.BACKGROUND -> if (el.pattern.on) lc.drawRect(-o, -o, s + o, s + o, Patterns.paint(el.pattern, size, t, patternPaint))
-            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.CAMERA -> {}
+            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD, ElementKind.CAMERA -> {}
         }
         val drawnBase = surface.finish()
         // a picture (its letters not moving on their own) lies within its box
@@ -2739,6 +2739,16 @@ class FrameRenderer(
         BitmapLayer(if (bmp === soft) soft else bmp.copy(Bitmap.Config.ARGB_8888, false))
     }
 
+    /** The hierarchy's force fields on the system [st], by where the system was at a particle's birth ([SceneFields.of]). */
+    private fun fieldsOf(ev: SceneEval, st: ElementState): ((Matrix) -> List<com.subspace.stickerlab.data.ForceField>)? {
+        val f = SceneFields.of(ev, st.el) ?: return null
+        if (st.felt === st.world) return f
+        // in a Fake motion container: by where it is shown
+        val shown = MatrixMath.inverse(st.felt).apply { postConcat(st.world) }
+        val made = java.util.IdentityHashMap<Matrix, Matrix>()
+        return { m -> f(made.getOrPut(m) { Matrix(m).apply { postConcat(shown) } }) }
+    }
+
     private fun drawParticles(ev: SceneEval, st: ElementState, t: Float, c: Canvas) {
         val el = st.el
         val spriteEl = ev.doc.element(el.particleSprite)?.takeIf { it.kind.pictured }
@@ -2764,7 +2774,7 @@ class FrameRenderer(
                 // a felt drift: where it was then, the short way round the loop
                 drift(ev, el.id, tk)?.let { p -> Matrix(m).apply { postTranslate(p.x, p.y) } } ?: m
             }
-        }, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient), sheet, ev.doc.output.seconds)
+        }, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient), sheet, ev.doc.output.seconds, fieldsOf(ev, st))
         c.restoreToCount(n)
     }
 
@@ -2855,7 +2865,8 @@ class FrameRenderer(
             val behind = el.particle("leaveBehind") > 0.5f
             val rot0 = MatrixMath.rotation(st.felt)
             val ps = particleQuery.simulate(el, tt, { tb -> if (behind) MatrixMath.rotation(sysAt(tb)) else rot0 }, anchor,
-                com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient))
+                com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient),
+                fieldsOf(ev, st)?.let { f -> { tb -> f(if (behind) sysAt(tb) else st.felt) } })
             // in a Fake motion container: simulated where the system feels it is, then shown where it is
             val shown = if (st.felt !== st.world) MatrixMath.inverse(st.felt).apply { postConcat(st.world) } else null
             val pt = FloatArray(2)
@@ -2986,7 +2997,7 @@ class FrameRenderer(
                 else c.drawBitmap(tmp, Matrix(fake).apply { postTranslate(dx, 0f) }, paint)
             }
             // ghosts of a background: it is the same everywhere, nothing to trail
-            ElementKind.BACKGROUND, ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.CAMERA -> {}
+            ElementKind.BACKGROUND, ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD, ElementKind.CAMERA -> {}
         }
     }
 

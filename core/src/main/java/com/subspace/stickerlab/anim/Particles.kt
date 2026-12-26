@@ -70,6 +70,8 @@ class ParticleSystem(private val frame: Float) {
     fun simulate(
         el: Element, t: Float, rotAt: (Float) -> Float = { 0f }, anchor: PointF? = null,
         gradient: List<com.subspace.stickerlab.data.Gradients.Stop>? = null,
+        /** More fields than the system's own, for a particle born at a loop time ([SceneFields]). */
+        more: ((Float) -> List<com.subspace.stickerlab.data.ForceField>)? = null,
     ): List<P> {
         val s = frame
         val n = v(el, "count").roundToInt().coerceIn(0, 1000)
@@ -112,7 +114,7 @@ class ParticleSystem(private val frame: Float) {
         val grad = gradient?.sortedBy { it.pos }
         val ca = el.particleColor("a"); val cb = el.particleColor("b")
         val out = ArrayList<P>(n)
-        val fields = el.forceFields.filter { it.on && it.strength != 0f }
+        val own = el.forceFields.filter { it.on && it.strength != 0f }
         val dk = drag * 5f
         fun travel(a: Float) = if (dk < 0.01f) a else (1f - exp(-dk * a)) / (1f - exp(-dk))
         fun shape(x: Float): Float = when (falloff) {
@@ -140,6 +142,7 @@ class ParticleSystem(private val frame: Float) {
                 else -> {}
             }
             val born = frac(t - age / cycles)
+            val fields = if (more == null) own else own + more(born)
             // the frame's angles in the system: its rotation at the particle's birth turned back
             val back = if (dirSpace == ParticleSpecs.SPACE_GLOBAL || gSpace == ParticleSpecs.SPACE_GLOBAL) {
                 Math.toRadians(-rotAt(born).toDouble()).toFloat()
@@ -250,6 +253,8 @@ class ParticleDrawer(private val frame: Float) {
         sheet: com.subspace.stickerlab.data.SpriteSheet? = null,
         /** The loop's length in seconds (a sheet's frames per second). */
         seconds: Float = 1f,
+        /** The hierarchy's force fields, by where the system was at a particle's birth ([SceneFields.of]). */
+        fields: ((Matrix) -> List<com.subspace.stickerlab.data.ForceField>)? = null,
     ) {
         this.sheet = if (sprite != null && sheet != null && sheet.active) sheet else null
         sheetMode = el.particle("sheetMode").roundToInt()
@@ -257,10 +262,11 @@ class ParticleDrawer(private val frame: Float) {
         val behind0 = systemAt != null && el.particle("leaveBehind") > 0.5f
         val rot0 = MatrixMath.rotation(system)
         val rotAt = { tb: Float -> if (behind0) MatrixMath.rotation(systemAt!!(tb)) else rot0 }
-        val ps = sim.simulate(el, t, rotAt, anchor, gradient)
+        val more = fields?.let { f -> { tb: Float -> f(if (behind0) systemAt!!(tb) else system) } }
+        val ps = sim.simulate(el, t, rotAt, anchor, gradient, more)
         if (ps.isEmpty()) return
         if (el.particle("trail") > 0.5f) {
-            drawTrails(c, el, ps, t, rotAt, anchor, gradient, system, if (behind0) systemAt else null, com.subspace.stickerlab.data.PARTICLE_BLENDS[com.subspace.stickerlab.data.particleBlendIndex(el)].second)
+            drawTrails(c, el, ps, t, rotAt, anchor, gradient, system, if (behind0) systemAt else null, com.subspace.stickerlab.data.PARTICLE_BLENDS[com.subspace.stickerlab.data.particleBlendIndex(el)].second, more)
             paint.reset()
         }
         val shape = el.particle("shape").roundToInt()
@@ -341,12 +347,14 @@ class ParticleDrawer(private val frame: Float) {
     private fun drawTrails(
         c: Canvas, el: Element, ps: List<ParticleSystem.P>, t: Float, rotAt: (Float) -> Float, anchor: PointF?,
         gradient: List<com.subspace.stickerlab.data.Gradients.Stop>?, system: Matrix, systemAt: ((Float) -> Matrix)?, blend: BlendMode?,
+        more: ((Float) -> List<com.subspace.stickerlab.data.ForceField>)?,
     ) {
         val len = el.particle("trailLen"); val steps = el.particle("trailSteps").roundToInt().coerceIn(3, 40)
         val widthK = el.particle("trailWidth"); val taper = el.particle("trailTaper"); val fade = el.particle("trailFade")
         val colorMode = el.particle("trailColor").roundToInt()
         val colB = el.particleColor("b")
         val n = ps.size
+        val cycles = el.particle("cycles").roundToInt().coerceAtLeast(1); val life = el.particle("life").coerceIn(0.02f, 1f)
         // history in system space: point 0 = now
         val hx = Array(n) { FloatArray(steps + 1) }; val hy = Array(n) { FloatArray(steps + 1) }
         val cnt = IntArray(n) { 1 }
@@ -354,9 +362,13 @@ class ParticleDrawer(private val frame: Float) {
         for ((k, p) in ps.withIndex()) { slot[p.index] = k; hx[k][0] = p.x; hy[k][0] = p.y }
         for (j in 1..steps) {
             val tj = frac(t - len * j / steps)
-            for (q in sim.simulate(el, tj, rotAt, anchor, gradient)) {
+            // a particle younger than this (share of its life) was not born yet then
+            val since = len * j / steps * cycles / life
+            for (q in sim.simulate(el, tj, rotAt, anchor, gradient, more)) {
                 val k = slot[q.index] ?: continue
                 if (cnt[k] != j) continue
+                // (one repeat per loop: its life before looks like the same one, by its birth time)
+                if (since > ps[k].age + 1e-4f) continue
                 val d = abs(q.born - ps[k].born).let { if (it > 0.5f) 1f - it else it }
                 if (d > 2e-3f) continue
                 hx[k][j] = q.x; hy[k][j] = q.y; cnt[k] = j + 1

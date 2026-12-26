@@ -1606,7 +1606,7 @@ object ParticleSpecs {
         Randomizer("sizeR", "Size (× size)", 0f, 2f, 0.6f, 1f, "×%.2f") { el -> old(el, "sizeVar")?.let { (1f - it) to 1f } },
         Randomizer("distR", "Distance (× distance)", 0f, 2f, 0.7f, 1f, "×%.2f") { el -> old(el, "speedVar")?.let { (1f - it) to 1f } },
         Randomizer("spinR", "Spin speed (× spin)", -2f, 2f, 0.5f, 1.5f, "×%.2f") { el -> old(el, "spinVar")?.let { (1f - it) to (1f + it) } },
-        Randomizer("angleR", "Start angle", 0f, 360f, 0f, 360f, "%.0f°"),
+        Randomizer("angleR", "Start angle", -180f, 360f, 0f, 360f, "%.0f°"),
         Randomizer("hueR", "Hue shift", -180f, 180f, 0f, 0f, "%+.0f°") { el -> old(el, "hueVar")?.let { (-it * 180f) to (it * 180f) } },
         Randomizer("mixR", "Color pick (1 → 2 / along the gradient)", 0f, 1f, 0f, 1f, "%.2f"),
     )
@@ -1659,6 +1659,8 @@ object ParticleSpecs {
         f("drag", "Slow down", 0f, 1f, 0f),
         f("noise", "Noise", 0f, 1f, 0.1f, TrackHint.NOISE),
         f("noiseFreq", "Noise detail", 0f, 1f, 0.3f, TrackHint.NOISE),
+        // how much the force fields standing in the hierarchy move this system (its own ones always do)
+        f("fieldPull", "Scene force fields", -2f, 2f, 1f, TrackHint.PLAIN, "×%.2f"),
         b("alignToMotion", "Point along the motion", false),
         b("leaveBehind", "Leave behind (trail when the system moves)", false),
         f("stretch", "Stretch by speed", 0f, 1f, 0f, TrackHint.WIDTH),
@@ -1704,8 +1706,8 @@ object ParticleSpecs {
         return ParamSpec(key, "Random ${rz.label} " + (if (lo) "min" else "max"), rz.min, rz.max, if (lo) rz.lo else rz.hi, track = TrackHint.PLAIN)
     }
 
-    /** Ready-made systems (meme / weather), applied as values. */
-    val PRESETS: List<Pair<String, Map<String, Float>>> = listOf(
+    /** Ready-made systems (meme / weather), applied as values. (Lazy: [MorePresets] looks its shapes up here.) */
+    val PRESETS: List<Pair<String, Map<String, Float>>> by lazy { listOf(
         "Fountain" to mapOf("count" to 50f, "emitter" to 0f, "direction" to -90f, "spread" to 30f, "speed" to 0.7f, "gravity" to 0.8f, "shape" to 0f, "colorMode" to 2f, "fadeOut" to 0.3f),
         "Rain" to mapOf(
             "count" to 120f, "emitter" to 1f, "emitW" to 1.4f, "direction" to 100f, "spread" to 0f, "speed" to 1.3f, "speedVar" to 0.1f,
@@ -1785,8 +1787,8 @@ object ParticleSpecs {
             "shape" to 14f, "size" to 0.05f, "sizeVar" to 0.8f, "sizeStart" to 1f, "sizeEnd" to 1f, "spin" to 0.4f, "spinVar" to 1f,
             "colorMode" to 2f, "fadeIn" to 0.1f, "fadeOut" to 0.1f, "noise" to 0f, "clipToFrame" to 1f,
         ),
-    )
-    val PRESET_COLORS: Map<String, Pair<Int, Int>> = mapOf(
+    ) + MorePresets.values }
+    val PRESET_COLORS: Map<String, Pair<Int, Int>> by lazy { MorePresets.colors + mapOf(
         "Campfire" to (0xFFFFE066.toInt() to 0xFFFF3D00.toInt()),
         "Smoke column" to (0xFF5E6168.toInt() to 0xFFC7CAD1.toInt()),
         "Explosion debris" to (0xFF6D5B4B.toInt() to 0xFF3A322B.toInt()),
@@ -1801,5 +1803,5 @@ object ParticleSpecs {
         "Money rain" to (0xFF5FBF5A.toInt() to 0xFF2E7D32.toInt()),
         "Smoke" to (0xFF8A8F99.toInt() to 0xFFD9DCE2.toInt()),
         "Fog" to (0xFFE6ECF2.toInt() to 0xFFC9D3DE.toInt()),
-    )
+    ) }
 }

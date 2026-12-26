@@ -362,6 +362,12 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
         drawPath(path, Color(0xFFFFB300).copy(alpha = 0.85f), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 3.dp.toPx()))))
     }
     o.handleLines.forEach { (a, b) -> drawLine(Color(0xFF00E5FF).copy(alpha = 0.7f), pt(a.first, a.second), pt(b.first, b.second), 1.dp.toPx()) }
+    o.fieldLines.forEach { l ->
+        val path = androidx.compose.ui.graphics.Path().apply { l.forEachIndexed { i, (x, y) -> pt(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
+        val dash = if (l.size > 10) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())) else null
+        drawPath(path, Color.Black.copy(alpha = 0.35f), style = Stroke(3.dp.toPx(), pathEffect = dash))
+        drawPath(path, Color(0xFF26C6DA), style = Stroke(1.5.dp.toPx(), pathEffect = dash))
+    }
     o.empties.forEach { e ->
         val p = pt(e.x, e.y)
         val c = if (e.selected) accent else Color(0xFFFFC107)

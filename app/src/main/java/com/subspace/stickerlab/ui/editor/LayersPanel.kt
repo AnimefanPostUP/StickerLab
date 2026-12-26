@@ -4,6 +4,11 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.CloseFullscreen
+import androidx.compose.material.icons.filled.Cyclone
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.VideocamOff
@@ -163,6 +168,16 @@ internal fun kindIcon(k: ElementKind, open: Boolean = true) = when (k) {
     ElementKind.SHAPE -> Icons.Filled.Category
     ElementKind.FAKE_MOTION -> Icons.Filled.Vibration
     ElementKind.FAKE_TIME -> Icons.Filled.HourglassEmpty
+    ElementKind.FORCE_FIELD -> Icons.Filled.Cyclone
+}
+
+/** The icon of a force field of [kind] ([com.subspace.stickerlab.data.ForceFields.KINDS]). */
+internal fun fieldIcon(kind: Int) = when (kind) {
+    com.subspace.stickerlab.data.ForceFields.ATTRACT -> Icons.Filled.CloseFullscreen
+    com.subspace.stickerlab.data.ForceFields.PUSH -> Icons.Filled.OpenInFull
+    com.subspace.stickerlab.data.ForceFields.WIND -> Icons.Filled.Air
+    com.subspace.stickerlab.data.ForceFields.TURBULENCE -> Icons.Filled.Waves
+    else -> Icons.Filled.Cyclone
 }
 
 /** A row being dragged: the finger in root coordinates where it started and where it is now. */
@@ -600,6 +615,8 @@ fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel
             e("Global Time", Icons.Filled.HourglassEmpty) { vm.addFakeTime(global = true) },
             e("Fake Time", Icons.Filled.HourglassEmpty) { vm.addFakeTime() },
         )),
+        Triple("Force field", androidx.compose.ui.graphics.Color(0xFF26C6DA),
+            com.subspace.stickerlab.data.ForceFields.KINDS.mapIndexed { k, name -> e(name, fieldIcon(k)) { vm.addFieldElement(k) } }),
     )
     com.subspace.stickerlab.ui.common.CategoryMenu(expanded, onDismiss, cats)
     // the source of a Sticker
