@@ -162,5 +162,83 @@ internal object RealisticSheets {
             }
             glow(0f, 0f, 0.4f, a(0xFF80C0FF))
         },
+        // ---- more (new ones only at the end: projects keep the number)
+        AnimSheets.Def("Magic fire", CATEGORY, pixel = { x, y, p -> fire(x, y, p, 0.6f, 0.95f, 1.7f) { h, a -> argb(a, 0.35f + 0.65f * smooth(0.3f, 0.9f, h), smooth(0.5f, 1f, h) * 0.85f, 0.55f + 0.45f * smooth(0f, 0.5f, h)) } }),
+        AnimSheets.Def("Toxic fire", CATEGORY, pixel = { x, y, p -> fire(x, y, p, 0.6f, 0.95f, 1.7f) { h, a -> argb(a, smooth(0.45f, 1f, h) * 0.9f, 0.25f + 0.75f * smooth(0f, 0.6f, h), smooth(0.7f, 1f, h) * 0.6f) } }),
+        AnimSheets.Def("Smoke column", CATEGORY, pixel = { x, y, p ->
+            // narrow at the foot, wider and thinner on its way up
+            val h = ((0.9f - y) / 1.8f).coerceIn(0f, 1f)
+            val n = fbm(x * 2.6f, y * 2.2f + p * PER, 4f)
+            val bend = (fbm(1f, y * 1.2f + p * PER, 6f) - 0.5f) * 0.9f * h
+            val d = smooth(1f, 0.25f, abs(x + bend) / (0.14f + 0.55f * h) + (n - 0.5f) * 1.3f) * smooth(1f, 0.6f, h) * smooth(0f, 0.08f, h) * smooth(1f, 0.85f, abs(x))
+            val g = 0.45f + 0.45f * smooth(0.3f, 0.7f, fbm(x * 2.6f - 0.25f, y * 2.2f + p * PER - 0.25f, 4f))
+            argb(d * 0.9f, g, g, g * 1.04f)
+        }),
+        AnimSheets.Def("Toxic gas", CATEGORY, pixel = { x, y, p ->
+            val c = smoke(x, y, p, 0.98f, 0.35f, 0.95f, 0.8f, 7f)
+            argb((c ushr 24) / 255f, ((c shr 16) and 255) / 255f * 0.62f, ((c shr 8) and 255) / 255f, (c and 255) / 255f * 0.25f)
+        }),
+        AnimSheets.Def("Smoke ring", CATEGORY, pixel = { x, y, p ->
+            val r = 0.2f + 0.52f * sqrt(p)
+            val n = fbm(x * 3f, y * 3f, p * 3f)
+            val d = smooth(0.24f, 0.04f, abs(hypot(x, y) - r) + (n - 0.5f) * 0.28f) * (1f - p * p) * edge(x, y)
+            val g = 0.6f + 0.35f * smooth(0.4f, -0.4f, y + (n - 0.5f))
+            argb(d, g, g, g * 1.04f)
+        }),
+        AnimSheets.Def("Fog bank", CATEGORY, pixel = { x, y, p ->
+            val n = fbm(x * 1.6f + p * PER, y * 2.6f, 3f) * 0.6f + fbm(x * 2.2f - p * PER, y * 3f, 5f) * 0.4f
+            val d = smooth(0.3f, 0.65f, n) * smooth(1f, 0.2f, hypot(x, y * 1.4f))
+            argb(d * 0.75f, 0.86f, 0.9f, 0.95f)
+        }),
+        AnimSheets.Def("Thundercloud", CATEGORY, pixel = { x, y, p ->
+            // two flashes a loop light it from inside
+            val f = max(smooth(0.05f, 0f, abs(p - 0.3f)), smooth(0.07f, 0f, abs(p - 0.42f)) * 0.7f)
+            val c = cloud(x, y, p, 0.16f, 0.5f, 1.35f, 9f)
+            val lit = f * smooth(0.8f, 0f, hypot(x - 0.1f, y - 0.05f)) * 0.95f
+            argb((c ushr 24) / 255f, ((c shr 16) and 255) / 255f + lit * 0.75f, ((c shr 8) and 255) / 255f + lit * 0.82f, (c and 255) / 255f + lit)
+        }),
+        AnimSheets.Def("Shockwave", CATEGORY, pixel = { x, y, p ->
+            val r = hypot(x, y * 1.05f)
+            val n = fbm(x * 4f, y * 4f, p * 3f)
+            val ring = smooth(0.14f, 0f, abs(r - 0.92f * sqrt(p)) + (n - 0.5f) * 0.12f) * (1f - p)
+            val core = smooth(0.55f * (1f - p), 0f, r + (n - 0.5f) * 0.4f) * smooth(0.7f, 0.2f, p)
+            val h = max(core, ring * 0.75f)
+            fireColor((h * 0.6f + 0.4f * (1f - p)).coerceIn(0f, 1f), max(core, ring) * edge(x, y))
+        }),
+        AnimSheets.Def("Plasma ball", CATEGORY, pixel = { x, y, p ->
+            val r = hypot(x, y)
+            // thin bright veins where two noises meet
+            val v = abs(fbm(x * 2.4f, y * 2.4f, p * PER) - fbm(x * 2.4f + 4f, y * 2.4f + 4f, p * PER))
+            val vein = smooth(0.07f, 0f, v)
+            val rim = smooth(0.12f, 0f, abs(r - 0.72f))
+            val inside = smooth(0.76f, 0.7f, r)
+            val h = max(vein * inside, max(rim * 0.8f, smooth(0.35f, 0f, r)))
+            argb(max(h, inside * 0.35f) + smooth(0.95f, 0.7f, r) * 0.15f, 0.45f + 0.55f * h * h, 0.25f + 0.65f * h * h, 0.85f + 0.15f * h)
+        }),
+        AnimSheets.Def("Lava", CATEGORY, pixel = { x, y, p ->
+            val n = fbm(x * 2.6f, y * 2.6f, p * PER)
+            val crack = smooth(0.11f, 0f, abs(n - 0.5f))
+            val d = smooth(0.86f, 0.74f, hypot(x, y) + (fbm(x * 3f + 9f, y * 3f) - 0.5f) * 0.3f)
+            val c = fireColor((0.25f + 0.7f * crack).coerceIn(0f, 1f), 1f)
+            val k = 0.25f + 0.75f * crack
+            argb(d, ((c shr 16) and 255) / 255f * k + 0.05f, ((c shr 8) and 255) / 255f * k, (c and 255) / 255f * k)
+        }),
+        AnimSheets.Def("Firework", CATEGORY) { p ->
+            for (ring in 0 until 2) for (i in 0 until 26) {
+                val an = i / 26f + ring * 0.02f; val v = (if (ring == 0) 0.86f else 0.5f) * (0.92f + 0.12f * rnd(i, ring))
+                val q = 1f - (1f - p) * (1f - p); val q0 = 1f - (1f - max(0f, p - 0.13f)).let { it * it }
+                val col = if (ring == 0) 0xFFFF5088 else 0xFF60D8FF
+                line(k(an) * v * q0, s(an) * v * q0 + 0.18f * p * p, k(an) * v * q, s(an) * v * q + 0.22f * p * p, 0.06f, a(col, (1f - p) * 0.8f))
+                dot(k(an) * v * q, s(an) * v * q + 0.22f * p * p, 0.032f, a(0xFFFFFFFF, (1f - p) * (0.6f + 0.4f * s(p * 5f + rnd(i)))))
+            }
+            if (p < 0.2f) glow(0f, 0f, 0.7f, a(0xFFFFF0E0, 1f - p * 5f))
+        },
+        AnimSheets.Def("Ember swirl", CATEGORY) { p ->
+            for (i in 0 until 26) {
+                val q = frac(p + rnd(i)); val an = rnd(i, 1) + q * 0.9f; val r = 0.12f + q * 0.6f
+                val x = k(an) * r; val y = 0.55f - q * 1.25f + s(an) * r * 0.3f; val f = s(q * 0.5f)
+                glow(x, y, 0.13f * f, a(0xFFFF7A18, 0.9f)); dot(x, y, 0.036f * f, a(0xFFFFE6A0))
+            }
+        },
     )
 }

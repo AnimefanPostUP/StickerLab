@@ -20,8 +20,8 @@ class AnimSheetsTest {
     private fun pixels(b: Bitmap, x: Int, y: Int, w: Int) = IntArray(w * w).also { b.getPixels(it, 0, w, x, y, w, w) }
 
     @Test fun allOfThemMove() {
-        assertEquals(65, AnimSheets.defs.size)
-        assertEquals(65, AnimSheets.defs.map { it.name }.toSet().size)
+        assertEquals(77, AnimSheets.defs.size)
+        assertEquals(77, AnimSheets.defs.map { it.name }.toSet().size)
         val overview = Bitmap.createBitmap(8 * 96, AnimSheets.defs.size * 96, Bitmap.Config.ARGB_8888)
         val o = Canvas(overview).apply { drawColor(0xFF2E2E38.toInt()) }
         for ((i, d) in AnimSheets.defs.withIndex()) {
