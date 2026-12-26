@@ -7,6 +7,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.ChangeHistory
+import androidx.compose.material.icons.filled.DensityMedium
+import androidx.compose.material.icons.filled.Gesture
+import androidx.compose.material.icons.filled.Park
+import androidx.compose.material.icons.filled.Pool
+import androidx.compose.material.icons.filled.Reorder
+import androidx.compose.material.icons.filled.ScatterPlot
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Terrain
+import androidx.compose.material.icons.filled.Texture
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.BorderOuter
 import androidx.compose.material.icons.filled.AccountTree
@@ -137,6 +150,26 @@ internal fun nodeLook(d: NodeDef): NodeLook = when (d.id) {
     "brick" -> look(Icons.Filled.ViewComfy, 0xFFB5523A)
     "magic" -> look(Icons.Filled.AutoAwesome, 0xFFC04CC9)
     "white_noise" -> look(Icons.Filled.BlurOn, 0xFF8A8A8A)
+    "perlin" -> look(Icons.Filled.Terrain, 0xFFC98A4B)
+    "curl_noise" -> look(Icons.Filled.Air, 0xFF4FA3C7)
+    "cell_noise" -> look(Icons.Filled.BubbleChart, 0xFF5DB075)
+    "marble" -> look(Icons.Filled.Texture, 0xFF8E93A6)
+    "block_noise" -> look(Icons.Filled.GridView, 0xFFD0663A)
+    "glitch_lines" -> look(Icons.Filled.Reorder, 0xFFD9466F)
+    "scatter" -> look(Icons.Filled.ScatterPlot, 0xFFE0A21F)
+    "wood" -> look(Icons.Filled.Park, 0xFF9A6234)
+    "caustics" -> look(Icons.Filled.Pool, 0xFF2C8FC0)
+    "ripples" -> look(Icons.Filled.WifiTethering, 0xFF3D8FD6)
+    "hexagons" -> look(Icons.Filled.Hexagon, 0xFFE5932E)
+    "triangles" -> look(Icons.Filled.ChangeHistory, 0xFF5B5FD6)
+    "truchet" -> look(Icons.Filled.Gesture, 0xFF6E7BD0)
+    "weave" -> look(Icons.Filled.GridOn, 0xFFC0604A)
+    "dot_grid" -> look(Icons.Filled.Apps, 0xFFE0457B)
+    "stripes" -> look(Icons.Filled.DensityMedium, 0xFF3478F6)
+    "spiral" -> look(Icons.Filled.Cyclone, 0xFF8A3FFC)
+    "rays" -> look(Icons.Filled.WbSunny, 0xFFE0A03A)
+    "fish_scales" -> look(Icons.Filled.Waves, 0xFF2FA88F)
+    "shape_field" -> look(Icons.Filled.Star, 0xFFC04CC9)
     "sample" -> look(Icons.Filled.Colorize, 0xFF2EA8A0)
     // color
     "mix_color" -> look(Icons.Filled.JoinFull, 0xFFB8A12C)
@@ -262,8 +295,8 @@ internal fun catChip(c: com.subspace.stickerlab.anim.NodeCat): Pair<androidx.com
 
 /** Sub-headings inside a category of the add menu (the Texture nodes); others have none. */
 internal fun nodeSubgroup(id: String): String? = when (id) {
-    "noise", "voronoi", "wave", "magic", "white_noise" -> "Procedural"
-    "gradient", "checker", "brick", "sample" -> "Pattern & image"
+    "noise", "voronoi", "wave", "magic", "white_noise", "perlin", "curl_noise", "cell_noise", "marble", "block_noise", "glitch_lines", "scatter", "wood", "caustics", "ripples" -> "Procedural"
+    "gradient", "checker", "brick", "sample", "hexagons", "triangles", "truchet", "weave", "dot_grid", "stripes", "spiral", "rays", "fish_scales", "shape_field" -> "Pattern & image"
     else -> null
 }
 

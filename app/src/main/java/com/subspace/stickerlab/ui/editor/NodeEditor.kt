@@ -54,9 +54,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.positionChanged
 import kotlin.math.roundToInt
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
@@ -1921,10 +1919,11 @@ internal fun GripDots(color: Color) {
  * The add menu, a hover panel over the node editor ([height], as the add-effect menu over the
  * bottom panel): the title with the search, the categories in two rows, the nodes as tiles in two
  * columns ("?" = what one does). [fromType]: opened from a wire (out of an output, or into an
- * input when [intoInput]): the nodes that fit it, the usual ones ([recommendedNodes]) on top.
+ * input when [intoInput]): a first tab "Recommended" with the usual nodes for it ([recommendedNodes])
+ * and the others of its type; the other tabs stay as they are, what takes the wire outlined.
  */
 @Composable
-private fun AddNodePanel(
+internal fun AddNodePanel(
     visible: Boolean,
     fromType: ST?,
     intoInput: Boolean,
@@ -1936,21 +1935,15 @@ private fun AddNodePanel(
     fun fitOf(d: NodeDef, t: ST) = if (intoInput) nodeFitOut(d, t) else nodeFit(d, t)
     var query by remember { mutableStateOf("") }
     var cat by remember { mutableStateOf(NodeCat.INPUT) }
-    // opened from a wire dropped on the canvas: the nodes it can not go into are grayed out (on by default)
-    var fitOnly by remember { mutableStateOf(true) }
-    LaunchedEffect(visible) { if (visible) { query = ""; fitOnly = true } }
+    // opened from a wire dropped on the canvas: on the tab with what goes with it
+    var usualTab by remember { mutableStateOf(true) }
+    LaunchedEffect(visible) { if (visible) { query = ""; usualTab = true } }
+    val usualOn = usualTab && fromType != null
     com.subspace.stickerlab.ui.common.HoverPanel(
         visible = visible, onClose = onDismiss, modifier = modifier, height = height,
         header = {
             Text("Add node", fontSize = 16.sp, fontWeight = FontWeight.Medium)
             MenuSearchField(query, { query = it }, "Search nodes", Modifier.weight(1f).padding(horizontal = 8.dp))
-            if (fromType != null) Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).clickable { fitOnly = !fitOnly }.padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Filled.FilterList, "Fitting only", Modifier.size(16.dp), tint = if (fitOnly) FIT_GREEN else MaterialTheme.colorScheme.onSurfaceVariant)
-                androidx.compose.material3.Switch(fitOnly, { fitOnly = it }, Modifier.scale(0.65f).size(width = 40.dp, height = 26.dp))
-            }
         },
         subHeader = {
             if (query.isBlank()) {
@@ -1958,20 +1951,11 @@ private fun AddNodePanel(
                 val cats = NodeCat.entries.filter { c -> NodeLib.all.any { it.cat == c && it.id != NodeLib.OUTPUT } }
                 val half = (cats.size + 1) / 2
                 Column(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (rowCats in listOf(cats.take(half), cats.drop(half))) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for ((r, rowCats) in listOf(cats.take(half), cats.drop(half)).withIndex()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (r == 0 && fromType != null) TabChip(Icons.Filled.Star, RECOMMENDED, FIT_GREEN, usualOn) { usualTab = true }
                         for (c in rowCats) {
-                            val on = c == cat
-                            val light = catLight(c)
                             val (icon, label) = catChip(c)
-                            Row(
-                                Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                    .border(if (on) 2.dp else 1.dp, if (on) light else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
-                                    .clickable { cat = c }.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(icon, null, Modifier.size(16.dp), tint = light)
-                                Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = light, modifier = Modifier.padding(start = 4.dp))
-                            }
+                            TabChip(icon, label, catLight(c), c == cat && !usualOn) { cat = c; usualTab = false }
                         }
                     }
                 }
@@ -1981,23 +1965,28 @@ private fun AddNodePanel(
         val list = NodeLib.all.filter { it.id != NodeLib.OUTPUT }.filter {
             if (query.isBlank()) it.cat == cat else it.label.contains(query, true) || it.desc.contains(query, true)
         }
-        // the filter only grays out what the wire can not go into (what converts it stays lit, outlined orange): nothing is hidden
         if (list.isEmpty()) Text("No node matches.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
+        val usual = usualOn && query.isBlank()
         // sub-headings where a category has them (in their order of first use)
-        val sections: List<Pair<String?, List<NodeDef>>> = if (query.isBlank()) list.groupBy { nodeSubgroup(it.id) }.toList() else listOf(null to list)
-        // for a wire: what is usually put on one like it, above the category
-        val usual = if (query.isBlank() && fromType != null) recommendedNodes(fromType, intoInput) else emptyList()
+        val sections: List<Pair<String?, List<NodeDef>>> = when {
+            usual -> recommendedNodes(fromType!!, intoInput).let { first ->
+                val rest = NodeLib.all.filter { it.id != NodeLib.OUTPUT && it !in first && fitOf(it, fromType) == NodeFit.FIT }
+                listOf(null to first, "More that fit" to rest).filter { it.second.isNotEmpty() }
+            }
+            query.isBlank() -> list.groupBy { nodeSubgroup(it.id) }.toList()
+            else -> listOf(null to list)
+        }
         Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for ((sub, nodes) in (if (usual.isEmpty()) sections else listOf(RECOMMENDED to usual) + (sections.map { (s, n) -> (s ?: catChip(cat).second) to n }))) {
+            for ((sub, nodes) in sections) {
                 if (sub != null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                    Text(sub.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = if (nodes === usual) FIT_GREEN else catLight(cat))
+                    Text(sub.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = if (usual) FIT_GREEN else catLight(cat))
                     Box(Modifier.padding(start = 6.dp).weight(1f).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)))
                 }
                 for (pair in nodes.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (d in pair) key(d.id) {
                         val fit = fromType?.let { fitOf(d, it) }
                         Box(Modifier.weight(1f)) {
-                            AddNodeBox(d, showCat = query.isNotBlank() || nodes === usual, fit = fit, dim = fitOnly && fit == NodeFit.NONE) { onPick(d) }
+                            AddNodeBox(d, showCat = query.isNotBlank() || usual, fit = fit) { onPick(d) }
                         }
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -2008,6 +1997,18 @@ private fun AddNodePanel(
 }
 
 private const val RECOMMENDED = "Recommended"
+
+/** One tab of the add menu. */
+@Composable
+private fun TabChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, light: Color, on: Boolean, onClick: () -> Unit) = Row(
+    Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        .border(if (on) 2.dp else 1.dp, if (on) light else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+        .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Icon(icon, null, Modifier.size(16.dp), tint = light)
+    Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = light, modifier = Modifier.padding(start = 4.dp))
+}
 
 /** The nodes usually put on a wire of type [t] (out of an output, or into an input when [into]): a joint first, then only what fits. */
 internal fun recommendedNodes(t: ST, into: Boolean): List<NodeDef> {
@@ -2061,31 +2062,14 @@ internal fun nodeFit(d: NodeDef, t: ST): NodeFit {
     }
 }
 
-/** Draws its content with little color and light ([AddNodeBox]: not a good fit for the wire). */
-private fun Modifier.greyed(on: Boolean): Modifier = if (!on) this else drawWithContent {
-    val s = 0.15f; val b = 0.55f
-    val lr = 0.213f * (1 - s); val lg = 0.715f * (1 - s); val lb = 0.072f * (1 - s)
-    val m = androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
-        (lr + s) * b, lg * b, lb * b, 0f, 0f,
-        lr * b, (lg + s) * b, lb * b, 0f, 0f,
-        lr * b, lg * b, (lb + s) * b, 0f, 0f,
-        0f, 0f, 0f, 1f, 0f,
-    ))
-    drawIntoCanvas { c ->
-        c.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), androidx.compose.ui.graphics.Paint().apply { colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(m) })
-        drawContent()
-        c.restore()
-    }
-}
-
 /**
  * One node of the add menu: a tile washed in its category's color with the node's icon, name and
  * "?" (what it does), its inputs' and outputs' types as dots along its bottom edge. Its outline is
  * gray; for a dropped wire ([fit]): green when it takes the wire's type, orange when it converts
- * it, gray when it can not take it; [dim]: grayed out (that last kind).
+ * it, gray when it can not take it.
  */
 @Composable
-private fun AddNodeBox(d: NodeDef, showCat: Boolean, fit: NodeFit? = null, dim: Boolean = false, onClick: () -> Unit) {
+private fun AddNodeBox(d: NodeDef, showCat: Boolean, fit: NodeFit? = null, onClick: () -> Unit) {
     val cat = Color(d.cat.color)
     val shape = RoundedCornerShape(10.dp)
     val base = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -2096,7 +2080,7 @@ private fun AddNodeBox(d: NodeDef, showCat: Boolean, fit: NodeFit? = null, dim: 
     }
     Box(Modifier.fillMaxWidth().height(62.dp)) {
         Row(
-            Modifier.fillMaxSize().greyed(dim).clip(shape)
+            Modifier.fillMaxSize().clip(shape)
                 .background(Brush.linearGradient(0f to base, 0.38f to base, 1f to cat.copy(alpha = 0.28f), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)))
                 .border(if (fit == null || fit == NodeFit.NONE) 1.dp else 1.5.dp, outline, shape)
                 .clickable(onClick = onClick).padding(start = 10.dp, end = 2.dp),

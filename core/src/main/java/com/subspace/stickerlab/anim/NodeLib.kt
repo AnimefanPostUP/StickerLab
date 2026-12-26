@@ -214,7 +214,7 @@ object NodeDsl {
 
 /** Every node, by id. */
 object NodeLib {
-    val all: List<NodeDef> by lazy { NodeLib1.defs + NodeLib2.defs + MotionNodes.defs + FloatCurve.defs + ExtraNodes.defs + DataNodes.defs + ShaderNode.defs + CodeFn.defs }
+    val all: List<NodeDef> by lazy { NodeLib1.defs + TextureNodes.defs + NodeLib2.defs + MotionNodes.defs + FloatCurve.defs + ExtraNodes.defs + DataNodes.defs + ShaderNode.defs + CodeFn.defs }
     private val byId: Map<String, NodeDef> by lazy { all.associateBy { it.id } }
 
     fun def(id: String): NodeDef? = byId[id]

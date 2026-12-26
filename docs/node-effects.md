@@ -65,6 +65,21 @@ in element units, so a graph looks the same at preview, editor and export size.
 | | Brick texture | Vector, Color 1, Color 2, Mortar, Scale, Mortar size, Offset, Row height → Color, Fac | Brick Texture |
 | | Magic texture | Vector, Scale, Distortion (Depth) → Color, Fac | Magic Texture |
 | | White noise | Vector, Seed → Value, Color | White Noise Texture |
+| | Perlin noise | Vector, Scale, Roughness, Lacunarity, Seed (soft, turbulence, ridges; Detail, Loops) → Fac, Color, Vector, Slope | Noise Texture (types) |
+| | Curl noise | Vector, Scale, Strength, Roughness, Seed (Detail, Loops) → Flow, Moved vector, Speed, Angle, Fac | |
+| | Cell noise | Vector, Scale, Randomness, Crack width, Roughness, Seed (bubbles, cracks, crystals, mosaic; Detail) → Fac, Color, To center, Cell | Voronoi Texture |
+| | Marble texture | Vector, Scale, Warp, Veins, Color 1/2, Seed (marble, clouds, silk; Detail, Loops) → Color, Fac, Warp vector | |
+| | Block noise | Vector, Scale, Block width, Fade, Seed (Changes per loop) → Value, Color, Vector, Block UV, Block | White Noise Texture |
+| | Glitch lines | Vector, Lines, Density, Shift, Seed (across/down; Changes per loop) → Fac, Random, Shift, Moved vector | |
+| | Scatter | Vector, Scale, Size, Size random, Randomness, Density, Softness, Seed (dot, ring, sparkle, glow; Twinkles) → Fac, Color, Random, Shape UV, Position | |
+| | Wood texture | Vector, Rings, Distortion, Grain, Color 1/2, Seed (boards, rings) → Color, Fac, Grain, Ring | |
+| | Caustics | Vector, Scale, Sharpness, Light, Water, Seed (Detail, Loops) → Color, Fac, Ripple | |
+| | Ripples | Vector, Waves, Spread, Fade out, Seed (Sources, Loops) → Fac, Height, Slope, Color | |
+| | Hexagons, Triangles, Truchet tiles, Dot grid, Fish scales | Vector, Scale, … → Color, Fac, a distance, Random, Tile UV, Tile | |
+| | Weave | Vector, Scale, Band width, Shading, colors (plain, twill, basket) → Color, Height, Across, Fac, Strand UV | |
+| | Stripes | Vector, Scale, Width, Angle, Bend, Softness (straight, zigzag, waves, steps; Loops) → Color, Fac, Across, Stripe UV | |
+| | Spiral, Rays | Vector, Turns/Twist, Width, Softness (Arms/Rays, Loops) → Color, Fac, Across, Angle/Distance, Spiral UV/Mirrored vector | |
+| | Shape | Vector, Size, Roundness, … (circle, polygon, star, heart, cross; filled, outline) → Fac, Color, Distance, Direction, Shape UV | |
 | | Sample image | Image, Vector (closest/linear; clip, extend, repeat, mirror) → Color, Alpha | Image Texture |
 | **Color** | Mix color | Factor, A, B (19 blend modes, use alpha, clamp) → Result | Mix (Color) |
 | | Alpha over | Factor, Background, Foreground → Color | Alpha Over |
