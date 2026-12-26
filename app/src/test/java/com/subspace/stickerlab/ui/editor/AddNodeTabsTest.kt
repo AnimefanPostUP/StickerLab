@@ -34,7 +34,7 @@ class AddNodeTabsTest : RealEditor() {
         picture("add-wire")
         assertTrue(shown("MORE THAT FIT"))
         // a category shows itself, right at the top; what does not take the wire can still be picked
-        click("Texture"); find("Hexagons")
+        click("Texture"); find("Noise texture"); assertTrue(shown("Hexagons"))
         picture("add-texture")
         assertTrue(!shown("MORE THAT FIT"))
         click("Input"); find("Time"); click("Time")
