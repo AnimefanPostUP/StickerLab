@@ -78,6 +78,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.drawBehind
 import com.subspace.stickerlab.anim.Implicit
 import com.subspace.stickerlab.anim.Sock
 import com.subspace.stickerlab.data.ParamSpec
@@ -1997,6 +1999,7 @@ internal fun AddNodePanel(
 }
 
 private const val RECOMMENDED = "Recommended"
+private const val SWATCH_ALPHA = 0.2f
 
 /** One tab of the add menu. */
 @Composable
@@ -2013,15 +2016,15 @@ private fun TabChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label
 /** The nodes usually put on a wire of type [t] (out of an output, or into an input when [into]): a joint first, then only what fits. */
 internal fun recommendedNodes(t: ST, into: Boolean): List<NodeDef> {
     val ids = if (into) when (t) {
-        ST.IMAGE -> listOf("element", NodeLib.PICTURE, com.subspace.stickerlab.data.Grabs.READ, NodeLib.EFFECTS, "blur", "filter", "noise", NodeLib.COLOR_RAMP)
+        ST.IMAGE -> listOf("element", NodeLib.PICTURE, com.subspace.stickerlab.data.Grabs.READ, NodeLib.EFFECTS, "blur", "filter", "noise", NodeLib.COLOR_RAMP, "glare", "motion_blur")
         ST.COLOR -> listOf("rgb", "mix_color", NodeLib.COLOR_RAMP, "combine_color", "hsv", "element", "noise")
         ST.VECTOR -> listOf("texcoord", "vector", "combine_xyz", "vector_math", "mapping", "polar", "noise")
         ST.FLOAT -> listOf("value", "math", "time", "loop", "map_range", com.subspace.stickerlab.anim.NodeRanges.TYPE, "noise", "random_value", NodeLib.DEPTH)
         ST.MATRIX -> listOf(com.subspace.stickerlab.anim.MotionNodes.TRANSFORM, com.subspace.stickerlab.anim.MotionNodes.STACK)
         ST.ANY -> listOf("value", "rgb", "vector", "math", "mix_color", "element", "noise")
     } else when (t) {
-        ST.IMAGE -> listOf(NodeLib.EFFECTS, "blur", "filter", "mix_color", "alpha_over", "bright_contrast", "sample", com.subspace.stickerlab.data.Grabs.STORE)
-        ST.COLOR -> listOf("mix_color", "separate_color", NodeLib.COLOR_RAMP, "hsv", "bright_contrast", "set_alpha", com.subspace.stickerlab.anim.ExtraNodes.COLOR_TO_VECTOR)
+        ST.IMAGE -> listOf(NodeLib.EFFECTS, "blur", "glare", "motion_blur", "relief", "filter", "mix_color", "alpha_over", "bright_contrast", "sample", com.subspace.stickerlab.data.Grabs.STORE)
+        ST.COLOR -> listOf("mix_color", "color_key", "rgb_curves", "separate_color", NodeLib.COLOR_RAMP, "hsv", "bright_contrast", "set_alpha", com.subspace.stickerlab.anim.ExtraNodes.COLOR_TO_VECTOR)
         ST.VECTOR -> listOf("separate_xyz", "vector_math", com.subspace.stickerlab.anim.NodeRanges.VTYPE, "mapping", "vector_rotate", "mix_vector", "noise", "sample")
         ST.FLOAT -> listOf("math", com.subspace.stickerlab.anim.NodeRanges.TYPE, "map_range", NodeLib.COLOR_RAMP, "mix_value", com.subspace.stickerlab.anim.FloatCurve.TYPE, "clamp", "combine_xyz", NodeLib.DEPTH_OUT)
         ST.MATRIX -> listOf(com.subspace.stickerlab.anim.MotionNodes.TRANSFORM, "vector_math", "mapping")
@@ -2078,10 +2081,25 @@ private fun AddNodeBox(d: NodeDef, showCat: Boolean, fit: NodeFit? = null, onCli
         NodeFit.CONNECTABLE -> FIT_ORANGE
         else -> MaterialTheme.colorScheme.outlineVariant
     }
+    // a texture's own picture, faint behind the tile
+    val swatch by androidx.compose.runtime.produceState(com.subspace.stickerlab.anim.NodeSwatches.cached(d)?.asImageBitmap(), d.id) {
+        if (value == null && com.subspace.stickerlab.anim.NodeSwatches.has(d))
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.subspace.stickerlab.anim.NodeSwatches.of(d) }?.asImageBitmap()
+    }
     Box(Modifier.fillMaxWidth().height(62.dp)) {
         Row(
             Modifier.fillMaxSize().clip(shape)
                 .background(Brush.linearGradient(0f to base, 0.38f to base, 1f to cat.copy(alpha = 0.28f), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)))
+                .drawBehind {
+                    swatch?.let { im ->
+                        // fills the tile, cut to its middle
+                        val cut = (im.width * size.height / size.width).toInt().coerceIn(1, im.height)
+                        drawImage(
+                            im, srcOffset = androidx.compose.ui.unit.IntOffset(0, (im.height - cut) / 2), srcSize = androidx.compose.ui.unit.IntSize(im.width, cut),
+                            dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), alpha = SWATCH_ALPHA,
+                        )
+                    }
+                }
                 .border(if (fit == null || fit == NodeFit.NONE) 1.dp else 1.5.dp, outline, shape)
                 .clickable(onClick = onClick).padding(start = 10.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -7,6 +7,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.CameraEnhance
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.ChangeHistory
 import androidx.compose.material.icons.filled.DensityMedium
@@ -170,6 +176,16 @@ internal fun nodeLook(d: NodeDef): NodeLook = when (d.id) {
     "rays" -> look(Icons.Filled.WbSunny, 0xFFE0A03A)
     "fish_scales" -> look(Icons.Filled.Waves, 0xFF2FA88F)
     "shape_field" -> look(Icons.Filled.Star, 0xFFC04CC9)
+    "color_key" -> look(Icons.Filled.Colorize, 0xFF35B36A)
+    "rgb_curves" -> look(Icons.Filled.ShowChart, 0xFFD05A8A)
+    "color_balance" -> look(Icons.Filled.Balance, 0xFFC9822F)
+    "replace_color" -> look(Icons.Filled.FindReplace, 0xFF7A62D0)
+    "dither" -> look(Icons.Filled.Grain, 0xFF6B8BA4)
+    "glare" -> look(Icons.Filled.FlashOn, 0xFFE0A800)
+    "motion_blur" -> look(Icons.Filled.Speed, 0xFF3C8DDC)
+    "lens" -> look(Icons.Filled.CameraEnhance, 0xFF2F9C95)
+    "relief" -> look(Icons.Filled.Lightbulb, 0xFFB07B3E)
+    "smooth_paint" -> look(Icons.Filled.Brush, 0xFFA255B8)
     "sample" -> look(Icons.Filled.Colorize, 0xFF2EA8A0)
     // color
     "mix_color" -> look(Icons.Filled.JoinFull, 0xFFB8A12C)

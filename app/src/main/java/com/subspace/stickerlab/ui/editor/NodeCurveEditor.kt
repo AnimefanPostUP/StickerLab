@@ -50,6 +50,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import com.subspace.stickerlab.anim.EffectNodes
 import com.subspace.stickerlab.anim.FloatCurve
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.anim.NodePlans
@@ -57,33 +58,38 @@ import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.VisualMod
 
 /** The Float curve node: its curve editor under its sliders. */
-internal fun hasCurve(n: GNode) = n.type == FloatCurve.TYPE
+internal fun hasCurve(n: GNode) = n.type == FloatCurve.TYPE || n.type == EffectNodes.RGB_CURVES
+
+/** Which curve the card of node [id] shows, as the ending of its keys' beginning (RGB curves: "r_", "g_", "b_"; else ""). */
+internal fun curvePrefix(m: VisualMod, type: String, id: String): String =
+    if (type != EffectNodes.RGB_CURVES) "" else listOf("", "r_", "g_", "b_")[NodePlans.prop(m, id, "channel").coerceIn(0, 3)]
 
 /** The curve editor's height (card dp). */
 internal const val CURVE_H = 150f
 
 /** Float curve node [id]'s points (by index) as [m] has them. */
-internal fun curvePoints(m: VisualMod, id: String): List<Offset> {
+internal fun curvePoints(m: VisualMod, id: String, prefix: String = ""): List<Offset> {
     val def = NodeLib.def(FloatCurve.TYPE)!!
-    val n = NodePlans.prop(m, id, "n").coerceIn(2, FloatCurve.MAX)
+    // (a node without this setting or these keys yet: the straight line)
+    val n = m.params["$id.${prefix}n"]?.toInt()?.coerceIn(2, FloatCurve.MAX) ?: 2
     return (0 until n).map { i ->
-        Offset(m.params["$id.px$i"] ?: def.input("px$i")!!.def[0], m.params["$id.py$i"] ?: def.input("py$i")!!.def[0])
+        Offset(m.params["$id.${prefix}px$i"] ?: def.input("px$i")!!.def[0], m.params["$id.${prefix}py$i"] ?: def.input("py$i")!!.def[0])
     }
 }
 
 /** [m] with node [id]'s curve points [pts] (2 … [FloatCurve.MAX], each 0..1). */
-internal fun withCurve(m: VisualMod, id: String, pts: List<Offset>): VisualMod {
+internal fun withCurve(m: VisualMod, id: String, pts: List<Offset>, prefix: String = ""): VisualMod {
     val s = pts.take(FloatCurve.MAX)
     if (s.size < 2) return m
-    val p = m.params.filterKeys { k -> (0 until FloatCurve.MAX).none { k == "$id.px$it" || k == "$id.py$it" } && k != "$id.n" }.toMutableMap()
-    p["$id.n"] = s.size.toFloat()
-    s.forEachIndexed { i, o -> p["$id.px$i"] = o.x.coerceIn(0f, 1f); p["$id.py$i"] = o.y.coerceIn(0f, 1f) }
+    val p = m.params.filterKeys { k -> (0 until FloatCurve.MAX).none { k == "$id.${prefix}px$it" || k == "$id.${prefix}py$it" } && k != "$id.${prefix}n" }.toMutableMap()
+    p["$id.${prefix}n"] = s.size.toFloat()
+    s.forEachIndexed { i, o -> p["$id.${prefix}px$i"] = o.x.coerceIn(0f, 1f); p["$id.${prefix}py$i"] = o.y.coerceIn(0f, 1f) }
     return m.copy(params = p)
 }
 
 /** [m] with node [id]'s curve exactly as [from] has it. */
 private fun withCurveOf(m: VisualMod, id: String, from: VisualMod): VisualMod {
-    fun mine(k: String) = k == "$id.n" || (k.startsWith("$id.px") || k.startsWith("$id.py"))
+    fun mine(k: String) = listOf("", "r_", "g_", "b_").any { k == "$id.${it}n" || k.startsWith("$id.${it}px") || k.startsWith("$id.${it}py") }
     return m.copy(params = m.params.filterKeys { !mine(it) } + from.params.filterKeys { mine(it) })
 }
 
@@ -152,7 +158,8 @@ internal fun curveAt(pts: List<Offset>, x: Float, smooth: Boolean): Float {
  */
 @Composable
 internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
-    val pts = curvePoints(m, n.id)
+    val prefix = curvePrefix(m, n.type, n.id)
+    val pts = curvePoints(m, n.id, prefix)
     val smooth = ed.prop(n.id, "interp") == 1
     val accent = MaterialTheme.colorScheme.primary
     val grid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
@@ -173,7 +180,7 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
 
     fun set(list: List<Offset>, live: Boolean) {
         val next = listOf(Offset(0f, 0f)) + list.sortedBy { it.x }.take(maxInner) + Offset(1f, 1f)
-        ed.change(live) { mm, g -> withCurve(mm.copy(graph = g), n.id, next) }
+        ed.change(live) { mm, g -> withCurve(mm.copy(graph = g), n.id, next, prefix) }
     }
     // the graph's own position of a point of the card (null: off the graph)
     fun inGraph(p: Offset): Offset? {
@@ -200,7 +207,7 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
                     Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
                         .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (full) 0.4f else 1f))
                         .onGloballyPositioned { boxC = it }
-                        .pointerInput(full) {
+                        .pointerInput(full, prefix) {
                             if (full) return@pointerInput
                             awaitEachGesture {
                                 val down = awaitFirstDown()
@@ -236,7 +243,7 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
             Canvas(
                 Modifier.weight(1f).fillMaxHeight().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest).border(1.dp, grid, shape)
                     .onGloballyPositioned { graphC = it }
-                    .pointerInput(Unit) {
+                    .pointerInput(prefix) {
                         awaitEachGesture {
                             val down = awaitFirstDown()
                             val w = size.width.toFloat(); val h = size.height.toFloat()

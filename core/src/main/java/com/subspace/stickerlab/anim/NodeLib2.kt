@@ -32,7 +32,7 @@ object NodeLib2 {
         "Distance", "Length", "Scale", "Normalize", "Absolute", "Minimum", "Maximum", "Floor", "Ceil", "Fraction",
         "Modulo", "Wrap", "Snap", "Sine", "Cosine", "Tangent",
         // added later (keep the order: stored by index)
-        "Rotate", "Mapping",
+        "Rotate", "Mapping", "Refract", "Faceforward",
     )
     val VMATH_UNARY = setOf(10, 12, 13, 16, 17, 18, 22, 23, 24)
 
@@ -161,6 +161,17 @@ object NodeLib2 {
             24 -> vv(vmap(a) { op(Op.TAN, it) })
             25 -> { val (x, y) = rot(sub(a.x, b.x), sub(a.y, b.y), deg(ang)); vv(V(add(x, b.x), add(y, b.y), a.z, a.w)) }
             26 -> { val (x, y) = rot(mul(a.x, s), mul(a.y, s), deg(ang)); vv(V(add(x, b.x), add(y, b.y), add(mul(a.z, s), b.z), a.w)) }
+            27 -> {
+                // a through a surface with normal b, the index of refraction ratio s (Snell); total reflection: 0
+                val nl = len(b); val n = vmap(b) { div(it, nl) }
+                val al = len(a); val i = vmap(a) { div(it, al) }
+                val d = dot(n, i)
+                val k = sub(c(1f), mul(mul(s, s), sub(c(1f), mul(d, d))))
+                val t = vsub(vscale(i, s), vscale(n, add(mul(s, d), sqrt(max(k, zero)))))
+                val ok = gt(k, zero)
+                vv(vmap(t) { sel(ok, it, zero) })
+            }
+            28 -> { val keep = lt(dot(cv, b), zero); vv(vzip(a, vscale(a, c(-1f))) { x, y -> sel(keep, x, y) }) }
             else -> V.all(zero) to zero
         }.let { (v, l) -> V(v.x, v.y, v.z, c(1f)) to l }
     }

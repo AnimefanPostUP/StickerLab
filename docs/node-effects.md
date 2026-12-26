@@ -80,6 +80,9 @@ in element units, so a graph looks the same at preview, editor and export size.
 | | Stripes | Vector, Scale, Width, Angle, Bend, Softness (straight, zigzag, waves, steps; Loops) → Color, Fac, Across, Stripe UV | |
 | | Spiral, Rays | Vector, Turns/Twist, Width, Softness (Arms/Rays, Loops) → Color, Fac, Across, Angle/Distance, Spiral UV/Mirrored vector | |
 | | Shape | Vector, Size, Roundness, … (circle, polygon, star, heart, cross; filled, outline) → Fac, Color, Distance, Direction, Shape UV | |
+| **More** | Color key, RGB curves, Color balance, Replace color, Dither | colors in → Color (and Matte / Pattern) | Keying, RGB Curves, Color Balance |
+| | Glare / bloom, Directional blur (direction, zoom, spin), Lens distortion, Relief light, Median / Kuwahara | Image (or Height) → Color, … | Glare, Directional Blur, Lens Distortion, Normal + light, Kuwahara |
+| | Vector math: Refract, Faceforward | | Vector Math |
 | | Sample image | Image, Vector (closest/linear; clip, extend, repeat, mirror) → Color, Alpha | Image Texture |
 | **Color** | Mix color | Factor, A, B (19 blend modes, use alpha, clamp) → Result | Mix (Color) |
 | | Alpha over | Factor, Background, Foreground → Color | Alpha Over |
