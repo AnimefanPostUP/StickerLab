@@ -30,6 +30,18 @@ object ParticlePresets {
         )
     }
 
+    /**
+     * [el] with the look and movement of ready-made system [from] ([element]); its place, name, motion and effects stay.
+     * Force fields of its own stay too, one that came with another ready-made system goes.
+     */
+    fun onto(el: Element, from: Element): Element {
+        val given = MorePresets.fields.values.map { it.copy(id = "") }
+        return el.copy(
+            particles = from.particles, particleColors = from.particleColors.ifEmpty { el.particleColors },
+            forceFields = el.forceFields.filter { it.copy(id = "") !in given } + from.forceFields,
+        )
+    }
+
     /** From the top edge what falls, from the bottom edge what rises across the frame, in the middle what fills it or goes all ways. */
     private fun placeY(values: Map<String, Float>): Float {
         val dir = values["direction"] ?: -90f

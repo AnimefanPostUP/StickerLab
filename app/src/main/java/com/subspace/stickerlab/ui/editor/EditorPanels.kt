@@ -1231,19 +1231,10 @@ private val TRAIL = listOf("trailLen", "trailWidth", "trailTaper", "trailFade", 
 @Composable
 private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, imageThumbs: Map<String, ImageBitmap>, onColor: ColorOpener) {
     PanelTitle("Particle system", Icons.Filled.Grain, Props.particlesAll(el.id))
-    Foldout("ps/presets", "Ready-made", Icons.Filled.Bookmarks) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        ParticleSpecs.PRESETS.forEach { (name, values) ->
-            FilterChip(
-                selected = false,
-                onClick = {
-                    val cols = ParticleSpecs.PRESET_COLORS[name]?.let { (a, b) -> mapOf("a" to a, "b" to b) }
-                    vm.editSel { it.copy(particles = values, particleColors = cols ?: it.particleColors) }
-                },
-                label = { Text(name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp),
-            )
-        }
-    }
+    // the menu new systems are added from; here it changes this one
+    androidx.compose.material3.FilledTonalButton(onClick = { vm.openParticleMenuFor(el) }, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Filled.Bookmarks, null, Modifier.size(16.dp))
+        Text("Browse ${com.subspace.stickerlab.data.ParticlePresets.names.size} ready-made systems…", fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
     }
     Spacer(Modifier.height(10.dp))
     @Composable

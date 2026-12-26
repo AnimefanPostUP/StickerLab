@@ -1764,7 +1764,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _particleMenu = MutableStateFlow(false)
     val particleMenu: StateFlow<Boolean> = _particleMenu.asStateFlow()
-    fun openParticleMenu() { discardTry(); _particleMenu.value = true }
+    fun openParticleMenu() { discardTry(); particleInto = null; _particleMenu.value = true }
+
+    /** Set: the menu changes this system (as it was when the menu opened) instead of adding one. */
+    var particleInto: Element? = null
+        private set
+    /** The same menu for the selected particle system: what is picked replaces its settings. */
+    fun openParticleMenuFor(el: Element) { discardTry(); particleInto = _ui.value.doc.element(el.id) ?: return; _particleMenu.value = true }
     /** Closes it; the system tried stays ([keep]) or is taken out again. */
     fun closeParticleMenu(keep: Boolean) {
         if (triedParticles() != null) { if (keep) keepTry() else discardTry() }
@@ -1776,11 +1782,22 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var particleTry: ParticleTry? = null
 
     /** The ready-made particle system being tried (null = none). */
-    fun triedParticles(): String? = particleTry?.name?.takeIf { _trying.value?.second?.startsWith("px:") == true }
+    fun triedParticles(): String? = particleTry?.name?.takeIf { _trying.value?.second?.let { it.startsWith("px:") || it.startsWith("pr:") } == true }
 
-    /** Ready-made particle system [name] added under the selected element for a look (the previous one tried goes). */
+    /**
+     * Ready-made particle system [name] added under the selected element for a look (the previous one tried goes), or its
+     * settings put on the system the menu was opened for ([particleInto]).
+     */
     fun tryParticles(name: String) {
         discardTry()
+        particleInto?.let { was ->
+            val from = com.subspace.stickerlab.data.ParticlePresets.element(name, was.id)
+            particleTry = ParticleTry(name, was.id, false)
+            update { d -> d.updateElement(was.id) { com.subspace.stickerlab.data.ParticlePresets.onto(it, from) } }
+            _playing.value = true
+            _trying.value = was.id to "pr:$name"
+            return
+        }
         val sel = _ui.value.selected
         val el = com.subspace.stickerlab.data.ParticlePresets.element(name, Ids.new("px"))
         particleTry = ParticleTry(name, sel?.id, sel?.collapsed == true)
@@ -1940,7 +1957,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         depthBefore = null
         com.subspace.stickerlab.anim.CpuTry.target = null
         commit()
-        if (t.second.startsWith("px:")) { particleTry = null; return }
+        if (t.second.startsWith("px:") || t.second.startsWith("pr:")) { particleTry = null; return }
         if (t.second.startsWith("st:")) return
         if (t.second.startsWith("fx:")) com.subspace.stickerlab.ui.common.Folds.set("fx/${t.first}/${t.second.removePrefix("fx:")}", true)
         else com.subspace.stickerlab.ui.common.Folds.set("mo/${t.first}/${t.second.removePrefix("mo:")}", true)
@@ -1951,6 +1968,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val (elId, what) = _trying.value ?: return
         _trying.value = null
         com.subspace.stickerlab.anim.CpuTry.target = null
+        if (what.startsWith("pr:")) {
+            particleTry = null
+            particleInto?.let { was -> update { d -> d.updateElement(elId) { it.copy(particles = was.particles, particleColors = was.particleColors, forceFields = was.forceFields) } } }
+            return
+        }
         if (what.startsWith("px:")) {
             val was = particleTry
             particleTry = null

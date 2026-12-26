@@ -38,7 +38,7 @@ import com.subspace.stickerlab.ui.common.HoverPanel
 import com.subspace.stickerlab.ui.common.MenuBar
 
 /**
- * The menu of new particle systems (as the add-effect and add-motion menus): each with a live preview, by category. A tap
+ * The menu of new particle systems, or of what to turn the selected one into ([EditorViewModel.particleInto]) (as the add-effect and add-motion menus): each with a live preview, by category. A tap
  * tries one in the scene (orange), a second tap or ✓ keeps it, ✕ takes it out again.
  */
 @Composable
@@ -52,6 +52,7 @@ internal fun ParticleAddPanel(
     var all by rememberSaveable { mutableStateOf(true) }
     var query by rememberSaveable { mutableStateOf("") }
     var search by remember { mutableStateOf(false) }
+    val into = remember(open) { vm.particleInto != null }
     val trying by vm.trying.collectAsStateWithLifecycle()
     val tried = trying?.let { vm.triedParticles() }
     LaunchedEffect(open) {
@@ -65,7 +66,7 @@ internal fun ParticleAddPanel(
         onCancel = { vm.closeParticleMenu(keep = false) },
         modifier = modifier, height = height, onHeight = onHeight, edge = edge,
         header = {
-            AddMenuGrip("Add particles", vm.appPrefs, Modifier.weight(1f))
+            AddMenuGrip(if (into) "Ready-made particles" else "Add particles", vm.appPrefs, Modifier.weight(1f))
             val searching = search || query.isNotEmpty()
             MenuSearchButton(searching) { search = !searching; query = "" }
         },
@@ -89,7 +90,8 @@ internal fun ParticleAddPanel(
         val previews by vm.particleThumbs.collectAsStateWithLifecycle()
         LaunchedEffect(page, all, query.isBlank()) { nav.scroll.scrollTo(0) }
         ParticlePresetGrid(previews, columns, nav, tried, if (all) null else page, query) { n -> if (n == tried) vm.closeParticleMenu(keep = true) else vm.tryParticles(n) }
-        Hint("Tap one to try it in the scene (orange); tap it again or ✓ to keep it, ✕ to drop it. Shape, colors and movement can all be changed in its settings.")
+        Hint(if (into) "Tap one to try it on this system (orange): it replaces its particle settings. Tap it again or ✓ to keep it, ✕ to go back to what you had."
+            else "Tap one to try it in the scene (orange); tap it again or ✓ to keep it, ✕ to drop it. Shape, colors and movement can all be changed in its settings.")
     }
 }
 
