@@ -98,6 +98,11 @@ class Gx(
         lent.clear()
     }
 
+    /** The one layer of copies to draw ([CopyDepth]; 0 = what is not a copy); null = everything. */
+    val only: Int? = m.params[NodeCopies.PASS]?.toInt()
+    /** False for the copies of layer [k] while another layer is drawn. */
+    fun own(k: Int) = only == null || only == k
+
     val w = fx.w
     val h = fx.h
     val t = ctx.t

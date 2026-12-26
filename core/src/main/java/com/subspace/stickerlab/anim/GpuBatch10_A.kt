@@ -149,12 +149,13 @@ internal object GpuBatch10_A {
         o = float4(col * al + o.rgb * (1.0 - al), al + o.a * (1.0 - al));
     }
     float4 s = here(p);
+    s.a *= B.z;
     return out4(s.rgb * s.a + o.rgb * (1.0 - s.a), s.a + o.a * (1.0 - s.a));""", "uniform float4 c_color;\nuniform float4 c_flash;\nuniform float4 copies[8];\nuniform float2 turns[8];\nuniform int count;\n" + HELP) { g ->
             val v = g.b10Strobe()
             setFloatUniform("copies", v.copyOf(32))
             setIntUniform("count", v[32].toInt())
             setFloatUniform("turns", g.b10StrobeTurn(v[32].toInt()))
-            f4("B", if (g.p("turn") != 0f || g.p("grow") != 1f) 1f else 0f, g.p("tint"), 0f, 0f)
+            f4("B", if (g.p("turn") != 0f || g.p("grow") != 1f) 1f else 0f, g.p("tint"), if (g.own(0)) 1f else 0f, 0f)
             color4("c_color", g.col("color")); color4("c_flash", g.col("flash"))
         },
     )

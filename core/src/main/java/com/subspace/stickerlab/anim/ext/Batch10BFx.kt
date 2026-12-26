@@ -69,16 +69,16 @@ internal fun Gx.b10Bullet(): FloatArray {
 internal fun Gx.b10Echo(): FloatArray {
     val out = FloatArray(24)
     val a = Math.toRadians(p("angle").toDouble()).toFloat()
-    val q = FloatArray(4) { fr(it / 4f - (if (i("way") == 1) -sp else sp) * t + 0.06f) }
-    q.sortDescending()
+    val q = CopyDepth.echo(m, t)
     for (j in 0 until 4) {
         out[j * 4] = 1f + q[j] * (0.15f + 0.6f * p("spread"))
         out[j * 4 + 1] = -0.45f * q[j] * p("spin")
         out[j * 4 + 2] = q[j] * 0.45f * b10Elem
-        out[j * 4 + 3] = sm(0f, 0.12f, q[j]) * (1f - q[j] * 0.85f) * amt * 0.85f
+        out[j * 4 + 3] = sm(0f, 0.12f, q[j]) * (1f - q[j] * 0.85f) * amt * 0.85f * (if (own(4 - j)) 1f else 0f)
     }
     out[16] = cos(a); out[17] = sin(a); out[18] = max(3f, b10Elem * 0.05f)
-    out[19] = fr(sp * t * 4f)
+    // (counted from the frame, however much room the layer has around it)
+    out[19] = fr(sp * t * 4f - orgY / out[18])
     out[20] = 0.35f + 0.65f * (1f - p("lines")); out[21] = 1f - p("tint")
     return out
 }
@@ -309,7 +309,7 @@ internal fun GenReg.batch10BFx() {
                         b = (gb + (bf(c) - gb) * v[21]) * al + b * (1f - al)
                         a = al + a * (1f - al)
                     }
-                    val s = src[y * w + x]; val al = A(s) / 255f
+                    val s = src[y * w + x]; val al = if (own(0)) A(s) / 255f else 0f
                     dst[y * w + x] = b10Out(rf(s) * al + r * (1f - al), gf(s) * al + g * (1f - al), bf(s) * al + b * (1f - al), al + a * (1f - al))
                 }
             }

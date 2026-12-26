@@ -204,9 +204,10 @@ fun Effects.feedback(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val drift = m.p("drift") * 0.08f * ctx.unit
     val way = Math.toRadians(m.p("angle").toDouble())
     val stepX = cos(way).toFloat() * drift; val stepY = sin(way).toFloat() * drift
+    val only = m.params[NodeCopies.PASS]?.toInt()
     for (i in n downTo 1) {
         val k = i - flow
-        if (k <= 0f) continue
+        if (k <= 0f || (only != null && only != i)) continue
         val s = 1f + zoom * k
         paint.reset(); paint.isFilterBitmap = true
         val a = (1f - fade * k / (n + 1f)).coerceIn(0f, 1f) * (if (k > n - 1) (n - k).coerceIn(0f, 1f) else 1f) * (k.coerceAtMost(1f))

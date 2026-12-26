@@ -58,6 +58,8 @@ fun Gx.picture(draw: (Canvas, Paint) -> Unit): IntArray {
 
 /** The layer drawn with [p] reset: moved by [mx] (null = in place), [alpha] strong, through [cm] (null = as is). */
 fun Gx.lay(c: Canvas, p: Paint, mx: Matrix? = null, alpha: Float = 1f, cm: ColorMatrix? = null) {
+    // (the element itself: not among its copies, [CopyDepth])
+    if (mx == null && cm == null && !own(0)) return
     p.reset(); p.isFilterBitmap = true; p.isAntiAlias = true
     p.alpha = (cl(alpha) * 255f + 0.5f).toInt()
     if (cm != null) p.colorFilter = ColorMatrixColorFilter(cm)

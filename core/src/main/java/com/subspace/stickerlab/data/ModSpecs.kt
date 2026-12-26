@@ -1560,7 +1560,7 @@ object ModSpecs {
             ),
             description = "Letters drop in from above and bounce, then fall away again.",
         ),
-    ).let { it + MoreModSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + Grabs.spec + Masks.spec + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { ShapePicks.extend(AddedSpecs.extend(it)) }.associateBy { it.type }
+    ).let { it + MoreModSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + Grabs.spec + Masks.spec + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { com.subspace.stickerlab.anim.CopyDepth.extend(ShapePicks.extend(AddedSpecs.extend(it))) }.associateBy { it.type }
 
     fun spec(type: ModType): ModSpec = all.getValue(type)
     val types: List<ModType> get() = ModType.entries

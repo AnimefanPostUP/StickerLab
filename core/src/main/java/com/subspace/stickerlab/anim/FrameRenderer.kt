@@ -1845,14 +1845,14 @@ class FrameRenderer(
             val view = widened(if (cameraView) ev.filmedView(el.id) else null)
             // inside a Fake time container: drawn at its own time
             val tl = ev.localTime(el)
-            // the copies of a Repeat node at different depths: each an element of its own for the camera
+            // the copies of a Repeat node or of an effect ([CopyDepth]) at different depths: each an element of its own for the camera
             val copies = if (cameraView && ev.cameraFov > 0f) NodeCopies.of(el, t, size.toFloat()) else null
             // nothing of it to see (kept when asked for: the frame debugger, grab passes that take what is below it)
             if (GpuFast.cull && debugTimes == null && debugUpTo == null && el.id !in cuts &&
                 (if (copies == null) unseen(ev, st, view, (doc.opacityOf(el) * st.fade * 255).toInt()) else (doc.opacityOf(el) * st.fade * 255).toInt() <= 0)) continue
             val settled = bundling && el.id !in cuts && screenMods(el).isEmpty() && !cutsBelow(el) && FramePerf.time("bundle check") { settled(ev, el) }
             for (k in 0 until (copies?.size ?: 1)) items += DrawItem(
-                copies?.let { st.drawnAs(it[k].el) } ?: st, (doc.opacityOf(el) * st.fade * 255).toInt(), ontoScene(el),
+                copies?.let { st.drawnAs(it[k].el) } ?: st, (doc.opacityOf(el) * st.fade * (copies?.get(k)?.alpha ?: 1f) * 255).toInt(), copies?.get(k)?.blend ?: ontoScene(el),
                 view = copies?.let { widened(ev.filmedView(el.id, it[k].shift)) } ?: view,
                 ev = if (tl != t) ev.sub(tl) else null,
                 t = if (tl != t) tl else null,

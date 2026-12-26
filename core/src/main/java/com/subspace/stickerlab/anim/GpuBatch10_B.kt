@@ -81,6 +81,7 @@ internal object GpuBatch10_B {
         o = float4(col * al + o.rgb * (1.0 - al), al + o.a * (1.0 - al));
     }
     float4 s = here(p);
+    s.a *= B.z;
     return out4(s.rgb * s.a + o.rgb * (1.0 - s.a), s.a + o.a * (1.0 - s.a));""", "uniform float4 c_color;\nuniform float4 ghosts[4];\n" + HELP) { g ->
             val v = g.b10Echo()
             // per ghost: the inverse turn and scale (cos, sin), the shift, the opacity
@@ -90,7 +91,7 @@ internal object GpuBatch10_B {
                 u[j * 4 + 2] = v[j * 4 + 2]; u[j * 4 + 3] = v[j * 4 + 3]
             }
             setFloatUniform("ghosts", u)
-            f4("A", v[16], v[17], v[18], v[19]); f4("B", v[20], v[21], 0f, 0f)
+            f4("A", v[16], v[17], v[18], v[19]); f4("B", v[20], v[21], if (g.own(0)) 1f else 0f, 0f)
             color4("c_color", g.col("color"))
         },
 

@@ -345,6 +345,7 @@ fun GenReg.eleventhFxB() {
             val cp = col("past"); val cn = col("next")
             val away = p("spread") * u * 0.06f; val ar = Math.toRadians(p("angle").toDouble()).toFloat()
             for (k in nc downTo 1) {
+                if (!own(k)) continue
                 val a = op * (1f - (k - 1f) / nc)
                 for (side in 0..1) {
                     if (side == 1 && !fut) continue

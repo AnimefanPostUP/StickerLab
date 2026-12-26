@@ -20,12 +20,16 @@ import kotlin.math.sqrt
  */
 
 /** A copy to draw: place, scale, depth (sorting: far first) and look. */
-private class Cp(val x: Float, val y: Float, val s: Float, val z: Float, val rot: Float = 0f, val a: Float = 1f, val flip: Boolean = false, val sy: Float = 1f, val hue: Float = 0f, val feet: Boolean = true)
+private class Cp(val x: Float, val y: Float, val s: Float, val z: Float, val rot: Float = 0f, val a: Float = 1f, val flip: Boolean = false, val sy: Float = 1f, val hue: Float = 0f, val feet: Boolean = true, val layer: Int = 0)
+
+/** The layer ([CopyDepth]) of a copy [d] (0..1) of the way back. */
+private fun bin(d: Float) = 1 + (d * CopyDepth.BINS).toInt().coerceIn(0, CopyDepth.BINS - 1)
 
 /** Draws [list] far to near (by z, large z = far), each fogged toward [fog] by its depth × [fogK]; [shadow] = a ground shadow under feet. */
 private fun Gx.drawCopies(c: Canvas, p: Paint, list: List<Cp>, fog: Int, fogK: Float, shadow: Boolean = false) {
     val zMax = list.maxOfOrNull { it.z }?.takeIf { it > 0f } ?: 1f
     for (q in list.sortedByDescending { it.z }) {
+        if (!own(q.layer)) continue
         val d = cl(q.z / zMax)
         val cm = if (q.hue != 0f) hueCm(q.hue) else depthCm(fog, d, fogK)
         if (q.feet) {
@@ -56,7 +60,7 @@ fun GenReg.seventeenthFxA() {
                 val z = j - (if (sp == 0) 0f else step)
                 val s = pk(z, k)
                 val x = gx + sin(ang) * bounds.width() * 0.9f * z * s; val y = hy + (gy - hy) * s
-                out += Cp(x, y, s, z, a = cl(nk + 0.5f - z))
+                out += Cp(x, y, s, z, a = cl(nk + 0.5f - z), layer = j)
             }
             drawCopies(c, p, out, col("fog"), p("fogK"), shadow = true)
             lay(c, p); true
@@ -71,6 +75,7 @@ fun GenReg.seventeenthFxA() {
             val rows = i("rows"); val s = 0.3f + p("size") * 0.5f
             val cw = bounds.width() * s * 0.9f * (0.5f + p("gap")); val ch = bounds.height() * s * 0.8f
             for (r in rows downTo 1) {
+                if (!own(r)) continue
                 val y = bounds.bottom + ch * r
                 for (j in 0..r) {
                     val bob = if (sp == 0) 0f else abs(osc(n, (r + j) * 0.1f)) * ch * 0.08f
@@ -92,7 +97,7 @@ fun GenReg.seventeenthFxA() {
             for (r in 0 until nr) for (j in 0 until nc) {
                 val z = r + 1f; val s = pk(z, k) * 0.8f
                 val bob = if (sp == 0) 0f else abs(sin(PIF * (n * t + (j + r) % 2 * 0.5f))) * bounds.height() * 0.06f * s
-                out += Cp(gx + (j - (nc - 1) / 2f) * sp0 * s, hy + (gy - hy) * pk(z, k) - bob, s, z)
+                out += Cp(gx + (j - (nc - 1) / 2f) * sp0 * s, hy + (gy - hy) * pk(z, k) - bob, s, z, layer = r + 1)
             }
             drawCopies(c, p, out, col("fog"), p("fogK"))
             lay(c, p); true
@@ -106,6 +111,7 @@ fun GenReg.seventeenthFxA() {
         draw { c, p ->
             val nk = i("count"); val s = 0.4f + p("size") * 0.6f; val gap = bounds.width() * s * (0.85f + p("gap"))
             for (side in intArrayOf(-1, 1)) for (j in nk downTo 1) {
+                if (!own(j)) continue
                 val ph = n * t - j * 0.12f
                 val tilt = 10f * sin(TAU * ph); val hop = max(0f, sin(TAU * ph)) * bounds.height() * 0.08f
                 copyOn(c, p, bounds.centerX() + side * j * gap, bounds.bottom - hop, s, tilt, flip = p("mirror") > 0.5f && side < 0)
@@ -124,7 +130,7 @@ fun GenReg.seventeenthFxA() {
                 val d = hash(k, 1); val y = top + (fl.bottom - top) * (0.1f + 0.9f * d)
                 val s = (0.25f + 0.55f * d) * (0.5f + p("size"))
                 val jump = if (sp == 0) 0f else max(0f, sin(TAU * (n * t + hash(k, 3)))) * bounds.height() * 0.12f * s
-                out += Cp(fl.left + fl.width() * hash(k, 2), y - jump, s, 1f - d, rot = (hash(k, 4) - 0.5f) * 14f, flip = p("mirror") > 0.5f && hash(k, 6) < 0.5f)
+                out += Cp(fl.left + fl.width() * hash(k, 2), y - jump, s, 1f - d, rot = (hash(k, 4) - 0.5f) * 14f, flip = p("mirror") > 0.5f && hash(k, 6) < 0.5f, layer = bin(1f - d))
             }
             drawCopies(c, p, out, col("fog"), p("fogK"))
             true
@@ -139,7 +145,7 @@ fun GenReg.seventeenthFxA() {
             val nk = i("count"); val s0 = 0.15f + p("size") * 0.5f; val rx = rad * (0.9f + p("dist") * 1.2f); val ry = rx * (0.1f + p("tilt") * 0.6f)
             fun one(k: Int, front: Boolean) {
                 val a = TAU * (sp * t + k.toFloat() / nk); val z = sin(a)
-                if ((z >= 0f) != front) return
+                if ((z >= 0f) != front || !own(k + 1)) return
                 val s = s0 * (0.8f + 0.25f * z)
                 val roll = Math.toRadians(p("angle").toDouble()).toFloat(); val ox = cos(a) * rx; val oy = z * ry
                 copy(c, p, cx + ox * cos(roll) - oy * sin(roll), cy + ox * sin(roll) + oy * cos(roll), s, cm = if (z < 0f) fogCm(0xFF101018.toInt(), -z * 0.4f) else null)
@@ -161,7 +167,7 @@ fun GenReg.seventeenthFxA() {
             for (k in 0 until nk) {
                 val a = TAU * (sp * t / nk * 2f + k.toFloat() / nk); val z = -sin(a)
                 val s = (0.55f + 0.3f * (-z)) * (0.5f + p("size"))
-                out += Cp(cx + cos(a) * rx, bounds.bottom - ry * z, s, z + 1f, feet = true)
+                out += Cp(cx + cos(a) * rx, bounds.bottom - ry * z, s, z + 1f, feet = true, layer = k + 1)
             }
             val back = out.filter { it.z > 1f }; val front = out.filter { it.z <= 1f }
             drawCopies(c, p, back, col("fog"), p("fogK"))
@@ -178,6 +184,7 @@ fun GenReg.seventeenthFxA() {
         draw { c, p ->
             val nk = i("count"); val q = fr(sp * t)
             for (j in nk downTo 0) {
+                if (!own(j + 1)) continue
                 val z = j + 1f - q; val s = 1.6f * pk(z, 0.8f) * (0.5f + p("size"))
                 copy(c, p, cx, cy, s, rot = z * p("turn") * 40f, alpha = cl((nk + 1f - z)) * cl(z * 2f), cm = depthCm(col("fog"), z / nk, p("fogK")))
             }
@@ -192,7 +199,7 @@ fun GenReg.seventeenthFxA() {
         draw { c, p ->
             val nk = i("count"); val q = if (sp == 0) 0f else fr((if (i("up") == 1) -n else n) * t); val sg = if (i("side") == 1) -1f else 1f; val run = p("run"); val rise = bounds.height() * (0.15f + p("rise") * 0.35f)
             val stair = tone(col("stairs"), 1f); val out = ArrayList<Cp>()
-            for (j in nk + 1 downTo 1) {
+            if (own(0)) for (j in nk + 1 downTo 1) {
                 val s = pk(j - 1f, 0.35f)
                 val x = bounds.centerX() + bounds.width() * run * (j - 1) * sg; val y = bounds.bottom - rise * (j - 1)
                 fill(p, tone(stair, 0.75f + 0.25f * s)); 
@@ -204,7 +211,7 @@ fun GenReg.seventeenthFxA() {
             }
             for (j in 1..nk) {
                 val z = j - q; val s = pk(z, 0.35f); val hop = abs(sin(PIF * q)) * rise * 0.5f
-                out += Cp(bounds.centerX() + bounds.width() * run * z * sg, bounds.bottom - rise * z - hop, s, z)
+                out += Cp(bounds.centerX() + bounds.width() * run * z * sg, bounds.bottom - rise * z - hop, s, z, layer = j)
             }
             drawCopies(c, p, out, col("fog"), p("fogK"))
             lay(c, p); true
@@ -223,7 +230,7 @@ fun GenReg.seventeenthFxA() {
                 val fall = sm(0f, 1f, (q * 1.6f - j.toFloat() / nk) * 4f) * (1f - sm(0.8f, 1f, q))
                 val x = bounds.centerX() + way * bounds.width() * 0.5f * z * s; val y = hy + (bounds.bottom - hy) * s
                 if (j == 0) out += Cp(bounds.centerX(), bounds.bottom, 1f, 0f, rot = way * 70f * fall)
-                else out += Cp(x, y, s, z, rot = way * 70f * fall)
+                else out += Cp(x, y, s, z, rot = way * 70f * fall, layer = j)
             }
             drawCopies(c, p, out, col("fog"), p("fogK")); true
         },
@@ -242,7 +249,7 @@ fun GenReg.seventeenthFxA() {
             for (k in 0 until nk) {
                 val row = (k + 1) / 2; val side = if (k % 2 == 0) 1f else -1f
                 val flap = 12f * osc(n * 6, hash(k, 1))
-                out += Cp(lx - way * row * bounds.width() * 0.5f * s0 * 2f, ly + side * row * bounds.height() * s0 * 0.7f, s0, z + row * 0.1f, rot = flap, flip = left, a = cl((1f - q) * 6f) * cl(q * 10f), feet = false)
+                out += Cp(lx - way * row * bounds.width() * 0.5f * s0 * 2f, ly + side * row * bounds.height() * s0 * 0.7f, s0, z + row * 0.1f, rot = flap, flip = left, a = cl((1f - q) * 6f) * cl(q * 10f), feet = false, layer = row + 1)
             }
             lay(c, p)
             drawCopies(c, p, out, col("fog"), p("fogK")); true
@@ -256,6 +263,7 @@ fun GenReg.seventeenthFxA() {
         draw { c, p ->
             val nk = i("count"); val na = i("arms"); val rr = fmin * 0.48f
             for (k in nk - 1 downTo 0) {
+                if (!own(bin((k + 0.5f) / nk))) continue
                 val f = (k + 1f) / nk; val arm = k % na
                 val a = TAU * (sp * t + arm.toFloat() / na) + f * TAU * (0.5f + p("twist") * 1.5f)
                 val s = (0.08f + 0.35f * (1f - f)) * (0.5f + p("size"))
@@ -277,7 +285,7 @@ fun GenReg.seventeenthFxA() {
                 val lag = when (dir) { 1 -> j * 0.12f; 2 -> r * 0.14f; 3 -> hypot17(j - (nc - 1) / 2f, r - (nr - 1) / 2f) * 0.16f; else -> r * 0.12f + j * 0.07f }
                 val w = sin(TAU * (n * t - lag)) * bounds.height() * p("height") * 0.25f * s
                 val y = hy + (fl.bottom - hy) * pk(z, 0.6f)
-                out += Cp(fl.centerX() + (j - (nc - 1) / 2f) * fl.width() / nc * pk(z, 0.6f) * 1.1f, y - max(0f, w), s, z)
+                out += Cp(fl.centerX() + (j - (nc - 1) / 2f) * fl.width() / nc * pk(z, 0.6f) * 1.1f, y - max(0f, w), s, z, layer = r + 1)
             }
             drawCopies(c, p, out, col("fog"), p("fogK")); true
         },
@@ -292,6 +300,7 @@ fun GenReg.seventeenthFxA() {
             val stand = col("stands")
             for (r in nr - 1 downTo 0) {
                 val s = 0.3f * pk(r.toFloat(), 0.35f) * (0.5f + p("size")); val y = fl.bottom - fl.height() * 0.08f - r * fl.height() * 0.14f
+                if (!own(r + 1)) continue
                 fill(p, tone(stand, 0.7f + 0.1f * r)); c.drawRect(fl.left, y - 2f, fl.right, y + fl.height() * 0.04f, p)
                 for (j in 0 until nc) {
                     val x = fl.left + fl.width() * (j + 0.5f) / nc
@@ -318,7 +327,7 @@ fun GenReg.seventeenthFxA() {
             for (strand in 0 until i("strands")) for (k in 0 until nk) {
                 val f = (k + 0.5f) / nk; val a = TAU * (sp * t + f * p("coil")) + strand * (TAU / i("strands"))
                 val z = sin(a)
-                out += Cp(fl.centerX() + cos(a) * rx, fl.top + fl.height() * f, 0.22f * (1f + 0.35f * -z), z + 1f, feet = false)
+                out += Cp(fl.centerX() + cos(a) * rx, fl.top + fl.height() * f, 0.22f * (1f + 0.35f * -z), z + 1f, feet = false, layer = strand * nk + k + 1)
             }
             drawCopies(c, p, out, 0xFF0C0C18.toInt(), 0.6f)
             lay(c, p); true
@@ -335,7 +344,7 @@ fun GenReg.seventeenthFxA() {
                 val layer = 1 + (hash(k, 1) * 3).toInt(); val z = 3f - layer
                 val y = fl.top - fl.height() * 0.2f + fr(layer * n * t + hash(k, 2)) * fl.height() * 1.4f
                 val x = fl.left + fl.width() * hash(k, 3) + p("slant") * (y - fl.centerY()) * 0.5f
-                out += Cp(x, y, s0 * (0.35f + 0.33f * layer), z, rot = if (p("tumble") > 0.5f) 360f * hash(k, 4) + 360f * n * t * (if (hash(k, 5) < 0.5f) -1 else 1) else -p("slant") * 27f, feet = false)
+                out += Cp(x, y, s0 * (0.35f + 0.33f * layer), z, rot = if (p("tumble") > 0.5f) 360f * hash(k, 4) + 360f * n * t * (if (hash(k, 5) < 0.5f) -1 else 1) else -p("slant") * 27f, feet = false, layer = 4 - layer)
             }
             drawCopies(c, p, out, col("fog"), p("fogK"))
             lay(c, p); true
@@ -352,7 +361,7 @@ fun GenReg.seventeenthFxA() {
                 val d = hash(k, 1); val way = fr(n * t + hash(k, 2)) * fl.height() * 1.4f
                 val y = if (i("dir") == 0) fl.bottom + fl.height() * 0.2f - way else fl.top - fl.height() * 0.2f + way
                 val x = fl.left + fl.width() * hash(k, 3) + sin(TAU * (n * 2 * t + hash(k, 4))) * fl.width() * 0.03f
-                out += Cp(x, y, s0 * (0.4f + 0.6f * d), 1f - d, rot = 8f * osc(n * 2, hash(k, 5)), feet = false)
+                out += Cp(x, y, s0 * (0.4f + 0.6f * d), 1f - d, rot = 8f * osc(n * 2, hash(k, 5)), feet = false, layer = bin(1f - d))
             }
             drawCopies(c, p, out, col("fog"), p("fogK"))
             lay(c, p); true
@@ -366,6 +375,7 @@ fun GenReg.seventeenthFxA() {
         draw { c, p ->
             val nk = i("count"); val gap = bounds.width() * 0.65f * (0.5f + p("gap")) * (if (i("side") == 0) 1f else -1f); val amp = bounds.height() * 0.3f * p("curve")
             for (j in nk downTo 1) {
+                if (!own(j)) continue
                 val s = 1f - p("shrink") * 0.7f * j / nk
                 val x = bounds.centerX() - j * gap * (0.6f + 0.4f * s); val y = bounds.bottom + sin(TAU * (j * 0.15f)) * amp - (1f - s) * amp
                 val hop = max(0f, sin(TAU * (n * t - j * 0.125f))) * bounds.height() * 0.06f
@@ -386,7 +396,7 @@ fun GenReg.seventeenthFxA() {
                 s *= 1f - p("shrink") * 0.25f
                 ang += (if (sp == 0) 0f else osc(n, j * 0.08f)) * p("sway") * 6f
                 x += sin(Math.toRadians(ang.toDouble()).toFloat()) * bounds.height() * s
-                copyOn(c, p, x, y + bounds.height() * s * 0.05f, s, ang, flip = p("mirror") > 0.5f && j % 2 == 1)
+                if (own(j)) copyOn(c, p, x, y + bounds.height() * s * 0.05f, s, ang, flip = p("mirror") > 0.5f && j % 2 == 1)
                 y -= bounds.height() * s * 0.9f
             }
             true
@@ -406,7 +416,7 @@ fun GenReg.seventeenthFxA() {
                     x += dir * bounds.width() * s * (0.55f + p("gap"))
                     val wave = if (sp == 0) 0f else sin(TAU * (n * t - j.toFloat() / (nk + 1))); val a = 1f - p("fade") * j / (nk + 1f)
                     val hop = if (sp == 0) 0f else max(0f, sin(TAU * (n * t - j.toFloat() / (nk + 1)))) * bounds.height() * 0.1f * s
-                    when (i("move")) {
+                    if (own(j)) when (i("move")) {
                         0 -> copyOn(c, p, x, bounds.bottom - hop, s, alpha = a)
                         1 -> copyOn(c, p, x, bounds.bottom, s, rot = 14f * wave, alpha = a)
                         else -> copyOn(c, p, x, bounds.bottom, s, alpha = a, sy = 1f + 0.22f * wave)
@@ -426,12 +436,14 @@ fun GenReg.seventeenthFxA() {
             val nk = i("count"); val k = 0.05f + p("shrink") * 0.3f
             val axis = i("axis")
             if (axis != 0) for (j in nk downTo 1) for (side in intArrayOf(-1, 1)) {
+                if (!own(j)) continue
                 var y = bounds.centerY()
                 for (q in 1..j) y += side * bounds.height() * pk(q - 0.5f, k)
                 val sw = if (sp == 0) 0f else osc(n) * bounds.height() * 0.04f * j
                 copy(c, p, bounds.centerX(), y + sw * side, pk(j.toFloat(), k), sy = if (j % 2 == 1) -1f else 1f, cm = depthCm(col("fog"), j.toFloat() / nk, p("fogK")))
             }
             if (axis != 1) for (j in nk downTo 1) for (side in intArrayOf(-1, 1)) {
+                if (!own(j)) continue
                 val s = pk(j.toFloat(), k); var x = bounds.centerX()
                 for (q in 1..j) x += side * bounds.width() * pk(q - 0.5f, k)
                 val sw = if (sp == 0) 0f else osc(n) * bounds.width() * 0.04f * j
@@ -448,6 +460,7 @@ fun GenReg.seventeenthFxA() {
         draw { c, p ->
             val nk = i("count"); val q = fr(n * t); val e = sin(PIF * q); val dist = rad * (0.8f + p("dist") * 2.2f) * e
             for (k in 0 until nk) {
+                if (!own(1 + k % CopyDepth.BINS)) continue
                 val a = TAU * k / nk + 0.3f + p("twist") * TAU * 0.5f * q
                 copy(c, p, cx + cos(a) * dist, cy + sin(a) * dist, (0.25f + 0.45f * (1f - e)) * lerp(0.5f + p("size"), 1f, 1f - e), rot = 360f * q * (if (k % 2 == 0) 1 else -1), alpha = 0.9f)
             }
@@ -461,11 +474,14 @@ fun GenReg.seventeenthFxA() {
         listOf(n("count", "Gondolas", 4, 16, 8, TrackHint.PLAIN), f("dist", "Wheel size", 0f, 1f, 0.6f, TrackHint.WIDTH), speed("Turns / loop", -3, 3, 1), lineW(), lineSoft(), size("Gondola size", 0.5f)),
         draw { c, p ->
             val nk = i("count"); val r = fmin * (0.2f + p("dist") * 0.25f); val wx = cx; val wy = cy - r * 0.1f; val wc = col("wheel")
+            if (own(0)) {
             stroke(p, wc, max(1f, r * 0.025f))
             c.drawCircle(wx, wy, r, p)
             for (k in 0 until nk) { val a = TAU * (k.toFloat() / nk + sp * t); c.drawLine(wx, wy, wx + cos(a) * r, wy + sin(a) * r, p) }
             c.drawLine(wx, wy, wx - r * 0.6f, wy + r * 1.3f, p); c.drawLine(wx, wy, wx + r * 0.6f, wy + r * 1.3f, p)
+            }
             for (k in 0 until nk) {
+                if (!own(1 + k % CopyDepth.BINS)) continue
                 val a = TAU * (k.toFloat() / nk + sp * t)
                 val gx = wx + cos(a) * r; val gy = wy + sin(a) * r
                 copy(c, p, gx, gy + r * 0.12f, 0.28f * (0.5f + p("size")), rot = 4f * osc(n * 2, k * 0.1f))
@@ -481,6 +497,7 @@ fun GenReg.seventeenthFxA() {
         draw { c, p ->
             val nr = i("rays"); val nk = i("count")
             for (j in nk downTo 1) for (r in 0 until nr) {
+                if (!own(j)) continue
                 val a = TAU * (r.toFloat() / nr + sp * t / nr) + p("twist") * j * 0.35f; val d = rad * (0.8f + j * 0.75f)
                 val pul = 1f + 0.12f * sin(TAU * (2 * t - j * 0.15f))
                 copy(c, p, cx + cos(a) * d * pul, cy + sin(a) * d * pul, 0.6f * pk(j.toFloat(), 0.7f) * (0.5f + p("size")), rot = Math.toDegrees(a.toDouble()).toFloat() + 90f)
@@ -496,6 +513,7 @@ fun GenReg.seventeenthFxA() {
         draw { c, p ->
             val fl = frame; val s = 0.15f + p("size") * 0.45f; val dx = bounds.width() * s * 1.2f * (0.5f + p("gap")); val dy = dx * 0.87f
             if (dx < 3f) return@draw false
+            if (!own(1)) { lay(c, p); return@draw true }
             val ny = (fl.height() / dy).toInt() + 2; val nx = (fl.width() / dx).toInt() + 2
             for (j in -1..ny) for (k in -1..nx) {
                 val x = fl.left + k * dx + (if (j % 2 == 0) 0f else dx / 2f); val y = fl.top + j * dy
@@ -514,6 +532,7 @@ fun GenReg.seventeenthFxA() {
         draw { c, p ->
             val fl = frame; val s = 0.15f + p("size") * 0.45f; val g = max(bounds.width(), bounds.height()) * s * 1.15f
             if (g < 3f) return@draw false
+            if (!own(1)) { lay(c, p); return@draw true }
             val off = shift(2, g * 2f) - g
             val nx = (fl.width() / g).toInt() + 3; val ny = (fl.height() / g).toInt() + 3
             for (j in -2..ny) for (k in -2..nx) {
@@ -535,7 +554,7 @@ fun GenReg.seventeenthFxA() {
             for (k in 0 until i("count")) {
                 val near = fr(n * t + hash(k, 1)); val z = 4f * (if (i("dir") == 0) 1f - near else near); val s = 0.9f * pk(z, 1f)
                 val ax = (hash(k, 2) - 0.5f) * fl.width() * 1.3f; val ay = (hash(k, 3) - 0.5f) * fl.height() * 1.3f
-                out += Cp(fl.centerX() + ax * s * 1.5f, fl.centerY() + ay * s * 1.5f, s, z, rot = 30f * (hash(k, 4) - 0.5f), a = cl(z * 3f) * cl((4f - z) * 2f), feet = false)
+                out += Cp(fl.centerX() + ax * s * 1.5f, fl.centerY() + ay * s * 1.5f, s, z, rot = 30f * (hash(k, 4) - 0.5f), a = cl(z * 3f) * cl((4f - z) * 2f), feet = false, layer = k + 1)
             }
             drawCopies(c, p, out.filter { it.z > 1f }, col("fog"), p("fogK"))
             lay(c, p)
@@ -550,6 +569,7 @@ fun GenReg.seventeenthFxA() {
         draw { c, p ->
             val fl = frame
             for (k in 0 until i("count")) {
+                if (!own(k + 1)) continue
                 val life = fr(n * t + hash(k, 1)); val q = if (i("dir") == 0) life else 1f - life; val z = q * q
                 val a = TAU * hash(k, 2) + p("swirl") * z * PIF; val d = fmin * (0.05f + 0.9f * z)
                 copy(c, p, fl.centerX() + cos(a) * d, fl.centerY() + sin(a) * d, 0.05f + 0.7f * z, rot = Math.toDegrees(a.toDouble()).toFloat(), alpha = cl(q * 4f) * cl((1f - q) * 6f))
@@ -584,6 +604,7 @@ fun GenReg.seventeenthFxA() {
                 else -> { val cols = kotlin.math.ceil(sqrt(nk.toFloat())).toInt(); fl.centerX() + (k % cols - (cols - 1) / 2f) * fmin * 0.7f / cols to fl.centerY() + (k / cols - (cols - 1) / 2f) * fmin * 0.7f / cols }
             }
             for (k in 0 until nk) {
+                if (!own(1 + k % CopyDepth.BINS)) continue
                 val a = pos(stage, k); val b = pos(stage + 1, k)
                 copy(c, p, lerp(a.first, b.first, e), lerp(a.second, b.second, e), s)
             }
@@ -598,6 +619,7 @@ fun GenReg.seventeenthFxA() {
         draw { c, p ->
             val nk = i("count"); val lag = 0.02f + p("lag") * 0.1f; val stp = bounds.width() * (0.1f + p("offset") * 0.4f)
             for (j in nk downTo 1) {
+                if (!own(j)) continue
                 val s = pk(j.toFloat(), 0.18f)
                 val pt = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
                 pt.colorFilter = android.graphics.ColorMatrixColorFilter(fogCm(col("fog"), p("fogK") * j / nk))
@@ -617,6 +639,7 @@ fun GenReg.seventeenthFxA() {
         draw { c, p ->
             val nk = i("count"); val s = 0.15f + p("size") * 0.4f; val d = rad * (1f + p("dist") * 1.5f)
             for (k in 0 until nk) {
+                if (!own(k + 1)) continue
                 val a = TAU * (k.toFloat() / nk + sp * t) - PIF / 2f
                 val pt = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
                 c.save()
@@ -635,6 +658,7 @@ fun GenReg.seventeenthFxA() {
         draw { c, p ->
             val nk = i("count"); val gap = bounds.width() * (0.6f + p("gap") * 0.8f); val sc = col("color")
             for (side in intArrayOf(-1, 1)) for (j in nk downTo 1) {
+                if (!own(j)) continue
                 val q = fr(n * t + hash(j, side + 3)); val on = sm(0f, 0.1f, q) * (1f - sm(0.75f, 0.9f, q))
                 copyOn(c, p, bounds.centerX() + side * j * gap, bounds.bottom, 1f - 0.08f * j, alpha = 0.85f * on, cm = solidCm(sc, 0.3f), flip = p("mirror") > 0.5f && side < 0)
             }
@@ -649,6 +673,7 @@ fun GenReg.seventeenthFxA() {
         draw { c, p ->
             val nk = i("count"); val s = 0.2f + p("size") * 0.6f; val fl = frame
             for (k in 0 until nk) {
+                if (!own(1 + k % CopyDepth.BINS)) continue
                 val x = fl.left + fl.width() * (k + 0.5f) / nk
                 val hue = 360f * (k.toFloat() / nk + sp * t)
                 copy(c, p, x, fl.bottom - fl.height() * p("lift") + bounds.height() * s * 0.1f * osc(2, k * 0.12f) * (2f * p("wave")), s, cm = hueCm(hue))
@@ -669,10 +694,11 @@ fun GenReg.seventeenthFxA() {
                     else -> cx + cos(a) * r to cy + sin(a) * r * 0.7f }
             }
             for (j in nk downTo 1) {
+                if (!own(j)) continue
                 val q = sp * t - j * 0.045f * (0.5f + p("gap")); val (x, y) = at(q)
                 copy(c, p, x, y, 0.5f * (1f - 0.85f * j / (nk + 1)), alpha = 0.95f)
             }
-            val (hx, hy) = at(sp * t); copy(c, p, hx, hy, 0.55f); true
+            val (hx, hy) = at(sp * t); if (own(0)) copy(c, p, hx, hy, 0.55f); true
         },
         clip = false,
     )
@@ -684,6 +710,7 @@ fun GenReg.seventeenthFxA() {
             val fl = frame; val hy = fl.top + fl.height() * (0.2f + p("horizon") * 0.6f); val nc = i("cols")
             val q = fr(sp * t)
             for (r in 14 downTo 0) {
+                if (!own(r + 1)) continue
                 val z = r + 1f - q; val s = pk(z, 1f)
                 val y = hy + (fl.bottom - hy) * s * 1.2f
                 if (y < hy) continue
@@ -704,6 +731,7 @@ fun GenReg.seventeenthFxA() {
             val fl = frame; val nr = i("rows"); val walls = when (i("side")) { 0 -> floatArrayOf(-1f); 1 -> floatArrayOf(1f); else -> floatArrayOf(-1f, 1f) }; val q = fr(sp * t)
             val vx = fl.centerX(); val vy = fl.centerY()
             for (k in 16 downTo 0) for (sg in walls) {
+                if (!own(k + 1)) continue
                 val z = k + 1f - q; val s = pk(z, 0.5f)
                 val x = vx + sg * fl.width() * 0.5f * s
                 for (r in 0 until nr) {
@@ -725,7 +753,7 @@ fun GenReg.seventeenthFxA() {
                 val d = hash(k, 1); val s = (0.2f + 0.5f * d) * p("size"); val gy = top + (fl.bottom - top) * d
                 val q = fr(n * t + hash(k, 2)); val up = 4f * q * (1f - q)
                 val squash = if (q < 0.08f || q > 0.92f) 0.75f else 1f
-                out += Cp(fl.left + fl.width() * hash(k, 3), gy - up * bounds.height() * p("height") * s, s, 1f - d, rot = p("lean") * 45f * sin(TAU * q) * (if (k % 2 == 0) 1f else -1f), sy = squash, hue = if (i("rainbow") == 1) 30f + 300f * hash(k, 4) else 0f)
+                out += Cp(fl.left + fl.width() * hash(k, 3), gy - up * bounds.height() * p("height") * s, s, 1f - d, rot = p("lean") * 45f * sin(TAU * q) * (if (k % 2 == 0) 1f else -1f), sy = squash, hue = if (i("rainbow") == 1) 30f + 300f * hash(k, 4) else 0f, layer = bin(1f - d))
             }
             drawCopies(c, p, out, col("fog"), p("fogK"), shadow = true); true
         },
@@ -741,7 +769,7 @@ fun GenReg.seventeenthFxA() {
             for (k in 0 until nk) {
                 val a = TAU * fr(k.toFloat() / nk + sp * t); val z = -sin(a)
                 val hop = max(0f, sin(TAU * (4 * t + k * 0.5f))) * bounds.height() * 0.07f
-                out += Cp(cx + cos(a) * rx, bounds.bottom + sin(a) * ry - hop, s0 * (1f - 0.25f * z), z + 1f)
+                out += Cp(cx + cos(a) * rx, bounds.bottom + sin(a) * ry - hop, s0 * (1f - 0.25f * z), z + 1f, layer = k + 1)
             }
             drawCopies(c, p, out.filter { it.z > 1f }, 0xFF101018.toInt(), 0.35f, shadow = true)
             lay(c, p)
@@ -783,7 +811,7 @@ fun GenReg.seventeenthFxA() {
                     val a = fl.top - fl.height() * 0.2f; val b = fl.bottom + fl.height() * 0.2f
                     y = if (i("dir") == 2) lerp(a, b, q) else lerp(b, a, q)
                 }
-                out += Cp(x, y, 0.12f * layer + 0.05f, 3f - layer, rot = sg * 360f * q * layer, feet = false)
+                out += Cp(x, y, 0.12f * layer + 0.05f, 3f - layer, rot = sg * 360f * q * layer, feet = false, layer = 4 - layer)
             }
             drawCopies(c, p, out, col("fog"), p("fogK"))
             lay(c, p); true

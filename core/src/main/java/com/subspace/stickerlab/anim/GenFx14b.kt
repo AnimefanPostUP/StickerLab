@@ -418,6 +418,7 @@ fun GenReg.fourteenthFxB() {
             val nk = i("count"); val spread = p("spread") * 50f * (if (sp == 0) 1f else 0.55f + 0.45f * osc(n))
             val px = bounds.centerX(); val py = if (i("pivot") == 1) bounds.top - rad * 0.5f else bounds.bottom + rad * 0.5f
             for (k in nk downTo 1) for (side in intArrayOf(-1, 1)) {
+                if (!own(k)) continue
                 val dk = 1f - p("shade") * k
                 lay(c, p, Matrix().apply { setRotate(side * spread * k / nk, px, py) }, cm = scaleCm(dk, dk, dk))
             }
@@ -433,6 +434,7 @@ fun GenReg.fourteenthFxB() {
             val nk = i("count"); val rot = 360f * sp * t; val tw = 30f + p("twist") * 90f
             for (k in nk downTo 1) {
                 val f = k.toFloat() / nk
+                if (!own(k)) continue
                 val th = Math.toRadians((rot + k * tw).toDouble())
                 val dist = rad * p("radius") * f; val s = 1f - p("shrink") * f
                 val mx = Matrix(); mx.postScale(s, s, cx, cy); mx.postRotate(rot + k * tw, cx, cy)
@@ -454,7 +456,7 @@ fun GenReg.fourteenthFxB() {
             val off = fr(n * t) * sx * sg
             val fl = frame
             val k0 = floor((fl.left - cx) / sx).toInt() - 2; val k1 = floor((fl.right - cx) / sx).toInt() + 2
-            for (k in k0..k1) {
+            if (own(1)) for (k in k0..k1) {
                 val x = k * sx + off
                 val hop = abs(sin(PIF * 2f * (x / sx))) * rad * 0.15f * p("hop")
                 val mx = Matrix(); mx.postScale(s, s, cx, bounds.bottom); mx.postTranslate(x, -hop)
@@ -493,6 +495,7 @@ fun GenReg.fourteenthFxB() {
         draw { c, p ->
             val nk = i("count"); val gp = 0.06f + p("gap") * 0.2f; val c1 = col("a"); val c2 = col("b")
             for (k in nk downTo 1) {
+                if (!own(k)) continue
                 val br = if (sp == 0) 0f else 0.25f * gp * osc(n, k * 0.15f)
                 val s = 1f + k * gp + br
                 lay(c, p, Matrix().apply { setScale(s, s, cx, cy) }, cm = solidCm(if (k % 2 == 1) c1 else c2, p("detail")))
@@ -508,7 +511,7 @@ fun GenReg.fourteenthFxB() {
         draw { c, p ->
             val nk = i("count"); val s = 0.25f + p("size") * 0.5f; val dist = rad * (0.6f + p("dist") * 1.2f)
             val rot = 360f * sp * t / nk
-            for (k in 0 until nk) {
+            if (own(1)) for (k in 0 until nk) {
                 val mx = Matrix(); mx.postScale(s, s, cx, cy)
                 val turn = rot + 360f * k / nk
                 when (i("facing")) { 1 -> mx.postRotate(-turn, cx, cy); 2 -> mx.postRotate(180f, cx, cy) }
@@ -526,6 +529,7 @@ fun GenReg.fourteenthFxB() {
         draw { c, p ->
             val fl = frame; val bc = bounds.centerX(); val bcy = bounds.centerY()
             for (k in 0 until i("count")) {
+                if (!own(1 + k % CopyDepth.BINS)) continue
                 val e = if (sp == 0) 1f else { val q = fr(sp * t + hash(k, 1)); easeOutBack(sm(0f, 0.12f, q)) * (1f - sm(0.88f, 1f, q)) }
                 if (e <= 0.01f) continue
                 val s = (0.2f + p("size") * 0.4f) * (0.7f + 0.6f * hash(k, 2)) * e

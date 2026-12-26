@@ -122,7 +122,7 @@ internal fun Gx.b10Strobe(): FloatArray {
         val f = (k - j) / k.toFloat()
         out[j * 4] = -cos(a) * d * f
         out[j * 4 + 1] = -sin(a) * d * f - sin(PIF * f) * b10Elem * 0.22f * p("arc")
-        out[j * 4 + 2] = sm(j.toFloat(), j + 0.2f, shown) * end * amt * (0.55f + 0.4f * j / k)
+        out[j * 4 + 2] = sm(j.toFloat(), j + 0.2f, shown) * end * amt * (0.55f + 0.4f * j / k) * (if (own(k - j)) 1f else 0f)
         out[j * 4 + 3] = 1f - sm(0f, 0.9f, shown - j)
     }
     out[32] = k.toFloat()
@@ -541,7 +541,7 @@ internal fun GenReg.batch10AFx() {
                         b = lerp(lerp(bf(c), bf(tint), ts), bf(fc), fl) * al + b * (1f - al)
                         a = al + a * (1f - al)
                     }
-                    val s = src[y * w + x]; val al = A(s) / 255f
+                    val s = src[y * w + x]; val al = if (own(0)) A(s) / 255f else 0f
                     dst[y * w + x] = b10Out(rf(s) * al + r * (1f - al), gf(s) * al + g * (1f - al), bf(s) * al + b * (1f - al), al + a * (1f - al))
                 }
             }

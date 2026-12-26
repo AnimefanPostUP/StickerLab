@@ -432,6 +432,8 @@ abstract class Effects(val w: Int, val h: Int) {
             val mc = ownTime(m, cur)
             val t0 = System.nanoTime()
             val o = runCatching { OwnShape.during(m) { drawInView(m, mc, rc) } }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
+                // (one layer of copies that draws nothing now: not the element instead, [CopyDepth])
+                .let { if (it == Out.NONE && m.type != ModType.NODE_FX && (m.params[NodeCopies.PASS] ?: 0f) > 0f) Out.DRAWN_NO_CLIP else it }
             if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); debugFx.get()?.invoke(m, System.nanoTime() - t0); continue }
             // a border draws the element itself (cut to its edge) and applies its blend to the border alone
             val blend = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) ModBlend.REPLACE else m.blend
@@ -1581,11 +1583,13 @@ abstract class Effects(val w: Int, val h: Int) {
                 v < -(n - 1) -> (v + n).coerceIn(0f, 1f)
                 else -> 1f
             } * (1f - m.p("dim") * max(0f, -v) / n)
-            if (alpha <= 0.003f) continue
+            if (alpha <= 0.003f || !own(m, i + 2)) continue
             val k = z.toDouble().pow(v.toDouble()).toFloat() * m.p("size")
             all += CopyAt(Matrix().apply { setTranslate(-ctr.x, -ctr.y); postScale(k, k); postRotate(m.p("turn") * v); postTranslate(ctr.x, ctr.y) }, (alpha * 255).roundToInt() / 255f)
         }
-        val at = copies(ctx.layer, if (m.p("keep") > 0.5f) all + CopyAt(Matrix(), 1f) else all, false)
+        val keep = m.p("keep") > 0.5f && own(m, 0)
+        if (all.isEmpty() && !keep) return Out.DRAWN_NO_CLIP
+        val at = copies(ctx.layer, if (keep) all + CopyAt(Matrix(), 1f) else all, false)
         if (at != null) { at.draw(c, 0f, 0f, null); return Out.DRAWN_NO_CLIP }
         for (k in all) {
             paint.alpha = (k.alpha * 255).roundToInt()
@@ -1594,7 +1598,7 @@ abstract class Effects(val w: Int, val h: Int) {
             ctx.layer.draw(c, 0f, 0f, paint)
             c.restore()
         }
-        if (m.p("keep") > 0.5f) { paint.alpha = 255; ctx.layer.draw(c, 0f, 0f, paint) }
+        if (keep) { paint.alpha = 255; ctx.layer.draw(c, 0f, 0f, paint) }
         return Out.DRAWN_NO_CLIP
     }
 
@@ -1957,9 +1961,12 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN_NO_CLIP
     }
 
+    /** Whether copy [k] of [m] is drawn now: all are, or only one ([CopyDepth]). */
+    private fun own(m: VisualMod, k: Int) = m.params[NodeCopies.PASS]?.let { it.toInt() == k } ?: true
+
     /** The copies [of] gives for [list] put together at once ([copies]); null = not here, or one of them is not the moved layer. */
     private fun moved(ctx: ModContext, list: List<Int>, plus: Boolean, of: (Int) -> CopyAt?): Layer? {
-        if (this !is GpuEffects || !GpuFast.copies || ctx.moveTo == null) return null
+        if (this !is GpuEffects || !GpuFast.copies || ctx.moveTo == null || list.isEmpty()) return null
         return copies(ctx.layer, list.map { of(it) ?: return null }, plus)
     }
 
@@ -1987,11 +1994,12 @@ abstract class Effects(val w: Int, val h: Int) {
         // where a moved copy goes: grown about the middle, then pushed aside
         fun at(mm: Matrix, k: Int) = if (!placed) mm else Matrix(mm).apply { postScale(size(k), size(k), ctx.center.x, ctx.center.y); postTranslate(dx * k, dy * k) }
         val move = ctx.moveTo
-        moved(ctx, (n downTo 1).toList(), false) { k -> move?.invoke(frac(ctx.t - k * dt))?.let { CopyAt(at(it, k), strength(k) / 255f, colors(k)) } }
+        val which = (n downTo 1).filter { own(m, it) }
+        moved(ctx, which, false) { k -> move?.invoke(frac(ctx.t - k * dt))?.let { CopyAt(at(it, k), strength(k) / 255f, colors(k)) } }
             ?.let { it.draw(c, 0f, 0f, null); return Out.DRAWN_NO_CLIP }
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
         val area = if (move != null) contentRect(ctx.layer) else null
-        for (k in n downTo 1) {
+        for (k in which) {
             paint.alpha = strength(k)
             paint.colorFilter = colors(k)?.let { ColorMatrixColorFilter(it) }
             val tt = frac(ctx.t - k * dt)
@@ -2068,7 +2076,8 @@ abstract class Effects(val w: Int, val h: Int) {
         fun color(k: Int) = lerpColor(ca, cb, if (n == 1) 0f else (k - 1) / (n - 1f))
         fun strength(k: Int) = (255 * (1f - fade * k / (n + 1f)).coerceIn(0f, 1f) * Color.alpha(color(k)) / 255f).roundToInt()
         fun colors(k: Int) = ColorMatrices.hueRotation(hue * k / n).apply { postConcat(ColorMatrices.toward(color(k), tint)) }
-        val once = moved(ctx, (n downTo 1).toList(), additive) { k ->
+        val which = (n downTo 1).filter { own(m, it) }
+        val once = moved(ctx, which, additive) { k ->
             ctx.moveTo?.invoke(time(k))?.let { mm ->
                 CopyAt(Matrix(mm).apply {
                     if (spin != 0f) postRotate(spin * k, ctx.center.x, ctx.center.y)
@@ -2081,7 +2090,7 @@ abstract class Effects(val w: Int, val h: Int) {
             paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
             if (additive) paint.blendMode = BlendMode.PLUS
             val area = if (ctx.moveTo != null) contentRect(ctx.layer) else null
-            for (k in n downTo 1) {
+            for (k in which) {
                 paint.colorFilter = ColorMatrixColorFilter(colors(k))
                 paint.alpha = strength(k)
                 val tt = time(k)
